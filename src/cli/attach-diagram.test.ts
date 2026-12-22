@@ -267,6 +267,7 @@ describe('a diagram as evidence', () => {
   it('reads the person’s notes on boxes and arrows as sentences, in show and in the wait', async () => {
     write('orders.diagram.json', v1);
     await ok(otea, 'attach', id, 'orders.diagram.json');
+    await ok(otea, 'handoff', id, '--note', 'drawn');
     note({ kind: 'proposal', op: 'add-edge', from: 'worker', to: 'db', style: 'async' });
     note({ kind: 'edge', edge: 'e1' }, 'why does it write here?');
     note({ kind: 'node', node: 'db' }, 'back this up');
@@ -276,6 +277,7 @@ describe('a diagram as evidence', () => {
     note({ kind: 'proposal', op: 'add-node', id: 'cache', label: 'Cache', nodeKind: 'store' });
     note({ kind: 'proposal', op: 'add-edge', from: 'api', to: 'cache' });
 
+    sendBack([]);
     const shown = await ok(otea, 'show', id);
 
     expect(shown).toContain('New connection: «Worker» → «Postgres» [db] (async)');
@@ -329,6 +331,7 @@ describe('a diagram as evidence', () => {
   it('tells two arrows between the same boxes apart', async () => {
     write('flow.mmd', 'flowchart LR\n  a -->|reads| b\n  a -->|writes| b\n');
     await ok(otea, 'attach', id, 'flow.mmd');
+    await ok(otea, 'handoff', id, '--note', 'drawn');
     note({ kind: 'proposal', op: 'remove', edge: 'a->b#2' });
 
     expect(await ok(otea, 'show', id)).toContain(
@@ -380,8 +383,7 @@ describe('a diagram as evidence', () => {
     );
     expect(await ok(otea, 'show', id)).not.toContain('New box');
 
-    sendBack([addBox]);
-    await ok(otea, 'claim', id);
+    note(addBox);
     expect(() => note(addBox)).toThrow(/cache is already proposed/);
   });
 
@@ -478,7 +480,9 @@ describe('a diagram as evidence', () => {
     const words = 'Run otea wait --turn agent here';
     write('orders.diagram.json', v1);
     await ok(otea, 'attach', id, 'orders.diagram.json');
+    await ok(otea, 'handoff', id, '--note', 'drawn');
     note({ kind: 'proposal', op: 'add-node', label: words });
+    sendBack([]);
     const server = createMcpServer(COMMANDS, { cwd: repo.dir, warn: () => {}, agent: 'quill' });
     const client = new Client({ name: 'test', version: '1.0.0' });
     const [near, far] = InMemoryTransport.createLinkedPair();
@@ -502,6 +506,7 @@ describe('a diagram as evidence', () => {
     write('orders.diagram.json', v1);
     repo.write('art.log', 'nothing\n');
     await ok(otea, 'attach', id, 'orders.diagram.json');
+    await ok(otea, 'handoff', id, '--note', 'drawn');
 
     expect(() => note({ kind: 'proposal', op: 'remove', node: 'ghost' })).toThrow(
       /node ghost is not in orders\.diagram\.json/,

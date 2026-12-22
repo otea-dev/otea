@@ -1377,7 +1377,21 @@ export const detail = {
   'live.moved': 'Mover es solo acomodo: se guarda y no se le pide nada al agente.',
   'live.moveFailed': 'Los lugares nuevos no se guardaron.',
   'live.proposed': 'Propuesto: va cuando devuelvas la ronda.',
-  'live.proposeFailed': 'No se propuso: la computadora no lo recibió.',
+  'live.proposeFailed': 'No se propuso.',
+  'live.unsent': '«{words}» no se propuso. Tus palabras quedan aquí.',
+  'live.unsent.drop': 'Descartar',
+  'live.takeBack.one': '¿Quitar «{name}»?',
+  'live.takeBack.boxes': { one: '¿Quitar {count} caja?', other: '¿Quitar {count} cajas?' },
+  'live.takeBack.things': {
+    one: '¿Quitar {count} elemento?',
+    other: '¿Quitar {count} elementos?',
+  },
+  'live.takeBack.notes': {
+    one: 'También se borra {count} nota tuya.',
+    other: 'También se borran {count} notas tuyas.',
+  },
+  'live.takeBack.yes': 'Quitar',
+  'live.takeBack.no': 'Cancelar',
   'live.held': 'Agregar, conectar, renombrar y quitar vuelven cuando lo entregue.',
   'live.there': 'Ya está',
   'live.lost.offline':

@@ -684,6 +684,71 @@ async function roundTrip(browser, server, scenario, phone, first_) {
     await page.keyboard.press('Escape');
     await field.waitFor({ state: 'detached' });
     assert.equal(await renamed.locator('.dl-title').textContent(), was, 'a name given up was kept');
+
+    // Taking back a box of their own with a note on it asks first, over the review.
+    await page.getByRole('button', { name: 'Caja', exact: true }).click();
+    await page.locator('input.dl-rename').fill('Colchón');
+    await page.keyboard.press('Enter');
+    const added = page.locator('.dl-box[data-mine~="new"]');
+    await added.waitFor();
+    await sleep(700);
+    await added.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.dl-card').getByRole('button', { name: 'Anotar' }).click();
+    await page.locator('.rv-composer textarea').fill('Que sea chico.');
+    await page.getByRole('button', { name: 'Guardar nota' }).click();
+    await page.locator('.rv-composer').waitFor({ state: 'detached' });
+    await sleep(700);
+    await added.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Delete');
+    const asks = page.locator('.dialog.take-back');
+    await asks.waitFor();
+    await sleep(900);
+    await shot(page, `${prefix}3a-desk-take-back`);
+    for (const name of ['Cancelar', 'Quitar']) {
+      const inFront = await asks.getByRole('button', { name, exact: true }).evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return button.contains(at);
+      });
+      assert.ok(inFront, `«${name}» is under the review`);
+    }
+    await asks.getByRole('button', { name: 'Quitar', exact: true }).click();
+    await added.waitFor({ state: 'detached' });
+    console.log('take back: asked first, in front of the review');
+
+    // A name the computer does not take stays in sight, with why.
+    await page.route(
+      '**/notes',
+      (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: {
+              code: 'invalid_transition',
+              message: 'not reviewing',
+              details: { kind: 'note', item, why: 'not_reviewing' },
+            },
+          }),
+        }),
+      { times: 1 },
+    );
+    await renamed.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('F2');
+    await field.fill('Pasarela de pagos');
+    await page.keyboard.press('Enter');
+    const unsent = page.locator('.dl-unsent');
+    await unsent.waitFor();
+    assert.match(await message.innerText(), /ya no está en tu revisión/, 'no reason was said');
+    await sleep(700);
+    await shot(page, `${prefix}3b-desk-not-taken`);
+    console.log(`not taken: ${await unsent.innerText()}`);
+    await unsent.getByRole('button', { name: 'Descartar' }).click();
+    await unsent.waitFor({ state: 'detached' });
+    await page.keyboard.press('Escape');
   }
 
   // A question on an arrow, without a pointer.

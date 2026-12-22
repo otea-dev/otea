@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ItemNote } from '../../../../src/core/board/notes.ts';
 import { progressOf } from '../../../../src/core/hand-in.ts';
-import { type Mounted, mount, settle } from '../../test-dom.tsx';
+import { type Mounted, mount, press, settle } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
 import { DeskReader } from '../evidence/DeskReader.tsx';
 import type { ReaderNote } from '../evidence/EvidenceViewer.tsx';
@@ -131,6 +131,79 @@ describe('a diagram on the desk', () => {
     expect(api.atWork).toBe(true);
     expect(api.propose).toBeUndefined();
     expect(api.change).toBeUndefined();
+  });
+});
+
+describe('taking back a box the person added and then wrote on', () => {
+  const on = (note: number, place: Record<string, unknown>, text: string) =>
+    ({
+      note,
+      step: 'draw',
+      round: 1,
+      text,
+      anchor: { evidence: 11, filename: drawing.filename, place },
+    }) as unknown as ItemNote;
+  const box = { kind: 'proposal', op: 'add-node', id: 'cache', label: 'Cache' };
+  const added = on(7, box, '');
+  const words = on(8, { kind: 'node', node: 'cache' }, 'keep it small');
+  const asking = () =>
+    [...document.querySelectorAll('[role="dialog"]')].find((d) =>
+      d.textContent?.includes('of yours'),
+    );
+  const answer = async (label: string) =>
+    press([...(asking()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label));
+
+  it.each(['desk', 'phone'])('asks before their words go with it, on the %s', async (where) => {
+    const onWithdraw = vi.fn(async () => true);
+    const reader = { onWithdraw, left: [added, words] };
+    const api = await (where === 'desk' ? openDesk(reader) : open(reader));
+    const went: unknown[] = [];
+
+    await act(async () => void api.withdraw?.(7).then((x) => went.push(x)));
+    await settle();
+    expect(asking()?.textContent).toContain('Remove “Cache”?');
+    expect(asking()?.textContent).toContain('1 note of yours is deleted too.');
+    expect(onWithdraw).not.toHaveBeenCalled();
+    await answer('Cancel');
+    expect([went, onWithdraw.mock.calls.length]).toEqual([[false], 0]);
+
+    await act(async () => void api.withdraw?.(7).then((x) => went.push(x)));
+    await settle();
+    await answer('Remove');
+    await settle();
+    expect(went).toEqual([false, true]);
+    expect(onWithdraw).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it.each(['desk', 'phone'])('asks once for several boxes, on the %s', async (where) => {
+    const onWithdraw = vi.fn(async (_note: number) => true);
+    const queue = on(10, { kind: 'proposal', op: 'add-node', id: 'queue', label: 'Queue' }, '');
+    const more = on(11, { kind: 'node', node: 'queue' }, 'and persisted');
+    const reader = { onWithdraw, left: [added, words, queue, more] };
+    const api = await (where === 'desk' ? openDesk(reader) : open(reader));
+    const went: unknown[] = [];
+
+    await act(async () => void api.withdraw?.(7, 10).then((x) => went.push(x)));
+    await settle();
+    expect(asking()?.textContent).toContain('Remove 2 boxes?');
+    expect(asking()?.textContent).toContain('2 notes of yours are deleted too.');
+    await answer('Remove');
+    await settle();
+
+    // A second question would leave the call waiting (the closed one stays on screen as it leaves).
+    expect(went).toEqual([true]);
+    expect(onWithdraw.mock.calls.map(([id]) => id)).toEqual([7, 10]);
+  });
+
+  it('asks nothing where no words of theirs go with it', async () => {
+    const onWithdraw = vi.fn(async () => true);
+    const arrow = on(9, { kind: 'proposal', op: 'add-edge', from: 'api', to: 'cache' }, '');
+    const api = await openDesk({ onWithdraw, left: [added, arrow] });
+
+    await act(async () => void (await api.withdraw?.(7)));
+
+    expect(asking()).toBeUndefined();
+    expect(onWithdraw).toHaveBeenCalledExactlyOnceWith(7);
   });
 });
 

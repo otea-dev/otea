@@ -1,4 +1,11 @@
-import { type AnyPlace, diagramSaid, moment, noteWhere, parsePlace } from '../note-place.ts';
+import {
+  type AnyPlace,
+  diagramSaid,
+  moment,
+  noteWhere,
+  parsePlace,
+  proposedArrowId,
+} from '../note-place.ts';
 import type { Profile } from '../profile.ts';
 import { timeText } from '../time.ts';
 
@@ -73,6 +80,9 @@ export type ItemNote = {
   // round it starts (`for`, that step and round), which the agent answers like any other; when the
   // person approves, it stays a note of the round reviewed, and nobody has to answer it.
   review?: { for: { step: string; round: number } };
+  // The id the device that wrote it gave it: sent again under it, with the same words, it is this
+  // note and no other.
+  client?: string;
 };
 
 export type NoteEvent = {
@@ -167,6 +177,7 @@ export function notesOf(events: readonly NoteEvent[]): ItemNote[] {
           : {}),
         ...(anchor ? { anchor } : {}),
         ...reviewOf(data.review),
+        ...(typeof data.client === 'string' ? { client: data.client } : {}),
       });
     } else if (type === NOTE_EDITED) {
       const left = notes.get(data.note);
@@ -223,6 +234,39 @@ function nameNewBoxes(notes: ItemNote[]): ItemNote[] {
 // The numbers of the notes still unanswered.
 export function unansweredOf(notes: readonly ItemNote[]): number[] {
   return notes.filter(({ answer }) => !answer).map(({ note }) => note);
+}
+
+// The notes of the same review that speak only of what this one proposes to add: for a new box,
+// the arrows to and from it and what was pinned on it or on them; for a new arrow, what was pinned
+// on it. They go with it when it is taken back: the server takes them, and the page asks first
+// when the person wrote words in one.
+export function hangingFrom(added: ItemNote, thread: readonly ItemNote[]): ItemNote[] {
+  const place = added.anchor?.place;
+  if (place?.kind !== 'proposal') return [];
+  const box = place.op === 'add-node' ? place.id : undefined;
+  if (box === undefined && place.op !== 'add-edge') return [];
+  const mates = thread.filter(
+    (note) =>
+      note.note !== added.note &&
+      !note.answer &&
+      note.step === added.step &&
+      note.round === added.round &&
+      note.anchor?.evidence === added.anchor?.evidence,
+  );
+  const arrows = new Set(place.op === 'add-edge' ? [proposedArrowId(place)] : []);
+  const joining = mates.filter((note) => {
+    const on = note.anchor?.place;
+    if (on?.kind !== 'proposal' || on.op !== 'add-edge') return false;
+    if (box === undefined || (on.from !== box && on.to !== box)) return false;
+    arrows.add(proposedArrowId(on));
+    return true;
+  });
+  const pinned = mates.filter((note) => {
+    const on = note.anchor?.place;
+    if (on?.kind === 'node') return box !== undefined && on.node === box;
+    return on?.kind === 'edge' && arrows.has(on.edge);
+  });
+  return [...joining, ...pinned];
 }
 
 function and(words: readonly string[]): string {

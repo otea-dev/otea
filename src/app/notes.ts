@@ -2,6 +2,7 @@ import type { Channel } from '../core/authority.ts';
 import { deliverables, isClosed, positionOf } from '../core/board/engine.ts';
 import { SAME, stepById } from '../core/board/model.ts';
 import {
+  hangingFrom,
   type ItemNote,
   NOTE_ANSWERED,
   NOTE_EDITED,
@@ -17,13 +18,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease } from '../core/lease.ts';
-import {
-  legacyOf,
-  noteWhere,
-  type Proposal,
-  parsePlace,
-  proposedArrowId,
-} from '../core/note-place.ts';
+import { legacyOf, noteWhere, type Proposal, parsePlace } from '../core/note-place.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
@@ -44,7 +39,8 @@ import { liftSetAside } from './set-aside.ts';
 // and hands off only once every note of the round is answered. Agents never open a thread: what
 // they ask the person goes through otea ask (questions.ts), which changes the turn.
 
-type Why = 'not_person' | 'not_agent' | 'empty' | 'not_working' | 'anchor';
+type Why =
+  'not_person' | 'not_agent' | 'empty' | 'not_working' | 'not_reviewing' | 'went' | 'anchor';
 
 function refuse(
   code: 'forbidden' | 'reason_required' | 'invalid_transition' | 'invalid_fields',
@@ -82,6 +78,9 @@ export type LeaveNoteInput = {
   };
   actor: Actor;
   channel: Channel;
+  // The id the device that wrote it gave it: a note already left under it, with the same words, is
+  // answered back and no second one is left (a phone closed in the middle of a send).
+  client?: string;
 };
 
 // The board and the step a note goes to, or the refusal of a note on the item: the step an agent
@@ -247,8 +246,19 @@ export function leaveNote(
     refuse('reason_required', id, 'empty', `No note left on ${id}: it has no text`);
   return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);
+    const before =
+      input.client === undefined ? undefined : leftAs(ctx, item.id, input.client, text);
+    if (before) return before;
     const at = now();
     const { board, step, review } = workedOn(ctx, item);
+    // A change goes with a send-back: to an agent at work it would go at once, with no way back.
+    if (proposes && !review)
+      refuse(
+        'invalid_transition',
+        id,
+        'not_reviewing',
+        `No change proposed on ${id}: a change goes with your review of it, and it is not waiting for your review now. Propose it when it is handed in`,
+      );
     const on = itemOnBoard(ctx, item, board.def);
     const anchor =
       input.anchor === undefined ? undefined : anchorFor(ctx, item, board, input.anchor, together);
@@ -270,6 +280,7 @@ export function leaveNote(
         ...(to === undefined ? {} : { to }),
         ...(anchor === undefined ? {} : { anchor }),
         ...(review === undefined ? {} : { review }),
+        ...(input.client === undefined ? {} : { client: input.client }),
         channel: input.channel,
       },
     });
@@ -279,6 +290,15 @@ export function leaveNote(
     if (!left) throw new Error(`note ${note} on ${item.id} was not kept`);
     return left;
   });
+}
+
+// The note already left from the device under this id with these words; none if it was taken back.
+function leftAs(ctx: Context, item: string, client: string, text: string): ItemNote | undefined {
+  const events = selectEvents(ctx.db, item);
+  const numbers = events
+    .filter((e) => e.type === NOTE_LEFT && e.data.client === client && e.data.text === text)
+    .map((e) => e.data.note);
+  return notesOf(events).find((note) => numbers.includes(note.note));
 }
 
 // The board and the step an agent does on the item now: where a note to its worker can be left.
@@ -380,7 +400,7 @@ function pendingComment(ctx: Context, item: ItemRecord, n: number, actor: Actor)
     refuse(
       'invalid_transition',
       item.id,
-      'not_working',
+      'went',
       `Note ${n} on ${item.id} unchanged: it already went with the review it was left in`,
     );
   return note;
@@ -464,38 +484,6 @@ export function changeProposal(
     if (!note) throw new Error(`note ${input.note} on ${item.id} was not kept`);
     return note;
   });
-}
-
-// The notes of the same review that speak only of what this one proposes to add: for a new box,
-// the arrows to and from it and what was pinned on it or on them; for a new arrow, what was pinned
-// on it.
-function hangingFrom(added: ItemNote, thread: readonly ItemNote[]): ItemNote[] {
-  const place = added.anchor?.place;
-  if (place?.kind !== 'proposal') return [];
-  const box = place.op === 'add-node' ? place.id : undefined;
-  if (box === undefined && place.op !== 'add-edge') return [];
-  const mates = thread.filter(
-    (note) =>
-      note.note !== added.note &&
-      !note.answer &&
-      note.step === added.step &&
-      note.round === added.round &&
-      note.anchor?.evidence === added.anchor?.evidence,
-  );
-  const arrows = new Set(place.op === 'add-edge' ? [proposedArrowId(place)] : []);
-  const joining = mates.filter((note) => {
-    const on = note.anchor?.place;
-    if (on?.kind !== 'proposal' || on.op !== 'add-edge') return false;
-    if (box === undefined || (on.from !== box && on.to !== box)) return false;
-    arrows.add(proposedArrowId(on));
-    return true;
-  });
-  const pinned = mates.filter((note) => {
-    const on = note.anchor?.place;
-    if (on?.kind === 'node') return box !== undefined && on.node === box;
-    return on?.kind === 'edge' && arrows.has(on.edge);
-  });
-  return [...joining, ...pinned];
 }
 
 // The person takes back a review comment while the review is open: it never reaches the agent, and

@@ -61,6 +61,7 @@ export const SPAWNS_PROCESSES = [
   'src/server/local-behind.test.ts',
   'src/server/newer-database.test.ts',
   'src/server/phone-board.test.ts',
+  'ui/src/diagram-live/proposals-round.test.ts',
   'src/cli/disk.test.ts',
   'src/server/projects-delete.test.ts',
   'src/server/push.test.ts',

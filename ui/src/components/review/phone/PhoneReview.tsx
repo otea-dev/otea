@@ -48,7 +48,8 @@ import {
   type ReviewNote,
 } from '../notes.ts';
 import { stateWord, useOlderRound } from '../Rail.tsx';
-import { askKey, forgetDrafts, useDrafts, useUnsentIn } from '../unsent.ts';
+import { useAskBeforeTakingBack } from '../take-back.tsx';
+import { askKey, forgetDrafts, settleDrafts, useDrafts, useUnsentIn } from '../unsent.ts';
 import { useHandIn } from '../use-hand-in.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
@@ -146,7 +147,7 @@ function Body({
   onAt,
   decide,
   judges,
-  note,
+  note: given,
   canNote,
   offline = false,
   project,
@@ -155,6 +156,7 @@ function Body({
   start,
   write,
 }: PhoneReviewProps) {
+  const [note, takingBack] = useAskBeforeTakingBack(given);
   const app = useAppAround();
   const task = files[0]?.itemId ?? '';
   const [startFile] = useState(() => files[at]?.id);
@@ -220,7 +222,16 @@ function Body({
     () => notesShown(review, files, left, isPending, !!decide),
     [review, files, left, isPending, decide],
   );
-  const { captures } = useQueue();
+  const { captures, read } = useQueue();
+  // What was kept is judged against the notes the item has now, and what still waits in the queue.
+  useEffect(() => {
+    if (left && isPending)
+      settleDrafts(project, task, {
+        thread: left,
+        pending: isPending,
+        queued: (id) => !read || captures.some((c) => c.id === id),
+      });
+  });
   const queuedOf = (noteId: number) => {
     const said = went.get(noteId);
     return said?.state === 'queued' ? captures.find((c) => c.id === said.id) : undefined;
@@ -254,7 +265,14 @@ function Body({
   // The ones written before this page was opened.
   const earlierQueued = inQueue.filter((c) => ![...went.values()].some((s) => s.id === c.id));
   // Words that would be a note: the desk's change of one already left, kept with them, is not.
-  const unsent = [...drafts.values()].filter((d) => !d.edit && !d.ask && d.text.trim() !== '');
+  // One kept through a reload names its item and its file, and takes the rest from what is read.
+  const unsent = [...drafts.values()]
+    .filter((d) => !d.edit && !d.ask && d.text.trim() !== '')
+    .map((d) => ({
+      ...d,
+      item: review.items.find((i) => i.key === d.item.key) ?? d.item,
+      evidence: files.find((e) => e.id === d.evidence.id) ?? d.evidence,
+    }));
   const questions = [...drafts.values()].filter(
     (d) => d.ask && review.items.some((i) => i.after.filename === d.evidence.filename),
   ).length;
@@ -487,9 +505,10 @@ function Body({
   // ---- writing a note ----
   // Where no round keeps a note, the review keeps it and sends it as the words of the send-back.
   const asReason = !!decide?.back?.asReason;
-  const openNote = (place: Place) => {
+  // `target`: that of words already kept, opened again from the list.
+  const openNote = (place: Place & { target?: string }) => {
     if (!canNote && !asReason) return setRefusal(mv('phone.cannotNote'));
-    const target = targetOf(place);
+    const target = place.target ?? targetOf(place);
     setSheet(null);
     setComposer({ ...place, target, id: drafts.get(target)?.id ?? captureId() });
   };
@@ -497,11 +516,10 @@ function Body({
     setSheet(null);
     setComposer({ ...place, target: `edit:${edit.note ?? edit.capture}`, id: captureId(), edit });
   };
-  // Words being written are kept as a draft; the change of a note already left is not one.
+  // Words being written are kept as a draft, and so is a note being changed until it is as it was.
   const keep = (box: Composer, text: string) => {
-    if (box.edit) return;
     setDrafts((all) => {
-      if (text === '') all.delete(box.target);
+      if (text === '' || text === box.edit?.text) all.delete(box.target);
       else {
         const was = all.get(box.target);
         all.set(box.target, { ...was, ...box, text, wrote: was?.wrote ?? hand?.handoff });
@@ -547,23 +565,29 @@ function Body({
     const { target, edit } = composer;
     if (edit?.note !== undefined) {
       if (!(await note?.onEdit?.(edit.note, text))) return rv('notes.failed');
+      drop(target);
       setComposer(null);
       return null;
     }
-    // A note in the queue changed: the one kept there goes, and this one is left in its place.
+    // A note in the queue changed: the one kept there goes, and this one is left in its place, as a
+    // note of its own from here on: kept and listed like any other if it does not go.
+    let box = composer;
     if (edit?.capture !== undefined) {
       const old = edit.capture;
       await discard(old);
       const gone = [...went].filter(([, s]) => s.id === old).map(([noteId]) => noteId);
       setLocal((was) => was.filter((n) => !gone.includes(n.id)));
+      const { edit: _, ...plain } = composer;
+      box = plain;
+      drop(target);
     }
     if (asReason) {
-      keep(composer, text);
+      keep(box, text);
       setComposer(null);
       return null;
     }
-    const id = idFor(drafts.get(target), text, composer.id);
-    const sending = { ...composer, id };
+    const id = idFor(drafts.get(target), text, box.id);
+    const sending = { ...box, id };
     setComposer(sending);
     setDrafts((all) => {
       const wrote = all.get(target)?.wrote ?? hand?.handoff;
@@ -606,12 +630,18 @@ function Body({
   // A note taken back: the one that waits in the queue is dropped there, one already sent is
   // withdrawn on the computer, and with no connection that one cannot be.
   const takesBack = (id: number) => !!queuedOf(id) || (id > 0 && !!note?.onWithdraw && !offline);
-  const takeBack = async (id: number): Promise<boolean> => {
-    const capture = queuedOf(id);
-    if (!capture) return !!(await note?.onWithdraw?.(id));
-    void discard(capture.id);
-    setLocal((was) => was.filter((x) => x.id !== id));
-    return true;
+  const takeBack = async (...ids: number[]): Promise<boolean> => {
+    const sent: number[] = [];
+    for (const id of ids) {
+      const capture = queuedOf(id);
+      if (!capture) {
+        sent.push(id);
+        continue;
+      }
+      void discard(capture.id);
+      setLocal((was) => was.filter((x) => x.id !== id));
+    }
+    return sent.length === 0 || !!(await note?.onTakeBack?.(sent));
   };
 
   const api: ReviewApi = {
@@ -699,10 +729,23 @@ function Body({
     return waiting.filter((c) => !gone.has(c.id)).length;
   };
 
+  // A note changed and not saved goes as it was changed; false when one could not be saved.
+  const keepChanged = async (): Promise<boolean> => {
+    for (const d of drafts.values()) {
+      const n = d.edit?.note;
+      const text = d.text.trim();
+      if (!text || text === d.edit?.text || !present.some((p) => p.pending && p.id === n)) continue;
+      if (n === undefined || !(await note?.onEdit?.(n, text))) return false;
+      drop(d.target);
+    }
+    return true;
+  };
+
   // Words typed and not saved stay on the item as notes of the round: approving loses none of them.
   // How many of them had to wait in the queue, or undefined when one could not be kept at all.
   const keepTyped = async (): Promise<number | undefined> => {
     if (asReason) return 0;
+    if (!(await keepChanged())) return undefined;
     let queued = 0;
     for (const d of unsent) {
       const text = d.text.trim();
@@ -790,6 +833,7 @@ function Body({
       if (stuck > 0) return setRefusal(mv('phone.waitQueue', { count: stuck }));
       await marks.settled();
       if (!hand) return setRefusal(rv('progress.unread'));
+      if (!(await keepChanged())) return setRefusal(rv('notes.failed'));
       const body = {
         round: hand.round,
         notes: [
@@ -798,6 +842,7 @@ function Body({
             anchor: noteAnchor(item.after.id, { t: 'item' }, { round: item.round }),
           })),
           ...unsent.map((d) => ({
+            ...(d.id === undefined ? {} : { id: d.id }),
             text: d.text.trim(),
             anchor: noteAnchor(d.evidence.id, d.anchor, roundsOf(d.item)),
           })),
@@ -1416,7 +1461,7 @@ function Body({
           <NoteBox
             key={composer.target}
             composer={composer}
-            initial={composer.edit?.text ?? drafts.get(composer.target)?.text ?? ''}
+            initial={drafts.get(composer.target)?.text ?? composer.edit?.text ?? ''}
             offline={offline}
             // What a comment does while the round waits for the person (DR2-15).
             goes={decide?.back && !asReason ? t('notes.review.phone') : undefined}
@@ -1430,6 +1475,7 @@ function Body({
           />
         ) : null}
       </div>
+      {takingBack}
     </ReviewContext.Provider>
   );
 }

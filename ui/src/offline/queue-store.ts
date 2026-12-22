@@ -15,7 +15,8 @@ import { askBackgroundSync, here, offlineCapable } from './register.ts';
 // sheet to show as "en cola", and when it is sent. iOS has no Background Sync, so the page sends
 // it as it opens, comes back to the front, goes online, and as the live stream reconnects.
 
-export type QueueView = { captures: QueuedCapture[] };
+// `read`: the queue has been read once; until then none of it is known to have gone.
+export type QueueView = { captures: QueuedCapture[]; read?: true };
 
 let view: QueueView = { captures: [] };
 const listeners = new Set<() => void>();
@@ -34,7 +35,7 @@ export function queueAvailable(): boolean {
 
 async function reload(): Promise<void> {
   try {
-    set({ captures: (await store.all()).sort((a, b) => a.at - b.at) });
+    set({ captures: (await store.all()).sort((a, b) => a.at - b.at), read: true });
   } catch {
     // Storage blocked: nothing shows as queued, and nothing could have been queued either.
   }

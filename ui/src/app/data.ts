@@ -16,6 +16,7 @@ import {
   fetchSession,
 } from '../api.ts';
 import { currentProjectId } from '../base.ts';
+import { forgetClosed } from '../components/review/unsent.ts';
 import type { AssistantView } from '../conversation.ts';
 import { heardStyle } from '../diagram-live/style-pref.ts';
 import { type Connection, useBeat, useLive, useRemote, useThrottled } from '../hooks.ts';
@@ -220,6 +221,10 @@ export function useAppData(): LoadedData {
   }, [unknown]);
   const presets = useRemote(fetchPresets, boards, connection);
   const project = useRemote(fetchProject, 0, connection);
+  const owner = ready(project)?.id;
+  useEffect(() => {
+    if (owner !== undefined && itemsRead) forgetClosed(owner, itemsRead);
+  }, [owner, itemsRead]);
   // Other projects are not on this server's stream: read again as this one changes, and on the beat.
   // The read looks at every project (its items, its agents), so a burst of changes asks once.
   const projectsVersion = useThrottled(version, PROJECTS_READ_MS);

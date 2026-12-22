@@ -1536,7 +1536,9 @@
   left: 14px;
   z-index: 2;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   pointer-events: none;
 }
 .dl-root[data-panel] .dl-held {
@@ -1555,6 +1557,23 @@
   font: italic 400 13px / 1.4 var(--serif);
   text-align: center;
   color: var(--ink-2);
+}
+/* words not taken: the person's, so they can be read whole and put away */
+.dl-held .dl-unsent {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  pointer-events: auto;
+}
+.dl-unsent button {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  color: var(--ink-2);
+  cursor: pointer;
 }
 
 .dl-key {

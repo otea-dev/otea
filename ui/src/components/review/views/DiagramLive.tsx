@@ -14,15 +14,16 @@ import {
   postDiagramLayout,
   postDiagramLooks,
 } from '../../../api.ts';
-import type { Asking, Mine, Said } from '../../../diagram-live/LiveDiagram.tsx';
+import { useAppAround } from '../../../app/context.tsx';
+import type { Asking } from '../../../diagram-live/LiveDiagram.tsx';
 import LiveDiagram from '../../../diagram-live/LiveDiagram.tsx';
 import { type LookChanges, type Looks, NO_LOOKS } from '../../../diagram-live/looks.ts';
-import { keyOf, type Target, targetOfProposal } from '../../../diagram-live/model.ts';
+import { keyOf, type Target } from '../../../diagram-live/model.ts';
 import { t } from '../../../i18n/i18n.ts';
 import { placeAsked, useReview } from '../context.tsx';
-import { addedNow } from '../diagram-say.ts';
+import { diagramNotes, targetOfAnchor } from '../diagram-notes.ts';
 import type { ReviewItem } from '../model.ts';
-import { type Anchor, anchorWord } from '../notes.ts';
+import type { Anchor } from '../notes.ts';
 import { rv } from '../words.ts';
 import { FileNotes } from './Notes.tsx';
 
@@ -60,25 +61,12 @@ function useServer(item: string, file: string, evidence: number) {
   return { view, saved, looks };
 }
 
-// The box or arrow a note is on. One pinned on the still drawing names a box by its label.
-function targetOfAnchor(
-  anchor: Anchor,
-  docs: readonly (DiagramDoc | undefined)[],
-): Target | undefined {
-  if (anchor.t === 'edge') return { edge: anchor.edge };
-  if (anchor.t === 'proposal') return targetOfProposal(anchor.proposal);
-  if (anchor.t !== 'node') return undefined;
-  const boxes = docs.flatMap((d) => d?.nodes ?? []);
-  const found =
-    boxes.find((n) => n.id === anchor.node) ?? boxes.find((n) => n.label === anchor.node);
-  return { node: found?.id ?? anchor.node };
-}
-
 const anchorOfTarget = (target: Target): Anchor =>
   'node' in target ? { t: 'node', node: target.node } : { t: 'edge', edge: target.edge };
 
 export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: DiagramDoc }) {
   const review = useReview();
+  const project = useAppAround()?.project?.id;
   const file = item.after.filename;
   const id = item.after.itemId;
   const { view, saved, looks } = useServer(id, file, item.after.id);
@@ -108,59 +96,10 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
     all.map((n) => [n.id, n.evidence, n.anchor, n.text, n.pending, n.round]),
   ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `asSaid` is what `all` and `held` say
-  const { mine, notes } = useMemo(() => {
-    const mine: Mine[] = [];
-    const notes: Said[] = [];
-    all.forEach((n, i) => {
-      const earlier = n.evidence !== item.after.id;
-      const fixed = held[i] ? { fixed: true } : {};
-      if (n.anchor.t === 'proposal' && !earlier) {
-        mine.push({ note: n.id, proposal: n.anchor.proposal, sent: !n.pending, ...fixed });
-        return;
-      }
-      // What an earlier round asked to add is judged by whether it is there now.
-      const added =
-        earlier && n.anchor.t === 'proposal' ? addedNow(n.anchor.proposal, doc) : undefined;
-      const target =
-        added === undefined ? targetOfAnchor(n.anchor, [doc, was]) : added || undefined;
-      // One on the whole file is said above the canvas, and one of this round with no box of its
-      // own is in the review's list.
-      if (!target && (!earlier || n.anchor.t === 'item')) return;
-      const there =
-        !!target &&
-        ('node' in target
-          ? doc.nodes.some((x) => x.id === target.node)
-          : doc.edges.some((x) => x.id === target.edge));
-      const touched =
-        !!target &&
-        changes?.some(
-          (c) =>
-            c.change !== 'retitled' &&
-            c.change !== 'added' &&
-            c.id === ('node' in target ? target.node : target.edge) &&
-            c.what === ('node' in target ? 'box' : 'connection'),
-        );
-      notes.push({
-        id: n.id,
-        number: i + 1,
-        text: n.text,
-        target,
-        where: target || added === false ? undefined : anchorWord(n.anchor),
-        pending: n.pending,
-        ...fixed,
-        ...(earlier
-          ? {
-              earlier: n.round ?? item.priorRound ?? item.round - 1,
-              // Elsewhere on the diagram than a box or an arrow, its place is the whole of it.
-              stale:
-                added === undefined && (target ? !there || !!touched : item.change === 'changed'),
-              there: !!added,
-            }
-          : {}),
-      });
-    });
-    return { mine, notes };
-  }, [asSaid, doc, was, changes, item]);
+  const { mine, notes } = useMemo(
+    () => diagramNotes(all, { item, doc, was, changes, held }),
+    [asSaid, doc, was, changes, item],
+  );
 
   // What changed, in a few words, for the rail.
   useEffect(() => {
@@ -252,6 +191,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
       <LiveDiagram
         key={evidence}
         id={`${evidence}`}
+        keptAt={`${project ?? ''}.${id}.${file}`}
         doc={doc}
         was={was}
         changes={changes}

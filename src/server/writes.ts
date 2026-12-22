@@ -908,7 +908,8 @@ export async function markRequest(c: Context): Promise<MarkRequest> {
 const SendBackBody = z.object({
   // The round the review was of: a send-back of any other is refused.
   round: z.number().int().positive(),
-  notes: z.array(NoteBody).max(200),
+  // Each with the id the device gave it, where it has one: the same id and words are one note.
+  notes: z.array(NoteBody.extend({ id: z.string().regex(CLIENT_KEY).optional() })).max(200),
   verdicts: z
     .array(MarkBody.omit({ round: true }))
     .max(1000)
@@ -922,7 +923,7 @@ const SendBackBody = z.object({
 
 export type SendBackRequest = {
   round: number;
-  notes: { text: string; anchor?: NoteAnchorRequest }[];
+  notes: { text: string; anchor?: NoteAnchorRequest; client?: string }[];
   verdicts: { evidence: number; seen?: boolean; verdict?: 'ok' | 'fix' | null }[];
   reason?: string;
   to?: string;
@@ -944,8 +945,9 @@ export async function sendBackRequest(c: Context): Promise<SendBackRequest> {
     round,
     ...(to === undefined ? {} : { to }),
     ...(handoff === undefined ? {} : { handoff }),
-    notes: notes.map(({ text, anchor }) => ({
+    notes: notes.map(({ text, anchor, id }) => ({
       text,
+      ...(id === undefined ? {} : { client: id }),
       ...(anchor === undefined ? {} : { anchor: anchorOf(anchor) }),
     })),
     verdicts: (verdicts ?? []).map(({ evidence, seen, verdict }) => ({

@@ -476,7 +476,8 @@ export async function postSendBack(
   id: string,
   body: {
     round: number;
-    notes: { text: string; anchor?: NoteAnchorInput }[];
+    // Each with the id it is kept under here, so that the computer takes it once.
+    notes: { text: string; anchor?: NoteAnchorInput; id?: string }[];
     verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
     // The way back picked, where the page offers several.
     to?: string;
