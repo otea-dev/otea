@@ -216,9 +216,15 @@ async function measure(options) {
       }, 50);
     });
     const origin = `http://127.0.0.1:${port}`;
-    const token = readFileSync(join(home, 'ui-token'), 'utf8').trim();
+    // Signed in as a program of that home is, with a single-use link. A packed Otea older than
+    // sessions takes the home's own key as its cookie.
+    const { signInByLink } = await import('../../src/server/signin-links.ts');
+    const key = () => readFileSync(join(home, 'ui-token'), 'utf8').trim();
+    const cookie = await signInByLink(origin, home, 'OteaMeasure').catch(
+      () => `otea_session_${port}=${key()}`,
+    );
     const headers = {
-      cookie: `otea_session_${port}=${token}`,
+      cookie,
       origin,
       'content-type': 'application/json',
     };

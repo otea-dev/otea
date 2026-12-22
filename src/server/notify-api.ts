@@ -13,6 +13,7 @@ import {
 } from '../app/notify-targets.ts';
 import { DEFAULT_PREFS, type NotifyPrefs, TIME_PATTERN } from '../core/notify/planner.ts';
 import { isNoticeLang, type NoticeLang } from '../core/notify/text.ts';
+import type { Cuts } from './cuts.ts';
 import { RejectedRequest } from './errors.ts';
 import type { Notifier } from './notifier.ts';
 import { assertCanManageDevices } from './pairing.ts';
@@ -129,7 +130,7 @@ export function notifyApi(
   auth: Session,
   // `changed` makes every project's notifier look at the devices again: a phone subscribes once,
   // from one project's page, and is told about all of them.
-  push: { sender: PushSender; log: (line: string) => void; changed(): void },
+  push: { sender: PushSender; log: (line: string) => void; changed(): void; cuts: Cuts },
 ): Hono<OteaEnv> {
   return (
     new Hono<OteaEnv>()
@@ -207,17 +208,22 @@ export function notifyApi(
         }
         const asked = c.req.query('lang');
         const lang: NoticeLang = isNoticeLang(asked) ? asked : 'en';
+        const keeps = auth.keeps(c);
         return streamSSE(c, async (stream) => {
           const { promise: ended, resolve } = Promise.withResolvers<void>();
           const stop = notifier.listenDesktop(
             (text) => void stream.writeSSE({ event: 'notice', data: JSON.stringify(text) }),
             lang,
-            resolve,
+            () => end(),
           );
-          stream.onAbort(() => {
+          const end = () => {
             stop();
+            forget();
             resolve();
-          });
+          };
+          // A session closed or run out is told no more notices.
+          const forget = push.cuts.add(keeps, end);
+          stream.onAbort(end);
           await stream.writeSSE({ event: 'ready', data: '' });
           await ended;
         });

@@ -266,6 +266,31 @@ export const surfaces = {
   'settings.repos': 'repositorios',
   'settings.reposNote':
     'Otea solo escribe en tus repositorios {agents}, cuando un agente ejecuta otea connect, y el hook {hook} de git, si haces estricto el control. No escribe la configuración de ningún agente.',
+  // Los navegadores con sesión en este equipo (src/app/browser-sessions.ts).
+  'browsers.section': 'Navegadores con tu sesión',
+  'browsers.sectionSub': 'quién puede actuar como tú en este equipo',
+  'browsers.app': 'App de escritorio',
+  'browsers.other': 'Un navegador',
+  'browsers.command': 'Un comando de otea',
+  'browsers.today': 'hoy',
+  'browsers.meta': 'entró {since} · último uso {used}',
+  'browsers.metaCurrent': 'este · entró {since}',
+  'browsers.metaApp':
+    'sigue mientras la app se use aquí, o hasta 30 días sin uso · último uso {used}',
+  'browsers.metaAppCurrent': 'este · sigue mientras la app se use aquí, o hasta 30 días sin uso',
+  'browsers.signOut': 'Cerrar sesión',
+  'browsers.close': 'Cerrar',
+  'browsers.closeLabel': 'Cerrar {name}',
+  'browsers.closeOthers': 'Cerrar las demás',
+  'browsers.closedOthers': {
+    one: '{count} sesión cerrada.',
+    other: '{count} sesiones cerradas.',
+  },
+  'browsers.noneClosed': 'No había otras en la lista para cerrar.',
+  'browsers.earlier':
+    'Los navegadores que conservan la sesión anterior tienen que volver a entrar.',
+  'browsers.hint':
+    'Un navegador sin uso durante 30 días queda fuera y vuelve a entrar con otea open. Hasta entonces, una ventana privada o un navegador sin sus datos pueden seguir en la lista, y uno con varias pestañas al actualizar puede aparecer más de una vez.',
   // Espacio en disco (src/app/disk.ts).
   'space.section': 'Espacio en disco',
   'space.sectionSub': 'lo que guardan los ítems cerrados',

@@ -15,12 +15,17 @@ on:
     paths:
       - "desktop/**"
       # What the app bundles from outside its folder (desktop/src/bundled-paths.test.ts keeps this exact).
+      - "src/app/owner-only.ts"
       - "src/app/process-start.ts"
+      - "src/cli/probe.ts"
       - "src/core/notes-fetch.ts"
       - "src/core/pending.ts"
+      - "src/core/sign-in-agents.ts"
       - "src/core/update-center.ts"
       - "src/core/waiting.ts"
       - "src/core/whats-new.ts"
+      - "src/server/signin-links.ts"
+      - "src/server/token.ts"
       - "ui/src/active-lease.ts"
       - "ui/src/attention.ts"
       - "ui/src/pending.ts"

@@ -67,6 +67,13 @@ import {
 } from '../app/boards.ts';
 import { branchNamedFirst } from '../app/branch-owner.ts';
 import { briefFor } from '../app/brief.ts';
+import {
+  APP_STAYS_SIGNED_IN,
+  type BrowserSession,
+  closeKeyWindow,
+  closeSession,
+  listSessions,
+} from '../app/browser-sessions.ts';
 import { carriedOwner, carriedText } from '../app/carried.ts';
 import {
   acceptProposal,
@@ -343,9 +350,10 @@ import { machineProjects } from '../server/hub.ts';
 import { formatCode } from '../server/lan.ts';
 import { ensureVapidKeys } from '../server/push.ts';
 import {
+  clearSignInLinks,
   issueSignInLink,
-  redeemSignInLink,
   SIGNIN_LINK_LIFETIME_MS,
+  takeSignInLink,
 } from '../server/signin-links.ts';
 import { ensureUiToken, readUiToken } from '../server/token.ts';
 import { notePickup } from '../store/assistant.ts';
@@ -5519,8 +5527,11 @@ async function serveUntil(
   // One server per Otea home: a second otea serve points at the one running.
   const running = await runningServer(home);
   if (running) return { ...pages(running.url, running.token, here), attached: true };
+  const fresh = readUiToken(home) === undefined;
   const token = ensureUiToken(home, { warn });
   const machine = openMachine();
+  // A key made now was never in a browser's cookie, so none is taken from one.
+  if (fresh) closeKeyWindow(machine);
   const source = machineProjects(process.env, machine);
   // The web server's modules load only here, so every other command starts without them.
   const [{ createServer }, { listen, localNetwork }, { pairingUrl }, update, dictation, ui] =
@@ -5552,7 +5563,8 @@ async function serveUntil(
   try {
     const server = createServer(source, {
       token,
-      redeemSignInLink: (given) => redeemSignInLink(home, given),
+      redeemSignInLink: (given) => takeSignInLink(home, given),
+      onNewKey: () => clearSignInLinks(home),
       machine,
       computer: hostname(),
       tailscale,
@@ -6108,14 +6120,61 @@ const devicesList: Command = {
   },
 };
 
+const BROWSER_NAMES: Record<BrowserSession['browser'], string> = {
+  app: 'Desktop app',
+  command: 'An otea command',
+  chrome: 'Chrome',
+  edge: 'Edge',
+  firefox: 'Firefox',
+  safari: 'Safari',
+  other: 'A browser',
+};
+
+const OS_NAMES: Record<BrowserSession['os'], string | undefined> = {
+  windows: 'Windows',
+  mac: 'macOS',
+  linux: 'Linux',
+  other: undefined,
+};
+
+const devicesBrowsers: Command = {
+  name: 'devices browsers',
+  summary:
+    'List what is signed in on this computer (browsers, the desktop app, otea commands), with when each was last used; otea devices revoke <id> closes one, except the app',
+  args: [],
+  options: {},
+  execute: async (input) => {
+    // Who is signed in as the person is the person's to see (person-only.ts).
+    await personOnly(input, 'otea devices browsers', 'shows who is signed in on this computer');
+    const sessions = withMachine(process.env, (machine) => listSessions(machine, Date.now()));
+    const text = sessions
+      .map(
+        ({ id, browser, os, createdAt, lastSeenAt }) =>
+          `${id}  ${[BROWSER_NAMES[browser], OS_NAMES[os]].filter(Boolean).join(' · ')}  signed in ${timeText(createdAt)}  last used ${timeText(lastSeenAt)}`,
+      )
+      .join('\n');
+    return { data: sessions, text: text || 'No browser is signed in' };
+  },
+};
+
 const devicesRevoke: Command = {
   name: 'devices revoke',
-  summary: 'Revoke a paired device: its token stops working at once, even while otea serve runs',
+  summary:
+    'Revoke a paired device, or close a browser session (otea devices browsers): it stops working at once, even while otea serve runs',
   args: ['id'],
   options: {},
   execute: async (input) => {
     const [id = ''] = input.args;
     await personOnly(input, 'otea devices revoke', 'changes which devices may enter');
+    // A browser session's id starts with b and is longer than a device's.
+    if (/^b[0-9a-f]{12}$/.test(id)) {
+      const closed = withMachine(process.env, (machine) => closeSession(machine, id));
+      if (closed === 'none') throw new OteaError('not_found', `No browser session ${id}`);
+      if (closed === 'app') {
+        throw new OteaError('forbidden', `${APP_STAYS_SIGNED_IN}; nothing was closed`);
+      }
+      return { data: { id, closed: true }, text: `Closed ${id}: that browser is signed out` };
+    }
     const device = withMachine(process.env, (machine) => revokeDevice(machine, id));
     return { data: device, text: `Revoked ${device.id} (${device.name})` };
   },
@@ -7621,6 +7680,7 @@ const OWN_COMMANDS: readonly Command[] = [
   serve,
   open,
   devicesList,
+  devicesBrowsers,
   devicesRevoke,
   ...PHONE_COMMANDS,
   mcp,

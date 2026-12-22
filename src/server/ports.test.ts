@@ -58,7 +58,7 @@ describe('sessions on several ports', () => {
   });
 
   it('names the session cookie after the bound port', async () => {
-    expect(await signIn(a)).toBe(`otea_session_${a.listening.port}=${TOKEN}`);
+    expect(await signIn(a)).toMatch(new RegExp(`^otea_session_${a.listening.port}=b[0-9a-f]`));
   });
 
   it('keeps one browser signed in to two servers at once', async () => {
