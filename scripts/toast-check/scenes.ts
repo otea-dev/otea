@@ -1130,7 +1130,9 @@ function v2Kit(name: string): V2Kit {
     });
   const back = (id: number, m: number, reason: string) =>
     levent(id, 'transitioned', PERSON, m, { from: 'sdo__review', to: 'sdo', reason });
-  const history = (rounds: 1 | 2 | 3, lastNote: string): unknown[] => {
+  // `handsIn`: the second round was handed in. Where the item is still being done in it (a question,
+  // the holder gone, at work) its files are attached and not handed in yet.
+  const history = (rounds: 1 | 2 | 3, lastNote: string, handsIn = true): unknown[] => {
     const out: unknown[] = [
       levent(1, 'created', PERSON, 3000, { state: 'saclarar' }),
       levent(2, 'claimed', V2_AGENT, 2990, { holder: V2_AGENT.name }),
@@ -1142,12 +1144,16 @@ function v2Kit(name: string): V2Kit {
       out.push(
         back(6, 1400, 'Que los títulos sean más largos, así se entiende sin leer el párrafo.'),
         levent(7, 'claimed', V2_AGENT, 1380, { holder: V2_AGENT.name }),
-        handoff(
-          8,
-          V2_AGENT,
-          600,
-          'Títulos más largos y cada palabra explicada en una frase. Quité «PSE» del capítulo.',
-        ),
+        ...(handsIn
+          ? [
+              handoff(
+                8,
+                V2_AGENT,
+                600,
+                'Títulos más largos y cada palabra explicada en una frase. Quité «PSE» del capítulo.',
+              ),
+            ]
+          : []),
       );
     if (rounds >= 3)
       out.push(
@@ -1537,7 +1543,7 @@ function v2Kit(name: string): V2Kit {
     ];
   }
   if (variant === 'merge') ex.mergeRound = { files: 2 };
-  add(it, history(rounds, last), evi, ex);
+  add(it, history(rounds, last, reviewing), evi, ex);
   void stdBlock;
   return { items, events, evidence, extra, files };
 }

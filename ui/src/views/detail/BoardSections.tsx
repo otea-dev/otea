@@ -125,6 +125,7 @@ export function HandChecklist({
   };
   return (
     <div className="bi-check bi-hand" data-c>
+      {rows.length ? <h3 className="bi-hand-h">{t('bi.hand.title')}</h3> : null}
       {rows.map((row) => {
         const editing = open === row.ref && !!row.part;
         const control = row.control ?? null;

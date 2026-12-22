@@ -107,6 +107,7 @@ import { useOverlaps } from './overlaps.ts';
 import { PhoneItem, type WorkedSec } from './PhoneItem.tsx';
 import { ProofChecklist } from './ProofChecklist.tsx';
 import {
+  deliveredOf,
   distinctFiles,
   partNames,
   phoneRounds,
@@ -373,10 +374,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     const held = Array.isArray(value)
       ? value.length > 0
       : value != null && String(value).trim() !== '';
-    return held || item.evidence.some(({ module }) => module === ref);
+    return held || item.evidence.some(({ module, size }) => module === ref && size !== 0);
   };
+  // A file the step still asks for is missing in the checklist as it is on its card: one reading
+  // (evidenceGaps), with the round's own files where the part asks for fresh ones.
+  const lacking = live ? [...missing, ...evidenceGaps(live, item).required] : missing;
   const hand =
-    live && ownStep ? handRows(live, ownStep, missing, item.fields, filled, block0?.waived) : [];
+    live && ownStep ? handRows(live, ownStep, lacking, item.fields, filled, block0?.waived) : [];
 
   // ---- notes to the agent while it does its step (the notes mock) ----
   const thread = useMemo(() => threadOf(block, item.events), [block, item.events]);
@@ -411,7 +415,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // What the agent has to hand, read only: its parts, then the wait for your notes' answers.
   const agentHand =
     live && agentStep
-      ? handRows(live, agentStep, missing, item.fields, undefined, block0?.waived)
+      ? handRows(live, agentStep, lacking, item.fields, filled, block0?.waived)
       : [];
   const deliverable = agentHand.filter((r) => r.required && r.ref !== NOTE_REF);
   const had = { done: deliverable.filter((r) => r.ok).length, of: deliverable.length };
@@ -1493,13 +1497,15 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       })()}
       delivery={(() => {
         const asked = new Set(live?.form.map(({ ref }) => ref));
+        // The one reading of what was delivered, the phone's too.
+        const split = deliveredOf(readerRounds, item.evidence, item.turn);
         const delivery = deliveryOf({
           item,
           type,
-          current: roundView?.current,
+          current: split?.current,
           gaps: live ? evidenceGaps(live, item) : undefined,
         });
-        const total = roundView ? roundView.all : distinctFiles(item.evidence);
+        const total = split ? split.all : distinctFiles(item.evidence);
         const lead = sections.find(({ key }) => key === 'say');
         const work = sections.filter(
           ({ key }) => live && key.startsWith('f:') && !asked.has(key.slice(2)),
@@ -1527,11 +1533,11 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           <DeliverySection
             id={item.id}
             delivery={delivery}
-            marks={marksOn}
-            round={round > 0 ? round : null}
+            marks={split ? handed.marks : NO_MARKS}
+            round={split ? split.n : round > 0 ? round : null}
             total={total}
-            fresh={roundView ? roundView.fresh : total}
-            inRound={!!roundView}
+            fresh={split ? split.fresh : total}
+            inRound={!!split && split.others > 0}
             gaps={live ? evidenceGaps(live, item) : undefined}
             folded={[]}
             canWrite={canWrite}
@@ -1540,7 +1546,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             lead={lead?.node}
             merge={mergeNode}
             canAttach={item.turn !== 'none'}
-            others={roundView?.others ?? 0}
+            others={split?.others ?? 0}
             inCard={item.responsive?.current === true}
             loose={
               delivery.loose.length ? (

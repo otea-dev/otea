@@ -58,6 +58,7 @@ import { PhoneDiffFiles } from './PhoneDiff.tsx';
 import { PickForm, type PickMade } from './PickForm.tsx';
 import {
   compareFiles,
+  deliveredOf,
   distinctFiles,
   fileMarks,
   type HandedField,
@@ -76,6 +77,7 @@ import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
 import { TechDetails } from './TechDetails.tsx';
 import { ApproveButton, ASK_MS, BarStatus, useHeldKey } from './v2/DecisionBar.tsx';
+import { deliveryOf } from './v2/parts.ts';
 
 // Reviewing an item on the phone (mobile mock 2, 2b): what was delivered first (the round's note,
 // its evidence, what you asked the round before), the rounds of the step as one segment (Ronda N ·
@@ -241,7 +243,10 @@ function Files({
   onSeen,
   seen,
   inCard = false,
+  order: cardsIn = [],
 }: {
+  // The board's parts in the order their cards stand (the desk's); files of no part go after.
+  order?: readonly (string | undefined)[];
   evidence: readonly Evidence[];
   // While you review: a comment left from the reader (it goes with a send-back).
   comment?: ReaderNote | undefined;
@@ -333,6 +338,11 @@ function Files({
     }
     (images.includes(e) ? card.images : card.files).push(e);
   }
+  const rank = (key: string) => {
+    const at = cardsIn.indexOf(key);
+    return at < 0 ? cardsIn.length : at;
+  };
+  cards.sort((a, b) => rank(a.key) - rank(b.key));
   const fileRow = (e: Evidence) => (
     <button
       key={e.id}
@@ -585,6 +595,8 @@ function RoundView({
   prior,
   newest,
   total,
+  every,
+  order,
   now,
   notes,
   parts,
@@ -621,6 +633,10 @@ function RoundView({
   seen?: ReadonlySet<number> | undefined;
   // How many files the item has in all (the same bytes once): «5 archivos en esta ronda · 11 en total».
   total: number;
+  // Every file of the item, where the delivery is not split by round (deliveredOf): what is shown.
+  every?: readonly Evidence[] | undefined;
+  // The board's parts in the order their cards stand, the desk's.
+  order: readonly (string | undefined)[];
 }) {
   // What a person judges leads: a text the step handed in (a draft, the options, the findings) is
   // read here, right under the delivery note; only the plain values (the branch, a commit) wait
@@ -629,13 +645,14 @@ function RoundView({
   const plain = handed?.filter((f) => !f.long) ?? [];
   // Every part of the round is a card (the desk's cards): the pictures, the diff, the logs, the other
   // files. Nothing of what was delivered is folded away; only the branch and the fields are.
-  const count = distinctFiles(r.evidence);
+  const evidence = every ?? r.evidence;
+  const count = distinctFiles(evidence);
   // The card's files are of the newest round, while the card is current: an older round did not have them.
   const inCard = useContext(CardFiles) && newest;
   const summary =
     inCard && count === 0
       ? t('sheet.files.inCard')
-      : newest
+      : newest && !every
         ? total > count
           ? t('sheet.files.round', { count, all: total })
           : t('sheet.files', { count: total })
@@ -680,9 +697,10 @@ function RoundView({
       <section className="p-part" data-c>
         <Lab x={summary || '—'}>{t('sheet.evidence')}</Lab>
         <Files
-          evidence={r.evidence}
+          evidence={evidence}
           noted={notes?.noted}
-          marks={prior ? fileMarks(prior.evidence, r.evidence, blind) : undefined}
+          marks={prior && !every ? fileMarks(prior.evidence, r.evidence, blind) : undefined}
+          order={order}
           parts={parts}
           decide={decide}
           comment={comment}
@@ -880,6 +898,10 @@ export function PhoneItem(p: PhoneItemProps) {
   const shown = pick === 'compare' ? null : (rounds.find((r) => r.n === pick) ?? rounds[0] ?? null);
   const newest = rounds[0];
   const before = rounds[1];
+  // The one reading of what was delivered, the desk's too: where the newest round stands apart from
+  // the rest, and the order of the parts' cards.
+  const split = deliveredOf(rounds, item.evidence, item.turn);
+  const cardOrder = deliveryOf({ item, type: p.type }).parts.map(({ entry }) => entry.id);
 
   // The files the person has opened in the reader, for Aprobar to say what is left unseen.
   const own = useOpened(item.id, app.session.canWrite);
@@ -1283,7 +1305,23 @@ export function PhoneItem(p: PhoneItemProps) {
             technicalNotices={shown === newest ? p.technicalNotices : undefined}
             blind={blind}
             total={distinctFiles(item.evidence)}
+            every={shown === newest && !split ? item.evidence : undefined}
+            order={cardOrder}
           />
+        ) : rounds.length === 0 && item.evidence.length ? (
+          // Nothing handed in yet: what is attached so far is shown all the same, as on the desk.
+          <section className="p-part" data-c>
+            <Lab x={t('sheet.files', { count: distinctFiles(item.evidence) })}>
+              {t('sheet.evidence')}
+            </Lab>
+            <Files
+              evidence={item.evidence}
+              parts={parts}
+              order={cardOrder}
+              onSeen={markSeen}
+              seen={seen}
+            />
+          </section>
         ) : null}
 
         {item.responsive ? (

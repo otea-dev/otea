@@ -819,6 +819,7 @@ export const detail = {
   'bi.approve.shortOne': '{name} ({have} of {min})',
   'bi.hand.note': 'Handoff note',
   'bi.hand.missing': 'missing',
+  'bi.hand.title': 'What this step asks for',
   'bi.hand.optional': 'optional',
   'bi.hand.group': '{name}: at least {min} of {list}',
   'bi.hand.ready': 'ready',

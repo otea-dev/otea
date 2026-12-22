@@ -215,7 +215,9 @@ describe('what was delivered, on the desk and on the phone', () => {
     const list = root.querySelector('.bi-hand');
     expect(text(list?.querySelector('h3'))).toBe('Lo que pide este paso');
     const row = (name: string) =>
-      [...(list?.querySelectorAll('.hc') ?? [])].find((r) => text(r.querySelector('.hn')) === name);
+      [...(list?.querySelectorAll('.hc') ?? [])].find((r) =>
+        text(r.querySelector('.hn')).startsWith(name),
+      );
     expect(row('Barro')?.classList.contains('ok')).toBe(false);
     // Optional, with a file: done, as its card shows.
     expect(row('Arte conceptual')?.classList.contains('ok')).toBe(true);
