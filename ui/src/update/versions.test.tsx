@@ -171,7 +171,7 @@ describe('«Restart and update»', () => {
     const w = await open();
     await press(buttonNamed(w, 'Restart and update'));
     await say({ restarting: 'checking' });
-    expect(buttonNamed(w, 'Looking for a newer one…').hasAttribute('disabled')).toBe(true);
+    expect(buttonNamed(w, 'Looking for a newer one…')?.hasAttribute('disabled')).toBe(true);
     await say({ phase: 'downloading', next: '0.24.0', restarting: 'newer', percent: 40 });
     expect(dialog()?.textContent).toContain(
       'There is a newer one, 0.24.0: downloading it, then restarting.',
@@ -204,7 +204,9 @@ describe('«Restart and update»', () => {
   it('says it in Spanish', async () => {
     setLanguage('es');
     await desk(view({ phase: 'downloading', next: '0.24.0', restarting: 'newer' }));
-    expect(dialog()?.textContent).toContain('Hay una más nueva, la 0.24.0: la descargo y reinicio.');
+    expect(dialog()?.textContent).toContain(
+      'Hay una más nueva, la 0.24.0: la descargo y reinicio.',
+    );
   });
 });
 

@@ -71,6 +71,10 @@ export function npmBridge(): UpdateBridge {
     restart: async () => {},
     // An address built here from a version the server gave and this page validated, never taken as given.
     openRelease: async (which) => {
+      if (which === 'all') {
+        window.open('https://github.com/otea-dev/otea/releases', '_blank', 'noopener,noreferrer');
+        return;
+      }
       const version = which === 'current' ? last.current : last.next;
       const url = version
         ? `https://github.com/otea-dev/otea/releases/tag/v${version}`
