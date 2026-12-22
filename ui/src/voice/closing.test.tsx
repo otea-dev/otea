@@ -25,17 +25,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+let close: () => void = () => undefined;
+function Sheet() {
+  const [open, setOpen] = useState(true);
+  close = () => setOpen(false);
+  return (
+    <BottomSheet open={open} label="x" onClose={close}>
+      <p className="inside">x</p>
+    </BottomSheet>
+  );
+}
+
 it("a phone sheet's content is out of reach as soon as it starts to close", async () => {
-  let close: () => void = () => undefined;
-  function Sheet() {
-    const [open, setOpen] = useState(true);
-    close = () => setOpen(false);
-    return (
-      <BottomSheet open={open} label="x" onClose={close}>
-        <p className="inside">x</p>
-      </BottomSheet>
-    );
-  }
   page = mount(<Sheet />);
   await settle();
   expect(isShown(document.querySelector('.inside'))).toBe(true);
