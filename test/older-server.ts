@@ -54,6 +54,9 @@ export type OlderServer = {
   child: ChildProcess;
   pid: number;
   port: number;
+  // Whether this very process still runs, from its own handle. Not by `pid`: Windows gives the id of
+  // one that ended to the next process to start, seconds later.
+  running: () => boolean;
   // Takes the install's files away, as an upgrade that replaces the folder does.
   uninstall: () => void;
   stop: () => void;
@@ -92,6 +95,7 @@ export async function startOlderServer(
     child,
     pid: child.pid ?? 0,
     port,
+    running: () => child.exitCode === null && child.signalCode === null,
     uninstall,
     stop: () => {
       child.kill();
