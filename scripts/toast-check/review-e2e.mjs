@@ -248,10 +248,26 @@ async function desk(browser, link, { width, height, scheme }) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  // What the page asked the desk, kept to tell a lost click from a slow or missing item view.
+  const asked = [];
+  const api = (url) => url.includes('/api/') && new URL(url).pathname;
+  page.on('request', (r) => api(r.url()) && asked.push(`${Date.now()} > ${api(r.url())}`));
+  page.on(
+    'response',
+    (r) => api(r.url()) && asked.push(`${Date.now()} < ${r.status()} ${api(r.url())}`),
+  );
   await page.goto(link);
   await page.getByText(TITLE).first().click();
   const open = page.getByRole('button', { name: /Leer uno a uno|Revisar la entrega/ }).first();
-  await open.waitFor();
+  try {
+    await open.waitFor();
+  } catch (error) {
+    const body = await page.locator('body').innerText();
+    console.log(
+      `the review button did not show\nurl: ${page.url()}\n${body.slice(0, 2000)}\n${asked.slice(-40).join('\n')}`,
+    );
+    throw error;
+  }
   return { context, page, open, errors };
 }
 

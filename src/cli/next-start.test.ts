@@ -97,12 +97,13 @@ describe('next: the one command only for an agent that started the new way', () 
 
     expect(first.out).toContain(`otea handoff ${id} --note`);
     expect(first.out).toContain('--commit');
-    expect(first.out).toMatch(/--commit --push\n/);
+    // With the estimates still empty, the one command takes them too.
+    expect(first.out).toContain('--commit --push --field "Esfuerzo=<…>" --field "Impacto=<…>"\n');
     expect(first.out).not.toContain('otea wait --turn agent --unclaimed');
     // Read again later, with no options: the fact was noted at its start, not guessed from this call.
     const later = await ok('next', '--brief', '--as', 'newbie');
     expect(later.out).toContain('--commit');
-    expect(later.out).toMatch(/--commit --push\n/);
+    expect(later.out).toContain('--commit --push --field "Esfuerzo=<…>" --field "Impacto=<…>"\n');
   }, 60_000);
 
   // Told to hand in and wait in one background command, an agent said «handed in» and ended before the

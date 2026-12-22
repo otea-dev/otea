@@ -103,6 +103,23 @@ describe('otea next --claim --copy', () => {
     expect(git('branch', '--show-current')).toBe('main');
   }, 60_000);
 
+  // The step's text was written before the copy was: it asked for the Branch Otea had just written,
+  // and told the agent to set it and push nothing until then.
+  it('says of the branch what is so once the copy has it, never that it is still to set', async () => {
+    // Said whole, so it starts on the step that hands the branch in.
+    await ok(
+      ...['create', '--collection', 'Cambios', '--title', 'Make it faster'],
+      ...['--field', 'Qué quiero=otro puerto', '--field', 'Cómo lo valido=npm test'],
+      ...['--field', 'Clase de cambio=Otro'],
+    );
+    const claimed = await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    expect(claimed.out).toContain('Hacerlo, round 1');
+    expect(claimed.out).not.toMatch(/✗ Rama/);
+    expect(claimed.out).not.toContain('push nothing until it is set');
+    expect(claimed.out).toMatch(/✓ Rama/);
+    expect(claimed.out).toMatch(/\S+make-it-faster: you may push while you do/);
+  }, 60_000);
+
   it('tells the agent what Otea will run when it hands in, as the person accepted it, and nothing when nothing is', async () => {
     const quiet = await ok('next', '--collection', 'Cambios', '--claim', '--copy');
     expect(quiet.out).not.toContain("Otea runs the project's checks");

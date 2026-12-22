@@ -1,0 +1,56 @@
+{
+  "version": "0.24.0",
+  "date": "2026-12-22",
+  "en": {
+    "title": "What waits for you, and the decision always at hand",
+    "news": [
+      {
+        "title": "The item's page, in the order you review",
+        "text": "First what holds it, then what was asked, what was delivered in cards, and your decision. Send back and Approve stay in sight at the foot, on the computer and the phone."
+      },
+      {
+        "title": "Approve asks before it skips something",
+        "text": "It is never blocked because you did not open a file. If something is unseen, missing or unsent, the first press says so and a second one approves. A double click does not count as two."
+      },
+      {
+        "title": "Free disk space, if you want",
+        "text": "Otea frees nothing on its own. In Settings you can choose that old closed items let go of their heavy files: texts, notes and decisions stay, and the files wait 7 days of use in the trash."
+      },
+      {
+        "title": "Otea moves in one way",
+        "text": "The panel, the phone's sheets, your turn, the theme and publishing a board now move with the same soft line as the conversation. With reduced motion, a short fade."
+      }
+    ],
+    "fixes": [
+      "An agent takes fewer steps and reads less to do each task.",
+      "On the phone, the counts and notices of an item are the same as on the computer.",
+      "The connection steps are marked done only when the assistant is really connected."
+    ]
+  },
+  "es": {
+    "title": "Lo que te espera, y la decisión siempre a mano",
+    "news": [
+      {
+        "title": "La página del ítem, en el orden en que revisas",
+        "text": "Primero lo que lo frena, después lo que se pidió, lo que se entregó en tarjetas y tu decisión. Devolver y Aprobar quedan siempre a la vista, al pie, en la computadora y en el teléfono."
+      },
+      {
+        "title": "Aprobar avisa antes de saltarse algo",
+        "text": "Nunca se bloquea porque no abriste un archivo. Si queda algo sin ver, sin adjuntar o sin enviar, el primer toque lo dice y el segundo aprueba. Un doble clic no cuenta como dos."
+      },
+      {
+        "title": "Libera espacio en disco, si quieres",
+        "text": "Otea no libera nada por su cuenta. En Configuración puedes elegir que los ítems cerrados hace tiempo suelten sus archivos pesados: textos, notas y decisiones quedan, y lo liberado espera 7 días de uso en la papelera."
+      },
+      {
+        "title": "Otea se mueve de una sola manera",
+        "text": "El panel, las hojas del teléfono, Te toca, el tema y la publicación de un tablero se mueven con la misma línea suave de la conversación. Con movimiento reducido, un fundido corto."
+      }
+    ],
+    "fixes": [
+      "Un agente da menos pasos y lee menos para hacer cada tarea.",
+      "En el teléfono, los números y avisos de un ítem son los mismos que en la computadora.",
+      "Los pasos de conexión se marcan como hechos solo cuando el asistente está conectado de verdad."
+    ]
+  }
+}
