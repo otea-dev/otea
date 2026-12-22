@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
+import { toastOverReview } from './over-review.mjs';
 
 const exec = promisify(execFile);
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -421,7 +422,13 @@ async function main() {
     );
     await otea(['handoff', item, '--note', 'Añadí el IVA y el aviso de envío.'], 'quill');
 
-    const main = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });
+    const main = await desk(browser, server.link, {
+      width: 1366,
+      height: 820,
+      scheme: 'light',
+      // Without the service worker: a save is made to fail below.
+      before: () => undefined,
+    });
     const { page, errors } = main;
     await sleep(800);
     await shot(page, 'item-1366-light');
@@ -456,6 +463,19 @@ async function main() {
     await page.mouse.up();
     await sleep(500);
     await shot(page, 'note-box-1366-light');
+    // A note that does not save is said over the review, and reached by keyboard.
+    const saving = '**/api/items/*/notes';
+    await page.route(saving, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 500, body: '{}' })
+        : route.continue(),
+    );
+    const words = rv(page).locator('.rv-composer textarea');
+    await words.fill('La franja amarilla tapa el título: bájala.');
+    await words.press('Control+Enter');
+    await toastOverReview(page, 'a note that did not save');
+    await shot(page, 'note-not-saved-1366-light');
+    await page.unroute(saving);
     await note(page, 'La franja amarilla tapa el título: bájala.');
     await sleep(500);
     await shot(page, 'zone-note-1366-light');
@@ -664,6 +684,26 @@ async function main() {
     );
     errors.push(...third.errors);
     await third.context.close();
+    // The Undo of an approval just given stays in sight over a review opened after it.
+    const extra = await otea(
+      ['create', '--collection', 'Tasks', '--title', 'Otra tarea', '--field', 'What is needed=x'],
+      'lumen',
+    );
+    const other = extra.match(/[A-Z]+-\d+/)?.[0];
+    await otea(['next', '--claim'], 'quill');
+    await otea(['update', other, '--field', 'What I did=x'], 'quill');
+    await otea(['handoff', other, '--note', 'Lista.'], 'quill');
+    const undone = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });
+    await rv(undone.page).waitFor({ state: 'detached' });
+    await undone.page.getByText('Otra tarea').first().click();
+    await undone.page.locator('[data-move="done"]:visible').first().click();
+    await undone.page.locator('.toast [data-undo]:visible').waitFor();
+    await undone.page.getByText(TITLE).first().click();
+    await undone.open.click();
+    await toastOverReview(undone.page, 'the Undo of an approval');
+    await shot(undone.page, 'undo-over-review-1366-light');
+    errors.push(...undone.errors);
+    await undone.context.close();
     for (const [width, height, scheme] of [
       [1366, 820, 'dark'],
       [1920, 1080, 'light'],
