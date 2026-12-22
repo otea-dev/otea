@@ -126,9 +126,12 @@ describe('a wait of hours, as a real process, when the project changes under it'
   it('a newer Otea migrated the database: it ends saying so, with the command to wait again, not a column name', async () => {
     const started = await waiting();
 
-    // What a newer version does: changes the tables and counts one more migration.
-    rewrite('ALTER TABLE events RENAME COLUMN item_id TO subject');
-    rewrite('PRAGMA user_version = 9999');
+    // What a newer version does: changes the tables and counts one more migration, in one
+    // transaction, so the wait never sees one without the other.
+    rewrite(`BEGIN IMMEDIATE;
+      ALTER TABLE events RENAME COLUMN item_id TO subject;
+      PRAGMA user_version = 9999;
+      COMMIT;`);
     await until(() => ended(started) !== undefined, 60_000);
 
     const said = ended(started);
