@@ -585,6 +585,11 @@
   color: var(--on-you);
   font: 600 11px / 17px var(--mono);
 }
+.rv-card-said {
+  margin: 0;
+  color: var(--ink-3);
+  font: 500 13px var(--sans);
+}
 .rv-card-float {
   display: flex;
   justify-content: flex-end;

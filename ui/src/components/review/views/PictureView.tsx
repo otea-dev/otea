@@ -779,6 +779,12 @@ export function PictureView({
             </button>
           )}
         </div>
+        {/* No line to draw, or not all of it outlined: it is said, as on the desk. */}
+        {tells && found && (found.zones === 0 || found.unbounded) ? (
+          <p className="rv-card-said" role="status">
+            {diffWords(found)}
+          </p>
+        ) : null}
         <div className="rv-card-float">
           {tells && changes.length > 0 ? (
             <button
