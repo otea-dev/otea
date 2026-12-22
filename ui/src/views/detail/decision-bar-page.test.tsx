@@ -80,10 +80,11 @@ const file = (id: number, module: string, filename: string): Evidence => ({
 
 const two = [file(1, 'eart', 'a.png'), file(2, 'eswamp', 'b.png')];
 // The server's reading of the round: the desk's review approves only what it can tell it shows.
-const serveHandIn = (files: Evidence[]) =>
+const serveHandIn = (files: Evidence[], progress?: Record<string, number>) =>
   stubServer((path) =>
     path.endsWith('/hand-in')
       ? {
+          ...(progress ? { progress } : {}),
           item: 'CRI-1',
           round: 1,
           handoff: 'sconcept:3',
@@ -247,6 +248,25 @@ describe('the decision bar on the item page', () => {
     expect(buttons.map((b) => b.textContent)).toEqual(['Devolver…', 'Aprobar']);
     expect(approveIn(root)?.disabled).toBe(false);
     expect(statusIn(root)).toBe('2 de 2 sin ver');
+  });
+
+  it('asks before approving a delivery with a file marked to change, on the desk and the phone', async () => {
+    for (const phone of [false, true]) {
+      made = [];
+      serveHandIn(two, { total: 2, seen: 2, unseen: 0, same: 0, ok: 0, fix: 1 });
+      open(review(two), phone);
+      await settle();
+      const approve = () => document.querySelector<HTMLButtonElement>('[data-move="sanimate"]');
+      await click(approve());
+      await frames();
+      expect(made).toEqual([]);
+      expect(document.body.textContent).toContain('1 marcado para cambiar');
+      later(ARM_GUARD_MS + 50);
+      await click(approve());
+      await frames();
+      expect(made).toEqual(['sanimate']);
+      page?.unmount();
+    }
   });
 
   it('is the page’s one decision row: Aprobar and Devolver stand nowhere else on the desk', () => {
