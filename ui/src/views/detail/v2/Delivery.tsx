@@ -90,7 +90,7 @@ function Thumb({
   const url = useFileUrl();
   const picture = <img src={url(file)} alt={file.caption ?? file.filename} loading="lazy" />;
   return (
-    <figure className="iv2-th">
+    <figure className="iv2-th" data-ev-ids={file.id}>
       {onOpen ? (
         <button
           type="button"
@@ -203,7 +203,7 @@ function Names({
   return (
     <ul className={quiet ? 'iv2-names quiet' : 'iv2-names'}>
       {files.slice(0, SHOWN).map((e) => (
-        <li key={e.id}>
+        <li key={e.id} data-ev-ids={e.id}>
           <button type="button" onClick={() => onRead?.(e.id)}>
             <span className="iv2-fn mono">{e.filename}</span>
           </button>
@@ -342,7 +342,12 @@ function PartCard({
       </section>
     );
   return (
-    <section className="iv2-part" data-module={part.entry.module} aria-labelledby={id}>
+    <section
+      className="iv2-part"
+      data-module={part.entry.module}
+      data-ev-ids={part.here.map((e) => e.id).join(' ')}
+      aria-labelledby={id}
+    >
       <header className="iv2-part-head">
         <span className="iv2-part-ic" aria-hidden="true">
           <TypeIcon name={icon} size={15} />

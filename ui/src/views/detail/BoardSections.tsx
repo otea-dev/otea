@@ -594,7 +594,7 @@ function Prow({ x, now, extra }: { x: LinkedView; now: number; extra?: ReactNode
   const app = useApp();
   const look = lookOfLinked(x, now);
   return (
-    <div className="prow">
+    <div className="prow" data-link={x.id}>
       <button type="button" className="pmain" onClick={() => app.openItem(x.id)}>
         <NodeGlyph look={look} size={16} />
         <span className="pid">{x.id}</span>

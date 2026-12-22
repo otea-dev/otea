@@ -1,30 +1,46 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Prof } from '../../components/Prof.tsx';
 import { t } from '../../i18n/i18n.ts';
-import { C } from '../../motion/curves.ts';
-import { reduced } from '../../motion/reduced.ts';
+import { arrivedSince, type Seen } from '../../motion/arrivals.ts';
+import { growLane } from '../../motion/grow.ts';
+import type { ItemEvent } from '../../types.ts';
 import type { HistoryLine } from './history.ts';
+import { decisionHeld } from './item-motion.ts';
+
+// What the person typed comes back to them already read: a note of theirs, a field they filled.
+const echoed = (e: ItemEvent) =>
+  e.actor.kind === 'human' && (e.type === 'updated' || e.type.startsWith('note_'));
 
 // History (SPEC §10.3, mock:638-649): one lane with dots, mono times, the words, any quote in italic
-// serif, who under it. Events that arrive while the item is open resolve from the top.
-export function History({ lines, id }: { lines: HistoryLine[]; id: string }) {
-  const known = useRef<{ id: string; max: number } | null>(null);
+// serif, who under it. For an event that arrives while the item is open, the lane grows to it.
+export function History({
+  lines,
+  id,
+  events,
+  offline,
+}: {
+  lines: HistoryLine[];
+  id: string;
+  events: readonly ItemEvent[];
+  offline: boolean;
+}) {
+  const seen = useRef<Seen | null>(null);
   const list = useRef<HTMLOListElement>(null);
+  const stop = useRef<() => void>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per item
+  useLayoutEffect(() => () => stop.current?.(), [id]);
   useLayoutEffect(() => {
-    const max = Math.max(0, ...lines.map((l) => l.id));
-    const before = known.current;
-    known.current = { id, max };
-    if (!before || before.id !== id || reduced() || !list.current) return;
-    for (const li of list.current.querySelectorAll<HTMLElement>('li[data-ev]')) {
-      if (Number(li.dataset.ev) <= before.max) continue;
-      li.animate(
-        [
-          { opacity: 0, transform: 'translateY(-4px)' },
-          { opacity: 1, transform: 'none' },
-        ],
-        { duration: 380, delay: 200, easing: C.glide, fill: 'backwards' },
-      );
-    }
+    const look = arrivedSince(seen.current, { id, events, offline });
+    seen.current = look.seen;
+    const ol = list.current;
+    if (!ol || look.arrived.length === 0) return;
+    const news = new Set(look.arrived.filter((e) => !echoed(e)).map((e) => e.id));
+    const fresh = [...ol.querySelectorAll<HTMLElement>('li[data-ev]')].filter((li) =>
+      news.has(Number(li.dataset.ev)),
+    );
+    if (fresh.length === 0) return;
+    stop.current?.();
+    stop.current = growLane(ol, fresh, decisionHeld(id));
   });
   return (
     <div className="d-hist" data-c>
