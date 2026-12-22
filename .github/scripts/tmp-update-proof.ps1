@@ -90,7 +90,7 @@ function Case($label, [string[]]$agents, [string[]]$arguments) {
 }
 
 Case 'one-wait-quit' @('wait') @('--updated', '/S')
-Case 'one-wait-restart' @('wait') @('--updated', '/S', '--force-run')
 Case 'one-mcp-restart' @('mcp') @('--updated', '/S', '--force-run')
 Case 'wait-and-mcp' @('wait', 'mcp') @('--updated', '/S')
+Case 'none-quit' @() @('--updated', '/S')
 Get-Content $log | Add-Content $env:GITHUB_STEP_SUMMARY

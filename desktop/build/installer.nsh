@@ -22,6 +22,12 @@ Var pid
   !endif
   !insertmacro IS_POWERSHELL_AVAILABLE
   !insertmacro _CHECK_APP_RUNNING
+  ; The template's search counts what it finds with .Count, which Windows PowerShell 5.1 does not
+  ; give one process: an `otea wait` or `otea mcp` alone would outlive the update, on the old
+  ; version. Its kill ends one as well, and nothing where nothing runs.
+  ${If} $IsPowerShellAvailable == 0
+    !insertmacro KILL_PROCESS "${APP_EXECUTABLE_FILENAME}" 1
+  ${EndIf}
 !macroend
 
 !macro oteaPath ACTION
