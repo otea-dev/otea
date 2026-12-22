@@ -35,6 +35,14 @@ function enough(card: Box, view: Box): boolean {
   return shown >= Math.min(height, screen) / 2 - 1;
 }
 
+// A card's content is what is being read: half the screen of it is in sight, or all of it.
+export function reading(body: Box, view: Box): boolean {
+  const height = body.bottom - body.top;
+  const screen = view.bottom - view.top;
+  const shown = Math.min(body.bottom, view.bottom) - Math.max(body.top, view.top);
+  return shown >= Math.min(height, screen / 2) - SLACK;
+}
+
 function join(spans: readonly Span[], [from, to]: Span): Span[] {
   const apart = spans.filter(([a, b]) => b < from - SLACK || a > to + SLACK);
   const met = spans.filter((s) => !apart.includes(s));

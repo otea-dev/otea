@@ -55,7 +55,7 @@ import { Card } from './Card.tsx';
 import { FullView } from './FullView.tsx';
 import { useGivenFocus } from './given-focus.ts';
 import { leaveReviewNote } from './note-queue.ts';
-import { look as lookAtCard, type Trace } from './sight.ts';
+import { look as lookAtCard, reading, type Trace } from './sight.ts';
 import { useMarks } from './use-marks.ts';
 
 // The review of a hand-in on a phone: one column of cards, one per file or group of sizes, each with
@@ -338,6 +338,16 @@ function Body({
     if (current) onAt?.(files.findIndex((f) => f.id === current.after.id));
   }, [current?.after.id]);
 
+  // Which card's verdict stays at the foot of the screen (sight.ts); the others' lie at their end.
+  const stick = useCallback(() => {
+    const view = feed.current?.getBoundingClientRect();
+    if (!view) return;
+    for (const el of feed.current?.querySelectorAll<HTMLElement>('.rvp-card') ?? []) {
+      const body = el.querySelector('[data-body]')?.getBoundingClientRect();
+      el.toggleAttribute('data-reading', !!body && reading(body, view));
+    }
+  }, []);
+
   // A file is seen once its view drew it and it was on the screen, with nothing lying over it.
   const look = useRef<(ids: number[]) => void>(() => undefined);
   look.current = (ids) => {
@@ -352,6 +362,7 @@ function Body({
   const glance = useRef<() => void>(() => undefined);
   glance.current = () => {
     measure();
+    stick();
     if (covered || document.visibilityState === 'hidden') return;
     const whole = root.current?.querySelector<HTMLElement>('.rvp-full');
     const cards = whole
@@ -401,7 +412,10 @@ function Body({
     return () => window.clearInterval(timer);
   }, [covered, full]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: when the cards change
-  useLayoutEffect(() => measure(), [list.length, unfolded]);
+  useLayoutEffect(() => {
+    measure();
+    stick();
+  }, [list.length, unfolded]);
 
   const close = useRef(onClose);
   close.current = onClose;
@@ -801,12 +815,9 @@ function Body({
     ? rv(data.failed ? 'progress.unread' : 'progress.reading')
     : hand.rounds.length === 0
       ? rv('progress.none')
-      : [
-          count.unseen
-            ? mv('phone.left', { count: count.unseen, total: count.total })
-            : mv('phone.seenAll'),
-          ...(unshowable ? [mv('phone.cannotShow', { count: unshowable })] : []),
-        ].join(' · ');
+      : count.unseen
+        ? mv('phone.left', { count: count.unseen, total: count.total })
+        : mv('phone.seenAll');
   const warn = decide?.warn && !ask?.includes(decide.warn) ? decide.warn : undefined;
   // `rvn`: one of the page's notices beside Aprobar.
   const says: { text: string; warn?: true; rvn?: true }[] = [
@@ -872,6 +883,7 @@ function Body({
             rv(`kind.${i.kind}`),
             olderRound(i),
             stateWord(review, i),
+            cant.has(i.key) || isFreed(i.after) ? mv('phone.cant') : '',
             status(i).verdict === 'ok'
               ? rv('ok.done')
               : status(i).verdict === 'fix'
@@ -1019,6 +1031,7 @@ function Body({
         status={said}
         meta={meta(item)}
         gone={isFreed(item.after) ? 'freed' : undefined}
+        round={item.round}
         offline={offline}
         onUnfold={() => {
           setCurrentFile(item.after.id);
@@ -1102,7 +1115,19 @@ function Body({
             aria-haspopup="dialog"
             onClick={() => setSheet('list')}
           >
-            <span aria-live="polite">{progress}</span>
+            <span aria-live="polite">
+              {progress}
+              {unshowable ? (
+                <em
+                  className="rvp-cant"
+                  role="img"
+                  aria-label={mv('phone.cannotShow', { count: unshowable })}
+                >
+                  <Icon name="warn" />
+                  {unshowable}
+                </em>
+              ) : null}
+            </span>
             <span className="rv-progress" aria-hidden="true">
               <i
                 style={{
@@ -1150,7 +1175,12 @@ function Body({
             </button>
           </p>
         ) : null}
-        <div ref={feed} className="rvp-feed" onScroll={() => window.requestAnimationFrame(measure)}>
+        <div ref={feed} className="rvp-feed" onScroll={() =>
+            window.requestAnimationFrame(() => {
+              measure();
+              stick();
+            })
+          }>
           {notDone.length > 0 ? <h3 className="rvp-group">{rv('rail.flagged')}</h3> : null}
           {notDone.map(card)}
           {notDone.length > 0 ? <h3 className="rvp-group">{mv('phone.listRest')}</h3> : null}

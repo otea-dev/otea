@@ -17,6 +17,7 @@ import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceReader } from '../../components/evidence/EvidenceViewer.tsx';
 import { freedWords, isFreed } from '../../components/evidence/Freed.tsx';
+import { Thumb } from '../../components/evidence/Pic.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
@@ -358,7 +359,7 @@ function Files({
                       {isFreed(e) ? (
                         <span className="ev-freed-thumb">{freedWords(e)}</span>
                       ) : (
-                        <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
+                        <Thumb src={evidenceFileUrl(e.id)} name={e.filename} />
                       )}
                       <span className="cap">
                         <span className="nm">
@@ -688,7 +689,7 @@ export function ComparePictures({
           aria-label={`${t('phone.r.read', { file: e.filename })} · ${t('bi.rounds.round', { n })}`}
           onClick={() => onRead(e.id)}
         >
-          <img src={evidenceFileUrl(e.id)} alt={e.filename} loading="lazy" />
+          <Thumb src={evidenceFileUrl(e.id)} name={e.filename} alt={e.filename} />
         </button>
       ) : (
         <span className="none">{t('phone.r.noPicture')}</span>

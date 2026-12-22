@@ -10,8 +10,11 @@ export function Unshown({
   why,
   onRetry,
   link,
+  round,
 }: {
   why: Why;
+  // The round of a file removed to free space.
+  round?: number | undefined;
   onRetry?: (() => void) | undefined;
   // Where a file too large to draw can be taken from.
   link?: string | undefined;
@@ -20,7 +23,11 @@ export function Unshown({
     <div className="rvp-unshown" data-why={why} role="status">
       <Icon name={why === 'offline' ? 'phone' : why === 'large' ? 'attach' : 'warn'} />
       <p>
-        <b>{mv(`unshown.${why}`)}</b>
+        <b>
+          {why === 'freed' && round
+            ? mv('unshown.freed.round', { n: round })
+            : mv(`unshown.${why}`)}
+        </b>
         <span>{mv(`unshown.${why}.then`)}</span>
       </p>
       {onRetry ? (

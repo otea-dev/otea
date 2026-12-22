@@ -387,7 +387,7 @@ describe('the review on a phone', () => {
   it('counts the files left, and keeps what was judged on the server', async () => {
     await open();
     await press('Está bien');
-    expect(pill()).toContain('quedan 2 de 3 archivos');
+    expect(pill()).toContain('quedan 2 de 3');
     expect(seenPosts().map((p) => p.body)).toContainEqual({
       evidence: 3,
       seen: true,

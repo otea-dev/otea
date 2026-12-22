@@ -329,6 +329,16 @@
   overflow: hidden;
   cursor: pointer;
 }
+.rvp-cant {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  vertical-align: middle;
+  color: var(--warn);
+  font-style: normal;
+  white-space: nowrap;
+}
 .rvp-offline {
   flex: none;
   margin: 0;
@@ -475,10 +485,13 @@
   border-top: 1px solid var(--rule);
   background: var(--ground);
 }
-.rvp-card > footer {
+/* Stuck to the foot only on the card being read (sight.ts): elsewhere it lies at the card's end. */
+.rvp-card[data-reading] > footer {
   position: sticky;
   bottom: 0;
   z-index: 4;
+}
+.rvp-card > footer {
   padding: 8px 10px 10px;
   border-top: 1px solid var(--rule);
   background: var(--sheet);

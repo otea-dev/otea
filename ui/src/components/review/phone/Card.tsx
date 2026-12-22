@@ -31,6 +31,7 @@ export function Card({
   status,
   meta,
   gone,
+  round,
   offline,
   onUnfold,
   onShows,
@@ -46,6 +47,8 @@ export function Card({
   meta: ReactNode;
   // Why its file is not there to be drawn at all (freed to save space).
   gone?: Why | undefined;
+  // The round its file is of, said when the file is gone.
+  round?: number | undefined;
   offline: boolean;
   onUnfold: () => void;
   // Whether the card can show its file, said as that changes.
@@ -125,7 +128,7 @@ export function Card({
           data-pending={near ? undefined : ''}
           style={near ? undefined : { height: height.current ?? 320 }}
         >
-          {gone ? <Unshown why={gone} /> : null}
+          {gone ? <Unshown why={gone} round={round} /> : null}
           {drawn ? (
             <>
               {why ? (
