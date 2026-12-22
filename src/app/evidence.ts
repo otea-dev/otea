@@ -14,6 +14,7 @@ import type { Channel, Performer } from '../core/authority.ts';
 import { gateAt, isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch, stepById } from '../core/board/model.ts';
 import { decodeText, hasByteOrderMark, unreadableDiff } from '../core/diff.ts';
+import { moreDays } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
 import {
   type EvidenceRole,
@@ -555,14 +556,14 @@ export function evidenceToServe(
   const evidence = EVIDENCE_ID.test(id) ? findEvidence(project.db, Number(id)) : undefined;
   const path = evidence && evidenceFile(project.dataDir, evidence.sha256);
   if (evidence?.freedAt !== undefined) {
-    const day = (at: string) => at.slice(0, 10);
+    const left = evidence.trashDaysLeft;
     const where =
-      evidence.deletesAt === undefined
+      left === undefined
         ? 'its name, size and date are kept'
-        : `it is in the trash until ${day(evidence.deletesAt)}: the person brings it back from the item's page or with otea space restore ${evidence.itemId}`;
+        : `it is in the trash and is ${left === 0 ? 'deleted at the next check' : `deleted after ${moreDays(left)}`}: the person brings it back from the item's page or with otea space restore ${evidence.itemId}`;
     throw new OteaError(
       'file_freed',
-      `${evidence.filename} was freed on ${day(evidence.freedAt)} to save disk space: ${where}`,
+      `${evidence.filename} was freed on ${evidence.freedAt.slice(0, 10)} to save disk space: ${where}`,
     );
   }
   if (!evidence || !path || !existsSync(path)) {

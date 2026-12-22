@@ -5,6 +5,7 @@ import {
   FREE_AFTER_DAYS,
   type FreeAfter,
   isFreeAfter,
+  moreDays,
   TRASH_DAYS,
 } from '../core/disk.ts';
 import { type Command, CommandFailure, type Input, UsageError } from './command.ts';
@@ -20,8 +21,6 @@ const STAYS =
   'What stays: every text, note, decision and history, and the name, size and date of every file. Each item says which files were freed and when.';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-const day = (at: string) => at.slice(0, 10);
 
 const chosenWords = (after: FreeAfter) =>
   after === 'never'
@@ -41,8 +40,8 @@ function trashLines({ trash }: DiskView): string[] {
   return [
     `In the trash: ${size(trash.bytes)} in ${plural(trash.files, 'file')}, still on the disk`,
     ...trash.items.map(
-      ({ id, title, files, bytes, deletesAt }) =>
-        `  ${id} ${title}: ${plural(files, 'file')}, ${size(bytes)}, deleted on ${day(deletesAt)}`,
+      ({ id, title, files, bytes, daysLeft }) =>
+        `  ${id} ${title}: ${plural(files, 'file')}, ${size(bytes)}, deleted ${daysLeft === 0 ? 'at the next check' : `after ${moreDays(daysLeft)}`}`,
     ),
     'Bring an item’s files back with: otea space restore <item>',
   ];
@@ -101,10 +100,22 @@ export const spaceRestore: Command = {
     withPersons(input, (project) => {
       const [item = ''] = input.args;
       const restored = restoreFiles(project, process.env, { item });
-      return {
-        data: { item, ...restored },
-        text: `Brought back ${size(restored.bytes)} in ${plural(restored.files, 'file')} of ${item}: kept, and not freed again`,
-      };
+      const { files, bytes, held } = restored;
+      const lines = [
+        ...(files === 0
+          ? []
+          : [
+              `Brought back ${size(bytes)} in ${plural(files, 'file')} of ${item}: kept, and not freed again`,
+            ]),
+        ...(held === 0
+          ? []
+          : [
+              held === 1
+                ? '1 file: another program has it open; it comes back on its own once it lets go'
+                : `${held} files: another program has them open; they come back on their own once it lets go`,
+            ]),
+      ];
+      return { data: { item, ...restored }, text: lines.join('\n') };
     }),
 };
 

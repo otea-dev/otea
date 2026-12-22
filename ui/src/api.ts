@@ -705,8 +705,10 @@ export async function postFreeAfter(after: FreeAfter): Promise<DiskView> {
 }
 
 // Files back from the trash: an item's, or one of its files (by its evidence id).
-export async function postRestore(what: { item: string } | { evidence: number }): Promise<void> {
-  await post('/api/project/space/restore', what);
+export async function postRestore(
+  what: { item: string } | { evidence: number },
+): Promise<{ restored: { files: number; held: number } }> {
+  return post('/api/project/space/restore', what);
 }
 
 // Otea's pre-push hook in every repo of the project that has none (Publicar's offer, P2S-R3-1).

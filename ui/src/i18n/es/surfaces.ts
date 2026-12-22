@@ -280,7 +280,16 @@ export const surfaces = {
     'Quedan todos los textos, las notas, las decisiones y el historial, y el nombre, el tamaño y la fecha de cada archivo. Los enlaces siguen funcionando y el ítem dice qué archivos se liberaron y cuándo.',
   'space.freed': 'Liberado del disco hasta ahora: {size}, la última vez el {date}.',
   'space.trash': 'En la papelera: {size} en {files}, todavía en el disco.',
-  'space.trash.item': '{files}, {size} · se borra el {date}',
+  'space.trash.item': '{files}, {size} · {when}',
+  'space.trash.after': {
+    one: 'se borra tras {count} día de uso',
+    other: 'se borra tras {count} días de uso',
+  },
+  'space.trash.due': 'se borra en la próxima revisión',
+  'space.held': {
+    one: '{count} archivo lo tiene abierto otro programa; vuelve solo cuando lo suelte.',
+    other: '{count} archivos los tiene abiertos otro programa; vuelven solos cuando los suelte.',
+  },
   'space.restore': 'Recuperar',
   'space.restore.of': 'Recuperar los archivos de {item}',
   'space.finishing': {
