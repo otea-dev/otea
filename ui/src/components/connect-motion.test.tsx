@@ -1,0 +1,87 @@
+// @vitest-environment happy-dom
+import { act, createRef, type RefObject } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConnected } from './connect-motion.ts';
+
+// The light goes down the steps when the assistant's state turns connected, and at no other time.
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+let cancelled = 0;
+beforeEach(() => {
+  cancelled = 0;
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(
+    () =>
+      ({
+        cancel: () => {
+          cancelled += 1;
+        },
+        finished: new Promise(() => undefined),
+      }) as unknown as Animation,
+  );
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+  document.body.innerHTML = '';
+});
+
+function Steps({ live, list }: { live: boolean; list: RefObject<HTMLOListElement | null> }) {
+  useConnected(list, live);
+  return (
+    <ol ref={list}>
+      <li />
+      <li />
+      <li />
+    </ol>
+  );
+}
+
+function page(live: boolean) {
+  const root = createRoot(document.body.appendChild(document.createElement('div')));
+  const list = createRef<HTMLOListElement>();
+  const show = (now: boolean) => act(() => root.render(<Steps live={now} list={list} />));
+  show(live);
+  return { show };
+}
+const count = (selector: string) => document.querySelectorAll(selector).length;
+
+describe('the steps when the assistant connects', () => {
+  it('moves nothing while it waits, nor when it was connected already', () => {
+    page(false);
+    page(true);
+    expect(count('.o-fall, .o-ring')).toBe(0);
+  });
+
+  it('lets a light down the steps the moment the state says connected', () => {
+    const { show } = page(false);
+    show(true);
+    expect(count('.o-fall')).toBe(1);
+    expect(count('.o-ring')).toBe(1);
+  });
+
+  it('takes it all back when the state takes connected back', () => {
+    const { show } = page(false);
+    show(true);
+    show(false);
+    expect(count('.o-fall, .o-ring')).toBe(0);
+    expect(cancelled).toBeGreaterThan(0);
+  });
+
+  it('sends no light again within five minutes: the node alone settles', () => {
+    const { show } = page(false);
+    show(true);
+    show(false);
+    show(true);
+    expect(count('.o-fall, .o-ring')).toBe(0);
+  });
+
+  it('travels nothing with motion reduced', () => {
+    localStorage.setItem('otea.motion', 'reduced');
+    const { show } = page(false);
+    show(true);
+    expect(count('.o-fall')).toBe(0);
+    expect(count('.o-ring')).toBe(1);
+  });
+});

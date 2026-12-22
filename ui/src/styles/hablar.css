@@ -261,6 +261,51 @@
 .cs-do {
   color: var(--ink);
 }
+/* the line from one step's node to the next: faint until the step is done, then inked down it */
+.cs-steps {
+  position: relative;
+}
+.cs-line,
+.cs-line::after {
+  position: absolute;
+  width: 1px;
+}
+.cs-line {
+  left: 9.5px;
+  top: 25px;
+  bottom: -9px;
+  background: var(--lane);
+}
+.cs-line::after {
+  content: "";
+  inset: 0;
+  background: var(--you);
+  transform: scaleY(0);
+  transform-origin: 0 0;
+  transition: transform 360ms var(--o-ink);
+}
+.cs-line[data-drawn]::after {
+  transform: scaleY(1);
+}
+.cs-steps > li[data-done]::before {
+  box-shadow: inset 0 0 0 1.5px var(--you);
+  color: var(--ink);
+}
+:root[data-motion="reduced"] .cs-line::after {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .cs-line::after {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .cs-line,
+  .cs-line::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
 /* the folder is the lesser thing here: a small line, its button quiet, so the text's button is the one */
 .cs-path {
   display: flex;
