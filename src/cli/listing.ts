@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
+import { powershellProgram, psProgram } from '../app/process-start.ts';
 
 // How the system is asked for its processes (owner.ts reads what it answers), and when. Nothing here
 // is read as a judgement: it only runs the system's own programs and hands back their text. It is
@@ -83,17 +84,24 @@ export async function readRaw(
 ): Promise<RawListing | undefined> {
   if (process.platform === 'win32') {
     const out = await readListing(
-      'powershell.exe',
+      powershellProgram(),
       ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LISTING],
       signal,
       warn,
     );
     return out === undefined ? undefined : { kind: 'windows', out };
   }
+  const ps = psProgram();
+  if (ps === undefined) {
+    warn(
+      "Otea could not read the process table (no ps at /bin/ps or /usr/bin/ps): it cannot tell when this agent's session ends",
+    );
+    return undefined;
+  }
   const [out, commands, starts] = await Promise.all([
-    readListing('ps', ['-A', '-o', 'pid=,ppid=,comm='], signal, warn),
-    readListing('ps', ['-A', '-o', 'pid=,args='], signal, () => {}),
-    readListing('ps', ['-A', '-o', 'pid=,lstart='], signal, () => {}, neutralDates()),
+    readListing(ps, ['-A', '-o', 'pid=,ppid=,comm='], signal, warn),
+    readListing(ps, ['-A', '-o', 'pid=,args='], signal, () => {}),
+    readListing(ps, ['-A', '-o', 'pid=,lstart='], signal, () => {}, neutralDates()),
   ]);
   return out === undefined ? undefined : { kind: 'posix', out, commands, starts };
 }

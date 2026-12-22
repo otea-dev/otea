@@ -1,5 +1,27 @@
 import { execFile, execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
+
+// The system's own programs that tell what runs, by their own path and never through the caller's
+// PATH: a process sets its own environment, so a fake `ps` or `powershell.exe` first on it (or in the
+// folder the program runs from, where Windows looks first) would hand Otea a table of its making, a
+// command «under the session», or on macOS a harness marked a zombie, which is then unbound.
+
+// Windows PowerShell, from the system folder.
+export function powershellProgram(): string {
+  const root = process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows';
+  return join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+}
+
+// Where the system keeps `ps`: macOS and the BSDs in /bin, Linux (procps, busybox) in /bin or /usr/bin.
+const PS_PROGRAMS = ['/bin/ps', '/usr/bin/ps'];
+
+// The system's `ps`; undefined when there is none at the places the system keeps it (a container
+// without procps): Otea then cannot read the processes, and says so.
+export function psProgram(): string | undefined {
+  return PS_PROGRAMS.find((path) => existsSync(path));
+}
 
 // When a process started (epoch ms), as the system says it, or undefined when it cannot be read.
 // A harness session noted for an agent keeps its id and its start time; a process id handed out again
@@ -23,7 +45,7 @@ function readStart(pid: number, timeoutMs: number = SHORT_READ_MS): number | und
   try {
     if (process.platform === 'win32') {
       const out = execFileSync(
-        'powershell.exe',
+        powershellProgram(),
         ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
         {
           encoding: 'utf8',
@@ -35,7 +57,9 @@ function readStart(pid: number, timeoutMs: number = SHORT_READ_MS): number | und
       const at = Number(out.trim());
       return Number.isFinite(at) && at > 0 ? at : undefined;
     }
-    const out = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+    const ps = psProgram();
+    if (ps === undefined) return undefined;
+    const out = execFileSync(ps, ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
       env: neutralDates(),
       timeout: timeoutMs,
@@ -137,14 +161,16 @@ export async function processStartAsync(pid: number): Promise<number | undefined
     const run = promisify(execFile);
     if (process.platform === 'win32') {
       const { stdout } = await run(
-        'powershell.exe',
+        powershellProgram(),
         ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
         { encoding: 'utf8', timeout: 5000, windowsHide: true },
       );
       const at = Number(stdout.trim());
       return Number.isFinite(at) && at > 0 ? at : undefined;
     }
-    const { stdout } = await run('ps', ['-o', 'lstart=', '-p', String(pid)], {
+    const ps = psProgram();
+    if (ps === undefined) return undefined;
+    const { stdout } = await run(ps, ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
       env: neutralDates(),
       timeout: 2000,

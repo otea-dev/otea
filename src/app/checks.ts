@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
+import { responsiveCheck } from '../core/width-lens.ts';
 import type { Context } from './context.ts';
 
 // The project's checks: what Otea runs, in the agent's copy, when an agent hands work in. They are the
@@ -352,6 +353,31 @@ const readJson = (path: string): Record<string, unknown> | undefined => {
   }
 };
 
+// What a package that serves a web page lists among its dependencies, and the commands that serve one.
+const WEB_PACKAGES =
+  /^(next|nuxt|astro|vite|react|react-dom|vue|svelte|@sveltejs\/kit|solid-js|preact|@angular\/core|@remix-run\/react|gatsby|@11ty\/eleventy|@builder\.io\/qwik|lit|parcel|webpack-dev-server|@docusaurus\/core|vitepress|@vitejs\/plugin-react|react-scripts)$/;
+const SERVES_PAGES =
+  /\b(vite|next|astro|nuxt|svelte-kit|gatsby|eleventy|ng serve|parcel|webpack serve|vitepress|docusaurus|react-scripts|remix|http-server|serve)\b/;
+
+// Whether the repository is a web project: it has a page to look at in a browser, so a check that
+// measures it (Responsive, by Width Lens) means something. By its files only: a framework or a
+// dev-server command in package.json, or an index.html at its root or in public/.
+export function webProjectAt(root: string): boolean {
+  const manifest = readJson(join(root, 'package.json'));
+  if (manifest) {
+    const names = ['dependencies', 'devDependencies'].flatMap((field) => {
+      const list = manifest[field];
+      return typeof list === 'object' && list !== null ? Object.keys(list) : [];
+    });
+    if (names.some((name) => WEB_PACKAGES.test(name))) return true;
+    const scripts = (manifest.scripts ?? {}) as Record<string, unknown>;
+    for (const name of ['dev', 'start', 'serve', 'preview'])
+      if (typeof scripts[name] === 'string' && SERVES_PAGES.test(scripts[name] as string))
+        return true;
+  }
+  return existsSync(join(root, 'index.html')) || existsSync(join(root, 'public', 'index.html'));
+}
+
 // The checks a repository's own files suggest (a script named test, typecheck, check or lint; a go,
 // cargo or python marker; a Makefile with a test target): a suggestion for the person to look at,
 // never in force. Reading a file of the repository decides nothing.
@@ -386,6 +412,9 @@ export function suggestedBy(root: string): ChecksConfig | undefined {
   const makefile = join(root, 'Makefile');
   if (checks.length === 0 && existsSync(makefile) && /^test:/m.test(readFileSync(makefile, 'utf8')))
     checks.push({ name: 'tests', run: 'make test' });
+  // A web project is offered the Responsive check (Width Lens): manual, so Otea never runs it; the
+  // person reads its command and accepts it, or not, with the rest.
+  if (checks.length > 0 && webProjectAt(root)) checks.push(responsiveCheck());
   if (checks.length === 0) return undefined;
   const seen = new Set<string>();
   const unique = checks.filter(({ name }) => !seen.has(name) && seen.add(name));

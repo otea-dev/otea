@@ -127,6 +127,9 @@ describe('the catalogs', () => {
     'sheet.d.leaseLeft',
     // An old record, kept as the words it held in any language.
     'landing.reason.plain',
+    // The name of a check and of its card: a product's word (Responsive, Width Lens) in both languages.
+    'rsp.title',
+    'checks.lensName',
   ]);
 
   it('leave no English message untranslated in Spanish', () => {

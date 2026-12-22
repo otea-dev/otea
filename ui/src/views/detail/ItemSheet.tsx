@@ -115,6 +115,7 @@ import {
   unopenedOf,
 } from './phone-review.ts';
 import { pickOf, pickWays } from './pick.ts';
+import { ResponsiveCard } from './ResponsiveCard.tsx';
 import { Route } from './Route.tsx';
 import { useReviewNotices } from './review-notices.ts';
 import { useRoundSame } from './round-same.ts';
@@ -1540,6 +1541,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             merge={mergeNode}
             canAttach={item.turn !== 'none'}
             others={roundView?.others ?? 0}
+            inCard={item.responsive?.current === true}
             loose={
               delivery.loose.length ? (
                 <EvidenceList evidence={delivery.loose} canWrite={canWrite} />
@@ -1554,6 +1556,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 {proofSections.map(({ key, node }) => (
                   <div key={key}>{node}</div>
                 ))}
+                {item.responsive ? (
+                  <ResponsiveCard item={item.id} responsive={item.responsive} />
+                ) : null}
               </>
             }
           />

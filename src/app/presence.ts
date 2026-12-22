@@ -70,7 +70,7 @@ import {
 } from '../store/queries.ts';
 import { askingItems } from './asking.ts';
 import { type Clock, systemClock } from './items.ts';
-import { identityOf, processStart, processStartSurely } from './process-start.ts';
+import { identityOf, processStart, processStartSurely, psProgram } from './process-start.ts';
 
 // What an agent came through: an MCP client's clientInfo, or `cli` for the command line.
 export type Harness = { name: string; version?: string | undefined };
@@ -398,7 +398,7 @@ const SYSTEM_PROBE: ProcessProbe = {
     if (kept && at - kept.at < PS_KEPT_MS) return kept.state;
     let state: string | undefined;
     try {
-      state = execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], {
+      state = execFileSync(psProgram() ?? '', ['-o', 'stat=', '-p', String(pid)], {
         encoding: 'utf8',
         timeout: 2000,
         windowsHide: true,

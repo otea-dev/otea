@@ -2,6 +2,7 @@ import type { Carried } from '../../src/app/carried.ts';
 import type { NoChecks } from '../../src/app/checks-notes.ts';
 import type { ChecksView } from '../../src/app/checks-run.ts';
 import type { LandingView } from '../../src/app/landing.ts';
+import type { ResponsiveView } from '../../src/app/responsive.ts';
 import type { AgentStatus } from '../../src/core/agent-status.ts';
 import type { FromBandeja } from '../../src/core/bandeja.ts';
 import type { Advice } from '../../src/core/board/advice.ts';
@@ -245,6 +246,8 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   checks?: ChecksView;
   // The same, when Otea ran none on it: that it ran none, and why (src/app/checks-notes.ts).
   noChecks?: NoChecks;
+  // What a Width Lens run found, from the report the agent handed in (src/app/responsive.ts).
+  responsive?: ResponsiveView;
   // Otea lands what is approved of it, and how far it is (src/app/landing.ts `landingOf`).
   landsBy?: 'otea';
   landingBy?: LandingView;

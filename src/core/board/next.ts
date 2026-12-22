@@ -1,5 +1,6 @@
 import { type Actor, PERSON_READER } from '../item.ts';
 import { timeText } from '../time.ts';
+import { SHOTS_FOLDER } from '../width-lens.ts';
 import { mappedScales, rolePart, viewsOf } from './analysis.ts';
 import { choiceLines, type ItemChoice } from './choices.ts';
 import {
@@ -99,6 +100,10 @@ export type NextInput = {
   // The agent started the new way (its first next --claim declared its profile: Otea noted it):
   // only it is given the one command that commits, hands in and waits.
   oneCommand?: true;
+  // The Responsive check (Width Lens) the person accepted for this item's repository: its command as
+  // accepted and whether it fails on faults (`fail`) or only informs. Otea never runs it: the
+  // agent does, and hands in the folder it wrote (app/responsive.ts).
+  responsive?: { run: string; mode: 'fail' | 'inform' };
   // What the item's waits read: its parts and what blocks it (names as people read them).
   parts?: readonly Linked[];
   blockers?: readonly Linked[];
@@ -1052,6 +1057,26 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
 // Handoff section above says it, and a refusal says what is missing and the same command to run
 // again. Where the step takes no branch there is nothing to commit.
 function handoffLines(def: BoardDefinition, step: Step, input: NextInput, given: string): string[] {
+  return [...responsiveLines(input), ...theHandoff(def, step, input, given)];
+}
+
+// What an agent is told of the Responsive check the person accepted: it runs it itself (it needs the
+// page it is working on served, which Otea cannot start), reads its exit code, and hands the folder in.
+function responsiveLines(input: NextInput): string[] {
+  const { responsive } = input;
+  if (!responsive) return [];
+  const folder = SHOTS_FOLDER.replace('<id>', input.id);
+  const run = responsive.run.replaceAll('<id>', input.id);
+  return [
+    `  Responsive check (Width Lens), accepted by the person. Otea does not run it: if ${input.id} changes what a page looks like, serve your page, run it with the page's address in place of <url>, and hand its folder in with --responsive ${folder}.`,
+    `    ${run}`,
+    responsive.mode === 'inform'
+      ? '    It only informs: its faults are shown to the person and ask nothing of you. Exit 0: no fault; exit 1: faults; exit 2: it could not measure (say so, it is no pass).'
+      : '    Exit 0: no fault, hand in. Exit 1: faults, fix the page and run it again; if you cannot, ask the person with otea ask. Exit 2: it could not measure (no browser, the page did not load): hand the folder in anyway, it is said as it is, and it is no pass. Otea reads the report and the captures in the folder, not only the exit code: a handoff is refused (nothing is handed in) when the report has exit 1, lists or counts a problem of a kind the check fails on (overflow, edge, cut, spill, overlap) whatever its exit code says, was run with a --fail-on that leaves any of them out, or is of a format Otea does not read; run the command exactly as it is written above.',
+  ];
+}
+
+function theHandoff(def: BoardDefinition, step: Step, input: NextInput, given: string): string[] {
   // An agent that did not start the new way runs exactly what it ran before: the plain handoff,
   // and `next` ends with the line that waits. Run in the foreground, the one command would block
   // it and commit what it did not ask Otea to commit.

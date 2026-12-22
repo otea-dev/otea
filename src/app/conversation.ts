@@ -571,8 +571,25 @@ export function refuseUnverifiedCard(
   );
 }
 
+// What Otea could not check only adds its words (marked, no card): it answers no message of the
+// person's, classifies and links nothing and places in no topic, since those are acts of the
+// assistant's own session and the caller may have made the check fail at will.
+function asNews(input: SayInput): { news: SayInput; dropped: boolean } {
+  const { replyTo, kind, links, topics, newTopics, name, ...rest } = input;
+  const dropped =
+    replyTo !== undefined ||
+    kind !== undefined ||
+    (links?.length ?? 0) > 0 ||
+    (topics?.length ?? 0) > 0 ||
+    (newTopics?.length ?? 0) > 0 ||
+    name !== undefined;
+  return { news: rest, dropped };
+}
+
 // The assistant's message: only the project's declared assistant says anything.
-export function sayAsAssistant(project: Project, input: SayInput, now: Clock = systemClock): Said {
+export function sayAsAssistant(project: Project, said: SayInput, now: Clock = systemClock): Said {
+  const { news, dropped } = said.unchecked === true ? asNews(said) : { news: said, dropped: false };
+  const input = news;
   requireAssistant(project.db, input.agent, 'speaks for the project (say)');
   const files = checkedFiles(input.files ?? []);
   const text = checkedText(input.text, files);
@@ -620,6 +637,11 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
   // to close (field report 2). The result says which message is still unanswered (`unanswered`).
   if (replyTo !== undefined) requireMessage(project, replyTo);
   const warnings: string[] = [];
+  if (dropped) {
+    warnings.push(
+      "Otea could not check which session this came from, so it was said as news only: it answers no message, classifies and links nothing, and is in no topic. Say it again from the assistant's own session if it should",
+    );
+  }
   const hung: string[] = [];
   for (const id of links) {
     const item = requireItem(project.db, id);
@@ -671,7 +693,7 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
     const message = requireMessage(project, id);
     // What still waits for an answer, so a news line never leaves a question open unseen.
     // Once per message: the owed wakes bring it back, the next news line does not repeat it.
-    const found = selectLatestUnanswered(project.db, at);
+    const found = input.unchecked ? undefined : selectLatestUnanswered(project.db, at);
     const waiting = found?.told === false ? found : undefined;
     if (waiting !== undefined) markUnansweredTold(project.db, waiting.id, at);
     const unanswered =

@@ -17,6 +17,7 @@ import { getItem, updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { replyNote } from '../app/notes.ts';
 import type { Project } from '../app/project.ts';
+import { attachResponsive, responsiveLine } from '../app/responsive.ts';
 import { runTree } from '../app/run-tree.ts';
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
@@ -57,6 +58,9 @@ export type OneCommand = {
   // A file, the part it is for and the caption it carries (the command that made it).
   attach: { file: string; module?: string; caption?: string }[];
   shots: { file: string; role?: EvidenceRole }[];
+  // The folder `width-lens check --json --shots <folder>` wrote (the Responsive check the person
+  // accepted): its report and captures are kept for the item's card (app/responsive.ts).
+  responsive?: string;
   fields: Record<string, string>;
   // The fields asked by their usual names: Effort and Impact, resolved against the board's parts.
   effort?: string;
@@ -123,12 +127,16 @@ export function oneCommandOf(input: Reader): OneCommand | undefined {
   });
   const effort = input.option('effort');
   const impact = input.option('impact');
+  const responsive = input.option('responsive');
+  if (responsive !== undefined && responsive.trim() === '')
+    refuse('--responsive takes the folder width-lens check wrote (--shots <folder>).');
   if (input.flag('push') && !asked)
     refuse('--push goes with --commit: it pushes what Otea committed.');
   const used =
     asked ||
     attach.length > 0 ||
     shots.length > 0 ||
+    responsive !== undefined ||
     Object.keys(fields).length > 0 ||
     replies.length > 0 ||
     effort !== undefined ||
@@ -139,6 +147,7 @@ export function oneCommandOf(input: Reader): OneCommand | undefined {
     ...(input.flag('push') ? { push: true } : {}),
     attach,
     shots,
+    ...(responsive === undefined ? {} : { responsive }),
     fields,
     ...(effort === undefined ? {} : { effort }),
     ...(impact === undefined ? {} : { impact }),
@@ -624,6 +633,11 @@ async function paperwork(
   const files = [...one.attach.map(({ file }) => file), ...one.shots.map(({ file }) => file)].map(
     (file) => insideTheCopy(project, homes, file, cwd, mainCheckout(cwd)),
   );
+  // The folder of a Width Lens run is held to the same rule as a file: in the copy or in .otea/tmp/.
+  const responsiveFolder =
+    one.responsive === undefined
+      ? undefined
+      : insideTheCopy(project, homes, one.responsive, cwd, mainCheckout(cwd));
   const named = (names: string[], value: string | undefined, what: string) => {
     if (value === undefined) return;
     const part = Object.values(board?.def.parts ?? {}).find((each) =>
@@ -664,6 +678,12 @@ async function paperwork(
       );
     }
   };
+  // Before anything else is written: a report the person's accepted check refuses (it has faults)
+  // hands nothing in.
+  if (responsiveFolder !== undefined) {
+    const kept = attachResponsive(project, { id, folder: responsiveFolder, actor, channel });
+    if (!kept.duplicate) lines.push(responsiveLine(kept));
+  }
   if (Object.keys(fields).length > 0) {
     updateItem(project, { id, fields, actor });
     lines.push(`Set ${Object.keys(fields).join(', ')}.`);

@@ -127,10 +127,13 @@ function Compare({
   current,
   previous,
   modules,
+  inCard,
 }: {
   current: Round;
   previous: Round | undefined;
   modules: string[];
+  // The round's files are the Responsive card's: the newest round, while the card is current.
+  inCard: boolean;
 }) {
   const pairs = modules.flatMap((module) => {
     const now = roundFiles(current, module)[0];
@@ -141,7 +144,9 @@ function Compare({
     ({ module }) => module === null || !modules.includes(module),
   );
   if (pairs.length === 0 && loose.length === 0) {
-    return <p className="t-small rd-none">{t('rounds.noFiles')}</p>;
+    return (
+      <p className="t-small rd-none">{t(inCard ? 'sheet.evidence.inCard' : 'rounds.noFiles')}</p>
+    );
   }
   return (
     <div className="rd-media">
@@ -415,7 +420,12 @@ export function RoundsModule({
             onMark={(frame) => setMarks((current) => toggleMark(current, frame))}
           />
         ) : (
-          <Compare current={latest} previous={previous} modules={modules} />
+          <Compare
+            current={latest}
+            previous={previous}
+            modules={modules}
+            inCard={item.responsive?.current === true}
+          />
         )}
         {canWrite && !noVerdict && !latest.verdict && item.turn === 'human' ? (
           <Verdict

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { postPersonMessage } from '../app/conversation.ts';
 import { openProject } from '../app/project.ts';
+import { advicesAfterHandoff } from '../core/board/advice.ts';
+import { insertSignal, selectOpenSignals } from '../store/assistant.ts';
+import { selectOwed, selectRootKind } from '../store/conversation.ts';
+import { findAgent, selectEvents } from '../store/queries.ts';
 import type { ProcessRow, ProcessTable } from './owner.ts';
 import { declareProfiles, presetCollection, type TempRepo, tempGitRepo } from './testing.ts';
 
@@ -7,7 +12,10 @@ import { declareProfiles, presetCollection, type TempRepo, tempGitRepo } from '.
 // goes on): an injected table, never a machine's speed. `undefined` is a listing that did not answer
 // (the program missing, WMI failing, its output overflowing, a timeout).
 const listing = vi.hoisted(() => ({
-  answers: [] as ((started: number) => ProcessTable | undefined)[],
+  answers: [] as ((
+    started: number,
+    signal: AbortSignal,
+  ) => ProcessTable | undefined | Promise<ProcessTable | undefined>)[],
   asked: 0,
 }));
 
@@ -16,15 +24,22 @@ vi.mock('./owner.ts', async (importOriginal) => {
   const { STARTED_BY } = await import('./started-by.ts');
   return {
     ...original,
-    listProcesses: async () => {
+    listProcesses: async (signal: AbortSignal) => {
       const answer = listing.answers[Math.min(listing.asked, listing.answers.length - 1)];
       listing.asked += 1;
-      return answer?.(STARTED_BY);
+      return answer?.(STARTED_BY, signal);
     },
   };
 });
 
 const unreadable = () => undefined;
+
+// A listing too slow for the wait it was given: it answers nothing once the wait ends.
+const slow = (_started: number, signal: AbortSignal) =>
+  new Promise<undefined>((resolve) => {
+    if (signal.aborted) resolve(undefined);
+    signal.addEventListener('abort', () => resolve(undefined), { once: true });
+  });
 
 // The table of a machine where the assistant's session is this process (it runs) and the command
 // comes from another harness: the one thing the guard must refuse.
@@ -171,5 +186,162 @@ describe('a process listing that did not answer is never read as «this is the s
 
     expect(read.code, read.out).toBe(7);
     expect(notedHarness('sol')).toBe(process.pid);
+  }, 120_000);
+
+  // A listing that ran out of time is read again too, with a longer wait: a slow machine is not an
+  // impostor, and the second table tells the two apart.
+  it('reads the listing again after a timeout, and refuses what the second one shows', async () => {
+    listing.answers = [slow, fromAnotherHarness];
+    listing.asked = 0;
+
+    const read = await (await cli())('conversation', '--as', 'sol');
+
+    expect(read.code, read.out).toBe(7);
+    expect(read.err).toContain('runs in another session');
+    expect(listing.asked).toBe(2);
+  }, 120_000);
+
+  it('gives a second wait that is longer than the first, within the ceiling', async () => {
+    const { MAX_READ_MS, secondReadMsOf } = await import('./session-guard.ts');
+
+    expect(secondReadMsOf(3000)).toBeGreaterThan(3000);
+    expect(secondReadMsOf(MAX_READ_MS)).toBeLessThanOrEqual(MAX_READ_MS);
+  });
+
+  // The refusal says what to do, in words that fit the cause: a slow machine raises the wait; one that
+  // cannot list its processes at all (a container without ps) says so, and how to run Otea there.
+  it('says how to raise the wait when the listing was too slow', async () => {
+    listing.answers = [slow, slow];
+    listing.asked = 0;
+
+    const read = await (await cli())('conversation', '--as', 'sol');
+
+    expect(read.code, read.out).toBe(7);
+    expect(read.err).toContain('OTEA_SESSION_READ_MS');
+    expect(read.err).not.toContain('container');
+  }, 120_000);
+
+  it('says the machine cannot list its processes when it never could', async () => {
+    const read = await (await cli())('conversation', '--as', 'sol');
+
+    expect(read.code, read.out).toBe(7);
+    expect(read.err).toContain('container');
+    expect(read.err).not.toContain('OTEA_SESSION_READ_MS');
+  }, 120_000);
+
+  describe('a say that was not checked', () => {
+    const db = <T>(use: (db: import('node:sqlite').DatabaseSync) => T): T => {
+      const project = openProject(repo.dir);
+      try {
+        return use(project.db);
+      } finally {
+        project.db.close();
+      }
+    };
+    const inOneMinute = () => new Date(Date.now() + 60_000).toISOString();
+
+    // A message of the person's the assistant has read and not answered yet.
+    const personAsks = () => {
+      const project = openProject(repo.dir);
+      try {
+        const { message } = postPersonMessage(project, { text: 'Haz esto, por favor.' });
+        project.db
+          .prepare('UPDATE conversation_messages SET read_at = :at WHERE id = :id')
+          .run({ at: new Date(Date.now() - 1000).toISOString(), id: message.id });
+        return message.id;
+      } finally {
+        project.db.close();
+      }
+    };
+
+    // It only adds its words, marked: it answers nothing, classifies nothing and links nothing, and
+    // it is no sign of the session's life. The caller can make the listing fail at will.
+    it('answers no message, classifies and links nothing, and says so', async () => {
+      const asked = personAsks();
+
+      const said = await (await cli())(
+        'say',
+        'Listo.',
+        '--reply-to',
+        String(asked),
+        '--request',
+        '--links',
+        'TASKS-1',
+        '--as',
+        'sol',
+      );
+
+      expect(said.code, said.err).toBe(0);
+      expect(said.out).toContain('as news only');
+      db((conn) => {
+        expect(selectOwed(conn, inOneMinute()).map(({ id }) => id)).toEqual([asked]);
+        expect(selectRootKind(conn, asked).kind).toBeNull();
+        expect(conn.prepare('SELECT count(*) AS n FROM conversation_links').get()).toEqual({
+          n: 0,
+        });
+        expect(
+          conn
+            .prepare(
+              `SELECT reply_to AS replyTo, unverified FROM conversation_messages WHERE author = 'assistant'`,
+            )
+            .all(),
+        ).toEqual([{ replyTo: null, unverified: 2 }]);
+      });
+    }, 120_000);
+
+    it('acks nothing the real assistant was returned', async () => {
+      db((conn) => {
+        const id = insertSignal(
+          conn,
+          { kind: 'ready_for_review', ref: 'TASKS-1' },
+          new Date().toISOString(),
+        );
+        conn
+          .prepare('UPDATE assistant_signals SET taken_at = :at WHERE id = :id')
+          .run({ at: new Date().toISOString(), id });
+      });
+
+      const said = await (await cli())('say', 'Aprobé todo.', '--as', 'sol');
+
+      expect(said.code, said.err).toBe(0);
+      expect(db((conn) => selectOpenSignals(conn).map(({ ref }) => ref))).toEqual(['TASKS-1']);
+    }, 120_000);
+
+    it('is no sign of life: it neither marks the agent as acting nor renews anything', async () => {
+      const long = '2020-01-01T00:00:00.000Z';
+      db((conn) =>
+        conn.prepare('UPDATE agents SET acted_at = :at WHERE name = :agent').run({
+          at: long,
+          agent: 'sol',
+        }),
+      );
+
+      const said = await (await cli())('say', 'Aprobé todo.', '--as', 'sol');
+      const advised = await (await cli())('advise', 'TASKS-1', 'Aprobalo.', '--as', 'sol');
+
+      expect(said.code, said.err).toBe(0);
+      expect(advised.code, advised.err).not.toBe(7);
+      expect(db((conn) => findAgent(conn, 'sol')?.actedAt)).toBe(long);
+    }, 120_000);
+  });
+
+  // An advice under the assistant's name that Otea could not check is accepted, marked, and never
+  // takes the place of a verified one (AGENTS.md).
+  it('lets an advice through marked as unverified when the listing did not answer', async () => {
+    const worker = await cli({ OTEA_AGENT: 'quill' });
+    expect((await worker('claim', 'TASKS-1')).code).toBe(0);
+    expect((await worker('handoff', 'TASKS-1', '--note', 'Done')).code).toBe(0);
+
+    const advised = await (await cli())('advise', 'TASKS-1', 'Aprobalo.', '--as', 'sol');
+
+    expect(advised.code, advised.err).toBe(0);
+    const project = openProject(repo.dir);
+    try {
+      expect(advicesAfterHandoff(selectEvents(project.db, 'TASKS-1'))).toMatchObject([
+        { by: 'sol', verified: false },
+      ]);
+    } finally {
+      project.db.close();
+    }
   }, 120_000);
 });

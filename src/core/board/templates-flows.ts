@@ -1,5 +1,5 @@
 import { DONE } from './model.ts';
-import { SHOTS_LOADED } from './shots-advice.ts';
+import { RESPONSIVE_ADVICE, SHOTS_LOADED } from './shots-advice.ts';
 import { EFFORT_SIZES, w } from './template-words.ts';
 import type { Template, TemplateSet } from './templates.ts';
 
@@ -597,8 +597,8 @@ export const CHANGES: Template = {
         'Crea @{branch} desde main y trabaja solo ahí. Cumple cada punto de @{check}; si algo es ambiguo, pregunta con otea ask antes de seguir. Si es un error, escribe primero una prueba que falle.',
       ),
       before: w(
-        `Attach the @{diff} against main. For a visual interface change, @{shots} before and after; for a command-line one, the @{term} instead (never screenshots of a terminal). ${SHOTS_LOADED.en} For a bug, @{tests} with the new test passing. In the note, say what you changed, how you tested it and what was left out.`,
-        `Adjunta @{diff} contra main. Si es de interfaz visual, @{shots} antes y después; si es de línea de comandos, la @{term} en su lugar (nunca capturas de una terminal). ${SHOTS_LOADED.es} Si es un error, @{tests} con la prueba nueva pasando. En la nota, di qué cambiaste, cómo lo probaste y qué quedó afuera.`,
+        `Attach the @{diff} against main. For a visual interface change, @{shots} before and after; for a command-line one, the @{term} instead (never screenshots of a terminal). ${SHOTS_LOADED.en} ${RESPONSIVE_ADVICE.en} For a bug, @{tests} with the new test passing. In the note, say what you changed, how you tested it and what was left out.`,
+        `Adjunta @{diff} contra main. Si es de interfaz visual, @{shots} antes y después; si es de línea de comandos, la @{term} en su lugar (nunca capturas de una terminal). ${SHOTS_LOADED.es} ${RESPONSIVE_ADVICE.es} Si es un error, @{tests} con la prueba nueva pasando. En la nota, di qué cambiaste, cómo lo probaste y qué quedó afuera.`,
       ),
     },
     LAND,
@@ -702,8 +702,8 @@ export const MAINLINE: Template = {
           'Trabaja directo en main, sin rama, y escribe main en @{branch}. Cumple cada punto de @{check}; si algo es ambiguo, pregunta con otea ask antes de seguir. Si es un error, escribe primero una prueba que falle. Commitea en main pero nunca hagas push: main se sube solo en @{land}, cuando la persona lo aprueba. Si el repositorio tiene el hook de git de Otea (otea hook install --git), git rechaza un push antes de eso; sin él, nada lo impide salvo tú.',
         ),
         before: w(
-          `Attach the @{diff} of the commits not pushed yet. For a visual interface change, @{shots} before and after; for a command-line one, the @{term} instead (never screenshots of a terminal). ${SHOTS_LOADED.en} For a bug, @{tests} with the new test passing. In the note, say what you changed, how you tested it and what was left out.`,
-          `Adjunta @{diff} de los commits aún sin subir. Si es de interfaz visual, @{shots} antes y después; si es de línea de comandos, la @{term} en su lugar (nunca capturas de una terminal). ${SHOTS_LOADED.es} Si es un error, @{tests} con la prueba nueva pasando. En la nota, di qué cambiaste, cómo lo probaste y qué quedó afuera.`,
+          `Attach the @{diff} of the commits not pushed yet. For a visual interface change, @{shots} before and after; for a command-line one, the @{term} instead (never screenshots of a terminal). ${SHOTS_LOADED.en} ${RESPONSIVE_ADVICE.en} For a bug, @{tests} with the new test passing. In the note, say what you changed, how you tested it and what was left out.`,
+          `Adjunta @{diff} de los commits aún sin subir. Si es de interfaz visual, @{shots} antes y después; si es de línea de comandos, la @{term} en su lugar (nunca capturas de una terminal). ${SHOTS_LOADED.es} ${RESPONSIVE_ADVICE.es} Si es un error, @{tests} con la prueba nueva pasando. En la nota, di qué cambiaste, cómo lo probaste y qué quedó afuera.`,
         ),
       };
     if (step.key === 'land')

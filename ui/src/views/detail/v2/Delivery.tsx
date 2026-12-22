@@ -404,7 +404,10 @@ export function DeliverySection({
   merge,
   canAttach,
   others,
+  inCard = false,
 }: {
+  // This round's files are the Responsive card's (a Width Lens report of this round).
+  inCard?: boolean;
   // What the agent said as it handed in, led by its name: the words that say what changed.
   lead?: ReactNode;
   // The person may attach a file here (an item that is not closed).
@@ -438,14 +441,21 @@ export function DeliverySection({
     (part.entry.id !== undefined && gaps?.asking?.includes(part.entry.id) === true);
   const unmet = delivery.earlierOnly.filter(asking);
   const unchanged = delivery.earlierOnly.filter((part) => !asking(part));
+  // The files of a Width Lens run are the Responsive card's, not the item's own list: where that is
+  // all this round brought, the page says so instead of «none».
+  const onlyCard = inCard && (total === 0 || (inRound && fresh === 0 && others > 0));
   // The one count the page keeps (the same words as the line beside Aprobar).
-  const summary = inRound
-    ? fresh > 0
-      ? t('sheet.files.round', { count: fresh, all: total })
-      : t('sheet.files.noneRound', { all: total })
-    : total > 0
-      ? t('sheet.files', { count: total })
-      : '';
+  const summary = onlyCard
+    ? t('sheet.files.inCard')
+    : inRound
+      ? fresh > 0
+        ? t('sheet.files.round', { count: fresh, all: total })
+        : t('sheet.files.noneRound', { all: total })
+      : total > 0
+        ? t('sheet.files', { count: total })
+        : '';
+  const nothingDrawn =
+    delivery.parts.length === 0 && delivery.earlierOnly.length === 0 && !delivery.loose.length;
   return (
     <section className="iv2-delivery" aria-labelledby="iv2-delivery-h">
       <header className="iv2-sec-head">
@@ -475,11 +485,11 @@ export function DeliverySection({
         </div>
       ) : null}
       {summary ? <p className="iv2-summary mono">{summary}</p> : null}
-      {inRound && fresh === 0 && others > 0 ? (
+      {inRound && fresh === 0 && others > 0 && !inCard ? (
         <p className="iv2-empty">{t('evidence.noneRound')}</p>
       ) : null}
-      {delivery.parts.length === 0 && delivery.earlierOnly.length === 0 && !loose ? (
-        <p className="iv2-empty">{t('sheet.noEvidence')}</p>
+      {nothingDrawn ? (
+        <p className="iv2-empty">{t(inCard ? 'sheet.evidence.inCard' : 'sheet.noEvidence')}</p>
       ) : null}
       <div className="iv2-parts" data-key="evidence">
         {unmet.map((part) => (

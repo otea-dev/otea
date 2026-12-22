@@ -608,6 +608,12 @@ export const surfaces = {
   'checks.accept': 'Accept exactly this',
   'checks.decline': 'Decline',
   'checks.atDesk': 'A proposal of checks waits for you at the computer.',
+  'checks.manualTag': 'Otea does not run it',
+  'checks.lensName': 'Responsive (Width Lens)',
+  'checks.lensHint':
+    'Measures the page at several widths with Width Lens, free to use and not open source. The agent runs it with the page it is working on, and the item shows what the report it hands in says.',
+  'checks.lensInform': 'Only report: show the problems and never ask the agent to fix them',
+  'checks.lensLink': 'About Width Lens',
   'checks.proposal.kind': 'Checks',
   'checks.proposal.text': '{who} proposes: {commands}',
   'checks.proposal.look': 'Look at them',

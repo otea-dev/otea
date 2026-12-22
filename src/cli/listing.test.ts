@@ -1,7 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dropEarly, startEarly, takeEarly } from './listing.ts';
 import { listProcesses } from './owner.ts';
 import { STARTED_BY } from './started-by.ts';
+
+// The system's programs are found by their own path, never on the PATH, so a reading is made to fail
+// by naming a program that is not there while it starts.
+const programs = vi.hoisted(() => ({ missing: false }));
+vi.mock('../app/process-start.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../app/process-start.ts')>();
+  return {
+    ...original,
+    powershellProgram: () =>
+      programs.missing ? 'powershell-that-is-not-there.exe' : original.powershellProgram(),
+    psProgram: () => (programs.missing ? 'ps-that-is-not-there' : original.psProgram()),
+  };
+});
 
 // The process table is what judges whether a command comes from the assistant's own session, and
 // reading it is the slowest thing a command does (PowerShell on Windows): the commands that are sure
@@ -75,17 +88,16 @@ describe('the listing a command starts with the process', () => {
   });
 
   // A reading that failed is told once, to the command that took it, and is not read again; one nobody
-  // took says nothing. The program is made to fail by taking it off the path while it starts.
+  // took says nothing. The program is made to fail by naming one that is not there while it starts.
   describe('a reading that fails', () => {
     let warned: string[];
     let write: typeof process.stderr.write;
     const failToStart = () => {
-      const path = process.env.PATH;
-      process.env.PATH = '';
+      programs.missing = true;
       try {
         startEarly(['conversation', '--as', 'sol'], {});
       } finally {
-        process.env.PATH = path;
+        programs.missing = false;
       }
     };
     beforeEach(() => {

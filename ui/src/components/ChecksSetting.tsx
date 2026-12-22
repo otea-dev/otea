@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import type { Accepted, Proposal } from '../../../src/app/checks.ts';
 import type { ChecksSettings, FirstRun } from '../../../src/app/checks-settings.ts';
+import {
+  isResponsiveCheck,
+  responsiveCheck,
+  responsiveMode,
+  WIDTH_LENS_PAGE,
+} from '../../../src/core/width-lens.ts';
 import { acceptChecks, declineChecks, fetchChecks, saveChecks } from '../api.ts';
 import { type Connection, useRemote } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
@@ -12,17 +18,48 @@ import { Button, toast } from '../kit/index.ts';
 // declined; the person may also write the checks themselves. Nothing here is an agent's to change
 // (src/app/checks.ts): the routes behind it are the signed-in desk's alone.
 
-type Row = { name: string; run: string };
+// `when` and `timeout` are the person's words as much as the command: a manual check that is edited
+// never turns into one Otea runs.
+type Row = {
+  name: string;
+  run: string;
+  when?: 'always' | 'manual' | undefined;
+  timeout?: number | undefined;
+};
 
 const showWhen = (iso: string) => iso.slice(0, 10);
+
+// A row as the check it is: its `when` as the config keeps it (none is «always»).
+const entryOf = (row: Row) => ({
+  run: row.run,
+  ...(row.when === undefined ? {} : { when: row.when }),
+});
+
+// The words of a row that is no plain command: a check Otea does not run (it needs a page being
+// served, a screen or a service), and the Responsive check of Width Lens above all.
+function Aside({ row }: { row: Row }) {
+  if (isResponsiveCheck(entryOf(row)))
+    return (
+      <p className="pj-hint ck-lens">
+        {t('checks.manualTag')}. {t('checks.lensHint')}{' '}
+        <a href={WIDTH_LENS_PAGE} target="_blank" rel="noreferrer">
+          {t('checks.lensLink')}
+        </a>
+      </p>
+    );
+  return row.when === 'manual' ? <p className="pj-hint">{t('checks.manualTag')}</p> : null;
+}
 
 function Commands({ rows, setup }: { rows: readonly Row[]; setup?: string | undefined }) {
   return (
     <ul className="ck-list">
-      {rows.map(({ name, run }) => (
-        <li key={name}>
-          <span className="ck-name">{name}</span>
-          <code className="pj-code ck-run">{run}</code>
+      {rows.map((row) => (
+        <li key={row.name}>
+          <span className="ck-name">
+            {isResponsiveCheck(entryOf(row)) ? t('checks.lensName') : row.name}
+          </span>
+          <code className="pj-code ck-run">{row.run}</code>
+          <Aside row={row} />
         </li>
       ))}
       {setup === undefined ? null : (
@@ -64,7 +101,9 @@ function Editor({
   onSaved: () => void;
 }) {
   const [rows, setRows] = useState<Row[]>(
-    from?.config.checks.map(({ name, run }) => ({ name, run })) ?? [{ name: 'tests', run: '' }],
+    from?.config.checks.map(({ name, run, when, timeout }) => ({ name, run, when, timeout })) ?? [
+      { name: 'tests', run: '' },
+    ],
   );
   const [setup, setSetup] = useState(from?.config.setup ?? '');
   const [busy, setBusy] = useState(false);
@@ -74,8 +113,17 @@ function Editor({
     setBusy(true);
     const checks = rows
       .filter(({ run }) => run.trim() !== '')
-      .map(({ name, run }) => ({ name: name.trim() || 'check', run }));
-    saveChecks(repo, { checks, ...(setup.trim() === '' ? {} : { setup }) }).then(
+      .map(({ name, run, when, timeout }) => ({
+        name: name.trim() || 'check',
+        run,
+        ...(when === undefined || when === 'always' ? {} : { when }),
+        ...(timeout === undefined ? {} : { timeout }),
+      }));
+    saveChecks(repo, {
+      checks,
+      ...(setup.trim() === '' ? {} : { setup }),
+      ...(from?.config.env === undefined ? {} : { env: from.config.env }),
+    }).then(
       () => {
         setBusy(false);
         onSaved();
@@ -144,6 +192,37 @@ function Editor({
         </Button>
       </div>
     </div>
+  );
+}
+
+// «Only report» for the Responsive check in force: its command with `--fail-on none`, saved as the
+// person's own words (a new version), everything else in the checks as it was.
+function LensMode({ from, onSaved }: { from: Accepted; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const lens = from.config.checks.find((check) => isResponsiveCheck(check));
+  if (!lens) return null;
+  const informs = responsiveMode(lens) === 'inform';
+  const flip = () => {
+    setBusy(true);
+    const checks = from.config.checks.map((check) =>
+      check === lens ? { ...check, run: responsiveCheck(informs ? 'fail' : 'inform').run } : check,
+    );
+    saveChecks(from.repo, { ...from.config, checks }).then(
+      () => {
+        setBusy(false);
+        onSaved();
+      },
+      (error: unknown) => {
+        setBusy(false);
+        toast({ msg: error instanceof Error ? error.message : String(error), fail: 'checks' });
+      },
+    );
+  };
+  return (
+    <label className="ck-label ck-lens-mode">
+      <input type="checkbox" checked={informs} disabled={busy} onChange={flip} />{' '}
+      <span>{t('checks.lensInform')}</span>
+    </label>
   );
 }
 
@@ -261,6 +340,7 @@ export function ChecksSetting({
                 <Commands rows={each.config.checks} setup={each.config.setup} />
               )}
               <FirstRunLine run={loaded.value.firstRuns?.[each.hash]} />
+              {canWrite ? <LensMode from={each} onSaved={reload} /> : null}
               {canWrite ? (
                 <div className="ck-actions">
                   <Button size="sm" variant="quiet" onClick={() => setEditing(each.repo)}>

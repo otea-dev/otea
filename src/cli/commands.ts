@@ -77,6 +77,7 @@ import {
   openProposals,
   propose,
   setChecks,
+  webProjectAt,
 } from '../app/checks.ts';
 import { checksNotesOf, checksNotesText } from '../app/checks-notes.ts';
 import {
@@ -333,6 +334,7 @@ import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
 import { timeText } from '../core/time.ts';
+import { isResponsiveCheck, RESPONSIVE_CHECK_NAME, responsiveCheck } from '../core/width-lens.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
 import { branchDiffOf } from '../server/diff-files.ts';
 import { DEFAULT_PORT } from '../server/hosts.ts';
@@ -3163,6 +3165,10 @@ const handoffCommand: Command = {
       multiple: true,
       placeholder: 'png',
       about: 'attach a picture; before=<png>, after=<png>',
+    },
+    responsive: {
+      placeholder: 'folder',
+      about: "the Responsive check's --shots folder",
     },
     field: { multiple: true, placeholder: 'name=value' },
     effort: { placeholder: 'level' },
@@ -6637,11 +6643,40 @@ const checksPropose: Command = {
   summary:
     'Propose what Otea should run when an agent hands in (--run "name=command", as many as there are; --setup "command" to install dependencies in a copy that lacks them; --why in one line): Otea runs nothing here and keeps the proposal as data, for the person to read. Only the person accepts it, on the desk or in their own terminal; nothing runs for the project until then, and the first run after they accept it tells them if it fails as it is',
   args: [],
-  options: { ...CHECK_OPTIONS, why: { placeholder: 'line' } },
+  options: {
+    ...CHECK_OPTIONS,
+    why: { placeholder: 'line' },
+    'width-lens': {
+      flag: true,
+      about: 'also propose the Responsive check',
+    },
+  },
   execute: (input) =>
     withAgent(input, (project) => {
       const repo = checksRepo(project, input);
-      const config = normalizedChecks(checksFrom(input));
+      const given = checksFrom(input);
+      let words: object = given;
+      if (input.flag('width-lens')) {
+        if (!webProjectAt(project.root))
+          throw new UsageError(
+            'This project has no web page Otea can tell of (no framework or dev server in package.json, no index.html): the Responsive check measures a page. Propose it where there is one',
+          );
+        // Added to what is in force, never in place of it: the proposal is the whole set the person accepts.
+        const now = checksFor(project, repo)?.config;
+        // What stands under the name Responsive, or is the check as offered, is replaced: a lookalike with
+        // the same name would make two checks of one name.
+        const kept = (now?.checks ?? []).filter(
+          (check) => check.name !== RESPONSIVE_CHECK_NAME && !isResponsiveCheck(check),
+        );
+        words = {
+          ...(given.setup === undefined && now?.setup === undefined
+            ? {}
+            : { setup: given.setup ?? now?.setup ?? '' }),
+          ...(now?.env === undefined ? {} : { env: now.env }),
+          checks: [...kept, ...given.checks, responsiveCheck()],
+        };
+      }
+      const config = normalizedChecks(words);
       // Nothing is run here: a proposal is words an agent wrote, and a command runs only as the person
       // accepted it, in the copy of an item, when work is handed in. The person reads the command; the
       // first run after they accept it says if it fails as it is.

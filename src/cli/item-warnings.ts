@@ -7,6 +7,7 @@ import { type ItemView, requireItem } from '../app/items.ts';
 import { mergeOnlyOf, mergeOnlyText } from '../app/merge-only.ts';
 import { overlapsOf, overlapText } from '../app/overlap.ts';
 import type { Project } from '../app/project.ts';
+import { responsiveOf, responsiveText } from '../app/responsive.ts';
 import { noChangeOf } from '../app/tips.ts';
 import { requestChangedText } from '../core/board/request-changed.ts';
 import { type BaseStray, baseStray } from './base-strays.ts';
@@ -75,6 +76,7 @@ export function itemWarnings(project: Project, cwd: string, shown: ItemView): It
       shown.id,
       shown.turn === 'human' ? checksNotesOf(project, shown.id) : undefined,
     ),
+    ...(shown.turn === 'human' ? responsiveText(shown.id, responsiveOf(project, shown.id)) : []),
     ...mergeFirstLines(project, shown),
   ].filter((line): line is string => line !== undefined);
   return { origin, warnings, stray, sharing, carried, mergeOnly, fromMessages, fromNote };
