@@ -336,6 +336,7 @@ describe('a diagram as evidence', () => {
         round: newestRound(project, requireItem(project.db, id)),
         notes: places.map((place) => ({ text: '', anchor: { evidence: file, place } })),
         verdicts: [],
+        ...(places.length === 0 ? { reason: 'again' } : {}),
         ...(to === undefined ? {} : { to }),
         actor: { kind: 'human', name: 'human' },
         channel: 'ui',
@@ -476,7 +477,7 @@ describe('a diagram as evidence', () => {
     try {
       const result = await client.callTool({
         name: 'wait',
-        arguments: { id, wait: true, timeout: '5s' },
+        arguments: { id, timeout: '5s' },
       });
       const [content] = result.content as { type: string; text: string }[];
 
