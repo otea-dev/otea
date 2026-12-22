@@ -37,6 +37,7 @@ const quiet: GuideFacts = {
   trayClosed: false,
   desktopApp: false,
   lanesNews: false,
+  dataBig: false,
 };
 
 const guide = (o: Partial<GuideView> = {}): GuideView => ({

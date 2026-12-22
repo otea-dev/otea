@@ -41,6 +41,8 @@ export type Place = {
   phoneSaid?: PhoneSaid | undefined;
   agents?: AgentsPlace | undefined;
   quiet?: QuietPlace | undefined;
+  // The project's name, for the one moment that names it (its gigabyte).
+  name?: string | undefined;
 };
 
 const ASKS: ReadonlySet<GuideId> = new Set([
@@ -55,6 +57,7 @@ const ASKS: ReadonlySet<GuideId> = new Set([
   'waiting',
   'nofit',
   'tray',
+  'space',
   'editor-route',
   'editor-card',
   'editor-reads',
@@ -92,7 +95,7 @@ export function wordsOf(id: GuideId, place: Place): MomentWords {
         ? key(id, 'pointsDesk')
         : key(id, 'points');
   return {
-    title: say(key(id, 'title')),
+    title: say(key(id, 'title'), id === 'space' ? { name: place.name ?? '' } : params),
     body: say(body, params),
     tip: say(tip),
     points: say(points),

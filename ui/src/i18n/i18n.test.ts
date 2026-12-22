@@ -130,6 +130,8 @@ describe('the catalogs', () => {
     // The name of a check and of its card: a product's word (Responsive, Width Lens) in both languages.
     'rsp.title',
     'checks.lensName',
+    // Holes alone: the words of each come in already translated.
+    'space.trash.item',
   ]);
 
   it('leave no English message untranslated in Spanish', () => {

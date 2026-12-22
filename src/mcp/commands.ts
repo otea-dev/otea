@@ -70,6 +70,10 @@ export const CLI_ONLY_COMMANDS = [
   'projects add',
   'projects relink',
   'projects forget',
+  // Freeing disk space is the person's.
+  'space',
+  'space free-after',
+  'space restore',
   // Deleting a project, and bringing it back, are the person's.
   'projects delete',
   'projects restore',

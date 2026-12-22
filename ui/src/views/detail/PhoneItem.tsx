@@ -21,6 +21,7 @@ import {
   type ReaderDecide,
   type ReaderNote,
 } from '../../components/evidence/EvidenceViewer.tsx';
+import { freedWords, isFreed } from '../../components/evidence/Freed.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
@@ -315,7 +316,11 @@ function Files({
               aria-label={t('phone.r.read', { file: e.filename })}
               onClick={(ev) => open(e, ev.currentTarget)}
             >
-              <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
+              {isFreed(e) ? (
+                <span className="ev-freed-thumb">{freedWords(e)}</span>
+              ) : (
+                <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
+              )}
               <span className="cap">
                 {e.filename}
                 {roleWord(e) ? ` · ${roleWord(e)}` : ''}
@@ -679,7 +684,9 @@ export function ComparePictures({ older, newer }: { older: PhoneRound; newer: Ph
   if (pairs.length === 0) return null;
   const side = (e: Evidence | undefined, n: number) => (
     <figure>
-      {e ? (
+      {e && isFreed(e) ? (
+        <span className="none">{freedWords(e)}</span>
+      ) : e ? (
         <button
           type="button"
           className="p-cmp-open"

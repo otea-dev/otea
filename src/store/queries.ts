@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Channel } from '../core/authority.ts';
+import { trashDaysLeft } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
 import type { EvidenceKind, EvidenceRole } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
@@ -581,9 +582,15 @@ export type EvidenceRecord = {
   createdAt: string;
   actor: Actor;
   channel: Channel;
+  // When its file was freed to save disk space (app/disk.ts): the entry stays, the file is away.
+  freedAt?: string;
+  // While the freed file waits in the trash: the days of use it has left there.
+  trashDaysLeft?: number;
 };
 
 type EvidenceRow = {
+  freed_at: string | null;
+  trash_lived: number | null;
   id: number;
   item_id: string;
   role: EvidenceRole;
@@ -615,8 +622,19 @@ function toEvidence(row: EvidenceRow): EvidenceRecord {
     createdAt: row.created_at,
     actor: { kind: row.actor_kind, name: row.actor_name },
     channel: row.channel,
+    ...(row.freed_at === null ? {} : { freedAt: row.freed_at }),
+    ...(row.trash_lived === null ? {} : { trashDaysLeft: trashDaysLeft(row.trash_lived) }),
   };
 }
+
+// Every read of an entry says whether its file was freed (once it is out of its place) and, while it
+// waits in the trash, how long it has lived there.
+const EVIDENCE = `SELECT evidence.*, (
+    SELECT done_at FROM freed_files WHERE freed_files.sha256 = evidence.sha256
+  ) AS freed_at, (
+    SELECT lived FROM freed_files
+    WHERE freed_files.sha256 = evidence.sha256 AND done_at IS NOT NULL AND purged_at IS NULL
+  ) AS trash_lived FROM evidence`;
 
 export function insertEvidence(db: DatabaseSync, evidence: Omit<EvidenceRecord, 'id'>): number {
   const sql = `INSERT INTO evidence (item_id, role, module, kind, filename, content_type, size,
@@ -643,13 +661,13 @@ export function insertEvidence(db: DatabaseSync, evidence: Omit<EvidenceRecord, 
 }
 
 export function findEvidence(db: DatabaseSync, id: number): EvidenceRecord | undefined {
-  const row = db.prepare('SELECT * FROM evidence WHERE id = ?').get(id);
+  const row = db.prepare(`${EVIDENCE} WHERE id = ?`).get(id);
   return row && toEvidence(row as EvidenceRow);
 }
 
 export function selectEvidence(db: DatabaseSync, itemId: string): EvidenceRecord[] {
   // A file detached by mistake (an evidence_detached event) is off the item's list; its row stays.
-  const sql = `SELECT * FROM evidence WHERE item_id = ? AND id NOT IN (
+  const sql = `${EVIDENCE} WHERE item_id = ? AND id NOT IN (
       SELECT json_extract(data, '$.evidenceId') FROM events
       WHERE item_id = ? AND type = 'evidence_detached'
     ) ORDER BY id`;

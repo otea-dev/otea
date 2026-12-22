@@ -59,6 +59,24 @@ const emptyProject = (id = 'empty'): Project => ({
   identity: { id, name: id },
 });
 
+describe('the gigabyte of one project', () => {
+  it('is told once for each project, never once for the computer', () => {
+    const machine = memoryMachine();
+    const told = (project: string) =>
+      guideView(machine, at(0), project).seen.some(({ id }) => id === 'space');
+    expect(claimMoment(machine, 'space', undefined, at(0), false, 'a').claimed).toBe(true);
+    confirmMoment(machine, 'space', at(0), 'told', 'a');
+    expect(told('a')).toBe(true);
+    expect(told('b')).toBe(false);
+    expect(claimMoment(machine, 'space', undefined, at(60), false, 'a')).toMatchObject({
+      claimed: false,
+      why: 'seen',
+    });
+    expect(claimMoment(machine, 'space', undefined, at(60), false, 'b').claimed).toBe(true);
+    machine.close();
+  });
+});
+
 describe('what the guide keeps for this computer', () => {
   let machine: DatabaseSync;
   beforeEach(() => {
