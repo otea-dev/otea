@@ -26,19 +26,18 @@ export function shownChanges(from: ThemeChoice, to: ThemeChoice, prefersDark: bo
 }
 
 // How a switch shows (mock:4074-4095): when the theme on screen changes, the new one grows as a
-// circle from the pressed button, its edge feathered by a mask (a hard clip where masks cannot do
-// it); without View Transitions the colours crossfade; under reduced motion, or when nothing on
-// screen changes, it swaps at once (halfway between light and dark is a washed-out grey).
-export type SwitchMotion = 'mask' | 'clip' | 'fade' | 'instant';
+// circle from the pressed button, its edge a lit line (theme-dom.ts); without View Transitions the
+// colours crossfade; under reduced motion, or when nothing on screen changes, it swaps at once
+// (halfway between light and dark is a washed-out grey).
+export type SwitchMotion = 'clip' | 'fade' | 'instant';
 
 export function switchMotion(
   from: ThemeChoice,
   to: ThemeChoice,
-  env: { prefersDark: boolean; reduced: boolean; transitions: boolean; mask: boolean },
+  env: { prefersDark: boolean; reduced: boolean; transitions: boolean },
 ): SwitchMotion {
   if (env.reduced || !shownChanges(from, to, env.prefersDark)) return 'instant';
-  if (!env.transitions) return 'fade';
-  return env.mask ? 'mask' : 'clip';
+  return env.transitions ? 'clip' : 'fade';
 }
 
 // Storage can be missing or throw (private windows, blocked site data): the theme then just follows the system.

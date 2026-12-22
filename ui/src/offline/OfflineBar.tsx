@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { language, t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
 import type { SyncState } from './sync-state.ts';
+import { useBackInk } from './use-back-ink.ts';
 
 // The line under the top bar while the PC does not answer: what is on screen is the last the app
 // saw, read-only, and since when. Gone with the next answer from the PC.
@@ -53,7 +54,7 @@ export type OfflineBarProps = {
 };
 
 export function OfflineBar({
-  sync,
+  sync: state,
   now,
   host,
   phone = false,
@@ -61,6 +62,9 @@ export function OfflineBar({
   onRetry,
 }: OfflineBarProps) {
   const [open, setOpen] = useState(false);
+  const bar = useRef<HTMLDivElement>(null);
+  const { shown, leaving } = useBackInk(state, bar);
+  const sync = shown;
   if (!sync.offline) return null;
   // Never synced: what shows is empty because nothing was saved, not because nothing waits (TS-5).
   const synced =
@@ -79,7 +83,15 @@ export function OfflineBar({
     const hour =
       sync.syncedAt === null ? t('offline.noData') : syncedTime(sync.syncedAt, now, language());
     return (
-      <div className="offline-bar" role="status" data-phone="" data-open={open || undefined}>
+      <div
+        ref={bar}
+        className="offline-bar"
+        role="status"
+        data-phone=""
+        data-open={open || undefined}
+        data-leaving={leaving || undefined}
+        inert={leaving}
+      >
         <button
           type="button"
           className="ob-line"
@@ -103,7 +115,14 @@ export function OfflineBar({
     );
   }
   return (
-    <div className="offline-bar" role="status" data-ask={words.local ? undefined : ''}>
+    <div
+      ref={bar}
+      className="offline-bar"
+      role="status"
+      data-ask={words.local ? undefined : ''}
+      data-leaving={leaving || undefined}
+      inert={leaving}
+    >
       <span className="ob-dot" aria-hidden="true" />
       <span className="ob-text">
         <b>{words.head}</b>

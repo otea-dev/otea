@@ -1,0 +1,137 @@
+/* The pieces several moments share (motion/line.ts). Each is put in for one gesture and taken out
+   when it ends: nothing here stays or loops. */
+.o-fall,
+.o-ring {
+  position: absolute;
+  pointer-events: none;
+  z-index: 6;
+}
+.o-fall {
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 60px;
+  border-radius: 2px;
+  background: linear-gradient(transparent, var(--you));
+  opacity: 0;
+}
+.o-fall::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  bottom: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--you);
+  box-shadow: 0 0 10px 4px color-mix(in oklab, var(--you) 35%, transparent);
+}
+.o-ring {
+  border: 1.5px solid var(--you);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+}
+/* The one recipe for a block that resolves (br, the next step): it waits for its line and comes in
+   80 ms later. `translate`, so a block's own transform stays its own. */
+@keyframes o-resolve {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes o-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* the sweep down a group that arrives at once (motion/sweep-in.ts) */
+:has(> .o-sweep) {
+  position: relative;
+}
+.o-sweep {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  overflow: visible;
+  pointer-events: none;
+}
+.o-sweep path {
+  fill: none;
+  stroke: var(--you);
+  stroke-linecap: round;
+}
+.o-sweep .ink {
+  stroke-width: 1.6;
+}
+.o-sweep .glow {
+  stroke-width: 6;
+  opacity: 0.18;
+}
+@media (forced-colors: active) {
+  .o-sweep path {
+    stroke: Highlight;
+  }
+}
+
+/* a board just published (board-studio/editor/publish-motion.ts) */
+.o-node-ring {
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  pointer-events: none;
+}
+.se-nameline:has(> .o-underline) {
+  position: relative;
+}
+.o-underline {
+  position: absolute;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--you);
+  transform-origin: 0 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* a mark that answers: it holds the ring only while the ring is there */
+.orb:has(> .o-ring) {
+  position: relative;
+}
+
+/* the edge that uncovers a panel (motion/edge.ts): the line and its soft light, only while it moves */
+.o-edge {
+  top: 0;
+  right: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.o-edge path {
+  fill: none;
+  stroke: var(--you);
+  stroke-linecap: round;
+}
+.o-edge .ink {
+  stroke-width: 1.6;
+}
+.o-edge .glow {
+  stroke-width: 6;
+  opacity: 0.18;
+}
+@media (forced-colors: active) {
+  .o-edge path {
+    stroke: Highlight;
+  }
+  .o-fall,
+  .o-fall::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .o-ring {
+    border-color: Highlight;
+  }
+}

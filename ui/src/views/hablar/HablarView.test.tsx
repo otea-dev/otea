@@ -1015,6 +1015,22 @@ describe('the assistant thinking', () => {
     const { root } = await open(conversation({ messages: read, assistant: working }));
     expect(text(q(root, '.hb-thinking'))).toBe('leído · pensando…');
     expect(q(root, '.nd.assistant[data-busy]')).not.toBeNull();
+    // the outline of the answer to come is drawn under it
+    expect(q(root, '.hb-hollow')).not.toBeNull();
+  });
+
+  it('turns the outline it drew into the edge of the answer that arrives', async () => {
+    const view = conversation({ messages: [...read], assistant: working });
+    server(view);
+    const ctl = mountLive({ assistant: assistantOf(view) });
+    await settle();
+    const root = page?.root as HTMLElement;
+    expect(q(root, '.hb-landed')).toBeNull();
+    view.messages.push(say({ id: 2, author: 'assistant', replyTo: 1, root: 1, text: 'El relay.' }));
+    await pastTheWindow();
+    await change(ctl);
+    expect(q(root, '.hb-hollow')).toBeNull();
+    expect(text(q(root, '.hb-landed'))).toContain('El relay.');
   });
 
   // U6 (field study 4): «escuchando» and «leído · pensando…» for twenty minutes. An assistant in its
@@ -1036,7 +1052,7 @@ describe('the assistant thinking', () => {
         assistant: listening,
       }),
     );
-    expect(q(root, '.hb-thinking .bar')).toBeNull();
+    expect(q(root, '.hb-hollow')).toBeNull();
     expect(text(q(root, '.hb-silent'))).toContain('Tu asistente no ha respondido aún.');
   });
 
@@ -1070,7 +1086,7 @@ describe('the assistant thinking', () => {
 
     expect(text(q(root, '.hb-silent'))).toContain('Tu asistente no ha respondido aún.');
     expect(text(q(root, '.hb-silent'))).toContain('Tu mensaje se guarda');
-    expect(q(root, '.hb-thinking .bar')).toBeNull();
+    expect(q(root, '.hb-hollow')).toBeNull();
   });
 
   it('does not while it is away: the banner says so instead', async () => {
@@ -1865,6 +1881,52 @@ const enter = (field: Element | null | undefined, init: KeyboardEventInit, keyCo
     field?.dispatchEvent(event);
   });
 };
+
+// The first connection takes the «no assistant yet» page away: the steps whose text was copied stay
+// open where it was. With the computer out of reach the page only has a copy of what it last read, so
+// the line says nothing of an assistant from it.
+type Changes = { to: (next: Partial<App>) => void };
+
+// A phone's page whose app the test changes from outside, as the stream does.
+function Changing({ ctl }: { ctl: Changes }) {
+  const [app, setApp] = useState<Partial<App>>({ assistant: null, phone: true });
+  ctl.to = (next) => setApp((was) => ({ ...was, ...next }));
+  return (
+    <AppTestProvider value={testApp({ now: NOW, ...app })}>
+      <HablarView />
+    </AppTestProvider>
+  );
+}
+
+describe('the first connection', () => {
+  async function connect() {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: { writeText: async () => undefined },
+    });
+    server(conversation({ assistant: null }));
+    const ctl: Changes = { to: () => undefined };
+    page = mount(<Changing ctl={ctl} />);
+    await settle();
+    await press(buttonNamed(page.root, 'Copiar el texto'));
+    await act(async () => ctl.to({ assistant: assistantOf(conversation()) }));
+    await settle();
+    return { root: page.root, change: ctl.to };
+  }
+
+  it('keeps the steps open, the third saying it is connected', async () => {
+    const { root } = await connect();
+    expect(q(root, '.hb-nosec')).toBeNull();
+    expect(q(root, '.hb-away .cs-wait')?.getAttribute('data-state')).toBe('on');
+  });
+
+  it('says nothing of the assistant from a copy, with the computer out of reach', async () => {
+    const { root, change } = await connect();
+    expect(q(root, '.hb-away')).not.toBeNull();
+    await act(async () => change({ sync: { offline: true, syncedAt: NOW } }));
+    expect(q(root, '.hb-away')).toBeNull();
+  });
+});
 
 describe('Enter in the composer', () => {
   it('sends on the desk, but never an Enter that confirms an IME candidate', async () => {

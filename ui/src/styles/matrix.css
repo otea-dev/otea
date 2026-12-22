@@ -6,20 +6,6 @@
   gap: 14px;
   container: matriz / inline-size;
   padding-bottom: 96px;
-  animation: mx-in 260ms var(--settle, cubic-bezier(0.22, 1, 0.36, 1)) both;
-}
-
-@keyframes mx-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .matriz {
-    animation: none;
-  }
 }
 
 .mx-axes {
