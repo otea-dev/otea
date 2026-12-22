@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STYLE, dressArrow, dressBox, lookChanges, withLook } from './looks.ts';
+import {
+  DEFAULT_STYLE,
+  dressArrow,
+  dressBox,
+  lookChanges,
+  lookOn,
+  NO_LOOKS,
+  withLook,
+} from './looks.ts';
 
 const asked = { kind: 'service', color: 'rose', shape: 'note' } as const;
 
@@ -53,6 +61,17 @@ describe('who decides how a box looks', () => {
       style: null,
     });
     expect(lookChanges(to, to)).toEqual({});
+  });
+
+  it('keeps a choice for a box whose id is a name every object has', () => {
+    const boxes = withLook({}, ['__proto__'], { color: 'teal' });
+
+    expect(Object.hasOwn(boxes, '__proto__')).toBe(true);
+    expect(lookChanges(NO_LOOKS, { boxes, arrows: {} }).boxes).toBeDefined();
+    expect(lookOn(boxes, '__proto__')).toEqual({ color: 'teal' });
+    expect(lookOn({}, '__proto__')).toBeUndefined();
+    expect(lookOn({}, 'constructor')).toBeUndefined();
+    expect(withLook(boxes, ['__proto__'], { color: undefined })).toEqual({});
   });
 
   it('forgets a choice that is taken back', () => {

@@ -349,6 +349,57 @@ const outlineContrast = (page) =>
     return ratios.length ? Math.round(Math.min(...ratios) * 100) / 100 : undefined;
   });
 
+// The zones whose name a drawn arrow runs through.
+const arrowsOverNames = (page) =>
+  page.evaluate(() => {
+    const names = [...document.querySelectorAll('.dl-view .dl-zone-name')].map((el) => ({
+      name: el.firstChild.textContent,
+      r: el.getBoundingClientRect(),
+    }));
+    return [...document.querySelectorAll('.dl-view path.dl-line')].flatMap((line) => {
+      const onScreen = line.getScreenCTM();
+      const struck = new Set();
+      for (let s = 0; s <= line.getTotalLength(); s += 2) {
+        const p = line.getPointAtLength(s).matrixTransform(onScreen);
+        for (const { name, r } of names)
+          if (p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom) struck.add(name);
+      }
+      return [...struck].map((name) => `an arrow through ${name}`);
+    });
+  });
+
+// A box with something marked on it is painted the same whatever colour was chosen for it: the
+// marks that are not, of the sheet and of its lid.
+const hueUnderMarks = (page, id) =>
+  page.evaluate((id) => {
+    const box = document.querySelector(`.dl-box[data-id="${id}"]`);
+    const still = document.createElement('style');
+    still.textContent = '* { transition: none !important }';
+    document.head.append(still);
+    const hue = box.getAttribute('data-hue');
+    const painted = () =>
+      ['.dl-outline', '.dl-face']
+        .map((part) => getComputedStyle(box.querySelector(part)))
+        .map((style) => `${style.fill} ${style.stroke}`)
+        .join(' | ');
+    const marks = [
+      ...['added', 'changed', 'removed'].map((value) => ['data-mark', value]),
+      ...['renamed', 'new', 'removed'].map((value) => ['data-mine', value]),
+    ];
+    const showing = marks.filter(([name, value]) => {
+      box.setAttribute(name, value);
+      box.setAttribute('data-hue', hue);
+      const dressed = painted();
+      box.removeAttribute('data-hue');
+      const bare = painted();
+      box.removeAttribute(name);
+      return dressed !== bare;
+    });
+    box.setAttribute('data-hue', hue);
+    still.remove();
+    return showing.map(([name, value]) => `${name}=${value}`);
+  }, id);
+
 const results = [];
 function check(name, ok, said = '') {
   results.push({ name, ok });
@@ -398,15 +449,16 @@ try {
     await known.first().click();
     await sleep(700);
   }
-  await page
-    .locator('.hb-opts[data-pictures]')
-    .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  // A window tall enough for the whole message: the thread fades what scrolls out at its top.
+  await page.setViewportSize({ width: 1366, height: 1000 });
+  await page.locator('.hb-chat').evaluate((el) => el.scrollTo({ top: 0 }));
   await sleep(700);
   await shot(page, '1-pregunta-claro');
   await dark(page);
   await sleep(500);
   await shot(page, '1-pregunta-oscuro');
   await light(page);
+  await page.setViewportSize({ width: 1366, height: 820 });
 
   await phone.page.goto(`${phone.base}#/hablar`);
   await phone.page.locator('.hb-opts[data-pictures] .dl-mini-diagram').first().waitFor();
@@ -462,6 +514,10 @@ try {
   check('coloured outlines read at 3:1 in light', edge >= 3, `${edge}:1`);
   const over = await wordsOverBoxes(page);
   check('no words of an arrow over a box (desk)', over.length === 0, over.join('; '));
+  const struck = await arrowsOverNames(page);
+  check('no arrow through the name of a zone (desk)', struck.length === 0, struck.join('; '));
+  const under = await hueUnderMarks(page, 'pedidos');
+  check('a mark wins over the chosen colour', under.length === 0, under.join('; '));
 
   // The card of a box: one with words and files, and one with nothing between its look and its
   // connections.
@@ -541,6 +597,12 @@ try {
   await shot(phone.page, '8-lienzo-telefono');
   const overPhone = await wordsOverBoxes(phone.page);
   check('no words of an arrow over a box (phone)', overPhone.length === 0, overPhone.join('; '));
+  const struckPhone = await arrowsOverNames(phone.page);
+  check(
+    'no arrow through the name of a zone (phone)',
+    struckPhone.length === 0,
+    struckPhone.join('; '),
+  );
   const phoneLook = await lookOf(phone.page, 'cobros');
   check('the phone sees the desk’s choice', phoneLook.hue === 'violet', JSON.stringify(phoneLook));
   await dark(phone.page);

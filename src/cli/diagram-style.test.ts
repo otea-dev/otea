@@ -122,6 +122,9 @@ describe('the diagram style, from the command line', () => {
     // This board speaks Spanish, so its step does.
     const first = await ok(quill, 'next', '--claim', '--collection', 'Mapas');
     expect(first).toContain('con color');
+    // Nobody said it: it is the default, and is not put in their mouth.
+    expect(first).not.toContain('le gustan así');
+    expect(first).toContain('la persona no dijo cómo le gustan');
     expect(first).toContain('shape: rect');
     expect(first).toContain('color: amber');
     expect(first).toContain('icon: box');
