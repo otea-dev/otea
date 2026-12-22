@@ -162,22 +162,23 @@ jobs:
   # ones are short of capacity, and jobs were left 15 minutes with no machine and then cancelled
   # (rerun-unacquired.yml runs those again). The app's arm64 build is made and tried by desktop.yml.
   #
-  # Two parallel jobs, as on Windows below, but cut differently: the suites that spawn processes
-  # (vitest's `processes` project) take about twice as long here as the unit project, so the first
-  # part runs the unit project and one quarter of them (--shard=1/4), and the second the other three
-  # quarters, lint, types, the builds and the packed package. Together they run exactly what
-  # `npm run check` and the try of the package run. vitest cuts the shards by file, not by time: if
-  # one part drifts well past the other, move a quarter.
+  # Three parallel jobs, as two on Windows below, but cut differently: the suites that spawn
+  # processes (vitest's `processes` project) take about three times as long here as the unit
+  # project. The first part runs the unit project, lint, types, the builds and the packed package,
+  # and the second and third half of the `processes` project each (--shard). Together they run
+  # exactly what `npm run check` and the try of the package run. A part takes 15 to 20 minutes, the
+  # runners differing that much; in two parts the slower one took up to 30. vitest cuts the shards
+  # by file, not by time.
   #
-  # Each part has its own concurrency group (a group holds one waiting job: sharing one, the two
-  # parts of a run would cancel each other). On main a newer push takes the place of a part still
+  # Each part has its own concurrency group (a group holds one waiting job: sharing one, the
+  # parts of a run would cancel one another). On main a newer push takes the place of a part still
   # waiting; one already running ends. A superseded part leaves that commit's `check (macos)` red.
   # No `name:`, for the reason said at check-windows.
   check-macos:
     strategy:
       fail-fast: false
       matrix:
-        part: [part 1 of 2, part 2 of 2]
+        part: [part 1 of 3, part 2 of 3, part 3 of 3]
     needs: [changes, release-text]
     if: needs.changes.outputs.full != 'false'
     concurrency:
@@ -186,9 +187,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 35
     env:
-      PART: ${{ endsWith(matrix.part, '1 of 2') && '1' || '2' }}
-      # The quarters of the `processes` project this part runs.
-      QUARTERS: ${{ endsWith(matrix.part, '1 of 2') && '1' || '2 3 4' }}
+      PART: ${{ endsWith(matrix.part, '1 of 3') && '1' || endsWith(matrix.part, '2 of 3') && '2' || '3' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -201,31 +200,27 @@ jobs:
           git fetch --depth=1 origin +main:refs/remotes/origin/main
           node .github/scripts/check-whats-new.mjs --take
       - run: npm ci
-      - if: env.PART == '2'
+      - if: env.PART == '1'
         run: npm run lint
-      - if: env.PART == '2'
+      - if: env.PART == '1'
         run: npm run typecheck
-      # The unit project first and on its own, as in vitest.config.ts.
       - if: env.PART == '1'
         run: npx vitest run --project unit
-      - name: The suites that spawn processes
-        run: |
-          for quarter in $QUARTERS; do
-            npx vitest run --project processes --shard=$quarter/4
-          done
-      - if: env.PART == '2'
+      - if: env.PART != '1'
+        run: npx vitest run --project processes --shard=$((PART - 1))/2
+      - if: env.PART == '1'
         run: npm run build:ui
-      - if: env.PART == '2'
+      - if: env.PART == '1'
         run: npm run build
       - name: Try the packed package
-        if: env.PART == '2'
+        if: env.PART == '1'
         run: |
           mkdir -p "$RUNNER_TEMP/pack"
           npm pack --pack-destination "$RUNNER_TEMP/pack"
           node scripts/try-package.mjs "$RUNNER_TEMP/pack"
 
-  # `check (macos)` is the one name for the two parts above: green only when both are, or when they
-  # were skipped because only texts changed, as `check (windows-latest)` below.
+  # `check (macos)` is the one name for the parts above: green only when all are, or when they were
+  # skipped because only texts changed, as `check (windows-latest)` below.
   check-macos-gate:
     name: check (macos)
     needs: [changes, release-text, check-macos]
