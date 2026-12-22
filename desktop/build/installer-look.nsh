@@ -1,5 +1,5 @@
 ; The installer's window as Otea's, in place of the one-click installer's stock banner: no frame,
-; centred, Otea's ground with the mark and the name (installer-art/, scripts/render-installer.mjs),
+; centred, Otea's ground with the app's word «otea» (installer-art/, scripts/render-installer.mjs),
 ; the line that says what is happening as a real label, and a thin bar that only says it is still at
 ; work. Light or dark as Windows is set for apps. Every size from 100 to 200 %.
 ;
@@ -144,7 +144,7 @@ Function oteaShow
 
   ; The line: real text, so a screen reader says it.
   !insertmacro oteaPx $0 12
-  !insertmacro oteaPx $1 138
+  !insertmacro oteaPx $1 130
   !insertmacro oteaPx $2 376
   !insertmacro oteaPx $3 24
   System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "$(installing)", i 0x44000001, i r0, i r1, i r2, i r3, p $HWNDPARENT, p 0, p 0, p 0) p .r4'
@@ -164,7 +164,7 @@ Function oteaShow
   ; The control keeps one pixel of its own around the block that moves, so it is made that much
   ; larger on every side and clipped to the bar: the block then fills the bar's height.
   !insertmacro oteaPx $0 110
-  !insertmacro oteaPx $1 176
+  !insertmacro oteaPx $1 168
   !insertmacro oteaPx $2 180
   !insertmacro oteaPx $3 3
   IntOp $0 $0 - 1
