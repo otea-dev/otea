@@ -4,6 +4,10 @@ import { SPAWNS_PROCESSES } from './vitest.processes.ts';
 // The suites that start other processes (the list is in vitest.processes.ts) get a project of
 // their own: see `processes` below. Nothing outside it may start one (src/test-no-spawn.ts).
 
+// GitHub's Intel Mac runner, where CI checks macOS, is slow: a different unit test ran past the
+// default 5 s on each run. There the unit project has more time; nowhere else.
+const SLOW_RUNNER = !!process.env.CI && process.platform === 'darwin' && process.arch === 'x64';
+
 export default defineConfig({
   test: {
     execArgv: ['--disable-warning=ExperimentalWarning'],
