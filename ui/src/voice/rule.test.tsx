@@ -243,24 +243,13 @@ describe('what was heard before the box went', () => {
     expect(waitingWords()).toEqual([]);
   });
 
-  // The bubble is born on the microphone, inside the layer that spans the whole page: it is not
-  // another screen over the box.
-  it('listens on while its own bubble passes over the box', async () => {
-    page = mount(<Host />);
-    await tapMic();
-    Object.assign(document, {
-      elementFromPoint: () => document.querySelector('.vc-bubble .vc-stop'),
-    });
-    await to({});
-    expect(fake.micOpen()).toBe(true);
-  });
-
-  it('is not excused by wearing the bubble’s class: only its own element is', async () => {
+  // The strip is part of the box and never lies over it, so nothing is excused from covering it.
+  it('ends under a screen that wears the strip’s class', async () => {
     page = mount(<Host />);
     await tapMic();
     expect(fake.micOpen()).toBe(true);
     const screen = document.body.appendChild(document.createElement('div'));
-    screen.className = 'vc-bubble';
+    screen.className = 'vc-strip';
     Object.assign(document, { elementFromPoint: () => screen });
     await to({});
     screen.remove();

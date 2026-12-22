@@ -1,10 +1,10 @@
 // The microphone beside a text box. One tap starts and one tap ends; the words are written straight
-// into the box as they are heard (writer.ts) while a bubble over it shows it listens (bubble.ts).
-// The host places the button and, under its text box, `box`: the seat where dictation says what
-// there is to say. A box takes that seat (seats.ts) and the controller listens only while the text
-// box and its microphone are in sight. A box is named (with its item, topic or question): words
-// ready when it is not there wait for it (kept.ts).
-// Only the button and the bubble are part of the app's first load: the rest comes on the first tap.
+// into the box as they are heard (writer.ts) while the box's top edge stretches up to show it listens
+// and to say what there is to say (strip.ts). The host places the button and, under its text box,
+// `box`: the seat dictation takes there (seats.ts). The controller listens only while the text box
+// and its microphone are in sight. A box is named (with its item, topic or question): words ready
+// when it is not there wait for it (kept.ts).
+// Only the button and the strip are part of the app's first load: the rest comes on the first tap.
 import {
   type ReactNode,
   type RefObject,
@@ -14,9 +14,9 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { language, t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
-import { type Bubble, type BubbleKind, openBubble } from './bubble.ts';
 import type { Owner, State } from './controller.ts';
 import {
   backAgain,
@@ -30,6 +30,7 @@ import {
 } from './kept.ts';
 import { dropPress, pressingId, settlePress, startPress, subscribePress } from './press.ts';
 import { seated, takeSeat, watchSeats } from './seats.ts';
+import { openStrip, type Strip, type StripKind } from './strip.ts';
 import { voiceSupported } from './supported.ts';
 import type { Change, Writer } from './writer.ts';
 
@@ -144,15 +145,19 @@ export function useDictation({
   // Tapped, and not there yet: said from the tap on, whatever it waits for.
   const tapped = useSyncExternalStore(subscribePress, pressingId, nobody) === id;
   const preparing = supported && !mine && (tapped || (owned && state.kind === 'preparing'));
-  const shows: BubbleKind | null = preparing
+  // There is something to say: a download, why it could not, that it is ready.
+  const says = mine && ['downloading', 'checking', 'ready', 'error'].includes(state.kind);
+  const shows: StripKind | null = preparing
     ? 'preparing'
-    : !listening
-      ? null
-      : state.kind === 'finishing'
-        ? 'finishing'
-        : state.kind === 'listening' && state.loaded
-          ? 'listening'
-          : 'loading';
+    : says
+      ? 'say'
+      : !listening
+        ? null
+        : state.kind === 'finishing'
+          ? 'finishing'
+          : state.kind === 'listening' && state.loaded
+            ? 'listening'
+            : 'loading';
   const since = state.kind === 'listening' ? state.since : null;
 
   // Ends what is under way for this box: the tap on its way, the listening, what it says. For the
@@ -208,26 +213,30 @@ export function useDictation({
   }, [key, id, supported]);
 
   const open = shows !== null;
-  const bubble = useRef<Bubble | null>(null);
-  useEffect(() => {
+  const strip = useRef<Strip | null>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
     if (!open) return;
-    const made = openBubble({
-      box: () => field.current,
-      mic: () => mic.current,
+    const made = openStrip({
+      // The box that draws the border round the words.
+      surface: () => field.current?.closest<HTMLElement>('.hb-composer') ?? field.current,
       stop: () => stopNow.current(),
     });
-    bubble.current = made;
+    strip.current = made;
+    setSlot(made.slot);
     return () => {
       made.close();
-      bubble.current = null;
+      strip.current = null;
     };
   }, [open, field]);
-  useEffect(() => {
-    if (shows) bubble.current?.say(shows, since);
+  useLayoutEffect(() => {
+    if (shows) strip.current?.say(shows, since);
   }, [shows, since]);
 
+  // Escape ends what is under way; what is only said has its own close.
+  const escapes = open && !says;
   useEffect(() => {
-    if (!open) return;
+    if (!escapes) return;
     const onEscape = (event: KeyboardEvent) => {
       // An Escape that closes an input method's candidates is the composition's own.
       if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
@@ -237,7 +246,7 @@ export function useDictation({
     };
     document.addEventListener('keydown', onEscape, true);
     return () => document.removeEventListener('keydown', onEscape, true);
-  }, [open]);
+  }, [escapes]);
 
   const begin = () => {
     const el = field.current;
@@ -366,17 +375,18 @@ export function useDictation({
   const lines = heard
     ? [t('voice.listening'), ...heard.lines, ...(heard.over ? [t('voice.ended')] : [])]
     : [];
-  const says = mine && ['downloading', 'checking', 'ready', 'error'].includes(state.kind);
 
   const box = supported ? (
-    <VoiceSeat id={id} box={key} field={field} mic={mic} bare={!says}>
+    <VoiceSeat id={id} box={key} field={field} mic={mic} bare>
       <div className="visually-hidden" role="log">
         {lines.map((line, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the lines are only added to
           <p key={`${heard?.turn}:${index}`}>{line}</p>
         ))}
       </div>
-      {panel && at && says ? <panel.VoiceLine at={at} state={state} /> : null}
+      {panel && at && says && slot
+        ? createPortal(<panel.VoiceLine at={at} state={state} />, slot)
+        : null}
       {panel && at && owned ? (
         <panel.VoiceChooser
           at={at}

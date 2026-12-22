@@ -38,7 +38,7 @@ it('offers to stop when it listens with no box in sight, and only then', async (
   await press(buttonNamed(root(), 'Parar'));
   expect(stop).toHaveBeenCalledTimes(1);
   const box = document.body.appendChild(document.createElement('div'));
-  box.className = 'vc-bubble';
+  box.className = 'vc-strip';
   await act(async () => publishHearing({ stop }));
   await settle();
   expect(buttonNamed(root(), 'Parar')).toBeUndefined();

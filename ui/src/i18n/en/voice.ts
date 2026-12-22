@@ -6,10 +6,9 @@ export const voice = {
   'voice.computer.consent':
     'The first time, the {name} model is downloaded from Hugging Face to your computer ({mb} MB). Your audio goes to your computer only, which turns it into text and does not store it.',
   'voice.computer.checking': 'Trying the model on your computer…',
-  'voice.computer.offline':
-    'The model is not on your computer yet and there is no connection. It is downloaded once.',
+  'voice.computer.offline': 'No connection, and your computer lacks the model.',
   'voice.computer.full': 'There is no room on your computer for the model.',
-  'voice.computer.memory': 'Your computer did not have enough memory for the model.',
+  'voice.computer.memory': 'Your computer ran out of memory for the model.',
   'voice.computer.note':
     'You speak and the words are written where you type. Your audio goes to your computer only, which turns it into text, keeps it in memory just that long, and does not store it.',
   'voice.computer.here': 'On your computer: {mb} MB',
@@ -17,9 +16,8 @@ export const voice = {
   'voice.place': 'Where speech becomes text',
   'voice.place.computer': 'Your computer',
   'voice.place.here': 'This device',
-  'voice.error.unreachable':
-    'Your computer cannot be reached, so there is no dictation for now. What had been heard is in the box.',
-  'voice.error.busy': 'Your computer is taking another dictation. Try again in a moment.',
+  'voice.error.unreachable': 'Your computer is out of reach. The words are kept.',
+  'voice.error.busy': 'Your computer has another dictation. Wait a moment.',
   'voice.consent':
     'The first time, the {name} model is downloaded from Hugging Face ({mb} MB). Your audio does not leave this device: it is turned into text here and is not stored.',
   'voice.consent.partial': '{mb} MB are already here.',
@@ -59,15 +57,12 @@ export const voice = {
   'voice.choose.stays': 'Your audio does not leave this device.',
   'voice.choose.stays.computer':
     'It is downloaded to your computer, and your audio goes there only.',
-  'voice.error.denied':
-    'The browser does not let this page use the microphone. Allow it in the permissions of this site and try again.',
+  'voice.error.denied': 'The browser blocks the microphone. Allow it here.',
   'voice.error.nomic': 'No microphone was found, or another program holds it.',
-  'voice.error.offline':
-    'The model is not on this device yet and there is no connection. It is downloaded once.',
+  'voice.error.offline': 'No connection, and the model is not here yet.',
   'voice.error.network': 'The download stopped. What arrived is kept.',
-  'voice.error.corrupt': 'A part of the model is not the expected file, so it was thrown away.',
-  'voice.error.lost':
-    'The microphone stopped: unplugged, blocked, or taken by another app. What had been heard is in the box.',
+  'voice.error.corrupt': 'A part of the model arrived wrong and was thrown away.',
+  'voice.error.lost': 'The microphone stopped. What was heard is in the box.',
   'voice.error.full': 'There is no room on this device for the model.',
   'voice.error.stuck': 'The model did not answer, so it was stopped.',
   'voice.error.memory': 'This device did not have enough memory for the model.',

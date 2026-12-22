@@ -2364,6 +2364,11 @@ button.hb-kid:hover {
   .hb-chat {
     min-height: clamp(100px, calc(100dvh - 412px), 180px);
   }
+  /* and all of it when the box is grown past one line (its buttons take a row of their own) or wears
+     dictation's edge: the box and its Enviar never end below the window */
+  .hb-main:has(.hb-input[data-tall], .vc-strip) .hb-chat {
+    min-height: 100px;
+  }
   .hb-input textarea {
     max-height: min(168px, 30dvh);
   }

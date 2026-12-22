@@ -43,10 +43,10 @@ const textarea = (selector = 'textarea') => $<HTMLTextAreaElement>(selector);
 const appears = async (check: () => unknown) => {
   for (let i = 0; i < 400 && !check(); i++) await settle();
 };
-const bubble = () => document.querySelector('.vc-bubble:not([data-leaving])');
+const bubble = () => document.querySelector('.vc-strip:not([data-leaving])');
 const tap = async (el: Element) => {
   await press(el);
-  await appears(() => $('.vc-box') ?? document.querySelector('.vc-bubble[data-kind="listening"]'));
+  await appears(() => $('.vc-box') ?? document.querySelector('.vc-strip[data-kind="listening"]'));
 };
 const speak = async () => {
   await act(async () => fake.speak());
@@ -54,7 +54,7 @@ const speak = async () => {
 };
 // The same microphone ends it.
 const done = () => press($('.vc-mic'));
-const retry = () => press(buttonNamed(page?.root as HTMLElement, 'Volver a intentar'));
+const retry = () => press(buttonNamed(page?.root as HTMLElement, 'Reintentar'));
 const caretAt = (el: HTMLTextAreaElement, at: number) => {
   el.focus();
   el.setSelectionRange(at, at);
@@ -270,7 +270,7 @@ describe('dictation asked for in Preferences', () => {
     await settle();
     await press($('li[data-model="parakeet"] .btn'));
     await press($('.vc-yes'));
-    await appears(() => buttonNamed(page?.root as HTMLElement, 'Volver a intentar'));
+    await appears(() => buttonNamed(page?.root as HTMLElement, 'Reintentar'));
     await retry();
     expect(fake.micOpened()).toBe(0);
     expect($('.vc-box')?.textContent).toContain('Listo');

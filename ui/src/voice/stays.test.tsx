@@ -97,7 +97,7 @@ const mic = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('.vc-mi
 // brings dictation's chunk, which on a busy machine takes longer than the page's own turns.
 const opened = () =>
   document.querySelector('.vc-choose') ??
-  document.querySelector('.vc-bubble[data-kind="listening"]');
+  document.querySelector('.vc-strip[data-kind="listening"]');
 const tapMic = async (root: HTMLElement) => {
   await press(mic(root));
   for (let i = 0; i < 400 && !opened(); i++) await settle();

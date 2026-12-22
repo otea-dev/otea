@@ -1,8 +1,8 @@
 // The whole tap of dictation in a real browser, on a narrow phone and on the desk: one tap starts
-// it and it goes on listening (nothing of its own counts as covering the box), the bubble stands
-// clear of the text box and the microphone, the words land in the box, and a second tap ends it.
-// Chrome's fake microphone speaks; the model is a stand-in (`ear=fake`, main.tsx). Exit code 1 on
-// the first thing that does not hold.
+// it and it goes on listening, the box's top edge stretches up above the box without moving what is
+// in it (the thread that stood at its foot stays there), the words land in the box, and a second tap
+// ends it and leaves the box as it was. Chrome's fake microphone speaks; the model is a stand-in
+// (`ear=fake`, main.tsx). Exit code 1 on the first thing that does not hold.
 //
 //   node scripts/toast-check/dictation-check.mjs
 //
@@ -18,16 +18,23 @@ const SIZES = [
 
 function measure() {
   const rect = (el) => el?.getBoundingClientRect();
-  const bubble = document.querySelector('.vc-bubble:not([data-leaving])');
-  const mic = document.querySelector('.hb-composer .vc-mic');
-  const field = document.querySelector('.hb-composer textarea');
-  const over = (a, b) =>
-    !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const strip = document.querySelector('.vc-strip:not([data-leaving])');
+  const box = document.querySelector('.hb-composer');
+  const mic = box?.querySelector('.vc-mic');
+  const field = box?.querySelector('textarea');
+  const chat = document.querySelector('.hb-chat');
+  const row = rect(strip?.querySelector('.vc-strip-in'));
+  const around = rect(box);
   return {
     state: mic?.getAttribute('data-state') ?? null,
-    bubble: bubble?.getAttribute('data-kind') ?? null,
-    overMic: over(rect(bubble), rect(mic)),
-    overField: over(rect(bubble), rect(field)),
+    strip: strip?.getAttribute('data-kind') ?? null,
+    left: document.querySelectorAll('.vc-strip').length,
+    // Over the box's top border, its whole width: one surface.
+    joined:
+      !!row && Math.abs(row.bottom - around.top) < 2 && Math.abs(row.width - around.width) < 1,
+    mic: Math.round(rect(mic)?.top ?? 0),
+    boxBottom: Math.round(around?.bottom ?? 0),
+    foot: chat ? chat.scrollHeight - chat.scrollTop - chat.clientHeight : 0,
     value: field?.value ?? '',
   };
 }
@@ -53,20 +60,30 @@ try {
     const note = page.locator('.language-note-host button').first();
     if (await note.isVisible({ timeout: 2000 }).catch(() => false)) await note.click();
     await page.waitForTimeout(800);
+    const before = await page.evaluate(measure);
     await page.click('.hb-composer .vc-mic');
     await page.waitForTimeout(4000);
     const during = await page.evaluate(measure);
+    // The person writes on until the box grows a line or two: it goes on listening.
+    await page.locator('.hb-composer textarea').focus();
+    await page.keyboard.type(' y algo que escribo yo mismo'.repeat(4));
+    await page.waitForTimeout(800);
+    const grown = await page.evaluate(measure);
     await page.click('.hb-composer .vc-mic');
     await page.waitForTimeout(1500);
     const after = await page.evaluate(measure);
     const wrong = [
+      grown.state !== 'listening' && `not listening once the box grew (${grown.state})`,
+      !grown.joined && 'the strip left the box as it grew',
       during.state !== 'listening' && `not listening (${during.state})`,
-      !['listening', 'loading'].includes(during.bubble) && `no bubble (${during.bubble})`,
-      during.overMic && 'the bubble is over the microphone',
-      during.overField && 'the bubble is over the text box',
+      !['listening', 'loading'].includes(during.strip) && `no strip (${during.strip})`,
+      !during.joined && 'the strip is not the top of the box',
+      during.boxBottom !== before.boxBottom && 'the box moved',
+      before.foot < 2 && during.foot >= 2 && `the thread left its foot (${during.foot})`,
       !during.value.includes('mundo entero.') && `no words in the box (${during.value})`,
       after.state !== null && `still ${after.state} after the second tap`,
-      after.bubble !== null && 'the bubble stayed',
+      after.left !== 0 && 'the strip stayed',
+      after.boxBottom !== before.boxBottom && 'the box stayed moved',
       !after.value.includes('mundo entero.') && `the words were lost (${after.value})`,
     ].filter(Boolean);
     console.log(`${size.name}: ${wrong.length === 0 ? 'ok' : wrong.join('; ')}`);

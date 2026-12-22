@@ -76,8 +76,8 @@ function Host() {
 }
 
 const $ = (selector: string) => page?.root.querySelector<HTMLElement>(selector) ?? null;
-// The bubble over the box at work, and what each microphone says of itself.
-const bubble = () => document.querySelector<HTMLElement>('.vc-bubble:not([data-leaving])');
+// The strip over the box at work, and what each microphone says of itself.
+const bubble = () => document.querySelector<HTMLElement>('.vc-strip:not([data-leaving])');
 const state = (box: string) => $(`#${box} .vc-mic`)?.dataset.state;
 const turns = async () => {
   for (let i = 0; i < 6; i++) await settle();
@@ -147,8 +147,8 @@ describe.each(WAITS)('a tap still waiting for %s', (wait) => {
     expect(fake.micOpened()).toBeLessThanOrEqual(wait === 'mic' ? 2 : 1);
     expect(state('first')).toBeUndefined();
     expect(state('second')).toBe('listening');
-    // One bubble on the page, the second box's.
-    expect(document.querySelectorAll('.vc-bubble:not([data-leaving])')).toHaveLength(1);
+    // One strip on the page, the second box's.
+    expect(document.querySelectorAll('.vc-strip:not([data-leaving])')).toHaveLength(1);
     expect(bubble()?.dataset.kind).toBe('listening');
     expect(fake.micOpen()).toBe(true);
     await press($('#second .host-cancel'));

@@ -46,7 +46,7 @@ it('announces the state and the firm phrases, never the clock or provisional wor
   );
   await settle();
   await press(page.root.querySelector('.vc-mic'));
-  for (let i = 0; i < 400 && !document.querySelector('.vc-bubble .vc-time'); i++) await settle();
+  for (let i = 0; i < 400 && !document.querySelector('.vc-strip .vc-time'); i++) await settle();
   await turns();
   await act(async () => fake.speak());
   await turns();
@@ -60,7 +60,7 @@ it('announces the state and the firm phrases, never the clock or provisional wor
   expect(said).toContain('Escuchando');
   expect(said).toContain('Primera frase.');
   expect(said).not.toContain('todavía cambia');
-  const clock = () => document.querySelector('.vc-bubble .vc-time')?.textContent;
+  const clock = () => document.querySelector('.vc-strip .vc-time')?.textContent;
   expect(clock()).toBe('0:00');
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3000);
   await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));

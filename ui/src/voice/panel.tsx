@@ -1,8 +1,8 @@
-// What dictation says beyond its bubble: the first time, the window to choose a model; then the one
-// line under the box (a download, why it could not, that it is ready); and in Preferences the same
-// steps with their details. With the controller, the models and the writer, it is a chunk of its
+// What dictation says beyond the word of its strip: the first time, the window to choose a model;
+// then what the strip says at the box's edge (a download, why it could not, that it is ready); and in
+// Preferences the same steps with their details. With the controller, the models and the writer, it is a chunk of its
 // own, loaded on the first tap (Dictation.tsx): the app's first load does not carry dictation.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
@@ -10,7 +10,6 @@ import { Pop } from '../kit/pop/Pop.tsx';
 import { BottomSheet } from '../phone/BottomSheet.tsx';
 import { bytesOf, DEFAULT_MODEL, LIGHT_MODEL, MODELS, type ModelId, megabytes } from './catalog.ts';
 import type { Dictation, Failure, State } from './controller.ts';
-import { ownLayer } from './seats.ts';
 
 export { dictation } from './controller.ts';
 export { openWriter } from './writer.ts';
@@ -61,14 +60,8 @@ function Choice({ at, state }: { at: Dictation; state: State & { kind: 'consent'
     const words = low ? (`voice.choose.${model}.low` as const) : (`voice.choose.${model}` as const);
     return computer ? `${t(words)} ${t('voice.choose.computer')}` : t(words);
   };
-  // The window is dictation's own: no other screen over the box it was opened from.
-  const window_ = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const card = window_.current;
-    if (card) ownLayer(card.closest('.pop, .nsheet') ?? card);
-  }, []);
   return (
-    <div ref={window_} className="vc-choose">
+    <div className="vc-choose">
       <b className="vc-title">{t('voice.title')}</b>
       <fieldset className="vc-rows">
         <legend className="visually-hidden">{t('voice.settings.model')}</legend>
@@ -235,7 +228,7 @@ function Why({ at, state }: { at: Dictation; state: State & { kind: 'error' } })
   );
 }
 
-// The one line under a text box.
+// What the strip says.
 export function VoiceLine({ at, state }: { at: Dictation; state: State }) {
   useSolved(at, state.kind === 'error' ? state.code : state.kind === 'ready' ? 'ready' : null);
   if (!['downloading', 'checking', 'ready', 'error'].includes(state.kind)) return null;

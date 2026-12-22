@@ -6,10 +6,9 @@ export const voice = {
   'voice.computer.consent':
     'La primera vez, el modelo {name} se descarga desde Hugging Face en tu equipo ({mb} MB). El audio solo va a tu equipo, que lo convierte en texto y no lo guarda.',
   'voice.computer.checking': 'Probando el modelo en tu equipo…',
-  'voice.computer.offline':
-    'El modelo todavía no está en tu equipo y no hay conexión. Se descarga una sola vez.',
+  'voice.computer.offline': 'No hay conexión y el modelo no está en tu equipo.',
   'voice.computer.full': 'No hay espacio en tu equipo para el modelo.',
-  'voice.computer.memory': 'Tu equipo no tuvo memoria suficiente para el modelo.',
+  'voice.computer.memory': 'A tu equipo le faltó memoria para el modelo.',
   'voice.computer.note':
     'Hablas y las palabras se escriben donde estás escribiendo. El audio solo va a tu equipo, que lo convierte en texto, lo tiene en memoria solo mientras tanto y no lo guarda.',
   'voice.computer.here': 'En tu equipo: {mb} MB',
@@ -17,9 +16,8 @@ export const voice = {
   'voice.place': 'Dónde se convierte la voz en texto',
   'voice.place.computer': 'Tu equipo',
   'voice.place.here': 'Este dispositivo',
-  'voice.error.unreachable':
-    'No se puede llegar a tu equipo, así que por ahora no hay dictado. Lo que se había oído queda en la caja.',
-  'voice.error.busy': 'Tu equipo está atendiendo otro dictado. Vuelve a intentar en un momento.',
+  'voice.error.unreachable': 'No se llega a tu equipo. Lo oído queda en la caja.',
+  'voice.error.busy': 'Tu equipo atiende otro dictado. Espera un momento.',
   'voice.consent':
     'La primera vez se descarga el modelo {name} desde Hugging Face ({mb} MB). El audio no sale de este dispositivo: aquí se convierte en texto y no se guarda.',
   'voice.consent.partial': 'Ya se descargaron {mb} MB.',
@@ -60,21 +58,18 @@ export const voice = {
   'voice.choose.computer': 'En tu equipo.',
   'voice.choose.stays': 'El audio no sale de este dispositivo.',
   'voice.choose.stays.computer': 'Se descarga en tu equipo, y el audio solo va a él.',
-  'voice.error.denied':
-    'El navegador no deja que esta página use el micrófono. Permítelo en los permisos de este sitio y vuelve a intentar.',
-  'voice.error.nomic': 'No se encontró un micrófono, o lo está usando otro programa.',
-  'voice.error.offline':
-    'El modelo todavía no está en este dispositivo y no hay conexión. Se descarga una sola vez.',
+  'voice.error.denied': 'El navegador bloquea el micrófono. Permítelo aquí.',
+  'voice.error.nomic': 'No hay micrófono, o lo usa otro programa.',
+  'voice.error.offline': 'No hay conexión y falta descargar el modelo.',
   'voice.error.network': 'La descarga se cortó. Lo que llegó se guarda.',
-  'voice.error.corrupt': 'Una parte del modelo no es el archivo esperado, así que se descartó.',
-  'voice.error.lost':
-    'El micrófono se cortó: desconectado, bloqueado o en uso por otra app. Lo que se había oído queda en la caja.',
+  'voice.error.corrupt': 'Una parte del modelo llegó mal y se descartó.',
+  'voice.error.lost': 'El micrófono se cortó. Lo oído queda en la caja.',
   'voice.error.full': 'No hay espacio en este dispositivo para el modelo.',
   'voice.error.stuck': 'El modelo no respondió, así que se detuvo.',
-  'voice.error.memory': 'Este dispositivo no tuvo memoria suficiente para el modelo.',
+  'voice.error.memory': 'Falta memoria en este dispositivo para el modelo.',
   'voice.error.failed': 'El dictado falló.',
   'voice.error.empty': 'No se oyó ninguna palabra.',
-  'voice.retry': 'Volver a intentar',
+  'voice.retry': 'Reintentar',
   'voice.resume': 'Seguir la descarga',
   'voice.useLight': 'Usar el ligero: {name} ({mb} MB)',
   'voice.section': 'Dictado',
