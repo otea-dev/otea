@@ -937,7 +937,8 @@ export function HablarView({
               </header>
             )}
             {/* The connection stands alone, first: the strip of what waits is its own. */}
-            {away || (armed && !none) ? (
+            {/* With the computer out of reach the page has only a copy: it says nothing from it. */}
+            {!offline && (away || (armed && !none)) ? (
               <ConnectStrip
                 away={{
                   since: away?.since,
