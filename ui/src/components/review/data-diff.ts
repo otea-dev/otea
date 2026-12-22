@@ -483,6 +483,14 @@ export function readJson(before: string | undefined, after: string): JsonDiff | 
   return { after: now, before: was, hasBefore, changes, touched };
 }
 
+// Every path of a document, branches and values.
+export function* pathsOf(value: unknown, path = '$', depth = 0): Generator<string> {
+  yield path;
+  if (!isBranch(value) || depth >= MAX_DEPTH) return;
+  for (const [key, child] of Object.entries(value))
+    yield* pathsOf(child, childPath(path, Array.isArray(value) ? Number(key) : key), depth + 1);
+}
+
 const SEGMENT = /\.([^.[]+)|\[(\d+)\]|\[("(?:\\.|[^"\\])*")\]/g;
 
 // The value a path names, written as JSON (a branch too), or undefined when there is none.

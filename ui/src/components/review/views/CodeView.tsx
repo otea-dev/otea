@@ -299,7 +299,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
   // Only what is known to be new: a file with no lines to compare is not counted as news.
   const news = written.filter((e) => {
     const s = sinceNow(e.path);
-    return s === 'new' || (s === 'changed' && e.hunks > 0);
+    return s === 'new' || s === 'changed';
   }).length;
 
   const label = `${rv('code.files', { count: written.length })} · +${adds} −${dels}${
@@ -501,11 +501,24 @@ type FileProps = {
   onReached: () => void;
 };
 
+const executable = (mode: string) => (Number.parseInt(mode, 8) & 0o111) !== 0;
+
+// A change of mode: the one this diff makes, else the one since the round before.
+function modeSaid(entry: DiffEntry, earlier: DiffEntry | undefined): string | undefined {
+  const own = entry.oldMode && entry.newMode && entry.oldMode !== entry.newMode;
+  const from = own ? entry.oldMode : earlier?.newMode;
+  const to = entry.newMode;
+  if (!from || !to || from === to) return undefined;
+  // Only between plain files is it about running them; a link or a submodule says both modes.
+  if (from.startsWith('100') && to.startsWith('100') && executable(from) !== executable(to))
+    return cw(executable(to) ? 'code.nowExecutable' : 'code.noLongerExecutable');
+  return cw('code.mode', { from, to });
+}
+
 function FileSection(props: FileProps) {
   const { entry, since, prior, open, onOpen } = props;
-  // Changed, but with no lines to say what: whether it did cannot be told.
-  const unchecked = since === 'changed' && entry.hunks === 0;
-  const fresh = !unchecked && (since === 'new' || since === 'changed');
+  const fresh = since === 'new' || since === 'changed';
+  const mode = modeSaid(entry, props.source.earlierOf(entry));
   // Known once its lines are read: folded then, as what nobody writes is.
   const [long, setLong] = useState(false);
   const noted = props.placed.some((p) => p.earlier);
@@ -556,7 +569,12 @@ function FileSection(props: FileProps) {
         ) : null}
         {entry.status === 'binary' ? <em className="rv-tag">{cw('code.binary')}</em> : null}
         {reason ? <em className="rv-tag">{reason}</em> : null}
-        {unchecked ? (
+        {mode ? (
+          <em className="rv-tag" data-k="fresh">
+            {mode}
+          </em>
+        ) : null}
+        {since === 'unchecked' ? (
           <em className="rv-tag" data-k="fresh">
             {cw('code.unchecked', { n: prior })}
           </em>
@@ -564,7 +582,7 @@ function FileSection(props: FileProps) {
           <em className="rv-tag">{rv('code.same', { prior })}</em>
         ) : fresh ? (
           <em className="rv-tag" data-k="fresh">
-            {rv('code.freshHunk')}
+            {since === 'new' ? rv('code.freshHunk') : rv('state.changed')}
           </em>
         ) : null}
         <span className="rv-counts">

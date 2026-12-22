@@ -728,16 +728,18 @@ function JsonView({ item, json }: { item: ReviewItem; json: JsonDiff }) {
   const pin = (path: string, value?: string) =>
     review.pin(item, item.after, { t: 'path', path, ...(value ? { value } : {}) });
 
+  // Where each note is: the server may have cut a long path, so it is found again.
   const numbers = new Map<string, number>();
-  for (const n of notes)
-    if (n.anchor.t === 'path') numbers.set(n.anchor.path, notes.indexOf(n) + 1);
-  const noteOf = (path: string) => numbers.get(path);
   const list: Noted[] = notes.flatMap((note) => {
     const a = note.anchor;
     if (a.t !== 'path') return [];
-    const stale = note.evidence !== item.after.id && pathPlace(json, a).stale;
-    return [{ note, where: a.path, stale, show: () => setWanted(a.path) }];
+    const place = pathPlace(json, a);
+    const path = place.path ?? a.path;
+    numbers.set(path, notes.indexOf(note) + 1);
+    const stale = note.evidence !== item.after.id && place.stale;
+    return [{ note, where: a.path, stale, show: () => setWanted(path) }];
   });
+  const noteOf = (path: string) => numbers.get(path);
   const asked = review.focus?.note;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
   useEffect(() => {

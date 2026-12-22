@@ -6,6 +6,7 @@ import {
   entryOf,
 } from '../../../../src/core/diff-index.ts';
 import {
+  bothOf,
   byPath,
   type CodeFile,
   countLines,
@@ -37,6 +38,8 @@ export type DiffSource = {
   hasEarlier: boolean;
   // Files the round before changed that this one does not.
   gone: DiffEntry[];
+  // A file as the index of the round before has it.
+  earlierOf: (entry: DiffEntry) => DiffEntry | undefined;
   load: (at: number) => Promise<Loaded>;
   scan: (step: (s: ScanStep) => void, stopped: () => boolean) => Promise<void>;
 };
@@ -119,6 +122,10 @@ export async function openPaged(
     entries,
     hasEarlier: was !== undefined,
     gone: earlier ? leftOut(earlier, entries) : [],
+    earlierOf: (entry) => {
+      const at = earlierAt.get(entry.path) ?? earlierAt.get(entry.oldPath ?? '');
+      return at ? earlier?.[at[0] as number] : undefined;
+    },
     load: async (at) => {
       const file = await now.file(at);
       if (!was) return { file, earlier: undefined };
@@ -136,7 +143,7 @@ export async function openPaged(
         for (const f of files) {
           const had = before.get(f.path);
           const one = signatureOf(f);
-          before.set(f.path, had ? { ...had, keys: had.keys.concat(one.keys) } : one);
+          before.set(f.path, had ? bothOf(had, one) : one);
         }
       }, stopped);
       await now.walk((files) => {
@@ -163,6 +170,7 @@ export function openText(path: string, before: string | undefined, after: string
     entries: list,
     hasEarlier: false,
     gone: [],
+    earlierOf: () => undefined,
     load: async (at) => ({ file: list[at] as DiffFileJson, earlier: undefined }),
     scan: async (step) => step({ since: [], done: true }),
   };

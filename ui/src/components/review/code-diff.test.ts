@@ -62,7 +62,9 @@ index 1..2 100644
  }
 `;
 
-const round2 = round1.replace(
+// The first file's content changed, and with it its new blob id.
+const otherBlob = (text: string) => text.replace('index 1..2', 'index 1..3');
+const round2 = otherBlob(round1).replace(
   '+    sum += item.price * item.qty * (1 - (item.discount ?? 0));',
   '+    sum += Math.round(item.price * item.qty * (1 - (item.discount ?? 0)) * 100) / 100;',
 );
@@ -130,7 +132,7 @@ describe('reading a code diff', () => {
     expect(by('src/card.css')?.since).toBe('same');
     expect(readDiff(round1).files.every((f) => f.since === 'none')).toBe(true);
     // A hunk the person read and the round dropped is a change too, not «the same».
-    const dropped = round1.replace(/@@ -30,3[\s\S]*?(?=diff --git a\/src\/price)/, '');
+    const dropped = otherBlob(round1).replace(/@@ -30,3[\s\S]*?(?=diff --git a\/src\/price)/, '');
     expect(readDiff(dropped, round1).files[0]?.since).toBe('changed');
   });
 
@@ -187,7 +189,7 @@ describe('reading a code diff', () => {
     const since = (was: string, is: string) => readDiff(is, was).files[0]?.since;
     expect(since(binary('1111111', '2222222'), binary('1111111', '2222222'))).toBe('same');
     // Shortened to other lengths, the same blobs.
-    expect(since(binary('1111111', '2222222'), binary('11111111', '22222229'))).toBe('changed');
+    expect(since(binary('1111111', '2222222'), binary('11111111', '32222222'))).toBe('changed');
     expect(since(binary('1111111', '2222222'), binary('11111118', '22222228'))).toBe('same');
     expect(since(binary('1111111', '2222222'), binary('1111111', '3333333'))).toBe('changed');
     // The same hunks over another base are another file.

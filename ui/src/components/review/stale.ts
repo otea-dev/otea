@@ -1,6 +1,6 @@
 import { NODE_MAX, QUOTE_MAX } from '../../../../src/core/note-place.ts';
 import type { CodeFile } from './code-diff.ts';
-import { type JsonDiff, type Table, valueAt } from './data-diff.ts';
+import { type JsonDiff, pathsOf, type Table, valueAt } from './data-diff.ts';
 import type { Anchor } from './notes.ts';
 
 // A note written on an earlier round, against what this round delivers: where its place is now, and
@@ -88,9 +88,28 @@ export function cellPlace(table: Table, anchor: Of<'cell'>): { row?: number; sta
   return { row, stale: clip(cell.after) !== clip(was) };
 }
 
-export function pathPlace(json: JsonDiff, anchor: Of<'path'>): { stale: boolean } {
-  const now = valueAt(json.after, anchor.path);
-  if (now === undefined) return { stale: true };
-  if (anchor.value !== undefined) return { stale: clip(now) !== clip(anchor.value) };
-  return { stale: json.hasBefore && valueAt(json.before, anchor.path) !== now };
+// The server cuts a path at this length (src/core/note-place.ts).
+const PATH_MAX = 300;
+
+// The paths a note's path names: itself, or, when it may have been cut, every one that is cut to it.
+function namedBy(json: JsonDiff, path: string): string[] {
+  if (path.length < PATH_MAX - 1 || valueAt(json.after, path) !== undefined) return [path];
+  const cut = clip(path, PATH_MAX);
+  return [...pathsOf(json.after)].filter((p) => clip(p, PATH_MAX) === cut);
+}
+
+// `path` is the one the note is on, when one alone is meant.
+export function pathPlace(json: JsonDiff, anchor: Of<'path'>): { stale: boolean; path?: string } {
+  const all = namedBy(json, anchor.path);
+  // A note with a value is on a value, never on the branch that holds it.
+  const values = all.filter((p) => !/^[[{]/.test(valueAt(json.after, p) ?? ''));
+  const paths = anchor.value !== undefined && values.length > 0 ? values : all;
+  const asNoted = (p: string) => {
+    const now = valueAt(json.after, p);
+    if (now === undefined) return false;
+    if (anchor.value !== undefined) return clip(now) === clip(anchor.value);
+    return !json.hasBefore || valueAt(json.before, p) === now;
+  };
+  const stale = paths.length === 0 || !paths.every(asNoted);
+  return paths.length === 1 ? { stale, path: paths[0] as string } : { stale };
 }

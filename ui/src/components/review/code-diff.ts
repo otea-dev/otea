@@ -39,7 +39,7 @@ export type CodeFile = {
   // Why nobody writes it by hand, when nobody does.
   generated?: string;
   // Against the diff of the round before: not in it, changed, or as it was.
-  since: 'new' | 'changed' | 'same' | 'none';
+  since: 'new' | 'changed' | 'same' | 'unchecked' | 'none';
   // Changes of the round before that this one no longer makes.
   gone: CodeHunk[];
   moved: number;
@@ -224,23 +224,52 @@ export const hunkKey = (h: { lines: readonly { kind: string; text: string }[] })
   hashOf(h.lines.map((l) => `${l.kind.charAt(1)}${l.text}`).join('\n'));
 
 // What of a file says whether it is as it was in the round before.
-export type Signature = { status: string; oldPath?: string | undefined; keys: string[] };
+export type Signature = {
+  status: string;
+  oldPath?: string | undefined;
+  keys: string[];
+  oldBlob?: string | undefined;
+  newBlob?: string | undefined;
+  oldMode?: string | undefined;
+  newMode?: string | undefined;
+};
 
 export const signatureOf = (file: DiffFileJson): Signature => ({
   status: file.status,
   oldPath: file.oldPath,
   keys: file.patch.map(hunkKey),
+  oldBlob: file.oldBlob,
+  newBlob: file.newBlob,
+  oldMode: file.oldMode,
+  newMode: file.newMode,
 });
 
+// Two entries of one path read as one: which side's ids each had cannot be told apart.
+export const bothOf = (a: Signature, b: Signature): Signature => ({
+  status: a.status,
+  oldPath: a.oldPath,
+  keys: a.keys.concat(b.keys),
+});
+
+// git shortens an id to as many characters as tell it apart, which can differ between two diffs.
+const sameBlob = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+const differs = (a: string | undefined, b: string | undefined) =>
+  a !== undefined && b !== undefined && a !== b;
+
 // Against the round before: `undefined` when there is none, `null` when the file was not in it.
-// A file with no lines (binary, a change of mode, an empty file that left) is never «the same»: the
-// server's parsed diff does not say which bytes or which mode each side has, so there is no proof.
-// It would take each entry's blob ids (git's «index old..new») and its old and new mode.
+// The blob ids of both sides are the proof: the same ids are the same file, others are a change.
+// Without them the lines are compared, and a file with no lines (binary, a change of mode) cannot be
+// told either way.
 export function sinceOf(now: Signature, was: Signature | null | undefined): CodeFile['since'] {
   if (was === undefined) return 'none';
   if (was === null) return 'new';
-  if (now.keys.length === 0 || was.keys.length === 0) return 'changed';
   if (now.status !== was.status || now.oldPath !== was.oldPath) return 'changed';
+  if (differs(now.oldMode, was.oldMode) || differs(now.newMode, was.newMode)) return 'changed';
+  if (now.oldBlob && now.newBlob && was.oldBlob && was.newBlob)
+    return sameBlob(now.oldBlob, was.oldBlob) && sameBlob(now.newBlob, was.newBlob)
+      ? 'same'
+      : 'changed';
+  if (now.keys.length === 0 || was.keys.length === 0) return 'unchecked';
   // The same only when nothing is new and nothing the person read is gone, copy for copy.
   const a = [...was.keys].sort();
   const b = [...now.keys].sort();
@@ -288,7 +317,12 @@ function compare(now: readonly DiffHunk[], was: readonly DiffHunk[]) {
 const LONG_LINE = 1000;
 
 export function readFile(file: DiffFileJson, earlier: Earlier, elsewhere?: Elsewhere): CodeFile {
-  const { fresh, gone } = compare(file.patch, earlier?.patch ?? []);
+  const since = sinceOf(signatureOf(file), earlier && signatureOf(earlier));
+  // A file proved the same has nothing new and nothing gone, however each diff cut its hunks.
+  const { fresh, gone } =
+    since === 'same'
+      ? { fresh: file.patch.map(() => false), gone: [] }
+      : compare(file.patch, earlier?.patch ?? []);
   let lastEnd = 0;
   const hunks: CodeHunk[] = file.patch.map((h, at) => {
     const lines = h.lines.map(lineOf);
@@ -328,7 +362,7 @@ export function readFile(file: DiffFileJson, earlier: Earlier, elsewhere?: Elsew
     dels: file.deletions,
     hunks,
     ...(generated ? { generated } : {}),
-    since: sinceOf(signatureOf(file), earlier && signatureOf(earlier)),
+    since,
     gone: gone.map((h) => ({ header: h.header, lines: h.lines.map(lineOf), gap: 0, fresh: false })),
     moved: generated ? 0 : markMoved(hunks, elsewhere),
   };
@@ -339,7 +373,12 @@ export function byPath(files: readonly DiffFileJson[]): Map<string, DiffFileJson
   const out = new Map<string, DiffFileJson>();
   for (const f of files) {
     const had = out.get(f.path);
-    out.set(f.path, had ? { ...had, patch: had.patch.concat(f.patch) } : f);
+    if (!had) out.set(f.path, f);
+    else {
+      // Two entries of one path: which one's blob ids stand for the file cannot be told.
+      const { oldBlob, newBlob, ...rest } = had;
+      out.set(f.path, { ...rest, patch: had.patch.concat(f.patch) });
+    }
   }
   return out;
 }
