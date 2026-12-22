@@ -27,6 +27,11 @@ const es: Record<string, Entry> = {
   'rail.first': 'Entregado',
   'rail.missing': 'falta {sizes}',
   'cant.failed.title': 'No se pudo abrir',
+  'cant.large.title': 'Demasiado grande para dibujarlo aquí',
+  'cant.large.why':
+    '{name} pesa {mb} MB: la revisión no dibuja nada de él y no cuenta como visto. Ábrelo entero.',
+  'cant.large.open': 'Descargar el archivo',
+  'cant.large.earlier': 'Descargar el anterior',
   'cant.failed.why': 'Otea no pudo leer {name}.',
   'cant.unseen': 'No cuenta como visto.',
   'cant.freed.title': 'Archivo liberado',
@@ -286,6 +291,11 @@ const en: Record<string, Entry> = {
   'rail.first': 'Delivered',
   'rail.missing': '{sizes} not seen',
   'cant.failed.title': 'Could not open it',
+  'cant.large.title': 'It is too large to draw here',
+  'cant.large.why':
+    '{name} is {mb} MB: the review draws nothing of it, and it does not count as seen. Open it whole.',
+  'cant.large.open': 'Download the file',
+  'cant.large.earlier': 'Download the earlier one',
   'cant.failed.why': 'Otea could not read {name}.',
   'cant.unseen': 'It does not count as seen.',
   'cant.freed.title': 'File freed',

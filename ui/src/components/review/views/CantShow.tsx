@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect } from 'react';
+import { useFileUrl } from '../../../evidence-files.ts';
 import { Icon, type IconName } from '../../../kit/Icon.tsx';
+import type { Evidence } from '../../../types.ts';
 import { useReview } from '../context.tsx';
 import { rv } from '../words.ts';
 
@@ -46,6 +48,38 @@ export function CantShow({
     </div>
   );
 }
+
+// A file too large to draw here: said, with the whole of it to open, and the earlier one's too.
+export function TooLarge({ after, before }: { after: Evidence; before?: Evidence | undefined }) {
+  const fileUrl = useFileUrl();
+  const link = (file: Evidence, word: string) => (
+    <a className="btn quiet sm" href={fileUrl(file)} download={file.filename}>
+      {word}
+    </a>
+  );
+  return (
+    // The phone's card reads this as «too large», with the first link in it.
+    <div className="ev-offer">
+      <CantShow
+        file={after.id}
+        kind="other"
+        icon="attach"
+        title={rv('cant.large.title')}
+        why={rv('cant.large.why', { name: after.filename, mb: megabytes(after, before) })}
+        action={
+          <div className="rv-cant-acts">
+            {link(after, rv('cant.large.open'))}
+            {before ? link(before, rv('cant.large.earlier')) : null}
+          </div>
+        }
+      />
+    </div>
+  );
+}
+
+// The larger of the two: the one that is past the limit.
+const megabytes = (after: Evidence, before: Evidence | undefined): string =>
+  (Math.max(after.size, before?.size ?? 0) / (1024 * 1024)).toFixed(1);
 
 // A file that could not be read, with the way to ask for it again.
 export function Unreadable({
