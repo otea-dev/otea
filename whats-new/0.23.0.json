@@ -1,0 +1,46 @@
+{
+  "version": "0.23.0",
+  "date": "2026-12-22",
+  "en": {
+    "title": "See your page at every width before you approve",
+    "news": [
+      {
+        "title": "The page at every width, on the item",
+        "text": "For a web project, the agent can hand in what Width Lens found: a capture of the page at each width, with every problem boxed on it. It stands as a card on the item, on the computer and the phone."
+      },
+      {
+        "title": "You decide whether it stops a hand-in",
+        "text": "Accept the Responsive check in Settings, Checks. As offered, a hand-in whose report lists a serious problem is refused. With «Only report» you see the problems and nothing is refused."
+      },
+      {
+        "title": "Otea says whose report it is",
+        "text": "The agent runs Width Lens; Otea never does. The card names who handed the report in, the address and the time it gives, and says so when the measuring failed or the report is from an earlier round."
+      }
+    ],
+    "fixes": [
+      "Editing a check in Settings keeps when it runs and its time limit.",
+      "A round whose only files are in the Responsive card no longer says it has no files."
+    ]
+  },
+  "es": {
+    "title": "Mira tu página en cada ancho antes de aprobar",
+    "news": [
+      {
+        "title": "La página en cada ancho, en el ítem",
+        "text": "En un proyecto web, el agente puede entregar lo que encontró Width Lens: una captura de la página en cada ancho, con cada problema marcado. Queda como tarjeta en el ítem, en la computadora y en el teléfono."
+      },
+      {
+        "title": "Tú decides si frena una entrega",
+        "text": "Acepta la prueba Responsive en Configuración, Pruebas. Tal como se ofrece, rechaza una entrega cuyo informe trae un problema serio. Con «Solo informar» ves los problemas y no se rechaza nada."
+      },
+      {
+        "title": "Otea dice de quién es el informe",
+        "text": "Width Lens lo corre el agente, nunca Otea. La tarjeta dice quién entregó el informe, la dirección y la hora que nombra, y avisa si no se pudo medir o si es de una ronda anterior."
+      }
+    ],
+    "fixes": [
+      "Editar una prueba en Configuración conserva cuándo corre y su tiempo máximo.",
+      "Una ronda cuyos únicos archivos están en la tarjeta Responsive ya no dice que no tiene archivos."
+    ]
+  }
+}
