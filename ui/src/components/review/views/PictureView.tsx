@@ -1,0 +1,869 @@
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { language } from '../../../i18n/i18n.ts';
+import { Icon } from '../../../kit/Icon.tsx';
+import { reduced } from '../../../motion/reduced.ts';
+import type { Evidence } from '../../../types.ts';
+import { Camera } from '../../viewer/camera.ts';
+import type { Rect } from '../../viewer/camera-math.ts';
+import { diffAsync, shareWord } from '../../viewer/diff.ts';
+import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
+import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
+import { alignedDiff, type Band } from '../align-diff.ts';
+import { composing, useReview } from '../context.tsx';
+import type { ReviewItem } from '../model.ts';
+import { type Anchor, anchorWord } from '../notes.ts';
+import { rv } from '../words.ts';
+
+// A capture, or two of them, looked at: the picture tools of the first viewer (the camera, five ways
+// to compare, a divider, an opacity, a difference), with a difference that lines the rows up first,
+// a tool that marks a point or a zone for a note, and the notes drawn where they are. It is the view
+// of a picture, of a diagram drawn to one and of the pages of a PDF: whatever has two pictures.
+
+export type Src = {
+  src: string;
+  name: string;
+  round?: number;
+  evidence: Evidence;
+  // The page of a PDF this picture is.
+  page?: number;
+};
+export type Variant = { key: string; label: string; before?: Src; after?: Src };
+
+export type Mode = 'one' | 'side' | 'slider' | 'overlay' | 'diff';
+const MODES: readonly Mode[] = ['one', 'side', 'slider', 'overlay', 'diff'];
+
+type Result = {
+  marks: Uint8ClampedArray;
+  w: number;
+  h: number;
+  changed: number;
+  total: number;
+  // In the capture's own pixels.
+  zones: Rect[];
+  inserted: Band[];
+  removed: Band[];
+};
+
+const MAX_PIXELS = 9_000_000;
+
+async function readPixels(src: string, w: number, h: number): Promise<Uint8ClampedArray> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('no canvas');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h).data;
+}
+
+export function PictureView({
+  item,
+  variants,
+  compact = false,
+  side: sideNote,
+  below,
+  start,
+  anchorOf,
+  anchorRect,
+  quiet = false,
+  startAt = 0,
+}: {
+  // The variant it starts on (the size of the file the review was opened on).
+  startAt?: number;
+  item: ReviewItem;
+  variants: Variant[];
+  // The view around it says the size of the change (a diagram, a PDF).
+  quiet?: boolean;
+  // What a press with the marking tool is on, when the picture is of something with parts (a node of
+  // a diagram), in the picture's pixels; none: a point or a zone.
+  anchorOf?: (rect: Rect, side: 'before' | 'after') => Anchor | undefined;
+  // Where such an anchor is on the picture, to draw its note.
+  anchorRect?: (anchor: Anchor) => Rect | undefined;
+  compact?: boolean;
+  // Said over the picture: what it is a picture of (a diagram, a page).
+  side?: ReactNode;
+  below?: ReactNode;
+  start?: Mode;
+}) {
+  const review = useReview();
+  const phone = review.phone;
+  const camera = useMemo(() => new Camera(), []);
+  camera.instant = reduced();
+  useEffect(() => () => camera.destroy(), [camera]);
+  const root = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  const look = useSyncExternalStore(camera.subscribe, camera.snapshot);
+  const [open, setOpen] = useState(false);
+
+  const [at, setAt] = useState(startAt);
+  const variant = variants[Math.min(at, variants.length - 1)] as Variant;
+  const { before, after } = variant;
+  const both = !!before && !!after;
+  const [modePick, setMode] = useState<Mode | null>(start ?? null);
+  const changed = !!before && !!after && before.evidence.sha256 !== after.evidence.sha256;
+  const auto: Mode = !phone && both && changed ? 'side' : 'one';
+  const mode: Mode = both ? (modePick ?? auto) : 'one';
+  const [showing, setShowing] = useState<'after' | 'before'>('after');
+  const [peek, setPeek] = useState(false);
+  const side = both
+    ? peek
+      ? showing === 'after'
+        ? 'before'
+        : 'after'
+      : showing
+    : after
+      ? 'after'
+      : 'before';
+  const [split, setSplit] = useState(50);
+  const [mix, setMix] = useState(50);
+  const [aligned, setAligned] = useState(true);
+  const [marking, setMarking] = useState(false);
+  const [tries, setTries] = useState(0);
+
+  // ---- the pictures, decoded before they are shown ----
+  const srcs = [before?.src, after?.src].filter((s): s is string => !!s);
+  const loaded = usePictures(srcs, tries);
+  const key = `${variant.key}|${srcs.join('|')}`;
+  const [shown, setShown] = useState<{
+    key: string;
+    sizes: Record<string, { w: number; h: number }>;
+  } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when this variant's pictures are ready
+  useEffect(() => {
+    if (loaded.state === 'ready') setShown({ key, sizes: loaded.sizes });
+  }, [key, loaded.state]);
+  const ready = shown?.key === key ? shown : null;
+  const dims = (s: Src | undefined) => {
+    const d = s ? ready?.sizes[s.src] : undefined;
+    return s && d ? { src: s.src, w: d.w, h: d.h } : null;
+  };
+  const A = dims(after);
+  const B = dims(before);
+  const k = A && B ? A.w / B.w : 1;
+  const Bs = B ? { ...B, w: B.w * k, h: B.h * k } : null;
+  const first = A ?? Bs;
+  const content = first ? { w: first.w, h: Math.max(A?.h ?? 0, Bs?.h ?? 0) } : { w: 1, h: 1 };
+
+  // The size of the change, for the rail: how many of the sizes changed, or the capture's size and
+  // how much taller or shorter it came (a banner more is 159 px, said at once).
+  const sameSizes = variants.filter(
+    (v) => v.before && v.after && v.before.evidence.sha256 !== v.after.evidence.sha256,
+  ).length;
+  const sizeWord = (() => {
+    if (variants.length > 1)
+      return rv('group.changed', { changed: sameSizes, total: variants.length });
+    if (!A) return '';
+    const dh = Bs ? Math.round(A.h - Bs.h) : 0;
+    return `${A.w}×${A.h}${dh === 0 ? '' : ` · ${dh > 0 ? '+' : '−'}${Math.abs(dh)} px`}`;
+  })();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said when the size is known
+  useEffect(() => {
+    if (sizeWord && !quiet) review.size(item, sizeWord);
+  }, [sizeWord]);
+
+  // ---- the room the tools leave ----
+  const [inset, setInset] = useState({ top: 8, right: 0, bottom: 8, left: 0 });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const r = root.current?.getBoundingClientRect();
+      const t = top.current?.getBoundingClientRect();
+      const f = foot.current?.getBoundingClientRect();
+      if (!r) return;
+      const next = {
+        top: Math.round(t && t.height > 0 ? t.bottom - r.top + 8 : 8),
+        right: 0,
+        bottom: Math.round(f && f.height > 0 ? r.bottom - f.top + 8 : 8),
+        left: 0,
+      };
+      setInset((was) => (was.top === next.top && was.bottom === next.bottom ? was : next));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    if (top.current) watch.observe(top.current);
+    if (foot.current) watch.observe(foot.current);
+    if (root.current) watch.observe(root.current);
+    return () => watch.disconnect();
+  }, []);
+
+  // ---- the difference ----
+  const [results, setResults] = useState<Record<string, Result | 'failed'>>({});
+  const diffKey = both ? `${key}|${aligned ? 'a' : 'p'}` : '';
+  const wanting = mode === 'diff' && !!diffKey && !!A && !!Bs;
+  const result = diffKey ? results[diffKey] : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: worked out once for each pair and way
+  useEffect(() => {
+    if (!wanting || results[diffKey] || !A || !Bs) return;
+    const token = { cancelled: false };
+    (async () => {
+      try {
+        const f = Math.min(1, Math.sqrt(MAX_PIXELS / (content.w * content.h)));
+        const w = Math.max(1, Math.round(content.w * f));
+        if (aligned) {
+          const hb = Math.max(1, Math.round(Bs.h * f));
+          const ha = Math.max(1, Math.round(A.h * f));
+          const [b, a] = await Promise.all([readPixels(Bs.src, w, hb), readPixels(A.src, w, ha)]);
+          await new Promise((done) => setTimeout(done, 0));
+          if (token.cancelled) return;
+          const d = alignedDiff(b, hb, a, ha, w);
+          const back = (r: Rect): Rect => ({ x: r.x / f, y: r.y / f, w: r.w / f, h: r.h / f });
+          const bands = (list: Band[]) => list.map((x) => ({ y: x.y / f, h: x.h / f }));
+          setResults((was) => ({
+            ...was,
+            [diffKey]: {
+              marks: d.marks,
+              w,
+              h: ha,
+              changed: d.changed,
+              total: w * ha,
+              zones: d.zones.map(back),
+              inserted: bands(d.inserted),
+              removed: bands(d.removed),
+            },
+          }));
+        } else {
+          const px = await pixelsOf(
+            [
+              { src: Bs.src, width: Bs.w, height: Bs.h },
+              { src: A.src, width: A.w, height: A.h },
+            ],
+            content,
+          );
+          const [b, a] = px.data;
+          if (!a || !b) return;
+          const out = await diffAsync({ a: b, b: a, w: px.w, h: px.h }, token);
+          if (!out) return;
+          const f2 = px.w / content.w;
+          setResults((was) => ({
+            ...was,
+            [diffKey]: {
+              marks: out.marks,
+              w: px.w,
+              h: px.h,
+              changed: out.changed,
+              total: out.total,
+              zones: out.zones.map((r) => ({ x: r.x / f2, y: r.y / f2, w: r.w / f2, h: r.h / f2 })),
+              inserted: [],
+              removed: [],
+            },
+          }));
+        }
+      } catch {
+        if (!token.cancelled) setResults((was) => ({ ...was, [diffKey]: 'failed' }));
+      }
+    })();
+    return () => {
+      token.cancelled = true;
+    };
+  }, [wanting, diffKey]);
+  const done = result && result !== 'failed' ? result : null;
+  const [zoneAt, setZoneAt] = useState(-1);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: back to the first with another pair
+  useEffect(() => setZoneAt(-1), [diffKey]);
+  const stepZone = useCallback(
+    (dir: 1 | -1) => {
+      if (!done || done.zones.length === 0) return;
+      const n = (zoneAt + dir + done.zones.length) % done.zones.length;
+      setZoneAt(n);
+      const zone = done.zones[n];
+      if (zone) camera.show(zone);
+    },
+    [done, zoneAt, camera],
+  );
+
+  // ---- notes ----
+  const notes = review.notesOf(item);
+  const ev = (after ?? before)?.evidence;
+  const toPercent = (r: Rect) => ({
+    x: (r.x / content.w) * 100,
+    y: (r.y / content.h) * 100,
+    w: (r.w / content.w) * 100,
+    h: (r.h / content.h) * 100,
+  });
+  const pinsFor = (which: 'before' | 'after'): Pin[] => {
+    const out: Pin[] = [];
+    const page = variant.after?.page ?? variant.before?.page;
+    // Where an anchor is on this picture, in its pixels: a zone by its percent, anything else by the
+    // view that drew the picture (a node of a diagram).
+    const rectOf = (a: Anchor): { rect: Rect; side: 'before' | 'after' } | null => {
+      if (a.t === 'zone') {
+        if (a.page !== page) return null;
+        return {
+          side: a.side ?? 'after',
+          rect: {
+            x: (a.x / 100) * content.w,
+            y: (a.y / 100) * content.h,
+            w: (a.w / 100) * content.w,
+            h: (a.h / 100) * content.h,
+          },
+        };
+      }
+      const rect = anchorRect?.(a);
+      return rect ? { side: 'after', rect } : null;
+    };
+    const showsOn = (s: 'before' | 'after') =>
+      mode === 'side' ? s : mode === 'one' ? (s === side ? side : null) : 'after';
+    notes.forEach((n, i) => {
+      const found = rectOf(n.anchor);
+      if (!found || showsOn(found.side) !== which) return;
+      out.push({ id: n.id, n: i + 1, rect: found.rect });
+    });
+    const d = review.draft;
+    if (d && d.item === item.key) {
+      const found = rectOf(d.anchor);
+      if (found && showsOn(found.side) === which)
+        out.push({ id: -1, n: notes.length + 1, on: true, rect: found.rect });
+    }
+    return out;
+  };
+
+  const mark = ({ rect, pane }: { rect: Rect; pane: number }) => {
+    if (!ev) return;
+    const p = toPercent(rect);
+    const page = variant.after?.page ?? variant.before?.page;
+    const onBefore = mode === 'side' ? pane === 0 : mode === 'one' && side === 'before';
+    const custom = anchorOf?.(rect, onBefore ? 'before' : 'after');
+    if (custom) {
+      setMarking(false);
+      return review.pin(item, ev, custom);
+    }
+    const anchor: Anchor = {
+      t: 'zone',
+      x: p.x,
+      y: p.y,
+      w: p.w,
+      h: p.h,
+      ...(page ? { page } : {}),
+      ...(both && onBefore ? { side: 'before' as const } : {}),
+    };
+    setMarking(false);
+    review.pin(item, ev, anchor);
+  };
+
+  // A note chosen in the list brings its place into sight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on the note asked for
+  useEffect(() => {
+    const id = review.focus?.note;
+    const n = notes.find((x) => x.id === id);
+    if (!n || n.anchor.t !== 'zone') return;
+    const a = n.anchor;
+    if (ready)
+      camera.show({
+        x: (a.x / 100) * content.w,
+        y: (a.y / 100) * content.h,
+        w: Math.max(40, (a.w / 100) * content.w),
+        h: Math.max(40, (a.h / 100) * content.h),
+      });
+  }, [review.focus, ready]);
+
+  // ---- keys of this view (the review keeps n, p, j, k, o, x) ----
+  useEffect(() => {
+    if (compact) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, [contenteditable]') || composing()) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const used = () => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      const key = e.key;
+      let did = true;
+      if (key === '+' || key === '=') camera.step(1);
+      else if (key === '-' || key === '_') camera.step(-1);
+      else if (key === '0') camera.refit(true);
+      else if (key === '1') camera.actualSize();
+      else if (key === 'c' || key === 'C') setMarking((m) => !m);
+      else if (key === 'm' || key === 'M') {
+        if (both) setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length] ?? 'one');
+      } else if (key === ' ' && mode === 'one' && both) {
+        if (!e.repeat) {
+          (window as unknown as { __rvSpace?: number }).__rvSpace = performance.now();
+          setPeek(true);
+        }
+      } else if ((key === 'f' || key === 'F') && mode === 'diff') stepZone(e.shiftKey ? -1 : 1);
+      else if (key === 'v' && variants.length > 1) setAt((x) => (x + 1) % variants.length);
+      else did = false;
+      if (did) used();
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || mode !== 'one' || !both) return;
+      setPeek(false);
+      const t0 = (window as unknown as { __rvSpace?: number }).__rvSpace ?? 0;
+      if (performance.now() - t0 < 260) setShowing((s) => (s === 'after' ? 'before' : 'after'));
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('keyup', onUp, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keyup', onUp, true);
+    };
+  }, [compact, camera, both, mode, stepZone, variants.length]);
+
+  // ---- the panes ----
+  const round = (s: Src | undefined) => (s?.round ? rv('round', { n: s.round }) : '');
+  const chip = (s: Src | undefined, role: 'before' | 'after') => (
+    <span className="vw-chip vw-ui" data-role={role}>
+      <b>{round(s) || (role === 'before' ? rv('before') : rv('now'))}</b>
+      {s ? <span>{s.name}</span> : null}
+    </span>
+  );
+  const layer = (
+    d: { src: string; w: number; h: number } | null,
+    s: Src | undefined,
+    extra: Partial<Layer> = {},
+  ): Layer[] =>
+    d && s
+      ? [
+          {
+            key: `${s.evidence.id}:${s.page ?? 0}:${d.src.slice(-24)}`,
+            src: d.src,
+            w: d.w,
+            h: d.h,
+            alt: s.name,
+            ...extra,
+          },
+        ]
+      : [];
+  const panes: PaneSpec[] = (() => {
+    if (!ready) return [{ key: 'one', layers: [] }];
+    if (mode === 'side')
+      return [
+        { key: 'b', layers: layer(Bs, before), pins: pinsFor('before') },
+        { key: 'a', layers: layer(A, after), pins: pinsFor('after') },
+      ];
+    if (mode === 'slider')
+      return [
+        {
+          key: 'one',
+          layers: [...layer(A, after), ...layer(Bs, before, { clip: split })],
+          pins: pinsFor('after'),
+        },
+      ];
+    if (mode === 'overlay')
+      return [
+        {
+          key: 'one',
+          layers: [...layer(Bs, before), ...layer(A, after, { opacity: mix / 100 })],
+          pins: pinsFor('after'),
+        },
+      ];
+    if (mode === 'diff') {
+      const marks: Layer[] = done
+        ? [
+            {
+              key: `marks${diffKey}`,
+              marks: { data: done.marks, w: done.w, h: done.h },
+              w: content.w,
+              h: A ? A.h : content.h,
+              alt: '',
+            },
+          ]
+        : [];
+      return [
+        {
+          key: 'one',
+          layers: [...layer(A, after, { opacity: 0.34, grey: true }), ...marks],
+          zones: (done?.zones ?? []).map((rect, i) => ({ rect, on: i === zoneAt })),
+          pins: pinsFor('after'),
+        },
+      ];
+    }
+    const flipped = side === 'before' && !!before;
+    return [
+      {
+        key: 'one',
+        layers: [
+          ...layer(Bs, before, { opacity: flipped ? 1 : 0 }),
+          ...layer(A, after, { opacity: flipped ? 0 : 1, fade: true }),
+        ],
+        pins: pinsFor(flipped ? 'before' : 'after'),
+      },
+    ];
+  })();
+
+  const decimal = language() === 'es' ? ',' : '.';
+
+  // The row of words that says which round is which, the flip, or what the difference found. It is
+  // part of the bar the picture is fitted under, so a label never lies over the capture's own title.
+  const sub: ReactNode = (() => {
+    if (!ready) return null;
+    if (mode === 'side' || mode === 'slider')
+      return (
+        <div className="rv-subrow" data-mode={mode}>
+          {chip(before, 'before')}
+          {chip(after, 'after')}
+        </div>
+      );
+    if (mode === 'one' && !both)
+      return (
+        <div className="rv-subrow">
+          <span className="vw-chip vw-ui" data-role={side}>
+            <b>{round(after ?? before) || (after ? rv('now') : rv('before'))}</b>
+            <span>{(after ?? before)?.name}</span>
+            {item.change === 'new' ? <i>{rv('state.new')}</i> : null}
+          </span>
+        </div>
+      );
+    if (mode === 'one')
+      return (
+        <div className="rv-subrow">
+          <fieldset className="vw-ui vw-flip" aria-label={rv('flip')} title={rv('flip.hint')}>
+            {(['before', 'after'] as const).map((w) => (
+              <button
+                key={w}
+                type="button"
+                aria-pressed={side === w}
+                title={(w === 'before' ? before : after)?.name}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => flipTo(w)}
+              >
+                {round(w === 'before' ? before : after) ||
+                  (w === 'before' ? rv('before') : rv('now'))}
+              </button>
+            ))}
+          </fieldset>
+        </div>
+      );
+    if (mode === 'diff')
+      return (
+        <div className="rv-subrow">
+          <div
+            className="vw-ui vw-diff"
+            role="status"
+            data-working={!done && result !== 'failed' ? 'true' : undefined}
+          >
+            {result === 'failed' ? (
+              <span>{rv('diff.failed')}</span>
+            ) : !done ? (
+              <span>{rv('diff.working')}</span>
+            ) : done.changed === 0 && done.inserted.length === 0 ? (
+              <span>{rv('diff.none')}</span>
+            ) : (
+              <>
+                <span>
+                  {done.changed > 0
+                    ? `${rv('diff.share', { share: shareWord(done.changed, done.total, decimal) })} · `
+                    : ''}
+                  {rv('diff.zones', { count: done.zones.length })}
+                  {done.inserted.length > 0
+                    ? ` · ${rv('diff.inserted', { px: Math.round(done.inserted.reduce((s, b) => s + b.h, 0)) })}`
+                    : ''}
+                  {done.removed.length > 0
+                    ? ` · ${rv('diff.removed', { px: Math.round(done.removed.reduce((s, b) => s + b.h, 0)) })}`
+                    : ''}
+                </span>
+                <button
+                  type="button"
+                  className="btn quiet icon sm"
+                  aria-label={rv('diff.prev')}
+                  onClick={() => stepZone(-1)}
+                >
+                  <Icon name="up" />
+                </button>
+                <button type="button" className="btn quiet sm" onClick={() => stepZone(1)}>
+                  {rv('diff.next')} <kbd>F</kbd>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    return null;
+  })();
+  const percentWord = look.fit ? rv('fit') : `${look.percent} %`;
+  const flipTo = (which: 'before' | 'after') => {
+    setPeek(false);
+    setShowing(which);
+  };
+
+  // ---- the card on a phone: a picture to look at, and a way into the whole view ----
+  if (compact && !open) {
+    const shownSide = side === 'before' ? before : after;
+    return (
+      <div className="rv-card-pic">
+        {variants.length > 1 ? (
+          <fieldset className="rv-pills" aria-label={rv('sizes')}>
+            {variants.map((v, i) => (
+              <button key={v.key} type="button" aria-pressed={i === at} onClick={() => setAt(i)}>
+                {v.label}
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+        {both ? (
+          <fieldset className="vw-ui vw-flip rv-flip-card">
+            {(['before', 'after'] as const).map((w) => (
+              <button key={w} type="button" aria-pressed={side === w} onClick={() => flipTo(w)}>
+                {round(w === 'before' ? before : after) ||
+                  (w === 'before' ? rv('before') : rv('now'))}
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+        <button
+          type="button"
+          className="rv-card-img"
+          onClick={() => setOpen(true)}
+          aria-label={rv('open')}
+        >
+          {shownSide ? (
+            <img src={shownSide.src} alt={shownSide.name} loading="lazy" decoding="async" />
+          ) : null}
+          <span className="rv-card-open">{rv('open')}</span>
+        </button>
+        {sideNote}
+        {below}
+      </div>
+    );
+  }
+
+  const view = (
+    <div
+      ref={root}
+      className="vw vw-embed"
+      data-phase="in"
+      data-phone={phone ? 'true' : undefined}
+      data-mode={mode}
+      data-compare={both ? 'true' : undefined}
+      data-marking={marking ? 'true' : undefined}
+      style={{ '--vw-top': `${inset.top}px`, '--vw-bottom': `${inset.bottom}px` } as CSSProperties}
+    >
+      <Stage
+        camera={camera}
+        panes={panes}
+        inset={inset}
+        content={content}
+        marking={marking}
+        onMark={mark}
+        onPin={(id) =>
+          review.pin(item, ev as Evidence, notes.find((n) => n.id === id)?.anchor as Anchor)
+        }
+        touchSwipe={false}
+        flip={
+          phone && mode === 'one' && both
+            ? () => flipTo(showing === 'after' ? 'before' : 'after')
+            : undefined
+        }
+        hold={mode === 'one' && both ? setPeek : undefined}
+      >
+        {mode === 'slider' && ready ? <Divider split={split} onSplit={setSplit} /> : null}
+        {loaded.state === 'loading' && !ready ? (
+          <div className="vw-wait" role="status">
+            <span>{rv('opening')}</span>
+          </div>
+        ) : null}
+        {loaded.state === 'failed' ? (
+          <div className="vw-wait vw-ui" role="alert">
+            <span>{rv('failed')}</span>
+            <button type="button" className="btn quiet sm" onClick={() => setTries((n) => n + 1)}>
+              {rv('retry')}
+            </button>
+          </div>
+        ) : null}
+        {mode === 'overlay' && ready ? (
+          <label className="vw-ui vw-mix">
+            <span>{round(before) || rv('before')}</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={mix}
+              aria-label={rv('opacity')}
+              onChange={(e) => setMix(Number(e.target.value))}
+            />
+            <span>{round(after) || rv('now')}</span>
+          </label>
+        ) : null}
+        {marking ? <div className="vw-ui rv-marking">{rv('marking')}</div> : null}
+      </Stage>
+
+      <div className="vw-top" ref={top}>
+        <div className="rv-pt-left">
+          {variants.length > 1 ? (
+            <fieldset className="rv-pills vw-ui" aria-label={rv('sizes')}>
+              {variants.map((v, i) => (
+                <button
+                  key={v.key}
+                  type="button"
+                  aria-pressed={i === at}
+                  onClick={() => setAt(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </fieldset>
+          ) : (
+            sideNote
+          )}
+        </div>
+        {both ? (
+          <fieldset className="vw-cluster vw-ui vw-seg" aria-label={rv('mode.label')}>
+            {MODES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                data-m={m}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setMode(m)}
+              >
+                {rv(`mode.${m}`)}
+              </button>
+            ))}
+          </fieldset>
+        ) : (
+          <span />
+        )}
+        <div className="rv-pt-right">
+          {mode === 'diff' && both ? (
+            <fieldset className="vw-mini vw-ui" aria-label={rv('diff.way')}>
+              <button
+                type="button"
+                aria-pressed={aligned}
+                onClick={() => setAligned(true)}
+                title={rv('diff.alignedHint')}
+              >
+                {rv('diff.aligned')}
+              </button>
+              <button type="button" aria-pressed={!aligned} onClick={() => setAligned(false)}>
+                {rv('diff.pixels')}
+              </button>
+            </fieldset>
+          ) : null}
+          <button
+            type="button"
+            className="btn quiet sm vw-ui rv-mark-tool"
+            aria-pressed={marking}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setMarking((m) => !m)}
+            title={`${rv('mark')} (C)`}
+          >
+            <Icon name="plus" />
+            {rv('mark')}
+          </button>
+        </div>
+        {sub}
+      </div>
+      <div className="vw-foot" ref={foot}>
+        {below}
+      </div>
+      {!phone ? (
+        <fieldset className="vw-zoom vw-ui" aria-label={rv('zoom')}>
+          <button
+            type="button"
+            className="btn quiet icon sm"
+            aria-label={rv('zoom.out')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => camera.step(-1)}
+          >
+            <span aria-hidden="true">−</span>
+          </button>
+          <button
+            type="button"
+            className="vw-pct"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => (look.fit ? camera.actualSize() : camera.refit(true))}
+          >
+            {percentWord}
+          </button>
+          <button
+            type="button"
+            className="btn quiet icon sm"
+            aria-label={rv('zoom.in')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => camera.step(1)}
+          >
+            <span aria-hidden="true">+</span>
+          </button>
+          <span className="vw-sep" aria-hidden="true" />
+          <button
+            type="button"
+            className="btn quiet sm vw-one-to-one"
+            aria-pressed={look.actual}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => camera.actualSize()}
+          >
+            1:1
+          </button>
+        </fieldset>
+      ) : null}
+    </div>
+  );
+
+  if (compact && open)
+    return (
+      <div className="rv-full" role="dialog" aria-modal="true" aria-label={item.title}>
+        <button type="button" className="btn quiet sm rv-full-close" onClick={() => setOpen(false)}>
+          <Icon name="close" />
+          {rv('close')}
+        </button>
+        {view}
+      </div>
+    );
+  return view;
+}
+
+// The divider of the slider: dragged by its handle, or with the arrows.
+function Divider({ split, onSplit }: { split: number; onSplit: (to: number) => void }) {
+  const dragging = useRef(false);
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pane = (e.currentTarget.parentElement as HTMLElement).querySelector('.vw-pane');
+    const r = pane?.getBoundingClientRect();
+    if (!r) return;
+    onSplit(Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)));
+  };
+  return (
+    <div
+      className="vw-ui vw-divider"
+      style={{ left: `${split}%` }}
+      role="slider"
+      tabIndex={0}
+      aria-label={rv('divider')}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(split)}
+      onPointerDown={(e) => {
+        dragging.current = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        move(e);
+      }}
+      onPointerMove={(e) => dragging.current && move(e)}
+      onPointerUp={() => {
+        dragging.current = false;
+      }}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 10 : 2;
+        if (e.key === 'ArrowLeft') onSplit(Math.max(0, split - step));
+        else if (e.key === 'ArrowRight') onSplit(Math.min(100, split + step));
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      <span className="vw-grip" aria-hidden="true">
+        <Icon name="left" />
+        <Icon name="right" />
+      </span>
+    </div>
+  );
+}
+
+export { anchorWord };

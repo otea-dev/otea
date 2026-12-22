@@ -1,0 +1,36 @@
+import { createContext, useContext } from 'react';
+import type { Evidence } from '../../types.ts';
+import type { ReviewItem } from './model.ts';
+import type { Anchor, ReviewNote } from './notes.ts';
+
+// What every kind's view gets from the review around it, so each one only says what it shows and
+// where a note can be put on it.
+export type ReviewApi = {
+  phone: boolean;
+  // Opens the box for a note on this place of this file; the view says where, the review writes.
+  pin: (item: ReviewItem, evidence: Evidence, anchor: Anchor) => void;
+  // The notes of this item, in the order they were written.
+  notesOf: (item: ReviewItem) => ReviewNote[];
+  // The note being written, to mark its place on the view.
+  draft: { item: string; anchor: Anchor } | null;
+  // A change's size, in words, for the rail.
+  size: (item: ReviewItem, label: string) => void;
+  // The files as the product reads them (a log, an audio): the reader it always had.
+  renderFile: (file: Evidence) => React.ReactNode;
+  // Jumps to a note: the review opens its item and the view brings the place into sight.
+  focus: { note: number } | null;
+  // The file the review was opened on: a picture of several sizes starts on that one.
+  startFile?: number | undefined;
+};
+
+export const ReviewContext = createContext<ReviewApi | null>(null);
+
+// A note is being written: what is typed is the note's, never a key of the review or of a view.
+export const composing = (): boolean =>
+  typeof document !== 'undefined' && document.querySelector('.rv-composer') !== null;
+
+export function useReview(): ReviewApi {
+  const api = useContext(ReviewContext);
+  if (!api) throw new Error('no review around');
+  return api;
+}
