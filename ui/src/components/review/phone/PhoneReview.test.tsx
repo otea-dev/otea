@@ -444,6 +444,11 @@ describe('what is seen', () => {
     await wait(1200);
     expect(seenPosts()).toEqual([]);
     expect(cards()[0]?.querySelector('.rvp-unshown')?.textContent).toContain('Reintentar');
+    // What is not in sight cannot be called good; it can still be said to need a change.
+    const word = (name: string) =>
+      [...(cards()[0]?.querySelectorAll('button') ?? [])].find((b) => b.textContent === name);
+    expect(word('Está bien')?.disabled).toBe(true);
+    expect(word('Hay que cambiarlo')?.disabled).toBe(false);
     // Said apart in the pill, with a mark, and on its row of the list.
     const apart = root().querySelector('.rvp-pill [role="img"]')?.getAttribute('aria-label');
     expect(apart).toBe('1 no se puede ver');
