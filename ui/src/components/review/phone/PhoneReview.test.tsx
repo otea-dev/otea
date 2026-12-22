@@ -84,6 +84,8 @@ let notesAnswer: 'ok' | 'down' | 'refused' = 'ok';
 // How the next writes of a mark are answered; 200 once these are used up.
 let markAnswers: number[] = [];
 let handInDelay = 0;
+// The files of the round that came back as they were.
+let unchanged: number[] = [];
 let clock = 1_000_000;
 const approve = vi.fn();
 const back = vi.fn(async () => null);
@@ -102,8 +104,8 @@ function handIn() {
       role: 'single',
       sha256: own.sha256,
       size: own.size,
-      change: was ? 'changed' : 'new',
-      changed: true,
+      change: unchanged.includes(id) ? 'same' : was ? 'changed' : 'new',
+      changed: !unchanged.includes(id),
       how: was ? 'name' : 'none',
       ...(was
         ? {
@@ -139,6 +141,7 @@ beforeEach(async () => {
   marks = {};
   notesAnswer = 'ok';
   markAnswers = [];
+  unchanged = [];
   localStorage.clear();
   handInDelay = 0;
   clock = 1_000_000;
@@ -257,6 +260,17 @@ describe('the review on a phone', () => {
     expect(root().querySelector('.rvp-at')?.textContent).toBe('1 de 3');
     await press('Siguiente');
     expect(shownFiles()).toEqual(['4']);
+  });
+
+  it('lists first what was said to change and came back the same', async () => {
+    unchanged = [5];
+    marks = { 5: { seen: true, verdict: 'fix' } };
+    await open();
+    await act(async () => root().querySelector<HTMLButtonElement>('.rvp-pill')?.click());
+    const sheet = root().querySelector('.rvp-sheet');
+    expect(sheet?.querySelector('h4')?.textContent).toBe('A cambiar, sin cambios');
+    expect(sheet?.querySelector('.rvp-entry')?.textContent).toContain('smoke.log');
+    expect(sheet?.querySelectorAll('.rvp-entry')).toHaveLength(3);
   });
 
   it('walks the round, with the item’s other files listed apart and not walked into', async () => {
