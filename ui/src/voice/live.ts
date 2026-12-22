@@ -192,6 +192,11 @@ export class LiveSession {
     return waiting ? waiting.start : Math.max(0, this.frameAt - PREROLL - 3 * FRAME);
   }
 
+  // After it broke: whether there is audio no firm word stands for. None of it is tried again.
+  unheard(): 'gone' | null {
+    return this.len - this.pendingFrom() > RATE / 2 ? 'gone' : null;
+  }
+
   // Throws the session away: nothing more is transcribed or said.
   cancel(): void {
     this.dropped = true;

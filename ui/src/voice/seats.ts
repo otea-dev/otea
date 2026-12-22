@@ -82,9 +82,9 @@ export function seated(id: object, box?: string): boolean {
   });
 }
 
-// Still in the page, in sight or not (another tab of a phone's screen). With `box`, as that box.
-export function mounted(id: object, box?: string): boolean {
-  return seatsOf(id, box).some((seat) => seat.element.isConnected);
+// Still in the page, in sight or not (another tab of a phone's screen).
+export function mounted(id: object): boolean {
+  return seatsOf(id).some((seat) => seat.element.isConnected);
 }
 
 let stopLooking: (() => void) | null = null;

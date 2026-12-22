@@ -615,7 +615,9 @@ describe('a send that waits for a computer that stops answering', () => {
 // A box that goes when it sends does not send without words still on their way, however well the
 // computer answers. Only the conversation is there afterwards to take them.
 const CLOSING = BOXES.filter(([, box]) => !box.stays);
-describe.each(CLOSING)('%s, when the words are late', (_name, box) => {
+// The whole wait of a send goes by on the fake clock, drawing as it goes: seconds of real work.
+const SLOW = { timeout: 30_000 };
+describe.each(CLOSING)('%s, when the words are late', SLOW, (_name, box) => {
   it('holds the send, and sends them whole at the next tap', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
     const words = await sendWhileListening(box);
@@ -632,7 +634,7 @@ describe.each(CLOSING)('%s, when the words are late', (_name, box) => {
   });
 });
 
-describe('words that arrive at 12 s from a computer that answers', () => {
+describe('words that arrive at 12 s from a computer that answers', SLOW, () => {
   it('keep a note open, which sends them whole at the next tap', async () => {
     const computer = await dictateTo(bandeja);
     computer.made.takes = 12_000;

@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import { bytesOf, DEFAULT_MODEL, isModel, LIGHT_MODEL, MODELS, type ModelId } from './catalog.ts';
 import { type Engine, EngineError, type Listening, type ListeningEvents } from './engine.ts';
-import { publishHearing, publishLevel } from './hearing.ts';
+import { publishHearing, publishHeld, publishLevel, publishLost } from './hearing.ts';
 import { LiveSession, type Part } from './live.ts';
 import { dropPress, type Press, settlePress, startPress, subscribePress } from './press.ts';
 import { type Mic, openMic } from './recorder.ts';
@@ -69,7 +69,7 @@ export interface Deps {
   // Where the boxes are now (seats.ts).
   seats: {
     seated(id: object, box?: string): boolean;
-    mounted(id: object, box?: string): boolean;
+    mounted(id: object): boolean;
     watch(listener: () => void): () => void;
   };
   engine: Engine;
@@ -130,18 +130,15 @@ export function createDictation(deps: Deps) {
     if (state.kind === 'preparing' || state.kind === 'listening') {
       return owner.offerOnly === true || deps.seats.seated(owner.id, owner.box);
     }
-    // Held audio is for the box it was said into: the same element drawing another one lets it go.
-    return deps.seats.mounted(
-      owner.id,
-      state.kind === 'error' && state.kept ? owner.box : undefined,
-    );
+    return deps.seats.mounted(owner.id);
   };
   const enforce = () => {
     if (boxThere()) return;
     if (state.kind === 'preparing') abandon();
     // What was heard goes to the box all the same, which keeps it for when it is back.
     else if (state.kind === 'listening') void finish(false);
-    else cancel();
+    // Audio held is not let go with its box: the shell offers it.
+    else if (state.kind !== 'error' || !state.kept) cancel();
   };
   let unwatch: (() => void) | null = null;
 
@@ -151,6 +148,16 @@ export function createDictation(deps: Deps) {
       if (state.kind === 'listening') void finish(false);
       else cancel();
     },
+  };
+
+  // For the shell too, when audio is held and its box is not on screen.
+  const offered = { write: () => void again(), discard: () => cancel() };
+
+  // Held audio let go by something done elsewhere, not by discarding it: said.
+  const letGo = () => {
+    if (state.kind !== 'error' || !state.kept) return;
+    cancel();
+    publishLost();
   };
 
   const set = (next: State) => {
@@ -163,6 +170,7 @@ export function createDictation(deps: Deps) {
     }
     const open = next.kind === 'listening' || next.kind === 'preparing';
     publishHearing(open && !owner?.offerOnly ? stopping : null);
+    publishHeld(next.kind === 'error' && next.kept ? offered : null);
     for (const listener of listeners) listener();
   };
 
@@ -281,9 +289,9 @@ export function createDictation(deps: Deps) {
     turn++;
     closeMic();
     const code = error instanceof EngineError ? error.code : 'failed';
+    const left = session?.unheard?.() ?? null;
     // The audio is held: the box stays as it is, its writer open, until the computer writes it.
-    const kept = session?.unheard?.() ?? null;
-    if (kept) return fail(code, model, kept);
+    if (left === 'all' || left === 'cut') return fail(code, model, left);
     // What was seen in the box stays in it, the words still provisional with it.
     const seen =
       state.kind === 'listening' || state.kind === 'finishing'
@@ -295,6 +303,7 @@ export function createDictation(deps: Deps) {
     if (seen !== '') owner?.insert(seen);
     owner?.end?.();
     fail(code, model);
+    if (left === 'gone') publishLost();
   };
 
   // Opens the microphone for the tap whose turn is `mine`; the state says listening once it is.
@@ -502,7 +511,7 @@ export function createDictation(deps: Deps) {
     // Audio held from a dictation the computer never wrote goes first; while it cannot, nothing else
     // starts (the computer is the one that would hear it).
     if (state.kind === 'error' && state.kept) {
-      if (offerOnly || by.offerOnly) cancel();
+      if (offerOnly || by.offerOnly) letGo();
       else {
         await again();
         if (!tap.alive() || (state as State).kind !== 'idle') return settlePress(tap);
@@ -633,7 +642,7 @@ export function createDictation(deps: Deps) {
     choose: (model: ModelId) => {
       if (busy()) return;
       // Another model, another place: what was held is let go with this one.
-      if (state.kind === 'error' && state.kept) cancel();
+      letGo();
       deps.storage.setItem(CHOICE, model);
       stored++;
       deps.engine.release();
@@ -642,7 +651,7 @@ export function createDictation(deps: Deps) {
     // Where the words are made: the computer, or this device.
     choosePlace: (place: Source['where']) => {
       if (busy()) return;
-      if (state.kind === 'error' && state.kept) cancel();
+      letGo();
       deps.storage.setItem(PLACE, place);
       stored++;
       deps.engine.release();
@@ -668,6 +677,7 @@ export function createDictation(deps: Deps) {
     remove: async (model: ModelId) => {
       // What was heard is written before its model goes.
       if (state.kind === 'listening' || state.kind === 'finishing') await stop();
+      letGo();
       cancel();
       deps.engine.release();
       const mine = turn;

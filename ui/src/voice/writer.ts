@@ -154,9 +154,10 @@ export function openWriter(
     mirror.show(...ink.tail);
   };
 
-  // The box's text as it is now, the person's changes taken in.
+  // The box's text as it is now, the person's changes taken in. The same element may be drawing
+  // another box, and what is written there is not this one's.
   const read = () => {
-    if (!el || el.value === ink.value) return;
+    if (!el || !host.here() || el.value === ink.value) return;
     ink = edited(ink, el.value, el.selectionEnd);
     soft = null;
   };
@@ -214,7 +215,7 @@ export function openWriter(
     paint();
   };
   const onSelect = () => {
-    if (writing || composing || !el || document.activeElement !== el) return;
+    if (writing || composing || !el || document.activeElement !== el || !host.here()) return;
     read();
     const next = touched(ink, el.selectionStart, el.selectionEnd);
     if (next === ink) return;

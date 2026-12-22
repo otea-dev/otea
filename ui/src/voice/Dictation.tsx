@@ -107,6 +107,7 @@ export function useDictation({
   onText,
   box: name,
   disabled = false,
+  stays = false,
 }: {
   field: RefObject<HTMLTextAreaElement | null>;
   // Changes the box's text. The one there is when listening starts is the one the words go to.
@@ -114,6 +115,9 @@ export function useDictation({
   // Names the box, its item, topic or question included: another name is another box.
   box: string;
   disabled?: boolean;
+  // The box is still there after it sends, so words that come late have where to land. Any other
+  // does not send while some of what was said is not written.
+  stays?: boolean;
 }) {
   const supported = voiceSupported();
   const [panel, setPanel] = useState<Panel | null>(() => loaded);
@@ -346,8 +350,13 @@ export function useDictation({
       if (closing) return;
       short.current = false;
       if (!listening) {
-        // Sent with what was provisional: the words still to be written are only those after it.
         if (mine && held) {
+          // The box would go, and the audio held was said for it.
+          if (!stays) {
+            toast({ msg: t('voice.send.held') });
+            return;
+          }
+          // Sent with what was provisional: the words still to be written are only those after it.
           writer.current?.release();
           short.current = true;
         }
@@ -368,15 +377,18 @@ export function useDictation({
         setTimeout(() => resolve(true), SEND_WAIT_MS),
       );
       void Promise.race([last, enough]).then(async (late) => {
-        // No answer from the computer: the words it has not written would be left behind.
         const stalled = late && (await loaded?.dictation().stalled()) === true;
         if (asked.current !== waiting) return;
-        if (stalled) {
+        // They may have been written while the computer was asked.
+        const at = loaded?.dictation();
+        const pending = late && at?.owner() === id && at.state().kind === 'finishing';
+        // It does not go without them when the computer does not answer, or the box goes with it.
+        if (stalled || (pending && !stays)) {
           unask();
-          toast({ msg: t('voice.send.stalled') });
+          toast({ msg: t(stalled ? 'voice.send.stalled' : 'voice.send.writing') });
           return;
         }
-        waiting.late = late;
+        waiting.late = pending;
         setClosing(false);
         setDue((n) => n + 1);
       });

@@ -1,10 +1,12 @@
 // What the app itself shows about dictation, on whatever screen: a way to stop a microphone that
-// somehow has no box in sight (the controller's rule ends it first), and the words heard for a box
-// that is not there, offered until the person copies or discards them or the box takes them.
+// somehow has no box in sight (the controller's rule ends it first), the words heard for a box that
+// is not there (offered until the person copies or discards them or the box takes them), the audio
+// held while no box shows it, and, as a notice, speech that will not be written.
 import { useEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
-import { hearing, subscribeHearing } from './hearing.ts';
+import { toast } from '../kit/index.ts';
+import { hearing, held, subscribeHearing, subscribeLost } from './hearing.ts';
 import { onWords, takeWords, type Waiting, waitingWords } from './kept.ts';
 import { inSight, watchSeats } from './seats.ts';
 
@@ -61,6 +63,8 @@ function Offer({ box, words }: Waiting) {
 
 export function VoiceShell() {
   const open = useSyncExternalStore(subscribeHearing, hearing, () => null);
+  const kept = useSyncExternalStore(subscribeHearing, held, () => null);
+  useEffect(() => subscribeLost(() => toast({ msg: t('voice.lost.words') })), []);
   const [, again] = useReducer((n: number) => n + 1, 0);
   const waiting = typeof window === 'undefined' ? [] : waitingWords();
   useEffect(() => onWords(again), []);
@@ -75,7 +79,7 @@ export function VoiceShell() {
   // Only while there is something to say is the page watched. Scrolling changes nothing in the page,
   // so it is heard apart: the way to stop is there as soon as the box is gone from sight.
   useEffect(() => {
-    if (!open) return;
+    if (!open && !kept) return;
     const look = () => setAway(!boxInSight());
     look();
     const unwatch = watchSeats(look);
@@ -90,9 +94,10 @@ export function VoiceShell() {
       view?.removeEventListener('scroll', look);
       view?.removeEventListener('resize', look);
     };
-  }, [open]);
+  }, [open, kept]);
   const lost = open !== null && away;
-  if (!lost && waiting.length === 0) return null;
+  const unwritten = away ? kept : null;
+  if (!lost && !unwritten && waiting.length === 0) return null;
   return (
     <div className="vc-shell">
       {lost ? (
@@ -102,6 +107,20 @@ export function VoiceShell() {
             {t('voice.stop')}
           </Button>
         </div>
+      ) : null}
+      {unwritten ? (
+        <section className="vc-left" aria-label={t('voice.left')}>
+          <b>{t('voice.left')}</b>
+          <p>{t('voice.held')}</p>
+          <div className="vc-acts">
+            <Button size="sm" onClick={unwritten.write}>
+              {t('voice.retry')}
+            </Button>
+            <Button size="sm" variant="text" onClick={unwritten.discard}>
+              {t('voice.discard')}
+            </Button>
+          </div>
+        </section>
       ) : null}
       {waiting.map((each) => (
         <Offer key={each.box} {...each} />

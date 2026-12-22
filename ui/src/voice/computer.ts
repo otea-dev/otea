@@ -145,6 +145,8 @@ export function remoteDictation(options: RemoteOptions): Remote {
     let failure: EngineError | null = null;
     // Whether what it failed for can be got past later: only then is the audio worth holding.
     let passing = false;
+    // Audio not written that no later try could write.
+    let gone = false;
     let over = false;
     let ending = false;
     // Audio that was never written firm was let go to make room for what came after it.
@@ -279,6 +281,7 @@ export function remoteDictation(options: RemoteOptions): Remote {
               : new EngineError(error instanceof Refused ? failureOf(error.code) : 'failed');
           // Memory, a model that is stuck, missing or failed would be the same on the next try.
           passing = later || failure.code === 'busy' || failure.code === 'taken';
+          gone = !passing && unwritten();
           // A damaged model is downloaded again, and that dictation started over.
           if (failure.code === 'corrupt') chunks = [];
           if (session) drop(session.id);
@@ -290,10 +293,10 @@ export function remoteDictation(options: RemoteOptions): Remote {
       return '';
     };
 
-    let done = run();
-    done.catch(() => undefined);
     // Held audio that no firm word stands for yet: more than a breath of it.
     const unwritten = () => total - Math.max(from, first) > RATE / 2 && chunks.length > 0;
+    let done = run();
+    done.catch(() => undefined);
 
     return {
       feed(chunk) {
@@ -320,7 +323,11 @@ export function remoteDictation(options: RemoteOptions): Remote {
         wake();
         if (session && !failure) drop(session.id);
       },
-      unheard: () => (failure && passing && !over && unwritten() ? (cut ? 'cut' : 'all') : null),
+      unheard() {
+        if (!failure || over) return null;
+        if (!passing) return gone ? 'gone' : null;
+        return unwritten() ? (cut ? 'cut' : 'all') : null;
+      },
       // A request just failed, or nothing comes back when it is asked whether it is there. One that
       // is only slow at the words answers that.
       stalled: () =>

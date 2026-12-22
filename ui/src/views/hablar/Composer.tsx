@@ -273,6 +273,8 @@ export function Composer({
     box: `talk:${place}`,
     disabled: !canWrite,
     onText: setText,
+    // The message goes and the box stays: words that come late land in it.
+    stays: true,
   });
   const large = drafts.find(({ file }) => tooLarge(file));
   const words = text.trim();
