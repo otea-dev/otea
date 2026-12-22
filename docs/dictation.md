@@ -28,7 +28,9 @@ Tap the microphone and speak. The words appear as you go:
 
 ## If something takes you away
 
-The microphone closes, and what had been heard stays with the box you spoke into. This is so for every box:
+From the tap until the microphone is open, the box says it is getting ready. If you close or leave the box, open another topic, switch away or cancel then, the microphone never opens.
+
+Once it is listening, leaving closes the microphone, and what had been heard stays with the box you spoke into. This is so for every box:
 
 - If you switch to another app or tab, or lock the phone, it is written in the box at once.
 - If you open another topic or view, or close the panel the box is in, it is there when you open that box again: in the topic where you started, never in another.

@@ -1,4 +1,4 @@
-<!-- otea-es source=070ca301414b sections=e5a2a4,d49ab6,4426a7,c7ef4a,53ce0d,a559a0,e1b9d9 -->
+<!-- otea-es source=17fe48258504 sections=e5a2a4,d49ab6,4426a7,c7ef4a,93427d,a559a0,e1b9d9 -->
 # Dictado
 
 Hablas y Otea escribe las palabras donde estás escribiendo. El modelo de voz funciona en tu propio dispositivo: ahí se convierte el audio en texto, sin enviarse ni guardarse.
@@ -29,7 +29,9 @@ Toca el micrófono y habla. Las palabras aparecen mientras hablas:
 
 ## Si algo te saca de ahí
 
-El micrófono se cierra, y lo que se había oído queda con la caja en la que hablaste. Es así en todas las cajas:
+Desde el toque hasta que el micrófono está abierto, la caja dice que se está preparando. Si entonces cierras o dejas la caja, abres otro tema, cambias de app o cancelas, el micrófono no llega a abrirse.
+
+Cuando ya está escuchando, salir cierra el micrófono, y lo que se había oído queda con la caja en la que hablaste. Es así en todas las cajas:
 
 - Si cambias de app o de pestaña, o bloqueas el teléfono, queda escrito en la caja en el momento.
 - Si abres otro tema u otra vista, o cierras el panel donde está la caja, está ahí cuando vuelves a abrir esa caja: en el tema donde empezaste, nunca en otro.

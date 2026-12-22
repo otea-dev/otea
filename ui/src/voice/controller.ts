@@ -269,10 +269,17 @@ export function createDictation(deps: Deps) {
     );
   };
 
+  // The last words being written, while they are.
+  let writing: Promise<void> = Promise.resolve();
+
   // Ends the listening: the words go to their box. `lost`: the microphone went away, said after.
-  const finish = async (lost: boolean) => {
-    if (state.kind !== 'listening') return;
-    const { model, parts } = state;
+  const finish = (lost: boolean) => {
+    if (state.kind !== 'listening') return writing;
+    writing = write(lost, state);
+    return writing;
+  };
+
+  const write = async (lost: boolean, { model, parts }: State & { kind: 'listening' }) => {
     const live = session;
     const mine = turn;
     closeMic();
@@ -327,13 +334,14 @@ export function createDictation(deps: Deps) {
     before?: () => Promise<unknown>,
   ) => {
     if (!tap.alive()) return;
-    if (state.kind === 'listening') {
-      if (owner?.id === by.id) {
-        settlePress(tap);
-        return stop();
-      }
-      // Another box's microphone: the first ends, its words in its own box.
-      await stop();
+    if (state.kind === 'listening' && owner?.id === by.id) {
+      settlePress(tap);
+      return stop();
+    }
+    // Another box's microphone: the first ends, its words in its own box, and the tap waits for
+    // them (as it does when they are already being written).
+    if (state.kind === 'listening' || state.kind === 'finishing') {
+      await (state.kind === 'listening' ? stop() : writing);
       if (!tap.alive()) return;
     }
     if (busy()) return settlePress(tap);
@@ -376,6 +384,8 @@ export function createDictation(deps: Deps) {
     if (state.kind !== 'consent' && !retry) return;
     const { model } = state as { model: ModelId };
     const mine = ++turn;
+    // A timer of an earlier doing must not end the model while it is downloaded and checked.
+    clearTimeout(release);
     deps.storage.setItem(CHOICE, model);
     const controller = new AbortController();
     abort = controller;
