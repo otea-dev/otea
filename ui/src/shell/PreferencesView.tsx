@@ -3,6 +3,7 @@ import { useApp } from '../app/context.tsx';
 import { PageSection } from '../components/PageSection.tsx';
 import { focusSettings } from '../components/settings-focus.ts';
 import { VersionLine } from '../components/VersionLine.tsx';
+import { StylePreference } from '../diagram-live/StylePreference.tsx';
 import { GuideSwitch } from '../guide/GuideSwitch.tsx';
 import { isStandalone } from '../home-screen.ts';
 import { t } from '../i18n/i18n.ts';
@@ -72,6 +73,9 @@ export function PreferencesView({
             <ReviewDetailChoice />
           </PageSection>
         )}
+        <PageSection name={t('prefs.sec.diagrams')} stack>
+          <StylePreference />
+        </PageSection>
         {/* The on-screen guides are the person's, not the project's: the switch, and the page that holds
             every moment of them. */}
         <PageSection name={t('guide.page.entry')} stack>

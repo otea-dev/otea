@@ -4,6 +4,7 @@
 // changed between rounds is the server's comparison, never one worked out on the page.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Hue } from '../../../src/core/diagram-look.ts';
 import { proposalSay } from '../components/review/diagram-say.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
@@ -13,8 +14,21 @@ import { type Asking, Card, type CardActions, type Mine, type Said } from './Car
 import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
 import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
-import { COLOUR } from './kinds.ts';
+import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import { arrange, BOX, clearOf, LARGE, type Positions, type Rect, zoneRects } from './layout.ts';
+import {
+  type ArrowLook,
+  type BoxLook,
+  DEFAULT_STYLE,
+  dressArrow,
+  dressBox,
+  hasLooks,
+  type Looks,
+  NO_LOOKS,
+  type Style,
+  sameStyle,
+  withLook,
+} from './looks.ts';
 import {
   drawn,
   keyOf,
@@ -26,7 +40,10 @@ import {
   targetOfProposal,
 } from './model.ts';
 import { ChangesPanel, changeRows, ListPanel } from './Panels.tsx';
+import { StyleDots, StylePanel } from './StylePanel.tsx';
+import { keepStyle, usePreferredStyle } from './style-pref.ts';
 import './live.css';
+import './looks.css';
 
 export type { Asking, Mine, Said };
 
@@ -46,6 +63,9 @@ export type LiveDiagramProps = {
   phone: boolean;
   // Keeps where the boxes stand; null puts one back where the drawing places it.
   onPlace?: ((moves: Record<string, Point | null>) => Promise<boolean>) | undefined;
+  // How the person chose it to look, kept with the arrangement.
+  savedLooks?: Looks | undefined;
+  onLooks?: ((looks: Looks) => Promise<boolean>) | undefined;
   onPropose?: ((p: Proposal) => Promise<boolean>) | undefined;
   onWithdraw?: ((note: number) => Promise<void>) | undefined;
   onNote?: ((t: Target) => void) | undefined;
@@ -99,6 +119,8 @@ export default function LiveDiagram({
   saved,
   phone,
   onPlace,
+  savedLooks,
+  onLooks,
   onPropose,
   onWithdraw,
   onNote,
@@ -124,7 +146,11 @@ export default function LiveDiagram({
   const [found, setFound] = useState('');
   const [percent, setPercent] = useState(100);
   const [said, setSaid] = useState<{ text: string; key: number }>();
-  const past = useRef<Positions[]>([]);
+  // What each step changed, to be undone: places or looks.
+  const past = useRef<({ places: Positions } | { looks: Looks })[]>([]);
+  // How it was made to look in this sitting, over what was kept.
+  const [chosen, setChosen] = useState<Looks>();
+  const [styling, setStyling] = useState(false);
   const told = useRef(false);
   const editable = !phone && !!onPropose;
 
@@ -138,6 +164,8 @@ export default function LiveDiagram({
     setLocal({});
     setFound('');
     setSaid(undefined);
+    setChosen(undefined);
+    setStyling(false);
     past.current = [];
   }, [id]);
   const compared = changes !== undefined;
@@ -218,7 +246,7 @@ export default function LiveDiagram({
   );
   const move = useCallback(
     (moves: Positions) => {
-      past.current.push(positions);
+      past.current.push({ places: positions });
       const next = { ...positions, ...moves };
       setLocal(next);
       void keep(next);
@@ -229,11 +257,89 @@ export default function LiveDiagram({
     },
     [positions, keep, say],
   );
+  // ---- how it looks: the person's, kept with the arrangement, never a proposal ----
+  const looks = chosen ?? savedLooks ?? NO_LOOKS;
+  const preferred = usePreferredStyle();
+  const usual = preferred ?? DEFAULT_STYLE;
+  const style = looks.style ?? usual;
+  const keepLooks = useCallback(
+    (next: Looks) => {
+      setChosen(next);
+      void onLooks?.(next).then((went) => !went && say(t('look.notKept')));
+    },
+    [onLooks, say],
+  );
+  const changeLooks = (next: Looks) => {
+    past.current.push({ looks });
+    keepLooks(next);
+  };
+  // The diagram's own style only where it differs from the usual one, so that it follows it.
+  const restyle = (next: Style) =>
+    changeLooks({ ...looks, style: sameStyle(next, usual) ? undefined : next });
+  const dressed = useMemo(
+    () => new Map(view.nodes.map((n) => [n.id, dressBox(n, looks.boxes[n.id], style)])),
+    [view.nodes, looks.boxes, style],
+  );
+  const arrowLooks = useMemo(
+    () => new Map(view.edges.map((e) => [e.id, dressArrow(e, looks.arrows[e.id], style)])),
+    [view.edges, looks.arrows, style],
+  );
+  const zoneHues = useMemo(
+    () =>
+      new Map<string, Hue>(
+        view.zones.flatMap((z) => (z.color && style.colour ? [[z.id, z.color]] : [])),
+      ),
+    [view.zones, style.colour],
+  );
+  const picked = [...selection].map(targetOf);
+  const chosenBoxes: ChosenBox[] = picked.flatMap((p) => {
+    const n = 'node' in p ? view.nodes.find((x) => x.id === p.node) : undefined;
+    return n
+      ? [{ id: n.id, kind: n.kind, dressed: dressed.get(n.id) ?? {}, own: !!looks.boxes[n.id] }]
+      : [];
+  });
+  const chosenArrows: ChosenArrow[] = picked.flatMap((p) => {
+    const d = 'edge' in p ? arrowLooks.get(p.edge) : undefined;
+    return d && 'edge' in p ? [{ id: p.edge, dressed: d, own: !!looks.arrows[p.edge] }] : [];
+  });
+  const boxIds = chosenBoxes.map((b) => b.id);
+  const arrowIds = chosenArrows.map((a) => a.id);
+  const lookPanel =
+    !phone && (boxIds.length || arrowIds.length) ? (
+      <LookPanel
+        boxes={chosenBoxes}
+        arrows={chosenArrows}
+        onBoxes={(change) =>
+          changeLooks({ ...looks, boxes: withLook<BoxLook>(looks.boxes, boxIds, change) })
+        }
+        onArrows={(change) =>
+          changeLooks({ ...looks, arrows: withLook<ArrowLook>(looks.arrows, arrowIds, change) })
+        }
+        onColour={(color) =>
+          changeLooks({
+            ...looks,
+            boxes: withLook<BoxLook>(looks.boxes, boxIds, { color }),
+            arrows: withLook<ArrowLook>(looks.arrows, arrowIds, { color }),
+          })
+        }
+        onOriginal={() => {
+          const boxes = { ...looks.boxes };
+          const arrows = { ...looks.arrows };
+          for (const id of boxIds) delete boxes[id];
+          for (const id of arrowIds) delete arrows[id];
+          changeLooks({ ...looks, boxes, arrows });
+        }}
+      />
+    ) : undefined;
+
   const undo = () => {
     const before = past.current.pop();
     if (!before) return;
-    setLocal(before);
-    void keep(before);
+    if ('looks' in before) keepLooks(before.looks);
+    else {
+      setLocal(before.places);
+      void keep(before.places);
+    }
   };
   const rearrange = () => {
     past.current = [];
@@ -406,6 +512,7 @@ export default function LiveDiagram({
   const select = useCallback((keys: Set<string>) => {
     setSelection(keys);
     setRenaming(undefined);
+    setStyling(false);
   }, []);
 
   const single = selection.size === 1 ? targetOf([...selection][0] as string) : undefined;
@@ -456,6 +563,12 @@ export default function LiveDiagram({
     return m;
   }, [notes]);
 
+  const styleButton = useRef<HTMLButtonElement>(null);
+  const closeStyle = () => {
+    setStyling(false);
+    styleButton.current?.focus({ preventScroll: true });
+  };
+
   // ---- keys ----
   function keys(e: React.KeyboardEvent) {
     const from = e.target as HTMLElement;
@@ -473,11 +586,14 @@ export default function LiveDiagram({
       setSelection(new Set(view.nodes.map((n) => keyOf({ node: n.id }))));
     } else if (command) return;
     else if (e.key === 'Escape') {
-      if (!drop && !selection.size && !panel) return;
+      if (!drop && !styling && !selection.size && !panel) return;
       e.preventDefault();
       if (drop) setDrop(undefined);
+      else if (styling) closeStyle();
       else if (selection.size) setSelection(new Set());
       else setPanel(undefined);
+    } else if (from.closest('.dl-look, .dl-style')) {
+      // The panels of the look keep the rest of their keys.
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && editable && picked.length) {
       e.preventDefault();
       remove(picked);
@@ -538,7 +654,9 @@ export default function LiveDiagram({
   });
 
   // ---- the frame ----
-  const cardOpen = !!single && singleThere;
+  const cardOpen = (!!single && singleThere) || (!phone && selection.size > 1);
+  // Arrows the person drew otherwise no longer tell what the file meant by their line.
+  const asWritten = view.edges.filter((e) => !looks.arrows[e.id]?.line && !e.line);
   const inset: Inset = phone
     ? {
         top: 64,
@@ -570,7 +688,6 @@ export default function LiveDiagram({
       className="dl-root"
       data-phone={phone || undefined}
       data-card={cardOpen || undefined}
-      data-sober={!COLOUR || undefined}
       data-panel={panel ? true : undefined}
       onKeyDown={keys}
       onFocus={(e) => {
@@ -582,6 +699,9 @@ export default function LiveDiagram({
       <DiagramCanvas
         ref={canvas}
         drawn={view}
+        dressed={dressed}
+        arrows={arrowLooks}
+        zoneHues={zoneHues}
         positions={positions}
         stage={`${id}`}
         selection={selection}
@@ -704,12 +824,42 @@ export default function LiveDiagram({
             {t('live.addBox')}
           </Button>
         ) : null}
+        <Button
+          ref={styleButton}
+          size="sm"
+          className="dl-style-open"
+          aria-expanded={styling}
+          aria-label={phone ? t('style.button') : undefined}
+          onClick={() => {
+            if (!styling) setSelection(new Set());
+            setStyling(!styling);
+          }}
+        >
+          <StyleDots colour={style.colour} />
+          {phone ? null : t('style.button')}
+        </Button>
       </div>
 
-      {!phone && view.edges.some((e) => e.style && e.style !== 'sync') ? (
+      {styling ? (
+        <StylePanel
+          style={style}
+          usual={!!preferred && sameStyle(style, preferred)}
+          touched={hasLooks(looks)}
+          onStyle={restyle}
+          onUsual={() => {
+            keepStyle(style);
+            if (looks.style) changeLooks({ ...looks, style: undefined });
+            say(t('style.kept'));
+          }}
+          onOriginal={() => changeLooks(NO_LOOKS)}
+          onClose={closeStyle}
+        />
+      ) : null}
+
+      {!phone && asWritten.some((e) => e.style && e.style !== 'sync') ? (
         <ul className="dl-key" aria-label={t('live.keysTitle')}>
           {(['sync', 'async', 'secret'] as const)
-            .filter((s) => view.edges.some((e) => (e.style ?? 'sync') === s))
+            .filter((s) => asWritten.some((e) => (e.style ?? 'sync') === s))
             .map((s) => (
               <li key={s} data-style={s}>
                 <svg width="26" height="4" aria-hidden="true">
@@ -761,16 +911,30 @@ export default function LiveDiagram({
           phone={phone}
           ask={ask}
           actions={actions}
+          dressed={'node' in single ? dressed.get(single.node) : undefined}
+          look={lookPanel}
         />
+      ) : selection.size > 1 && !phone ? (
+        <section className="dl-many-look dl-float" aria-label={t('live.selection')}>
+          <header>
+            <h2>{t('live.selected', { count: selection.size })}</h2>
+            <Button size="sm" variant="text" onClick={() => setSelection(new Set())}>
+              {t('live.release')}
+            </Button>
+          </header>
+          {lookPanel}
+          <footer>
+            {editable ? <p className="dl-hint">{t('live.dragTogether')}</p> : null}
+            {editable ? (
+              <Button size="sm" variant="text" onClick={() => remove([...selection].map(targetOf))}>
+                {t('live.card.remove')}
+              </Button>
+            ) : null}
+          </footer>
+        </section>
       ) : selection.size > 1 ? (
         <section className="dl-many dl-float" aria-label={t('live.selection')}>
           <b>{t('live.selected', { count: selection.size })}</b>
-          <span>{editable ? t('live.dragTogether') : ''}</span>
-          {editable ? (
-            <Button size="sm" variant="text" onClick={() => remove([...selection].map(targetOf))}>
-              {t('live.card.remove')}
-            </Button>
-          ) : null}
           <Button size="sm" variant="text" onClick={() => setSelection(new Set())}>
             {t('live.release')}
           </Button>

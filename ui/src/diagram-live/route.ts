@@ -1,13 +1,28 @@
 // Arrows drawn as the lanes are: straight runs and small elbows, out of one side of a box and
 // into one side of another, passing around the boxes in between.
 
-import { edgeAt, type Side } from './kinds.ts';
 import type { Rect } from './layout.ts';
 import type { Point } from './model.ts';
+import type { EdgeFn, Side } from './shapes.ts';
 
 type Link = { id: string; from: string; to: string };
-// A box, and its kind for the shape of its outline.
-export type Shaped = Rect & { kind?: string | undefined };
+// A box, where its outline is on each side, and how far its shape passes the box.
+export type Shaped = Rect & {
+  edge?: EdgeFn | undefined;
+  bleed?: { x: number; y: number } | undefined;
+};
+
+const flush: EdgeFn = (_side, off) => ({ off, in: 0 });
+// The ground a box's shape takes: what arrows and words go around.
+export const groundOf = (r: Shaped): Rect =>
+  r.bleed
+    ? {
+        x: r.x - r.bleed.x,
+        y: r.y - r.bleed.y,
+        w: r.w + 2 * r.bleed.x,
+        h: r.h + 2 * r.bleed.y,
+      }
+    : r;
 
 export type Route = {
   points: Point[];
@@ -217,7 +232,7 @@ export function routeAll(
     const step = Math.min(horizontal(side) ? 13 : 28, (span - 16) / Math.max(1, list.length - 1));
     list.forEach((e, i) => {
       // On the outline of its shape, not on the box around it.
-      const at = edgeAt(r.kind, side, (i - (list.length - 1) / 2) * step);
+      const at = (r.edge ?? flush)(side, (i - (list.length - 1) / 2) * step);
       const p =
         side === 'l'
           ? { x: r.x + at.in, y: cy(r) + at.off }
@@ -238,7 +253,7 @@ export function routeAll(
     const b = ports.get(`${l.id}|1`);
     if (!s || !a || !b) continue;
     const obstacles: Rect[] = [];
-    for (const [id, r] of all) if (id !== l.from && id !== l.to) obstacles.push(r);
+    for (const [id, r] of all) if (id !== l.from && id !== l.to) obstacles.push(groundOf(r));
     const points = between(a.p, s[0], b.p, s[1], obstacles, (a.slot + b.slot) * 7);
     paths.push({ id: l.id, points, obstacles });
   }

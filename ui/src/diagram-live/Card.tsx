@@ -1,7 +1,7 @@
 // The card of a box or of an arrow: what it is, what it is joined to, what the person has said on
 // it, and what they can ask or propose.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { proposalSay } from '../components/review/diagram-say.ts';
 import { cw } from '../components/review/words-code.ts';
 import { t } from '../i18n/i18n.ts';
@@ -9,9 +9,10 @@ import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { MenuItem } from '../kit/pop/Menu.tsx';
 import { Pop } from '../kit/pop/Pop.tsx';
-import { KindGlyph, markTag } from './Box.tsx';
+import { Glyph, markTag } from './Box.tsx';
 import type { DiagramZone, EdgeStyle, Proposal } from './format.ts';
-import { kindOf, kindWord } from './kinds.ts';
+import { kindWord } from './kinds.ts';
+import type { Dressed } from './looks.ts';
 import type { Drawn, DrawnEdge, DrawnNode, Target } from './model.ts';
 
 // A change the person proposed, and the note of the round that holds it.
@@ -65,6 +66,9 @@ type Props = {
   phone: boolean;
   ask?: Asking | undefined;
   actions: CardActions;
+  // How the box is drawn, and the panel that changes it (none on a phone).
+  dressed?: Dressed | undefined;
+  look?: ReactNode;
 };
 
 function Question({
@@ -196,7 +200,19 @@ function Choose({
 
 const STYLES = ['sync', 'async', 'secret'] as const;
 
-export function Card({ target, drawn, zones, mine, notes, editable, phone, ask, actions }: Props) {
+export function Card({
+  target,
+  drawn,
+  zones,
+  mine,
+  notes,
+  editable,
+  phone,
+  ask,
+  actions,
+  dressed,
+  look,
+}: Props) {
   // A question written and not sent is found open in its card.
   const [asking, setAsking] = useState(() => !!ask?.words(target));
   const pressed = useRef(false);
@@ -229,8 +245,8 @@ export function Card({ target, drawn, zones, mine, notes, editable, phone, ask, 
       aria-label={node ? t('live.card.box') : t('live.card.edge')}
     >
       <header>
-        <p className="dl-card-kind" data-family={node ? kindOf(node.kind).family : undefined}>
-          {node ? <KindGlyph kind={node.kind} /> : null}
+        <p className="dl-card-kind" data-hue={node ? dressed?.hue : undefined}>
+          {node && dressed?.icon ? <Glyph icon={dressed.icon} /> : null}
           {node
             ? `${kindWord(node.kind)}${zoneName(node.zone) ? ` · ${zoneName(node.zone)}` : ''}`
             : `${t('live.card.edge')} · ${t(`live.style.${edge?.style ?? 'sync'}`)}`}
@@ -262,6 +278,7 @@ export function Card({ target, drawn, zones, mine, notes, editable, phone, ask, 
       </header>
 
       <div className="dl-card-body">
+        {look ? <div className="dl-card-look">{look}</div> : null}
         {item.mark ? (
           <p className="dl-since" data-mark={item.mark}>
             <b>{markTag(item.mark)}</b>{' '}

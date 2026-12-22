@@ -1,0 +1,477 @@
+/* The eight colours a diagram may wear, soft and by name. Green, red and Otea's blue are not among
+   them: on a diagram they say new, removed and yours. */
+[data-hue="amber"] {
+  --h: 80;
+  --c: 0.11;
+}
+[data-hue="copper"] {
+  --h: 50;
+  --c: 0.11;
+}
+[data-hue="rose"] {
+  --h: 355;
+  --c: 0.12;
+}
+[data-hue="plum"] {
+  --h: 326;
+  --c: 0.11;
+}
+[data-hue="violet"] {
+  --h: 298;
+  --c: 0.12;
+}
+[data-hue="teal"] {
+  --h: 200;
+  --c: 0.085;
+}
+[data-hue="olive"] {
+  --h: 112;
+  --c: 0.09;
+}
+[data-hue="slate"] {
+  --h: 260;
+  --c: 0.016;
+  /* a grey says little: its face is a tone deeper */
+  --lift: 1;
+}
+:root {
+  --hue-ink-l: 0.47;
+  --hue-fill-l: 0.945;
+  --hue-fill-k: 0.42;
+  --hue-edge-l: 0.58;
+  --hue-lift: -0.032;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --hue-ink-l: 0.82;
+    --hue-fill-l: 0.305;
+    --hue-fill-k: 0.45;
+    --hue-edge-l: 0.71;
+    --hue-lift: 0.045;
+  }
+}
+:root[data-theme="dark"] {
+  --hue-ink-l: 0.82;
+  --hue-fill-l: 0.305;
+  --hue-fill-k: 0.45;
+  --hue-edge-l: 0.71;
+  --hue-lift: 0.045;
+}
+[data-hue] {
+  --hue-ink: oklch(var(--hue-ink-l) var(--c) var(--h));
+  --hue-fill: oklch(
+    calc(var(--hue-fill-l) + var(--hue-lift) * var(--lift, 0)) calc(var(--c) * var(--hue-fill-k))
+      var(--h)
+  );
+  --hue-edge: oklch(var(--hue-edge-l) var(--c) var(--h));
+}
+
+/* ---- the look of what is chosen ---- */
+.dl-look {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 8px;
+}
+.dl-lab {
+  font: 400 11px / 1 var(--mono);
+  color: var(--ink-3);
+}
+.dl-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.dl-choices button {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  transition: background var(--t-hover) var(--ease);
+}
+.dl-choices button:hover {
+  background: var(--hov);
+}
+/* none and the eight in one row */
+.dl-swatches {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0;
+}
+.dl-swatches button {
+  height: 28px;
+  border-radius: 50%;
+}
+.dl-swatch {
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid var(--hue-edge, var(--lane));
+  border-radius: 50%;
+  background: var(--hue-fill, var(--sheet));
+  transition:
+    scale var(--t-small) var(--o-settle),
+    box-shadow var(--t-hover) var(--ease);
+}
+/* none: a line through the empty dot */
+.dl-swatch:not([data-hue]) {
+  background: linear-gradient(135deg, transparent 45%, var(--lane) 45% 55%, transparent 55%)
+    var(--sheet);
+}
+.dl-swatches [aria-checked="true"] .dl-swatch {
+  scale: 1.12;
+  box-shadow:
+    0 0 0 2px var(--sheet),
+    0 0 0 3.5px var(--you);
+}
+.dl-shapes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.dl-shapes button {
+  height: 28px;
+}
+.dl-shape-mark {
+  width: 38px;
+  height: 15px;
+  fill: var(--sheet);
+  stroke: var(--ink-3);
+  stroke-width: 1.2px;
+  stroke-linejoin: round;
+}
+.dl-shape-mark path {
+  vector-effect: non-scaling-stroke;
+}
+.dl-shapes [aria-checked="true"],
+.dl-lines [aria-checked="true"] {
+  background: var(--you-wash);
+}
+.dl-shapes [aria-checked="true"] .dl-shape-mark {
+  stroke: var(--you);
+  stroke-width: 1.7px;
+}
+.dl-lines button {
+  width: 56px;
+  height: 26px;
+}
+.dl-line-mark {
+  width: 40px;
+  height: 10px;
+  stroke: var(--ink-2);
+  stroke-width: 1.4px;
+  stroke-linecap: round;
+}
+.dl-line-mark [data-line="dashed"] {
+  stroke-dasharray: 7 5;
+}
+.dl-line-mark [data-line="dotted"] {
+  stroke-width: 2px;
+  stroke-dasharray: 0.5 5;
+}
+.dl-line-mark [data-width="thick"] {
+  stroke-width: 3.2px;
+}
+.dl-lines [aria-checked="true"] .dl-line-mark {
+  stroke: var(--you);
+}
+.dl-icon-now {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 9px;
+  height: 28px;
+  padding: 0 10px 0 6px;
+  border-radius: 8px;
+  font: 460 14.5px / 1 var(--serif);
+}
+.dl-icon-now:hover,
+.dl-icon-now[aria-expanded="true"] {
+  background: var(--hov);
+}
+.dl-none-mark {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1.2px dashed var(--lane);
+  border-radius: 50%;
+}
+.dl-original {
+  grid-column: 2;
+  justify-self: start;
+  font: 500 12.5px var(--sans);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+  color: var(--ink-2);
+}
+.dl-original:hover {
+  color: var(--ink);
+  text-decoration-color: var(--you);
+}
+.dl-icons {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--well);
+  animation: dl-rise var(--t-small) var(--o-settle);
+}
+.dl-icons input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 8px;
+  background: var(--sheet);
+  outline: none;
+}
+.dl-icons input:focus {
+  border-color: var(--you);
+}
+.dl-icons ul {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+  max-height: 150px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.dl-icons li button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 32px;
+  border-radius: 8px;
+}
+.dl-icons li button:hover {
+  background: var(--sheet);
+}
+.dl-icons li button[aria-pressed="true"] {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1.5px var(--you);
+}
+
+/* the look inside a box's card: its first part */
+.dl-card-look {
+  padding: 2px 0 12px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 8px;
+}
+.dl-card-look:last-child {
+  border: 0;
+  margin: 0;
+}
+/* several chosen: the same panel on its own sheet */
+.dl-many-look {
+  top: 60px;
+  right: 14px;
+  width: 344px;
+  max-height: calc(100% - 74px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 18px 14px;
+  animation: dl-in var(--t-surface) var(--o-settle);
+}
+.dl-many-look header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.dl-many-look h2 {
+  font: 440 22px / 1.15 var(--serif);
+  font-variation-settings: "opsz" 40;
+  letter-spacing: -0.015em;
+}
+.dl-many-look footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 12px -8px -4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.dl-many-look footer p {
+  flex-basis: 100%;
+  padding: 0 8px;
+}
+
+/* ---- «Estilo», the whole diagram's ---- */
+.dl-dots {
+  display: inline-flex;
+  gap: 2px;
+}
+.dl-dots i {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--hue-edge, var(--lane));
+  border-radius: 50%;
+  background: var(--hue-edge, transparent);
+}
+.dl-style {
+  top: 60px;
+  right: 14px;
+  z-index: 5;
+  width: 344px;
+  max-height: calc(100% - 74px);
+  overflow: auto;
+  padding: 12px 16px 14px;
+  animation: dl-drop-in var(--t-surface) var(--o-settle);
+}
+.dl-style header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.dl-style h2 {
+  font: 440 22px / 1.15 var(--serif);
+  font-variation-settings: "opsz" 40;
+  letter-spacing: -0.015em;
+}
+.dl-style-rows {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.dl-style-rows .seg2 {
+  display: flex;
+  justify-self: stretch;
+}
+.dl-style-rows .seg2 button {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.dl-shape-pair {
+  display: inline-flex;
+  gap: 2px;
+}
+.dl-shape-pair .dl-shape-mark {
+  width: 17px;
+  height: 9px;
+}
+.dl-style > .dl-hint {
+  margin: 10px 0;
+}
+.dl-style footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dl-usual {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* ---- the small diagram, and the question and preference made of it ---- */
+.dl-mini-diagram {
+  width: 100%;
+  height: auto;
+  fill: none;
+}
+.dl-mini-wire {
+  stroke: var(--lane);
+  stroke-width: 1.6px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dl-mini-box path {
+  fill: var(--hue-fill, var(--sheet));
+  stroke: var(--hue-edge, var(--lane));
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.dl-mini-box .dl-mini-face {
+  fill: color-mix(in oklab, var(--hue-edge, var(--lane)) 18%, var(--hue-fill, var(--sheet)));
+}
+.dl-mini-words rect {
+  fill: var(--rule-2);
+}
+.dl-mini-icon {
+  stroke: var(--hue-ink, var(--ink-2));
+  stroke-width: 1.3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dl-answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.dl-answers button {
+  display: grid;
+  gap: 6px;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 14px;
+  background: var(--sheet);
+  text-align: left;
+  transition:
+    border-color var(--t-hover) var(--ease),
+    translate var(--t-small) var(--o-settle),
+    box-shadow var(--t-small) var(--o-settle);
+}
+.dl-answers button:hover {
+  border-color: var(--lane);
+  translate: 0 -2px;
+  box-shadow: 0 14px 26px -20px var(--shadow);
+}
+.dl-answers button[aria-pressed="true"] {
+  border-color: var(--you);
+  box-shadow: inset 0 0 0 1px var(--you);
+}
+.dl-answers b {
+  font: 460 15.5px / 1.2 var(--serif);
+}
+.dl-preference {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 100%);
+}
+.dl-preference > .dl-mini-diagram {
+  width: 260px;
+}
+
+/* the button in the top bar */
+.dl-style-open {
+  gap: 8px;
+}
+
+/* the phone: the whole diagram's style, as a sheet from below */
+.dl-root[data-phone] .dl-style {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  width: auto;
+  max-height: min(70dvh, 100% - 60px);
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  border-width: 1px 0 0;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -18px 40px -22px var(--shadow);
+  animation: dl-sheet var(--t-pane) var(--o-settle);
+}
+.dl-root[data-phone] .dl-style .seg2 button,
+.dl-root[data-phone] .dl-style .seg2 .knob {
+  height: 44px;
+}
+.dl-root[data-phone] .dl-style footer .btn {
+  height: 44px;
+}
+.dl-root[data-phone] .dl-style-open {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+}

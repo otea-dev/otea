@@ -121,6 +121,7 @@ export const shell = {
     'Yours, not the project’s: how Otea looks and speaks for you, what it tells you and your session. The project’s own are under Settings.',
   'prefs.sec.appearance': 'Appearance',
   'prefs.sec.review': 'Reviews',
+  'prefs.sec.diagrams': 'Diagrams',
   'prefs.review.full': 'Everything',
   'prefs.review.plain': 'In plain words',
   'prefs.review.note':

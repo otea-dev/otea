@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { Hue } from '../../../src/core/diagram-look.ts';
 import { t } from '../i18n/i18n.ts';
 import { F } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
@@ -30,6 +31,7 @@ import {
   zoomAt,
 } from './camera.ts';
 import { BOX, LARGE, type Positions, type Rect, union, zoneRects } from './layout.ts';
+import { type Dressed, type DressedArrow, outlineOf } from './looks.ts';
 import { frameOf, Minimap, mapBounds } from './Minimap.tsx';
 import {
   type Drawn,
@@ -40,7 +42,7 @@ import {
   type Target,
 } from './model.ts';
 import { settlePins } from './pins.ts';
-import { type Route, rounded, routeAll, type Shaped, spreadLabels } from './route.ts';
+import { groundOf, type Route, rounded, routeAll, type Shaped, spreadLabels } from './route.ts';
 import { arrive, change, type Snapshot, settle, unchanged } from './stage-motion.ts';
 
 export type CanvasHandle = {
@@ -59,6 +61,10 @@ export type CanvasHandle = {
 type Props = {
   ref: Ref<CanvasHandle>;
   drawn: Drawn;
+  // How each box, arrow and zone is drawn (looks.ts).
+  dressed: ReadonlyMap<string, Dressed>;
+  arrows: ReadonlyMap<string, DressedArrow>;
+  zoneHues: ReadonlyMap<string, Hue>;
   positions: Positions;
   // Names the picture (sample and round): when it changes, the change is shown.
   stage: string;
@@ -93,12 +99,13 @@ type Gesture = {
   | { t: 'connect'; from: string; at: Point; over?: string | undefined }
 );
 
-const rectOf = (p: Point, kind?: string): Shaped => ({
+const rectOf = (p: Point, shape?: Pick<Shaped, 'edge' | 'bleed'>): Shaped => ({
   x: p.x,
   y: p.y,
   w: BOX.w,
   h: BOX.h,
-  kind,
+  edge: shape?.edge,
+  bleed: shape?.bleed,
 });
 
 const UNWIRED: Map<string, Route> = new Map();
@@ -115,6 +122,9 @@ const signOf = (e: DrawnEdge) => {
 export function DiagramCanvas({
   ref,
   drawn,
+  dressed,
+  arrows,
+  zoneHues,
   positions,
   stage,
   selection,
@@ -158,10 +168,10 @@ export function DiagramCanvas({
     const m = new Map<string, Shaped>();
     for (const n of nodes) {
       const p = positions[n.id];
-      if (p) m.set(n.id, rectOf(p, n.kind));
+      if (p) m.set(n.id, rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape)));
     }
     return m;
-  }, [nodes, positions]);
+  }, [nodes, positions, dressed]);
   const zoned = useMemo(() => zoneRects(nodes, zones, positions), [nodes, zones, positions]);
   // In a large diagram the boxes are drawn first and what joins them on the frame after.
   const large = nodes.length > LARGE;
@@ -189,7 +199,7 @@ export function DiagramCanvas({
   }, [edges]);
   // Arrows' words keep off what is already written: boxes, zone names and the name a box had.
   const labels = useMemo(() => {
-    const written = [...boxes.values()];
+    const written = [...boxes.values()].map(groundOf);
     for (const z of zones) {
       const r = zoned.get(z.id);
       if (r) written.push({ x: r.x + 14, y: r.y + 12, w: z.label.length * 8 + 40, h: 26 });
@@ -211,7 +221,13 @@ export function DiagramCanvas({
     return spreadLabels(routes, words, written, pinned);
   }, [routes, words, boxes, nodes, edges, zones, zoned, pins]);
   const all = useMemo(
-    () => union([...boxes.values(), ...zoned.values()]) ?? { x: 0, y: 0, w: 1, h: 1 },
+    () =>
+      union([...[...boxes.values()].map(groundOf), ...zoned.values()]) ?? {
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+      },
     [boxes, zoned],
   );
   const bounds = useMemo(() => mapBounds(all), [all]);
@@ -220,8 +236,10 @@ export function DiagramCanvas({
   // What no control may cover: each box, with the name it had before when that stands under it.
   const shownNow = useRef<Rect[]>([]);
   shownNow.current = nodes.flatMap((n) => {
-    const r = boxes.get(n.id);
-    return r ? [n.was ? { ...r, h: r.h + 18 } : r] : [];
+    const box = boxes.get(n.id);
+    if (!box) return [];
+    const r = groundOf(box);
+    return [n.was ? { ...r, h: r.h + 18 } : r];
   });
   // The desk, where the map stands and controls float over the drawing.
   const desk = useRef(map);
@@ -368,7 +386,7 @@ export function DiagramCanvas({
       }
       // All of them: setting overlapping runs apart looks at every arrow.
       const rects = new Map<string, Shaped>();
-      for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)?.kind));
+      for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)));
       for (const [id, r] of routeAll(rects, edges)) {
         const was = s.edges.get(id);
         if (was) s.edges.set(id, { ...was, d: r.d });
@@ -563,7 +581,7 @@ export function DiagramCanvas({
       for (const id of ids) {
         const p = at[id];
         if (!p) continue;
-        moved.set(id, rectOf(p, boxes.get(id)?.kind));
+        moved.set(id, rectOf(p, boxes.get(id)));
         const box = el.querySelector<HTMLElement>(`.dl-box[data-id="${CSS.escape(id)}"]`);
         if (box) box.style.transform = `translate(${p.x}px, ${p.y}px)`;
       }
@@ -782,6 +800,9 @@ export function DiagramCanvas({
     className: 'dl-edge',
     'data-id': e.id,
     'data-style': e.style ?? 'sync',
+    'data-hue': arrows.get(e.id)?.hue,
+    'data-line': arrows.get(e.id)?.line ?? 'solid',
+    'data-thick': arrows.get(e.id)?.thick || undefined,
     'data-mark': e.mine.length ? undefined : e.mark,
     'data-mine': e.mine.join(' ') || undefined,
     'data-sel': selection.has(keyOf({ edge: e.id })) || undefined,
@@ -877,7 +898,7 @@ export function DiagramCanvas({
         <svg className="dl-under" width="1" height="1">
           <title>{t('live.listEdges')}</title>
           {zoneList.map(([id, r]) => (
-            <g key={id} className="dl-zone" data-zone={id}>
+            <g key={id} className="dl-zone" data-zone={id} data-hue={zoneHues.get(id)}>
               <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={22} />
             </g>
           ))}
@@ -938,7 +959,7 @@ export function DiagramCanvas({
           </g>
           {/* Zone names are written over the arrows, so no line strikes one through. */}
           {zoneList.map(([id, r]) => (
-            <g key={id} className="dl-zone" data-zone={id}>
+            <g key={id} className="dl-zone" data-zone={id} data-hue={zoneHues.get(id)}>
               <text className="dl-zone-name" x={r.x + 20} y={r.y + 30}>
                 {zoneName(id)}
                 <tspan className="dl-zone-count" dx="10">
@@ -958,6 +979,9 @@ export function DiagramCanvas({
               node={n}
               at={p}
               zoneName={zoneName(n.zone)}
+              shape={dressed.get(n.id)?.shape}
+              hue={dressed.get(n.id)?.hue}
+              icon={dressed.get(n.id)?.icon}
               selected={selection.has(k)}
               near={focus.near.has(n.id)}
               ports={editable && n.mark !== 'removed' && (hover === n.id || selection.has(k))}
@@ -994,6 +1018,7 @@ export function DiagramCanvas({
         <Minimap
           bounds={bounds}
           nodes={nodes}
+          dressed={dressed}
           positions={positions}
           zones={zoned}
           frameRef={frame}
