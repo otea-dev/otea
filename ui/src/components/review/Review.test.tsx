@@ -429,6 +429,25 @@ describe('the review of a hand-in', () => {
     expect(kept).not.toMatch(/enviada/i);
   });
 
+  it('holds a line for what it says, counts in Notas what goes back, and ends the walk when all is seen', async () => {
+    await open({ decision: decide(), note: flaggable });
+    // Its place is there before there is anything to say, so saying it moves nothing.
+    const line = review().querySelector('.rv-live');
+    expect(line?.textContent).toBe('');
+    await key('x');
+    await press(buttonNamed(review(), 'Cancelar'));
+    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver (1)');
+    expect(review().querySelector('.rv-notes-btn .rv-count')?.textContent).toBe('1');
+    expect(review().querySelector('[aria-label="Siguiente cambio"]')).not.toBeNull();
+    await key('n');
+    await key('o');
+    await key('n');
+    await key('o');
+    expect(review().querySelector('.rv-walk')?.textContent).toContain('Todo visto: decide');
+    expect(review().querySelector('[aria-label="Siguiente cambio"]')).toBeNull();
+    expect(review().querySelector('[aria-label="Cambio anterior"]')).toBeNull();
+  });
+
   it('says a newer round is ready without swapping what is on the screen', async () => {
     page = mount(<Grows />);
     await settle();
