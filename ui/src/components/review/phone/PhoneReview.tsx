@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import type { Place as TypedPlace } from '../../../../../src/core/note-place.ts';
 import { postSendBack, refusalOf } from '../../../api.ts';
 import { useAppAround } from '../../../app/context.tsx';
 import { viewportOf } from '../../../evidence.ts';
@@ -17,7 +18,7 @@ import { t } from '../../../i18n/i18n.ts';
 import { useEscape } from '../../../kit/escape.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import { reduced } from '../../../motion/reduced.ts';
-import { captureId } from '../../../offline/capture-queue.ts';
+import { captureId, type QueuedCapture } from '../../../offline/capture-queue.ts';
 import { discard, flushQueue, useQueue } from '../../../offline/queue-store.ts';
 import { holdBackOnPhone } from '../../../phone/back.ts';
 import { useKeyboardInset } from '../../../phone/CaptureSheet.tsx';
@@ -25,6 +26,7 @@ import type { Evidence } from '../../../types.ts';
 import type { ReaderDecide, ReaderNote } from '../../evidence/EvidenceViewer.tsx';
 import type { ReaderPick } from '../../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from '../approve.ts';
+import { Blind } from '../Blind.tsx';
 import { type Focus, type ReviewApi, ReviewContext } from '../context.tsx';
 import { ItemBody } from '../ItemBody.tsx';
 import {
@@ -36,8 +38,15 @@ import {
   statusOf,
   walk,
 } from '../model.ts';
-import { type Anchor, anchorOfPick, anchorWord, noteAnchor, type ReviewNote } from '../notes.ts';
-import { ICON, stateWord } from '../Rail.tsx';
+import {
+  type Anchor,
+  anchorFrom,
+  anchorOfPick,
+  anchorWord,
+  noteAnchor,
+  type ReviewNote,
+} from '../notes.ts';
+import { ICON, stateWord, useOlderRound } from '../Rail.tsx';
 import { useHandIn } from '../use-hand-in.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
@@ -64,7 +73,10 @@ export type PhoneReviewProps = {
   // no connection): what is judged is kept on the phone and goes when the computer answers.
   judges?: boolean | undefined;
   // The person's notes already left, and how one of the review still open is taken back.
-  note?: Pick<ReaderNote, 'left' | 'pending' | 'onWithdraw'> | undefined;
+  note?:
+    | (Pick<ReaderNote, 'left' | 'pending' | 'onWithdraw' | 'onEdit'> &
+        Partial<Pick<ReaderNote, 'onSend'>>)
+    | undefined;
   // Whether a note can be left (when offline, into the queue).
   canNote: boolean;
   offline?: boolean | undefined;
@@ -88,7 +100,12 @@ const ASK_MS = 6000;
 type Said = { id: string; state: 'sent' | 'queued' };
 type Place = { item: ReviewItem; evidence: Evidence; anchor: Anchor };
 // The box a note is written in: where it goes, and the id it is sent under.
-type Composer = Place & { target: string; id: string };
+// `edit`: a note not sent yet whose words are being changed, one on the item or one in the queue.
+type Composer = Place & {
+  target: string;
+  id: string;
+  edit?: { text: string; note?: number; capture?: string };
+};
 // What is written in a box and not sent yet; `tried` is what was last sent under its id.
 type Draft = Composer & { text: string; tried?: string };
 
@@ -145,6 +162,7 @@ function Body({
   const [startFile] = useState(() => files[at]?.id);
   const data = useHandIn({ itemId: task, evidence: files, wanted: startFile });
   const { review, hand, newer } = data;
+  const olderRound = useOlderRound(review);
   const list = useMemo(() => [...review.changed, ...review.folded, ...review.others], [review]);
   const [currentFile, setCurrentFile] = useState(startFile);
   const current = itemOfFile(review, currentFile) ?? review.changed[0] ?? list[0];
@@ -340,11 +358,18 @@ function Body({
     setSheet(null);
     setComposer({ ...place, target, id: drafts.get(target)?.id ?? captureId() });
   };
-  const keep = (box: Composer, text: string) =>
+  const openEdit = (place: Place, edit: NonNullable<Composer['edit']>) => {
+    setSheet(null);
+    setComposer({ ...place, target: `edit:${edit.note ?? edit.capture}`, id: captureId(), edit });
+  };
+  // Words being written are kept as a draft; the change of a note already left is not one.
+  const keep = (box: Composer, text: string) => {
+    if (box.edit) return;
     setDrafts((all) => {
       if (text === '') all.delete(box.target);
       else all.set(box.target, { ...all.get(box.target), ...box, text });
     });
+  };
   const drop = (target: string) => setDrafts((all) => void all.delete(target));
 
   const leave = (box: Composer, text: string, id: string) =>
@@ -378,7 +403,19 @@ function Body({
 
   const save = async (text: string): Promise<string | null> => {
     if (!composer) return null;
-    const { target } = composer;
+    const { target, edit } = composer;
+    if (edit?.note !== undefined) {
+      if (!(await note?.onEdit?.(edit.note, text))) return rv('notes.failed');
+      setComposer(null);
+      return null;
+    }
+    // A note in the queue changed: the one kept there goes, and this one is left in its place.
+    if (edit?.capture !== undefined) {
+      const old = edit.capture;
+      await discard(old);
+      const gone = [...went].filter(([, s]) => s.id === old).map(([noteId]) => noteId);
+      setLocal((was) => was.filter((n) => !gone.includes(n.id)));
+    }
     if (asReason) {
       keep(composer, text);
       setComposer(null);
@@ -670,6 +707,7 @@ function Body({
         <small>
           {[
             rv(`kind.${i.kind}`),
+            olderRound(i),
             stateWord(review, i),
             status(i).verdict === 'ok'
               ? rv('ok.done')
@@ -689,6 +727,26 @@ function Body({
     const capture = queuedOf(n.id);
     if (capture?.refused !== undefined) return 'refused';
     return capture ? 'queued' : 'sent';
+  };
+  // A note written before this page was opened, still in the queue: its words can be changed.
+  const editQueued = (capture: QueuedCapture) => {
+    const queued = capture.review;
+    const file = files.find((f) => f.id === queued?.anchor?.evidence);
+    const on = file && itemOfFile(review, file.id);
+    if (!queued || !file || !on || capture.refused !== undefined) return null;
+    const place = queued.anchor?.place as TypedPlace | undefined;
+    const anchor: Anchor = place ? anchorFrom(place, roundsOf(on)) : { t: 'item' };
+    return (
+      <button
+        type="button"
+        className="btn quiet sm"
+        onClick={() =>
+          openEdit({ item: on, evidence: file, anchor }, { text: queued.text, capture: capture.id })
+        }
+      >
+        {rv('notes.edit')}
+      </button>
+    );
   };
   const noteRow = (n: ReviewNote) => {
     const capture = queuedOf(n.id);
@@ -731,6 +789,24 @@ function Body({
             onClick={() => void note.onWithdraw?.(n.id)}
           >
             {mv('phone.withdraw')}
+          </button>
+        ) : null}
+        {on &&
+        n.pending &&
+        (capture ? capture.refused === undefined : n.id > 0 && !offline) &&
+        (capture || note?.onEdit) ? (
+          <button
+            type="button"
+            className="btn quiet sm"
+            onClick={() => {
+              const file = files.find((f) => f.id === n.evidence) ?? on.after;
+              openEdit(
+                { item: on, evidence: file, anchor: n.anchor },
+                { text: n.text, ...(capture ? { capture: capture.id } : { note: n.id }) },
+              );
+            }}
+          >
+            {rv('notes.edit')}
           </button>
         ) : null}
       </li>
@@ -810,6 +886,7 @@ function Body({
                 <h2>{current.title}</h2>
                 <p>
                   <span>{rv(`kind.${current.kind}`)}</span>
+                  {olderRound(current) ? <em>{olderRound(current)}</em> : null}
                   {stateWord(review, current) ? <em>{stateWord(review, current)}</em> : null}
                   {sizes[current.key] ? <span>{sizes[current.key]}</span> : null}
                   {toSee.length > 0 ? (
@@ -829,7 +906,14 @@ function Body({
               key={current.key}
               aria-label={current.title}
             >
-              <ItemBody item={current} compact={false} />
+              <Blind
+                item={current}
+                files={files}
+                // A pick is a comment on the computer: not offered with no connection.
+                note={note?.onSend && !offline ? (note as ReaderNote) : undefined}
+              >
+                <ItemBody item={current} compact={false} />
+              </Blind>
             </section>
           </>
         ) : null}
@@ -1023,6 +1107,7 @@ function Body({
                       >
                         {mv('phone.discard')}
                       </button>
+                      {editQueued(c)}
                     </li>
                   ))}
                 </ul>
@@ -1052,7 +1137,7 @@ function Body({
           <NoteBox
             key={composer.target}
             composer={composer}
-            initial={drafts.get(composer.target)?.text ?? ''}
+            initial={composer.edit?.text ?? drafts.get(composer.target)?.text ?? ''}
             offline={offline}
             // What a comment does while the round waits for the person (DR2-15).
             goes={decide?.back && !asReason ? t('notes.review.phone') : undefined}

@@ -1001,6 +1001,41 @@ li[data-flag="true"] .rv-nbody b {
 }
 
 /* A recording and a PDF are in review-media.css. */
+/* A file of a compare judged blind: its side and the pick above it. */
+.rv-blind {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.rv-blindbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 14px;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--rule);
+  font: 500 13px var(--sans);
+}
+.rv-blindbar > span:first-child {
+  margin-right: auto;
+}
+.rv-blindbody {
+  flex: 1;
+  min-height: 0;
+}
+.rv-blind-both {
+  height: 100%;
+  overflow: auto;
+  padding: 16px;
+}
+@media (max-width: 720px) {
+  .rv-blindbar .btn {
+    min-height: 44px;
+  }
+}
 .rv-other {
   height: 100%;
   overflow: auto;

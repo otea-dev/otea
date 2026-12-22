@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Icon, type IconName } from '../../kit/Icon.tsx';
+import { useRoundWords } from '../evidence/item-evidence.ts';
 import type { Kind, Review, ReviewItem, Status } from './model.ts';
 import { rv } from './words.ts';
 
@@ -22,6 +23,13 @@ export function stateWord(review: Review, item: ReviewItem): string {
   if (item.change === 'same') return rv('state.same');
   if (review.prior === undefined) return '';
   return rv(item.change === 'new' ? 'state.new' : 'state.changed');
+}
+
+// The round of a file that is not of this one (an earlier round's, another step's): said, since it
+// may carry the same name as one of this round.
+export function useOlderRound(review: Review): (item: ReviewItem) => string | undefined {
+  const word = useRoundWords(review.items.map((i) => i.after));
+  return (item) => (review.others.includes(item) ? word(item.after) : undefined);
 }
 
 export function Glyph({ status }: { status: Status }) {
@@ -58,6 +66,7 @@ export function Rail({
 }) {
   const [same, setSame] = useState(false);
   const [others, setOthers] = useState(false);
+  const olderRound = useOlderRound(review);
   // A fold that holds the item on the screen stands open.
   const holds = (list: readonly ReviewItem[]) => list.some((i) => i.key === current);
   const row = (item: ReviewItem) => {
@@ -67,7 +76,8 @@ export function Rail({
     // One idea after the kind, in words; the whole line is in the tooltip.
     const several = item.pairs && item.pairs.length > 1;
     const idea = size || (several ? `${item.pairs?.length} ${rv('sizes').toLowerCase()}` : word);
-    const line = `${rv(`kind.${item.kind}`)}${idea ? ` · ${idea}` : ''}`;
+    const older = olderRound(item);
+    const line = [rv(`kind.${item.kind}`), older, idea].filter(Boolean).join(' · ');
     return (
       <li key={item.key}>
         <button

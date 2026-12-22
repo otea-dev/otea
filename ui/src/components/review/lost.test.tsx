@@ -123,7 +123,7 @@ beforeEach(() => {
   edited.length = 0;
 });
 
-function Desk({ at = 0 }: { at?: number }) {
+function Desk({ at = 0, notes = note }: { at?: number; notes?: ReaderNote }) {
   const [shown, setAt] = useState(at);
   return (
     <DeskReader
@@ -132,7 +132,7 @@ function Desk({ at = 0 }: { at?: number }) {
       evidence={files}
       at={shown}
       onAt={setAt}
-      note={note}
+      note={notes}
       decide={{ seen: 0, approve: { label: 'Aprobar', onClick: () => {} } }}
     />
   );
@@ -240,12 +240,12 @@ describe('a file of an earlier round, with the same name as one of this round', 
 
 describe('words typed and not saved', () => {
   it('are there when the desk’s review is opened again', async () => {
-    await open(<Desk />);
+    const none = { ...note, left: [] };
+    await open(<Desk notes={none} />);
     await press(/Hay que cambiarlo/);
     const box = review().querySelector<HTMLTextAreaElement>('.rv-composer textarea');
     await typeInto(box, 'A medio escribir');
-    await open(<Desk />);
-    await press(/Hay que cambiarlo/);
+    await open(<Desk notes={none} />);
     await press(/Hay que cambiarlo/);
     expect(review().querySelector<HTMLTextAreaElement>('.rv-composer textarea')?.value).toBe(
       'A medio escribir',

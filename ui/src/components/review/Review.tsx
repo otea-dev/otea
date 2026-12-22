@@ -22,6 +22,7 @@ import { NoteBox } from '../annotate/NoteBox.tsx';
 import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from './approve.ts';
+import { Blind } from './Blind.tsx';
 import { composing, type Focus, type ReviewApi, ReviewContext } from './context.tsx';
 import { ItemBody } from './ItemBody.tsx';
 import { itemOfFile, notesShown, type ReviewItem, roundsOf, statusOf, walk } from './model.ts';
@@ -43,7 +44,7 @@ import {
   placeFrom,
   type ReviewNote,
 } from './notes.ts';
-import { Glyph, ICON, Rail, stateWord } from './Rail.tsx';
+import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
 import { useHandIn } from './use-hand-in.ts';
 import { rv } from './words.ts';
 
@@ -166,6 +167,7 @@ function Shell({
   const [startFile] = useState(() => evidence[at]?.id);
   const data = useHandIn({ itemId, evidence, wanted: startFile });
   const { review, marked, count, mark } = data;
+  const olderRound = useOlderRound(review);
 
   // ---- where the person is ----
   const [currentFile, setCurrentFile] = useState(startFile);
@@ -797,6 +799,24 @@ function Shell({
           </span>
           <span className="rv-ntext">{n.text}</span>
         </button>
+        {n.pending && note?.onEdit && item && n.evidence !== undefined ? (
+          <button
+            type="button"
+            className="btn quiet sm"
+            onClick={() => {
+              go(item);
+              setNoteFailed(false);
+              setWriting({
+                item: item.key,
+                evidence: n.evidence as number,
+                anchor: n.anchor,
+                id: n.id,
+              });
+            }}
+          >
+            {rv('notes.edit')}
+          </button>
+        ) : null}
         {n.pending && note?.onWithdraw ? (
           <button type="button" className="btn quiet sm" onClick={() => void remove(n.id)}>
             {rv('notes.delete')}
@@ -1158,6 +1178,9 @@ function Shell({
                   <h2>{current.title}</h2>
                   <p>
                     {rv(`kind.${current.kind}`)}
+                    {olderRound(current) ? (
+                      <em className="rv-chip">{olderRound(current)}</em>
+                    ) : null}
                     {stateWord(review, current) ? (
                       <em className="rv-chip" data-change={current.change}>
                         {stateWord(review, current)}
@@ -1198,7 +1221,11 @@ function Shell({
               </header>
             ) : null}
             <div className="rv-body" key={current?.key}>
-              {current ? <ItemBody item={current} compact={false} /> : null}
+              {current ? (
+                <Blind item={current} files={evidence} note={note}>
+                  <ItemBody item={current} compact={false} />
+                </Blind>
+              ) : null}
             </div>
             {noteBox}
           </section>

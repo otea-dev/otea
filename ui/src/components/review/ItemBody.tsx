@@ -58,7 +58,7 @@ const isDrawn = (box: HTMLElement): boolean =>
   [...box.querySelectorAll('video, audio')].every((m) => (m as HTMLMediaElement).readyState >= 2);
 
 // Whether the reader inside the box has drawn its file, watched as it changes.
-function useDrawn(box: RefObject<HTMLDivElement | null>): boolean {
+export function useDrawn(box: RefObject<HTMLDivElement | null>): boolean {
   const [drawn, setDrawn] = useState(false);
   useEffect(() => {
     const node = box.current;
