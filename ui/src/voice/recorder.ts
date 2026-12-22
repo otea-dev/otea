@@ -39,14 +39,42 @@ export interface Mic {
   close(): void;
 }
 
-export async function openMic(onChunk: (samples: Float32Array) => void): Promise<Mic> {
+// How long the microphone may stay muted (another app, a phone call) before it counts as lost.
+export const MUTE_LIMIT_MS = 1500;
+
+// `onLost`: the microphone went away while open (unplugged, permission taken back, or taken by
+// something else). Said once, and never after close().
+export async function openMic(
+  onChunk: (samples: Float32Array) => void,
+  onLost: () => void,
+): Promise<Mic> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
   let context: AudioContext | null = null;
+  let closed = false;
+  let muted: ReturnType<typeof setTimeout> | undefined;
   const close = () => {
+    closed = true;
+    clearTimeout(muted);
     for (const track of stream.getTracks()) track.stop();
     void context?.close();
     context = null;
   };
+  const lost = () => {
+    if (closed) return;
+    closed = true;
+    onLost();
+  };
+  // Gone quiet: lost unless it comes back within the limit.
+  const hush = () => {
+    clearTimeout(muted);
+    muted = setTimeout(lost, MUTE_LIMIT_MS);
+  };
+  const back = () => clearTimeout(muted);
+  for (const track of stream.getAudioTracks()) {
+    track.addEventListener('ended', lost);
+    track.addEventListener('mute', hush);
+    track.addEventListener('unmute', back);
+  }
   try {
     context = new AudioContext();
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
@@ -65,6 +93,14 @@ export async function openMic(onChunk: (samples: Float32Array) => void): Promise
     mute.gain.value = 0;
     node.connect(mute).connect(context.destination);
     if (context.state === 'suspended') await context.resume();
+    // A call or the system can stop the audio itself ('interrupted', 'suspended').
+    const running = context;
+    running.addEventListener('statechange', () => {
+      if (closed) return;
+      if (running.state === 'running') return back();
+      hush();
+      void running.resume().catch(() => undefined);
+    });
     return { close };
   } catch (error) {
     close();

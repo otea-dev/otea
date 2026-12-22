@@ -24,9 +24,17 @@ Tap the microphone and speak. The words appear as you go:
 - **Provisional** words, the last seconds heard, are in italics with a dotted underline. They can change.
 - **Firm** words, after a pause, are plain text.
 
-**Done** (or a second tap on the microphone) puts the words where your cursor was, and you can edit them. **Cancel** (or Esc) leaves what you had typed as it was. Nothing is ever sent until you send it.
+**Done** (or a second tap on the microphone) puts the words where your cursor was when you started, and you can edit them. On a computer, Ctrl+Z (Cmd+Z) takes them back, as it takes back typing. **Cancel**, Esc or the box's own Cancel leaves what you had typed as it was. Nothing is ever sent until you send it.
 
-If you leave the page, the microphone closes and what was heard is written in the box. A few minutes without use, or half a minute after the page goes out of sight, the model is taken out of memory.
+## If something takes you away
+
+The microphone closes, and what had been heard stays with the box you spoke into. This is so for every box:
+
+- If you switch to another app or tab, or lock the phone, it is written in the box at once.
+- If you open another topic or view, or close the panel the box is in, it is there when you open that box again: in the topic where you started, never in another.
+- If the microphone is unplugged, blocked or taken by another app, the dictation ends, says so, and writes what it had heard.
+
+Closing or reloading the page while it listens loses what was not written yet. A few minutes without use, or half a minute after the page goes out of sight, the model is taken out of memory.
 
 ## The models
 
@@ -37,7 +45,7 @@ Choose one in **Preferences › Dictation**, which also says what is on the devi
 | Parakeet v3 (the default) | 670 MB | More accurate. Recognizes 25 languages by itself. Needs more memory: about 2 GB in a desktop browser while it is loaded. | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), by NVIDIA |
 | Whisper base (light) | 78 MB | Quicker to download and to run, with more mistakes. Writes in the language of the interface (English or Spanish). | [MIT](https://github.com/openai/whisper/blob/main/LICENSE), by OpenAI |
 
-A model that does not answer is stopped by itself, and so is one the device has no memory for. Otea then offers the light one.
+A model that does not answer is stopped by itself, and so is one the device has no memory for. Otea then offers the light one. The model is also checked each time it is loaded: a part damaged on the device is thrown away and only that part is downloaded again.
 
 ## With no connection
 

@@ -898,8 +898,18 @@ export function PhoneItem(p: PhoneItemProps) {
   const noteBtn = useRef<HTMLButtonElement>(null);
   const noteArea = useRef<HTMLTextAreaElement>(null);
   // Speaking the note, or the answer of a send back, into its box.
-  const noteVoice = useDictation({ field: noteArea, onText: setNoteText, enabled: noting });
-  const voice = useDictation({ field: area, onText: setText, enabled: !!asking?.open });
+  const noteVoice = useDictation({
+    field: noteArea,
+    box: `note:${item.id}`,
+    onText: setNoteText,
+    enabled: noting,
+  });
+  const voice = useDictation({
+    field: area,
+    box: `back:${item.id}`,
+    onText: setText,
+    enabled: !!asking?.open,
+  });
   const inset = useKeyboardInset(!!asking?.open || noting || pickIn !== null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each opening only
   useLayoutEffect(() => {
@@ -1430,7 +1440,13 @@ export function PhoneItem(p: PhoneItemProps) {
             ) : null}
             <div className="p-sb-acts" data-i="">
               {noteVoice.button}
-              <Button variant="quiet" onClick={() => setNoting(false)}>
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  noteVoice.cancel();
+                  setNoting(false);
+                }}
+              >
                 {t('phone.sb.cancel')}
               </Button>
               <Button
@@ -1550,7 +1566,10 @@ export function PhoneItem(p: PhoneItemProps) {
             {voice.button}
             <Button
               variant="quiet"
-              onClick={() => setAsking((a) => (a ? { ...a, open: false } : a))}
+              onClick={() => {
+                voice.cancel();
+                setAsking((a) => (a ? { ...a, open: false } : a));
+              }}
             >
               {t('phone.sb.cancel')}
             </Button>

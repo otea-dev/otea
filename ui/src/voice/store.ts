@@ -129,7 +129,9 @@ export async function download(model: Model, options: DownloadOptions = {}): Pro
   }
 }
 
-// The whole file, put together from its parts.
+// The whole file, put together from its parts, each checked again: what was kept may have been
+// damaged on the device since. Every part that is missing, short or not the pinned one is thrown
+// away (so the next download fetches it) before this says the file is damaged.
 export async function readFile(
   model: Model,
   name: string,
@@ -139,12 +141,38 @@ export async function readFile(
   if (!file) throw new Error(`${model.name} has no ${name}`);
   const cache = await store.open(MODEL_CACHE);
   const bytes = new Uint8Array(file.bytes);
+  let damaged = false;
   for (const part of partsOf(model, file)) {
     const kept = await cache.match(part.key);
-    if (!kept) throw new Error(`${name} of ${model.name} is not on this device`);
-    bytes.set(new Uint8Array(await kept.arrayBuffer()), part.from);
+    const got = kept ? new Uint8Array(await kept.arrayBuffer()) : null;
+    if (got && got.length === part.length && (await sha256(got)) === part.hash) {
+      bytes.set(got, part.from);
+    } else {
+      damaged = true;
+      await cache.delete(part.key);
+    }
   }
+  if (damaged) throw new DownloadError('corrupt');
   return bytes;
+}
+
+// Every file of the model, by name. All are looked at even when one is damaged, so that one more
+// download puts them all right.
+export async function readModel(
+  model: Model,
+  store: CacheStorage = caches,
+): Promise<Record<string, Uint8Array<ArrayBuffer>>> {
+  const read: Record<string, Uint8Array<ArrayBuffer>> = {};
+  let failure: unknown;
+  for (const file of model.files) {
+    try {
+      read[file.name] = await readFile(model, file.name, store);
+    } catch (error) {
+      failure = error;
+    }
+  }
+  if (failure) throw failure;
+  return read;
 }
 
 // Takes the model off the device, parts of an unfinished download and of an older pin included.

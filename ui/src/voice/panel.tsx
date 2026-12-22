@@ -17,7 +17,8 @@ export interface Spot {
   end: number;
 }
 
-function Clock({ since, loaded }: { since: number; loaded: boolean }) {
+// How long it has listened: seen, not read aloud (it changes every second).
+function Clock({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 500);
@@ -25,7 +26,7 @@ function Clock({ since, loaded }: { since: number; loaded: boolean }) {
   }, []);
   const seconds = Math.max(0, Math.floor((now - since) / 1000));
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  return <>{t(loaded ? 'voice.listening' : 'voice.preparing', { time })}</>;
+  return <span aria-hidden="true">· {time}</span>;
 }
 
 const sizeOf = (model: ModelId) => megabytes(bytesOf(MODELS[model]));
@@ -157,14 +158,24 @@ export function VoiceBox({ at, state, spot }: { at: Dictation; state: State; spo
     <section className="vc-box" aria-label={t('voice.title')} data-kind={state.kind}>
       {state.kind === 'listening' || state.kind === 'finishing' ? (
         <>
-          <p className="vc-status" role="status">
+          <div className="vc-status">
             <span className="vc-dot" aria-hidden="true" />
-            {state.kind === 'listening' ? (
-              <Clock since={state.since} loaded={state.loaded} />
-            ) : (
-              t('voice.finishing')
-            )}
-          </p>
+            <p role="status">
+              {state.kind !== 'listening'
+                ? t('voice.finishing')
+                : t(state.loaded ? 'voice.listening' : 'voice.preparing')}
+            </p>
+            {state.kind === 'listening' ? <Clock since={state.since} /> : null}
+          </div>
+          {/* Read aloud as it grows: each phrase once it is firm, not the words still changing. */}
+          <div className="visually-hidden" role="log">
+            {state.parts
+              .filter((part) => part.firm)
+              .map((part, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the phrases are only added to
+                <p key={index}>{part.text}</p>
+              ))}
+          </div>
           <p ref={text} className="vc-text">
             {spot.before}
             {state.parts.map((part, index) => (

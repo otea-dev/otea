@@ -54,6 +54,8 @@ const deps: Deps = {
   remove: async () => undefined,
   online: () => true,
   storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined },
+  hold: async () => undefined,
+  alive: async () => new Set(),
 };
 
 // What makes a page one where the microphone can be used.

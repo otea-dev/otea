@@ -18,6 +18,13 @@ function Settings() {
   const [held, setHeld] = useState<Partial<Record<ModelId, Held>>>({});
   const stored = at.stored();
   const chosen = at.chosen();
+  // What was asked for here ends when the person leaves: a download keeps what arrived.
+  useEffect(
+    () => () => {
+      if (at.owner() === id && at.state().kind !== 'idle') at.cancel();
+    },
+    [at, id],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the device changes
   useEffect(() => {
     let on = true;
@@ -63,7 +70,13 @@ function Settings() {
                 <Button
                   size="sm"
                   onClick={() =>
-                    void at.offer(model, { id, lang: language(), insert: () => undefined })
+                    void at.offer(model, {
+                      id,
+                      lang: language(),
+                      // No box here to speak into: the model only, on a retry too.
+                      offerOnly: true,
+                      insert: () => undefined,
+                    })
                   }
                 >
                   {t('voice.settings.download')}

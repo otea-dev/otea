@@ -111,6 +111,7 @@ export function NoteCapture({
   // On a phone the note can be spoken (also with the PC off: the model is on the phone).
   const voice = useDictation({
     field,
+    box: 'note-capture',
     onText: setText,
     enabled: open,
     disabled: !app.phone || !canWrite,

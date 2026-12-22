@@ -54,6 +54,9 @@ mac:
       arch: universal
   category: public.app-category.developer-tools
   icon: build/icon.png
+  # Used once the build is signed (hardened runtime): the microphone needs its own entitlement.
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   # What macOS says when the desk's page asks for the microphone (dictation, on the device).
   extendInfo:
     NSMicrophoneUsageDescription: Otea uses the microphone when you dictate. The audio stays on this Mac.

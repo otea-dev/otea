@@ -5,7 +5,8 @@
 import type { ModelId } from './catalog.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
-export type EngineFailure = 'stuck' | 'memory' | 'failed';
+// 'corrupt': a part of the model on the device was damaged, and was thrown away.
+export type EngineFailure = 'stuck' | 'memory' | 'corrupt' | 'failed';
 
 export class EngineError extends Error {
   readonly code: EngineFailure;
@@ -75,7 +76,10 @@ export function workerEngine(make: () => WorkerLike): Engine {
       const call = pending.get(data.id);
       if (!call) return;
       // A worker that failed once is not asked again: its memory goes with it.
-      if (data.type === 'error') return end(failureOf(data.message));
+      if (data.type === 'error') {
+        const damaged = data.code === 'corrupt';
+        return end(damaged ? new EngineError('corrupt', data.message) : failureOf(data.message));
+      }
       pending.delete(data.id);
       clearTimeout(call.timer);
       call.resolve(data);

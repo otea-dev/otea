@@ -1,4 +1,4 @@
-<!-- otea-es source=c89449c5b4a7 sections=e5a2a4,d49ab6,4426a7,0e2ed8,0585c1,e1b9d9 -->
+<!-- otea-es source=070ca301414b sections=e5a2a4,d49ab6,4426a7,c7ef4a,53ce0d,a559a0,e1b9d9 -->
 # Dictado
 
 Hablas y Otea escribe las palabras donde estás escribiendo. El modelo de voz funciona en tu propio dispositivo: ahí se convierte el audio en texto, sin enviarse ni guardarse.
@@ -25,9 +25,17 @@ Toca el micrófono y habla. Las palabras aparecen mientras hablas:
 - Las palabras **provisionales**, los últimos segundos oídos, van en cursiva con un subrayado punteado. Pueden cambiar.
 - Las palabras **firmes**, después de una pausa, son texto normal.
 
-**Listo** (o un segundo toque en el micrófono) pone las palabras donde estaba tu cursor, y puedes editarlas. **Cancelar** (o Esc) deja lo que habías escrito como estaba. Nada se envía hasta que lo envíes.
+**Listo** (o un segundo toque en el micrófono) pone las palabras donde estaba tu cursor cuando empezaste, y puedes editarlas. En un equipo, Ctrl+Z (Cmd+Z) las deshace, como deshace lo que tecleas. **Cancelar**, Esc o el Cancelar de la propia caja dejan lo que habías escrito como estaba. Nada se envía hasta que lo envíes.
 
-Si sales de la página, el micrófono se cierra y lo que se oyó queda escrito en la caja. Tras unos minutos sin uso, o medio minuto después de que la página deja de verse, el modelo se quita de la memoria.
+## Si algo te saca de ahí
+
+El micrófono se cierra, y lo que se había oído queda con la caja en la que hablaste. Es así en todas las cajas:
+
+- Si cambias de app o de pestaña, o bloqueas el teléfono, queda escrito en la caja en el momento.
+- Si abres otro tema u otra vista, o cierras el panel donde está la caja, está ahí cuando vuelves a abrir esa caja: en el tema donde empezaste, nunca en otro.
+- Si el micrófono se desconecta, se bloquea o lo toma otra app, el dictado termina, lo dice y escribe lo que había oído.
+
+Cerrar o recargar la página mientras escucha pierde lo que todavía no se había escrito. Tras unos minutos sin uso, o medio minuto después de que la página deja de verse, el modelo se quita de la memoria.
 
 ## Los modelos
 
@@ -38,7 +46,7 @@ Elige uno en **Preferencias › Dictado**, que también dice qué hay en el disp
 | Parakeet v3 (el predeterminado) | 670 MB | Más preciso. Reconoce 25 idiomas por sí solo. Necesita más memoria: unos 2 GB en un navegador de escritorio mientras está cargado. | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), de NVIDIA |
 | Whisper base (ligero) | 78 MB | Se descarga y funciona más rápido, con más errores. Escribe en el idioma de la interfaz (inglés o español). | [MIT](https://github.com/openai/whisper/blob/main/LICENSE), de OpenAI |
 
-Un modelo que no responde se detiene solo, y también uno para el que el dispositivo no tiene memoria. Entonces Otea ofrece el ligero.
+Un modelo que no responde se detiene solo, y también uno para el que el dispositivo no tiene memoria. Entonces Otea ofrece el ligero. El modelo también se comprueba cada vez que se carga: una parte dañada en el dispositivo se descarta y solo esa parte se descarga de nuevo.
 
 ## Sin conexión
 

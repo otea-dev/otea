@@ -78,7 +78,8 @@ export type CaptureBodyProps = {
   onPick: () => void;
   onChoose: (name: string) => void;
   onTitle: (v: string) => void;
-  onNote: (v: string) => void;
+  // The note's words, or a change of them.
+  onNote: (v: string | ((was: string) => string)) => void;
   onPhoto: (file: File | null) => void;
   onSave: () => void;
 };
@@ -148,8 +149,10 @@ export function CaptureBody(p: CaptureBodyProps) {
   const note = useRef<HTMLTextAreaElement>(null);
   const voice = useDictation({
     field: note,
+    box: 'capture-note',
     enabled: p.open !== false && !picking,
-    onText: (change) => p.onNote(change(p.note)),
+    // As a change of what is there then, never of what was there at the tap.
+    onText: p.onNote,
   });
   const noteMissing = board?.noteNeeded !== undefined && p.note.trim() === '';
   const ready =

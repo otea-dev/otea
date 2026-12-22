@@ -17,6 +17,7 @@ export type Failure =
   | 'full'
   | 'stuck'
   | 'memory'
+  | 'lost'
   | 'failed'
   | 'empty';
 
@@ -33,12 +34,20 @@ export type State =
 export interface Owner {
   id: object;
   lang: 'es' | 'en';
+  // Asks for a model, never for the microphone (the settings, where there is no box to write in).
+  offerOnly?: boolean;
+  // Called each time listening starts: the box notes where its caret is and what it holds.
+  begin?(): void;
   insert(words: string): void;
 }
 
 export interface Deps {
   engine: Engine;
-  mic(onChunk: (samples: Float32Array) => void): Promise<Mic>;
+  mic(onChunk: (samples: Float32Array) => void, onLost: () => void): Promise<Mic>;
+  // A lock of this page's, held until it goes (a closed tab, a dead one).
+  hold(name: string): Promise<void>;
+  // The names of the locks held now, or null where the browser cannot say.
+  alive(): Promise<Set<string> | null>;
   held(model: ModelId): Promise<Held>;
   download(
     model: ModelId,
@@ -53,7 +62,8 @@ export const IDLE_RELEASE_MS = 3 * 60_000;
 export const HIDDEN_RELEASE_MS = 30_000;
 
 const CHOICE = 'otea.voice.model';
-// Set while a model loads: still there on the next page, the load took the page down with it.
+// The pages loading a model now, each under the name of the lock it holds: one that is marked and
+// no longer holds its lock was taken down by the load. A tab still loading is not.
 const LOADING = 'otea.voice.loading';
 
 export function createDictation(deps: Deps) {
@@ -98,12 +108,62 @@ export function createDictation(deps: Deps) {
     mic = null;
   };
 
-  const load = async (model: ModelId) => {
-    deps.storage.setItem(LOADING, model);
+  const page = `otea-voice-page-${Math.random().toString(36).slice(2)}`;
+  let holding: Promise<void> | null = null;
+  let repair: Promise<void> | null = null;
+
+  const marked = (): Record<string, ModelId> => {
+    try {
+      const kept: unknown = JSON.parse(deps.storage.getItem(LOADING) ?? '{}');
+      return typeof kept === 'object' && kept !== null ? (kept as Record<string, ModelId>) : {};
+    } catch {
+      return {};
+    }
+  };
+  const mark = (name: string, model?: ModelId) => {
+    const all = marked();
+    if (model) all[name] = model;
+    else delete all[name];
+    if (Object.keys(all).length === 0) deps.storage.removeItem(LOADING);
+    else deps.storage.setItem(LOADING, JSON.stringify(all));
+  };
+  // The pages that died loading this model.
+  const dead = async (model: ModelId): Promise<string[]> => {
+    const loading = Object.entries(marked()).filter(([, each]) => each === model);
+    if (loading.length === 0) return [];
+    const alive = await deps.alive();
+    return alive ? loading.map(([name]) => name).filter((name) => !alive.has(name)) : [];
+  };
+  const forget = async (model: ModelId) => {
+    for (const name of await dead(model)) mark(name);
+  };
+
+  const loadOnce = async (model: ModelId) => {
+    holding ??= deps.hold(page);
+    await holding;
+    mark(page, model);
     try {
       await deps.engine.load(model);
     } finally {
-      deps.storage.removeItem(LOADING);
+      mark(page);
+    }
+  };
+
+  // A part damaged on the device was thrown away by the load that found it: only that is
+  // downloaded again, once, and the model loaded. With no connection, it is said to be damaged.
+  const load = async (model: ModelId) => {
+    try {
+      await loadOnce(model);
+    } catch (error) {
+      const damaged = error instanceof EngineError && error.code === 'corrupt';
+      if (!damaged || !deps.online()) throw error;
+      repair ??= deps.download(model, {}).finally(() => {
+        repair = null;
+      });
+      await repair.catch(() => {
+        throw error;
+      });
+      await loadOnce(model);
     }
   };
 
@@ -137,12 +197,18 @@ export function createDictation(deps: Deps) {
       },
     });
     session = live;
+    owner?.begin?.();
     set({ kind: 'listening', model, parts: [], loaded: false, since: Date.now() });
     let opened: Mic;
     try {
-      opened = await deps.mic((samples) => {
-        if (current() && state.kind === 'listening') live.feed(samples);
-      });
+      opened = await deps.mic(
+        (samples) => {
+          if (current() && state.kind === 'listening') live.feed(samples);
+        },
+        () => {
+          if (current()) void finish(true);
+        },
+      );
     } catch (error) {
       if (!current()) return;
       session = null;
@@ -170,7 +236,8 @@ export function createDictation(deps: Deps) {
     );
   };
 
-  const stop = async () => {
+  // Ends the listening: the words go to their box. `lost`: the microphone went away, said after.
+  const finish = async (lost: boolean) => {
     if (state.kind !== 'listening') return;
     const { model, parts } = state;
     const live = session;
@@ -187,10 +254,13 @@ export function createDictation(deps: Deps) {
     if (mine !== turn) return;
     session = null;
     releaseAfter(IDLE_RELEASE_MS);
+    if (words !== '') owner?.insert(words);
+    if (lost) return fail('lost', model);
     if (words === '') return fail('empty', model);
-    owner?.insert(words);
     set({ kind: 'idle' });
   };
+
+  const stop = () => finish(false);
 
   const cancel = () => {
     turn++;
@@ -220,9 +290,9 @@ export function createDictation(deps: Deps) {
     starting = true;
     try {
       owner = by;
-      if (deps.storage.getItem(LOADING) === model) return fail('memory', model);
+      if ((await dead(model)).length > 0) return fail('memory', model);
       const there = await deps.held(model);
-      if (there.complete && !offerOnly) return await listen(model, by.lang);
+      if (there.complete && !offerOnly && !by.offerOnly) return await listen(model, by.lang);
       if (there.complete) return set({ kind: 'ready', model });
       if (!deps.online()) return fail('offline', model);
       set({ kind: 'consent', model, held: there.bytes, total: there.total });
@@ -301,7 +371,7 @@ export function createDictation(deps: Deps) {
       const by = owner;
       if (!by || busy()) return;
       deps.storage.setItem(CHOICE, LIGHT_MODEL);
-      deps.storage.removeItem(LOADING);
+      await forget(LIGHT_MODEL);
       set({ kind: 'idle' });
       await press(by, LIGHT_MODEL);
     },
@@ -310,7 +380,7 @@ export function createDictation(deps: Deps) {
       if (state.kind !== 'error' || !owner) return;
       if (['network', 'corrupt', 'full'].includes(state.code)) return accept();
       const { model } = state;
-      deps.storage.removeItem(LOADING);
+      await forget(model);
       set({ kind: 'idle' });
       await press(owner, model);
     },
@@ -330,7 +400,7 @@ export function createDictation(deps: Deps) {
       if (!busy()) releaseAfter(IDLE_RELEASE_MS);
     },
     // The page is leaving on purpose (not dying): nothing to say about it next time.
-    pageGone: () => deps.storage.removeItem(LOADING),
+    pageGone: () => mark(page),
   };
 }
 
@@ -369,6 +439,20 @@ function browserDeps(): Deps {
         }),
     ),
     mic: openMic,
+    hold: (name) =>
+      new Promise((ready) => {
+        if (!navigator.locks) return ready();
+        // Never released: the browser lets it go when the page does.
+        void navigator.locks.request(name, () => {
+          ready();
+          return new Promise<never>(() => undefined);
+        });
+      }),
+    alive: async () => {
+      if (!navigator.locks) return null;
+      const { held: locks = [] } = await navigator.locks.query();
+      return new Set(locks.map((lock) => lock.name ?? ''));
+    },
     held: (model) => held(MODELS[model]),
     download: async (model, options) => {
       // Asks the browser not to take the model away when space runs short.

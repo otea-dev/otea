@@ -235,24 +235,13 @@ export function Composer({
   const room = useRoom();
   const folded = app.phone && room && !compact && !inOpenTopic;
   const opened = menu && folded;
-  // Otea's own dictation: the words go to the box they were spoken into, also when another place
-  // of the conversation, or another view, is open by then (the box's draft keeps them).
-  const shown = useRef(true);
-  useEffect(() => {
-    shown.current = true;
-    return () => {
-      shown.current = false;
-    };
-  }, []);
+  // Otea's own dictation. Each place of the conversation is a box of its own: what was heard in
+  // one stays with it, also when another topic or view is open by then.
   const voice = useDictation({
     field,
+    box: `talk:${place}`,
     disabled: !canWrite,
-    keep: true,
-    onText: (change) => {
-      const here = nowAt.current.place === place && nowAt.current.project === project;
-      if (shown.current && here) setText(change);
-      else keepDraft(draftStore(), draftAt, change(readDraft(draftStore(), draftAt)));
-    },
+    onText: setText,
   });
   const large = drafts.find(({ file }) => tooLarge(file));
   const words = text.trim();

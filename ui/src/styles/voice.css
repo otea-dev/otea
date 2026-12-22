@@ -94,6 +94,9 @@ textarea[data-voice-hidden] {
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
+.vc-box .vc-status p {
+  margin: 0;
+}
 .vc-dot {
   flex: none;
   width: 8px;

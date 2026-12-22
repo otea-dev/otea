@@ -214,6 +214,7 @@ export function AskBody({
   const freeBox = useRef<HTMLTextAreaElement>(null);
   const voice = useDictation({
     field: freeBox,
+    box: askAt,
     disabled: !app.phone,
     enabled: free !== null,
     onText: (change) => setFree((was) => change(was ?? '')),
@@ -438,6 +439,7 @@ export function AskBody({
                 <button
                   type="button"
                   onClick={() => {
+                    voice.cancel();
                     setFree(null);
                     setPicked(null);
                   }}

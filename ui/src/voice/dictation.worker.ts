@@ -8,7 +8,7 @@ import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { fromUrls } from 'parakeet.js';
 import { MODELS, type ModelId } from './catalog.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
-import { readFile } from './store.ts';
+import { DownloadError, readModel } from './store.ts';
 import { type GenerationConfig, transcribe as whisper } from './whisper.ts';
 
 const scope = self as unknown as {
@@ -24,9 +24,8 @@ const threads = () =>
 
 async function loadParakeet(): Promise<Run> {
   const model = MODELS.parakeet;
-  const [encoder, decoder, vocab] = await Promise.all(
-    model.files.map((f) => readFile(model, f.name)),
-  );
+  const files = await readModel(model);
+  const [encoder, decoder, vocab] = model.files.map((f) => files[f.name]);
   const words = URL.createObjectURL(new Blob([vocab as Uint8Array<ArrayBuffer>]));
   try {
     const made = await fromUrls({
@@ -47,18 +46,19 @@ async function loadParakeet(): Promise<Run> {
 }
 
 async function loadWhisper(): Promise<Run> {
-  const model = MODELS.whisper;
-  const text = async (name: string) => new TextDecoder().decode(await readFile(model, name));
-  const session = async (name: string) =>
-    ort.InferenceSession.create(await readFile(model, name), { executionProviders: ['wasm'] });
+  const files = await readModel(MODELS.whisper);
+  const bytes = (name: string) => files[name] as Uint8Array<ArrayBuffer>;
+  const text = (name: string) => new TextDecoder().decode(bytes(name));
+  const session = (name: string) =>
+    ort.InferenceSession.create(bytes(name), { executionProviders: ['wasm'] });
   const words: string[] = [];
-  const vocabulary = JSON.parse(await text('vocab.json')) as Record<string, number>;
+  const vocabulary = JSON.parse(text('vocab.json')) as Record<string, number>;
   for (const [word, id] of Object.entries(vocabulary)) words[id] = word;
   const loaded = {
     Tensor: ort.Tensor as unknown as Parameters<typeof whisper>[0]['Tensor'],
     encoder: await session('onnx/encoder_model_quantized.onnx'),
     decoder: await session('onnx/decoder_model_merged_quantized.onnx'),
-    config: JSON.parse(await text('generation_config.json')) as GenerationConfig,
+    config: JSON.parse(text('generation_config.json')) as GenerationConfig,
     words,
   };
   return (audio, lang) => whisper(loaded, audio, lang);
@@ -89,7 +89,8 @@ scope.onmessage = ({ data }) => {
       }
     } catch (error) {
       const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      scope.postMessage({ type: 'error', id: data.id, message });
+      const code = error instanceof DownloadError ? { code: error.code } : {};
+      scope.postMessage({ type: 'error', id: data.id, message, ...code });
     }
   });
 };

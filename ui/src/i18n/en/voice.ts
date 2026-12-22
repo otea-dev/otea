@@ -16,8 +16,8 @@ export const voice = {
   'voice.checking': 'Trying the model on this device…',
   'voice.ready': 'Ready. Tap the microphone and speak.',
   'voice.ok': 'Got it',
-  'voice.listening': 'Listening · {time}',
-  'voice.preparing': 'Listening · {time} · getting the model ready, you can already speak',
+  'voice.listening': 'Listening',
+  'voice.preparing': 'Listening · getting the model ready, you can already speak',
   'voice.finishing': 'Writing the last words…',
   'voice.done': 'Done',
   'voice.cancel': 'Cancel',
@@ -30,7 +30,9 @@ export const voice = {
   'voice.error.offline':
     'The model is not on this device yet and there is no connection. It is downloaded once.',
   'voice.error.network': 'The download stopped. What arrived is kept.',
-  'voice.error.corrupt': 'What arrived is not the expected file, so it was thrown away.',
+  'voice.error.corrupt': 'A part of the model is not the expected file, so it was thrown away.',
+  'voice.error.lost':
+    'The microphone stopped: unplugged, blocked, or taken by another app. What had been heard is in the box.',
   'voice.error.full': 'There is no room on this device for the model.',
   'voice.error.stuck': 'The model did not answer, so it was stopped.',
   'voice.error.memory': 'This device did not have enough memory for the model.',

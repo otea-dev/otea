@@ -236,7 +236,10 @@ describe('undo', () => {
       execCommand: (command: string, _ui: boolean, value: string) => {
         const el = document.activeElement as HTMLTextAreaElement;
         edits.push([command, value, el.selectionStart, el.selectionEnd]);
-        el.setRangeText(value, el.selectionStart, el.selectionEnd, 'end');
+        // As the browser edits: under the value React watches, then the input event.
+        const next = el.value.slice(0, el.selectionStart) + value + el.value.slice(el.selectionEnd);
+        const proto = Object.getPrototypeOf(el) as object;
+        Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, next);
         el.dispatchEvent(new Event('input', { bubbles: true }));
         return true;
       },
@@ -252,7 +255,8 @@ describe('undo', () => {
     await tap($('.vc-mic'));
     await speak();
     await done();
-    expect(edits).toEqual([['insertText', ' mundo entero.', 4, 4]]);
+    // One edit that replaces nothing: undoing it takes out the dictation and only that.
+    expect(edits.map(([command, , from, to]) => [command, to - from])).toEqual([['insertText', 0]]);
     expect(textarea().value).toBe('Hola mundo entero. adiós');
   });
 });

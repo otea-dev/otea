@@ -9,7 +9,8 @@
 //
 // The model takes one clip at a time: finals go first, then only the newest provisional one. A
 // model that fails ends the session with its error; the firm text stays (firm()). The audio lives
-// in this object's memory and goes with it.
+// in this object's memory and goes with it, and only the phrase being spoken is held: what was
+// already sent to the model is let go, however long the person speaks.
 
 export const RATE = 16000;
 const FRAME = 320; // 20 ms
@@ -103,7 +104,10 @@ interface Job {
 }
 
 export class LiveSession {
+  // The samples from `base` to `len` (both counted from the start of the session), and the energy
+  // of each frame of them.
   private buf = new Float32Array(RATE * 30);
+  private base = 0;
   private len = 0;
   private frameAt = 0;
   private energies: number[] = [];
@@ -125,18 +129,41 @@ export class LiveSession {
 
   feed(chunk: Float32Array): void {
     if (this.failure || this.dropped) return;
-    if (this.len + chunk.length > this.buf.length) {
-      const bigger = new Float32Array(Math.max(this.buf.length * 2, this.len + chunk.length));
-      bigger.set(this.buf.subarray(0, this.len));
+    this.compact();
+    const held = this.len - this.base;
+    if (held + chunk.length > this.buf.length) {
+      const bigger = new Float32Array(Math.max(this.buf.length * 2, held + chunk.length));
+      bigger.set(this.buf.subarray(0, held));
       this.buf = bigger;
     }
-    this.buf.set(chunk, this.len);
+    this.buf.set(chunk, held);
     this.len += chunk.length;
     while (this.frameAt + FRAME <= this.len) {
       this.frame(this.frameAt);
       this.frameAt += FRAME;
     }
     this.step();
+  }
+
+  // The room taken for audio, in samples.
+  heldSamples(): number {
+    return this.buf.length;
+  }
+
+  // The audio from `from` to `to`, as a copy of its own.
+  private clip(from: number, to: number): Float32Array {
+    return this.buf.slice(from - this.base, to - this.base);
+  }
+
+  // Lets go of what no phrase needs any more: all before the open one, or before the little kept
+  // ahead of the next. A second of it at a time, so the copy is rare.
+  private compact(): void {
+    const needed = this.open ? this.open.start : this.frameAt - PREROLL - 3 * FRAME;
+    const from = Math.floor(Math.max(0, needed) / FRAME) * FRAME;
+    if (from - this.base < RATE) return;
+    this.buf.copyWithin(0, from - this.base, this.len - this.base);
+    this.energies.splice(0, (from - this.base) / FRAME);
+    this.base = from;
   }
 
   // The text of the phrases already closed and transcribed whole.
@@ -152,6 +179,7 @@ export class LiveSession {
     this.dropped = true;
     this.queue = [];
     this.buf = new Float32Array(0);
+    this.energies = [];
     for (const resolve of this.idle.splice(0)) resolve();
   }
 
@@ -170,7 +198,7 @@ export class LiveSession {
 
   private frame(at: number): void {
     let sum = 0;
-    for (let i = at; i < at + FRAME; i++) {
+    for (let i = at - this.base; i < at - this.base + FRAME; i++) {
       const v = this.buf[i] ?? 0;
       sum += v * v;
     }
@@ -212,9 +240,10 @@ export class LiveSession {
       Math.floor((now - 4 * RATE) / FRAME),
     );
     const to = Math.floor((now - RATE) / FRAME);
+    const energy = (f: number) => this.energies[f - this.base / FRAME] ?? 1;
     let quietest = to;
     for (let f = from; f < to; f++) {
-      if ((this.energies[f] ?? 1) < (this.energies[quietest] ?? 1)) quietest = f;
+      if (energy(f) < energy(quietest)) quietest = f;
     }
     const cut = (quietest + 1) * FRAME;
     const spoken = phrase.lastSpeech;
@@ -227,7 +256,7 @@ export class LiveSession {
     phrase.closed = true;
     if (this.open === phrase) this.open = null;
     this.run = 0;
-    const audio = this.buf.slice(phrase.start, end);
+    const audio = this.clip(phrase.start, end);
     if (audio.length < 0.3 * RATE) {
       this.phrases = this.phrases.filter((p) => p !== phrase);
       this.emit();
@@ -247,7 +276,7 @@ export class LiveSession {
     this.lastStepAt = this.len;
     const from = Math.max(phrase.start, this.len - WINDOW);
     this.queue = this.queue.filter((job) => job.final);
-    this.queue.push({ final: false, phrase, audio: this.buf.slice(from, this.len), from });
+    this.queue.push({ final: false, phrase, audio: this.clip(from, this.len), from });
     this.pump();
   }
 
