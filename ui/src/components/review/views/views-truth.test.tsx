@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
-import { alignedDiff } from '../align-diff.ts';
+import { alignedDiff, mergeZones } from '../align-diff.ts';
 import { type ReviewApi, ReviewContext } from '../context.tsx';
 import { diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
@@ -63,6 +63,25 @@ const said = {
   scale: 1,
   sameBytes: false,
 };
+
+describe('the places that changed', () => {
+  const at = (y: number, h: number, gone?: true) => ({
+    x: 0,
+    y,
+    w: 100,
+    h,
+    ...(gone ? { gone } : {}),
+  });
+
+  it('are one when they touch or stand close, and stay apart when far', () => {
+    expect(mergeZones([at(100, 20), at(10, 30), at(45, 10)])).toEqual([at(10, 45), at(100, 20)]);
+  });
+
+  it('are said as gone only when nothing came there', () => {
+    expect(mergeZones([at(10, 0, true), at(14, 0, true)])).toEqual([at(10, 4, true)]);
+    expect(mergeZones([at(10, 0, true), at(12, 20)])).toEqual([at(10, 22)]);
+  });
+});
 
 describe('the words of the difference', () => {
   it('never says «Sin diferencias» of two files whose bytes differ', () => {
