@@ -407,6 +407,13 @@ describe('what the person did that the later moments would explain', () => {
 });
 
 describe('the editor’s chain of moments', () => {
+  // The page reads the gap by the same rule, so the view has to say what was told last.
+  it('says which moment was told last', () => {
+    const machine = memoryMachine();
+    expect(claimMoment(machine, 'toca', undefined, at(0)).claimed).toBe(true);
+    expect(confirmMoment(machine, 'toca', at(0)).lastToldId).toBe('toca');
+  });
+
   // «Seguir» goes on at once only along the chain, and the server holds the chain: a claim that
   // follows the moment before it is let through inside the gap, any other is refused.
   it('lets each of the editor’s boxes follow the one before it without the gap, and nothing else', () => {

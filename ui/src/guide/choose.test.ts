@@ -109,6 +109,20 @@ describe('which moment the guide tells', () => {
     expect(pick({ reviewHere: true }, apart)).toBe('review');
   });
 
+  // The server lets GUIDE_SOON's follow-ups through inside the gap; the page has to ask for them.
+  it('tells at once the one that follows the moment just told, and only that one', () => {
+    const just = (lastToldId: string) =>
+      guide({ lastToldAt: new Date(NOW - 1000).toISOString(), lastToldId });
+    const hablar = { assistantHere: true, route: { view: 'hablar' as const } };
+    expect(pick(hablar, just('start'))).toBe('talk');
+    expect(pick({ reviewHere: true }, just('toca'))).toBe('review');
+    // The conversation is earlier in the list, and it is not what follows Your turn: it keeps the gap.
+    expect(pick({ ...hablar, reviewHere: true }, just('toca'))).toBe('review');
+    expect(pick({ reviewHere: true }, just('task'))).toBeUndefined();
+    // The question about the guides is followed by nothing at once.
+    expect(pick({ ...hablar, reviewHere: true }, just('ask'))).toBeUndefined();
+  });
+
   // Who updates with projects in use has what they lack told one moment a visit, never a burst.
   it('shows a computer that had projects in use one moment per visit', () => {
     const used = guide({ updated: true });
