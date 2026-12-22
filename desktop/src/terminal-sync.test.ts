@@ -66,7 +66,7 @@ function machine(o: {
       read: () => store.marker,
     },
     lock: () => (o.locked ? { kind: o.locked } : { kind: 'held', release: () => {} }),
-    serverOfOther: () => o.oldServer?.() ?? false,
+    serverOfOther: async () => o.oldServer?.() ?? false,
     now: () => clock,
     later: (ms, fn) => {
       const timer = {

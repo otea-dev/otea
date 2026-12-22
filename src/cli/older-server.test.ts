@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type OlderServer, startOlderServer } from '../../test/older-server.ts';
 import { processAlive } from '../app/presence.ts';
 import { ensureUiToken } from '../server/token.ts';
@@ -75,6 +75,24 @@ describe('a server of an older Otea still running', () => {
     expect(stopped.code, stopped.err).toBe(0);
     expect(stopped.out).toContain(`Stopped otea serve (pid ${pid}`);
     await until(() => !processAlive(pid), 10_000);
+  });
+
+  it('that ends just as it is stopped counts as stopped', async () => {
+    older = await startOlderServer('npm', 'daemon');
+    const { pid } = older;
+    const kill = process.kill.bind(process);
+    const spy = vi.spyOn(process, 'kill').mockImplementation((id, signal) => {
+      if (id !== pid || signal === 0) return kill(id, signal);
+      kill(pid);
+      throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+    });
+    try {
+      const stopped = await person('serve', 'stop');
+
+      expect(stopped.code, stopped.err).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('is ended when the files it ran from are gone', async () => {

@@ -439,7 +439,12 @@ export async function ensureServer(
 const STOP_TIMEOUT_MS = 10_000;
 
 async function kill(pid: number, home: string): Promise<void> {
-  process.kill(pid);
+  try {
+    process.kill(pid);
+  } catch (error) {
+    // It ended by itself just now: what was asked for.
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+  }
   const deadline = Date.now() + STOP_TIMEOUT_MS;
   while (processAlive(pid) && Date.now() < deadline) await pause(POLL_MS);
   if (processAlive(pid)) {

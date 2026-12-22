@@ -15,6 +15,32 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.25.0](https://github.com/otea-dev/otea/compare/v0.24.0...v0.25.0) (2026-12-22)
+
+
+### Features
+
+* **ui:** the item page moves only for what really arrives ([4556791](https://github.com/otea-dev/otea/commit/4556791d202506cdb4e4d0f800556491c9cb5ede))
+
+
+### Bug fixes
+
+* a harness that is process 1 still holds its name, and ending another server copes with an unsure start time ([7b8f2d5](https://github.com/otea-dev/otea/commit/7b8f2d5d46a5cabf1df993ce971f95dc15237e3d))
+* **cli:** never take a system process for an agent's session, and the small cases of stopping and deleting ([2380927](https://github.com/otea-dev/otea/commit/238092773d87944a7e617378a232a8461b2260b1))
+* **desktop:** keep the replaced server's port and ask safely before ending one ([ad9d640](https://github.com/otea-dev/otea/commit/ad9d640ff3dee1edffcd428682ed8e3c5a7f4ece))
+* **desktop:** no restart out of sight, a stalled download is given up, a quit installs only what is offered ([4e977cc](https://github.com/otea-dev/otea/commit/4e977cc575c14a108e9cffaa76cddfd7d26b2220))
+* **desktop:** one restart leaves the person on the latest version ([7b53b39](https://github.com/otea-dev/otea/commit/7b53b3946419f8c8cbdb50954ca2a42268e49487))
+* **desktop:** the page is asked again after a wait, and unread agents mean ask ([b781a5b](https://github.com/otea-dev/otea/commit/b781a5badb3835e4d42f53dc1e32760342ebddd2))
+* **server:** the browser desk looks again before it names a version ([8259cb7](https://github.com/otea-dev/otea/commit/8259cb79164935d70846e76ba2b101a59836327e))
+* the person's commands ask who runs them, and CI's three causes ([446af09](https://github.com/otea-dev/otea/commit/446af09b1366447d82e59e280939c3ad16d05dba))
+* **ui:** closing calls a restart off, and the browser names no stale version ([3103ad4](https://github.com/otea-dev/otea/commit/3103ad4d799e5132086de316d8cda4f42726b98d))
+* **ui:** looking for updates is possible with one ready ([8d54b34](https://github.com/otea-dev/otea/commit/8d54b349b19357c8de9009cb768acb51ce10fa12))
+* **ui:** the fixes of an older version read as the newest's do ([da2d7c2](https://github.com/otea-dev/otea/commit/da2d7c2bb4d54c2aef1fee4863f059883fb08482))
+* **ui:** the item page's moments after review, and the answer said once ([d9a3378](https://github.com/otea-dev/otea/commit/d9a33785ee9b5e8958e95972eca8e18492d0bdef))
+* **ui:** the line about who will see an answer names whom it is for ([d9464ed](https://github.com/otea-dev/otea/commit/d9464ed2a9c63e4b816886e614ec5abf5c6076ff))
+* **ui:** the update window names the latest version and every one skipped ([86e6b96](https://github.com/otea-dev/otea/commit/86e6b96143c9c9908d8083b78d5dc2ff7dbfb1bf))
+* **update:** a field that came filled is not something being typed ([711f56b](https://github.com/otea-dev/otea/commit/711f56b1d8ed137c5668d30096edcea475deabea))
+
 ## [0.24.0](https://github.com/otea-dev/otea/compare/v0.23.0...v0.24.0) (2026-12-22)
 
 

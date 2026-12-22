@@ -32,6 +32,19 @@ const inTheTerminal: ProcessLister = async () => ({
   complete: true,
 });
 
+// The system's own process above the person's terminal: it runs as long as the computer does.
+const SYSTEM = 2_000_000_013;
+const SYSTEM_TERMINAL = 2_000_000_017;
+const underTheSystem: ProcessLister = async () => ({
+  rows: [
+    { pid: SYSTEM, parent: 0, name: 'systemd' },
+    { pid: SYSTEM_TERMINAL, parent: SYSTEM, name: 'gnome-terminal-' },
+    { pid: STARTED_BY, parent: SYSTEM_TERMINAL, name: 'zsh' },
+    { pid: process.pid, parent: STARTED_BY, name: 'node' },
+  ],
+  complete: true,
+});
+
 // An agent's session is noted by the project it works in. Run from another project's folder, a
 // command under that session is still the agent's.
 describe('a session noted in another project', () => {
@@ -89,6 +102,14 @@ describe('a session noted in another project', () => {
     note(OTHER_TERMINAL);
 
     const ran = await cli(here.dir, inTheTerminal)('phone', 'lan', '--open');
+
+    expect(ran.code, ran.err).toBe(0);
+  });
+
+  it('does not refuse the person when a system process was noted', async () => {
+    note(SYSTEM);
+
+    const ran = await cli(here.dir, underTheSystem)('phone', 'lan', '--open');
 
     expect(ran.code, ran.err).toBe(0);
   });

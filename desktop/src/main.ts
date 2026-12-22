@@ -85,6 +85,8 @@ import {
   connect,
   createProject,
   followedBase,
+  oneAtATime,
+  otherServerQuestion,
   probeProject,
   sourceCli,
 } from './server.ts';
@@ -511,21 +513,26 @@ class Shell {
     return {
       version: app.getVersion(),
       ownPid: this.server?.pid,
-      confirm: async (version) => {
-        if (SMOKE) return false;
-        const { response } = await dialog.showMessageBox(this.win, {
-          type: 'question',
-          message: copy.otherServer,
-          detail: copy.otherServerDetail(version),
-          buttons: [copy.otherServerEnd, copy.cancel],
-          defaultId: 0,
-          cancelId: 1,
-        });
-        return response === 0;
-      },
+      confirm: (version, background, about) => this.askToEnd(about, version, background),
       kept: (version) => copy.otherServerKept(version),
+      moved: (from, to) => {
+        if (SMOKE) return;
+        void dialog.showMessageBox(this.win, {
+          type: 'info',
+          message: copy.portMoved(to),
+          detail: copy.portMovedDetail(from),
+        });
+      },
     };
   }
+
+  // One question at a time, however many opens find the other server.
+  private readonly askToEnd = oneAtATime(async (version: string | undefined, bg: boolean) => {
+    if (SMOKE) return false;
+    const question = otherServerQuestion(this.copy, version, bg);
+    const { response } = await dialog.showMessageBox(this.win, question);
+    return response === 0;
+  });
 
   // Opens the project of the folder: attaches to its otea serve or starts one, and shows its UI.
   // Every project opens on the one server: --port, when given, is that server's port for every

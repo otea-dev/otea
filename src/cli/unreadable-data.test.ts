@@ -14,6 +14,16 @@ describe('a project whose data cannot be read', () => {
 
   const person = (cwd: string) => cliAt(cwd);
 
+  // Leaves the project of `dir` with a data file nothing can read.
+  const damage = (dir: string) => {
+    const project = openProject(dir);
+    const file = join(project.dataDir, 'otea.db');
+    project.db.close();
+    for (const side of ['-wal', '-shm']) rmSync(`${file}${side}`, { force: true });
+    writeFileSync(file, 'not a database, whatever its name says');
+    return { id: project.identity.id, file };
+  };
+
   beforeEach(async () => {
     here = tempGitRepo();
     damaged = tempGitRepo();
@@ -23,12 +33,7 @@ describe('a project whose data cannot be read', () => {
       const made = await person(repo.dir)('init', ...where);
       expect(made.code, made.err).toBe(0);
     }
-    const project = openProject(damaged.dir);
-    id = project.identity.id;
-    database = join(project.dataDir, 'otea.db');
-    project.db.close();
-    for (const side of ['-wal', '-shm']) rmSync(`${database}${side}`, { force: true });
-    writeFileSync(database, 'not a database, whatever its name says');
+    ({ id, file: database } = damage(damaged.dir));
   });
 
   afterEach(async () => {
@@ -50,6 +55,42 @@ describe('a project whose data cannot be read', () => {
     const ran = await person(here.dir)('projects', 'delete', id);
 
     expect(ran.code, ran.err).toBe(0);
+  });
+
+  it('can be deleted when another cannot be read either, and then the other', async () => {
+    const second = tempGitRepo();
+    let file = '';
+    try {
+      const made = await person(second.dir)('init');
+      expect(made.code, made.err).toBe(0);
+      const other = damage(second.dir);
+      file = other.file;
+
+      for (const each of [id, other.id]) {
+        const ran = await person(here.dir)('projects', 'delete', each);
+        expect(ran.code, ran.err).toBe(0);
+      }
+    } finally {
+      if (file) rmSync(join(file, '..'), { recursive: true, force: true, maxRetries: 10 });
+      await second.remove();
+    }
+  });
+
+  it('still stops the deleting of a project that can be read', async () => {
+    const second = tempGitRepo();
+    try {
+      expect((await person(second.dir)('init')).code).toBe(0);
+      const project = openProject(second.dir);
+      const healthy = project.identity.id;
+      project.db.close();
+
+      const ran = await person(here.dir)('projects', 'delete', healthy);
+
+      expect(ran.code).toBe(7);
+      expect(ran.err).toContain(database);
+    } finally {
+      await second.remove();
+    }
   });
 
   it('is still not deleted by an agent', async () => {

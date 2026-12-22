@@ -10,11 +10,12 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { processStartAsync } from '../../src/app/process-start.ts';
+import { identityOf, processStartAsync } from '../../src/app/process-start.ts';
 import { readServeFile, running } from './server.ts';
 import { findOtea, realRun, terminalVersionNow } from './terminal.ts';
 import { runNpm } from './terminal-install.ts';
@@ -162,9 +163,18 @@ export function realSyncPort(o: {
         }
       },
     },
-    serverOfOther: (version) => {
-      const record = readServeFile(env.OTEA_HOME || join(homedir(), '.otea'));
-      return record !== undefined && record.version !== version && running(record.pid);
+    serverOfOther: async (version) => {
+      const home = env.OTEA_HOME || join(homedir(), '.otea');
+      const record = readServeFile(home);
+      if (record === undefined || record.version === version || !running(record.pid)) return false;
+      // A server writes its record once it runs: a process that started after it took the id of
+      // one that ended without removing it.
+      const started = await processStartAsync(record.pid);
+      try {
+        return identityOf(started, statSync(join(home, 'serve.json')).mtimeMs) !== 'another';
+      } catch {
+        return false;
+      }
     },
     lock: (prefix) =>
       takeLock(prefix, {
