@@ -8,7 +8,7 @@ import type { QueuedCapture } from '../../../offline/capture-queue.ts';
 import { discard } from '../../../offline/queue-store.ts';
 import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
-import { forgetDraftsForTests, unsentIn } from '../unsent.ts';
+import { changeDrafts, forgetDraftsForTests, unsentIn } from '../unsent.ts';
 import { PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
 
 // The phone's queue is the app's own; only where it is kept is faked.
@@ -598,6 +598,17 @@ describe('notes on a phone', () => {
     await typeInto(box(), 'A medio escribir');
     page?.unmount();
     expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 1, refused: 0 });
+  });
+
+  it('sends no second note for words the desk typed over one already left', async () => {
+    // The desk's review keeps the change of a note with its drafts; the window then got narrow.
+    changeDrafts('p1', 'CAM-3', (all) => {
+      all.set('edit:7', { text: 'corregida', edit: { note: 7, text: 'vieja' } } as never);
+    });
+    await open();
+    await leaveNote('Falta la cola');
+    await press(/^Devolver/);
+    expect(sendBacks()[0]?.body.notes).toEqual([]);
   });
 
   it('says a draft was written on an earlier hand-in', async () => {
