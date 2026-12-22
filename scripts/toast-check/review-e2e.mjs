@@ -262,10 +262,10 @@ async function desk(browser, link, { width, height, scheme, before }) {
     viewport: { width, height },
     colorScheme: scheme,
     locale: 'es-AR',
-    // A request the page's service worker answers cannot be changed by the check.
-    ...(before ? { serviceWorkers: 'block' } : {}),
   });
   const page = await context.newPage();
+  // A request the page's service worker answers cannot be changed by the check: without one here.
+  if (before) await page.addInitScript(() => delete Navigator.prototype.serviceWorker);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   // What the page asked the desk, kept to tell a lost click from a slow or missing item view.
