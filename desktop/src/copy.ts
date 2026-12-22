@@ -32,6 +32,11 @@ const en = {
   otherServerDetail: (version: string | undefined) =>
     `An otea serve of ${version ? `version ${version}` : 'an earlier version'} is running, and this app cannot use it. Otea can end it and start its own.`,
   otherServerEnd: 'End it',
+  otherServerBackground:
+    'It was started with otea serve start: the app’s own server ends when you quit the app, so run otea serve start again to keep one running.',
+  portMoved: (port: number) => `Otea is now on port ${port}`,
+  portMovedDetail: (port: number) =>
+    `Another program has port ${port}, where it was. Paired phones and saved links still point there: pair the phone again in Settings › Phone.`,
   otherServerKept: (version: string | undefined) =>
     `The otea serve of ${version ? `version ${version}` : 'an earlier version'} was left running, so this app opened nothing. End it with otea serve stop (Ctrl+C in its terminal works too), then open the project again.`,
   cancel: 'Cancel',
@@ -93,6 +98,11 @@ const es: Copy = {
   otherServerDetail: (version) =>
     `Hay un otea serve de ${version ? `la versión ${version}` : 'una versión anterior'} corriendo, y esta app no puede usarlo. Otea puede cerrarlo y abrir el suyo.`,
   otherServerEnd: 'Cerrarlo',
+  otherServerBackground:
+    'Se inició con otea serve start: el servidor de la app termina al salir de la app, así que vuelve a ejecutar otea serve start si quieres que siga uno corriendo.',
+  portMoved: (port) => `Otea ahora está en el puerto ${port}`,
+  portMovedDetail: (port) =>
+    `Otro programa tiene el puerto ${port}, donde estaba. Los teléfonos vinculados y los enlaces guardados siguen apuntando ahí: vuelve a vincular el teléfono en Configuración › Teléfono.`,
   otherServerKept: (version) =>
     `El otea serve de ${version ? `la versión ${version}` : 'una versión anterior'} quedó corriendo, así que esta app no abrió nada. Ciérralo con otea serve stop (también sirve Ctrl+C en su terminal) y vuelve a abrir el proyecto.`,
   cancel: 'Cancelar',
