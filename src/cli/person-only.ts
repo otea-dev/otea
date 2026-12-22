@@ -69,14 +69,15 @@ export async function personOnly(input: Input, what: string, act?: string): Prom
   if (sessionAmong(input.cwd, above)) throw new OteaError('forbidden', agentRefusal(what, act));
 }
 
-// Whether one of the processes is the harness noted for an agent of the project here. Only «there is
-// no project here» says no session is noted: any other failure to read it stops the command.
+// Whether one of the processes is the harness noted for an agent of the project here. Only «not
+// found» (no project here, or its data is gone) says no session is noted: a project that is there
+// and cannot be read stops the command.
 function sessionAmong(cwd: string, processes: ReadonlySet<number>): boolean {
   let project: Project;
   try {
     project = openProject(cwd);
   } catch (error) {
-    if (error instanceof OteaError && error.details?.kind === 'no_project') return false;
+    if (error instanceof OteaError && error.code === 'not_found') return false;
     throw error;
   }
   try {
