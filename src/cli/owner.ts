@@ -229,6 +229,35 @@ export function isKnownHarness(rows: readonly ProcessRow[], pid: number): boolea
   return row.command !== undefined && commandRunsHarness(row.command);
 }
 
+// The programs that run a script: what such a process is, only its command line says. Linux names
+// node by its main thread where the command lines were not read.
+const RUNTIMES = new Set(['node', 'mainthread', 'bun', 'deno']);
+
+// Whether an agent's harness stands anywhere above `start`, however far up: a script or a tool of
+// the agent's own may be nearer to the command than the harness is. `unknown`: none was found, and a
+// process that may be one did not say its command line. Far up, only a runtime is read by what it
+// runs: an editor opened on a folder named as a harness is none.
+export function agentAbove(
+  rows: readonly ProcessRow[],
+  start: number,
+): 'agent' | 'unknown' | undefined {
+  const byPid = new Map(rows.map((row) => [row.pid, row]));
+  const seen = new Set<number>();
+  let unknown = false;
+  let row = byPid.get(start);
+  while (row && !seen.has(row.pid)) {
+    seen.add(row.pid);
+    const program = programOf(row.name);
+    if (KNOWN_HARNESS.test(program)) return 'agent';
+    if (RUNTIMES.has(program)) {
+      if (row.command === undefined) unknown = true;
+      else if (commandRunsHarness(row.command)) return 'agent';
+    }
+    row = parentOf(byPid, row);
+  }
+  return unknown ? 'unknown' : undefined;
+}
+
 // Lines of "pid parent name", as both listings below print them; on Windows a tab and the program's
 // file follow, when Windows says it.
 export function readProcessTable(text: string): ProcessRow[] {

@@ -1,8 +1,8 @@
-import { openProject } from '../app/project.ts';
+import { openProject, type Project } from '../app/project.ts';
 import { OteaError } from '../core/errors.ts';
 import { selectListenerProcesses } from '../store/queries.ts';
 import type { Input } from './command.ts';
-import { ancestorsOf, detachedFrom } from './owner.ts';
+import { agentAbove, ancestorsOf, detachedFrom } from './owner.ts';
 import { callerIn, readTable, type Unread, unreadHint } from './session-guard.ts';
 import { STARTED_BY } from './started-by.ts';
 
@@ -11,15 +11,17 @@ import { STARTED_BY } from './started-by.ts';
 // place (field study rc10, U8: `OTEA_AGENT=intruso otea open --no-open` printed one). So the
 // commands that make one are the person's act, and Otea refuses them to:
 //   - a name: --as, or OTEA_AGENT in the environment (whatever the name is);
-//   - a command that runs under an agent's harness without giving a name: the nearest harness above
-//     its shells is one Otea knows by name (Claude Code, Codex, ...), or it is the session noted for
-//     an agent of this project, however far up (a `node -e` that runs otea still stands below it);
+//   - a command that runs under an agent's harness without giving a name: any process above it is a
+//     harness Otea knows by name (Claude Code, Codex, ...), a script or a tool of the agent's own
+//     between them or not, or is the session noted for an agent of this project. On a first run no
+//     session is noted: only the processes say it;
 //   - a command whose parent ended (a double fork, nohup, `start /b`): it stands under no harness,
 //     so nothing above it can be named, and Otea cannot tell whose it is (detachedFrom, owner.ts).
 // What is left: a process an agent starts from outside its tree under a parent that lasts (WMI,
 // Task Scheduler, cron, an ssh back to this computer) has a live chain like a terminal's.
 // A process table that cannot be read (after a second reading) refuses the command: it says nothing
-// of who runs it, and the caller can make the listing fail at will.
+// of who runs it, and the caller can make the listing fail at will. So does a runtime above it whose
+// command line did not come, and a project here that cannot be opened to see its sessions.
 //
 // What this stops is a process that asks Otea for the link. An agent that runs as the same user can
 // still read the Otea home, or write the database: docs/security.md says so.
@@ -59,24 +61,29 @@ export async function personOnly(input: Input, what: string, act?: string): Prom
   // to refuse: it is the way round them, and Otea cannot tell whose it is (docs/working-with-agents.md).
   if (detachedFrom(table.rows, STARTED_BY))
     throw new OteaError('forbidden', detachedRefusal(what, act));
+  const further = agentAbove(table.rows, STARTED_BY);
+  if (further === 'agent') throw new OteaError('forbidden', agentRefusal(what, act));
+  if (further === 'unknown')
+    throw new OteaError('forbidden', unreadableRefusal(what, act, 'cannot'));
   const above = new Set([STARTED_BY, ...ancestorsOf(table.rows, STARTED_BY)]);
-  if (await sessionAmong(input.cwd, above))
-    throw new OteaError('forbidden', agentRefusal(what, act));
+  if (sessionAmong(input.cwd, above)) throw new OteaError('forbidden', agentRefusal(what, act));
 }
 
-// Whether one of the processes is the harness noted for an agent of the project here.
-async function sessionAmong(cwd: string, processes: ReadonlySet<number>): Promise<boolean> {
+// Whether one of the processes is the harness noted for an agent of the project here. Only «there is
+// no project here» says no session is noted: any other failure to read it stops the command.
+function sessionAmong(cwd: string, processes: ReadonlySet<number>): boolean {
+  let project: Project;
   try {
-    const project = openProject(cwd);
-    try {
-      for (const { harness } of selectListenerProcesses(project.db).values()) {
-        if (harness !== null && processes.has(harness)) return true;
-      }
-    } finally {
-      project.db.close();
-    }
-  } catch {
-    // No project here: no session is noted to stand under.
+    project = openProject(cwd);
+  } catch (error) {
+    if (error instanceof OteaError && error.details?.kind === 'no_project') return false;
+    throw error;
   }
-  return false;
+  try {
+    return [...selectListenerProcesses(project.db).values()].some(
+      ({ harness }) => harness !== null && processes.has(harness),
+    );
+  } finally {
+    project.db.close();
+  }
 }

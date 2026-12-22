@@ -96,4 +96,66 @@ describe('a person-only command when the process listing did not answer', () => 
     await expect(asked()).resolves.toBeUndefined();
     expect(listing.asked).toBe(1);
   });
+
+  // The nearest process above the shells is a script; the agent's harness is above it. A first run on
+  // a new home has no session noted, so only the processes say whose it is.
+  const throughAScript = (command: string | undefined) => (started: number) =>
+    ({
+      rows: [
+        { pid: 1, parent: 0, name: 'launchd' },
+        { pid: 600, parent: 1, name: 'claude' },
+        { pid: 650, parent: 600, name: 'zsh' },
+        { pid: 700, parent: 650, name: 'node', ...(command === undefined ? {} : { command }) },
+        { pid: started, parent: 700, name: 'zsh' },
+        { pid: process.pid, parent: started, name: 'node' },
+      ] satisfies ProcessRow[],
+      complete: true,
+    }) satisfies ProcessTable;
+
+  it('refuses a command that a script of an agent runs, on a first run too', async () => {
+    listing.answers = [throughAScript('node /work/setup.mjs')];
+
+    await expect(asked()).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  // A listing may say a process and not its command line: what a script runs is then unknown, and
+  // Claude Code itself is such a process where it is installed with npm.
+  it.each(['node', 'MainThread', 'bun', 'deno'])(
+    'refuses when the command line of a %s above it did not come',
+    async (name) => {
+      listing.answers = [
+        (started) => ({
+          rows: [
+            { pid: 1, parent: 0, name: 'launchd' },
+            { pid: 700, parent: 1, name },
+            { pid: started, parent: 700, name: 'zsh' },
+            { pid: process.pid, parent: started, name: 'node' },
+          ],
+          complete: true,
+        }),
+      ];
+
+      await expect(asked()).rejects.toMatchObject({
+        code: 'forbidden',
+        message: expect.stringContaining('could not read the process table'),
+      });
+    },
+  );
+
+  // A session noted for an agent is in the project's database: one that cannot be opened (held by
+  // another process on a busy machine, made by a newer Otea) has not said there is none.
+  it('refuses when the project here cannot be opened to see its sessions', async () => {
+    vi.doMock('../app/project.ts', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../app/project.ts')>()),
+      openProject: () => {
+        throw new Error('database is locked');
+      },
+    }));
+    listing.answers = [aTerminal];
+    try {
+      await expect(asked()).rejects.toThrow('database is locked');
+    } finally {
+      vi.doUnmock('../app/project.ts');
+    }
+  });
 });
