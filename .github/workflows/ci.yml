@@ -141,7 +141,9 @@ jobs:
       # they must run. Their packages come from the cache, by the runner's image; the install is held
       # to a few minutes, and when the cache has none (or the install did not come through) they are
       # fetched beside the tests and those tests run after, in a step of their own. A slow mirror
-      # neither cuts the run nor leaves them unrun (.github/scripts/preview-tools.sh).
+      # neither cuts the run nor leaves them unrun (.github/scripts/preview-tools.sh). A cache cannot
+      # be written over, so what was fetched is saved under a new key only when the packages differ
+      # from those restored, and the newest of an image is restored.
       - id: image
         if: env.APP == 'true'
         run: echo "name=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
@@ -150,13 +152,15 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/preview-debs
-          key: preview-debs-${{ steps.image.outputs.name }}
+          key: preview-debs-${{ steps.image.outputs.name }}-${{ github.run_id }}
+          restore-keys: preview-debs-${{ steps.image.outputs.name }}-
       - name: The tools for previews, from the cache
         id: tools
         if: env.APP == 'true'
         run: |
-          if [ "${{ steps.debs.outputs.cache-hit }}" = "true" ] \
-            && timeout 180 bash .github/scripts/preview-tools.sh install; then
+          echo "restored=$(bash .github/scripts/preview-tools.sh list | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ steps.debs.outputs.cache-matched-key }}" ] \
+            && timeout 330 bash .github/scripts/preview-tools.sh install; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -188,15 +192,17 @@ jobs:
             exit 1
           fi
           echo "ok=true" >> "$GITHUB_OUTPUT"
-      - if: ${{ !cancelled() && steps.fetched.outputs.ok == 'true' }}
+          now="$(bash .github/scripts/preview-tools.sh list | sha256sum | cut -d' ' -f1)"
+          if [ "$now" != "${{ steps.tools.outputs.restored }}" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - if: ${{ !cancelled() && steps.fetched.outputs.changed == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/preview-debs
-          key: preview-debs-${{ steps.image.outputs.name }}
+          key: preview-debs-${{ steps.image.outputs.name }}-${{ github.run_id }}
       - name: The tests of previews, with their tools
         if: ${{ !cancelled() && steps.fetched.outputs.ok == 'true' }}
         run: |
-          timeout 300 bash .github/scripts/preview-tools.sh install
+          timeout 330 bash .github/scripts/preview-tools.sh install
           npx vitest run $(grep -rlE "real\.(ffmpeg|pdftoppm)" src --include='*.test.ts')
 
   # The same check on macOS, for a change that is more than a text. It runs on GitHub's Intel

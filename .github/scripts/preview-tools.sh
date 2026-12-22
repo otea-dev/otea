@@ -5,6 +5,10 @@
 #
 #   fetch    downloads the packages into the folder, changing nothing else on the system
 #   install  installs from the folder, after each package matches the hash of the signed index
+#   list     prints the hash of each package in the folder (ci.yml saves it again when that changes)
+#
+# Every apt-get has its limit inside sudo: a `timeout` outside runs as the runner's user, which may
+# not signal what root runs, and an apt-get left behind keeps the lock of the next one.
 set -euo pipefail
 
 dir="$HOME/preview-debs"
@@ -14,18 +18,21 @@ packages=(ffmpeg poppler-utils)
 # breaks `apt-get update` on some runners.
 index() {
   sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-  sudo apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=30
+  sudo timeout -k 10 150 apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=30
 }
 
+# apt_install <seconds> [apt-get options]
 apt_install() {
-  sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$dir" "$@" "${packages[@]}"
+  local limit="$1"
+  shift
+  sudo timeout -k 10 "$limit" apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$dir" "$@" "${packages[@]}"
 }
 
 case "${1:-}" in
   fetch)
     index
     mkdir -p "$dir/partial"
-    apt_install --download-only
+    apt_install 1300 --download-only
     sudo chown -R "$(id -u):$(id -g)" "$dir"
     sudo rm -rf "$dir/partial" "$dir/lock"
     ;;
@@ -42,12 +49,15 @@ case "${1:-}" in
       fi
     done
     mkdir -p "$dir/partial"
-    apt_install -qq --no-download
+    apt_install 150 -qq --no-download
     sudo rm -rf "$dir/partial" "$dir/lock"
     command -v ffmpeg pdftoppm
     ;;
+  list)
+    find "$dir" -name '*.deb' -exec sha256sum {} + 2>/dev/null | sort || true
+    ;;
   *)
-    echo "usage: preview-tools.sh fetch|install" >&2
+    echo "usage: preview-tools.sh fetch|install|list" >&2
     exit 2
     ;;
 esac
