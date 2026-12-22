@@ -8,7 +8,8 @@ import type { QueuedCapture } from '../../../offline/capture-queue.ts';
 import { discard } from '../../../offline/queue-store.ts';
 import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
-import { forgetDraftsForTests, PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
+import { forgetDraftsForTests, unsentIn } from '../unsent.ts';
+import { PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
 
 // The phone's queue is the app's own; only where it is kept is faked.
 const kept = vi.hoisted(() => new Map<string, unknown>());
@@ -517,6 +518,14 @@ describe('notes on a phone', () => {
     await press('Aprobar');
     expect(approve).not.toHaveBeenCalled();
     expect(says()).toContain('Aprueba cuando haya salido');
+  });
+
+  it('keeps what was typed where the page reads it with the review closed', async () => {
+    await open();
+    await openBox();
+    await typeInto(box(), 'A medio escribir');
+    page?.unmount();
+    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 1, refused: 0 });
   });
 
   it('says a draft was written on an earlier hand-in', async () => {

@@ -96,6 +96,9 @@ const subscribe = (fn: () => void) => {
 };
 const snapshot = () => view;
 
+// What waits as last read, for a reading that is no component's.
+export const queueNow = (): QueueView => view;
+
 export function useQueue(): QueueView {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
