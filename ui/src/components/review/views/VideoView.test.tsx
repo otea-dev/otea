@@ -253,6 +253,28 @@ describe('what a recording keeps in memory', () => {
     expect([...up]).toEqual([]);
   });
 
+  it('says an earlier round that would not open beside the new one, never as a failure of it', async () => {
+    facts(25);
+    const up = new Set<number>();
+    await open(video(), {
+      showing: (id) => {
+        up.add(id);
+        return () => void up.delete(id);
+      },
+    });
+    const [before, after] = [...(page?.root.querySelectorAll('video') ?? [])].sort((a, b) =>
+      (a.getAttribute('src') ?? '').localeCompare(b.getAttribute('src') ?? ''),
+    );
+    await act(async () => {
+      after?.dispatchEvent(new Event('loadeddata'));
+      before?.dispatchEvent(new Event('error'));
+    });
+    // A card hides its content for an alert: the new one stays in sight, and is what is seen.
+    expect(page?.root.querySelector('[role="alert"]')).toBeNull();
+    expect(page?.root.querySelector('.rv-vnote[role="status"]')?.textContent).toContain('anterior');
+    expect([...up]).toEqual([2]);
+  });
+
   it('closes a GIF’s frames while the tab is hidden, and takes it apart again', async () => {
     const open4 = gifs(4, 2, 3);
     await open({ ...video(false), after: file(2, 'spin.gif') });

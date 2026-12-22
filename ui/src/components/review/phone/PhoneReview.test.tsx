@@ -475,6 +475,20 @@ describe('what is seen', () => {
     expect(pill()).toContain('quedan 2 de 3');
   });
 
+  it('never counts seen what its card hides, though the view says it drew it', async () => {
+    await open({
+      renderFile: (f) =>
+        f.id === 3 ? <p data-failed="">No se pudo abrir</p> : <p>contenido de {f.filename}</p>,
+    });
+    await wait(1200);
+    expect(cards()[0]?.querySelector('.rvp-content')?.hasAttribute('hidden')).toBe(true);
+    expect(seenPosts()).toEqual([]);
+    // Nor by writing a note about it.
+    await leaveNote('No abre');
+    await wait(700);
+    expect(seenPosts()).toEqual([]);
+  });
+
   it('sticks a card’s verdict to the foot only while its content is what is read', async () => {
     await open();
     const reading = () => cards().map((c) => c.hasAttribute('data-reading'));
