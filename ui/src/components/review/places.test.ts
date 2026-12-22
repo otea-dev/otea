@@ -117,6 +117,18 @@ describe('what is outlined of two captures of one page', () => {
     expect(zone.w * zone.h).toBeLessThan(cell.w * cell.h * 4);
   });
 
+  // «There is more, not marked» is true only of what stands outside every outline.
+  it('says of no more differences when the ones it left are inside an outline', () => {
+    // The word of 52 with one pixel of the edge it shares with the old one drawn a little softer.
+    const soft = (x: number) => {
+      const shot = table(52);
+      shot.data.set([42, 42, 42, 255], (75 * shot.w + x) * 4);
+      return shot;
+    };
+    expect(of(table(40), soft(149)).faint).toBe(false);
+    expect(of(table(40), soft(110)).faint).toBe(true);
+  });
+
   it('is nothing where only the soft edge of a shape was drawn another way', () => {
     // A dark button whose corners another build of a browser smooths a little differently.
     const button = (soft: number) =>
