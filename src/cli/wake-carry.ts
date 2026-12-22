@@ -231,8 +231,9 @@ export function carryWake(
           const turns = readTopic(project, topic.id, { limit: WAKE_TOPIC_TURNS + have.size })
             .messages.filter(({ id }) => !have.has(id))
             .slice(-WAKE_TOPIC_TURNS);
+          // Turns already in the talk above are not said again, nor a heading with none under it.
           around.push(
-            `Topic ${topic.id} «${topic.name}» (${about.latest ? 'the latest, in case it is what they mean' : 'their words are about it'}), its last turns before this:`,
+            `Topic ${topic.id} «${topic.name}» (${about.latest ? 'the latest, in case it is what they mean' : 'their words are about it'}), ${turns.length === 0 ? 'all its turns are above.' : 'its last turns before this:'}`,
             ...turns.map(
               ({ id, author, text }) =>
                 `  [${id}] ${author}: ${text.replace(/\s+/g, ' ').trim().slice(0, WAKE_TURN_CHARS)}`,

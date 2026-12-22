@@ -25,18 +25,21 @@ export function boardsToCreate(project: Project): string[] {
   );
   const lines = boards.slice(0, BOARDS_SHOWN).map(({ collection }) => {
     const preset = presetOf(project, getCollection(project.db, collection as string));
+    // Every field a new item takes, the optional ones in brackets: a board may not require the lines
+    // of how to check it, and the assistant writes them all the same.
     const fields = Object.entries(preset.fields)
-      .filter(([key, spec]) => key !== 'title' && spec.required === 'create')
+      .filter(([key]) => key !== 'title')
       .map(([key, spec]) => {
         const name = spec.label ?? key;
-        return `--field "${name}=${spec.values ? `<${spec.values.join('|')}>` : '<...>'}"`;
+        const field = `--field "${name}=${spec.values ? `<${spec.values.join('|')}>` : '<...>'}"`;
+        return spec.required === 'create' ? field : `[${field}]`;
       });
     return `  otea create --collection ${collection} --title "<title>" ${fields.join(' ')}`.trimEnd();
   });
   if (lines.length === 0) return [];
   const rest = boards.slice(BOARDS_SHOWN).map(({ collection }) => collection);
   return [
-    'Boards (title and fields of a new item):',
+    'Boards (title and fields of a new item; in brackets, not required):',
     ...lines,
     ...(rest.length === 0 ? [] : [`  also: ${rest.join(', ')} (otea board <board>)`]),
   ];

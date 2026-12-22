@@ -26,7 +26,7 @@ describe('a message handed to a helper', () => {
   const seeded = seedOnce(async (_cli, dir) => {
     declareProfiles(dir, 'sol', 'worker');
     inProject(dir, (project) => {
-      const board = createBoard(project, { name: 'Changes', lang: 'en' });
+      const board = createBoard(project, { name: 'Changes', lang: 'en', template: 'tasks' });
       publishBoard(project, board.id, { moves: {}, by: { kind: 'human', name: 'fede' } });
     });
   });
@@ -71,7 +71,7 @@ describe('a message handed to a helper', () => {
     expect(got.out).toContain('Did the streak bug land?');
     expect(got.out).toContain(`--reply-to ${sent.id}`);
     // The board's fields come with it, so a request needs no other read.
-    expect(got.out).toContain('otea create --collection Changes');
+    expect(got.out).toMatch(/otea create --collection Changes .*--field "/);
     expect(delivery(sent.id)).toBe('read');
 
     expect((await answer(sent.id)).code).toBe(0);
