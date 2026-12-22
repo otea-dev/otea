@@ -2,6 +2,7 @@
 // panel closed, the question was answered). They wait on this device, under the box's name: they go
 // in it when it is back, and until then the app's shell offers them, to copy or discard. Text only,
 // never audio.
+import { insertAt } from './words.ts';
 
 const PREFIX = 'otea.voice.left.';
 // Boxes that became another (a topic joined into one): their words go to it, also later ones.
@@ -55,21 +56,56 @@ export function movedTo(box: string): string {
   return at;
 }
 
-export function keepWords(box: string, words: string): void {
+// What waits for a box: the words dictated, what the box held of them when it went (`was`, which a
+// box that keeps its draft still has) and what it should hold (`now`).
+export interface Kept {
+  words: string;
+  was: string;
+  now: string;
+}
+
+const entry = (key: string): Kept | null => {
+  try {
+    const kept = JSON.parse(read(key) || 'null') as Kept | null;
+    return typeof kept?.words === 'string' ? kept : null;
+  } catch {
+    return null;
+  }
+};
+
+export function keepWords(box: string, words: string, was = '', now = words): void {
   const key = PREFIX + movedTo(box);
-  const before = read(key);
-  write(key, before === '' ? words : `${before} ${words}`);
+  const before = entry(key);
+  write(
+    key,
+    JSON.stringify(
+      before
+        ? {
+            words: `${before.words} ${words}`,
+            was: before.was,
+            now: `${before.now} ${words}`,
+          }
+        : { words, was, now },
+    ),
+  );
   tell();
 }
 
 // The words waiting for the box, which stop waiting.
-export function takeWords(box: string): string {
-  const words = read(PREFIX + box);
-  if (words !== '') {
+export function takeWords(box: string): Kept | null {
+  const kept = entry(PREFIX + box);
+  if (read(PREFIX + box) !== '') {
     write(PREFIX + box, '');
     tell();
   }
-  return words;
+  return kept;
+}
+
+// The box's text with what waited for it: nothing twice where its draft already has it.
+export function reconciled(value: string, { words, was, now }: Kept): string {
+  if (was !== '' && value.includes(was)) return value.replace(was, () => now);
+  if (value.includes(now) || value.includes(words)) return value;
+  return insertAt(value, value.length, value.length, words).value;
 }
 
 export const hasWords = (box: string): boolean => read(PREFIX + box) !== '';
@@ -80,8 +116,8 @@ export function moveWords(from: string, to: string): void {
   delete map[to];
   map[from] = to;
   keepMoved(map);
-  const words = takeWords(from);
-  if (words !== '') keepWords(to, words);
+  const kept = takeWords(from);
+  if (kept) keepWords(to, kept.words, kept.was, kept.now);
   else tell();
 }
 
@@ -106,7 +142,8 @@ export function waitingWords(): Waiting[] {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key?.startsWith(own)) {
-        waiting.push({ box: key.slice(PREFIX.length), words: read(key) });
+        const kept = entry(key);
+        if (kept) waiting.push({ box: key.slice(PREFIX.length), words: kept.words });
       }
     }
   } catch {

@@ -87,7 +87,7 @@ function Settings() {
         ))}
       </ul>
       {/* What is asked for here ends when the person leaves: its seat goes with the page. */}
-      <VoiceSeat id={id} box="settings">
+      <VoiceSeat id={id} box="settings" bare={!(owner === id && state.kind !== 'idle')}>
         {owner === id && state.kind !== 'idle' ? (
           <div className="vc-box" data-kind={state.kind}>
             <VoiceSteps at={at} state={state} />

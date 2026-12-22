@@ -1557,10 +1557,17 @@ button.hb-chip:hover {
   width: 14px;
   height: 14px;
 }
+/* With one line the words share the row with the buttons; from the second on (`data-tall`,
+   Composer.tsx) they take the whole width and the buttons stand under them, at the right. */
 .hb-input {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: flex-end;
-  gap: 8px;
+  gap: 2px 4px;
+}
+.hb-input[data-tall] textarea {
+  flex-basis: 100%;
 }
 .hb-input textarea {
   flex: 1;
@@ -1608,7 +1615,6 @@ button.hb-chip:hover {
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--rule);
   border-radius: 10px;
   color: var(--ink-2);
   transition:
@@ -1624,6 +1630,7 @@ button.hb-chip:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-inline-start: 4px;
   height: 36px;
   padding: 0 14px;
   border-radius: 10px;

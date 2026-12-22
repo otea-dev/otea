@@ -38,21 +38,19 @@
   border-color: color-mix(in oklch, var(--you) 55%, var(--rule-2));
   box-shadow: 0 0 0 3px var(--tint);
 }
+/* The box's buttons under it, at the right: attach, the microphone, Anotar. */
 .bn-acts {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 4px;
 }
 .bn-attach {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 0 13px;
-  border: 1px solid var(--rule);
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
-  font: 500 13px / 1 var(--sans);
   color: var(--ink-2);
   transition:
     background-color 120ms var(--ease),
@@ -62,9 +60,9 @@
   background: var(--hov);
   color: var(--ink);
 }
-/* what a failed send left: a quiet way to be rid of it, between Adjuntar and Anotar */
+/* what a failed send left: a quiet way to be rid of it, at the other end of the row */
 .bn-discard {
-  margin-inline: auto 0;
+  margin-inline: 0 auto;
   min-height: 44px;
   padding: 0 10px;
   font: 500 13px / 1 var(--sans);
@@ -81,6 +79,7 @@
   cursor: default;
 }
 .bn-save {
+  margin-inline-start: 4px;
   min-height: 44px;
 }
 .bn-hint,

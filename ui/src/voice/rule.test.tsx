@@ -188,7 +188,8 @@ const STATES: [string, () => Promise<() => void>][] = [
     async () => {
       fake.hangDownload();
       await tapMic();
-      await press($('.vc-yes'));
+      // The models' window stands over the page, by the microphone.
+      await press(document.querySelector<HTMLElement>('.vc-yes'));
       await turns();
       return () => undefined;
     },

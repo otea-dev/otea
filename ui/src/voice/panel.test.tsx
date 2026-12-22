@@ -1,52 +1,69 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AppTestProvider } from '../app/context.tsx';
 import { setLanguage } from '../i18n/i18n.ts';
-import { type Mounted, mount } from '../test-dom.tsx';
-import type { Dictation, State } from './controller.ts';
-import { VoiceBox } from './panel.tsx';
+import { testApp } from '../shell/test-app.ts';
+import { type Mounted, mount, press, settle } from '../test-dom.tsx';
+import { Composer } from '../views/hablar/Composer.tsx';
+import { installDictation } from './controller.ts';
+import { fakeDictation, securePage } from './testing.ts';
 
 // What a screen reader hears while it listens: that it listens, and each phrase once it is firm.
 // Not the clock, and not the words that are still changing.
 
 let page: Mounted | undefined;
+let fake: ReturnType<typeof fakeDictation>;
 beforeEach(() => {
   setLanguage('es');
-  vi.useFakeTimers();
+  globalThis.localStorage?.clear();
+  securePage(vi, true);
+  fake = fakeDictation();
+  installDictation(fake.deps);
 });
 afterEach(() => {
   page?.unmount();
   page = undefined;
   setLanguage('en');
-  vi.useRealTimers();
+  installDictation(null);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
+const turns = async () => {
+  for (let i = 0; i < 4; i++) await settle();
+};
 const live = () =>
-  [...(page?.root.querySelectorAll('[role="status"], [role="log"], [aria-live]') ?? [])]
+  [...document.querySelectorAll('[role="status"], [role="log"], [aria-live]')]
     .map((el) => el.textContent)
     .join(' | ');
 
 it('announces the state and the firm phrases, never the clock or provisional words', async () => {
-  const state: State = {
-    kind: 'listening',
-    model: 'parakeet',
-    loaded: true,
-    since: Date.now(),
-    parts: [
-      { text: 'Primera frase.', firm: true },
-      { text: 'todavía cambia', firm: false },
-    ],
-  };
-  const at = { stop: () => undefined, cancel: () => undefined } as unknown as Dictation;
   page = mount(
-    <VoiceBox at={at} state={state} spot={{ before: '', after: '', start: 0, end: 0 }} />,
+    <AppTestProvider value={testApp({})}>
+      <Composer onSent={() => undefined} />
+    </AppTestProvider>,
   );
+  await settle();
+  await press(page.root.querySelector('.vc-mic'));
+  for (let i = 0; i < 400 && !document.querySelector('.vc-bubble .vc-time'); i++) await settle();
+  await turns();
+  await act(async () => fake.speak());
+  await turns();
+  fake.hears('Primera frase.');
+  await act(async () => fake.pause());
+  await turns();
+  fake.hears('todavía cambia');
+  await act(async () => fake.speak());
+  await turns();
   const said = live();
   expect(said).toContain('Escuchando');
   expect(said).toContain('Primera frase.');
   expect(said).not.toContain('todavía cambia');
-  expect(page.root.textContent).toContain('0:00');
-  await act(async () => vi.advanceTimersByTime(3000));
-  expect(page.root.textContent).toContain('0:03');
+  const clock = () => document.querySelector('.vc-bubble .vc-time')?.textContent;
+  expect(clock()).toBe('0:00');
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3000);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+  expect(clock()).toBe('0:03');
   expect(live()).toBe(said);
 });

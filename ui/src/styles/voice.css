@@ -1,41 +1,181 @@
-/* Dictation on the device (ui/src/voice): the microphone beside a box, and the box that says what
-   it is doing. Provisional words are italic with a dotted underline, never told apart by colour
-   alone. */
+/* Dictation (ui/src/voice): the microphone beside a box, the underline under the words that may
+   still change, the bubble that stands over a box it listens in, the line under it, and the window
+   to choose a model. */
 
-/* The box's text is drawn by the dictation box while it listens. */
-textarea[data-voice-hidden] {
-  display: none !important;
-}
-
+/* A quiet icon like the others beside it. While it listens it takes your colour and a dot under it,
+   and the bubble over the box says it in words. */
 .vc-mic {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--rule);
   border-radius: 10px;
   color: var(--ink-2);
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color 120ms var(--ease),
-    color 120ms var(--ease);
+    color 240ms var(--o-drift);
 }
 .vc-mic:hover {
   background: var(--hov);
   color: var(--ink);
 }
-.vc-mic[aria-pressed="true"] {
-  border-color: var(--you);
-  background: var(--you);
-  color: var(--on-you);
+.vc-mic[data-state] {
+  color: var(--you-ink);
 }
-/* While it listens the field is gone: the buttons stay at the right. */
-.hb-input textarea[data-voice-hidden] ~ .vc-mic {
-  margin-left: auto;
+.vc-mic[data-state="listening"]::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* The download, around it. */
+.vc-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 2;
+  rotate: -90deg;
+}
+.vc-ring circle {
+  stroke: var(--rule-2);
+}
+.vc-ring .vc-ring-done {
+  stroke: var(--you);
+  stroke-linecap: round;
+  transition: stroke-dasharray 240ms var(--o-drift);
 }
 
-/* Where a box's dictation is drawn. With nothing to draw it takes no room, yet it is there: its
+/* The words that may still change, underlined where they stand in the box: a layer over it with the
+   same metrics, its own text unseen. */
+.vc-mirror {
+  position: absolute;
+  z-index: var(--z-raised);
+  margin: 0;
+  overflow: hidden;
+  border-color: transparent;
+  background: none;
+  pointer-events: none;
+  color: transparent;
+  forced-color-adjust: none;
+}
+.vc-mirror span {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--ink-3);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+/* The bubble over the box: under the pops and the sheets, over the page. */
+.vc-bubble {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 55;
+}
+.vc-bubble-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 4px 0 8px;
+  border: 1px solid color-mix(in oklch, var(--you) 30%, var(--rule));
+  border-radius: 999px;
+  background: var(--sheet);
+  box-shadow: 0 10px 26px -14px var(--shadow);
+  font: 500 12.5px / 1 var(--sans);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.vc-bubble[data-kind="finishing"] .vc-bubble-in {
+  padding-right: 13px;
+}
+/* Your lane's end and its node: the halos are the voice. */
+.vc-mark {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.vc-mark i {
+  position: absolute;
+  border-radius: 50%;
+}
+.vc-mark .vc-lane {
+  top: 13px;
+  left: 10px;
+  width: 2px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--you);
+}
+.vc-mark .vc-halo {
+  top: 2px;
+  left: 4px;
+  width: 14px;
+  height: 14px;
+  background: var(--you);
+  opacity: 0;
+}
+.vc-mark .vc-halo:nth-child(3) {
+  opacity: 0.14;
+}
+.vc-mark .vc-node {
+  top: 4px;
+  left: 6px;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--you);
+  background: var(--sheet);
+}
+.vc-bubble:is([data-kind="preparing"], [data-kind="finishing"]) .vc-mark .vc-node {
+  border-color: var(--ink-3);
+}
+.vc-time {
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.vc-stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--tint);
+  -webkit-tap-highlight-color: transparent;
+}
+.vc-stop::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+}
+.vc-stop:hover {
+  background: color-mix(in oklch, var(--you) 20%, var(--sheet));
+}
+.vc-square {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--you);
+}
+.vc-time[hidden],
+.vc-stop[hidden] {
+  display: none;
+}
+
+/* Where a box's dictation says things. With nothing to say it takes no room, yet it is there: its
    going away, or being hidden, is how dictation knows the box went. */
 .vc-seat-empty {
   position: absolute;
@@ -44,7 +184,213 @@ textarea[data-voice-hidden] {
   overflow: hidden;
 }
 
-/* The app's own: a microphone with no box, and words that have nowhere to go. */
+/* The one line under a box. */
+.vc-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+  margin: 4px 2px 0;
+  font: 400 12.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+  text-align: start;
+  animation: vc-in 320ms var(--o-drift) both;
+}
+@keyframes vc-in {
+  from {
+    opacity: 0;
+  }
+}
+.vc-box p {
+  min-width: 0;
+  margin: 0;
+  text-wrap: pretty;
+}
+.vc-box[data-kind="error"] p {
+  color: var(--ink);
+}
+.vc-box[data-kind="error"] p::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.vc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vc-box .btn {
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+  text-align: start;
+}
+.vc-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-inline-start: auto;
+  border-radius: 8px;
+  color: var(--ink-3);
+}
+.vc-x:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.vc-x .ic {
+  width: 14px;
+  height: 14px;
+}
+
+/* The first time: the models as rows. */
+.pop.vc-pop {
+  width: min(324px, calc(100vw - 24px));
+}
+.vc-pop .psurf {
+  padding: 0;
+}
+.vc-choose {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  font: 400 13px / 1.45 var(--sans);
+  color: var(--ink);
+  text-align: start;
+}
+.vc-sheet .vc-choose {
+  padding: 4px 0 0;
+}
+.vc-title {
+  font-weight: 600;
+}
+.vc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.vc-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 9px;
+  row-gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease),
+    border-color 160ms var(--ease);
+}
+.vc-row:has(input:checked) {
+  border-color: color-mix(in oklch, var(--you) 60%, var(--rule));
+  background: var(--tint);
+}
+.vc-row input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--you);
+}
+.vc-row-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-weight: 600;
+}
+.vc-rec {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--you);
+  font: 500 10.5px / 1.4 var(--sans);
+  font-style: normal;
+  color: var(--on-you);
+}
+.vc-row-size {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.vc-row-line {
+  grid-column: 2 / -1;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.vc-stays {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.vc-choose .vc-yes {
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+}
+
+/* Preferences: the same steps, with their details. */
+.vc-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.vc-settings ul {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vc-settings li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vc-settings li p {
+  margin: 0;
+}
+.vc-settings .vc-box {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--sheet);
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.vc-licence {
+  font-size: 12px;
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.vc-licence:hover {
+  color: var(--ink);
+}
+.vc-box progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--you);
+}
+
+/* The app's own: a microphone with no bubble in sight, and words that have nowhere to go. */
 .vc-shell {
   position: fixed;
   top: 60px;
@@ -89,159 +435,66 @@ textarea[data-voice-hidden] {
   font-family: var(--serif);
 }
 
-.vc-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  margin: 4px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--rule-2);
-  border-radius: 12px;
-  background: var(--sheet);
-  font: 400 13.5px / 1.5 var(--sans);
-  color: var(--ink);
-  text-align: start;
+/* The rows of buttons a microphone stands in: at the right, the microphone before the send. */
+.hb-own .hb-foot {
+  justify-content: flex-end;
 }
-.vc-box p {
-  margin: 0;
-  text-wrap: pretty;
+.actions:has(.vc-mic) {
+  justify-content: flex-end;
 }
-.vc-title {
-  font-weight: 600;
-}
-.vc-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.vc-acts > p {
-  flex: 1 1 200px;
-}
-.vc-box .vc-acts .btn {
-  height: auto;
-  min-height: 32px;
-  white-space: normal;
-  text-align: start;
-}
-.vc-licence {
-  font-size: 12px;
-  color: var(--ink-3);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.vc-licence:hover {
-  color: var(--ink);
-}
-.vc-box progress {
-  width: 100%;
-  height: 6px;
-  accent-color: var(--you);
-}
-
-.vc-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-.vc-box .vc-status p {
-  margin: 0;
-}
-.vc-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--warn);
-}
-.vc-box[data-kind="finishing"] .vc-dot {
-  background: var(--ink-3);
-}
-
-.vc-text {
-  position: relative;
-  max-height: min(34vh, 240px);
-  overflow-y: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: 400 16px / 1.6 var(--serif);
-  font-variation-settings: "opsz" 18;
-}
-.vc-provisional {
-  font-style: italic;
-  color: var(--ink-2);
-  text-decoration: underline dotted;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 3px;
-}
-.vc-caret {
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  margin-inline: 1px;
-  vertical-align: -0.15em;
-  background: var(--you);
-}
-.vc-hint {
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-
-.vc-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.vc-settings ul {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.vc-settings li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.vc-settings li p {
-  margin: 0;
-}
-
-/* A phone: targets a finger can hit, and the mic beside the sheets' two moves. */
-@media (pointer: coarse) {
-  .vc-mic {
-    width: 44px;
-    height: 44px;
-  }
-  .vc-box .vc-acts .btn {
-    min-height: 44px;
-  }
+.actions:has(.vc-mic) .closeas {
+  flex-basis: 100%;
+  text-align: end;
 }
 .p-sb-acts:has(.vc-mic) {
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.25fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.25fr);
   align-items: center;
 }
 .capture .cap-acts .vc-mic {
   width: 48px;
   height: 48px;
 }
-.nsheet .vc-box {
-  margin: 12px 0 0;
+
+/* Sending while it listens says so on the button, also where the button is only its arrow. */
+.hb-send[data-closing] {
+  width: auto;
+  padding: 0 12px;
+}
+.hb-send[data-closing] .lb {
+  display: inline;
+}
+.hb-send[data-closing] .ic {
+  display: none;
+}
+
+/* A phone: targets a finger can hit. */
+@media (pointer: coarse) {
+  .vc-mic {
+    width: 44px;
+    height: 44px;
+  }
+  .vc-box .btn {
+    min-height: 44px;
+  }
+  .vc-x {
+    width: 44px;
+    height: 44px;
+  }
+  .vc-row,
+  .vc-choose .vc-yes {
+    min-height: 48px;
+  }
 }
 
 @media (forced-colors: active) {
-  .vc-mic[aria-pressed="true"] {
+  .vc-mic[data-state="listening"] {
     border: 2px solid Highlight;
   }
-  .vc-caret,
-  .vc-dot {
+  .vc-mirror span {
+    text-decoration-color: CanvasText;
+  }
+  .vc-mark i,
+  .vc-square {
     background: CanvasText;
   }
 }

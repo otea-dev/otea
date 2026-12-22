@@ -7,8 +7,10 @@ export interface Seat {
   id: object;
   box: string;
   element: Element;
-  // The text box the words go into, where there is one (the settings have none).
+  // The text box the words go into, where there is one (the settings have none), and its
+  // microphone.
   field?: () => Element | null;
+  mic?: () => Element | null;
 }
 
 const taken = new Set<Seat>();
@@ -70,13 +72,13 @@ export const inSight = (element: Element | null | undefined): boolean =>
 const seatsOf = (id: object, box?: string) =>
   [...taken].filter((seat) => seat.id === id && (box === undefined || seat.box === box));
 
-// The box is in sight, its text box with it (which dictation itself hides while it listens).
+// The box is in sight, its text box with it, and the microphone that stops it where there is one.
 export function seated(id: object, box?: string): boolean {
   return seatsOf(id, box).some((seat) => {
     if (!inSight(seat.element)) return false;
     if (!seat.field) return true;
-    const field = seat.field();
-    return !!field?.isConnected && inSight(field.parentElement);
+    const mic = seat.mic?.();
+    return inSight(seat.field()) && (!mic || inSight(mic));
   });
 }
 

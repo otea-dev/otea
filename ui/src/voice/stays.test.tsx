@@ -4,15 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { setLanguage } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
-import {
-  buttonNamed,
-  type Mounted,
-  mount,
-  press,
-  settle,
-  stubServer,
-  typeInto,
-} from '../test-dom.tsx';
+import { type Mounted, mount, press, settle, stubServer, typeInto } from '../test-dom.tsx';
 import { Composer } from '../views/hablar/Composer.tsx';
 import { bytesOf, MODELS } from './catalog.ts';
 import { type Deps, installDictation } from './controller.ts';
@@ -101,11 +93,14 @@ const open = async (phone = false) => {
   return page.root;
 };
 const mic = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('.vc-mic');
-// A tap on the microphone, and what it opens: the first one brings dictation's chunk, which on a
-// busy machine takes longer than the page's own turns.
+// A tap on the microphone, and what it opens (the models' window, or the listening): the first one
+// brings dictation's chunk, which on a busy machine takes longer than the page's own turns.
+const opened = () =>
+  document.querySelector('.vc-choose') ??
+  document.querySelector('.vc-bubble[data-kind="listening"]');
 const tapMic = async (root: HTMLElement) => {
   await press(mic(root));
-  for (let i = 0; i < 400 && !root.querySelector('.vc-box'); i++) await settle();
+  for (let i = 0; i < 400 && !opened(); i++) await settle();
 };
 const speak = async () => {
   await act(async () => chunk(new Float32Array(RATE).fill(0.2)));
@@ -123,12 +118,16 @@ it('asks before anything is downloaded, saying the size and that the audio stays
   const sent = stubServer();
   const root = await open();
   await tapMic(root);
-  const box = root.querySelector('.vc-box');
-  expect(box?.textContent).toContain(`${Math.round(bytesOf(MODELS.parakeet) / 1e6)} MB`);
-  expect(box?.textContent).toContain('El audio no sale de este dispositivo');
+  // A small window by the microphone, not a panel inside the box.
+  const window = document.querySelector('.vc-choose');
+  expect(root.contains(window)).toBe(false);
+  expect(window?.textContent).toContain(`${Math.round(bytesOf(MODELS.parakeet) / 1e6)} MB`);
+  expect(window?.textContent).toContain('El audio no sale de este dispositivo');
+  expect(window?.textContent).toContain('Recomendado');
+  expect(window?.textContent).not.toContain('licencia');
   expect(downloads).toEqual([]);
   expect(micOpen).toBe(false);
-  await press(root.querySelector('.vc-yes'));
+  await press(document.querySelector('.vc-yes'));
   expect(downloads).toEqual(['parakeet']);
   expect(micOpen).toBe(false);
   expect(sent).toEqual([]);
@@ -144,15 +143,14 @@ it('writes at the caret, and sends nothing until the person presses Send', async
   field.setSelectionRange(5, 5);
   await tapMic(root);
   await speak();
-  // While listening: the words so far are marked as provisional, not by colour alone, and nothing
-  // can be sent.
-  const provisional = root.querySelector('.vc-provisional');
-  expect(provisional?.textContent).toBe('mundo entero.');
-  expect(provisional?.getAttribute('title')).toBe('Provisional: puede cambiar');
-  expect(root.querySelector<HTMLButtonElement>('.hb-send')?.disabled).toBe(true);
+  // While listening: the words so far are in the box, underlined as provisional (not told apart by
+  // colour alone), and nothing has been sent.
+  expect(field.value).toBe('Hola mundo entero. y adiós');
+  expect(document.querySelector('.vc-mirror span')?.textContent).toBe('mundo entero.');
   expect(sent).toEqual([]);
 
-  await press(buttonNamed(root, 'Listo'));
+  await press(mic(root));
+  for (let i = 0; i < 8; i++) await settle();
   expect(field.value).toBe('Hola mundo entero. y adiós');
   expect(micOpen).toBe(false);
   expect(sent).toEqual([]);
@@ -177,16 +175,4 @@ it('leaving the conversation closes the microphone and keeps the words in its dr
   expect(micOpen).toBe(false);
   root = await open();
   expect(root.querySelector('textarea')?.value).toBe('Antes. mundo entero.');
-});
-
-it('cancel leaves what was typed as it was', async () => {
-  have = true;
-  const root = await open();
-  const field = root.querySelector('textarea') as HTMLTextAreaElement;
-  await typeInto(field, 'Lo que escribí');
-  await tapMic(root);
-  await speak();
-  await press(buttonNamed(root, 'Cancelar'));
-  expect(field.value).toBe('Lo que escribí');
-  expect(micOpen).toBe(false);
 });
