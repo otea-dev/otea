@@ -12,7 +12,6 @@ import {
   listProcesses,
   type ProcessRow,
   parentOf,
-  withMsysParents,
 } from '../../src/cli/owner.ts';
 
 export type Starter = { pid: number; started?: number };
@@ -54,9 +53,9 @@ function asked(
   const wanted = fold(straight(script));
   const at = fold(line).indexOf(wanted);
   if (at < 0) return undefined;
-  const words = (line.slice(at + wanted.length).match(/"[^"]*"|[^\s"]+/g) ?? []).map((word) =>
-    word.replace(/^"|"$/g, ''),
-  );
+  // The shim quotes the script, so what follows it starts with the quote that closes it.
+  const rest = line.slice(at + wanted.length).replace(/^"/, '');
+  const words = (rest.match(/(?:"[^"]*"|[^\s"])+/g) ?? []).map((word) => word.replaceAll('"', ''));
   const verb = words.find((word) => !word.startsWith('-'));
   const kind =
     verb === 'mcp' ? 'mcp' : verb === 'wait' || words.includes('--wait') ? 'wait' : undefined;
@@ -159,22 +158,45 @@ export function notBack(before: readonly Run[], now: Runs): Run[] {
   });
 }
 
-// The process table with this app's runs in it; undefined when the system does not say. A command
-// run through Git Bash has its parents told by that shell's own ps (owner.ts).
-export async function listRuns(app: {
-  script: string;
-  windows: boolean;
-  signal?: AbortSignal;
-}): Promise<Runs | undefined> {
+const isBash = (row: ProcessRow) => /^(ba)?sh(\.exe)?$/i.test(row.name);
+
+// The Git Bash shell to ask about a run whose program the table does not reach: Windows names as
+// parent a process whose own parent is gone (a stub of the shell, its `timeout`), and only a Git
+// Bash's ps still links it. The shell above the run, else any that runs: its ps lists them all.
+function lostShell(
+  rows: readonly ProcessRow[],
+  app: { script: string; windows: boolean },
+): number | undefined {
+  const lost = appRuns(rows, app).filter((run) => !run.starter);
+  if (lost.length === 0) return undefined;
+  const byPid = new Map(rows.map((row) => [row.pid, row]));
+  for (const run of lost) {
+    const seen = new Set<number>();
+    let above = byPid.get(byPid.get(run.pid)?.parent ?? -1);
+    while (above && !seen.has(above.pid)) {
+      if (isBash(above)) return above.pid;
+      seen.add(above.pid);
+      above = parentOf(byPid, above);
+    }
+  }
+  return rows.find(isBash)?.pid;
+}
+
+// The system's listing (owner.ts), asked from the process `start`: it names the program files of that
+// one and of those above it, which is how a Git Bash is found and its ps asked.
+type List = (signal: AbortSignal, start?: number) => Promise<{ rows: ProcessRow[] } | undefined>;
+
+// The process table with this app's runs in it; undefined when the system does not say.
+export async function listRuns(
+  app: { script: string; windows: boolean; signal?: AbortSignal },
+  list: List = listProcesses,
+): Promise<Runs | undefined> {
   const signal = app.signal ?? AbortSignal.timeout(8_000);
-  const table = await listProcesses(signal);
+  const table = await list(signal);
   if (!table) return undefined;
   let { rows } = table;
-  const byPid = new Map(rows.map((row) => [row.pid, row]));
-  const lost = appRuns(rows, app).find((run) => !run.starter);
-  const shell = lost && byPid.get(byPid.get(lost.pid)?.parent ?? -1);
-  if (app.windows && shell && isShell(shell.name))
-    rows = (await withMsysParents(rows, shell.pid, signal))?.rows ?? rows;
+  const shell = app.windows ? lostShell(rows, app) : undefined;
+  if (shell !== undefined) rows = (await list(signal, shell))?.rows ?? rows;
   return { runs: appRuns(rows, app), rows };
 }
 
