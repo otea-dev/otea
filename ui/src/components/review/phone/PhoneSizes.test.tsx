@@ -99,7 +99,7 @@ describe('a capture of several sizes on a phone', () => {
         files={files}
         at={0}
         canNote
-        decide={{ seen: 0 }}
+        decide={{}}
         renderFile={() => null}
       />,
     );

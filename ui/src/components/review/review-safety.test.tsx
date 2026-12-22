@@ -165,7 +165,6 @@ beforeEach(() => {
 });
 
 const decide = (approve: Partial<NonNullable<ReaderDecide['approve']>> = {}): ReaderDecide => ({
-  seen: 0,
   approve: { label: 'Aprobar', onClick: () => asks++, confirm: () => confirms++, ...approve },
   back: { label: 'Devolver', direct: true, onClick: () => undefined },
 });

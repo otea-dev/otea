@@ -625,7 +625,7 @@ function Shell({
     // why.
     if (decide?.back?.direct || (takes && total > 0)) {
       setPanel(panel === 'send' ? 'none' : 'send');
-    } else decide?.back?.onClick(0);
+    } else decide?.back?.onClick?.();
   };
 
   // ---- keys ----

@@ -79,7 +79,7 @@ import {
   waitBlock,
   waitRows,
 } from './board-item.ts';
-import { cautionKeyOf, type PressHow, useCaution } from './caution.ts';
+import { cautionKeyOf, useCaution } from './caution.ts';
 import { Details, detailCells, Value } from './Details.tsx';
 import { useDrift } from './drift.ts';
 import { boardFactsOf, factsOf, standAgentOf, standOf } from './facts.ts';
@@ -774,20 +774,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     };
     requestAnimationFrame(press);
   };
-  // Devolver from inside the reader does what it says, there: the item goes back with the comments
-  // already left (and the words typed in the reader's box, which `left` counts, left as one more
-  // before this runs), and the reader closes once it went. What it cannot do it says in the reader,
-  // which stays open. `left`: comments the reader has just left, which this page has not read yet.
-  const sendBackFromReader = async (c: MoveChoice, left: number): Promise<string | null> => {
-    if (reviewComments.length + left === 0) return t('notes.back.needs');
-    try {
-      await app.move(item.id, c.move.to, '', toastOf('sendback', item.title, word(c.move.to)));
-    } catch (error) {
-      return refusalOf(error, t('sheet.refused'));
-    }
-    closeReader();
-    return null;
-  };
   const choices = plan.primary ? [plan.primary, ...plan.quiet] : plan.quiet;
   const approveChoice = choices.find((c) => c.kind === 'approve' && !c.blocked);
   // Aprobar stands on the page, held or not: a question or a stuck item offers none.
@@ -815,14 +801,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
   // It also asks for what was not seen, a required part missing and the notes not sent, never as a
   // block (v2Caution).
-  const cautionOf = (c: MoveChoice, typed = 0) => {
+  const cautionOf = (c: MoveChoice) => {
     if (!live || c.kind !== 'approve') return null;
     const group = shortGroupCaution(evidenceGaps(live, item).groups, c.label);
     return v2Caution({
       group,
       unseen: barUnseen,
       required: barRequired,
-      notes: reviewComments.length + typed,
+      notes: reviewComments.length,
       action: c.label,
     });
   };
@@ -839,7 +825,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       : null;
   const decide = deciding
     ? {
-        seen: readable.filter((e) => seen.has(e.id)).length,
         notice: reviewComments.length
           ? t('notes.review.notice', { count: reviewComments.length })
           : undefined,
@@ -858,21 +843,16 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                     onClick: () => pressMove(backChoice.move.to),
                     targets: backs.map((c) => ({ to: c.move.to, label: c.label })),
                   }
-                : {
-                    label: t('notes.back.sendPlain'),
-                    comments: reviewComments.length,
-                    direct: true as const,
-                    labelWith: (count: number) => t('notes.back.send', { count }),
-                    onClick: (left: number) => sendBackFromReader(backChoice, left),
-                  }),
+                : // Sent from the review itself, with the comments already left.
+                  { label: t('notes.back.sendPlain'), direct: true as const }),
             },
         // A group short asks once, here, with the reader open; the second press closes it and goes.
         approve: approveChoice
           ? {
               label: approveChoice.label,
               ask: stepAsk(approveChoice) ?? undefined,
-              onClick: (how?: PressHow) => {
-                if (careful.press(approveChoice, how) === null) {
+              onClick: () => {
+                if (careful.press(approveChoice) === null) {
                   // The page's own button, pressed for the reader, is this same press.
                   careful.letThrough(approveChoice.move.to);
                   pressMove(approveChoice.move.to);
@@ -900,7 +880,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       : undefined;
   const reviewDecide = heldBack
     ? {
-        ...(decide ?? { seen: 0 }),
+        ...decide,
         approve: { label: heldBack.label, blocked: heldBack.blocked, onClick: () => undefined },
       }
     : decide;

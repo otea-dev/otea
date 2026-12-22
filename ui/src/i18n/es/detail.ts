@@ -406,8 +406,6 @@ export const detail = {
     other: 'Devolver con {count} comentarios',
   },
   'notes.back.sendPlain': 'Devolver',
-  'notes.back.needs':
-    'No se devolvió: deja un comentario en un archivo o escribe qué hay que cambiar.',
   'notes.left.edit': 'Editar',
   'notes.left.remove': 'Quitar',
   'notes.left.save': 'Guardar',

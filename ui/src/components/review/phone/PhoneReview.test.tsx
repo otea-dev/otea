@@ -189,7 +189,6 @@ const base: PhoneReviewProps = {
   project: 'p1',
   renderFile,
   decide: {
-    seen: 0,
     notices: ['El asistente: revisa el pie.'],
     approve: { label: 'Aprobar', onClick: approve },
     back: { label: 'Devolver', direct: true, onClick: back },
@@ -375,7 +374,7 @@ describe('Aprobar', () => {
   it('goes through the page’s move with the hand-off it was read on', async () => {
     const confirm = vi.fn();
     await open({
-      decide: { seen: 0, approve: { label: 'Aprobar', onClick: approve, confirm } },
+      decide: { approve: { label: 'Aprobar', onClick: approve, confirm } },
     });
     await press('Aprobar');
     clock += 1000;
@@ -615,7 +614,7 @@ describe('notes on a phone', () => {
       { to: 'todo.doing', label: 'A Hacer' },
     ];
     await open({
-      decide: { seen: 0, back: { label: 'Devolver…', targets, onClick: back } },
+      decide: { back: { label: 'Devolver…', targets, onClick: back } },
     });
     await leaveNote('Falta la cola');
     await press(/^Devolver/);
@@ -641,7 +640,6 @@ describe('notes on a phone', () => {
     await open({
       note: { left, pending: () => true },
       decide: {
-        seen: 0,
         approve: { label: 'Aprobar', onClick: approve },
         back: { label: 'Devolver…', targets, onClick: back },
       },

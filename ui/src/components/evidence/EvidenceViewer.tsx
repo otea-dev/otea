@@ -14,7 +14,6 @@ import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/index.ts';
 import { useBlind, useSideWord } from '../../preset-words.ts';
 import type { Evidence } from '../../types.ts';
-import type { PressHow } from '../../views/detail/caution.ts';
 import type { ItemNote } from '../../views/detail/notes.ts';
 import { sendThenClear } from '../note-send.ts';
 import { readerStep } from './arrows.ts';
@@ -166,20 +165,14 @@ export function EvidenceViewer({
 // Deciding from inside the review (desk and phone), when the item waits for your verdict: the page's
 // own moves. Approve never waits for the files left unseen.
 export type ReaderDecide = {
-  seen: number;
   // A line that never holds the moves: review comments that go with a send-back.
   notice?: string | undefined;
-  // `onClick` gets how many comments the reader has just left for it (the words typed in its box go
-  // first, as one), and may answer with why it did not go (said in the reader, which stays open),
-  // or null once it did. With `comments` and `labelWith`, the button says how many go with it.
   back?:
     | {
         label: string;
-        onClick: (left: number) => void | Promise<string | null>;
-        comments?: number;
-        labelWith?: (count: number) => string;
-        // It does the send-back itself, where it is: a host that closes the reader first for a move
-        // (the phone's) leaves it open for this one.
+        // The page's own box or move, for when the review has nothing of its own to send.
+        onClick?: () => void;
+        // The review sends it itself, where it is, with what it holds.
         direct?: true;
         // Where there is more than one way back: the desk's review offers them and sends to the
         // one picked, with its notes, as one act.
@@ -191,16 +184,12 @@ export type ReaderDecide = {
         asReason?: true;
       }
     | undefined;
-  // `hold`: true when the move waits for a second press (its line shows here in `warn`), so a
-  // host that closes the reader first leaves it open instead. Both get how the press came: a
-  // double-click or a held key is no second press. For the desk's review, which asks itself:
   // `ask`, what the page would ask of its own before this approval; `confirm`, approve now, the
   // question answered (called once, on the review's own second press); `blocked`, why it cannot.
   approve?:
     | {
         label: string;
-        onClick: (how?: PressHow) => void;
-        hold?: (how?: PressHow) => boolean;
+        onClick: () => void;
         ask?: string | undefined;
         // `handoff`: the hand-off the review looked at, for the server to hold the move to it.
         confirm?: (handoff?: string) => void;

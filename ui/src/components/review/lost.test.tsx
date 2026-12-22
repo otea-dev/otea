@@ -133,7 +133,7 @@ function Desk({ at = 0, notes = note }: { at?: number; notes?: ReaderNote }) {
       at={shown}
       onAt={setAt}
       note={notes}
-      decide={{ seen: 0, approve: { label: 'Aprobar', onClick: () => {} } }}
+      decide={{ approve: { label: 'Aprobar', onClick: () => {} } }}
     />
   );
 }
@@ -145,7 +145,7 @@ const phone = (at = 0) => (
     at={at}
     canNote
     note={note}
-    decide={{ seen: 0, approve: { label: 'Aprobar', onClick: () => {} } }}
+    decide={{ approve: { label: 'Aprobar', onClick: () => {} } }}
     renderFile={(f) => <p>{f.filename}</p>}
   />
 );

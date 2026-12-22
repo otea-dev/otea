@@ -105,7 +105,6 @@ beforeEach(() => {
 });
 
 const decide = (): ReaderDecide => ({
-  seen: 0,
   approve: { label: 'Aprobar', onClick: () => approved++ },
   back: { label: 'Devolver', direct: true, onClick: () => undefined },
 });

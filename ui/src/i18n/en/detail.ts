@@ -401,7 +401,6 @@ export const detail = {
     other: 'Send back with {count} comments',
   },
   'notes.back.sendPlain': 'Send back',
-  'notes.back.needs': 'Not sent back: leave a comment on a file or write what to change.',
   'notes.left.edit': 'Edit',
   'notes.left.remove': 'Remove',
   'notes.left.save': 'Save',

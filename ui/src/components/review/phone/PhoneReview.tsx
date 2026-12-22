@@ -656,7 +656,7 @@ function Body({
     if (back.direct) return setRefusal(rv('notes.nothing'));
     // With nothing of the review to take, the page's own box asks why.
     onClose();
-    void back.onClick(total);
+    back.onClick?.();
   };
 
   const mine = current ? status(current) : undefined;
