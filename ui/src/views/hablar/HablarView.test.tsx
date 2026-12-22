@@ -1885,6 +1885,19 @@ const enter = (field: Element | null | undefined, init: KeyboardEventInit, keyCo
 // The first connection takes the «no assistant yet» page away: the steps whose text was copied stay
 // open where it was. With the computer out of reach the page only has a copy of what it last read, so
 // the line says nothing of an assistant from it.
+type Changes = { to: (next: Partial<App>) => void };
+
+// A phone's page whose app the test changes from outside, as the stream does.
+function Changing({ ctl }: { ctl: Changes }) {
+  const [app, setApp] = useState<Partial<App>>({ assistant: null, phone: true });
+  ctl.to = (next) => setApp((was) => ({ ...was, ...next }));
+  return (
+    <AppTestProvider value={testApp({ now: NOW, ...app })}>
+      <HablarView />
+    </AppTestProvider>
+  );
+}
+
 describe('the first connection', () => {
   async function connect() {
     vi.stubGlobal('navigator', {
@@ -1892,22 +1905,13 @@ describe('the first connection', () => {
       clipboard: { writeText: async () => undefined },
     });
     server(conversation({ assistant: null }));
-    let change: (next: Partial<App>) => void = () => undefined;
-    function Changing() {
-      const [app, setApp] = useState<Partial<App>>({ assistant: null, phone: true });
-      change = (next) => setApp((was) => ({ ...was, ...next }));
-      return (
-        <AppTestProvider value={testApp({ now: NOW, ...app })}>
-          <HablarView />
-        </AppTestProvider>
-      );
-    }
-    page = mount(<Changing />);
+    const ctl: Changes = { to: () => undefined };
+    page = mount(<Changing ctl={ctl} />);
     await settle();
     await press(buttonNamed(page.root, 'Copiar el texto'));
-    await act(async () => change({ assistant: assistantOf(conversation()) }));
+    await act(async () => ctl.to({ assistant: assistantOf(conversation()) }));
     await settle();
-    return { root: page.root, change };
+    return { root: page.root, change: ctl.to };
   }
 
   it('keeps the steps open, the third saying it is connected', async () => {
@@ -1918,6 +1922,7 @@ describe('the first connection', () => {
 
   it('says nothing of the assistant from a copy, with the computer out of reach', async () => {
     const { root, change } = await connect();
+    expect(q(root, '.hb-away')).not.toBeNull();
     await act(async () => change({ sync: { offline: true, syncedAt: NOW } }));
     expect(q(root, '.hb-away')).toBeNull();
   });
