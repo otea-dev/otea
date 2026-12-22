@@ -393,6 +393,38 @@ describe('what changed between two captures', () => {
     page = undefined;
   });
 
+  it('is said on a card of the phone when no line can be drawn', async () => {
+    // Two files whose bytes differ and look alike.
+    canvas(false, '/neither');
+    const after = file(991, 'c.png', 'image');
+    const before = file(990, 'c.png', 'image');
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, phone: true }}>
+        <PictureView
+          compact
+          item={item(after, before)}
+          variants={[
+            {
+              key: 'v',
+              label: 'c',
+              before: { src: '/old990', name: 'c.png', evidence: before },
+              after: { src: '/new990', name: 'c.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    for (const ms of [100, 400, 100]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
+    await settle();
+    expect(page.root.querySelectorAll('.vw-zone')).toHaveLength(0);
+    expect(page.root.textContent).toContain('No encontré diferencias a la vista');
+    vi.restoreAllMocks();
+  });
+
   it('says it could not be worked out, and never that nothing changed', async () => {
     canvas(true);
     const root = await open(960);
