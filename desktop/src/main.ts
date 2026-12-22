@@ -111,7 +111,12 @@ import { cooldown, throttle } from './throttle.ts';
 import { keepInTray } from './tray-close.ts';
 import { cutMessage, trayRestart } from './tray-restart.ts';
 import { createUpdateDesk } from './update-desk.ts';
-import { cancelWhenOutOfSight, restartWithNotice, stillWanted } from './update-restart.ts';
+import {
+  cancelWhenOutOfSight,
+  restartInstall,
+  restartWithNotice,
+  stillWanted,
+} from './update-restart.ts';
 import { type Notice, type Restart, startUpdates, type UpdateFlow, updateMode } from './updates.ts';
 import { stepZoom, wheelPace, type ZoomMove, zoomKey } from './zoom.ts';
 
@@ -904,7 +909,7 @@ class Shell {
           // On Windows the person asked for this restart, so the installer runs where they can see
           // it: its small window with a line stays up until it reopens Otea (build/installer.nsh).
           // It asks nothing. A quit that installs on its own stays silent.
-          autoUpdater.quitAndInstall(!IS_WIN, true);
+          autoUpdater.quitAndInstall(...restartInstall(process.platform));
           autoUpdater.removeListener('error', onError);
           if (failed) throw failed;
         },

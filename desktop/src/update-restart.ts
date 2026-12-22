@@ -30,6 +30,13 @@ export async function stillWanted(o: {
   return o.ask();
 }
 
+// What quitAndInstall is given for a restart the person asked for: on Windows the installer is not
+// silent, so it is seen, and it opens Otea again (build/installer.nsh). A quit that installs on its
+// own is electron-updater's: silent, and Otea stays closed.
+export const restartInstall = (
+  platform: NodeJS.Platform,
+): [isSilent: boolean, isForceRunAfter: boolean] => [platform !== 'win32', true];
+
 // How long the install waits at most for what is done before it.
 export const BEFORE_MS = 6000;
 
