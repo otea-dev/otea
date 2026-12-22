@@ -17,8 +17,10 @@ describe('a project whose data cannot be read', () => {
   beforeEach(async () => {
     here = tempGitRepo();
     damaged = tempGitRepo();
-    for (const repo of [here, damaged]) {
-      const made = await person(repo.dir)('init');
+    // The one worked in keeps its data in its own folder: a server started here in this process
+    // holds it until the process ends, and the test home must be removable.
+    for (const [repo, ...where] of [[here, '--local'], [damaged]] as const) {
+      const made = await person(repo.dir)('init', ...where);
       expect(made.code, made.err).toBe(0);
     }
     const project = openProject(damaged.dir);
