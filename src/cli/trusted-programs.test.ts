@@ -89,21 +89,21 @@ describe('the programs whose answer is trusted', () => {
     ['Scoop for all users', 'C:\\ProgramData\\scoop\\apps\\git\\current'],
     ['MSYS2 of Scoop for all users', 'C:\\ProgramData\\scoop\\apps\\msys2\\current'],
     ['Cmder', 'C:\\tools\\Cmder\\vendor\\git-for-windows'],
-  ])('knows the ps of %s', (_what, root) => {
+  ])('knows the ps of %s', async (_what, root) => {
     const shell = `${root}\\usr\\bin\\bash.exe`;
 
-    expect(gitPsFor(shell, () => true)?.toLowerCase()).toBe(
+    expect((await gitPsFor(shell, () => true))?.toLowerCase()).toBe(
       `${root}\\usr\\bin\\ps.exe`.toLowerCase(),
     );
   });
 
-  it('knows the ps of an installation on the computer’s PATH, and of no other', () => {
+  it('knows the ps of an installation on the computer’s PATH, and of no other', async () => {
     const onPath = () => ['D:\\PortableGit\\cmd', '%SystemRoot%\\system32', 'D:\\tools'];
     const ps = (shell: string) => gitPsFor(shell, () => true, onPath);
 
-    expect(ps('D:\\PortableGit\\usr\\bin\\sh.exe')).toBe('D:\\PortableGit\\usr\\bin\\ps.exe');
-    expect(ps('D:\\PortableGit\\bin\\bash.exe')).toBe('D:\\PortableGit\\usr\\bin\\ps.exe');
-    expect(ps('D:\\Downloads\\PortableGit\\usr\\bin\\sh.exe')).toBeUndefined();
+    expect(await ps('D:\\PortableGit\\usr\\bin\\sh.exe')).toBe('D:\\PortableGit\\usr\\bin\\ps.exe');
+    expect(await ps('D:\\PortableGit\\bin\\bash.exe')).toBe('D:\\PortableGit\\usr\\bin\\ps.exe');
+    expect(await ps('D:\\Downloads\\PortableGit\\usr\\bin\\sh.exe')).toBeUndefined();
   });
 
   // Its answer fills a parent the system lost. It never takes the place of one the system lists: a

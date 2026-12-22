@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { win32 } from 'node:path';
@@ -31,23 +31,31 @@ function usualRoots(): string[] {
   ];
 }
 
+// What reg.exe prints of a key's value, or nothing. Never waited for on the thread: one that hangs
+// would hold everything else, a quit's time limit among it.
+function query(args: readonly string[]): Promise<string> {
+  return new Promise((done) => {
+    try {
+      execFile(
+        systemProgram('reg.exe'),
+        ['query', ...args],
+        { encoding: 'utf8', timeout: 5000, windowsHide: true },
+        (error, out) => done(error ? '' : out),
+      );
+    } catch {
+      done('');
+    }
+  });
+}
+
 // The computer's own PATH, which only an administrator writes: not the one the caller runs with.
-function machinePath(): string[] {
-  try {
-    const out = execFileSync(
-      systemProgram('reg.exe'),
-      [
-        'query',
-        'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment',
-        '/v',
-        'Path',
-      ],
-      { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
-    );
-    return /\sPath\s+REG(?:_EXPAND)?_SZ\s+(.+?)\s*$/im.exec(out)?.[1]?.split(';') ?? [];
-  } catch {
-    return [];
-  }
+async function machinePath(): Promise<string[]> {
+  const out = await query([
+    'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment',
+    '/v',
+    'Path',
+  ]);
+  return /\sPath\s+REG(?:_EXPAND)?_SZ\s+(.+?)\s*$/im.exec(out)?.[1]?.split(';') ?? [];
 }
 
 // The installation a PATH folder belongs to: its cmd, bin, usr\bin or mingw64\bin. One written with
@@ -67,18 +75,10 @@ function rootsOnPath(entries: readonly string[]): string[] {
 }
 
 // Where Git's installer wrote that it put it, for one installed somewhere else.
-function registeredRoots(): string[] {
-  try {
-    const out = execFileSync(
-      systemProgram('reg.exe'),
-      ['query', 'HKLM\\SOFTWARE\\GitForWindows', '/v', 'InstallPath', '/reg:64'],
-      { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
-    );
-    const found = /InstallPath\s+REG_SZ\s+(.+?)\s*$/m.exec(out);
-    return found ? [found[1] as string] : [];
-  } catch {
-    return [];
-  }
+async function registeredRoots(): Promise<string[]> {
+  const out = await query(['HKLM\\SOFTWARE\\GitForWindows', '/v', 'InstallPath', '/reg:64']);
+  const found = /InstallPath\s+REG_SZ\s+(.+?)\s*$/m.exec(out);
+  return found ? [found[1] as string] : [];
 }
 
 const real = (path: string) => {
@@ -91,14 +91,15 @@ const real = (path: string) => {
 
 // The ps of the installation `shell` is part of, or undefined when it is part of none. The cheap
 // places are looked at first: the registry is asked only when they do not hold the shell.
-export function gitPsFor(
+export async function gitPsFor(
   shell: string,
   exists: (path: string) => boolean = existsSync,
-  path: () => readonly string[] = machinePath,
-): string | undefined {
+  path: () => readonly string[] | Promise<readonly string[]> = machinePath,
+): Promise<string | undefined> {
   const folder = real(win32.dirname(shell));
-  for (const roots of [usualRoots, registeredRoots, () => rootsOnPath(path())]) {
-    for (const root of roots()) {
+  const places = [usualRoots, registeredRoots, async () => rootsOnPath(await path())];
+  for (const roots of places) {
+    for (const root of await roots()) {
       const holds = [win32.join(root, 'usr', 'bin'), win32.join(root, 'bin')];
       if (!holds.some((each) => real(each) === folder)) continue;
       const ps = win32.join(root, 'usr', 'bin', 'ps.exe');
