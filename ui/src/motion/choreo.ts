@@ -18,6 +18,9 @@ export type Part = {
   T1?: number;
   // Exists only under reduced motion (it holds the element at `to` in full motion).
   ronly?: boolean;
+  // A way of its own for the first opening, from closed: its keyframes, already timed. Every later
+  // move goes from where the element is, on `from` and `to`.
+  open?: { kf: Keyframe[]; ms: number } | undefined;
 };
 
 type Running = Part & {
@@ -35,7 +38,7 @@ export const part = (
   T: number,
   curve: Curve,
   d0 = 0,
-  extra: Partial<Pick<Part, 'd1' | 'T1' | 'ronly'>> = {},
+  extra: Partial<Pick<Part, 'd1' | 'T1' | 'ronly' | 'open'>> = {},
 ): Part => ({ el, from, to, T, curve, d0, ...extra });
 
 // The close delays that mirror the open, and the gesture's length.
@@ -103,10 +106,15 @@ export class Choreo {
         delay = (dir ? p.d0 : (p.d1 ?? 0)) * prog;
         if (p.ronly) kf = [p.to, p.to];
       }
+      const own = dir && !R && !p.anim ? p.open : undefined;
+      if (own) {
+        kf = own.kf;
+        T = own.ms;
+      }
       p.anim = p.el.animate(kf, {
         duration: T,
         delay,
-        easing: R ? C.drift : C[p.curve],
+        easing: own ? C.linear : R ? C.drift : C[p.curve],
         fill: 'both',
       });
       p.start = now;
