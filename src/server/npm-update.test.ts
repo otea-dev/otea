@@ -449,6 +449,112 @@ describe('the words of the new version', () => {
   });
 });
 
+// The command installs the latest there is, which may be newer than the one heard of this morning:
+// opening the window, or copying the command, looks again, so the version named is the one installed.
+describe('the window looks again', () => {
+  const words = async (d: ReturnType<typeof desk>) =>
+    (await d.call('/api/update/words', { method: 'POST', body: {} })).json() as Promise<
+      Record<string, any>
+    >;
+  const released = (latest: () => string) =>
+    network({
+      latest: () => new Response(JSON.stringify({ version: latest() })),
+      texts: Object.fromEntries(
+        ['0.12.0', '0.13.0', '0.14.0'].map((v) => [v, notesText(v)] as const),
+      ),
+    });
+
+  it('names the version there is now, with a small wait between two looks', async () => {
+    let clock = 1_700_000_000_000;
+    let latest = '0.12.0';
+    const net = released(() => latest);
+    const d = desk({ net, now: () => clock });
+    await d.view();
+    latest = '0.14.0';
+    // Just asked: the answer in hand is fresh enough.
+    expect(await words(d)).toMatchObject({ next: '0.12.0' });
+    clock += 61_000;
+    const opened = await words(d);
+    expect(opened).toMatchObject({ next: '0.14.0', notes: { notes: { version: '0.14.0' } } });
+    expect(net.asked.filter((a) => a === REGISTRY)).toHaveLength(2);
+  });
+
+  it('says it could not look, so no number is promised', async () => {
+    let clock = 1_700_000_000_000;
+    let down = false;
+    const d = desk({
+      now: () => clock,
+      net: network({
+        latest: () => {
+          if (down) throw new Error('offline');
+          return new Response(JSON.stringify({ version: '0.12.0' }));
+        },
+      }),
+    });
+    await d.view();
+    down = true;
+    clock += 61_000;
+    expect(await words(d)).toMatchObject({ next: '0.12.0', lookFailed: true });
+  });
+
+  // The stored answer is from before the failure: reading it again is no answer.
+  it('keeps saying it could not look, and a failed ask counts for the wait too', async () => {
+    let clock = 1_700_000_000_000;
+    let down = false;
+    const net = network({
+      latest: () => {
+        if (down) throw new Error('offline');
+        return new Response(JSON.stringify({ version: '0.12.0' }));
+      },
+    });
+    const d = desk({ now: () => clock, net });
+    await d.view();
+    down = true;
+    clock += 61_000;
+    await words(d);
+    // Ten minutes on the desk looks at the stored answer again.
+    clock += 11 * 60_000;
+    expect(await d.view()).toMatchObject({ lookFailed: true });
+    await words(d);
+    const asked = net.asked.filter((a) => a === REGISTRY).length;
+    clock += 30_000;
+    await words(d);
+    expect(net.asked.filter((a) => a === REGISTRY)).toHaveLength(asked);
+    expect(await d.view()).toMatchObject({ lookFailed: true });
+  });
+
+  it('asks no one with the check turned off', async () => {
+    const d = desk({ env: { [UPDATE_OFF_ENV]: '1' } });
+    await words(d);
+    expect(d.net.asked).toEqual([]);
+  });
+
+  it('tells every version in between, from the releases and, after, from the package', async () => {
+    const net = released(() => '0.14.0');
+    const feed = ['0.14.0', '0.13.0', '0.12.0', '0.11.0']
+      .map((v) => `<link href="https://github.com/otea-dev/otea/releases/tag/v${v}"/>`)
+      .join('');
+    const fetchIt = (async (url: string | URL | Request, init?: RequestInit) =>
+      String(url).endsWith('releases.atom')
+        ? new Response(feed)
+        : net.fetchIt(url, init)) as typeof fetch;
+    const d = desk({ net: { fetchIt, asked: net.asked } });
+    await d.view();
+    expect((await words(d)).notesEarlier.list.map((e: { version: string }) => e.version)).toEqual([
+      '0.13.0',
+      '0.12.0',
+    ]);
+
+    const packed = temp('words');
+    for (const v of ['0.11.0', '0.12.0', '0.13.0', '0.14.0'])
+      writeFileSync(join(packed, `${v}.json`), notesText(v));
+    const after = desk({ words: packed, version: '0.14.0', store: { ran: '0.11.0' } });
+    expect((await after.view()).nowEarlier.list.map((e: { version: string }) => e.version)).toEqual(
+      ['0.13.0', '0.12.0'],
+    );
+  });
+});
+
 describe('what the page may send', () => {
   it('takes only a short version string for told', async () => {
     const d = desk();

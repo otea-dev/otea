@@ -123,6 +123,15 @@ export function closeWindow(): void {
   emit();
 }
 
+// The person closed the window (X, Escape, outside, «Later»). A restart still looking or downloading
+// is called off with it: never one that nobody sees coming. The download goes on.
+export function dismissWindow(): void {
+  const restarting = view?.restarting;
+  if (restarting === 'checking' || restarting === 'newer' || restarting === 'confirm')
+    void desktopUpdate()?.cancelRestart?.();
+  closeWindow();
+}
+
 export function holdCapsule(on: boolean): void {
   if (capsule === on) return;
   capsule = on;

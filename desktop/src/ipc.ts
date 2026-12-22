@@ -142,8 +142,12 @@ export type UpdateDesk = {
   updateConfirmed(): void;
   // Restart and apply the downloaded update: only when one is ready.
   updateRestart(): void;
-  // Open the release page of the new version (or the latest) in the browser.
-  updateOpenRelease(which?: 'current'): void;
+  // Stop that restart while a newer one is being looked for or downloaded.
+  updateCancelRestart(): void;
+  // The page's answer to «restart now?», asked once the newer one is downloaded.
+  updateAnswerRestart(go: boolean): void;
+  // Open the release page of the new version (or the latest), or the list of releases, in the browser.
+  updateOpenRelease(which?: 'current' | 'all'): void;
   // The person asked to look for a new version: the one look the updater makes (updates.ts), never a
   // second; answers the state as it stands once the look ended. Takes nothing from the page.
   updateLook(): Promise<UpdateView>;
@@ -182,9 +186,20 @@ export function wireUpdate(ipc: Ipc, desk: UpdateDesk): void {
     guard(event);
     desk.updateRestart();
   });
+  ipc.handle('update:cancel-restart', (event) => {
+    guard(event);
+    desk.updateCancelRestart();
+  });
+  ipc.handle('update:answer-restart', (event, arg) => {
+    guard(event);
+    const go = booleanArg(arg);
+    if (go === undefined) throw new Error('a boolean is expected');
+    desk.updateAnswerRestart(go);
+  });
   ipc.handle('update:open-release', (event, arg) => {
     guard(event);
-    if (arg !== undefined && arg !== 'current') throw new Error('current or nothing is expected');
+    if (arg !== undefined && arg !== 'current' && arg !== 'all')
+      throw new Error('current, all or nothing is expected');
     desk.updateOpenRelease(arg);
   });
   ipc.handle('update:look', (event, arg) => {

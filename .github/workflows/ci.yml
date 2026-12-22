@@ -331,6 +331,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      # The names inside electron-updater that the app wraps: only here is that package installed.
+      - run: npx vitest run desktop/src/electron-updater-methods.test.ts
+        working-directory: .
 
   # The public website (site/) is its own package: it takes only the app's tokens.css and favicon
   # from ui/ and its docs from docs/, so it needs no root install. The
