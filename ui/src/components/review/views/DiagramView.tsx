@@ -270,6 +270,7 @@ export function DiagramView({ item }: { item: ReviewItem }) {
           anchorOf={anchorOf}
           anchorRect={anchorRect}
           quiet
+          marksOwn
           start="one"
         />
       </div>

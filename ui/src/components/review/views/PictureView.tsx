@@ -102,6 +102,7 @@ export function PictureView({
   anchorOf,
   anchorRect,
   quiet = false,
+  marksOwn = false,
   startAt = 0,
   lead,
 }: {
@@ -113,6 +114,8 @@ export function PictureView({
   variants: Variant[];
   // The view around it says the size of the change (a diagram, a PDF).
   quiet?: boolean;
+  // The picture already marks what changed (a drawn diagram): no zones are laid over it unasked.
+  marksOwn?: boolean;
   // What a press with the marking tool is on, when the picture is of something with parts (a node of
   // a diagram), in the picture's pixels; none: a point or a zone.
   anchorOf?: (rect: Rect, side: 'before' | 'after') => Anchor | undefined;
@@ -238,7 +241,7 @@ export function PictureView({
   // ---- the difference ----
   // Between two rounds that differ, the desk works it out on its own once the pictures stand, to
   // outline what changed in every way of looking.
-  const tells = !phone && both && changed;
+  const tells = !phone && both && changed && !marksOwn;
   const [results, setResults] = useState<Record<string, Result | 'failed'>>({});
   const align = mode !== 'diff' || aligned;
   const diffKey = both ? `${key}|${align ? 'a' : 'p'}` : '';

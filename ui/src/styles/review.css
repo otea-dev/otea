@@ -661,6 +661,10 @@
   gap: 10px;
   min-width: 0;
 }
+/* A group of ways that does not fit goes to the next line: it never shrinks under its neighbour. */
+.rv-tools-l > * {
+  min-width: max-content;
+}
 .rv-tools .rv-bar-r {
   align-items: center;
   margin-left: auto;
