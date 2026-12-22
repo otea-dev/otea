@@ -12,10 +12,11 @@ import { UpdateHost } from './UpdateHost.tsx';
 import { UpdateRow } from './UpdateRow.tsx';
 import type { UpdateBridge } from './view.ts';
 
+let holding = 0;
 vi.mock('../shell/topbar-model.ts', async (original) => ({
   ...(await original<typeof import('../shell/topbar-model.ts')>()),
   agentRows: () => [],
-  agentCounts: () => ({ holding: 0 }),
+  agentCounts: () => ({ holding }),
 }));
 
 const words = (version: string) => ({
@@ -56,6 +57,7 @@ function bridge(first: unknown): UpdateBridge {
     confirmed: async () => first,
     restart: async () => void calls.push('restart'),
     cancelRestart: async () => void calls.push('cancel'),
+    answerRestart: async (go: boolean) => void calls.push(`answer ${go}`),
     openRelease: async (which) => void calls.push(`release ${which ?? ''}`.trim()),
     look: async () => {
       calls.push('look');
@@ -116,6 +118,7 @@ const say = async (over: Record<string, unknown>) => {
 
 beforeEach(() => {
   calls = [];
+  holding = 0;
   answerWords = undefined;
   setLanguage('en');
 });
@@ -215,6 +218,107 @@ describe('«Restart and update»', () => {
     expect(dialog()?.textContent).toContain(
       'Hay una más nueva, la 0.24.0: la descargo y reinicio.',
     );
+  });
+});
+
+describe('a restart nobody sees coming never happens', () => {
+  const downloading = { phase: 'downloading', next: '0.24.0', restarting: 'newer' };
+  const downloaded = { next: '0.24.0', restarting: 'confirm' };
+  const x = () => dialog()?.querySelector('.wn-x') as HTMLElement;
+
+  it('closing the window while it looks or downloads calls the restart off', async () => {
+    for (const close of [
+      () => press(x()),
+      () => press(document.querySelector('.scrim') as HTMLElement),
+      async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await settle();
+      },
+    ]) {
+      for (const during of [{ restarting: 'checking' }, downloading]) {
+        await desk(view());
+        await open();
+        await say(during);
+        calls = [];
+        await close();
+        expect(calls).toEqual(['cancel']);
+        page?.unmount();
+        document.body.innerHTML = '';
+        closeWindow();
+        resetUpdate();
+        stopFollowing();
+      }
+    }
+  });
+
+  it('closing the window of a ready one calls nothing off', async () => {
+    await desk(view());
+    await open();
+    await press(x());
+    expect(calls).toEqual([]);
+  });
+
+  it('restarts by itself only when nothing is being typed and no agent works', async () => {
+    await desk(view());
+    await open();
+    await say(downloading);
+    await say(downloaded);
+    expect(calls).toEqual(['answer true']);
+  });
+
+  it('asks as the tap does when agents work', async () => {
+    holding = 2;
+    await desk(view());
+    await say(downloading);
+    await say(downloaded);
+    expect(calls).toEqual(['answer false']);
+    await say({ next: '0.24.0' });
+    expect(dialog()?.textContent).toContain('2 agents are working.');
+    expect(buttonNamed(dialog() as HTMLElement, 'Restart and update')).toBeDefined();
+  });
+
+  it('asks when something typed is not sent yet', async () => {
+    await desk(view());
+    const draft = document.body.appendChild(document.createElement('textarea'));
+    draft.value = 'half a message';
+    await say(downloaded);
+    expect(calls).toEqual(['answer false']);
+    expect(dialog()).not.toBeNull();
+  });
+});
+
+describe('in the browser, a number heard days ago is not named', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const npm = (checkedAt: number | undefined) => ({
+    npm: true,
+    phase: 'link',
+    told: false,
+    notesEarlier: undefined,
+    ...(checkedAt === undefined ? {} : { checkedAt }),
+  });
+  const said = () =>
+    [
+      document.querySelector('.tmsg:not(.out)')?.textContent,
+      document.querySelector('.rail-update')?.textContent,
+      document.querySelector('.ver-new')?.textContent,
+    ].join(' | ');
+
+  it('says there is a new version, with no number, until it was heard within the day', async () => {
+    for (const checkedAt of [undefined, Date.now() - 2 * day]) {
+      await desk(view(npm(checkedAt)));
+      expect(said()).toContain('There is a new version of Otea');
+      expect(said()).not.toMatch(/0\.23/);
+      page?.unmount();
+      document.body.innerHTML = '';
+      resetUpdate();
+      stopFollowing();
+    }
+  });
+
+  it('names it when it was', async () => {
+    await desk(view(npm(Date.now() - 1000)));
+    expect(said()).toContain('Otea 0.23 is out');
+    expect(said()).toContain('There is a new version: 0.23.0');
   });
 });
 

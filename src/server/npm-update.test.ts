@@ -497,6 +497,32 @@ describe('the window looks again', () => {
     expect(await words(d)).toMatchObject({ next: '0.12.0', lookFailed: true });
   });
 
+  // The stored answer is from before the failure: reading it again is no answer.
+  it('keeps saying it could not look, and a failed ask counts for the wait too', async () => {
+    let clock = 1_700_000_000_000;
+    let down = false;
+    const net = network({
+      latest: () => {
+        if (down) throw new Error('offline');
+        return new Response(JSON.stringify({ version: '0.12.0' }));
+      },
+    });
+    const d = desk({ now: () => clock, net });
+    await d.view();
+    down = true;
+    clock += 61_000;
+    await words(d);
+    // Ten minutes on the desk looks at the stored answer again.
+    clock += 11 * 60_000;
+    expect(await d.view()).toMatchObject({ lookFailed: true });
+    await words(d);
+    const asked = net.asked.filter((a) => a === REGISTRY).length;
+    clock += 30_000;
+    await words(d);
+    expect(net.asked.filter((a) => a === REGISTRY)).toHaveLength(asked);
+    expect(await d.view()).toMatchObject({ lookFailed: true });
+  });
+
   it('asks no one with the check turned off', async () => {
     const d = desk({ env: { [UPDATE_OFF_ENV]: '1' } });
     await words(d);
