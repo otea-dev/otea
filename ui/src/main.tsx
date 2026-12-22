@@ -122,7 +122,7 @@ if (!pairing && import.meta.env.PROD) {
   } catch {
     reloadOnPreloadError(window, undefined, Date.now, holdsWords);
   }
-  void startShell(announceUpdated).then(() => {
+  void startShell(announceUpdated, holdsWords).then(() => {
     const updater = providedUpdater();
     if (updater) watchServerVersion(updater);
   });

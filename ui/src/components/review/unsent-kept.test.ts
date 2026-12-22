@@ -88,12 +88,13 @@ describe('a page that holds words a reload would lose', () => {
 
   it('holds them where the device takes nothing', async () => {
     const unsent = await load();
-    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
 
     unsent.changeDrafts('p1', 'CAM-3', (all) => all.set('a', { text: 'half a note' }));
 
+    expect(full).toHaveBeenCalled();
     expect(unsent.holdsWords()).toBe(true);
     full.mockRestore();
   });

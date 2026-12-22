@@ -21,11 +21,15 @@ const NONE: ReadonlyMap<string, never> = new Map<string, never>();
 const kept = new Map<string, Drafts>();
 const listeners = new Set<() => void>();
 
-// A question typed and not sent is kept on this device too, so that a reload does not lose it: by
-// review, its key, its words and the file it asks about.
-const STORE = 'otea.review.asks';
-type Asked = Words & { evidence?: { filename?: string } };
-type Stored = [review: string, asks: [key: string, text: string, file: string][]][];
+// What is typed and not sent is kept on this device too, notes and questions alike, so that a
+// reload loses none of it. A draft goes from here when it goes from the review: saved, sent or
+// discarded. By item, so it comes back on no other.
+const STORE = 'otea.review.drafts';
+type Stored = [review: string, drafts: [key: string, draft: Words][]][];
+type Whole = Words & {
+  item?: { key?: string; title?: string; round?: number; priorRound?: number };
+  evidence?: { id?: number; filename?: string };
+};
 
 function stored(): Stored {
   try {
@@ -36,13 +40,25 @@ function stored(): Stored {
   }
 }
 
+// Of the file and the item it is on, what it takes to list it and send it: the review that reads it
+// again has the rest.
+const small = ({ item, evidence, ...draft }: Whole): Words => ({
+  ...draft,
+  ...(item && {
+    item: { key: item.key, title: item.title, round: item.round, priorRound: item.priorRound },
+  }),
+  ...(evidence && { evidence: { id: evidence.id, filename: evidence.filename } }),
+});
+
 // Only the review that changed is written: another tab's are left as they are.
-function keepAsks(review: string, drafts: ReadonlyMap<string, Asked>): void {
+function keepOnDevice(review: string, drafts: ReadonlyMap<string, Words>): void {
+  // With no project to keep it under, it would come back on another's item of the same number.
+  if (review.startsWith(':')) return;
   const all = new Map(stored());
-  const asks = [...drafts].flatMap(([key, d]): Stored[number][1] =>
-    d.ask && d.text.trim() ? [[key, d.text, d.evidence?.filename ?? '']] : [],
+  const words = [...drafts].flatMap(([key, d]): Stored[number][1] =>
+    d.text.trim() ? [[key, small(d)]] : [],
   );
-  if (asks.length) all.set(review, asks);
+  if (words.length) all.set(review, words);
   else if (!all.delete(review)) return;
   try {
     localStorage.setItem(STORE, JSON.stringify([...all]));
@@ -51,22 +67,44 @@ function keepAsks(review: string, drafts: ReadonlyMap<string, Asked>): void {
   }
 }
 
-for (const [review, asks] of stored())
-  kept.set(
-    review,
-    new Map(
-      asks.map(([key, text, filename]) => [
-        key,
-        { text, ask: true, evidence: { filename } } as Asked,
-      ]),
-    ),
-  );
+for (const [review, drafts] of stored()) kept.set(review, new Map(drafts));
 
-// Whether the page holds words that loading it again would lose, or take some way to find.
-export const holdsWords = (): boolean =>
-  [...kept.values()].some((drafts) => [...drafts.values()].some((d) => d.text.trim() !== '')) ||
-  (typeof document !== 'undefined' &&
-    [...document.querySelectorAll('textarea')].some((field) => field.value.trim() !== ''));
+// Every string the device keeps under Otea's name, whoever keeps it.
+function onDevice(): Set<string> {
+  const found = new Set<string>();
+  const walk = (value: unknown) => {
+    if (typeof value === 'string') found.add(value);
+    else if (value && typeof value === 'object')
+      for (const each of Object.values(value)) walk(each);
+  };
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const name = localStorage.key(i);
+      if (!name?.startsWith('otea.')) continue;
+      const raw = localStorage.getItem(name) ?? '';
+      found.add(raw);
+      try {
+        walk(JSON.parse(raw));
+      } catch {
+        // Kept as the words themselves.
+      }
+    }
+  } catch {
+    // No store: nothing is kept.
+  }
+  return found;
+}
+
+// Whether the page holds words that loading it again would lose: typed, and not kept on the device.
+export function holdsWords(): boolean {
+  const safe = onDevice();
+  const lost = (text: string) => text.trim() !== '' && !safe.has(text);
+  return (
+    [...kept.values()].some((drafts) => [...drafts.values()].some((d) => lost(d.text))) ||
+    (typeof document !== 'undefined' &&
+      [...document.querySelectorAll('textarea')].some((field) => lost(field.value)))
+  );
+}
 
 const keyOf = (project: string | undefined, item: string) => `${project ?? ''}:${item}`;
 const subscribe = (fn: () => void) => {
@@ -86,7 +124,7 @@ export function changeDrafts<D extends Words>(
   const next = new Map((kept.get(key) ?? NONE) as ReadonlyMap<string, D>);
   change(next);
   kept.set(key, next);
-  keepAsks(key, next);
+  keepOnDevice(key, next);
   changed();
 }
 
@@ -98,7 +136,7 @@ export function forgetDrafts(project: string | undefined, item: string): void {
 }
 
 export const forgetDraftsForTests = (): void => {
-  for (const review of kept.keys()) keepAsks(review, NONE);
+  for (const review of kept.keys()) keepOnDevice(review, NONE);
   kept.clear();
   changed();
 };

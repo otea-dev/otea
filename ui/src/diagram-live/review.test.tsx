@@ -295,13 +295,16 @@ describe('rearranging what was put by hand', () => {
 
 describe('a name the computer did not take', () => {
   it('is kept in sight until put away, through the diagram closed and opened again', async () => {
-    const refuse = { propose: vi.fn(async () => false) };
+    const why = 'No change proposed on APP-1: an agent is at work on it.';
+    const refuse = { propose: vi.fn(async () => why) };
     const first = await open({ changes: [] }, refuse);
     await select(first.root, 'db');
     await keydown(box(first.root, 'db'), 'F2');
     const field = first.root.querySelector<HTMLInputElement>('.dl-rename') as HTMLInputElement;
     await typeInto(field, 'Orders base');
     await keydown(field, 'Enter');
+    // Why, said by the canvas itself.
+    expect(first.root.querySelector('.dl-said-toast')?.textContent).toBe(why);
 
     const kept = () => page?.root.querySelector('.dl-unsent')?.textContent ?? '';
     expect(kept()).toContain('Orders base');

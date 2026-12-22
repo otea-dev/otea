@@ -12,6 +12,7 @@ import {
   fetchDiagramLayout,
   postDiagramLayout,
 } from '../../../api.ts';
+import { useAppAround } from '../../../app/context.tsx';
 import type { Asking } from '../../../diagram-live/LiveDiagram.tsx';
 import LiveDiagram from '../../../diagram-live/LiveDiagram.tsx';
 import { keyOf, type Target } from '../../../diagram-live/model.ts';
@@ -56,6 +57,7 @@ const anchorOfTarget = (target: Target): Anchor =>
 
 export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: DiagramDoc }) {
   const review = useReview();
+  const project = useAppAround()?.project?.id;
   const file = item.after.filename;
   const id = item.after.itemId;
   const { view, saved } = useServer(id, file, item.after.id);
@@ -164,6 +166,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
       <LiveDiagram
         key={evidence}
         id={`${evidence}`}
+        keptAt={`${project ?? ''}.${id}.${file}`}
         doc={doc}
         was={was}
         changes={changes}

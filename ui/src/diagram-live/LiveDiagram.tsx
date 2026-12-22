@@ -37,6 +37,7 @@ import {
   targetOfProposal,
 } from './model.ts';
 import { ChangesPanel, changeRows, ListPanel } from './Panels.tsx';
+import { useUnproposed } from './unproposed.ts';
 import './live.css';
 
 export type { Asking, Mine, Said };
@@ -44,6 +45,8 @@ export type { Asking, Mine, Said };
 export type LiveDiagramProps = {
   // Which file and version this is: another one is laid out and arrives afresh.
   id: string;
+  // Where words the computer did not take are kept: of this file of this item, whatever version.
+  keptAt: string;
   doc: DiagramFile;
   // The version of the round before and the server's comparison with it; none in a first round.
   was?: DiagramFile | undefined;
@@ -59,8 +62,9 @@ export type LiveDiagramProps = {
   onPlace?: ((moves: Record<string, Point | null>) => Promise<boolean>) | undefined;
   // An agent is at work on the item: what would reach it at once is not offered.
   atWork?: boolean | undefined;
-  onPropose?: ((p: Proposal) => Promise<boolean>) | undefined;
-  onChange?: ((note: number, p: Proposal) => Promise<boolean>) | undefined;
+  // True once it is kept; refused, why, in the words to show.
+  onPropose?: ((p: Proposal) => Promise<boolean | string>) | undefined;
+  onChange?: ((note: number, p: Proposal) => Promise<boolean | string>) | undefined;
   onWithdraw?: ((note: number) => Promise<boolean>) | undefined;
   onNote?: ((t: Target) => void) | undefined;
   ask?: Asking | undefined;
@@ -104,6 +108,7 @@ function keptPlaces(
 
 export default function LiveDiagram({
   id,
+  keptAt,
   doc,
   was,
   changes,
@@ -131,6 +136,9 @@ export default function LiveDiagram({
   const [fresh, setFresh] = useState<Extract<Proposal, { op: 'add-node' }>>();
   // Where boxes were put in this sitting, over what was kept.
   const [local, setLocal] = useState<Positions>({});
+  // What was kept when it opened, held here so that Rearrange can empty it.
+  const [stored, setStored] = useState(saved);
+  useEffect(() => setStored(saved), [saved]);
   // On the desk the list of what changed stands open when there is something to say in it.
   const toSay = changes !== undefined || !!lost || notes.some((n) => n.earlier !== undefined);
   const [panel, setPanel] = useState<'changes' | 'list' | undefined>(
@@ -203,24 +211,28 @@ export default function LiveDiagram({
   // ---- where each box stands ----
   // The round before is laid out first, so what both hold stays where it was.
   const base = useMemo(
-    () => (ready && was ? arrange(drawn(was, undefined, [], []), saved, shape) : {}),
-    [ready, was, saved, shape],
+    () => (ready && was ? arrange(drawn(was, undefined, [], []), stored, shape) : {}),
+    [ready, was, stored, shape],
   );
   const positions = useMemo<Positions>(() => {
     if (!ready) return {};
-    const kept = keptPlaces(saved, view, changes ?? []);
+    const kept = keptPlaces(stored, view, changes ?? []);
     const held: Positions = { ...base };
     for (const c of changes ?? []) if (c.change === 'moved' && c.what === 'box') delete held[c.id];
     // Spread, never `Object.assign`: a box may be named `__proto__`.
     const all: Positions = { ...held, ...kept, ...local };
     if (drop) setSpot(all, drop.node, drop.at);
     return arrange(view, all, shape);
-  }, [ready, base, saved, local, view, changes, drop, shape]);
+  }, [ready, base, stored, local, view, changes, drop, shape]);
 
   const say = useCallback((text: string) => setSaid({ text, key: Date.now() }), []);
   useEffect(() => {
     if (!said) return;
-    const timer = window.setTimeout(() => setSaid(undefined), 4500);
+    // A reason is read at a reader's pace.
+    const timer = window.setTimeout(
+      () => setSaid(undefined),
+      Math.max(4500, said.text.length * 70),
+    );
     return () => window.clearTimeout(timer);
   }, [said]);
 
@@ -257,6 +269,7 @@ export default function LiveDiagram({
   const rearrange = () => {
     past.current = [];
     setLocal({});
+    setStored({});
     const none = Object.fromEntries(doc.nodes.map((n) => [n.id, null]));
     void onPlace?.(none).then((went) => !went && say(t('live.moveFailed')));
     canvas.current?.fit();
@@ -268,14 +281,17 @@ export default function LiveDiagram({
       const of = targetOfProposal(m.proposal);
       return of && keyOf(of) === keyOf(target);
     });
-  const propose = useCallback(
-    async (p: Proposal) => {
-      if (!onPropose) return false;
-      const went = await onPropose(p);
-      say(went ? t('live.proposed') : t('live.proposeFailed'));
-      return went;
+  // Said by the canvas itself: nothing of the page's is seen over an open review.
+  const answered = useCallback(
+    (went: boolean | string) => {
+      say(went === true ? t('live.proposed') : went || t('live.proposeFailed'));
+      return went === true;
     },
-    [onPropose, say],
+    [say],
+  );
+  const propose = useCallback(
+    async (p: Proposal) => (onPropose ? answered(await onPropose(p)) : false),
+    [onPropose, answered],
   );
   const withdraw = async (notesToo: readonly number[]) => {
     for (const note of notesToo) await onWithdraw?.(note);
@@ -284,15 +300,20 @@ export default function LiveDiagram({
   // and asked for again: what failed half way would leave two of them, or what hung from it gone.
   const replace = async (old: readonly Mine[], next: Proposal | undefined) => {
     const [first, ...more] = old;
-    if (!first) {
-      if (next) await propose(next);
-      return;
+    if (!first) return next ? propose(next) : true;
+    if (!next) {
+      await withdraw(old.map((m) => m.note));
+      return true;
     }
-    if (!next) return withdraw(old.map((m) => m.note));
-    const went = await onChange?.(first.note, next);
-    say(went ? t('live.proposed') : t('live.proposeFailed'));
+    const went = answered((await onChange?.(first.note, next)) ?? false);
     if (went) await withdraw(more.map((m) => m.note));
+    return went;
   };
+
+  // Words typed into a name are never dropped: not taken, they stay in sight.
+  const { unsent, hold, drop: discard } = useUnproposed(keptAt);
+  const typed = (words: string, asked: Promise<boolean>) =>
+    void asked.then((went) => (went ? discard(words) : hold(words)));
 
   const nodeNow = (node: string) => view.nodes.find((n) => n.id === node);
 
@@ -351,7 +372,10 @@ export default function LiveDiagram({
     setRenaming(undefined);
     if (fresh && 'node' in target && target.node === fresh.id) {
       setFresh(undefined);
-      if (label !== undefined) void propose({ ...fresh, label: label.trim() || fresh.label });
+      if (label === undefined) return;
+      const own = label.trim();
+      const asked = propose({ ...fresh, label: own || fresh.label });
+      if (own && own !== fresh.label) typed(own, asked);
       return;
     }
     if (label === undefined) return;
@@ -362,10 +386,11 @@ export default function LiveDiagram({
     if (added) {
       const p = added.proposal;
       if (p.op === 'add-node') {
-        if (words && words !== p.label) void replace([added], { ...p, label: words });
+        if (words && words !== p.label) typed(words, replace([added], { ...p, label: words }));
       } else if (p.op === 'add-edge' && words !== (p.label ?? '')) {
         const { label: _, ...rest } = p;
-        void replace([added], { ...rest, ...(words ? { label: words } : {}) });
+        const went = replace([added], { ...rest, ...(words ? { label: words } : {}) });
+        if (words) typed(words, went);
       }
       return;
     }
@@ -377,7 +402,8 @@ export default function LiveDiagram({
     const same = !words || words === (own ?? '');
     const asked = before[0]?.proposal;
     if (asked?.op === 'rename' && asked.to === words) return;
-    void replace(before, same ? undefined : { op: 'rename', ...target, to: words });
+    const went = replace(before, same ? undefined : { op: 'rename', ...target, to: words });
+    if (!same) typed(words, went);
   }
 
   function connect(from: string, to: string) {
@@ -735,10 +761,18 @@ export default function LiveDiagram({
         ) : null}
       </div>
 
-      {movable && atWork ? (
-        <p className="dl-held">
-          <span>{t('live.held')}</span>
-        </p>
+      {(movable && atWork) || unsent.length ? (
+        <div className="dl-held">
+          {movable && atWork ? <span>{t('live.held')}</span> : null}
+          {unsent.map((words) => (
+            <span key={words} className="dl-unsent">
+              {t('live.unsent', { words })}{' '}
+              <button type="button" onClick={() => discard(words)}>
+                {t('live.unsent.drop')}
+              </button>
+            </span>
+          ))}
+        </div>
       ) : null}
 
       {!phone && view.edges.some((e) => e.style && e.style !== 'sync') ? (
@@ -775,7 +809,7 @@ export default function LiveDiagram({
         <button type="button" className="dl-fit" onClick={() => canvas.current?.fit()}>
           {t('live.fit')}
         </button>
-        {movable && onPlace && (Object.keys(saved).length || Object.keys(local).length) ? (
+        {movable && onPlace && (Object.keys(stored).length || Object.keys(local).length) ? (
           <button type="button" className="dl-fit" onClick={rearrange}>
             {t('live.rearrange')}
           </button>

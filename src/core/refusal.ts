@@ -154,7 +154,16 @@ export type RefusalDetails =
   | {
       kind: 'note';
       item: string;
-      why: 'not_person' | 'not_agent' | 'empty' | 'not_working' | 'anchor';
+      // `not_reviewing`: a change proposed with no review of the person's to go with. `went`: a
+      // note that already went with the review it was left in.
+      why:
+        | 'not_person'
+        | 'not_agent'
+        | 'empty'
+        | 'not_working'
+        | 'not_reviewing'
+        | 'went'
+        | 'anchor';
     }
   // An agent's question to the person (otea ask) or its answer refused: asked by the person, an
   // empty one, off a step an agent is doing, while one already waits, or no question to answer; and

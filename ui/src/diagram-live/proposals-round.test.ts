@@ -1,25 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { diagramNotes } from '../../ui/src/components/review/diagram-notes.ts';
-import type { ReviewItem } from '../../ui/src/components/review/model.ts';
-import { noteFrom } from '../../ui/src/components/review/notes.ts';
-import { drawn } from '../../ui/src/diagram-live/model.ts';
-import { threadOf } from '../../ui/src/views/detail/notes.ts';
-import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
-import { newestRound } from '../app/hand-in-rounds.ts';
-import { requireItem, showItem } from '../app/items.ts';
-import { changeProposal, leaveNote, notesView, withdrawNote } from '../app/notes.ts';
-import { openProject, type Project } from '../app/project.ts';
-import { sendBackWithNotes } from '../app/send-back.ts';
-import type { ItemNote } from '../core/board/notes.ts';
-import { creatures } from '../core/board/testing.ts';
-import { readDiagramDoc } from '../core/diagram.ts';
-import { type AnyPlace, type Proposal, placeText } from '../core/note-place.ts';
-import { HUMAN_IN_UI } from '../server/writes.ts';
-import { selectEvidence } from '../store/queries.ts';
-import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
+import { createBoard, publishBoard, saveDraft } from '../../../src/app/boards.ts';
+import { newestRound } from '../../../src/app/hand-in-rounds.ts';
+import { requireItem, showItem } from '../../../src/app/items.ts';
+import { changeProposal, leaveNote, notesView, withdrawNote } from '../../../src/app/notes.ts';
+import { openProject, type Project } from '../../../src/app/project.ts';
+import { sendBackWithNotes } from '../../../src/app/send-back.ts';
+import {
+  type Cli,
+  cliAt,
+  declareProfiles,
+  type TempRepo,
+  tempGitRepo,
+} from '../../../src/cli/testing.ts';
+import type { ItemNote } from '../../../src/core/board/notes.ts';
+import { creatures } from '../../../src/core/board/testing.ts';
+import { readDiagramDoc } from '../../../src/core/diagram.ts';
+import { type AnyPlace, type Proposal, placeText } from '../../../src/core/note-place.ts';
+import { HUMAN_IN_UI } from '../../../src/server/writes.ts';
+import { selectEvidence } from '../../../src/store/queries.ts';
+import { diagramNotes } from '../components/review/diagram-notes.ts';
+import type { ReviewItem } from '../components/review/model.ts';
+import { noteFrom } from '../components/review/notes.ts';
+import { threadOf } from '../views/detail/notes.ts';
+import { drawn } from './model.ts';
 
 // What the person asks of a diagram, through everything that can happen to it before the agent
-// reads it: what the drawing shows as proposed is exactly what the agent is sent.
+// reads it: what the drawing shows as proposed is exactly what the agent is sent. The real server
+// and the page's own functions, so it stands with the page (vitest.processes.ts: it spawns git).
 
 const file = {
   format: 1,

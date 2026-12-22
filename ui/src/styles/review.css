@@ -1354,6 +1354,10 @@ li[data-flag="true"] .rv-nbody b {
   font: 500 13px var(--sans);
   color: var(--ink);
 }
+/* a question the review asks before it takes something away stands over it */
+.layer:has(> .dialog.take-back) {
+  z-index: 360;
+}
 .rv-full {
   position: fixed;
   inset: 0;

@@ -59,6 +59,7 @@ import {
   type ReviewNote,
 } from './notes.ts';
 import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
+import { useAskBeforeTakingBack } from './take-back.tsx';
 import { askKey, forgetDrafts, useDrafts } from './unsent.ts';
 import { useHandIn } from './use-hand-in.ts';
 import { rv } from './words.ts';
@@ -168,6 +169,9 @@ const same = (a: Anchor, b: Anchor) =>
   JSON.stringify(placeFrom(a, { round: 2, priorRound: 1 })) ===
   JSON.stringify(placeFrom(b, { round: 2, priorRound: 1 }));
 
+// Why a change proposed was not taken, as the server said it.
+const whyNot = (why: unknown): false | string => (why instanceof Error ? why.message : false);
+
 // A button held down with Enter or Space clicks again and again: only the first counts.
 const oncePerKey = (e: { repeat: boolean; key: string; preventDefault: () => void }) => {
   if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
@@ -180,7 +184,7 @@ function Shell({
   at,
   onAt,
   decide,
-  note,
+  note: given,
   start,
   write,
   onSeen,
@@ -188,6 +192,7 @@ function Shell({
   handle,
   begin,
 }: ReviewProps & { handle: Handle; begin: (kind: Exit) => Leave | null }) {
+  const [note, takingBack] = useAskBeforeTakingBack(given);
   const root = useRef<HTMLDivElement>(null);
   const openNow = useRef(open);
   openNow.current = open;
@@ -704,7 +709,9 @@ function Shell({
       const target = e.target as HTMLElement;
       if (
         e.defaultPrevented ||
-        target.closest?.('input, textarea, select, [contenteditable], [role="slider"]') ||
+        target.closest?.(
+          'input, textarea, select, [contenteditable], [role="slider"], .take-back',
+        ) ||
         composing() ||
         e.metaKey ||
         e.ctrlKey ||
@@ -740,11 +747,13 @@ function Shell({
       propose:
         note && !asReason && !note.agent
           ? (item, file, proposal) =>
-              note.onSend('', noteAnchor(file.id, { t: 'proposal', proposal }, roundsOf(item)))
+              note
+                .onSend('', noteAnchor(file.id, { t: 'proposal', proposal }, roundsOf(item)))
+                .catch(whyNot)
           : undefined,
       change:
         note?.onChange && !asReason && !note.agent
-          ? async (id, proposal) => !!(await note.onChange?.(id, proposal))
+          ? async (id, proposal) => (await note.onChange?.(id, proposal)?.catch(whyNot)) ?? false
           : undefined,
       withdraw: note?.onWithdraw ? async (id) => !!(await note.onWithdraw?.(id)) : undefined,
       ask: askAbout({
@@ -1387,6 +1396,7 @@ function Shell({
           {notesPanel}
         </div>
       </div>
+      {takingBack}
     </ReviewContext.Provider>
   );
 }

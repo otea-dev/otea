@@ -36,13 +36,14 @@ export type ReviewApi = {
   startFile?: number | undefined;
   // A change the person proposes to a diagram: a note of the round like any other, with no words,
   // that goes with the send-back. Absent where the round keeps no notes, and while an agent works.
+  // Answers true once it is kept; refused, why, in the words to show.
   propose?:
-    | ((item: ReviewItem, evidence: Evidence, proposal: Proposal) => Promise<boolean>)
+    | ((item: ReviewItem, evidence: Evidence, proposal: Proposal) => Promise<boolean | string>)
     | undefined;
   // The agent is at work on the item: a proposal would reach it at once, so none is made.
   atWork?: boolean | undefined;
   // A change already proposed, asked for differently: the same note says the new one.
-  change?: ((note: number, proposal: Proposal) => Promise<boolean>) | undefined;
+  change?: ((note: number, proposal: Proposal) => Promise<boolean | string>) | undefined;
   // A note of the round still to go, taken back; true once it went.
   withdraw?: ((note: number) => Promise<boolean>) | undefined;
   // Where only some notes can be taken back from here (the phone's queue, no connection).
