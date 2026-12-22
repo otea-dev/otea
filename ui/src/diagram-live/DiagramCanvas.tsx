@@ -17,6 +17,7 @@ import { reduced } from '../motion/reduced.ts';
 import { Box, type Pin } from './Box.tsx';
 import {
   clampK,
+  fitClear,
   fitView,
   type Inset,
   levelOf,
@@ -25,11 +26,11 @@ import {
   type View,
   zoomAt,
 } from './camera.ts';
-import { BOX, type Positions, type Rect, union, zoneRects } from './layout.ts';
+import { BOX, LARGE, type Positions, type Rect, union, zoneRects } from './layout.ts';
 import { frameOf, Minimap, mapBounds } from './Minimap.tsx';
 import { type Drawn, type DrawnEdge, keyOf, type Point, type Target } from './model.ts';
-import { type Route, rounded, routeAll, spreadLabels } from './route.ts';
-import { arrive, change, type Snapshot, unchanged } from './stage-motion.ts';
+import { type Route, rounded, routeAll, type Shaped, spreadLabels } from './route.ts';
+import { arrive, change, type Snapshot, settle, unchanged } from './stage-motion.ts';
 
 export type CanvasHandle = {
   fit: () => void;
@@ -82,7 +83,15 @@ type Gesture = {
   | { t: 'connect'; from: string; at: Point; over?: string | undefined }
 );
 
-const rectOf = (p: Point): Rect => ({ x: p.x, y: p.y, w: BOX.w, h: BOX.h });
+const rectOf = (p: Point, kind?: string): Shaped => ({
+  x: p.x,
+  y: p.y,
+  w: BOX.w,
+  h: BOX.h,
+  kind,
+});
+
+const UNWIRED: Map<string, Route> = new Map();
 
 const inside = (p: Point, r: Rect) =>
   p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -135,15 +144,33 @@ export function DiagramCanvas({
 
   const { nodes, edges, zones } = drawn;
   const boxes = useMemo(() => {
-    const m = new Map<string, Rect>();
+    const m = new Map<string, Shaped>();
     for (const n of nodes) {
       const p = positions[n.id];
-      if (p) m.set(n.id, rectOf(p));
+      if (p) m.set(n.id, rectOf(p, n.kind));
     }
     return m;
   }, [nodes, positions]);
   const zoned = useMemo(() => zoneRects(nodes, zones, positions), [nodes, zones, positions]);
-  const routes = useMemo(() => routeAll(boxes, edges), [boxes, edges]);
+  // In a large diagram the boxes are drawn first and what joins them on the frame after.
+  const large = nodes.length > LARGE;
+  const [wired, setWired] = useState(!large);
+  useEffect(() => {
+    if (wired) return;
+    let timer = 0;
+    const next = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => setWired(true));
+    });
+    return () => {
+      cancelAnimationFrame(next);
+      window.clearTimeout(timer);
+    };
+  }, [wired]);
+  // Set on the element before anything measures it, so hundreds of names are never laid out only to
+  // be put away.
+  const [firstLevel] = useState(() => (large ? 'far' : undefined));
+  const detailed = useRef(false);
+  const routes = useMemo(() => (wired ? routeAll(boxes, edges) : UNWIRED), [wired, boxes, edges]);
   const words = useMemo(() => {
     const m = new Map<string, string>();
     for (const e of edges) if (e.label) m.set(e.id, signOf(e) + e.label);
@@ -158,10 +185,20 @@ export function DiagramCanvas({
     }
     for (const n of nodes) {
       const r = boxes.get(n.id);
-      if (n.was && r) written.push({ x: r.x + 12, y: r.y + r.h + 2, w: 190, h: 16 });
+      if (!r) continue;
+      if (n.was) written.push({ x: r.x + 12, y: r.y + r.h + 2, w: 190, h: 16 });
+      // The tag over its top edge and the numbers on its corner.
+      if (n.mark || n.mine.length) written.push({ x: r.x + r.w - 104, y: r.y - 10, w: 90, h: 19 });
+      const held = pins.get(keyOf({ node: n.id }))?.length;
+      if (held) written.push({ x: r.x - 8, y: r.y - 11, w: held * 21, h: 21 });
     }
-    return spreadLabels(routes, words, written);
-  }, [routes, words, boxes, nodes, zones, zoned]);
+    const pinned = new Map<string, number>();
+    for (const e of edges) {
+      const held = pins.get(keyOf({ edge: e.id }))?.length;
+      if (held) pinned.set(e.id, held);
+    }
+    return spreadLabels(routes, words, written, pinned);
+  }, [routes, words, boxes, nodes, edges, zones, zoned, pins]);
   const all = useMemo(
     () => union([...boxes.values(), ...zoned.values()]) ?? { x: 0, y: 0, w: 1, h: 1 },
     [boxes, zoned],
@@ -169,6 +206,15 @@ export function DiagramCanvas({
   const bounds = useMemo(() => mapBounds(all), [all]);
   const allNow = useRef(all);
   allNow.current = all;
+  // What no control may cover: each box, with the name it had before when that stands under it.
+  const shownNow = useRef<Rect[]>([]);
+  shownNow.current = nodes.flatMap((n) => {
+    const r = boxes.get(n.id);
+    return r ? [n.was ? { ...r, h: r.h + 18 } : r] : [];
+  });
+  // The desk, where the map stands and controls float over the drawing.
+  const desk = useRef(map);
+  desk.current = map;
 
   // ---- the camera ----
   // How much is written on a box follows how far the camera is. Changing it restyles every box, so
@@ -196,8 +242,11 @@ export function DiagramCanvas({
     el.style.backgroundSize = `${dot}px ${dot}px`;
     el.style.backgroundPosition = `${v.x}px ${v.y}px`;
     window.clearTimeout(rest.current);
-    if (!el.dataset.level) detail();
-    else rest.current = window.setTimeout(detail, 90);
+    if (detailed.current) rest.current = window.setTimeout(detail, 90);
+    else {
+      detailed.current = true;
+      detail();
+    }
     const f = frame.current;
     if (f) {
       const r = frameOf(v, size.current);
@@ -211,6 +260,18 @@ export function DiagramCanvas({
       percent.current = p;
       onZoom(p);
     }
+    // The small map is for what is out of sight: off the window, or under the list or a card.
+    const a = allNow.current;
+    const i = insetNow.current;
+    const left = i.left > 100 ? i.left - 16 : 0;
+    const right = size.current.w - (i.right > 100 ? i.right - 16 : 0);
+    el.toggleAttribute(
+      'data-whole',
+      a.x * v.k + v.x >= left - 1 &&
+        (a.x + a.w) * v.k + v.x <= right + 1 &&
+        a.y * v.k + v.y >= -1 &&
+        (a.y + a.h) * v.k + v.y <= size.current.h + 1,
+    );
   }, [onZoom, detail]);
 
   const stop = useCallback(() => cancelAnimationFrame(flight.current), []);
@@ -241,7 +302,10 @@ export function DiagramCanvas({
     },
     [apply, stop],
   );
-  const fitted_ = useCallback(() => fitView(allNow.current, size.current, insetNow.current), []);
+  const fitted_ = useCallback(() => {
+    const covers = desk.current && root.current ? coversOf(root.current) : [];
+    return fitClear(allNow.current, size.current, insetNow.current, shownNow.current, covers);
+  }, []);
   const go = useCallback(
     (to: View) => {
       stop();
@@ -263,18 +327,15 @@ export function DiagramCanvas({
         const was = s.boxes.get(id);
         if (was) s.boxes.set(id, { ...was, x: p.x, y: p.y });
       }
-      const moved = new Set(Object.keys(moves));
-      const attached = new Set(
-        edges.filter((e) => moved.has(e.from) || moved.has(e.to)).map((e) => e.id),
-      );
-      const rects = new Map<string, Rect>();
-      for (const [id, b] of s.boxes) rects.set(id, rectOf(b));
-      for (const [id, r] of routeAll(rects, edges, attached)) {
+      // All of them: setting overlapping runs apart looks at every arrow.
+      const rects = new Map<string, Shaped>();
+      for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)?.kind));
+      for (const [id, r] of routeAll(rects, edges)) {
         const was = s.edges.get(id);
         if (was) s.edges.set(id, { ...was, d: r.d });
       }
     },
-    [edges],
+    [edges, boxes],
   );
 
   useImperativeHandle(
@@ -312,7 +373,8 @@ export function DiagramCanvas({
       },
       reveal: (id) => {
         const r = boxes.get(id);
-        if (!r) return;
+        // Fitted, everything is already in the clear.
+        if (!r || fitted.current) return;
         const v = view.current;
         const i = insetNow.current;
         const x = r.x * v.k + v.x;
@@ -351,6 +413,15 @@ export function DiagramCanvas({
     };
   }, [apply, fitted_]);
 
+  // A list, a card or the bar of changes came or went: still fitted, it makes room.
+  const room = `${inset.top} ${inset.right} ${inset.bottom} ${inset.left}`;
+  const roomed = useRef(room);
+  useEffect(() => {
+    if (roomed.current === room) return;
+    roomed.current = room;
+    if (desk.current && fitted.current) flyTo(fitted_(), 440);
+  }, [room, flyTo, fitted_]);
+
   // The map is drawn again: its frame is written again.
   useLayoutEffect(() => {
     apply();
@@ -359,7 +430,7 @@ export function DiagramCanvas({
   // ---- the change of picture ----
   useLayoutEffect(() => {
     const el = world.current;
-    if (!el) return;
+    if (!el || !wired) return;
     const now: Snapshot = {
       stage,
       boxes: new Map(
@@ -385,8 +456,10 @@ export function DiagramCanvas({
     if (!was) arrive(el, now);
     else if (unchanged(was, now)) return;
     else if (was.stage.split('/')[0] !== stage.split('/')[0]) {
-      // Another diagram altogether: fit it and let it arrive.
-      for (const a of el.getAnimations({ subtree: true })) a.cancel();
+      // Another diagram altogether: fit it and let it arrive. A flight still on its way to the one
+      // before would win over the fit.
+      stop();
+      settle(el);
       fitted.current = true;
       view.current = fitted_();
       apply();
@@ -395,7 +468,7 @@ export function DiagramCanvas({
       change(el, was, now);
       if (was.stage !== stage && fitted.current) flyTo(fitted_(), 760);
     }
-  }, [stage, nodes, edges, positions, routes, zoned, apply, flyTo, fitted_]);
+  }, [wired, stage, nodes, edges, positions, routes, zoned, apply, stop, flyTo, fitted_]);
 
   // ---- wheel and space ----
   useEffect(() => {
@@ -442,7 +515,7 @@ export function DiagramCanvas({
       for (const id of ids) {
         const p = at[id];
         if (!p) continue;
-        moved.set(id, rectOf(p));
+        moved.set(id, rectOf(p, boxes.get(id)?.kind));
         const box = el.querySelector<HTMLElement>(`.dl-box[data-id="${CSS.escape(id)}"]`);
         if (box) box.style.transform = `translate(${p.x}px, ${p.y}px)`;
       }
@@ -667,6 +740,24 @@ export function DiagramCanvas({
     'data-lit': focus.lit.has(e.id) || undefined,
     'data-hover': (hover && (e.from === hover || e.to === hover)) || undefined,
   });
+  const changed = useMemo(
+    () => [...nodes, ...edges].some((x) => x.mark || x.mine.length),
+    [nodes, edges],
+  );
+  // How many boxes each zone holds, those of the zones inside it too.
+  const held = useMemo(() => {
+    const parent = new Map(zones.map((z) => [z.id, z.parent]));
+    const m = new Map<string, number>();
+    for (const n of nodes) {
+      if (n.mark === 'removed') continue;
+      const seen = new Set<string>();
+      for (let z = n.zone; z && !seen.has(z); z = parent.get(z)) {
+        seen.add(z);
+        m.set(z, (m.get(z) ?? 0) + 1);
+      }
+    }
+    return m;
+  }, [nodes, zones]);
   const zoneName = (id: string | undefined) => zones.find((z) => z.id === id)?.label ?? '';
   const zoneList = [...zoned].sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h);
   const renamingEdge = renaming && 'edge' in renaming ? renaming.edge : undefined;
@@ -677,6 +768,8 @@ export function DiagramCanvas({
     <div
       ref={root}
       className="dl-view"
+      data-level={firstLevel}
+      data-changes={changed || undefined}
       data-editable={editable || undefined}
       data-focus={focus.on || undefined}
       data-dim={dimSame || undefined}
@@ -728,56 +821,60 @@ export function DiagramCanvas({
               <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={22} />
             </g>
           ))}
-          {edges.map((e) => {
-            const r = routes.get(e.id);
-            if (!r) return null;
-            const start = r.points[0] as Point;
-            return (
-              <g key={e.id} {...standing(e)}>
-                <path className="dl-halo" d={r.d} />
-                <path className="dl-line" d={r.d} />
-                <path className="dl-head" d={r.head} />
-                <circle className="dl-start" cx={start.x} cy={start.y} r={2.6} />
-                <path className="dl-hit" d={r.d} />
-              </g>
-            );
-          })}
+          <g className="dl-wires">
+            {edges.map((e) => {
+              const r = routes.get(e.id);
+              if (!r) return null;
+              const start = r.points[0] as Point;
+              return (
+                <g key={e.id} {...standing(e)}>
+                  <path className="dl-halo" d={r.d} />
+                  <path className="dl-line" d={r.d} />
+                  <path className="dl-head" d={r.head} />
+                  <circle className="dl-start" cx={start.x} cy={start.y} r={2.6} />
+                  <path className="dl-hit" d={r.d} />
+                </g>
+              );
+            })}
+          </g>
           {/* Words and pins are a second pass: an arrow's line never runs over another's words. */}
-          {edges.map((e) => {
-            const r = routes.get(e.id);
-            const edgePins = pins.get(keyOf({ edge: e.id }));
-            if (!r || (!e.label && !edgePins)) return null;
-            const at = labels.get(e.id) ?? r.label;
-            return (
-              <g key={`words:${e.id}`} {...standing(e)}>
-                {e.label ? (
-                  <text className="dl-label" x={at.x} y={at.y + 4}>
-                    {signOf(e)}
-                    {e.label}
-                  </text>
-                ) : null}
-                {edgePins?.map((p, i) => (
-                  <g
-                    key={p.key}
-                    className="dl-pin-svg"
-                    data-kind={p.kind}
-                    data-look={p.look}
-                    transform={`translate(${at.x + i * 22} ${at.y - 20})`}
-                  >
-                    <circle r="9.5" />
-                    <text y="3.5">{p.text}</text>
-                  </g>
-                ))}
-              </g>
-            );
-          })}
+          <g className="dl-wires">
+            {edges.map((e) => {
+              const r = routes.get(e.id);
+              const edgePins = pins.get(keyOf({ edge: e.id }));
+              if (!r || (!e.label && !edgePins)) return null;
+              const at = labels.get(e.id) ?? r.label;
+              return (
+                <g key={`words:${e.id}`} {...standing(e)}>
+                  {e.label ? (
+                    <text className="dl-label" x={at.x} y={at.y + 4}>
+                      {signOf(e)}
+                      {e.label}
+                    </text>
+                  ) : null}
+                  {edgePins?.map((p, i) => (
+                    <g
+                      key={p.key}
+                      className="dl-pin-svg"
+                      data-kind={p.kind}
+                      data-look={p.look}
+                      transform={`translate(${at.x + i * 22} ${at.y - 20})`}
+                    >
+                      <circle r="9.5" />
+                      <text y="3.5">{p.text}</text>
+                    </g>
+                  ))}
+                </g>
+              );
+            })}
+          </g>
           {/* Zone names are written over the arrows, so no line strikes one through. */}
           {zoneList.map(([id, r]) => (
             <g key={id} className="dl-zone" data-zone={id}>
               <text className="dl-zone-name" x={r.x + 20} y={r.y + 30}>
                 {zoneName(id)}
                 <tspan className="dl-zone-count" dx="10">
-                  {nodes.filter((n) => n.zone === id && n.mark !== 'removed').length}
+                  {held.get(id) ?? 0}
                 </tspan>
               </text>
             </g>
@@ -842,6 +939,27 @@ export function DiagramCanvas({
       ) : null}
     </div>
   );
+}
+
+// Where the controls floating beside the canvas stand, measured without their entrance motion. The
+// list and the card are columns, held clear by the insets.
+function coversOf(view: HTMLElement): Rect[] {
+  const host = view.parentElement;
+  if (!host) return [];
+  const out: Rect[] = [];
+  for (const el of host.querySelectorAll<HTMLElement>(
+    ':scope > .dl-top, :scope > .dl-zoom, :scope > .dl-key, :scope > .dl-panel-pill, .dl-bar',
+  )) {
+    if (!el.offsetWidth) continue;
+    let x = 0;
+    let y = 0;
+    for (let at: HTMLElement | null = el; at && at !== host; at = at.offsetParent as HTMLElement) {
+      x += at.offsetLeft;
+      y += at.offsetTop;
+    }
+    out.push({ x, y, w: el.offsetWidth, h: el.offsetHeight });
+  }
+  return out;
 }
 
 function write(world: Element, id: string, r: Route) {

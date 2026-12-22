@@ -218,13 +218,24 @@ export const shopSeed: {
     {
       id: 'seed-1',
       round: 1,
+      // The format keeps a proposed box's id, so what was said on it follows it to the next round.
       proposal: {
         op: 'add-node',
-        node: { id: 'seed-box', label: 'Receptor de pagos', kind: 'service', zone: 'plataforma' },
+        id: 'webhooks',
+        label: 'Receptor de pagos',
+        nodeKind: 'service',
+        zone: 'plataforma',
       },
     },
   ],
   notes: [
+    {
+      id: 'seed-5',
+      round: 1,
+      target: { node: 'webhooks' },
+      text: 'Que aguante el mismo aviso dos veces sin cobrar dos pedidos.',
+      reply: 'Guarda el identificador del cobro y el segundo aviso no hace nada.',
+    },
     {
       id: 'seed-2',
       round: 1,
@@ -251,7 +262,7 @@ export const shopSeed: {
       round: 1,
       target: { node: 'pagos' },
       text: '¿Y si el pago se confirma cuando el cliente ya cerró la página?',
-      answer: 'En la vuelta 2 lo recibe el receptor de pagos y el pedido sigue igual.',
+      answer: 'En la ronda 2 lo recibe el receptor de pagos y el pedido sigue igual.',
     },
   ],
 };

@@ -11,11 +11,12 @@ import { Card, type CardActions } from './Card.tsx';
 import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
 import type { DiagramFile } from './format.ts';
-import { arrange, BOX, clearOf, type Positions, zoneRects } from './layout.ts';
+import { arrange, BOX, clearOf, LARGE, type Positions, zoneRects } from './layout.ts';
 import {
   type Change,
   drawn,
   keyOf,
+  newEdgeId,
   noteStanding,
   type Point,
   type Proposal,
@@ -38,6 +39,8 @@ export type LiveDiagramProps = {
   onState: (next: ReviewState) => void;
   phone: boolean;
   agent: string;
+  // No colour by kind.
+  sober?: boolean;
   onNext?: (() => void) | undefined;
 };
 
@@ -61,6 +64,7 @@ export default function LiveDiagram({
   onState,
   phone,
   agent,
+  sober = false,
   onNext,
 }: LiveDiagramProps) {
   const canvas = useRef<CanvasHandle>(null);
@@ -109,6 +113,25 @@ export default function LiveDiagram({
   }, [mine, drop]);
   const view = useMemo(() => drawn(before, after, proposals), [before, after, proposals]);
 
+  // A large diagram is laid out once the page has painted: what is seen first is never a blank.
+  const large = after.nodes.length > LARGE;
+  const [painted, setPainted] = useState<string>();
+  const ready = !large || painted === id;
+  useEffect(() => {
+    if (ready) {
+      if (!large) setPainted(undefined);
+      return;
+    }
+    let timer = 0;
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => setPainted(id));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [ready, large, id]);
+
   // ---- where each box stands ----
   // A phone stands its boxes in its own tall arrangement; the desk's is left as it was.
   const keyFor = useCallback(
@@ -118,6 +141,7 @@ export default function LiveDiagram({
   const positions = useMemo<Positions>(() => {
     // Round by round, so a later round keeps the places of the earlier ones and only lays out
     // what is new, even when it is the first one opened.
+    if (!ready) return {};
     const shape = phone ? 0.55 : 1.8;
     const held: Record<string, Point> = { ...state.positions };
     for (let i = 0; i < at; i++) {
@@ -127,7 +151,7 @@ export default function LiveDiagram({
     }
     if (drop) held[keyFor({ id: drop.node, zone: drop.zone })] = drop.at;
     return arrange(view, held, keyFor, shape);
-  }, [state.positions, rounds, at, view, drop, keyFor, phone]);
+  }, [ready, state.positions, rounds, at, view, drop, keyFor, phone]);
 
   // What was laid out is kept, so nothing shifts on its own later.
   useEffect(() => {
@@ -194,27 +218,29 @@ export default function LiveDiagram({
 
   const own = (p: Proposal) => p.op === 'add-node' || p.op === 'add-edge';
 
-  function moveZone(node: string, zone: string | null, where?: Point) {
+  // `zone` undefined: out of all zones.
+  function moveZone(node: string, zone: string | undefined, where?: Point) {
     const n = nodeNow(node);
     if (!n) return;
     const changes = stateNow.current.changes;
     const added = changes.find(
-      (c) => c.round === round && c.proposal.op === 'add-node' && c.proposal.node.id === node,
+      (c) => c.round === round && c.proposal.op === 'add-node' && c.proposal.id === node,
     );
+    const into = zone ? { zone } : {};
     let nextChanges: Change[];
     if (added && added.proposal.op === 'add-node') {
-      const { zone: _, ...rest } = added.proposal.node;
-      const moved: Proposal = { op: 'add-node', node: { ...rest, ...(zone ? { zone } : {}) } };
+      const { zone: _, ...rest } = added.proposal;
+      const moved: Proposal = { ...rest, ...into };
       nextChanges = changes.map((c) => (c === added ? { ...c, proposal: moved } : c));
     } else {
       const rest = changes.filter(
         (c) => !(c.round === round && c.proposal.op === 'move-zone' && c.proposal.node === node),
       );
-      const original = after.nodes.find((x) => x.id === node)?.zone ?? null;
+      const original = after.nodes.find((x) => x.id === node)?.zone;
       nextChanges =
         original === zone
           ? rest
-          : [...rest, { id: newId('m'), round, proposal: { op: 'move-zone', node, zone } }];
+          : [...rest, { id: newId('m'), round, proposal: { op: 'move-zone', node, ...into } }];
     }
     const positionsNext = { ...stateNow.current.positions };
     // Dropped on top of another box, it steps to the nearest free spot. From the card there is no
@@ -250,7 +276,7 @@ export default function LiveDiagram({
             !(
               'node' in t &&
               c.proposal.op === 'add-edge' &&
-              (c.proposal.edge.from === t.node || c.proposal.edge.to === t.node)
+              (c.proposal.from === t.node || c.proposal.to === t.node)
             ),
         );
         notesNext = notesNext.filter((n) => keyOf(n.target) !== key);
@@ -261,11 +287,11 @@ export default function LiveDiagram({
       if (!x || x.mark === 'removed') continue;
       const without = changes.filter(
         (c) =>
-          !(c.round === round && c.proposal.op === 'remove' && keyOf(c.proposal.target) === key),
+          !(c.round === round && c.proposal.op === 'remove' && keyOf(targetOfChange(c)) === key),
       );
       if (all) changes = without;
       else if (without.length === changes.length) {
-        changes = [...changes, { id: newId('r'), round, proposal: { op: 'remove', target: t } }];
+        changes = [...changes, { id: newId('r'), round, proposal: { op: 'remove', ...t } }];
         gone++;
       }
     }
@@ -287,12 +313,12 @@ export default function LiveDiagram({
       const p = added.proposal;
       let next: Proposal = p;
       if (p.op === 'add-node') {
-        if (!words || words === p.node.label) return;
-        next = { op: 'add-node', node: { ...p.node, label: words } };
+        if (!words || words === p.label) return;
+        next = { ...p, label: words };
       } else if (p.op === 'add-edge') {
-        if (words === (p.edge.label ?? '')) return;
-        const { label: _, ...edge } = p.edge;
-        next = { op: 'add-edge', edge: { ...edge, ...(words ? { label: words } : {}) } };
+        if (words === (p.label ?? '')) return;
+        const { label: _, ...rest } = p;
+        next = { ...rest, ...(words ? { label: words } : {}) };
       }
       commit({ changes: changes.map((c) => (c === added ? { ...c, proposal: next } : c)) });
       return;
@@ -302,12 +328,12 @@ export default function LiveDiagram({
         ? after.nodes.find((n) => n.id === t.node)?.label
         : after.edges.find((e) => e.id === t.edge)?.label;
     const rest = changes.filter(
-      (c) => !(c.round === round && c.proposal.op === 'rename' && keyOf(c.proposal.target) === key),
+      (c) => !(c.round === round && c.proposal.op === 'rename' && keyOf(targetOfChange(c)) === key),
     );
     const next: Change[] =
       !words || words === (original ?? '')
         ? rest
-        : [...rest, { id: newId('n'), round, proposal: { op: 'rename', target: t, label: words } }];
+        : [...rest, { id: newId('n'), round, proposal: { op: 'rename', ...t, to: words } }];
     if (next.length === changes.length && next.every((c, i) => c === changes[i])) return;
     commit({ changes: next });
   }
@@ -319,14 +345,11 @@ export default function LiveDiagram({
       say('Ya están conectadas en ese sentido.');
       return;
     }
-    const edge = { id: newId('e'), from, to, style: 'sync' as const };
+    const proposal = { op: 'add-edge', from, to, style: 'sync' } as const;
     commit({
-      changes: [
-        ...stateNow.current.changes,
-        { id: newId('c'), round, proposal: { op: 'add-edge', edge } },
-      ],
+      changes: [...stateNow.current.changes, { id: newId('c'), round, proposal }],
     });
-    setSelection(new Set([keyOf({ edge: edge.id })]));
+    setSelection(new Set([keyOf({ edge: newEdgeId(proposal) })]));
   }
 
   function addBox(where: Point) {
@@ -339,7 +362,7 @@ export default function LiveDiagram({
     const node = {
       id: newId('b'),
       label: 'Caja nueva',
-      kind: 'service',
+      nodeKind: 'service',
       ...(zone ? { zone } : {}),
     };
     // Where it was asked for, or just below what is already there.
@@ -352,7 +375,7 @@ export default function LiveDiagram({
     commit({
       changes: [
         ...stateNow.current.changes,
-        { id: newId('c'), round, proposal: { op: 'add-node', node } },
+        { id: newId('c'), round, proposal: { op: 'add-node', ...node } },
       ],
       positions: { ...stateNow.current.positions, [keyFor(node)]: p },
     });
@@ -399,8 +422,8 @@ export default function LiveDiagram({
     restyle: (edgeId, style) =>
       commit({
         changes: stateNow.current.changes.map((c) =>
-          c.proposal.op === 'add-edge' && c.proposal.edge.id === edgeId
-            ? { ...c, proposal: { op: 'add-edge', edge: { ...c.proposal.edge, style } } }
+          c.proposal.op === 'add-edge' && newEdgeId(c.proposal) === edgeId
+            ? { ...c, proposal: { ...c.proposal, style } }
             : c,
         ),
       }),
@@ -453,7 +476,8 @@ export default function LiveDiagram({
   // ---- keys ----
   function keys(e: React.KeyboardEvent) {
     const t = e.target as HTMLElement;
-    if (t.closest('input, textarea, select')) return;
+    // A menu is drawn apart and keeps its own keys, though its events still pass through here.
+    if (t.closest('input, textarea, select, .pop')) return;
     const command = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     const picked = [...selection].map(targetOf);
@@ -534,12 +558,22 @@ export default function LiveDiagram({
   const changed = before ? roundItems(before, after).length : 0;
   const moved = history.current.past.some((s) => s.positions !== state.positions);
 
+  if (!ready)
+    return (
+      <div className="dl" data-phone={phone || undefined}>
+        <p className="dl-laying" role="status">
+          Acomodando {after.nodes.length} cajas…
+        </p>
+      </div>
+    );
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the canvas's keys, wherever the focus stands in it
     <div
       className="dl"
       data-phone={phone || undefined}
       data-card={cardOpen || undefined}
+      data-sober={sober || undefined}
       data-panel={(hasPanel && panel) || undefined}
       onKeyDown={keys}
     >
@@ -591,7 +625,7 @@ export default function LiveDiagram({
         ) : (
           <button type="button" className="dl-panel-pill dl-float" onClick={() => setPanel(true)}>
             <Icon name="list" />
-            Vuelta {round} · {changed} cambios
+            Ronda {round} · {changed} cambios
           </button>
         )
       ) : null}
@@ -695,7 +729,9 @@ export default function LiveDiagram({
           before={before}
           zones={view.zones}
           changes={mine}
-          notes={notes}
+          // What was said in the round before stays on its place, with what was answered.
+          notes={state.notes.filter((n) => n.round === round || n.round === round - 1)}
+          round={round}
           questions={state.questions.filter((q) => q.round <= round)}
           agent={agent}
           editable={editable}

@@ -1,17 +1,46 @@
 // What the person adds to a diagram and what changed between rounds. Nothing here edits the
 // agent's file: a change is a proposal laid over it until the agent hands in the next round.
 
-import type { DiagramEdge, DiagramFile, DiagramNode, DiagramZone } from './format.ts';
+import type { DiagramEdge, DiagramFile, DiagramNode, DiagramZone, EdgeStyle } from './format.ts';
+import { kindWord } from './kinds.ts';
 
 export type Point = { x: number; y: number };
 export type Target = { node: string } | { edge: string };
 
+// The proposal records of the format (src/core/note-place.ts), as the page sends them: ids and the
+// person's own words. The names it shows the agent beside them are filled by the server.
 export type Proposal =
-  | { op: 'add-edge'; edge: DiagramEdge }
-  | { op: 'add-node'; node: DiagramNode }
-  | { op: 'remove'; target: Target }
-  | { op: 'rename'; target: Target; label: string }
-  | { op: 'move-zone'; node: string; zone: string | null };
+  | { op: 'add-edge'; from: string; to: string; label?: string; style?: EdgeStyle }
+  | { op: 'add-node'; id: string; label: string; nodeKind?: string; zone?: string }
+  | { op: 'remove'; node?: string; edge?: string }
+  | { op: 'rename'; node?: string; edge?: string; to: string }
+  // No zone: out of all zones.
+  | { op: 'move-zone'; node: string; zone?: string };
+
+// A proposed arrow has no id in the format: the page knows it by its two ends.
+export const newEdgeId = (p: { from: string; to: string }) => `new:${p.from}->${p.to}`;
+
+export const targetOfProposal = (p: Proposal): Target => {
+  if (p.op === 'add-node') return { node: p.id };
+  if (p.op === 'add-edge') return { edge: newEdgeId(p) };
+  if (p.op === 'move-zone') return { node: p.node };
+  return p.node !== undefined ? { node: p.node } : { edge: p.edge ?? '' };
+};
+
+export const addedNode = (p: Extract<Proposal, { op: 'add-node' }>): DiagramNode => ({
+  id: p.id,
+  label: p.label,
+  ...(p.nodeKind ? { kind: p.nodeKind } : {}),
+  ...(p.zone ? { zone: p.zone } : {}),
+});
+
+export const addedEdge = (p: Extract<Proposal, { op: 'add-edge' }>): DiagramEdge => ({
+  id: newEdgeId(p),
+  from: p.from,
+  to: p.to,
+  ...(p.label ? { label: p.label } : {}),
+  ...(p.style ? { style: p.style } : {}),
+});
 
 export type Change = { id: string; round: number; proposal: Proposal };
 export type Note = { id: string; round: number; target: Target; text: string; reply?: string };
@@ -137,8 +166,8 @@ export function drawn(
     if (!edges.has(e.id)) edges.set(e.id, { ...e, mine: [], mark: 'removed' });
 
   for (const p of proposals) {
-    if (p.op === 'add-node') nodes.set(p.node.id, { ...p.node, mine: ['new'] });
-    else if (p.op === 'add-edge') edges.set(p.edge.id, { ...p.edge, mine: ['new'] });
+    if (p.op === 'add-node') nodes.set(p.id, { ...addedNode(p), mine: ['new'] });
+    else if (p.op === 'add-edge') edges.set(newEdgeId(p), { ...addedEdge(p), mine: ['new'] });
     else if (p.op === 'move-zone') {
       const n = nodes.get(p.node);
       if (!n) continue;
@@ -149,13 +178,13 @@ export function drawn(
         mine: [...n.mine, 'moved'],
       });
     } else {
-      const t = p.target;
+      const t = targetOfProposal(p);
       const x = 'node' in t ? nodes.get(t.node) : edges.get(t.edge);
       if (!x) continue;
       if (p.op === 'remove') x.mine = [...x.mine, 'removed'];
       else {
         x.was = x.was && x.mine.includes('renamed') ? x.was : (x.label ?? '');
-        x.label = p.label;
+        x.label = p.to;
         x.mine = x.mine.includes('renamed') ? x.mine : [...x.mine, 'renamed'];
       }
     }
@@ -177,25 +206,22 @@ export function noteStanding(note: Note, before: DiagramFile, after: DiagramFile
   if (!has(after, note.target)) return 'moved';
   const c = compare(before, after);
   const t = note.target;
-  return ('node' in t ? c.nodes.get(t.node) : c.edges.get(t.edge)) ? 'moved' : 'open';
+  const mark = 'node' in t ? c.nodes.get(t.node) : c.edges.get(t.edge);
+  // On a box the person proposed, now in the agent's file under the same id: there, not answered.
+  return mark && mark !== 'added' ? 'moved' : 'open';
 }
 
 export function proposalStanding(p: Proposal, before: DiagramFile, after: DiagramFile): Standing {
   if (p.op === 'add-edge')
-    return after.edges.some((e) => e.from === p.edge.from && e.to === p.edge.to)
-      ? 'attended'
-      : 'open';
-  if (p.op === 'add-node')
-    return after.nodes.some((n) => n.label.toLowerCase() === p.node.label.toLowerCase())
-      ? 'attended'
-      : 'open';
+    return after.edges.some((e) => e.from === p.from && e.to === p.to) ? 'attended' : 'open';
+  if (p.op === 'add-node') return after.nodes.some((n) => n.id === p.id) ? 'attended' : 'open';
   if (p.op === 'move-zone') {
     const n = after.nodes.find((x) => x.id === p.node);
     if (!n) return 'moved';
-    if ((n.zone ?? null) === p.zone) return 'attended';
+    if (n.zone === p.zone) return 'attended';
     return compare(before, after).nodes.get(p.node) ? 'moved' : 'open';
   }
-  const t = p.target;
+  const t = targetOfProposal(p);
   if (p.op === 'remove') {
     if (!has(after, t)) return 'attended';
   } else {
@@ -204,7 +230,7 @@ export function proposalStanding(p: Proposal, before: DiagramFile, after: Diagra
         ? after.nodes.find((n) => n.id === t.node)
         : after.edges.find((e) => e.id === t.edge);
     if (!x) return 'moved';
-    if (x.label === p.label) return 'attended';
+    if (x.label === p.to) return 'attended';
   }
   const c = compare(before, after);
   return ('node' in t ? c.nodes.get(t.node) : c.edges.get(t.edge)) ? 'moved' : 'open';
@@ -220,8 +246,8 @@ export function nameOf(
   const nodes: DiagramNode[] = files.flatMap((f) => f.nodes);
   const edges: DiagramEdge[] = files.flatMap((f) => f.edges);
   for (const p of extra) {
-    if (p.op === 'add-node') nodes.push(p.node);
-    if (p.op === 'add-edge') edges.push(p.edge);
+    if (p.op === 'add-node') nodes.push(addedNode(p));
+    if (p.op === 'add-edge') edges.push(addedEdge(p));
   }
   const node = (id: string) => [...nodes].reverse().find((n) => n.id === id)?.label ?? id;
   if ('node' in t) return node(t.node);
@@ -239,12 +265,12 @@ export function phrase(
   const zone = (id: string | null | undefined) =>
     files.flatMap((f) => f.zones).find((z) => z.id === id)?.label ?? 'ninguna zona';
   if (p.op === 'add-edge') {
-    const style = p.edge.style && p.edge.style !== 'sync' ? ` (${p.edge.style})` : '';
-    const label = p.edge.label ? ` «${p.edge.label}»` : '';
-    return `Nueva conexión: ${name({ node: p.edge.from })} → ${name({ node: p.edge.to })}${label}${style}`;
+    const style = p.style && p.style !== 'sync' ? ` (${p.style})` : '';
+    const label = p.label ? ` «${p.label}»` : '';
+    return `Nueva conexión: ${name({ node: p.from })} → ${name({ node: p.to })}${label}${style}`;
   }
   if (p.op === 'add-node')
-    return `Caja nueva: «${p.node.label}» (${kindWord(p.node.kind).toLowerCase()}) en ${zone(p.node.zone)}`;
+    return `Caja nueva: «${p.label}» (${kindWord(p.nodeKind).toLowerCase()}) en ${zone(p.zone)}`;
   if (p.op === 'move-zone') {
     const was = [...files]
       .reverse()
@@ -252,24 +278,12 @@ export function phrase(
       .find((n) => n.id === p.node)?.zone;
     return `Mover «${name({ node: p.node })}» de ${zone(was)} a ${zone(p.zone)}`;
   }
-  const what = 'node' in p.target ? 'la caja' : 'la conexión';
-  if (p.op === 'remove') return `Quitar ${what} «${name(p.target)}»`;
-  if ('edge' in p.target) return `Cambiar el texto de ${name(p.target)} a «${p.label}»`;
-  return `Renombrar «${name(p.target)}» a «${p.label}»`;
+  const t = targetOfProposal(p);
+  const what = 'node' in t ? 'la caja' : 'la conexión';
+  if (p.op === 'remove') return `Quitar ${what} «${name(t)}»`;
+  if ('edge' in t) return `Cambiar el texto de ${name(t)} a «${p.to}»`;
+  return `Renombrar «${name(t)}» a «${p.to}»`;
 }
-
-const KINDS: Record<string, string> = {
-  client: 'Cliente',
-  service: 'Servicio',
-  worker: 'Proceso',
-  store: 'Datos',
-  queue: 'Cola',
-  external: 'Externo',
-};
-
-export const KIND_LIST = Object.keys(KINDS);
-// A box may say no kind: it is drawn as «other».
-export const kindWord = (kind = 'other'): string => KINDS[kind] ?? kind;
 
 export const STYLE_WORD = {
   sync: 'Directa (espera respuesta)',

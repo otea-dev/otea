@@ -5,9 +5,10 @@
 
 import dagre from '@dagrejs/dagre';
 import type { DiagramZone } from './format.ts';
+import { BOX } from './kinds.ts';
 import { type DrawnEdge, type DrawnNode, type Point, placeKey } from './model.ts';
 
-export const BOX = { w: 216, h: 64 };
+export { BOX };
 export const ZONE_PAD = { x: 26, top: 50, bottom: 26 };
 
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -18,11 +19,21 @@ type Item = { id: string; w: number; h: number; zone: boolean };
 const COL_GAP = 96;
 const ROW_GAP = 28;
 
+// Past this many boxes the first draw is staged and the ranking is the quick one.
+export const LARGE = 80;
+
 type Dir = 'LR' | 'TB';
 
-function dag(items: Item[], edges: [string, string][], dir: Dir): Map<string, Point> {
+function dag(
+  items: Item[],
+  edges: [string, string][],
+  dir: Dir,
+  quick: boolean,
+): Map<string, Point> {
   const g = new dagre.graphlib.Graph();
   g.setGraph({
+    // dagre's own ranking costs more than twice as much and, at this size, reads no better.
+    ranker: quick ? 'tight-tree' : 'network-simplex',
     rankdir: dir,
     nodesep: dir === 'LR' ? ROW_GAP : 36,
     ranksep: dir === 'LR' ? COL_GAP : 54,
@@ -169,7 +180,12 @@ function flow(
     const at =
       items.length > 4 && items.every((i) => i.zone)
         ? pack(items)
-        : dag(items, [...links.values()], container === undefined ? outer : inner);
+        : dag(
+            items,
+            [...links.values()],
+            container === undefined ? outer : inner,
+            nodes.length > LARGE,
+          );
     const out: Positions = {};
     let minX = Number.POSITIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
@@ -268,6 +284,10 @@ export function placeNew(
   for (const id of waiting) {
     const n = byId.get(id) as DrawnNode;
     const wishes: Point[] = [];
+    // What it joins stands farther off, so the arrow between them has room for its words.
+    const joined = new Set(
+      edges.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])),
+    );
     for (const e of edges) {
       const step = BOX.w + COL_GAP;
       const up = e.to === id ? known(e.from) : undefined;
@@ -304,6 +324,19 @@ export function placeNew(
     const foreign = [...rects]
       .filter(([k, r]) => !ancestors.has(k) && !(own && overlaps(own, r, near)))
       .map(([, r]) => r);
+    // Nor may its zone grow over a box that is not in it: that box would read as inside.
+    const within = (zone: string | undefined) => {
+      for (let q = zone, hops = 0; q && hops <= zones.length; hops++) {
+        if (q === n.zone) return true;
+        q = zones.find((x) => x.id === q)?.parent;
+      }
+      return false;
+    };
+    if (own)
+      for (const x of placed) {
+        const r = { ...(out[x.id] as Point), w: BOX.w, h: BOX.h };
+        if (!within(x.zone) && !overlaps(own, r, near)) foreign.push(r);
+      }
     let best: { p: Point; cost: number } | undefined;
     for (let dx = -960; dx <= 960; dx += 24) {
       for (let dy = -720; dy <= 720; dy += 22) {
@@ -312,8 +345,13 @@ export function placeNew(
         // Cheap bound first: a farther spot cannot beat a near one already found.
         let cost = Math.abs(dx) + Math.abs(dy) * 1.2;
         if (best && cost >= best.cost) continue;
-        if (placed.some((x) => overlaps(box, { ...(out[x.id] as Point), w: BOX.w, h: BOX.h }, 24)))
-          continue;
+        const crowds = (x: DrawnNode) =>
+          overlaps(
+            box,
+            { ...(out[x.id] as Point), w: BOX.w, h: BOX.h },
+            joined.has(x.id) ? 64 : 24,
+          );
+        if (placed.some(crowds)) continue;
         // What its zone would be with it in: grown as little as can be, and over no other.
         let grown: Rect = box;
         if (own) {

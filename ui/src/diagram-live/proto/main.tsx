@@ -1,31 +1,61 @@
 // The page the owner opens to judge the live diagram: the canvas inside a plain review head, and a
 // discreet switch for the round, the sample and the theme. State stays in localStorage.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './fonts.css';
 import '../../styles/tokens.css';
 import '../../styles/base.css';
 import '../../kit/kit.css';
 import '../../icons/icons.css';
+import '../../styles/pops.css';
 import './proto.css';
 import { Button } from '../../kit/Button.tsx';
 import { Icon } from '../../kit/Icon.tsx';
 import { Seg } from '../../kit/Seg.tsx';
 import type { DiagramFile } from '../format.ts';
 import LiveDiagram from '../LiveDiagram.tsx';
-import { emptyState, type ReviewState } from '../model.ts';
+import {
+  addedEdge,
+  addedNode,
+  type Change,
+  emptyState,
+  newEdgeId,
+  type ReviewState,
+} from '../model.ts';
 import { big1, big2 } from './big.ts';
+import { extended1, extended2 } from './extended.ts';
 import { shop1, shop2, shopSeed } from './shop.ts';
 
-type Sample = 'shop' | 'big';
+type Sample = 'shop' | 'kinds' | 'big';
 const SAMPLES: Record<Sample, { rounds: DiagramFile[]; item: string }> = {
   shop: { rounds: [shop1, shop2], item: 'TIE-12' },
+  kinds: { rounds: [extended1, extended2], item: 'TIE-19' },
   big: { rounds: [big1, big2], item: 'TIE-31' },
 };
 const AGENT = 'claude';
 
-const key = (sample: Sample) => `otea.proto.diagram.${sample}`;
+// The example's agent takes in the boxes and arrows the person proposed, under the same ids.
+function answered(file: DiagramFile, changes: readonly Change[]): DiagramFile {
+  const nodes = [...file.nodes];
+  const edges = [...file.edges];
+  const has = (id: string) => nodes.some((n) => n.id === id);
+  for (const { proposal: p } of changes)
+    if (p.op === 'add-node' && !has(p.id) && !nodes.some((n) => n.label === p.label))
+      nodes.push(addedNode(p));
+  for (const { proposal: p } of changes)
+    if (
+      p.op === 'add-edge' &&
+      has(p.from) &&
+      has(p.to) &&
+      !edges.some((e) => e.id === newEdgeId(p) || (e.from === p.from && e.to === p.to))
+    )
+      edges.push(addedEdge(p));
+  return { ...file, nodes, edges };
+}
+
+// The shape of what is kept changed with the format's proposal records.
+const key = (sample: Sample) => `otea.proto.diagram.v2.${sample}`;
 function load(sample: Sample): ReviewState {
   try {
     const kept = localStorage.getItem(key(sample));
@@ -79,7 +109,11 @@ function unseeded(next: ReviewState, mine: ReviewState): ReviewState {
 
 function App() {
   const params = new URLSearchParams(location.search);
-  const [sample, setSample] = useState<Sample>(params.get('sample') === 'big' ? 'big' : 'shop');
+  const [sample, setSample] = useState<Sample>(() => {
+    const asked = params.get('sample');
+    return asked === 'big' || asked === 'kinds' ? asked : 'shop';
+  });
+  const [sober, setSober] = useState(params.get('colour') === '0');
   const [round, setRound] = useState(params.get('round') === '2' ? 2 : 1);
   const [dark, setDark] = useState(
     () =>
@@ -89,6 +123,7 @@ function App() {
   );
   const [states, setStates] = useState<Record<Sample, ReviewState>>(() => ({
     shop: load('shop'),
+    kinds: load('kinds'),
     big: load('big'),
   }));
   const [menu, setMenu] = useState(false);
@@ -124,16 +159,23 @@ function App() {
     [sample, round],
   );
 
-  const { rounds, item } = SAMPLES[sample];
+  const { rounds: files, item } = SAMPLES[sample];
+  const sent = mine.sent.includes(1);
+  const rounds = useMemo(() => {
+    const [first, second] = files as [DiagramFile, DiagramFile];
+    if (!sent) return files;
+    const asked = mine.changes.filter((c) => c.round === 1);
+    return [first, answered(second, asked)];
+  }, [files, sent, mine.changes]);
   const switches = (
     <div className="pr-switch" data-open={menu || undefined}>
       <span className="pr-tag">Prototipo</span>
       <Seg
-        label="Vuelta"
+        label="Ronda"
         value={String(round)}
         options={[
-          { value: '1', label: 'Vuelta 1' },
-          { value: '2', label: 'Vuelta 2' },
+          { value: '1', label: 'Ronda 1' },
+          { value: '2', label: 'Ronda 2' },
         ]}
         onChange={(v) => setRound(Number(v))}
       />
@@ -142,9 +184,19 @@ function App() {
         value={sample}
         options={[
           { value: 'shop', label: 'Tienda' },
+          { value: 'kinds', label: 'Tipos' },
           { value: 'big', label: '200 cajas' },
         ]}
         onChange={(v) => setSample(v)}
+      />
+      <Seg
+        label="Color por tipo"
+        value={sober ? 'sober' : 'colour'}
+        options={[
+          { value: 'sober', label: 'Sobrio' },
+          { value: 'colour', label: 'Con color' },
+        ]}
+        onChange={(v) => setSober(v === 'sober')}
       />
       <button
         type="button"
@@ -188,7 +240,7 @@ function App() {
         <div className="pr-title">
           <h1>{rounds[round - 1]?.title}</h1>
           <p>
-            Vuelta {round} · {phone ? AGENT : `la entregó ${AGENT}`}
+            Ronda {round} · {phone ? AGENT : `la entregó ${AGENT}`}
             {example && !phone ? ' · con notas de ejemplo' : ''}
           </p>
         </div>
@@ -225,6 +277,7 @@ function App() {
           onState={onState}
           phone={phone}
           agent={AGENT}
+          sober={sober}
           onNext={() => setRound(2)}
         />
       </main>

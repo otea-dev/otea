@@ -1,11 +1,13 @@
 // Arrows drawn as the lanes are: straight runs and small elbows, out of one side of a box and
 // into one side of another, passing around the boxes in between.
 
+import { edgeAt, type Side } from './kinds.ts';
 import type { Rect } from './layout.ts';
 import type { Point } from './model.ts';
 
-type Side = 'l' | 'r' | 't' | 'b';
 type Link = { id: string; from: string; to: string };
+// A box, and its kind for the shape of its outline.
+export type Shaped = Rect & { kind?: string | undefined };
 
 export type Route = {
   points: Point[];
@@ -32,6 +34,9 @@ function sides(a: Rect, b: Rect): [Side, Side] {
   if (a.x - (b.x + b.w) >= 2 * OUT) return ['l', 'r'];
   if (b.y >= a.y + a.h) return ['b', 't'];
   if (a.y >= b.y + b.h) return ['t', 'b'];
+  // Side by side and close: still from one to the other, never round the far side of the second.
+  if (b.x - (a.x + a.w) >= 16) return ['r', 'l'];
+  if (a.x - (b.x + b.w) >= 16) return ['l', 'r'];
   return ['r', 'r'];
 }
 
@@ -113,11 +118,17 @@ function between(
       ys.add(r.y - 16 + lane * 0.4);
       ys.add(r.y + r.h + 16 + lane * 0.4);
     }
-    for (const y of ys)
-      offer(
-        [s, { x: x1, y: s.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: t.y }, t],
-        Math.abs(y - (s.y + t.y) / 2) * 0.3,
-      );
+    // With boxes close together the turn is taken nearer the port, so it stays in the gap.
+    for (const reach of [OUT, 10]) {
+      if (least < 100_000) break;
+      const out1 = s.x + ds * reach;
+      const out2 = t.x + dt * reach;
+      for (const y of ys)
+        offer(
+          [s, { x: out1, y: s.y }, { x: out1, y }, { x: out2, y }, { x: out2, y: t.y }, t],
+          Math.abs(y - (s.y + t.y) / 2) * 0.3,
+        );
+    }
   }
   return (best ?? [s, t]).map(to);
 }
@@ -176,7 +187,7 @@ function labelAt(points: readonly Point[]): Point & { vertical: boolean } {
 // Every link's route. The ports of one side are spread along it in the order of where they go, so
 // two arrows out of a box do not cross at its edge.
 export function routeAll(
-  boxes: ReadonlyMap<string, Rect>,
+  boxes: ReadonlyMap<string, Shaped>,
   links: readonly Link[],
   only?: ReadonlySet<string>,
 ): Map<string, Route> {
@@ -200,25 +211,26 @@ export function routeAll(
   const ports = new Map<string, { p: Point; slot: number }>();
   for (const [key, list] of ends) {
     const [node, side] = [key.slice(0, key.lastIndexOf('|')), key.slice(-1) as Side];
-    const r = boxes.get(node) as Rect;
+    const r = boxes.get(node) as Shaped;
     list.sort((p, q) => p.other - q.other || p.id.localeCompare(q.id));
     const span = horizontal(side) ? r.h : r.w;
     const step = Math.min(horizontal(side) ? 13 : 28, (span - 16) / Math.max(1, list.length - 1));
     list.forEach((e, i) => {
-      const off = (i - (list.length - 1) / 2) * step;
+      // On the outline of its shape, not on the box around it.
+      const at = edgeAt(r.kind, side, (i - (list.length - 1) / 2) * step);
       const p =
         side === 'l'
-          ? { x: r.x, y: cy(r) + off }
+          ? { x: r.x + at.in, y: cy(r) + at.off }
           : side === 'r'
-            ? { x: r.x + r.w, y: cy(r) + off }
+            ? { x: r.x + r.w - at.in, y: cy(r) + at.off }
             : side === 't'
-              ? { x: cx(r) + off, y: r.y }
-              : { x: cx(r) + off, y: r.y + r.h };
+              ? { x: cx(r) + at.off, y: r.y + at.in }
+              : { x: cx(r) + at.off, y: r.y + r.h - at.in };
       ports.set(`${e.id}|${e.end}`, { p, slot: i - (list.length - 1) / 2 });
     });
   }
   const all = [...boxes];
-  const out = new Map<string, Route>();
+  const paths: Path[] = [];
   for (const l of links) {
     if (only && !only.has(l.id)) continue;
     const s = chosen.get(l.id);
@@ -228,58 +240,203 @@ export function routeAll(
     const obstacles: Rect[] = [];
     for (const [id, r] of all) if (id !== l.from && id !== l.to) obstacles.push(r);
     const points = between(a.p, s[0], b.p, s[1], obstacles, (a.slot + b.slot) * 7);
-    out.set(l.id, { points, d: rounded(points), head: arrowhead(points), label: labelAt(points) });
+    paths.push({ id: l.id, points, obstacles });
   }
+  // While a box is held only its arrows are drawn again: apart from the rest, they stay as found.
+  if (!only) separate(paths);
+  const out = new Map<string, Route>();
+  for (const { id, points } of paths)
+    out.set(id, { points, d: rounded(points), head: arrowhead(points), label: labelAt(points) });
   return out;
 }
 
-// The places along a route where words may sit, the best first: always on its own line, a long
-// level run before a short or upright one.
+type Path = { id: string; points: Point[]; obstacles: readonly Rect[] };
+// One straight run: at `c` across, from `lo` to `hi` along.
+type Run = { id: string; c: number; lo: number; hi: number };
+
+const CELL = 64;
+
+// What is near a run or a word, found without looking at all of them.
+function grid<T>() {
+  const cells = new Map<string, T[]>();
+  const each = (r: Rect, visit: (key: string) => void) => {
+    for (let x = Math.floor(r.x / CELL); x <= Math.floor((r.x + r.w) / CELL); x++)
+      for (let y = Math.floor(r.y / CELL); y <= Math.floor((r.y + r.h) / CELL); y++)
+        visit(`${x},${y}`);
+  };
+  return {
+    add(r: Rect, item: T) {
+      each(r, (key) => {
+        const list = cells.get(key);
+        if (list) list.push(item);
+        else cells.set(key, [item]);
+      });
+    },
+    near(r: Rect): Set<T> {
+      const found = new Set<T>();
+      each(r, (key) => {
+        for (const item of cells.get(key) ?? []) found.add(item);
+      });
+      return found;
+    },
+  };
+}
+
+// Runs of different arrows that would be drawn on top of each other are set side by side. The
+// stubs at the two ends stay where their ports are; only what runs between them moves.
+function separate(paths: readonly Path[]): void {
+  const taken = { level: grid<Run>(), upright: grid<Run>() };
+  const runOf = (id: string, p: Point, q: Point) => {
+    const level = Math.abs(q.y - p.y) < 0.5;
+    const run: Run = level
+      ? { id, c: p.y, lo: Math.min(p.x, q.x), hi: Math.max(p.x, q.x) }
+      : { id, c: p.x, lo: Math.min(p.y, q.y), hi: Math.max(p.y, q.y) };
+    return { level, run };
+  };
+  const bounds = (level: boolean, r: Run): Rect =>
+    level
+      ? { x: r.lo, y: r.c - 8, w: r.hi - r.lo, h: 16 }
+      : { x: r.c - 8, y: r.lo, w: 16, h: r.hi - r.lo };
+  const keep = (id: string, p: Point, q: Point) => {
+    const { level, run } = runOf(id, p, q);
+    (level ? taken.level : taken.upright).add(bounds(level, run), run);
+  };
+  const lies = (level: boolean, r: Run) => {
+    for (const o of (level ? taken.level : taken.upright).near(bounds(level, r)))
+      if (
+        o.id !== r.id &&
+        Math.abs(o.c - r.c) < 8 &&
+        Math.min(o.hi, r.hi) - Math.max(o.lo, r.lo) > 6
+      )
+        return true;
+    return false;
+  };
+  for (const { id, points } of paths) {
+    keep(id, points[0] as Point, points[1] as Point);
+    keep(id, points[points.length - 2] as Point, points[points.length - 1] as Point);
+  }
+  for (const { id, points, obstacles } of paths) {
+    for (let i = 1; i < points.length - 2; i++) {
+      const before = points[i - 1] as Point;
+      const p = points[i] as Point;
+      const q = points[i + 1] as Point;
+      const after = points[i + 2] as Point;
+      const { level } = runOf(id, p, q);
+      const across = level ? 'y' : 'x';
+      for (const off of [0, -11, 11, -22, 22, -33, 33]) {
+        const a = { ...p, [across]: p[across] + off };
+        const b = { ...q, [across]: q[across] + off };
+        if (lies(level, runOf(id, a, b).run)) continue;
+        if (off) {
+          // The runs on both sides must keep their way, and nothing new may be crossed.
+          const turns =
+            (a[across] - before[across]) * (p[across] - before[across]) < 0 ||
+            (after[across] - b[across]) * (after[across] - q[across]) < 0 ||
+            (i === 1 && Math.abs(a[across] - before[across]) < 8) ||
+            (i === points.length - 3 && Math.abs(after[across] - b[across]) < 8);
+          if (turns) continue;
+          if (obstacles.some((r) => hits(a, b, r) || hits(before, a, r) || hits(b, after, r)))
+            continue;
+        }
+        points[i] = a;
+        points[i + 1] = b;
+        break;
+      }
+      keep(id, points[i] as Point, points[i + 1] as Point);
+    }
+  }
+}
+
+const ALONG = [0.5, 0.36, 0.64, 0.22, 0.78, 0.1, 0.9];
+// A long run has room in more places than those.
+const along = (length: number) =>
+  length < 200
+    ? ALONG
+    : [
+        ...ALONG,
+        ...Array.from({ length: Math.floor(length / 30) }, (_, i) => ((i + 1) * 30) / length),
+      ];
+
+// The places where an arrow's words may sit, the best first: on its own line, a long level run
+// before a short or upright one; then beside it, above or below, left or right.
 function seats(points: readonly Point[], wide: number): Point[] {
   const runs = points.slice(1).map((q, i) => {
     const p = points[i] as Point;
     const length = Math.hypot(q.x - p.x, q.y - p.y);
     const level = Math.abs(q.y - p.y) < 0.5;
     const worth = level ? (length >= wide + 12 ? 1000 + length : length * 0.6) : length * 0.5;
-    return { p, q, worth };
+    return { p, q, level, worth };
   });
   runs.sort((a, b) => b.worth - a.worth);
-  return runs.flatMap(({ p, q }) =>
-    [0.5, 0.3, 0.7, 0.16, 0.84].map((f) => ({
-      x: p.x + (q.x - p.x) * f,
-      y: p.y + (q.y - p.y) * f,
-    })),
-  );
+  const on: Point[] = [];
+  const beside: Point[] = [];
+  for (const { p, q, level } of runs)
+    for (const f of along(Math.hypot(q.x - p.x, q.y - p.y))) {
+      const x = p.x + (q.x - p.x) * f;
+      const y = p.y + (q.y - p.y) * f;
+      on.push({ x, y });
+      const off = level ? { x: 0, y: 11 } : { x: wide / 2 + 6, y: 0 };
+      beside.push({ x: x - off.x, y: y - off.y }, { x: x + off.x, y: y + off.y });
+    }
+  return [...on, ...beside];
 }
 
 const covered = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
-// Words that would land on something written or on each other take another seat of their own line,
-// and with no free seat the one that covers least.
+// Words take a place of their own: over no box, no other words and no other arrow's line. With no
+// such place, the one that covers least.
 export function spreadLabels(
   routes: ReadonlyMap<string, Route>,
   words: ReadonlyMap<string, string>,
   written: readonly Rect[],
+  // How many numbers stand over an arrow's words.
+  pinned: ReadonlyMap<string, number> = new Map(),
 ) {
-  const taken: Rect[] = [...written];
+  const taken = grid<Rect>();
+  for (const r of written) taken.add(r, r);
+  const lines = grid<{ id: string; r: Rect }>();
+  for (const [id, { points }] of routes)
+    for (let i = 1; i < points.length; i++) {
+      const p = points[i - 1] as Point;
+      const q = points[i] as Point;
+      const r = {
+        x: Math.min(p.x, q.x) - 1,
+        y: Math.min(p.y, q.y) - 1,
+        w: Math.abs(q.x - p.x) + 2,
+        h: Math.abs(q.y - p.y) + 2,
+      };
+      lines.add(r, { id, r });
+    }
   const out = new Map<string, Point>();
   for (const [id, route] of routes) {
-    const text = words.get(id);
-    if (!text) continue;
-    const w = text.length * 5.6 + 4;
-    const around = (p: Point) => ({ x: p.x - w / 2, y: p.y - 8, w, h: 15 });
+    const text = words.get(id) ?? '';
+    const pins = pinned.get(id) ?? 0;
+    if (!text && !pins) continue;
+    const w = text ? text.length * 5.6 + 4 : 0;
+    // The first number is centred over the words, the rest to its right.
+    const around = (p: Point) => {
+      if (!pins) return { x: p.x - w / 2, y: p.y - 8, w, h: 15 };
+      const x = p.x - Math.max(w / 2, 11);
+      const end = p.x + Math.max(w / 2, pins * 22 - 11);
+      return { x, y: p.y - 31, w: end - x, h: 38 };
+    };
     let p: Point = route.label;
     let least = Number.POSITIVE_INFINITY;
     for (const q of seats(route.points, w)) {
-      const cost = taken.reduce((sum, t) => sum + covered(around(q), t), 0);
+      const box = around(q);
+      let cost = 0;
+      for (const t of taken.near(box)) cost += covered(box, t);
+      // Another arrow under the words reads as theirs, or as struck through.
+      for (const l of lines.near(box)) if (l.id !== id && covered(box, l.r) > 0) cost += 400;
       if (cost >= least) continue;
       p = q;
       least = cost;
       if (!cost) break;
     }
-    taken.push(around(p));
+    const box = around(p);
+    taken.add(box, box);
     out.set(id, { x: p.x, y: p.y });
   }
   return out;

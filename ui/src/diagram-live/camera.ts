@@ -36,6 +36,48 @@ export function fitView(r: Rect, size: Size, inset: Inset, most = 1.15): View {
   };
 }
 
+const crosses = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+// Fitted so that no box ends under a floating control: `covers` are the controls, in the window's
+// own measures. Only the room a control really takes from a box is given up: the strip over or
+// under the drawing, or the column beside it, whichever leaves it largest.
+export function fitClear(
+  r: Rect,
+  size: Size,
+  base: Inset,
+  boxes: readonly Rect[],
+  covers: readonly Rect[],
+): View {
+  if (!covers.length) return fitView(r, size, base);
+  const high = covers.filter((c) => c.y + c.h / 2 < size.h / 2);
+  const low = covers.filter((c) => c.y + c.h / 2 >= size.h / 2);
+  const top = Math.max(base.top, ...high.map((c) => c.y + c.h + 8));
+  const bottom = Math.max(base.bottom, ...low.map((c) => size.h - c.y + 8));
+  const right = Math.max(
+    base.right,
+    ...high.filter((c) => c.x > size.w / 2).map((c) => size.w - c.x + 8),
+  );
+  const clear = (v: View) =>
+    boxes.every((b) => {
+      const seen = { x: b.x * v.k + v.x, y: b.y * v.k + v.y, w: b.w * v.k, h: b.h * v.k };
+      return !covers.some((c) => crosses(seen, c));
+    });
+  let best: View | undefined;
+  for (const inset of [
+    base,
+    { ...base, top },
+    { ...base, bottom },
+    { ...base, right },
+    { ...base, right, bottom },
+    { ...base, top, bottom },
+  ]) {
+    const v = fitView(r, size, inset);
+    if ((!best || v.k > best.k + 0.001) && clear(v)) best = v;
+  }
+  return best ?? fitView(r, size, { ...base, top, bottom });
+}
+
 // What the eye tells apart at this distance.
 export type Level = 'near' | 'mid' | 'far';
 export const levelOf = (k: number): Level => (k >= 0.62 ? 'near' : k >= 0.3 ? 'mid' : 'far');

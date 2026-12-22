@@ -10,6 +10,20 @@
   isolation: isolate;
 }
 
+/* the moment a large one takes to be laid out */
+.dl-laying {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  background-color: var(--ground);
+  background-image: radial-gradient(circle, var(--dot) 0.9px, transparent 1.2px);
+  background-size: 22px 22px;
+  font: italic 400 15px var(--serif);
+  color: var(--ink-3);
+}
+
 /* ---- the ground and the world ---- */
 .dl-view {
   position: absolute;
@@ -68,7 +82,8 @@
   font: italic 400 calc(17px * var(--zs)) var(--serif);
   font-variation-settings: "opsz" 24;
   fill: var(--ink-2);
-  transform: translate(0, calc((var(--zs) - 1) * 13px));
+  /* Larger from afar, it comes down a little, never onto the first row of boxes. */
+  transform: translate(0, min((var(--zs) - 1) * 8px, 14px));
   paint-order: stroke;
   stroke: color-mix(in oklab, var(--well) 58%, var(--ground));
   stroke-width: calc(7px * var(--zs));
@@ -86,39 +101,119 @@
   top: 0;
   z-index: 1;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr);
   grid-template-rows: 1fr 1fr;
   column-gap: 2px;
   width: 216px;
   height: 64px;
-  padding: 0 14px 0 2px;
+  padding: 0 18px 0 4px;
   cursor: pointer;
   outline: none;
   transition: opacity var(--t-fade) var(--o-drift);
 }
+
+/* a soft colour by family of kind, on the icon, its word and a hint of the edge */
+.dl {
+  --kind-l: 0.49;
+  --kind-c: 0.09;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dl {
+    --kind-l: 0.78;
+    --kind-c: 0.08;
+  }
+}
+:root[data-theme="dark"] .dl {
+  --kind-l: 0.78;
+  --kind-c: 0.08;
+}
+.dl [data-family] {
+  --kind-ink: var(--ink-3);
+  --kind-glyph: var(--ink-2);
+  --edge: var(--rule-2);
+}
+.dl [data-family="start"] {
+  --hue: 72;
+}
+.dl [data-family="runs"] {
+  --hue: 332;
+}
+.dl [data-family="keeps"] {
+  --hue: 205;
+}
+.dl [data-family="model"] {
+  --hue: 298;
+}
+.dl [data-family="guard"] {
+  --hue: 48;
+}
+.dl [data-family]:not([data-family="plain"]) {
+  --kind-ink: oklch(var(--kind-l) var(--kind-c) var(--hue));
+  --kind-glyph: var(--kind-ink);
+  --edge: color-mix(in oklab, var(--kind-ink) 42%, var(--rule-2));
+}
+/* With something changed or proposed on screen the kinds step back: the marks lead. */
+.dl .dl-view[data-changes] [data-family]:not([data-family="plain"]) {
+  --kind-ink: color-mix(in oklab, oklch(var(--kind-l) var(--kind-c) var(--hue)) 30%, var(--ink-3));
+  --kind-glyph: var(--kind-ink);
+  --edge: var(--rule-2);
+}
+.dl[data-sober] [data-family][data-family] {
+  --kind-ink: var(--ink-3);
+  --kind-glyph: var(--ink-2);
+  --edge: var(--rule-2);
+}
+
+/* the silhouette */
 .dl-sheet {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   z-index: -1;
-  border: 1px solid var(--rule-2);
-  border-radius: 12px;
-  background: var(--sheet);
-  box-shadow:
-    0 1px 2px color-mix(in oklab, var(--shadow) 35%, transparent),
-    0 10px 22px -18px var(--shadow);
+  width: 216px;
+  height: 64px;
+  overflow: visible;
+}
+.dl-sheet path {
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.dl-outline {
+  fill: var(--sheet);
+  stroke: var(--edge);
+  stroke-width: 1px;
   transition:
-    border-color var(--t-hover) var(--ease),
-    background-color var(--t-fade) var(--o-drift),
-    box-shadow var(--t-fade) var(--o-drift);
+    stroke var(--t-hover) var(--ease),
+    fill var(--t-fade) var(--o-drift);
 }
-.dl-box:hover .dl-sheet {
-  border-color: var(--lane);
+.dl-box:hover .dl-outline {
+  stroke: var(--lane);
 }
+.dl-shade {
+  fill: var(--shadow);
+  opacity: 0.09;
+  transform: translate(0, 2.5px);
+}
+.dl-face {
+  fill: color-mix(in oklab, var(--lane) 14%, var(--sheet));
+  stroke: var(--edge);
+  stroke-width: 1px;
+}
+.dl-detail {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1px;
+}
+.dl-ring {
+  fill: none;
+  stroke: none;
+}
+
 .dl-glyph {
   width: 17px;
   height: 17px;
   fill: none;
-  stroke: var(--ink-2);
+  stroke: var(--kind-glyph, var(--ink-2));
   stroke-width: 1.25;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -139,7 +234,7 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--ink-3);
+  color: var(--kind-ink, var(--ink-3));
 }
 .dl-kind i {
   margin-left: 8px;
@@ -170,59 +265,37 @@
   user-select: text;
 }
 
-/* a kind reads by its sheet too */
-.dl-box[data-kind="client"] .dl-sheet {
-  border-radius: 999px;
+/* not ours: a broken outline and no sheet */
+.dl-box[data-kind="external"] .dl-outline {
+  stroke: var(--lane);
+  stroke-dasharray: 5 4;
+  fill: var(--ground);
 }
-.dl-box[data-kind="client"] > .dl-glyph {
-  margin-left: 12px;
-}
-.dl-box[data-kind="client"] {
-  grid-template-columns: 44px minmax(0, 1fr);
-}
-.dl-box[data-kind="store"] .dl-sheet::after {
-  content: "";
-  position: absolute;
-  right: 9px;
-  bottom: 4px;
-  left: 9px;
-  border-top: 1px solid var(--rule-2);
-}
-.dl-box[data-kind="queue"] {
-  padding-right: 28px;
-}
-.dl-box[data-kind="queue"] .dl-sheet::after {
-  content: "";
-  position: absolute;
-  top: 16px;
-  right: 11px;
-  bottom: 16px;
-  width: 11px;
-  background: repeating-linear-gradient(90deg, var(--lane) 0 1px, transparent 1px 5px);
-  opacity: 0.65;
-}
-.dl-box[data-kind="external"] .dl-sheet {
-  border-style: dashed;
-  border-color: var(--lane);
-  background: var(--ground);
-  box-shadow: none;
+.dl-box[data-kind="external"] .dl-shade {
+  display: none;
 }
 
 /* what the round changed */
-.dl-box[data-mark="added"] .dl-sheet {
-  border: 1.5px solid var(--plus);
-  background: color-mix(in oklab, var(--plus) 7%, var(--sheet));
+.dl-box[data-mark="added"] .dl-outline {
+  fill: color-mix(in oklab, var(--plus) 7%, var(--sheet));
+  stroke: var(--plus);
+  stroke-width: 1.5px;
 }
-.dl-box[data-mark="changed"] .dl-sheet {
-  border: 1.5px solid var(--ink-2);
+.dl-box[data-mark="changed"] .dl-outline {
+  stroke: var(--ink-2);
+  stroke-width: 1.5px;
 }
 .dl-box[data-mark="removed"] {
   opacity: 0.66;
 }
-.dl-box[data-mark="removed"] .dl-sheet {
-  border: 1px dashed var(--minus);
-  background: var(--ground);
-  box-shadow: none;
+.dl-box[data-mark="removed"] .dl-outline {
+  fill: var(--ground);
+  stroke: var(--minus);
+  stroke-width: 1px;
+  stroke-dasharray: 5 4;
+}
+.dl-box[data-mark="removed"] .dl-shade {
+  display: none;
 }
 .dl-box[data-mark="removed"] .dl-title {
   text-decoration: line-through;
@@ -230,16 +303,17 @@
 }
 
 /* what the person proposes: theirs, so blue */
-.dl-box[data-mine] .dl-sheet {
-  border: 1.5px solid var(--you);
+.dl-box[data-mine] .dl-outline {
+  stroke: var(--you);
+  stroke-width: 1.5px;
 }
-.dl-box[data-mine~="new"] .dl-sheet {
-  border-style: dashed;
-  background: color-mix(in oklab, var(--you) 6%, var(--sheet));
+.dl-box[data-mine~="new"] .dl-outline {
+  fill: color-mix(in oklab, var(--you) 6%, var(--sheet));
+  stroke-dasharray: 6 4;
 }
-.dl-box[data-mine~="removed"] .dl-sheet {
-  border-style: dashed;
-  background: var(--ground);
+.dl-box[data-mine~="removed"] .dl-outline {
+  fill: var(--ground);
+  stroke-dasharray: 6 4;
 }
 .dl-box[data-mine~="removed"] .dl-title {
   text-decoration: line-through;
@@ -247,23 +321,26 @@
   color: var(--ink-2);
 }
 
-.dl-box[data-sel] .dl-sheet {
-  border-color: var(--you);
-  box-shadow:
-    0 0 0 1px var(--you),
-    0 0 0 7px var(--you-wash),
-    0 14px 30px -16px color-mix(in oklab, var(--you) 55%, transparent);
+.dl-box[data-sel] .dl-outline {
+  stroke: var(--you);
+  stroke-width: 2px;
+}
+.dl-box[data-sel] .dl-ring {
+  stroke: var(--you-wash);
+  stroke-width: 14px;
 }
 .dl-box:focus-visible .dl-sheet {
+  border-radius: 12px;
   outline: 2px solid var(--you);
-  outline-offset: 4px;
+  outline-offset: 5px;
 }
 .dl-box:focus-visible {
   outline: none;
 }
-.dl-box[data-target] .dl-sheet {
-  border: 1.5px solid var(--you);
-  background: color-mix(in oklab, var(--you) 10%, var(--sheet));
+.dl-box[data-target] .dl-outline {
+  fill: color-mix(in oklab, var(--you) 10%, var(--sheet));
+  stroke: var(--you);
+  stroke-width: 1.5px;
 }
 
 .dl-tag {
@@ -607,33 +684,46 @@
   font-size: 18px;
 }
 .dl-view[data-level="far"]
-  :is(.dl-kind, .dl-title, .dl-was, .dl-label, .dl-tag, .dl-box > .dl-glyph, .dl-start) {
+  :is(.dl-kind, .dl-title, .dl-was, .dl-label, .dl-tag, .dl-shade, .dl-start) {
   display: none;
 }
-.dl-view[data-level="far"] .dl-sheet {
-  border-width: calc(1px * var(--zs));
-  box-shadow: none;
+/* From afar the silhouette and a large icon are what tells the boxes apart. */
+.dl-view[data-level="far"] .dl-box > .dl-glyph {
+  position: absolute;
+  top: 8px;
+  left: 84px;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  stroke-width: 1.7;
 }
-.dl-view[data-level="far"] .dl-sheet::after {
+.dl-view[data-level="far"] .dl-box:not([data-mark], [data-mine], [data-sel]) .dl-outline {
+  stroke: color-mix(in oklab, var(--kind-glyph) 45%, var(--lane));
+}
+/* The medallion frames the small icon; with the icon large and centred it would stand empty. */
+.dl-view[data-level="far"] .dl-box[data-kind="person"] .dl-face {
   display: none;
 }
-.dl-view[data-level="far"] .dl-box:not([data-mark], [data-mine], [data-sel]) .dl-sheet {
-  border-color: var(--lane);
-  background: color-mix(in oklab, var(--lane) 30%, var(--sheet));
+.dl-view[data-level="far"] .dl-face {
+  fill: color-mix(in oklab, var(--lane) 34%, var(--sheet));
 }
 /* With the words put away, an arrow's pin sits on the arrow. */
 .dl-view:not([data-level="near"]) .dl-edge:not([data-sel], [data-lit], [data-mine]) .dl-pin-svg {
   translate: 0 20px;
 }
-.dl-view[data-level="far"] .dl-box[data-mark="added"] .dl-sheet {
-  background: var(--plus);
+.dl-view[data-level="far"] .dl-box[data-mark="added"] :is(.dl-outline, .dl-face) {
+  fill: var(--plus);
 }
-.dl-view[data-level="far"] .dl-box[data-mark="changed"] .dl-sheet {
-  background: var(--ink-3);
+.dl-view[data-level="far"] .dl-box[data-mark="changed"] :is(.dl-outline, .dl-face) {
+  fill: var(--ink-3);
 }
-.dl-view[data-level="far"] .dl-box[data-mine] .dl-sheet,
-.dl-view[data-level="far"] .dl-box[data-sel] .dl-sheet {
-  background: var(--you);
+.dl-view[data-level="far"] .dl-box:is([data-mine], [data-sel]) :is(.dl-outline, .dl-face) {
+  fill: var(--you);
+}
+.dl-view[data-level="far"]
+  .dl-box:is([data-mark="added"], [data-mark="changed"], [data-mine], [data-sel])
+  > .dl-glyph {
+  stroke: var(--sheet);
 }
 
 /* ---- what floats over the canvas ---- */
@@ -740,7 +830,7 @@
 .dl-map {
   position: absolute;
   right: 14px;
-  bottom: 14px;
+  bottom: 60px;
   z-index: 2;
   border: 1px solid var(--rule-2);
   border-radius: 12px;
@@ -748,6 +838,14 @@
   touch-action: none;
   cursor: pointer;
   overflow: hidden;
+  transition:
+    opacity var(--t-fade) var(--o-drift),
+    visibility var(--t-fade);
+}
+/* Nothing out of sight: nothing for a small map to tell. */
+.dl-view[data-whole] .dl-map {
+  visibility: hidden;
+  opacity: 0;
 }
 .dl-map-zone {
   fill: color-mix(in oklab, var(--well) 70%, transparent);
@@ -778,7 +876,7 @@
 }
 .dl-zoom {
   right: 14px;
-  bottom: 146px;
+  bottom: 14px;
   display: flex;
   align-items: center;
   gap: 1px;
@@ -832,6 +930,9 @@
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--ink-3);
+}
+.dl p.dl-card-kind[data-family] {
+  color: var(--kind-ink);
 }
 .dl-card-kind .dl-glyph {
   width: 15px;
@@ -1010,24 +1111,43 @@
 .dl-edit .dl-drop {
   margin-left: auto;
 }
-.dl-move,
-.dl-new-edge select,
 .dl-new-edge input,
+.dl-how .dl-choose,
 .dl-composer textarea {
   border: 1px solid var(--rule-2);
   border-radius: 8px;
   background: var(--sheet);
 }
-.dl-move {
+.dl-choose {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 28px;
-  max-width: 130px;
-  padding: 0 6px;
-  border-color: transparent;
+  padding: 0 8px;
+  border-radius: 8px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
-.dl-move:hover {
-  border-color: var(--rule-2);
+.dl-choose:hover,
+.dl-choose[aria-expanded="true"] {
+  background: var(--hov);
+}
+.dl-choose svg {
+  color: var(--ink-3);
+}
+.dl-how {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.dl-how .dl-choose {
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 10px;
+  font-weight: 400;
+  color: var(--ink);
 }
 .dl-new-edge {
   display: grid;
@@ -1040,8 +1160,7 @@
   font-size: 12px;
   color: var(--ink-2);
 }
-.dl-new-edge input,
-.dl-new-edge select {
+.dl-new-edge input {
   height: 34px;
   padding: 0 10px;
   color: var(--ink);
@@ -1407,12 +1526,16 @@
 /* what the three kinds of line mean */
 .dl-key {
   position: absolute;
-  bottom: 14px;
-  left: 18px;
+  bottom: 10px;
+  left: 10px;
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
+  padding: 4px 8px;
+  /* read over whatever the canvas brings under it */
+  background: color-mix(in oklab, var(--ground) 90%, transparent);
+  border-radius: 12px;
   list-style: none;
   font: italic 400 12.5px var(--serif);
   color: var(--ink-3);
@@ -1437,6 +1560,16 @@
 }
 .dl:not([data-phone])[data-panel] .dl-panel {
   bottom: 40px;
+}
+/* The bar of changes sits over the key, and beside a card over the zoom too. */
+.dl:not([data-phone]):has(.dl-key) .dl-bar-wrap {
+  bottom: 42px;
+}
+.dl:not([data-phone])[data-card] .dl-bar-wrap {
+  bottom: 56px;
+}
+.dl:not([data-phone])[data-card]:has(.dl-bar) .dl-map {
+  bottom: 112px;
 }
 
 /* ---- the phone: see, pinch, tap, note, ask ---- */

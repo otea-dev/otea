@@ -4,21 +4,24 @@
 import { useState } from 'react';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
+import { MenuItem } from '../kit/pop/Menu.tsx';
+import { Pop } from '../kit/pop/Pop.tsx';
 import { KindGlyph, MARK_TAG } from './Box.tsx';
 import type { DiagramFile, DiagramZone, EdgeStyle } from './format.ts';
+import { kindOf, kindWord } from './kinds.ts';
 import {
   type Change,
   type Drawn,
   type DrawnEdge,
   type DrawnNode,
   fieldsChanged,
-  kindWord,
   type Note,
   type Proposal,
   phrase,
   type Question,
   STYLE_WORD,
   type Target,
+  targetOfProposal,
 } from './model.ts';
 
 const FIELD_WORD: Record<string, string> = {
@@ -41,7 +44,7 @@ export type CardActions = {
   relabel: (t: Target, label: string) => void;
   restyle: (edge: string, style: EdgeStyle) => void;
   remove: (t: Target) => void;
-  moveZone: (node: string, zone: string | null) => void;
+  moveZone: (node: string, zone: string | undefined) => void;
 };
 
 type Props = {
@@ -53,6 +56,7 @@ type Props = {
   changes: readonly Change[];
   notes: readonly Note[];
   questions: readonly Question[];
+  round: number;
   agent: string;
   // Boxes and arrows can be changed: on the desk, before the round is sent.
   editable: boolean;
@@ -112,6 +116,54 @@ function Composer({
   );
 }
 
+// A choice from Otea's own menu, never the browser's list.
+function Choose({
+  label,
+  value,
+  options,
+  onPick,
+}: {
+  label: string;
+  // What the button says.
+  value: string;
+  options: readonly { value: string; word: string; on?: boolean }[];
+  onPick: (value: string) => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        ref={setAnchor}
+        type="button"
+        className="dl-choose"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {value}
+        <Icon name="chevron" />
+      </button>
+      <Pop
+        open={open}
+        anchor={anchor}
+        place="above"
+        edge="bottom"
+        label={label}
+        className="dl-menu"
+        onClose={() => setOpen(false)}
+      >
+        {options.map((o) => (
+          <MenuItem key={o.value} on={!!o.on} onPick={() => onPick(o.value)}>
+            {o.word}
+          </MenuItem>
+        ))}
+      </Pop>
+    </>
+  );
+}
+
 export function Card(props: Props) {
   const { target, drawn, zones, changes, notes, questions, agent, actions, editable, phone } =
     props;
@@ -129,13 +181,7 @@ export function Card(props: Props) {
       : 'edge' in target && t.edge === target.edge;
   const name = (id: string) => drawn.nodes.find((n) => n.id === id)?.label ?? id;
   const zoneName = (id: string | undefined) => zones.find((z) => z.id === id)?.label;
-  const mineHere = changes.filter((c) => {
-    const p = c.proposal;
-    if (p.op === 'add-node') return same({ node: p.node.id });
-    if (p.op === 'add-edge') return same({ edge: p.edge.id });
-    if (p.op === 'move-zone') return same({ node: p.node });
-    return same(p.target);
-  });
+  const mineHere = changes.filter((c) => same(targetOfProposal(c.proposal)));
   const notesHere = notes.filter((n) => same(n.target));
   const askedHere = questions.filter((q) => same(q.target));
   const isNew = item.mine.includes('new');
@@ -171,7 +217,7 @@ export function Card(props: Props) {
       aria-label={node ? 'Ficha de la caja' : 'Ficha de la conexión'}
     >
       <header>
-        <p className="dl-card-kind">
+        <p className="dl-card-kind" data-family={node ? kindOf(node.kind).family : undefined}>
           {node ? <KindGlyph kind={node.kind} /> : null}
           {node
             ? `${kindWord(node.kind)}${zoneName(node.zone) ? ` · ${zoneName(node.zone)}` : ''}`
@@ -202,7 +248,7 @@ export function Card(props: Props) {
         {item.mark ? (
           <p className="dl-since" data-mark={item.mark}>
             <b>{MARK_TAG[item.mark]}</b>
-            {item.mark === 'changed' && changedFields ? ` ${changedFields}` : ' en esta vuelta'}
+            {item.mark === 'changed' && changedFields ? ` ${changedFields}` : ' en esta ronda'}
             {item.was && item.mine.length === 0 ? <del>antes: {item.was}</del> : null}
             {wasText ? <del>antes: {wasText}</del> : null}
           </p>
@@ -236,19 +282,19 @@ export function Card(props: Props) {
                 onBlur={(e) => actions.relabel({ edge: edge.id }, e.currentTarget.value.trim())}
               />
             </label>
-            <label>
+            <div className="dl-how">
               <span>Cómo</span>
-              <select
-                value={edge.style ?? 'sync'}
-                onChange={(e) => actions.restyle(edge.id, e.target.value as EdgeStyle)}
-              >
-                {Object.entries(STYLE_WORD).map(([v, w]) => (
-                  <option key={v} value={v}>
-                    {w}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <Choose
+                label="Cómo viaja"
+                value={STYLE_WORD[edge.style ?? 'sync']}
+                options={Object.entries(STYLE_WORD).map(([v, w]) => ({
+                  value: v,
+                  word: w,
+                  on: v === (edge.style ?? 'sync'),
+                }))}
+                onPick={(v) => actions.restyle(edge.id, v as EdgeStyle)}
+              />
+            </div>
           </div>
         ) : null}
         {node?.files?.length ? (
@@ -287,12 +333,13 @@ export function Card(props: Props) {
               {notesHere.map((n) => (
                 <li key={n.id}>
                   <p>{n.text}</p>
+                  {n.round < props.round ? <p className="dl-hint">De la ronda {n.round}</p> : null}
                   {n.reply ? (
                     <p className="dl-reply">
                       {agent}: {n.reply}
                     </p>
                   ) : null}
-                  {props.sent || n.reply ? null : (
+                  {props.sent || n.reply || n.round < props.round ? null : (
                     <button type="button" onClick={() => actions.dropNote(n.id)}>
                       Quitar
                     </button>
@@ -346,23 +393,20 @@ export function Card(props: Props) {
                   </Button>
                 )}
                 {node && !removing ? (
-                  <select
-                    className="dl-move"
-                    aria-label="Mover a otra zona"
-                    value=""
-                    onChange={(e) => actions.moveZone(node.id, e.target.value || null)}
-                  >
-                    <option value="" disabled>
-                      Mover a…
-                    </option>
-                    {zones
-                      .filter((z) => z.id !== node.zone)
-                      .map((z) => (
-                        <option key={z.id} value={z.id}>
-                          {z.label}
-                        </option>
-                      ))}
-                  </select>
+                  <Choose
+                    label="Mover a otra zona"
+                    value="Mover a…"
+                    options={[
+                      ...zones
+                        .filter((z) => z.id !== node.zone)
+                        .map((z) => ({
+                          value: z.id,
+                          word: z.parent ? `${zoneName(z.parent) ?? ''} · ${z.label}` : z.label,
+                        })),
+                      ...(node.zone ? [{ value: '', word: 'Fuera de las zonas' }] : []),
+                    ]}
+                    onPick={(v) => actions.moveZone(node.id, v || undefined)}
+                  />
                 ) : null}
                 <Button
                   size="sm"
@@ -378,7 +422,7 @@ export function Card(props: Props) {
               <p className="dl-hint">Mover, conectar y cambiar cajas se hace en el escritorio.</p>
             ) : null}
             {props.sent && !phone ? (
-              <p className="dl-hint">Ya mandaste esta vuelta. Lo que sigue se ve en la próxima.</p>
+              <p className="dl-hint">Ya mandaste esta ronda. Lo que sigue se ve en la próxima.</p>
             ) : null}
           </>
         )}

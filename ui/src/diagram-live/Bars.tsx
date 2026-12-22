@@ -16,6 +16,7 @@ import {
   proposalStanding,
   type Standing,
   type Target,
+  targetOfProposal,
 } from './model.ts';
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -37,13 +38,7 @@ type BarProps = {
   onNext?: (() => void) | undefined;
 };
 
-export const targetOfChange = (c: Change): Target => {
-  const p = c.proposal;
-  if (p.op === 'add-node') return { node: p.node.id };
-  if (p.op === 'add-edge') return { edge: p.edge.id };
-  if (p.op === 'move-zone') return { node: p.node };
-  return p.target;
-};
+export const targetOfChange = (c: Change): Target => targetOfProposal(c.proposal);
 
 // The whole send as the agent reads it: the list it can act on.
 export function asRead(
@@ -129,10 +124,10 @@ export function ChangeBar(props: BarProps) {
         </button>
         {sent ? (
           <>
-            <span className="dl-wait">Espera la vuelta siguiente</span>
+            <span className="dl-wait">Espera la ronda siguiente</span>
             {props.onNext ? (
               <Button size="sm" onClick={props.onNext}>
-                Ver la vuelta 2 (ejemplo)
+                Ver la ronda 2 (ejemplo)
               </Button>
             ) : null}
           </>
@@ -278,9 +273,9 @@ export function RoundPanel(props: PanelProps) {
     })),
   ];
   return (
-    <aside className="dl-panel dl-float" aria-label={`Vuelta ${round}`}>
+    <aside className="dl-panel dl-float" aria-label={`Ronda ${round}`}>
       <header>
-        <p className="dl-card-kind">Vuelta {round}</p>
+        <p className="dl-card-kind">Ronda {round}</p>
         <button type="button" className="dl-x" aria-label="Cerrar la lista" onClick={props.onClose}>
           <Icon name="close" />
         </button>
@@ -312,11 +307,11 @@ export function RoundPanel(props: PanelProps) {
             ))}
           </ul>
         ) : (
-          <p className="dl-hint">Sin cambios desde la vuelta anterior.</p>
+          <p className="dl-hint">Sin cambios desde la ronda anterior.</p>
         )}
         {asked.length ? (
           <>
-            <h3>Lo que pediste en la vuelta {round - 1}</h3>
+            <h3>Lo que pediste en la ronda {round - 1}</h3>
             {props.general ? <p className="dl-general-said">«{props.general}»</p> : null}
             <ol className="dl-asked">
               {asked.map((a, i) => (

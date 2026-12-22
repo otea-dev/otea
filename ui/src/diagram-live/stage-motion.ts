@@ -4,7 +4,7 @@
 
 import { anim } from '../motion/anim.ts';
 import { reduced } from '../motion/reduced.ts';
-import type { Rect } from './layout.ts';
+import { LARGE, type Rect } from './layout.ts';
 
 export type Snapshot = {
   stage: string;
@@ -27,7 +27,8 @@ export const unchanged = (a: Snapshot, b: Snapshot) =>
 const q = (root: Element, selector: string, id: string) =>
   root.querySelector<SVGElement | HTMLElement>(`${selector}[data-id="${CSS.escape(id)}"]`);
 
-const settle = (root: Element) => {
+// What is running is over, and the strokes that were fading out are gone with it.
+export const settle = (root: Element) => {
   for (const a of root.getAnimations({ subtree: true })) a.cancel();
   for (const ghost of root.querySelectorAll('.dl-was-line')) ghost.remove();
 };
@@ -36,6 +37,12 @@ const settle = (root: Element) => {
 export function arrive(root: Element, now: Snapshot): void {
   if (reduced()) {
     anim(root, [{ opacity: 0 }, { opacity: 1 }], 160, 'drift', 0, 'backwards');
+    return;
+  }
+  // A large one is there at once: only what joins the boxes fades in, as one layer.
+  if (now.boxes.size > LARGE) {
+    for (const wires of root.querySelectorAll('.dl-wires'))
+      anim(wires, [{ opacity: 0 }, { opacity: 1 }], 320, 'drift', 0, 'backwards');
     return;
   }
   const xs = [...now.boxes.values()].map((b) => b.x);
@@ -89,6 +96,8 @@ export function change(root: Element, was: Snapshot, now: Snapshot): void {
     const el = q(root, '.dl-box', id);
     if (!el) continue;
     const old = was.boxes.get(id);
+    // Nothing to show for it: not even its style is read, which adds up over hundreds of boxes.
+    if (old && old.x === b.x && old.y === b.y && old.mark === b.mark) continue;
     const full = getComputedStyle(el).opacity;
     if (!old) {
       anim(
