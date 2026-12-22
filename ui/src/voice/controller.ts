@@ -211,7 +211,11 @@ export function createDictation(deps: Deps) {
 
   // A tap on a box's microphone, or a model asked for in the settings (which only offers it).
   const press = async (by: Owner, model: ModelId = chosen(), offerOnly = false) => {
-    if (owner?.id === by.id && state.kind === 'listening') return stop();
+    if (state.kind === 'listening') {
+      if (owner?.id === by.id) return stop();
+      // Another box's microphone: the first ends, its words in its own box.
+      await stop();
+    }
     if (starting || busy()) return;
     starting = true;
     try {

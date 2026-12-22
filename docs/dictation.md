@@ -1,6 +1,6 @@
 # Dictation
 
-Speak and Otea writes the words where you are typing. The speech model runs on your own device: your audio never leaves it and is not stored.
+Speak and Otea writes the words where you are typing. The speech model runs on your own device: the audio is turned into text there, and is not sent or stored.
 
 ## Where you find it
 

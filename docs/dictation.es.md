@@ -1,7 +1,7 @@
-<!-- otea-es source=00403cbaabef sections=3cb6fc,d49ab6,4426a7,0e2ed8,0585c1,e1b9d9 -->
+<!-- otea-es source=c89449c5b4a7 sections=e5a2a4,d49ab6,4426a7,0e2ed8,0585c1,e1b9d9 -->
 # Dictado
 
-Hablas y Otea escribe las palabras donde estás escribiendo. El modelo de voz funciona en tu propio dispositivo: el audio no sale de él y no se guarda.
+Hablas y Otea escribe las palabras donde estás escribiendo. El modelo de voz funciona en tu propio dispositivo: ahí se convierte el audio en texto, sin enviarse ni guardarse.
 
 ## Dónde está
 

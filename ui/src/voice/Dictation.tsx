@@ -27,7 +27,11 @@ export function useDictation({
   onText,
   enabled = true,
   disabled = false,
+  keep = false,
 }: {
+  // The box's text outlives it (a kept draft): leaving the view ends the dictation and writes what
+  // was heard there, instead of dropping it.
+  keep?: boolean;
   field: RefObject<HTMLTextAreaElement | null>;
   // Changes the box's text. The one given at the tap is the one the words go to.
   onText: (change: Change) => void;
@@ -62,12 +66,16 @@ export function useDictation({
     if (!enabled && at.owner() === id && at.state().kind !== 'idle') at.cancel();
   }, [enabled, at, id]);
 
-  // The box went away (a sheet, a page): what it was hearing goes with it.
+  // The box went away (a sheet, a view): the microphone closes. What it heard goes with it, unless
+  // the box's text is kept.
   useEffect(
     () => () => {
-      if (at.owner() === id && at.state().kind !== 'idle') at.cancel();
+      const { kind } = at.state();
+      if (at.owner() !== id || kind === 'idle') return;
+      if (keep && kind === 'listening') void at.stop();
+      else if (!(keep && kind === 'finishing')) at.cancel();
     },
-    [at, id],
+    [at, id, keep],
   );
 
   useEffect(() => {

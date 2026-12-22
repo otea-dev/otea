@@ -236,12 +236,21 @@ export function Composer({
   const folded = app.phone && room && !compact && !inOpenTopic;
   const opened = menu && folded;
   // Otea's own dictation: the words go to the box they were spoken into, also when another place
-  // of the conversation is open by then.
+  // of the conversation, or another view, is open by then (the box's draft keeps them).
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const voice = useDictation({
     field,
     disabled: !canWrite,
+    keep: true,
     onText: (change) => {
-      if (nowAt.current.place === place && nowAt.current.project === project) setText(change);
+      const here = nowAt.current.place === place && nowAt.current.project === project;
+      if (shown.current && here) setText(change);
       else keepDraft(draftStore(), draftAt, change(readDraft(draftStore(), draftAt)));
     },
   });
