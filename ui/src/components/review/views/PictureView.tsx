@@ -19,7 +19,7 @@ import type { Rect } from '../../viewer/camera-math.ts';
 import { diffAsync } from '../../viewer/diff.ts';
 import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
-import { alignedDiff, type Band, blankIn, type ChangedZone } from '../align-diff.ts';
+import { alignedDiff, type Band, blankIn, type ChangedZone, mergeZones } from '../align-diff.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
 import { diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
@@ -278,7 +278,7 @@ export function PictureView({
               h: ha,
               changed: d.changed,
               total: w * ha,
-              zones: d.zones.map(back),
+              zones: mergeZones(d.zones.map(back)),
               inserted: bands(d.inserted),
               removed: bands(d.removed),
               scale: f,
@@ -304,13 +304,15 @@ export function PictureView({
               h: px.h,
               changed: out.changed,
               total: out.total,
-              zones: out.zones.map((r) => ({
-                x: r.x / f2,
-                y: r.y / f2,
-                w: r.w / f2,
-                h: r.h / f2,
-                ...(blankIn(a, px.w, r) && !blankIn(b, px.w, r) ? { gone: true as const } : {}),
-              })),
+              zones: mergeZones(
+                out.zones.map((r) => ({
+                  x: r.x / f2,
+                  y: r.y / f2,
+                  w: r.w / f2,
+                  h: r.h / f2,
+                  ...(blankIn(a, px.w, r) && !blankIn(b, px.w, r) ? { gone: true as const } : {}),
+                })),
+              ),
               inserted: [],
               removed: [],
               scale: f2,
