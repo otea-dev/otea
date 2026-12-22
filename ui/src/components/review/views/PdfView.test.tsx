@@ -326,4 +326,21 @@ describe('a PDF in a review', () => {
     expect(page?.root.querySelector('.rv-redline del')?.textContent).toContain('of the manual');
     expect(page?.root.querySelector('.rv-redline ins')?.textContent).toContain('rewritten');
   });
+
+  it('marks only the words that changed and keeps them apart', async () => {
+    docs.before = [...BEFORE];
+    docs.after = [...BEFORE];
+    docs.before[6] = 'Plazo de treinta días para la entrega.';
+    docs.after[6] = 'Plazo de sesenta días para la entrega, en mano.';
+    await open();
+    await act(async () => entries()[0]?.click());
+    const redline = [...(page?.root.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === 'Texto con cambios',
+    );
+    await act(async () => redline?.click());
+    const text = page?.root.querySelector('.rv-redline');
+    expect(text?.textContent).toContain('treinta sesenta días para la entrega');
+    const marked = [...(text?.querySelectorAll('ins, del') ?? [])].map((e) => e.textContent ?? '');
+    expect(marked.join('|')).not.toContain('entrega');
+  });
 });
