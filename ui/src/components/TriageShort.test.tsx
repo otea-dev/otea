@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ago, item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
-import { stubServer } from '../test-dom.tsx';
+import { settle, stubServer } from '../test-dom.tsx';
 import type { ItemView, Move } from '../types.ts';
 import { TriCard } from './Triage.tsx';
 
@@ -102,6 +102,27 @@ describe('Aprobar on a Triage card with a group short', () => {
   it('approves at once when nothing is short', () => {
     setLanguage('es');
     const { into } = draw(null);
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual(['approve']);
+  });
+
+  it('holds a card whose review marked a file to change, and says so before approving', async () => {
+    setLanguage('es');
+    stubServer((path) =>
+      path.endsWith('/hand-in')
+        ? { progress: { total: 2, seen: 2, unseen: 0, same: 0, ok: 0, fix: 1 } }
+        : undefined,
+    );
+    const { into } = draw(null);
+    await settle();
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual([]);
+    expect(into.querySelector('.tc-caution')?.textContent).toContain('Marcaste 1 para cambiar');
+    // The second click of a double-click is no answer to it.
+    act(() => {
+      approve(into)?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    });
+    expect(decisions).toEqual([]);
     act(() => approve(into)?.click());
     expect(decisions).toEqual(['approve']);
   });

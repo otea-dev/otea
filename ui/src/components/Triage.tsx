@@ -29,6 +29,7 @@ import { reduced } from '../motion/reduced.ts';
 import { keepRevealed } from '../phone/reveal.ts';
 import { stateWord, valueWord } from '../preset-words.ts';
 import { approvalWaitWords } from '../refusals.ts';
+import { roundOf } from '../rounds.ts';
 import {
   approvalGate,
   cardFigures,
@@ -70,7 +71,7 @@ import {
   type ItemBoardBlock,
   shortGroupCaution,
 } from '../views/detail/board-item.ts';
-import { shortTitle, toastOf } from '../views/detail/frame.ts';
+import { toastOf } from '../views/detail/frame.ts';
 import { draftWaitsOf } from '../views/detail/moves.ts';
 import { draftKeyOf, draftStore, keepDraft } from '../views/detail/note-draft.ts';
 import { threadOf } from '../views/detail/notes.ts';
@@ -78,6 +79,8 @@ import { diffSummary } from '../views/detail/PhoneDiff.tsx';
 import { askPick } from '../views/detail/pick-intent.ts';
 import { ReviewNotices } from '../views/detail/ReviewNotices.tsx';
 import { noticeIdOf, useReviewNotices } from '../views/detail/review-notices.ts';
+import { useUnseen } from '../views/detail/use-unseen.ts';
+import { v2Caution } from '../views/detail/v2/caution.ts';
 import { DeskReader } from './evidence/DeskReader.tsx';
 import { BlindPick, EvidenceViewer, type ReaderNote } from './evidence/EvidenceViewer.tsx';
 import { Pic } from './evidence/Pic.tsx';
@@ -510,6 +513,29 @@ function planOf(view: ItemView | undefined, round: RoundShown): TriagePlan | und
   });
 }
 
+// What Aprobar says on a card, the same as the item's page says (v2Caution): the server's count of
+// what was not seen and marked to change, the notes of the review that go with no send-back, and
+// what the step requires. Null when there is nothing to say.
+function useCardCaution(item: Item, view: ItemView | undefined, group: string | null) {
+  const counted = useUnseen(item.id, true, item.updatedAt);
+  const block = (view as (ItemView & { board?: ItemBoardBlock }) | undefined)?.board;
+  const at = view ? positionOf(view.state) : null;
+  // The review's notes of the round under review, as the card's own reader holds them pending.
+  const notes =
+    view && at && !isClosed(at)
+      ? threadOf(block, view.events).filter(
+          (n) => n.review !== undefined && n.step === at.step && n.round === roundOf(item, []),
+        ).length
+      : 0;
+  return v2Caution({
+    group,
+    unseen: counted ? { n: counted.unopened, total: counted.total } : undefined,
+    flagged: counted?.flagged,
+    notes,
+    action: t('triage.approve'),
+  });
+}
+
 export function TriCard({
   item,
   under,
@@ -540,20 +566,22 @@ export function TriCard({
   // The card under the top one waits complete (inert): it is the same card, brought forward.
   const ready = !!plan;
 
-  // Aprobar with a group short asks once: the first approval says the line and is held, the next
-  // one for the same line goes through. Anything that changes the line asks again.
+  // Aprobar with a group short, or with what the review holds back (files not seen or marked to
+  // change, notes that go with no send-back), asks once: the first approval says the line and is
+  // held, the next one for the same line goes through. Anything that changes the line asks again.
   const [warned, setWarned] = useState<string | null>(null);
-  const line = round.caution ?? null;
+  const line = useCardCaution(item, view, round.caution ?? null);
   // Once nothing is short, what was asked is forgotten: a group that falls short again asks again.
   useEffect(() => {
     if (line === null) setWarned(null);
   }, [line]);
-  const askFirst = (): boolean => {
-    if (line === null || warned === line) return false;
+  // The second click of a double-click or a double-tap is no answer to what was asked.
+  const askFirst = (how?: { detail: number }): boolean => {
+    if (line === null || (warned === line && (how?.detail ?? 0) <= 1)) return false;
     setWarned(line);
     return true;
   };
-  const approve = () => {
+  const approve = (how?: { detail: number }) => {
     if (pick) {
       askPick(item.id);
       onOpen();
@@ -561,7 +589,7 @@ export function TriCard({
     }
     if (!forward) return;
     setNoteFor(null);
-    if (askFirst()) return;
+    if (askFirst(how)) return;
     if (forward.reasonRequired) setNotes(true);
     else onDecide('approve');
   };
@@ -733,6 +761,10 @@ export function TriCard({
           disabled={!ready || !(forward || pick) || settling}
           data-settling={settling ? '' : undefined}
           onClick={approve}
+          // A key held down clicks again and again: only the first press counts.
+          onKeyDown={(e) => {
+            if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+          }}
           aria-describedby={
             blocked
               ? waitId
