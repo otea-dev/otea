@@ -22,7 +22,9 @@ to one harness.
   agents, which a helper cannot.
 
 `otea wait --assistant --helpers` asks for this. The flag is the listener's own claim that its harness can
-start a helper and wait for it; without it the wait is byte for byte what it was.
+start a helper and wait for it; without it the wait is byte for byte what it was. Both are commands of
+the shell, not MCP tools (a tool would cost every MCP agent its schema): an agent with MCP tools and no
+shell works as before.
 
 ## What the helper gets, in one command
 

@@ -3,10 +3,8 @@
 // it is paid for again by every helper. Pure and browser-safe, like the role texts.
 import type { Lang } from './board/template-words.ts';
 
-// `as`: how its commands name it (` --as <name>`, with its space), empty over MCP, where the server is
-// the agent's.
-export function helperRules(lang: Lang, as: string, message: number): string {
-  return (lang === 'es' ? ES : EN)(as, message).join('\n');
+export function helperRules(lang: Lang, agent: string, message: number): string {
+  return (lang === 'es' ? ES : EN)(` --as ${agent}`, message).join('\n');
 }
 
 const EN = (as: string, message: number) => [

@@ -4051,15 +4051,12 @@ async function waitForAssistant(input: Input): Promise<Output> {
           assistant: me,
           kind: wake.kind,
           ref: String(handed),
-          text: handOffText(me, input.channel, handed),
-          // The helper's task is in `text` alone: a copy here would be kept as it is by the MCP tools
-          // (their words of the person), and never be put in the tools' words.
+          text: handOffText(me, handed),
           handedOver: handed,
         },
-        text: [
-          handOffText(me, input.channel, handed),
-          assistantWaitAgainLine(me, input.channel, helpers),
-        ].join('\n'),
+        text: [handOffText(me, handed), assistantWaitAgainLine(me, input.channel, helpers)].join(
+          '\n',
+        ),
       };
     }
     // What the assistant would ask for next comes with the wake: the person's new messages whole

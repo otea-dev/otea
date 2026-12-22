@@ -4,7 +4,6 @@
 // message is handed over unread, and what says whether it arrived is what already says it for every
 // message (read, heard, owed).
 
-import type { AgentChannel } from '../core/authority.ts';
 import {
   countHeardPending,
   countPending,
@@ -30,13 +29,11 @@ export function messageToHandOver(ctx: Context, wake: AssistantWake): number | u
 }
 
 // What the listener is told: the helper's task, whose instructions and material are one command away,
-// so the listener copies one line and reads nothing. Over MCP the commands name no `--as`: the server
-// is the agent's.
-export function handOffText(agent: string, channel: AgentChannel, message: number): string {
-  const flag = channel === 'mcp' ? '' : ` --as ${agent}`;
+// so the listener copies one line and reads nothing.
+export function handOffText(agent: string, message: number): string {
   return [
     `The person's message ${message} is here. A helper answers it, not you: do not read or answer it yourself. Start one helper (a subagent), in the foreground (never in the background), wait until it ends, and give it exactly this task:`,
-    `You answer the person in the Otea chat of this project as its assistant, then you end. First run: otea attend ${message}${flag} (it prints your instructions and all you need to answer).`,
+    `You answer the person in the Otea chat of this project as its assistant, then you end. First run: otea attend ${message} --as ${agent} (it prints your instructions and all you need to answer).`,
     'Then do what its last line asks of you.',
   ].join('\n');
 }

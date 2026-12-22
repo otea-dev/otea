@@ -45,7 +45,7 @@ function released(dir: string): boolean {
 const GIT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
 
 const USAGE =
-  'Usage: otea wait [<id>] [--turn <agent|human>] [--collection <collection>] [--unclaimed] [--assistant] [--timeout <duration>]';
+  'Usage: otea wait [<id>] [--turn <agent|human>] [--collection <collection>] [--unclaimed] [--assistant] [--helpers] [--timeout <duration>]';
 
 describe('wait', () => {
   let repo: TempRepo;

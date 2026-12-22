@@ -24,8 +24,6 @@ export const AGENT_COMMANDS = [
   // The assistant's side of the conversation with the person: reading marks what it reads, so it
   // is no read-only tool. The person's side is the desk's alone.
   'conversation',
-  // A helper's one read of the message it was started for.
-  'attend',
   'say',
   // Answers the batch of older conversation (before topics) the assistant's wait returns.
   'sort-older',
@@ -59,6 +57,9 @@ export const AGENT_COMMANDS = [
 ] as const;
 
 export const CLI_ONLY_COMMANDS = [
+  // A helper's one read of the message it was started for (wait --assistant --helpers, in a shell):
+  // a tool would cost every MCP agent its schema.
+  'attend',
   'init',
   // The person's first minutes in one command: it starts the desk, which an agent never does.
   'start',
@@ -137,12 +138,14 @@ export const OMITTED_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   next: ['harness'],
   create: ['field-file'],
   update: ['field-file'],
+  // The helpers' wake is a shell's (its helper runs `otea attend`, which is no tool).
+  wait: ['helpers'],
 };
 
 // Options whose mention in a text is not turned into a parameter: the tool has none to name
 // (a long value goes in field as it is), so a text that says --field-file stays as the CLI says
 // it. The other omitted options only appear in the tool descriptions, which read as parameters.
-export const NO_PARAMETER: ReadonlySet<string> = new Set(['field-file']);
+export const NO_PARAMETER: ReadonlySet<string> = new Set(['field-file', 'helpers']);
 
 // A tool's parameter is named after its option, with underscores (reply-to is reply_to),
 // but for the few the tool names as what it takes: ask's repeated --option is `options`, and

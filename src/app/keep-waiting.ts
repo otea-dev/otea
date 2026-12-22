@@ -29,7 +29,7 @@ export function assistantWaitAgainLine(
 ): string {
   const shell = assistantWaitCommand(agent, helpers);
   return channel === 'mcp'
-    ? `Then wait again in a background shell, which keeps your chat free: $ ${shell}. Without a shell, wait { assistant: true${helpers ? ', helpers: true' : ''} } holds your chat until it returns.`
+    ? `Then wait again in a background shell, which keeps your chat free: $ ${shell}. Without a shell, wait { assistant: true } holds your chat until it returns.`
     : `Then wait again: ${shell} in the background if you can.`;
 }
 
