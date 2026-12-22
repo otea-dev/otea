@@ -388,6 +388,7 @@ import {
 import {
   ensureServer,
   forgetStale,
+  goneText,
   inspectServer,
   type Launch,
   SERVE_LOG,
@@ -5834,6 +5835,12 @@ const serveStop: Command = {
       return {
         data: { stopped: false, stale: result.stale.pid },
         text: `No otea serve is running: removed the record of ${result.stale.pid}, which is no server of this Otea home`,
+      };
+    }
+    if ('gone' in result) {
+      return {
+        data: { stopped: false, stale: result.gone.pid },
+        text: goneText(result.gone),
       };
     }
     const { pid, port } = result.stopped;

@@ -514,26 +514,29 @@ export async function forceIfSame(
 }
 
 // `noted`: when the process under `pid` started, asked for while it was being identified.
+// `gone`: it had ended before it was asked to, so nothing was stopped.
 export async function endServerProcess(
   pid: number,
   home: string,
   processes: Processes = SYSTEM,
   timeoutMs = STOP_TIMEOUT_MS,
   noted: Promise<number | undefined> = processes.startOf(pid),
-): Promise<void> {
+): Promise<'stopped' | 'gone'> {
   // Read before it is asked to end: afterwards there may be nothing to read, or another's.
   const began = await noted;
   // Looked at again just before, seconds may have passed and on Windows this request is already a
   // hard end. Only an id known to be another's is left alone.
   if (began !== undefined && identityOf(await processes.startOf(pid), began) === 'another') {
     removeServeFile(home, pid);
-    return;
+    return 'gone';
   }
   try {
     processes.signal(pid);
   } catch (error) {
-    // It ended by itself just now: what was asked for.
     if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    // It ended by itself just now.
+    removeServeFile(home, pid);
+    return 'gone';
   }
   const deadline = Date.now() + timeoutMs;
   while (processes.alive(pid) && Date.now() < deadline) await pause(POLL_MS);
@@ -562,7 +565,12 @@ export async function endServerProcess(
     }
   }
   removeServeFile(home, pid);
+  return 'stopped';
 }
+
+// What is said of a server that had ended before anything was asked of it.
+export const goneText = ({ pid, port }: Pick<ServeInfo, 'pid' | 'port'>): string =>
+  `otea serve (pid ${pid}, port ${port}) had ended before it was asked to: nothing was stopped, and its record is removed`;
 
 // Ends the server by its process id once it is known to be this home's, and forgets its record (a
 // killed server cannot: Windows ends it outright). One that shows no proof of it (an older Otea, a
@@ -572,7 +580,7 @@ export async function endServerProcess(
 export async function stopServer(
   home: string,
   main: string,
-): Promise<{ stopped: ServeInfo } | { stale: ServeInfo } | undefined> {
+): Promise<{ stopped: ServeInfo } | { gone: ServeInfo } | { stale: ServeInfo } | undefined> {
   // When the process recorded started, read beside the look at it rather than after: the id is noted
   // with its start before anything is ended, and no stop waits for it on its own.
   const record = readServeFile(home);
@@ -582,8 +590,8 @@ export async function stopServer(
   const state = await inspectServer(home);
   if (state.kind === 'none') return undefined;
   if (state.kind === 'running') {
-    await end(state.pid);
-    return { stopped: { pid: state.pid, port: state.port } };
+    const served = { pid: state.pid, port: state.port };
+    return (await end(state.pid)) === 'gone' ? { gone: served } : { stopped: served };
   }
   const { info } = state;
   if (state.kind === 'stale' && state.ended) {
@@ -598,8 +606,7 @@ export async function stopServer(
   }
   // `stale` here: what answers on its port is not it, so it may be another home's.
   if (verdict === 'ours' && state.kind === 'unresponsive') {
-    await end(info.pid);
-    return { stopped: info };
+    return (await end(info.pid)) === 'gone' ? { gone: info } : { stopped: info };
   }
   throw new Error(
     `The process this home records as its otea serve (pid ${info.pid}, port ${info.port}) is running, and Otea could not confirm it is that server: nothing was ended and its record is kept. If it is yours, end process ${info.pid} yourself; if it is no Otea server, delete ${join(home, SERVE_FILE)}`,
