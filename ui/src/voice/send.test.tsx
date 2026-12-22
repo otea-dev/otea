@@ -618,11 +618,13 @@ describe('a send that waits for a computer that stops answering', () => {
     SLOW,
     async (_name, draw, button) => {
       const computer = await dictateTo(draw);
-      computer.made.takes = SEND_WAIT_MS + 1_000;
+      // The computer is asked when the wait ends and has two seconds to answer: the words fail and
+      // the notice is closed inside them (the clock also moves on by itself while the page draws).
+      computer.made.takes = SEND_WAIT_MS + 100;
       computer.made.end = { text: '', error: 'memory' };
       computer.made.mute = true;
       await press($(button));
-      await pass(SEND_WAIT_MS + 1_500);
+      await pass(SEND_WAIT_MS + 200);
       await press($('.vc-strip [aria-label="Cerrar"]'));
       await pass(3_000);
       expect(posted).toHaveLength(0);
