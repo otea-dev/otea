@@ -1,0 +1,330 @@
+/* The decision bar of the item page: a flush band at the foot of the pane (desk, panel) and the phone's
+   dock, one balanced piece. Two buttons of the app's own height, equal in width, sharing the band's
+   width with an even gap: Devolver on the left, Aprobar on the right, and one short line of status
+   centred above the pair.
+   The band is the page's ground, a little see-through over what scrolls beneath, with a hairline on its
+   top edge and a soft shadow up; its content keeps the column's left edge and ends at --col. The
+   assistant's button stands above it (OrbBand tells it where the band is). Every colour is a token:
+   `--you` marks what the person did (the files seen, the one primary), ink says the rest, nothing is
+   red. */
+
+.iv2-bar {
+  --bar-pad-y: 12px;
+  --btn-h: 38px;
+  --pair-gap: 14px;
+  /* the pair and its status share one width, never wider than a hand reaches on a big screen */
+  --pair-w: min(92%, 640px);
+  --bar-ease: var(--o-drift);
+}
+
+/* ───────── the dock around it ───────── */
+/* The band is anchored at the pane's foot, never sticky inside what scrolls: the sheet's content is as
+   tall as the pane at least, a column whose page takes the room there is and whose last child, the
+   band, stands at the bottom of it (a short page too) and sticks to the pane's edge when the page is
+   taller. The room the assistant's button asked of the sheet's foot is not left under the band: the
+   button stands above it (OrbBand). */
+.sheet-in:has(.d-decide .iv2-bar) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-bottom: 0;
+}
+.sheet-in:has(.d-decide .iv2-bar) > .d-grid {
+  flex: 1 0 auto;
+  padding-bottom: 40px;
+}
+.sheet-in > .d-decide:has(.iv2-bar) {
+  margin-top: auto;
+  /* as wide as the pane: the sheet's padding is taken back, the content puts it again */
+  margin-inline: -40px;
+  bottom: 0;
+}
+body:has(.ask-btn) .sheet:has(.d-decide .iv2-bar) {
+  padding-bottom: 0;
+}
+.d-decide .decide.iv2-bar {
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  /* a hairline and the page's own ground: nothing fades over the words that scroll beneath */
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+}
+.iv2-bar-in {
+  /* a fieldset, for the group's name; nothing of its own look */
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(var(--col) + 80px);
+  padding: var(--bar-pad-y) 40px calc(var(--bar-pad-y) + 2px);
+}
+
+/* the pair: equal buttons, an even gap, sharing the width */
+.iv2-bar-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--pair-gap);
+  width: var(--pair-w);
+}
+.iv2-bar .btn {
+  min-height: var(--btn-h);
+  width: 100%;
+  justify-content: center;
+}
+.iv2-approve {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 560;
+  transition:
+    box-shadow 240ms var(--bar-ease),
+    background-color 120ms var(--ease);
+}
+.iv2-lbl {
+  display: inline-block;
+  animation: iv2-lbl-in 300ms var(--bar-ease) both;
+}
+@keyframes iv2-lbl-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+.iv2-approve[data-asking] {
+  box-shadow: 0 0 0 4px var(--tint);
+}
+.iv2-approve:disabled {
+  opacity: 1;
+  background: var(--well);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+}
+
+/* ───────── the status ───────── */
+.iv2-b-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1px 7px;
+  width: var(--pair-w);
+  min-height: 20px;
+  font: 450 13px / 1.3 var(--sans);
+  color: var(--ink-2);
+  text-align: center;
+}
+.iv2-b-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  animation: iv2-b-in 280ms var(--bar-ease) both;
+}
+.iv2-b-line svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+.iv2-b-text {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.iv2-b-sep {
+  color: var(--ink-3);
+}
+.iv2-b-count {
+  flex: none;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  white-space: nowrap;
+  text-decoration: underline dotted var(--ink-3);
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition: color 120ms var(--ease);
+}
+.iv2-b-count:hover,
+.iv2-b-count[aria-expanded="true"] {
+  color: var(--ink);
+  text-decoration-color: var(--ink-2);
+}
+.iv2-b-count:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+@keyframes iv2-b-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+/* what was seen: a thin segmented line along the band's top edge, one segment for each file */
+.iv2-b-segs {
+  position: absolute;
+  top: -1px;
+  inset-inline: 40px;
+  display: flex;
+  gap: 3px;
+}
+.iv2-b-segs i {
+  flex: 1;
+  height: 2px;
+  background: var(--rule);
+  transition: background-color 240ms var(--bar-ease);
+}
+.iv2-b-segs i[data-on] {
+  background: var(--you);
+}
+.iv2-b-bar {
+  position: absolute;
+  top: -1px;
+  inset-inline: 40px;
+  height: 2px;
+  background: var(--rule);
+}
+.iv2-b-bar i {
+  display: block;
+  height: 100%;
+  background: var(--you);
+}
+
+/* ───────── the notices, over the bar ───────── */
+.iv2-b-pop {
+  position: absolute;
+  inset-inline: 40px;
+  bottom: calc(100% + 10px);
+  z-index: 4;
+  max-height: min(55vh, 420px);
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--sheet);
+  box-shadow: 0 18px 40px -18px var(--shadow);
+  text-align: start;
+  white-space: normal;
+}
+.iv2-b-pop .rvn {
+  margin: 0;
+}
+.iv2-b-pop-h {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -10px -12px 6px;
+  padding: 10px 8px 6px 12px;
+  background: var(--sheet);
+  font: 560 13px / 1.3 var(--sans);
+  color: var(--ink-2);
+}
+.iv2-b-pop-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.iv2-b-pop-x:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.iv2-b-pop-x svg {
+  width: 14px;
+  height: 14px;
+}
+/* the scrim that closes the phone's sheet; the desk's popover has none */
+.iv2-b-scrim {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  padding: 0;
+  border: 0;
+  background: var(--scrim);
+}
+/* The assistant's button gives way while the notices are open: it never stands over their words. */
+body:has(.iv2-b-pop) .ask-btn {
+  visibility: hidden;
+}
+.iv2-b-extra {
+  margin-top: 8px;
+  font: 400 14px / 1.45 var(--sans);
+}
+
+/* ───────── the phone's dock ───────── */
+.p-dock[data-bar] {
+  display: flex;
+  flex-direction: column;
+  /* the same hairline and ground as the desk's band, no fade over what scrolls under it */
+  box-shadow: none;
+}
+.p-dock .iv2-b-status {
+  width: 100%;
+  margin: 0 0 10px;
+}
+/* the notices on the phone: a sheet flush with the foot of the screen, its words above the home
+   bar, over a scrim that closes it and covers the page's sticky header too */
+.p-dock:has(.iv2-b-pop) {
+  z-index: 60;
+}
+.p-dock .iv2-b-pop {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 60;
+  max-height: min(72dvh, 560px);
+  border-width: 1px 0 0;
+  border-radius: 16px 16px 0 0;
+  padding: 6px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.p-dock .iv2-b-scrim {
+  display: block;
+}
+.p-dock[data-bar] .btns.two {
+  grid-template-columns: 1fr 1fr;
+  gap: var(--pair-gap, 14px);
+}
+.p-dock[data-bar] .btn {
+  min-height: 48px;
+  width: 100%;
+  justify-content: center;
+}
+/* Aprobar's question stays on one line in half a phone's width. */
+.p-dock[data-bar] .iv2-approve {
+  padding-inline: 8px;
+  font-size: 14px;
+}
+.p-dock .iv2-b-segs,
+.p-dock .iv2-b-bar {
+  inset-inline: 0;
+  top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iv2-b-line,
+  .iv2-lbl {
+    animation-duration: 160ms;
+  }
+}

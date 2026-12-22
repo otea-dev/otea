@@ -19,7 +19,7 @@ export const hands: Hands = { typedAt: 0, composing: false, pressed: false };
 export const TYPED_QUIET_MS = 4000;
 
 const OPEN =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="alert"], .pop, .rd-dialog, .rd-pane, .prj-gone, [data-dragging], .dragging, .action-error, .paperwork-card, .vc-box';
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="alert"], .pop, .rd-dialog, .rd-pane, .iv2-b-pop, .prj-gone, [data-dragging], .dragging, .action-error, .paperwork-card, .vc-box';
 
 const isField = (el: Element | null): el is HTMLElement =>
   el instanceof HTMLElement &&

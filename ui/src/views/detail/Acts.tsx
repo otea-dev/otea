@@ -20,6 +20,7 @@ import { keepInView } from '../../phone/keep-in-view.ts';
 import { statusWord } from '../../presence.ts';
 import type { ItemView, TypeView } from '../../types.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
+import type { PressHow } from './caution.ts';
 import { closerOf, type Facts } from './facts.ts';
 import { reopenedToastOf, resumedToastOf, stuckToastOf, toastOf } from './frame.ts';
 import { type Lands, type MoveChoice, type MovePlan, moveSaysOf } from './moves.ts';
@@ -28,6 +29,7 @@ import { PickForm, type PickMade } from './PickForm.tsx';
 import type { Pick } from './pick.ts';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
+import { ApproveButton, ASK_MS, BarStatus, useHeldKey } from './v2/DecisionBar.tsx';
 import { WaitingOnBar } from './WaitingOnBar.tsx';
 
 // The moves and what stands in for them (SPEC §10.3, mock:2689-2702): the moves with the line that
@@ -83,7 +85,7 @@ type ActsProps = {
   // A move that is allowed but worth a second look (Aprobar with an "at least N of" group short),
   // asked by the sheet (useCaution) so the reader and this page share it: `ask` presses the move
   // and says the line while it waits for a second press; `warning` is the line standing now.
-  ask?: ((choice: MoveChoice) => string | null) | undefined;
+  ask?: ((choice: MoveChoice, how?: PressHow) => string | null) | undefined;
   warning?: string | undefined;
   // On a Studio board: the agent and round a way back lands on.
   back?: ((state: string) => Lands) | undefined;
@@ -96,6 +98,18 @@ type ActsProps = {
   // Beside Aprobar: what the person should know before it (the attached diff is not what lands,
   // what the assistant advised). Advice and warnings, never a hold on the move.
   notices?: readonly ReviewNotice[] | undefined;
+  // The redesigned page's decision bar (harness only): the files of the round not opened yet, and a
+  // note that stands with the notices (a round that only merges main in).
+  unseen?: { n: number; total: number } | undefined;
+  barExtra?: ReactNode;
+  // The notes left while reviewing, which go with no send-back.
+  barNotes?: number | undefined;
+  // Parts the step requires that nothing was attached to, counted in the bar's status.
+  required?: number | undefined;
+  // What the bar's status says while Aprobar asks (what was not done, short), and how to let the
+  // question settle back.
+  askingLine?: string | undefined;
+  settle?: (() => void) | undefined;
   // Reviewing an item that carries options (mode 'pick'): the options and the ways on, named for
   // the pick; `plan` then holds the rest (the send-backs, the closes).
   pick?: { pick: Pick; ways: MoveChoice[] } | undefined;
@@ -223,32 +237,25 @@ export function Acts({
   note,
   unopened,
   notices,
+  unseen,
+  barExtra,
+  barNotes,
+  required,
+  askingLine,
+  settle,
   pick,
   dock,
 }: ActsProps) {
   const app = useApp();
-  // The decision stays reachable under the pictures (D-fbb310): the sheet scrolls and the moves stand
-  // at its head, so once their row has gone off the top a copy of them stands at the foot.
-  const movesRow = useRef<HTMLDivElement>(null);
-  const [past, setPast] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the row is drawn for this mode and item
+  // The decision is always in sight (SPEC M3): a bar at the pane's foot (`dock`), whatever the page shows.
+  // The question in Aprobar's label settles back after a few seconds (and when the focus leaves).
+  const asked = !!warning;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one timer for each question asked
   useEffect(() => {
-    const row = movesRow.current;
-    if (!row || !dock || typeof IntersectionObserver === 'undefined') {
-      setPast(false);
-      return;
-    }
-    const watch = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry) return;
-        const top = entry.rootBounds?.top ?? 0;
-        setPast(!entry.isIntersecting && entry.boundingClientRect.bottom <= top + 1);
-      },
-      { root: row.closest('.sheet') },
-    );
-    watch.observe(row);
-    return () => watch.disconnect();
-  }, [dock, mode, item.id, item.state]);
+    if (!asked) return;
+    const timer = setTimeout(() => settle?.(), ASK_MS);
+    return () => clearTimeout(timer);
+  }, [asked, warning]);
   const [pointed, setPointed] = useState<MoveChoice | null>(null);
   const [reassign, setReassign] = useState<HTMLButtonElement | null>(null);
   const [stuckSays, setStuckSays] = useState<'resume' | 'reassign'>('resume');
@@ -312,14 +319,17 @@ export function Acts({
       .catch((error: unknown) => setRefused({ k, text: refusalOf(error, t('sheet.refused')) }));
   };
   const refusedNow = (refused?.k === refusalKey ? refused.text : '') || warning;
-  const choose = (c: MoveChoice, button: HTMLButtonElement) => {
+  // Keys held down and the clicks of a double-click are no second press of a held move.
+  const keys = useHeldKey();
+  const how = (e: { detail: number }): PressHow => ({ detail: e.detail, held: keys.held() });
+  const choose = (c: MoveChoice, button: HTMLButtonElement, by?: PressHow) => {
     const no = refuse?.(c);
     if (no) {
       setRefused({ k: refusalKey, text: no });
       return;
     }
     // Held for a second press: its line stands in `warning`.
-    if (ask?.(c)) return;
+    if (ask?.(c, by)) return;
     if (c.move.reasonRequired) onNotes(c, button);
     else make(c);
   };
@@ -335,7 +345,8 @@ export function Acts({
       disabled={!!c.blocked}
       aria-expanded={c.move.reasonRequired ? notesOpen?.move.to === c.move.to : undefined}
       data-move={c.move.to}
-      onClick={(e) => choose(c, e.currentTarget)}
+      onClick={(e) => choose(c, e.currentTarget, how(e))}
+      {...keys.props}
       {...hover(c)}
     >
       {c.label}
@@ -434,16 +445,58 @@ export function Acts({
     body = (
       <>
         {mayTryAgain(item) ? <TryAgain item={item} /> : null}
-        <div className="actions" ref={movesRow} data-guide="review-acts">
-          {plan.primary ? btn(plan.primary, 'primary') : null}
-          {plan.quiet.map((c) => btn(c, 'quiet'))}
-          {closeAs}
-        </div>
-        {past && dock && (plan.primary || plan.quiet.length > 0)
+        {/* The decision is the bar's alone where there is one (the desk): Devolver and Aprobar stand
+            once, at the pane's foot. What stays in the page is the other ways (closing as, drop). */}
+        {!dock ? (
+          <div className="actions" data-guide="review-acts">
+            {plan.primary ? btn(plan.primary, 'primary') : null}
+            {plan.quiet.map((c) => btn(c, 'quiet'))}
+            {closeAs}
+          </div>
+        ) : closeAs ? (
+          <div className="actions more">{closeAs}</div>
+        ) : null}
+        {dock && (plan.primary || plan.quiet.length > 0)
           ? createPortal(
-              <OrbBand className="decide">
-                {plan.primary ? btn(plan.primary, 'primary') : null}
-                {plan.quiet.map((c) => btn(c, 'quiet'))}
+              <OrbBand className="decide iv2-bar" data-guide="review-acts">
+                <fieldset
+                  className="iv2-bar-in"
+                  aria-label={t('iv2.decision')}
+                  onBlur={(e) => {
+                    // The question settles when the focus leaves the bar.
+                    if (warning && !e.currentTarget.contains(e.relatedTarget as Node)) settle?.();
+                  }}
+                >
+                  <BarStatus
+                    item={item.id}
+                    notes={barNotes}
+                    required={required}
+                    reason={plan.primary?.blocked}
+                    unseen={unseen}
+                    asking={warning ? askingLine : undefined}
+                    said={refusedNow || undefined}
+                    notices={notices ?? []}
+                    extra={barExtra}
+                  />
+                  <div className="iv2-bar-btns">
+                    {plan.quiet.map((c) => btn(c, 'quiet'))}
+                    {plan.primary ? (
+                      <ApproveButton
+                        label={
+                          warning
+                            ? t('iv2.ask.any', { action: plan.primary.label })
+                            : plan.primary.label
+                        }
+                        asking={!!warning}
+                        disabled={!!plan.primary.blocked}
+                        data-move={plan.primary.move.to}
+                        onClick={(e) => choose(plan.primary as MoveChoice, e.currentTarget, how(e))}
+                        {...keys.props}
+                        {...hover(plan.primary)}
+                      />
+                    ) : null}
+                  </div>
+                </fieldset>
               </OrbBand>,
               dock,
             )
@@ -452,7 +505,15 @@ export function Acts({
         <ReviewNotices item={item.id} notices={notices ?? []} />
         {unopened && !refusedNow ? <p className="said unseen">{unopened}</p> : null}
         {refusedNow ? (
-          <p className="said warn" role="alert">
+          // The bar says what was asked; this alert is for a screen reader, and for a refusal of the page.
+          <p
+            className={
+              dock && !(refused?.k === refusalKey && refused.text)
+                ? 'said warn visually-hidden'
+                : 'said warn'
+            }
+            role="alert"
+          >
             {refusedNow}
           </p>
         ) : null}
