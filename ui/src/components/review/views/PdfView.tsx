@@ -397,13 +397,9 @@ export function PdfView({ item }: { item: ReviewItem }) {
           </em>
         ) : e.change === 'minimal' ? (
           <em className="rv-tag">{mv('pdf.minimal')}</em>
-        ) : e.change === 'changed' ? (
-          <>
-            {e.before !== e.after ? (
-              <small>{mv('pdf.was', { n: (e.before ?? 0) + 1 })}</small>
-            ) : null}
-            <i className="rv-dot" role="img" aria-label={rv('state.changed')} />
-          </>
+        ) : // Under «changed pages»: a dot here would read as «not seen».
+        e.change === 'changed' && e.before !== e.after ? (
+          <small>{mv('pdf.was', { n: (e.before ?? 0) + 1 })}</small>
         ) : null}
       </button>
     </li>

@@ -364,11 +364,10 @@
   background: var(--warn);
   color: var(--on-you);
 }
-.rv-g.seen {
+.rv-g.new {
   width: 8px;
   height: 8px;
-  background: var(--ink-3);
-  opacity: 0.55;
+  background: var(--you);
 }
 .rv-foldbtn {
   display: flex;

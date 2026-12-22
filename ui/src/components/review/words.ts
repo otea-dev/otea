@@ -22,6 +22,7 @@ const es: Record<string, Entry> = {
   'rail.changed': 'Cambió en la ronda {n}',
   'rail.new': 'Nuevo',
   'rail.first': 'Entregado',
+  'rail.missing': 'falta {sizes}',
   'rail.same': {
     one: 'Sin cambios desde la ronda {prior}: 1',
     other: 'Sin cambios desde la ronda {prior}: {count}',
@@ -262,6 +263,7 @@ const en: Record<string, Entry> = {
   'rail.changed': 'Changed in round {n}',
   'rail.new': 'New',
   'rail.first': 'Delivered',
+  'rail.missing': '{sizes} not seen',
   'rail.same': {
     one: 'Unchanged since round {prior}: 1',
     other: 'Unchanged since round {prior}: {count}',

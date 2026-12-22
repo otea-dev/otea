@@ -265,13 +265,6 @@
   font: 500 11px var(--sans);
   color: var(--ink-3);
 }
-.rv-dot {
-  margin-left: auto;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--you);
-}
 .rv-check {
   display: flex;
   align-items: center;
