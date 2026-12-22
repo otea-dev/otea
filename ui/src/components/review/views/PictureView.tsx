@@ -752,7 +752,8 @@ export function PictureView({
                 ? changes.map((zone) => (
                     <span
                       key={`${zone.x}:${zone.y}:${zone.w}`}
-                      className="rv-card-zone"
+                      className="vw-zone"
+                      data-tone={zone.gone ? 'gone' : 'new'}
                       style={percent(zone)}
                     />
                   ))
