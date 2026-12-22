@@ -91,5 +91,6 @@ describe('what time alone adds to what waits for the person reaches an open desk
     // The count the CLI gives and the one the desk will read after the event are the same one.
     expect(await pendingCount()).toBe(1);
     expect(received).toContain('event: change');
-  });
+    // It waits for the desk's real clock looks: over 5 s on the Intel Mac runner.
+  }, 30_000);
 });

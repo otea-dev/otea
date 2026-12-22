@@ -246,7 +246,8 @@ describe('watch', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
+    // Two hours of polls, each a read of the database: over 5 s on the Intel Mac runner.
+  }, 30_000);
 
   it('stops when the signal aborts', async () => {
     const controller = new AbortController();
