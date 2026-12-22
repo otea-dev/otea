@@ -101,10 +101,12 @@ export function takeWords(box: string): Kept | null {
   return kept;
 }
 
-// The box's text with what waited for it: nothing twice where its draft already has it.
+// The box's text with what waited for it. Where the box still has what it held when it went, that
+// piece becomes the piece with the words in it, so what was already written is not written again.
+// With it gone (sent, or no draft kept), they go at the end, whatever else the box reads: a word is
+// never left out for looking like one that is there.
 export function reconciled(value: string, { words, was, now }: Kept): string {
   if (was !== '' && value.includes(was)) return value.replace(was, () => now);
-  if (value.includes(now) || value.includes(words)) return value;
   return insertAt(value, value.length, value.length, words).value;
 }
 
