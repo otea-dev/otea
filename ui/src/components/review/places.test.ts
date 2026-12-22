@@ -169,11 +169,93 @@ const words = (found: ReturnType<typeof of>) =>
     ...found,
     zones: found.zones.length,
     total: 1,
-    inserted: 0,
-    removed: 0,
+    inserted: found.inserted.reduce((sum, band) => sum + band.h, 0),
+    removed: found.removed.reduce((sum, band) => sum + band.h, 0),
     scale: 1,
     sameBytes: false,
   });
+
+// Rows that came, went or changed places inside one block: every row left may be alike an old one.
+describe('a row or a line that came, went or moved inside a block', () => {
+  // A word no two rows of which are alike, as text is: what lines the rows of two captures up.
+  const text = (x: number, y: number, w: number) =>
+    Array.from({ length: 8 }, (_, r) => ink(x, y + r, w - 2 * ((r * 3) % 8), 1));
+  // A bordered table, one thing by its borders: a row for each width, with two words of it, and a
+  // line under it, which moves with its end.
+  const grid = (widths: readonly number[]) => {
+    const h = widths.length * 20;
+    return sheet(300, 200, [
+      ...Array.from({ length: widths.length + 1 }, (_, i) => ink(10, 20 + i * 20, 271, 1, 120)),
+      ...[10, 100, 280].map((x) => ink(x, 20, 1, h + 1, 120)),
+      ...widths.flatMap((w, i) => [...text(20, 26 + i * 20, w), ...text(110, 26 + i * 20, w + 5)]),
+      ink(10, 36 + h, 90, 10),
+    ]);
+  };
+  // A tight paragraph: lines too close to be parted.
+  const paragraph = (widths: readonly number[]) =>
+    sheet(300, 200, [
+      ...widths.flatMap((w, i) => text(20, 20 + i * 11, w)),
+      ink(20, 35 + widths.length * 11, 90, 10),
+    ]);
+  it.each([
+    ['a middle row taken out of a table', grid([40, 52, 64, 30, 46]), grid([40, 52, 30, 46])],
+    ['a row added in the middle of a table', grid([40, 52, 30, 46]), grid([40, 52, 64, 30, 46])],
+    ['two rows of a table that swap places', grid([40, 52, 64, 30]), grid([40, 64, 52, 30])],
+    [
+      'a middle line taken out of a paragraph',
+      paragraph([200, 180, 220, 160, 210]),
+      paragraph([200, 180, 160, 210]),
+    ],
+    [
+      'a line added in the middle of a paragraph',
+      paragraph([200, 180, 160, 210]),
+      paragraph([200, 180, 220, 160, 210]),
+    ],
+  ])('is outlined: %s', (_, was, now) => {
+    const found = of(was, now);
+    expect(found.zones.length).toBeGreaterThan(0);
+    expect(words(found)).toMatch(/^\d+ zonas? cambi/);
+  });
+
+  // The last guard: whatever the outlines say, rows that came or went are never «no differences».
+  it('is never said as no differences, whatever was outlined', () => {
+    const found = {
+      changed: 0,
+      total: 1,
+      zones: 0,
+      inserted: 0,
+      removed: 0,
+      scale: 1,
+      sameBytes: false,
+    };
+    for (const bands of [{ removed: 11 }, { inserted: 11 }, { removed: 11, faint: true }])
+      expect(diffWords({ ...found, ...bands })).toBe(
+        'Se agregó o se quitó una franja que no marco',
+      );
+  });
+});
+
+// Under the noise level nothing is outlined, and what differs there is still said.
+describe('a difference under the noise level', () => {
+  const word = ink(20, 30, 90, 8);
+  const faint = ink(20, 80, 60, 20, 246);
+  it('is said to be there, alone or beside a marked change, and not of what an outline holds', () => {
+    const only = of(sheet(300, 200, [word]), sheet(300, 200, [word, faint]));
+    expect(only.zones).toEqual([]);
+    expect(words(only)).toBe('Hay diferencias mínimas que no marco');
+    const beside = of(
+      sheet(300, 200, [word, ink(20, 150, 40, 8)]),
+      sheet(300, 200, [word, ink(20, 150, 70, 8), faint]),
+    );
+    expect(words(beside)).toBe('1 zona cambió · hay diferencias mínimas sin marcar');
+    // A block drawn anew, one of its pixels a hair off: the outline holds it.
+    const inside = of(
+      sheet(300, 200, [word, ink(20, 150, 40, 8)]),
+      sheet(300, 200, [word, ink(20, 150, 70, 8), ink(30, 153, 1, 1, 34)]),
+    );
+    expect(words(inside)).toBe('1 zona cambió');
+  });
+});
 
 // Small real changes stand on an edge too: none may be taken for another browser's smoothing.
 describe('a small change on an edge', () => {

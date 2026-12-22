@@ -217,6 +217,61 @@ describe('the difference of two captures', () => {
     page?.unmount();
     expect(await said('was', 940)).toBe('Sin diferencias');
   });
+
+  // Pixel by pixel too: what stands under the noise level is left out, and said.
+  it('says it left differences out, pixel by pixel', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+      let drawn = '';
+      return {
+        fillRect: () => undefined,
+        drawImage: (img: HTMLImageElement) => {
+          drawn = img.src;
+        },
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({
+          data: new Uint8ClampedArray(w * h * 4).fill(drawn.includes('/a') ? 246 : 250),
+        }),
+        createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData: () => undefined,
+      } as unknown as CanvasRenderingContext2D;
+    });
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(20);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(20);
+    const after = { ...file(933, 'b.png', 'image'), sha256: 'now' };
+    const before = { ...file(932, 'b.png', 'image'), sha256: 'was' };
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <PictureView
+          item={item(after, before)}
+          start="diff"
+          variants={[
+            {
+              key: 'v',
+              label: 'b',
+              before: { src: '/b932', name: 'b.png', evidence: before },
+              after: { src: '/a933', name: 'b.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    const worked = async () => {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 100));
+      });
+      await settle();
+    };
+    await worked();
+    const pixels = [...page.root.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Píxel a píxel',
+    );
+    expect(pixels).toBeDefined();
+    await act(async () => pixels?.click());
+    await worked();
+    expect(page.root.querySelector('.vw-diff')?.textContent).toBe(
+      'Hay diferencias mínimas que no marco',
+    );
+    vi.restoreAllMocks();
+  });
 });
 
 describe('two captures that were not taken alike', () => {
@@ -535,6 +590,70 @@ describe('what changed between two captures', () => {
     await settle();
     expect(page.root.querySelectorAll('.vw-zone')).toHaveLength(0);
     expect(page.root.textContent).toContain('No encontré diferencias a la vista');
+    vi.restoreAllMocks();
+  });
+
+  // A card with outlines says as the desk does what it left unmarked.
+  it('is said on a card of the phone beside the outlines, when not all of it is marked', async () => {
+    let drawn = '';
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          fillRect: () => undefined,
+          drawImage: (img: HTMLImageElement) => {
+            drawn = img.src;
+          },
+          // A block both have, one pixel of its corner a hair softer, and a block only the newer has.
+          getImageData: (_x: number, _y: number, w: number, h: number) => {
+            const data = new Uint8ClampedArray(w * h * 4).fill(255);
+            const ink = (x0: number, y0: number, bw: number, bh: number, v: number) => {
+              for (let y = y0; y < y0 + bh; y++)
+                for (let x = x0; x < x0 + bw; x++)
+                  data.fill(v, (y * w + x) * 4, (y * w + x) * 4 + 3);
+            };
+            ink(40, 44, 16, 12, 0);
+            if (drawn.includes('/new')) {
+              ink(40, 44, 1, 1, 20);
+              ink(16, 8, 16, 16, 0);
+            }
+            return { data };
+          },
+          createImageData: (w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+          }),
+          putImageData: () => undefined,
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(64);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(64);
+    const after = file(953, 'c.png', 'image');
+    const before = file(952, 'c.png', 'image');
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, phone: true }}>
+        <PictureView
+          compact
+          item={item(after, before)}
+          variants={[
+            {
+              key: 'v',
+              label: 'c',
+              before: { src: '/old952', name: 'c.png', evidence: before },
+              after: { src: '/new953', name: 'c.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    for (const ms of [100, 400, 100]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
+    await settle();
+    expect(page.root.querySelectorAll('.vw-zone')).toHaveLength(1);
+    expect(page.root.querySelector('.rv-card-said')?.textContent).toBe(
+      '1 zona cambió · hay diferencias mínimas sin marcar',
+    );
     vi.restoreAllMocks();
   });
 
