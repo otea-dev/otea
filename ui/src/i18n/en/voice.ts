@@ -8,7 +8,7 @@ export const voice = {
   'voice.computer.checking': 'Trying the model on your computer…',
   'voice.computer.offline': 'No connection, and your computer lacks the model.',
   'voice.computer.full': 'There is no room on your computer for the model.',
-  'voice.computer.memory': 'Your computer ran out of memory for the model.',
+  'voice.computer.memory': 'Your computer had too little memory for the model.',
   'voice.computer.note':
     'You speak and the words are written where you type. Your audio goes to your computer only, which turns it into text and keeps it in memory just that long. Otea never writes it.',
   'voice.computer.here': 'On your computer: {mb} MB',
