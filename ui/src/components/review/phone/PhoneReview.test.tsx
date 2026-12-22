@@ -102,7 +102,9 @@ function layOut() {
     const height = heightOf(card);
     if (card.dataset.folded || this === card) return rect(top, height);
     if (this.closest('footer')) {
-      return rect(Math.max(top, Math.min(top + height, VIEW) - FOOT), FOOT);
+      const own = top + height - FOOT;
+      const stuck = card.hasAttribute('data-reading');
+      return rect(stuck ? Math.max(top, Math.min(own, VIEW - FOOT)) : own, FOOT);
     }
     return rect(top, height - FOOT);
   });
@@ -442,11 +444,34 @@ describe('what is seen', () => {
     await wait(1200);
     expect(seenPosts()).toEqual([]);
     expect(cards()[0]?.querySelector('.rvp-unshown')?.textContent).toContain('Reintentar');
-    expect(pill()).toContain('1 no se puede ver');
+    // Said apart in the pill, with a mark, and on its row of the list.
+    const apart = root().querySelector('.rvp-pill [role="img"]')?.getAttribute('aria-label');
+    expect(apart).toBe('1 no se puede ver');
+    await press(/quedan/);
+    const rows = [...root().querySelectorAll('.rvp-sheet .rvp-entry small')];
+    expect(rows.filter((r) => r.textContent?.includes('no se puede ver'))).toHaveLength(1);
+    await goBack();
     await goTo(1);
     await wait(700);
     expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 4, seen: true, round: 2 }]);
-    expect(pill()).toContain('quedan 2 de 3 archivos');
+    expect(pill()).toContain('quedan 2 de 3');
+  });
+
+  it('sticks a card’s verdict to the foot only while its content is what is read', async () => {
+    await open();
+    const reading = () => cards().map((c) => c.hasAttribute('data-reading'));
+    // The second card shows its head alone: its verdict stays at its own end.
+    await wait(400);
+    expect(reading()).toEqual([true, false, false]);
+    await scrollTo(400);
+    expect(reading()).toEqual([false, true, false]);
+  });
+
+  it('names the round of a file that was removed to free space', async () => {
+    await open({
+      files: files.map((f) => (f.id === 3 ? { ...f, freedAt: '2026-01-02T00:00:00Z' } : f)),
+    });
+    expect(cards()[0]?.querySelector('.rvp-unshown')?.textContent).toContain('ronda 2');
   });
 
   it('does not count what the card’s own actions lie over', async () => {
