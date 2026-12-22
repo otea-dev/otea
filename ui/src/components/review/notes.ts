@@ -20,8 +20,8 @@ export type Anchor =
   // A line or a range of lines of code or of a text, on its old or new side; `file` is the file of
   // a diff it is in.
   | { t: 'lines'; file?: string; line: number; end?: number; side: 'old' | 'new'; quote: string }
-  // A phrase of a document, in the block it stands in.
-  | { t: 'text'; block: number; quote: string }
+  // A phrase of a document, in the block it stands in; `removed` when the round took it out.
+  | { t: 'text'; block: number; quote: string; removed?: true }
   // A cell of a table (the row by its key), or a path of a JSON.
   | { t: 'cell'; row: string; col: string; value?: string }
   | { t: 'path'; path: string; value?: string }
@@ -72,7 +72,12 @@ export function placeFrom(a: Anchor, rounds: Rounds): Place {
         quote: a.quote,
       };
     case 'text':
-      return { kind: 'text', block: a.block, quote: a.quote };
+      return {
+        kind: 'text',
+        block: a.block,
+        quote: a.quote,
+        ...(a.removed ? { removed: true as const } : {}),
+      };
     case 'cell':
       return {
         kind: 'cell',
@@ -121,7 +126,12 @@ export function anchorFrom(place: Place, rounds: Rounds): Anchor {
         quote: place.quote,
       };
     case 'text':
-      return { t: 'text', block: Number(place.block ?? 0) || 0, quote: place.quote };
+      return {
+        t: 'text',
+        block: Number(place.block ?? 0) || 0,
+        quote: place.quote,
+        ...(place.removed ? { removed: true as const } : {}),
+      };
     case 'cell':
       return {
         t: 'cell',
@@ -220,8 +230,16 @@ export function anchorWord(a: Anchor): string {
       const side = a.side === 'old' ? (spanish ? ' (antes)' : ' (old)') : '';
       return `${file}${many ? (spanish ? 'líneas ' : 'lines ') : spanish ? 'línea ' : 'line '}${range}${side}`;
     }
-    case 'text':
-      return `${spanish ? 'párrafo' : 'paragraph'} ${a.block + 1} · «${a.quote.length > 48 ? `${a.quote.slice(0, 47)}…` : a.quote}»`;
+    case 'text': {
+      const paragraph = spanish
+        ? a.removed
+          ? 'párrafo quitado'
+          : 'párrafo'
+        : a.removed
+          ? 'removed paragraph'
+          : 'paragraph';
+      return `${paragraph} ${a.block + 1} · «${a.quote.length > 48 ? `${a.quote.slice(0, 47)}…` : a.quote}»`;
+    }
     case 'cell':
       return `${spanish ? 'celda' : 'cell'} ${a.col} · ${spanish ? 'fila' : 'row'} ${a.row}`;
     case 'path':

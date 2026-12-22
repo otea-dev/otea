@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import type { DiffEntry } from '../../../../../src/core/diff-index.ts';
+import { QUOTE_MAX } from '../../../../../src/core/note-place.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import {
@@ -17,6 +18,7 @@ import {
   type CodeHunk,
   type CodeLine,
   type Elsewhere,
+  type Kept,
   readFile,
   splitRows,
 } from '../code-diff.ts';
@@ -25,12 +27,12 @@ import { type DiffSource, type Loaded, openPaged, openText } from '../diff-pages
 import type { Span } from '../highlight.ts';
 import type { ReviewItem } from '../model.ts';
 import type { Anchor, ReviewNote } from '../notes.ts';
-import { linesPlace } from '../stale.ts';
+import { linesPlace, placeAmong, textLines } from '../stale.ts';
 import { useTexts } from '../use-text.ts';
 import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
-import { NoteRow } from './Notes.tsx';
+import { FileNotes, NoteRow } from './Notes.tsx';
 import { Said } from './Said.tsx';
 
 // A code diff at its best: files folded when nobody writes them, only what is new since the round
@@ -50,7 +52,11 @@ type Placed = {
   end: number;
   earlier: boolean;
   stale: boolean;
+  unchecked?: boolean;
 };
+
+// Where an earlier note's lines are now; `unchecked` when its file could not be read.
+type Found = { end: number; stale: boolean; unchecked?: boolean };
 
 const LINE = 20;
 const CHUNK = 80;
@@ -175,29 +181,67 @@ function PagedCode({ item }: { item: ReviewItem }) {
     };
   }, [after, before, tries]);
   if (state === null || state === 'failed')
-    return <Waiting failed={state === 'failed'} retry={() => setTries((n) => n + 1)} />;
+    return (
+      <>
+        {state === 'failed' ? <FileNotes item={item} failed /> : null}
+        <Waiting failed={state === 'failed'} retry={() => setTries((n) => n + 1)} />
+      </>
+    );
   return <Diff item={item} source={state} />;
 }
 
 // A source file handed in whole, compared here with the one of the round before.
 function WholeCode({ item }: { item: ReviewItem }) {
+  const review = useReview();
   const texts = useTexts(item.after, item.before);
+  const ready = texts.status === 'ready' ? texts : undefined;
+  const lines = useMemo(
+    () => (ready ? { old: textLines(ready.before ?? ''), new: textLines(ready.after) } : undefined),
+    [ready],
+  );
+  // The lines the notes stand on are drawn whatever changed around them: this round's where they
+  // were written, an earlier round's where its words are now.
+  const noted = JSON.stringify(
+    review.notesOf(item).flatMap((note): Kept[] => {
+      const a = note.anchor;
+      if (a.t !== 'lines' || !lines) return [];
+      const at =
+        note.evidence === item.after.id
+          ? { line: a.line, end: a.end ?? a.line }
+          : placeAmong(lines[a.side], a);
+      return [{ side: a.side, from: at.line, to: at.end }];
+    }),
+  );
   const source = useMemo(
-    () =>
-      texts.status === 'ready'
-        ? openText(item.after.filename, texts.before, texts.after)
+    (): DiffSource | undefined =>
+      ready && lines
+        ? {
+            ...openText(item.after.filename, ready.before, ready.after, JSON.parse(noted)),
+            whole: (side) => lines[side],
+          }
         : undefined,
-    [texts, item.after.filename],
+    [ready, lines, noted, item.after.filename],
   );
   if (!source)
     return (
-      <Waiting
-        failed={texts.status === 'failed'}
-        {...(texts.status === 'failed' ? { retry: texts.retry } : {})}
-      />
+      <>
+        {texts.status === 'failed' ? <FileNotes item={item} failed /> : null}
+        <Waiting
+          failed={texts.status === 'failed'}
+          {...(texts.status === 'failed' ? { retry: texts.retry } : {})}
+        />
+      </>
     );
   return <Diff item={item} source={source} />;
 }
+
+const flipped = (was: ReadonlySet<string>, key: string, on: boolean): ReadonlySet<string> => {
+  if (was.has(key) === on) return was;
+  const next = new Set(was);
+  if (on) next.add(key);
+  else next.delete(key);
+  return next;
+};
 
 function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
   const review = useReview();
@@ -236,35 +280,58 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
     };
   }, [source]);
 
+  // The files whose lines are not on the screen: those on their way, and those that could not be
+  // read, which stay so when folded away or scrolled past.
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const onWaiting = useCallback(
+    (path: string, on: boolean) => setWaiting((was) => flipped(was, path, on)),
+    [],
+  );
+  const onFailed = useCallback(
+    (path: string, on: boolean) => setFailed((was) => flipped(was, path, on)),
+    [],
+  );
+  // A file handed in whole is the one its notes are on, whatever name it had then.
+  const pathOf = (anchor: { file?: string }) =>
+    (source.whole ? undefined : anchor.file) ?? entries[0]?.path ?? '';
+
   // Where each note stands: this round's where it was written; an earlier round's found again in the
   // file as it is now.
-  const [found, setFound] = useState<Record<number, { end: number; stale: boolean }>>({});
+  const [found, setFound] = useState<Record<number, Found>>({});
   const earlierKey = notes
     .filter((n) => n.evidence !== item.after.id && n.anchor.t === 'lines')
     .map((n) => n.id)
     .join(',');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the key says which notes are of before
+  // A file that could not be read and now was: its notes are looked for again.
+  const failedKey = [...failed].join('\n');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the keys say which notes to look for
   useEffect(() => {
     let live = true;
     void (async () => {
       for (const note of notes) {
         const anchor = note.anchor;
         if (note.evidence === item.after.id || anchor.t !== 'lines') continue;
-        const at = entries.findIndex((e) => e.path === (anchor.file ?? entries[0]?.path));
-        const loaded = at < 0 ? undefined : await source.load(at).catch(() => null);
-        if (loaded === null) continue;
-        const place = linesPlace(
-          loaded ? readFile(loaded.file, loaded.earlier) : undefined,
-          anchor,
-        );
+        const whole = source.whole?.(anchor.side);
+        let place: Found;
+        if (whole) place = placeAmong(whole, anchor);
+        else {
+          const at = entries.findIndex((e) => e.path === pathOf(anchor));
+          const loaded = at < 0 ? undefined : await source.load(at).catch(() => null);
+          // Nothing was compared: neither changed nor the same is said.
+          place =
+            loaded === null
+              ? { end: anchor.end ?? anchor.line, stale: false, unchecked: true }
+              : linesPlace(loaded ? readFile(loaded.file, loaded.earlier) : undefined, anchor);
+        }
         if (!live) return;
-        setFound((was) => ({ ...was, [note.id]: { end: place.end, stale: place.stale } }));
+        setFound((was) => ({ ...was, [note.id]: place }));
       }
     })();
     return () => {
       live = false;
     };
-  }, [source, earlierKey]);
+  }, [source, earlierKey, failedKey]);
 
   const placed: Placed[] = notes.flatMap((note) => {
     const anchor = note.anchor;
@@ -275,7 +342,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
       end: anchor.end ?? anchor.line,
       stale: false,
     };
-    return [{ note, anchor, path: anchor.file ?? entries[0]?.path ?? '', earlier, ...place }];
+    return [{ note, anchor, path: pathOf(anchor), earlier, ...place }];
   });
   // What the person said last round is never folded away: its file and its change stay open.
   const noted = new Set(placed.filter((p) => p.earlier).map((p) => p.path));
@@ -311,18 +378,8 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
 
   // Drawn: the file counts as seen if it stands. Not while the rounds are compared (what is new is
   // not all in sight yet), nor while a file's lines are on their way or could not be read.
-  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
-  const onWaiting = useCallback((path: string, is: boolean) => {
-    setWaiting((was) => {
-      if (was.has(path) === is) return was;
-      const next = new Set(was);
-      if (is) next.add(path);
-      else next.delete(path);
-      return next;
-    });
-  }, []);
   const { showing } = review;
-  const drawn = !comparing && waiting.size === 0;
+  const drawn = !comparing && waiting.size === 0 && failed.size === 0;
   useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
 
   // A note asked for from the list: its file is opened and its line brought into sight.
@@ -332,7 +389,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
     if (asked === undefined) return;
     const note = notes.find((n) => n.id === asked);
     if (note?.anchor.t !== 'lines') return;
-    const path = note.anchor.file ?? entries[0]?.path ?? '';
+    const path = pathOf(note.anchor);
     setOnlyNew(false);
     setOpen((o) => ({ ...o, [path]: true }));
     setTarget(asked);
@@ -410,6 +467,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
           )}
         </span>
       </div>
+      <FileNotes item={item} />
       {apart.length > 0 ? (
         <div className="rv-stale">
           {apart.map((p) => (
@@ -419,6 +477,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
               text={p.note.text}
               earlier={p.note.round ?? prior}
               stale={p.stale}
+              unchecked={p.unchecked}
               where={`${p.path}:${p.anchor.line}`}
               {...(entries.some((e) => e.path === p.path)
                 ? {
@@ -486,6 +545,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
                 target={entry.path === targetPath ? target : null}
                 onReached={reached}
                 onWaiting={onWaiting}
+                onFailed={onFailed}
               />
             ))
           }
@@ -516,8 +576,9 @@ type FileProps = {
   notes: ReviewNote[];
   target: number | null;
   onReached: () => void;
-  // The lines of this file are not on the screen yet, or could not be read.
+  // The lines of this file are on their way, or could not be read.
   onWaiting: (path: string, waiting: boolean) => void;
+  onFailed: (path: string, failed: boolean) => void;
 };
 
 const executable = (mode: string) => (Number.parseInt(mode, 8) & 0o111) !== 0;
@@ -541,7 +602,7 @@ function FileSection(props: FileProps) {
   // Known once its lines are read: folded then, as what nobody writes is.
   const [long, setLong] = useState(false);
   const noted = props.placed.some((p) => p.earlier);
-  const opened = open ?? (noted || (!entry.generated && !long && entry.status !== 'binary'));
+  const opened = open ?? (noted || (!entry.generated && !long && !entry.binary));
   const lines = entry.additions + entry.deletions;
   const why = entry.generated ? `code.generated.${entry.why}` : '';
   const reason = long
@@ -586,7 +647,7 @@ function FileSection(props: FileProps) {
             {rv('code.deleted')}
           </em>
         ) : null}
-        {entry.status === 'binary' ? <em className="rv-tag">{cw('code.binary')}</em> : null}
+        {entry.binary ? <em className="rv-tag">{cw('code.binary')}</em> : null}
         {reason ? <em className="rv-tag">{reason}</em> : null}
         {mode ? (
           <em className="rv-tag" data-k="fresh">
@@ -702,12 +763,18 @@ function FileBody(props: FileProps & { onLong: () => void }) {
     if (long) onLong();
   }, [long, onLong]);
 
-  const { onWaiting, entry } = props;
-  const pending = !file;
+  const { onWaiting, onFailed, entry } = props;
+  const broke = loaded === 'failed';
+  const pending = !file && !broke;
   useEffect(() => {
     onWaiting(entry.path, pending);
     return () => onWaiting(entry.path, false);
   }, [onWaiting, entry.path, pending]);
+  // Folded away or scrolled past, a file that could not be read was still never read.
+  const read = !!file;
+  useEffect(() => {
+    if (broke || read) onFailed(entry.path, broke);
+  }, [onFailed, entry.path, broke, read]);
 
   useEffect(() => {
     if (target === null || !file) return;
@@ -774,7 +841,8 @@ function FileBody(props: FileProps & { onLong: () => void }) {
       line: sel.from,
       ...(sel.to !== sel.from ? { end: sel.to } : {}),
       side: sel.side,
-      quote: quote.slice(0, 200),
+      // Trimmed, then cut: as the server keeps it (src/core/note-place.ts).
+      quote: quote.trim().slice(0, QUOTE_MAX),
     });
   };
 
@@ -805,6 +873,7 @@ function FileBody(props: FileProps & { onLong: () => void }) {
               text={p.note.text}
               earlier={p.earlier ? (p.note.round ?? props.prior) : undefined}
               stale={p.stale}
+              unchecked={p.unchecked}
             />
           </div>
         ))}

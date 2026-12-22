@@ -5,6 +5,7 @@ type Entry = string | { one: string; other: string };
 
 const es: Record<string, Entry> = {
   'note.stale': 'Este lugar cambió',
+  'note.unchecked': 'Sin comprobar',
   'said.added': 'Agregado',
   'said.removed': 'Quitado',
   'said.before': 'Antes',
@@ -72,6 +73,7 @@ const es: Record<string, Entry> = {
 
 const en: Record<string, Entry> = {
   'note.stale': 'This place changed',
+  'note.unchecked': 'Not checked',
   'said.added': 'Added',
   'said.removed': 'Removed',
   'said.before': 'Before',

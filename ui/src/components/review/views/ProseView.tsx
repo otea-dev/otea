@@ -9,7 +9,7 @@ import { useTexts } from '../use-text.ts';
 import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
-import { NoteRow } from './Notes.tsx';
+import { FileNotes, NoteRow } from './Notes.tsx';
 import { Said } from './Said.tsx';
 
 // Prose at its best: the document as it reads, with what changed marked inside its own headings,
@@ -100,6 +100,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
     y: number;
     block: number;
     quote: string;
+    removed: boolean;
   } | null>(null);
   const [target, setTarget] = useState<Spot | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -132,11 +133,14 @@ export function ProseView({ item }: { item: ReviewItem }) {
 
   // A quote the new document no longer holds may be of a paragraph that left: it stands there.
   const where = (anchor: TextAnchor, earlier: boolean): Spot => {
-    const at = textPlace(now, anchor, earlier ? diff?.was : undefined);
-    if (!at.stale) return at;
+    // Written on a paragraph already gone, in a round before: unchanged while it stays gone.
+    if (anchor.removed && earlier) return textPlace(now, anchor);
+    const { removed: _was, ...quoted } = anchor;
+    const at = textPlace(now, quoted, earlier ? diff?.was : undefined);
+    if (!at.stale && !anchor.removed) return at;
     const removed =
       diff?.blocks.findIndex(
-        (b) => b.kind === 'removed' && !textPlace([b.text], { ...anchor, block: 0 }).stale,
+        (b) => b.kind === 'removed' && !textPlace([b.text], { ...quoted, block: 0 }).stale,
       ) ?? -1;
     return removed < 0
       ? { block: at.block, stale: earlier }
@@ -175,12 +179,15 @@ export function ProseView({ item }: { item: ReviewItem }) {
 
   if (texts.status === 'failed')
     return (
-      <p className="rv-wait">
-        {rv('failed')}{' '}
-        <button type="button" className="btn quiet sm" onClick={texts.retry}>
-          {rv('retry')}
-        </button>
-      </p>
+      <>
+        <FileNotes item={item} failed />
+        <p className="rv-wait">
+          {rv('failed')}{' '}
+          <button type="button" className="btn quiet sm" onClick={texts.retry}>
+            {rv('retry')}
+          </button>
+        </p>
+      </>
     );
   if (!ready || !diff)
     return (
@@ -189,11 +196,13 @@ export function ProseView({ item }: { item: ReviewItem }) {
       </p>
     );
 
-  const noteBlock = (block: number, text: string) =>
+  // `removed`: the paragraph is one this round took out, and whoever reads the note is told so.
+  const noteBlock = (block: number, text: string, removed: boolean) =>
     review.pin(item, item.after, {
       t: 'text',
       block,
       quote: text.replace(/\s+/g, ' ').trim().slice(0, QUOTE),
+      ...(removed ? { removed: true as const } : {}),
     });
 
   const onSelect = () => {
@@ -216,6 +225,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
       y: r?.top ?? 0,
       block: Number(el.dataset.block ?? diff.blocks[Number(gone)]?.at),
       quote: text.slice(0, QUOTE),
+      removed: gone !== undefined,
     });
   };
 
@@ -249,7 +259,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
           className="rv-plus"
           aria-label={gone ? cw('prose.noteRemoved') : cw('prose.note.on', { n: b.at + 1 })}
           title={gone ? cw('prose.noteRemoved') : rv('prose.note')}
-          onClick={() => noteBlock(b.at, b.text)}
+          onClick={() => noteBlock(b.at, b.text, gone)}
         >
           +
         </button>
@@ -317,6 +327,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
           ))}
         </fieldset>
       </div>
+      <FileNotes item={item} />
       {apart.length > 0 ? (
         <div className="rv-datanotes">
           {apart.map((p) => (
@@ -354,7 +365,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
           style={{ left: floating.x, top: floating.y }}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
-            noteBlock(floating.block, floating.quote);
+            noteBlock(floating.block, floating.quote, floating.removed);
             window.getSelection()?.removeAllRanges();
             setFloating(null);
           }}

@@ -7,6 +7,7 @@ import type { ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
+import { FileNotes, NoteRow } from './Notes.tsx';
 import { PictureView, type Src } from './PictureView.tsx';
 
 // A diagram at its best: drawn, never read as code, and looked at with the tools of a capture
@@ -70,8 +71,10 @@ export function DiagramView({ item }: { item: ReviewItem }) {
   );
 
   // The size, for the rail.
+  // With nothing to set it against (the earlier version freed), a diagram is not new for that.
+  const compared = !!item.before || item.change === 'new';
   useEffect(() => {
-    if (!drawn || 'error' in drawn || drawn.lost) return;
+    if (!drawn || 'error' in drawn || drawn.lost || !compared) return;
     const c = drawn.changes;
     const n = c.nodesAdded.length + c.nodesRemoved.length + c.nodesRenamed.length;
     const e = c.edgesAdded.length + c.edgesRemoved.length;
@@ -83,7 +86,7 @@ export function DiagramView({ item }: { item: ReviewItem }) {
           : `+${c.nodesAdded.length} −${c.nodesRemoved.length} · ${e}`
         : rv('state.new'),
     );
-  }, [drawn, item, review]);
+  }, [drawn, compared, item, review]);
 
   if (isSvg) {
     const src = (e: ReviewItem['after'] | undefined, round: number | undefined): Src | undefined =>
@@ -105,13 +108,22 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     );
   }
   if (texts.status === 'loading') return <p className="rv-wait">{rv('opening')}</p>;
-  if (texts.status === 'failed') return <p className="rv-wait">{rv('failed')}</p>;
+  if (texts.status === 'failed')
+    return (
+      <>
+        <FileNotes item={item} failed />
+        <p className="rv-wait">{rv('failed')}</p>
+      </>
+    );
   if (!drawn || 'error' in drawn || !urls)
     return (
-      <div className="rv-wait">
-        <p>{rv('diagram.unreadable')}</p>
-        {drawn && 'error' in drawn ? <code>{drawn.error}</code> : null}
-      </div>
+      <>
+        <FileNotes item={item} failed />
+        <div className="rv-wait">
+          <p>{rv('diagram.unreadable')}</p>
+          {drawn && 'error' in drawn ? <code>{drawn.error}</code> : null}
+        </div>
+      </>
     );
 
   const nodes = drawn.now.drawing.nodes;
@@ -139,8 +151,8 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     !c.edgesRemoved.length;
   const list = (
     <aside className="rv-changes rv-diag-changes" aria-label={rv('diagram.changes')}>
-      <h4>{rv('diagram.changes')}</h4>
-      {!item.before ? (
+      {compared ? <h4>{rv('diagram.changes')}</h4> : null}
+      {!compared ? null : !item.before ? (
         <p className="rv-dim">{rv('state.new')}</p>
       ) : drawn.lost ? (
         <p className="rv-dim">{rv('diagram.beforeUnreadable')}</p>
@@ -201,12 +213,24 @@ export function DiagramView({ item }: { item: ReviewItem }) {
           ))}
         </ul>
       )}
-      {review.notesOf(item).map((n, i) => (
-        <div key={n.id} className="rv-noterow">
-          <b>{i + 1}</b>
-          <span>{n.text}</span>
-        </div>
-      ))}
+      {review.notesOf(item).map((n, i) => {
+        const earlier = n.evidence !== item.after.id;
+        const { anchor } = n;
+        // A node's place is the node; anything else is on the diagram as a whole.
+        const changed =
+          anchor.t === 'node'
+            ? !nodes.some((x) => x.title === anchor.node)
+            : item.change === 'changed';
+        return (
+          <NoteRow
+            key={n.id}
+            number={i + 1}
+            text={n.text}
+            earlier={earlier ? (n.round ?? item.priorRound ?? item.round - 1) : undefined}
+            stale={earlier && changed}
+          />
+        );
+      })}
     </aside>
   );
 

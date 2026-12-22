@@ -20,7 +20,7 @@ import { useGrid, useRows } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
 import { CodeView } from './CodeView.tsx';
-import { NoteRow } from './Notes.tsx';
+import { FileNotes, NoteRow } from './Notes.tsx';
 import { Said } from './Said.tsx';
 
 // Data at its best: rows found by their key and cells that changed, or the paths of a JSON that
@@ -52,7 +52,8 @@ function Picked({
   const shown = (v: string | undefined) =>
     v === undefined ? cw('data.gone') : v || cw('data.empty');
   return (
-    <div className="rv-picked" role="status">
+    // No live region: at every cell the person moves to, the whole panel would be read out after it.
+    <div className="rv-picked">
       <code className="rv-where">{where}</code>
       {/* A long value scrolls in its own box, which the keyboard reaches. */}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls needs the keyboard */}
@@ -434,6 +435,7 @@ function TableView({
           </fieldset>
         ) : null}
       </div>
+      <FileNotes item={item} />
       <Noted item={item} list={list} />
       <div
         ref={scroller}
@@ -759,6 +761,7 @@ function JsonView({ item, json }: { item: ReviewItem; json: JsonDiff }) {
 
   return (
     <div className="rv-data rv-json">
+      <FileNotes item={item} />
       <Noted item={item} list={list} />
       {json.hasBefore ? (
         <ChangeList json={json} noteOf={noteOf} onPick={setPicked} onNote={pin} />
@@ -830,12 +833,15 @@ export function DataReview({ item }: { item: ReviewItem }) {
 
   if (texts.status === 'failed')
     return (
-      <p className="rv-wait">
-        {rv('failed')}{' '}
-        <button type="button" className="btn quiet sm" onClick={texts.retry}>
-          {rv('retry')}
-        </button>
-      </p>
+      <>
+        <FileNotes item={item} failed />
+        <p className="rv-wait">
+          {rv('failed')}{' '}
+          <button type="button" className="btn quiet sm" onClick={texts.retry}>
+            {rv('retry')}
+          </button>
+        </p>
+      </>
     );
   if (!ready)
     return (

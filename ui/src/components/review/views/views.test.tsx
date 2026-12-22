@@ -701,7 +701,7 @@ describe('the files of a diff the code view cannot take as they come', () => {
     delete item.before;
     const root = draw(<CodeView item={item} />);
     await until(() => root.querySelector('.rv-file'));
-    expect(root.querySelector('.rv-file header')?.textContent).toContain('Deleted');
+    expect(root.querySelector('.rv-file header')?.textContent).toContain('deleted file');
     expect(root.querySelector('.rv-file header')?.textContent).toContain('binary file');
   });
 
@@ -752,7 +752,12 @@ describe('the whole value of a cell', () => {
     serve('id,n\n1,2\n', 'id,n\n1,3\n');
     const root = draw(<DataReview item={itemOf('t.csv', 'file', 'data')} />);
     await until(() => root.querySelector('.rv-cell'));
-    await press(root.querySelector('.rv-cell'));
+    // A tap, which chooses the cell (Enter writes a note instead).
+    await act(async () => {
+      root
+        .querySelector('.rv-cell')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    });
     const panel = root.querySelector('.rv-picked-v');
     expect(panel).not.toBeNull();
     expect(panel?.closest('[role="status"], [aria-live]')).toBeNull();
