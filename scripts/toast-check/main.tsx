@@ -61,6 +61,7 @@ import '../../ui/src/styles/moments.css';
 import '../../ui/src/styles/guide.css';
 import '../../ui/src/styles/item-v2.css';
 import '../../ui/src/styles/item-v2-bar.css';
+import '../../ui/src/styles/voice.css';
 import { useSyncExternalStore } from 'react';
 import { Shell } from '../../ui/src/App.tsx';
 import { AppTestProvider } from '../../ui/src/app/context.tsx';

@@ -53,6 +53,8 @@ export function isCovered(element: Element): boolean {
   const box = element.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return false;
   let top = document.elementFromPoint?.((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+  // Dictation's own bubble, born on the microphone, is no screen over it.
+  if (top?.closest('.vc-bubble')) return false;
   for (; top && !top.contains(element) && !element.contains(top); top = top.parentElement) {
     const over = top.getBoundingClientRect();
     if (
