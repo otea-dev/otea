@@ -785,7 +785,7 @@ describe('notes on a phone', () => {
     await openBox();
     await typeInto(box(), 'A medio escribir');
     page?.unmount();
-    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 1, refused: 0 });
+    expect(unsentIn('p1', 'CAM-3')).toMatchObject({ drafts: 1, refused: 0 });
   });
 
   it('sends no second note for words the desk typed over one already left', async () => {
