@@ -89,7 +89,8 @@ describe('words kept that the computer has since heard of', () => {
   it('are gone once taken, and a change to a note that went becomes words not sent', async () => {
     const unsent = await load();
     const change = (note: number, text: string) => ({ text, edit: { note, text: 'old' } });
-    unsent.changeDrafts('p1', 'CAM-3', (all) => {
+    type Kept = { text: string; id?: string; edit?: object };
+    unsent.changeDrafts<Kept>('p1', 'CAM-3', (all) => {
       all.set('edit:7', change(7, 'of a note that went'));
       all.set('edit:8', change(8, 'of a note still to go'));
       all.set('edit:q', { text: 'of a queued one', edit: { capture: 'cap-q', text: 'old' } });

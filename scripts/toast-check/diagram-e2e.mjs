@@ -706,7 +706,7 @@ async function roundTrip(browser, server, scenario, phone, first_) {
     await asks.waitFor();
     await sleep(900);
     await shot(page, `${prefix}3a-desk-take-back`);
-    for (const name of ['Dejarlo', 'Quitar']) {
+    for (const name of ['Cancelar', 'Quitar']) {
       const inFront = await asks.getByRole('button', { name, exact: true }).evaluate((button) => {
         const box = button.getBoundingClientRect();
         const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);

@@ -65,7 +65,7 @@ export type LiveDiagramProps = {
   // True once it is kept; refused, why, in the words to show.
   onPropose?: ((p: Proposal) => Promise<boolean | string>) | undefined;
   onChange?: ((note: number, p: Proposal) => Promise<boolean | string>) | undefined;
-  onWithdraw?: ((note: number) => Promise<boolean>) | undefined;
+  onWithdraw?: ((note: number, ...more: number[]) => Promise<boolean>) | undefined;
   onNote?: ((t: Target) => void) | undefined;
   ask?: Asking | undefined;
   // A place the review was asked to show.
@@ -293,8 +293,9 @@ export default function LiveDiagram({
     async (p: Proposal) => (onPropose ? answered(await onPropose(p)) : false),
     [onPropose, answered],
   );
-  const withdraw = async (notesToo: readonly number[]) => {
-    for (const note of notesToo) await onWithdraw?.(note);
+  // In one call, so whatever is asked about them is asked once.
+  const withdraw = async ([first, ...more]: readonly number[]) => {
+    if (first !== undefined) await onWithdraw?.(first, ...more);
   };
   // One proposal of a kind for a place: the new one is said in the old one's note. Never taken back
   // and asked for again: what failed half way would leave two of them, or what hung from it gone.
@@ -351,6 +352,7 @@ export default function LiveDiagram({
         'node' in target && nodeNow(target.node)?.mine.includes('new') ? [target.node] : [],
       ),
     );
+    const taken: number[] = [];
     for (const target of targets) {
       const x =
         'node' in target ? nodeNow(target.node) : view.edges.find((e) => e.id === target.edge);
@@ -359,13 +361,14 @@ export default function LiveDiagram({
         // Their own new thing just goes: what hangs from it goes with it where the notes are kept,
         // and so does an arrow to a new box picked with it.
         if ('from' in x && (boxes.has(x.from) || boxes.has(x.to))) continue;
-        void withdraw(about(target).map((m) => m.note));
+        taken.push(...about(target).map((m) => m.note));
         continue;
       }
       const marked = about(target).filter((m) => m.proposal.op === 'remove');
-      if (all) void withdraw(marked.map((m) => m.note));
+      if (all) taken.push(...marked.map((m) => m.note));
       else if (!marked.length) void propose({ op: 'remove', ...target });
     }
+    void withdraw(taken);
   }
 
   function rename(target: Target, label: string | undefined) {

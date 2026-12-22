@@ -190,7 +190,7 @@ describe('taking back a box the person added and then wrote on', () => {
     await answer('Remove');
     await settle();
 
-    expect(asking()).toBeUndefined();
+    // A second question would leave the call waiting (the closed one stays on screen as it leaves).
     expect(went).toEqual([true]);
     expect(onWithdraw.mock.calls.map(([id]) => id)).toEqual([7, 10]);
   });

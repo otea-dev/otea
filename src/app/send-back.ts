@@ -28,7 +28,7 @@ export type SendBackInput = {
   id: string;
   // The round the review was of (the hand-in's): the item must still be at it.
   round: number;
-  notes: { text: string; anchor?: LeaveNoteInput['anchor'] }[];
+  notes: { text: string; anchor?: LeaveNoteInput['anchor']; client?: string }[];
   verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
   // Words of the send-back itself; with notes it needs none.
   reason?: string;
@@ -79,6 +79,7 @@ export function sendBackWithNotes(ctx: Files, input: SendBackInput): SentBack {
             id,
             text: note.text,
             ...(note.anchor === undefined ? {} : { anchor: note.anchor }),
+            ...(note.client === undefined ? {} : { client: note.client }),
             actor,
             channel,
           },

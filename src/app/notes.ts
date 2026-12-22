@@ -78,6 +78,9 @@ export type LeaveNoteInput = {
   };
   actor: Actor;
   channel: Channel;
+  // The id the device that wrote it gave it: a note already left under it, with the same words, is
+  // answered back and no second one is left (a phone closed in the middle of a send).
+  client?: string;
 };
 
 // The board and the step a note goes to, or the refusal of a note on the item: the step an agent
@@ -243,6 +246,9 @@ export function leaveNote(
     refuse('reason_required', id, 'empty', `No note left on ${id}: it has no text`);
   return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);
+    const before =
+      input.client === undefined ? undefined : leftAs(ctx, item.id, input.client, text);
+    if (before) return before;
     const at = now();
     const { board, step, review } = workedOn(ctx, item);
     // A change goes with a send-back: to an agent at work it would go at once, with no way back.
@@ -274,6 +280,7 @@ export function leaveNote(
         ...(to === undefined ? {} : { to }),
         ...(anchor === undefined ? {} : { anchor }),
         ...(review === undefined ? {} : { review }),
+        ...(input.client === undefined ? {} : { client: input.client }),
         channel: input.channel,
       },
     });
@@ -283,6 +290,15 @@ export function leaveNote(
     if (!left) throw new Error(`note ${note} on ${item.id} was not kept`);
     return left;
   });
+}
+
+// The note already left from the device under this id with these words; none if it was taken back.
+function leftAs(ctx: Context, item: string, client: string, text: string): ItemNote | undefined {
+  const events = selectEvents(ctx.db, item);
+  const numbers = events
+    .filter((e) => e.type === NOTE_LEFT && e.data.client === client && e.data.text === text)
+    .map((e) => e.data.note);
+  return notesOf(events).find((note) => numbers.includes(note.note));
 }
 
 // The board and the step an agent does on the item now: where a note to its worker can be left.

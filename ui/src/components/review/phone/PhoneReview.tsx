@@ -49,7 +49,7 @@ import {
 } from '../notes.ts';
 import { stateWord, useOlderRound } from '../Rail.tsx';
 import { useAskBeforeTakingBack } from '../take-back.tsx';
-import { askKey, forgetDrafts, useDrafts, useUnsentIn } from '../unsent.ts';
+import { askKey, forgetDrafts, settleDrafts, useDrafts, useUnsentIn } from '../unsent.ts';
 import { useHandIn } from '../use-hand-in.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
@@ -222,7 +222,16 @@ function Body({
     () => notesShown(review, files, left, isPending, !!decide),
     [review, files, left, isPending, decide],
   );
-  const { captures } = useQueue();
+  const { captures, read } = useQueue();
+  // What was kept is judged against the notes the item has now, and what still waits in the queue.
+  useEffect(() => {
+    if (left && isPending)
+      settleDrafts(project, task, {
+        thread: left,
+        pending: isPending,
+        queued: (id) => !read || captures.some((c) => c.id === id),
+      });
+  });
   const queuedOf = (noteId: number) => {
     const said = went.get(noteId);
     return said?.state === 'queued' ? captures.find((c) => c.id === said.id) : undefined;
@@ -621,12 +630,18 @@ function Body({
   // A note taken back: the one that waits in the queue is dropped there, one already sent is
   // withdrawn on the computer, and with no connection that one cannot be.
   const takesBack = (id: number) => !!queuedOf(id) || (id > 0 && !!note?.onWithdraw && !offline);
-  const takeBack = async (id: number): Promise<boolean> => {
-    const capture = queuedOf(id);
-    if (!capture) return !!(await note?.onWithdraw?.(id));
-    void discard(capture.id);
-    setLocal((was) => was.filter((x) => x.id !== id));
-    return true;
+  const takeBack = async (...ids: number[]): Promise<boolean> => {
+    const sent: number[] = [];
+    for (const id of ids) {
+      const capture = queuedOf(id);
+      if (!capture) {
+        sent.push(id);
+        continue;
+      }
+      void discard(capture.id);
+      setLocal((was) => was.filter((x) => x.id !== id));
+    }
+    return sent.length === 0 || !!(await note?.onTakeBack?.(sent));
   };
 
   const api: ReviewApi = {
@@ -827,6 +842,7 @@ function Body({
             anchor: noteAnchor(item.after.id, { t: 'item' }, { round: item.round }),
           })),
           ...unsent.map((d) => ({
+            ...(d.id === undefined ? {} : { id: d.id }),
             text: d.text.trim(),
             anchor: noteAnchor(d.evidence.id, d.anchor, roundsOf(d.item)),
           })),

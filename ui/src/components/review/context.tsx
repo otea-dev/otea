@@ -45,7 +45,8 @@ export type ReviewApi = {
   // A change already proposed, asked for differently: the same note says the new one.
   change?: ((note: number, proposal: Proposal) => Promise<boolean | string>) | undefined;
   // A note of the round still to go, taken back; true once it went.
-  withdraw?: ((note: number) => Promise<boolean>) | undefined;
+  // Several in one call are asked about once.
+  withdraw?: ((note: number, ...more: number[]) => Promise<boolean>) | undefined;
   // Where only some notes can be taken back from here (the phone's queue, no connection).
   canWithdraw?: ((note: number) => boolean) | undefined;
   // A question about a place of a diagram, sent now (not with the send-back).

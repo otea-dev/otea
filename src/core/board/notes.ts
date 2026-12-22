@@ -80,6 +80,9 @@ export type ItemNote = {
   // round it starts (`for`, that step and round), which the agent answers like any other; when the
   // person approves, it stays a note of the round reviewed, and nobody has to answer it.
   review?: { for: { step: string; round: number } };
+  // The id the device that wrote it gave it: sent again under it, with the same words, it is this
+  // note and no other.
+  client?: string;
 };
 
 export type NoteEvent = {
@@ -174,6 +177,7 @@ export function notesOf(events: readonly NoteEvent[]): ItemNote[] {
           : {}),
         ...(anchor ? { anchor } : {}),
         ...reviewOf(data.review),
+        ...(typeof data.client === 'string' ? { client: data.client } : {}),
       });
     } else if (type === NOTE_EDITED) {
       const left = notes.get(data.note);

@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import type { ItemNote } from '../../../../src/core/board/notes.ts';
 import type { QueuedCapture } from '../../offline/capture-queue.ts';
 import { queueNow, useQueue } from '../../offline/queue-store.ts';
 
@@ -50,6 +51,9 @@ const small = ({ item, evidence, ...draft }: Whole): Words => ({
   ...(evidence && { evidence: { id: evidence.id, filename: evidence.filename } }),
 });
 
+// The reviews the device would not take (no room): their words stay as long as the page.
+const unkept = new Set<string>();
+
 // Only the review that changed is written: another tab's are left as they are.
 function keepOnDevice(review: string, drafts: ReadonlyMap<string, Words>): void {
   // With no project to keep it under, it would come back on another's item of the same number.
@@ -62,12 +66,28 @@ function keepOnDevice(review: string, drafts: ReadonlyMap<string, Words>): void 
   else if (!all.delete(review)) return;
   try {
     localStorage.setItem(STORE, JSON.stringify([...all]));
+    unkept.delete(review);
   } catch {
     // No room or no store: the words stay as long as the page.
+    unkept.add(review);
   }
 }
 
 for (const [review, drafts] of stored()) kept.set(review, new Map(drafts));
+
+// What another tab keeps is read as it changes, or a note it sent would be sent again from here.
+function readAgain(): void {
+  const now = new Map(stored());
+  const ours = (review: string) => review.startsWith(':') || unkept.has(review);
+  for (const review of [...kept.keys()]) if (!ours(review) && !now.has(review)) kept.delete(review);
+  for (const [review, drafts] of now) if (!ours(review)) kept.set(review, new Map(drafts));
+  changed();
+}
+
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORE || event.key === null) readAgain();
+  });
 
 // Every string the device keeps under Otea's name, whoever keeps it.
 function onDevice(): Set<string> {
@@ -132,6 +152,63 @@ export function changeDrafts<D extends Words>(
 export function forgetDrafts(project: string | undefined, item: string): void {
   changeDrafts(project, item, (all) => {
     for (const [key, d] of all) if (!d.ask) all.delete(key);
+  });
+}
+
+// An item approved or dropped takes no more words: what was kept for it goes, once it is read closed.
+export function forgetClosed(
+  project: string,
+  items: readonly { id: string; closes?: unknown }[],
+): void {
+  for (const { id, closes } of items)
+    if (closes !== undefined && kept.get(keyOf(project, id))?.size)
+      changeDrafts(project, id, (all) => all.clear());
+}
+
+type Heard = Words & {
+  id?: string;
+  edit?: { note?: number; capture?: string; text: string };
+};
+
+// What the computer has since heard of the words kept: a note it took (a send whose answer never
+// came) is not sent again, and a change to a note that takes none any more becomes words not sent,
+// to send or to discard.
+export function settleDrafts(
+  project: string | undefined,
+  item: string,
+  heard: {
+    thread: readonly ItemNote[];
+    pending: (note: ItemNote) => boolean;
+    // Whether a note still waits in this device's queue; true while that is not known.
+    queued: (capture: string) => boolean;
+  },
+): void {
+  const settled = new Map<string, Heard | undefined>();
+  for (const [key, d] of draftsNow<Heard>(keyOf(project, item))) {
+    if (d.ask) continue;
+    const said = d.text.trim();
+    if (!d.edit) {
+      if (d.id && heard.thread.some((n) => n.client === d.id && n.text.trim() === said))
+        settled.set(key, undefined);
+      continue;
+    }
+    const { edit, ...words } = d;
+    const { capture } = edit;
+    if (capture !== undefined && heard.queued(capture)) continue;
+    // The note it changes: by its number, or the one the queued note became.
+    const note = heard.thread.find((n) =>
+      capture === undefined ? n.note === edit.note : n.client === capture,
+    );
+    if (note && note.text.trim() === said) settled.set(key, undefined);
+    else if (!note || !heard.pending(note)) settled.set(key, words);
+    else if (capture !== undefined)
+      settled.set(key, { ...d, edit: { note: note.note, text: note.text } });
+  }
+  if (settled.size === 0) return;
+  changeDrafts<Heard>(project, item, (all) => {
+    for (const [key, d] of settled)
+      if (d) all.set(key, d);
+      else all.delete(key);
   });
 }
 

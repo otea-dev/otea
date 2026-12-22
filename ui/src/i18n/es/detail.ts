@@ -1327,13 +1327,18 @@ export const detail = {
   'live.proposeFailed': 'No se propuso.',
   'live.unsent': '«{words}» no se propuso. Tus palabras quedan aquí.',
   'live.unsent.drop': 'Descartar',
-  'live.takeBack.title': '¿Quitarlo?',
+  'live.takeBack.one': '¿Quitar «{name}»?',
+  'live.takeBack.boxes': { one: '¿Quitar {count} caja?', other: '¿Quitar {count} cajas?' },
+  'live.takeBack.things': {
+    one: '¿Quitar {count} elemento?',
+    other: '¿Quitar {count} elementos?',
+  },
   'live.takeBack.notes': {
-    one: '{count} nota tuya está en lo que esto agrega y se va con ello.',
-    other: '{count} notas tuyas están en lo que esto agrega y se van con ello.',
+    one: 'También se borra {count} nota tuya.',
+    other: 'También se borran {count} notas tuyas.',
   },
   'live.takeBack.yes': 'Quitar',
-  'live.takeBack.no': 'Dejarlo',
+  'live.takeBack.no': 'Cancelar',
   'live.held': 'Agregar, conectar, renombrar y quitar vuelven cuando lo entregue.',
   'live.there': 'Ya está',
   'live.lost.offline':

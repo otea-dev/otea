@@ -1250,7 +1250,13 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           request,
           201,
           () => {
-            leaveNote(project, { id, ...request, ...HUMAN_IN_UI });
+            const client = clientKeyOf(c);
+            leaveNote(project, {
+              id,
+              ...request,
+              ...(client === undefined ? {} : { client }),
+              ...HUMAN_IN_UI,
+            });
             return notesView(project, id);
           },
           () => feed.notify(),

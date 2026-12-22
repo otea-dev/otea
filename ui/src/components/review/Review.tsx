@@ -60,7 +60,7 @@ import {
 } from './notes.ts';
 import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
 import { useAskBeforeTakingBack } from './take-back.tsx';
-import { askKey, forgetDrafts, useDrafts } from './unsent.ts';
+import { askKey, forgetDrafts, settleDrafts, useDrafts } from './unsent.ts';
 import { useHandIn } from './use-hand-in.ts';
 import { rv } from './words.ts';
 import { mv } from './words-media.ts';
@@ -320,6 +320,15 @@ function Shell({
     : '';
   const [drafts, keepDrafts] = useDrafts<Draft>(app?.project?.id, itemId);
   const forget = (key: string) => keepDrafts((all_) => all_.delete(key));
+  // What was kept is judged against the notes the item has now.
+  useEffect(() => {
+    if (left && isPending)
+      settleDrafts(app?.project?.id, itemId, {
+        thread: left,
+        pending: isPending,
+        queued: () => true,
+      });
+  });
   // Written before the hand-off on the screen arrived.
   const older = (d: Draft | undefined) =>
     d?.wrote !== undefined && data.hand?.handoff !== undefined && d.wrote !== data.hand.handoff;
@@ -615,6 +624,7 @@ function Shell({
       anchor: noteAnchor(item.after.id, { t: 'item' }, { round: item.round }),
     })),
     ...unsaved.map(([, d]) => ({
+      ...(d.id === undefined ? {} : { id: d.id }),
       text: d.text.trim(),
       anchor: noteAnchor(d.evidence.id, d.anchor, roundsOf(draftItem(d))),
     })),
@@ -755,7 +765,7 @@ function Shell({
         note?.onChange && !asReason && !note.agent
           ? async (id, proposal) => (await note.onChange?.(id, proposal)?.catch(whyNot)) ?? false
           : undefined,
-      withdraw: note?.onWithdraw ? async (id) => !!(await note.onWithdraw?.(id)) : undefined,
+      withdraw: note?.onTakeBack ? async (...ids) => !!(await note.onTakeBack?.(ids)) : undefined,
       ask: askAbout({
         item: itemId,
         note,
