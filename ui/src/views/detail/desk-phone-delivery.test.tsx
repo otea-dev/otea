@@ -211,8 +211,10 @@ describe('what was delivered, on the desk and on the phone', () => {
       expect(shown.count).toContain('1 archivo en la ronda 2 · 4 en total');
       const root = await open(item, phone);
       const fold = root.querySelector('details.ev-earlier');
-      for (const name of ['uno.png', 'uno.log', 'ref.png']) expect(fold?.innerHTML).toContain(name);
-      expect(fold?.innerHTML).not.toContain('dos.png');
+      const ids = [...(fold?.querySelectorAll('[data-ev-ids]') ?? [])].flatMap(
+        (el) => el.getAttribute('data-ev-ids')?.split(' ') ?? [],
+      );
+      expect([...new Set(ids)].sort()).toEqual(['1', '2', '7']);
       folds.push(text(fold?.querySelector('summary')));
     }
     expect(folds[1]).toBe(folds[0]);
@@ -225,14 +227,14 @@ describe('what was delivered, on the desk and on the phone', () => {
       ...twice,
       state: 'done',
       turn: 'none',
-      expiredLease: null,
+      expiredLease: undefined,
       events: [
         ...twice.events.filter(({ id }) => id < 6),
         ev(6, 'transitioned', you, { from: 'sconcept__review', to: 'sanimate' }, 35),
         ev(7, 'claimed', quill, { holder: 'quill' }, 36),
         ev(8, 'transitioned', quill, { from: 'sanimate', to: 'done', note: 'Integrado' }, 40),
       ],
-    } as ItemView;
+    } as unknown as ItemView;
     const desk = await delivery(done, false);
     const phone = await delivery(done, true);
     expect(desk.parts).toEqual([{ title: 'Arte conceptual', files: ['dos.png'] }]);
@@ -244,9 +246,9 @@ describe('what was delivered, on the desk and on the phone', () => {
     const asking = {
       ...midway,
       turn: 'human',
-      expiredLease: null,
+      expiredLease: undefined,
       asks: { question: 1, by: 'quill', text: '¿Cuál?', at: at(46), options: [] },
-    } as ItemView;
+    } as unknown as ItemView;
     const desk = await delivery(asking, false);
     const phone = await delivery(asking, true);
     expect(desk.count).toBe('4 archivos');
@@ -296,10 +298,12 @@ describe('what was delivered, on the desk and on the phone', () => {
       ),
       state: 'sconcept__review',
       turn: 'human',
-      expiredLease: null,
-    } as ItemView;
+      expiredLease: undefined,
+    } as unknown as ItemView;
     const root = await open(item, true);
-    const captions = [...root.querySelectorAll('.p-shot .cap .nm')].map(text);
+    const captions = [...root.querySelectorAll('.p-shot .cap .nm')]
+      .filter((el) => !el.closest('.ev-earlier'))
+      .map(text);
     // The file's name says «antes» already; the other one needs its side said.
     expect(captions.sort()).toEqual(['antes.png', 'portada.png · después']);
     expect(root.querySelector('.p-shot > .mk')).toBeNull();

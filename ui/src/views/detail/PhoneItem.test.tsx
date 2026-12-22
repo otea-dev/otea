@@ -186,7 +186,8 @@ describe('reviewing an item on the phone', () => {
     expect(html).toContain('2 archivos en esta ronda · 3 en total');
     expect(html).toContain('puente.png');
     expect(html).toContain('wolf.ts');
-    expect(html).not.toContain('antes.png');
+    // The round before's picture is no card of this round: it waits in the fold of everything else.
+    expect(html.indexOf('antes.png')).toBeGreaterThan(html.indexOf('ev-earlier'));
     expect(html).toContain('Lo que pediste en la ronda 1');
     expect(html).toContain('El último se queda.');
     // What you asked the round before stands first, under what was asked; then the delivery.

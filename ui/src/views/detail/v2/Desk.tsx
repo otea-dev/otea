@@ -17,6 +17,8 @@ export type Fold = {
   summary?: ReactNode;
   // A warning the summary carries in the warn tone.
   warn?: boolean;
+  // The on-screen guide's name for this fold's summary, when a moment lights it.
+  guide?: string | undefined;
   node: ReactNode;
 };
 
@@ -24,7 +26,7 @@ export type Fold = {
 export function FoldRow({ fold }: { fold: Fold }) {
   return (
     <details className="iv2-fold" data-key={fold.key}>
-      <summary>
+      <summary data-guide={fold.guide}>
         <span className="iv2-fold-t">{fold.title}</span>
         {fold.summary ? (
           <small className={fold.warn ? 'iv2-fold-s warn' : 'iv2-fold-s'}>{fold.summary}</small>

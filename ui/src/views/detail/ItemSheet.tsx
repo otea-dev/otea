@@ -636,10 +636,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   };
 
   // ---- the reader: the round's files one at a time, opened from the evidence (review mock) ----
-  // Closed, the phone reads the last round handed off (the rounds it draws, see PhoneItem); the
-  // desk, the step its history opens on.
-  const readerStep =
-    stepId ?? (app.phone ? null : (journey.find(({ open }) => open)?.step ?? null));
+  // Closed, both the desk and the phone read the step of the last round handed off (see PhoneItem).
+  const readerStep = stepId;
   const readerRounds = useMemo(() => {
     const on = live ? { def: live, ...(readerStep ? { step: readerStep } : {}) } : undefined;
     const read = roundsOf(item.events, item.evidence, type?.states ?? [], on);
@@ -798,14 +796,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
   // It also asks for what was not seen, a required part missing and the notes not sent, never as a
   // block (v2Caution).
-  const cautionOf = (c: MoveChoice) => {
+  const cautionOf = (c: MoveChoice, typed = 0) => {
     if (!live || c.kind !== 'approve') return null;
     const group = shortGroupCaution(evidenceGaps(live, item).groups, c.label);
     return v2Caution({
       group,
       unseen: barUnseen,
       required: barRequired,
-      notes: reviewComments.length,
+      notes: reviewComments.length + typed,
       action: c.label,
     });
   };
@@ -1312,7 +1310,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       at={readAt?.at ?? 0}
       onAt={(at) => setReading({ item: item.id, at, open: true })}
       parts={parts}
-      marks={reader.marks}
+      // What is new is marked only on a round that waits for the person.
+      marks={item.turn === 'human' && !facts.question ? reader.marks : NO_MARKS}
       noted={noted}
       seen={seen}
       decide={decide}
@@ -1500,7 +1499,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       delivery={(() => {
         const asked = new Set(live?.form.map(({ ref }) => ref));
         // The one reading of what was delivered, the phone's too.
-        const split = deliveredOf(readerRounds, item.evidence, item.turn);
+        const split = deliveredOf(readerRounds, item.evidence, item.turn, !!facts.question);
         const delivery = deliveryOf({
           item,
           type,
@@ -1535,7 +1534,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           <DeliverySection
             id={item.id}
             delivery={delivery}
-            marks={split ? handed.marks : NO_MARKS}
+            marks={split?.reviewing ? handed.marks : NO_MARKS}
+            past={split && !split.reviewing ? split.n : undefined}
             // The round named is one that was handed in, never the one still under way.
             round={split ? split.n : readerRounds[0]?.n === round ? round : null}
             total={total}
@@ -1638,6 +1638,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             key: 'rounds',
             title: t('iv2.f.rounds'),
             summary: round > 0 ? t('sheet.round', { n: round }) : undefined,
+            // The on-screen guide lights a second round on the fold while it is closed.
+            guide: journey.some(({ rounds }) => rounds.length > 1) ? 'compare' : undefined,
             node: (
               <>
                 {roundSecs.map(({ key, node }) => (

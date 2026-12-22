@@ -76,6 +76,7 @@ import { ResponsiveCard } from './ResponsiveCard.tsx';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
 import { ApproveButton, ASK_MS, BarStatus, useHeldKey } from './v2/DecisionBar.tsx';
+import { earlierWords, roundWords } from './v2/Delivery.tsx';
 import { deliveryOf } from './v2/parts.ts';
 
 // Reviewing an item on the phone (mobile mock 2, 2b): what was delivered first (the round's note,
@@ -138,7 +139,7 @@ type PhoneItemProps = {
   // On a board: one «Descartar…» opens the motives dialog, drawn by the sheet.
   onDrop?: (() => void) | undefined;
   refuse?: ((choice: MoveChoice) => string | null) | undefined;
-  caution?: ((choice: MoveChoice) => string | null) | undefined;
+  caution?: ((choice: MoveChoice, typed?: number) => string | null) | undefined;
   back?: ((state: string) => { agent: string | null; round: number }) | undefined;
   onClose: () => void;
   notes?: PhoneNotes | undefined;
@@ -243,7 +244,10 @@ function Files({
   seen,
   inCard = false,
   order: cardsIn = [],
+  past,
 }: {
+  // The round's number, where it is not the one waiting for the person.
+  past?: number | undefined;
   // The board's parts in the order their cards stand (the desk's); files of no part go after.
   order?: readonly (string | undefined)[];
   evidence: readonly Evidence[];
@@ -460,7 +464,13 @@ function Files({
         );
       })}
       {images.length + files.length === 0 ? (
-        <p className="p-none">{t(inCard ? 'sheet.evidence.inCard' : 'phone.r.noEvidence')}</p>
+        <p className="p-none">
+          {inCard
+            ? t('sheet.evidence.inCard')
+            : past === undefined
+              ? t('phone.r.noEvidence')
+              : t('iv2.round.empty', { n: past })}
+        </p>
       ) : null}
       <BottomSheet
         open={at !== null}
@@ -604,8 +614,9 @@ function RoundView({
   r,
   prior,
   newest,
-  total,
-  every,
+  split,
+  all,
+  waits,
   order,
   now,
   notes,
@@ -635,10 +646,11 @@ function RoundView({
   notes?: PhoneNotes | undefined;
   onSeen?: ((id: number) => void) | undefined;
   seen?: ReadonlySet<number> | undefined;
-  // How many files the item has in all (the same bytes once): «5 archivos en esta ronda · 11 en total».
-  total: number;
-  // Every file of the item, where the delivery is not split by round (deliveredOf): what is shown.
-  every?: readonly Evidence[] | undefined;
+  // The newest round apart from the rest, the desk's reading (deliveredOf), and every file there is.
+  split: ReturnType<typeof deliveredOf>;
+  all: readonly Evidence[];
+  // The newest round waits for the person's verdict: only then it is «this» round and marked.
+  waits: boolean;
   // The board's parts in the order their cards stand, the desk's.
   order: readonly (string | undefined)[];
 }) {
@@ -648,17 +660,22 @@ function RoundView({
   const lead = handed?.filter((f) => f.long) ?? [];
   // Every part of the round is a card (the desk's cards): the pictures, the diff, the logs, the other
   // files. Nothing of what was delivered is folded away; only the branch and the fields are.
-  const evidence = every ?? r.evidence;
+  // The newest round where it is not split from the rest shows every file.
+  const evidence = newest && !split ? all : r.evidence;
   const count = distinctFiles(evidence);
+  // The round named, where it is not the one waiting for the person.
+  const past = newest && waits ? undefined : r.n;
+  // Every file that is not the newest round's, one tap away, as the desk's fold holds them.
+  const rest = newest && split?.others ? all.filter(({ id }) => !split.current.has(id)) : [];
   // The card's files are of the newest round, while the card is current: an older round did not have them.
   const inCard = useContext(CardFiles) && newest;
   const summary =
     inCard && count === 0
       ? t('sheet.files.inCard')
-      : newest && !every
-        ? total > count
-          ? t('sheet.files.round', { count, all: total })
-          : t('sheet.files', { count: total })
+      : newest && split
+        ? split.others > 0
+          ? roundWords(split.fresh, split.all, past)
+          : t('sheet.files', { count: split.all })
         : t('sheet.files', { count });
   return (
     <>
@@ -702,7 +719,9 @@ function RoundView({
         <Files
           evidence={evidence}
           noted={notes?.noted}
-          marks={prior && !every ? fileMarks(prior.evidence, r.evidence, blind) : undefined}
+          marks={
+            newest && waits && prior ? fileMarks(prior.evidence, r.evidence, blind) : undefined
+          }
           order={order}
           parts={parts}
           decide={decide}
@@ -710,8 +729,26 @@ function RoundView({
           onSeen={onSeen}
           seen={seen}
           inCard={inCard}
+          past={past}
         />
         {gaps ? <EvidenceGaps gaps={gaps} required folded={[]} /> : null}
+        {split && rest.length ? (
+          <details className="iv2-fold iv2-earlier ev-earlier">
+            <summary>
+              <span>{earlierWords(split.others, past)}</span>
+            </summary>
+            <div className="iv2-fold-body">
+              <Files
+                evidence={rest}
+                noted={notes?.noted}
+                order={order}
+                parts={parts}
+                onSeen={onSeen}
+                seen={seen}
+              />
+            </div>
+          </details>
+        ) : null}
       </section>
       {r.reason ? (
         <section className="p-part" data-c>
@@ -901,7 +938,8 @@ export function PhoneItem(p: PhoneItemProps) {
   const before = rounds[1];
   // The one reading of what was delivered, the desk's too: where the newest round stands apart from
   // the rest, and the order of the parts' cards.
-  const split = deliveredOf(rounds, item.evidence, item.turn);
+  const split = deliveredOf(rounds, item.evidence, item.turn, !!p.facts.question);
+  const waits = item.turn === 'human' && !p.facts.question;
   const branchNotices = p.technicalNotices ?? 0;
   const cardOrder = deliveryOf({ item, type: p.type }).parts.map(({ entry }) => entry.id);
 
@@ -1306,8 +1344,9 @@ export function PhoneItem(p: PhoneItemProps) {
             handed={shown === newest ? handed : undefined}
             gaps={shown === newest ? gaps : undefined}
             blind={blind}
-            total={distinctFiles(item.evidence)}
-            every={shown === newest && !split ? item.evidence : undefined}
+            split={split}
+            all={item.evidence}
+            waits={waits}
             order={cardOrder}
           />
         ) : rounds.length === 0 && item.evidence.length ? (

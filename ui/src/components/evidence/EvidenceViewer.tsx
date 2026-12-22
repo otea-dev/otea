@@ -612,7 +612,7 @@ export function EvidenceReader({
           onClick={(e) => {
             // Read at the press: the note typed here may go first.
             const how = { detail: e.detail, held: keys.held() };
-            withDraft(() => decide.approve?.onClick(how))();
+            withDraft((typed) => decide.approve?.onClick({ ...how, typed }))();
           }}
           {...keys.props}
         >

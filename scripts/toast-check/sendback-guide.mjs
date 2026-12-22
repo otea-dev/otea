@@ -1,14 +1,15 @@
 // A press that does nothing while the on-screen guide's box is up over the review: the first press
 // outside what the box lights only closes it (ui/src/guide/GuideLayer.tsx), whatever the person meant.
 // On a desk started by sendback-desk.mjs: the guide is re-armed (POST /api/guide/rearm) before each
-// scenario, the item is opened, and one press is made with the real mouse, after the box is up.
+// scenario, the item is opened by its address (so no earlier moment of the list takes its place), and
+// one press is made with the real mouse, after the box is up. Exit code 1 when a box never came up.
 //
-//   node scripts/toast-check/sendback-guide.mjs <link> <out dir>
+//   node scripts/toast-check/sendback-guide.mjs <link> <out dir> [item id, TAR-1]
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
-const [link, out] = process.argv.slice(2);
+const [link, out, item = 'TAR-1'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 
@@ -32,12 +33,15 @@ async function scenario(name, press, worked) {
     });
     return r.status;
   });
+  await page.goto(new URL(`#/i/${item}`, page.url()).href);
   await page.reload();
   await page.locator('.app').waitFor();
-  await page.waitForTimeout(1200);
-  await page.locator('.row .tt').first().click();
-  await page.waitForTimeout(2500);
+  await page
+    .locator('.gd-box')
+    .waitFor({ timeout: 8000 })
+    .catch(() => undefined);
   const box = await page.locator('.gd-box').count();
+  if (box === 0) process.exitCode = 1;
   await page.screenshot({ path: join(out, `${name}-1-box.png`) });
   await press(page);
   await page.waitForTimeout(1200);

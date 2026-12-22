@@ -366,7 +366,15 @@ function PartCard({
 
 // A part the board requires that only an earlier round met: this round brought none, the last is from
 // round N, and a button opens the fold of earlier files at it.
-function NoneRound({ part }: { part: DeliveryPart }) {
+function NoneRound({ part, past }: { part: DeliveryPart; past: number | undefined }) {
+  // «This round» is only the one under review; otherwise the round is named.
+  const none = (n: number | undefined): string => {
+    if (past === undefined)
+      return n === undefined ? t('evidence.noneThisRoundElse') : t('evidence.noneThisRound', { n });
+    return n === undefined
+      ? t('iv2.round.noneElse', { n: past })
+      : t('iv2.round.noneLast', { n: past, last: n });
+  };
   const { roundOf } = useContext(ItemReview);
   const last = latestFirst(part.before)[0];
   const n = last ? roundOf?.get(last.id) : undefined;
@@ -390,7 +398,7 @@ function NoneRound({ part }: { part: DeliveryPart }) {
       </span>
       <h3>{part.title}</h3>
       <p className="iv2-empty">
-        {n === undefined ? t('evidence.noneThisRoundElse') : t('evidence.noneThisRound', { n })}{' '}
+        {none(n)}{' '}
         <Button size="sm" variant="text" onClick={(e) => open(e.currentTarget)}>
           {t('evidence.noneThisRoundOpen')}
         </Button>
@@ -398,6 +406,22 @@ function NoneRound({ part }: { part: DeliveryPart }) {
     </section>
   );
 }
+
+// The delivery's count after several rounds, and the name of the fold of everything else: «this
+// round» is the one under review; otherwise (`past`, its number) the round is named.
+export function roundWords(fresh: number, all: number, past: number | undefined): string {
+  if (fresh > 0)
+    return past === undefined
+      ? t('sheet.files.round', { count: fresh, all })
+      : t('iv2.round.files', { count: fresh, all, n: past });
+  return past === undefined
+    ? t('sheet.files.noneRound', { all })
+    : t('iv2.round.none', { all, n: past });
+}
+export const earlierWords = (others: number, past: number | undefined): string =>
+  past === undefined
+    ? t('evidence.earlier', { count: others })
+    : t('iv2.round.earlier', { count: others, n: past });
 
 export function DeliverySection({
   id,
@@ -420,7 +444,10 @@ export function DeliverySection({
   canAttach,
   others,
   inCard = false,
+  past,
 }: {
+  // The number of the newest round handed in, when it does not wait for the person.
+  past?: number | undefined;
   // This round's files are the Responsive card's (a Width Lens report of this round).
   inCard?: boolean;
   // What the agent said as it handed in, led by its name: the words that say what changed.
@@ -463,9 +490,7 @@ export function DeliverySection({
   const summary = onlyCard
     ? t('sheet.files.inCard')
     : inRound
-      ? fresh > 0
-        ? t('sheet.files.round', { count: fresh, all: total })
-        : t('sheet.files.noneRound', { all: total })
+      ? roundWords(fresh, total, past)
       : total > 0
         ? t('sheet.files', { count: total })
         : '';
@@ -501,14 +526,16 @@ export function DeliverySection({
       ) : null}
       {summary ? <p className="iv2-summary mono">{summary}</p> : null}
       {inRound && fresh === 0 && others > 0 && !inCard ? (
-        <p className="iv2-empty">{t('evidence.noneRound')}</p>
+        <p className="iv2-empty">
+          {past === undefined ? t('evidence.noneRound') : t('iv2.round.noFiles', { n: past })}
+        </p>
       ) : null}
       {nothingDrawn ? (
         <p className="iv2-empty">{t(inCard ? 'sheet.evidence.inCard' : 'sheet.noEvidence')}</p>
       ) : null}
       <div className="iv2-parts" data-key="evidence">
         {unmet.map((part) => (
-          <NoneRound key={part.key} part={part} />
+          <NoneRound key={part.key} part={part} past={past} />
         ))}
         {delivery.parts.map((part) => (
           <PartCard
@@ -535,7 +562,7 @@ export function DeliverySection({
       {earlier ? (
         <details className="iv2-fold iv2-earlier ev-earlier">
           <summary>
-            <span>{inRound ? t('evidence.earlier', { count: others }) : t('iv2.f.earlier')}</span>
+            <span>{inRound ? earlierWords(others, past) : t('iv2.f.earlier')}</span>
           </summary>
           <div className="iv2-fold-body">{earlier}</div>
         </details>

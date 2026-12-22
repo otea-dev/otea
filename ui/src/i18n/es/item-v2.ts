@@ -83,6 +83,20 @@ export const itemV2 = {
   'iv2.f.integration': 'Rama e integración',
   'iv2.f.integrationNotices': { one: '{count} sobre la rama', other: '{count} sobre la rama' },
   'iv2.f.data': 'Datos',
+  'iv2.round.files': {
+    one: '{count} archivo en la ronda {n} · {all} en total',
+    other: '{count} archivos en la ronda {n} · {all} en total',
+  },
+  'iv2.round.none': 'ninguno en la ronda {n} · {all} en total',
+  'iv2.round.earlier': {
+    one: 'Rondas anteriores y otros archivos · {count} que no está en la ronda {n}',
+    other: 'Rondas anteriores y otros archivos · {count} que no están en la ronda {n}',
+  },
+  'iv2.round.noFiles': 'La ronda {n} no trajo archivos. Los anteriores están a un clic.',
+  'iv2.round.noneLast': 'La ronda {n} no trajo ninguno; el último es de la ronda {last}.',
+  'iv2.round.noneElse':
+    'La ronda {n} no trajo ninguno; el último está entre los archivos anteriores.',
+  'iv2.round.empty': 'Sin archivos en la ronda {n}.',
   'iv2.f.rounds': 'Rondas y notas',
   'iv2.f.links': 'Enlaces y partes',
   'iv2.f.history': 'Historial',

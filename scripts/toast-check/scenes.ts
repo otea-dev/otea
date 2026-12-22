@@ -1475,20 +1475,14 @@ function v2Kit(name: string): V2Kit {
     // What the person sent back with at round 1: the agent answered it in round 2, so no page says it
     // is a comment still waiting to go with a send-back.
     {
-      ...note(1, 1400, 'Que los títulos sean más largos, así se entiende sin leer el párrafo.', 1),
+      ...note(1, 1400, 'El ejemplo del segundo apartado también se queda corto.', 1),
       answer: {
         by: V2_AGENT.name,
-        text: 'Hecho: los títulos son más largos.',
+        text: 'Hecho: lo alargué.',
         at: ago(1380),
       },
     },
-    note(
-      2,
-      500,
-      'Falta explicar «consultante» y quitar «retraso madurativo» también del glosario.',
-      3,
-      true,
-    ),
+    note(2, 500, 'Mira también la tabla del final del glosario.', 3, true),
   ];
   const ex: Record<string, unknown> = {
     board: block({
