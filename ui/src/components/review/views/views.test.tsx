@@ -544,7 +544,7 @@ describe('what a view says of a file is true and reads well', () => {
     serve('{"a":1,"b":2,"days":[2,4]}', '{"a":3,"b":5,"days":[2,4]}');
     const root = draw(<DataReview item={itemOf('t.json', 'file', 'data')} />);
     await until(() => sized);
-    expect(sized).toBe('2 changes');
+    expect(sized).toBe('2 values changed');
     expect(text(root)).toContain('2 elements unchanged');
   });
 
@@ -557,10 +557,11 @@ describe('what a view says of a file is true and reads well', () => {
       serve(content, content);
       const item = itemOf(filename, 'file', name === 'prose' ? 'prose' : 'data');
       delete item.before;
+      item.beforeFreed = true;
       const root = draw(<View item={item} />);
       await until(() => text(root).includes(name === 'prose' ? 'Some words.' : '"a"'));
       expect(root.querySelector('.rv-sum')?.textContent ?? '').not.toContain('new');
-      expect(sized).not.toBe('new');
+      expect(sized).toBe('the earlier version was freed');
     });
   }
 });
@@ -673,11 +674,12 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
     serve(flow, flow);
     const item = itemOf('f.mmd', 'diagram', 'diagram');
     delete item.before;
+    item.beforeFreed = true;
     const root = draw(<DiagramView item={item} />);
     await until(() => root.querySelector('.rv-diag-changes'));
     await settle();
     expect(root.querySelector('.rv-diag-changes')?.textContent).not.toMatch(/\bnew\b|same/i);
-    expect(sized).toBe('');
+    expect(sized).toBe('the earlier version was freed');
   });
 });
 

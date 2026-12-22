@@ -120,9 +120,18 @@ export function ProseView({ item }: { item: ReviewItem }) {
   const differs = !!ready && ready.before !== undefined && ready.before !== ready.after;
   const rounded = diff ? Math.round(diff.changedShare * 100) : 0;
   const share = rounded === 0 && differs ? '<1' : String(rounded);
-  // With nothing to set it against, a file is new only when the hand-in says so.
-  const isNew = item.change === 'new' ? rv('state.new') : '';
-  const label = !diff ? '' : hasBefore ? `${share} % · ${changed}` : isNew;
+  // With nothing to set it against: freed, it is not new.
+  const alone = rv(item.beforeFreed ? 'earlier.freed' : 'state.new');
+  // One idea for the rail; «sin cambios» only of the same bytes' words, never of what is not drawn.
+  const label = !diff
+    ? ''
+    : !hasBefore
+      ? alone
+      : changed === 0 && !differs
+        ? rv('state.same')
+        : rounded < 1
+          ? rv('prose.little')
+          : rv('diff.share', { share: rounded });
   useEffect(() => {
     if (label) review.size(item, label);
   }, [label, item, review]);
@@ -302,7 +311,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
         <span className="rv-sum">
           <b>
             {!hasBefore
-              ? isNew
+              ? alone
               : differs && changed === 0
                 ? cw('prose.hidden')
                 : cw('prose.changedShare', { share })}

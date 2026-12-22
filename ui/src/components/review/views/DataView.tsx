@@ -808,22 +808,21 @@ export function DataReview({ item }: { item: ReviewItem }) {
     () => (ready && isJson ? readJson(ready.before, ready.after) : null),
     [ready, isJson],
   );
-  const label = !ready
-    ? ''
-    : table
-      ? ready.before !== undefined
-        ? `+${table.added} −${table.removed} ~${table.changed}`
-        : rv('data.rows', { count: table.length })
-      : json
-        ? json.hasBefore
-          ? cw('data.changeCount', { count: json.changes.length })
-          : // Nothing to set it against: it is new only when the hand-in says so.
-            item.change === 'new'
-            ? rv('state.new')
-            : ''
-        : '';
+  // One idea for the rail: the rows, by what happened to them when it was only one thing, or the
+  // values that changed.
+  let label: string | undefined;
+  if (ready && table && ready.before !== undefined) {
+    const { added, removed, changed } = table;
+    const all = added + removed + changed;
+    const only = added === all ? 'data.added' : removed === all ? 'data.removed' : undefined;
+    label = all === 0 ? '' : rv(only ?? 'data.changed', { count: all });
+  } else if (table) label = rv('data.rows', { count: table.length });
+  else if (json)
+    label = json.hasBefore
+      ? rv('data.values', { count: json.changes.length })
+      : rv(item.beforeFreed ? 'earlier.freed' : 'state.new');
   useEffect(() => {
-    if (label) review.size(item, label);
+    if (label !== undefined) review.size(item, label);
   }, [label, item, review]);
   // Drawn: the file counts as seen if it stands. A JSON that is not one is drawn by the code view,
   // which says so itself.

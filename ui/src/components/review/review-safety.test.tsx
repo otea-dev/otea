@@ -44,6 +44,8 @@ let reachable = true;
 // Whether any round was handed in yet.
 let handed = true;
 let verdicts = new Map<number, Verdict>();
+// Files that came back as they were.
+let kept = new Set<number>();
 const hand = (): HandInView => {
   const items = files.map((f): HandInItem => {
     const verdict = verdicts.get(f.id) ?? null;
@@ -55,8 +57,8 @@ const hand = (): HandInView => {
       role: 'single',
       sha256: f.sha256,
       size: f.size,
-      change: 'changed',
-      changed: true,
+      change: kept.has(f.id) ? ('same' as const) : ('changed' as const),
+      changed: !kept.has(f.id),
       how: 'name',
       delta: { bytes: 0 },
       mark: verdict ? { seen: true, seenAt: 'x', verdict } : NO_MARK,
@@ -339,6 +341,17 @@ describe('«está bien» and «hay que cambiarlo»', () => {
     expect(alerts()).toContain('no se puede dar por bueno');
     await key('x');
     expect(verdictSent().map((p) => p.body.verdict)).toEqual(['fix']);
+  });
+
+  it('never fold out of sight a file that was to change and did not', async () => {
+    const [first, second] = files;
+    kept = new Set([first?.id ?? 0, second?.id ?? 0]);
+    verdicts = new Map([[first?.id ?? 0, 'fix']]);
+    await open();
+    const rows = [...review().querySelectorAll('.rv-row b')].map((b) => b.textContent);
+    expect(rows).toContain(first?.filename);
+    expect(rows).not.toContain(second?.filename);
+    kept = new Set();
   });
 
   it('say a freed file was freed, ask the server for none of it, and take no «está bien»', async () => {
