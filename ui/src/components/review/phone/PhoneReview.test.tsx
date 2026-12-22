@@ -194,7 +194,7 @@ const base: PhoneReviewProps = {
   renderFile,
   decide: {
     notices: ['El asistente: revisa el pie.'],
-    approve: { label: 'Aprobar', onClick: approve },
+    approve: { label: 'Aprobar', onClick: () => undefined, confirm: approve },
     back: { label: 'Devolver', direct: true, onClick: back },
   },
 };
@@ -663,7 +663,7 @@ describe('notes on a phone', () => {
     await open({
       note: { left, pending: () => true },
       decide: {
-        approve: { label: 'Aprobar', onClick: approve },
+        approve: { label: 'Aprobar', onClick: () => undefined, confirm: approve },
         back: { label: 'Devolver…', targets, onClick: back },
       },
     });

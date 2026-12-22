@@ -561,11 +561,7 @@ function Body({
       }
       await marks.settled();
       // The page's move says which hand-off was looked at, and closes the review itself.
-      if (approval.confirm) approval.confirm(hand?.handoff);
-      else {
-        approval.onClick();
-        onClose();
-      }
+      approval.confirm?.(hand?.handoff);
     } finally {
       approving.current = false;
       setBusy(false);
