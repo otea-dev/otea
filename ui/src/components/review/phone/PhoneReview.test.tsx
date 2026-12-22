@@ -603,7 +603,16 @@ describe('notes on a phone', () => {
   it('sends no second note for words the desk typed over one already left', async () => {
     // The desk's review keeps the change of a note with its drafts; the window then got narrow.
     changeDrafts('p1', 'CAM-3', (all) => {
-      all.set('edit:7', { text: 'corregida', edit: { note: 7, text: 'vieja' } } as never);
+      const item = { key: 'build', title: 'build.log', after: files[2], files: [], round: 2 };
+      all.set('edit:7', {
+        item,
+        evidence: files[2],
+        anchor: { t: 'item' },
+        target: 'edit:7',
+        id: 'x',
+        text: 'corregida',
+        edit: { note: 7, text: 'vieja' },
+      } as never);
     });
     await open();
     await leaveNote('Falta la cola');
