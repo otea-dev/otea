@@ -1,11 +1,20 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchItem } from '../../api.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { officialType } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
-import { buttonNamed, type Mounted, mount, press, stubServer } from '../../test-dom.tsx';
+import {
+  buttonNamed,
+  type Mounted,
+  mount,
+  press,
+  settle,
+  stubServer,
+  typeInto,
+} from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView } from '../../types.ts';
 import { ItemSheet } from './ItemSheet.tsx';
 
@@ -94,10 +103,15 @@ type Played = { el: Element; delay: number; cancelled: boolean; finish: () => vo
 let played: Played[] = [];
 let page: Mounted | undefined;
 let show: (item: ItemView, offline?: boolean) => void;
+// The server turns the next answer down.
+let refusing = false;
+let phone = false;
 
 beforeEach(() => {
   seq = 0;
   played = [];
+  refusing = false;
+  phone = false;
   setLanguage('es');
   stubServer();
   window.localStorage.clear();
@@ -134,7 +148,10 @@ const app = (offline: boolean): App =>
   testApp({
     collections: [errores],
     sync: { offline, syncedAt: null },
-    answer: async () => undefined,
+    phone,
+    answer: async () => {
+      if (refusing) throw new Error('refused');
+    },
   });
 
 // The open page, fed as the server would feed it: `show` is the next read of the item.
@@ -222,6 +239,8 @@ describe('what an agent adds while the page is open', () => {
     show(attached(filled(base), 7));
 
     expect(sweep(root)).toBeNull();
+    // Nothing is left laid over the page.
+    expect(root.querySelector('.o-span')).toBeNull();
     expect([...of(field(root, 'steps')), ...of(fileRow(root, 7))].map((p) => p.delay)).toEqual([
       0, 0,
     ]);
@@ -241,6 +260,41 @@ describe('what an agent adds while the page is open', () => {
     show(old, true);
     show(filled(old));
     expect(of(field(root, 'steps'))).toEqual([]);
+  });
+
+  it('takes the first read after the computer is back as no news, however late it comes', () => {
+    const root = open(base);
+
+    show(base, true);
+    // In reach again, the page still holding the copy it had.
+    show(base);
+    const back = filled(base);
+    show(back);
+    expect(of(field(root, 'steps'))).toEqual([]);
+
+    show(filled(back));
+    expect(of(field(root, 'steps'))).toHaveLength(1);
+  });
+
+  it("judges how old news is by the computer's clock, not this device's", async () => {
+    // This device runs ten minutes ahead of the computer, which says its time in each answer.
+    const there = new Date(Date.now() - 600_000);
+    const answerAt = (date: Date) =>
+      vi.stubGlobal(
+        'fetch',
+        async () => new Response('null', { headers: { date: date.toUTCString() } }),
+      );
+    answerAt(there);
+    await fetchItem('ERR-214', new AbortController().signal);
+    stubServer();
+    const root = open(base);
+
+    show(filled(base, agent, there.toISOString()));
+    const moved = of(field(root, 'steps')).length;
+    answerAt(new Date());
+    await fetchItem('ERR-214', new AbortController().signal);
+
+    expect(moved).toBe(1);
   });
 });
 
@@ -311,6 +365,80 @@ describe('a decision answered', () => {
     expect(first?.isConnected).toBe(false);
   });
 
+  // Lets every animation end, and what each one starts after it.
+  const finishAll = async () => {
+    for (let round = 0; round < 4; round++) {
+      for (const one of [...played]) one.finish();
+      await settle();
+    }
+  };
+
+  it('leaves nothing over the page once it is done', async () => {
+    const root = open(asking);
+    await press(buttonNamed(root, 'Sí'));
+    show(answered(asking, 1));
+    const [first] = played.filter((p) => p.el.classList.contains('o-gather'));
+    first?.finish();
+    await settle();
+    expect(root.querySelector('.o-gather-dot')).not.toBeNull();
+
+    await finishAll();
+
+    expect(root.querySelector('.o-gather, .o-gather-dot, .o-ring')).toBeNull();
+  });
+
+  it('stops whole when the page goes in the middle of it', async () => {
+    const root = open(asking);
+    await press(buttonNamed(root, 'Sí'));
+    show(answered(asking, 1));
+    const moving = played.filter((p) => /o-gather/.test(p.el.className as string));
+    expect(moving.length).toBeGreaterThan(0);
+
+    page?.unmount();
+    page = undefined;
+    await finishAll();
+
+    expect(moving.every((p) => p.cancelled)).toBe(true);
+    expect(root.querySelector('.o-gather, .o-gather-dot, .o-ring')).toBeNull();
+  });
+
+  it('keeps the question and the words when the answer is turned down, and moves nothing', async () => {
+    refusing = true;
+    const root = open(asking);
+    const box = () => root.querySelector<HTMLTextAreaElement>('.qa textarea');
+    await typeInto(box(), 'Solo el puente');
+    await press(buttonNamed(root, 'Enviar respuesta'));
+
+    expect(root.querySelector('[data-key="qa"]')).not.toBeNull();
+    expect(box()?.value).toBe('Solo el puente');
+
+    show(answered(asking, 1));
+
+    expect(copy(root)).toHaveLength(0);
+  });
+
+  it('hands the focus on to what says the answer, not to the top of the document', async () => {
+    const root = open(asking);
+    const yes = buttonNamed(root, 'Sí');
+    yes?.focus();
+    await press(yes);
+
+    show(answered(asking, 1));
+    await settle();
+
+    expect(document.activeElement).toBe(root.querySelector('[data-key="answer"]'));
+  });
+
+  it('takes no focus when it was not in the question', async () => {
+    const root = open(asking);
+    await press(buttonNamed(root, 'Sí'));
+
+    show(answered(asking, 1));
+    await settle();
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('does not move for an answer given elsewhere, or with motion reduced', async () => {
     const root = open(asking);
     show(answered(asking, 1));
@@ -322,5 +450,57 @@ describe('a decision answered', () => {
     await press(buttonNamed(other, 'Sí'));
     show(answered(asking, 1));
     expect(copy(other)).toHaveLength(0);
+  });
+});
+
+describe('the answer just given', () => {
+  const asked = (question: number, text: string) =>
+    event('question_asked', { question, text, options: ['Sí', 'No'] });
+  const said = (question: number, text: string) =>
+    event('question_answered', { question, text, mode: 'text' }, person);
+  const twice = (): ItemView => ({
+    ...base,
+    turn: 'agent',
+    events: [
+      asked(1, '¿El puente?'),
+      said(1, 'Sí, el puente'),
+      asked(2, '¿Y el río?'),
+      said(2, 'El río también'),
+    ],
+  });
+  const times = (root: HTMLElement, text: string) =>
+    (root.textContent ?? '').split(text).length - 1;
+  const decisions = (root: HTMLElement) =>
+    root.querySelector('[data-decisions]')?.textContent ?? '';
+
+  it('is said once on the desk, by its card, and the earlier ones stay in the list', () => {
+    const root = open(twice());
+    const card = root.querySelector('[data-key="answer"]')?.textContent ?? '';
+
+    expect(card).toContain('Respondiste');
+    expect(card).toContain('El río también');
+    expect(root.querySelector('[data-key="asked"] blockquote')?.textContent).toBe('¿Y el río?');
+    expect(decisions(root)).toContain('Sí, el puente');
+    expect(decisions(root)).not.toContain('El río también');
+    expect(times(root.querySelector('.iv2-asked') as HTMLElement, 'El río también')).toBe(1);
+  });
+
+  it('is back in the list once the agent has moved the item on', () => {
+    const was = twice();
+    const root = open({
+      ...was,
+      events: [...was.events, event('transitioned', { from: 'fixing', to: 'fixing' })],
+    });
+
+    expect(root.querySelector('[data-key="answer"]')).toBeNull();
+    expect(decisions(root)).toContain('El río también');
+  });
+
+  it('stays in the list on the phone, which has no card for it', () => {
+    phone = true;
+    const root = open(twice());
+
+    expect(decisions(root)).toContain('Sí, el puente');
+    expect(decisions(root)).toContain('El río también');
   });
 });
