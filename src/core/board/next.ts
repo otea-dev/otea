@@ -758,7 +758,7 @@ function partLines(def: BoardDefinition, hands: readonly Hand[], input: NextInpu
     const line = `  ${mark} ${part.name}: ${req}${waived}${proof}${missing ? ` (${reasonText(missing)})` : ''}${choicesText(part, hand.req !== 'no', langOf(def))}`;
     // A part the item's own value rules out for now is said in one line: the text is read at every
     // turn that follows, and its hint comes with it the day it is asked.
-    if (hand.req === 'no' || (!missing && ruledOut(def, hand, input))) return [line];
+    if (hand.req === 'no' || (!missing && ruledOut(def, hand, hands, input))) return [line];
     // A before and after compare (screenshots): a before and an after that do not match say nothing, so the advice stands where the agent reads the part.
     const loaded =
       part.kind === 'images' && part.show === 'ba' && !waiver
@@ -769,9 +769,17 @@ function partLines(def: BoardDefinition, hands: readonly Hand[], input: NextInpu
 }
 
 // Asked only on a condition that the value the item already has does not meet. With the value still
-// empty the condition may yet hold, so nothing is ruled out.
-function ruledOut(def: BoardDefinition, hand: Hand, input: NextInput): boolean {
+// empty the condition may yet hold, so nothing is ruled out; nor when this same step hands in the
+// field it depends on, which the agent may still change.
+function ruledOut(
+  def: BoardDefinition,
+  hand: Hand,
+  hands: readonly Hand[],
+  input: NextInput,
+): boolean {
   if (hand.req !== 'when' || !hand.when) return false;
+  const on = hand.when.part;
+  if (hands.some(({ ref, req }) => ref === on && req !== 'no')) return false;
   const given = String(input.fields[hand.when.part] ?? '').trim();
   return given !== '' && !whenHolds(def, input, hand.when.part, hand.when.value);
 }
@@ -1798,7 +1806,7 @@ function matrixLines(def: BoardDefinition): string[] {
     .filter((name): name is string => name !== undefined);
   const [first = ''] = names;
   return [
-    `  The person weighs this board’s items on the Matrix, ${names.join(' × ')}, and fixes the order you take them in: otea next offers them in that order. Estimate ${and(names, 'and')} on every item you create (otea create … --field "${first}=…"), the person’s own included, and on every item you take that lacks them (otea update <id> --field "${first}=…"); the person corrects you.`,
+    `  The person weighs this board’s items on the Matrix, ${names.join(' × ')}, and fixes the order you take them in: otea next offers them in that order. Estimate ${and(names, 'and')} on every item you create (otea create … --field "${first}=…"), the person’s own included, and on every item you take that lacks them (with the hand-in, or otea update <id> --field "${first}=…"); the person corrects you.`,
   ];
 }
 
