@@ -382,6 +382,9 @@ export function useDictation({
     if (!due || !waiting) return;
     if (waiting.box !== here.current.key || !seated(id, waiting.box)) return leftUnsent();
     unask();
+    // The last words never came and are held: it would go without them. The strip says so.
+    const now = loaded?.dictation().state();
+    if (now?.kind === 'error' && now.kept) return;
     // It goes with what is seen: the words still to come are no part of it.
     short.current = waiting.late === true;
     if (short.current) waiting.writer?.release();
