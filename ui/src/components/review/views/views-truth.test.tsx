@@ -212,10 +212,7 @@ describe('the size said of a capture at several sizes', () => {
     if (!first) throw new Error('no size');
     page = mount(
       <ReviewContext.Provider value={{ ...api, size: (_, label) => said.push(label) }}>
-        <PictureView
-          item={item(first.after.evidence, first.before.evidence)}
-          variants={variants}
-        />
+        <PictureView item={item(first.after.evidence, first.before.evidence)} variants={variants} />
       </ReviewContext.Provider>,
     );
     await settle();

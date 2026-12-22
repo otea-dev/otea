@@ -701,8 +701,7 @@ async function main() {
         height: 820,
         scheme: 'light',
         // Set before the item is read, which is where the review takes its files from.
-        before: (page) =>
-          page.route((url) => url.pathname.endsWith(`/api/items/${item}`), freeIt),
+        before: (page) => page.route((url) => url.pathname.endsWith(`/api/items/${item}`), freeIt),
       });
       await freed.open.click();
       await sleep(1500);
