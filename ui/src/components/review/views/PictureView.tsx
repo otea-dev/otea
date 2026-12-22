@@ -13,13 +13,15 @@ import { language } from '../../../i18n/i18n.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import { reduced } from '../../../motion/reduced.ts';
 import type { Evidence } from '../../../types.ts';
+import { inPercent } from '../../annotate/spot.ts';
 import { Camera } from '../../viewer/camera.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
-import { diffAsync, shareWord } from '../../viewer/diff.ts';
+import { diffAsync } from '../../viewer/diff.ts';
 import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
 import { alignedDiff, type Band } from '../align-diff.ts';
 import { composing, useReview } from '../context.tsx';
+import { diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
 import { rv } from '../words.ts';
@@ -52,7 +54,13 @@ type Result = {
   zones: Rect[];
   inserted: Band[];
   removed: Band[];
+  // How much of its size the capture was compared at.
+  scale: number;
 };
+
+// What Space presses on its own when the keyboard is on it: never the view's then.
+const pressable = (el: HTMLElement): boolean =>
+  !!el.closest?.('button, a[href], summary, [role="button"]');
 
 const MAX_PIXELS = 9_000_000;
 
@@ -235,6 +243,7 @@ export function PictureView({
               zones: d.zones.map(back),
               inserted: bands(d.inserted),
               removed: bands(d.removed),
+              scale: f,
             },
           }));
         } else {
@@ -261,6 +270,7 @@ export function PictureView({
               zones: out.zones.map((r) => ({ x: r.x / f2, y: r.y / f2, w: r.w / f2, h: r.h / f2 })),
               inserted: [],
               removed: [],
+              scale: f2,
             },
           }));
         }
@@ -290,12 +300,6 @@ export function PictureView({
   // ---- notes ----
   const notes = review.notesOf(item);
   const ev = (after ?? before)?.evidence;
-  const toPercent = (r: Rect) => ({
-    x: (r.x / content.w) * 100,
-    y: (r.y / content.h) * 100,
-    w: (r.w / content.w) * 100,
-    h: (r.h / content.h) * 100,
-  });
   const pinsFor = (which: 'before' | 'after'): Pin[] => {
     const out: Pin[] = [];
     const page = variant.after?.page ?? variant.before?.page;
@@ -321,8 +325,12 @@ export function PictureView({
       mode === 'side' ? s : mode === 'one' ? (s === side ? side : null) : 'after';
     notes.forEach((n, i) => {
       const found = rectOf(n.anchor);
-      if (!found || showsOn(found.side) !== which) return;
-      out.push({ id: n.id, n: i + 1, rect: found.rect });
+      // Only the notes of the files on the screen: another size keeps its own. One written on the
+      // earlier picture is drawn on it.
+      const here = n.evidence === after?.evidence.id || n.evidence === before?.evidence.id;
+      if (found && n.earlier && n.anchor.t === 'zone') found.side = 'before';
+      if (!found || !here || showsOn(found.side) !== which) return;
+      out.push({ id: n.id, n: i + 1, rect: found.rect, label: n.text });
     });
     const d = review.draft;
     if (d && d.item === item.key) {
@@ -335,7 +343,7 @@ export function PictureView({
 
   const mark = ({ rect, pane }: { rect: Rect; pane: number }) => {
     if (!ev) return;
-    const p = toPercent(rect);
+    const p = inPercent(rect, content);
     const page = variant.after?.page ?? variant.before?.page;
     const onBefore = mode === 'side' ? pane === 0 : mode === 'one' && side === 'before';
     const custom = anchorOf?.(rect, onBefore ? 'before' : 'after');
@@ -355,6 +363,30 @@ export function PictureView({
     setMarking(false);
     review.pin(item, ev, anchor);
   };
+
+  // What is drawn on the screen: both pictures when two are laid together, else the one shown.
+  // Nothing while they load, or when they could not be opened.
+  const drawn = ready && loaded.state === 'ready' && (!compact || open);
+  const together = mode !== 'one';
+  const seenAfter = drawn && (together || side === 'after') ? after?.evidence.id : undefined;
+  const seenBefore = drawn && (together || side === 'before') ? before?.evidence.id : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file drawn
+  useEffect(() => (seenAfter === undefined ? undefined : review.showing?.(seenAfter)), [seenAfter]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file drawn
+  useEffect(
+    () => (seenBefore === undefined ? undefined : review.showing?.(seenBefore)),
+    [seenBefore],
+  );
+
+  // With the tool on, Enter marks the middle of what is in sight: the keyboard's way to a point.
+  const markMiddle = () => {
+    const pane = root.current?.querySelector('.vw-pane')?.getBoundingClientRect();
+    if (!pane) return;
+    const at = camera.pointAt(pane.width / 2, pane.height / 2);
+    mark({ rect: { x: at.u, y: at.v, w: 0, h: 0 }, pane: mode === 'side' ? 1 : 0 });
+  };
+  const middle = useRef(markMiddle);
+  middle.current = markMiddle;
 
   // A note chosen in the list brings its place into sight.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on the note asked for
@@ -390,9 +422,10 @@ export function PictureView({
       else if (key === '0') camera.refit(true);
       else if (key === '1') camera.actualSize();
       else if (key === 'c' || key === 'C') setMarking((m) => !m);
+      else if (key === 'Enter' && marking && !t.closest('button, a')) middle.current();
       else if (key === 'm' || key === 'M') {
         if (both) setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length] ?? 'one');
-      } else if (key === ' ' && mode === 'one' && both) {
+      } else if (key === ' ' && mode === 'one' && both && !pressable(t)) {
         if (!e.repeat) {
           (window as unknown as { __rvSpace?: number }).__rvSpace = performance.now();
           setPeek(true);
@@ -403,7 +436,7 @@ export function PictureView({
       if (did) used();
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || mode !== 'one' || !both) return;
+      if (e.key !== ' ' || mode !== 'one' || !both || pressable(e.target as HTMLElement)) return;
       setPeek(false);
       const t0 = (window as unknown as { __rvSpace?: number }).__rvSpace ?? 0;
       if (performance.now() - t0 < 260) setShowing((s) => (s === 'after' ? 'before' : 'after'));
@@ -414,7 +447,7 @@ export function PictureView({
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('keyup', onUp, true);
     };
-  }, [compact, camera, both, mode, stepZone, variants.length]);
+  }, [compact, camera, both, mode, stepZone, variants.length, marking]);
 
   // ---- the panes ----
   const round = (s: Src | undefined) => (s?.round ? rv('round', { n: s.round }) : '');
@@ -553,33 +586,37 @@ export function PictureView({
               <span>{rv('diff.failed')}</span>
             ) : !done ? (
               <span>{rv('diff.working')}</span>
-            ) : done.changed === 0 && done.inserted.length === 0 ? (
-              <span>{rv('diff.none')}</span>
             ) : (
               <>
                 <span>
-                  {done.changed > 0
-                    ? `${rv('diff.share', { share: shareWord(done.changed, done.total, decimal) })} · `
-                    : ''}
-                  {rv('diff.zones', { count: done.zones.length })}
-                  {done.inserted.length > 0
-                    ? ` · ${rv('diff.inserted', { px: Math.round(done.inserted.reduce((s, b) => s + b.h, 0)) })}`
-                    : ''}
-                  {done.removed.length > 0
-                    ? ` · ${rv('diff.removed', { px: Math.round(done.removed.reduce((s, b) => s + b.h, 0)) })}`
-                    : ''}
+                  {diffWords(
+                    {
+                      changed: done.changed,
+                      total: done.total,
+                      zones: done.zones.length,
+                      inserted: done.inserted.reduce((s, b) => s + b.h, 0),
+                      removed: done.removed.reduce((s, b) => s + b.h, 0),
+                      scale: done.scale,
+                      sameBytes: !changed,
+                    },
+                    decimal,
+                  )}
                 </span>
-                <button
-                  type="button"
-                  className="btn quiet icon sm"
-                  aria-label={rv('diff.prev')}
-                  onClick={() => stepZone(-1)}
-                >
-                  <Icon name="up" />
-                </button>
-                <button type="button" className="btn quiet sm" onClick={() => stepZone(1)}>
-                  {rv('diff.next')} <kbd>F</kbd>
-                </button>
+                {done.zones.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn quiet icon sm"
+                      aria-label={rv('diff.prev')}
+                      onClick={() => stepZone(-1)}
+                    >
+                      <Icon name="up" />
+                    </button>
+                    <button type="button" className="btn quiet sm" onClick={() => stepZone(1)}>
+                      {rv('diff.next')} <kbd>F</kbd>
+                    </button>
+                  </>
+                ) : null}
               </>
             )}
           </div>
@@ -588,6 +625,11 @@ export function PictureView({
     return null;
   })();
   const percentWord = look.fit ? rv('fit') : `${look.percent} %`;
+  // A size whose capture was not looked at yet says so on its pill.
+  const sizeDot = (v: Variant) =>
+    v.after && review.unseen?.(v.after.evidence.id) ? (
+      <i className="rv-unseen" role="img" aria-label={rv('unseen')} />
+    ) : null;
   const flipTo = (which: 'before' | 'after') => {
     setPeek(false);
     setShowing(which);
@@ -652,9 +694,12 @@ export function PictureView({
         content={content}
         marking={marking}
         onMark={mark}
-        onPin={(id) =>
-          review.pin(item, ev as Evidence, notes.find((n) => n.id === id)?.anchor as Anchor)
-        }
+        onPin={(id) => {
+          // The note's own file: one of an earlier round is read, never written again.
+          const n = notes.find((x) => x.id === id);
+          const file = n?.evidence === before?.evidence.id ? before?.evidence : ev;
+          if (n && file) review.pin(item, file, n.anchor);
+        }}
         touchSwipe={false}
         flip={
           phone && mode === 'one' && both
@@ -707,6 +752,7 @@ export function PictureView({
                   onMouseDown={(e) => e.preventDefault()}
                 >
                   {v.label}
+                  {sizeDot(v)}
                 </button>
               ))}
             </fieldset>

@@ -56,7 +56,7 @@ describe('the pictures of a Review one by one card, tapped', () => {
     await settle();
     const reader = document.querySelector('.rd-dialog');
     expect(reader).not.toBeNull();
-    expect(reader?.querySelector('.rd-file[aria-current="true"]')?.textContent).toContain('2.png');
+    expect(reader?.querySelector('.rv-row[aria-current="true"]')?.textContent).toContain('2.png');
   });
 
   it('opens it in the phone reader, a sheet from below, on a phone', async () => {

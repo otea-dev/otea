@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { moment, type NoteAnchor } from '../../../../src/core/board/notes.ts';
+import { isFreed } from '../../components/evidence/Freed.tsx';
 import { notePick, pickWords, READ_AT } from '../../components/evidence/reader-pick.ts';
 import { seekVideo } from '../../components/evidence/video-moment.ts';
 import { NoteText } from '../../components/NoteText.tsx';
@@ -62,16 +63,18 @@ export function Thumb({
   filename: string;
 }) {
   const url = useFileUrl();
-  if (evidence?.kind === 'image')
+  // A freed file is drawn as the lines of text of any file, never a broken picture.
+  const kept = evidence && !isFreed(evidence) ? evidence : undefined;
+  if (kept?.kind === 'image')
     return (
       <span className="nt-tb">
-        <img src={url(evidence)} alt="" loading="lazy" />
+        <img src={url(kept)} alt="" loading="lazy" />
       </span>
     );
-  if (evidence?.kind === 'video')
+  if (kept?.kind === 'video')
     return (
       <span className="nt-tb" aria-hidden="true">
-        <video src={url(evidence)} muted preload="metadata" tabIndex={-1} />
+        <video src={url(kept)} muted preload="metadata" tabIndex={-1} />
       </span>
     );
   return (

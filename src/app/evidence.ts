@@ -14,6 +14,7 @@ import type { Channel, Performer } from '../core/authority.ts';
 import { gateAt, isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch, stepById } from '../core/board/model.ts';
 import { decodeText, hasByteOrderMark, unreadableDiff } from '../core/diff.ts';
+import { moreDays } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
 import {
   type EvidenceRole,
@@ -35,6 +36,7 @@ import {
 } from '../core/placement.ts';
 import { turnOf } from '../core/workflow.ts';
 import { transaction } from '../store/database.ts';
+import { unfree } from '../store/disk.ts';
 import {
   appendEvent,
   type EvidenceRecord,
@@ -93,7 +95,12 @@ export function namedReadPath(
   try {
     linkSync(stored, named);
   } catch {
-    copyFileSync(stored, named);
+    try {
+      copyFileSync(stored, named);
+    } catch {
+      // It went to the trash meanwhile (app/disk.ts): there is no path to give.
+      return undefined;
+    }
   }
   return named;
 }
@@ -289,6 +296,7 @@ export function recordEvidence(
   const { kind, contentType } = evidenceTypeOf(filename);
   const caption = file.caption?.trim() || null;
   storeFile(project.dataDir, sha256, bytes);
+  unfree(project.db, sha256);
   const entry = {
     itemId,
     role,
@@ -547,6 +555,17 @@ export function evidenceToServe(
 ): { evidence: EvidenceRecord; path: string } {
   const evidence = EVIDENCE_ID.test(id) ? findEvidence(project.db, Number(id)) : undefined;
   const path = evidence && evidenceFile(project.dataDir, evidence.sha256);
+  if (evidence?.freedAt !== undefined) {
+    const left = evidence.trashDaysLeft;
+    const where =
+      left === undefined
+        ? 'its name, size and date are kept'
+        : `it is in the trash and is ${left === 0 ? 'deleted at the next check' : `deleted after ${moreDays(left)}`}: the person brings it back from the item's page or with otea space restore ${evidence.itemId}`;
+    throw new OteaError(
+      'file_freed',
+      `${evidence.filename} was freed on ${evidence.freedAt.slice(0, 10)} to save disk space: ${where}`,
+    );
+  }
   if (!evidence || !path || !existsSync(path)) {
     throw new OteaError('not_found', `Evidence "${id}" not found`);
   }

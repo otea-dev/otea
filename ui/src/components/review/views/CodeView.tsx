@@ -309,6 +309,22 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
     review.size(item, label);
   }, [label, item, review]);
 
+  // Drawn: the file counts as seen if it stands. Not while the rounds are compared (what is new is
+  // not all in sight yet), nor while a file's lines are on their way or could not be read.
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
+  const onWaiting = useCallback((path: string, is: boolean) => {
+    setWaiting((was) => {
+      if (was.has(path) === is) return was;
+      const next = new Set(was);
+      if (is) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+  }, []);
+  const { showing } = review;
+  const drawn = !comparing && waiting.size === 0;
+  useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
+
   // A note asked for from the list: its file is opened and its line brought into sight.
   const asked = review.focus?.note;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
@@ -401,7 +417,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
               key={p.note.id}
               number={notes.indexOf(p.note) + 1}
               text={p.note.text}
-              earlier={prior}
+              earlier={p.note.round ?? prior}
               stale={p.stale}
               where={`${p.path}:${p.anchor.line}`}
               {...(entries.some((e) => e.path === p.path)
@@ -469,6 +485,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
                 notes={notes}
                 target={entry.path === targetPath ? target : null}
                 onReached={reached}
+                onWaiting={onWaiting}
               />
             ))
           }
@@ -499,6 +516,8 @@ type FileProps = {
   notes: ReviewNote[];
   target: number | null;
   onReached: () => void;
+  // The lines of this file are not on the screen yet, or could not be read.
+  onWaiting: (path: string, waiting: boolean) => void;
 };
 
 const executable = (mode: string) => (Number.parseInt(mode, 8) & 0o111) !== 0;
@@ -683,6 +702,13 @@ function FileBody(props: FileProps & { onLong: () => void }) {
     if (long) onLong();
   }, [long, onLong]);
 
+  const { onWaiting, entry } = props;
+  const pending = !file;
+  useEffect(() => {
+    onWaiting(entry.path, pending);
+    return () => onWaiting(entry.path, false);
+  }, [onWaiting, entry.path, pending]);
+
   useEffect(() => {
     if (target === null || !file) return;
     const el = root.current?.querySelector(`[data-note="${target}"]`);
@@ -777,7 +803,7 @@ function FileBody(props: FileProps & { onLong: () => void }) {
             <NoteRow
               number={notes.indexOf(p.note) + 1}
               text={p.note.text}
-              earlier={p.earlier ? props.prior : undefined}
+              earlier={p.earlier ? (p.note.round ?? props.prior) : undefined}
               stale={p.stale}
             />
           </div>

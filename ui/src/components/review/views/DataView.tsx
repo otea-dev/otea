@@ -97,7 +97,9 @@ function Noted({ item, list }: { item: ReviewItem; list: Noted[] }) {
           number={notes.indexOf(note) + 1}
           text={note.text}
           earlier={
-            note.evidence !== item.after.id ? (item.priorRound ?? item.round - 1) : undefined
+            note.evidence !== item.after.id
+              ? (note.round ?? item.priorRound ?? item.round - 1)
+              : undefined
           }
           stale={stale}
           where={where}
@@ -809,6 +811,11 @@ export function DataReview({ item }: { item: ReviewItem }) {
   useEffect(() => {
     if (label) review.size(item, label);
   }, [label, item, review]);
+  // Drawn: the file counts as seen if it stands. A JSON that is not one is drawn by the code view,
+  // which says so itself.
+  const { showing } = review;
+  const drawn = texts.status === 'ready' && (!!table || !!json);
+  useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
 
   if (texts.status === 'failed')
     return (

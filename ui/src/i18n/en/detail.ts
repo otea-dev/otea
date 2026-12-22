@@ -281,6 +281,15 @@ export const detail = {
   'evidence.viewport.desktop': 'Desktop',
   'evidence.slider': 'slider',
   'evidence.sideBySide': 'side by side',
+  'evidence.freed': 'File freed on {date} to save disk space',
+  'evidence.freedTrash': {
+    one: 'File freed on {date}; deleted after {count} more day of use (in the trash until then)',
+    other: 'File freed on {date}; deleted after {count} more days of use (in the trash until then)',
+  },
+  'evidence.freedDue': 'File freed on {date}; deleted at the next check',
+  'evidence.restore': 'Bring it back',
+  'evidence.freedMeta': '{size} · attached {date}',
+  'evidence.freedImage': '{file}: this image was freed to save disk space.',
   'evidence.md.noImage':
     '{path}: this image is not attached. Attach it under that name to see it here.',
   'evidence.divider': 'Divider between before and after',
@@ -819,6 +828,7 @@ export const detail = {
   'bi.approve.shortOne': '{name} ({have} of {min})',
   'bi.hand.note': 'Handoff note',
   'bi.hand.missing': 'missing',
+  'bi.hand.title': 'What this step asks for',
   'bi.hand.optional': 'optional',
   'bi.hand.group': '{name}: at least {min} of {list}',
   'bi.hand.ready': 'ready',

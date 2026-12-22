@@ -84,6 +84,7 @@ const item: ReviewItem = {
   change: 'changed',
   round: 2,
   priorRound: 1,
+  files: [],
 };
 
 // One note of this round and one of the round before whose place changed.
@@ -93,12 +94,14 @@ const note = (id: number, at: number, text: string, anchor: Anchor): ReviewNote 
   evidence: at,
   anchor,
   text,
+  pending: at === 2,
+  ...(at === 1 ? { earlier: true, round: 1 } : {}),
 });
 const es = params.get('lang') !== 'en';
 const say = (a: string, b: string) => (es ? a : b);
 const NOTES: Record<string, ReviewNote[]> = {
   code: [
-    note(1, 1, say('Redondeá el total.', 'Round the total.'), {
+    note(1, 1, say('Redondea el total.', 'Round the total.'), {
       t: 'lines',
       file: 'src/user/user3.py',
       line: 12,
@@ -114,7 +117,7 @@ const NOTES: Record<string, ReviewNote[]> = {
     }),
   ],
   prose: [
-    note(1, 1, say('Confirmá este número con ventas.', 'Check this number with sales.'), {
+    note(1, 1, say('Confirma este número con ventas.', 'Check this number with sales.'), {
       t: 'text',
       block: 1,
       quote: 'Orders over 50 euros ship for free.',
@@ -153,6 +156,7 @@ function Harness() {
     },
     notesOf: () => notes,
     draft,
+    showing: () => () => undefined,
     size: (_, label) => {
       document.title = label;
     },

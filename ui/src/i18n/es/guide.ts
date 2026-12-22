@@ -130,6 +130,15 @@ export const guide = {
   'guide.tray.switch': 'Cambiar de proyecto…',
   'guide.tray.quit': 'Salir de Otea',
 
+  'guide.space.title': '{name} ocupa más de 1 GB',
+  'guide.space.body':
+    'En Configuración puedes liberar las capturas, los videos y los archivos grandes de ítems cerrados hace tiempo: quedan 7 días en la papelera antes de borrarse. Su texto, sus notas y sus decisiones quedan.',
+  'guide.space.tip': 'No se libera nada si no eliges un plazo.',
+  'guide.space.points': 'el menú del proyecto, donde está Configuración',
+  'guide.space.ask': '¿Qué quita liberar espacio y qué queda?',
+  'guide.space.when': 'Aparece una vez por proyecto, cuando sus datos pasan de 1 GB.',
+  'guide.space.go': 'Abrir Configuración',
+
   // La primera visita al editor: cuatro cajas que siguen una a la otra con «Seguir».
   'guide.editor-route.title': 'La ruta de cada ítem',
   'guide.editor-route.body':

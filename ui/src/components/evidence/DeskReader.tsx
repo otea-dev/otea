@@ -1,9 +1,10 @@
 import { t } from '../../i18n/i18n.ts';
-import { Dialog } from '../../kit/pop/Dialog.tsx';
 import { useSideWord } from '../../preset-words.ts';
 import type { Evidence } from '../../types.ts';
+import { Review } from '../review/Review.tsx';
 import {
   EvidenceReader,
+  EvidenceViewer,
   type ReaderDecide,
   type ReaderNote,
   stepByKey,
@@ -111,30 +112,41 @@ export function ReaderPane({
   );
 }
 
-// The reader on the desk: the whole round in one dialog, opened from the evidence; Close leaves
-// the way it came.
+// The review of the whole hand-in on the desk, opened from the evidence (components/review): it
+// leaves the way it came. What the reader took of the page it still takes: the files, the one to
+// start on, the decision and the note.
 export function DeskReader({
   open,
   onClose,
-  ...pane
-}: PaneProps & { open: boolean; onClose: () => void }) {
+  evidence,
+  at,
+  onAt,
+  decide,
+  note,
+  start,
+  write,
+  onSeen,
+}: PaneProps & {
+  open: boolean;
+  onClose: () => void;
+  // A file was drawn and stood on the screen: it counts as opened from here, not from being asked.
+  onSeen?: ((evidence: number) => void) | undefined;
+}) {
   return (
-    <Dialog
+    <Review
       open={open}
-      label={t('evidence.reader.title')}
       onClose={onClose}
-      size="lg"
-      className="rd-dialog"
-    >
-      <div className="rd-head" data-i>
-        <span className="rd-title">{t('evidence.reader.title')}</span>
-        <button type="button" className="btn quiet" onClick={onClose}>
-          {t('evidence.reader.close')}
-        </button>
-      </div>
-      <div data-i>
-        <ReaderPane {...pane} />
-      </div>
-    </Dialog>
+      evidence={evidence}
+      at={at}
+      onAt={onAt}
+      decide={decide}
+      note={note}
+      start={start}
+      write={write}
+      onSeen={onSeen}
+      renderFile={renderFile}
+    />
   );
 }
+
+const renderFile = (file: Evidence) => <EvidenceViewer evidence={file} />;

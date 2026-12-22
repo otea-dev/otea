@@ -14,13 +14,16 @@ import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/index.ts';
 import { useBlind, useSideWord } from '../../preset-words.ts';
 import type { Evidence } from '../../types.ts';
+import type { PressHow } from '../../views/detail/caution.ts';
 import type { ItemNote } from '../../views/detail/notes.ts';
+import { useHeldKey } from '../../views/detail/v2/DecisionBar.tsx';
 import { keepDraftThen, sendThenClear } from '../note-send.ts';
 import { readerStep } from './arrows.ts';
 import { pickNoteText, pickOf } from './blind-pick.ts';
 import { DiagramView } from './DiagramView.tsx';
 import { FileMeta } from './FileMeta.tsx';
 import { FileView } from './FileViews.tsx';
+import { Freed, isFreed } from './Freed.tsx';
 import { ImageCompare, ImageSingle } from './ImageViews.tsx';
 import { useRoundWords } from './item-evidence.ts';
 import { keepLineStops, lineStep, lineStops } from './line-keys.ts';
@@ -131,6 +134,7 @@ export function EvidenceViewer({
   // A diff opens side by side (the desk only).
   split?: boolean;
 }) {
+  if (isFreed(evidence)) return <Freed evidence={evidence} />;
   switch (viewOf(evidence)) {
     case 'image':
       return <ImageSingle evidence={evidence} />;
@@ -178,13 +182,36 @@ export type ReaderDecide = {
         // It does the send-back itself, where it is: a host that closes the reader first for a move
         // (the phone's) leaves it open for this one.
         direct?: true;
+        // Where there is more than one way back: the desk's review offers them and sends to the
+        // one picked, with its notes, as one act.
+        targets?: readonly { to: string; label: string }[];
+        // Where it goes back to, for the desk's review to send with its notes.
+        to?: string;
+        // No round is under review to keep a note for (the person's own step, a step that lands):
+        // the review keeps its notes with itself and sends them as the words of the send-back.
+        asReason?: true;
       }
     | undefined;
   // `hold`: true when the move waits for a second press (its line shows here in `warn`), so a
-  // host that closes the reader first leaves it open instead.
-  approve?: { label: string; onClick: () => void; hold?: () => boolean } | undefined;
+  // host that closes the reader first leaves it open instead. Both get how the press came: a
+  // double-click or a held key is no second press. For the desk's review, which asks itself:
+  // `ask`, what the page would ask of its own before this approval; `confirm`, approve now, the
+  // question answered (called once, on the review's own second press); `blocked`, why it cannot.
+  approve?:
+    | {
+        label: string;
+        onClick: (how?: PressHow) => void;
+        hold?: (how?: PressHow) => boolean;
+        ask?: string | undefined;
+        // `handoff`: the hand-off the review looked at, for the server to hold the move to it.
+        confirm?: (handoff?: string) => void;
+        blocked?: string | undefined;
+      }
+    | undefined;
   // What waits for the second press, said where the person is: a refusal-weight line, never a hold.
   warn?: string | undefined;
+  // A note that stands with the notices beside Aprobar (a round that only merges main in).
+  extra?: string | undefined;
   // What the person should know before Aprobar (the attached diff is not what lands, what the
   // assistant advised), the same lines the page says beside the button: advice, never a hold.
   notices?: readonly string[] | undefined;
@@ -267,7 +294,14 @@ export function EvidenceReader({
   const [sending, setSending] = useState(false);
   const shownId = shown?.id;
   // A before or an after of an image, with its other side among the files: compared on one frame.
-  const pair = shown && shown.kind === 'image' ? pairIn(evidence, shown) : null;
+  // A freed side has nothing to compare with.
+  const pair =
+    shown && shown.kind === 'image'
+      ? pairIn(
+          evidence.filter((e) => !isFreed(e)),
+          shown,
+        )
+      : null;
   const [comparing, setComparing] = useState(false);
   const compared = comparing && pair !== null;
   const roleWord = useSideWord();
@@ -503,6 +537,8 @@ export function EvidenceReader({
   };
   // Devolver from here: what it answers, said where the person is, never a press that did nothing.
   const [backSays, setBackSays] = useState<string | null>(null);
+  // Aprobar from here is told how it was pressed, as the decision bar's is.
+  const keys = useHeldKey();
   const goBack = (back: NonNullable<ReaderDecide['back']>) =>
     withDraft((left) => {
       setBackSays(null);
@@ -598,7 +634,12 @@ export function EvidenceReader({
           type="button"
           className="btn primary"
           disabled={sending || waitsForDiff}
-          onClick={withDraft(decide.approve.onClick)}
+          onClick={(e) => {
+            // Read at the press: the note typed here may go first.
+            const how = { detail: e.detail, held: keys.held() };
+            withDraft((typed) => decide.approve?.onClick({ ...how, typed }))();
+          }}
+          {...keys.props}
         >
           {decide.approve.label}
         </button>

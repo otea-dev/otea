@@ -316,6 +316,7 @@ export function ProjectMenu({ on }: { on: boolean }) {
         ref={setBtn}
         type="button"
         className="gear-btn"
+        data-guide="project-menu"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-current={on ? 'page' : undefined}

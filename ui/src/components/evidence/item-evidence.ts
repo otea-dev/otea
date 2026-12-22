@@ -42,6 +42,8 @@ export function earlierOf(all: readonly Evidence[], evidence: Evidence): Evidenc
     .filter(
       (e) =>
         e.id !== evidence.id &&
+        // A freed file has nothing left to compare against.
+        e.freedAt === undefined &&
         e.filename === evidence.filename &&
         e.createdAt < evidence.createdAt,
     )
@@ -57,11 +59,20 @@ export function useDocImages(): (name: string) => string | undefined {
   const fileUrl = useFileUrl();
   return (name) => {
     const found = all
-      .filter((e) => e.kind === 'image' && e.filename === name)
+      .filter((e) => e.kind === 'image' && e.filename === name && e.freedAt === undefined)
       .sort((a, b) =>
         a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : b.id - a.id,
       )[0];
     return found ? fileUrl(found) : undefined;
+  };
+}
+
+// What a document says for an image it names that was freed: freed, never «not attached».
+export function useNoImageWords(): (path: string) => string {
+  const all = useContext(ItemEvidence);
+  return (path) => {
+    const freed = all.find((e) => e.freedAt !== undefined && e.filename === path.split('/').at(-1));
+    return freed ? t('evidence.freedImage', { file: freed.filename }) : noImageWords(path);
   };
 }
 

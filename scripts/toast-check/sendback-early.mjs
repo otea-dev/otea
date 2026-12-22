@@ -17,13 +17,18 @@ const browser = await chromium.launch();
 
 const BUTTONS = phone
   ? [
-      ['Aprobar', '.p-dock button.primary', (s) => s.moves > 0],
+      // With files unseen the first press asks («¿Aprobar igual?»): that is the press acting.
+      ['Aprobar', '.p-dock button.primary', (s) => s.moves > 0 || s.asking > 0],
       ['Devolver', '.p-dock button:not(.primary)', (s) => s.sheet > 0],
       ['abrir un archivo', '.p-shot', (s) => s.reader > 0],
     ]
   : [
-      ['Aprobar', 'article.sheet .acts .actions button.primary', (s) => s.moves > 0],
-      ['Devolver…', 'article.sheet .acts .actions button.quiet', (s) => s.notes > 0],
+      [
+        'Aprobar',
+        'article.sheet .d-decide .iv2-bar-btns button.primary',
+        (s) => s.moves > 0 || s.asking > 0,
+      ],
+      ['Devolver…', 'article.sheet .d-decide .iv2-bar-btns button.quiet', (s) => s.notes > 0],
       ['Leer uno a uno', 'article.sheet .ev-read-all', (s) => s.reader > 0],
       ['Descartar…', 'article.sheet .acts .actions button.text', (s) => s.dialog > 0],
     ];
@@ -88,6 +93,7 @@ for (const [name, selector, acted] of BUTTONS) {
       await page.waitForTimeout(1500);
       const seen = {
         moves: state.moves,
+        asking: await page.locator('.iv2-approve[data-asking]').count(),
         notes: await page.locator('.notes textarea').count(),
         sheet: await page.locator('.p-sb-area').count(),
         reader: await page.locator('.rd-dialog, .p-read').count(),

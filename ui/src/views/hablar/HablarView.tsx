@@ -838,6 +838,13 @@ export function HablarView({
   const name = app.project?.name ?? '';
   const none = convo.status === 'ready' && app.assistant === null;
   const firstRun = none && turns.length === 0 && noteAsks.length === 0;
+  // The first connection takes the «no assistant yet» page away: the steps whose text was copied
+  // stay open in the line that takes their place, so the third one says it did.
+  const wasNone = useRef(none);
+  useLayoutEffect(() => {
+    if (wasNone.current && !none && armed) setLayer('connect');
+    wasNone.current = none;
+  }, [none, armed]);
   // The head of a topic: a header over the thread on the desk, the first thing of the page (it
   // scrolls away with it) on a phone, where the room is the messages'.
   const topicHead = inTopic ? (
@@ -930,7 +937,8 @@ export function HablarView({
               </header>
             )}
             {/* The connection stands alone, first: the strip of what waits is its own. */}
-            {away || (armed && !none) ? (
+            {/* With the computer out of reach the page has only a copy: it says nothing from it. */}
+            {!offline && (away || (armed && !none)) ? (
               <ConnectStrip
                 away={{
                   since: away?.since,

@@ -1,18 +1,21 @@
+import type { ItemNote } from '../../../../src/core/board/notes.ts';
+import { type Place, placeOf } from '../../../../src/core/note-place.ts';
 import type { NoteAnchorInput } from '../../api.ts';
 import { language } from '../../i18n/i18n.ts';
 
-// The notes of a review, each on the exact place it is about, whatever the kind: the model the
-// reader's notes (api.ts `NoteAnchorInput`: a file, a moment, a line, a node, a page, a point or a
-// zone in percent) grows into. What the server keeps today is a subset; `toInput` says which part
-// of an anchor travels in it now and the rest goes in the text, so a prototype note is never lost.
+// Where a note of the review is, as the views say it (`Anchor`) and as it is kept (the typed `Place`
+// of core/note-place.ts, the one every surface and the agent read). The two hold the same kinds; an
+// anchor names the two compared sides where a place names rounds.
 
 export type Side = 'before' | 'after';
+
+export type Box = { x: number; y: number; w: number; h: number };
 
 export type Anchor =
   // The whole file.
   | { t: 'item' }
-  // A point or a zone of a picture, a page of a PDF or a diagram, in percent of it; `side` is the
-  // round it was drawn on while comparing.
+  // A point (no size) or a zone of a picture, a page of a PDF or a diagram, in percent of it; `side`
+  // is the picture it was drawn on while comparing.
   | { t: 'zone'; x: number; y: number; w: number; h: number; page?: number; side?: Side }
   // A line or a range of lines of code or of a text, on its old or new side; `file` is the file of
   // a diff it is in.
@@ -22,58 +25,200 @@ export type Anchor =
   // A cell of a table (the row by its key), or a path of a JSON.
   | { t: 'cell'; row: string; col: string; value?: string }
   | { t: 'path'; path: string; value?: string }
-  // A moment of a recording or a GIF: the time, the frame it is, the round, and a box on it.
-  | { t: 'time'; seconds: number; frame: number; round: 'before' | 'after'; box?: Box }
+  // A moment of a recording or a GIF: the time, the frame it is (none when the recording's rate is
+  // unknown), the side, and a box on it.
+  | { t: 'time'; seconds: number; frame?: number; round: Side; box?: Box }
   // A node of a diagram, by its label.
   | { t: 'node'; node: string };
 
-export type Box = { x: number; y: number; w: number; h: number };
-
 export type ReviewNote = {
+  // The number of the note on the item.
   id: number;
-  // The item of the review it is on (its key) and the file of it (the evidence id).
-  item: string;
-  evidence: number;
+  // The item of the review it is on (its key; none when it is on no file) and the file of it.
+  item?: string;
+  evidence?: number;
   anchor: Anchor;
   text: string;
+  // Still to go with this review: it can be changed or taken back.
+  pending: boolean;
+  // Written on an earlier version of the item's file: its `evidence` is that file.
+  earlier?: true;
+  // The round of the item it was written in.
+  round?: number;
 };
+
+export type Rounds = { round: number; priorRound?: number };
+
+export function placeFrom(a: Anchor, rounds: Rounds): Place {
+  switch (a.t) {
+    case 'item':
+      return { kind: 'item' };
+    case 'zone':
+      return {
+        kind: 'zone',
+        x: a.x,
+        y: a.y,
+        ...(a.w > 0 && a.h > 0 ? { w: a.w, h: a.h } : {}),
+        ...(a.page ? { page: a.page } : {}),
+        ...(a.side ? { side: a.side } : {}),
+      };
+    case 'lines':
+      return {
+        kind: 'lines',
+        ...(a.file === undefined ? {} : { file: a.file }),
+        line: a.line,
+        ...(a.end === undefined ? {} : { end: a.end }),
+        side: a.side,
+        quote: a.quote,
+      };
+    case 'text':
+      return { kind: 'text', block: a.block, quote: a.quote };
+    case 'cell':
+      return {
+        kind: 'cell',
+        row: a.row,
+        col: a.col,
+        ...(a.value === undefined ? {} : { value: a.value }),
+      };
+    case 'path':
+      return { kind: 'path', path: a.path, ...(a.value === undefined ? {} : { value: a.value }) };
+    case 'time': {
+      const round = a.round === 'before' ? rounds.priorRound : rounds.round;
+      return {
+        kind: 'time',
+        seconds: a.seconds,
+        ...(a.frame === undefined ? {} : { frame: a.frame }),
+        ...(round ? { round } : {}),
+        ...(a.box ? { box: a.box } : {}),
+      };
+    }
+    case 'node':
+      return { kind: 'node', node: a.node };
+  }
+}
+
+export function anchorFrom(place: Place, rounds: Rounds): Anchor {
+  switch (place.kind) {
+    case 'item':
+      return { t: 'item' };
+    case 'zone':
+      return {
+        t: 'zone',
+        x: place.x,
+        y: place.y,
+        w: place.w ?? 0,
+        h: place.h ?? 0,
+        ...(place.page === undefined ? {} : { page: place.page }),
+        ...(place.side === undefined ? {} : { side: place.side }),
+      };
+    case 'lines':
+      return {
+        t: 'lines',
+        ...(place.file === undefined ? {} : { file: place.file }),
+        line: place.line,
+        ...(place.end === undefined ? {} : { end: place.end }),
+        side: place.side,
+        quote: place.quote,
+      };
+    case 'text':
+      return { t: 'text', block: Number(place.block ?? 0) || 0, quote: place.quote };
+    case 'cell':
+      return {
+        t: 'cell',
+        row: String(place.row),
+        col: String(place.col),
+        ...(place.value === undefined ? {} : { value: place.value }),
+      };
+    case 'path':
+      return {
+        t: 'path',
+        path: place.path,
+        ...(place.value === undefined ? {} : { value: place.value }),
+      };
+    case 'time':
+      return {
+        t: 'time',
+        seconds: place.seconds,
+        ...(place.frame === undefined ? {} : { frame: place.frame }),
+        round: place.round !== undefined && place.round === rounds.priorRound ? 'before' : 'after',
+        ...(place.box ? { box: place.box } : {}),
+      };
+    case 'node':
+      return { t: 'node', node: place.node };
+  }
+}
+
+// What the server takes of a note on this anchor of a file: the typed place, and the round it was
+// drawn on when it was the earlier picture.
+export function noteAnchor(evidence: number, anchor: Anchor, rounds: Rounds): NoteAnchorInput {
+  const earlier =
+    (anchor.t === 'zone' && anchor.side === 'before') ||
+    (anchor.t === 'time' && anchor.round === 'before');
+  return {
+    evidence,
+    place: placeFrom(anchor, rounds),
+    ...(earlier && rounds.priorRound ? { round: rounds.priorRound } : {}),
+  };
+}
+
+// A note kept on the item, as the review draws it.
+export function noteFrom(
+  note: ItemNote,
+  item: (evidence: number) => { key: string; rounds: Rounds } | undefined,
+  pending: boolean,
+): ReviewNote {
+  const evidence = note.anchor?.evidence;
+  const on = evidence === undefined ? undefined : item(evidence);
+  return {
+    id: note.note,
+    ...(on ? { item: on.key } : {}),
+    ...(evidence === undefined ? {} : { evidence }),
+    anchor: note.anchor
+      ? anchorFrom(placeOf(note.anchor), on?.rounds ?? { round: 0 })
+      : { t: 'item' },
+    text: note.text,
+    pending,
+    round: note.round,
+  };
+}
 
 const es = () => language() === 'es';
 
-// 63.5 s at 30 fps: «01:03,50 · fotograma 1905».
-export function momentWord(seconds: number, frame: number): string {
+// 63.5 s at 30 fps: «01:03,50 · fotograma 1905»; with no known frame, the time alone.
+export function momentWord(seconds: number, frame?: number): string {
   const total = Math.max(0, seconds);
   const m = Math.floor(total / 60);
   const s = total - m * 60;
   const text = `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
   const shown = es() ? text.replace('.', ',') : text;
-  return `${shown} · ${es() ? 'fotograma' : 'frame'} ${frame}`;
+  return frame === undefined ? shown : `${shown} · ${es() ? 'fotograma' : 'frame'} ${frame}`;
 }
 
 const pct = (n: number) => `${Math.round(n)} %`;
 
-// Where a note is, in words (the list of notes, the send-back's text).
+// Where a note is, in words (the list of notes).
 export function anchorWord(a: Anchor): string {
   const spanish = es();
   switch (a.t) {
     case 'item':
       return spanish ? 'Todo el archivo' : 'The whole file';
     case 'zone': {
-      const where =
-        a.w > 0 || a.h > 0
-          ? `${pct(a.x)}, ${pct(a.y)} · ${pct(a.w)} × ${pct(a.h)}`
-          : `${pct(a.x)}, ${pct(a.y)}`;
+      const zone = a.w > 0 || a.h > 0;
+      const where = zone
+        ? `${pct(a.x)}, ${pct(a.y)} · ${pct(a.w)} × ${pct(a.h)}`
+        : `${pct(a.x)}, ${pct(a.y)}`;
       const page = a.page ? `${spanish ? 'página' : 'page'} ${a.page} · ` : '';
       const side = a.side
         ? `${a.side === 'before' ? (spanish ? 'antes' : 'before') : spanish ? 'ahora' : 'now'} · `
         : '';
-      return `${side}${page}${a.w > 0 || a.h > 0 ? (spanish ? 'zona ' : 'zone ') : spanish ? 'punto ' : 'point '}${where}`;
+      return `${side}${page}${zone ? (spanish ? 'zona ' : 'zone ') : spanish ? 'punto ' : 'point '}${where}`;
     }
     case 'lines': {
       const file = a.file ? `${a.file} · ` : '';
-      const range = a.end && a.end !== a.line ? `${a.line}–${a.end}` : String(a.line);
+      const many = !!a.end && a.end !== a.line;
+      const range = many ? `${a.line}–${a.end}` : String(a.line);
       const side = a.side === 'old' ? (spanish ? ' (antes)' : ' (old)') : '';
-      return `${file}${a.end && a.end !== a.line ? (spanish ? 'líneas ' : 'lines ') : spanish ? 'línea ' : 'line '}${range}${side}`;
+      return `${file}${many ? (spanish ? 'líneas ' : 'lines ') : spanish ? 'línea ' : 'line '}${range}${side}`;
     }
     case 'text':
       return `${spanish ? 'párrafo' : 'paragraph'} ${a.block + 1} · «${a.quote.length > 48 ? `${a.quote.slice(0, 47)}…` : a.quote}»`;
@@ -91,50 +236,3 @@ export function anchorWord(a: Anchor): string {
       return `${spanish ? 'nodo' : 'node'} «${a.node}»`;
   }
 }
-
-// The part of an anchor the server's notes take today (`NoteAnchorInput`), and the text the rest
-// goes in: nothing an anchor says is dropped on the way.
-export function toInput(note: ReviewNote): { text: string; anchor: NoteAnchorInput } {
-  const a = note.anchor;
-  const base: NoteAnchorInput = { evidence: note.evidence };
-  let anchor: NoteAnchorInput = base;
-  let carried = false;
-  switch (a.t) {
-    case 'zone':
-      anchor = {
-        ...base,
-        x: a.x,
-        y: a.y,
-        ...(a.w > 0 ? { w: a.w, h: a.h } : {}),
-        ...(a.page ? { page: a.page } : {}),
-      };
-      carried = a.side === 'before';
-      break;
-    case 'lines':
-      anchor = { ...base, line: a.line, quote: a.quote };
-      carried =
-        a.side === 'old' || (a.end !== undefined && a.end !== a.line) || a.file !== undefined;
-      break;
-    case 'text':
-      anchor = { ...base, quote: a.quote };
-      break;
-    case 'node':
-      anchor = { ...base, node: a.node };
-      break;
-    case 'time':
-      anchor = { ...base, seconds: a.seconds };
-      carried = true;
-      break;
-    case 'cell':
-    case 'path':
-      carried = true;
-      break;
-    case 'item':
-      break;
-  }
-  const text = carried ? `[${anchorWord(a)}] ${note.text}` : note.text;
-  return { text, anchor };
-}
-
-let next = 1;
-export const newNoteId = (): number => next++;

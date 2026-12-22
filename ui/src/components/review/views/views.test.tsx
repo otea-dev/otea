@@ -58,12 +58,21 @@ function serve(before: string, after: string) {
 }
 
 const pinned: unknown[] = [];
+// The files the views say are drawn on the screen now.
+const onScreen: number[] = [];
+const showing = (id: number) => {
+  onScreen.push(id);
+  return () => {
+    onScreen.splice(onScreen.indexOf(id), 1);
+  };
+};
 function draw(node: React.ReactNode, notes: ReviewNote[] = []) {
   const api: ReviewApi = {
     phone: false,
     pin: (_, __, anchor) => pinned.push(anchor),
     notesOf: () => notes,
     draft: null,
+    showing,
     size: () => undefined,
     renderFile: () => null,
     focus: null,
@@ -108,6 +117,7 @@ describe('the code view', () => {
       item: 'k',
       evidence: 1,
       text: 'why one?',
+      pending: false,
       anchor: { t: 'lines', file: 'a.js', line: 2, side: 'new', quote: 'const a = 1;' },
     };
     const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />, [note]);
@@ -124,6 +134,7 @@ describe('the code view', () => {
       item: 'k',
       evidence: 1,
       text: 'rename it',
+      pending: false,
       anchor: { t: 'lines', file: 'a.js', line: 2, side: 'new', quote: 'const a = 1;' },
     };
     const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />, [note]);
@@ -140,6 +151,26 @@ describe('the code view', () => {
     evidence: 1,
     text,
     anchor,
+    pending: false,
+  });
+
+  it('says the round a note was written on, not only the one before', async () => {
+    serve(diffFile('a.js', 'ignored()'), diffFile('a.js', 'ignored()'));
+    const note: ReviewNote = {
+      ...earlier('still there', {
+        t: 'lines',
+        file: 'a.js',
+        line: 2,
+        side: 'new',
+        quote: 'ignored()',
+      }),
+      round: 1,
+    };
+    const item = { ...itemOf('c.diff', 'diff', 'code'), round: 3, priorRound: 2 };
+    const root = draw(<CodeView item={item} />, [note]);
+    await until(() => text(root).includes('still there'));
+    expect(text(root)).toContain('Note of round 1');
+    expect(text(root)).not.toContain('Note of round 2');
   });
 
   it('shows a note of the round before on a change that did not move', async () => {
@@ -315,6 +346,7 @@ describe('the data view', () => {
       item: 'k',
       evidence: 1,
       text: 'too few',
+      pending: false,
       anchor: { t: 'cell', row: '7', col: 'qty', value: '1' },
     };
     const root = draw(<DataReview item={itemOf('t.csv', 'file', 'data')} />, [note]);
@@ -395,6 +427,7 @@ describe('the prose view', () => {
       item: 'k',
       evidence: 1,
       text: 'keep it',
+      pending: false,
       anchor: { t: 'text', block: 1, quote: 'This one leaves.' },
     };
     const root = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />, [note]);
@@ -446,5 +479,55 @@ describe('the prose view', () => {
     await press(button(root, 'Clean'));
     expect(root.querySelector('li del')).toBeNull();
     expect(text(root)).toContain('two plums');
+  });
+});
+
+describe('what counts as drawn, so it can be seen', () => {
+  // Each with the two rounds of its file and a word only the content of this one has.
+  const views = [
+    ['code', 'c.diff', 'diff', 'code', CodeView, diffFile('a.js', 'was'), 'bravo'],
+    ['prose', 'd.md', 'file', 'prose', ProseView, 'Alpha stays.\n\nwas', 'bravo'],
+    ['data', 't.csv', 'file', 'data', DataReview, 'id,n\n1,was\n', 'bravo'],
+  ] as const;
+
+  for (const [name, filename, kind, change, View, content, word] of views) {
+    it(`holds the ${name} file only once its content is on the screen`, async () => {
+      serve(content, content.replace('was', word));
+      const item = itemOf(filename, kind, change);
+      const root = draw(<View item={item} />);
+      expect(onScreen).toEqual([]);
+      await until(() => text(root).includes(word));
+      await settle();
+      expect(onScreen).toEqual([item.after.id]);
+      page?.unmount();
+      page = undefined;
+      expect(onScreen).toEqual([]);
+    });
+
+    it(`says a ${name} file cannot be read, and never holds it`, async () => {
+      vi.stubGlobal('fetch', async () => new Response('gone', { status: 404 }));
+      const root = draw(<View item={itemOf(filename, kind, change)} />);
+      await until(() => !text(root).includes('Opening'));
+      expect(text(root)).toContain('Could not open it');
+      expect(onScreen).toEqual([]);
+    });
+  }
+
+  it('does not hold a diff whose lines could not be read', async () => {
+    const one = diffFile('a.js', 'const a = 2;');
+    vi.stubGlobal('fetch', async (url: string) => {
+      const q = new URLSearchParams(url.split('?')[1]);
+      // The list of its files is read; the lines of them never are.
+      if (q.get('hunks') !== '0') return new Response('gone', { status: 500 });
+      return Response.json(
+        pageOfDiff(parsedDiff(one), undefined, { from: 0, limit: 100, hunks: false }),
+      );
+    });
+    const item = itemOf('c.diff', 'diff', 'code');
+    delete item.before;
+    const root = draw(<CodeView item={item} />);
+    await until(() => text(root).includes('Could not open it'));
+    await settle();
+    expect(onScreen).toEqual([]);
   });
 });

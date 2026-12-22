@@ -1,0 +1,478 @@
+// The review of a hand-in, end to end, on a served desk (SPEC section 6, what M4 has of it): an
+// agent hands in a mixed second round (captures, diff, prose, diagram, CSV, GIF, PDF); the person
+// opens the task and the review, walks the changes with «n», marks one «Hay que cambiarlo» with a
+// zone note and leaves a line note, presses Aprobar and is told what is unseen and flagged, then
+// sends back; `otea show` prints both notes with their places, and says the same count of files not
+// seen as the review did.
+//
+//   node scripts/toast-check/review-e2e.mjs [--out <dir>]
+//
+// With --out it also keeps pictures (1366 and 1920, light and dark, Spanish) and frames of the way in
+// and out. Everything runs in a throwaway folder with its own OTEA_HOME and a free port: never your
+// own Otea or port 4400. Needs a built UI (npm run build:ui), Playwright's Chromium and ffmpeg.
+import assert from 'node:assert/strict';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { chromium } from 'playwright-core';
+
+const exec = promisify(execFile);
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const args = process.argv.slice(2);
+const outAt = args.indexOf('--out');
+const out = outAt >= 0 ? resolve(args[outAt + 1]) : undefined;
+if (out) mkdirSync(out, { recursive: true });
+
+const run = mkdtempSync(join(tmpdir(), 'otea-review-e2e-'));
+const home = join(run, 'home');
+const project = join(run, 'tienda');
+const assets = join(run, 'assets');
+for (const dir of [home, project, assets]) mkdirSync(dir, { recursive: true });
+
+const env = {
+  ...process.env,
+  OTEA_HOME: home,
+  LC_ALL: 'en_US.UTF-8',
+  LANG: 'en_US.UTF-8',
+  // A busy machine lists its processes slowly: the session check is given time.
+  OTEA_SESSION_READ_MS: '60000',
+};
+delete env.LC_MESSAGES;
+delete env.OTEA_AGENT;
+const otea = async (argv, as) => {
+  const full = [join(repo, 'bin', 'otea.mjs'), ...(as ? ['--as', as] : []), ...argv];
+  try {
+    return (await exec(process.execPath, full, { cwd: project, env, windowsHide: true })).stdout;
+  } catch (error) {
+    throw new Error(`otea ${argv.join(' ')} failed: ${error.stderr || error.message}`);
+  }
+};
+
+const file = (name) => join(assets, name);
+const text = (name, body) => writeFileSync(file(name), body);
+
+const shop = (round, width) => `<!doctype html><meta charset="utf-8">
+<body style="margin:0;font:16px system-ui;background:#fbf7f0;color:#221e1a">
+<header style="padding:18px 32px;background:#22324a;color:#fff;font-size:22px">Tienda del faro</header>
+${round > 1 ? '<div style="padding:22px 32px;background:#ffd66b;font-weight:600">Envío gratis desde 40 €</div>' : ''}
+<main style="padding:28px 32px;display:grid;gap:18px;grid-template-columns:${width > 600 ? '2fr 1fr' : '1fr'}">
+<section style="display:grid;gap:14px">
+${['Linterna de latón', 'Brújula de bolsillo', 'Cuaderno de bitácora']
+  .map(
+    (name, i) =>
+      `<div style="display:flex;justify-content:space-between;padding:18px;background:#fff;border:1px solid #e6dccb;border-radius:12px"><b>${name}</b><span>${(i + 1) * 12},00 €</span></div>`,
+  )
+  .join('')}
+</section>
+<aside style="padding:18px;background:#fff;border:1px solid #e6dccb;border-radius:12px;align-self:start">
+<p>Subtotal <b style="float:right">72,00 €</b></p>
+${round > 1 ? '<p>IVA <b style="float:right">15,12 €</b></p>' : ''}
+<button style="width:100%;padding:12px;border:0;border-radius:999px;background:${round > 1 ? '#a3461f' : '#22324a'};color:#fff;font-size:16px">Pagar</button>
+</aside></main></body>`;
+
+const diff = (round) => `diff --git a/src/carrito.js b/src/carrito.js
+index 1111111..2222222 100644
+--- a/src/carrito.js
++++ b/src/carrito.js
+@@ -1,6 +1,7 @@
+ export function total(items) {
+-  return items.reduce((sum, i) => sum + i.price, 0);
++  const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0);
++  return subtotal + iva(subtotal);
+ }
+
+ export function count(items) {
+   return items.length;
+ }
+${
+  round > 1
+    ? `@@ -20,3 +21,6 @@ export function count(items) {
+ export function empty() {
+   return [];
+ }
++
++export const iva = (base) => Math.round(base * 0.21 * 100) / 100;
++export const freeShipping = (base) => base >= 40;
+`
+    : ''
+}`;
+
+const guide = (round) => `# Guía del carrito
+
+El carrito muestra cada producto con su precio${round > 1 ? ' y la cantidad elegida' : ''}.
+
+## Envío
+
+El envío es gratis desde ${round > 1 ? '40' : '50'} euros.
+
+- Entrega en dos a cuatro días
+- Devoluciones durante treinta días
+${round > 1 ? '- Recogida en la tienda sin coste\n' : ''}`;
+
+const flow = (round) => `flowchart LR
+  carrito[Carrito] --> direccion[Dirección]
+  direccion --> pago[Pago]
+  pago --> listo[Pedido listo]
+${round > 1 ? '  direccion --> recogida[Recogida en tienda]\n  recogida --> pago\n' : ''}`;
+
+const prices = (round) => `id,producto,precio
+1,Linterna de latón,12
+2,Brújula de bolsillo,${round > 1 ? '22' : '24'}
+3,Cuaderno de bitácora,36
+${round > 1 ? '4,Farol de cubierta,48\n' : ''}`;
+
+async function makeAssets(browser) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  for (const round of [1, 2]) {
+    for (const [name, width, height] of [
+      ['carrito-1280', 1280, 900],
+      ['carrito-390', 390, 844],
+      ['detalle', 900, 620],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.setContent(shop(round, width));
+      await page.screenshot({ path: file(`r${round}-${name}.png`) });
+    }
+    await page.setContent(
+      [1, 2]
+        .map(
+          (n) =>
+            `<section style="height:960px;font:18px serif;padding:40px;break-after:page"><h1>Manual, página ${n}</h1><p>El carrito guarda lo elegido${round > 1 && n === 2 ? ' y avisa del envío gratis' : ''}.</p></section>`,
+        )
+        .join(''),
+    );
+    await page.pdf({ path: file(`r${round}-manual.pdf`), format: 'A4' });
+    const gif = spawnSync(
+      'ffmpeg',
+      [
+        '-y',
+        '-loglevel',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        `testsrc=size=240x160:rate=8:duration=1${round > 1 ? ',hue=s=0.4' : ''}`,
+        file(`r${round}-cargando.gif`),
+      ],
+      { windowsHide: true },
+    );
+    assert.equal(gif.status, 0, 'ffmpeg made no GIF');
+    text(`r${round}-carrito.diff`, diff(round));
+    text(`r${round}-guia.md`, guide(round));
+    text(`r${round}-flujo.mmd`, flow(round));
+    text(`r${round}-precios.csv`, prices(round));
+  }
+  text('leeme.md', '# Léeme\n\nEsto no cambia entre rondas.\n');
+  await context.close();
+}
+
+// Each round's files under the names an agent would give them.
+const roundFiles = (round) => [
+  [`r${round}-carrito-1280.png`, round > 1 ? 'carrito-1280-v2.png' : 'carrito-1280.png'],
+  [`r${round}-carrito-390.png`, round > 1 ? 'carrito-390-v2.png' : 'carrito-390.png'],
+  [`r${round}-detalle.png`, 'detalle.png'],
+  [`r${round}-carrito.diff`, 'carrito.diff'],
+  [`r${round}-guia.md`, 'guia.md'],
+  [`r${round}-flujo.mmd`, 'flujo.mmd'],
+  [`r${round}-precios.csv`, 'precios.csv'],
+  [`r${round}-cargando.gif`, 'cargando.gif'],
+  [`r${round}-manual.pdf`, 'manual.pdf'],
+  ['leeme.md', 'leeme.md'],
+];
+
+async function attachRound(round) {
+  const dir = join(assets, `round-${round}`);
+  mkdirSync(dir, { recursive: true });
+  for (const [from, to] of roundFiles(round)) {
+    writeFileSync(join(dir, to), readFileSync(file(from)));
+    await otea(['attach', item, join(dir, to)], 'quill');
+  }
+}
+
+async function startDesk() {
+  const server = spawn(
+    process.execPath,
+    [join(repo, 'site', 'scripts', 'throwaway-desk.mjs'), '0'],
+    { cwd: project, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
+  );
+  let log = '';
+  const up = await new Promise((ok, fail) => {
+    const feed = (data) => {
+      log += data;
+      const found = log.match(/\{.*\}/);
+      if (found) ok(JSON.parse(found[0]));
+    };
+    server.stdout.on('data', feed);
+    server.stderr.on('data', feed);
+    server.once('exit', () => fail(new Error('the desk stopped before serving')));
+    setTimeout(() => fail(new Error('the desk did not start')), 30000);
+  });
+  const id = JSON.parse(await otea(['projects', 'current', '--json'])).id;
+  const origin = `http://127.0.0.1:${up.port}`;
+  return {
+    id,
+    link: `${origin}/auth?token=${up.token}&next=${encodeURIComponent(`/p/${id}/`)}`,
+    // Ends the server this run started (it goes when its input does), and nothing else.
+    stop: () => server.stdin.end(),
+  };
+}
+
+const TITLE = 'Mostrar el IVA en el carrito';
+let item;
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function desk(browser, link, { width, height, scheme }) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    colorScheme: scheme,
+    locale: 'es-AR',
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(link);
+  await page.getByText(TITLE).first().click();
+  const open = page.getByRole('button', { name: /Leer uno a uno|Revisar la entrega/ }).first();
+  await open.waitFor();
+  return { context, page, open, errors };
+}
+
+const shot = async (page, name) => {
+  if (out) await page.screenshot({ path: join(out, `${name}.png`) });
+};
+const frames = async (page, name, count) => {
+  if (!out) return;
+  for (let i = 0; i < count; i++) {
+    await page.screenshot({ path: join(out, `${name}-${String(i).padStart(2, '0')}.png`) });
+    await sleep(60);
+  }
+};
+
+const rv = (page) => page.locator('.rv');
+const row = async (page, name) => {
+  const found = rv(page).locator('.rv-row', { hasText: name }).first();
+  await found.click();
+  await sleep(900);
+};
+const pill = async (page) => (await rv(page).locator('.rv-pill').innerText()).trim();
+const note = async (page, words) => {
+  const box = rv(page).locator('.rv-composer textarea');
+  await box.waitFor();
+  await box.fill(words);
+  await box.press('Control+Enter');
+  await box.waitFor({ state: 'detached' });
+};
+
+async function main() {
+  if (!existsSync(join(repo, 'ui', 'dist', 'index.html')))
+    throw new Error('the UI is not built: run npm run build:ui first');
+  const browser = await chromium.launch({ headless: true });
+  let server;
+  try {
+    await makeAssets(browser);
+    await otea(['init']);
+    // A board that takes any kind of file, and has the person look at what was done.
+    await otea(['board', 'add', 'Tasks', '--template', 'todos']);
+    await otea(
+      ['profile', '--model', 'claude-opus-5-5', '--effort', 'high', '--harness', 'claude-code'],
+      'quill',
+    );
+    const created = await otea(
+      [
+        'create',
+        '--collection',
+        'Tasks',
+        '--title',
+        TITLE,
+        '--field',
+        'What is needed=Una línea de IVA bajo el subtotal y el aviso de envío gratis',
+      ],
+      'lumen',
+    );
+    item = created.match(/[A-Z]+-\d+/)?.[0];
+    assert.ok(item, `no item id in: ${created}`);
+    await otea(['next', '--claim'], 'quill');
+    await attachRound(1);
+    await otea(['update', item, '--field', 'What I did=Sumé el subtotal del carrito.'], 'quill');
+    await otea(['handoff', item, '--note', 'Primera vuelta: el IVA aún no sale.'], 'quill');
+    server = await startDesk();
+
+    // The person sends the first round back, from the signed-in desk.
+    {
+      const { context, page } = await desk(browser, server.link, {
+        width: 1366,
+        height: 820,
+        scheme: 'light',
+      });
+      const status = await page.evaluate(
+        async ([id, on]) => {
+          const response = await fetch(`/p/${id}/api/items/${on}/send-back`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-otea-ui': '1' },
+            body: JSON.stringify({
+              round: 1,
+              notes: [],
+              reason: 'Falta el IVA y el aviso de envío.',
+            }),
+          });
+          return response.status;
+        },
+        [server.id, item],
+      );
+      assert.equal(status, 200, 'the first round was not sent back');
+      await context.close();
+    }
+    await otea(['next', '--claim'], 'quill');
+    await attachRound(2);
+    await otea(
+      ['update', item, '--field', 'What I did=Añadí el IVA y el aviso de envío.'],
+      'quill',
+    );
+    await otea(['handoff', item, '--note', 'Añadí el IVA y el aviso de envío.'], 'quill');
+
+    const main = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });
+    const { page, errors } = main;
+    await sleep(800);
+    await shot(page, 'item-1366-light');
+    await main.open.click();
+    await frames(page, 'open-1366', 10);
+    await rv(page).locator('.rv-rail .rv-row').first().waitFor();
+    await sleep(1500);
+    await shot(page, 'review-capture-1366-light');
+    console.log(`review open: ${await pill(page)}`);
+
+    // Walk every change.
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('n');
+      await sleep(750);
+    }
+    console.log(`after walking with n: ${await pill(page)}`);
+
+    // A zone note on a capture marked «needs a change».
+    await row(page, 'detalle.png');
+    await page.keyboard.press('x');
+    await rv(page).locator('.rv-composer textarea').waitFor();
+    await page.keyboard.press('Escape');
+    await rv(page).locator('.rv-composer').waitFor({ state: 'detached' });
+    await page.keyboard.press('c');
+    const stage = await rv(page).locator('.vw-pane[data-pane="1"] img').last().boundingBox();
+    assert.ok(stage, 'no capture to mark');
+    await page.mouse.move(stage.x + stage.width * 0.08, stage.y + stage.height * 0.12);
+    await page.mouse.down();
+    await page.mouse.move(stage.x + stage.width * 0.55, stage.y + stage.height * 0.22, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    await sleep(500);
+    await shot(page, 'note-box-1366-light');
+    await note(page, 'La franja amarilla tapa el título: bájala.');
+    await sleep(500);
+    await shot(page, 'zone-note-1366-light');
+
+    // A line note on the diff.
+    await row(page, 'carrito.diff');
+    await rv(page).locator('.rv-ln[data-kind="add"] .rv-num').nth(1).click();
+    await rv(page).locator('.rv-pinrow .btn.primary').click();
+    await note(page, 'Redondea el IVA una sola vez.');
+    await sleep(500);
+    await shot(page, 'line-note-1366-light');
+
+    // Aprobar says what is unseen, flagged and not sent, and nothing moves.
+    const approve = rv(page).locator('.rv-approve');
+    assert.equal(await approve.isDisabled(), false, 'Aprobar is disabled');
+    await approve.click();
+    const ask = rv(page).locator('.rv-ask').first();
+    await ask.waitFor();
+    const said = await ask.innerText();
+    console.log(`Aprobar says: ${said}`);
+    assert.match(said, /Marcaste 1 para cambiar y dejaste 2 notas/);
+    await sleep(600);
+    await shot(page, 'approve-asks-1366-light');
+
+    // The count is the command line's.
+    const before = await otea(['show', item]);
+    const cli = before.match(/Review of round 2: (\d+) of (\d+) files? not seen yet/);
+    const onScreen = (await pill(page)).match(/(\d+) de (\d+) sin ver/);
+    console.log(`CLI: ${cli?.[0] ?? 'all seen'}; review: ${await pill(page)}`);
+    if (cli) assert.deepEqual(onScreen?.slice(1, 3), cli.slice(1, 3));
+    else assert.match(before, /all the changed files seen/);
+
+    // The other sizes and themes.
+    for (const [width, height, scheme] of [
+      [1366, 820, 'dark'],
+      [1920, 1080, 'light'],
+      [1920, 1080, 'dark'],
+    ]) {
+      if (!out) break;
+      const other = await desk(browser, server.link, { width, height, scheme });
+      await other.open.click();
+      await sleep(2000);
+      const name = `${width}-${scheme}`;
+      await row(other.page, 'detalle.png');
+      await shot(other.page, `review-capture-${name}`);
+      await rv(other.page).locator('button[data-m="diff"]').click();
+      await sleep(1500);
+      await shot(other.page, `review-diff-${name}`);
+      await row(other.page, 'flujo.mmd');
+      await shot(other.page, `review-diagram-${name}`);
+      await row(other.page, 'carrito.diff');
+      await shot(other.page, `review-code-${name}`);
+      await rv(other.page).locator('.rv-sendback').click();
+      await sleep(600);
+      await shot(other.page, `send-list-${name}`);
+      errors.push(...other.errors);
+      await other.context.close();
+    }
+    if (out) {
+      await row(page, 'detalle.png');
+      await rv(page).locator('button[data-m="diff"]').click();
+      await sleep(1500);
+      await shot(page, 'review-diff-1366-light');
+      await row(page, 'flujo.mmd');
+      await shot(page, 'review-diagram-1366-light');
+    }
+
+    // Send it back with the notes as the reason.
+    await rv(page).locator('.rv-sendback').click();
+    await sleep(600);
+    await shot(page, 'send-list-1366-light');
+    await rv(page).locator('.rv-send').click();
+    await frames(page, 'sendback-1366', 12);
+    await rv(page).waitFor({ state: 'detached', timeout: 15000 });
+    await sleep(500);
+    await shot(page, 'sent-back-1366-light');
+
+    const shown = await otea(['show', item]);
+    const notes = shown
+      .split('\n')
+      .filter((line) =>
+        /Redondea el IVA|franja amarilla|Needs a change|Hay que cambiarlo/.test(line),
+      );
+    console.log(`otea show:\n${notes.join('\n')}`);
+    assert.match(shown, /detalle\.png.*zone x .*La franja amarilla/s);
+    assert.match(shown, /carrito\.diff.*line \d+.*Redondea el IVA/s);
+
+    // Leaving with the back arrow goes back to the card.
+    const again = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });
+    await again.open.click();
+    await sleep(1500);
+    await rv(again.page).locator('.rv-back').click();
+    await frames(again.page, 'close-1366', 12);
+    await rv(again.page).waitFor({ state: 'detached', timeout: 15000 });
+    errors.push(...again.errors);
+    await again.context.close();
+
+    assert.deepEqual(errors, [], 'the page threw');
+    await main.context.close();
+    console.log('review e2e ok');
+  } finally {
+    await browser.close();
+    server?.stop();
+  }
+}
+
+await main();

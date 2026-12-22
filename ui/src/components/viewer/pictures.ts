@@ -45,9 +45,7 @@ export function ahead(srcs: readonly (string | undefined)[]): void {
 }
 
 export type Picture =
-  | { state: 'loading' }
-  | { state: 'failed' }
-  | { state: 'ready'; w: number; h: number };
+  { state: 'loading' } | { state: 'failed' } | { state: 'ready'; w: number; h: number };
 
 // The pictures asked for, together: ready only when every one is, so a pair is drawn whole.
 export function usePictures(

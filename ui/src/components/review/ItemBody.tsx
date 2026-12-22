@@ -1,11 +1,12 @@
+import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { viewportOf } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
+import { Freed, isFreed } from '../evidence/Freed.tsx';
 import { useReview } from './context.tsx';
 import type { ReviewItem } from './model.ts';
 import { CodeView } from './views/CodeView.tsx';
 import { DataReview } from './views/DataView.tsx';
 import { DiagramView } from './views/DiagramView.tsx';
-import { PdfView } from './views/PdfView.tsx';
 import { PictureView, type Src, type Variant } from './views/PictureView.tsx';
 import { ProseView } from './views/ProseView.tsx';
 import { VideoView } from './views/VideoView.tsx';
@@ -13,15 +14,21 @@ import { rv } from './words.ts';
 
 // The view of an item, by its kind: each one is the best way to look at what it is.
 
+// The PDF engine is heavy: it comes when a PDF is first looked at.
+const PdfView = lazy(() => import('./views/PdfView.tsx').then((m) => ({ default: m.PdfView })));
+
 function PictureItem({ item, compact }: { item: ReviewItem; compact: boolean }) {
   const fileUrl = useFileUrl();
+  // The two sides are named by their rounds when they are of two; else «Antes» and «Ahora».
   const src = (e: ReviewItem['after'] | undefined, round: number | undefined): Src | undefined =>
     e ? { src: fileUrl(e), name: e.filename, evidence: e, ...(round ? { round } : {}) } : undefined;
-  const pairs = item.pairs ?? [{ before: item.before, after: item.after, how: 'none' as const }];
+  const pairs = item.pairs ?? [
+    { ...(item.before ? { before: item.before } : {}), after: item.after },
+  ];
   const variants: Variant[] = pairs.map((p) => {
     const vp = p.after ? viewportOf(p.after.filename) : null;
     const before = src(p.before, item.priorRound);
-    const after = src(p.after, item.round);
+    const after = src(p.after, item.priorRound ? item.round : undefined);
     return {
       key: String(p.after?.id ?? p.before?.id),
       label: vp ? rv(`vp.${vp}`) : (p.after?.filename ?? ''),
@@ -39,11 +46,49 @@ function PictureItem({ item, compact }: { item: ReviewItem; compact: boolean }) 
   return <PictureView item={item} variants={variants} compact={compact} startAt={startAt} />;
 }
 
+// What the product's own reader shows while it has not drawn the file: loading, failed, too large,
+// or only the file offered to download.
+const NOT_DRAWN = '.ev-code-state, .ev-offer, .ev-missing-note, [aria-busy="true"]';
+
+const isDrawn = (box: HTMLElement): boolean =>
+  box.childElementCount > 0 &&
+  !box.querySelector(NOT_DRAWN) &&
+  [...box.querySelectorAll('img')].every((img) => img.complete && img.naturalWidth > 0) &&
+  [...box.querySelectorAll('video, audio')].every((m) => (m as HTMLMediaElement).readyState >= 2);
+
+// Whether the reader inside the box has drawn its file, watched as it changes.
+function useDrawn(box: RefObject<HTMLDivElement | null>): boolean {
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    const node = box.current;
+    if (!node) return;
+    const look = () => setDrawn(isDrawn(node));
+    look();
+    const watch = new MutationObserver(look);
+    watch.observe(node, { childList: true, subtree: true, attributes: true });
+    // Pictures and media say they arrived without changing the page.
+    node.addEventListener('load', look, true);
+    node.addEventListener('loadeddata', look, true);
+    return () => {
+      watch.disconnect();
+      node.removeEventListener('load', look, true);
+      node.removeEventListener('loadeddata', look, true);
+    };
+  }, [box]);
+  return drawn;
+}
+
 function OtherView({ item }: { item: ReviewItem }) {
   const review = useReview();
+  const box = useRef<HTMLDivElement>(null);
+  const drawn = useDrawn(box);
+  const { showing } = review;
+  useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
   return (
     <div className="rv-other">
-      <div className="rv-other-in">{review.renderFile(item.after)}</div>
+      <div className="rv-other-in" ref={box}>
+        {review.renderFile(item.after)}
+      </div>
       <button
         type="button"
         className="btn quiet sm"
@@ -55,7 +100,47 @@ function OtherView({ item }: { item: ReviewItem }) {
   );
 }
 
+// A file freed to save disk space has no contents to draw: it says so, as everywhere, and no view
+// asks for it (which would read as «cannot be read»). What is still there is compared and drawn.
 export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean }) {
+  const sides = item.pairs ?? [
+    { after: item.after, ...(item.before ? { before: item.before } : {}) },
+  ];
+  const gone = [
+    ...new Map(
+      sides
+        .flatMap((p) => [p.after, p.before])
+        .flatMap((f) => (f && isFreed(f) ? [[f.id, f] as const] : [])),
+    ).values(),
+  ];
+  if (gone.length === 0) return <Drawn item={item} compact={compact} />;
+  const pairs = sides.flatMap((p) => {
+    if (!p.after || isFreed(p.after)) return [];
+    return [p.before && !isFreed(p.before) ? p : { after: p.after }];
+  });
+  const [first] = pairs;
+  const { before: _before, pairs: _pairs, ...rest } = item;
+  return (
+    <>
+      {gone.map((file) => (
+        <Freed key={file.id} evidence={file} />
+      ))}
+      {first?.after ? (
+        <Drawn
+          item={{
+            ...rest,
+            after: first.after,
+            ...('before' in first && first.before ? { before: first.before } : {}),
+            ...(item.pairs ? { pairs } : {}),
+          }}
+          compact={compact}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function Drawn({ item, compact }: { item: ReviewItem; compact: boolean }) {
   switch (item.kind) {
     case 'picture':
       return <PictureItem item={item} compact={compact} />;
@@ -70,7 +155,11 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
     case 'video':
       return <VideoView item={item} />;
     case 'pdf':
-      return <PdfView item={item} />;
+      return (
+        <Suspense fallback={<p className="rv-wait">{rv('opening')}</p>}>
+          <PdfView item={item} />
+        </Suspense>
+      );
     default:
       return <OtherView item={item} />;
   }

@@ -123,6 +123,10 @@ export function ProseView({ item }: { item: ReviewItem }) {
   useEffect(() => {
     if (label) review.size(item, label);
   }, [label, item, review]);
+  // Drawn: the file counts as seen if it stands.
+  const { showing } = review;
+  const drawn = texts.status === 'ready' && !!diff;
+  useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
 
   // A quote the new document no longer holds may be of a paragraph that left: it stands there.
   const where = (anchor: TextAnchor, earlier: boolean): Spot => {
@@ -263,7 +267,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
             key={p.note.id}
             number={notes.indexOf(p.note) + 1}
             text={p.note.text}
-            earlier={p.earlier ? prior : undefined}
+            earlier={p.earlier ? (p.note.round ?? prior) : undefined}
             stale={p.stale}
           />
         ))}
@@ -318,7 +322,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
               key={p.note.id}
               number={notes.indexOf(p.note) + 1}
               text={p.note.text}
-              earlier={p.earlier ? prior : undefined}
+              earlier={p.earlier ? (p.note.round ?? prior) : undefined}
               stale={p.stale}
               onShow={() => show(p)}
             />

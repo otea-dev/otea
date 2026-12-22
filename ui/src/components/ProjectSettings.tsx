@@ -17,6 +17,7 @@ import { TechDetails } from './AgentPrompt.tsx';
 import { AssistantAgentsSetting } from './AssistantAgentsSetting.tsx';
 import { ChecksSetting } from './ChecksSetting.tsx';
 import { CopyGlyph } from './CopyCommand.tsx';
+import { DiskSpaceSetting } from './DiskSpaceSetting.tsx';
 import { PageSection as Section } from './PageSection.tsx';
 import { PaperworkSetting } from './PaperworkSetting.tsx';
 import { PhoneTransport } from './PhoneTransport.tsx';
@@ -412,6 +413,8 @@ export function ProjectSettings({ version, connection, canWrite }: ProjectSettin
         onPreferences={() => app.go({ view: 'preferences' })}
         about={<VersionLine />}
         checks={<ChecksSetting canWrite={canWrite} version={version} connection={connection} />}
+        // Only the signed-in desk reads it (src/server/disk-api.ts).
+        space={canWrite ? <DiskSpaceSetting version={version} connection={connection} /> : null}
         phone={
           <PhoneTransport
             canWrite={canWrite}
@@ -433,6 +436,7 @@ export function SettingsBody({
   onPreferences,
   phone,
   checks,
+  space,
   about,
 }: {
   value: Settings;
@@ -442,6 +446,8 @@ export function SettingsBody({
   phone: ReactNode;
   // What Otea runs when an agent hands in: a live panel that reads the server itself.
   checks?: ReactNode;
+  // Disk space: a live panel that reads the server itself.
+  space?: ReactNode;
   // The version line, last and quiet: not a section of its own.
   about?: ReactNode;
 }) {
@@ -524,6 +530,15 @@ export function SettingsBody({
       >
         {phone}
       </Section>
+      {space ? (
+        <Section
+          name={t('space.section')}
+          sub={t('space.sectionSub')}
+          id={settingsSectionId('disk')}
+        >
+          {space}
+        </Section>
+      ) : null}
       <Section name={t('settings.sec.advanced')} sub={t('settings.sec.advancedSub')}>
         <TechDetails>
           <Advanced settings={value} repos={repos} canWrite={canWrite} />

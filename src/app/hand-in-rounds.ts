@@ -25,6 +25,15 @@ export function roundsOfItem(ctx: Context, item: ItemRecord): Round<EvidenceReco
   );
 }
 
+// What tells one hand-off from another: its step and the event that made it ('' before any). A
+// round's number does not: it starts again on each step.
+export const handInId = (round: Round<EvidenceRecord> | undefined): string =>
+  round ? `${round.step ?? ''}:${round.handoff}` : '';
+
+export function handInIdOf(ctx: Context, item: ItemRecord): string {
+  return handInId(roundsOfItem(ctx, item).at(-1));
+}
+
 // The round a review is on: the newest one handed in (1 before any).
 export function newestRound(ctx: Context, item: ItemRecord): number {
   return roundsOfItem(ctx, item).at(-1)?.n ?? 1;

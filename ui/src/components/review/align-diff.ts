@@ -25,6 +25,8 @@ export type AlignedDiff = {
 
 const CELL = 16;
 const DUST = 3;
+// How tall the mark of the seam left by removed rows is.
+const SEAM = 4;
 const INSERT = [60, 120, 255] as const;
 const MARK = [255, 38, 120] as const;
 
@@ -136,9 +138,6 @@ export function fillGaps(map: Int32Array, hb: number): void {
   }
 }
 
-// Shorter than this, a stretch that came or went is a line of text's worth of noise, not a band.
-const BAND = 6;
-
 // Runs of rows with the same answer, as bands.
 function bandsOf(flags: (y: number) => boolean, n: number): Band[] {
   const out: Band[] = [];
@@ -170,7 +169,8 @@ export function alignedDiff(
   const cells = new Uint16Array(cols * cellRows);
   let changed = 0;
   // Bands: after rows with no counterpart, and the gaps the older rows left between two that do.
-  const inserted = bandsOf((y) => rows[y] === -1, ha).filter((b) => b.h >= BAND);
+  // Whatever came or went counts, however thin and wherever it was, the top and the foot included.
+  const inserted = bandsOf((y) => rows[y] === -1, ha);
   const insertedRows = new Uint8Array(ha);
   for (const b of inserted) for (let y = b.y; y < b.y + b.h; y++) insertedRows[y] = 1;
   const removed: Band[] = [];
@@ -178,9 +178,10 @@ export function alignedDiff(
   for (let y = 0; y < ha; y++) {
     const b = rows[y] as number;
     if (b < 0) continue;
-    if (lastB >= 0 && b - lastB - 1 >= BAND) removed.push({ y, h: b - lastB - 1 });
+    if (b - lastB - 1 > 0) removed.push({ y, h: b - lastB - 1 });
     lastB = b;
   }
+  if (hb - lastB - 1 > 0) removed.push({ y: ha, h: hb - lastB - 1 });
   for (let y = 0; y < ha; y++) {
     const row = y * w;
     if (insertedRows[y]) {
@@ -194,10 +195,8 @@ export function alignedDiff(
       continue;
     }
     const b = rows[y] as number;
-    // A row with no partner that is too thin to be a band is compared with the nearest one above.
-    const from = b >= 0 ? b : Math.min(hb - 1, Math.max(0, y));
     for (let x = 0; x < w; x++) {
-      const i = (from * w + x) * 4;
+      const i = (b * w + x) * 4;
       const o = (row + x) * 4;
       const d = Math.max(
         Math.abs((before[i] ?? 0) - (after[o] ?? 0)),
@@ -266,6 +265,19 @@ export function alignedDiff(
         w: Math.min(w, (c1 + 1) * CELL) - c0 * CELL,
         h: Math.min(ha, (r1 + 1) * CELL) - r0 * CELL,
       });
+  }
+  // What went is a zone too: the seam where it was, marked, so the walk over the zones reaches it.
+  for (const gone of removed) {
+    const top = Math.max(0, Math.min(ha - SEAM, gone.y - SEAM / 2));
+    zones.push({ x: 0, y: top, w, h: Math.min(SEAM, ha) });
+    for (let y = top; y < Math.min(ha, top + SEAM); y++)
+      for (let x = 0; x < w; x++) {
+        const o = (y * w + x) * 4;
+        marks[o] = MARK[0];
+        marks[o + 1] = MARK[1];
+        marks[o + 2] = MARK[2];
+        marks[o + 3] = 150;
+      }
   }
   zones.sort((p, q) => p.y - q.y || p.x - q.x);
   return { marks, changed, inserted, removed, zones, rows };

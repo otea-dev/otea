@@ -1,0 +1,58 @@
+import { t } from '../../../i18n/i18n.ts';
+
+// Aprobar is never off for what was not seen. A press with files of the round not opened, parts the
+// step requires not attached, or notes left that go with no send-back, says so beside the button and a
+// second press approves anyway: the pattern a step's requirements already use (`shortGroupCaution`,
+// `useCaution`). Only a real block (a link that holds it back, a refusal of the server) turns the
+// button off, with its reason.
+
+export type Left = {
+  // Files of the round under review not opened in the reader, and how many there are.
+  unseen?: { n: number; total: number } | undefined;
+  // Parts the step requires that nothing was attached to.
+  required?: number | undefined;
+  // Notes the person left while reviewing: if they approve, they stay as notes of the round.
+  notes?: number | undefined;
+};
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+// What stands in the bar's status line while Aprobar asks: what was not done, in few words
+// («No revisaste 1 de 1 archivo · falta 1 obligatorio»), null when nothing is.
+export function v2Reason(o: Left): string | null {
+  const unseen = o.unseen && o.unseen.n > 0 ? o.unseen : undefined;
+  const pieces = [
+    unseen
+      ? t('iv2.reason.unseen', { n: unseen.n, total: unseen.total, count: unseen.total })
+      : null,
+    o.required && o.required > 0 ? t('iv2.reason.required', { count: o.required }) : null,
+    o.notes && o.notes > 0 ? t('iv2.reason.notes', { count: o.notes }) : null,
+  ].filter((piece): piece is string => piece !== null);
+  return pieces.length > 0 ? capital(pieces.join(' · ')) : null;
+}
+
+// The whole sentence of the question, for the hover and a screen reader: what was not done and how to
+// go on. What a step's requirements already say (`group`, which ends with its own «again») follows.
+export function v2Caution(
+  o: Left & {
+    group: string | null;
+    // The move's own name, said in «press Aprobar again».
+    action: string;
+  },
+): string | null {
+  const unseen = o.unseen && o.unseen.n > 0 ? o.unseen : undefined;
+  const notes = o.notes ?? 0;
+  const left =
+    unseen && notes > 0
+      ? t('iv2.again.both', { n: unseen.n, total: unseen.total, count: notes })
+      : unseen
+        ? t('iv2.again.unseen', { n: unseen.n, total: unseen.total, count: unseen.total })
+        : notes > 0
+          ? t('iv2.again.notes', { count: notes })
+          : null;
+  const required =
+    o.required && o.required > 0 ? t('iv2.again.required', { count: o.required }) : null;
+  const text = [left, required].filter((piece): piece is string => piece !== null).join('. ');
+  if (text === '') return o.group;
+  return o.group ? `${text}. ${o.group}` : t('iv2.again', { text, action: o.action });
+}
