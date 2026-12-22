@@ -110,10 +110,10 @@ function underline(el: HTMLTextAreaElement) {
       // The space added before the words is not underlined.
       const from =
         start + (el.value.slice(start, to).length - el.value.slice(start, to).trimStart().length);
-      before.data = el.value.slice(0, from);
+      before.textContent = el.value.slice(0, from);
       soft.textContent = el.value.slice(from, to);
       // A last line of nothing takes its room in a box, and none in a layer without this.
-      after.data = `${el.value.slice(to)}\u200b`;
+      after.textContent = `${el.value.slice(to)}\u200b`;
       place();
     },
     place,
