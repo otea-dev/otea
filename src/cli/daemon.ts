@@ -19,6 +19,7 @@ import {
   processStartAsync,
   psEnv,
   psProgram,
+  statStart,
   systemProgram,
 } from '../app/process-start.ts';
 import { readUiToken } from '../server/token.ts';
@@ -306,8 +307,8 @@ async function detachOnWindows(
     });
     helper.on('close', (code) => {
       clearTimeout(timer);
-      const [pid = 0, started] = printed.trim().split(' ').map(Number);
-      if (Number.isInteger(pid) && pid > 0) resolve([pid, started]);
+      const printedWrapper = startedWrapper(printed);
+      if (printedWrapper) resolve(printedWrapper);
       else if (timedOut) {
         reject(new Error(`PowerShell did not start otea serve in ${HELPER_TIMEOUT_MS / 1000} s`));
       } else {
@@ -319,17 +320,31 @@ async function detachOnWindows(
   return {
     failed: () => undefined,
     ended: () => !processAlive(wrapper),
-    kill: async () => {
-      const force = () => {
+    kill: () =>
+      endWrapper(wrapper, began, () => {
         spawnSync(systemProgram('taskkill.exe'), ['/PID', String(wrapper), '/T', '/F'], {
           windowsHide: true,
         });
-      };
-      return (await forceIfSame(wrapper, began, force)) === 'unsure'
-        ? `; its process (pid ${wrapper}) could not be told for sure, so it was not ended`
-        : '';
-    },
+      }),
   };
+}
+
+// The id and the start PowerShell printed for the process it started; undefined without an id.
+export function startedWrapper(printed: string): [number, number | undefined] | undefined {
+  const [pid = 0, started] = printed.trim().split(' ').map(Number);
+  return Number.isInteger(pid) && pid > 0 ? [pid, started] : undefined;
+}
+
+// Ends the tree of the server that never answered, if it is still the one started. Says, for the
+// failed start's message, what to do when that could not be told and nothing was ended.
+export async function endWrapper(
+  pid: number,
+  began: number | undefined,
+  force: () => void,
+  processes: Processes = SYSTEM,
+): Promise<string> {
+  if ((await forceIfSame(pid, began, force, processes)) !== 'unsure') return '';
+  return `; its process (pid ${pid}) was not ended, as Otea could not tell that it is still the same one: look with otea serve status; if it runs, run otea serve stop; otherwise end process ${pid} yourself`;
 }
 
 // Starts otea serve on its own, detached from the shell that ran this (a new session on
@@ -457,13 +472,23 @@ const STOP_TIMEOUT_MS = 10_000;
 // What ending a process asks of the system; a test gives its own table.
 export type Processes = {
   alive: (pid: number) => boolean;
-  startOf: (pid: number) => Promise<number | undefined>;
+  // `sure`: read with more time, after a read that did not answer.
+  startOf: (pid: number, sure?: boolean) => Promise<number | undefined>;
   signal: (pid: number, signal?: NodeJS.Signals) => void;
 };
 
 const SYSTEM: Processes = {
   alive: processAlive,
-  startOf: processStartAsync,
+  // Linux says it in /proc, also where `ps` has no start (BusyBox) or there is no `ps`. Both reads of
+  // an ending come from the same place.
+  startOf: async (pid, sure) => {
+    if (process.platform !== 'linux') return processStartAsync(pid, sure);
+    try {
+      return statStart(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+    } catch {
+      return undefined;
+    }
+  },
   signal: (pid, signal) => {
     process.kill(pid, signal);
   },
@@ -478,7 +503,8 @@ export async function forceIfSame(
   force: () => void,
   processes: Processes = SYSTEM,
 ): Promise<'ended' | 'forced' | 'unsure'> {
-  const now = await processes.startOf(pid);
+  let now = await processes.startOf(pid);
+  if (now === undefined && processes.alive(pid)) now = await processes.startOf(pid, true);
   if (!processes.alive(pid)) return 'ended';
   const identity = began === undefined ? 'unknown' : identityOf(now, began);
   if (identity === 'another') return 'ended';
@@ -497,6 +523,12 @@ export async function endServerProcess(
 ): Promise<void> {
   // Read before it is asked to end: afterwards there may be nothing to read, or another's.
   const began = await noted;
+  // Looked at again just before, seconds may have passed and on Windows this request is already a
+  // hard end. Only an id known to be another's is left alone.
+  if (began !== undefined && identityOf(await processes.startOf(pid), began) === 'another') {
+    removeServeFile(home, pid);
+    return;
+  }
   try {
     processes.signal(pid);
   } catch (error) {

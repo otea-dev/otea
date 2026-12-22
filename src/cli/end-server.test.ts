@@ -1,6 +1,55 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { processesOf } from '../../test/testing-table.ts';
-import { endServerProcess } from './daemon.ts';
+import { statStart } from '../app/process-start.ts';
+import { endServerProcess, endWrapper, startedWrapper } from './daemon.ts';
+
+// What Linux says of a process: the name may hold spaces and parentheses, field 22 is the start.
+describe('a start read from /proc', () => {
+  it('is field 22, whatever the name holds', () => {
+    const line = `42 (a ) b (c)) S ${Array.from({ length: 18 }, () => 1).join(' ')} 8675 0 0\n`;
+
+    expect(statStart(line)).toBe(86_750);
+    expect(statStart('nothing of the kind')).toBeUndefined();
+  });
+});
+
+// Windows: the server that never answered is ended with its whole tree, only if it is still the one
+// that was started.
+describe('ending a server that never answered', () => {
+  const started = 1_000_000_000_000;
+  const PID = 2_000_000_200;
+  const running = (start: number) =>
+    processesOf({ pid: PID, parent: 1, name: 'cmd.exe', started: start });
+  const end = async (printed: string, start: number) => {
+    const wrapper = startedWrapper(printed);
+    const force = vi.fn();
+    const said = await endWrapper(wrapper?.[0] ?? 0, wrapper?.[1], force, running(start));
+    return { said, force };
+  };
+
+  it('ends the one it started', async () => {
+    const { said, force } = await end(`${PID} ${started}`, started);
+
+    expect(force).toHaveBeenCalledOnce();
+    expect(said).toBe('');
+  });
+
+  it('ends nothing when the id is another process’s', async () => {
+    const { said, force } = await end(`${PID} ${started}`, started + 3_600_000);
+
+    expect(force).not.toHaveBeenCalled();
+    expect(said).toBe('');
+  });
+
+  it('ends nothing without its start, and says what to do', async () => {
+    const { said, force } = await end(`${PID}`, started);
+
+    expect(force).not.toHaveBeenCalled();
+    expect(said).toContain('otea serve status');
+    expect(said).toContain('otea serve stop');
+    expect(said).toContain(`end process ${PID}`);
+  });
+});
 
 // An id that ends a server may be another program's a moment later (Windows hands one out within
 // seconds): what is forced is only the process that was read, told apart by when it started. The
