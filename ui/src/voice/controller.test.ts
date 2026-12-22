@@ -254,6 +254,17 @@ describe('dictation', () => {
     expect(w.dictation.state()).toMatchObject({ kind: 'listening' });
   });
 
+  it('a page of this device that died loading says nothing of the computer’s model', async () => {
+    const w = world({ where: 'computer' });
+    w.have.add('parakeet');
+    const died = JSON.stringify({ 'otea-voice-page-gone': 'parakeet' });
+    w.kept.set('otea.voice.loading', died);
+    await w.dictation.press(w.owner);
+    expect(w.dictation.state()).toMatchObject({ kind: 'listening' });
+    // This device did run out: it stays known for the day it listens itself again.
+    expect(w.kept.get('otea.voice.loading')).toBe(died);
+  });
+
   it('a tab still loading the model is no lack of memory to another tab', async () => {
     const first = world();
     first.have.add('parakeet');
