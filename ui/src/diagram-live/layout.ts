@@ -445,5 +445,41 @@ export function arrange(
   }
   if (!missing.size) return fixed;
   if (!Object.keys(fixed).length) return autoLayout(view.nodes, view.edges, view.zones, aspect);
+  if (missing.size > MANY) return below(fixed, view, missing, aspect);
   return placeNew(fixed, view.nodes, view.edges, view.zones, missing);
+}
+
+// Past this many new boxes a spot is not searched for each: that froze the page for seconds and,
+// with no room left near their neighbours, stood them one on another.
+const MANY = 40;
+
+// The new boxes laid out among themselves, under all that is already placed.
+function below(
+  fixed: Positions,
+  view: Parameters<typeof arrange>[0],
+  missing: ReadonlySet<string>,
+  aspect: number,
+): Positions {
+  const fresh = view.nodes.filter((n) => missing.has(n.id));
+  const among = view.edges.filter((e) => missing.has(e.from) && missing.has(e.to));
+  const block = autoLayout(fresh, among, view.zones, aspect);
+  const held = view.nodes.filter((n) => !missing.has(n.id));
+  const under = union([
+    ...zoneRects(held, view.zones, fixed).values(),
+    ...held.map((n) => ({ ...(spotOf(fixed, n.id) as Point), w: BOX.w, h: BOX.h })),
+  ]) as Rect;
+  const top = union([...zoneRects(fresh, view.zones, block).values()]);
+  const spots = Object.values(block);
+  const x = under.x - Math.min(...spots.map((p) => p.x), top?.x ?? Number.POSITIVE_INFINITY);
+  const y =
+    under.y +
+    under.h +
+    ROW_GAP * 2 -
+    Math.min(...spots.map((p) => p.y), top?.y ?? Number.POSITIVE_INFINITY);
+  const out: Positions = { ...fixed };
+  for (const n of fresh) {
+    const p = spotOf(block, n.id) as Point;
+    setSpot(out, n.id, { x: Math.round(p.x + x), y: Math.round(p.y + y) });
+  }
+  return out;
 }

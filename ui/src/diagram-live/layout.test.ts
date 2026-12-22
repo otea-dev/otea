@@ -11,7 +11,7 @@ const zones = [
 const nodes = Array.from({ length: 121 }, (_, i) => ({
   id: `n${i}`,
   label: `n${i}`,
-  zone: i % 3 === 2 ? undefined : zones[i % 3]?.id,
+  ...(i % 3 === 2 ? {} : { zone: i % 3 === 0 ? 'a' : 'b' }),
   mine: [],
 }));
 const edges = Array.from({ length: 180 }, (_, i) => ({
