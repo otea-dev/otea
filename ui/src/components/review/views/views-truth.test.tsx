@@ -298,6 +298,14 @@ describe('two captures that were not taken alike', () => {
     },
   );
 
+  // Set side by side at one width the two heights differ by the widths alone: that is no change.
+  it('of two widths are given no difference of height in the rail', async () => {
+    seen({ b: 1280, a: 1440 });
+    const size = vi.spyOn(api, 'size');
+    await shown(1040, false);
+    expect(size.mock.lastCall?.[1]).toBe('1440×200');
+  });
+
   it('of one width where almost everything differs say what is known, and mark nothing', async () => {
     seen({ b: 400, a: 400 }, (side) =>
       Array.from({ length: 8 }, (_, i) =>
