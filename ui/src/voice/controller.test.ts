@@ -361,6 +361,46 @@ describe('dictation', () => {
     expect(order).toEqual(['download ended', 'removed']);
   });
 
+  it('of the taps made while the last words are written, the newest one listens', async () => {
+    const w = world();
+    w.have.add('parakeet');
+    await w.dictation.press(w.owner);
+    let write: (text: string) => void = () => undefined;
+    w.deps.engine.transcribe = () =>
+      new Promise((resolve) => {
+        write = resolve;
+      });
+    w.speak();
+    await settle();
+    const taps = ['second', 'third'].map((name) => ({
+      name,
+      id: { name },
+      lang: 'es' as const,
+      insert: () => undefined,
+    }));
+    const pressing = taps.map((tap) => w.dictation.press(tap));
+    w.deps.engine.transcribe = async () => 'Listo.';
+    write('Primero.');
+    await settle();
+    write('Primero.');
+    await Promise.all(pressing);
+    expect(w.dictation.state()).toMatchObject({ kind: 'listening' });
+    expect(w.dictation.owner()).toBe(taps[1]?.id);
+    expect(w.mic.opened).toBe(2);
+  });
+
+  it('a model being checked after its download is not released by an earlier timer', async () => {
+    const w = world();
+    await w.dictation.press(w.owner);
+    await w.dictation.pageHidden();
+    w.dictation.pageShown();
+    w.deps.engine.load = () => new Promise(() => undefined);
+    void w.dictation.accept();
+    await vi.advanceTimersByTimeAsync(IDLE_RELEASE_MS + 1);
+    expect(w.dictation.state()).toMatchObject({ kind: 'checking' });
+    expect(w.calls).not.toContain('release');
+  });
+
   it('a retry that was cancelled while it waited opens nothing', async () => {
     const w = world();
     w.have.add('parakeet');
