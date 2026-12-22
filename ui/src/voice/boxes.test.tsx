@@ -269,7 +269,7 @@ describe('dictation asked for in Preferences', () => {
     fake.failLoad(1);
     page = mount(<VoiceSettings />);
     await settle();
-    await press($('li[data-model="parakeet"] .btn'));
+    await press($('[data-model="parakeet"] .btn'));
     await press($('.vc-yes'));
     await appears(() => buttonNamed(page?.root as HTMLElement, 'Reintentar'));
     await retry();
@@ -286,7 +286,7 @@ describe('dictation asked for in Preferences', () => {
     });
     installDictation({ ...fake.deps, where: 'computer', held: computer.held });
     page = mount(<VoiceSettings />);
-    await appears(() => page?.root.textContent?.includes('En tu equipo:'));
+    await appears(() => page?.root.textContent?.includes('En tu equipo'));
     expect(buttonNamed(page.root, 'Borrar de tu equipo')).toBeUndefined();
     expect(page.root.textContent).toContain('Para borrarlo, usa Preferencias en tu equipo.');
   });
@@ -295,7 +295,7 @@ describe('dictation asked for in Preferences', () => {
     fake.hangDownload();
     page = mount(<VoiceSettings />);
     await settle();
-    await press($('li[data-model="parakeet"] .btn'));
+    await press($('[data-model="parakeet"] .btn'));
     await press($('.vc-yes'));
     expect(fake.downloading()?.aborted).toBe(false);
     page.unmount();

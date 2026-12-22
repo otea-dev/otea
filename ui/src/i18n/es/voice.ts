@@ -3,32 +3,23 @@
 export const voice = {
   'voice.dictate': 'Dictar',
   'voice.title': 'Dictado',
-  'voice.computer.consent':
-    'La primera vez, el modelo {name} se descarga desde Hugging Face en tu equipo ({mb} MB). El audio solo va a tu equipo, que lo convierte en texto. Otea no lo escribe en ningún momento.',
+  'voice.computer.consent': 'Se descarga desde Hugging Face en tu equipo.',
   'voice.computer.checking': 'Probando el modelo en tu equipo…',
   'voice.computer.offline': 'No hay conexión y el modelo no está en tu equipo.',
   'voice.computer.full': 'No hay espacio en tu equipo para el modelo.',
   'voice.computer.memory': 'A tu equipo le faltó memoria para el modelo.',
-  'voice.computer.note':
-    'Hablas y las palabras se escriben donde estás escribiendo. El audio solo va a tu equipo, que lo convierte en texto y lo tiene en memoria solo mientras tanto. Otea no lo escribe en ningún momento.',
-  'voice.computer.here': 'En tu equipo: {mb} MB',
+  'voice.computer.here': 'En tu equipo',
   'voice.computer.delete': 'Borrar de tu equipo',
-  'voice.place': 'Dónde se convierte la voz en texto',
+  'voice.place': 'Dónde se transcribe',
   'voice.place.computer': 'Tu equipo',
   'voice.place.here': 'Este dispositivo',
   'voice.error.unreachable': 'No se llega a tu equipo. Lo oído queda en la caja.',
   'voice.error.busy': 'Tu equipo atiende otro dictado. Espera un momento.',
   'voice.error.taken': 'Sigue en la otra ventana. Lo oído queda en la caja.',
   'voice.computer.deleteThere': 'Para borrarlo, usa Preferencias en tu equipo.',
-  'voice.consent':
-    'La primera vez se descarga el modelo {name} desde Hugging Face ({mb} MB). El audio no sale de este dispositivo: aquí se convierte en texto y no se guarda.',
-  'voice.consent.partial': 'Ya se descargaron {mb} MB.',
-  'voice.consent.lowMemory':
-    'Este dispositivo tiene poca memoria: el modelo ligero puede funcionar mejor.',
+  'voice.consent': 'Se descarga desde Hugging Face en este dispositivo.',
   'voice.consent.yes': 'Descargar {mb} MB',
   'voice.consent.no': 'Ahora no',
-  'voice.consent.light': 'Usar el ligero: {name} ({mb} MB, comete más errores)',
-  'voice.consent.full': 'Usar el preciso: {name} ({mb} MB)',
   'voice.licence': '{name}, licencia {licence}',
   'voice.downloading': 'Descargando {name}: {done} de {mb} MB',
   'voice.pause': 'Detener la descarga',
@@ -57,7 +48,6 @@ export const voice = {
   'voice.choose.parakeet.low':
     'El más preciso, pero puede no caber en la memoria de este dispositivo.',
   'voice.choose.whisper.low': 'Ligero: el indicado para este dispositivo, que tiene poca memoria.',
-  'voice.choose.computer': 'En tu equipo.',
   'voice.choose.stays': 'El audio no sale de este dispositivo.',
   'voice.choose.stays.computer': 'Se descarga en tu equipo, y el audio solo va a él.',
   'voice.error.denied': 'El navegador bloquea el micrófono. Permítelo aquí.',
@@ -74,18 +64,14 @@ export const voice = {
   'voice.retry': 'Reintentar',
   'voice.resume': 'Seguir la descarga',
   'voice.useLight': 'Usar el ligero: {name} ({mb} MB)',
+  'voice.useLight.short': 'Usar el ligero ({mb} MB)',
   'voice.section': 'Dictado',
-  'voice.settings.note':
-    'Hablas y las palabras se escriben donde estás escribiendo. El modelo funciona en este dispositivo; el audio no sale de él y no se guarda.',
   'voice.settings.insecure':
     'Esta página no puede usar el micrófono: necesita una dirección segura (HTTPS). En un teléfono, conéctalo con Tailscale.',
   'voice.settings.model': 'Modelo',
-  'voice.settings.parakeet': 'Más preciso. Reconoce 25 idiomas por sí solo. Necesita más memoria.',
-  'voice.settings.whisper':
-    'Ligero: se descarga y funciona más rápido, con más errores. Escribe en el idioma de la interfaz.',
-  'voice.settings.here': 'En este dispositivo: {mb} MB',
-  'voice.settings.partly': 'Descargado en parte: {done} de {mb} MB',
-  'voice.settings.absent': 'Sin descargar: {mb} MB',
+  'voice.settings.here': 'En este dispositivo',
+  'voice.settings.partly': 'Descargado en parte: {done} MB',
+  'voice.settings.absent': 'Sin descargar',
   'voice.settings.download': 'Descargar',
   'voice.settings.delete': 'Borrar de este dispositivo',
 } as const;

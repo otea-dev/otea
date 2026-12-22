@@ -215,13 +215,12 @@ export function useDictation({
   const open = shows !== null;
   const strip = useRef<Strip | null>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // The box that draws the border round the words.
+  const surface = () => field.current?.closest<HTMLElement>('.hb-composer') ?? field.current;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: surface reads the field as it is then
   useLayoutEffect(() => {
     if (!open) return;
-    const made = openStrip({
-      // The box that draws the border round the words.
-      surface: () => field.current?.closest<HTMLElement>('.hb-composer') ?? field.current,
-      stop: () => stopNow.current(),
-    });
+    const made = openStrip({ surface, stop: () => stopNow.current() });
     strip.current = made;
     setSlot(made.slot);
     return () => {
@@ -393,6 +392,7 @@ export function useDictation({
           state={state}
           open={mine && state.kind === 'consent'}
           mic={mic.current}
+          box={surface()}
         />
       ) : null}
     </VoiceSeat>

@@ -22,6 +22,34 @@ const littleMemory = () => {
   return memory !== undefined && memory <= 4;
 };
 
+const onPhone = () =>
+  typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches === true;
+
+// The model to recommend. This device's memory matters only when this device runs it, and a phone's
+// own model is never the recommended way.
+export const recommendedIn = (where: 'here' | 'computer'): ModelId | null =>
+  where === 'computer'
+    ? DEFAULT_MODEL
+    : onPhone()
+      ? null
+      : littleMemory()
+        ? LIGHT_MODEL
+        : DEFAULT_MODEL;
+
+// A model's row, here and in Preferences: its name, the recommended one marked, and its size.
+export function ModelName({ model, recommended }: { model: ModelId; recommended: boolean }) {
+  return (
+    <span className="vc-row-name">
+      {MODELS[model].name}
+      {recommended ? <em className="vc-rec">{t('voice.choose.recommended')}</em> : null}
+    </span>
+  );
+}
+
+export function ModelSize({ model }: { model: ModelId }) {
+  return <span className="vc-row-size">{sizeOf(model)} MB</span>;
+}
+
 export function Licence({ model }: { model: ModelId }) {
   const { name, licence, licenceUrl } = MODELS[model];
   return (
@@ -55,11 +83,8 @@ function Choice({ at, state }: { at: Dictation; state: State & { kind: 'consent'
       on = false;
     };
   }, [at]);
-  const left = megabytes(bytesOf(MODELS[pick]) - (here[pick] ?? 0));
-  const line = (model: ModelId) => {
-    const words = low ? (`voice.choose.${model}.low` as const) : (`voice.choose.${model}` as const);
-    return computer ? `${t(words)} ${t('voice.choose.computer')}` : t(words);
-  };
+  const line = (model: ModelId) =>
+    t(low ? (`voice.choose.${model}.low` as const) : (`voice.choose.${model}` as const));
   return (
     <div className="vc-choose">
       <b className="vc-title">{t('voice.title')}</b>
@@ -73,13 +98,8 @@ function Choice({ at, state }: { at: Dictation; state: State & { kind: 'consent'
               checked={pick === model}
               onChange={() => setPick(model)}
             />
-            <span className="vc-row-name">
-              {MODELS[model].name}
-              {model === recommended ? (
-                <em className="vc-rec">{t('voice.choose.recommended')}</em>
-              ) : null}
-            </span>
-            <span className="vc-row-size">{sizeOf(model)} MB</span>
+            <ModelName model={model} recommended={model === recommended} />
+            <ModelSize model={model} />
             <span className="vc-row-line">{line(model)}</span>
           </label>
         ))}
@@ -88,21 +108,29 @@ function Choice({ at, state }: { at: Dictation; state: State & { kind: 'consent'
         {t(computer ? 'voice.choose.stays.computer' : 'voice.choose.stays')}
       </p>
       <Button variant="primary" className="vc-yes" onClick={() => void at.accept(pick)}>
-        {t('voice.consent.yes', { mb: left })}
+        {getIt(pick, here[pick] ?? 0)}
       </Button>
     </div>
   );
 }
 
-// Above the microphone, its right edge by the microphone's; under it where there is no room above.
-const byMic = (mic: Element | null) => (card: HTMLElement) => {
+// The button that gets a model: the size its row says, or, with part of it there already, that the
+// download goes on (no second number to set against the first).
+const getIt = (model: ModelId, held: number) =>
+  held > 0 ? t('voice.resume') : t('voice.consent.yes', { mb: sizeOf(model) });
+
+// Whole over the box it is for, 8 px clear of it, its right edge by the microphone's; under the box
+// where there is no room above.
+const overBox = (mic: Element | null, box: Element | null) => (card: HTMLElement) => {
   if (!mic) return;
   const at = mic.getBoundingClientRect();
+  const around = (box ?? mic).getBoundingClientRect();
   const width = card.offsetWidth;
   const height = card.offsetHeight;
   card.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, at.right + 12 - width))}px`;
-  const above = at.top - height - 10;
-  card.style.top = `${above >= 8 ? above : Math.min(at.bottom + 10, window.innerHeight - height - 8)}px`;
+  const above = Math.min(at.top, around.top) - height - 8;
+  const under = Math.max(at.bottom, around.bottom) + 8;
+  card.style.top = `${above >= 8 ? above : Math.min(under, window.innerHeight - height - 8)}px`;
 };
 
 export function VoiceChooser({
@@ -110,19 +138,20 @@ export function VoiceChooser({
   state,
   open,
   mic,
+  box,
 }: {
   at: Dictation;
   state: State;
   open: boolean;
   mic: HTMLElement | null;
+  box: HTMLElement | null;
 }) {
   // What it showed last, kept while it goes.
   const last = useRef<(State & { kind: 'consent' }) | null>(null);
   if (state.kind === 'consent') last.current = state;
   const shows = last.current;
   if (!shows) return null;
-  const phone =
-    typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches === true;
+  const phone = onPhone();
   const close = () => {
     if (at.state().kind === 'consent') at.cancel();
   };
@@ -143,7 +172,7 @@ export function VoiceChooser({
       open={open}
       anchor={mic}
       edge="bottom"
-      place={byMic(mic)}
+      place={overBox(mic, box)}
       role="dialog"
       label={t('voice.title')}
       className="vc-pop"
@@ -207,15 +236,39 @@ const why = (at: Dictation, code: Failure) =>
 const checking = (at: Dictation) =>
   t(at.where() === 'computer' ? 'voice.computer.checking' : 'voice.checking');
 
-function Why({ at, state }: { at: Dictation; state: State & { kind: 'error' } }) {
+// In the strip there is room for one button: with a second way out, the light model is a quiet link
+// at the end of the words.
+function Why({
+  at,
+  state,
+  strip = false,
+}: {
+  at: Dictation;
+  state: State & { kind: 'error' };
+  strip?: boolean;
+}) {
   const again = !['offline', 'full'].includes(state.code);
+  const link = strip && again && state.light === true;
+  const light = strip
+    ? t('voice.useLight.short', { mb: sizeOf(LIGHT_MODEL) })
+    : t('voice.useLight', { name: MODELS[LIGHT_MODEL].name, mb: sizeOf(LIGHT_MODEL) });
   return (
     <>
-      <p role="alert">{why(at, state.code)}</p>
+      <p role="alert">
+        {why(at, state.code)}
+        {link ? (
+          <>
+            {' '}
+            <button type="button" className="vc-link" onClick={() => void at.switchToLight()}>
+              {light}
+            </button>
+          </>
+        ) : null}
+      </p>
       <div className="vc-acts">
-        {state.light ? (
+        {state.light && !link ? (
           <Button variant="text" size="sm" onClick={() => void at.switchToLight()}>
-            {t('voice.useLight', { name: MODELS[LIGHT_MODEL].name, mb: sizeOf(LIGHT_MODEL) })}
+            {light}
           </Button>
         ) : null}
         {again ? (
@@ -252,7 +305,7 @@ export function VoiceLine({ at, state }: { at: Dictation; state: State }) {
       ) : state.kind === 'ready' ? (
         <p role="status">{t('voice.ready')}</p>
       ) : state.kind === 'error' ? (
-        <Why at={at} state={state} />
+        <Why at={at} state={state} strip />
       ) : null}
       {state.kind === 'error' || state.kind === 'ready' ? (
         <button type="button" className="vc-x" aria-label={t('voice.close')} onClick={at.cancel}>
@@ -263,44 +316,19 @@ export function VoiceLine({ at, state }: { at: Dictation; state: State }) {
   );
 }
 
-// Preferences: what will be downloaded and the person's yes, how it goes, and why it could not,
-// with the licence beside it.
+// Preferences, under the models' rows: the person's yes for a download, how it goes, and why it
+// could not.
 export function VoiceSteps({ at, state }: { at: Dictation; state: State }) {
   if (state.kind === 'consent') {
-    const { model, held } = state;
-    const other: ModelId = model === LIGHT_MODEL ? DEFAULT_MODEL : LIGHT_MODEL;
-    const computer = at.where() === 'computer';
     return (
       <>
-        <p>
-          {t(computer ? 'voice.computer.consent' : 'voice.consent', {
-            name: MODELS[model].name,
-            mb: sizeOf(model),
-          })}
-        </p>
-        {held > 0 ? <p>{t('voice.consent.partial', { mb: megabytes(held) })}</p> : null}
-        {!computer && model !== LIGHT_MODEL && littleMemory() ? (
-          <p>{t('voice.consent.lowMemory')}</p>
-        ) : null}
+        <p>{t(at.where() === 'computer' ? 'voice.computer.consent' : 'voice.consent')}</p>
         <div className="vc-acts">
           <Button variant="primary" size="sm" className="vc-yes" onClick={() => void at.accept()}>
-            {t('voice.consent.yes', { mb: megabytes(state.total - held) })}
+            {getIt(state.model, state.held)}
           </Button>
           <Button size="sm" onClick={at.cancel}>
             {t('voice.consent.no')}
-          </Button>
-          <Button
-            variant="text"
-            size="sm"
-            onClick={() => {
-              at.choose(other);
-              void at.offer(other);
-            }}
-          >
-            {t(other === LIGHT_MODEL ? 'voice.consent.light' : 'voice.consent.full', {
-              name: MODELS[other].name,
-              mb: sizeOf(other),
-            })}
           </Button>
         </div>
       </>

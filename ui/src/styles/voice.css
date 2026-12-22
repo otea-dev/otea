@@ -2,8 +2,8 @@
    still change, the box's top edge stretched up while it listens or has something to say, and the
    window to choose a model. */
 
-/* A quiet icon like the others beside it. While it listens it takes your colour and a dot under it,
-   and the strip over the box says it in words. */
+/* A quiet icon like the others beside it. While it listens it takes your colour, and the strip over
+   the box says it in words. */
 .vc-mic {
   position: relative;
   flex: none;
@@ -24,16 +24,6 @@
 }
 .vc-mic[data-state] {
   color: var(--you-ink);
-}
-.vc-mic[data-state="listening"]::after {
-  content: "";
-  position: absolute;
-  bottom: 4px;
-  left: calc(50% - 2px);
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
 }
 /* The download, around it. */
 .vc-ring {
@@ -248,14 +238,29 @@
 .vc-box[data-kind="error"] p {
   color: var(--ink);
 }
+/* The dot hangs: every line of the words starts beside it. */
+.vc-box[data-kind="error"] p {
+  position: relative;
+  padding-inline-start: 14px;
+}
 .vc-box[data-kind="error"] p::before {
   content: "";
-  display: inline-block;
+  position: absolute;
+  inset-block-start: calc(0.675em - 3.5px);
+  inset-inline-start: 0;
   width: 7px;
   height: 7px;
-  margin-inline-end: 7px;
   border-radius: 50%;
   background: var(--warn);
+}
+/* A second way out, said in the words' own line. */
+.vc-link {
+  margin: -5px 0;
+  padding: 5px 0;
+  font: inherit;
+  color: var(--you-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .vc-acts {
   display: flex;
@@ -264,15 +269,9 @@
   gap: 8px;
 }
 /* In the strip one row: the words take what is left, in two lines if they must, then the action and
-   the close. Only two actions take a row of their own, and the strip is that much taller. */
+   the close. */
 .vc-slot .vc-acts {
   flex: none;
-}
-.vc-slot .vc-box:has(.vc-acts > :nth-child(2)) {
-  flex-wrap: wrap;
-}
-.vc-slot .vc-box:has(.vc-acts > :nth-child(2)) p {
-  flex-basis: 60%;
 }
 .vc-slot .vc-acts:empty {
   display: none;
@@ -308,8 +307,14 @@
 .pop.vc-pop {
   width: min(324px, calc(100vw - 24px));
 }
-.vc-pop .psurf {
+/* A card of its own over the box, whole: not a pop grown out of its trigger. */
+.pop.vc-pop.e-bottom .psurf {
   padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+}
+.vc-pop > .pline {
+  display: none;
 }
 .vc-choose {
   display: flex;
@@ -395,28 +400,56 @@
   min-height: 40px;
 }
 
-/* Preferences: the same steps, with their details. */
+/* Preferences: where it is transcribed, and the same rows as the first tap, each with what is there
+   and what can be done on its second line. */
 .vc-settings {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
-.vc-settings ul {
+.vc-where {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
 }
-.vc-settings li {
+.vc-where p {
+  margin: 0;
+}
+.vc-settings > p {
+  margin: 0;
+}
+.vc-settings .vc-row {
+  font-size: 13px;
+  cursor: default;
+}
+.vc-settings .vc-row label {
+  display: contents;
+  cursor: pointer;
+}
+.vc-settings .vc-row-line {
+  grid-column: 2;
+  align-self: center;
+  min-height: 28px;
+  padding-block: 5px;
+}
+.vc-row-acts {
   display: flex;
-  flex-direction: column;
+  grid-column: 3;
+  justify-content: flex-end;
   gap: 4px;
 }
-.vc-settings li p {
-  margin: 0;
+.vc-licences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.vc-licences .vc-licence {
+  font-size: inherit;
 }
 .vc-settings .vc-box {
   flex-direction: column;
