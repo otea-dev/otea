@@ -1,4 +1,4 @@
-<!-- otea-es source=bb598a4bfa29 sections=63daf9,d49ab6,317df1,ca9dad,754a17,734348,f9492c,4e797f -->
+<!-- otea-es source=23fbeb60ee2c sections=63daf9,d49ab6,317df1,ca9dad,754a17,734348,302cd2,4e797f -->
 # Dictado
 
 Hablas y Otea escribe las palabras donde estás escribiendo. Tu equipo, el que ejecuta Otea, convierte el audio en texto: desde un teléfono emparejado el audio va a tu equipo y a ningún otro lado. Está en memoria solo mientras se convierte en texto: Otea no lo escribe, no lo anota en un registro ni lo envía a otro lado (tu sistema igual puede pasar memoria a disco por su cuenta, al usar el archivo de intercambio o al hibernar). Si lo prefieres, un dispositivo puede ejecutar el modelo él mismo (abajo).
@@ -56,7 +56,7 @@ Elige uno en **Preferencias › Dictado**, que también dice qué tiene tu equip
 | Parakeet v3 (el predeterminado) | 670 MB | Más preciso. Reconoce 25 idiomas por sí solo. Necesita unos 2 GB de memoria en tu equipo mientras está cargado. | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), de NVIDIA |
 | Whisper base (ligero) | 78 MB | Se descarga y se carga más rápido, con unos 0,5 GB de memoria y más errores. Escribe en el idioma de la interfaz (inglés o español). | [MIT](https://github.com/openai/whisper/blob/main/LICENSE), de OpenAI |
 
-En tu equipo el modelo funciona en la CPU, en un proceso aparte de prioridad baja, con la mitad de sus núcleos (ocho como máximo). Unos minutos después del último dictado el proceso termina y devuelve la memoria. El equipo atiende un dictado por dispositivo y dos a la vez, con un modelo en memoria: mientras un dispositivo dicta, el segundo usa ese modelo, haya elegido el que haya elegido. Un modelo que no responde se detiene solo, y también uno para el que no hay memoria. Entonces Otea ofrece el ligero. El modelo también se comprueba cada vez que se carga: una parte dañada se descarta y solo esa parte se descarga de nuevo.
+En tu equipo el modelo funciona en la CPU, en un proceso aparte de prioridad baja, con la mitad de sus núcleos (ocho como máximo). Unos minutos después del último dictado el proceso termina y devuelve la memoria. El equipo atiende un dictado por dispositivo y dos a la vez, con un modelo en memoria: mientras un dispositivo dicta, el segundo usa ese modelo, haya elegido el que haya elegido. Un modelo que no responde se detiene solo, y también uno para el que no hay memoria. Entonces Otea ofrece el ligero. El modelo también se comprueba cada vez que se carga: una parte dañada se descarta y solo esa parte se descarga de nuevo. Un procesador muy antiguo, sin las instrucciones vectoriales de WebAssembly (SIMD), no puede ejecutar los modelos: Otea lo dice antes de descargar nada.
 
 ## En el dispositivo
 
