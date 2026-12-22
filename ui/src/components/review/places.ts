@@ -25,6 +25,8 @@ export type Places = AlignedDiff & {
   moved: boolean;
   // Almost nothing of either capture is in the other: the two may not have been taken alike.
   most: boolean;
+  // Some pixels differ that were judged too small to mark: the two are never said to be alike.
+  faint: boolean;
 };
 
 // The space that parts two things, one above the other and side by side (wider than a word's).
@@ -40,6 +42,13 @@ const ROOM = 4;
 // a pixel on an edge may stand and still be the same edge drawn again.
 const EDGE = 40;
 const SOFT = 24;
+// Two things another smoothing does not do, so they are changes although they stand on an edge: a
+// swing past FULL, and EVEN pixels or more in a line that all differ by much the same (within LIKE):
+// a border a pixel wider, a line of another shade. Measured on headless captures at 1x and 2x:
+// another build of the browser moves a pixel by at most 78, and no more than 5 alike in a line.
+const FULL = 110;
+const EVEN = 12;
+const LIKE = 4;
 // Fewer pixels than this that really differ are dust.
 const FEW = 2;
 // The differing parts of a thing are outlined alone when they are at most FEW_PARTS and this share
@@ -150,8 +159,14 @@ function things(shot: Shot, ground: number): Box[] {
 const overlapX = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w;
 
 // Where a thing of one capture stands in the other, in its own column: the nearest such row to where
-// it was, that no other thing has taken; null when it is not there.
-function find(from: Shot, box: Box, to: Shot, taken: readonly Box[]): number | null {
+// it was, that no other thing has taken, with how many of its pixels differ there (DUST at most);
+// null when it is not there.
+function find(
+  from: Shot,
+  box: Box,
+  to: Shot,
+  taken: readonly Box[],
+): { y: number; off: number } | null {
   if (box.x + box.w > to.w || box.h > to.h) return null;
   // The rows with most in them first: a wrong place is told at once.
   const busy = Array.from({ length: box.h }, (_, dy) => {
@@ -169,16 +184,18 @@ function find(from: Shot, box: Box, to: Shot, taken: readonly Box[]): number | n
       const i = ((box.y + dy) * from.w + box.x) * 4;
       const j = ((y + dy) * to.w + box.x) * 4;
       for (let x = 0; x < box.w; x++)
-        if (differs(from.data, i + x * 4, to.data, j + x * 4) && ++off > DUST) return false;
+        if (differs(from.data, i + x * 4, to.data, j + x * 4) && ++off > DUST) return null;
     }
-    return true;
+    return off;
   };
   const last = to.h - box.h;
   for (let far = 0; far <= Math.max(box.y, last - box.y); far++)
     for (const y of far === 0 ? [box.y] : [box.y - far, box.y + far]) {
       if (y < 0 || y > last) continue;
       const claimed = taken.some((t) => overlapX(t, box) && y < t.y + t.h && t.y < y + box.h);
-      if (!claimed && same(y)) return y;
+      if (claimed) continue;
+      const off = same(y);
+      if (off !== null) return { y, off };
     }
   return null;
 }
@@ -188,23 +205,50 @@ function match(from: Shot, list: readonly Box[], to: Shot) {
   const taken: Box[] = [];
   const found: { box: Box; y: number }[] = [];
   const not: Box[] = [];
+  let faint = false;
   for (const box of list) {
-    const y = find(from, box, to, taken);
-    if (y === null) not.push(box);
+    const at = find(from, box, to, taken);
+    if (at === null) not.push(box);
     else {
-      taken.push({ ...box, y });
-      found.push({ box, y });
+      taken.push({ ...box, y: at.y });
+      found.push({ box, y: at.y });
+      faint ||= at.off > 0;
     }
   }
-  return { found, not };
+  return { found, not, faint };
 }
 
-// The rows each of a thing's rows lined up with, and the pixels of it that really differ there; null
-// when a row of it lined up with nothing. A difference on an edge that the pixels around it already
-// hold is the same edge drawn again (another build of the browser, a hair of anti-aliasing), not a
-// change; on a plain ground, however faint, it is one.
-function realIn(box: Box, now: Shot, old: Shot, rows: Int32Array): Uint8Array | null {
+// Every run of EVEN differing pixels or more, along one way, that differ by much the same is marked.
+function evenRuns(by: Uint8Array, box: Box, across: boolean, out: Uint8Array): void {
+  const lines = across ? box.h : box.w;
+  const length = across ? box.w : box.h;
+  const at = (line: number, i: number) => (across ? line * box.w + i : i * box.w + line);
+  for (let line = 0; line < lines; line++) {
+    let from = 0;
+    for (let i = 1; i <= length; i++) {
+      const was = by[at(line, i - 1)] ?? 0;
+      const is = i < length ? (by[at(line, i)] ?? 0) : 0;
+      if (was && is && Math.abs(is - was) <= LIKE) continue;
+      if (was && i - from >= EVEN) for (let k = from; k < i; k++) out[at(line, k)] = 1;
+      from = i;
+    }
+  }
+}
+
+// The rows each of a thing's rows lined up with, and the pixels of it that really differ there, with
+// how many differ and were left out; null when a row of it lined up with nothing. A difference on an
+// edge that the pixels around it already hold is the same edge drawn again (another build of the
+// browser, a hair of anti-aliasing) and is left out, unless no smoothing does that (FULL, EVEN); on a
+// plain ground, however faint, it is a change.
+function realIn(
+  box: Box,
+  now: Shot,
+  old: Shot,
+  rows: Int32Array,
+): { mask: Uint8Array; left: number } | null {
   const out = new Uint8Array(box.w * box.h);
+  // How much each pixel of the box differs, 0 where it does not.
+  const by = new Uint8Array(box.w * box.h);
   const { w } = now;
   // The least and the most of one channel in the nine pixels around (x, y).
   const around = (shot: Shot, x: number, y: number, c: number): [number, number] => {
@@ -229,6 +273,7 @@ function realIn(box: Box, now: Shot, old: Shot, rows: Int32Array): Uint8Array | 
       if (!differs(now.data, i, old.data, j)) continue;
       let edge = false;
       let past = 0;
+      let most = 0;
       for (let c = 0; c < 3; c++) {
         const [nlo, nhi] = around(now, x, y, c);
         const [olo, ohi] = around(old, x, b, c);
@@ -236,11 +281,18 @@ function realIn(box: Box, now: Shot, old: Shot, rows: Int32Array): Uint8Array | 
         const is = now.data[i + c] ?? 0;
         const was = old.data[j + c] ?? 0;
         past = Math.max(past, olo - is, is - ohi, nlo - was, was - nhi);
+        most = Math.max(most, Math.abs(is - was));
       }
-      if (!edge || past > SOFT) out[(y - box.y) * box.w + (x - box.x)] = 1;
+      const k = (y - box.y) * box.w + (x - box.x);
+      by[k] = most;
+      if (!edge || past > SOFT || most > FULL) out[k] = 1;
     }
   }
-  return out;
+  evenRuns(by, box, true, out);
+  evenRuns(by, box, false, out);
+  let left = 0;
+  for (let k = 0; k < by.length; k++) if (by[k] && !out[k]) left++;
+  return { mask: out, left };
 }
 
 // The boxes that hold the marked pixels of a box, those that stand close as one.
@@ -303,16 +355,25 @@ function clusters(mask: Uint8Array, box: Box): Box[] {
 // table, a clock in a header, a caret), else the whole thing: differences all over it (a layout a few
 // pixels narrower) are one change of it, not dozens. `alone`: a thing that is the picture, parted
 // from nothing, is never cut up: no line is drawn for it.
-function narrowed(box: Box, now: Shot, old: Shot, rows: Int32Array, alone: boolean): Box[] {
-  const mask = realIn(box, now, old, rows);
-  if (!mask) return [box];
+function narrowed(
+  box: Box,
+  now: Shot,
+  old: Shot,
+  rows: Int32Array,
+  alone: boolean,
+): { parts: Box[]; faint: boolean } {
+  const real = realIn(box, now, old, rows);
+  if (!real) return { parts: [box], faint: false };
+  const { mask, left } = real;
   let n = 0;
   for (const marked of mask) n += marked;
-  if (n < FEW) return [];
-  if (alone) return [box];
+  if (n < FEW) return { parts: [], faint: n + left > 0 };
+  const faint = left > 0;
+  if (alone) return { parts: [box], faint };
   const parts = mergeZones(clusters(mask, box));
   const held = parts.reduce((sum, p) => sum + p.w * p.h, 0);
-  return parts.length <= FEW_PARTS && held <= SMALL * box.w * box.h ? parts : [box];
+  const few = parts.length <= FEW_PARTS && held <= SMALL * box.w * box.h;
+  return { parts: few ? parts : [box], faint };
 }
 
 // Both captures as RGBA at one width (`w`), heights `hb` and `ha`; the places are the newer one's.
@@ -331,6 +392,7 @@ export function changedPlaces(
     unbounded: false,
     moved: false,
     most: false,
+    faint: false,
   };
   // Every row is where it was, and alike.
   if (rows.changed === 0 && rows.inserted.length === 0 && rows.removed.length === 0) return none;
@@ -341,8 +403,10 @@ export function changedPlaces(
   // A page that changed its ground changed everywhere.
   let unbounded = differs(after, ground, before, groundOf(old));
   const here = things(now, ground);
-  const fresh = match(now, here, old).not;
-  const parts = fresh.map((box) => narrowed(box, now, old, rows.rows, big(box)));
+  const newer = match(now, here, old);
+  const fresh = newer.not;
+  const judged = fresh.map((box) => narrowed(box, now, old, rows.rows, big(box)));
+  const parts = judged.map((j) => j.parts);
   const told = parts.flat();
   unbounded ||= told.some(big);
   const zones: ChangedZone[] = told.filter((b) => !big(b));
@@ -352,12 +416,14 @@ export function changedPlaces(
   // What went: where its column has it now, unless something else came there.
   const there = things(old, groundOf(old));
   const older = match(old, there, now);
-  // Nearly nothing of either is in the other: said as such, never outlined.
-  const whole = parts.filter((p, i) => p.length === 1 && p[0] === fresh[i]).length;
+  // Nearly nothing of either is in the other, by how many things and by the room they take: said as
+  // such, never outlined. A large picture that stayed beside many lines that did not is no «all».
+  const whole = fresh.filter((box, i) => parts[i]?.length === 1 && parts[i]?.[0] === box);
+  const room = (boxes: readonly Box[]) => boxes.reduce((sum, b) => sum + b.w * b.h, 0);
+  const nearlyAll = (not: readonly Box[], all: readonly Box[]) =>
+    not.length >= MOST * all.length && room(not) >= MOST * room(all);
   const most =
-    here.length + there.length >= ENOUGH &&
-    whole >= MOST * here.length &&
-    older.not.length >= MOST * there.length;
+    here.length + there.length >= ENOUGH && nearlyAll(whole, here) && nearlyAll(older.not, there);
   for (const lost of older.not) {
     const column = older.found.filter((m) => overlapX(m.box, lost));
     const above = column.filter((m) => m.box.y + m.box.h <= lost.y);
@@ -382,12 +448,29 @@ export function changedPlaces(
 
   // A picture with nothing to part it by is told by its whole rows, when they explain all of it.
   if (unbounded && rows.changed === 0)
-    return { ...rows, loose: rows.zones, unbounded: false, moved: false, most: false };
+    return {
+      ...rows,
+      loose: rows.zones,
+      unbounded: false,
+      moved: false,
+      most: false,
+      faint: false,
+    };
+  // «Only moved» needs something that did.
+  const shifted =
+    rows.inserted.length + rows.removed.length > 0 || newer.found.some((m) => m.y !== m.box.y);
+  const moved = !unbounded && !redrawn && zones.length === 0 && shifted;
   return {
     ...none,
     zones: mergeZones(zones),
     unbounded,
-    moved: !unbounded && !redrawn && zones.length === 0,
+    moved,
     most,
+    faint:
+      newer.faint ||
+      older.faint ||
+      judged.some((j) => j.faint) ||
+      // Pixels differ and nothing above accounts for them.
+      (zones.length === 0 && !unbounded && !moved && rows.changed > 0),
   };
 }

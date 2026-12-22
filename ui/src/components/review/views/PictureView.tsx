@@ -61,6 +61,8 @@ type Result = {
   moved?: boolean;
   // Almost nothing of either capture is in the other.
   most?: boolean;
+  // Some pixels differ that were judged too small to mark.
+  faint?: boolean;
   inserted: Band[];
   removed: Band[];
   // How much of its size the capture was compared at.
@@ -162,7 +164,7 @@ export function PictureView({
   const [modePick, setMode] = useState<Mode | null>(start ?? null);
   const changed = !!before && !!after && before.evidence.sha256 !== after.evidence.sha256;
   const auto: Mode = !phone && both && changed ? 'side' : 'one';
-  const mode: Mode = both ? (modePick ?? auto) : 'one';
+  const picked: Mode = both ? (modePick ?? auto) : 'one';
   const [showing, setShowing] = useState<'after' | 'before'>('after');
   const [peek, setPeek] = useState(false);
   const side = both
@@ -208,6 +210,11 @@ export function PictureView({
   // captures are judged.
   const captures = item.kind === 'picture' && changed && !!A && !!B;
   const widths = captures ? alikeOf(B.w, A.w) : undefined;
+  // Between two widths the difference would be a plain picture: that way is shut.
+  const noDiff = !!widths;
+  const mode: Mode = noDiff && picked === 'diff' ? auto : picked;
+  const shut = (m: Mode) =>
+    noDiff && m === 'diff' ? { disabled: true, title: rv('diff.unlikeWidthWay') } : {};
 
   // The size of the change, for the rail: how many of the sizes changed, or the capture's size and
   // how much taller or shorter it came (a banner more is 159 px, said at once).
@@ -303,6 +310,7 @@ export function PictureView({
               unbounded: d.unbounded,
               moved: d.moved,
               most: d.most,
+              faint: d.faint,
               inserted: bands(d.inserted),
               removed: bands(d.removed),
               scale: f,
@@ -521,7 +529,9 @@ export function PictureView({
       else if (key === 'c' || key === 'C') setMarking((m) => !m);
       else if (key === 'Enter' && marking && !t.closest('button, a')) middle.current();
       else if (key === 'm' || key === 'M') {
-        if (both) setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length] ?? 'one');
+        // «Diferencia» is the last way: where it is shut, the turn starts again.
+        const next = MODES[(MODES.indexOf(mode) + 1) % MODES.length] ?? 'one';
+        if (both) setMode(noDiff && next === 'diff' ? 'one' : next);
       } else if (key === ' ' && mode === 'one' && both && !pressable(t)) {
         if (!e.repeat) {
           (window as unknown as { __rvSpace?: number }).__rvSpace = performance.now();
@@ -545,7 +555,7 @@ export function PictureView({
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('keyup', onUp, true);
     };
-  }, [compact, camera, both, tells, mode, stepZone, variants.length, marking]);
+  }, [compact, camera, both, tells, mode, noDiff, stepZone, variants.length, marking]);
 
   // ---- the panes ----
   const round = (s: Src | undefined) => (s?.round ? rv('round', { n: s.round }) : '');
@@ -630,6 +640,7 @@ export function PictureView({
           sameBytes: !changed,
           unbounded: !!done.unbounded,
           moved: !!done.moved,
+          faint: !!done.faint,
         };
   const zoneButton = (dir: 1 | -1) => (
     <button
@@ -860,6 +871,7 @@ export function PictureView({
           data-m={m}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setMode(m)}
+          {...shut(m)}
         >
           {rv(`mode.${m}`)}
         </button>
@@ -1030,6 +1042,7 @@ export function PictureView({
                         setMode(m);
                         setWays(false);
                       }}
+                      {...shut(m)}
                     >
                       {rv(`mode.${m}`)}
                     </button>

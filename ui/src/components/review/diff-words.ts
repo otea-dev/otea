@@ -21,6 +21,8 @@ type Found = {
   // Something changed that no outline could bound, or nothing did but its place.
   unbounded?: boolean;
   moved?: boolean;
+  // Some pixels differ that were judged too small to mark.
+  faint?: boolean;
 };
 
 // What the difference of two captures found, in words that are true of it: two files whose bytes
@@ -30,10 +32,13 @@ export function diffWords(found: Found): string {
   const none = () => {
     if (found.unbounded) return rv('diff.unbounded');
     if (found.sameBytes) return rv('diff.none');
-    return rv(found.moved ? 'diff.moved' : 'diff.nothingSeen');
+    if (found.moved) return rv('diff.moved');
+    return rv(found.faint ? 'diff.faint' : 'diff.nothingSeen');
   };
   const parts = [found.zones === 0 ? none() : rv('diff.zones', { count: found.zones })];
   if (found.zones > 0 && found.unbounded) parts.push(rv('diff.more'));
+  else if (found.faint && !found.unbounded && (found.zones > 0 || found.moved))
+    parts.push(rv('diff.faintMore'));
   if (found.scale < 1)
     parts.push(rv('diff.shrunk', { n: Math.max(1, Math.floor(found.scale * 100)) }));
   return parts.join(' · ');

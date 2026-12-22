@@ -1,6 +1,6 @@
-// Whether two captures were taken the same way, so that outlining what differs says something true.
-// «Not taken alike» is said of a width, which is a fact of the two files; with one width, only what
-// is known is said: almost everything differs, and they may have been taken differently.
+// Whether outlining what differs between two captures says something true. Of two widths only that
+// fact is said (another window, or the change itself: a wider dialog); with one width, only what is
+// known: almost everything differs, and they may have been taken differently.
 
 export type Alike = { why: 'width'; before: number; after: number } | { why: 'most' };
 
