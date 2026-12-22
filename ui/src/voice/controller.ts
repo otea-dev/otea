@@ -59,6 +59,8 @@ export interface Owner {
   begin?(): void;
   // What is heard so far, as it changes: the box writes it where it was begun.
   hear?(parts: Part[]): void;
+  // Lets go of what the box holds now, as sent: only the words that come after it are written.
+  releaser?(): () => void;
   // Every word of the listening that ended.
   insert(words: string): void;
   // The listening is over, with words or none.
@@ -399,8 +401,8 @@ export function createDictation(deps: Deps) {
     });
   };
 
-  // The last words being written, while they are.
-  let writing: Promise<void> = Promise.resolve();
+  // The last words being written, while they are: whether they all were, said as it ends.
+  let writing: Promise<boolean> = Promise.resolve(true);
 
   // Ends the listening: the words go to their box. `lost`: the microphone went away, said after.
   const finish = (lost: boolean) => {
@@ -409,7 +411,10 @@ export function createDictation(deps: Deps) {
     return writing;
   };
 
-  const write = async (lost: boolean, { model, parts }: State & { kind: 'listening' }) => {
+  const write = async (
+    lost: boolean,
+    { model, parts }: State & { kind: 'listening' },
+  ): Promise<boolean> => {
     const live = session;
     const mine = turn;
     const stream = mic;
@@ -418,7 +423,7 @@ export function createDictation(deps: Deps) {
     const last = stream?.flush?.();
     if (last) {
       await last;
-      if (mine !== turn) return;
+      if (mine !== turn) return false;
     }
     closeMic();
     let words: string;
@@ -426,16 +431,18 @@ export function createDictation(deps: Deps) {
       words = (await live?.stop()) ?? '';
     } catch (error) {
       if (mine === turn) broke(error, model);
-      return;
+      return false;
     }
-    if (mine !== turn) return;
+    if (mine !== turn) return false;
     session = null;
     releaseAfter(IDLE_RELEASE_MS);
     if (words !== '') owner?.insert(words);
     owner?.end?.();
-    if (lost) return fail('lost', model);
-    if (words === '') return fail('empty', model);
-    set({ kind: 'idle' });
+    // With the microphone gone, or nothing said, all that was heard is in the box.
+    if (lost) fail('lost', model);
+    else if (words === '') fail('empty', model);
+    else set({ kind: 'idle' });
+    return true;
   };
 
   const stop = () => finish(false);
@@ -449,7 +456,7 @@ export function createDictation(deps: Deps) {
   };
 
   // The audio held is given to the computer again, and its words go where the others are.
-  const again = (): Promise<void> => {
+  const again = (): Promise<boolean> => {
     if (state.kind !== 'error' || !state.kept || !session?.again) return writing;
     const { model } = state;
     const live = session;
@@ -458,14 +465,16 @@ export function createDictation(deps: Deps) {
     set({ kind: 'finishing', model, parts: [] });
     writing = asked.then(
       (words) => {
-        if (mine !== turn) return;
+        if (mine !== turn) return false;
         session = null;
         if (words !== '') owner?.insert(words);
         owner?.end?.();
         set({ kind: 'idle' });
+        return true;
       },
       (error: unknown) => {
         if (mine === turn) broke(error, model);
+        return false;
       },
     );
     return writing;
@@ -522,6 +531,9 @@ export function createDictation(deps: Deps) {
     if (state.kind === 'listening' || state.kind === 'finishing') {
       await (state.kind === 'listening' ? stop() : writing);
       if (!tap.alive()) return;
+      // They failed meanwhile and their audio is held: nothing else starts over it.
+      if ((state as State).kind === 'error' && (state as State & { kept?: string }).kept)
+        return settlePress(tap);
     }
     if (busy()) return settlePress(tap);
     const mine = ++turn;
@@ -638,6 +650,14 @@ export function createDictation(deps: Deps) {
     accept,
     stop,
     stalled,
+    // What was heard and is not in its box yet: for which box, and whether it is held for another
+    // try.
+    unwritten: (): { box: string | undefined; held: boolean } | null => {
+      if (state.kind === 'listening' || state.kind === 'finishing')
+        return { box: owner?.box, held: false };
+      return state.kind === 'error' && state.kept ? { box: owner?.box, held: true } : null;
+    },
+    releaser: (): (() => void) => owner?.releaser?.() ?? (() => undefined),
     cancel,
     choose: (model: ModelId) => {
       if (busy()) return;

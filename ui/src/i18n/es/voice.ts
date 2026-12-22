@@ -46,7 +46,9 @@ export const voice = {
   'voice.send.writing':
     'Aún no se envió: lo último todavía se está escribiendo. Vuelve a enviar cuando aparezca.',
   'voice.send.held':
-    'No se envió nada: lo último que dijiste aún no está escrito. Reintenta, o cierra el aviso del dictado para enviar sin eso.',
+    'No se envió nada: lo último que dijiste aún no está escrito. Reintenta, o cierra o descarta ese aviso para enviar sin eso.',
+  'voice.send.failed':
+    'No se envió nada: lo último que dijiste no se pudo escribir. Vuelve a enviar para mandar lo que está.',
   'voice.held': 'Lo último que dijiste aún no está escrito.',
   'voice.lost.words': 'Puede que parte de lo último que dijiste no haya quedado escrito.',
   'voice.ended': 'Dictado terminado',

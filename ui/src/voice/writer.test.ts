@@ -29,7 +29,7 @@ const two = () => {
 };
 const into = (box: HTMLTextAreaElement, change = vi.fn()) =>
   openWriter(
-    { field: () => box, here: () => true, change, keep: () => undefined },
+    { field: () => box, here: () => true, same: () => true, change, keep: () => undefined },
     { value: '', start: 0, end: 0 },
   );
 const say = [{ text: 'hola', firm: true }];

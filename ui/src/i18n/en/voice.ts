@@ -46,7 +46,9 @@ export const voice = {
   'voice.send.writing':
     'Not sent yet: the last words are still being written. Send again when they are in.',
   'voice.send.held':
-    'Nothing was sent: what you said last is not written yet. Try again, or close the dictation notice to send without it.',
+    'Nothing was sent: what you said last is not written yet. Try again, or close or discard that notice to send without it.',
+  'voice.send.failed':
+    'Nothing was sent: what you said last could not be written. Send again to send what is there.',
   'voice.held': 'What you said last is not written yet.',
   'voice.lost.words': 'Part of what you said last may not be written.',
   'voice.ended': 'Dictation ended',

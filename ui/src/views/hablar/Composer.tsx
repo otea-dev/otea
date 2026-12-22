@@ -351,8 +351,9 @@ export function Composer({
     return () => document.removeEventListener('keydown', press);
   }, []);
 
+  // False when it could not go: dictation then takes nothing as sent.
   const send = () => {
-    if (!ready) return;
+    if (!ready) return false;
     const sig = JSON.stringify([
       words,
       drafts.map(({ file }) => [file.name, file.size, file.lastModified]),

@@ -167,11 +167,11 @@ export function useDictation({
             : 'loading';
   const since = state.kind === 'listening' ? state.since : null;
 
-  // A send pressed while it listens, waiting for the last words: the box it was pressed in, what
-  // writes into it, what ends the watch on it, and whether it gave up waiting.
+  // A send pressed while its words are still to come, waiting for them: the box it was pressed in,
+  // how to take what it holds as sent, what ends the watch on it, and whether it gave up waiting.
   const asked = useRef<{
     box: string;
-    writer: Writer | null;
+    release: () => void;
     done: () => void;
     late?: boolean;
   } | null>(null);
@@ -292,6 +292,7 @@ export function useDictation({
           field: () => field.current,
           // Into the box only while it is the same one and in sight.
           here: () => here.current.key === from && movedTo(from) === from && seated(id, from),
+          same: () => here.current.key === from && movedTo(from) === from,
           change,
           keep: (words, was, now) => keepWords(from, words, was, now),
         },
@@ -314,6 +315,10 @@ export function useDictation({
         writer.current?.hear(parts);
       },
       insert: (words) => writer.current?.hear([{ text: words, firm: true }]),
+      releaser: () => {
+        const now = writer.current;
+        return () => now?.release();
+      },
       end: () => {
         if (told.current) told.current.over = true;
         writer.current?.close();
@@ -331,10 +336,10 @@ export function useDictation({
     );
   };
 
-  // A box's send, to be used in its place: while it listens it first ends the listening, waits a
-  // moment for the last words, and then sends what is seen.
+  // A box's send, to be used in its place (it answers false when it could not go): while words of
+  // the box are still to come it first ends the listening and waits a moment for them.
   const [due, setDue] = useState(0);
-  const send = useRef<(() => void) | null>(null);
+  const send = useRef<(() => unknown) | null>(null);
   // The last send went without waiting for all its words.
   const short = useRef(false);
   // What a box that was not emptied yet holds beyond what it sent: after a send that did not wait,
@@ -344,51 +349,62 @@ export function useDictation({
     if (added === null || !(/^\s/.test(added) || /\s$/.test(sent))) return now;
     return added.trimStart();
   };
-  const sends = (now: () => void) => {
+  const sends = (now: () => unknown) => {
     send.current = now;
     return () => {
       if (closing) return;
       short.current = false;
-      if (!listening) {
-        if (mine && held) {
+      // What was said for this box and is not in it yet, whichever drawing of it heard it: a box
+      // opened again is the same box.
+      const owed = loaded?.dictation().unwritten();
+      const ours = owed?.box !== undefined && movedTo(owed.box) === key;
+      if (!listening && (!ours || owed.held)) {
+        if (ours && !stays) {
           // The box would go, and the audio held was said for it.
-          if (!stays) {
-            toast({ msg: t('voice.send.held') });
-            return;
-          }
-          // Sent with what was provisional: the words still to be written are only those after it.
-          writer.current?.release();
+          toast({ msg: t('voice.send.held') });
+          return;
+        }
+        const release = ours ? loaded?.dictation().releaser() : undefined;
+        // Sent with what was provisional: the words still to be written are only those after it.
+        if (send.current?.() !== false && release) {
+          release();
           short.current = true;
         }
-        return send.current?.();
+        return;
       }
       setClosing(true);
       const waiting: NonNullable<typeof asked.current> = {
         box: key,
-        writer: writer.current,
+        release: loaded?.dictation().releaser() ?? (() => undefined),
         done: () => {},
       };
       asked.current = waiting;
       waiting.done = watchSeats(() => {
         if (asked.current === waiting && !seated(id, waiting.box)) leftUnsent();
       });
-      const last = Promise.resolve(loaded?.dictation().stop()).then(() => false);
-      const enough = new Promise<boolean>((resolve) =>
-        setTimeout(() => resolve(true), SEND_WAIT_MS),
-      );
-      void Promise.race([last, enough]).then(async (late) => {
-        const stalled = late && (await loaded?.dictation().stalled()) === true;
+      // How the words ended, noted as they end: a tap or a close that comes after changes nothing.
+      let whole: boolean | undefined;
+      const last = Promise.resolve(loaded?.dictation().stop()).then((all) => {
+        whole = all !== false;
+      });
+      const enough = new Promise<void>((resolve) => setTimeout(resolve, SEND_WAIT_MS));
+      void Promise.race([last, enough]).then(async () => {
+        const stalled = whole === undefined && (await loaded?.dictation().stalled()) === true;
         if (asked.current !== waiting) return;
-        // They may have been written while the computer was asked.
-        const at = loaded?.dictation();
-        const pending = late && at?.owner() === id && at.state().kind === 'finishing';
-        // It does not go without them when the computer does not answer, or the box goes with it.
-        if (stalled || (pending && !stays)) {
+        // It does not go when they could not be written, when the computer does not answer, or
+        // when they are late and the box goes with it.
+        if (whole === false || stalled || (whole === undefined && !stays)) {
           unask();
-          toast({ msg: t(stalled ? 'voice.send.stalled' : 'voice.send.writing') });
+          const at = loaded?.dictation();
+          // Why they could not is said by the notice; with it closed, this does.
+          if (whole !== false) {
+            toast({ msg: t(stalled ? 'voice.send.stalled' : 'voice.send.writing') });
+          } else if (!(at?.owner() === id && at.state().kind === 'error')) {
+            toast({ msg: t('voice.send.failed') });
+          }
           return;
         }
-        waiting.late = pending;
+        waiting.late = whole === undefined;
         setClosing(false);
         setDue((n) => n + 1);
       });
@@ -401,14 +417,9 @@ export function useDictation({
     if (!due || !waiting) return;
     if (waiting.box !== here.current.key || !seated(id, waiting.box)) return leftUnsent();
     unask();
-    // The last words could not be written: it would go without them. The strip says why. With no
-    // words at all, or the microphone gone, all that was heard is in the box.
-    const now = loaded?.dictation().owner() === id ? loaded.dictation().state() : undefined;
-    if (now?.kind === 'error' && now.code !== 'empty' && now.code !== 'lost') return;
     // It goes with what is seen: the words still to come are no part of it.
     short.current = waiting.late === true;
-    if (short.current) waiting.writer?.release();
-    send.current?.();
+    if (send.current?.() !== false && short.current) waiting.release();
   }, [due]);
 
   const live = state.kind === 'listening';

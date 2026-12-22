@@ -12,6 +12,8 @@ export interface Host {
   field(): HTMLTextAreaElement | null;
   // Whether the words may go into the field now: its box, in sight.
   here(): boolean;
+  // Whether the field still draws that box, in sight or not.
+  same(): boolean;
   change(change: Change): void;
   // It ended with its box gone: what that box held, what it should, and the words.
   keep(words: string, was: string, now: string): void;
@@ -142,6 +144,8 @@ export function openWriter(
     mirror = null;
   };
   const follow = () => {
+    // Gone, or drawing another box: the underline was this one's.
+    if (!el?.isConnected || !host.same()) return unmirror();
     mirror?.place();
     frame = requestAnimationFrame(follow);
   };
@@ -277,8 +281,9 @@ export function openWriter(
     release() {
       if (closed) return;
       read();
-      const at = el?.value.length ?? 0;
-      ink = { ...openInk(el?.value ?? '', at, at), done: ink.done + ink.shown.length };
+      // With the box elsewhere, what the element holds is not its text.
+      const value = host.here() ? (el?.value ?? '') : ink.value;
+      ink = { ...openInk(value, value.length, value.length), done: ink.done + ink.shown.length };
       latest = null;
       soft = null;
       unmirror();
