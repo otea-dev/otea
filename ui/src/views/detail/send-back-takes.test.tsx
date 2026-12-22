@@ -9,6 +9,7 @@ import { type Mounted, mount, press, settle, stubServer, typeInto } from '../../
 import type { CollectionView, Evidence, ItemEvent, ItemView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
+import type { MergeOnly } from './merge-only.ts';
 
 // A report from the field (Flor, 0.19): she left a comment on an image in the reader, pressed
 // Devolver and the item stayed where it was; the reader's Devolver took her back to the item's page to
@@ -17,7 +18,14 @@ import { ItemSheet } from './ItemSheet.tsx';
 // it is pressed. Pressed through the real ItemSheet; what is asserted is what was made and what stands
 // on the screen, never the whole sentences.
 
-const seen = vi.hoisted(() => ({ board: null as StudioBoard | null }));
+const seen = vi.hoisted(() => ({
+  board: null as StudioBoard | null,
+  merge: null as MergeOnly | null,
+}));
+vi.mock('./merge-only.ts', async (actual) => ({
+  ...(await actual<typeof import('./merge-only.ts')>()),
+  useMergeOnly: () => seen.merge,
+}));
 vi.mock('../board/studio-board.tsx', async (actual) => ({
   ...(await actual<typeof import('../board/studio-board.tsx')>()),
   useStudioBoard: () => seen.board,
@@ -222,6 +230,14 @@ const hand = {
 describe('Devolver inside the reader', () => {
   beforeEach(() => {
     stubServer((path) => (path.endsWith('/hand-in') ? hand : undefined));
+  });
+
+  it('says beside Aprobar that the round only merges main in, as the page does', async () => {
+    seen.merge = { branch: 'main', since: 'abcdef1234', tip: '1234567abc', files: [], diff: '' };
+    const root = open(review(0));
+    const reader = await openReader(root);
+    expect(reader.querySelector('.rv-say')?.textContent).toContain('abcdef1');
+    seen.merge = null;
   });
 
   it('marks no file as opened before it is drawn, whatever the review opens on', async () => {

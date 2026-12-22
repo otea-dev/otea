@@ -138,6 +138,62 @@ describe('a diagram whose earlier round cannot be read', () => {
   });
 });
 
+describe('the difference of two captures', () => {
+  // A canvas that reads every picture as the same blank page: nothing differs to the eye.
+  const blankCanvas = () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          fillRect: () => undefined,
+          drawImage: () => undefined,
+          getImageData: (_x: number, _y: number, w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+          }),
+          createImageData: (w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+          }),
+          putImageData: () => undefined,
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(20);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(20);
+  };
+  const said = async (sha: string, id: number) => {
+    blankCanvas();
+    const after = { ...file(id + 1, 'b.png', 'image'), sha256: sha };
+    const before = { ...file(id, 'b.png', 'image'), sha256: 'was' };
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <PictureView
+          item={item(after, before)}
+          start="diff"
+          variants={[
+            {
+              key: 'v',
+              label: 'b',
+              before: { src: `/b${id}`, name: 'b.png', evidence: before },
+              after: { src: `/a${id}`, name: 'b.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 100));
+    });
+    await settle();
+    const text = page.root.querySelector('.vw-diff')?.textContent;
+    vi.restoreAllMocks();
+    return text;
+  };
+
+  it('says «a la vista» when the bytes differ, «Sin diferencias» only when they are the same', async () => {
+    expect(await said('now', 930)).toBe('No encontré diferencias a la vista');
+    page?.unmount();
+    expect(await said('was', 940)).toBe('Sin diferencias');
+  });
+});
+
 describe('Space on a focused button', () => {
   it('presses the button: the view does not take the key', async () => {
     const after = file(911, 'a.png', 'image');

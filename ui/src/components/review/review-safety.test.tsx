@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type HandInItem,
@@ -7,7 +7,7 @@ import {
   progressOf,
   type Verdict,
 } from '../../../../src/core/hand-in.ts';
-import type { HandInView } from '../../api.ts';
+import { expectHandIn, type HandInView, moveItem } from '../../api.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
@@ -37,6 +37,10 @@ let base = 100;
 let files: Evidence[] = [];
 
 let round = 2;
+// Which hand-off the server reads: its step and event.
+let handoff = 'sconcept:5';
+// Whether the server can be asked about the hand-in.
+let reachable = true;
 let verdicts = new Map<number, Verdict>();
 const hand = (): HandInView => {
   const items = files.map((f): HandInItem => {
@@ -59,6 +63,7 @@ const hand = (): HandInView => {
   });
   return {
     item: 'CAM-4',
+    handoff,
     round,
     earlier: 1,
     rounds: [1, round],
@@ -88,6 +93,8 @@ beforeEach(() => {
   base += 10;
   files = [1, 2, 3].map((n) => file(base + n, `f${base + n}.log`));
   round = 2;
+  handoff = 'sconcept:5';
+  reachable = true;
   verdicts = new Map();
   posts = [];
   // The server keeps what it is told and answers with it.
@@ -115,7 +122,10 @@ beforeEach(() => {
       if (url.endsWith('/send-back')) return onSendBack(post);
       return json({});
     }
-    if (url.includes('/hand-in')) return json(hand());
+    if (url.includes('/hand-in')) {
+      if (!reachable) throw new TypeError('network');
+      return json(hand());
+    }
     return content();
   });
 });
@@ -193,6 +203,203 @@ const click = async () => {
 const sends = () => posts.filter((p) => p.url.endsWith('/send-back'));
 const marks = () => posts.filter((p) => p.url.endsWith('/review-marks'));
 const note: ReaderNote = { left: [], onSend: async () => true, pending: () => true };
+
+// The keyboard repeating a key held down.
+const hold = async (k: string) => {
+  await act(async () => {
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: k, repeat: true, bubbles: true }),
+    );
+  });
+  await settle();
+};
+const comeBack = async () => {
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  await settle();
+  await settle();
+};
+const glyph = (label: string) => review().querySelector(`.rv-row [aria-label="${label}"]`);
+const verdictSent = () => marks().filter((p) => p.body.verdict !== undefined);
+
+describe('one hand-off told from another', () => {
+  it('takes another step’s for newer even with a lower number, and does not approve it', async () => {
+    await open();
+    handoff = 'spolish:9';
+    round = 1;
+    await click();
+    await click();
+    expect(confirms).toBe(0);
+    expect(alerts()).toContain('Hay una entrega nueva');
+    expect(document.activeElement?.textContent).toBe('Ver la entrega nueva');
+  });
+
+  it('does not approve when it could not ask, and says so', async () => {
+    await open();
+    await click();
+    reachable = false;
+    await click();
+    await rest(100);
+    expect(confirms).toBe(0);
+    expect(alerts()).toContain('Otea no pudo comprobar');
+  });
+
+  it('gives the approval and the send-back the hand-off that was looked at', async () => {
+    const got: (string | undefined)[] = [];
+    await open(decide({ confirm: (at) => got.push(at) }), note);
+    await click();
+    await click();
+    expect(got).toEqual(['sconcept:5']);
+    await key('x');
+    await press(buttonNamed(review(), 'Cancelar'));
+    await rest(2000);
+    await press(review().querySelector('.rv-sendback'));
+    await press(review().querySelector('.rv-send'));
+    expect(sends()[0]?.body).toMatchObject({ handoff: 'sconcept:5' });
+  });
+
+  it('sends it with the page’s own approval move, once and only for that move', async () => {
+    expectHandIn('CAM-4', 'done', 'sconcept:5');
+    await moveItem('CAM-4', 'other', '');
+    await moveItem('CAM-4', 'done', '');
+    await moveItem('CAM-4', 'done', '');
+    expect(posts.map((p) => p.body.handoff)).toEqual([undefined, 'sconcept:5', undefined]);
+  });
+});
+
+// The page comes to hold a warning of its own after the review asked its question.
+function Warned() {
+  const [warn, setWarn] = useState<string | undefined>(undefined);
+  return (
+    <>
+      <button type="button" className="warns" onClick={() => setWarn('Falta una prueba.')}>
+        warn
+      </button>
+      <DeskReader
+        open
+        onClose={() => undefined}
+        evidence={files}
+        at={0}
+        onAt={() => undefined}
+        seen={new Set()}
+        decide={{ ...decide(), warn }}
+      />
+    </>
+  );
+}
+
+describe('a question beside Aprobar', () => {
+  it('is withdrawn by a warning of the page’s', async () => {
+    page = mount(<Warned />);
+    await settle();
+    await settle();
+    await click();
+    await press(page.root.querySelector('.warns'));
+    await click();
+    expect(confirms).toBe(0);
+  });
+
+  it('is withdrawn by a new hand-off, and asked afresh of it', async () => {
+    await open();
+    await click();
+    round = 3;
+    handoff = 'sconcept:8';
+    await comeBack();
+    await press(buttonNamed(review(), 'Ver la ronda 3'));
+    await click();
+    expect(confirms).toBe(0);
+    await click();
+    expect(confirms).toBe(1);
+  });
+
+  it('is withdrawn when the page does not take the move', async () => {
+    await open();
+    await click();
+    await click();
+    expect(confirms).toBe(1);
+    await rest(2100);
+    await click();
+    expect(confirms).toBe(1);
+    await click();
+    expect(confirms).toBe(2);
+  });
+});
+
+describe('«está bien» and «hay que cambiarlo»', () => {
+  it('take no «está bien» for a file not drawn, say why, and still take a flag', async () => {
+    content = () => new Promise<Response>(() => undefined);
+    await open();
+    await key('o');
+    expect(verdictSent()).toEqual([]);
+    expect(alerts()).toContain('no se puede dar por bueno');
+    await key('x');
+    expect(verdictSent().map((p) => p.body.verdict)).toEqual(['fix']);
+  });
+
+  it('are never given by a held key', async () => {
+    await open();
+    await hold('o');
+    await hold('x');
+    expect(verdictSent()).toEqual([]);
+  });
+
+  it('mark only the sizes of a capture that were shown', async () => {
+    const shot = (id: number, filename: string): Evidence => ({
+      ...file(id, filename),
+      kind: 'image',
+      contentType: 'image/png',
+    });
+    files = [shot(base + 1, 'carrito-1280.png'), shot(base + 2, 'carrito-390.png')];
+    await open();
+    await rest(100);
+    await key('o');
+    expect(verdictSent().map((p) => p.body.evidence)).toEqual([base + 1]);
+  });
+});
+
+describe('a mark’s answer', () => {
+  it('that arrives after a newer reading does not keep the old mark on the screen', async () => {
+    let answer: () => void = () => undefined;
+    onMark = (post) => {
+      verdicts.set((post.body as { evidence: number }).evidence, 'ok');
+      const then = json(hand());
+      // Another device took it back before this answer arrived.
+      verdicts.clear();
+      return new Promise<Response>((done) => {
+        answer = () => done(then);
+      });
+    };
+    await open();
+    await key('o');
+    await comeBack();
+    await act(async () => answer());
+    await rest(100);
+    expect(glyph('Bien')).toBeNull();
+  });
+
+  it('not saved is said until that same file is saved', async () => {
+    let failing = true;
+    onMark = (post) =>
+      failing && post.body.evidence === files[0]?.id
+        ? json({ error: { code: 'x', message: 'no' } }, 500)
+        : json(hand());
+    await open();
+    await key('o');
+    await rest(100);
+    await key('n');
+    await rest(100);
+    await key('o');
+    await rest(100);
+    expect(alerts()).toContain('Otea no guardó lo que marcaste');
+    failing = false;
+    await key('p');
+    await rest(100);
+    await key('o');
+    await rest(100);
+    expect(alerts()).not.toContain('Otea no guardó lo que marcaste');
+  });
+});
 
 describe('Aprobar', () => {
   it('never asks by calling the page’s approval: press, Escape, press approves nothing', async () => {
