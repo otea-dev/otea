@@ -57,7 +57,22 @@ describe.skipIf(!existsSync(templates))('the installer’s hold on the template'
       '!insertmacro _CHECK_APP_RUNNING',
     ]);
     const macro = between(ours(), '!macro customCheckAppRunning', '!macroend');
-    expect(macro.slice(-theirs.length)).toEqual(theirs);
+    const at = macro.indexOf(theirs[0] as string);
+    expect(macro.slice(at, at + theirs.length)).toEqual(theirs);
+  });
+
+  // The template asks «(...).Count -gt 0», which Windows PowerShell 5.1 answers with no for a single
+  // process (measured on a CI runner): one `otea wait` or `otea mcp` alone outlived the update. Its
+  // kill is a pipeline, which ends one as well as several.
+  it('ends a lone process, which the template’s search does not find', () => {
+    const macro = between(ours(), '!macro customCheckAppRunning', '!macroend');
+    expect(macro.slice(macro.indexOf('!insertmacro _CHECK_APP_RUNNING') + 1)).toEqual([
+      `\${If} $IsPowerShellAvailable == 0`,
+      `!insertmacro KILL_PROCESS "\${APP_EXECUTABLE_FILENAME}" 1`,
+      `\${EndIf}`,
+    ]);
+    const kill = between(once(), '!macro KILL_PROCESS _FILE _FORCE', '!macroend');
+    expect(kill.some((line) => line.includes('| % { Stop-Process '))).toBe(true);
   });
 
   it('brings in what the template leaves out when the macro is defined', () => {
