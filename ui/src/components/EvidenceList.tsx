@@ -1,6 +1,7 @@
 import { t } from '../i18n/i18n.ts';
 import type { Evidence } from '../types.ts';
 import { EvidenceViewer } from './evidence/EvidenceViewer.tsx';
+import { freedWords, isFreed } from './evidence/Freed.tsx';
 
 type EvidenceListProps = { evidence: Evidence[]; canWrite: boolean };
 
@@ -21,6 +22,7 @@ export function EvidenceList({ evidence, canWrite }: EvidenceListProps) {
               <span className="t-cap">{t(`evidence.kind.${entry.kind}`)}</span>
               <span className="evidence-name">{entry.filename}</span>
               {entry.caption ? <span className="t-small">{entry.caption}</span> : null}
+              {isFreed(entry) ? <span className="t-small">{freedWords(entry)}</span> : null}
             </div>
           </li>
         ),

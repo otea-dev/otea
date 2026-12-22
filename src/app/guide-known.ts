@@ -132,6 +132,8 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   // Nothing in the records says the window of the app was ever closed: the app says it when it
   // happens, and no history is read for it.
   tray: () => false,
+  // They have been to the setting and chose a time, or chose never.
+  space: (project) => exists(project, 'SELECT 1 FROM disk_policy LIMIT 1'),
   'editor-route': editedABoard,
   'editor-card': editedABoard,
   'editor-reads': editedABoard,

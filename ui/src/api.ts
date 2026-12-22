@@ -7,6 +7,7 @@ import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
+import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
 import type { Reason } from '../../src/core/landing-reason.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
@@ -692,6 +693,17 @@ export async function fetchRolePrompt(
 
 export async function fetchProjectSettings(signal: AbortSignal): Promise<ProjectSettings> {
   return (await get('/api/project/settings', signal)).json();
+}
+
+// Disk space (src/app/disk.ts): what the project takes, what each time would free, and the choice.
+export async function fetchDiskSpace(signal: AbortSignal): Promise<DiskView> {
+  return (await get('/api/project/space', signal)).json();
+}
+
+export async function postFreeAfter(
+  after: FreeAfter,
+): Promise<DiskView & { now: { files: number; bytes: number } }> {
+  return post('/api/project/space', { after });
 }
 
 // Otea's pre-push hook in every repo of the project that has none (Publicar's offer, P2S-R3-1).

@@ -5,6 +5,7 @@ import { attachFiles } from '../../api.ts';
 import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceModule } from '../../components/evidence/EvidenceModule.tsx';
+import { isFreed } from '../../components/evidence/Freed.tsx';
 import { ItemReview } from '../../components/evidence/item-evidence.ts';
 import { Pic } from '../../components/evidence/Pic.tsx';
 import { OptionsModule } from '../../components/OptionsModule.tsx';
@@ -431,7 +432,7 @@ export function bodySections(o: {
     if (block.kind === 'evidence' && looseBefore.length > 0)
       earlier.push(<EvidenceList key="loose-before" evidence={looseBefore} canWrite={canWrite} />);
     if (block.kind === 'evidence' && loose.length > 0) {
-      const images = canWrite ? loose.filter((e) => e.kind === 'image') : [];
+      const images = canWrite ? loose.filter((e) => e.kind === 'image' && !isFreed(e)) : [];
       const rest = loose.filter((e) => !images.includes(e));
       if (images.length)
         (reviewing ? pictures : evidence).push(<Figures key="figs" images={images} />);

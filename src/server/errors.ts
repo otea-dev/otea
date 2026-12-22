@@ -29,6 +29,7 @@ export const HTTP_STATUS: Readonly<Record<ErrorCode, ContentfulStatusCode>> = {
   file_not_found: 404,
   evidence_too_large: 413,
   evidence_not_accepted: 422,
+  file_freed: 410,
   module_required: 400,
   invalid_role: 400,
   invalid_relation: 400,

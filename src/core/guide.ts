@@ -32,6 +32,8 @@ export const GUIDE_MOMENTS = [
   { id: 'waiting', group: 'later', desk: true },
   { id: 'nofit', group: 'later', desk: true },
   { id: 'tray', group: 'later', desk: true },
+  // Otea's data passed a gigabyte: the closed items' heavy files can be freed (core/disk.ts).
+  { id: 'space', group: 'later', desk: true },
   // The editor's first visit, in the order its boxes follow one another (GUIDE_CHAIN), ending in Probar
   // and Publicar, which also come by themselves once a board has changes not published.
   { id: 'editor-route', group: 'later', desk: true },
@@ -127,6 +129,8 @@ export type GuideView = {
   lastToldAt: string | null;
   updated: boolean;
   now: string;
+  // Otea's data is past NOTICE_BYTES (core/disk.ts): measured for the desk until it was told.
+  big?: boolean;
 };
 
 export type GuideClaim = {

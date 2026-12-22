@@ -279,6 +279,9 @@ export const detail = {
   'evidence.viewport.desktop': 'Escritorio',
   'evidence.slider': 'deslizador',
   'evidence.sideBySide': 'lado a lado',
+  'evidence.freed': 'Archivo liberado el {date} para ahorrar espacio',
+  'evidence.freedMeta': '{size} · adjuntado el {date}',
+  'evidence.freedImage': '{file}: esta imagen se liberó para ahorrar espacio.',
   'evidence.md.noImage':
     '{path}: esta imagen no está adjunta. Adjúntala con ese nombre para verla aquí.',
   'evidence.divider': 'Divisor entre antes y después',

@@ -295,6 +295,25 @@ describe('a request that fits no board', () => {
   });
 });
 
+describe('a gigabyte of Otea’s data', () => {
+  const big = {
+    on: true,
+    seen: [],
+    lastToldAt: null,
+    updated: false,
+    now: '2026-01-01T00:00:00Z',
+    big: true,
+  };
+
+  it('is told on the desk that may change the setting, never on a phone', () => {
+    expect(due('space', facts())).toBe(false);
+    expect(due('space', facts({ guide: big }))).toBe(true);
+    expect(due('space', facts({ guide: big, phone: true }))).toBe(false);
+    const session = { canWrite: true, canConfigure: false, canManageDevices: false };
+    expect(due('space', facts({ guide: big, session }))).toBe(false);
+  });
+});
+
 describe('the window closed to the tray', () => {
   it('is due only in the desktop app, once the window was closed and is in sight', () => {
     expect(due('tray', facts())).toBe(false);

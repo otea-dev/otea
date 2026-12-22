@@ -27,6 +27,8 @@ export type ErrorCode =
   | 'file_not_found'
   | 'evidence_too_large'
   | 'evidence_not_accepted'
+  // A file freed to save disk space: its entry stands, the file is gone.
+  | 'file_freed'
   | 'module_required'
   | 'invalid_role'
   | 'invalid_relation'
