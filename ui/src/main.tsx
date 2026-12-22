@@ -76,8 +76,11 @@ import './styles/touch.css';
 import './styles/room.css';
 import './styles/guide.css';
 import './styles/moments.css';
+import './styles/project-switch.css';
+import { watchProjectSwitch } from './projects/switch-cord.ts';
 import { applyChoice, loadChoice } from './theme-dom.ts';
 
+watchProjectSwitch();
 applyChoice(loadChoice());
 applyMotionPref();
 startLanguage();
