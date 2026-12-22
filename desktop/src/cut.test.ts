@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProcessRow } from '../../src/cli/owner.ts';
-import { appRuns, createCut, lines, type Runs } from './cut.ts';
+import { type ProcessRow, withMsysParents } from '../../src/cli/owner.ts';
+import { appRuns, createCut, lines, listRuns, type Runs } from './cut.ts';
 
 const APP = 'C:\\Users\\ana\\AppData\\Local\\Programs\\Otea';
 const SCRIPT = `${APP}\\resources\\otea\\src\\cli\\main.ts`;
@@ -52,6 +52,46 @@ describe("the app's own otea that an update cuts", () => {
       { kind: 'mcp', who: 'Claude Code', count: 2 },
       { kind: 'wait', who: 'Codex', count: 1 },
     ]);
+  });
+
+  it('reads a command whose arguments are quoted', () => {
+    const quoted = [
+      row(10, 1, 'claude.exe'),
+      otea(12, 10, 'wait --collection "My Board" --as worker-b'),
+      otea(13, 10, 'mcp --project "C:\\My Projects\\bistro"'),
+      otea(14, 10, 'wait --collection "Two Words" --as "worker c"'),
+      otea(15, 10, 'mcp --as="worker d"'),
+    ];
+    expect(appRuns(quoted, WINDOWS).map(({ kind, name }) => ({ kind, name }))).toEqual([
+      { kind: 'wait', name: 'worker-b' },
+      { kind: 'mcp', name: undefined },
+      { kind: 'wait', name: 'worker c' },
+      { kind: 'mcp', name: 'worker d' },
+    ]);
+  });
+
+  it('finds through Git Bash’s own list the program a command of its shell runs under', async () => {
+    // Claude Code → bash → a fork of it, long gone → the stub Windows names as the parent.
+    const windows = [
+      row(10, 1, 'claude.exe'),
+      row(11, 10, 'bash.exe'),
+      row(16, 15, 'bash.exe'),
+      otea(17, 16, 'wait BUG-1'),
+    ];
+    // MSYS still links the command (under the stub's id) to the bash that forked it.
+    const posix = ['      100     1     100     11  ?  1000 10:00:00 /usr/bin/bash']
+      .concat('      101   100     101     16  ?  1000 10:00:01 /usr/bin/bash')
+      .join('\n');
+    // As the system is asked: program files only of the process the listing starts from, and above.
+    const list = async (signal: AbortSignal, start = 1) => {
+      const rows = windows.map((one) =>
+        one.pid === start ? { ...one, path: 'C:\\Git\\usr\\bin\\bash.exe' } : one,
+      );
+      return withMsysParents(rows, start, signal, async () => posix, false, () => 'ps.exe');
+    };
+    const runs = await listRuns(WINDOWS, list);
+    expect(lines(runs?.runs ?? [])).toEqual([{ kind: 'wait', who: 'Claude Code', count: 1 }]);
+    expect(runs?.runs[0]?.starter?.pid).toBe(10);
   });
 
   let home: string;
