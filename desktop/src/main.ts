@@ -108,7 +108,7 @@ import { TerminalSync } from './terminal-sync.ts';
 import { cooldown, throttle } from './throttle.ts';
 import { keepInTray } from './tray-close.ts';
 import { createUpdateDesk } from './update-desk.ts';
-import { cancelWhenOutOfSight, restartWithNotice } from './update-restart.ts';
+import { cancelWhenOutOfSight, restartWithNotice, stillWanted } from './update-restart.ts';
 import { type Notice, type Restart, startUpdates, type UpdateFlow, updateMode } from './updates.ts';
 import { stepZoom, wheelPace, type ZoomMove, zoomKey } from './zoom.ts';
 
@@ -417,7 +417,10 @@ class Shell {
       quitting: () => this.quitting,
       platform: process.platform,
     });
-    cancelWhenOutOfSight(this.win, () => this.flow?.cancelRestart());
+    cancelWhenOutOfSight(this.win, () => {
+      this.outOfSight++;
+      this.flow?.cancelRestart();
+    });
     this.win.on('focus', () => {
       if (IS_WIN) this.win.flashFrame(false);
       // Back after hours away: a newer Otea may be out.
@@ -784,17 +787,29 @@ class Shell {
   // Waits once for npm, then really updates (its quit is not held again).
   private applyUpdate(): void {
     const asked = this.update?.kind === 'restart' && !FAKE && !this.restarting;
+    const waits = asked && this.updates.sync.busy();
+    const seen = this.outOfSight;
     if (asked) {
       // From the tap: nothing else starts npm, any quit waits for this update, and the button says what
       // the wait is for (no new notice).
       this.updateAsked = true;
       this.updates.sync.freeze();
-      if (this.updates.sync.busy()) this.updates.center.setWaiting(true);
+      if (waits) this.updates.center.setWaiting(true);
     }
-    void this.waitForSync().then(() => {
+    void this.waitForSync().then(async () => {
       this.updates.center.setWaiting(false);
-      this.doUpdate();
-      // Nothing to install after all (the update went away meanwhile): the app can be quit again.
+      const go = await stillWanted({
+        waited: waits,
+        wentOutOfSight: () => this.outOfSight !== seen,
+        ask: () => {
+          // A tap on the tray's item: the question has to be in sight.
+          if (!this.win.isVisible()) this.show();
+          return this.updates.confirmRestart();
+        },
+      });
+      if (go) this.doUpdate();
+      // Not now, or nothing to install after all (the update went away meanwhile): the app can be
+      // quit again, and the update stays offered.
       if (asked && !this.restarting) {
         this.updateAsked = false;
         this.updates.sync.thaw();
@@ -804,6 +819,8 @@ class Shell {
   }
 
   private updateAsked = false;
+  // How many times the window has gone out of sight.
+  private outOfSight = 0;
 
   private doUpdate(): void {
     const update = this.update;
