@@ -490,12 +490,16 @@
 }
 /* the text is cut on a whole line, with its ellipsis, never through one: the clamp is on the text's
    own box (a button does not clamp) */
+/* three whole lines at most: cut between lines, never inside a word */
 .iv2-snip-t {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  display: block;
+  max-height: 4.5em;
   overflow: hidden;
+}
+.iv2-snip-h {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
 }
 .iv2-snip.prose {
   font: 400 15px / 1.5 var(--serif);

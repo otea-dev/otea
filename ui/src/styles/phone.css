@@ -1395,12 +1395,12 @@
 }
 .p-shot {
   position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   padding: 0;
   border: 0;
   cursor: pointer;
-  height: 124px;
   border-radius: 10px;
   overflow: hidden;
   background: var(--fig);
@@ -1411,22 +1411,29 @@
 .p-shot img {
   display: block;
   width: 100%;
-  height: calc(100% - 22px);
+  height: 102px;
   object-fit: contain;
 }
+/* The whole name, on as many lines as it takes, and what changed beside it: never over the picture. */
 .p-shot .cap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 22px;
-  padding: 3px 10px 4px;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: baseline;
+  gap: 2px 6px;
+  padding: 4px 8px 5px;
   background: var(--sheet);
-  font: 400 11px var(--mono);
+  font: 400 11px / 1.35 var(--mono);
   color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.p-shot .cap .nm {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p-card .p-file .fn {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .p-files {
   margin-top: 10px;
@@ -1545,12 +1552,7 @@
   color: var(--you);
 }
 .p-shot .mk {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: color-mix(in oklch, var(--sheet) 90%, transparent);
+  padding: 0;
 }
 .p-file.changed .ch {
   color: var(--you);

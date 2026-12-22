@@ -264,6 +264,12 @@ function Files({
   inCard?: boolean;
 }) {
   const roleWord = useSideWord();
+  // A file's side, said only where its name does not say it already («antes.png · antes»).
+  const plainly = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const side = (e: Evidence): string => {
+    const word = roleWord(e);
+    return word && !plainly(e.filename).includes(plainly(word)) ? word : '';
+  };
   const { images, files } = splitEvidence(evidence);
   const order = [...images, ...files];
   const [at, setAt] = useState<number | null>(null);
@@ -343,26 +349,29 @@ function Files({
     return at < 0 ? cardsIn.length : at;
   };
   cards.sort((a, b) => rank(a.key) - rank(b.key));
-  const fileRow = (e: Evidence) => (
-    <button
-      key={e.id}
-      type="button"
-      className="p-file"
-      data-ev-ids={e.id}
-      onClick={(ev) => open(e, ev.currentTarget)}
-    >
-      <span className="fn">{e.filename}</span>
-      <span className="kd">
-        {(e.module === null ? undefined : parts?.get(e.module)) ?? t(`evidence.kind.${e.kind}`)}
-        {roleWord(e) ? ` · ${roleWord(e)}` : ''}
-        {diffOrigin(e, files)
-          ? ` · ${t(diffOrigin(e, files) === 'branch' ? 'evidence.branchDiff' : 'evidence.agentFile')}`
-          : ''}
-      </span>
-      {mark(e)}
-      <Pin count={noted?.get(e.id)} />
-    </button>
-  );
+  // A file's row stands in its part's card: it adds only its side and where a diff came from, never
+  // the card's own title again.
+  const fileRow = (e: Evidence) => {
+    const origin = diffOrigin(e, files);
+    const adds = [
+      side(e),
+      origin ? t(origin === 'branch' ? 'evidence.branchDiff' : 'evidence.agentFile') : '',
+    ].filter(Boolean);
+    return (
+      <button
+        key={e.id}
+        type="button"
+        className="p-file"
+        data-ev-ids={e.id}
+        onClick={(ev) => open(e, ev.currentTarget)}
+      >
+        <span className="fn">{e.filename}</span>
+        {adds.length ? <span className="kd">{adds.join(' · ')}</span> : null}
+        {mark(e)}
+        <Pin count={noted?.get(e.id)} />
+      </button>
+    );
+  };
   const cardMark = (list: readonly Evidence[]): Mark | null => {
     const own = list.map((e) => marks?.get(e.id));
     if (own.includes('changed')) return 'changed';
@@ -415,10 +424,12 @@ function Files({
                     >
                       <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
                       <span className="cap">
-                        {e.filename}
-                        {roleWord(e) ? ` · ${roleWord(e)}` : ''}
+                        <span className="nm">
+                          {e.filename}
+                          {side(e) ? ` · ${side(e)}` : ''}
+                        </span>
+                        {mark(e)}
                       </span>
-                      {mark(e)}
                       <Pin count={noted?.get(e.id)} />
                     </button>
                   ))}
@@ -1154,7 +1165,9 @@ export function PhoneItem(p: PhoneItemProps) {
         ? t('toca.triage')
         : t('sheet.back');
 
-  const leadsWithActs = p.mode === 'qa' || p.mode === 'stuck' || p.mode === 'aside';
+  // A closed item's «Lo cerró…» stands under the route too, where the desk says it.
+  const leadsWithActs =
+    p.mode === 'qa' || p.mode === 'stuck' || p.mode === 'aside' || p.mode === 'receipt';
   const actsNode = docked ? null : (
     <Acts
       item={item}

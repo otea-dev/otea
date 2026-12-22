@@ -235,21 +235,36 @@ function Log({ part, marks, onRead }: PreviewProps) {
   );
 }
 
+// A document's first words: its heading, when it opens with one, apart from the paragraph after it.
+function opening(text: string): { heading: string; paragraph: string } {
+  const plain = (s: string) =>
+    s
+      .replace(/^\s*#+\s*/gm, '')
+      .replace(/[*_`]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const from = text.trimStart();
+  const first = from.split('\n', 1)[0] ?? '';
+  const heading = /^#+\s/.test(first) ? plain(first) : '';
+  const rest = heading ? from.slice(first.length) : from;
+  const paragraph =
+    rest
+      .split(/\n\s*\n/)
+      .map(plain)
+      .find(Boolean) ?? '';
+  return { heading, paragraph };
+}
+
 function Doc({ part, marks, onRead }: PreviewProps) {
   const files = latestFirst(part.here);
   const text = useText(files[0]);
-  const plain = text
-    ? text
-        .replace(/^#+\s*/gm, '')
-        .replace(/[*_`]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-    : '';
+  const { heading, paragraph } = opening(text ?? '');
   return (
     <div className="iv2-rows">
-      {plain ? (
+      {heading || paragraph ? (
         <button type="button" className="iv2-snip prose" onClick={() => onRead?.(files[0]?.id)}>
-          <span className="iv2-snip-t">{plain.slice(0, 600)}</span>
+          {heading ? <span className="iv2-snip-h">{heading}</span> : null}
+          {paragraph ? <span className="iv2-snip-t">{paragraph}</span> : null}
         </button>
       ) : null}
       <Names files={files} marks={marks} onRead={onRead} />

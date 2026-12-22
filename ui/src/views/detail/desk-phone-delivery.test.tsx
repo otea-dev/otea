@@ -47,6 +47,7 @@ const criaturas = {
         body: [
           { module: 'images', id: 'eart', label: 'Arte conceptual' },
           { module: 'log', id: 'eswamp', label: 'Barro' },
+          { module: 'files', id: 'etext', label: 'Texto' },
         ],
         side: [],
         row: [],
@@ -207,6 +208,48 @@ describe('what was delivered, on the desk and on the phone', () => {
     expect(phone.parts).toEqual(desk.parts);
     expect(desk.count).toBe('4 archivos');
     expect(phone.count).toContain(desk.count);
+  });
+
+  it('says nothing twice on the phone’s cards, and keeps the mark off the picture', async () => {
+    const item = stuck(
+      [handed(3, 12), back(4, 15), handed(5, 30), back(6, 35)],
+      [
+        file(1, 'eart', 'antes.png', 10),
+        { ...file(3, 'eart', 'antes.png', 28), role: 'before' },
+        { ...file(4, 'eart', 'portada.png', 28), role: 'after' },
+        file(5, 'eswamp', 'build.log', 28),
+      ],
+    );
+    const root = await open(item, true);
+    const captions = [...root.querySelectorAll('.p-shot .cap .nm')].map(text);
+    // The file's name says «antes» already; the other one needs its side said.
+    expect(captions.sort()).toEqual(['antes.png', 'portada.png · después']);
+    expect(root.querySelector('.p-shot > .mk')).toBeNull();
+    expect(root.querySelector('.p-shot .cap .mk')).not.toBeNull();
+    // A file's row does not repeat the title of the card it stands in.
+    const row = root.querySelector('.p-card .p-file');
+    expect(text(row?.querySelector('.fn'))).toBe('build.log');
+    expect(text(row)).not.toContain('Barro');
+  });
+
+  it('keeps a text preview’s heading apart from its paragraph', async () => {
+    const md = '# Capítulo 01\n\nCada sesión empieza\ndespacio.\n\n## Palabras\n\n- Arcano';
+    vi.stubGlobal('fetch', async () => new Response(md));
+    const item = stuck(
+      [handed(3, 12)],
+      [
+        {
+          ...file(9, 'etext', 'despues.md', 10),
+          kind: 'markdown',
+          contentType: 'text/markdown',
+        },
+      ],
+    );
+    const root = await open(item, false);
+    await settle();
+    const preview = root.querySelector('.iv2-snip.prose');
+    expect(text(preview?.querySelector('.iv2-snip-h'))).toBe('Capítulo 01');
+    expect(text(preview?.querySelector('.iv2-snip-t'))).toBe('Cada sesión empieza despacio.');
   });
 
   it('says of each part in the step’s checklist what its card says, under a heading', async () => {
