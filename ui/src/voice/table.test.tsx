@@ -91,8 +91,10 @@ function computer() {
   return {
     listen,
     waiting,
-    // Whether anything was said into the first box.
+    // Whether anything was said into the first box, and whether that audio is still to be written
+    // after a failure a try can get past.
     heard: () => sessions[0]?.heard === true,
+    holds: () => sessions[0]?.broke === 'passing' && !sessions[0].over,
     // Words of the first box are said and begin to come back.
     hears: async () => {
       const session = sessions[0];
@@ -478,9 +480,8 @@ describe.each(CASES)(
       const words = own.split(/\s+/).filter(Boolean);
       expect(words).toEqual(SAID.slice(0, words.length));
 
-      const unwritten = dictation().unwritten();
-      const offered =
-        unwritten?.held === true && !!unwritten.box?.endsWith('#t1') && offer() !== undefined;
+      // An offer counts when it is for the first box's audio: another failure's «try again» does not.
+      const offered = remote.holds() && offer() !== undefined;
       if (remote.heard()) {
         const whole = words.length === SAID.length;
         expect({ own, accounted: whole || offered || lostSaid() || released }).toEqual({
