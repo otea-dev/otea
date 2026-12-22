@@ -34,6 +34,7 @@ export function fakeDictation() {
   let hang = false;
   let signal: AbortSignal | undefined;
   let have = true;
+  let words = 'mundo entero.';
   const kept = new Map<string, string>();
   // The waits a test can hold open: the device answers only when it lets go.
   const gates = new Map<Wait, Promise<void>>();
@@ -48,7 +49,7 @@ export function fakeDictation() {
       },
       transcribe: async () => {
         await at('transcribe');
-        return 'mundo entero.';
+        return words;
       },
       release: () => undefined,
     },
@@ -112,6 +113,14 @@ export function fakeDictation() {
       kept.set('otea.voice.loading', JSON.stringify({ 'otea-voice-page-other': 'parakeet' }));
     },
     speak: () => chunk(new Float32Array(RATE).fill(0.2)),
+    // What the model will say it heard from now on.
+    hears: (next: string) => {
+      words = next;
+    },
+    // Still speaking: more of the same phrase, enough for the model to hear it again.
+    speakOn: () => chunk(new Float32Array(Math.round(RATE * 1.3)).fill(0.2)),
+    // A pause: the phrase closes and its text is firm.
+    pause: () => chunk(new Float32Array(RATE)),
     micOpen: () => open > 0,
     // The model is not on the device.
     missing: () => {
