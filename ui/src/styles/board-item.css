@@ -74,7 +74,28 @@
   color: var(--ink-3);
   white-space: nowrap;
 }
-/* what is missing is said in words and a bare box, in ink: red is for what is stuck or critical */
+/* what a step hands is a list to read, not to tick: its marks are a check or a small ring, never a
+   box that looks pressable */
+.bi-hand .bi-hand-h {
+  margin: 0 0 2px;
+  font: 500 11px / 1.4 var(--mono);
+  color: var(--ink-3);
+}
+.bi-hand .hc .bx,
+.bi-hand .hc.ok .bx {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  color: var(--ink);
+}
+.bi-hand .hc.miss .bx::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.25px var(--ink-3);
+}
+/* what is missing is said in words and a ring, in ink: red is for what is stuck or critical */
 .bi-check .hc.miss.req small {
   color: var(--ink-3);
 }

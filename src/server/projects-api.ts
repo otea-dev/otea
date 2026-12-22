@@ -48,7 +48,7 @@ const refuseWhenBusy = (env: Env) => {
 };
 
 // Reading what only the desk may change: the computer's signed-in browser, with no body to check.
-function assertDesk(c: Context, auth: Session): void {
+export function assertDesk(c: Context, auth: Session): void {
   assertSignedIn(c, auth);
   if (!auth.canConfigure(c)) {
     throw new RejectedRequest(

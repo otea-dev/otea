@@ -22,6 +22,33 @@
   border-radius: 7px;
 }
 
+/* A file freed to save disk space: its name, when it went and what is known of it. */
+.ev-freed {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 7px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.ev-freed + .ev-freed {
+  margin-top: 8px;
+}
+
+.ev-freed-name {
+  font-weight: 600;
+}
+
+.ev-freed-thumb {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+  padding: 8px;
+  font-size: 12px;
+  text-align: center;
+}
+
 /* A required part still empty is the one thing a review must not pass over: red, dashed. */
 .ev-empty[data-required="true"] {
   background: color-mix(in oklch, var(--warn) 5%, transparent);

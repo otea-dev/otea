@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { Context } from 'hono';
 import { evidenceToServe } from '../app/evidence.ts';
+import { remakePreviews } from '../app/facts.ts';
 import type { Project } from '../app/project.ts';
 import type { EvidenceRecord } from '../store/queries.ts';
 
@@ -64,6 +65,8 @@ function matches(header: string | undefined, etag: string): boolean {
 
 export function serveEvidence(c: Context, project: Project, id: string): Response {
   const { evidence, path } = evidenceToServe(project, id);
+  // Previews cleared to save space are made again once somebody opens the file.
+  remakePreviews(project, evidence);
   return serveStored(c, project, evidence, path);
 }
 

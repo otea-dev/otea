@@ -6,6 +6,7 @@ import { common } from './en/common.ts';
 import { detail } from './en/detail.ts';
 import { guide } from './en/guide.ts';
 import { hablar } from './en/hablar.ts';
+import { itemV2 } from './en/item-v2.ts';
 import { landing } from './en/landing.ts';
 import { phone } from './en/phone.ts';
 import { projects } from './en/projects.ts';
@@ -38,4 +39,5 @@ export const en = {
   ...projects,
   ...topics,
   ...guide,
+  ...itemV2,
 } as const;

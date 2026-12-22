@@ -131,6 +131,8 @@ type RowProps = {
   busy?: boolean;
   // On its way out: it folds away into its node's line, the way it came.
   leaving?: boolean;
+  // The answer that takes the place of the hollow drawn for it.
+  landed?: boolean;
   className?: string | undefined;
   children: ReactNode;
 };
@@ -163,6 +165,7 @@ function Row({
   fresh,
   busy = false,
   leaving = false,
+  landed = false,
   className,
   children,
 }: RowProps) {
@@ -177,21 +180,47 @@ function Row({
       style={{ '--x': `${lane === 'assistant' ? X_ASSISTANT : X_YOU}px` } as CSSProperties}
     >
       {lane === 'assistant' ? <AssistantNode busy={busy} /> : <NodeGlyph look="yours" />}
-      <Body key={bodyKey} fresh={fresh}>
+      <Body key={bodyKey} fresh={fresh} landed={landed}>
         {children}
       </Body>
     </div>
   );
 }
 
-function Body({ fresh, children }: { fresh: boolean; children: ReactNode }) {
+// The answer where its hollow was: its words are drawn out, and the hollow stays as its edge a
+// moment (hablar.css). Nothing moves to get there.
+function land(body: HTMLElement | null) {
+  if (!body) return;
+  if (reduced()) {
+    body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: C.drift });
+    return;
+  }
+  body.animate([{ clipPath: 'inset(-8px 100% -8px -12px)' }, { clipPath: 'inset(-8px -12px)' }], {
+    duration: 340,
+    easing: C.settle,
+  });
+}
+
+function Body({
+  fresh,
+  landed,
+  children,
+}: {
+  fresh: boolean;
+  landed: boolean;
+  children: ReactNode;
+}) {
   const body = useRef<HTMLDivElement>(null);
+  // Decided as it first appears: the hollow is gone from then on.
+  const [fromHollow] = useState(fresh && landed);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when it first appears
   useLayoutEffect(() => {
-    if (fresh) unfold(body.current, body.current?.parentElement?.querySelector('.nd') ?? null);
+    if (!fresh) return;
+    if (fromHollow) land(body.current);
+    else unfold(body.current, body.current?.parentElement?.querySelector('.nd') ?? null);
   }, []);
   return (
-    <div className="hb-body" ref={body}>
+    <div className={fromHollow ? 'hb-body hb-landed' : 'hb-body'} ref={body}>
       {children}
     </div>
   );
@@ -559,21 +588,26 @@ function Thinking({ progress }: { progress: Progress }) {
           <p className="hb-silent-do">{t('hablar.silent.do')}</p>
         </div>
       ) : (
-        <div className="hb-thinking" role="status">
-          <span className="bar" aria-hidden="true" />
-          {count === 0 ? (
-            t('hablar.thinking')
-          ) : (
-            <span>
-              {sentence('hablar.working')}
-              {lastAct === null
-                ? null
-                : t('hablar.working.last', {
-                    when: agoLabel(new Date(lastAct).toISOString(), now),
-                  })}
-            </span>
-          )}
-        </div>
+        <>
+          <div className="hb-thinking" role="status">
+            {count === 0 ? (
+              t('hablar.thinking')
+            ) : (
+              <span>
+                {sentence('hablar.working')}
+                {lastAct === null
+                  ? null
+                  : t('hablar.working.last', {
+                      when: agoLabel(new Date(lastAct).toISOString(), now),
+                    })}
+              </span>
+            )}
+          </div>
+          {/* The answer to come, drawn as a hollow while the assistant holds the message. */}
+          <svg className="hb-hollow" aria-hidden="true">
+            <rect width="100%" height="100%" rx="12" pathLength="1" />
+          </svg>
+        </>
       )}
     </>
   );
@@ -604,6 +638,8 @@ type EntryProps = {
   onGo: (root: number) => void;
   onAnswer: (message: Message, given: AnswerWords) => Promise<void>;
   onRetract: (message: Message) => Promise<void>;
+  // The turn whose hollow stood until now: its next answer takes its place.
+  hollow: number | undefined;
 };
 
 // One message of the thread, where it was said. The turn it belongs to only lends it what it
@@ -621,6 +657,7 @@ function Entry({
   onGo,
   onAnswer,
   onRetract,
+  hollow,
 }: EntryProps) {
   const { message, turn } = row;
   const when = useWhen();
@@ -656,6 +693,7 @@ function Entry({
         lane="assistant"
         bodyKey={`r${message.id}`}
         fresh={fresh(`r${message.id}`)}
+        landed={turn.root === hollow}
         className={chips.length > 0 ? 'has-branch' : undefined}
       >
         <Reply message={message} now={now} head={null} answers={row.answers} onGo={onGo} />
@@ -908,6 +946,13 @@ export function Turns({
     [rows, turns, progress, asks, noteAsks],
   );
   const fresh = useFresh(keys);
+  // The turn whose hollow is on the page, as the last commit left it: read while this one draws.
+  const holding = progress && !progress.silent ? progress.root : undefined;
+  const hollow = useRef<number | undefined>(undefined);
+  const stood = hollow.current;
+  useEffect(() => {
+    hollow.current = holding;
+  });
   const begun = new Set<number>();
   // The lanes draw in once, when the first turns are there.
   const drawn = useRef(false);
@@ -1005,6 +1050,7 @@ export function Turns({
               onGo={onGo}
               onAnswer={onAnswer}
               onRetract={onRetract}
+              hollow={stood}
             />
           </Fragment>
         );

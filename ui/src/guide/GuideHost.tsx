@@ -4,6 +4,7 @@ import { postGuideClaim, postGuideOn, postGuideRelease, postGuideSeen } from '..
 import { type App, useApp } from '../app/context.tsx';
 import { assistantPanel } from '../assistant/panel.ts';
 import { boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
+import { focusSettings } from '../components/settings-focus.ts';
 import { t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { assistantHere } from '../listening.ts';
@@ -294,7 +295,10 @@ export function GuideHost() {
         else assistantPanel.open();
       }
     } else if (why === 'pair') a.go({ view: 'lan' });
-    else if (why === 'see' || why === 'back') a.go({ view: 'guide' });
+    else if (why === 'space') {
+      focusSettings('disk');
+      a.go({ view: 'settings' });
+    } else if (why === 'see' || why === 'back') a.go({ view: 'guide' });
     if (why === 'back' && guideReturn.peek() === undefined)
       guideReturn.keep({ id: was.id, scroll: 0 });
   };
@@ -317,6 +321,7 @@ export function GuideHost() {
           phoneSaid: shown.phoneSaid,
           agents: agentsOf(shown.facts),
           quiet: shown.facts.quietGone ? 'gone' : 'unknown',
+          name: app.project?.name,
         })}
         phone={app.phone}
         fromPage={shown.fromPage}

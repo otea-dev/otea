@@ -206,6 +206,21 @@
   line-height: 1.55;
   max-width: none;
 }
+/* Disk space: what waits in the trash, one line per item with its way back. */
+.pj-space-trash ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pj-space-trash li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
 .pj-code,
 .pj-hint code,
 .pj-storage code {

@@ -64,6 +64,7 @@ import {
   setKind,
 } from '../store/conversation.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
+import { unfree } from '../store/disk.ts';
 import { findItem, listCollections, selectEvidence } from '../store/queries.ts';
 import { addAssistantSource, requireAssistant } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
@@ -154,6 +155,7 @@ function keepFiles(project: Project, messageId: number, files: readonly MessageF
   for (const { filename, bytes } of files) {
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     storeFile(project.dataDir, sha256, bytes);
+    unfree(project.db, sha256);
     const { kind, contentType } = evidenceTypeOf(filename);
     const file: NewFile = { name: filename, contentType, kind, size: bytes.length, sha256 };
     insertAttachment(project.db, messageId, file);

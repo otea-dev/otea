@@ -27,6 +27,7 @@ import {
   attributesOf,
   foldersOf,
 } from '../core/gitattributes.ts';
+import { deleteCleared } from '../store/disk.ts';
 import {
   countPending,
   entriesOfFile,
@@ -331,6 +332,11 @@ export async function sweepFacts(project: Project, options: SweepOptions = {}): 
         at: now(),
         ...outcome,
       });
+      // Cancelled while it was made (the file went to the trash, app/disk.ts): nothing of it stays.
+      // Made after they had been cleared to save space: no longer counted as freed.
+      if (!selectFacts(project.db, row.sha256, row.kind)) {
+        rmSync(previewDir(project.dataDir, row.sha256, row.kind), { recursive: true, force: true });
+      } else if (outcome.facts.previews) deleteCleared(project.db, row.sha256);
       done += 1;
     }
     return done;
@@ -366,6 +372,20 @@ export function adoptFacts(
 
 export function factsWaiting(project: Pick<Project, 'db'>): boolean {
   return countPending(project.db) > 0;
+}
+
+// The previews of a file of a closed item are cleared to save space (app/disk.ts): when somebody
+// opens the file and the original is still there, they are made again.
+export function remakePreviews(
+  project: Pick<Project, 'db' | 'dataDir'>,
+  entry: { sha256: string; kind: string; filename: string },
+  now = systemClock,
+): void {
+  const kind = factsKindOf(entry.kind as EvidenceKind, entry.filename);
+  const row = selectFacts(project.db, entry.sha256, kind);
+  if (!row?.facts.previews || existsSync(previewDir(project.dataDir, entry.sha256, kind))) return;
+  if (!existsSync(evidenceFile(project.dataDir, entry.sha256))) return;
+  requeueFacts(project.db, { sha256: entry.sha256, kind }, now());
 }
 
 // The preview file for a request, or undefined when none was made: a width of the picture (the smallest

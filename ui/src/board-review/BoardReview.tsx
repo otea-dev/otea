@@ -1,10 +1,18 @@
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { BoardDefinition } from '../../../src/core/board/model.ts';
 import { stepById } from '../../../src/core/board/model.ts';
 import { routeSum } from '../../../src/core/board/phone-approval.ts';
 import { useApp } from '../app/context.tsx';
 import { t, tx } from '../i18n/i18n.ts';
 import { Button, Icon, StepPill, toast } from '../kit/index.ts';
+import { sweepIn } from '../motion/sweep-in.ts';
 import { OfflineBar } from '../offline/OfflineBar.tsx';
 import { BottomSheet } from '../phone/BottomSheet.tsx';
 import { useKeyboardInset } from '../phone/CaptureSheet.tsx';
@@ -336,6 +344,12 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
   const [text, setText] = useState('');
   const [asking, setAsking] = useState(false);
   const head = useRef<HTMLHeadingElement>(null);
+  // The board arrives all at once: one sweep down what it says.
+  const sweepBody = useCallback(
+    (el: HTMLDivElement | null) =>
+      el ? sweepIn(el, [...el.children] as HTMLElement[]) : undefined,
+    [],
+  );
   const area = useRef<HTMLTextAreaElement>(null);
   const publishBtn = useRef<HTMLButtonElement>(null);
   const askBtn = useRef<HTMLButtonElement>(null);
@@ -512,7 +526,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
         </div>
       ) : null}
 
-      <div className={stale ? 'br-body dim' : 'br-body'} inert={stale}>
+      <div ref={sweepBody} className={stale ? 'br-body dim' : 'br-body'} inert={stale}>
         <Strip>
           {isChange && main.live ? changeSum(main.live, main.definition) : sumLine(main.definition)}
         </Strip>

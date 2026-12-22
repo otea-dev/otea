@@ -2,6 +2,7 @@ import type { Item, ItemView } from '../app/items.ts';
 import type { ValidationReport } from '../app/validate.ts';
 import { anchorOf } from '../core/board/notes.ts';
 import { decisionLines, unreadClause, unreadHowOf } from '../core/board/questions.ts';
+import { moreDays } from '../core/disk.ts';
 import type { Actor } from '../core/item.ts';
 import type { Lease } from '../core/lease.ts';
 import type { Layout } from '../core/modules.ts';
@@ -271,8 +272,17 @@ function byteSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function evidenceRow({ id, role, kind, filename, size, caption }: EvidenceRecord): string[] {
-  return [`#${id}`, role, kind, filename, byteSize(size), caption ?? ''];
+function evidenceRow(entry: EvidenceRecord): string[] {
+  const { id, role, kind, filename, size, caption, freedAt, trashDaysLeft } = entry;
+  // A freed file says so: its entry stays, the file is away (app/disk.ts).
+  const trash =
+    trashDaysLeft === undefined
+      ? ''
+      : trashDaysLeft === 0
+        ? ', in the trash until the next check'
+        : `, in the trash for ${moreDays(trashDaysLeft)}`;
+  const freed = freedAt === undefined ? '' : `(file freed ${freedAt.slice(0, 10)}${trash}) `;
+  return [`#${id}`, role, kind, filename, byteSize(size), `${freed}${caption ?? ''}`];
 }
 
 // Where an agent opens the files, when show gives their paths (P5-R2-4): one line with the first
