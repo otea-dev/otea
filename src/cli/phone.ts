@@ -148,7 +148,7 @@ async function tellRunning(running: ServeInfo, open: boolean): Promise<'done' | 
   if (probe === 'slow') throw failed('it did not answer in time; try again');
   if (probe === 'unproven' && !running.proves) {
     throw failed(
-      'it is from an older Otea, or is another program. Stop it where it was started, then start Otea again',
+      `it is from an older Otea, or is another program. End an older one with otea serve stop${running.owner === 'desktop' ? ' --force' : ''}, then start Otea again`,
     );
   }
   if (probe !== 'ours') return 'down';

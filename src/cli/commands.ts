@@ -5471,9 +5471,12 @@ function pages(url: string, token: string, here: { id: string } | undefined) {
   };
 }
 
-// This computer's otea serve, when one runs and answers with this Otea home's key.
+// This computer's otea serve, when one runs and answers with this Otea home's key. One that runs and
+// cannot be confirmed (an older Otea, a busy one) is not absent: a second server would take its
+// record and leave it running, lost, so the command stops and says what ends it.
 async function runningServer(home: string): Promise<{ url: string; token: string } | undefined> {
   const state = await inspectServer(home);
+  if (state.kind === 'unresponsive') throw new OteaError('in_use', unresponsiveText(state));
   return state.kind === 'running' ? { url: state.url, token: state.token } : undefined;
 }
 
@@ -5810,10 +5813,7 @@ const serveStatus: Command = {
     const state = await inspectServer(home);
     forgetStale(home, state);
     if (state.kind === 'unresponsive') {
-      throw new CommandFailure(
-        'timeout',
-        `${unresponsiveText(state)}; its record is kept. Try again, or end it with otea serve stop`,
-      );
+      throw new CommandFailure('timeout', `${unresponsiveText(state)}. Its record is kept`);
     }
     if (state.kind !== 'running') {
       throw new CommandFailure('not_running', 'otea serve is not running; run "otea serve start"');
@@ -6125,8 +6125,9 @@ const open: Command = {
       );
     }
     if (probe !== 'ours') {
+      const stop = running?.owner === 'desktop' ? 'otea serve stop --force' : 'otea serve stop';
       throw notRunning(
-        `What answers on port ${port} does not show that it is this Otea home's server: an older Otea, or another program. Stop an older one where it was started`,
+        `What answers on port ${port} does not show that it is this Otea home's server: an older Otea, or another program. End an older one with ${stop}`,
       );
     }
     if (flag('no-open')) {

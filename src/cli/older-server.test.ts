@@ -65,6 +65,7 @@ describe('a server of an older Otea still running', () => {
     ['npm', 'foreground'],
     ['pnpm', 'daemon'],
     ['pnpm', undefined],
+    ['checkout', 'foreground'],
   ] as const)('is ended by serve stop: %s, %s', async (install, owner) => {
     older = await startOlderServer(install, owner);
     const { pid } = older;
@@ -100,7 +101,7 @@ describe('a server of an older Otea still running', () => {
 
   // Where its command does not say which install it is, nothing is ended and nothing is hidden.
   it('that cannot be proven is kept and named, never said not to run', async () => {
-    older = await startOlderServer('npm', 'foreground', true);
+    older = await startOlderServer('checkout', 'foreground', true);
     const before = record();
 
     const stopped = await person('serve', 'stop');

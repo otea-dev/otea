@@ -13,10 +13,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { restrictToOwner } from '../app/owner-only.ts';
 import { processAlive } from '../app/presence.ts';
-import { powershellProgram, psProgram, systemProgram } from '../app/process-start.ts';
+import { powershellProgram, psEnv, psProgram, systemProgram } from '../app/process-start.ts';
 import { readUiToken } from '../server/token.ts';
 import { probeServer } from './probe.ts';
-import { readServeFile, removeServeFile, type ServeInfo } from './serve-file.ts';
+import { readServeFile, removeServeFile, SERVE_FILE, type ServeInfo } from './serve-file.ts';
+import { serveCommand } from './serve-process.ts';
 
 // What the background server prints (its stdout and stderr), kept in the Otea home beside serve.json.
 export const SERVE_LOG = 'serve.log';
@@ -38,16 +39,20 @@ export type ServerState =
   | { kind: 'unresponsive'; info: ServeInfo; why: 'timeout' | 'no-key' | 'unproven' }
   | { kind: 'none' };
 
-// What a person is told about a server that cannot be confirmed.
+// What a person is told about a server that cannot be confirmed, with the command that ends it.
 export function unresponsiveText(state: Extract<ServerState, { kind: 'unresponsive' }>): string {
-  const { pid, port } = state.info;
+  const { pid, port, owner } = state.info;
+  const end =
+    owner === 'desktop'
+      ? 'quit the desktop app and open it again, or end it with otea serve stop --force'
+      : 'end it with otea serve stop';
   if (state.why === 'no-key') {
-    return `otea serve (pid ${pid}, port ${port}) is running but this home's key (ui-token) is missing or unreadable, so it cannot be confirmed`;
+    return `otea serve (pid ${pid}, port ${port}) is running but this home's key (ui-token) is missing or unreadable, so it cannot be confirmed: ${end}`;
   }
   if (state.why === 'unproven') {
-    return `What answers for otea serve (pid ${pid}, port ${port}) does not show that it is this home's server: an older Otea, or another program. An older Otea is ended where it was started (quit the desktop app, Ctrl+C in its terminal, or otea serve stop) and then started again`;
+    return `The otea serve this home records (pid ${pid}, port ${port}) is still running and does not show that it is this home's: it is from an older Otea, or what answers there is another program. To go on, ${end}, then run this again`;
   }
-  return `otea serve (pid ${pid}, port ${port}) is running but did not answer in time`;
+  return `otea serve (pid ${pid}, port ${port}) is running but did not answer in time: wait, or ${end}`;
 }
 
 function readKey(home: string): string | undefined {
@@ -113,32 +118,29 @@ export function processCommand(pid: number): string | undefined {
               stdio: ['ignore', 'pipe', 'ignore'],
             },
           )
-        : execFileSync(psProgram() ?? '', ['-o', 'command=', '-p', String(Math.trunc(pid))], {
-            encoding: 'utf8',
-            timeout: 5_000,
-            windowsHide: true,
-            stdio: ['ignore', 'pipe', 'ignore'],
-          });
+        : psOfProcess(Math.trunc(pid));
     return out.trim() || undefined;
   } catch {
     return undefined;
   }
 }
 
-// Whether a command line is this install's background server: its own entry point (`main`, the
-// exact path), then `serve`, with `--daemon` among the options, as `otea serve start` runs it. A
-// `vite serve`, an `npx serve` or another otea does not match: this decides what is killed.
-export function isServeCommand(line: string, main: string): boolean {
-  const flat = (text: string) => {
-    const slashed = text.replaceAll('\\', '/');
-    return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
-  };
-  const text = flat(line);
-  const entry = flat(main);
-  const at = text.indexOf(entry);
-  if (at < 0) return false;
-  const rest = text.slice(at + entry.length);
-  return /^"?\s+serve(\s|$)/.test(rest) && /\s--daemon(\s|"|$)/.test(rest);
+// The whole command line, whatever width the caller's terminal says; a ps that knows no -ww
+// (busybox without wide output) is asked plainly.
+function psOfProcess(pid: number): string {
+  const ask = (wide: readonly string[]) =>
+    execFileSync(psProgram() ?? '', [...wide, '-o', 'command=', '-p', String(pid)], {
+      encoding: 'utf8',
+      env: psEnv(),
+      timeout: 5_000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  try {
+    return ask(['-ww']);
+  } catch {
+    return ask([]);
+  }
 }
 
 // How the background server starts: Node (or the desktop app's Electron) on Otea's own main.
@@ -427,7 +429,7 @@ export async function ensureServer(
     const state = await inspectServer(home);
     if (state.kind === 'running') return { state, started: false };
     if (state.kind === 'unresponsive') {
-      throw new Error(`${unresponsiveText(state)}; wait, or end it with otea serve stop`);
+      throw new Error(unresponsiveText(state));
     }
     forgetStale(home, state);
     return { state: await startServer(home, options), started: true };
@@ -453,36 +455,37 @@ async function kill(pid: number, home: string): Promise<void> {
 }
 
 // Ends the server by its process id once it is known to be this home's, and forgets its record (a
-// killed server cannot: Windows ends it outright). A record of a process that is no server of this
-// home is only forgotten: that process may be anything now, and is not touched. A process that is
-// alive but cannot be confirmed is ended only when its command line is this install's background
-// server (`main` serve --daemon, as otea serve start runs it); when the system
-// cannot say, the record stays and nothing is ended.
+// killed server cannot: Windows ends it outright). One that shows no proof of it (an older Otea, a
+// busy one) is ended when the record names it and its command line is an otea serve of an install of
+// Otea (serve-process.ts). A process that runs no `serve` at all is no server: only its record is
+// forgotten, and it is not touched. Anything else alive keeps its record, and is named.
 export async function stopServer(
   home: string,
   main: string,
 ): Promise<{ stopped: ServeInfo } | { stale: ServeInfo } | undefined> {
   const state = await inspectServer(home);
   if (state.kind === 'none') return undefined;
-  if (state.kind === 'stale') {
-    forgetStale(home, state);
-    return { stale: state.info };
+  if (state.kind === 'running') {
+    await kill(state.pid, home);
+    return { stopped: { pid: state.pid, port: state.port } };
   }
-  if (state.kind === 'unresponsive') {
-    const { info } = state;
-    const line = processCommand(info.pid);
-    if (line === undefined) {
-      throw new Error(
-        `otea serve (pid ${info.pid}) did not answer and the system did not say what that process is: nothing was ended and its record is kept; end it yourself if it is the server`,
-      );
-    }
-    if (!isServeCommand(line, main)) {
-      removeServeFile(home, info.pid);
-      return { stale: info };
-    }
+  const { info } = state;
+  if (state.kind === 'stale' && state.ended) {
+    forgetStale(home, state);
+    return { stale: info };
+  }
+  const line = processCommand(info.pid);
+  const verdict = line === undefined ? 'maybe' : serveCommand(line, main);
+  if (verdict === 'no') {
+    removeServeFile(home, info.pid);
+    return { stale: info };
+  }
+  // `stale` here: what answers on its port is not it, so it may be another home's.
+  if (verdict === 'ours' && state.kind === 'unresponsive') {
     await kill(info.pid, home);
     return { stopped: info };
   }
-  await kill(state.pid, home);
-  return { stopped: { pid: state.pid, port: state.port } };
+  throw new Error(
+    `The process this home records as its otea serve (pid ${info.pid}, port ${info.port}) is running, and Otea could not confirm it is that server: nothing was ended and its record is kept. If it is yours, end process ${info.pid} yourself; if it is no Otea server, delete ${join(home, SERVE_FILE)}`,
+  );
 }

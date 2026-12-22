@@ -55,9 +55,16 @@ export const windowsStart = (pid: number): string => {
   return `try { ([DateTimeOffset][Diagnostics.Process]::GetProcessById(${id}).get_StartTime()).ToUnixTimeMilliseconds() } catch { Import-Module "$PSHOME\\Modules\\CimCmdlets\\CimCmdlets.psd1"; ([DateTimeOffset](CimCmdlets\\Get-CimInstance Win32_Process -Filter 'ProcessId=${id}' -Property CreationDate).CreationDate).ToUnixTimeMilliseconds() }`;
 };
 
+// What `ps` is run with: without the caller's COLUMNS, which cuts its lines to that width (the calls
+// that print a command line ask for unlimited width too, -ww, where ps knows it).
+export function psEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const { COLUMNS: _width, ...env } = process.env;
+  return { ...env, ...extra };
+}
+
 // macOS prints `lstart` in the person's language («vie 18 dic …»), which no date reads: it is asked
 // for in the neutral one.
-export const neutralDates = (): NodeJS.ProcessEnv => ({ ...process.env, LC_ALL: 'C' });
+export const neutralDates = (): NodeJS.ProcessEnv => psEnv({ LC_ALL: 'C' });
 
 // How long a read may take: a look of the desk's waits briefly, the one that decides who holds a name
 // waits as long as a busy machine needs (a PowerShell answered after 20 s on a busy runner).

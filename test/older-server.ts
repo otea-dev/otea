@@ -30,6 +30,8 @@ export const INSTALLS = {
   npm: 'node_modules/@otea/cli/bin/otea.mjs',
   pnpm: '.pnpm/@otea+cli@0.23.0/node_modules/@otea/cli/dist/cli/main.js',
   desktop: 'resources/otea/src/cli/main.ts',
+  // A clone of the repository: only its package.json says it is Otea.
+  checkout: 'bin/otea.mjs',
 } as const;
 
 export type OlderServer = {
@@ -51,6 +53,7 @@ export async function startOlderServer(
   const script = join(root, entry);
   mkdirSync(dirname(script), { recursive: true });
   writeFileSync(script, SCRIPT);
+  if (install === 'checkout') writeFileSync(join(root, 'package.json'), '{"name":"@otea/cli"}');
   const flags = owner === 'desktop' ? ['--no-open', '--json', '--served-by', 'desktop'] : [];
   const child = spawn(process.execPath, [relative ? entry : script, 'serve', ...flags], {
     cwd: relative ? root : tmpdir(),

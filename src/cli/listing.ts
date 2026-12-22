@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
-import { powershellProgram, psProgram } from '../app/process-start.ts';
+import { powershellProgram, psEnv, psProgram } from '../app/process-start.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // How the system is asked for its processes (owner.ts reads what it answers), and when. Nothing here
@@ -129,9 +129,6 @@ export function readMsOf(env: Readonly<Record<string, string | undefined>> = pro
   return Number.isFinite(given) ? Math.min(MAX_READ_MS, Math.max(MIN_READ_MS, given)) : MIN_READ_MS;
 }
 
-// The date of a start, in the neutral language (macOS prints it in the person's).
-const neutralDates = (): NodeJS.ProcessEnv => ({ ...process.env, LC_ALL: 'C' });
-
 const warnListing = (line: string) => process.stderr.write(`${line}\n`);
 
 // What a program prints, or undefined when it cannot be read; `warn` is told why, once (an aborted
@@ -190,6 +187,22 @@ export async function readWindows(
   return undefined;
 }
 
+// What ps prints, its lines whole whatever width the caller's terminal says (psEnv, -ww). A ps
+// that knows no -ww (busybox without wide output) is asked plainly. `extra`: what it is run with.
+export async function readPs(
+  ps: string,
+  args: readonly string[],
+  signal: AbortSignal,
+  warn: (line: string) => void,
+  extra: NodeJS.ProcessEnv = {},
+  read: typeof readListing = readListing,
+): Promise<string | undefined> {
+  const env = psEnv(extra);
+  const wide = await read(ps, ['-ww', ...args], signal, () => {}, env);
+  if (wide !== undefined || signal.aborted) return wide;
+  return read(ps, args, signal, warn, env);
+}
+
 // The system's own listing of its processes, as text: PowerShell's on Windows; elsewhere `ps` three
 // times, which run together (the rows, the command line of each, when each started). The command
 // lines and the starts are left out when they cannot be read: the rows stand without them. `start`:
@@ -211,9 +224,10 @@ export async function readRaw(
     return undefined;
   }
   const [out, commands, starts] = await Promise.all([
-    readListing(ps, ['-A', '-o', 'pid=,ppid=,comm='], signal, warn),
-    readListing(ps, ['-A', '-o', 'pid=,args='], signal, () => {}),
-    readListing(ps, ['-A', '-o', 'pid=,lstart='], signal, () => {}, neutralDates()),
+    readPs(ps, ['-A', '-o', 'pid=,ppid=,comm='], signal, warn),
+    readPs(ps, ['-A', '-o', 'pid=,args='], signal, () => {}),
+    // The date of a start, in the neutral language (macOS prints it in the person's).
+    readPs(ps, ['-A', '-o', 'pid=,lstart='], signal, () => {}, { LC_ALL: 'C' }),
   ]);
   return out === undefined ? undefined : { kind: 'posix', out, commands, starts };
 }

@@ -112,13 +112,21 @@ export async function createProject(cli: Cli, cwd: string, here = false): Promis
   await runJson(cli, cwd, here ? ['init', '--here'] : ['init']);
 }
 
-export function readServeFile(home: string): { port: number; pid: number } | undefined {
+type ServeRecord = { port: number; pid: number; owner?: string; proves?: boolean };
+
+export function readServeFile(home: string): ServeRecord | undefined {
   try {
     const info = JSON.parse(readFileSync(join(home, 'serve.json'), 'utf8'));
     return Number.isInteger(info.port) && Number.isInteger(info.pid) ? info : undefined;
   } catch {
     return undefined;
   }
+}
+
+// Whether the home's record is of a server this app started before it could prove whose it is.
+function ownOlderServer(home: string): boolean {
+  const record = readServeFile(home);
+  return record?.owner === 'desktop' && record.proves !== true;
 }
 
 export function readUiToken(home: string): string | undefined {
@@ -226,10 +234,14 @@ export async function startOnFreePort<T>(
 // terminal, or started by this app before), and starts it otherwise, the app then owning it.
 export async function connect(cli: Cli, cwd: string, port?: number): Promise<Connection> {
   const project = await currentProject(cli, cwd);
-  const { url, child, attached } = await startOnFreePort(
-    (free) => startServe(cli, cwd, free),
-    port,
-  );
+  const serve = () => startOnFreePort((free) => startServe(cli, cwd, free), port);
+  const { url, child, attached } = await serve().catch(async (error: unknown) => {
+    // The app's own server of the version before, still running after an update: it is ended and
+    // one of this version started. Any other is the person's to end, as the error says.
+    if (!ownOlderServer(project.home)) throw error;
+    await runJson(cli, cwd, ['serve', 'stop', '--force']);
+    return serve();
+  });
   const token = readUiToken(project.home);
   if (!token) {
     if (!attached) child.kill();

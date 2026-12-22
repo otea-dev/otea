@@ -360,30 +360,48 @@ describe('serve start, status and stop', () => {
     }
   }, 120_000);
 
-  // What stop kills must be this install's background server: a `node … serve` of another program
-  // (vite serve, npx serve) that holds a recorded pid is not.
+  // What stop kills must be an Otea server: a `node … serve` of another program (vite serve, npx
+  // serve) that holds a recorded pid is not proven one. It is left alone, and so is its record.
   it('does not end a live process that only looks like a serve, when it cannot be confirmed', async () => {
     ensureUiToken(home());
     const other = hungServer(['serve', '--port', '5173']);
-    const lookalike = hungServer([MAIN, 'serve']); // otea's own serve, but not the daemon
     const restore = setEnv('OTEA_PROBE_TIMEOUT_MS', SHORT_PROBE);
     try {
-      for (const bystander of [other, lookalike]) {
-        const port = await bystander.port;
-        const pid = bystander.child.pid ?? 0;
-        writeFileSync(join(home(), SERVE_FILE), JSON.stringify({ port, pid }));
+      const port = await other.port;
+      const pid = other.child.pid ?? 0;
+      writeFileSync(join(home(), SERVE_FILE), JSON.stringify({ port, pid }));
 
-        const stopped = await spawnCli(repo.dir, 'serve', 'stop');
+      const stopped = await spawnCli(repo.dir, 'serve', 'stop');
 
-        expect(stopped.code).toBe(0);
-        expect(stopped.out).toContain(`removed the record of ${pid}`);
-        expect(processAlive(pid)).toBe(true);
-        expect(readServeFile(home())).toBeUndefined();
-      }
+      expect(stopped.code).not.toBe(0);
+      expect(stopped.out).not.toContain('No otea serve is running');
+      expect(stopped.err).toContain(`pid ${pid}`);
+      expect(processAlive(pid)).toBe(true);
+      expect(readServeFile(home())).toEqual({ port, pid });
     } finally {
       restore();
       other.child.kill();
-      lookalike.child.kill();
+      rmSync(join(home(), SERVE_FILE), { force: true });
+    }
+  }, 120_000);
+
+  // A server in a terminal is this home's too, not only the background one.
+  it('ends this install’s own foreground serve that does not answer', async () => {
+    ensureUiToken(home());
+    const foreground = hungServer([MAIN, 'serve']);
+    const restore = setEnv('OTEA_PROBE_TIMEOUT_MS', SHORT_PROBE);
+    try {
+      const port = await foreground.port;
+      const pid = foreground.child.pid ?? 0;
+      writeFileSync(join(home(), SERVE_FILE), JSON.stringify({ port, pid }));
+
+      const stopped = await spawnCli(repo.dir, 'serve', 'stop');
+
+      expect(stopped.out).toBe(`Stopped otea serve (pid ${pid}, port ${port})\n`);
+      await until(() => !processAlive(pid), 10_000);
+    } finally {
+      restore();
+      foreground.child.kill();
     }
   }, 120_000);
 
