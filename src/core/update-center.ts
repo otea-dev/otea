@@ -26,6 +26,39 @@ export type TerminalSay = {
 // release).
 export type NotesView = { state: 'loading' } | { state: 'ok'; notes: Notes } | { state: 'missing' };
 
+// The versions before the newest one shown, back to the one the person had, newest first. One whose
+// text could not be read has none. `more`: there are others, on the releases page. `unknown`: which
+// versions there are could not be read.
+export type Earlier = {
+  list: { version: string; notes?: Notes }[];
+  more?: true;
+  unknown?: true;
+};
+
+export type RestartSay =
+  { state: 'checking' } | { state: 'newer'; percent?: number } | { state: 'confirm' };
+
+// How many versions the window tells, the newest one included.
+export const MAX_VERSIONS = 10;
+
+const newestFirst = (a: string, b: string): number =>
+  olderThan(a, b) ? 1 : olderThan(b, a) ? -1 : 0;
+
+const entryOf = (version: string, read: Read | undefined) =>
+  read?.ok && read.notes.version === version ? { version, notes: read.notes } : { version };
+
+// Of the versions there are, those between `from` and `to`, neither of them: the ones told besides
+// the newest.
+function between(all: string[], from: string, to: string): { shown: string[]; more: boolean } {
+  const inside = [...new Set(all)]
+    .filter((v) => olderThan(from, v) && olderThan(v, to))
+    .sort(newestFirst);
+  return {
+    shown: inside.slice(0, MAX_VERSIONS - 1),
+    more: inside.length > MAX_VERSIONS - 1,
+  };
+}
+
 export type UpdateView = {
   phase: Phase;
   // The version that runs.
@@ -40,6 +73,10 @@ export type UpdateView = {
   notes: NotesView;
   // The words of the version that runs, packed with the app.
   now: NotesView;
+  // The words of the versions between the one that runs and `next`.
+  notesEarlier?: Earlier;
+  // After an update, the words of the versions between the one before and the one that runs.
+  nowEarlier?: Earlier;
   // The app was updated and has not told so yet: from which version, when that is known.
   updated?: { from?: string };
   // Whether the terminal's `otea` is being brought to this version, and how that stands: only what
@@ -50,9 +87,12 @@ export type UpdateView = {
   npm?: true;
   // How it was installed, when it is known: the window gives that tool's command (npm when it is not).
   via?: 'npm' | 'pnpm' | 'yarn' | 'volta';
-  // The person tapped «Restart and update» and the app is finishing something first (the terminal's
-  // otea): the button says so, at once.
-  restarting?: 'waiting';
+  // The person tapped «Restart and update» and the app is doing something first: looking for a newer
+  // one, downloading the newer one it found (`next`), asking the page whether to restart now that it
+  // is here (`confirm`), or finishing the terminal's otea.
+  restarting?: 'checking' | 'newer' | 'confirm' | 'waiting';
+  // How far the newer download is, 0 to 100.
+  percent?: number;
   // Only in the answer to `told`: this call was the one that told it (the other tabs say nothing).
   claimed?: boolean;
   // This one can look for a new version when asked (the window offers the button only then): the app
@@ -95,6 +135,10 @@ export type CenterOptions = {
   onChange(view: UpdateView): void;
   // Words are fetched only when the window asks for them (`wantWords`), not when a version is found.
   lazyWords?: boolean;
+  // Which versions have a release (undefined when it cannot be known), for the words in between.
+  fetchVersions?(): Promise<string[] | undefined>;
+  // Which versions have their words packed with the app, for the words after an update.
+  packedVersions?(): string[];
   // The version is told by the npm package's desk.
   npm?: boolean;
   via?: 'npm' | 'pnpm' | 'yarn' | 'volta';
@@ -113,9 +157,12 @@ export class UpdateCenter {
   private terminal: TerminalSay = { enabled: true, npm: false, state: 'idle' };
   private next: string | undefined;
   private notes: NotesView = { state: 'loading' };
+  private earlier: Earlier | undefined;
+  private restart: RestartSay | undefined;
   private memory: Memory;
   private readonly now: NotesView;
   private readonly updated: { from?: string } | undefined;
+  private readonly sinceUpdate: Earlier | undefined;
 
   private readonly o: CenterOptions;
 
@@ -136,6 +183,17 @@ export class UpdateCenter {
     // `ran` is the last version that ran and has told so: an app started again before it said it
     // was updated still has it to say.
     if (!this.updated) this.save({ ran: o.current });
+    this.sinceUpdate = this.readSince(this.updated?.from);
+  }
+
+  private readSince(from: string | undefined): Earlier | undefined {
+    if (from === undefined || !this.o.packedVersions) return undefined;
+    const { shown, more } = between(this.o.packedVersions(), from, this.o.current);
+    if (shown.length === 0) return undefined;
+    return {
+      list: shown.map((v) => entryOf(v, this.o.packed(v))),
+      ...(more ? { more: true as const } : {}),
+    };
   }
 
   view(): UpdateView {
@@ -148,8 +206,17 @@ export class UpdateCenter {
       told: next !== undefined && this.memory.told === next,
       notes: this.notes,
       now: this.now,
+      ...(this.earlier ? { notesEarlier: this.earlier } : {}),
+      ...(this.sinceUpdate ? { nowEarlier: this.sinceUpdate } : {}),
       terminal: this.terminal,
-      ...(this.waiting ? { restarting: 'waiting' as const } : {}),
+      ...(this.waiting
+        ? { restarting: 'waiting' as const }
+        : this.restart
+          ? { restarting: this.restart.state }
+          : {}),
+      ...(this.restart?.state === 'newer' && this.restart.percent !== undefined
+        ? { percent: this.restart.percent }
+        : {}),
       ...(this.canLook_ ? { look: true as const } : {}),
       ...(this.isLooking ? { looking: true as const } : {}),
       ...(this.failed ? { lookFailed: true as const } : {}),
@@ -182,6 +249,8 @@ export class UpdateCenter {
     if (next !== undefined) this.next = next;
     if (phase === 'none') this.next = undefined;
     // Its words are asked for when it is new, and again when it is seen again with them missing.
+    if (next !== undefined && !again) this.earlier = undefined;
+    if (phase === 'none') this.earlier = undefined;
     if (this.o.lazyWords) {
       // Nothing is fetched until the window asks (wantWords); a new version starts with none.
       if (next !== undefined && !again) {
@@ -190,6 +259,12 @@ export class UpdateCenter {
       }
     } else if (next !== undefined && (!again || this.notes.state === 'missing'))
       this.askWords(next);
+    this.emit();
+  }
+
+  // What «Restart and update» is doing before it restarts.
+  setRestart(restart: RestartSay | undefined) {
+    this.restart = restart;
     this.emit();
   }
 
@@ -238,11 +313,39 @@ export class UpdateCenter {
 
   private askWords(next: string): Promise<void> {
     this.notes = { state: 'loading' };
-    this.asked = this.o.fetchNotes(next).then(
+    const newest = this.o.fetchNotes(next).then(
       (read) => this.heard(next, read),
       () => this.heard(next, { ok: false, reason: 'not reached' }),
     );
+    this.asked = Promise.all([newest, this.askEarlier(next)]).then(() => {});
     return this.asked;
+  }
+
+  private async askEarlier(next: string): Promise<void> {
+    const { fetchVersions, current } = this.o;
+    if (!fetchVersions) return;
+    const all = await fetchVersions().catch(() => undefined);
+    let earlier: Earlier | undefined = { list: [], unknown: true };
+    if (all !== undefined) {
+      const { shown, more } = between(all, current, next);
+      const list = await Promise.all(
+        shown.map((version) =>
+          this.o.fetchNotes(version).then(
+            (read) => entryOf(version, read),
+            () => ({ version }),
+          ),
+        ),
+      );
+      // The feed holds ten: all of them newer than the one that runs means it does not reach back.
+      const short = all.length >= MAX_VERSIONS && all.every((v) => olderThan(current, v));
+      earlier =
+        list.length === 0 && !more && !short
+          ? undefined
+          : { list, ...(more || short ? { more: true as const } : {}) };
+    }
+    if (this.next !== next) return;
+    this.earlier = earlier;
+    this.emit();
   }
 
   // The window was opened: the words of the new version are fetched now, once (and again only when
@@ -251,6 +354,8 @@ export class UpdateCenter {
     const { next } = this;
     if (next === undefined) return Promise.resolve();
     if (this.asked === undefined || this.notes.state === 'missing') return this.askWords(next);
+    // Which versions are in between was not heard: asked again on its own.
+    if (this.earlier?.unknown) this.asked = this.askEarlier(next);
     return this.asked;
   }
 

@@ -6,9 +6,18 @@ import type { ItemEvent } from '../types.ts';
 // What the person decided on this item, read straight from the answers they gave (the events of their
 // own acts): the option they tapped and their words, to the question that was asked, attributed to
 // them with the date. One reading for the desk and the phone (core/board/questions.ts decisionsOf):
-// nothing an agent writes on the item is ever shown as their decision.
-export function Decisions({ events, now }: { events: readonly ItemEvent[]; now: number }) {
-  const decided = decisionsOf(events);
+// nothing an agent writes on the item is ever shown as their decision. `said`: the question whose
+// answer the page already says in a card of its own, so it is not said twice.
+export function Decisions({
+  events,
+  now,
+  said,
+}: {
+  events: readonly ItemEvent[];
+  now: number;
+  said?: number | undefined;
+}) {
+  const decided = decisionsOf(events).filter(({ question }) => question !== said);
   if (decided.length === 0) return null;
   return (
     <section className="decisions" data-decisions="" aria-label={t('decisions.title')}>

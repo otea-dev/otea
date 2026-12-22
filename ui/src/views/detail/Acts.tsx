@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
 import { type AnswerWords, refusalOf } from '../../api.ts';
@@ -22,6 +22,7 @@ import type { ItemView, TypeView } from '../../types.ts';
 import type { PressHow } from './caution.ts';
 import { closerOf, type Facts } from './facts.ts';
 import { reopenedToastOf, resumedToastOf, stuckToastOf, toastOf } from './frame.ts';
+import { decisionHeld, dropDecision, holdDecision, keepFocusFrom } from './item-motion.ts';
 import { type Lands, type MoveChoice, type MovePlan, moveSaysOf } from './moves.ts';
 import { answerDraftKeyOf, draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import { PickForm, type PickMade } from './PickForm.tsx';
@@ -124,8 +125,9 @@ export type LeaveNote = {
 };
 
 // Both blocks present while one leaves and the other arrives; the height glides 440 settle, and the
-// blocks below it follow (mock:3150-3162).
-function ActsBox({ k, children }: { k: string; children: ReactNode }) {
+// blocks below it follow (mock:3150-3162). A decision answered here leaves as its own movement
+// (item-motion.ts), so no second copy of it fades beside that one.
+function ActsBox({ k, item, children }: { k: string; item: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const cur = useRef<HTMLDivElement>(null);
   const last = useRef<{ k: string; html: string; h: number } | null>(null);
@@ -140,30 +142,32 @@ function ActsBox({ k, children }: { k: string; children: ReactNode }) {
       now.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: C.drift });
       return;
     }
-    const old = document.createElement('div');
-    old.innerHTML = before.html;
-    old.setAttribute('aria-hidden', 'true');
-    old.setAttribute('inert', '');
-    Object.assign(old.style, {
-      position: 'absolute',
-      left: '0',
-      right: '0',
-      top: '0',
-      pointerEvents: 'none',
-    });
-    el.appendChild(old);
-    old
-      .animate(
-        [
-          { opacity: 1, transform: 'none' },
-          { opacity: 0, transform: 'translateY(-4px)' },
-        ],
-        { duration: 260, easing: C.glide, fill: 'forwards' },
-      )
-      .finished.then(
-        () => old.remove(),
-        () => old.remove(),
-      );
+    if (!(before.k.startsWith('qa:') && decisionHeld(item))) {
+      const old = document.createElement('div');
+      old.innerHTML = before.html;
+      old.setAttribute('aria-hidden', 'true');
+      old.setAttribute('inert', '');
+      Object.assign(old.style, {
+        position: 'absolute',
+        left: '0',
+        right: '0',
+        top: '0',
+        pointerEvents: 'none',
+      });
+      el.appendChild(old);
+      old
+        .animate(
+          [
+            { opacity: 1, transform: 'none' },
+            { opacity: 0, transform: 'translateY(-4px)' },
+          ],
+          { duration: 260, easing: C.glide, fill: 'forwards' },
+        )
+        .finished.then(
+          () => old.remove(),
+          () => old.remove(),
+        );
+    }
     now.animate(
       [
         { opacity: 0, transform: 'translateY(6px)', filter: 'blur(1px)' },
@@ -272,6 +276,17 @@ export function Acts({
   const sendRow = useRef<HTMLDivElement>(null);
   const following = useRef<(() => void) | null>(null);
   const freeBox = useRef<HTMLTextAreaElement>(null);
+  // The question's block, which gathers once its answer stands in the data. The callback is one for
+  // good, so what it returns runs only as the block leaves.
+  const qa = useRef<HTMLElement | null>(null);
+  const qaBlock = useCallback((node: HTMLElement | null) => {
+    qa.current = node;
+    if (!node) return;
+    return () => {
+      qa.current = null;
+      keepFocusFrom(node);
+    };
+  }, []);
   useEffect(() => () => following.current?.(), []);
   const agent = facts.agent;
   const says = (c: MoveChoice | null) =>
@@ -557,6 +572,7 @@ export function Acts({
     // The answer says which question it is to: one that changed while the page was open is refused,
     // and the page says so (the item itself comes back fresh with the live feed).
     const refusedBy = (error: unknown) => {
+      dropDecision();
       const changed = t('refusal.questionChanged');
       const said =
         error instanceof Error && error.message === changed
@@ -573,12 +589,16 @@ export function Acts({
             ? t('sheet.qa.delegate')
             : given.text;
       const message = toastOf('answer', item.title, '', said);
+      holdDecision(item, qa.current, {
+        question: item.asks.question,
+        option: 'option' in given ? given.option : undefined,
+      });
       app
         .answer(item.id, { ...given, question: item.asks.question }, message)
         .then(() => dropDraft(draftStore(), answerKey), refusedBy);
     };
     body = (
-      <section className="qa" data-key="qa">
+      <section className="qa" data-key="qa" ref={qaBlock}>
         <div className="margin-label">
           {t('sheet.qa.asks', { agent: agent ?? '—' })}
           <span>{ago}</span>
@@ -668,6 +688,7 @@ export function Acts({
                 // An agent's question (otea ask) takes the answer with no move; an old handoff
                 // that asked is answered by sending it back with it.
                 if (item.asks) return answerWith({ text: answer });
+                if (back) holdDecision(item, qa.current, {});
                 const sent = back
                   ? app.move(
                       item.id,
@@ -891,7 +912,9 @@ export function Acts({
   }
   return (
     <>
-      <ActsBox k={`${mode}:${item.state}${note ? ':note' : ''}`}>{body}</ActsBox>
+      <ActsBox k={`${mode}:${item.state}${note ? ':note' : ''}`} item={item.id}>
+        {body}
+      </ActsBox>
       {/* What waits for you can wait on someone else instead (D-2e8543). */}
       {mode === 'moves' || mode === 'qa' ? <WaitingOnBar item={item} /> : null}
     </>

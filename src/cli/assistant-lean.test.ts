@@ -306,8 +306,13 @@ describe('the assistant without the day', () => {
 
       const [first, second] = await Promise.all([wait(), wait()]);
 
-      for (const woke of [first, second]) {
-        expect(woke.code).toBe(0);
+      // A wait that looks after the other wrote its words and marked the message read has nothing to
+      // say, and times out: which looks first is the machine's. At least one wakes, and whatever
+      // wakes says the message whole.
+      const woken = [first, second].filter((each) => each.code !== 13);
+      expect(woken.length, `${first.err}${second.err}`).toBeGreaterThan(0);
+      for (const woke of woken) {
+        expect(woke.code, woke.err).toBe(0);
         expect(woke.out).toContain('THE END');
       }
     }, 60_000);

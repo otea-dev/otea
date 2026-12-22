@@ -7,7 +7,7 @@
 // not rebuild the branch for a docs commit), and the release merges onto main, so main's is the text
 // that ships. Usage: node check-whats-new.mjs [version] [folder-of-the-repository]
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readNotes } from '../../desktop/src/whats-new.ts';
@@ -31,6 +31,19 @@ export function notesText(version, root) {
   return existsSync(file) ? readFileSync(file, 'utf8') : fromMain(version, root);
 }
 
+// Puts main's text of a version in the checkout when the checkout has none, so that the release
+// branch is tested as it will be once merged (the tests read the file from the checkout). Returns
+// whether it wrote one.
+export function takeNotes(version, root) {
+  const folder = join(root, 'whats-new');
+  const file = join(folder, `${version}.json`);
+  const text = existsSync(file) ? undefined : fromMain(version, root);
+  if (text === undefined) return false;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(file, text);
+  return true;
+}
+
 // What is wrong with the text of a version, in a sentence a person can act on; undefined if nothing.
 export function problemWithNotes(version, root) {
   // A pre-release (0.12.0-rc.1) is told to nobody: it has no text and needs none.
@@ -45,9 +58,11 @@ export function problemWithNotes(version, root) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = process.argv[3] ?? join(import.meta.dirname, '..', '..');
-  const version =
-    process.argv[2] ?? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+  const take = process.argv.includes('--take');
+  const [given, folder] = process.argv.slice(2).filter((arg) => arg !== '--take');
+  const root = folder ?? join(import.meta.dirname, '..', '..');
+  const version = given ?? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+  if (take && takeNotes(version, root)) console.log(`whats-new/${version}.json taken from main`);
   const problem = problemWithNotes(version, root);
   if (problem) {
     console.error(`::error title=What is new in ${version}::${problem}`);

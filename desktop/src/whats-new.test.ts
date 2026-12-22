@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { problemWithNotes } from '../../.github/scripts/check-whats-new.mjs';
+import { problemWithNotes, takeNotes } from '../../.github/scripts/check-whats-new.mjs';
 import { LIMITS, readNotes } from './whats-new.ts';
 
 const FOLDER = join(import.meta.dirname, '..', '..', 'whats-new');
@@ -105,6 +105,14 @@ describe('the release check', () => {
       git('checkout', '-q', '--orphan', 'release-please--branches--main');
       git('rm', '-rfq', '.');
       expect(problemWithNotes('0.12.0', root)).toBeUndefined();
+      // The tests of the release branch read the file from the checkout: it is put there, once.
+      expect(takeNotes('0.12.0', root)).toBe(true);
+      expect(readFileSync(join(root, 'whats-new', '0.12.0.json'), 'utf8')).toBe(
+        JSON.stringify(good()),
+      );
+      expect(takeNotes('0.12.0', root)).toBe(false);
+      expect(takeNotes('0.13.0', root)).toBe(false);
+      rmSync(join(root, 'whats-new'), { recursive: true });
       // Main has no text for another version: still a failure, said as missing «here and on main».
       expect(problemWithNotes('0.13.0', root)).toMatch(/missing, here and on main/);
       // A text on main of the wrong shape fails as that.

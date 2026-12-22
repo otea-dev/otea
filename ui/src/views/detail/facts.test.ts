@@ -152,7 +152,7 @@ describe('what the sheet reads from the item', () => {
     expect(answered.answered).toEqual({
       reason: 'Con musgo',
       at: ago(2),
-      asked: { agent: 'kiln', text: '¿Liso o con musgo?' },
+      asked: { agent: 'kiln', text: '¿Liso o con musgo?', question: 1 },
     });
     // P4-R2-2: one given in the chat says which agent noted it.
     const human = { kind: 'human', name: 'human' } as const;

@@ -41,7 +41,9 @@ export type Reason =
   | 'auth'
   // Another copy of the app is installing (state `busy`), or nothing could say that none is (`lock`).
   | 'elsewhere'
-  | 'lock';
+  | 'lock'
+  // A server of another version runs from this home (state `busy`): its files are not replaced.
+  | 'server';
 
 // What the window may say, as plain data.
 export type SyncView = {
@@ -84,6 +86,9 @@ export type SyncPort = {
   marker: { write(marker: Marker): void; clear(): void; read(): unknown };
   // One install at a time per prefix across copies of the app (terminal-lock.ts). Never throws.
   lock(prefix: string): Promise<Taken>;
+  // Whether a server of another version than `version` runs from this home: it would go on serving
+  // with the code it loaded the pages of the files put under it.
+  serverOfOther(version: string): boolean;
   now(): number;
   later(ms: number, fn: () => void): () => void;
   enabled(): boolean;
@@ -325,6 +330,8 @@ export class TerminalSync {
     // Switched off while it was waiting to start: nothing new starts (a repair is the exception: it
     // leaves the person an otea that works).
     if (!repair && !port.enabled()) return this.end({ ...base, state: 'idle' });
+    if (!repair && port.serverOfOther(version))
+      return this.lookLater('busy', version, from, 'server');
     const taken = await port.lock(where.prefix);
     // Said, never silent (also for a repair): another install holds it, and it looks again later; or
     // nothing could say that none does, and the command is shown.
@@ -444,6 +451,7 @@ export const inertPort = (app: string): SyncPort => ({
   pause: async () => {},
   marker: { write: () => {}, clear: () => {}, read: () => undefined },
   lock: async () => ({ kind: 'held', release: () => {} }),
+  serverOfOther: () => false,
   now: () => 0,
   later: () => () => {},
   enabled: () => true,

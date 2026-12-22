@@ -178,6 +178,22 @@ export const shell = {
   'update.restart': 'Restart and update',
   'update.finishing': 'Finishing your terminal’s update…',
   'update.download': 'Download',
+  'update.restart.checking': 'Looking for a newer one…',
+  'update.restart.newer': 'There is a newer one, {version}: downloading it, then restarting.',
+  'update.restart.progress': 'Downloading version {version}',
+  'update.restart.cancel': 'Cancel',
+  'update.coming': 'Downloading version {version}…',
+  'update.capsuleNew': 'There is a new version of Otea',
+  'update.row.unnamed': 'is out',
+  'update.row.labelNew': 'See what changed in the new version',
+  'update.cfg.newUnnamed': 'There is a new version',
+  'update.again': 'Download again',
+  'update.older.missing': 'Version {version}: its text could not be read.',
+  'update.older.unknown': 'The versions in between could not be read.',
+  'update.older.all': 'See all versions on GitHub',
+  'update.npm.checking': 'Looking for the latest version…',
+  'update.npm.unsure':
+    'Could not check which is the latest. The command installs the newest there is.',
   'update.later': 'Later',
   'update.title': 'What is new',
   'update.titleDone': 'Otea was updated',
@@ -227,6 +243,10 @@ export const shell = {
     'Another copy of Otea is updating the otea in your terminal right now. Otea will look again at {time}.',
   'update.terminal.elsewhereLater':
     'Another copy of Otea is updating the otea in your terminal right now. Otea will look again the next time it starts.',
+  'update.terminal.server':
+    'An Otea server of an earlier version is running, so the otea in your terminal was not replaced under it. End it with otea serve stop; Otea will look again at {time}.',
+  'update.terminal.serverLater':
+    'An Otea server of an earlier version is running, so the otea in your terminal was not replaced under it. End it with otea serve stop; Otea will look again the next time it starts.',
   'update.terminal.why.lock':
     'Otea could not make sure that no other copy was updating your terminal, so it did nothing.',
   'update.terminal.busyLater':

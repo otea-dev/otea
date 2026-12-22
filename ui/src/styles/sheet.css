@@ -1030,7 +1030,8 @@ section.evidence,
   content: "";
   position: absolute;
   left: 4.5px;
-  top: 8px;
+  /* held at the old top point while the lane grows to a new one (motion/grow.ts) */
+  top: var(--tl-top, 8px);
   bottom: 8px;
   width: 1px;
   background: var(--rule-2);

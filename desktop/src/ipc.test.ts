@@ -111,6 +111,8 @@ function fakeUpdate() {
     updateTold: vi.fn(),
     updateConfirmed: vi.fn(),
     updateRestart: vi.fn(),
+    updateCancelRestart: vi.fn(),
+    updateAnswerRestart: vi.fn(),
     updateOpenRelease: vi.fn(),
     updateLook: vi.fn(async () => view),
     terminalVersion: vi.fn(async () => '0.10.0'),
@@ -143,6 +145,7 @@ describe('the update calls', () => {
         'update:get',
         'update:confirmed',
         'update:restart',
+        'update:cancel-restart',
         'update:open-release',
         'update:terminal',
         'update:terminal-sync',
@@ -158,6 +161,19 @@ describe('the update calls', () => {
     expect(desk.updateOpenRelease).not.toHaveBeenCalled();
     expect(desk.terminalSync).not.toHaveBeenCalled();
     expect(desk.setTerminalAuto).not.toHaveBeenCalled();
+  });
+
+  it('take the answer to «restart now?» from the desk alone, a yes or a no', async () => {
+    const desk = fakeUpdate();
+    const { ipc, invoke } = fakeIpc();
+    wireUpdate(ipc, desk);
+    await invoke('update:answer-restart', DESK, false);
+    expect(desk.updateAnswerRestart).toHaveBeenCalledWith(false);
+    for (const url of [STRANGER, PICKER, undefined])
+      await expect(invoke('update:answer-restart', url, true)).rejects.toThrow();
+    for (const arg of [undefined, null, 'true', 1])
+      await expect(invoke('update:answer-restart', DESK, arg)).rejects.toThrow();
+    expect(desk.updateAnswerRestart).toHaveBeenCalledTimes(1);
   });
 
   // «Buscar actualizaciones»: a named call with no argument, for the desk's own page only.
