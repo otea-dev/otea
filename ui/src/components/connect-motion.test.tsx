@@ -2,7 +2,7 @@
 import { act, createRef, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useConnected } from './connect-motion.ts';
+import { resetConnected, useConnected } from './connect-motion.ts';
 
 // The light goes down the steps when the assistant's state turns connected, and at no other time.
 
@@ -23,6 +23,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  resetConnected();
   localStorage.clear();
   document.body.innerHTML = '';
 });
@@ -43,7 +44,7 @@ function page(live: boolean) {
   const list = createRef<HTMLOListElement>();
   const show = (now: boolean) => act(() => root.render(<Steps live={now} list={list} />));
   show(live);
-  return { show };
+  return { show, drop: () => act(() => root.unmount()) };
 }
 const count = (selector: string) => document.querySelectorAll(selector).length;
 
@@ -52,6 +53,14 @@ describe('the steps when the assistant connects', () => {
     page(false);
     page(true);
     expect(count('.o-fall, .o-ring')).toBe(0);
+  });
+
+  // The first connection: the page draws the steps somewhere else the moment it has an assistant.
+  it('sends it also when the steps that waited are drawn anew at that moment', () => {
+    const first = page(false);
+    first.drop();
+    page(true);
+    expect(count('.o-fall')).toBe(1);
   });
 
   it('lets a light down the steps the moment the state says connected', () => {

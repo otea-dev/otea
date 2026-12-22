@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useRef } from 'react';
+import { type RefObject, useLayoutEffect } from 'react';
 import { currentProjectId } from '../base.ts';
 import { C } from '../motion/curves.ts';
 import { fallingLight, type Light, pageHidden, ring } from '../motion/line.ts';
@@ -72,13 +72,23 @@ function play(list: HTMLElement, quiet: boolean): { lights: Light[]; anims: Anim
   return { lights, anims };
 }
 
+// When steps last stopped waiting: they turned connected, or the page drew them anew elsewhere in
+// that same moment (the first connection replaces the «no assistant yet» page).
+let waited = Number.NEGATIVE_INFINITY;
+const SAME_MOMENT = 2000;
+export function resetConnected(): void {
+  waited = Number.NEGATIVE_INFINITY;
+}
+
 export function useConnected(list: RefObject<HTMLElement | null>, live: boolean): void {
-  const was = useRef(live);
   useLayoutEffect(() => {
-    const before = was.current;
-    was.current = live;
+    if (!live)
+      return () => {
+        waited = performance.now();
+      };
     const node = list.current;
-    if (before || !live || !node) return;
+    if (!node || performance.now() - waited > SAME_MOMENT) return;
+    waited = Number.NEGATIVE_INFINITY;
     const quiet = lately();
     if (pageHidden()) return;
     const { lights, anims } = play(node, quiet);

@@ -112,7 +112,8 @@ export function ConnectSteps({
         .join(' ');
   return (
     <div className="cs" data-mode={mode}>
-      <p className="cs-lead">{lead}</p>
+      {/* Once it is back, the page no longer says it is away. */}
+      {live && !first ? null : <p className="cs-lead">{lead}</p>}
       {app.phone ? <p className="cs-lead cs-phone">{t('connect.s.phone')}</p> : null}
       <ol ref={steps} className="cs-steps" data-guide={first ? 'start-steps' : undefined}>
         <li data-done={begun || undefined}>
