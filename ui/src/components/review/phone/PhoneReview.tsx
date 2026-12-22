@@ -106,8 +106,9 @@ type Composer = Place & {
   id: string;
   edit?: { text: string; note?: number; capture?: string };
 };
-// What is written in a box and not sent yet; `tried` is what was last sent under its id.
-type Draft = Composer & { text: string; tried?: string };
+// What is written in a box and not sent yet; `tried` is what was last sent under its id, and
+// `wrote` the hand-off it was written on.
+type Draft = Composer & { text: string; tried?: string; wrote?: string | undefined };
 
 // Words typed and not sent are kept while the page lives, through a review closed and opened again.
 const keptDrafts = new Map<string, ReadonlyMap<string, Draft>>();
@@ -367,9 +368,15 @@ function Body({
     if (box.edit) return;
     setDrafts((all) => {
       if (text === '') all.delete(box.target);
-      else all.set(box.target, { ...all.get(box.target), ...box, text });
+      else {
+        const was = all.get(box.target);
+        all.set(box.target, { ...was, ...box, text, wrote: was?.wrote ?? hand?.handoff });
+      }
     });
   };
+  // Written before the hand-off on the screen arrived.
+  const older = (d: Draft | undefined) =>
+    d?.wrote !== undefined && hand?.handoff !== undefined && d.wrote !== hand.handoff;
   const drop = (target: string) => setDrafts((all) => void all.delete(target));
 
   const leave = (box: Composer, text: string, id: string) =>
@@ -424,7 +431,10 @@ function Body({
     const id = idFor(drafts.get(target), text, composer.id);
     const sending = { ...composer, id };
     setComposer(sending);
-    setDrafts((all) => void all.set(target, { ...sending, text, tried: text }));
+    setDrafts((all) => {
+      const wrote = all.get(target)?.wrote ?? hand?.handoff;
+      all.set(target, { ...sending, text, tried: text, wrote });
+    });
     const left = await leave(sending, text, id);
     if (left.kind === 'refused') return mv('phone.refused', { message: left.message });
     if (left.kind === 'failed') {
@@ -513,18 +523,29 @@ function Body({
     newer.round > hand.round &&
     newer.handoff.split(':')[0] === hand.handoff?.split(':')[0];
 
+  // What waited in the queue goes before the word is given: how many could not.
+  const stuckInQueue = async (): Promise<number> => {
+    if (waiting.length === 0) return 0;
+    const out = await flushQueue()?.catch(() => undefined);
+    const gone = new Set(out?.made.map((m) => m.capture.id));
+    return waiting.filter((c) => !gone.has(c.id)).length;
+  };
+
   // Words typed and not saved stay on the item as notes of the round: approving loses none of them.
-  const keepTyped = async (): Promise<boolean> => {
-    if (asReason) return true;
+  // How many of them had to wait in the queue, or undefined when one could not be kept at all.
+  const keepTyped = async (): Promise<number | undefined> => {
+    if (asReason) return 0;
+    let queued = 0;
     for (const d of unsent) {
       const text = d.text.trim();
       const id = idFor(d, text, d.id);
       const left = await leave(d, text, id);
-      if (left.kind === 'refused' || left.kind === 'failed') return false;
+      if (left.kind === 'refused' || left.kind === 'failed') return undefined;
+      if (left.kind === 'queued') queued += 1;
       said(d, text, { id, state: left.kind });
       drop(d.target);
     }
-    return true;
+    return queued;
   };
 
   const approving = useRef(false);
@@ -542,10 +563,15 @@ function Body({
         setStopped(still);
         return;
       }
-      if (waiting.length > 0) await flushQueue()?.catch(() => undefined);
-      if (!(await keepTyped())) {
+      const stuck = await stuckInQueue();
+      const queued = stuck > 0 ? 0 : await keepTyped();
+      if (queued === undefined || stuck + queued > 0) {
         setAsked(null);
-        setRefusal(rv('notes.failed'));
+        setRefusal(
+          queued === undefined
+            ? rv('notes.failed')
+            : mv('phone.waitQueueApprove', { count: stuck + queued }),
+        );
         return;
       }
       await marks.settled();
@@ -586,12 +612,8 @@ function Body({
     setSheet(null);
     try {
       // A send-back would leave behind a note still in the queue: it goes first, or nothing does.
-      if (waiting.length > 0) {
-        const out = await flushQueue();
-        const gone = new Set(out?.made.map((m) => m.capture.id));
-        const stuck = waiting.filter((c) => !gone.has(c.id));
-        if (stuck.length > 0) return setRefusal(mv('phone.waitQueue', { count: stuck.length }));
-      }
+      const stuck = await stuckInQueue();
+      if (stuck > 0) return setRefusal(mv('phone.waitQueue', { count: stuck }));
       await marks.settled();
       if (!hand) return setRefusal(rv('progress.unread'));
       const body = {
@@ -673,6 +695,14 @@ function Body({
     ...(waiting.length > 0 ? [{ text: mv('phone.queuedNow', { count: waiting.length }) }] : []),
     ...(unsent.length > 0
       ? [{ text: `${mv('phone.warn.unsent', { count: unsent.length })}.` }]
+      : []),
+    ...(unsent.some(older)
+      ? [
+          {
+            text: mv('phone.warn.older', { count: unsent.filter(older).length }),
+            warn: true as const,
+          },
+        ]
       : []),
     ...(refused > 0
       ? [{ text: mv('phone.refusedNotes', { count: refused }), warn: true as const }]
@@ -1082,7 +1112,9 @@ function Body({
                           {d.item.title} · {anchorWord(d.anchor)}
                         </small>
                       </button>
-                      <span className="rvp-state">{mv('phone.unsent')}</span>
+                      <span className="rvp-state">
+                        {mv(older(d) ? 'phone.unsentOlder' : 'phone.unsent')}
+                      </span>
                       <button type="button" className="btn quiet sm" onClick={() => drop(d.target)}>
                         {mv('phone.discard')}
                       </button>
@@ -1141,6 +1173,7 @@ function Body({
             offline={offline}
             // What a comment does while the round waits for the person (DR2-15).
             goes={decide?.back && !asReason ? t('notes.review.phone') : undefined}
+            older={older(drafts.get(composer.target))}
             onText={(text) => keep(composer, text)}
             onSave={save}
             onCancel={() => {
@@ -1181,6 +1214,7 @@ function NoteBox({
   initial,
   offline,
   goes,
+  older,
   onText,
   onSave,
   onCancel,
@@ -1189,6 +1223,8 @@ function NoteBox({
   initial: string;
   offline: boolean;
   goes: string | undefined;
+  // The words in the box were written on a hand-off before the one on the screen.
+  older: boolean;
   onText: (text: string) => void;
   onSave: (text: string) => Promise<string | null>;
   onCancel: () => void;
@@ -1233,6 +1269,7 @@ function NoteBox({
           onText(e.target.value);
         }}
       />
+      {older ? <p>{mv('phone.older')}</p> : null}
       {goes && !offline ? <p>{goes}</p> : null}
       {offline ? <p role="status">{mv('phone.offlineNote')}</p> : null}
       {error ? <p role="alert">{error}</p> : null}

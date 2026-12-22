@@ -81,8 +81,19 @@ const es: Record<string, Entry> = {
     other:
       'Hay {count} notas en cola: salen cuando tu equipo responda. Devuelve cuando hayan salido.',
   },
+  'phone.waitQueueApprove': {
+    one: 'Hay 1 nota en cola: sale cuando tu equipo responda. Aprueba cuando haya salido.',
+    other:
+      'Hay {count} notas en cola: salen cuando tu equipo responda. Aprueba cuando hayan salido.',
+  },
   'phone.warn.unsent': { one: '1 nota sin enviar', other: '{count} notas sin enviar' },
+  'phone.warn.older': {
+    one: '1 nota sin enviar es de una entrega anterior.',
+    other: '{count} notas sin enviar son de una entrega anterior.',
+  },
   'phone.unsent': 'sin enviar',
+  'phone.unsentOlder': 'sin enviar, de una entrega anterior',
+  'phone.older': 'La escribiste sobre una entrega anterior.',
   'phone.marksRetry': 'Otea aún no guardó lo que marcaste: lo intenta otra vez.',
   'phone.toSee': 'Falta ver: {sizes}',
   'phone.queuedIn': 'Nota en {id}',
@@ -159,8 +170,18 @@ const en: Record<string, Entry> = {
     other:
       '{count} notes are queued: they go when your computer answers. Send back once they have.',
   },
+  'phone.waitQueueApprove': {
+    one: '1 note is queued: it goes when your computer answers. Approve once it has gone.',
+    other: '{count} notes are queued: they go when your computer answers. Approve once they have.',
+  },
   'phone.warn.unsent': { one: '1 note not sent', other: '{count} notes not sent' },
+  'phone.warn.older': {
+    one: '1 note not sent is from an earlier hand-in.',
+    other: '{count} notes not sent are from an earlier hand-in.',
+  },
   'phone.unsent': 'not sent',
+  'phone.unsentOlder': 'not sent, from an earlier hand-in',
+  'phone.older': 'You wrote it on an earlier hand-in.',
   'phone.marksRetry': 'Otea has not kept what you marked yet: it tries again.',
   'phone.toSee': 'Still to see: {sizes}',
   'phone.queuedIn': 'Note on {id}',

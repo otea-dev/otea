@@ -487,6 +487,7 @@ describe('notes on a phone', () => {
     notesAnswer = 'down';
     await change({ offline: false });
     await press('Aprobar');
+    clock += 1000;
     await press('Aprobar');
     expect(approve).not.toHaveBeenCalled();
     expect(says()).toContain('Aprueba cuando haya salido');
@@ -499,6 +500,7 @@ describe('notes on a phone', () => {
     await goBack();
     notesAnswer = 'down';
     await press('Aprobar');
+    clock += 1000;
     await press('Aprobar');
     expect(approve).not.toHaveBeenCalled();
     expect(says()).toContain('Aprueba cuando haya salido');
