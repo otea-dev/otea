@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { diagramNotes } from '../../ui/src/components/review/diagram-notes.ts';
+import type { ReviewItem } from '../../ui/src/components/review/model.ts';
+import { noteFrom } from '../../ui/src/components/review/notes.ts';
 import { drawn } from '../../ui/src/diagram-live/model.ts';
+import { threadOf } from '../../ui/src/views/detail/notes.ts';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { newestRound } from '../app/hand-in-rounds.ts';
-import { requireItem } from '../app/items.ts';
+import { requireItem, showItem } from '../app/items.ts';
 import { changeProposal, leaveNote, notesView, withdrawNote } from '../app/notes.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { sendBackWithNotes } from '../app/send-back.ts';
+import type { ItemNote } from '../core/board/notes.ts';
 import { creatures } from '../core/board/testing.ts';
 import { readDiagramDoc } from '../core/diagram.ts';
 import { type AnyPlace, type Proposal, placeText } from '../core/note-place.ts';
+import { HUMAN_IN_UI } from '../server/writes.ts';
 import { selectEvidence } from '../store/queries.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
@@ -24,6 +30,8 @@ const file = {
   nodes: [
     { id: 'api', label: 'API', kind: 'service', zone: 'back' },
     { id: 'db', label: 'Postgres', kind: 'store', zone: 'data' },
+    // A box nothing is proposed on: what is said of it is its own.
+    { id: 'cdn', label: 'CDN', kind: 'service', zone: 'back' },
   ],
   edges: [{ id: 'e1', from: 'api', to: 'db', label: 'writes' }],
 };
@@ -165,16 +173,40 @@ describe('a change asked for on a diagram', () => {
 
   const thread = () => on((project) => notesView(project, id).notes);
 
-  // What the drawing of a version shows as the person's proposals, as the review reads the notes.
-  const shown = (of = evidence()): string[] => {
+  // What the page holds once it is loaded again: the item as the server sends it, its notes read as
+  // the page reads them.
+  const reloaded = (): ItemNote[] =>
+    on((project) => {
+      const item = showItem(project, id, HUMAN_IN_UI) as ReturnType<typeof showItem> & {
+        board?: { thread?: ItemNote[] };
+      };
+      return threadOf(item.board, item.events);
+    });
+
+  const document = () => {
     const read = readDiagramDoc(JSON.stringify(file), 'orders.diagram.json');
     if (!read.ok) throw new Error(read.why);
-    const proposals = thread().flatMap(({ anchor }) => {
-      if (anchor?.evidence !== of || anchor.place?.kind !== 'proposal') return [];
-      const { kind: _, ...proposal } = anchor.place;
-      return [proposal as Proposal];
+    return read.doc;
+  };
+
+  // The notes as the review hands them to the canvas of one version of the file, by the page's own
+  // rule: what is proposed on it, and the rest.
+  const onCanvas = (version: number, notes = thread()) => {
+    const all = notes.map((n) => noteFrom(n, () => undefined, n.review !== undefined));
+    const item = { after: { id: version }, change: 'changed', round: 2 } as ReviewItem;
+    return diagramNotes(all, {
+      item,
+      doc: document(),
+      was: undefined,
+      changes: [],
+      held: all.map(() => false),
     });
-    const { nodes, edges } = drawn(read.doc, undefined, [], proposals);
+  };
+
+  // What the drawing of a version shows as the person's proposals.
+  const shown = (of = evidence(), notes = thread()): string[] => {
+    const proposals = onCanvas(of, notes).mine.map((m) => m.proposal);
+    const { nodes, edges } = drawn(document(), undefined, [], proposals);
     const ids = new Set(nodes.map((n) => n.id));
     return [
       ...nodes
@@ -201,6 +233,7 @@ describe('a change asked for on a diagram', () => {
         id,
         round: newestRound(project, requireItem(project.db, id)),
         notes: [],
+        reason: 'again',
         verdicts: [],
         actor: you,
         channel: 'ui',
@@ -250,7 +283,7 @@ describe('a change asked for on a diagram', () => {
 
       expect(shown()).toEqual(each.drawn);
       expect(sent()).toEqual([...each.sent].sort());
-      expect(shown()).toEqual(each.drawn);
+      expect(shown(evidence(), reloaded())).toEqual(each.drawn);
     });
 
     it.runIf(each.renamed)('is sent as renamed, under its number', async () => {
@@ -260,17 +293,20 @@ describe('a change asked for on a diagram', () => {
       change(first, to);
 
       expect(shown()).toEqual(after);
+      expect(shown(evidence(), reloaded())).toEqual(after);
       expect(sent()).toEqual([...lines].sort());
       expect(thread().map((n) => n.note)).toContain(first);
     });
 
-    it('is neither drawn nor sent once withdrawn, with all that hung from it', async () => {
+    it('is neither drawn nor sent once withdrawn, with all that hung from it and no more', async () => {
       const first = left();
+      const other = leave({ kind: 'node', node: 'cdn' }, 'keep this one');
 
       withdraw(first);
 
       expect(shown()).toEqual([]);
-      expect(thread()).toEqual([]);
+      expect(sent()).toEqual([]);
+      expect(thread().map((n) => [n.note, n.text])).toEqual([[other, 'keep this one']]);
     });
 
     it('stays what was sent once an agent works on it, and is not drawn on the new round', async () => {
@@ -292,8 +328,24 @@ describe('a change asked for on a diagram', () => {
       for (const { note } of thread()) await ok(otea, 'reply', id, 'done', '--note', `${note}`);
       await ok(otea, 'handoff', id, '--note', 'again');
 
-      expect(shown()).toEqual([]);
+      // The page reads the notes still, as what the round before asked: none is a proposal of this one.
+      expect(evidence()).not.toBe(was);
+      const later = onCanvas(evidence(), reloaded());
+      expect(later.mine).toEqual([]);
+      expect(later.notes.length).toBeGreaterThan(0);
+      expect(later.notes.filter((n) => n.earlier === undefined)).toEqual([]);
+      expect(shown(evidence(), reloaded())).toEqual([]);
     });
+  });
+
+  it('is refused while the item is not in the person’s review, where a note with words still goes', async () => {
+    await nextRound();
+
+    expect(() => leave({ op: 'remove', node: 'db' })).toThrow(/waiting for your review/);
+    expect(thread()).toEqual([]);
+
+    leave({ kind: 'node', node: 'db' }, 'back this up');
+    expect(thread()).toHaveLength(1);
   });
 
   it('refuses a change that is not of the same thing', () => {

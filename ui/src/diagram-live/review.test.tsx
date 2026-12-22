@@ -66,13 +66,15 @@ function itemOf(): ReviewItem {
 type Server = {
   changes: DiagramChange[];
   was?: DiagramDoc;
+  // Where the boxes were put before the diagram was opened.
+  saved?: Record<string, { x: number; y: number }>;
   // The arrangement cannot be read; the comparison cannot be reached, or is of a newer version.
   layout?: 'unreadable';
   diagram?: 'offline' | 'newer';
 };
 
 async function open(
-  { layout, diagram, ...server }: Server,
+  { layout, diagram, saved = {}, ...server }: Server,
   api: Partial<ReviewApi> = {},
   file: DiagramDoc = doc,
 ) {
@@ -83,7 +85,7 @@ async function open(
     if (url.includes('/diagram-layout')) {
       if (init?.method === 'POST') placed.push(JSON.parse(String(init.body)).positions);
       else if (layout === 'unreadable') return new Response('no', { status: 500 });
-      return Response.json({ positions: {} });
+      return Response.json({ positions: saved });
     }
     if (url.includes('/diagram?')) {
       if (diagram === 'offline') throw new TypeError('Failed to fetch');
@@ -259,6 +261,63 @@ describe('moving a box', () => {
     expect(placed).toHaveLength(1);
     expect((placed[0] as Record<string, { x: number }>).db?.x).toBe(x());
     expect(review.propose).not.toHaveBeenCalled();
+  });
+});
+
+describe('rearranging what was put by hand', () => {
+  const places = (root: HTMLElement) =>
+    Object.fromEntries(
+      ['api', 'db'].map((id) => {
+        const found = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(box(root, id).style.transform);
+        return [id, { x: Number(found?.[1]), y: Number(found?.[2]) }];
+      }),
+    );
+
+  it('drops what was saved, on screen and in what the next box moved writes', async () => {
+    const computed = places((await open({ changes: [] })).root);
+    page?.unmount();
+
+    const saved = { api: { x: 900, y: 40 }, db: { x: 40, y: 700 } };
+    const { root, placed } = await open({ changes: [], saved });
+    expect(places(root)).toEqual(saved);
+
+    await press(buttonIn(root, 'Rearrange'));
+    expect(places(root)).toEqual(computed);
+
+    await select(root, 'api');
+    await keydown(box(root, 'api'), 'ArrowRight');
+
+    // The arrangement as it stands, the box moved where it went: nothing of the old places.
+    const api = computed.api as { x: number; y: number };
+    expect(placed.at(-1)).toEqual({ ...computed, api: { x: api.x + 8, y: api.y } });
+  });
+});
+
+describe('a name the computer did not take', () => {
+  it('is kept in sight until put away, through the diagram closed and opened again', async () => {
+    const refuse = { propose: vi.fn(async () => false) };
+    const first = await open({ changes: [] }, refuse);
+    await select(first.root, 'db');
+    await keydown(box(first.root, 'db'), 'F2');
+    const field = first.root.querySelector<HTMLInputElement>('.dl-rename') as HTMLInputElement;
+    await typeInto(field, 'Orders base');
+    await keydown(field, 'Enter');
+
+    const kept = () => page?.root.querySelector('.dl-unsent')?.textContent ?? '';
+    expect(kept()).toContain('Orders base');
+
+    // The same file of the same item, opened again.
+    page?.unmount();
+    ids -= 2;
+    const again = await open({ changes: [] }, refuse);
+    expect(kept()).toContain('Orders base');
+
+    await press(buttonIn(again.root.querySelector('.dl-unsent') as Element, 'Discard'));
+    expect(again.root.querySelector('.dl-unsent')).toBeNull();
+    page?.unmount();
+    ids -= 2;
+    const last = await open({ changes: [] }, refuse);
+    expect(last.root.querySelector('.dl-unsent')).toBeNull();
   });
 });
 
