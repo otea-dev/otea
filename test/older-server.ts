@@ -53,6 +53,7 @@ export const INSTALLS = {
 export type OlderServer = {
   child: ChildProcess;
   pid: number;
+  port: number;
   // Takes the install's files away, as an upgrade that replaces the folder does.
   uninstall: () => void;
   stop: () => void;
@@ -82,14 +83,15 @@ export async function startOlderServer(
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  await new Promise((resolve, reject) => {
-    child.stdout?.once('data', resolve);
+  const port = await new Promise<number>((resolve, reject) => {
+    child.stdout?.once('data', (said) => resolve(Number(String(said).trim())));
     child.once('exit', () => reject(new Error('the older server ended before it served')));
   });
   const uninstall = () => rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   return {
     child,
     pid: child.pid ?? 0,
+    port,
     uninstall,
     stop: () => {
       child.kill();

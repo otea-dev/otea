@@ -1,5 +1,76 @@
 import { describe, expect, it } from 'vitest';
-import { cliError, followedBase, startOnFreePort } from './server.ts';
+import { COPY } from './copy.ts';
+import {
+  cliError,
+  followedBase,
+  oneAtATime,
+  otherServerQuestion,
+  startOnFreePort,
+  startWhereItWas,
+} from './server.ts';
+
+describe('the question before ending another server', () => {
+  it.each(['0.9.2', '99.0.0', undefined])('keeps it unless the person says otherwise (%s)', (v) => {
+    const question = otherServerQuestion(COPY.en, v, false);
+
+    expect(question.defaultId).toBe(question.cancelId);
+    expect(question.buttons[question.defaultId]).toBe(COPY.en.cancel);
+  });
+
+  it('says of one started with serve start that the app does not leave it running', () => {
+    expect(otherServerQuestion(COPY.en, '99.0.0', true).detail).toContain('otea serve start');
+    expect(otherServerQuestion(COPY.en, '99.0.0', false).detail).not.toContain('serve start');
+  });
+
+  it('is put once while it waits for its answer', async () => {
+    let put = 0;
+    let answer = (_: boolean) => {};
+    const ask = oneAtATime(() => {
+      put++;
+      return new Promise<boolean>((resolve) => {
+        answer = resolve;
+      });
+    });
+
+    const both = Promise.all([ask(), ask()]);
+    answer(false);
+
+    expect(await both).toEqual([false, false]);
+    expect(put).toBe(1);
+  });
+});
+
+describe('the port of the server replaced', () => {
+  const served = (port: number) => ({ url: `http://127.0.0.1:${port}/` });
+
+  it('is taken again, with nothing to say', async () => {
+    const moved: number[][] = [];
+    const started = await startWhereItWas(
+      async (port) => served(port),
+      5000,
+      async () => served(4400),
+      (from, to) => moved.push([from, to]),
+    );
+
+    expect(started).toEqual(served(5000));
+    expect(moved).toEqual([]);
+  });
+
+  it('is left to the program that has it, and the person is told', async () => {
+    const moved: number[][] = [];
+    const started = await startWhereItWas(
+      async (port) => {
+        throw new Error(`Port ${port} is already in use; pass --port <n>`);
+      },
+      5000,
+      async () => served(4401),
+      (from, to) => moved.push([from, to]),
+    );
+
+    expect(started).toEqual(served(4401));
+    expect(moved).toEqual([[5000, 4401]]);
+  });
+});
 
 describe('followedBase', () => {
   const watched = 'http://127.0.0.1:4400/p/alpha-aaaaaa';
