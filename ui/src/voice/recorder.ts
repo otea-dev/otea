@@ -20,19 +20,33 @@ class Tap extends AudioWorkletProcessor {
 registerProcessor('otea-tap', Tap);
 `;
 
-// The mean of the input samples each output sample covers: a cheap low-pass.
-function resample(input: Float32Array, from: number): Float32Array {
-  if (from === RATE) return input;
+// Each output sample is the mean of the input samples it covers: a cheap low-pass. They are counted
+// over the whole stream, and what a chunk does not fill waits for the next: a chunk on its own would
+// leave its last samples out, which is heard as other words.
+function resampler(from: number): (chunk: Float32Array) => Float32Array {
+  if (from === RATE) return (chunk) => chunk;
   const ratio = from / RATE;
-  const out = new Float32Array(Math.floor(input.length / ratio));
-  for (let i = 0; i < out.length; i++) {
-    const lo = Math.floor(i * ratio);
-    const hi = Math.max(lo + 1, Math.floor((i + 1) * ratio));
-    let sum = 0;
-    for (let j = lo; j < hi; j++) sum += input[j] ?? 0;
-    out[i] = sum / (hi - lo);
-  }
-  return out;
+  let held = new Float32Array(0);
+  // The place in the stream of the first sample held, and the output samples made.
+  let base = 0;
+  let made = 0;
+  return (chunk) => {
+    const input = new Float32Array(held.length + chunk.length);
+    input.set(held);
+    input.set(chunk, held.length);
+    const out = new Float32Array(Math.floor((base + input.length) / ratio) - made);
+    for (let i = 0; i < out.length; i++, made++) {
+      const lo = Math.floor(made * ratio) - base;
+      const hi = Math.max(lo + 1, Math.floor((made + 1) * ratio) - base);
+      let sum = 0;
+      for (let j = lo; j < hi; j++) sum += input[j] ?? 0;
+      out[i] = sum / (hi - lo);
+    }
+    const used = Math.min(input.length, Math.floor(made * ratio) - base);
+    held = input.slice(used);
+    base += used;
+    return out;
+  };
 }
 
 export interface Mic {
@@ -103,10 +117,9 @@ export async function openMic(
       URL.revokeObjectURL(url);
     }
     stillOpen();
-    const rate = audio.sampleRate;
+    const resample = resampler(audio.sampleRate);
     const node = new AudioWorkletNode(audio, 'otea-tap');
-    node.port.onmessage = (event: MessageEvent<Float32Array>) =>
-      onChunk(resample(event.data, rate));
+    node.port.onmessage = (event: MessageEvent<Float32Array>) => onChunk(resample(event.data));
     audio.createMediaStreamSource(stream).connect(node);
     // Some browsers pull the worklet only along a path to the destination.
     const mute = audio.createGain();
