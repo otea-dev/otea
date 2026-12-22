@@ -33,6 +33,29 @@ function stub(platform: 'win32' | 'darwin') {
     staged: undefined as string | undefined,
   };
   let finish: () => void = () => {};
+  // electron-updater's `downloadPromise`: until it settles, asking again is that same download.
+  let pending: Promise<unknown> | undefined;
+  const fetch = async (cancel: unknown) => {
+    const version = state.latest;
+    const behaviour = state.next;
+    state.file = undefined;
+    await auto.differentialDownloadInstaller();
+    if (behaviour === 'fail') throw new Error('disk full');
+    if (behaviour === 'hang') {
+      await (cancel as Token).createPromise<void>((ok) => {
+        finish = ok;
+      });
+    }
+    if (behaviour === 'deaf hang') {
+      await new Promise<void>((ok) => {
+        finish = ok;
+      });
+    }
+    state.file = version;
+    if (platform === 'darwin') {
+      if (auto.autoInstallOnAppQuit) state.staged = version;
+    } else if (auto.autoInstallOnAppQuit) state.handler = true;
+  };
   const auto: AutoUpdater & {
     differentialDownloadInstaller(): Promise<boolean>;
   } = {
@@ -45,26 +68,11 @@ function stub(platform: 'win32' | 'darwin') {
     // A differential download ignores the token: nothing but its own end settles it.
     differentialDownloadInstaller: () =>
       state.next === 'differential hang' ? new Promise<boolean>(() => {}) : Promise.resolve(false),
-    downloadUpdate: async (cancel) => {
-      const version = state.latest;
-      const behaviour = state.next;
-      state.file = undefined;
-      await auto.differentialDownloadInstaller();
-      if (behaviour === 'fail') throw new Error('disk full');
-      if (behaviour === 'hang') {
-        await (cancel as Token).createPromise<void>((ok) => {
-          finish = ok;
-        });
-      }
-      if (behaviour === 'deaf hang') {
-        await new Promise<void>((ok) => {
-          finish = ok;
-        });
-      }
-      state.file = version;
-      if (platform === 'darwin') {
-        if (auto.autoInstallOnAppQuit) state.staged = version;
-      } else if (auto.autoInstallOnAppQuit) state.handler = true;
+    downloadUpdate: (cancel) => {
+      pending ??= fetch(cancel).finally(() => {
+        pending = undefined;
+      });
+      return pending;
     },
     on: () => {},
   };
