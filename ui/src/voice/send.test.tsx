@@ -9,15 +9,7 @@ import { setLanguage } from '../i18n/i18n.ts';
 import { CaptureSheet } from '../phone/CaptureSheet.tsx';
 import { closeCapture, openCapture } from '../phone/capture.ts';
 import { testApp } from '../shell/test-app.ts';
-import {
-  buttonNamed,
-  type Mounted,
-  mount,
-  press,
-  settle,
-  stubServer,
-  typeInto,
-} from '../test-dom.tsx';
+import { buttonNamed, type Mounted, mount, stubServer } from '../test-dom.tsx';
 import type { CollectionView, ItemEvent, ItemView } from '../types.ts';
 import type { StudioBoard } from '../views/board/studio-board.tsx';
 import { ItemSheet } from '../views/detail/ItemSheet.tsx';
@@ -56,7 +48,12 @@ let posted: { url: string }[];
 // What the app was asked to do with the words.
 let made: string[];
 
+// Nothing here waits on the real clock: the page's timers are the test's, and a turn is the loop's
+// next round (as in table.test.tsx).
 beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+  });
   setLanguage('es');
   globalThis.localStorage?.clear();
   securePage(vi, true);
@@ -77,6 +74,27 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// Lets what a press started settle: the fetches it awaits, the renders after them.
+const settle = async () => {
+  await act(async () => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      vi.advanceTimersByTime(1);
+    }
+  });
+};
+const press = async (el: Element | null | undefined) => {
+  if (!(el instanceof HTMLElement)) throw new Error('nothing to press');
+  await act(async () => el.click());
+  await settle();
+};
+const typeInto = async (el: HTMLInputElement, text: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  await act(async () => {
+    setter?.call(el, text);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
 const turns = async () => {
   for (let i = 0; i < 8; i++) await settle();
 };
@@ -431,7 +449,6 @@ describe('a send that stops waiting for the last words', () => {
     return (body as { text?: string } | undefined)?.text;
   };
   const listen = async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
     page = mount(
       <AppTestProvider value={phone()}>
         <Composer onSent={() => undefined} />
@@ -467,7 +484,6 @@ describe('a send that stops waiting for the last words', () => {
     await turns();
     await press($('.hb-send'));
     await act(async () => vi.advanceTimersByTimeAsync(SEND_WAIT_MS));
-    vi.useRealTimers();
     await turns();
     expect(text(0)).toBe('mundo');
     return async () => {
@@ -560,7 +576,6 @@ async function dictateTo(draw: (place: string) => React.ReactNode) {
   const computer = line();
   const { engine } = remoteDictation({ request: computer.request });
   installDictation({ ...fake.deps, where: 'computer', engine });
-  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   page = mount(
     <AppTestProvider value={phone()}>
       <Place draw={draw} />
@@ -619,7 +634,7 @@ describe('a send that waits for a computer that stops answering', () => {
     async (_name, draw, button) => {
       const computer = await dictateTo(draw);
       // The computer is asked when the wait ends and has two seconds to answer: the words fail and
-      // the notice is closed inside them (the clock also moves on by itself while the page draws).
+      // the notice is closed inside them.
       computer.made.takes = SEND_WAIT_MS + 100;
       computer.made.end = { text: '', error: 'memory' };
       computer.made.mute = true;
@@ -647,7 +662,6 @@ describe('a send that waits for a computer that stops answering', () => {
 const CLOSING = BOXES.filter(([, box]) => !box.stays);
 describe.each(CLOSING)('%s, when the words are late', SLOW, (_name, box) => {
   it('holds the send, and sends them whole at the next tap', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
     const words = await sendWhileListening(box);
     await pass(SEND_WAIT_MS + 3_000);
     expect(box.sent()).toBe(0);
