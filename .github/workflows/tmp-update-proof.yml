@@ -1,0 +1,51 @@
+name: Temporary update proof
+
+# TEMPORARY, removed before this branch lands: on a throwaway Windows runner, updates a build of
+# this branch to a later one with the uninstaller run from the install folder, and uninstalls it.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    if: github.head_ref == 'feat/update-calm'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build three installers (as before this fix, this one, a later one)
+        shell: bash
+        run: |
+          version() {
+            npm version "$1" --no-git-tag-version --allow-same-version
+            npm --prefix desktop version "$1" --no-git-tag-version --allow-same-version
+          }
+          pack() {
+            (cd desktop && node build.mjs && node scripts/stage-cli.mjs && npx electron-builder --win nsis --publish never)
+            mkdir -p "$RUNNER_TEMP/$1" && mv desktop/release/Otea-Setup-*.exe "$RUNNER_TEMP/$1/"
+          }
+          version 0.26.0
+          npm ci
+          npm run build:ui
+          (cd desktop && npm ci)
+          git fetch --depth=1 origin c60081dd5e4d77a11572efe9f4fb056b165cb84b
+          git checkout c60081dd5e4d77a11572efe9f4fb056b165cb84b -- desktop/build/installer.nsh
+          pack before
+          git checkout HEAD -- desktop/build/installer.nsh
+          pack fixed
+          version 0.27.0
+          pack later
+      - name: Update and uninstall
+        shell: pwsh
+        run: .github/scripts/tmp-update-proof.ps1 -Out "$env:RUNNER_TEMP\proof"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: update-proof
+          retention-days: 7
+          path: ${{ runner.temp }}/proof
