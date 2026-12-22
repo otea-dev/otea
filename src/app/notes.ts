@@ -27,6 +27,7 @@ import {
   selectLeases,
 } from '../store/queries.ts';
 import type { Context } from './context.ts';
+import { type Files, placeOfNote } from './diagrams.ts';
 import { requireItem, requireWritableItem, systemClock } from './items.ts';
 import { assertMayWriteItem } from './lease-take.ts';
 import { itemOnBoard, type LiveBoard, liveBoardOf, type Worker, workerOf } from './next.ts';
@@ -117,7 +118,7 @@ function clip(text: string | undefined, max: number): string | undefined {
 }
 
 function anchorFor(
-  ctx: Context,
+  ctx: Files,
   item: ItemRecord,
   board: LiveBoard,
   given: NonNullable<LeaveNoteInput['anchor']>,
@@ -161,14 +162,18 @@ function anchorFor(
   const quote = clip(given.quote, QUOTE_MAX);
   const node = clip(given.node, NODE_MAX);
   if (typed && 'place' in typed) {
+    // On a diagram, the place is checked against the file and takes its names from it.
+    const on = placeOfNote(ctx, evidence, typed.place);
+    if ('error' in on)
+      refuse('invalid_fields', item.id, 'anchor', `No note left on ${item.id}: ${on.error}`);
     return {
       evidence: evidence.id,
       filename: evidence.filename,
       ...(part === undefined ? {} : { part }),
       ...(partName === undefined ? {} : { partName }),
       // The old fields stay what the place implies: otea crop and today's desk read them.
-      ...legacyOf(typed.place),
-      place: typed.place,
+      ...legacyOf(on.place),
+      place: on.place,
       ...(given.round === undefined ? {} : { round: given.round }),
     };
   }
@@ -211,7 +216,7 @@ function spotOf(given: {
 // The person leaves a note on an item an agent is doing: the step, its round and the lease stay as
 // they are. The note keeps its moment: the step and round, how many of the step's required
 // deliverables were in, the agent at work and the evidence it is on.
-export function leaveNote(ctx: Context, input: LeaveNoteInput, now = systemClock): ItemNote {
+export function leaveNote(ctx: Files, input: LeaveNoteInput, now = systemClock): ItemNote {
   const { id } = input;
   if (input.actor.kind !== 'human')
     refuse(
@@ -223,7 +228,9 @@ export function leaveNote(ctx: Context, input: LeaveNoteInput, now = systemClock
   // Kept as it was written: only a note with nothing in it is refused (truth audit: a trimmed note
   // was no longer the person's text).
   const text = input.text;
-  if (text.trim() === '')
+  // A change proposed on a diagram says itself; every other note is its words.
+  const proposes = (input.anchor?.place as { kind?: unknown } | undefined)?.kind === 'proposal';
+  if (text.trim() === '' && !proposes)
     refuse('reason_required', id, 'empty', `No note left on ${id}: it has no text`);
   return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);

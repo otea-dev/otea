@@ -1,0 +1,75 @@
+import { OteaError } from '../core/errors.ts';
+import type { Actor } from '../core/item.ts';
+import { joinTransaction } from '../store/database.ts';
+import { selectEvidence } from '../store/queries.ts';
+import type { Context } from './context.ts';
+import { requireItem, systemClock } from './items.ts';
+
+// Where the person put the boxes of a diagram, on the desk or the phone: by item, file name and box
+// id, so it holds across rounds and devices. It is how they look at it and nothing they ask of
+// anyone: no event, no note, no change of turn, and no agent is given it.
+
+export type Positions = Record<string, { x: number; y: number }>;
+
+// Boxes that left the diagram keep their place, up to this many for a file.
+const KEPT_MAX = 1000;
+
+function requireDiagram(ctx: Context, id: string, file: string): string {
+  const item = requireItem(ctx.db, id);
+  const found = selectEvidence(ctx.db, item.id).some(
+    ({ kind, filename }) => kind === 'diagram' && filename === file,
+  );
+  if (!found) throw new OteaError('not_found', `${item.id} has no diagram ${file}`);
+  return item.id;
+}
+
+function positionsOf(ctx: Context, itemId: string, file: string): Positions {
+  const rows = ctx.db
+    .prepare('SELECT node_id, x, y FROM diagram_layout WHERE item_id = ? AND file = ?')
+    .all(itemId, file) as unknown as { node_id: string; x: number; y: number }[];
+  return Object.fromEntries(rows.map(({ node_id, x, y }) => [node_id, { x, y }]));
+}
+
+export function layoutOf(ctx: Context, id: string, file: string): Positions {
+  return positionsOf(ctx, requireDiagram(ctx, id, file), file);
+}
+
+export type MoveBoxesInput = {
+  id: string;
+  file: string;
+  // null puts the box back where the drawing places it.
+  positions: Record<string, { x: number; y: number } | null>;
+  actor: Actor;
+  surface?: string;
+};
+
+const tenth = (n: number) => Math.round(n * 10) / 10;
+
+export function moveBoxes(ctx: Context, input: MoveBoxesInput, now = systemClock): Positions {
+  if (input.actor.kind !== 'human')
+    throw new OteaError('forbidden', 'Only the person arranges a diagram');
+  return joinTransaction(ctx.db, () => {
+    const item = requireDiagram(ctx, input.id, input.file);
+    const at = now();
+    const put = ctx.db.prepare(
+      `INSERT INTO diagram_layout (item_id, file, node_id, x, y, at, surface)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (item_id, file, node_id)
+       DO UPDATE SET x = excluded.x, y = excluded.y, at = excluded.at, surface = excluded.surface`,
+    );
+    const drop = ctx.db.prepare(
+      'DELETE FROM diagram_layout WHERE item_id = ? AND file = ? AND node_id = ?',
+    );
+    for (const [node, spot] of Object.entries(input.positions)) {
+      if (spot === null) drop.run(item, input.file, node);
+      else put.run(item, input.file, node, tenth(spot.x), tenth(spot.y), at, input.surface ?? null);
+    }
+    const kept = positionsOf(ctx, item, input.file);
+    if (Object.keys(kept).length > KEPT_MAX)
+      throw new OteaError(
+        'invalid_fields',
+        `${item}: at most ${KEPT_MAX} boxes are placed by hand on one diagram`,
+      );
+    return kept;
+  });
+}

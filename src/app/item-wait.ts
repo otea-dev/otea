@@ -1,10 +1,12 @@
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
 import { DONE, DROPPED, stepById } from '../core/board/model.ts';
+import { toldNotes } from '../core/board/notes.ts';
 import { answerLines } from '../core/board/questions.ts';
 import { OteaError } from '../core/errors.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
 import { reasonText } from '../core/landing-reason.ts';
 import { activeLease } from '../core/lease.ts';
+import { diagramSaid } from '../core/note-place.ts';
 import { notePickup } from '../store/assistant.ts';
 import { findBoardOfCollection } from '../store/boards.ts';
 import { type EventRecord, lastEventId, selectEvents } from '../store/queries.ts';
@@ -104,8 +106,8 @@ function causeOf(events: readonly EventRecord[], closing: EventRecord | undefine
 }
 
 // The person's words the wake quotes, as they came: why it was sent back or dropped, what they said
-// approving, their answer, their open notes.
-function spokenOf(ctx: Context, id: string): string[] {
+// approving, their answer, their open notes (but those of `without`, said some other way).
+function spokenOf(ctx: Context, id: string, without?: ReadonlySet<number>): string[] {
   const item = requireItem(ctx.db, id);
   const board = liveBoardOf(ctx, item.collection);
   const closing = selectEvents(ctx.db, id).findLast(({ type }) => type === 'transitioned');
@@ -113,7 +115,9 @@ function spokenOf(ctx: Context, id: string): string[] {
   if (!board || isClosed(positionOf(item.state))) return reason;
   const on = itemOnBoard(ctx, item, board.def);
   const answers = on.roundQuestions.flatMap(({ answer }) => (answer?.text ? [answer.text] : []));
-  const notes = on.roundNotes.filter(({ answer }) => !answer).map(({ text }) => text);
+  const notes = on.roundNotes
+    .filter(({ answer, note }) => !answer && !without?.has(note))
+    .map(({ text }) => text);
   return [on.sentBack?.note, on.approved?.note, ...answers, ...notes].filter(
     (words): words is string => typeof words === 'string' && words.trim() !== '',
   );
@@ -392,7 +396,16 @@ function judge(
   if (mine && !landing && on.approved === undefined && closing?.actor.kind !== 'human') {
     // The item is held already, so there is nothing to wake for: but what the person left on it
     // (their answer, their open notes) is said, in their words, never only that it is held.
-    const theirs = spokenOf(ctx, id).flatMap((words) => said('They said: ', words));
+    // A note on a diagram says what it points at, and a proposed change may have no words at all.
+    const pointed = on.roundNotes.filter(
+      ({ answer, anchor }) => !answer && anchor && diagramSaid(anchor) !== undefined,
+    );
+    const theirs = [
+      ...spokenOf(ctx, id, new Set(pointed.map(({ note }) => note))).flatMap((words) =>
+        said('They said: ', words),
+      ),
+      ...(pointed.length === 0 ? [] : ['Their notes on the diagram:', ...toldNotes(pointed)]),
+    ];
     return {
       kind: 'yours',
       id,

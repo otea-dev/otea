@@ -193,7 +193,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // foreground before the command stops and says where they are (measured at 8971; main alone was 8942).
   // Raised for handoff's `--responsive` and `checks propose --width-lens`, the Responsive check's two
   // parameters with their words cut to a few (measured at 8992; main alone was 8971).
-  tools: { mcp: 8995 },
+  // Raised for show's `diagram`, how an agent with no eyes reads a diagram and what changed in it
+  // (measured at 9012).
+  tools: { mcp: 9015 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to

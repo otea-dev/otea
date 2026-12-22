@@ -4,6 +4,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { evidenceFile } from '../app/evidence.ts';
+import { sendBackItem } from '../app/next.ts';
 import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
@@ -105,10 +106,10 @@ describe('a diagram as evidence', () => {
         { ref: 'emap', req: 'always', fresh: true },
         { ref: 'efile', req: 'no', fresh: false },
       ];
-      first.instructions = { take: 'Draw it.' };
+      first.instructions = { take: 'Draw it.', before: '', review: '' };
       definition.steps = [first];
       saveDraft(project, record.id, { definition, baseVersion: null });
-      publishBoard(project, record.id, { moves: {}, by: { kind: 'human', name: 'fede' } });
+      publishBoard(project, record.id, { moves: {}, by: { kind: 'human', name: 'human' } });
     } finally {
       project.db.close();
     }
@@ -199,7 +200,17 @@ describe('a diagram as evidence', () => {
     expect(first).not.toContain('Changed since');
 
     await ok(otea, 'handoff', id, '--note', 'drawn');
-    await ok(person, 'send-back', id, '--reason', 'add the queue');
+    const project = openProject(repo.dir);
+    try {
+      sendBackItem(project, {
+        id,
+        actor: { kind: 'human', name: 'human' },
+        channel: 'ui',
+        reason: 'add the queue',
+      });
+    } finally {
+      project.db.close();
+    }
     await ok(otea, 'claim', id);
     write('orders.diagram.json', v2);
     await ok(otea, 'attach', id, 'orders.diagram.json');
@@ -209,14 +220,17 @@ describe('a diagram as evidence', () => {
     expect(second).toContain('Changed since the round before');
     expect(second).toContain('added box queue "Queue"');
     expect(second).toContain('moved box db "Postgres": zone data -> zone back');
-    expect(second).toContain('removed arrow e2 (API -> Worker)');
-    expect(second).toContain('added arrow e3 (Worker -> Queue)');
+    expect(second).toContain('removed connection e2 (API -> Worker)');
+    expect(second).toContain('added connection e3 (Worker -> Queue)');
     const data = JSON.parse(await ok(otea, 'show', id, '--diagram', 'all', '--json'));
     expect(data.diagrams[0].model.nodes).toHaveLength(4);
     expect(data.diagrams[0].changes).toHaveLength(4);
   });
 
   it('refuses to read a diagram the item does not have', async () => {
+    write('orders.diagram.json', v1);
+    await ok(otea, 'attach', id, 'orders.diagram.json');
+
     const { code, err } = await otea('show', id, '--diagram', 'none.diagram.json');
 
     expect(code).not.toBe(0);
@@ -258,11 +272,17 @@ describe('a diagram as evidence', () => {
     expect(shown).toContain('New connection: API → Cache');
     expect(shown).not.toContain('""');
 
-    const woken = await ok(otea, 'wait', '--timeout', '5s');
+    const woken = await ok(otea, 'wait', id, '--timeout', '5s');
 
     expect(woken).toContain('New connection: Worker → Postgres [db] (async)');
     expect(woken).toContain('why does it write here?');
     expect(woken).not.toContain('""');
+
+    // The board's wait tells a worker the same of the notes on what it holds.
+    const board = await ok(otea, 'wait', '--turn', 'agent', '--timeout', '5s');
+
+    expect(board).toContain('New connection: Worker → Postgres [db] (async)');
+    expect(board).not.toContain('""');
   });
 
   it('refuses a proposal the diagram cannot take, and words only where they are due', async () => {
@@ -276,7 +296,7 @@ describe('a diagram as evidence', () => {
     expect(() => note({ kind: 'proposal', op: 'add-edge', from: 'api', to: 'ghost' })).toThrow(
       /node ghost/,
     );
-    expect(() => note({ kind: 'edge', edge: 'e9' })).toThrow(/edge e9 is not in/);
+    expect(() => note({ kind: 'edge', edge: 'e9' }, 'why?')).toThrow(/edge e9 is not in/);
     expect(() => note({ kind: 'proposal', op: 'move-zone', node: 'db', zone: 'data' })).toThrow(
       /already/,
     );

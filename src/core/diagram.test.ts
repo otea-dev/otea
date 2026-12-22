@@ -182,8 +182,8 @@ describe('what changed between two rounds', () => {
       'removed box worker "Worker"',
       'changed box api: label "API" -> "Gateway"',
       'moved box db "Postgres": zone data -> zone back',
-      'removed arrow e2 (API -> Worker)',
-      'changed arrow e1: label "reads" -> "writes"',
+      'removed connection e2 (API -> Worker)',
+      'changed connection e1: label "reads" -> "writes"',
     ]);
     expect(changes(read(base), read(base))).toEqual([]);
   });
@@ -191,6 +191,8 @@ describe('what changed between two rounds', () => {
   it('pairs Mermaid’s unnamed arrows by their ends and label, so one taken out is the one said', () => {
     const before = mermaid('a -->|one| b', 'a -->|two| b');
 
-    expect(changes(before, mermaid('a -->|two| b'))).toEqual(['removed arrow a->b (a -> b "one")']);
+    expect(changes(before, mermaid('a -->|two| b'))).toEqual([
+      'removed connection a->b (a -> b "one")',
+    ]);
   });
 });

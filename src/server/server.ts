@@ -43,6 +43,7 @@ import {
 } from '../app/conversation.ts';
 import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
+import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
 import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
@@ -247,6 +248,7 @@ import {
   HUMAN_IN_UI,
   keyScopeOf,
   kindRequest,
+  layoutRequest,
   linkRequest,
   MAX_CREATE_BYTES,
   MAX_INTAKE_FILES,
@@ -1305,6 +1307,24 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/items/:id/hand-in', (c) => {
         const round = wholeNumber('round', c.req.query('round'), 1);
         return c.json(handInOf(project, c.req.param('id'), round));
+      })
+      // Where the person put the boxes of a diagram (app/diagram-layout.ts), from the desk or the
+      // phone: no event, no feed change, and no agent is given it.
+      .get('/items/:id/diagram-layout', (c) => {
+        const file = c.req.query('file');
+        if (!file) throw new InvalidQuery('file is the diagram’s name');
+        return c.json({ file, positions: layoutOf(project, c.req.param('id'), file) });
+      })
+      .post('/items/:id/diagram-layout', async (c) => {
+        assertWritable(c, auth);
+        const request = await layoutRequest(c);
+        const positions = moveBoxes(project, {
+          id: c.req.param('id'),
+          ...request,
+          ...HUMAN_IN_UI,
+          surface: surfaceOf(c),
+        });
+        return c.json({ file: request.file, positions });
       })
       // A file of the hand-in the person saw or judged (ok, has to change), on the desk or the phone: kept
       // by the file's bytes. Reading marks nothing, and nothing here stops an approval.

@@ -9,6 +9,7 @@ import type { Surface } from '../core/surface.ts';
 import { joinTransaction } from '../store/database.ts';
 import { findEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
+import { type Files, placeOfNote } from './diagrams.ts';
 import { newestRound } from './hand-in-rounds.ts';
 import { assertSameHandIn, moveItem, requireItem, workflowOf } from './items.ts';
 import { type BoardMoveResult, liveBoardOf, sendBackItem } from './next.ts';
@@ -42,7 +43,7 @@ export type SendBackInput = {
 
 export type SentBack = { moved: BoardMoveResult; notes: NoteView[] };
 
-export function sendBackWithNotes(ctx: Context, input: SendBackInput): SentBack {
+export function sendBackWithNotes(ctx: Files, input: SendBackInput): SentBack {
   const { id, actor, channel } = input;
   return joinTransaction(ctx.db, () => {
     const item = requireItem(ctx.db, id);
@@ -100,20 +101,22 @@ export function sendBackWithNotes(ctx: Context, input: SendBackInput): SentBack 
 }
 
 // A note as words of a reason: «file · place · text», the person's words as they are.
-function asLine(ctx: Context, id: string, note: SendBackInput['notes'][number]): string {
+function asLine(ctx: Files, id: string, note: SendBackInput['notes'][number]): string {
   if (!note.anchor) return note.text;
   const { evidence, place, round, whole, ...fields } = note.anchor;
   const file = findEvidence(ctx.db, evidence);
   const typed = place === undefined ? undefined : parsePlace(place);
   if (!file || file.itemId !== id || (typed && 'error' in typed))
     throw new OteaError('invalid_fields', `Not sent back: a note of ${id} is on no file of it`);
+  const on = typed ? placeOfNote(ctx, file, typed.place) : undefined;
+  if (on && 'error' in on) throw new OteaError('invalid_fields', `Not sent back: ${on.error}`);
   return noteLine({
     text: note.text,
     anchor: {
       ...fields,
       ...(whole ? { whole: true as const } : {}),
       filename: file.filename,
-      ...(typed ? { place: typed.place } : {}),
+      ...(on ? { place: on.place } : {}),
       ...(round === undefined ? {} : { round }),
     },
   });

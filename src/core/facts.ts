@@ -1,4 +1,4 @@
-import { parseDiagram } from './diagram.ts';
+import { parseDiagram, readDiagramJson } from './diagram.ts';
 import { decodeText, parseDiff } from './diff.ts';
 import { diffTotals } from './diff-index.ts';
 import type { EvidenceKind } from './evidence.ts';
@@ -76,7 +76,9 @@ export type FileFacts = {
   };
   diagram?:
     | { source: 'mermaid'; parses: true; nodes: number; edges: number; direction: string }
-    | { source: 'mermaid'; parses: false; line: number; why: string };
+    | { source: 'mermaid'; parses: false; line: number; why: string }
+    // A .diagram.json: one that does not read is never attached.
+    | { source: 'json'; parses: true; nodes: number; edges: number; zones: number };
   previews?: Previews;
   // Only the first part of a long text was read (a diff over 8 MB): the counts are of that part.
   partial?: true;
@@ -185,7 +187,14 @@ export async function factsOfBytes(
         },
       };
     }
-    const parsed = parseDiagram(decodeText(bytes));
+    const text = decodeText(bytes);
+    const json = text.trimStart().startsWith('{') ? readDiagramJson(text) : undefined;
+    if (json?.ok) {
+      const { nodes, edges, zones } = json.doc;
+      const counts = { nodes: nodes.length, edges: edges.length, zones: zones.length };
+      return { facts: { diagram: { source: 'json', parses: true, ...counts } } };
+    }
+    const parsed = parseDiagram(text);
     return {
       facts: {
         diagram: parsed.ok
