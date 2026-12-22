@@ -173,6 +173,23 @@ async function makeAssets(browser) {
       { windowsHide: true },
     );
     assert.equal(gif.status, 0, 'ffmpeg made no GIF');
+    const video = spawnSync(
+      'ffmpeg',
+      [
+        '-y',
+        '-loglevel',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        `testsrc=size=640x360:rate=12:duration=2${round > 1 ? ',hue=s=0.4' : ''}`,
+        '-pix_fmt',
+        'yuv420p',
+        file(`r${round}-transicion.webm`),
+      ],
+      { windowsHide: true },
+    );
+    assert.equal(video.status, 0, 'ffmpeg made no video');
     text(`r${round}-carrito.diff`, diff(round));
     text(`r${round}-guia.md`, guide(round));
     text(`r${round}-flujo.mmd`, flow(round));
@@ -195,6 +212,7 @@ const roundFiles = (round) => [
   [`r${round}-ajustes.json`, 'ajustes.json'],
   [`r${round}-cargando.gif`, 'cargando.gif'],
   [`r${round}-manual.pdf`, 'manual.pdf'],
+  [`r${round}-transicion.webm`, 'transicion.webm'],
   ['leeme.md', 'leeme.md'],
 ];
 
@@ -239,13 +257,15 @@ const TITLE = 'Mostrar el IVA en el carrito';
 let item;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-async function desk(browser, link, { width, height, scheme }) {
+async function desk(browser, link, { width, height, scheme, before }) {
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme: scheme,
     locale: 'es-AR',
   });
   const page = await context.newPage();
+  // A request the page's service worker answers cannot be changed by the check: without one here.
+  if (before) await page.addInitScript(() => delete Navigator.prototype.serviceWorker);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   // What the page asked the desk, kept to tell a lost click from a slow or missing item view.
@@ -256,6 +276,7 @@ async function desk(browser, link, { width, height, scheme }) {
     'response',
     (r) => api(r.url()) && asked.push(`${Date.now()} < ${r.status()} ${api(r.url())}`),
   );
+  await before?.(page);
   await page.goto(link);
   await page.getByText(TITLE).first().click();
   const open = page.getByRole('button', { name: /Leer uno a uno|Revisar la entrega/ }).first();
@@ -304,6 +325,21 @@ const dataPictures = async (page, name) => {
   await sleep(300);
   await shot(page, `review-json-${name}`);
 };
+// The media kinds: a GIF, a video, a PDF as pages and as text.
+const mediaPictures = async (page, name) => {
+  for (const [file, label] of [
+    ['cargando.gif', 'gif'],
+    ['transicion.webm', 'video'],
+    ['manual.pdf', 'pdf'],
+  ]) {
+    await row(page, file);
+    await sleep(1500);
+    await shot(page, `review-${label}-${name}`);
+  }
+  await rv(page).getByRole('button', { name: 'Texto con cambios' }).click();
+  await sleep(500);
+  await shot(page, `review-pdf-text-${name}`);
+};
 const row = async (page, name) => {
   const found = rv(page).locator('.rv-row', { hasText: name }).first();
   await found.click();
@@ -321,7 +357,7 @@ const note = async (page, words) => {
 async function main() {
   if (!existsSync(join(repo, 'ui', 'dist', 'index.html')))
     throw new Error('the UI is not built: run npm run build:ui first');
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, channel: process.env.CHANNEL });
   let server;
   try {
     await makeAssets(browser);
@@ -521,11 +557,38 @@ async function main() {
       await row(other.page, 'carrito.diff');
       await shot(other.page, `review-code-${name}`);
       await dataPictures(other.page, name);
+      await mediaPictures(other.page, name);
       await rv(other.page).locator('.rv-sendback').click();
       await sleep(600);
       await shot(other.page, `send-list-${name}`);
       errors.push(...other.errors);
       await other.context.close();
+    }
+    // Where the outlines of what changed stand, side by side and on the new one alone.
+    for (const [width, height, scheme] of [
+      [1366, 820, 'light'],
+      [1366, 820, 'dark'],
+      [1920, 1080, 'light'],
+      [1920, 1080, 'dark'],
+    ]) {
+      if (!out) break;
+      const look = await desk(browser, server.link, { width, height, scheme });
+      await look.open.click();
+      await sleep(2000);
+      for (const [capture, slug] of [
+        ['carrito', 'carrito'],
+        ['detalle.png', 'detalle'],
+      ]) {
+        await row(look.page, capture);
+        await sleep(1500);
+        await shot(look.page, `outline-${slug}-side-${width}-${scheme}`);
+        await rv(look.page).getByRole('button', { name: 'Una', exact: true }).click();
+        await sleep(600);
+        await shot(look.page, `outline-${slug}-one-${width}-${scheme}`);
+        await rv(look.page).getByRole('button', { name: 'Lado a lado' }).click();
+      }
+      errors.push(...look.errors);
+      await look.context.close();
     }
     if (out) {
       await row(page, 'detalle.png');
@@ -537,6 +600,7 @@ async function main() {
       await row(page, 'carrito.diff');
       await shot(page, 'review-code-1366-light');
       await dataPictures(page, '1366-light');
+      await mediaPictures(page, '1366-light');
     }
 
     // Send it back with the notes as the reason.
@@ -650,6 +714,31 @@ async function main() {
     await shot(broken.page, 'failed-1366-light');
     errors.push(...broken.errors);
     await broken.context.close();
+
+    // A file freed to save disk space, said in the same way.
+    if (out) {
+      const freeIt = async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        for (const e of body.evidence)
+          if (e.filename === 'ajustes.json') e.freedAt = new Date().toISOString();
+        await route.fulfill({ response, json: body });
+      };
+      const freed = await desk(browser, server.link, {
+        width: 1366,
+        height: 820,
+        scheme: 'light',
+        // Set before the item is read, which is where the review takes its files from.
+        before: (page) => page.route((url) => url.pathname.endsWith(`/api/items/${item}`), freeIt),
+      });
+      await freed.open.click();
+      await sleep(1500);
+      await row(freed.page, 'ajustes.json');
+      assert.match(await rv(freed.page).locator('.rv-body').innerText(), /Archivo liberado/);
+      await shot(freed.page, 'freed-1366-light');
+      errors.push(...freed.errors);
+      await freed.context.close();
+    }
 
     // Leaving with the back arrow goes back to the card.
     const again = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });

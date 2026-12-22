@@ -25,8 +25,13 @@ describe('open', () => {
     const [, origin = '', port = '', id = ''] = URL_LINE.exec(out) ?? [];
     return { origin, port, id, page: `${origin}/p/${id}/` };
   };
+  // What the browser is opened with: a link that works once, never the key.
   const signIn = (origin: string, next: string) =>
-    `${origin}/auth?token=${token()}&next=${encodeURIComponent(next)}`;
+    expect.stringMatching(
+      new RegExp(
+        `^${origin}/auth\\?token=(?!${token()})[A-Za-z0-9_-]{43}&next=${encodeURIComponent(next)}$`,
+      ),
+    );
 
   beforeEach(async () => {
     repo = tempGitRepo();

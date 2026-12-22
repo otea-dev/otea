@@ -1,4 +1,5 @@
 import { findProject, withRegistry } from '../app/home.ts';
+import { databasePath } from '../app/project.ts';
 import { factsOf } from '../app/removal.ts';
 import {
   type Facts,
@@ -17,6 +18,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import { standingOf } from '../core/standing.ts';
 import { type Command, CommandFailure, UsageError } from './command.ts';
+import { canBeRead } from './noted-sessions.ts';
 import { personOnly } from './person-only.ts';
 
 // otea projects delete / restore: the person's, never an agent's (person-only.ts). The words say what
@@ -128,6 +130,17 @@ async function deleteKept(input: Parameters<Command['execute']>[0], ref: string)
   return { data: removal, text: removalText(removal) };
 }
 
+// The data file of the registered project `ref` names, if one does.
+function databaseOf(ref: string): string | undefined {
+  try {
+    return withRegistry(process.env, (registry) =>
+      databasePath(findProject(registry, ref).dataDir),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 export const projectsDelete: Command = {
   name: 'projects delete',
   summary: `Delete a project (id, or a name no other project has) with all it holds: items, conversation, files, boards. By default it is kept at least ${KEEP_DAYS} days and otea projects restore brings it back; --now deletes it for good and asks for the project's name (--name <name> in a script). Never touches the repository, its files or its git hooks, nor another project. A project with agents at work is refused unless --with-agents. The person's, never an agent's`,
@@ -138,8 +151,13 @@ export const projectsDelete: Command = {
     'with-agents': { flag: true },
   },
   execute: async (input) => {
-    await personOnly(input, 'otea projects delete', ACT);
     const [ref = ''] = input.args;
+    // The project being deleted may be the one whose data cannot be read: deleting it is the way
+    // out. Others may be damaged too, and each would stop the deleting of the next; with a project
+    // that reads, they still do. What is deleted is kept for a while either way.
+    const own = databaseOf(ref);
+    const damaged = own !== undefined && !canBeRead(own);
+    await personOnly(input, 'otea projects delete', ACT, (path) => damaged || path === own);
     tidyTrash(process.env, new Date(), { mayPurge: true });
     const found = withRegistry(process.env, (registry) => {
       try {

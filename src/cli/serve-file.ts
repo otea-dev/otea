@@ -10,6 +10,8 @@ const ServeInfo = z.object({
   port: z.number().int(),
   pid: z.number().int(),
   links: z.boolean().optional(),
+  // The server can prove it holds the home's key without being sent it (probe.ts).
+  proves: z.boolean().optional(),
   // The Otea version that runs the server. A server started by 0.4.0 or earlier says nothing, and
   // is taken as older than any that does.
   version: z.string().optional(),

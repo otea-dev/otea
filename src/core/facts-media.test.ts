@@ -116,10 +116,11 @@ describe('the shape of data', () => {
 
 // Hostile files: each parser answers in a bounded time and a bounded memory, whatever the bytes are.
 describe('hostile input', () => {
-  const quick = async <T>(work: () => T | Promise<T>, ms = 200): Promise<T> => {
+  const quick = async <T>(work: () => T | Promise<T>, ms = 2000): Promise<T> => {
     const started = performance.now();
     const result = await work();
-    // The room a parser has: far under what a catastrophic one would take.
+    // The room a parser has: far under what a catastrophic one would take (minutes on these sizes),
+    // and far over a loaded runner's pauses (a Windows one took 221 ms where 200 was the room).
     expect(performance.now() - started).toBeLessThan(ms);
     return result;
   };
@@ -139,7 +140,8 @@ describe('hostile input', () => {
     const pages = Buffer.from(`%PDF-1.4\n${'/Type/Pages'.repeat(90_000)}`);
     expect(await quick(() => pdfFacts(pages))).toBeUndefined();
     const types = Buffer.from(`%PDF-1.4\n${'/Type /Page '.repeat(20_000)}`);
-    expect((await quick(() => pdfFacts(types)))?.pages).toBe(20_000);
+    // Its own room: with the walk's usual 150 ms a slow runner may stop it, and then it says no count.
+    expect((await quick(() => pdfFacts(types, 10_000)))?.pages).toBe(20_000);
     // A walk the budget stopped has counted part of the file: it says no count, never a short one.
     const endless = Buffer.from(`%PDF-1.4\n${'/Type /Page '.repeat(150_000)}`);
     expect(await quick(() => pdfFacts(endless))).toBeUndefined();
@@ -205,11 +207,11 @@ describe('hostile input', () => {
   });
 
   it('walks a JSON a million levels deep and one of unbalanced closers without keeping a stack', async () => {
-    expect(await quick(() => jsonFacts('['.repeat(1_000_000)), 500)).toMatchObject({
+    expect(await quick(() => jsonFacts('['.repeat(1_000_000)))).toMatchObject({
       type: 'array',
       depth: 1_000_000,
     });
-    expect(await quick(() => jsonFacts(`[${'}'.repeat(1_000_000)}`), 500)).toMatchObject({
+    expect(await quick(() => jsonFacts(`[${'}'.repeat(1_000_000)}`))).toMatchObject({
       type: 'array',
     });
   });

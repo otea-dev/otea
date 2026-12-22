@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeCopy } from './copy.ts';
 import { git, installModules, type World, world } from './paperwork-testing.ts';
-import { sweepAt, sweepWhereAsked, tidyAt } from './tidy.ts';
+import { sweepAt, sweepWhereAsked, tidyAt, tidyIdle } from './tidy.ts';
 
 // Closing an item never holds the process that closes it, and what a process that ended half way
 // left is finished at the next start, touching nothing that is not Otea's own copy.
@@ -74,6 +74,8 @@ describe('closing an item whose worktree holds its own dependencies', () => {
       await vi.waitFor(() => expect(existsSync(tree)).toBe(false), { timeout: 60_000 });
     });
     expect(stalled).toBeLessThan(250);
+    // The branch is deleted after the folder: the test's own folders go once git is done with them.
+    await tidyIdle();
   }, 90_000);
 });
 

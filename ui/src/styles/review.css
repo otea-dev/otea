@@ -214,10 +214,9 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  height: 56px;
+  height: 44px;
   padding: 0 14px;
   background: var(--sheet);
-  border-bottom: 1px solid var(--rule);
 }
 .rv-name {
   font: 500 17px var(--serif);
@@ -364,11 +363,10 @@
   background: var(--warn);
   color: var(--on-you);
 }
-.rv-g.seen {
+.rv-g.new {
   width: 8px;
   height: 8px;
-  background: var(--ink-3);
-  opacity: 0.55;
+  background: var(--you);
 }
 .rv-foldbtn {
   display: flex;
@@ -572,6 +570,127 @@
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+/* ---- what cannot be shown: one state for every kind ---- */
+.rv-cant {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 100%;
+  padding: 32px 24px;
+  text-align: center;
+  pointer-events: auto;
+}
+.rv-cant-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--well);
+  color: var(--ink-2);
+}
+.rv-cant-words {
+  display: grid;
+  gap: 4px;
+  max-width: 46ch;
+}
+.rv-cant h3 {
+  margin: 0;
+  font: 500 18px var(--serif);
+  color: var(--ink);
+}
+.rv-cant p {
+  margin: 0;
+  font: 400 13px var(--sans);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.rv-cant-acts {
+  display: flex;
+  gap: 8px;
+}
+.rv-cant[data-banner] {
+  flex-direction: row;
+  justify-content: flex-start;
+  min-height: 0;
+  margin: 10px 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
+  text-align: left;
+}
+.rv-cant[data-banner] .rv-cant-mark {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.rv-cant[data-banner] h3 {
+  font-size: 15px;
+}
+
+/* ---- the desk's strip of tools over a picture: the same as over code, nothing on the content ---- */
+.vw-room {
+  position: absolute;
+  inset: 0;
+}
+.vw-embed:not([data-phone]) {
+  display: flex;
+  flex-direction: column;
+}
+.vw-embed:not([data-phone]) > .vw-room {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-height: 0;
+}
+.rv-tools {
+  position: static;
+  flex: none;
+  padding-block: 8px;
+  row-gap: 8px;
+}
+.rv-tools-l {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+/* A group of ways that does not fit goes to the next line: it never shrinks under its neighbour. */
+.rv-tools-l > * {
+  min-width: max-content;
+}
+.rv-tools .rv-bar-r {
+  align-items: center;
+  margin-left: auto;
+}
+.rv-tools > .rv-subrow {
+  flex-basis: 100%;
+}
+.rv-tools .vw-cluster,
+.rv-tools .vw-chip,
+.rv-tools .vw-flip,
+.rv-tools .vw-mini,
+.rv-tools .vw-diff,
+.rv-tools .vw-mix,
+.rv-tools .rv-pills,
+.rv-tools .rv-mark-tool {
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
+}
+.rv-tools .vw-diff,
+.rv-tools .vw-mix,
+.rv-tools .vw-flip,
+.rv-tools .rv-marking {
+  position: static;
+  translate: none;
 }
 .rv-pills {
   margin: 0;
@@ -802,8 +921,24 @@
 .rv-nbody:hover {
   background: var(--hov);
 }
+.rv-crop {
+  position: relative;
+  grid-column: 2;
+  display: block;
+  margin: 2px 0;
+  overflow: hidden;
+  border-radius: 4px;
+  outline: 1px solid var(--rule);
+}
+.rv-crop[hidden] {
+  display: none;
+}
+.rv-crop img {
+  position: absolute;
+  max-width: none;
+}
 .rv-nbody b {
-  grid-row: span 2;
+  grid-row: span 3;
   display: grid;
   place-items: center;
   width: 22px;
@@ -821,6 +956,7 @@ li[data-flag="true"] .rv-nbody b {
   color: var(--ink-2);
 }
 .rv-ntext {
+  grid-column: 2;
   font: 400 15px / 1.45 var(--serif);
 }
 .rv-panel footer {
@@ -1331,7 +1467,7 @@ li[data-flag="true"] .rv-nbody b {
   gap: 6px;
   overflow-x: auto;
 }
-.rv-phone .rv-pages button {
+.rv-phone .rv-pages li button {
   width: auto;
   flex: none;
   min-height: 44px;
@@ -1368,7 +1504,7 @@ li[data-flag="true"] .rv-nbody b {
 }
 .rv-moves .btn {
   justify-content: center;
-  min-width: 110px;
+  min-width: 132px;
 }
 .rv-say {
   flex: none;
@@ -1376,12 +1512,29 @@ li[data-flag="true"] .rv-nbody b {
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
-  padding: 0 14px;
+  padding: 0 14px 4px;
   background: var(--sheet);
-}
-.rv-say:not(:empty) {
-  padding-block: 6px 8px;
   border-bottom: 1px solid var(--rule);
+}
+.rv-live {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 4px;
+}
+.rv-live[data-held] {
+  min-height: 24px;
+}
+.rv-say .rv-live p {
+  /* One line wherever the desk's width holds it: a second line would push the page. */
+  max-width: none;
+}
+.rv-live .btn {
+  height: 22px;
+  min-height: 22px;
+  padding-block: 0;
 }
 .rv-say p {
   max-width: 76ch;

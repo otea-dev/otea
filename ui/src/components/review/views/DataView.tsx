@@ -19,6 +19,7 @@ import { useTexts } from '../use-text.ts';
 import { useGrid, useRows } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
+import { Unreadable } from './CantShow.tsx';
 import { CodeView } from './CodeView.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { Said } from './Said.tsx';
@@ -116,7 +117,9 @@ function Noted({ item, list }: { item: ReviewItem; list: Noted[] }) {
 const colName = (table: Table, col: string) =>
   table.unnamed.includes(col) ? cw('data.unnamed', { n: col.slice(1).trim() }) : col;
 
-function widthsOf(table: Table): number[] {
+// On a phone the columns are as narrow as what they hold, and a long one is cut sooner (the cell
+// opens whole), so what changed is in sight without scrolling sideways.
+function widthsOf(table: Table, narrow: boolean): number[] {
   const widths = table.cols.map((c) => colName(table, c).length);
   const sample = Math.min(table.length, 200);
   for (let i = 0; i < sample; i++)
@@ -125,7 +128,8 @@ function widthsOf(table: Table): number[] {
       const length = before + (cell.after ?? cell.before ?? '').length;
       if (length > (widths[c] ?? 0)) widths[c] = length;
     });
-  return widths.map((w) => Math.round(Math.max(7, Math.min(36, w + 1)) * CHAR + 24));
+  const [least, most] = narrow ? [3, 15] : [7, 36];
+  return widths.map((w) => Math.round(Math.max(least, Math.min(most, w + 1)) * CHAR + 24));
 }
 
 type Acts = {
@@ -267,7 +271,7 @@ function TableView({
   const rows = useRows(count, ROW);
   const rowAt = (i: number) => (only ? (table.differing[i] ?? 0) : i);
 
-  const widths = useMemo(() => widthsOf(table), [table]);
+  const widths = useMemo(() => widthsOf(table, !!review.phone), [table, review.phone]);
   const lefts = useMemo(() => {
     const out = [44];
     for (const w of widths) out.push((out.at(-1) ?? 0) + w);
@@ -832,12 +836,7 @@ export function DataReview({ item }: { item: ReviewItem }) {
     return (
       <>
         <FileNotes item={item} failed />
-        <p className="rv-wait">
-          {rv('failed')}{' '}
-          <button type="button" className="btn quiet sm" onClick={texts.retry}>
-            {rv('retry')}
-          </button>
-        </p>
+        <Unreadable file={item.after.id} name={item.after.filename} onRetry={texts.retry} />
       </>
     );
   if (!ready)

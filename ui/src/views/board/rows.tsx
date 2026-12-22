@@ -10,7 +10,14 @@ import { AgentMark, Checkbox, EnumChip, SeverityBars, StepPill } from '../../kit
 import { laneOf } from '../../lanes/geometry.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
-import { type AssistantHere, connectedAgents, noAgents, unheard } from '../../listening.ts';
+import {
+  type AssistantHere,
+  connectedAgents,
+  noAgents,
+  speakingOf,
+  spokenNames,
+  unheard,
+} from '../../listening.ts';
 import { parentOf } from '../../nesting.ts';
 import { hushLine, noticeLine, sessionWord } from '../../notice.ts';
 import type { Agent } from '../../presence.ts';
@@ -241,9 +248,9 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
               {it.setAside ? <SetAsideMark by={it.setAside.by} /> : null}
               {unheard(it, ctx.agents, ctx.now) ? (
                 <UnheardMark
-                  busy={ctx.busy ?? []}
+                  busy={spokenNames(ctx.busy ?? [], ctx.agents, it.answerFor)}
                   nobody={noAgents(ctx.agents)}
-                  connected={connectedAgents(ctx.agents)}
+                  connected={connectedAgents(speakingOf(ctx.agents, it.answerFor))}
                   assistant={ctx.assistant}
                   board={it.collection}
                 />

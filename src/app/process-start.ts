@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { win32 } from 'node:path';
 import { promisify } from 'node:util';
 
 // The system's own programs that tell what runs, by their own path and never through the caller's
@@ -8,11 +8,28 @@ import { promisify } from 'node:util';
 // folder the program runs from, where Windows looks first) would hand Otea a table of its making, a
 // command «under the session», or on macOS a harness marked a zombie, which is then unbound.
 
-// Windows PowerShell, from the system folder.
-export function powershellProgram(): string {
-  const root = process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows';
-  return join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+let windows: string | undefined;
+
+// The Windows folder as the kernel names it (\\?\GLOBALROOT\SystemRoot is its own link to it): no
+// variable of the caller's says where it is.
+export function windowsFolder(): string {
+  if (windows === undefined) {
+    try {
+      windows = realpathSync.native('\\\\?\\GLOBALROOT\\SystemRoot');
+    } catch {
+      windows = 'C:\\Windows';
+    }
+  }
+  return windows;
 }
+
+// One of Windows' own programs, by its whole path.
+export const systemProgram = (...names: string[]) =>
+  win32.join(windowsFolder(), 'System32', ...names);
+
+// Windows PowerShell, from the system folder.
+export const powershellProgram = (): string =>
+  systemProgram('WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 // Where the system keeps `ps`: macOS and the BSDs in /bin, Linux (procps, busybox) in /bin or /usr/bin.
 const PS_PROGRAMS = ['/bin/ps', '/usr/bin/ps'];
@@ -29,12 +46,25 @@ export function psProgram(): string | undefined {
 // runs now is the one that was noted.
 export type StartProbe = (pid: number) => number | undefined;
 
-const WINDOWS_START =
-  "([DateTimeOffset](Get-CimInstance Win32_Process -Filter 'ProcessId=PID' -Property CreationDate).CreationDate).ToUnixTimeMilliseconds()";
+// .NET says it for the person's own processes without asking WMI, which answers one query at a time
+// for the whole computer and takes seconds on a busy one. WMI is asked for one .NET may not open
+// (another user's), with its module named by the system's own folder, not found through
+// PSModulePath, which the caller sets.
+export const windowsStart = (pid: number): string => {
+  const id = Math.trunc(pid);
+  return `try { ([DateTimeOffset][Diagnostics.Process]::GetProcessById(${id}).get_StartTime()).ToUnixTimeMilliseconds() } catch { Import-Module "$PSHOME\\Modules\\CimCmdlets\\CimCmdlets.psd1"; ([DateTimeOffset](CimCmdlets\\Get-CimInstance Win32_Process -Filter 'ProcessId=${id}' -Property CreationDate).CreationDate).ToUnixTimeMilliseconds() }`;
+};
+
+// What `ps` is run with: without the caller's COLUMNS, which cuts its lines to that width (the calls
+// that print a command line ask for unlimited width too, -ww, where ps knows it).
+export function psEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const { COLUMNS: _width, ...env } = process.env;
+  return { ...env, ...extra };
+}
 
 // macOS prints `lstart` in the person's language («vie 18 dic …»), which no date reads: it is asked
 // for in the neutral one.
-export const neutralDates = (): NodeJS.ProcessEnv => ({ ...process.env, LC_ALL: 'C' });
+export const neutralDates = (): NodeJS.ProcessEnv => psEnv({ LC_ALL: 'C' });
 
 // How long a read may take: a look of the desk's waits briefly, the one that decides who holds a name
 // waits as long as a busy machine needs (a PowerShell answered after 20 s on a busy runner).
@@ -46,7 +76,7 @@ function readStart(pid: number, timeoutMs: number = SHORT_READ_MS): number | und
     if (process.platform === 'win32') {
       const out = execFileSync(
         powershellProgram(),
-        ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
+        ['-NoProfile', '-NonInteractive', '-Command', windowsStart(pid)],
         {
           encoding: 'utf8',
           timeout: timeoutMs,
@@ -162,7 +192,7 @@ export async function processStartAsync(pid: number): Promise<number | undefined
     if (process.platform === 'win32') {
       const { stdout } = await run(
         powershellProgram(),
-        ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
+        ['-NoProfile', '-NonInteractive', '-Command', windowsStart(pid)],
         { encoding: 'utf8', timeout: 5000, windowsHide: true },
       );
       const at = Number(stdout.trim());

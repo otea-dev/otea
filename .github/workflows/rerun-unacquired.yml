@@ -1,0 +1,36 @@
+name: Rerun unacquired jobs
+
+# A hosted runner is sometimes never given to a job (macOS arm64 above all, short of capacity): after
+# 15 minutes GitHub cancels it with «The job was not acquired by Runner». That job, and no other, is
+# run again, at most twice for a run (.github/scripts/rerun-unacquired.mjs says which). A workflow
+# that runs on `workflow_run` is read from the default branch and runs nothing of the run it looks
+# at, a fork's included.
+on:
+  workflow_run:
+    workflows: [CI, Desktop]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # The script itself, from the default branch.
+      contents: read
+      # Run one job again.
+      actions: write
+      # Why a job was cancelled is an annotation of its check run.
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run again the job no machine took
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node .github/scripts/rerun-unacquired.mjs "$RUN_ID"

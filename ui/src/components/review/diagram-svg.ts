@@ -1,4 +1,7 @@
+import { compareDiagrams, type DiagramDoc } from '../../../../src/core/diagram.ts';
 import { type Diagram, type Drawing, layoutDiagram, parseDiagram } from '../../diagram.ts';
+import { t } from '../../i18n/i18n.ts';
+import { rv } from './words.ts';
 
 // A Mermaid flowchart drawn to an SVG of its own, so it can be looked at as any capture is: zoomed,
 // laid beside the round before, slid over it, marked. The parser and the layout are the product's
@@ -54,6 +57,73 @@ export function changesOf(before: Diagram | undefined, after: Diagram): DiagramC
       .filter(([k]) => !edgesNow.has(k))
       .map(([, e]) => edgeWord(before, e.from, e.to, e.label)),
   };
+}
+
+export type ChangeLine = {
+  key: string;
+  status: 'add' | 'remove' | 'change';
+  // What kind of line it is, before its name («New node»); a change says its fields after it.
+  word?: string;
+  // A renamed box, under the name it had.
+  from?: string;
+  name: string;
+  sub?: string;
+  // The box a note from this line goes on, by its label.
+  pin?: string;
+};
+
+const STATUS = { added: 'add', removed: 'remove', changed: 'change', moved: 'change' } as const;
+
+// The changes between two versions in lines for the card: one for each that the server, the canvas
+// and `otea show` count (compareDiagrams), so every place gives the same number.
+export function changeLines(was: DiagramDoc, now: DiagramDoc): ChangeLine[] {
+  return compareDiagrams(was, now).map((c): ChangeLine => {
+    if (c.change === 'retitled')
+      return { key: 'title', status: 'change', name: t('live.retitled') };
+    const key = `${c.change}:${c.what}:${c.id}`;
+    const status = STATUS[c.change];
+    const doc = c.change === 'removed' ? was : now;
+    const nameOf = (id: string) => doc.nodes.find((n) => n.id === id)?.label ?? id;
+    let name: string;
+    if (c.what === 'connection') {
+      const e = doc.edges.find((x) => x.id === c.id);
+      name = e ? `${nameOf(e.from)} → ${nameOf(e.to)}${e.label ? ` (${e.label})` : ''}` : c.id;
+    } else if (c.what === 'zone') {
+      name = t('live.zoneNamed', { name: doc.zones.find((z) => z.id === c.id)?.label ?? c.id });
+    } else name = nameOf(c.id);
+    if (c.change === 'added' || c.change === 'removed') {
+      const added = c.change === 'added';
+      return {
+        key,
+        status,
+        name,
+        ...(c.what === 'box'
+          ? { word: rv(added ? 'diagram.nodeAdded' : 'diagram.nodeRemoved') }
+          : {}),
+        ...(c.what === 'connection'
+          ? { word: rv(added ? 'diagram.edgeAdded' : 'diagram.edgeRemoved') }
+          : {}),
+        ...(c.what === 'box' && added ? { pin: name } : {}),
+      };
+    }
+    const fields = c.change === 'changed' ? c.fields : [];
+    const renamed = c.what === 'box' ? fields.find((f) => f.field === 'label') : undefined;
+    const sub =
+      c.change === 'moved'
+        ? t('live.field.zone')
+        : fields
+            .filter((f) => f !== renamed)
+            .map((f) => t(`live.field.${f.field as 'label'}`))
+            .join(', ');
+    return {
+      key,
+      status,
+      name,
+      ...(renamed?.before === undefined ? {} : { from: renamed.before }),
+      ...(sub ? { sub } : {}),
+      ...(c.what === 'box' ? { pin: name } : {}),
+    };
+  });
 }
 
 const esc = (s: string) =>

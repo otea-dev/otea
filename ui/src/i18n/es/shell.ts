@@ -179,6 +179,22 @@ export const shell = {
   'update.restart': 'Reiniciar y actualizar',
   'update.finishing': 'Terminando de actualizar tu terminal…',
   'update.download': 'Descargar',
+  'update.restart.checking': 'Buscando una más nueva…',
+  'update.restart.newer': 'Hay una más nueva, la {version}: la descargo y reinicio.',
+  'update.restart.progress': 'Descargando la versión {version}',
+  'update.restart.cancel': 'Cancelar',
+  'update.coming': 'Descargando la versión {version}…',
+  'update.capsuleNew': 'Hay una versión nueva de Otea',
+  'update.row.unnamed': 'ya salió',
+  'update.row.labelNew': 'Ver qué cambió en la versión nueva',
+  'update.cfg.newUnnamed': 'Hay una versión nueva',
+  'update.again': 'Descargar de nuevo',
+  'update.older.missing': 'Versión {version}: no se pudo leer su texto.',
+  'update.older.unknown': 'No se pudieron leer las versiones intermedias.',
+  'update.older.all': 'Ver todas las versiones en GitHub',
+  'update.npm.checking': 'Buscando la última versión…',
+  'update.npm.unsure':
+    'No se pudo comprobar cuál es la última. El comando instala la más nueva que haya.',
   'update.later': 'Más tarde',
   'update.title': 'Qué hay de nuevo',
   'update.titleDone': 'Otea se actualizó',
@@ -228,6 +244,10 @@ export const shell = {
     'Otra copia de Otea está actualizando ahora el otea de tu terminal. Otea volverá a mirar a las {time}.',
   'update.terminal.elsewhereLater':
     'Otra copia de Otea está actualizando ahora el otea de tu terminal. Otea volverá a mirar la próxima vez que se abra.',
+  'update.terminal.server':
+    'Hay un servidor de Otea de una versión anterior corriendo, así que no se reemplazó el otea de tu terminal por debajo de él. Ciérralo con otea serve stop; Otea volverá a mirar a las {time}.',
+  'update.terminal.serverLater':
+    'Hay un servidor de Otea de una versión anterior corriendo, así que no se reemplazó el otea de tu terminal por debajo de él. Ciérralo con otea serve stop; Otea volverá a mirar la próxima vez que se abra.',
   'update.terminal.why.lock':
     'Otea no pudo asegurarse de que ninguna otra copia estuviera actualizando tu terminal, así que no hizo nada.',
   'update.terminal.busyLater':

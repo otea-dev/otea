@@ -189,10 +189,9 @@ export type ReaderDecide = {
   approve?:
     | {
         label: string;
-        onClick: () => void;
         ask?: string | undefined;
         // `handoff`: the hand-off the review looked at, for the server to hold the move to it.
-        confirm?: (handoff?: string) => void;
+        confirm: (handoff?: string) => void;
         blocked?: string | undefined;
       }
     | undefined;

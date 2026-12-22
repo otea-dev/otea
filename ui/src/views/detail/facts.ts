@@ -46,7 +46,8 @@ export type Facts = {
   answered: {
     reason: string;
     at: string;
-    asked?: { agent: string; text: string };
+    // The question it answers, with its number.
+    asked?: { agent: string; text: string; question: number };
     via?: string;
     // You left the decision to the agent: no words of yours to show.
     delegated?: true;
@@ -81,7 +82,15 @@ function answeredQuestion(events: readonly ItemEvent[]): Facts['answered'] {
   return {
     reason: String(answer.data.text ?? ''),
     at: answer.at,
-    ...(asked ? { asked: { agent: asked.actor.name, text: String(asked.data.text ?? '') } } : {}),
+    ...(asked
+      ? {
+          asked: {
+            agent: asked.actor.name,
+            text: String(asked.data.text ?? ''),
+            question: Number(asked.data.question),
+          },
+        }
+      : {}),
     ...(typeof answer.data.via === 'string' ? { via: answer.data.via } : {}),
     ...(answer.data.mode === 'delegated' ? { delegated: true as const } : {}),
   };

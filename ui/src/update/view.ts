@@ -11,6 +11,13 @@ export type Words = {
 };
 export type Notes = { version: string; date: string; en: Words; es: Words };
 export type NotesView = { state: 'loading' } | { state: 'ok'; notes: Notes } | { state: 'missing' };
+// The versions before the newest one shown, back to the one the person had, newest first. `more`:
+// there are others on the releases page. `unknown`: which there are could not be read.
+export type Earlier = {
+  list: { version: string; notes?: Notes }[];
+  more?: true;
+  unknown?: true;
+};
 
 // How the terminal's otea stands (desktop/src/terminal-sync.ts): said only as verified.
 export type TerminalReason =
@@ -24,6 +31,7 @@ export type TerminalReason =
   | 'held'
   | 'auth'
   | 'elsewhere'
+  | 'server'
   | 'lock';
 export type TerminalView = {
   // The person's switch, and whether the terminal's otea is the global npm package (the one case
@@ -46,13 +54,19 @@ export type UpdateView = {
   told: boolean;
   notes: NotesView;
   now: NotesView;
+  notesEarlier?: Earlier;
+  nowEarlier?: Earlier;
   updated?: { from?: string };
   terminal: TerminalView;
   // Told by the npm package's desk, not by the desktop app: the window gives the npm command in
   // place of «Restart and update».
   npm?: true;
-  // «Restart and update» was tapped and the app is finishing something first: the button says so.
-  restarting?: 'waiting';
+  // «Restart and update» was tapped and the app is doing something first: looking for a newer one,
+  // downloading the newer one it found (`next`), asking this page whether to restart now that it is
+  // here (`confirm`), or finishing the terminal's otea.
+  restarting?: 'checking' | 'newer' | 'confirm' | 'waiting';
+  // How far that newer download is, 0 to 100.
+  percent?: number;
   // How it was installed, when the server knows: the command to give is that tool's.
   via?: 'npm' | 'pnpm' | 'yarn' | 'volta';
   // Only in the answer to `told`: this call was the first (the capsule is this tab's to say).
@@ -73,7 +87,10 @@ export type UpdateBridge = {
   told(version: string): Promise<unknown>;
   confirmed(): Promise<unknown>;
   restart(): Promise<void>;
-  openRelease(which?: 'current'): Promise<void>;
+  // The app's alone: stop that restart, and say whether to restart now (`confirm`).
+  cancelRestart?(): Promise<void>;
+  answerRestart?(go: boolean): Promise<void>;
+  openRelease(which?: 'current' | 'all'): Promise<void>;
   // «Buscar actualizaciones»: no argument; answers the view once the look ended.
   look?(): Promise<unknown>;
   terminalVersion(): Promise<string | undefined>;
@@ -154,6 +171,27 @@ function notesView(v: unknown): NotesView {
   return { state: 'ok', notes: { version: n.version, date: n.date, en, es } };
 }
 
+// The versions in between, or nothing when it is not the shape.
+function earlier(v: unknown): Earlier | undefined {
+  if (!isObject(v) || !Array.isArray(v.list) || v.list.length > 10) return undefined;
+  const list: Earlier['list'] = [];
+  for (const each of v.list) {
+    if (!isObject(each) || !text(each.version, 20) || !VERSION.test(each.version)) return undefined;
+    const read = notesView({ state: 'ok', notes: each.notes });
+    list.push({
+      version: each.version,
+      ...(read.state === 'ok' ? { notes: read.notes } : {}),
+    });
+  }
+  return {
+    list,
+    ...(v.more === true ? { more: true as const } : {}),
+    ...(v.unknown === true ? { unknown: true as const } : {}),
+  };
+}
+
+const RESTARTING: readonly string[] = ['checking', 'newer', 'confirm', 'waiting'];
+
 const REASONS: readonly string[] = [
   'permission',
   'no-npm',
@@ -165,6 +203,7 @@ const REASONS: readonly string[] = [
   'held',
   'auth',
   'elsewhere',
+  'server',
   'lock',
 ];
 const STATES: readonly string[] = ['idle', 'updating', 'done', 'unpublished', 'busy', 'failed'];
@@ -216,6 +255,12 @@ export function readUpdateView(raw: unknown): UpdateView | undefined {
       ? { from: raw.updated.from }
       : {}
     : undefined;
+  const restarting = RESTARTING.includes(String(raw.restarting))
+    ? (raw.restarting as NonNullable<UpdateView['restarting']>)
+    : undefined;
+  const { percent } = raw;
+  const notesEarlier = earlier(raw.notesEarlier);
+  const nowEarlier = earlier(raw.nowEarlier);
   return {
     phase: raw.phase as Phase,
     current: raw.current,
@@ -224,8 +269,11 @@ export function readUpdateView(raw: unknown): UpdateView | undefined {
     told: raw.told === true,
     notes: notesView(raw.notes),
     now: notesView(raw.now),
+    ...(notesEarlier ? { notesEarlier } : {}),
+    ...(nowEarlier ? { nowEarlier } : {}),
     terminal: terminalView(raw.terminal),
-    ...(raw.restarting === 'waiting' ? { restarting: 'waiting' as const } : {}),
+    ...(restarting ? { restarting } : {}),
+    ...(typeof percent === 'number' && percent >= 0 && percent <= 100 ? { percent } : {}),
     ...(raw.npm === true ? { npm: true as const } : {}),
     ...(raw.npm === true && VIAS.includes(String(raw.via)) ? { via: raw.via as 'npm' } : {}),
     ...(typeof raw.claimed === 'boolean' ? { claimed: raw.claimed } : {}),
@@ -243,6 +291,17 @@ export const shortVersion = (v: string): string => (v.endsWith('.0') ? v.slice(0
 // What the person is to be offered, from one reading of the view.
 export const isNewReady = (v: UpdateView | undefined): v is UpdateView & { next: string } =>
   !!v && (v.phase === 'ready' || v.phase === 'link') && v.next !== undefined;
+
+const DAY_MS = 24 * 60 * 60_000;
+
+// Whether the new version's number may be said. The app's is the file it has; in the browser the
+// command installs the latest there is, so a number heard more than a day ago is not said.
+export const isNamed = (v: UpdateView): boolean =>
+  !v.npm || (v.checkedAt !== undefined && Date.now() - v.checkedAt < DAY_MS);
+
+// The same, or the newer one «Restart and update» found and is downloading.
+export const isOffered = (v: UpdateView | undefined): v is UpdateView & { next: string } =>
+  isNewReady(v) || (v?.restarting === 'newer' && v.next !== undefined);
 
 export const isOlder = (a: string, b: string): boolean => {
   const pa = a.split('.').map(Number);

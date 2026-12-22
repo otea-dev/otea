@@ -105,11 +105,11 @@ The installed app updates itself. When this computer runs a new version, the pho
 
 ### Reviewing on the phone
 
-A tap on a picture or a file of a task opens the review of its hand-in, one file at a time, over the whole screen. Pinch, drag and double-tap to look closer. A recording or a GIF moves frame by frame, and the two rounds can be seen side by side or one over the other; a PDF lists the pages that changed first. Under your thumb are **Looks good**, **Needs a change**, the notes and the decision, the same as on the computer: what you mark on one is marked on the other, and a file counts as seen once it was drawn on the screen.
+A tap on a picture or a file of a task opens the review of its hand-in: one card for each file, down one screen, with what changed outlined on a picture. **Open and compare** shows one over the whole screen, where you pinch, drag and double-tap to look closer. A recording or a GIF moves frame by frame, and the two rounds can be seen side by side or one over the other; a PDF lists the pages that changed first. Each card ends with **Looks good** and **Needs a change**, and the decision stays at the foot, the same as on the computer: what you mark on one is marked on the other, and a file counts as seen once its content has been on the screen. A file that cannot be shown says why, and cannot be called good.
 
 **Send back** takes the notes left with it, in one act. **Approve** is never off for what you have not seen: the first press says what is left (files not seen, files marked to change, notes), and only a second, separate press approves. When a new round arrives while the review is open, it says so and approves nothing until you look at it.
 
-With no connection you can still look at what the phone already has and leave notes: each waits in the phone's queue, is said **queued** until it went, and goes on its own. Approving and sending back need your computer, and a send-back waits until the queued notes have gone.
+With no connection you can still look at what was already loaded and leave notes (the files themselves are not kept on the phone, and one that was not loaded says so): each waits in the phone's queue, is said **queued** until it went, and goes on its own. Approving and sending back need your computer, and a send-back waits until the queued notes have gone.
 
 ### The conversation on the phone
 

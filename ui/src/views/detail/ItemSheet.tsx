@@ -21,6 +21,7 @@ import {
 import { READ_AT, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { noteAnchor } from '../../components/evidence/video-moment.ts';
 import { PhoneReview } from '../../components/review/phone/PhoneReview.tsx';
+import { useUnsentIn } from '../../components/review/unsent.ts';
 import { blindPartsOf, latestFirst } from '../../evidence.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { TypeIcon } from '../../icons/TypeIcon.tsx';
@@ -29,7 +30,15 @@ import { announce, cleared, GhostButton, Icon, StepPill, Swap, toast } from '../
 import { laneOf } from '../../lanes/geometry.ts';
 import { lookOf } from '../../lanes/looks.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
-import { assistantHere, goneHolder, unheard, unheardLead, workingAgents } from '../../listening.ts';
+import {
+  answererLeft,
+  assistantHere,
+  goneHolder,
+  speakingOf,
+  unheard,
+  unheardLead,
+  workingAgents,
+} from '../../listening.ts';
 import { hushLine, noticeLine, withSession } from '../../notice.ts';
 import { ItemTypeScope, stateWord, stateWordIn, typeWord } from '../../preset-words.ts';
 import { usePlainReview } from '../../review-detail.ts';
@@ -86,6 +95,7 @@ import { boardFactsOf, factsOf, standAgentOf, standOf } from './facts.ts';
 import { pressInView, shortTitle, toastOf } from './frame.ts';
 import { History } from './History.tsx';
 import { historyOf, withoutSaidAbove } from './history.ts';
+import { useItemMotion } from './item-motion.ts';
 import { landsAfterText } from './lands-after.ts';
 import { useLocalBehind } from './local-behind.ts';
 import { mergeOnlyText, useMergeOnly } from './merge-only.ts';
@@ -507,16 +517,21 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   );
   // An item nobody will bring an agent to says so in its header too, not only below (P8-R2-7).
   const silentHere = unheard(item, app.agents, now);
+  // Where an answer is for one agent, the sentence speaks of that one (B19).
+  const heardFrom = speakingOf(app.agents, item.answerFor);
+  const answererGone = answererLeft(app.agents, item.answerFor);
   const standText = silentHere ? (
     <>
       {standWords}{' '}
-      {unheardLead(
-        workingAgents(app.agents, app.all, now, item.collection),
-        app.agents,
-        item.id,
-        assistantHere(app.assistant),
-        item.collection,
-      )}
+      {answererGone !== undefined
+        ? t('listen.left', { agent: answererGone })
+        : unheardLead(
+            workingAgents(heardFrom, app.all, now, item.collection),
+            heardFrom,
+            item.id,
+            assistantHere(app.assistant),
+            item.collection,
+          )}
     </>
   ) : (
     standWords
@@ -535,6 +550,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     below: number | null;
   } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const phoneRoot = useRef<HTMLDivElement>(null);
+  useItemMotion(item, app.sync?.offline === true, () => root.current ?? phoneRoot.current);
   const openNotes = (choice: MoveChoice, button: HTMLButtonElement) => {
     if (notes?.open && notes.choice.move.to === choice.move.to) {
       // A second press of the button that opened the box is no way to close it (Cancelar and Escape
@@ -795,9 +812,18 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const unseen = approveChoice && deciding ? (counted ?? unopenedOf(reader.files, seen)) : null;
   const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
   const barRequired = live ? evidenceGaps(live, item).required.length : 0;
+  // What a review marked «needs a change», and what it holds that no send took, is held back here
+  // too, with the review closed.
+  const flagged = approveChoice && deciding ? (counted?.flagged ?? 0) : 0;
+  const unsent = useUnsentIn(app.project?.id, item.id);
   const askingLine =
-    v2Reason({ unseen: barUnseen, required: barRequired, notes: reviewComments.length }) ??
-    undefined;
+    v2Reason({
+      unseen: barUnseen,
+      flagged,
+      required: barRequired,
+      notes: reviewComments.length,
+      ...unsent,
+    }) ?? undefined;
   // Approving a delivery whose "at least N of" group is short asks once (a second press approves).
   // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
   // It also asks for what was not seen, a required part missing and the notes not sent, never as a
@@ -808,8 +834,10 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     return v2Caution({
       group,
       unseen: barUnseen,
+      flagged,
       required: barRequired,
       notes: reviewComments.length,
+      ...unsent,
       action: c.label,
     });
   };
@@ -852,13 +880,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           ? {
               label: approveChoice.label,
               ask: stepAsk(approveChoice) ?? undefined,
-              onClick: () => {
-                if (careful.press(approveChoice) === null) {
-                  // The page's own button, pressed for the reader, is this same press.
-                  careful.letThrough(approveChoice.move.to);
-                  pressMove(approveChoice.move.to);
-                }
-              },
               // The review asked, the page's question with its own: the page's button, pressed
               // for it, goes through.
               confirm: (handoff?: string) => {
@@ -882,7 +903,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const reviewDecide = heldBack
     ? {
         ...decide,
-        approve: { label: heldBack.label, blocked: heldBack.blocked, onClick: () => undefined },
+        // Its button is off: there is nothing to confirm.
+        approve: { label: heldBack.label, blocked: heldBack.blocked, confirm: () => undefined },
       }
     : decide;
   // What Aprobar says in one line, never holding it: files left unopened, and the review comments
@@ -1127,6 +1149,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         <ItemEvidence.Provider value={item.evidence}>
           <ItemReview.Provider value={review}>
             <PhoneItem
+              rootRef={phoneRoot}
               item={item}
               type={type}
               board={
@@ -1513,7 +1536,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 ))}
               </div>
             ) : null}
-            <Decisions events={item.events} now={now} />
+            {/* The answer just given stands in its card above (bodySections): said once. */}
+            <Decisions
+              events={item.events}
+              now={now}
+              said={item.turn !== 'human' ? facts.answered?.asked?.question : undefined}
+            />
             {restFields.length ? (
               <details className="iv2-fold iv2-rest">
                 <summary>
@@ -1738,7 +1766,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           key: 'history',
           title: t('iv2.f.history'),
           summary: t('iv2.f.historyCount', { count: lines.length }),
-          node: <History id={item.id} lines={lines} />,
+          node: (
+            <History
+              id={item.id}
+              lines={lines}
+              events={item.events}
+              offline={app.sync?.offline === true}
+            />
+          ),
         });
         return out;
       })()}

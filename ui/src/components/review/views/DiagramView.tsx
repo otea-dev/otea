@@ -4,11 +4,19 @@ import { useFileUrl } from '../../../evidence-files.ts';
 import { t } from '../../../i18n/i18n.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
 import { useReview } from '../context.tsx';
-import { blobOf, changesOf, readDiagram, svgOf } from '../diagram-svg.ts';
+import {
+  blobOf,
+  type ChangeLine,
+  changeLines,
+  changesOf,
+  readDiagram,
+  svgOf,
+} from '../diagram-svg.ts';
 import type { ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
+import { CantShow, Unreadable } from './CantShow.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { PictureView, type Src } from './PictureView.tsx';
 
@@ -62,8 +70,11 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
       : undefined;
     // An earlier diagram that cannot be read says nothing of what changed: never «no change».
     const lost = !!was && 'error' in was;
-    return { now, changes, afterSvg, beforeSvg, lost } as const;
-  }, [isSvg, texts, live]);
+    const then = wasOk ? readDiagramDoc(texts.before as string, item.after.filename) : undefined;
+    const doc = then?.ok ? readDiagramDoc(texts.after, item.after.filename) : undefined;
+    const lines = then?.ok && doc?.ok ? changeLines(then.doc, doc.doc) : [];
+    return { now, lines, afterSvg, beforeSvg, lost } as const;
+  }, [isSvg, texts, live, item.after.filename]);
 
   // The pictures, as addresses that live as long as the view.
   const urls = useMemo(() => {
@@ -86,16 +97,14 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
   // The size, for the rail.
   useEffect(() => {
     if (!drawn || 'error' in drawn || drawn.lost) return;
-    const c = drawn.changes;
-    const n = c.nodesAdded.length + c.nodesRemoved.length + c.nodesRenamed.length;
-    const e = c.edgesAdded.length + c.edgesRemoved.length;
+    const count = drawn.lines.length;
     review.size(
       item,
       !item.before
         ? rv(item.beforeFreed ? 'earlier.freed' : 'state.new')
-        : n + e === 0
+        : count === 0
           ? rv('diagram.same')
-          : t('live.changes', { count: n + e }),
+          : t('live.changes', { count }),
     );
   }, [drawn, item, review]);
 
@@ -107,12 +116,13 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     return (
       <PictureView
         item={item}
+        compact={compact}
         variants={[
           {
             key: 'svg',
             label: item.title,
             ...(item.before ? { before: src(item.before, item.priorRound) as Src } : {}),
-            after: src(item.after, item.round) as Src,
+            after: src(item.after, item.priorRound ? item.round : undefined) as Src,
           },
         ]}
       />
@@ -123,7 +133,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     return (
       <>
         <FileNotes item={item} failed />
-        <p className="rv-wait">{rv('failed')}</p>
+        <Unreadable file={item.after.id} name={item.after.filename} onRetry={texts.retry} />
       </>
     );
   if (live)
@@ -136,10 +146,16 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     return (
       <>
         <FileNotes item={item} failed />
-        <div className="rv-wait">
-          <p>{rv('diagram.unreadable')}</p>
-          {drawn && 'error' in drawn ? <code>{drawn.error}</code> : null}
-        </div>
+        {!drawn ? (
+          <p className="rv-wait">{rv('opening')}</p>
+        ) : (
+          <CantShow
+            kind="other"
+            file={item.after.id}
+            title={rv('diagram.unreadable')}
+            why={'error' in drawn ? drawn.error : ''}
+          />
+        )}
       </>
     );
 
@@ -162,13 +178,23 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     const n = boxOf(a.node);
     return n ? { x: n.x, y: n.y, w: n.w, h: n.h } : undefined;
   };
-  const c = drawn.changes;
-  const nothing =
-    !c.nodesAdded.length &&
-    !c.nodesRemoved.length &&
-    !c.nodesRenamed.length &&
-    !c.edgesAdded.length &&
-    !c.edgesRemoved.length;
+  const signs = { add: '+', remove: '−', change: '~' } as const;
+  const said = (l: ChangeLine) => (
+    <>
+      <span className="rv-sign" aria-hidden="true">
+        {signs[l.status]}
+      </span>
+      {l.word ? <span>{l.word}</span> : null}
+      {l.from === undefined ? (
+        <b>{l.name}</b>
+      ) : (
+        <>
+          <del>{l.from}</del> <ins>{l.name}</ins>
+        </>
+      )}
+      {l.sub ? <span className="rv-dim">{l.sub}</span> : null}
+    </>
+  );
   const list = (
     <aside className="rv-changes rv-diag-changes" aria-label={rv('diagram.changes')}>
       <h4>{rv('diagram.changes')}</h4>
@@ -176,61 +202,28 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
         <p className="rv-dim">{rv(item.beforeFreed ? 'earlier.freed' : 'state.new')}</p>
       ) : drawn.lost ? (
         <p className="rv-dim">{rv('diagram.beforeUnreadable')}</p>
-      ) : nothing ? (
+      ) : drawn.lines.length === 0 ? (
         <p className="rv-dim">{rv('diagram.same')}</p>
       ) : (
         <ul>
-          {c.nodesAdded.map((t) => (
-            <li key={`na${t}`} data-status="add">
-              <button
-                type="button"
-                onClick={() => review.pin(item, item.after, { t: 'node', node: t })}
-                title={rv('diagram.node')}
-              >
-                <span className="rv-sign" aria-hidden="true">
-                  +
-                </span>
-                <span>{rv('diagram.nodeAdded')}</span> <b>{t}</b>
-              </button>
-            </li>
-          ))}
-          {c.nodesRemoved.map((t) => (
-            <li key={`nr${t}`} data-status="remove">
-              <span className="rv-sign" aria-hidden="true">
-                −
-              </span>
-              <span>{rv('diagram.nodeRemoved')}</span> <b>{t}</b>
-            </li>
-          ))}
-          {c.nodesRenamed.map((r) => (
-            <li key={`nn${r.to}`} data-status="change">
-              <button
-                type="button"
-                onClick={() => review.pin(item, item.after, { t: 'node', node: r.to })}
-              >
-                <span className="rv-sign" aria-hidden="true">
-                  ~
-                </span>
-                <del>{r.from}</del> <ins>{r.to}</ins>
-              </button>
-            </li>
-          ))}
-          {c.edgesAdded.map((t) => (
-            <li key={`ea${t}`} data-status="add">
-              <span className="rv-sign" aria-hidden="true">
-                +
-              </span>
-              <span>{rv('diagram.edgeAdded')}</span> <b>{t}</b>
-            </li>
-          ))}
-          {c.edgesRemoved.map((t) => (
-            <li key={`er${t}`} data-status="remove">
-              <span className="rv-sign" aria-hidden="true">
-                −
-              </span>
-              <span>{rv('diagram.edgeRemoved')}</span> <b>{t}</b>
-            </li>
-          ))}
+          {drawn.lines.map((l) => {
+            const { pin } = l;
+            return (
+              <li key={l.key} data-status={l.status}>
+                {pin === undefined ? (
+                  said(l)
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => review.pin(item, item.after, { t: 'node', node: pin })}
+                    title={rv('diagram.node')}
+                  >
+                    {said(l)}
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {review.notesOf(item).map((n, i) => {
@@ -266,14 +259,20 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
             {
               key: 'mmd',
               label: item.title,
-              ...(item.before && urls.before ? { before: mk(item.before, urls.before, 0) } : {}),
-              after: mk(item.after, urls.after, 0),
+              // By its rounds; by «before» and «now» only when both came in the same one.
+              ...(item.before && urls.before
+                ? { before: mk(item.before, urls.before, item.priorRound ?? 0) }
+                : {}),
+              after: mk(item.after, urls.after, item.priorRound ? item.round : 0),
             },
           ]}
           anchorOf={anchorOf}
           anchorRect={anchorRect}
           quiet
+          marksOwn
           start="one"
+          compact={compact}
+          // What is new or gone is already drawn so on the diagram.
         />
       </div>
       {list}

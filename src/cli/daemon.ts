@@ -13,9 +13,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { restrictToOwner } from '../app/owner-only.ts';
 import { processAlive } from '../app/presence.ts';
+import { powershellProgram, psEnv, psProgram, systemProgram } from '../app/process-start.ts';
 import { readUiToken } from '../server/token.ts';
-import { probeSignIn } from './probe.ts';
-import { readServeFile, removeServeFile, type ServeInfo } from './serve-file.ts';
+import { probeServer } from './probe.ts';
+import { readServeFile, removeServeFile, SERVE_FILE, type ServeInfo } from './serve-file.ts';
+import { serveCommand } from './serve-process.ts';
 
 // What the background server prints (its stdout and stderr), kept in the Otea home beside serve.json.
 export const SERVE_LOG = 'serve.log';
@@ -31,17 +33,26 @@ export type ServerState =
   // to stop.
   | { kind: 'stale'; info: ServeInfo; ended: boolean }
   // The process lives but cannot be told from a server of this home: its port did not answer in
-  // time, several times over (it may be busy), or the key to ask it with is missing or unreadable.
-  // The record stays; nothing here proves it stale.
-  | { kind: 'unresponsive'; info: ServeInfo; why: 'timeout' | 'no-key' }
+  // time, several times over (it may be busy), the key to check its answer with is missing or
+  // unreadable, or its record is from a server too old to prove whose it is. The record stays;
+  // nothing here proves it stale.
+  | { kind: 'unresponsive'; info: ServeInfo; why: 'timeout' | 'no-key' | 'unproven' }
   | { kind: 'none' };
 
-// What a person is told about a server that cannot be confirmed.
+// What a person is told about a server that cannot be confirmed, with the command that ends it.
 export function unresponsiveText(state: Extract<ServerState, { kind: 'unresponsive' }>): string {
-  const { pid, port } = state.info;
-  return state.why === 'no-key'
-    ? `otea serve (pid ${pid}, port ${port}) is running but this home's key (ui-token) is missing or unreadable, so it cannot be confirmed`
-    : `otea serve (pid ${pid}, port ${port}) is running but did not answer in time`;
+  const { pid, port, owner } = state.info;
+  const end =
+    owner === 'desktop'
+      ? 'quit the desktop app and open it again, or end it with otea serve stop --force'
+      : 'end it with otea serve stop';
+  if (state.why === 'no-key') {
+    return `otea serve (pid ${pid}, port ${port}) is running but this home's key (ui-token) is missing or unreadable, so it cannot be confirmed: ${end}`;
+  }
+  if (state.why === 'unproven') {
+    return `The otea serve this home records (pid ${pid}, port ${port}) is still running and does not show that it is this home's: it is from an older Otea, or what answers there is another program. To go on, ${end}, then run this again`;
+  }
+  return `otea serve (pid ${pid}, port ${port}) is running but did not answer in time: wait, or ${end}`;
 }
 
 function readKey(home: string): string | undefined {
@@ -57,9 +68,10 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const PROBE_TRIES = 3;
 
 // Whether this Otea home's server runs, from the record it keeps in the home (serve.json) and a
-// sign-in probe: a process id alone proves nothing, one that ended may belong to anything by now.
-// Only a definite no makes a record stale: the process gone, the port refusing or answering as
-// something else. A probe that times out is retried, then reported as unresponsive.
+// probe: a process id alone proves nothing, one that ended may belong to anything by now.
+// Only a definite no makes a record stale: the process gone, the port refusing, or answering as
+// something else than the server that record was written by. A probe that times out is retried,
+// then reported as unresponsive.
 export async function inspectServer(home: string): Promise<ServerState> {
   const info = readServeFile(home);
   if (!info) return { kind: 'none' };
@@ -69,8 +81,12 @@ export async function inspectServer(home: string): Promise<ServerState> {
   if (!token) return { kind: 'unresponsive', info, why: 'no-key' };
   const url = `http://127.0.0.1:${info.port}`;
   for (let attempt = 1; ; attempt++) {
-    const probe = await probeSignIn(`${url}/auth?token=${encodeURIComponent(token)}`);
+    const probe = await probeServer(info.port, token);
     if (probe === 'ours') return { kind: 'running', pid: info.pid, port: info.port, url, token };
+    // An older server cannot prove anything: its record is kept, so it can still be stopped.
+    if (probe === 'unproven' && !info.proves) {
+      return { kind: 'unresponsive', info, why: 'unproven' };
+    }
     if (probe !== 'slow') return { kind: 'stale', info, ended: false };
     if (attempt >= PROBE_TRIES) return { kind: 'unresponsive', info, why: 'timeout' };
     await pause(300);
@@ -88,12 +104,12 @@ export function processCommand(pid: number): string | undefined {
     const out =
       process.platform === 'win32'
         ? execFileSync(
-            'powershell.exe',
+            powershellProgram(),
             [
               '-NoProfile',
               '-NonInteractive',
               '-Command',
-              `(Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`,
+              `Import-Module "$PSHOME\\Modules\\CimCmdlets\\CimCmdlets.psd1"; (CimCmdlets\\Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`,
             ],
             {
               encoding: 'utf8',
@@ -102,32 +118,29 @@ export function processCommand(pid: number): string | undefined {
               stdio: ['ignore', 'pipe', 'ignore'],
             },
           )
-        : execFileSync('ps', ['-o', 'command=', '-p', String(Math.trunc(pid))], {
-            encoding: 'utf8',
-            timeout: 5_000,
-            windowsHide: true,
-            stdio: ['ignore', 'pipe', 'ignore'],
-          });
+        : psOfProcess(Math.trunc(pid));
     return out.trim() || undefined;
   } catch {
     return undefined;
   }
 }
 
-// Whether a command line is this install's background server: its own entry point (`main`, the
-// exact path), then `serve`, with `--daemon` among the options, as `otea serve start` runs it. A
-// `vite serve`, an `npx serve` or another otea does not match: this decides what is killed.
-export function isServeCommand(line: string, main: string): boolean {
-  const flat = (text: string) => {
-    const slashed = text.replaceAll('\\', '/');
-    return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
-  };
-  const text = flat(line);
-  const entry = flat(main);
-  const at = text.indexOf(entry);
-  if (at < 0) return false;
-  const rest = text.slice(at + entry.length);
-  return /^"?\s+serve(\s|$)/.test(rest) && /\s--daemon(\s|"|$)/.test(rest);
+// The whole command line, whatever width the caller's terminal says; a ps that knows no -ww
+// (busybox without wide output) is asked plainly.
+function psOfProcess(pid: number): string {
+  const ask = (wide: readonly string[]) =>
+    execFileSync(psProgram() ?? '', [...wide, '-o', 'command=', '-p', String(pid)], {
+      encoding: 'utf8',
+      env: psEnv(),
+      timeout: 5_000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  try {
+    return ask(['-ww']);
+  } catch {
+    return ask([]);
+  }
 }
 
 // How the background server starts: Node (or the desktop app's Electron) on Otea's own main.
@@ -246,14 +259,15 @@ async function detachOnWindows(
   const quoted = words.map((_, index) => `"%OTEA_DAEMON_${index}%"`).join(' ');
   // cmd /s drops the outer pair of quotes and keeps the rest as typed.
   const line = `/d /s /c "${quoted} >>"%OTEA_DAEMON_LOG%" 2>&1"`;
+  const cmd = systemProgram('cmd.exe').replaceAll("'", "''");
   const script = [
-    `$p = Start-Process -FilePath cmd.exe -ArgumentList '${line}' -WindowStyle Hidden -PassThru`,
+    `$p = Start-Process -FilePath '${cmd}' -ArgumentList '${line}' -WindowStyle Hidden -PassThru`,
     '[Console]::Out.Write($p.Id)',
   ].join('\n');
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   const wrapper = await new Promise<number>((resolve, reject) => {
     const helper = spawn(
-      'powershell.exe',
+      powershellProgram(),
       ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
       {
         cwd: tmpdir(),
@@ -295,7 +309,9 @@ async function detachOnWindows(
     failed: () => undefined,
     ended: () => !processAlive(wrapper),
     kill: () => {
-      spawnSync('taskkill', ['/PID', String(wrapper), '/T', '/F'], { windowsHide: true });
+      spawnSync(systemProgram('taskkill.exe'), ['/PID', String(wrapper), '/T', '/F'], {
+        windowsHide: true,
+      });
     },
   };
 }
@@ -413,7 +429,7 @@ export async function ensureServer(
     const state = await inspectServer(home);
     if (state.kind === 'running') return { state, started: false };
     if (state.kind === 'unresponsive') {
-      throw new Error(`${unresponsiveText(state)}; wait, or end it with otea serve stop`);
+      throw new Error(unresponsiveText(state));
     }
     forgetStale(home, state);
     return { state: await startServer(home, options), started: true };
@@ -423,7 +439,12 @@ export async function ensureServer(
 const STOP_TIMEOUT_MS = 10_000;
 
 async function kill(pid: number, home: string): Promise<void> {
-  process.kill(pid);
+  try {
+    process.kill(pid);
+  } catch (error) {
+    // It ended by itself just now: what was asked for.
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+  }
   const deadline = Date.now() + STOP_TIMEOUT_MS;
   while (processAlive(pid) && Date.now() < deadline) await pause(POLL_MS);
   if (processAlive(pid)) {
@@ -439,36 +460,37 @@ async function kill(pid: number, home: string): Promise<void> {
 }
 
 // Ends the server by its process id once it is known to be this home's, and forgets its record (a
-// killed server cannot: Windows ends it outright). A record of a process that is no server of this
-// home is only forgotten: that process may be anything now, and is not touched. A process that is
-// alive but cannot be confirmed is ended only when its command line is this install's background
-// server (`main` serve --daemon, as otea serve start runs it); when the system
-// cannot say, the record stays and nothing is ended.
+// killed server cannot: Windows ends it outright). One that shows no proof of it (an older Otea, a
+// busy one) is ended when the record names it and its command line is an otea serve of an install of
+// Otea (serve-process.ts). A process that runs no `serve` at all is no server: only its record is
+// forgotten, and it is not touched. Anything else alive keeps its record, and is named.
 export async function stopServer(
   home: string,
   main: string,
 ): Promise<{ stopped: ServeInfo } | { stale: ServeInfo } | undefined> {
   const state = await inspectServer(home);
   if (state.kind === 'none') return undefined;
-  if (state.kind === 'stale') {
-    forgetStale(home, state);
-    return { stale: state.info };
+  if (state.kind === 'running') {
+    await kill(state.pid, home);
+    return { stopped: { pid: state.pid, port: state.port } };
   }
-  if (state.kind === 'unresponsive') {
-    const { info } = state;
-    const line = processCommand(info.pid);
-    if (line === undefined) {
-      throw new Error(
-        `otea serve (pid ${info.pid}) did not answer and the system did not say what that process is: nothing was ended and its record is kept; end it yourself if it is the server`,
-      );
-    }
-    if (!isServeCommand(line, main)) {
-      removeServeFile(home, info.pid);
-      return { stale: info };
-    }
+  const { info } = state;
+  if (state.kind === 'stale' && state.ended) {
+    forgetStale(home, state);
+    return { stale: info };
+  }
+  const line = processCommand(info.pid);
+  const verdict = line === undefined ? 'maybe' : serveCommand(line, main);
+  if (verdict === 'no') {
+    removeServeFile(home, info.pid);
+    return { stale: info };
+  }
+  // `stale` here: what answers on its port is not it, so it may be another home's.
+  if (verdict === 'ours' && state.kind === 'unresponsive') {
     await kill(info.pid, home);
     return { stopped: info };
   }
-  await kill(state.pid, home);
-  return { stopped: { pid: state.pid, port: state.port } };
+  throw new Error(
+    `The process this home records as its otea serve (pid ${info.pid}, port ${info.port}) is running, and Otea could not confirm it is that server: nothing was ended and its record is kept. If it is yours, end process ${info.pid} yourself; if it is no Otea server, delete ${join(home, SERVE_FILE)}`,
+  );
 }

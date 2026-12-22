@@ -349,9 +349,9 @@ describe('Devolver on the item page', () => {
     const root = open(review(2));
     await press(back(root));
     const box = root.querySelector('.notes') as HTMLElement;
-    expect(box.textContent).toMatch(/2 comentarios/);
+    expect(box.textContent).toMatch(/2 notas/);
     expect(box.textContent).toMatch(/opcional/i);
-    expect(send(root)?.textContent).toMatch(/Devolver con 2 comentarios/);
+    expect(send(root)?.textContent).toMatch(/Devolver con 2 notas/);
     expect(named(box, /^Enviar$/)).toBeUndefined();
 
     await press(send(root));
@@ -479,9 +479,9 @@ describe('Devolver on the phone', () => {
     await press(dock(root));
     await frames(5);
     const sheet = document.querySelector('.p-sb') as HTMLElement;
-    expect(sheet.textContent).toMatch(/2 comentarios/);
+    expect(sheet.textContent).toMatch(/2 notas/);
     expect(named(sheet, /^Enviar$/)).toBeUndefined();
-    await press(named(sheet, /^Devolver con 2 comentarios$/));
+    await press(named(sheet, /^Devolver con 2 notas$/));
     await frames(5);
     expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
   });

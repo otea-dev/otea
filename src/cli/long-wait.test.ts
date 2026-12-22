@@ -74,7 +74,7 @@ describe('a wait of hours, as a real process under a real session', () => {
       process.execPath,
       ...(wrapped ? [join(dir, 'npx-cli.js'), process.execPath] : []),
       '--import',
-      pathToFileURL(fileURLToPath(new URL('./testing-clock.mjs', import.meta.url))).href,
+      pathToFileURL(fileURLToPath(new URL('../../test/testing-clock.mjs', import.meta.url))).href,
       '--disable-warning=ExperimentalWarning',
       fileURLToPath(new URL('./main.ts', import.meta.url)),
       'wait',

@@ -180,12 +180,8 @@
   cursor: pointer;
 }
 .rv-rate {
-  height: 30px;
-  border-radius: 8px;
-  border: 1px solid var(--rule-2);
-  background: var(--sheet);
-  color: var(--ink);
-  font: 500 12.5px var(--mono);
+  flex: none;
+  font-family: var(--mono);
 }
 
 /* ---- a PDF ---- */
@@ -232,7 +228,7 @@
   padding: 0;
   list-style: none;
 }
-.rv-pages button {
+.rv-pages li button {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -247,14 +243,14 @@
   text-align: left;
   cursor: pointer;
 }
-.rv-pages button:hover {
+.rv-pages li button:hover {
   background: var(--hov);
 }
-.rv-pages button:focus-visible {
+.rv-pages li button:focus-visible {
   outline: 2px solid var(--you);
   outline-offset: -2px;
 }
-.rv-pages button[aria-current="true"] {
+.rv-pages li button[aria-current="true"] {
   background: var(--sel);
   color: var(--ink);
   box-shadow: inset 3px 0 0 var(--you);
@@ -265,20 +261,8 @@
   font: 500 11px var(--sans);
   color: var(--ink-3);
 }
-.rv-dot {
-  margin-left: auto;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--you);
-}
-.rv-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  font: 500 12px var(--sans);
-  color: var(--ink-2);
+.rv-pdf-which {
+  margin: 0 8px 4px;
 }
 .rv-redline {
   box-sizing: border-box;
@@ -298,7 +282,7 @@
   border-radius: 3px;
 }
 
-/* ---- the phone's review: one file at a time ---- */
+/* ---- the phone's review: one column of cards ---- */
 .rvp {
   overflow: hidden;
   padding-left: env(safe-area-inset-left, 0px);
@@ -329,6 +313,16 @@
   overflow: hidden;
   cursor: pointer;
 }
+.rvp-cant {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  vertical-align: middle;
+  color: var(--warn);
+  font-style: normal;
+  white-space: nowrap;
+}
 .rvp-offline {
   flex: none;
   margin: 0;
@@ -354,14 +348,6 @@
   flex: none;
   min-height: 44px;
 }
-.rvp-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  background: var(--sheet);
-}
 .rvp-title {
   min-width: 0;
   flex: 1;
@@ -376,48 +362,560 @@
 .rvp-title p {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  align-items: center;
+  gap: 2px 8px;
   margin: 2px 0 0;
   font: 500 12px var(--sans);
   color: var(--ink-3);
 }
 .rvp-title em {
   font-style: normal;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--tint);
   color: var(--you-ink);
 }
 .rvp-tosee {
   color: var(--warn);
 }
-.rvp-at {
-  font: 500 12px var(--mono);
+.rvp-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--sheet);
+  color: var(--ink);
+}
+.rvp-notes {
+  flex: none;
+  min-height: 44px;
+  gap: 6px;
+}
+.rvp-feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 8px 16px;
+  background: var(--vw-ground);
+}
+.rvp-group {
+  flex: none;
+  margin: 4px 6px -4px;
+  font: 600 11px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--ink-3);
+}
+.rvp-card {
+  flex: none;
+  scroll-margin-top: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--sheet);
+  box-shadow: 0 10px 30px -18px var(--shadow);
+  /* clip, not hidden: a card that scrolls on its own would take the sticky actions from the feed */
+  overflow: clip;
+}
+.rvp-card > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.rvp-card .rv-kind {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--well);
+}
+.rvp-card > header > .rv-g {
+  flex: none;
+}
+.rvp-unfold {
+  flex: none;
+  min-height: 44px;
+}
+.rvp-card[data-folded="true"] {
+  opacity: 0.82;
+}
+.rvp-body {
+  position: relative;
+  border-top: 1px solid var(--rule);
+  background: var(--ground);
+}
+/* Stuck to the foot only on the card being read (sight.ts): elsewhere it lies at the card's end. */
+.rvp-card[data-reading] > footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+}
+.rvp-card > footer {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+}
+.rvp-mine {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.rvp-mine button {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  overflow: hidden;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 400 13px var(--sans);
+  text-align: left;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rvp-view {
+
+/* In a card the content stands at its own height: nothing scrolls inside the column, and a text
+   view's bar is in the whole view. */
+.rvp-card .rv-bar {
+  display: none;
+}
+.rvp-card .rv-code,
+.rvp-card .rv-prose,
+.rvp-card .rv-data,
+.rvp-card .rv-other,
+.rvp-card .rv-diagram,
+.rvp-card .rv-video,
+.rvp-card .rv-blind,
+.rvp-card .rv-blind-both {
+  display: block;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+.rvp-card .rv-doc {
+  padding: 14px 16px 20px;
+  font-size: 16px;
+}
+.rvp-card .rv-file {
+  margin: 8px;
+}
+/* A table and a tree scroll in a box of their own, so only what is in sight is drawn. */
+.rvp-card .rv-tablewrap {
+  max-height: 60dvh;
+  margin: 8px;
+}
+@media (max-width: 374px) {
+  .rv-phone .rvp-pill {
+    padding: 0 10px;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+}
+.rvp-card .rv-data.rv-json {
+  max-height: 70dvh;
+  overflow: auto;
+}
+.rvp-card .rv-other {
+  padding: 8px;
+}
+.rvp-card .rv-diagram-pic {
+  position: relative;
+}
+.rvp-card .rv-diag-changes {
+  padding: 8px 14px 12px;
+  border-left: 0;
+  border-top: 1px solid var(--rule);
+}
+.rv-phone .rvp-card .rv-card-pic {
+  padding: 8px;
+  gap: 8px;
+}
+.rv-card-frame {
+  min-width: 0;
+}
+/* Not clipped: an outline (`.vw-zone`, viewer.css) stands a few pixels outside its place, also at
+   the picture's edge. */
+.rvp-card .rv-card-img {
+  max-height: none;
+  overflow: visible;
+  cursor: pointer;
+}
+.rvp-card .rv-card-img img {
+  border-radius: 12px;
+}
+.rvp-card .rv-card-img img,
+.rv-card-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.rv-card-shot {
+  position: relative;
+  display: block;
+}
+.rv-card-pin {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.rv-card-pin {
+  min-width: 12px;
+  min-height: 12px;
+  border: 2px solid var(--you);
+  border-radius: 6px;
+}
+.rv-card-pin b {
+  position: absolute;
+  left: -2px;
+  top: -18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--you);
+  color: var(--on-you);
+  font: 600 11px / 17px var(--mono);
+}
+.rv-card-said {
+  margin: 0;
+  color: var(--ink-3);
+  font: 500 13px var(--sans);
+}
+.rv-card-float {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.rv-card-zones {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--ink-3);
+  font: 500 13px var(--sans);
+}
+.rv-card-zones[aria-pressed="true"] {
+  color: var(--ink);
+}
+.rvp .rvp-card .rv-card-open {
+  position: static;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 500 13px var(--sans);
+}
+.rvp-card .rv-pdfcard,
+.rvp-card .rv-video[data-card] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+.rv-pdfcard figure {
+  margin: 0;
+}
+.rv-pdfcard figure > .rv-wait {
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+}
+.rv-pdfcard img {
+  box-shadow: 0 0 0 1px var(--fig-line);
+  border-radius: 4px;
+}
+.rv-pdfcard figcaption {
+  padding-top: 2px;
+  font: 500 11.5px var(--mono);
+  color: var(--ink-3);
+  text-align: center;
+}
+.rvp-card .rv-video[data-card] .rv-vstage {
+  flex: none;
+  padding: 0;
+  background: none;
+  cursor: auto;
+  touch-action: auto;
+}
+.rvp-card .rv-video[data-card] .rv-vpane {
+  container-type: inline-size;
+  padding-top: 0;
+}
+.rvp-card .rv-video[data-card] .rv-frame {
+  width: 100%;
+}
+.rvp-card .rv-video[data-card] .rv-card-open,
+.rv-pdfcard .rv-card-open {
+  align-self: flex-end;
+}
+.rvp-card .rv-video[data-card] .rv-vchip {
+  display: none;
+}
+.rvp-card .rv-video[data-card] .rv-vbar {
+  padding: 0;
+  border: 0;
+}
+.rvp-card .rv-video[data-card] .rv-vrow {
+  flex-wrap: nowrap;
+}
+.rvp-card .rv-video[data-card] .rv-scrub {
+  order: 0;
+  flex: 1;
+}
+.rvp-card .rv-video[data-card] .rv-time {
+  flex: none;
+  min-width: 0;
+}
+.rvp-card .rv-video[data-card] .rv-time i,
+.rvp-card .rv-video[data-card] .rv-step {
+  display: none;
+}
+.rv-vflip {
+  align-self: center;
+}
+
+/* What cannot be shown: why, and what can be done. */
+.rvp-unshown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--ink-2);
+}
+.rvp-unshown > svg {
+  width: 28px;
+  height: 28px;
+  color: var(--ink-3);
+}
+.rvp-unshown p {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font: 400 14px var(--sans);
+}
+.rvp-unshown b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.rvp-unshown .btn {
+  min-height: 44px;
+}
+
+/* ---- one item over the whole screen ---- */
+.rvp-full {
+  position: fixed;
+  inset: 0;
+  z-index: 230;
+  display: flex;
+  flex-direction: column;
+  background: var(--vw-ground);
+}
+.rvp-full > header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--rule);
+}
+.rvp-full-body {
   position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--vw-ground);
-  border-top: 1px solid var(--rule);
 }
-.rvp-view[data-kind="picture"],
-.rvp-view[data-kind="diagram"],
-.rvp-view[data-kind="video"],
-.rvp-view[data-kind="pdf"] {
-  overflow: hidden;
-}
-.rvp-view > * {
+.rvp-full-body > * {
   height: 100%;
 }
-.rvp-view[data-kind="code"] > *,
-.rvp-view[data-kind="prose"] > *,
-.rvp-view[data-kind="data"] > *,
-.rvp-view[data-kind="other"] > * {
+.rvp-full-body > .rv-code,
+.rvp-full-body > .rv-prose,
+.rvp-full-body > .rv-other {
+  display: flex;
+  flex-direction: column;
   height: auto;
   min-height: 100%;
+  overflow: visible;
 }
+/* A text view's bar is the one row of tools, just above the thumb. */
+.rvp-full .rv-code > .rv-bar,
+.rvp-full .rv-prose > .rv-bar,
+.rvp-full .rv-data > .rv-bar {
+  order: 99;
+  position: sticky;
+  top: auto;
+  bottom: 0;
+  margin-top: auto;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--rule);
+}
+.rvp-full .rv-data {
+  display: flex;
+  flex-direction: column;
+}
+.rvp-full .vw-foot {
+  bottom: 0;
+  padding: 0;
+  gap: 6px;
+}
+.rvp-tools {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+  pointer-events: auto;
+}
+.rvp-tools > * {
+  flex: none;
+}
+.rvp-tools .btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  gap: 6px;
+  white-space: nowrap;
+}
+.rv-phone .rvp-tools .vw-flip button {
+  padding: 0 10px;
+}
+/* A row with no room for their words keeps them for who listens: four things, or a narrow phone. */
+.rvp-tools[data-many] .rvp-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 374px) {
+  .rvp-tools .rv-mark-tool .rvp-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.rvp-tools .vw-flip {
+  position: static;
+  translate: none;
+}
+.rvp-tools .btn[aria-pressed="true"],
+.rvp-ways .btn[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--you-ink);
+  border-color: transparent;
+}
+.rvp-ways {
+  position: absolute;
+  z-index: 8;
+  bottom: calc(100% + 6px);
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
+  box-shadow: 0 16px 40px -18px var(--shadow);
+  pointer-events: auto;
+}
+.rvp-ways fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rvp-ways .btn,
+.rvp-ways button {
+  min-height: 44px;
+  justify-content: center;
+}
+.rvp-ways fieldset.vw-mini {
+  border-radius: 0;
+  background: none;
+}
+.rvp-ways .vw-mini button {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.rvp-ways .vw-mini button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--you-ink);
+  border-color: transparent;
+}
+/* The player is one row, and the tools one more under it. */
+.rv-phone .rvp-full .rv-video .rv-vbar {
+  padding: 8px 10px;
+}
+.rv-phone .rvp-full .rv-vrow {
+  flex-wrap: nowrap;
+}
+.rv-phone .rvp-full .rv-scrub {
+  order: 0;
+  flex: 1;
+}
+.rv-phone .rvp-full .rv-time {
+  flex: none;
+  min-width: 0;
+}
+.rv-phone .rvp-full .rv-video .rvp-tools {
+  position: relative;
+}
+.rvp-ways .rv-mixl input {
+  width: 100%;
+  min-height: 44px;
+}
+.rv-phone .rv-pages .rv-pdf-ways {
+  display: flex;
+  margin: 0 0 8px;
+}
+.rv-phone .rv-pdf .rv-pages .rv-pdf-ways button {
+  flex: 1;
+  width: auto;
+  justify-content: center;
+}
+/* The card lists what changed; over the whole screen the drawing has it all. */
+.rv-phone .rvp-full .rv-diagram {
+  display: flex;
+  flex-direction: column;
+}
+.rv-phone .rvp-full .rv-diagram-pic {
+  flex: 1;
+  min-height: 0;
+}
+.rv-phone .rvp-full .rv-diag-changes {
+  display: none;
+}
+
 .rvp-dock {
   flex: none;
   display: flex;
@@ -437,14 +935,10 @@
   flex: 1;
   min-width: 0;
 }
-/* With nothing to judge, the two steps stand at the ends. */
-.rvp-gap {
-  flex: 1;
-}
-.rvp-row .btn.rvp-step,
-.rvp-row .btn.rvp-notes {
-  flex: none;
-  min-width: 48px;
+.rvp-dock .rvp-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 /* The verdicts share the room by what each one says. */
 .rvp-row .btn[aria-pressed] {
@@ -668,48 +1162,30 @@
   flex-direction: column;
 }
 .rv-phone .rv-pages {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 6px 10px;
-  border-right: 0;
-  border-bottom: 1px solid var(--rule);
-}
-/* The pages first, the filter after: a chip's dot already says it changed. */
-.rv-phone .rv-pages h4 {
   display: none;
+  position: absolute;
+  z-index: 9;
+  left: 8px;
+  right: 8px;
+  bottom: 72px;
+  max-height: 55%;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
+  box-shadow: 0 16px 40px -18px var(--shadow);
 }
-.rv-phone .rv-pages .rv-check {
-  order: 9;
+.rv-phone .rv-pages[data-open="true"] {
+  display: block;
 }
-.rv-phone .rv-pages small {
-  order: 0;
-  flex-basis: auto;
+.rv-phone .rv-pdf .rv-pages ul {
+  display: block;
+  margin: 4px 0 0;
 }
-.rv-phone .rv-pages ul {
-  flex: none;
-  display: flex;
-  max-width: 100%;
-  overflow-x: auto;
-  gap: 6px;
-  margin: 0;
-}
-.rv-phone .rv-pages p,
-.rv-phone .rv-pages .rv-check {
-  flex: none;
-  margin: 0;
-  white-space: nowrap;
-}
-.rv-phone .rv-pages button {
-  width: auto;
-  flex: none;
-  flex-wrap: nowrap;
+.rv-phone .rv-pdf .rv-pages li button {
+  width: 100%;
   min-height: 44px;
-  white-space: nowrap;
 }
 .rv-phone .rv-pdf-page {
   flex: 1;

@@ -682,6 +682,17 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
     expect(root.querySelector('.dl-panel-body')?.textContent).not.toMatch(/\bnew\b|same/i);
     expect(sized).toBe('the earlier version was freed');
   });
+
+  it('counts on a card as the canvas does: an arrow whose words changed is one change', async () => {
+    serve(
+      'flowchart LR\n  a[Start] -->|old| b[Pay]\n',
+      'flowchart LR\n  a[Start] -->|new| b[Pay]\n',
+    );
+    const root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} compact />);
+    await until(() => root.querySelectorAll('.rv-diag-changes li').length > 0);
+    expect(root.querySelectorAll('.rv-diag-changes li')).toHaveLength(1);
+    expect(sized).toBe('1 change');
+  });
 });
 
 // git writes a change of type (a file become a link) as two entries of the same path.

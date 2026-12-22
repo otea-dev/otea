@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
-import { alignedDiff } from '../align-diff.ts';
+import { alignedDiff, mergeZones } from '../align-diff.ts';
 import { type ReviewApi, ReviewContext } from '../context.tsx';
-import { diffWords } from '../diff-words.ts';
+import { diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { DiagramView } from './DiagramView.tsx';
 import { PictureView } from './PictureView.tsx';
@@ -64,16 +64,41 @@ const said = {
   sameBytes: false,
 };
 
-describe('the words of the difference', () => {
-  it('never says «Sin diferencias» of two files whose bytes differ', () => {
-    expect(diffWords(said, ',')).toBe('No encontré diferencias a la vista');
-    expect(diffWords({ ...said, sameBytes: true }, ',')).toBe('Sin diferencias');
+describe('the places that changed', () => {
+  const at = (y: number, h: number, gone?: true) => ({
+    x: 0,
+    y,
+    w: 100,
+    h,
+    ...(gone ? { gone } : {}),
   });
 
-  it('says what was removed, and that a large capture was compared smaller', () => {
-    const words = diffWords({ ...said, zones: 1, removed: 4, scale: 0.5 }, ',');
-    expect(words).toContain('se quitó una franja de 4 px');
-    expect(words).toContain('reducida al 50 %');
+  it('are one when they touch or stand close, and stay apart when far', () => {
+    expect(mergeZones([at(100, 20), at(10, 30), at(45, 10)])).toEqual([at(10, 45), at(100, 20)]);
+  });
+
+  it('stay apart when joining them would wrap much that did not change', () => {
+    const corner = (x: number, y: number) => ({ x, y, w: 10, h: 10 });
+    expect(mergeZones([corner(0, 0), corner(20, 20)])).toHaveLength(2);
+  });
+
+  it('are said as gone only when nothing came there', () => {
+    expect(mergeZones([at(10, 0, true), at(14, 0, true)])).toEqual([at(10, 4, true)]);
+    expect(mergeZones([at(10, 0, true), at(12, 20)])).toEqual([at(10, 22)]);
+  });
+});
+
+describe('the words of the difference', () => {
+  it('never says «Sin diferencias» of two files whose bytes differ', () => {
+    expect(diffWords(said)).toBe('No encontré diferencias a la vista');
+    expect(diffWords({ ...said, sameBytes: true })).toBe('Sin diferencias');
+  });
+
+  it('says the zones, keeps the pixels behind them, and that it was compared smaller', () => {
+    const found = { ...said, zones: 1, removed: 4, scale: 0.5 };
+    expect(diffWords(found)).toContain('1 zona cambió');
+    expect(diffWords(found)).toContain('reducida al 50 %');
+    expect(diffDetail(found, ',')).toContain('se quitó una franja de 4 px');
   });
 });
 
@@ -191,6 +216,221 @@ describe('the difference of two captures', () => {
     expect(await said('now', 930)).toBe('No encontré diferencias a la vista');
     page?.unmount();
     expect(await said('was', 940)).toBe('Sin diferencias');
+  });
+});
+
+describe('the size said of a capture at several sizes', () => {
+  const sized = async (now: [string, string]) => {
+    const said: string[] = [];
+    const variants = now.map((sha, i) => {
+      const before = { ...file(960 + i * 2, 'd.png', 'image'), sha256: 'was' };
+      const after = { ...file(961 + i * 2, 'd.png', 'image'), sha256: sha };
+      return {
+        key: `v${i}`,
+        label: `v${i}`,
+        before: { src: `/b${i}`, name: 'd.png', evidence: before },
+        after: { src: `/a${i}`, name: 'd.png', evidence: after },
+      };
+    });
+    const first = variants[0];
+    if (!first) throw new Error('no size');
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, size: (_, label) => said.push(label) }}>
+        <PictureView item={item(first.after.evidence, first.before.evidence)} variants={variants} />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+    return said.at(-1) ?? '';
+  };
+
+  it('says how many changed, and says nothing of a change when none did', async () => {
+    expect(await sized(['now', 'was'])).toBe('cambió en 1 de 2 tamaños');
+    page?.unmount();
+    expect(await sized(['was', 'was'])).toBe('');
+  });
+});
+
+describe('a diagram that marks its own changes', () => {
+  it('has no pixel zones laid over it: its list says what changed', async () => {
+    let reads = 0;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          fillRect: () => undefined,
+          drawImage: () => undefined,
+          // The two drawings differ to the eye.
+          getImageData: (_x: number, _y: number, w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4).fill(reads++ % 2 ? 0 : 255),
+          }),
+          createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+          putImageData: () => undefined,
+          measureText: (text: string) => ({ width: text.length * 7 }),
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(64);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(64);
+    const after = file(991, 'flujo.mmd', 'diagram');
+    const before = file(990, 'flujo.mmd', 'diagram');
+    vi.stubGlobal(
+      'fetch',
+      async (input: RequestInfo | URL) =>
+        new Response(
+          String(input).includes('990')
+            ? 'flowchart LR\n  a[Uno] --> b[Dos]\n'
+            : 'flowchart LR\n  a[Uno] --> b[Dos] --> c[Tres]\n',
+        ),
+    );
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <DiagramView item={item(after, before)} />
+      </ReviewContext.Provider>,
+    );
+    for (const ms of [100, 400, 100]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
+    await settle();
+    expect(page.root.textContent).toContain('Tres');
+    expect(page.root.querySelectorAll('.vw-zone')).toHaveLength(0);
+    expect(page.root.textContent).not.toMatch(/zonas? cambi/);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('what changed between two captures', () => {
+  // A canvas where the newer capture has one black block the older one does not.
+  const canvas = (broken = false, inked = '/new') => {
+    let drawn = '';
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          fillRect: () => undefined,
+          drawImage: (img: HTMLImageElement) => {
+            drawn = img.src;
+          },
+          getImageData: (_x: number, _y: number, w: number, h: number) => {
+            if (broken) throw new Error('tainted');
+            const data = new Uint8ClampedArray(w * h * 4).fill(255);
+            if (drawn.includes(inked))
+              for (let y = 16; y < 32; y++)
+                for (let x = 16; x < 32; x++) data.fill(0, (y * w + x) * 4, (y * w + x) * 4 + 3);
+            return { data };
+          },
+          createImageData: (w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+          }),
+          putImageData: () => undefined,
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(64);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(64);
+  };
+  const open = async (id: number) => {
+    const after = file(id + 1, 'c.png', 'image');
+    const before = file(id, 'c.png', 'image');
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <PictureView
+          item={item(after, before)}
+          variants={[
+            {
+              key: 'v',
+              label: 'c',
+              before: { src: `/old${id}`, name: 'c.png', evidence: before },
+              after: { src: `/new${id}`, name: 'c.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    // The pictures first, then the page's idle moment (effects run as each wait ends).
+    for (const ms of [100, 400, 100]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
+    await settle();
+    return page.root;
+  };
+  const press_ = async (root: ParentNode, name: string) => {
+    const found = [...root.querySelectorAll('button')].find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name,
+    );
+    await act(async () => found?.click());
+    await settle();
+  };
+
+  it('is outlined on the newer one without being asked, in every way of looking, until hidden', async () => {
+    canvas();
+    const root = await open(950);
+    expect(root.textContent).toContain('1 zona cambió');
+    expect(root.textContent).toContain('Ocultar');
+    for (const way of ['Una', 'Lado a lado', 'Deslizador', 'Capas']) {
+      await press_(root, way);
+      expect([way, root.querySelectorAll('.vw-zone').length]).toEqual([way, 1]);
+    }
+    await press_(root, 'Ocultar las zonas');
+    expect(root.querySelectorAll('.vw-zone')).toHaveLength(0);
+    expect(root.textContent).toContain('1 zona cambió');
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the newer at full strength, and marks what went apart from what came', async () => {
+    for (const [inked, tone, id] of [
+      ['/new', 'new', 970],
+      ['/old', 'gone', 980],
+    ] as const) {
+      canvas(false, inked);
+      const root = await open(id);
+      await press_(root, 'Diferencia');
+      expect(root.querySelector('[data-grey], canvas.vw-marks')).toBeNull();
+      const zones = [...root.querySelectorAll('.vw-zone')];
+      expect(zones.map((z) => z.getAttribute('data-tone'))).toEqual([tone]);
+      vi.restoreAllMocks();
+      page?.unmount();
+    }
+    page = undefined;
+  });
+
+  it('is said on a card of the phone when no line can be drawn', async () => {
+    // Two files whose bytes differ and look alike.
+    canvas(false, '/neither');
+    const after = file(991, 'c.png', 'image');
+    const before = file(990, 'c.png', 'image');
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, phone: true }}>
+        <PictureView
+          compact
+          item={item(after, before)}
+          variants={[
+            {
+              key: 'v',
+              label: 'c',
+              before: { src: '/old990', name: 'c.png', evidence: before },
+              after: { src: '/new990', name: 'c.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    for (const ms of [100, 400, 100]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
+    await settle();
+    expect(page.root.querySelectorAll('.vw-zone')).toHaveLength(0);
+    expect(page.root.textContent).toContain('No encontré diferencias a la vista');
+    vi.restoreAllMocks();
+  });
+
+  it('says it could not be worked out, and never that nothing changed', async () => {
+    canvas(true);
+    const root = await open(960);
+    expect(root.textContent).toContain('No se pudo calcular qué cambió');
+    expect(root.textContent).not.toMatch(/Sin diferencias|Nada visible|No encontré/);
+    vi.restoreAllMocks();
   });
 });
 

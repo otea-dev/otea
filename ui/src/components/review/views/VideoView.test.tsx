@@ -131,12 +131,30 @@ describe('a recording in a review', () => {
     facts(25);
     await open(video(), { phone: true });
     const before = [...(page?.root.querySelectorAll('button') ?? [])].find(
-      (b) => b.textContent === 'Antes',
+      (b) => b.textContent === 'Ronda 1',
     );
     await act(async () => before?.click());
     await key('c');
     expect(readTime(lastAnchor())?.pane).toBe('before');
     expect(pinned.at(-1)?.[1].id).toBe(1);
+  });
+
+  it('keeps its tools in the strip above the picture, with Otea’s own speeds', async () => {
+    facts(25);
+    await open(video());
+    const strip = page?.root.querySelector('.rv-tools');
+    expect(strip?.textContent).toContain('Lado a lado');
+    expect(strip?.textContent).toContain('Anotar este fotograma');
+    expect(page?.root.querySelector('select')).toBeNull();
+    const named = (text: string) =>
+      [...(page?.root.querySelectorAll('button') ?? [])].find((b) => b.textContent === text);
+    await act(async () => named('Una')?.click());
+    expect(named('Ronda 1')).toBeDefined();
+    expect(named('Ronda 2')).toBeDefined();
+    expect(named('Antes')).toBeUndefined();
+    await act(async () => named('0,5×')?.click());
+    expect(named('0,5×')?.getAttribute('aria-pressed')).toBe('true');
+    expect(named('1×')?.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('draws a box in percent of the frame itself, not of the room around it', async () => {
@@ -298,9 +316,9 @@ describe('a GIF in a review', () => {
       page?.root.querySelector('img.rv-canvas')?.dispatchEvent(new Event('error'));
     });
     await settle();
-    expect(page?.root.querySelector('[role="alert"]')?.textContent).toBe(
-      'No se pudo abrir este archivo.',
-    );
+    const said = page?.root.querySelector('[role="alert"]')?.textContent;
+    expect(said).toContain('No se pudo abrir');
+    expect(said).toContain('spin.gif');
     expect(page?.root.textContent).not.toContain('se reproduce tal cual');
   });
 

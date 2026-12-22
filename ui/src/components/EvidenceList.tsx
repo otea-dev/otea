@@ -13,11 +13,11 @@ export function EvidenceList({ evidence, canWrite }: EvidenceListProps) {
     <ul className="evidence">
       {evidence.map((entry) =>
         canWrite ? (
-          <li key={entry.id} className="evidence-entry evidence-file">
+          <li key={entry.id} className="evidence-entry evidence-file" data-ev-ids={entry.id}>
             <EvidenceViewer evidence={entry} />
           </li>
         ) : (
-          <li key={entry.id} className="evidence-entry">
+          <li key={entry.id} className="evidence-entry" data-ev-ids={entry.id}>
             <div className="evidence-text">
               <span className="t-cap">{t(`evidence.kind.${entry.kind}`)}</span>
               <span className="evidence-name">{entry.filename}</span>

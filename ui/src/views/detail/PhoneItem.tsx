@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type ReactNode,
+  type Ref,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -17,6 +18,7 @@ import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceReader } from '../../components/evidence/EvidenceViewer.tsx';
 import { freedWords, isFreed } from '../../components/evidence/Freed.tsx';
+import { Thumb } from '../../components/evidence/Pic.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
@@ -85,6 +87,8 @@ import { deliveryOf } from './v2/parts.ts';
 export type WorkedSec = Sec & { ref: string };
 
 type PhoneItemProps = {
+  // The page itself, for what moves on it (item-motion.ts).
+  rootRef?: Ref<HTMLDivElement> | undefined;
   item: ItemView;
   type: TypeView | undefined;
   // On a Studio board: its definition and the step the item is on (or, closed, none).
@@ -182,7 +186,10 @@ function Fold({
   open,
   onToggle,
   children,
+  links,
 }: {
+  // The items its summary names, for a link just added to show there while the fold is closed.
+  links?: string | undefined;
   label: string;
   summary: string;
   open: boolean;
@@ -193,7 +200,9 @@ function Fold({
     <div className={open ? 'p-fold-sec open' : 'p-fold-sec'} data-c>
       <button type="button" className="p-more" aria-expanded={open} onClick={onToggle}>
         <span className="l">{label}</span>
-        <span className="s">{summary}</span>
+        <span className="s" data-link={open ? undefined : links}>
+          {summary}
+        </span>
         <Icon name="chevron" />
       </button>
       {open ? <div className="p-fold-body">{children}</div> : null}
@@ -329,6 +338,7 @@ function Files({
             key={card.key}
             className="iv2-part p-card"
             data-module={card.key}
+            data-ev-ids={all.map(({ id }) => id).join(' ')}
             aria-labelledby={`p-card-${card.key}`}
           >
             <header className="iv2-part-head">
@@ -358,7 +368,7 @@ function Files({
                       {isFreed(e) ? (
                         <span className="ev-freed-thumb">{freedWords(e)}</span>
                       ) : (
-                        <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
+                        <Thumb src={evidenceFileUrl(e.id)} name={e.filename} />
                       )}
                       <span className="cap">
                         <span className="nm">
@@ -435,7 +445,7 @@ export function HandedList({
   return (
     <dl className="p-handed">
       {fields.map((f) => (
-        <div key={f.ref} className={f.long ? 'long' : undefined}>
+        <div key={f.ref} className={f.long ? 'long' : undefined} data-key={`f:${f.ref}`}>
           <dt>{f.name}</dt>
           {f.options && parseOptions(f.value).length > 0 ? (
             <dd>
@@ -688,7 +698,7 @@ export function ComparePictures({
           aria-label={`${t('phone.r.read', { file: e.filename })} · ${t('bi.rounds.round', { n })}`}
           onClick={() => onRead(e.id)}
         >
-          <img src={evidenceFileUrl(e.id)} alt={e.filename} loading="lazy" />
+          <Thumb src={evidenceFileUrl(e.id)} name={e.filename} alt={e.filename} />
         </button>
       ) : (
         <span className="none">{t('phone.r.noPicture')}</span>
@@ -866,7 +876,7 @@ export function PhoneItem(p: PhoneItemProps) {
   const heard =
     item.landingBy !== undefined && item.landingBy.by !== 'agent'
       ? null
-      : hearing(app.agents, app.all, now, item.collection, assistantHere(app.assistant));
+      : hearing(app.agents, app.all, now, item.collection, assistantHere(app.assistant), item);
   // Approving where Otea lands what is approved hands the item to Otea, not to an agent: nobody has to be
   // listening, so «no agent is connected» is not said beside it (as on the desk, Acts.tsx).
   const oteaNext = (c: { move: { turn: string } }) => {
@@ -1055,7 +1065,7 @@ export function PhoneItem(p: PhoneItemProps) {
   );
   return (
     <CardFiles.Provider value={item.responsive?.current === true}>
-      <div className={docked ? 'p-item docked' : 'p-item'}>
+      <div className={docked ? 'p-item docked' : 'p-item'} ref={p.rootRef}>
         <div className="p-ihead" data-c>
           <button type="button" className="p-back" onClick={p.onClose}>
             <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -1240,6 +1250,7 @@ export function PhoneItem(p: PhoneItemProps) {
           <Fold
             label={t('bi.links.title')}
             summary={p.linksSummary ?? ''}
+            links={p.linksSummary?.replaceAll(' · ', ' ')}
             open={linked}
             onToggle={() => setLinked((v) => !v)}
           >

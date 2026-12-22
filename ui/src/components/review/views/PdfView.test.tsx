@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useEffect } from 'react';
+import { act, type ReactNode, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
@@ -60,7 +60,9 @@ vi.mock('./PictureView.tsx', () => ({
   PictureView: ({
     item,
     variants,
+    lead,
   }: {
+    lead?: ReactNode;
     item: ReviewItem;
     variants: { before?: { page: number }; after?: { page: number } }[];
   }) => {
@@ -70,6 +72,7 @@ vi.mock('./PictureView.tsx', () => ({
     useEffect(() => showing(item.after.id), [showing, item.after.id]);
     return (
       <div data-pages={`${variant?.before?.page ?? '-'}|${variant?.after?.page ?? '-'}`}>
+        {lead}
         <button
           type="button"
           data-mark
@@ -150,7 +153,7 @@ async function open() {
   });
 }
 const entries = () => [
-  ...(page?.root.querySelectorAll<HTMLButtonElement>('.rv-pages button') ?? []),
+  ...(page?.root.querySelectorAll<HTMLButtonElement>('.rv-pages li button') ?? []),
 ];
 const shown = () => page?.root.querySelector('[data-pages]')?.getAttribute('data-pages');
 
@@ -215,7 +218,11 @@ describe('a PDF in a review', () => {
 
   it('keeps only the pictures of the pages near the one shown', async () => {
     await open();
-    const all = page?.root.querySelector<HTMLInputElement>('.rv-check input');
+    // Every page, by Otea's own control.
+    expect(page?.root.querySelector('input[type="checkbox"]')).toBeNull();
+    const all = [...(page?.root.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === 'Todas',
+    );
     await act(async () => all?.click());
     expect(entries()).toHaveLength(41);
     for (const at of [5, 12, 20, 33, 40]) {
@@ -325,5 +332,22 @@ describe('a PDF in a review', () => {
     await act(async () => redline?.click());
     expect(page?.root.querySelector('.rv-redline del')?.textContent).toContain('of the manual');
     expect(page?.root.querySelector('.rv-redline ins')?.textContent).toContain('rewritten');
+  });
+
+  it('marks only the words that changed and keeps them apart', async () => {
+    docs.before = [...BEFORE];
+    docs.after = [...BEFORE];
+    docs.before[6] = 'Plazo de treinta días para la entrega.';
+    docs.after[6] = 'Plazo de sesenta días para la entrega, en mano.';
+    await open();
+    await act(async () => entries()[0]?.click());
+    const redline = [...(page?.root.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === 'Texto con cambios',
+    );
+    await act(async () => redline?.click());
+    const text = page?.root.querySelector('.rv-redline');
+    expect(text?.textContent).toContain('treinta sesenta días para la entrega');
+    const marked = [...(text?.querySelectorAll('ins, del') ?? [])].map((e) => e.textContent ?? '');
+    expect(marked.join('|')).not.toContain('entrega');
   });
 });

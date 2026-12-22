@@ -15,11 +15,13 @@ const recorder = (fail?: Error) => {
 };
 
 const PATH = 'C:\\Users\\ana\\.otea\\p\\push-keys.json';
+// The system's own, by its whole path: a name would be looked for in the current folder first.
+const ICACLS = expect.stringMatching(/^[A-Z]:\\.*\\System32\\icacls\.exe$/i);
 
 describe('the owner-only command on Windows', () => {
   it('drops inherited entries and grants the current user full control alone', () => {
     expect(ownerOnlyCommand(PATH, 'ana')).toEqual({
-      file: 'icacls',
+      file: ICACLS,
       args: [PATH, '/inheritance:r', '/grant:r', 'ana:F'],
     });
   });
@@ -40,7 +42,7 @@ describe('restrictToOwner', () => {
       warn: (m) => warnings.push(m),
     });
     expect(calls).toEqual([
-      { file: 'icacls', args: [PATH, '/inheritance:r', '/grant:r', 'DESK\\ana:F'] },
+      { file: ICACLS, args: [PATH, '/inheritance:r', '/grant:r', 'DESK\\ana:F'] },
     ]);
     expect(warnings).toEqual([]);
   });

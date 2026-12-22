@@ -38,6 +38,8 @@ import {
   assistantHere,
   connectedAgents,
   noAgents,
+  speakingOf,
+  spokenNames,
   unheard,
   workingAgents,
 } from '../../listening.ts';
@@ -533,9 +535,13 @@ function TocaRow({
           ) : null}
           {sec === 'encamino' && unheard(it, app.agents, app.now) ? (
             <UnheardMark
-              busy={workingAgents(app.agents, app.all, app.now, it.collection)}
+              busy={spokenNames(
+                workingAgents(app.agents, app.all, app.now, it.collection),
+                app.agents,
+                it.answerFor,
+              )}
               nobody={noAgents(app.agents)}
-              connected={connectedAgents(app.agents)}
+              connected={connectedAgents(speakingOf(app.agents, it.answerFor))}
               assistant={assistantHere(app.assistant)}
               board={it.collection}
             />

@@ -10,23 +10,35 @@ import {
 import { createPortal } from 'react-dom';
 import { postSendBack, refusalOf } from '../../api.ts';
 import { useAppAround } from '../../app/context.tsx';
+import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import { useEscape } from '../../kit/escape.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { focusFirst, onDialogTab, returnFocus } from '../../kit/pop/focus.ts';
 import { toast } from '../../kit/pop/toast.tsx';
 import { reduced } from '../../motion/reduced.ts';
+import { captureId } from '../../offline/capture-queue.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import type { Evidence } from '../../types.ts';
 import { NoteBox } from '../annotate/NoteBox.tsx';
 import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
+import { isFreed } from '../evidence/Freed.tsx';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from './approve.ts';
 import { askAbout } from './ask-about.ts';
 import { Blind } from './Blind.tsx';
 import { composing, type Focus, type ReviewApi, ReviewContext } from './context.tsx';
 import { ItemBody } from './ItemBody.tsx';
-import { itemOfFile, notesShown, type ReviewItem, roundsOf, statusOf, walk } from './model.ts';
+import {
+  countOf,
+  itemOfFile,
+  kindOf,
+  notesShown,
+  type ReviewItem,
+  roundsOf,
+  statusOf,
+  walk,
+} from './model.ts';
 import {
   type Exit,
   enter,
@@ -37,6 +49,7 @@ import {
   type Origin,
   takeOrigin,
 } from './motion.ts';
+import { NoteCrop } from './NoteCrop.tsx';
 import {
   type Anchor,
   anchorOfPick,
@@ -46,8 +59,10 @@ import {
   type ReviewNote,
 } from './notes.ts';
 import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
+import { askKey, forgetDrafts, useDrafts } from './unsent.ts';
 import { useHandIn } from './use-hand-in.ts';
 import { rv } from './words.ts';
+import { mv } from './words-media.ts';
 
 // The review of a whole hand-in, in the whole window: a checklist of everything the round
 // delivered, the walk that goes only to what changed, «looks good» or «needs a change» for each,
@@ -122,18 +137,29 @@ export function Review(props: ReviewProps) {
   return createPortal(<Shell {...props} handle={handle.current} begin={begin} />, document.body);
 }
 
-type Writing = { item: string; evidence: number; anchor: Anchor; id?: number };
+// `key`: the box of words already kept, opened again from the list.
+type Writing = { item: string; evidence: number; anchor: Anchor; id?: number; key?: string };
 
 // Words typed for a place and not saved: kept for that place while the page lives, through Escape,
-// another place and a review closed and opened again.
-// `ask` is the file a question was typed on: a question is no note, so no send-back takes it.
-type Draft = { evidence: number; anchor: Anchor; id?: number; ask?: string; text: string };
-const kept = new Map<string, ReadonlyMap<string, Draft>>();
+// another place and a review closed and opened again. The phone's review keeps its own in the same
+// store (`unsent.ts`), so both write the same shape: `id` is the one a note would be sent under,
+// `edit` the note on the item whose words are being changed, `wrote` the hand-off they were
+// written on.
+type Draft = {
+  item: ReviewItem;
+  evidence: Evidence;
+  anchor: Anchor;
+  target: string;
+  id: string;
+  edit?: { text: string; note?: number };
+  text: string;
+  wrote?: string | undefined;
+  // A question not sent: no note, so no send-back takes it.
+  ask?: true;
+};
 
-const placeKey = (evidence: number, anchor: Anchor) =>
-  `${evidence}:${JSON.stringify(placeFrom(anchor, { round: 2, priorRound: 1 }))}`;
-// By the file's name and the place, so the next round's card still shows it.
-const askKey = (name: string, anchor: Anchor) => `ask:${name}:${JSON.stringify(anchor)}`;
+const targetOf = (item: string, evidence: number, anchor: Anchor) =>
+  `${item}:${evidence}:${JSON.stringify(placeFrom(anchor, { round: 2, priorRound: 1 }))}`;
 
 // How long a question beside Aprobar stands before it settles.
 const ASK_MS = 6000;
@@ -170,6 +196,7 @@ function Shell({
   const itemId = evidence[0]?.itemId ?? '';
   const [startFile] = useState(() => evidence[at]?.id);
   const data = useHandIn({ itemId, evidence, wanted: startFile });
+  const fileUrl = useFileUrl();
   const { review, marked, count, mark } = data;
   const olderRound = useOlderRound(review);
 
@@ -230,8 +257,20 @@ function Shell({
   seenBy.current = onSeen;
   // The files drawn right now, by how many views hold each.
   const drawnNow = useRef(new Map<number, number>());
+  // The files a view said it could not show, until one of them is drawn after all.
+  const [unshown, setUnshown] = useState<ReadonlySet<number>>(new Set());
+  const cannot = useCallback(
+    (id: number) => setUnshown((was) => (was.has(id) ? was : new Set(was).add(id))),
+    [],
+  );
   const showing = useCallback((id: number) => {
     drawnNow.current.set(id, (drawnNow.current.get(id) ?? 0) + 1);
+    setUnshown((was) => {
+      if (!was.has(id)) return was;
+      const next = new Set(was);
+      next.delete(id);
+      return next;
+    });
     const timer = window.setTimeout(() => {
       if (!openNow.current) return;
       seenBy.current?.(id);
@@ -271,22 +310,14 @@ function Shell({
     return map;
   }, [notes]);
   const [writing, setWriting] = useState<Writing | null>(null);
-  const writingKey = writing ? placeKey(writing.evidence, writing.anchor) : '';
-  const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(
-    () => kept.get(itemId) ?? new Map(),
-  );
-  const keepDrafts = useCallback(
-    (change: (drafts: Map<string, Draft>) => void) => {
-      setDrafts((was) => {
-        const next = new Map(was);
-        change(next);
-        kept.set(itemId, next);
-        return next;
-      });
-    },
-    [itemId],
-  );
+  const writingKey = writing
+    ? (writing.key ?? targetOf(writing.item, writing.evidence, writing.anchor))
+    : '';
+  const [drafts, keepDrafts] = useDrafts<Draft>(app?.project?.id, itemId);
   const forget = (key: string) => keepDrafts((all_) => all_.delete(key));
+  // Written before the hand-off on the screen arrived.
+  const older = (d: Draft | undefined) =>
+    d?.wrote !== undefined && data.hand?.handoff !== undefined && d.wrote !== data.hand.handoff;
   const [busy, setBusy] = useState(false);
   const [noteFailed, setNoteFailed] = useState(false);
   const [panel, setPanel] = useState<'none' | 'notes' | 'send'>('none');
@@ -339,7 +370,7 @@ function Shell({
   const remove = async (id: number) => {
     if (!(await note?.onWithdraw?.(id))) return;
     keepDrafts((all_) => {
-      for (const [key, d] of all_) if (d.id === id) all_.delete(key);
+      for (const [key, d] of all_) if (d.edit?.note === id) all_.delete(key);
     });
     setWriting(null);
   };
@@ -416,17 +447,18 @@ function Shell({
   // ---- the decision ----
   const flagged = [...review.changed, ...review.folded].filter((i) => status(i).verdict === 'fix');
   // Words typed for a place and not saved yet go with a send-back too.
-  const unsaved = [...drafts.values()].filter(
-    (d) =>
-      !d.ask && d.id === undefined && d.text.trim() && evidence.some((e) => e.id === d.evidence),
+  const unsaved = [...drafts].filter(
+    ([, d]) => !d.edit && !d.ask && d.text.trim() && evidence.some((e) => e.id === d.evidence.id),
   );
   const questions = [...drafts.values()].filter(
-    (d) => d.ask && review.items.some((i) => i.after.filename === d.ask),
+    (d) => d.ask && review.items.some((i) => i.after.filename === d.evidence.filename),
   ).length;
-  const draftItem = (d: Draft) => itemOfFile(review, d.evidence);
+  const draftItem = (d: Draft) => itemOfFile(review, d.evidence.id);
+  const olderWords = unsaved.filter(([, d]) => older(d)).length;
   const bare = flagged.filter(
     (i) =>
-      !pending.some((n) => n.item === i.key) && !unsaved.some((d) => draftItem(d)?.key === i.key),
+      !pending.some((n) => n.item === i.key) &&
+      !unsaved.some(([, d]) => draftItem(d)?.key === i.key),
   );
   const total = pending.length + bare.length + unsaved.length;
   const what: Left = {
@@ -496,11 +528,11 @@ function Shell({
   const keepTyped = async (): Promise<boolean> => {
     for (const [key, d] of drafts) {
       const text = d.text.trim();
-      const was = pending.find((n) => n.id === d.id);
+      const was = pending.find((n) => n.id === d.edit?.note);
       if (d.ask || !text || !note) continue;
-      if (d.id === undefined) {
-        if (!evidence.some((e) => e.id === d.evidence)) continue;
-        const anchor = noteAnchor(d.evidence, d.anchor, roundsOf(draftItem(d)));
+      if (!d.edit) {
+        if (!evidence.some((e) => e.id === d.evidence.id)) continue;
+        const anchor = noteAnchor(d.evidence.id, d.anchor, roundsOf(draftItem(d)));
         if (!(await note.onSend(text, anchor))) return false;
       } else if (was && text !== was.text) {
         if (!(await note.onEdit?.(was.id, text))) return false;
@@ -531,8 +563,7 @@ function Shell({
     }
     if (!openNow.current) return;
     begin('approve');
-    if (approval.confirm) approval.confirm(data.hand?.handoff);
-    else approval.onClick();
+    approval.confirm(data.hand?.handoff);
     // The page takes the move and closes the review; if it is still open, it did not take it.
     window.setTimeout(() => {
       if (!openNow.current) {
@@ -578,9 +609,9 @@ function Shell({
       text: rv('flag.note'),
       anchor: noteAnchor(item.after.id, { t: 'item' }, { round: item.round }),
     })),
-    ...unsaved.map((d) => ({
+    ...unsaved.map(([, d]) => ({
       text: d.text.trim(),
-      anchor: noteAnchor(d.evidence, d.anchor, roundsOf(draftItem(d))),
+      anchor: noteAnchor(d.evidence.id, d.anchor, roundsOf(draftItem(d))),
     })),
   ];
   const send = async () => {
@@ -594,7 +625,7 @@ function Shell({
       await data.settled();
       // A note changed and not saved goes as it was changed.
       for (const d of drafts.values()) {
-        const was = pending.find((n) => n.id === d.id);
+        const was = pending.find((n) => n.id === d.edit?.note);
         if (was && d.text.trim() && d.text.trim() !== was.text)
           if (!(await note?.onEdit?.(was.id, d.text.trim()))) throw new Error(rv('notes.failed'));
       }
@@ -615,10 +646,7 @@ function Shell({
       followRoute('sendback');
       if (app) await app.sendBack(itemId, body, sendKey.current.key, rv('send.done', { title }));
       else await postSendBack(itemId, body, sendKey.current.key);
-      // The notes' words went with it; a question not sent stays.
-      const asks = [...drafts].filter(([, d]) => d.ask);
-      if (asks.length > 0) kept.set(itemId, new Map(asks));
-      else kept.delete(itemId);
+      forgetDrafts(app?.project?.id, itemId);
       sendingNow.current = false;
       onClose();
     } catch (error) {
@@ -721,11 +749,19 @@ function Shell({
         item: itemId,
         note,
         words: (_, file, anchor) => drafts.get(askKey(file.filename, anchor))?.text ?? '',
-        keep: (_, file, anchor, text) =>
+        keep: (item, file, anchor, text) =>
           keepDrafts((all_) => {
-            const key = askKey(file.filename, anchor);
-            if (text.trim()) all_.set(key, { evidence: file.id, anchor, ask: file.filename, text });
-            else all_.delete(key);
+            const target = askKey(file.filename, anchor);
+            if (!text.trim()) return void all_.delete(target);
+            all_.set(target, {
+              item,
+              evidence: file,
+              anchor,
+              target,
+              id: target,
+              ask: true,
+              text,
+            });
           }),
       }),
       notesOf,
@@ -734,6 +770,7 @@ function Shell({
       size: (item, label) =>
         setSizes((was) => (was[item.key] === label ? was : { ...was, [item.key]: label })),
       showing,
+      cannot,
       unseen: (id) => marked.some((h) => h.evidence === id && h.changed && !h.mark.seen),
       renderFile,
       focus,
@@ -744,6 +781,7 @@ function Shell({
       notesOf,
       writing,
       showing,
+      cannot,
       renderFile,
       focus,
       startFile,
@@ -758,6 +796,14 @@ function Shell({
 
   // Nothing handed in yet (a question with files): no round is named, and nothing is «all seen».
   const noRound = data.hand?.rounds.length === 0;
+  // Of those not seen, the ones that cannot be: freed ones are known without opening them.
+  const cant = countOf(
+    marked.filter(
+      (h) =>
+        h.changed &&
+        (unshown.has(h.evidence) || evidence.some((e) => e.id === h.evidence && isFreed(e))),
+    ),
+  ).unseen;
   const progress = !data.hand
     ? data.failed
       ? rv('progress.unread')
@@ -765,11 +811,22 @@ function Shell({
     : noRound
       ? rv('progress.none')
       : count.unseen === 0
-        ? rv('progress.done')
-        : rv('progress.unseen', { n: count.unseen, total: count.total });
+        ? rv(decide ? 'progress.decide' : 'progress.done')
+        : [
+            cant < count.unseen
+              ? rv('progress.unseen', { n: count.unseen, total: count.total })
+              : '',
+            cant > 0 ? rv('cant.count', { count: cant }) : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
   const title = data.hand && !noRound ? rv('round.review', { n: review.round }) : rv('title');
   const order = [...review.changed, ...review.folded, ...review.others];
   const place = order.findIndex((i) => i.key === current?.key) + 1;
+  // With all seen there is nothing left to walk to; nor with no change but the one shown.
+  const walks = count.unseen > 0 && review.changed.some((i) => i.key !== current?.key);
+  // What the list of notes holds of this round: the number on its button, and on «Devolver».
+  const listed = present.length + unsaved.length + bare.length;
   const editing = writing?.id === undefined ? undefined : notes.find((n) => n.id === writing.id);
 
   const noteBox = writing ? (
@@ -778,14 +835,22 @@ function Shell({
         key={writingKey}
         onDraft={(text) =>
           keepDrafts((all_) => {
-            if (!text.trim() || text === editing?.text) all_.delete(writingKey);
-            else
-              all_.set(writingKey, {
-                evidence: writing.evidence,
-                anchor: writing.anchor,
-                ...(writing.id === undefined ? {} : { id: writing.id }),
-                text,
-              });
+            const on = evidence.find((e) => e.id === writing.evidence);
+            if (!text.trim() || text === editing?.text) return void all_.delete(writingKey);
+            if (!writingOn || !on) return;
+            const was = all_.get(writingKey);
+            all_.set(writingKey, {
+              item: writingOn,
+              evidence: on,
+              anchor: writing.anchor,
+              target: writingKey,
+              id: was?.id ?? captureId(),
+              ...(writing.id === undefined
+                ? {}
+                : { edit: { note: writing.id, text: editing?.text ?? '' } }),
+              text,
+              wrote: was?.wrote ?? data.hand?.handoff,
+            });
           })
         }
         words={{
@@ -818,6 +883,7 @@ function Shell({
             : undefined
         }
       />
+      {older(drafts.get(writingKey)) ? <p className="rv-dim">{mv('phone.older')}</p> : null}
       {noteFailed ? (
         <p className="rv-refused" role="alert">
           {rv('notes.failed')}
@@ -826,9 +892,20 @@ function Shell({
     </div>
   ) : null;
 
-  const noteRow = (n: ReviewNote) => {
+  // What goes back is numbered in one run, 1 to N; the list of all notes numbers each file's own, as
+  // the marks on it do.
+  const sending_ = panel === 'send';
+  const cropOf = (anchor: Anchor, evidenceId: number | undefined, item: ReviewItem | undefined) => {
+    if (anchor.t !== 'zone' || anchor.page !== undefined || !(anchor.w > 0 && anchor.h > 0))
+      return null;
+    const shown =
+      anchor.side === 'before' ? item?.before : evidence.find((e) => e.id === evidenceId);
+    if (!shown || isFreed(shown) || kindOf(shown) !== 'picture') return null;
+    return <NoteCrop src={fileUrl(shown)} zone={anchor} />;
+  };
+  const noteRow = (n: ReviewNote, at?: number) => {
     const item = review.items.find((i) => i.key === n.item);
-    const number = item ? notesOf(item).indexOf(n) + 1 : '·';
+    const number = (sending_ ? at : undefined) ?? (item ? notesOf(item).indexOf(n) + 1 : '·');
     return (
       <li key={n.id} data-note={n.id}>
         <button
@@ -843,8 +920,9 @@ function Shell({
           <b>{number}</b>
           <span className="rv-nwhere">
             {item ? `${item.title} · ${anchorWord(n.anchor)}` : rv('notes.noFile')}
-            {n.pending || n.earlier ? '' : ` · ${rv('notes.sent')}`}
+            {n.pending || n.earlier ? '' : ` · ${rv('notes.saved')}`}
           </span>
+          {cropOf(n.anchor, n.evidence, item)}
           <span className="rv-ntext">{n.text}</span>
         </button>
         {n.pending &&
@@ -900,9 +978,9 @@ function Shell({
           </p>
         ) : null}
         <ol>
-          {present.map(noteRow)}
-          {unsaved.map((d) => (
-            <li key={placeKey(d.evidence, d.anchor)} data-draft="true">
+          {present.map((n, i) => noteRow(n, i + 1))}
+          {unsaved.map(([key, d], i) => (
+            <li key={key} data-draft="true">
               <button
                 type="button"
                 className="rv-nbody"
@@ -910,21 +988,23 @@ function Shell({
                   const item = draftItem(d);
                   if (!item) return;
                   go(item);
-                  setWriting({ item: item.key, evidence: d.evidence, anchor: d.anchor });
+                  setWriting({ item: item.key, evidence: d.evidence.id, anchor: d.anchor, key });
                 }}
               >
-                <b>·</b>
+                <b>{sending_ ? present.length + i + 1 : '·'}</b>
                 <span className="rv-nwhere">
-                  {draftItem(d)?.title} · {anchorWord(d.anchor)}
+                  {draftItem(d)?.title} · {anchorWord(d.anchor)} ·{' '}
+                  {mv(older(d) ? 'phone.unsentOlder' : 'phone.unsent')}
                 </span>
+                {cropOf(d.anchor, d.evidence.id, draftItem(d))}
                 <span className="rv-ntext">{d.text}</span>
               </button>
             </li>
           ))}
-          {bare.map((item) => (
+          {bare.map((item, i) => (
             <li key={`flag:${item.key}`} data-flag="true">
               <button type="button" className="rv-nbody" onClick={() => go(item)}>
-                <b>!</b>
+                <b>{sending_ ? present.length + unsaved.length + i + 1 : '!'}</b>
                 <span className="rv-nwhere">{item.title}</span>
                 <span className="rv-ntext">{rv('notes.flagged')}</span>
               </button>
@@ -935,7 +1015,7 @@ function Shell({
               <h4>{rv('notes.earlier')}</h4>
             </li>
           ) : null}
-          {past.map(noteRow)}
+          {past.map((n) => noteRow(n))}
         </ol>
         {panel === 'send' && targets ? (
           <fieldset className="rv-targets">
@@ -1047,15 +1127,18 @@ function Shell({
           </button>
           <b className="rv-name">{title}</b>
           <div className="rv-walk">
-            <button
-              type="button"
-              className="btn quiet icon sm"
-              aria-label={rv('prev')}
-              title={`${rv('prev')} (P)`}
-              onClick={() => step(-1)}
-            >
-              <Icon name="up" />
-            </button>
+            {walks ? (
+              <button
+                type="button"
+                className="btn quiet sm"
+                aria-label={rv('prev')}
+                title={`${rv('prev')} (P)`}
+                onClick={() => step(-1)}
+              >
+                <Icon name="up" />
+                {rv('prev.short')}
+              </button>
+            ) : null}
             <button
               type="button"
               className="rv-pill"
@@ -1071,14 +1154,18 @@ function Shell({
                 />
               </span>
             </button>
-            <button
-              type="button"
-              className="btn quiet sm"
-              title={`${rv('next')} (N)`}
-              onClick={() => step(1)}
-            >
-              {rv('next')} <kbd>N</kbd>
-            </button>
+            {walks ? (
+              <button
+                type="button"
+                className="btn quiet sm"
+                aria-label={rv('next')}
+                title={`${rv('next')} (N)`}
+                onClick={() => step(1)}
+              >
+                {rv('next.short')}
+                <Icon name="down" />
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn quiet sm rv-notes-btn"
@@ -1086,7 +1173,7 @@ function Shell({
               aria-expanded={panel === 'notes'}
             >
               {rv('notes')}
-              {present.length > 0 ? <span className="rv-count">{present.length}</span> : null}
+              {listed > 0 ? <span className="rv-count">{listed}</span> : null}
             </button>
             <button
               type="button"
@@ -1102,86 +1189,94 @@ function Shell({
           {decision}
         </header>
         <div className="rv-say">
-          {newer ? (
-            <p className="rv-new-round" role="status">
-              {nextRound ? rv('round.ready', { n: newer.round }) : rv('round.other')}{' '}
-              <button
-                ref={seeNewer}
-                type="button"
-                className="btn quiet sm"
-                onClick={() => {
-                  setWriting(null);
-                  setAsked(null);
-                  setStopped(undefined);
-                  setCurrentFile(undefined);
-                  data.see();
-                }}
-              >
-                {nextRound ? rv('round.see', { n: newer.round }) : rv('round.other.see')}
-              </button>
-            </p>
-          ) : null}
-          {stopped === 'newer' && newer ? (
-            <p className="rv-ask" role="alert">
-              {nextRound ? rv('round.first', { n: newer.round }) : rv('round.other.first')}
-            </p>
-          ) : null}
-          {stopped === 'unknown' ? (
-            <p className="rv-ask" role="alert">
-              {rv('round.unchecked')}
-            </p>
-          ) : null}
-          {current && notDrawn === current.key && !current.files.some((f) => stood.has(f.id)) ? (
-            <p className="rv-ask" role="alert">
-              {rv('ok.notDrawn')}
-            </p>
-          ) : null}
           {approval?.blocked ? (
             <p className="rv-blocked" id="rv-why">
               <Icon name="lock" />
               {approval.blocked}
             </p>
           ) : null}
-          {said ? (
-            <p className="rv-ask" role="alert" id="rv-why">
-              {said}
-            </p>
-          ) : null}
-          {warn ? (
-            <p className="rv-ask" role="alert">
-              {warn}
-            </p>
-          ) : null}
-          {refusal ? (
-            <p className="rv-refused" role="alert">
-              {refusal}
-            </p>
-          ) : null}
           {decide?.extra ? <p className="rv-advice">{decide.extra}</p> : null}
-          {data.unsaved ? (
-            <p className="rv-refused" role="alert">
-              {rv('marks.failed')}
-            </p>
-          ) : null}
-          {data.failed ? (
-            <p className="rv-refused" role="alert">
-              {rv('progress.unread')}{' '}
-              <button type="button" className="btn quiet sm" onClick={data.retry}>
-                {rv('retry')}
-              </button>
-            </p>
-          ) : null}
-          {/* The line of the question already counts the notes. */}
-          {decide?.notice && !said ? <p className="rv-advice">{decide.notice}</p> : null}
-          {/* Before Devolver or Aprobar: a question goes with neither. */}
-          {questions > 0 && !said ? (
-            <p className="rv-advice">{rv('left.questions', { count: questions })}.</p>
-          ) : null}
           {notices.map((line) => (
             <p key={line} className="rv-advice" data-rvn="">
               {line}
             </p>
           ))}
+          {/* Its place is kept while there is a decision: what is said later moves nothing. */}
+          <div className="rv-live" data-held={approval || decide?.back ? 'true' : undefined}>
+            {newer ? (
+              <p className="rv-new-round" role="status">
+                {nextRound ? rv('round.ready', { n: newer.round }) : rv('round.other')}{' '}
+                <button
+                  ref={seeNewer}
+                  type="button"
+                  className="btn quiet sm"
+                  onClick={() => {
+                    setWriting(null);
+                    setAsked(null);
+                    setStopped(undefined);
+                    setCurrentFile(undefined);
+                    data.see();
+                  }}
+                >
+                  {nextRound ? rv('round.see', { n: newer.round }) : rv('round.other.see')}
+                </button>
+              </p>
+            ) : null}
+            {stopped === 'newer' && newer ? (
+              <p className="rv-ask" role="alert">
+                {nextRound ? rv('round.first', { n: newer.round }) : rv('round.other.first')}
+              </p>
+            ) : null}
+            {stopped === 'unknown' ? (
+              <p className="rv-ask" role="alert">
+                {rv('round.unchecked')}
+              </p>
+            ) : null}
+            {current && notDrawn === current.key && !current.files.some((f) => stood.has(f.id)) ? (
+              <p className="rv-ask" role="alert">
+                {rv('ok.notDrawn')}
+              </p>
+            ) : null}
+            {said ? (
+              <p className="rv-ask" role="alert" id="rv-why">
+                {said}
+              </p>
+            ) : null}
+            {warn ? (
+              <p className="rv-ask" role="alert">
+                {warn}
+              </p>
+            ) : null}
+            {olderWords > 0 ? (
+              <p className="rv-ask" role="status">
+                {mv('phone.warn.older', { count: olderWords })}
+              </p>
+            ) : null}
+            {/* Before Devolver or Aprobar: a question goes with neither. */}
+            {questions > 0 && !said ? (
+              <p className="rv-advice">{rv('left.questions', { count: questions })}.</p>
+            ) : null}
+            {refusal ? (
+              <p className="rv-refused" role="alert">
+                {refusal}
+              </p>
+            ) : null}
+            {data.unsaved ? (
+              <p className="rv-refused" role="alert">
+                {rv('marks.failed')}
+              </p>
+            ) : null}
+            {data.failed ? (
+              <p className="rv-refused" role="alert">
+                {rv('progress.unread')}{' '}
+                <button type="button" className="btn quiet sm" onClick={data.retry}>
+                  {rv('retry')}
+                </button>
+              </p>
+            ) : null}
+            {/* The line of the question already counts the notes. */}
+            {decide?.notice && !said ? <p className="rv-advice">{decide.notice}</p> : null}
+          </div>
         </div>
         {keys ? (
           <section className="rv-keys" aria-label={rv('keys.title')}>

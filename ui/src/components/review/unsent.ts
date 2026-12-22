@@ -7,10 +7,15 @@ import { queueNow, useQueue } from '../../offline/queue-store.ts';
 // that the page reads them with the review closed. `item` is the item's id, `project` the project's
 // identity (the one a queued note carries).
 
-export type Unsent = { drafts: number; refused: number };
+// `questions` (typed and not sent) are no note: told apart, and said only when there is one.
+export type Unsent = { drafts: number; refused: number; questions?: number };
 
-type Words = { text: string };
+type Words = { text: string; ask?: true };
 type Drafts = ReadonlyMap<string, Words>;
+
+// A question is kept by the file's name and the place, so the next round's card still shows it.
+export const askKey = (filename: string, anchor: unknown): string =>
+  `ask:${filename}:${JSON.stringify(anchor)}`;
 
 const NONE: ReadonlyMap<string, never> = new Map<string, never>();
 const kept = new Map<string, Drafts>();
@@ -39,7 +44,7 @@ export function changeDrafts<D extends Words>(
 
 // The words of the notes went with what was sent; a question is no part of it and stays.
 export function forgetDrafts(project: string | undefined, item: string): void {
-  changeDrafts<Words & { ask?: true }>(project, item, (all) => {
+  changeDrafts(project, item, (all) => {
     for (const [key, d] of all) if (!d.ask) all.delete(key);
   });
 }
@@ -60,6 +65,7 @@ export function useDrafts<D extends Words>(
   const drafts = useSyncExternalStore(
     subscribe,
     () => draftsNow<D>(key),
+    // A card drawn to a string (no DOM to subscribe in) reads the same.
     () => draftsNow<D>(key),
   );
   const change = useCallback(
@@ -74,12 +80,17 @@ const read = (
   captures: readonly QueuedCapture[],
   project: string | undefined,
   item: string,
-): Unsent => ({
-  drafts: [...drafts.values()].filter((d) => d.text.trim() !== '').length,
-  refused: captures.filter(
-    (c) => c.review?.item === item && c.project === project && c.refused !== undefined,
-  ).length,
-});
+): Unsent => {
+  const written = [...drafts.values()].filter((d) => d.text.trim() !== '');
+  const questions = written.filter((d) => d.ask).length;
+  return {
+    drafts: written.length - questions,
+    refused: captures.filter(
+      (c) => c.review?.item === item && c.project === project && c.refused !== undefined,
+    ).length,
+    ...(questions > 0 ? { questions } : {}),
+  };
+};
 
 export function unsentIn(project: string | undefined, item: string): Unsent {
   return read(draftsNow(keyOf(project, item)), queueNow().captures, project, item);
