@@ -24,10 +24,11 @@ function Picture($file) {
   $image.Save($file)
 }
 
-$first = Built ($(if ($Case -eq 'before-in-place') { 'before' } else { 'fixed' }))
+$first = Built ($Case -replace '-in-place$', '')
 $later = Built 'later'
-$agents = @{ 'before-in-place' = @(); 'fixed-in-place' = @('wait'); 'fixed-two' = @('wait', 'mcp'); 'fixed-uninstall' = @('wait') }[$Case]
-$inPlace = $Case -like '*-in-place'
+# Nothing running for the published one: its own search would end what it found, itself included.
+$agents = @(if ($Case -eq 'mended-in-place') { 'wait' })
+$inPlace = $true
 
 $install = Start-Process -FilePath $first -ArgumentList '/S' -PassThru
 if (-not $install.WaitForExit(240000)) { throw 'the first install did not end' }
@@ -37,6 +38,7 @@ New-Item -ItemType Directory -Force $sibling | Out-Null
 Copy-Item (Get-Command node).Source "$sibling\neighbour.exe"
 $neighbour = Start-Process -FilePath "$sibling\neighbour.exe" -ArgumentList '-e "setTimeout(()=>{},900000)"' -WindowStyle Hidden -PassThru
 $null = $neighbour.Handle
+if ($Case -eq 'published-in-place') { Stop-Process -Id $neighbour.Id -Force; $neighbour.WaitForExit() }
 
 $project = (New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\project").FullName
 Push-Location $project
@@ -63,10 +65,7 @@ if ($inPlace) {
 $uninstall = $Case -eq 'fixed-uninstall'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 if ($uninstall) { $run = Start-Process -FilePath "$dir\Uninstall Otea.exe" -ArgumentList '/S' -PassThru }
-else {
-  $arguments = if ($Case -eq 'fixed-in-place') { @('--updated', '/S', '--force-run') } else { @('--updated', '/S') }
-  $run = Start-Process -FilePath $later -ArgumentList $arguments -PassThru
-}
+else { $run = Start-Process -FilePath $later -ArgumentList @('--updated', '/S') -PassThru }
 $null = $run.Handle
 $gone = @{}
 $seen = @{}

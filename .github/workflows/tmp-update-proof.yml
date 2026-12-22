@@ -18,8 +18,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Build three installers (as before this fix, this one, a later one)
+      - name: Build installers (this one, this one with the template's own-name compare mended, a later one)
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version() {
             npm version "$1" --no-git-tag-version --allow-same-version
@@ -33,11 +35,13 @@ jobs:
           npm ci
           npm run build:ui
           (cd desktop && npm ci)
-          git fetch --depth=1 origin c60081dd5e4d77a11572efe9f4fb056b165cb84b
-          git checkout c60081dd5e4d77a11572efe9f4fb056b165cb84b -- desktop/build/installer.nsh
-          pack before
-          git checkout HEAD -- desktop/build/installer.nsh
-          pack fixed
+          gh release download v0.24.0 --repo "$GITHUB_REPOSITORY" --pattern 'Otea-Setup-*.exe' --dir installers/published
+          template=desktop/node_modules/app-builder-lib/templates/nsis/uninstaller.nsh
+          cp "$template" "$RUNNER_TEMP/uninstaller.nsh"
+          sed -i 's/"${UNINSTALL_FILENAME}" 0 +2/"\\${UNINSTALL_FILENAME}" 0 +2/' "$template"
+          grep -n 'UNINSTALL_FILENAME' "$template"
+          pack mended
+          cp "$RUNNER_TEMP/uninstaller.nsh" "$template"
           version 0.27.0
           pack later
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -50,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [before-in-place, fixed-in-place, fixed-two, fixed-uninstall]
+        case: [published-in-place, mended-in-place]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
