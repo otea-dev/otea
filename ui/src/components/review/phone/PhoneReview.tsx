@@ -415,7 +415,9 @@ function Body({
       if (shown > most.shown) most = { key, shown };
       if (key === current?.key) shownOfCurrent = shown;
       const ids = item.files.map((f) => f.id).filter((id) => drawn.current.has(id));
-      if (ids.length === 0 || body.dataset.pending !== undefined) {
+      // What the card hides (it could not show its file) is never seen, whatever was drawn.
+      const hidden = body.querySelector(':scope > .rvp-content[hidden]') !== null;
+      if (ids.length === 0 || hidden || body.dataset.pending !== undefined) {
         traces.current.delete(key);
         continue;
       }
@@ -610,7 +612,8 @@ function Body({
     }
     said(sending, text, { id, state: left.kind });
     drop(target);
-    see([sending.evidence.id].filter((e) => roundFiles.has(e)));
+    // A note on a file its card cannot show does not make it seen.
+    if (!cant.has(sending.item.key)) see([sending.evidence.id].filter((e) => roundFiles.has(e)));
     setComposer(null);
     return null;
   };

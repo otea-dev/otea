@@ -14,7 +14,7 @@ const es: Record<string, Entry> = {
   'video.ended': 'terminó',
   'video.box': 'Marcar una zona',
   'video.boxing': 'Arrastra sobre el video',
-  'video.failed': 'No se pudo abrir este archivo.',
+  'video.earlierFailed': 'No se pudo abrir la versión anterior.',
   'gif.tooBig':
     'Este GIF ocuparía {mb} MB al separar sus fotogramas: se reproduce tal cual, sin avanzar fotograma a fotograma.',
   'gif.tooBigPair':
@@ -138,7 +138,7 @@ const en: Record<string, Entry> = {
   'video.ended': 'ended',
   'video.box': 'Mark a zone',
   'video.boxing': 'Drag on the video',
-  'video.failed': 'This file could not be opened.',
+  'video.earlierFailed': 'The earlier version could not be opened.',
   'gif.tooBig':
     'This GIF would take {mb} MB taken apart into its frames: it plays as it is, with no frame stepping.',
   'gif.tooBigPair':
