@@ -278,12 +278,36 @@ describe('the review of a hand-in', () => {
     await press(rowNamed('roto.md'));
     await wait();
     expect(shown()).toContain('No se pudo abrir');
+    expect(shown()).toContain('No cuenta como visto');
     expect(shown()).toContain('Reintentar');
     expect(pill()).toContain('2 no se pueden ver');
     expect(rowNamed('roto.md').querySelector('[aria-label="sin ver"]')).not.toBeNull();
     // As strict as before: the first press only asks.
     await click(1);
     expect(approved).toBe(0);
+  });
+
+  it('does not say a file was never seen when it was, and only now cannot be read', async () => {
+    const all = [file(1, 'uno.log'), { ...file(31, 'roto.md'), kind: 'file' as const }];
+    sent = stubServer((path) => {
+      if (path.endsWith('/file')) return path.includes('/31/') ? undefined : 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = all.map((f) => ({
+        ...item(f, 'changed'),
+        ...(f.id === 31 ? { mark: { ...NO_MARK, seen: true, seenAt: 'x' } } : {}),
+      }));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: all });
+    await press(
+      [...review().querySelectorAll('.rv-row')].find(
+        (r) => r.querySelector('b')?.textContent === 'roto.md',
+      ),
+    );
+    await wait();
+    const shown = review().querySelector('.rv-body')?.textContent;
+    expect(shown).toContain('No se pudo abrir');
+    expect(shown).not.toContain('No cuenta como visto');
   });
 
   it('never disables Aprobar for what was not seen: it says why, then a deliberate press approves', async () => {
