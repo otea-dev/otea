@@ -21,12 +21,13 @@ import { useEscape } from '../kit/escape.ts';
 import { AgentMark, Icon, IconButton, Swap } from '../kit/index.ts';
 import { returnFocus } from '../kit/pop/focus.ts';
 import { Choreo, part } from '../motion/choreo.ts';
+import { type EdgeSweep, edgeSweep } from '../motion/edge.ts';
 import { keptStateWord, stateWord, stateWordIn } from '../preset-words.ts';
 import { DotBar } from '../scrollbar/DotBar.tsx';
 
-// Actividad (SPEC §10.4, mock:804-827, 3538-3579): a 500 px drawer from the right of .main. It
-// slides in (translateX 100% → 0, 600 settle) while its parts resolve at 120 + 34·min(i, 5); the
-// close is the same gesture mirrored. Reservas activas: each lease's arc draining in real time,
+// Actividad (SPEC §10.4, mock:804-827, 3538-3579): a 500 px drawer from the right of .main. Its
+// left edge sweeps down and uncovers it (motion/edge.ts) while its parts resolve at
+// 150 + 34·min(i, 5); the close is the same way back. Reservas activas: each lease's arc draining in real time,
 // the time left; Últimos eventos: kind and agent chips over the feed, which swaps in place.
 
 // The drawer counts down while it is open.
@@ -173,6 +174,7 @@ export function ActivityDrawer({ open, onClose }: ActivityDrawerProps) {
   const el = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const ch = useRef<Choreo | null>(null);
+  const edge = useRef<EdgeSweep | null>(null);
   const focusBack = useRef<HTMLElement | null>(null);
   const now = useClock(open);
   const [kind, setKind] = useState<ActivityKind>('all');
@@ -185,45 +187,43 @@ export function ActivityDrawer({ open, onClose }: ActivityDrawerProps) {
     if (open) {
       if (!ch.current) {
         focusBack.current = document.activeElement as HTMLElement | null;
+        edge.current = edgeSweep(node);
         const items = [...node.querySelectorAll('[data-i]')].slice(0, 10);
-        ch.current = new Choreo([
-          part(
-            node,
-            { transform: 'translateX(calc(100% + 44px))' },
-            { transform: 'translateX(0%)' },
-            600,
-            'settle',
-            0,
-          ),
-          ...items.flatMap((x, i) => {
-            const d = 120 + 34 * Math.min(i, 5);
+        ch.current = new Choreo(
+          items.flatMap((x, i) => {
+            const d = 150 + 34 * Math.min(i, 5);
             return [
               part(x, { opacity: 0 }, { opacity: 1 }, 340, 'drift', d),
               part(
                 x,
-                { transform: 'translateY(4px)' },
-                { transform: 'translateY(0px)' },
-                380,
-                'glide',
+                { transform: 'translateX(14px)' },
+                { transform: 'translateX(0px)' },
+                360,
+                'settle',
                 d,
               ),
             ];
           }),
-          part(node, { opacity: 0 }, { opacity: 1 }, 1, 'drift', 0, { ronly: true }),
-        ]);
+        );
       }
+      node.removeAttribute('inert');
       ch.current.go(1);
+      edge.current?.open();
     } else if (ch.current) {
       const c = ch.current;
-      c.go(0).then((latest) => {
-        if (latest && c.dir === 0) {
-          ch.current = null;
-          setMounted(false);
-          returnFocus(focusBack.current);
-        }
+      // Gone for the hand and the keys at once; only its picture takes a moment to leave.
+      node.setAttribute('inert', '');
+      returnFocus(focusBack.current);
+      c.go(0);
+      edge.current?.close().then((gone) => {
+        if (!gone || c.dir !== 0) return;
+        ch.current = null;
+        edge.current = null;
+        setMounted(false);
       });
     }
   }, [open, mounted]);
+  useEffect(() => () => edge.current?.dispose(), []);
 
   useEscape(open, 'drawer', onClose);
 
