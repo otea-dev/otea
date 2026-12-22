@@ -166,22 +166,59 @@ describe('the captures of a second round', () => {
     expect(handed.advice).toEqual([expect.stringContaining('carrito-390.png is 780×1688')]);
   });
 
-  it('are compared over MCP too', async () => {
-    const server = createMcpServer(COMMANDS, { cwd: repo.dir, agent: 'quill', warn: () => {} });
+  // What a tool answers, as its one text.
+  const overMcp = async (json: boolean, name: string, args: Record<string, unknown>) => {
+    const server = createMcpServer(COMMANDS, {
+      cwd: repo.dir,
+      agent: 'quill',
+      warn: () => {},
+      json,
+    });
     const client = new Client({ name: 'test', version: '0' });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await server.connect(serverSide);
     await client.connect(clientSide);
     try {
-      const reply = (await client.callTool({
-        name: 'attach',
-        arguments: { id, file: shot('carrito-1280.png', 1440, 800, 2), module: 'Imágenes' },
-      })) as { content: { text: string }[] };
-      expect(reply.content.map(({ text }) => text).join('\n')).toContain('Different widths');
+      const reply = (await client.callTool({ name, arguments: args })) as {
+        content: { text: string }[];
+        isError?: boolean;
+      };
+      const said = reply.content.map(({ text }) => text).join('\n');
+      expect(reply.isError, said).toBeFalsy();
+      return said;
     } finally {
       await client.close();
     }
-  });
+  };
+  const advised = (name: string, size: string, width: number) =>
+    expect.stringMatching(
+      new RegExp(`Different widths: ${name} is ${size}.*take it again ${width} wide`),
+    );
+  const overMcpBoth = (json: boolean) => async () => {
+    const attached = await overMcp(json, 'attach', {
+      id,
+      file: shot('carrito-1280.png', 1440, 800, 2),
+      module: 'Imágenes',
+    });
+    const handed = await overMcp(json, 'handoff', {
+      id,
+      note: 'la segunda',
+      attach: [image('carrito-390.png', 780, 1688, 2)],
+    });
+    const first = advised('carrito-1280.png', '1440×800', 1280);
+    const second = advised('carrito-390.png', '780×1688', 390);
+    if (json) {
+      expect(JSON.parse(attached).advice).toEqual([first]);
+      expect(JSON.parse(handed).advice).toEqual(expect.arrayContaining([second]));
+    } else {
+      expect(attached.split('\n')).toEqual(expect.arrayContaining([first]));
+      expect(handed.split('\n')).toEqual(expect.arrayContaining([second]));
+    }
+  };
+
+  it('are compared over MCP too, in the text of attach and of handoff', overMcpBoth(false));
+
+  it('are compared over MCP too, in the data of attach and of handoff', overMcpBoth(true));
 
   it('are compared when handed in with the one command, which is never refused for it', async () => {
     const out = await ok(
