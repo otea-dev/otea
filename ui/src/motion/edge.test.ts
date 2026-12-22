@@ -21,7 +21,7 @@ afterEach(() => {
 
 function panel() {
   const node = document.createElement('aside');
-  Object.defineProperty(node, 'offsetWidth', { value: 400 });
+  Object.defineProperty(node, 'offsetWidth', { value: 400, configurable: true });
   Object.defineProperty(node, 'offsetHeight', { value: 700 });
   document.body.appendChild(node);
   return node;
@@ -77,6 +77,22 @@ describe('a panel uncovered by its edge', () => {
     expect(node.style.clipPath).toBe('');
     expect(await edge.close()).toBe(true);
     expect(node.style.clipPath).toBe('');
+  });
+
+  // The panel has a handle: it may be wider when it closes than when it opened.
+  it('closes all of a panel made wider while it was open', async () => {
+    const node = panel();
+    const edge = edgeSweep(node);
+    edge.open();
+    await frames(2000);
+    Object.defineProperty(node, 'offsetWidth', { value: 640, configurable: true });
+    edge.close();
+    await frames(2000);
+    const xs = [...node.style.clipPath.matchAll(/(-?[\d.]+)px -?[\d.]+px/g)].map((m) =>
+      Number(m[1]),
+    );
+    // every point of the edge ends at the panel's right side: nothing of it is left showing
+    expect(Math.min(...xs.slice(1))).toBeGreaterThan(620);
   });
 
   it('takes its line with it when the panel goes at once', async () => {
