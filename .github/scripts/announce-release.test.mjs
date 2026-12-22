@@ -17,7 +17,7 @@ const files = (v) => [
   `Otea-Setup-${v}.exe.blockmap`,
   `Otea-${v}-mac.dmg`,
   `Otea-${v}-universal-mac.zip`,
-  `Otea-${v}-x86_64.AppImage`,
+  'Otea-x86_64.AppImage',
   `Otea-${v}-amd64.deb`,
   'latest.yml',
   'latest-mac.yml',
