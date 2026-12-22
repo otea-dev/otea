@@ -145,7 +145,9 @@ describe('a push that gets no answer, and a main that moved on after it', () => 
       'while read old new ref; do\n  if [ "$ref" = "refs/heads/main" ]; then sleep 20; fi\ndone\nexit 0\n',
     );
     w.approveHeld(id);
-    const result = await w.landHere(id, { pushMs: 2500 });
+    // The limit ends the push while the hook holds the answer (20 s), and it must come after the
+    // remote took the commit: at 2.5 s a loaded runner's push had not got there yet.
+    const result = await w.landHere(id, { pushMs: 10_000 });
     expect(result.kind, JSON.stringify(result)).toBe('landed');
     expect(w.remoteMain()).toBe(tip);
     expect(w.closings(id)).toHaveLength(1);
