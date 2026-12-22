@@ -7,6 +7,7 @@ import { setLanguage } from '../../i18n/i18n.ts';
 import { type Mounted, mount, settle } from '../../test-dom.tsx';
 import type { CollectionView, ItemView } from '../../types.ts';
 import { ItemSheet } from './ItemSheet.tsx';
+import { Thumb } from './NotesThread.tsx';
 
 // A picture of the phone's item page that did not load (files are not kept for offline) says so in
 // words: the person never sees the browser's broken picture.
@@ -103,5 +104,23 @@ describe('a picture of the item page on a phone', () => {
       window.dispatchEvent(new Event('online'));
     });
     expect(shot().querySelector('img')).not.toBeNull();
+  });
+
+  it('draws the file beside a note instead of a broken picture, until the connection returns', async () => {
+    page = mount(
+      <AppTestProvider value={app}>
+        <Thumb evidence={item.evidence[0]} filename="puente.png" />
+      </AppTestProvider>,
+    );
+    await settle();
+    await act(async () => {
+      document.querySelector('.nt-tb img')?.dispatchEvent(new Event('error'));
+    });
+    expect(document.querySelector('.nt-tb img')).toBeNull();
+    expect(document.querySelector('.nt-tb.file')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(document.querySelector('.nt-tb img')).not.toBeNull();
   });
 });
