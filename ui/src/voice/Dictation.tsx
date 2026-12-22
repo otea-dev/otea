@@ -1,13 +1,15 @@
 // The microphone beside a text box. The host places the button and the box it opens; the textarea
 // is hidden while the words are heard, and its text changes only when the dictation ends, at the
 // caret. A box is named (with its item or topic): words ready when it is not there wait for it.
-// Only the button is part of the app's first load: the rest comes on the first tap (panel).
+// Only the button, and what it says while the rest comes, are part of the app's first load (panel).
 import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { language, t } from '../i18n/i18n.ts';
+import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import type { Owner, State } from './controller.ts';
 import { keepWords, onWords, takeWords } from './kept.ts';
 import type { Spot } from './panel.tsx';
+import { dropPress, pressingId, settlePress, startPress, subscribePress } from './press.ts';
 import { voiceSupported } from './supported.ts';
 import { insertAt } from './words.ts';
 import { type Change, writeWords } from './write.ts';
@@ -16,11 +18,21 @@ export type { Change };
 
 type Panel = typeof import('./panel.tsx');
 
+const fetchPanel = (): Promise<Panel> => import('./panel.tsx');
+let importPanel = fetchPanel;
 let loaded: Panel | null = null;
 const loadPanel = async (): Promise<Panel> => {
-  loaded ??= await import('./panel.tsx');
+  loaded ??= await importPanel();
   return loaded;
 };
+
+// For the tests: how the chunk comes (so that it can be held), or (null) as it does.
+export function installPanel(load: (() => Promise<Panel>) | null): void {
+  importPanel = load ?? fetchPanel;
+  loaded = null;
+}
+
+const nobody = () => null;
 
 const IDLE: State = { kind: 'idle' };
 const idle = () => IDLE;
@@ -62,13 +74,25 @@ export function useDictation({
   const touched = useRef(false);
 
   const hearing = state.kind === 'listening' || state.kind === 'finishing';
+  const owned = at?.owner() === id;
   // While it listens, the dictation shows only in the box it was begun in.
   const mine =
     supported &&
+    owned &&
     state.kind !== 'idle' &&
-    at?.owner() === id &&
+    state.kind !== 'preparing' &&
     (!hearing || (enabled && begun.current?.key === key));
   const listening = mine && hearing;
+  // Tapped, and not there yet: said from the tap on, whatever it waits for.
+  const tapped = useSyncExternalStore(subscribePress, pressingId, nobody) === id;
+  const preparing = supported && !mine && (tapped || (owned && state.kind === 'preparing'));
+
+  // Ends what is under way for this box: the tap on its way, the listening, the box it shows.
+  const cancel = () => {
+    dropPress(id);
+    const now = loaded?.dictation();
+    if (now?.owner() === id) now.cancel();
+  };
 
   useEffect(() => {
     const el = field.current;
@@ -84,9 +108,14 @@ export function useDictation({
     field.current?.toggleAttribute('data-voice-hidden', listening);
   }, [field, listening]);
 
-  // The box closed, or became another (a topic opened): the listening ends, and what was heard
-  // stays with the box it was begun in. Anything else it was showing is dropped with it.
+  // The box closed, or became another (a topic opened): a tap on its way is over, the listening
+  // ends, and what was heard stays with the box it was begun in. Anything else it was showing is
+  // dropped with it.
+  const named = useRef(key);
   useEffect(() => {
+    const moved = named.current !== key;
+    named.current = key;
+    if (!enabled || moved) dropPress(id);
     const now = loaded?.dictation();
     if (!now || now.owner() !== id) return;
     const { kind } = now.state();
@@ -100,6 +129,7 @@ export function useDictation({
     here.current.shown = true;
     return () => {
       here.current.shown = false;
+      dropPress(id);
       const now = loaded?.dictation();
       if (!now || now.owner() !== id) return;
       const { kind } = now.state();
@@ -120,17 +150,20 @@ export function useDictation({
     return onWords(take);
   }, [key, enabled, supported]);
 
+  const cancelNow = useRef(cancel);
+  cancelNow.current = cancel;
   useEffect(() => {
-    if (!listening || !at) return;
+    if (!listening && !preparing) return;
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      // An Escape that closes an input method's candidates is the composition's own.
+      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       event.stopPropagation();
-      at.cancel();
+      cancelNow.current();
     };
     document.addEventListener('keydown', onEscape, true);
     return () => document.removeEventListener('keydown', onEscape, true);
-  }, [listening, at]);
+  }, [listening, preparing]);
 
   const begin = () => {
     const el = field.current;
@@ -155,19 +188,19 @@ export function useDictation({
   };
 
   const press = () => {
-    void loadPanel().then((ready) => {
-      // The box may have gone while the chunk came.
-      if (!here.current.shown) return;
-      setPanel(ready);
-      const owner: Owner = { id, lang: language(), begin, insert };
-      return ready.dictation().press(owner);
-    });
-  };
-
-  // The host's own «Cancel»: what is being heard for this box is dropped with it.
-  const cancel = () => {
-    const now = loaded?.dictation();
-    if (now?.owner() === id) now.cancel();
+    // A second tap while the first is on its way: never mind.
+    if (preparing) return cancel();
+    const tap = startPress(id);
+    loadPanel().then(
+      (ready) => {
+        // The box may have closed or changed while the chunk came.
+        if (!tap.alive()) return;
+        setPanel(ready);
+        const owner: Owner = { id, lang: language(), begin, insert };
+        return ready.dictation().press(owner, tap);
+      },
+      () => settlePress(tap),
+    );
   };
 
   const button =
@@ -177,17 +210,25 @@ export function useDictation({
         className="vc-mic"
         aria-label={t('voice.dictate')}
         data-tip={touch() ? undefined : t('voice.dictate')}
-        aria-pressed={listening}
+        aria-pressed={listening || preparing}
         onClick={press}
       >
         <Icon name="mic" />
       </button>
     ) : null;
 
-  const box =
-    mine && panel && at ? (
-      <panel.VoiceBox at={at} state={state} spot={begun.current?.spot ?? NOWHERE} />
-    ) : null;
+  const box = preparing ? (
+    <section className="vc-box" aria-label={t('voice.title')} data-kind="preparing">
+      <p role="status">{t('voice.starting')}</p>
+      <div className="vc-acts">
+        <Button size="sm" onClick={cancel}>
+          {t('voice.cancel')}
+        </Button>
+      </div>
+    </section>
+  ) : mine && panel && at ? (
+    <panel.VoiceBox at={at} state={state} spot={begun.current?.spot ?? NOWHERE} />
+  ) : null;
 
   return { supported, listening, button, box, cancel };
 }

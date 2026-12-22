@@ -26,7 +26,7 @@ export type Wait = 'held' | 'alive' | 'mic';
 // A device with a model already downloaded once asked for, whose words are always the same.
 export function fakeDictation() {
   let chunk: (samples: Float32Array) => void = () => undefined;
-  let open = false;
+  let open = 0;
   let opened = 0;
   let refusals = 0;
   let failures = 0;
@@ -49,11 +49,13 @@ export function fakeDictation() {
       await at('mic');
       if (refusals-- > 0) throw new DOMException('no', 'NotAllowedError');
       chunk = onChunk;
-      open = true;
+      open++;
       opened++;
+      let closed = false;
       return {
         close: () => {
-          open = false;
+          if (!closed) open--;
+          closed = true;
         },
       };
     },
@@ -101,7 +103,7 @@ export function fakeDictation() {
       kept.set('otea.voice.loading', JSON.stringify({ 'otea-voice-page-other': 'parakeet' }));
     },
     speak: () => chunk(new Float32Array(RATE).fill(0.2)),
-    micOpen: () => open,
+    micOpen: () => open > 0,
     micOpened: () => opened,
     refuseMic: (times: number) => {
       refusals = times;

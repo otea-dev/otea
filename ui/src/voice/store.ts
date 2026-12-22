@@ -113,10 +113,13 @@ export async function download(model: Model, options: DownloadOptions = {}): Pro
   let done = 0;
   for (const part of allParts(model)) {
     if (!have.has(part.key)) {
+      // Stopped is stopped: asked before the part is fetched, and again before it is kept.
+      options.signal?.throwIfAborted();
       const bytes = await readPart(part, get, options.signal, (at) =>
         options.onProgress?.(done + at, total),
       );
       if ((await sha256(bytes)) !== part.hash) throw new DownloadError('corrupt');
+      options.signal?.throwIfAborted();
       try {
         await cache.put(part.key, new Response(bytes));
       } catch (error) {

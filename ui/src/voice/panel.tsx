@@ -98,6 +98,7 @@ export function VoiceSteps({ at, state }: { at: Dictation; state: State }) {
       </>
     );
   }
+  if (state.kind === 'preparing') return <p role="status">{t('voice.starting')}</p>;
   if (state.kind === 'checking') return <p role="status">{t('voice.checking')}</p>;
   if (state.kind === 'ready') {
     return (

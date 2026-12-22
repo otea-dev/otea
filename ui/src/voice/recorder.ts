@@ -43,10 +43,12 @@ export interface Mic {
 export const MUTE_LIMIT_MS = 1500;
 
 // `onLost`: the microphone went away while open (unplugged, permission taken back, or taken by
-// something else). Said once, and never after close().
+// something else). Said once, and never after close(). `wanted`: asked after each wait; a stream
+// that arrives when nobody wants it any more is stopped at once.
 export async function openMic(
   onChunk: (samples: Float32Array) => void,
   onLost: () => void,
+  wanted: () => boolean = () => true,
 ): Promise<Mic> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
   let context: AudioContext | null = null;
@@ -64,6 +66,12 @@ export async function openMic(
     closed = true;
     onLost();
   };
+  const stillWanted = () => {
+    if (wanted()) return;
+    close();
+    throw new DOMException('the tap that asked for the microphone is over', 'AbortError');
+  };
+  stillWanted();
   // Gone quiet: lost unless it comes back within the limit.
   const hush = () => {
     clearTimeout(muted);
@@ -83,6 +91,7 @@ export async function openMic(
     } finally {
       URL.revokeObjectURL(url);
     }
+    stillWanted();
     const rate = context.sampleRate;
     const node = new AudioWorkletNode(context, 'otea-tap');
     node.port.onmessage = (event: MessageEvent<Float32Array>) =>
@@ -93,6 +102,7 @@ export async function openMic(
     mute.gain.value = 0;
     node.connect(mute).connect(context.destination);
     if (context.state === 'suspended') await context.resume();
+    stillWanted();
     // A call or the system can stop the audio itself ('interrupted', 'suspended').
     const running = context;
     running.addEventListener('statechange', () => {

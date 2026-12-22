@@ -13,6 +13,7 @@ export const voice = {
   'voice.licence': '{name}, licence {licence}',
   'voice.downloading': 'Downloading {name}: {done} of {mb} MB',
   'voice.pause': 'Stop downloading',
+  'voice.starting': 'Getting dictation ready…',
   'voice.checking': 'Trying the model on this device…',
   'voice.ready': 'Ready. Tap the microphone and speak.',
   'voice.ok': 'Got it',

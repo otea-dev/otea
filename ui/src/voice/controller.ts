@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { bytesOf, DEFAULT_MODEL, isModel, LIGHT_MODEL, MODELS, type ModelId } from './catalog.ts';
 import { type Engine, EngineError, workerEngine } from './engine.ts';
 import { LiveSession, type Part } from './live.ts';
+import { dropPress, type Press, settlePress, startPress, subscribePress } from './press.ts';
 import { type Mic, openMic } from './recorder.ts';
 import { DownloadError, download, type Held, held, remove } from './store.ts';
 
@@ -23,6 +24,8 @@ export type Failure =
 
 export type State =
   | { kind: 'idle' }
+  // From the tap until it listens, asks or says why not: looking at the device, the microphone.
+  | { kind: 'preparing'; model: ModelId }
   | { kind: 'consent'; model: ModelId; held: number; total: number }
   | { kind: 'downloading'; model: ModelId; loaded: number; total: number }
   | { kind: 'checking'; model: ModelId }
@@ -43,7 +46,12 @@ export interface Owner {
 
 export interface Deps {
   engine: Engine;
-  mic(onChunk: (samples: Float32Array) => void, onLost: () => void): Promise<Mic>;
+  // `wanted` turns false when the tap that asked is over: a stream that arrives then is stopped.
+  mic(
+    onChunk: (samples: Float32Array) => void,
+    onLost: () => void,
+    wanted: () => boolean,
+  ): Promise<Mic>;
   // A lock of this page's, held until it goes (a closed tab, a dead one).
   hold(name: string): Promise<void>;
   // The names of the locks held now, or null where the browser cannot say.
@@ -74,9 +82,14 @@ export function createDictation(deps: Deps) {
   let session: LiveSession | null = null;
   let abort: AbortController | null = null;
   let release: ReturnType<typeof setTimeout> | undefined;
-  let starting = false;
-  // Each new doing: what an older one finds when it comes back is not its own any more.
+  // Each new doing: what an older one finds when it comes back is not its own any more. After every
+  // wait, a doing whose turn has passed goes no further.
   let turn = 0;
+  // Each cancel or delete: a load begun before it downloads nothing and starts no worker after it.
+  let era = 0;
+  // Downloads under way, and a delete under way: nothing is written after a delete.
+  const downloads = new Set<Promise<unknown>>();
+  let removing: Promise<unknown> | null = null;
   // Changes on the device (a download, a removal): what the settings read again.
   let stored = 0;
 
@@ -110,7 +123,13 @@ export function createDictation(deps: Deps) {
 
   const page = `otea-voice-page-${Math.random().toString(36).slice(2)}`;
   let holding: Promise<void> | null = null;
-  let repair: Promise<void> | null = null;
+  let repair: { done: Promise<void>; stop: AbortController } | null = null;
+
+  const track = <T>(download: Promise<T>): Promise<T> => {
+    downloads.add(download);
+    void download.finally(() => downloads.delete(download)).catch(() => undefined);
+    return download;
+  };
 
   const marked = (): Record<string, ModelId> => {
     try {
@@ -138,9 +157,10 @@ export function createDictation(deps: Deps) {
     for (const name of await dead(model)) mark(name);
   };
 
-  const loadOnce = async (model: ModelId) => {
+  const loadOnce = async (model: ModelId, since: number) => {
     holding ??= deps.hold(page);
     await holding;
+    if (since !== era) throw new EngineError('failed', 'cancelled');
     mark(page, model);
     try {
       await deps.engine.load(model);
@@ -151,19 +171,25 @@ export function createDictation(deps: Deps) {
 
   // A part damaged on the device was thrown away by the load that found it: only that is
   // downloaded again, once, and the model loaded. With no connection, it is said to be damaged.
+  // A cancel or a delete stops that download too.
   const load = async (model: ModelId) => {
+    const since = era;
     try {
-      await loadOnce(model);
+      await loadOnce(model, since);
     } catch (error) {
       const damaged = error instanceof EngineError && error.code === 'corrupt';
-      if (!damaged || !deps.online()) throw error;
-      repair ??= deps.download(model, {}).finally(() => {
-        repair = null;
-      });
-      await repair.catch(() => {
+      if (!damaged || since !== era || !deps.online()) throw error;
+      if (!repair) {
+        const stop = new AbortController();
+        const done = track(deps.download(model, { signal: stop.signal })).finally(() => {
+          if (repair?.stop === stop) repair = null;
+        });
+        repair = { done, stop };
+      }
+      await repair.done.catch(() => {
         throw error;
       });
-      await loadOnce(model);
+      await loadOnce(model, since);
     }
   };
 
@@ -179,14 +205,14 @@ export function createDictation(deps: Deps) {
     fail(error instanceof EngineError ? error.code : 'failed', model);
   };
 
-  const listen = async (model: ModelId, lang: 'es' | 'en') => {
-    const mine = ++turn;
-    clearTimeout(release);
+  // Opens the microphone for the tap whose turn is `mine`; the state says listening once it is.
+  const listen = async (model: ModelId, lang: 'es' | 'en', mine: number) => {
     const current = () => mine === turn;
     const live = new LiveSession({
       transcribe: async (audio) => {
         await load(model);
-        return deps.engine.transcribe(audio, lang);
+        // Cancelled while the model loaded: nothing is left to hear it for.
+        return current() ? deps.engine.transcribe(audio, lang) : '';
       },
       onText: (parts) => {
         if (current() && (state.kind === 'listening' || state.kind === 'finishing'))
@@ -196,9 +222,7 @@ export function createDictation(deps: Deps) {
         if (current()) broke(error, model);
       },
     });
-    session = live;
-    owner?.begin?.();
-    set({ kind: 'listening', model, parts: [], loaded: false, since: Date.now() });
+    let lostAtOnce = false;
     let opened: Mic;
     try {
       opened = await deps.mic(
@@ -206,12 +230,14 @@ export function createDictation(deps: Deps) {
           if (current() && state.kind === 'listening') live.feed(samples);
         },
         () => {
-          if (current()) void finish(true);
+          if (!current()) return;
+          if (state.kind === 'listening') void finish(true);
+          else lostAtOnce = true;
         },
+        current,
       );
     } catch (error) {
       if (!current()) return;
-      session = null;
       const name = error instanceof DOMException ? error.name : '';
       fail(
         name === 'NotAllowedError' || name === 'SecurityError'
@@ -223,8 +249,15 @@ export function createDictation(deps: Deps) {
       );
       return;
     }
-    if (!current() || state.kind !== 'listening') return opened.close();
+    if (!current()) return opened.close();
+    if (lostAtOnce) {
+      opened.close();
+      return fail('lost', model);
+    }
     mic = opened;
+    session = live;
+    owner?.begin?.();
+    set({ kind: 'listening', model, parts: [], loaded: false, since: Date.now() });
     // The model loads while the person already speaks.
     load(model).then(
       () => {
@@ -264,11 +297,15 @@ export function createDictation(deps: Deps) {
 
   const cancel = () => {
     turn++;
+    era++;
     abort?.abort();
     abort = null;
+    repair?.stop.abort();
+    repair = null;
     closeMic();
     session?.cancel();
     session = null;
+    if (owner) dropPress(owner.id);
     set({ kind: 'idle' });
     releaseAfter(IDLE_RELEASE_MS);
   };
@@ -280,24 +317,56 @@ export function createDictation(deps: Deps) {
     state.kind === 'checking';
 
   // A tap on a box's microphone, or a model asked for in the settings (which only offers it).
-  const press = async (by: Owner, model: ModelId = chosen(), offerOnly = false) => {
+  // `tap` is that tap's token: once it is over, nothing more happens for it. `before` is what a
+  // retry has to do first, inside the same tap.
+  const press = async (
+    by: Owner,
+    tap: Press = startPress(by.id),
+    model: ModelId = chosen(),
+    offerOnly = false,
+    before?: () => Promise<unknown>,
+  ) => {
+    if (!tap.alive()) return;
     if (state.kind === 'listening') {
-      if (owner?.id === by.id) return stop();
+      if (owner?.id === by.id) {
+        settlePress(tap);
+        return stop();
+      }
       // Another box's microphone: the first ends, its words in its own box.
       await stop();
+      if (!tap.alive()) return;
     }
-    if (starting || busy()) return;
-    starting = true;
+    if (busy()) return settlePress(tap);
+    const mine = ++turn;
+    const stale = () => mine !== turn;
+    clearTimeout(release);
+    owner = by;
+    set({ kind: 'preparing', model });
+    // The tap ends while it waits (its box, the page, another tap): said at once.
+    const unsubscribe = subscribePress(() => {
+      if (tap.alive() || stale()) return;
+      turn++;
+      set({ kind: 'idle' });
+      releaseAfter(IDLE_RELEASE_MS);
+    });
     try {
-      owner = by;
-      if ((await dead(model)).length > 0) return fail('memory', model);
+      await before?.();
+      await removing;
+      if (stale()) return;
+      const crashed = await dead(model);
+      if (stale()) return;
+      if (crashed.length > 0) return fail('memory', model);
       const there = await deps.held(model);
-      if (there.complete && !offerOnly && !by.offerOnly) return await listen(model, by.lang);
+      if (stale()) return;
+      if (there.complete && !offerOnly && !by.offerOnly) return await listen(model, by.lang, mine);
       if (there.complete) return set({ kind: 'ready', model });
       if (!deps.online()) return fail('offline', model);
       set({ kind: 'consent', model, held: there.bytes, total: there.total });
+    } catch {
+      if (!stale()) fail('failed', model);
     } finally {
-      starting = false;
+      unsubscribe();
+      settlePress(tap);
     }
   };
 
@@ -317,12 +386,14 @@ export function createDictation(deps: Deps) {
       total: bytesOf(MODELS[model]),
     });
     try {
-      await deps.download(model, {
-        signal: controller.signal,
-        onProgress: (loaded, total) => {
-          if (mine === turn) set({ kind: 'downloading', model, loaded, total });
-        },
-      });
+      await track(
+        deps.download(model, {
+          signal: controller.signal,
+          onProgress: (loaded, total) => {
+            if (mine === turn) set({ kind: 'downloading', model, loaded, total });
+          },
+        }),
+      );
     } catch (error) {
       if (mine === turn) fail(error instanceof DownloadError ? error.code : 'failed', model);
       return;
@@ -366,33 +437,37 @@ export function createDictation(deps: Deps) {
     },
     // A model asked for by name: offered if it is not on the device yet.
     offer: (model: ModelId, by: Owner | null = owner) =>
-      by ? press(by, model, true) : Promise.resolve(),
+      by ? press(by, undefined, model, true) : Promise.resolve(),
     switchToLight: async () => {
       const by = owner;
       if (!by || busy()) return;
       deps.storage.setItem(CHOICE, LIGHT_MODEL);
-      await forget(LIGHT_MODEL);
-      set({ kind: 'idle' });
-      await press(by, LIGHT_MODEL);
+      await press(by, undefined, LIGHT_MODEL, false, () => forget(LIGHT_MODEL));
     },
     // Once more, after an error that a new tap can get past.
     retry: async () => {
       if (state.kind !== 'error' || !owner) return;
       if (['network', 'corrupt', 'full'].includes(state.code)) return accept();
       const { model } = state;
-      await forget(model);
-      set({ kind: 'idle' });
-      await press(owner, model);
+      await press(owner, undefined, model, false, () => forget(model));
     },
     remove: async (model: ModelId) => {
       cancel();
       deps.engine.release();
-      await deps.remove(model);
+      const mine = turn;
+      const done = (async () => {
+        // A download that was stopped may still be keeping a part: it ends first.
+        await Promise.allSettled([...downloads]);
+        await deps.remove(model);
+      })();
+      removing = done.catch(() => undefined);
+      await done;
       stored++;
-      set({ kind: 'idle' });
+      set(mine === turn ? { kind: 'idle' } : { ...state });
     },
     // The page went out of sight: the microphone closes, and soon the model's memory is given back.
     pageHidden: async () => {
+      if (state.kind === 'preparing') cancel();
       if (state.kind === 'listening') await stop();
       if (!busy()) releaseAfter(HIDDEN_RELEASE_MS);
     },

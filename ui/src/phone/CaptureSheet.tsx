@@ -22,6 +22,7 @@ import { Seg } from '../kit/Seg.tsx';
 import { captureId, QUEUE_MAX_MB, type QueuedCapture } from '../offline/capture-queue.ts';
 import { enqueue, queueAvailable } from '../offline/queue-store.ts';
 import { useDictation } from '../voice/Dictation.tsx';
+import { insertAt } from '../voice/words.ts';
 import { BottomSheet } from './BottomSheet.tsx';
 import {
   type BoardPick,
@@ -403,7 +404,13 @@ export function CaptureSheet() {
     const left = readDraft(project);
     if (!left) return;
     setTitle(left.title);
-    setNote(left.note);
+    // Words dictated as the sheet closed may be in the note already (its own effect ran first):
+    // the saved ones go before them.
+    setNote((heard) =>
+      heard.startsWith(left.note)
+        ? heard
+        : insertAt(left.note, left.note.length, left.note.length, heard).value,
+    );
   }, [cap.open, cap.seq]);
 
   const pick = pickBoard(boards, { here: cap.o.board, last: lastBoard(project) });
