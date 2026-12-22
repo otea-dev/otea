@@ -228,10 +228,17 @@ function useSolved(at: Dictation, code: Failure | 'ready' | null) {
 
 // Why it could not, with what can be done about it.
 // The errors that name the device, said of the computer when it transcribes.
-const why = (at: Dictation, code: Failure) =>
-  at.where() === 'computer' && (code === 'offline' || code === 'full' || code === 'memory')
-    ? t(`voice.computer.${code}`)
-    : t(`voice.error.${code}`);
+const why = (at: Dictation, state: State & { kind: 'error' }) => {
+  const { code, kept } = state;
+  const said =
+    at.where() === 'computer' && (code === 'offline' || code === 'full' || code === 'memory')
+      ? t(`voice.computer.${code}`)
+      : t(`voice.error.${code}`);
+  if (!kept) return said;
+  // What else it says of kept words would not be true here: they are not all in the box.
+  const first = code === 'unreachable' ? t('voice.computer.gone') : said;
+  return `${first} ${t(kept === 'cut' ? 'voice.kept.cut' : 'voice.kept.all')}`;
+};
 
 const checking = (at: Dictation) =>
   t(at.where() === 'computer' ? 'voice.computer.checking' : 'voice.checking');
@@ -255,7 +262,7 @@ function Why({
   return (
     <>
       <p role="alert">
-        {why(at, state.code)}
+        {why(at, state)}
         {link ? (
           <>
             {' '}

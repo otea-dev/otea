@@ -134,6 +134,8 @@ export function useDictation({
   const touched = useRef(false);
 
   const hearing = state.kind === 'listening' || state.kind === 'finishing';
+  // What the computer never wrote is held for the box it was said into.
+  const held = state.kind === 'error' && state.kept !== undefined;
   const owned = at?.owner() === id;
   // While it listens, dictation shows only in the box it was begun in.
   const mine =
@@ -141,7 +143,7 @@ export function useDictation({
     owned &&
     state.kind !== 'idle' &&
     state.kind !== 'preparing' &&
-    (!hearing || begun.current === key);
+    (!(hearing || held) || begun.current === key);
   const listening = mine && hearing;
   // Tapped, and not there yet: said from the tap on, whatever it waits for.
   const tapped = useSyncExternalStore(subscribePress, pressingId, nobody) === id;
@@ -343,7 +345,14 @@ export function useDictation({
     return () => {
       if (closing) return;
       short.current = false;
-      if (!listening) return send.current?.();
+      if (!listening) {
+        // Sent with what was provisional: the words still to be written are only those after it.
+        if (owned && held) {
+          writer.current?.release();
+          short.current = true;
+        }
+        return send.current?.();
+      }
       setClosing(true);
       const mine: NonNullable<typeof asked.current> = {
         box: key,

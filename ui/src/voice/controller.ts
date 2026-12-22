@@ -43,7 +43,8 @@ export type State =
   | { kind: 'ready'; model: ModelId }
   | { kind: 'listening'; model: ModelId; parts: Part[]; loaded: boolean; since: number }
   | { kind: 'finishing'; model: ModelId; parts: Part[] }
-  | { kind: 'error'; code: Failure; model: ModelId; light: boolean };
+  // `kept`: audio the computer never wrote is held, to be given to it again ('cut': only the last).
+  | { kind: 'error'; code: Failure; model: ModelId; light: boolean; kept?: 'all' | 'cut' };
 
 export interface Owner {
   id: object;
@@ -169,12 +170,16 @@ export function createDictation(deps: Deps) {
     release = setTimeout(() => deps.engine.release(), ms);
   };
 
-  const fail = (code: Failure, model: ModelId) =>
+  const fail = (code: Failure, model: ModelId, kept: 'all' | 'cut' | null = null) =>
     set({
       kind: 'error',
       code,
       model,
-      light: model !== LIGHT_MODEL && (code === 'stuck' || code === 'memory' || code === 'failed'),
+      light:
+        !kept &&
+        model !== LIGHT_MODEL &&
+        (code === 'stuck' || code === 'memory' || code === 'failed'),
+      ...(kept ? { kept } : {}),
     });
 
   const closeMic = () => {
@@ -269,6 +274,10 @@ export function createDictation(deps: Deps) {
   const broke = (error: unknown, model: ModelId) => {
     turn++;
     closeMic();
+    const code = error instanceof EngineError ? error.code : 'failed';
+    // The audio is held: the box stays as it is, its writer open, until the computer writes it.
+    const kept = session?.unheard?.() ?? null;
+    if (kept) return fail(code, model, kept);
     // What was seen in the box stays in it, the words still provisional with it.
     const seen =
       state.kind === 'listening' || state.kind === 'finishing'
@@ -279,7 +288,7 @@ export function createDictation(deps: Deps) {
     deps.engine.release();
     if (seen !== '') owner?.insert(seen);
     owner?.end?.();
-    fail(error instanceof EngineError ? error.code : 'failed', model);
+    fail(code, model);
   };
 
   // Opens the microphone for the tap whose turn is `mine`; the state says listening once it is.
@@ -407,6 +416,29 @@ export function createDictation(deps: Deps) {
 
   const stop = () => finish(false);
 
+  // The audio held is given to the computer again, and its words go where the others are.
+  const again = (): Promise<void> => {
+    if (state.kind !== 'error' || !state.kept || !session?.again) return writing;
+    const { model } = state;
+    const live = session;
+    const asked = live.again?.() ?? Promise.resolve('');
+    const mine = ++turn;
+    set({ kind: 'finishing', model, parts: [] });
+    writing = asked.then(
+      (words) => {
+        if (mine !== turn) return;
+        session = null;
+        if (words !== '') owner?.insert(words);
+        owner?.end?.();
+        set({ kind: 'idle' });
+      },
+      (error: unknown) => {
+        if (mine === turn) broke(error, model);
+      },
+    );
+    return writing;
+  };
+
   const cancel = () => {
     turn++;
     era++;
@@ -443,6 +475,15 @@ export function createDictation(deps: Deps) {
     if (state.kind === 'listening' && owner?.id === by.id) {
       settlePress(tap);
       return stop();
+    }
+    // Audio held from a dictation the computer never wrote goes first; while it cannot, nothing else
+    // starts (the computer is the one that would hear it).
+    if (state.kind === 'error' && state.kept) {
+      if (offerOnly || by.offerOnly) cancel();
+      else {
+        await again();
+        if (!tap.alive() || state.kind !== 'idle') return settlePress(tap);
+      }
     }
     // Another box's microphone: the first ends, its words in its own box, and the tap waits for
     // them (as it does when they are already being written).
@@ -567,6 +608,8 @@ export function createDictation(deps: Deps) {
     cancel,
     choose: (model: ModelId) => {
       if (busy()) return;
+      // Another model, another place: what was held is let go with this one.
+      if (state.kind === 'error' && state.kept) cancel();
       deps.storage.setItem(CHOICE, model);
       stored++;
       deps.engine.release();
@@ -575,6 +618,7 @@ export function createDictation(deps: Deps) {
     // Where the words are made: the computer, or this device.
     choosePlace: (place: Source['where']) => {
       if (busy()) return;
+      if (state.kind === 'error' && state.kept) cancel();
       deps.storage.setItem(PLACE, place);
       stored++;
       deps.engine.release();
@@ -592,6 +636,7 @@ export function createDictation(deps: Deps) {
     // Once more, after an error that a new tap can get past.
     retry: async () => {
       if (state.kind !== 'error' || !owner) return;
+      if (state.kept) return again();
       if (['network', 'corrupt', 'full'].includes(state.code)) return accept();
       const { model } = state;
       await press(owner, undefined, model, false, () => forget(model));

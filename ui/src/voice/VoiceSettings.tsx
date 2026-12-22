@@ -77,7 +77,7 @@ function Settings() {
           {t(computer ? 'voice.choose.stays.computer' : 'voice.choose.stays')}
         </p>
       </div>
-      {gone ? <p role="status">{t('voice.error.unreachable')}</p> : null}
+      {gone ? <p role="status">{t('voice.computer.gone')}</p> : null}
       <fieldset className="vc-rows">
         <legend className="visually-hidden">{t('voice.settings.model')}</legend>
         {(recommended === null || recommended === DEFAULT_MODEL ? IDS : [...IDS].reverse()).map(

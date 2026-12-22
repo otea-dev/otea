@@ -32,6 +32,10 @@ export interface Listening {
   // What to keep if it breaks.
   firm(): string;
   cancel(): void;
+  // After it broke, where audio the transcriber never wrote is still held: all of it, or only the
+  // last ('cut'). `again` gives it to the transcriber once more and returns all that was said.
+  unheard?(): 'all' | 'cut' | null;
+  again?(): Promise<string>;
 }
 
 export interface ListeningEvents {

@@ -2,7 +2,8 @@
 // sees it: the same Engine as the model in the page (engine.ts), which here takes the audio as it
 // comes. The audio goes in pieces and the words come back with each answer. Nothing heard is let go
 // until the computer has written it firm: a lost request is sent again, and a computer that lost the
-// dictation (restarted, or gave it up) is given that audio again. Audio is held here only in memory.
+// dictation (restarted, or gave it up) is given that audio again. When the dictation is given up, that
+// audio stays for the page to ask again. Audio is held here only in memory, ten minutes of it at most.
 import type { ModelId } from './catalog.ts';
 import {
   type Engine,
@@ -30,6 +31,8 @@ export interface RemoteOptions {
   retryMs?: number;
   // How long the computer may not answer before the dictation is given up.
   lostMs?: number;
+  // The most audio held, in samples.
+  keep?: number;
 }
 
 export interface Remote {
@@ -69,6 +72,7 @@ export function remoteDictation(options: RemoteOptions): Remote {
   const pieceMs = options.pieceMs ?? 100;
   const retryMs = options.retryMs ?? 500;
   const lostMs = options.lostMs ?? 20_000;
+  const keep = options.keep ?? 10 * 60 * RATE;
 
   // One request. No answer (or a door with nothing behind it) is 'unreachable'.
   async function call<T>(path: string, init: RequestInit, limit = 10_000): Promise<T> {
@@ -138,6 +142,8 @@ export function remoteDictation(options: RemoteOptions): Remote {
     let failure: EngineError | null = null;
     let over = false;
     let ending = false;
+    // Audio that was never written firm was let go to make room for what came after it.
+    let cut = false;
     let downSince: number | null = null;
     let wake = () => {};
 
@@ -168,6 +174,14 @@ export function remoteDictation(options: RemoteOptions): Remote {
         chunks.shift();
       }
     };
+    // The computer's dictation is left, its firm words kept: another one starts where the audio
+    // still wanted does.
+    const restart = () => {
+      before = [...before, ...parts.filter((part) => part.firm)];
+      parts = [];
+      session = null;
+      from = Math.max(from, first);
+    };
     const words = (all: Part[]) => all.map((part) => part.text).join(' ');
     const drop = (id: string) =>
       void call(`/api/voice/sessions/${id}/cancel`, json({})).catch(() => undefined);
@@ -177,7 +191,13 @@ export function remoteDictation(options: RemoteOptions): Remote {
 
     // One exchange with the computer; the text once it is all said, else null.
     const exchange = async (): Promise<string | null> => {
+      // What it has not been given was let go: it cannot go on from where it was.
+      if (session && first > sent) {
+        drop(session.id);
+        restart();
+      }
       if (!session) {
+        from = Math.max(from, first);
         const opened = await call<{ session: string }>(
           '/api/voice/sessions',
           json({ model, lang, page, again: had }),
@@ -233,9 +253,7 @@ export function remoteDictation(options: RemoteOptions): Remote {
         } catch (error) {
           if (over) break;
           if (error instanceof Refused && error.code === NO_SESSION) {
-            before = [...before, ...parts.filter((part) => part.firm)];
-            parts = [];
-            session = null;
+            restart();
             continue;
           }
           if (error instanceof Refused && error.code === 'voice_gap' && session) {
@@ -254,7 +272,8 @@ export function remoteDictation(options: RemoteOptions): Remote {
             error instanceof EngineError
               ? error
               : new EngineError(error instanceof Refused ? failureOf(error.code) : 'failed');
-          chunks = [];
+          // A damaged model is downloaded again, and that dictation started over.
+          if (failure.code === 'corrupt') chunks = [];
           if (session) drop(session.id);
           // While it is being ended, stop() says it.
           if (!ending) events.onError(failure);
@@ -264,14 +283,21 @@ export function remoteDictation(options: RemoteOptions): Remote {
       return '';
     };
 
-    const done = run();
+    let done = run();
     done.catch(() => undefined);
+    // Held audio that no firm word stands for yet: more than a breath of it.
+    const unwritten = () => total - Math.max(from, first) > RATE / 2 && chunks.length > 0;
 
     return {
       feed(chunk) {
         if (over || failure || ending) return;
         chunks.push(chunk.slice());
         total += chunk.length;
+        while (chunks[0] && total - first > keep) {
+          first += chunks[0].length;
+          chunks.shift();
+          cut ||= first > from;
+        }
       },
       stop() {
         ending = true;
@@ -286,6 +312,18 @@ export function remoteDictation(options: RemoteOptions): Remote {
         chunks = [];
         wake();
         if (session && !failure) drop(session.id);
+      },
+      unheard: () => (failure && !over && unwritten() ? (cut ? 'cut' : 'all') : null),
+      // Asked by the person, as a tap is: it takes the computer over from another window.
+      again() {
+        restart();
+        had = false;
+        failure = null;
+        downSince = null;
+        ending = true;
+        done = run();
+        done.catch(() => undefined);
+        return done;
       },
     };
   }
