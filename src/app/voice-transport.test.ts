@@ -265,6 +265,22 @@ describe('the audio from the page to the computer', () => {
     expect(words).not.toContain(said(21));
   });
 
+  it('says its processor cannot run the model before anything is downloaded', async () => {
+    const project = memoryProject();
+    const voice = computerVoice({ models: fakeModels(), engine: fakeEngine(), simd: () => false });
+    const server = createServer(project, { token: TOKEN, voice });
+    made.push({
+      close() {
+        server.close();
+        project.db.close();
+      },
+    });
+    const { net, dictation } = phone();
+    net.server = Object.assign(server, { voice });
+
+    await expect(dictation.held('parakeet')).rejects.toMatchObject({ code: 'cpu' });
+  });
+
   it('says so when the computer cannot be asked at all', async () => {
     const { net, dictation } = phone();
     net.down = true;

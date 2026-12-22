@@ -189,4 +189,16 @@ describe('dictation in Preferences with the computer out of reach', () => {
     expect(page.root.textContent).toContain('No se llega a tu equipo.');
     expect(page.root.textContent).not.toContain('caja');
   });
+
+  it('says a processor that cannot run the models, and offers no download', async () => {
+    installDictation({
+      ...fake.deps,
+      where: 'computer',
+      held: () => Promise.reject(new EngineError('cpu')),
+    });
+    page = mount(<VoiceSettings />);
+    await until(() => page?.root.textContent?.includes('procesador'));
+    expect(page.root.textContent).toContain('El procesador de tu equipo es demasiado antiguo');
+    expect(page.root.textContent).not.toContain('Descargar');
+  });
 });
