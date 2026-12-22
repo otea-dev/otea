@@ -281,11 +281,14 @@ const TERMINALS = new Set(
     'qterminal terminology guake tilda blackbox deepin-terminal io.elementary.t cool-retro-term',
     'hyper tabby warp warp-terminal orca',
     // Sessions: multiplexers, logins, SSH, WSL.
-    'tmux screen zellij login sshd sshd-session mosh-server relay sessionleader',
+    'tmux screen zellij login sshd sshd-session tailscaled mosh-server relay sessionleader',
   ]
     .join(' ')
     .split(' '),
 );
+
+// The folder an editor installs its remote server in.
+const EDITOR_SERVER = /[\\/]\.(vscode|vscode-insiders|cursor|windsurf|antigravity)-server[\\/]/i;
 
 function isTerminal(
   byPid: ReadonlyMap<number, ProcessRow>,
@@ -293,6 +296,10 @@ function isTerminal(
   program: string,
 ): boolean {
   if (TERMINALS.has(program)) return true;
+  // An editor's server on a remote machine (SSH, WSL, a container): a node of its own install.
+  if (RUNTIMES.has(program) && row.command !== undefined && EDITOR_SERVER.test(row.command)) {
+    return true;
+  }
   // A console host with a console somebody sees: a headless one is any program's.
   if (program === 'conhost' || program === 'openconsole') {
     return row.command !== undefined && !row.command.includes('--headless');

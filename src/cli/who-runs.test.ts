@@ -87,6 +87,17 @@ describe('whose a command is, from the programs above it', () => {
     ['the Mac Terminal', ['zsh', 'login', 'Terminal', 'launchd'], 'first'],
     ['a Linux terminal emulator', ['bash', 'gnome-terminal-', 'systemd'], 'first'],
     ['a text console', ['bash', 'login', 'systemd'], 'first'],
+    [
+      'the terminal of a remote VS Code',
+      [
+        'bash',
+        ['node', '/home/a/.vscode-server/bin/1a2b/node /home/a/.vscode-server/bin/1a2b/out/x.js'],
+        'sh',
+        'systemd',
+      ],
+      'first',
+    ],
+    ['SSH through Tailscale', ['bash', 'tailscaled', 'systemd'], 'first'],
     ['the Orca terminal', ['pwsh.exe', 'Orca.exe', 'explorer.exe'], 'ended'],
     [
       'a script in a folder called claude',
