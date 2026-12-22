@@ -446,6 +446,11 @@
   flex: none;
   min-width: 48px;
 }
+/* The verdicts share the room by what each one says. */
+.rvp-row .btn[aria-pressed] {
+  flex: 1 1 auto;
+  padding-inline: 8px;
+}
 .rvp-row .btn[aria-pressed="true"] {
   background: var(--tint);
   color: var(--you-ink);

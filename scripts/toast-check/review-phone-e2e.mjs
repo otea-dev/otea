@@ -511,7 +511,8 @@ async function main() {
     console.log(`Aprobar says: ${again.replace(/\n/g, ' | ')}`);
     assert.match(again, /No revisaste \d de 4 archivos/);
     await sleep(700);
-    await button(page, 'Aprobar').tap();
+    // Asked, the button says so.
+    await button(page, '¿Aprobar igual?').tap();
     await rvp(page).waitFor({ state: 'detached', timeout: 20000 });
     // The toast that says so has come in.
     await page.getByText('Deshacer').first().waitFor();
