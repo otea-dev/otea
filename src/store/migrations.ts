@@ -1157,6 +1157,23 @@ export const MIGRATIONS = [
     PRIMARY KEY (sha256, kind)
   );
   `,
+  // Disk space (app/disk.ts): the time the person chose after which closed items free their heavy
+  // files (no row, or none, is never), and the record of each file freed, by its bytes: written
+  // before it is deleted, `done_at` once it is gone. The evidence entries are never changed.
+  `
+  CREATE TABLE disk_policy (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    free_after_days INTEGER CHECK (free_after_days IN (30, 90, 180)),
+    chosen_at TEXT NOT NULL
+  );
+
+  CREATE TABLE freed_files (
+    sha256 TEXT PRIMARY KEY,
+    bytes INTEGER NOT NULL,
+    freed_at TEXT NOT NULL,
+    done_at TEXT
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

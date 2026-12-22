@@ -386,6 +386,7 @@ import {
   stopServer,
   unresponsiveText,
 } from './daemon.ts';
+import { space, spaceFreeAfter } from './disk.ts';
 import { installForge, removeForge } from './forge.ts';
 import {
   columns,
@@ -7461,6 +7462,9 @@ const OWN_COMMANDS: readonly Command[] = [
   projectsForget,
   projectsDelete,
   projectsRestore,
+  // Before `space`: the first name that matches the words wins.
+  spaceFreeAfter,
+  space,
   reposList,
   reposAdd,
   reposRemove,

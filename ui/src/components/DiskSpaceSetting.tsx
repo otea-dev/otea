@@ -1,0 +1,175 @@
+import { useState } from 'react';
+import { type DiskView, FREE_AFTER_DAYS, type FreeAfterDays } from '../../../src/core/disk.ts';
+import { fetchDiskSpace, postFreeAfter } from '../api.ts';
+import { type Connection, useRemote } from '../hooks.ts';
+import { t } from '../i18n/i18n.ts';
+import { Button } from '../kit/Button.tsx';
+import { Dialog } from '../kit/pop/Dialog.tsx';
+import { Seg } from '../kit/Seg.tsx';
+import { sizeLabel } from '../projects.ts';
+import { dayOf } from './evidence/Freed.tsx';
+
+// Configuración's disk space (src/app/disk.ts): what the project takes, and the time after which
+// closed items free their heavy files. «Never» until the person chooses; choosing a time first says
+// what goes now, what stays, and that it cannot be undone.
+
+type Value = 'never' | `${FreeAfterDays}`;
+
+export function DiskSpaceSetting({
+  version,
+  connection,
+}: {
+  version: number;
+  connection: Connection;
+}) {
+  const [changes, setChanges] = useState(0);
+  const read = useRemote(fetchDiskSpace, version * 1000 + changes, connection);
+  // The time asked for, while its confirmation is up.
+  const [asked, setAsked] = useState<FreeAfterDays>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  if (read.status !== 'ready') {
+    return (
+      <p className={read.status === 'failed' ? 'action-error t-small' : 'pj-hint'}>
+        {read.status === 'failed' ? read.message : t('common.loading')}
+      </p>
+    );
+  }
+  const view = read.value;
+  const takes = (
+    <p className="pj-hint">
+      {t('space.takes', { size: sizeLabel(view.bytes), total: sizeLabel(view.total) })}
+    </p>
+  );
+  if (!view.available) {
+    return (
+      <>
+        {takes}
+        <p className="pj-hint">{t('space.local')}</p>
+      </>
+    );
+  }
+  const choose = (after: 'never' | FreeAfterDays) => {
+    setBusy(true);
+    setError(undefined);
+    postFreeAfter(after).then(
+      () => {
+        setBusy(false);
+        setAsked(undefined);
+        setChanges((n) => n + 1);
+      },
+      (failure: unknown) => {
+        setBusy(false);
+        setError(failure instanceof Error ? failure.message : String(failure));
+      },
+    );
+  };
+  return (
+    <div className="pj-space">
+      {takes}
+      <h3 className="pj-subhead">{t('space.label')}</h3>
+      <Seg<Value>
+        label={t('space.label')}
+        value={`${view.after}` as Value}
+        options={[
+          { value: 'never', label: t('space.never') },
+          ...FREE_AFTER_DAYS.map((days) => ({
+            value: `${days}` as Value,
+            label: t('space.days', { days }),
+          })),
+        ]}
+        onChange={(value) => {
+          if (busy || value === `${view.after}`) return;
+          setError(undefined);
+          if (value === 'never') choose('never');
+          else setAsked(Number(value) as FreeAfterDays);
+        }}
+      />
+      <p className="pj-hint">
+        {view.after === 'never'
+          ? t('space.after.never')
+          : t('space.after.days', { days: view.after })}
+      </p>
+      <p className="pj-hint">{t('space.stays')}</p>
+      {view.freed.files > 0 && view.freed.at !== null ? (
+        <p className="pj-hint">
+          {t('space.freed', {
+            size: sizeLabel(view.freed.bytes),
+            files: t('common.files', { count: view.freed.files }),
+            date: dayOf(view.freed.at),
+          })}
+        </p>
+      ) : null}
+      {view.finishing > 0 ? (
+        <p className="pj-hint">{t('space.finishing', { count: view.finishing })}</p>
+      ) : null}
+      {error && asked === undefined ? <p className="action-error t-small">{error}</p> : null}
+      <Confirm
+        view={view}
+        days={asked}
+        busy={busy}
+        error={error}
+        onClose={() => setAsked(undefined)}
+        onConfirm={choose}
+      />
+    </div>
+  );
+}
+
+function Confirm({
+  view,
+  days,
+  busy,
+  error,
+  onClose,
+  onConfirm,
+}: {
+  view: DiskView;
+  days: FreeAfterDays | undefined;
+  busy: boolean;
+  error: string | undefined;
+  onClose: () => void;
+  onConfirm: (days: FreeAfterDays) => void;
+}) {
+  // The last one asked stays drawn while the dialog leaves.
+  const [shown, setShown] = useState<FreeAfterDays>(FREE_AFTER_DAYS[0]);
+  if (days !== undefined && days !== shown) setShown(days);
+  const plan = view.plans[shown];
+  const title = t('space.confirm.title', { days: shown });
+  return (
+    <Dialog open={days !== undefined} label={title} onClose={onClose} className="sh-dlg">
+      <h4 data-i="">{title}</h4>
+      <p className="lede" data-i="">
+        {plan.files === 0
+          ? t('space.confirm.nothing')
+          : t('space.confirm.now', {
+              size: sizeLabel(plan.bytes),
+              files: t('common.files', { count: plan.files }),
+              items: t('space.closedItems', { count: plan.items }),
+            })}{' '}
+        {t('space.confirm.later')}
+      </p>
+      <p className="pj-hint" data-i="">
+        {t('space.stays')}
+      </p>
+      <p className="pj-hint" data-i="">
+        <b>{t('space.confirm.undo')}</b>
+      </p>
+      {error ? (
+        <p className="action-error t-small" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="dbtns" data-i="">
+        <Button variant="quiet" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button variant="primary" disabled={busy} onClick={() => onConfirm(shown)}>
+          {plan.files === 0
+            ? t('space.confirm.on')
+            : t('space.confirm.free', { size: sizeLabel(plan.bytes) })}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

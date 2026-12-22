@@ -281,6 +281,9 @@ export const detail = {
   'evidence.viewport.desktop': 'Desktop',
   'evidence.slider': 'slider',
   'evidence.sideBySide': 'side by side',
+  'evidence.freed': 'File freed on {date} to save disk space',
+  'evidence.freedMeta': '{size} · attached {date}',
+  'evidence.freedImage': '{file}: this image was freed to save disk space.',
   'evidence.md.noImage':
     '{path}: this image is not attached. Attach it under that name to see it here.',
   'evidence.divider': 'Divider between before and after',

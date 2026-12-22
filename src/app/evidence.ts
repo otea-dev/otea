@@ -35,6 +35,7 @@ import {
 } from '../core/placement.ts';
 import { turnOf } from '../core/workflow.ts';
 import { transaction } from '../store/database.ts';
+import { unfree } from '../store/disk.ts';
 import {
   appendEvent,
   type EvidenceRecord,
@@ -289,6 +290,7 @@ export function recordEvidence(
   const { kind, contentType } = evidenceTypeOf(filename);
   const caption = file.caption?.trim() || null;
   storeFile(project.dataDir, sha256, bytes);
+  unfree(project.db, sha256);
   const entry = {
     itemId,
     role,
@@ -547,6 +549,12 @@ export function evidenceToServe(
 ): { evidence: EvidenceRecord; path: string } {
   const evidence = EVIDENCE_ID.test(id) ? findEvidence(project.db, Number(id)) : undefined;
   const path = evidence && evidenceFile(project.dataDir, evidence.sha256);
+  if (evidence?.freedAt !== undefined) {
+    throw new OteaError(
+      'file_freed',
+      `${evidence.filename} was freed on ${evidence.freedAt.slice(0, 10)} to save disk space: its name, size and date are kept`,
+    );
+  }
   if (!evidence || !path || !existsSync(path)) {
     throw new OteaError('not_found', `Evidence "${id}" not found`);
   }

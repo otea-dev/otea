@@ -43,6 +43,7 @@ import {
 } from '../app/conversation.ts';
 import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
+import { diskLooker, oteaBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
@@ -152,6 +153,7 @@ import {
   MAX_MESSAGE_CHARS,
   MESSAGE_KINDS,
 } from '../core/conversation.ts';
+import { NOTICE_BYTES } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
 import { MAX_EVIDENCE_MB } from '../core/evidence.ts';
 import type { FirewallView } from '../core/firewall.ts';
@@ -170,6 +172,7 @@ import { boardsApi } from './boards.ts';
 import { type ChangeFeed, createChangeFeed } from './changes.ts';
 import { diffFilesOff } from './diff-files.ts';
 import { diffOffTip } from './diff-tip.ts';
+import { diskApi } from './disk-api.ts';
 import { branchDrift } from './drift.ts';
 import {
   errorBody,
@@ -544,7 +547,13 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         judgeHistory(machine, () =>
           doors.source.list().flatMap(({ project }) => (project ? [project] : [])),
         );
-        return c.json(guideView(machine));
+        const view = guideView(machine);
+        // Otea's data past a gigabyte is measured only for the desk, and only until it was told.
+        const big =
+          auth.canConfigure(c) &&
+          !view.seen.some(({ id }) => id === 'space') &&
+          oteaBytes(doors.env) >= NOTICE_BYTES;
+        return c.json(big ? { ...view, big } : view);
       })
       .post('/guide/claim', async (c) => {
         assertWritable(c, auth);
@@ -750,6 +759,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/project', (c) => c.json(projectView(project)))
       .get('/projects', (c) => c.json(projectOverviews(doors.source.list(), project.identity.id)))
       .route('/', removalApi(project, doors))
+      .route('/', diskApi(project, { auth, env: doors.env, changed: () => live.feed.notify() }))
       .get('/project/settings', (c) => c.json(projectSettings(project, env)))
       // «The assistant may start agents»: yes, ask or no. The desk's, never an agent's.
       .post('/project/assistant-agents', async (c) => {
@@ -1984,6 +1994,12 @@ export function createServer(
     };
     const factsTimer = setInterval(factsLook, options.livenessEveryMs ?? LIVENESS_EVERY_MS);
     factsTimer.unref();
+    // The files the person chose to free (app/disk.ts): what a delete left unfinished at every look,
+    // and what has come due since, once an hour. Nothing when they chose no time.
+    const diskLook = diskLooker(project, doors.env, () => feed.notify());
+    const diskTimer = setInterval(diskLook, options.livenessEveryMs ?? LIVENESS_EVERY_MS);
+    diskTimer.unref();
+    setImmediate(diskLook);
     try {
       adoptFacts(project);
     } catch {
@@ -1994,6 +2010,7 @@ export function createServer(
     feed.close = () => {
       clearInterval(landTimer);
       clearInterval(factsTimer);
+      clearInterval(diskTimer);
       // The tool making a preview for this project is ended with it.
       stopFacts(project);
       closeFeed();

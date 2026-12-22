@@ -21,6 +21,7 @@ import { pickNoteText, pickOf } from './blind-pick.ts';
 import { DiagramView } from './DiagramView.tsx';
 import { FileMeta } from './FileMeta.tsx';
 import { FileView } from './FileViews.tsx';
+import { Freed, isFreed } from './Freed.tsx';
 import { ImageCompare, ImageSingle } from './ImageViews.tsx';
 import { useRoundWords } from './item-evidence.ts';
 import { keepLineStops, lineStep, lineStops } from './line-keys.ts';
@@ -131,6 +132,7 @@ export function EvidenceViewer({
   // A diff opens side by side (the desk only).
   split?: boolean;
 }) {
+  if (isFreed(evidence)) return <Freed evidence={evidence} />;
   switch (viewOf(evidence)) {
     case 'image':
       return <ImageSingle evidence={evidence} />;
@@ -267,7 +269,14 @@ export function EvidenceReader({
   const [sending, setSending] = useState(false);
   const shownId = shown?.id;
   // A before or an after of an image, with its other side among the files: compared on one frame.
-  const pair = shown && shown.kind === 'image' ? pairIn(evidence, shown) : null;
+  // A freed side has nothing to compare with.
+  const pair =
+    shown && shown.kind === 'image'
+      ? pairIn(
+          evidence.filter((e) => !isFreed(e)),
+          shown,
+        )
+      : null;
   const [comparing, setComparing] = useState(false);
   const compared = comparing && pair !== null;
   const roleWord = useSideWord();

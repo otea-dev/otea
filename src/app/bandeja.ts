@@ -45,6 +45,7 @@ import {
   setOrders,
 } from '../store/bandeja.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
+import { unfree } from '../store/disk.ts';
 import { findItem } from '../store/queries.ts';
 import { addAssistantSource, assistantName } from './assistant.ts';
 import { addWaitingSource } from './assistant-waiting.ts';
@@ -152,6 +153,7 @@ export function captureToBandeja(
     for (const { filename, bytes } of files) {
       const sha256 = createHash('sha256').update(bytes).digest('hex');
       storeFile(project.dataDir, sha256, bytes);
+      unfree(project.db, sha256);
       const { kind, contentType } = evidenceTypeOf(filename);
       insertEntryFile(project.db, made, {
         name: filename,

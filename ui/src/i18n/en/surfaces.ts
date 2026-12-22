@@ -260,6 +260,35 @@ export const surfaces = {
   'settings.repos': 'repos',
   'settings.reposNote':
     "Otea writes only {agents}, when an agent runs otea connect, and git's {hook} hook, if you make the gate hard, into your repos. It writes no agent's config.",
+  // Disk space (src/app/disk.ts).
+  'space.section': 'Disk space',
+  'space.sectionSub': 'what closed items keep',
+  'space.takes': 'This project takes {size}. All of Otea on this computer takes {total}.',
+  'space.label': 'Free the heavy files of closed items',
+  'space.never': 'Never',
+  'space.days': '{days} days',
+  'space.after.never': 'Nothing is freed unless you choose a time.',
+  'space.after.days':
+    'Each item frees its captures, videos and large files {days} days after it closes.',
+  'space.stays':
+    'Every text, note, decision and history stays, and the name, size and date of every file. Links keep working, and the item says which files were freed and when.',
+  'space.freed': 'Freed so far: {size} in {files}, the last on {date}.',
+  'space.finishing': {
+    one: '{count} file is still to delete: another program holds it.',
+    other: '{count} files are still to delete: another program holds them.',
+  },
+  'space.local':
+    'This project keeps its data inside its repository (.otea/), so Otea frees nothing here.',
+  'space.closedItems': { one: '{count} closed item', other: '{count} closed items' },
+  'space.confirm.title': 'Free files {days} days after an item closes?',
+  'space.confirm.now': 'Frees now: {size} in {files}, from {items}.',
+  'space.confirm.nothing': 'Nothing is due to be freed now.',
+  'space.confirm.later':
+    'From then on, each closed item frees its heavy files when that time passes.',
+  'space.confirm.undo': 'What is freed cannot be brought back.',
+  'space.confirm.free': 'Free {size}',
+  'space.confirm.on': 'Turn on',
+
   'settings.copy': 'copy',
   'settings.copied': 'copied',
   'settings.copyCommand': 'Copy the command',

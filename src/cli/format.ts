@@ -271,8 +271,11 @@ function byteSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function evidenceRow({ id, role, kind, filename, size, caption }: EvidenceRecord): string[] {
-  return [`#${id}`, role, kind, filename, byteSize(size), caption ?? ''];
+function evidenceRow(entry: EvidenceRecord): string[] {
+  const { id, role, kind, filename, size, caption, freedAt } = entry;
+  // A freed file says so: its entry stays, the file is gone (app/disk.ts).
+  const freed = freedAt === undefined ? '' : `(file freed ${freedAt.slice(0, 10)}) `;
+  return [`#${id}`, role, kind, filename, byteSize(size), `${freed}${caption ?? ''}`];
 }
 
 // Where an agent opens the files, when show gives their paths (P5-R2-4): one line with the first

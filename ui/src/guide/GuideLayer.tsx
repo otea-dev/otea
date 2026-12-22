@@ -17,7 +17,18 @@ import type { MomentWords } from './words.ts';
 // through observers, not a clock.
 
 export type Closing =
-  'ok' | 'next' | 'back' | 'ask' | 'pair' | 'see' | 'escape' | 'outside' | 'use' | 'off' | 'gone';
+  | 'ok'
+  | 'next'
+  | 'back'
+  | 'ask'
+  | 'pair'
+  | 'space'
+  | 'see'
+  | 'escape'
+  | 'outside'
+  | 'use'
+  | 'off'
+  | 'gone';
 
 export type LayerProps = {
   moment: Moment;
@@ -95,7 +106,12 @@ export function GuideLayer(props: LayerProps) {
       // Whatever the person did to close it is seen; a box that went away by itself is not.
       if (why !== 'gone') said();
       const keepFocus =
-        why !== 'ask' && why !== 'next' && why !== 'pair' && why !== 'see' && why !== 'back';
+        why !== 'ask' &&
+        why !== 'next' &&
+        why !== 'pair' &&
+        why !== 'space' &&
+        why !== 'see' &&
+        why !== 'back';
       if (keepFocus && back.current && document.contains(back.current))
         back.current.focus({ preventScroll: true });
       // Gone unseen: nothing plays, the page is as it was.
@@ -303,6 +319,11 @@ export function GuideLayer(props: LayerProps) {
               {pair ? (
                 <Button variant="quiet" onClick={() => void close('pair')}>
                   {t('phoneNote.pair')}
+                </Button>
+              ) : null}
+              {moment.id === 'space' ? (
+                <Button variant="quiet" onClick={() => void close('space')}>
+                  {t('guide.space.go')}
                 </Button>
               ) : null}
               {canAsk && words.ask !== undefined ? (
