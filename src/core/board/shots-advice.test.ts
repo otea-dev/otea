@@ -2,8 +2,16 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { sequenceIds } from './ids.ts';
 import { mentionText } from './mentions.ts';
-import { nextText } from './next.ts';
-import { RESPONSIVE_ADVICE, SHOTS_LOADED } from './shots-advice.ts';
+import { type NextInput, nextText } from './next.ts';
+import {
+  FIRST_SHOTS,
+  RESPONSIVE_ADVICE,
+  retakeLine,
+  SHOTS_LOADED,
+  type Shot,
+  shotFindings,
+  shotLines,
+} from './shots-advice.ts';
 import { instantiate, requireTemplate } from './templates.ts';
 import { creatures } from './testing.ts';
 
@@ -64,6 +72,136 @@ describe('the advice to capture a fully loaded page, the same way twice', () => 
     };
     expect(text('ba')).toContain(SHOTS_LOADED.es);
     expect(text('gallery')).not.toContain(SHOTS_LOADED.es);
+  });
+
+  // What next says of the screenshots of a page: in the first round, how to be able to take them
+  // again; after a send-back, which ones, with their real sizes.
+  describe('in what otea next prints for a screenshots part', () => {
+    const said = (
+      show: string,
+      extra: Partial<NextInput> = {},
+      position: NextInput['position'] = { step: 'sconcept', phase: 'doing' },
+    ) => {
+      const def = creatures();
+      const part = def.parts.eart;
+      if (!part) throw new Error('no images part');
+      part.show = show;
+      return nextText(def, {
+        id: 'CRI-12',
+        title: 'Tortuga',
+        round: 1,
+        fields: {},
+        evidence: {},
+        position,
+        missing: [{ ref: part.id, name: part.name, reason: 'missing', fresh: false }],
+        ...extra,
+      });
+    };
+    const sentBack = {
+      note: 'El botón, más visible.',
+      by: { kind: 'human' as const, name: 'Ana' },
+      at: '2026-11-12T10:04:00.000Z',
+      step: 'Concepto',
+      round: 1,
+    };
+    const earlier = {
+      eart: [1280, 390, 768, 1024, 1440, 320].map((width) => ({
+        filename: `carrito-${width}.png`,
+        width,
+        height: 800,
+      })),
+    };
+
+    it('asks in the first round for names and a way to take them again, only of pictures of a page', () => {
+      expect(said('ba')).toContain(FIRST_SHOTS.es);
+      expect(said('gallery')).not.toContain(FIRST_SHOTS.es);
+    });
+
+    it.each(['ba', 'gallery'])(
+      'names the earlier captures of a %s part with their sizes after a send-back, a few and how many more',
+      (show) => {
+        const text = said(show, { round: 2, sentBack, earlier });
+        expect(text).toContain(
+          'Vuelve a tomarlas igual que antes, con el mismo nombre, tamaño de ventana, página, scroll y datos, para que la persona vea solo lo que cambió: carrito-1280.png (1280×800), carrito-390.png (390×800), carrito-768.png (768×800), carrito-1024.png (1024×800) y 2 más',
+        );
+        expect(text).not.toContain('carrito-1440.png');
+        expect(text).not.toContain(FIRST_SHOTS.es);
+      },
+    );
+
+    it('says it in English too, and a capture whose size is not known by its name alone', () => {
+      expect(retakeLine('en', [{ filename: 'cart.png' }, earlier.eart[1] ?? { filename: '' }])).toBe(
+        'Take these again exactly as before, same name, window size, page, scroll and data, so the person sees only what changed: cart.png, carrito-390.png (390×800)',
+      );
+    });
+
+    it('says neither of a part judged blind, nor to the one who reviews', () => {
+      expect(said('ab', { round: 2, sentBack, earlier })).not.toContain('carrito-1280.png');
+      expect(said('ba', {}, { step: 'sconcept', phase: 'review' })).not.toContain(FIRST_SHOTS.es);
+    });
+  });
+
+  // What the hand-in answers when a new capture cannot be set beside the one it follows.
+  describe('at the hand-in', () => {
+    let id = 0;
+    const shot = (filename: string, width: number, extra: Partial<Shot> = {}): Shot => ({
+      id: ++id,
+      filename,
+      sha256: `sha-${id}`,
+      kind: 'image',
+      role: 'single',
+      module: 'eart',
+      width,
+      height: 800,
+      ...extra,
+    });
+    const told = (before: Shot[], now: Shot[], handed = false) =>
+      shotLines(shotFindings(before, now, now.map((s) => s.id)), { id: 'CRI-12', handed });
+
+    it('says the width that differs, with both names and sizes and how to take it again', () => {
+      const was = shot('carrito-1280.png', 1280);
+      const now = shot('carrito-1280.png', 1440);
+      expect(told([was], [now])).toEqual([
+        `Not taken alike: carrito-1280.png is 1440×800, and carrito-1280.png of the last round, which the person compares it with, is 1280×800, so no change is marked between them. Take it again 1280 wide, with the same window size, device scale, page, scroll and data, attach it, and take this one off: otea detach CRI-12 ${now.id}.`,
+      ]);
+      expect(told([was], [now], true)[0]).toContain(
+        'It is handed in as it is; if it is sent back, take it again 1280 wide',
+      );
+      expect(told([was], [now], true)[0]).not.toContain('otea detach');
+    });
+
+    it('says a name that pairs with nothing, with the captures it may be a new take of', () => {
+      const was = [shot('carrito-1280.png', 1280), shot('pago-1280.png', 1280)];
+      const now = shot('tienda.png', 1280);
+      const [line, ...rest] = told(was, [now]);
+      expect(rest).toEqual([]);
+      expect(line).toContain('tienda.png (1280×800) is compared with no capture of the last round');
+      expect(line).toContain('carrito-1280.png (1280×800), pago-1280.png (1280×800)');
+      expect(line).toContain(`otea detach CRI-12 ${now.id}`);
+    });
+
+    it('compares the two of a before and after of this round when there is no earlier round', () => {
+      const before = shot('antes.png', 1280, { role: 'before' });
+      const after = shot('despues.png', 1440, { role: 'after' });
+      expect(told([], [before, after])[0]).toContain(
+        'despues.png is 1440×800, and antes.png of this round',
+      );
+    });
+
+    it('says nothing when there is nothing to compare, or the two were taken alike', () => {
+      const was = shot('carrito-1280.png', 1280);
+      // The first round, the same size, another part, and a new page beside one already taken again.
+      expect(told([], [shot('carrito-1280.png', 1440)])).toEqual([]);
+      expect(told([was], [shot('carrito-1280.png', 1280)])).toEqual([]);
+      expect(told([was], [shot('pago.png', 1440, { module: 'other' })])).toEqual([]);
+      const again = shot('carrito-1280.png', 1280);
+      const added = shot('ayuda.png', 1280);
+      expect(
+        shotLines(shotFindings([was], [again, added], [added.id]), { id: 'CRI-12', handed: false }),
+      ).toEqual([]);
+      // A phone capture is no new name of a desktop one.
+      expect(told([was], [shot('carrito-390.png', 390)])).toEqual([]);
+    });
   });
 
   it.each(['presets/tasks/playbook.md', 'presets/bug-triage/playbook.md'])(
