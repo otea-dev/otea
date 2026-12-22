@@ -8,12 +8,20 @@ import { currentView, follow, holdCapsule, openWindow, setView, useUpdate } from
 import { desktopUpdate, isNamed, isNewReady, readUpdateView, shortVersion } from './view.ts';
 import { WhatsNewDialog } from './WhatsNewDialog.tsx';
 
+// The fields the person wrote in. What a field came with (a setting, a draft kept on the device) is
+// still there after a restart and is no reason to ask.
+const written = new WeakSet<EventTarget>();
+const noteWritten = (event: Event) => {
+  if (event.target) written.add(event.target);
+};
+
 // Whether something the person typed is still on the page: a restart would lose it.
 function somethingTyped(): boolean {
   const fields = document.querySelectorAll<HTMLElement>(
     'textarea, input, [contenteditable="true"]',
   );
   return [...fields].some((field) => {
+    if (!written.has(field)) return false;
     if (field instanceof HTMLTextAreaElement) return field.value.trim() !== '';
     if (field instanceof HTMLInputElement)
       return ['text', 'search', 'url', 'email'].includes(field.type) && field.value.trim() !== '';
@@ -59,6 +67,11 @@ export function UpdateHost() {
     void desktopUpdate()?.answerRestart?.(go);
     if (!go) openWindow({ of: 'next', done: false });
   }, [view]);
+
+  useEffect(() => {
+    document.addEventListener('input', noteWritten, true);
+    return () => document.removeEventListener('input', noteWritten, true);
+  }, []);
 
   useEffect(() => {
     const bridge = desktopUpdate();
