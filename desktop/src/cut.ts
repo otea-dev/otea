@@ -13,6 +13,7 @@ import {
   type ProcessRow,
   parentOf,
 } from '../../src/cli/owner.ts';
+import { VALUE_OPTIONS } from '../../src/cli/value-options.ts';
 
 export type Starter = { pid: number; started?: number };
 
@@ -56,7 +57,12 @@ function asked(
   // The shim quotes the script, so what follows it starts with the quote that closes it.
   const rest = line.slice(at + wanted.length).replace(/^"/, '');
   const words = (rest.match(/(?:"[^"]*"|[^\s"])+/g) ?? []).map((word) => word.replaceAll('"', ''));
-  const verb = words.find((word) => !word.startsWith('-'));
+  // The command is the first word that is no option and no option's value, as the CLI reads it.
+  const verb = words.find((word, at) => {
+    const before = words[at - 1] ?? '';
+    const value = before.startsWith('--') && VALUE_OPTIONS.has(before.slice(2));
+    return !value && !word.startsWith('-');
+  });
   const kind =
     verb === 'mcp' ? 'mcp' : verb === 'wait' || words.includes('--wait') ? 'wait' : undefined;
   if (!kind) return undefined;

@@ -20,6 +20,7 @@ on:
       - "src/cli/listing.ts"
       - "src/cli/owner.ts"
       - "src/cli/started-by.ts"
+      - "src/cli/value-options.ts"
       - "src/core/notes-fetch.ts"
       - "src/core/pending.ts"
       - "src/core/update-center.ts"
