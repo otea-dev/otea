@@ -12,8 +12,9 @@ import { olderThan } from './whats-new.ts';
 export type UpdaterPort = {
   // Resolves to the newer version on the update feed, or undefined when this is the latest.
   check(): Promise<string | undefined>;
-  // Downloads what the last check found, taking the place of any file from before.
-  download(progress?: (percent: number) => void): Promise<void>;
+  // Downloads what the last check found, taking the place of any file from before. Gives up when
+  // `signal` says so.
+  download(progress?: (percent: number) => void, signal?: AbortSignal): Promise<void>;
   // Whether quitting may install what was downloaded: off while the file is not whole.
   installOnQuit?(allowed: boolean): void;
 };
@@ -33,6 +34,10 @@ export const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
 export const WAKE_AFTER_MS = 60 * 60 * 1000;
 // How long «Restart and update» waits for its look before going on with what it has.
 export const QUICK_LOOK_MS = 4_000;
+// A download that has not moved for this long is given up: Electron's requests have no limit of their
+// own, and a computer that slept or changed network leaves one waiting for ever. All downloaded, what
+// is left (checking the file) has five times as long.
+export const STALL_MS = 60_000;
 
 // macOS refuses to apply an update to an app that is not signed, so an unsigned Mac build only
 // says a newer one exists. A development run (not packaged) has no feed to check.
@@ -60,6 +65,11 @@ export type UpdateOptions = {
   onPhase?(phase: Phase, version?: string): void;
   // What «Restart and update» is doing before it restarts; undefined once it is not.
   onRestart?(restart: Restart | undefined): void;
+  // That tap found a newer one: once for each tap.
+  onNewer?(version: string): void;
+  // That newer one is downloaded, some time after the tap: whether restarting now takes the person
+  // by surprise is for them to say. No keeps it ready.
+  confirm?(version: string): Promise<boolean>;
   // How a look went, for the window to say (the automatic ones and the person's alike): it started, it
   // was answered (the time of the answer), or it did not answer. A download that fails is no failed look.
   onLook?(look: { kind: 'start' } | { kind: 'answered'; at: number } | { kind: 'failed' }): void;
@@ -67,6 +77,7 @@ export type UpdateOptions = {
   // For a test: how long a check may take before it counts as not answered.
   checkTimeoutMs?: number;
   quickLookMs?: number;
+  stallMs?: number;
   log(message: string): void;
 };
 
@@ -79,6 +90,8 @@ export type UpdateFlow = {
   lookNow(): Promise<void>;
   // The window came back: looks when the last look is old.
   wake(): void;
+  // The computer woke from sleep: looks now.
+  awake(): void;
   // «Restart and update». Looks first, and waits for a newer one to be downloaded. True when the
   // caller is to install now; after that nothing more is downloaded. At most one true per call, and
   // none while another is under way.
@@ -127,12 +140,17 @@ export function startUpdates(options: UpdateOptions): UpdateFlow {
   // The installer is being handed the file: nothing may replace it.
   let installing = false;
   // The restart the person asked for, while it looks and downloads.
-  let tap: { over: Promise<void>; cancel: () => void; cancelled: boolean } | undefined;
+  type Tap = { over: Promise<void>; cancel: () => void; cancelled: boolean; newer: boolean };
+  let tap: Tap | undefined;
   let lookedAt = 0;
 
   const sayNewer = () => {
     if (!tap || !fetching) return;
     const { version, percent } = fetching;
+    if (!tap.newer) {
+      tap.newer = true;
+      options.onNewer?.(version);
+    }
     options.onRestart?.({
       state: 'newer',
       version,
@@ -152,12 +170,51 @@ export function startUpdates(options: UpdateOptions): UpdateFlow {
     options.onPhase?.('available', version);
     options.onPhase?.('downloading', version);
     sayNewer();
-    await updater.download((percent) => {
-      const whole = Math.max(0, Math.min(100, Math.floor(percent)));
-      if (fetching !== mine || mine.percent === whole) return;
-      mine.percent = whole;
-      sayNewer();
+    try {
+      await watched((percent) => {
+        const whole = Math.max(0, Math.min(100, Math.floor(percent)));
+        if (fetching !== mine || mine.percent === whole) return;
+        mine.percent = whole;
+        sayNewer();
+      });
+    } catch (error) {
+      // Whatever it leaves behind, or finishes later, was never offered.
+      updater.installOnQuit?.(false);
+      throw error;
+    }
+  };
+
+  // The updater's download, given up when it stops moving.
+  const watched = async (progress: (percent: number) => void): Promise<void> => {
+    const stall = options.stallMs ?? STALL_MS;
+    const abort = new AbortController();
+    const stopped = () => new Error('the download stopped moving');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    let giveUp: (error: Error) => void = () => {};
+    const gone = new Promise<never>((_done, reject) => {
+      giveUp = reject;
     });
+    const watch = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        abort.abort();
+        // The updater has a moment to let go; the attempt is over all the same if it does not.
+        grace = setTimeout(() => giveUp(stopped()), stall / 4);
+      }, ms);
+    };
+    watch(stall);
+    try {
+      const work = updater.download((percent) => {
+        if (!abort.signal.aborted) watch(percent >= 100 ? stall * 5 : stall);
+        progress(percent);
+      }, abort.signal);
+      await Promise.race([work, gone]);
+      if (abort.signal.aborted) throw stopped();
+    } finally {
+      clearTimeout(timer);
+      clearTimeout(grace);
+    }
   };
 
   const once = async (checked: () => void) => {
@@ -249,7 +306,7 @@ export function startUpdates(options: UpdateOptions): UpdateFlow {
     const over = new Promise<void>((done) => {
       cancel = done;
     });
-    const mine = { over, cancel, cancelled: false };
+    const mine: Tap = { over, cancel, cancelled: false, newer: false };
     tap = mine;
     try {
       if (fetching) sayNewer();
@@ -265,6 +322,12 @@ export function startUpdates(options: UpdateOptions): UpdateFlow {
       }
       if (fetching && !mine.cancelled) await Promise.race([running?.done, over]);
       if (mine.cancelled || told === undefined) return false;
+      if (mine.newer && options.confirm) {
+        const agreed = told;
+        const go = await Promise.race([options.confirm(agreed), over.then(() => false)]);
+        // Only for the version asked about.
+        if (!go || mine.cancelled || told !== agreed) return false;
+      }
       installing = true;
       return true;
     } finally {
@@ -283,6 +346,7 @@ export function startUpdates(options: UpdateOptions): UpdateFlow {
     wake: () => {
       if (now() - lookedAt >= WAKE_AFTER_MS) void round();
     },
+    awake: () => void round(),
     restart,
     cancelRestart: () => {
       if (!tap) return;

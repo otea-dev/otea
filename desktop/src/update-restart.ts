@@ -7,6 +7,16 @@
 // like a delay.
 export const NOTICE_MS = 2200;
 
+// A restart still looking or downloading is called off when the window goes out of sight: the
+// download goes on, and the update is offered when it is ready. Never a restart nobody sees coming.
+export function cancelWhenOutOfSight(
+  win: { on(event: 'hide' | 'minimize', run: () => void): unknown },
+  cancel: () => void,
+): void {
+  win.on('hide', cancel);
+  win.on('minimize', cancel);
+}
+
 export async function restartWithNotice(o: {
   // Draws the notice; what it throws never stops the update.
   show: () => void;

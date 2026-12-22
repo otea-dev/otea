@@ -35,6 +35,9 @@ export type Earlier = {
   unknown?: true;
 };
 
+export type RestartSay =
+  { state: 'checking' } | { state: 'newer'; percent?: number } | { state: 'confirm' };
+
 // How many versions the window tells, the newest one included.
 export const MAX_VERSIONS = 10;
 
@@ -85,8 +88,9 @@ export type UpdateView = {
   // How it was installed, when it is known: the window gives that tool's command (npm when it is not).
   via?: 'npm' | 'pnpm' | 'yarn' | 'volta';
   // The person tapped «Restart and update» and the app is doing something first: looking for a newer
-  // one, downloading the newer one it found (`next`), or finishing the terminal's otea.
-  restarting?: 'checking' | 'newer' | 'waiting';
+  // one, downloading the newer one it found (`next`), asking the page whether to restart now that it
+  // is here (`confirm`), or finishing the terminal's otea.
+  restarting?: 'checking' | 'newer' | 'confirm' | 'waiting';
   // How far the newer download is, 0 to 100.
   percent?: number;
   // Only in the answer to `told`: this call was the one that told it (the other tabs say nothing).
@@ -154,7 +158,7 @@ export class UpdateCenter {
   private next: string | undefined;
   private notes: NotesView = { state: 'loading' };
   private earlier: Earlier | undefined;
-  private restart: { state: 'checking' } | { state: 'newer'; percent?: number } | undefined;
+  private restart: RestartSay | undefined;
   private memory: Memory;
   private readonly now: NotesView;
   private readonly updated: { from?: string } | undefined;
@@ -259,7 +263,7 @@ export class UpdateCenter {
   }
 
   // What «Restart and update» is doing before it restarts.
-  setRestart(restart: { state: 'checking' } | { state: 'newer'; percent?: number } | undefined) {
+  setRestart(restart: RestartSay | undefined) {
     this.restart = restart;
     this.emit();
   }
