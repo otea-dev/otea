@@ -1057,7 +1057,10 @@ function Body({
                   type="button"
                   className="btn quiet"
                   aria-pressed={said.verdict === 'ok'}
-                  disabled={item.files.length === 0}
+                  // Not in sight, not good: it can only be taken back, or said to need a change.
+                  disabled={
+                    item.files.length === 0 || (cant.has(item.key) && said.verdict !== 'ok')
+                  }
                   onClick={() => ok(item)}
                 >
                   <Icon name="check" />
