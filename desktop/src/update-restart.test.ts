@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { NOTICE_MS, restartWithNotice } from './update-restart.ts';
+import { cancelWhenOutOfSight, NOTICE_MS, restartWithNotice } from './update-restart.ts';
+
+// Hidden, minimized or closed to the tray, a restart still waiting for its download would take the
+// person by surprise.
+describe('cancelWhenOutOfSight', () => {
+  it('cancels the restart when the window is hidden or minimized', () => {
+    const on = new Map<string, () => void>();
+    let cancelled = 0;
+    cancelWhenOutOfSight({ on: (event: string, run: () => void) => on.set(event, run) }, () => {
+      cancelled++;
+    });
+    on.get('hide')?.();
+    on.get('minimize')?.();
+    expect(cancelled).toBe(2);
+  });
+});
 
 const parts = (over: Partial<Parameters<typeof restartWithNotice>[0]> = {}) => {
   const calls: string[] = [];
