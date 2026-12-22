@@ -19,7 +19,7 @@ import type { Rect } from '../../viewer/camera-math.ts';
 import { diffAsync } from '../../viewer/diff.ts';
 import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
-import { alignedDiff, type Band, blankIn, type ChangedZone } from '../align-diff.ts';
+import { alignedDiff, type Band, blankIn, type ChangedZone, joinZones } from '../align-diff.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
 import { diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
@@ -92,6 +92,9 @@ async function readPixels(src: string, w: number, h: number): Promise<Uint8Clamp
   ctx.drawImage(img, 0, 0, w, h);
   return ctx.getImageData(0, 0, w, h).data;
 }
+
+// How near two changed places stand, against the picture's width, to be outlined as one.
+const JOIN = 1 / 40;
 
 export function PictureView({
   item,
@@ -285,7 +288,7 @@ export function PictureView({
               h: ha,
               changed: d.changed,
               total: w * ha,
-              zones: d.zones.map(back),
+              zones: joinZones(d.zones.map(back), content.w * JOIN),
               inserted: bands(d.inserted),
               removed: bands(d.removed),
               scale: f,
@@ -311,13 +314,16 @@ export function PictureView({
               h: px.h,
               changed: out.changed,
               total: out.total,
-              zones: out.zones.map((r) => ({
-                x: r.x / f2,
-                y: r.y / f2,
-                w: r.w / f2,
-                h: r.h / f2,
-                ...(blankIn(a, px.w, r) && !blankIn(b, px.w, r) ? { gone: true as const } : {}),
-              })),
+              zones: joinZones(
+                out.zones.map((r) => ({
+                  x: r.x / f2,
+                  y: r.y / f2,
+                  w: r.w / f2,
+                  h: r.h / f2,
+                  ...(blankIn(a, px.w, r) && !blankIn(b, px.w, r) ? { gone: true as const } : {}),
+                })),
+                content.w * JOIN,
+              ),
               inserted: [],
               removed: [],
               scale: f2,
@@ -750,7 +756,8 @@ export function PictureView({
                 ? changes.map((zone) => (
                     <span
                       key={`${zone.x}:${zone.y}:${zone.w}`}
-                      className="rv-card-zone"
+                      className="vw-zone"
+                      data-tone={zone.gone ? 'gone' : 'new'}
                       style={percent(zone)}
                     />
                   ))

@@ -151,6 +151,37 @@ function bandsOf(flags: (y: number) => boolean, n: number): Band[] {
   return out;
 }
 
+// Places that overlap or stand within `gap` of each other are one place, so their outlines never
+// lie over each other. A place is «gone» only when every part of it is.
+export function joinZones(zones: readonly ChangedZone[], gap: number): ChangedZone[] {
+  const near = (a: ChangedZone, b: ChangedZone) =>
+    a.x <= b.x + b.w + gap &&
+    b.x <= a.x + a.w + gap &&
+    a.y <= b.y + b.h + gap &&
+    b.y <= a.y + a.h + gap;
+  const out: ChangedZone[] = [];
+  for (const zone of zones) {
+    let joined = zone;
+    // Again after each join: the wider place may reach one it did not.
+    for (let i = out.findIndex((o) => near(o, joined)); i >= 0; ) {
+      const [other] = out.splice(i, 1) as [ChangedZone];
+      const x = Math.min(other.x, joined.x);
+      const y = Math.min(other.y, joined.y);
+      const gone = other.gone && joined.gone;
+      joined = {
+        x,
+        y,
+        w: Math.max(other.x + other.w, joined.x + joined.w) - x,
+        h: Math.max(other.y + other.h, joined.y + joined.h) - y,
+        ...(gone ? { gone } : {}),
+      };
+      i = out.findIndex((o) => near(o, joined));
+    }
+    out.push(joined);
+  }
+  return out.sort((p, q) => p.y - q.y || p.x - q.x);
+}
+
 // Nothing is drawn in a rectangle of a capture `w` wide: every pixel of it is as its first. `rowOf`
 // says which row of this capture answers a row of the rectangle (-1: none).
 export function blankIn(

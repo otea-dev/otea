@@ -544,9 +544,14 @@
 .rv-card-frame {
   min-width: 0;
 }
+/* Not clipped: an outline stands a few pixels outside its place, also at the picture's edge. */
 .rvp-card .rv-card-img {
   max-height: none;
+  overflow: visible;
   cursor: pointer;
+}
+.rvp-card .rv-card-img img {
+  border-radius: 12px;
 }
 .rvp-card .rv-card-img img,
 .rv-card-shot img {
@@ -558,16 +563,10 @@
   position: relative;
   display: block;
 }
-.rv-card-zone,
 .rv-card-pin {
   position: absolute;
   box-sizing: border-box;
   pointer-events: none;
-}
-.rv-card-zone {
-  min-height: 3px;
-  border: 2px solid var(--vw-mark);
-  border-radius: 4px;
 }
 .rv-card-pin {
   min-width: 12px;
