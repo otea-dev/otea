@@ -18,6 +18,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import { standingOf } from '../core/standing.ts';
 import { type Command, CommandFailure, UsageError } from './command.ts';
+import { canBeRead } from './noted-sessions.ts';
 import { personOnly } from './person-only.ts';
 
 // otea projects delete / restore: the person's, never an agent's (person-only.ts). The words say what
@@ -151,9 +152,12 @@ export const projectsDelete: Command = {
   },
   execute: async (input) => {
     const [ref = ''] = input.args;
-    // The project being deleted may be the one whose data cannot be read: deleting it is the way out.
+    // The project being deleted may be the one whose data cannot be read: deleting it is the way
+    // out. Others may be damaged too, and each would stop the deleting of the next; with a project
+    // that reads, they still do. What is deleted is kept for a while either way.
     const own = databaseOf(ref);
-    await personOnly(input, 'otea projects delete', ACT, (path) => path === own);
+    const damaged = own !== undefined && !canBeRead(own);
+    await personOnly(input, 'otea projects delete', ACT, (path) => damaged || path === own);
     tidyTrash(process.env, new Date(), { mayPurge: true });
     const found = withRegistry(process.env, (registry) => {
       try {

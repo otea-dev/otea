@@ -8,7 +8,7 @@ import { databasePath, oteaDir } from '../app/project.ts';
 import { OteaError } from '../core/errors.ts';
 import { selectListenerProcesses } from '../store/queries.ts';
 import { selectRegisteredProjects } from '../store/registry.ts';
-import { isTerminalProgram, type ProcessRow } from './owner.ts';
+import { isSystemProcess, isTerminalProgram, type ProcessRow } from './owner.ts';
 
 // The sessions each project noted for its agents, looked up across every project this computer
 // knows: a command run under an agent's session from another project's folder is still that
@@ -68,27 +68,48 @@ function remedy(path: string): string {
     : `restore that file from a copy, or delete its project with otea projects delete ${id}`;
 }
 
-// The harnesses one project noted. A database from before they were noted has none; one that is
-// there and cannot be read stops the command, unless the command is one that goes on without it
-// (`without`: the desktop app's own server, and deleting that very project).
-function harnessesIn(path: string, without: (path: string) => boolean) {
+// The harnesses one database noted. One from before they were noted has none; throws when it is
+// there and cannot be read.
+function readHarnesses(path: string) {
   let db: DatabaseSync | undefined;
   try {
     db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
     return [...selectListenerProcesses(db).values()];
   } catch (error) {
-    if (/no such (table|column)/.test((error as Error).message) || without(path)) return [];
-    throw new OteaError(
-      'forbidden',
-      `Otea could not read a project's data (${path}) to see whether an agent's session runs this command, so it did not do it. Run it again; if that file is damaged, ${remedy(path)}`,
-    );
+    if (/no such (table|column)/.test((error as Error).message)) return [];
+    throw error;
   } finally {
     db?.close();
   }
 }
 
+export function canBeRead(path: string): boolean {
+  try {
+    readHarnesses(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The harnesses one project noted. A database that cannot be read stops the command, unless the
+// command is one that goes on without it (`without`: the desktop app's own server, and deleting a
+// project whose data cannot be read).
+function harnessesIn(path: string, without: (path: string) => boolean) {
+  try {
+    return readHarnesses(path);
+  } catch {
+    if (without(path)) return [];
+    throw new OteaError(
+      'forbidden',
+      `Otea could not read a project's data (${path}) to see whether an agent's session runs this command, so it did not do it. Run it again; if that file is damaged, ${remedy(path)}`,
+    );
+  }
+}
+
 // Whether one of the programs above the command is the session noted for an agent. A terminal is
-// not one: a person who once ran an agent's command by hand would be refused in that window.
+// not one: a person who once ran an agent's command by hand would be refused in that window. Nor is
+// a process of the system's own, which an earlier Otea could note.
 export function agentSessionAmong(
   cwd: string,
   above: readonly ProcessRow[],
@@ -98,7 +119,7 @@ export function agentSessionAmong(
   return databases(cwd).some((path) =>
     harnessesIn(path, without).some(({ harness, harnessStarted }) => {
       const row = harness === null ? undefined : byPid.get(harness);
-      if (row === undefined || isTerminalProgram(row.name)) return false;
+      if (row === undefined || isSystemProcess(row) || isTerminalProgram(row.name)) return false;
       // The id of a session that ended is handed out again.
       return harnessStarted === null || identityOf(row.started, harnessStarted) !== 'another';
     }),
