@@ -24,6 +24,7 @@ import { ItemSheet } from '../views/detail/ItemSheet.tsx';
 import { AskCard } from '../views/hablar/Branch.tsx';
 import { Composer } from '../views/hablar/Composer.tsx';
 import { installDictation } from './controller.ts';
+import { SEND_WAIT_MS } from './Dictation.tsx';
 import { fakeDictation, securePage } from './testing.ts';
 
 // A send pressed while it listens waits for the last words. What the person does meanwhile is the
@@ -71,6 +72,7 @@ afterEach(() => {
   setLanguage('en');
   installDictation(null);
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const turns = async () => {
@@ -401,5 +403,83 @@ describe.each(BOXES)('%s, sent while it listens', (_name, box) => {
     expect(box.sent()).toBe(0);
     // Leaving the box in the wait is said: the person pressed send and nothing went.
     if (how !== 'Cancelar') expect(seen.toasts.join(' ')).toContain('No se envió nada');
+  });
+});
+
+// The last words may take longer than a send waits: it goes with what is seen.
+describe('a send that stops waiting for the last words', () => {
+  const box = () => $('textarea') as HTMLTextAreaElement;
+  const text = (at: number) => {
+    const body = (posted[at] as { body?: unknown } | undefined)?.body;
+    return (body as { text?: string } | undefined)?.text;
+  };
+  const listen = async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    page = mount(
+      <AppTestProvider value={phone()}>
+        <Composer onSent={() => undefined} />
+      </AppTestProvider>,
+    );
+    await settle();
+    await press($('.vc-mic'));
+    await until(() => $('.vc-strip[data-kind="listening"]'));
+    fake.hears('mundo');
+    await act(async () => fake.speak());
+    await turns();
+    expect(box().value).toBe('mundo');
+  };
+  // Holds the computer's answer to what is sent, until the function returned is called.
+  const slowServer = () => {
+    const now = fetch;
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await now(input, init);
+      if (init?.method === 'POST') await held;
+      return response;
+    });
+    return answer;
+  };
+  // Sends while the last words are on their way, and gives up waiting for them.
+  const sendLate = async (last: string) => {
+    const words = fake.wait('transcribe');
+    fake.hears(last);
+    await act(async () => fake.speakOn());
+    await turns();
+    await press($('.hb-send'));
+    await act(async () => vi.advanceTimersByTimeAsync(SEND_WAIT_MS));
+    vi.useRealTimers();
+    await turns();
+    expect(text(0)).toBe('mundo');
+    return async () => {
+      await act(async () => words());
+      await turns();
+    };
+  };
+
+  it('leaves in the box only the words it did not send', async () => {
+    await listen();
+    const come = await sendLate('mundo entero.');
+    expect(box().value).toBe('');
+    await come();
+    expect(box().value).toBe('entero.');
+    expect(posted).toHaveLength(1);
+  });
+
+  it('leaves the box empty when it had sent them all', async () => {
+    await listen();
+    await (await sendLate('Mundo.'))();
+    expect(box().value).toBe('');
+  });
+
+  it('does the same when the words come before the server answers', async () => {
+    await listen();
+    const answer = slowServer();
+    await (await sendLate('Mundo entero.'))();
+    await act(async () => answer());
+    await turns();
+    expect(box().value).toBe('entero.');
   });
 });
