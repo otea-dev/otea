@@ -477,12 +477,11 @@ class Shell {
         void this.waitForSync().then(() => app.quit());
         return;
       }
-      if (IS_MAC && !FAKE && this.update?.kind === 'restart' && !this.restarting) {
-        if (!this.installedOnQuit) {
-          event.preventDefault();
-          this.installOnMacQuit();
-          return;
-        }
+      const ready = this.update?.kind === 'restart' && !this.restarting;
+      if (IS_MAC && !FAKE && ready && !this.installedOnQuit) {
+        event.preventDefault();
+        this.installOnMacQuit();
+        return;
       }
       this.quitting = true;
       this.detach();

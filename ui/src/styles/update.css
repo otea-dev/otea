@@ -241,7 +241,7 @@
   padding: 12px 0;
   border-top: 1px solid var(--rule);
 }
-.wn-older summary {
+.wn-older > summary {
   cursor: pointer;
   font: 400 12px / 1.6 var(--mono);
   color: var(--ink-2);
