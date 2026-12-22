@@ -1484,7 +1484,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 ))}
               </div>
             ) : null}
-            <Decisions events={item.events} now={now} />
+            {/* The answer just given stands in its card above (bodySections): said once. */}
+            <Decisions
+              events={item.events}
+              now={now}
+              said={item.turn !== 'human' ? facts.answered?.asked?.question : undefined}
+            />
             {restFields.length ? (
               <details className="iv2-fold iv2-rest">
                 <summary>

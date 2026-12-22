@@ -1,3 +1,4 @@
+import { serverNow } from '../server-clock.ts';
 import { pageHidden } from './line.ts';
 
 // What arrived on an open page, told from its own events: nothing on the first look, nothing after
@@ -6,7 +7,13 @@ import { pageHidden } from './line.ts';
 
 export const RECENT_MS = 60_000;
 
-export type Seen = { id: string; last: number; offline: boolean };
+export type Seen = {
+  id: string;
+  last: number;
+  // Out of reach, or back with nothing read since: the next read is no news.
+  away: boolean;
+  events: readonly unknown[];
+};
 
 export function arrivedSince<E extends { id: number; at: string }>(
   seen: Seen | null,
@@ -15,9 +22,10 @@ export function arrivedSince<E extends { id: number; at: string }>(
   const { id, events, offline } = look;
   const last = events.reduce((max, e) => Math.max(max, e.id), 0);
   const same = seen?.id === id ? seen : null;
-  const next = { id, last: Math.max(last, same?.last ?? 0), offline };
-  if (!same || same.offline || offline || pageHidden()) return { seen: next, arrived: [] };
-  const from = Date.now() - RECENT_MS;
+  const away = offline || (!!same?.away && same.events === events);
+  const next = { id, last: Math.max(last, same?.last ?? 0), away, events };
+  if (!same || same.away || offline || pageHidden()) return { seen: next, arrived: [] };
+  const from = serverNow() - RECENT_MS;
   return {
     seen: next,
     arrived: events.filter((e) => e.id > same.last && Date.parse(e.at) >= from),

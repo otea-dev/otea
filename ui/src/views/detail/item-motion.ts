@@ -75,6 +75,24 @@ export function dropDecision(): void {
 export const decisionHeld = (item: string): boolean =>
   held?.item === item && Date.now() - held.at < HELD_MS && !reduced() && !pageHidden();
 
+// The question's block is leaving the page with the focus inside: it goes on to what says the answer
+// (its card, or the decision on the phone), else to the item's title, never to the document's start.
+export function keepFocusFrom(block: HTMLElement): void {
+  if (!block.contains(document.activeElement)) return;
+  const root = block.closest<HTMLElement>('.d-grid, .p-item');
+  // Once the page is drawn without it.
+  queueMicrotask(() => {
+    const at = document.activeElement;
+    if (!root?.isConnected || (at && at !== document.body)) return;
+    const to =
+      root.querySelector<HTMLElement>('[data-key="answer"], .decisions') ??
+      root.querySelector<HTMLElement>('.headline');
+    if (!to) return;
+    to.tabIndex = -1;
+    to.focus({ preventScroll: true });
+  });
+}
+
 function answerOf(h: Held, events: readonly ItemEvent[]): ItemEvent | undefined {
   return events.find(
     (e) =>
