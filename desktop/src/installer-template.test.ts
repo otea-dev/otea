@@ -1,0 +1,62 @@
+// The installer's own window (build/installer-look.nsh) is put together through
+// customCheckAppRunning, a macro that stands in for the template's own search for a running app.
+// electron-builder's templates are not its public interface: an upgrade that changes what the macro
+// stands in for, or when it is called, must fail here, not ship an installer that skips the search
+// or keeps an unfinished window. Only where the desktop package is installed (CI's desktop job).
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const desktop = join(import.meta.dirname, '..');
+const templates = join(desktop, 'node_modules', 'app-builder-lib', 'templates', 'nsis');
+
+/** The lines of a script that say something: no blank ones, no comments, trimmed. */
+const lines = (file: string): string[] =>
+  readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith(';') && !line.startsWith('#'));
+
+/** What stands between two lines, the first of them after `from`. */
+function between(script: string[], from: string, to: string): string[] {
+  const start = script.indexOf(from);
+  const end = script.indexOf(to, start + 1);
+  expect(start, from).toBeGreaterThanOrEqual(0);
+  expect(end, to).toBeGreaterThan(start);
+  return script.slice(start + 1, end);
+}
+
+describe.skipIf(!existsSync(templates))('the installer’s hold on the template', () => {
+  const once = () => lines(join(templates, 'include', 'allowOnlyOneInstallerInstance.nsh'));
+  const ours = () => lines(join(desktop, 'build', 'installer.nsh'));
+
+  it('does all the template does when it is not replaced', () => {
+    const replaced = between(once(), '!ifmacrodef customCheckAppRunning', '!macroend');
+    const theirs = replaced.slice(replaced.indexOf('!else') + 1, replaced.indexOf('!endif'));
+    expect(theirs).toEqual([
+      '!insertmacro IS_POWERSHELL_AVAILABLE',
+      '!insertmacro _CHECK_APP_RUNNING',
+    ]);
+    const macro = between(ours(), '!macro customCheckAppRunning', '!macroend');
+    expect(macro.slice(-theirs.length)).toEqual(theirs);
+  });
+
+  it('brings in what the template leaves out when the macro is defined', () => {
+    const left = between(once(), '!ifmacrondef customCheckAppRunning', '!endif');
+    expect(left).toEqual(['!include "getProcessInfo.nsh"', 'Var pid']);
+    expect(ours()).toEqual(expect.arrayContaining(left));
+  });
+
+  it('is called right after the template shows its banner', () => {
+    const section = lines(join(templates, 'installSection.nsh'));
+    const oneClick = section.indexOf('!ifdef ONE_CLICK');
+    const banner = section.findIndex((line) => line.startsWith('SpiderBanner::Show'));
+    const check = section.indexOf('!insertmacro CHECK_APP_RUNNING', oneClick);
+    // The long part (the old version out, the new files in) comes after.
+    const unpack = section.indexOf('!insertmacro installApplicationFiles');
+    expect(oneClick).toBeGreaterThanOrEqual(0);
+    expect(banner).toBeGreaterThan(oneClick);
+    expect(check).toBeGreaterThan(banner);
+    expect(unpack).toBeGreaterThan(check);
+  });
+});

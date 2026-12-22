@@ -18,6 +18,7 @@
     "start": "node build.mjs && electron .",
     "stage": "node scripts/stage-cli.mjs",
     "icons": "node scripts/render-icons.mjs",
+    "installer-art": "node scripts/render-installer.mjs",
     "dist": "node build.mjs && node scripts/stage-cli.mjs && electron-builder --publish never",
     "typecheck": "tsc --noEmit",
     "test": "npm --prefix .. exec -- vitest run desktop"

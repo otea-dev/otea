@@ -8,6 +8,22 @@
 ; started meanwhile (from a shell that did not wait for a silent install, or by hand) waits for the
 ; flag to go instead of loading files only half written (src/install-wait.ts).
 
+; The installer's own window (installer-look.nsh) takes the banner's place where the template hands
+; over just after showing it: customCheckAppRunning. That macro stands in for the template's two
+; lines that look for a running app, so they are repeated here, with what the template only brings in
+; when the macro is not defined (src/installer-template.test.ts fails when the template changes).
+!include "getProcessInfo.nsh"
+Var pid
+!include "${BUILD_RESOURCES_DIR}\installer-look.nsh"
+
+!macro customCheckAppRunning
+  !ifndef BUILD_UNINSTALLER
+    Call oteaDress
+  !endif
+  !insertmacro IS_POWERSHELL_AVAILABLE
+  !insertmacro _CHECK_APP_RUNNING
+!macroend
+
 !macro oteaPath ACTION
   InitPluginsDir
   File "/oname=$PLUGINSDIR\otea-path.ps1" "${BUILD_RESOURCES_DIR}\path.ps1"
@@ -28,10 +44,11 @@
   ${EndIf}
 !macroend
 
-; The one line of the small window an install shows when it is not silent: the person asked for the
-; update (main.ts), or ran the installer themselves. The template's own words are replaced by these
-; (NSIS warning 6030 is that replacement, and warnings are errors here). The window holds one line
-; of about 55 characters; its language is the system's, else English.
+; The one line of the window an install shows when it is not silent: the person asked for the update
+; (main.ts), or ran the installer themselves. The template's own words are replaced by these (NSIS
+; warning 6030 is that replacement, and warnings are errors here). Otea's window and the stock banner
+; it falls back to each hold one line of about 55 characters; its language is the system's, else
+; English.
 !macro customHeader
   !pragma warning push
   !pragma warning disable 6030
