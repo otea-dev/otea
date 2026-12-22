@@ -141,7 +141,8 @@ async function open(browser, url, size, theme, scene, seen, extra = {}) {
     colorScheme: theme,
     isMobile: size.phone,
     hasTouch: size.phone,
-    locale: 'es',
+    // A regional browser for the language's case: the box names the tag it goes by.
+    locale: extra.autoLanguage ? 'es-AR' : 'es',
     reducedMotion: extra.reduced ? 'reduce' : 'no-preference',
   });
   await context.addInitScript(watchFrames);
