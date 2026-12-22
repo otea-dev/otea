@@ -30,6 +30,8 @@ const LIVE_ONLY = [
   '/api/phone',
   '/api/notify',
   '/api/version',
+  // Dictation on the computer: what it has and what it heard are never answered from a copy.
+  '/api/voice',
 ];
 
 export function swRoute(

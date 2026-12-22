@@ -1,7 +1,25 @@
-// Dictation on the device (ui/src/voice): the microphone, its box and its settings.
+// Dictation (ui/src/voice): the microphone, its box and its settings. `voice.computer.*` says of the
+// person's computer what the others say of this device, when the computer transcribes.
 export const voice = {
   'voice.dictate': 'Dictate',
-  'voice.title': 'Dictation on this device',
+  'voice.title': 'Dictation',
+  'voice.computer.consent':
+    'The first time, the {name} model is downloaded from Hugging Face to your computer ({mb} MB). Your audio goes to your computer only, which turns it into text and does not store it.',
+  'voice.computer.checking': 'Trying the model on your computer…',
+  'voice.computer.offline':
+    'The model is not on your computer yet and there is no connection. It is downloaded once.',
+  'voice.computer.full': 'There is no room on your computer for the model.',
+  'voice.computer.memory': 'Your computer did not have enough memory for the model.',
+  'voice.computer.note':
+    'You speak and the words are written where you type. Your audio goes to your computer only, which turns it into text, keeps it in memory just that long, and does not store it.',
+  'voice.computer.here': 'On your computer: {mb} MB',
+  'voice.computer.delete': 'Delete from your computer',
+  'voice.place': 'Where speech becomes text',
+  'voice.place.computer': 'Your computer',
+  'voice.place.here': 'This device',
+  'voice.error.unreachable':
+    'Your computer cannot be reached, so there is no dictation for now. What had been heard is in the box.',
+  'voice.error.busy': 'Your computer is taking another dictation. Try again in a moment.',
   'voice.consent':
     'The first time, the {name} model is downloaded from Hugging Face ({mb} MB). Your audio does not leave this device: it is turned into text here and is not stored.',
   'voice.consent.partial': '{mb} MB are already here.',
@@ -40,7 +58,8 @@ export const voice = {
   'voice.choose.computer': 'On your computer.',
   'voice.choose.size': '{mb} MB',
   'voice.choose.stays': 'Your audio does not leave this device.',
-  'voice.choose.stays.computer': 'Your audio goes to your computer only.',
+  'voice.choose.stays.computer':
+    'It is downloaded to your computer, and your audio goes there only.',
   'voice.error.denied':
     'The browser does not let this page use the microphone. Allow it in the permissions of this site and try again.',
   'voice.error.nomic': 'No microphone was found, or another program holds it.',
