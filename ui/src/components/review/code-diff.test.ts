@@ -165,6 +165,68 @@ describe('reading a code diff', () => {
     });
   });
 
+  const of = (path: string, ...hunks: string[]) =>
+    `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n${hunks.join('\n')}\n`;
+
+  it('never calls a file with no lines to compare the same', () => {
+    const binary =
+      'diff --git a/logo.png b/logo.png\nindex 1..2 100644\nBinary files a/logo.png and b/logo.png differ\n';
+    const mode = 'diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n';
+    const gone =
+      'diff --git a/empty.txt b/empty.txt\ndeleted file mode 100644\nindex e69de29..0000000\n';
+    const { files } = readDiff(binary + mode + gone, binary + mode + gone);
+    expect(files.map((f) => f.since)).toEqual(['changed', 'changed', 'changed']);
+  });
+
+  it('says a second copy of a change, and the same line put elsewhere, are new', () => {
+    const at = (line: number, before: string, after: string) =>
+      `@@ -${line},2 +${line},3 @@\n ${before}\n+log();\n ${after}`;
+    const once = of('a.js', at(1, 'one()', 'two()'));
+    const twice = of('a.js', at(1, 'one()', 'two()'), at(20, 'one()', 'two()'));
+    expect(readDiff(twice, once).files[0]?.hunks.map((h) => h.fresh)).toEqual([false, true]);
+    const elsewhere = of('a.js', at(20, 'nine()', 'ten()'));
+    expect(readDiff(elsewhere, once).files[0]).toMatchObject({
+      since: 'changed',
+      hunks: [{ fresh: true }],
+    });
+  });
+
+  it('lists what the round before changed and this one no longer does', () => {
+    const hunk = (line: number, text: string) =>
+      `@@ -${line},2 +${line},3 @@\n a${line}\n+${text}\n b${line}`;
+    const before = of('a.js', hunk(2, 'kept()'), hunk(40, 'reverted()')) + of('g.js', hunk(1, 'x'));
+    const read = readDiff(of('a.js', hunk(2, 'kept()')), before);
+    expect(read.gone).toEqual(['g.js']);
+    const [file] = read.files;
+    expect(file?.since).toBe('changed');
+    expect(
+      file?.gone.map((h) => h.lines.filter((l) => l.kind === 'add').map((l) => l.text)),
+    ).toEqual([['reverted()']]);
+    // A change written anew at the same place is the new one, not one that left.
+    const rewritten = readDiff(of('a.js', hunk(2, 'kept(1)')), of('a.js', hunk(2, 'kept()')));
+    expect(rewritten.files[0]?.gone).toEqual([]);
+  });
+
+  it('calls a file minified only for a very long line that was added', () => {
+    const long = 'x'.repeat(1500);
+    expect(
+      readDiff(of('a.js', `@@ -1 +1 @@\n-${long}\n+short`)).files[0]?.generated,
+    ).toBeUndefined();
+    expect(readDiff(of('a.js', `@@ -1 +1 @@\n-short\n+${long}`)).files[0]?.generated).toBe(
+      'long-lines',
+    );
+  });
+
+  it('reads 50 000 lines that are all the same without copying its lists for each', () => {
+    const text = of(
+      'a.js',
+      `@@ -0,0 +1,50000 @@\n${'+const value = readSetting();\n'.repeat(50_000).trimEnd()}`,
+    );
+    const start = performance.now();
+    expect(readDiff(text).files[0]?.adds).toBe(50_000);
+    expect(performance.now() - start).toBeLessThan(4000);
+  }, 60_000);
+
   it('lays a removed run beside the added run that replaced it', () => {
     const lines = readDiff(round1).files[0]?.hunks[0]?.lines ?? [];
     const rows = splitRows(lines);

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pageOfDiff, parsedDiff } from '../../../../../src/core/diff-index.ts';
 import { type Mounted, mount, press, settle } from '../../../test-dom.tsx';
@@ -78,6 +79,13 @@ const text = (root: HTMLElement) => root.textContent ?? '';
 const button = (root: HTMLElement, label: string) =>
   [...root.querySelectorAll('button')].find((b) => b.textContent === label);
 
+const key = async (el: Element | null | undefined, name: string) => {
+  await act(async () => {
+    el?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+  });
+  await settle();
+};
+
 const diffFile = (path: string, line: string) =>
   `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1,2 @@\n keep\n+${line}\n`;
 
@@ -124,6 +132,103 @@ describe('the code view', () => {
     );
     expect(text(root)).toContain('rename it');
     expect(text(root)).not.toContain('This place changed');
+  });
+
+  const earlier = (text: string, anchor: ReviewNote['anchor']): ReviewNote => ({
+    id: 1,
+    item: 'k',
+    evidence: 1,
+    text,
+    anchor,
+  });
+
+  it('shows a note of the round before on a change that did not move', async () => {
+    const hunks = (second: string) =>
+      `diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1 +1,2 @@\n one\n+ignored()\n@@ -40 +41,2 @@\n forty\n+${second}\n`;
+    serve(hunks('old()'), hunks('new()'));
+    const note = earlier('you ignored this', {
+      t: 'lines',
+      file: 'a.js',
+      line: 2,
+      side: 'new',
+      quote: 'ignored()',
+    });
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />, [note]);
+    await until(() => root.querySelector('[data-note="1"]'));
+    expect(root.querySelector('[data-note="1"]')?.textContent).toContain('you ignored this');
+    expect(text(root)).toContain('ignored()');
+    expect(root.querySelector('.rv-stale')?.textContent).toContain('you ignored this');
+  });
+
+  it('keeps a file it cannot compare in sight and says so', async () => {
+    const binary =
+      'diff --git a/logo.png b/logo.png\nindex 1..2 100644\nBinary files a/logo.png and b/logo.png differ\n';
+    serve(binary, binary);
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => text(root).includes('logo.png'));
+    expect(text(root)).toContain('Not checked against round 1');
+    expect(text(root)).not.toContain('same as in round 1');
+  });
+
+  it('lists what no longer changes since the round before', async () => {
+    serve(
+      diffFile('a.js', 'const a = 1;') + diffFile('gone.js', 'const g = 1;'),
+      diffFile('a.js', 'const a = 1;'),
+    );
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => text(root).includes('No longer changed'));
+    expect(root.querySelector('.rv-gone')?.textContent).toContain('gone.js');
+  });
+
+  it('folds a very long added line, and says it is folded', async () => {
+    serve(diffFile('a.js', 'short'), diffFile('a.js', 'x'.repeat(1500)));
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => text(root).includes('Very long line'));
+    const fold = () => root.querySelector('.rv-fold')?.getAttribute('aria-expanded');
+    expect(fold()).toBe('false');
+    await press(button(root, 'Show'));
+    await until(() => text(root).includes('xxxx'));
+    expect(fold()).toBe('true');
+  });
+
+  it('says to a screen reader which lines were added and removed', async () => {
+    serve(
+      diffFile('a.js', 'x'),
+      'diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-was\n+now\n',
+    );
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => text(root).includes('now'));
+    const hidden = [...root.querySelectorAll('.rv-ln .visually-hidden')].map((e) => e.textContent);
+    expect(hidden).toEqual(['Removed: ', 'Added: ']);
+  });
+
+  it('lays the two sides apart and notes a line of the old one', async () => {
+    serve(
+      diffFile('a.js', 'x'),
+      'diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-was here\n+is here\n',
+    );
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => text(root).includes('is here'));
+    await press(button(root, 'Split'));
+    const sides = [...root.querySelectorAll('.rv-srow > .rv-ln')];
+    expect(sides.map((s) => s.getAttribute('data-kind'))).toEqual(['del', 'add']);
+    await press(root.querySelector('[aria-label="Choose line 1 (before)"]'));
+    await press(button(root, 'Note line 1'));
+    expect(pinned.at(-1)).toMatchObject({ t: 'lines', side: 'old', quote: 'was here' });
+  });
+
+  it('moves between lines with the arrows and notes with the keyboard', async () => {
+    serve(diffFile('a.js', 'x'), diffFile('a.js', 'const a = 2;'));
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => root.querySelector('[data-pick]'));
+    const picks = [...root.querySelectorAll<HTMLButtonElement>('[data-pick]')];
+    expect(picks.map((p) => p.tabIndex)).toEqual([0, -1]);
+    picks[0]?.focus();
+    await key(picks[0], 'ArrowDown');
+    expect(document.activeElement).toBe(picks[1]);
+    await press(picks[1]);
+    await press(button(root, 'Note line 2'));
+    expect(pinned.at(-1)).toMatchObject({ line: 2, quote: 'const a = 2;' });
   });
 
   it('writes a note on the line that is pressed', async () => {
@@ -174,7 +279,120 @@ describe('the data view', () => {
   });
 });
 
+describe('the data view with the keyboard and a screen reader', () => {
+  const rows = (v: string) => `id,name,qty\n1,${'long '.repeat(30)}end,${v}\n2,two,1\n`;
+
+  it('says before and now, walks the cells and shows the focused one whole', async () => {
+    serve(rows('1'), rows('9'));
+    const root = draw(<DataReview item={itemOf('t.csv', 'file', 'data')} />);
+    await until(() => root.querySelector('[data-at="0:0"]'));
+    const changed = root.querySelector('[data-at="0:2"]');
+    expect(
+      [...(changed?.querySelectorAll('.visually-hidden') ?? [])].map((e) => e.textContent),
+    ).toEqual(['Before: ', 'Now: ']);
+    const first = root.querySelector<HTMLButtonElement>('[data-at="0:0"]');
+    await act(async () => first?.focus());
+    await key(first, 'ArrowRight');
+    expect(document.activeElement?.getAttribute('data-at')).toBe('0:1');
+    const whole = root.querySelector('.rv-picked-v');
+    expect(whole?.textContent).toContain('end');
+    expect(whole?.getAttribute('tabindex')).toBe('0');
+    // Enter on a cell writes the note.
+    await press(document.activeElement);
+    expect(pinned.at(-1)).toMatchObject({ t: 'cell', row: '1', col: 'name' });
+  });
+
+  it('says what each JSON change is, and opens a branch with the arrows', async () => {
+    serve('{"a":1,"gone":2,"same":{"k":1}}', '{"a":3,"new":4,"same":{"k":1}}');
+    const root = draw(<DataReview item={itemOf('t.json', 'file', 'data')} />);
+    await until(() => root.querySelector('.rv-tree'));
+    const said = [...root.querySelectorAll('.rv-changes li')].map((li) =>
+      [...li.querySelectorAll('.visually-hidden')].map((e) => e.textContent).join(''),
+    );
+    expect(said).toEqual(['Before: Now: ', 'Added: ', 'Removed: ']);
+    expect(root.querySelector('.rv-jl[data-status="add"] .visually-hidden')?.textContent).toBe(
+      'Added: ',
+    );
+    const folded = [...root.querySelectorAll<HTMLButtonElement>('.rv-jbtn')].find((b) =>
+      b.textContent?.includes('same'),
+    );
+    await act(async () => folded?.focus());
+    await key(folded, 'ArrowRight');
+    await until(() => text(root).includes('"k"'));
+    expect(text(root)).toContain('"k"');
+  });
+
+  it('says which round is not valid JSON', async () => {
+    serve('{', '{"a":1}');
+    const root = draw(<DataReview item={itemOf('t.json', 'file', 'data')} />);
+    await until(() => text(root).includes('not valid'));
+    expect(text(root)).toContain('The JSON of round 1 is not valid');
+  });
+});
+
 describe('the prose view', () => {
+  const blockOf = (root: HTMLElement, words: string) =>
+    [...root.querySelectorAll<HTMLElement>('.rv-block')].find((b) =>
+      b.textContent?.includes(words),
+    );
+
+  it('gives a removed paragraph a place of its own for a note', async () => {
+    serve('Intro.\n\nThis one leaves.\n\nThe end.', 'Intro.\n\nThe end.');
+    const root = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />);
+    await until(() => text(root).includes('This one leaves.'));
+    await press(blockOf(root, 'leaves')?.querySelector('.rv-plus'));
+    expect(pinned.at(-1)).toMatchObject({ t: 'text', quote: 'This one leaves.' });
+  });
+
+  it('shows a note on a removed paragraph under it, not under the next one', async () => {
+    serve('Intro.\n\nThis one leaves.\n\nThe end.', 'Intro.\n\nThe end.');
+    const note: ReviewNote = {
+      id: 1,
+      item: 'k',
+      evidence: 1,
+      text: 'keep it',
+      anchor: { t: 'text', block: 1, quote: 'This one leaves.' },
+    };
+    const root = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />, [note]);
+    await until(() => text(root).includes('keep it'));
+    expect(blockOf(root, 'This one leaves.')?.textContent).toContain('keep it');
+    expect(blockOf(root, 'The end.')?.textContent).not.toContain('keep it');
+    // And at the top, where it is in sight whatever the view hides.
+    await press(button(root, 'Clean'));
+    expect(root.querySelector('.rv-datanotes')?.textContent).toContain('keep it');
+  });
+
+  it('leaves the deleted words out of what is selected', async () => {
+    serve('We ship two red pears today.', 'We ship two green plums today.');
+    const root = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />);
+    await until(() => root.querySelector('.rv-doc ins'));
+    const paragraph = root.querySelector('.rv-md p') as HTMLElement;
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    await act(async () => {
+      paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    });
+    await press(button(root, 'Note the selection'));
+    expect(pinned.at(-1)).toMatchObject({ quote: 'We ship two green plums today.' });
+  });
+
+  it('never says 0 % when something changed', async () => {
+    const long = 'word '.repeat(600);
+    serve(`${long}one.`, `${long}two.`);
+    const root = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />);
+    await until(() => root.querySelector('.rv-doc ins'));
+    expect(text(root)).toContain('<1 % of the words changed');
+  });
+
+  it('says so when only what it does not draw changed', async () => {
+    serve('[x]: /a\n\nSame words.', '[x]: /b\n\nSame words.');
+    const root = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />);
+    await until(() => text(root).includes('Same words.'));
+    expect(text(root)).toContain('Only what this view does not show changed');
+  });
+
   it('marks the change inside the list and hides it in the clean view', async () => {
     serve('- one apple\n- two pears\n', '- one apple\n- two plums\n');
     const root = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />);

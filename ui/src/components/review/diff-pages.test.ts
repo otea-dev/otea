@@ -61,7 +61,14 @@ describe('a diff read a page at a time', () => {
       true,
     );
     const changed = await source.load(40);
-    expect(changed.earlier).toHaveLength(1);
+    expect(changed.earlier?.patch).toHaveLength(1);
+  });
+
+  it('says which files of the round before are not in this one', async () => {
+    const net = server({ '/now': diffOf(2), '/before': diffOf(4) });
+    const source = await openPaged('/now', '/before', net.get);
+    expect(source.gone.map((e) => e.path)).toEqual(['src/f2.ts', 'src/f3.ts']);
+    expect((await source.load(0)).earlier?.patch).toHaveLength(1);
   });
 
   it('reads two texts handed in whole as one file of a diff', async () => {

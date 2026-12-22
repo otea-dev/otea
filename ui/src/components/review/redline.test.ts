@@ -67,6 +67,13 @@ describe('a document with its changes marked in its own shape', () => {
     expect(changedShare).toBeGreaterThan(0.3);
   });
 
+  it('says an image that points somewhere else, and shows where as text', () => {
+    const [block] = read('![logo](/one.png)', '![logo](/two.png)');
+    expect(block).toContain('<del>one</del><ins>two</ins>');
+    // One with no words of its own is still there to be seen.
+    expect(read('a', 'a ![](/x.png)')[0]).toContain('x.png');
+  });
+
   it('keeps what the document only says as text as text', () => {
     const [block] = read('a', '<img src=x onerror=alert(1)> [x](javascript:alert(1))');
     expect(block).not.toContain('<img');

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parsePlace } from '../../../../src/core/note-place.ts';
 import { readDiff } from './code-diff.ts';
 import { readJson, readTable } from './data-diff.ts';
 import { cellPlace, linesPlace, pathPlace, textPlace } from './stale.ts';
@@ -47,6 +48,65 @@ describe('where a note of the round before stands now', () => {
     const at = (row: string, value: string) =>
       cellPlace(table, { t: 'cell', row, col: 'p', value }).stale;
     expect([at('1', '10'), at('2', '20'), at('3', '30')]).toEqual([true, false, true]);
+  });
+
+  // What the server gives back: the quote trimmed and cut short (src/core/note-place.ts).
+  const kept = (quote: string) => {
+    const parsed = parsePlace({ kind: 'text', quote });
+    return 'place' in parsed && parsed.place.kind === 'text' ? parsed.place.quote : '';
+  };
+
+  it('knows a line again after the server trimmed and cut its quote', () => {
+    const long = `    return ${'a + '.repeat(80)}b;`;
+    const file = diff(`@@ -1 +1,2 @@\n one\n+${long}\n`);
+    const note = {
+      t: 'lines' as const,
+      file: 'a.js',
+      line: 2,
+      side: 'new' as const,
+      quote: kept(long),
+    };
+    expect(linesPlace(file, note)).toMatchObject({ line: 2, stale: false });
+  });
+
+  it('moves a note to another line only when one line alone is what it was about', () => {
+    const note = {
+      t: 'lines' as const,
+      file: 'a.js',
+      line: 9,
+      side: 'new' as const,
+      quote: 'go()',
+    };
+    expect(linesPlace(diff('@@ -1 +1,3 @@\n one\n+go()\n+go()\n'), note).stale).toBe(true);
+    expect(linesPlace(diff('@@ -1 +1,2 @@\n one\n+go()\n'), note)).toMatchObject({
+      line: 2,
+      stale: false,
+    });
+    expect(textPlace(['say go', 'say go', 'no'], { t: 'text', block: 2, quote: 'say go' })).toEqual(
+      { block: 2, stale: true },
+    );
+  });
+
+  it('compares a note on a whole paragraph with the whole paragraph', () => {
+    const was = ['The price is ten.'];
+    const now = ['The price is ten. Except on Sundays.'];
+    const note = { t: 'text' as const, block: 0, quote: 'The price is ten.' };
+    expect(textPlace(now, note, was).stale).toBe(true);
+    expect(textPlace(was, note, was).stale).toBe(false);
+    // Past the length of the quote too.
+    const long = `${'word '.repeat(60)}end`;
+    const cut = { t: 'text' as const, block: 0, quote: kept(long) };
+    expect(textPlace([`${long} more`], cut, [long]).stale).toBe(true);
+    // A phrase is still there when its paragraph grew.
+    expect(textPlace(now, { t: 'text', block: 0, quote: 'price is' }, was).stale).toBe(false);
+  });
+
+  it('counts an empty cell as a value', () => {
+    const table = readTable('id,p\n1,\n2,\n', 'id,p\n1,5\n2,\n');
+    // The server keeps no value for an empty one.
+    const at = (row: string) => cellPlace(table, { t: 'cell', row, col: 'p' }).stale;
+    expect([at('1'), at('2')]).toEqual([true, false]);
+    expect(cellPlace(table, { t: 'cell', row: '1', col: 'p', value: '' }).stale).toBe(true);
   });
 
   it('says a path whose value changed or left', () => {

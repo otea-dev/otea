@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  badJson,
   diffJson,
   jsonLines,
   parseCsv,
@@ -74,7 +75,27 @@ describe('a table read by its keys', () => {
     expect(readTable(undefined, '\uFEFFid,v\n1,a\n').keyCol).toBe('id');
   });
 
-  it('reads 50 000 rows without making an object of every cell', () => {
+  it('shows cells past the header, and counts them as changes', () => {
+    const table = readTable('a,b\n1,x\n2,y\n', 'a,b\n1,x,SECRET\n2,y\n');
+    expect(table.cols).toEqual(['a', 'b', '#3']);
+    expect(table.unnamed).toEqual(['#3']);
+    expect(table.colsAdded).toEqual([]);
+    expect([table.changed, table.differing]).toEqual([1, [0]]);
+    expect(table.row(0).cells[2]).toMatchObject({ before: '', after: 'SECRET', changed: true });
+    // A separator left at a line's end is no column.
+    expect(readTable(undefined, 'a,b\n1,x,\n').cols).toEqual(['a', 'b']);
+  });
+
+  it('places 50 000 rows that left without copying its list for each', () => {
+    const rows = (n: number) =>
+      `id,v\n${Array.from({ length: n }, (_, i) => `${i},${i}`).join('\n')}\n`;
+    const before = rows(50_001);
+    const start = performance.now();
+    expect(readTable(before, rows(1)).removed).toBe(50_000);
+    expect(performance.now() - start).toBeLessThan(4000);
+  }, 60_000);
+
+  it('reads a table of 50 000 rows and gives the cells of any of them', () => {
     const rows = (change: boolean) =>
       `id,name,qty\n${Array.from({ length: 50_000 }, (_, i) => `${i},item ${i},${change && i % 1000 === 0 ? 99 : 1}`).join('\n')}\n`;
     const table = readTable(rows(false), rows(true));
@@ -130,6 +151,14 @@ describe('a JSON read by its paths', () => {
 
   it('writes a key that is no name so that its path stays one path', () => {
     expect(diffJson('{"a.b":1}', '{"a.b":2}')?.changes[0]?.path).toBe('$["a.b"]');
+  });
+
+  it('says which round is not JSON', () => {
+    expect([badJson('{', '{}'), badJson('{}', '{'), badJson(undefined, '{}')]).toEqual([
+      'before',
+      'after',
+      null,
+    ]);
   });
 
   it('gives null for text that is not JSON', () => {
