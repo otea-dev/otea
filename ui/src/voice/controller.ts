@@ -482,7 +482,7 @@ export function createDictation(deps: Deps) {
       if (offerOnly || by.offerOnly) cancel();
       else {
         await again();
-        if (!tap.alive() || state.kind !== 'idle') return settlePress(tap);
+        if (!tap.alive() || (state as State).kind !== 'idle') return settlePress(tap);
       }
     }
     // Another box's microphone: the first ends, its words in its own box, and the tap waits for
