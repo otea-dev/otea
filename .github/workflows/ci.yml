@@ -82,7 +82,8 @@ jobs:
             merge_group) base="$QUEUE_BASE" ;;
           esac
           # No base to compare with (a manual run, a new branch) or no files: run everything.
-          if [ -z "$base" ] || ! git diff --name-only "$base" HEAD > changed.txt 2>/dev/null \
+          # --no-renames: a moved file counts where it was and where it is.
+          if [ -z "$base" ] || ! git diff --name-only --no-renames "$base" HEAD > changed.txt 2>/dev/null \
             || [ ! -s changed.txt ]; then
             echo "site=true" >> "$GITHUB_OUTPUT"
             echo "app=true" >> "$GITHUB_OUTPUT"
