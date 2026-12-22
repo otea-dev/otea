@@ -1,7 +1,11 @@
 /* Changing project loads another page. Where the browser can hold the page you leave while the next
    one draws (cross-document view transitions), the lanes' cord crosses the screen and uncovers the
    new one, the top leading; elsewhere it loads as it always did. projects/switch-cord.ts skips every
-   other navigation. The keyframes are the cord (views/hablar/sides-cord.ts) sampled every 100 ms. */
+   other navigation.
+
+   It lasts 200 ms, so that the page is free by about 250: while a view transition runs a tap
+   reaches nothing on the page, and no style changes that. The keyframes are the cord
+   (views/hablar/sides-cord.ts) sampled, the whole crossing in that time. */
 @view-transition {
   navigation: auto;
   types: project-switch;
@@ -28,13 +32,13 @@
   animation: none;
 }
 :root:active-view-transition-type(project-switch)::view-transition-new(root) {
-  animation: otea-switch-page 800ms linear both;
+  animation: otea-switch-page 200ms linear both;
 }
 :root:active-view-transition-type(project-switch)::view-transition-new(switch-cord) {
   background: var(--you);
   animation:
-    otea-switch-line 800ms linear both,
-    otea-switch-out 160ms linear 640ms both;
+    otea-switch-line 200ms linear both,
+    otea-switch-out 40ms linear 160ms both;
 }
 @media (forced-colors: active) {
   :root:active-view-transition-type(project-switch)::view-transition-new(switch-cord) {
@@ -91,20 +95,7 @@
       0% 100%
     );
   }
-  12.5% {
-    clip-path: polygon(
-      0% 0%,
-      1.4% 0%,
-      0.7% 16.67%,
-      0.1% 33.33%,
-      0% 50%,
-      0% 66.67%,
-      0% 83.33%,
-      0% 100%,
-      0% 100%
-    );
-  }
-  25% {
+  20% {
     clip-path: polygon(
       0% 0%,
       19.2% 0%,
@@ -117,7 +108,7 @@
       0% 100%
     );
   }
-  37.5% {
+  40% {
     clip-path: polygon(
       0% 0%,
       59.4% 0%,
@@ -130,7 +121,7 @@
       0% 100%
     );
   }
-  50% {
+  60% {
     clip-path: polygon(
       0% 0%,
       92.9% 0%,
@@ -143,7 +134,7 @@
       0% 100%
     );
   }
-  62.5% {
+  80% {
     clip-path: polygon(
       0% 0%,
       102% 0%,
@@ -153,32 +144,6 @@
       85.3% 66.67%,
       65.1% 83.33%,
       37.8% 100%,
-      0% 100%
-    );
-  }
-  75% {
-    clip-path: polygon(
-      0% 0%,
-      101.2% 0%,
-      101.4% 16.67%,
-      101.9% 33.33%,
-      102.2% 50%,
-      101.1% 66.67%,
-      95.3% 83.33%,
-      79.2% 100%,
-      0% 100%
-    );
-  }
-  87.5% {
-    clip-path: polygon(
-      0% 0%,
-      100.1% 0%,
-      100.2% 16.67%,
-      100.5% 33.33%,
-      100.9% 50%,
-      101.7% 66.67%,
-      102.1% 83.33%,
-      99.8% 100%,
       0% 100%
     );
   }
@@ -215,25 +180,7 @@
       -1px 0%
     );
   }
-  12.5% {
-    clip-path: polygon(
-      calc(1.4% + 1px) 0%,
-      calc(0.7% + 1px) 16.67%,
-      calc(0.1% + 1px) 33.33%,
-      1px 50%,
-      1px 66.67%,
-      1px 83.33%,
-      1px 100%,
-      -1px 100%,
-      -1px 83.33%,
-      -1px 66.67%,
-      -1px 50%,
-      calc(0.1% - 1px) 33.33%,
-      calc(0.7% - 1px) 16.67%,
-      calc(1.4% - 1px) 0%
-    );
-  }
-  25% {
+  20% {
     clip-path: polygon(
       calc(19.2% + 1px) 0%,
       calc(15% + 1px) 16.67%,
@@ -251,7 +198,7 @@
       calc(19.2% - 1px) 0%
     );
   }
-  37.5% {
+  40% {
     clip-path: polygon(
       calc(59.4% + 1px) 0%,
       calc(53.2% + 1px) 16.67%,
@@ -269,7 +216,7 @@
       calc(59.4% - 1px) 0%
     );
   }
-  50% {
+  60% {
     clip-path: polygon(
       calc(92.9% + 1px) 0%,
       calc(89.7% + 1px) 16.67%,
@@ -287,7 +234,7 @@
       calc(92.9% - 1px) 0%
     );
   }
-  62.5% {
+  80% {
     clip-path: polygon(
       calc(102% + 1px) 0%,
       calc(101.7% + 1px) 16.67%,
@@ -303,42 +250,6 @@
       calc(100.3% - 1px) 33.33%,
       calc(101.7% - 1px) 16.67%,
       calc(102% - 1px) 0%
-    );
-  }
-  75% {
-    clip-path: polygon(
-      calc(101.2% + 1px) 0%,
-      calc(101.4% + 1px) 16.67%,
-      calc(101.9% + 1px) 33.33%,
-      calc(102.2% + 1px) 50%,
-      calc(101.1% + 1px) 66.67%,
-      calc(95.3% + 1px) 83.33%,
-      calc(79.2% + 1px) 100%,
-      calc(79.2% - 1px) 100%,
-      calc(95.3% - 1px) 83.33%,
-      calc(101.1% - 1px) 66.67%,
-      calc(102.2% - 1px) 50%,
-      calc(101.9% - 1px) 33.33%,
-      calc(101.4% - 1px) 16.67%,
-      calc(101.2% - 1px) 0%
-    );
-  }
-  87.5% {
-    clip-path: polygon(
-      calc(100.1% + 1px) 0%,
-      calc(100.2% + 1px) 16.67%,
-      calc(100.5% + 1px) 33.33%,
-      calc(100.9% + 1px) 50%,
-      calc(101.7% + 1px) 66.67%,
-      calc(102.1% + 1px) 83.33%,
-      calc(99.8% + 1px) 100%,
-      calc(99.8% - 1px) 100%,
-      calc(102.1% - 1px) 83.33%,
-      calc(101.7% - 1px) 66.67%,
-      calc(100.9% - 1px) 50%,
-      calc(100.5% - 1px) 33.33%,
-      calc(100.2% - 1px) 16.67%,
-      calc(100.1% - 1px) 0%
     );
   }
   100% {
