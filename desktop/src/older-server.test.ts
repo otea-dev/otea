@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,21 +112,64 @@ describe('the app with a server of another version running', () => {
     60_000,
   );
 
-  // What keeps the terminal's npm update from replacing the files under it (terminal-sync.ts).
-  it('knows that a server of another version runs, for the terminal’s update', async () => {
-    const port = realSyncPort({
+  // What paired phones and bookmarks point at.
+  it('takes the port of the one it replaces', async () => {
+    older = await startOlderServer('npm', 'daemon');
+    const { pid, port } = older;
+
+    connection = await connect(cli, dir, undefined, app(false));
+
+    await servesItself(pid);
+    expect(new URL(connection.url).port).toBe(String(port));
+  }, 60_000);
+
+  // While the person is being asked, the server asked about may give way to another.
+  it('ends only the server it asked about', async () => {
+    older = await startOlderServer('npm', 'foreground', false, '0.9.2');
+    const asked = older;
+    let next: OlderServer | undefined;
+
+    await expect(
+      connect(cli, dir, 0, {
+        ...app(true),
+        confirm: async () => {
+          asked.stop();
+          next = older = await startOlderServer('npm', 'foreground', false, '0.9.2');
+          return true;
+        },
+      }),
+    ).rejects.toThrow('otea serve stop');
+
+    expect(processAlive(next?.pid ?? 0)).toBe(true);
+  }, 60_000);
+
+  const syncPort = () =>
+    realSyncPort({
       app: OTEA_VERSION,
       appBin: [],
       workDir: dir,
       enabled: () => true,
       setEnabled: () => {},
     });
-    expect(port.serverOfOther(OTEA_VERSION)).toBe(false);
+
+  // What keeps the terminal's npm update from replacing the files under it (terminal-sync.ts).
+  it('knows that a server of another version runs, for the terminal’s update', async () => {
+    const port = syncPort();
+    expect(await port.serverOfOther(OTEA_VERSION)).toBe(false);
 
     older = await startOlderServer('npm', 'foreground');
 
-    expect(port.serverOfOther(OTEA_VERSION)).toBe(true);
-    expect(port.serverOfOther('0.9.2')).toBe(false);
+    expect(await port.serverOfOther(OTEA_VERSION)).toBe(true);
+    expect(await port.serverOfOther('0.9.2')).toBe(false);
+  }, 60_000);
+
+  it('is not misled by a record whose process id another program has now', async () => {
+    older = await startOlderServer('npm', 'foreground');
+    // The record is from long before the process under its id started.
+    const before = new Date(Date.now() - 3_600_000);
+    utimesSync(join(home(), 'serve.json'), before, before);
+
+    expect(await syncPort().serverOfOther(OTEA_VERSION)).toBe(false);
   }, 60_000);
 
   it('attaches to a server of its own version', async () => {
