@@ -284,16 +284,20 @@ body:has(.iv2-b-pop) .ask-btn {
   width: 100%;
   margin: 0 0 10px;
 }
-/* the notices on the phone: a sheet from the foot of the screen, with room round it and above the
-   home bar, over a scrim that closes it */
+/* the notices on the phone: a sheet flush with the foot of the screen, its words above the home
+   bar, over a scrim that closes it and covers the page's sticky header too */
+.p-dock:has(.iv2-b-pop) {
+  z-index: 60;
+}
 .p-dock .iv2-b-pop {
   position: fixed;
-  inset-inline: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  inset-inline: 0;
+  bottom: 0;
   z-index: 60;
   max-height: min(72dvh, 560px);
-  border-radius: 16px;
-  padding: 6px 14px 14px;
+  border-width: 1px 0 0;
+  border-radius: 16px 16px 0 0;
+  padding: 6px 14px calc(14px + env(safe-area-inset-bottom, 0px));
 }
 .p-dock .iv2-b-scrim {
   display: block;

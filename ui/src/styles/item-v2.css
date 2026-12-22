@@ -9,6 +9,11 @@
   max-width: var(--col);
   --iv2-gap: 34px;
 }
+/* The bar over the page ends where its column does (its own 40 px of padding reach past it on each
+   side), so its actions stand on the column's edge. */
+.sheet-bar:has(~ .d-grid.iv2) {
+  max-width: calc(var(--col) + 80px);
+}
 .iv2 > section,
 .iv2 > .iv2-blocked {
   margin-top: var(--iv2-gap);

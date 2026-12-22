@@ -1262,6 +1262,24 @@
 .p-item .acts {
   margin-top: 14px;
 }
+/* A stuck item's or one set aside's buttons (Retomar, Reasignar) at a thumb's size. */
+.p-item .acts .btn {
+  min-height: 44px;
+}
+/* «Rama e integración», a fold as its siblings are. */
+.p-branch > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.p-branch > summary::-webkit-details-marker {
+  display: none;
+}
+.p-branch[open] > summary .ic {
+  transform: rotate(180deg);
+}
+.p-branch .p-more .s.warn {
+  color: var(--warn);
+}
 /* The rounds of the step, one segment: Ronda N · … · Comparar. */
 .p-rseg {
   min-inline-size: 0;

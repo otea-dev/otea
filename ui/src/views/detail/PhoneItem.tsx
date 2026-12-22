@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { BoardDefinition } from '../../../../src/core/board/model.ts';
+import { type BoardDefinition, guardedBranch } from '../../../../src/core/board/model.ts';
 import { pairRounds } from '../../../../src/core/pairing.ts';
 import { waitsForPerson } from '../../../../src/core/waiting.ts';
 import { evidenceFileUrl, refusalOf } from '../../api.ts';
@@ -75,7 +75,6 @@ import { takePick } from './pick-intent.ts';
 import { ResponsiveCard } from './ResponsiveCard.tsx';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
-import { TechDetails } from './TechDetails.tsx';
 import { ApproveButton, ASK_MS, BarStatus, useHeldKey } from './v2/DecisionBar.tsx';
 import { deliveryOf } from './v2/parts.ts';
 
@@ -618,14 +617,8 @@ function RoundView({
   handed,
   blind,
   gaps,
-  technical,
-  technicalNotices,
 }: {
   r: PhoneRound;
-  // The branch and what Otea says of it (the newest round's), for the fold of technical details,
-  // with how many notices wait in it.
-  technical?: ReactNode;
-  technicalNotices?: number | undefined;
   // What the step asks of its evidence that is not attached, on the newest round only.
   gaps?: Gaps | undefined;
   // The compare parts judged blind, by module id: their files are never marked (P5-R2-2).
@@ -651,9 +644,8 @@ function RoundView({
 }) {
   // What a person judges leads: a text the step handed in (a draft, the options, the findings) is
   // read here, right under the delivery note; only the plain values (the branch, a commit) wait
-  // behind «Rama e integración».
+  // in «Rama e integración», with the page's other folds.
   const lead = handed?.filter((f) => f.long) ?? [];
-  const plain = handed?.filter((f) => !f.long) ?? [];
   // Every part of the round is a card (the desk's cards): the pictures, the diff, the logs, the other
   // files. Nothing of what was delivered is folded away; only the branch and the fields are.
   const evidence = every ?? r.evidence;
@@ -721,18 +713,6 @@ function RoundView({
         />
         {gaps ? <EvidenceGaps gaps={gaps} required folded={[]} /> : null}
       </section>
-      {/* One fold for the branch and what Otea says of it, and the fields the step handed off (the
-          branch, the commit): «Rama e integración», its notices counted on its summary. */}
-      {technical || plain.length > 0 ? (
-        <TechDetails
-          notices={technicalNotices}
-          title={t('iv2.f.integration')}
-          said={(count) => t('iv2.f.integrationNotices', { count })}
-        >
-          {technical}
-          {plain.length > 0 ? <HandedList fields={plain} agent={r.by} /> : null}
-        </TechDetails>
-      ) : null}
       {r.reason ? (
         <section className="p-part" data-c>
           <Lab>{t('phone.r.yourNote')}</Lab>
@@ -908,7 +888,13 @@ export function PhoneItem(p: PhoneItemProps) {
     [p.board, item],
   );
   // What the round under review hands in is drawn with the round; the rest is shown here.
-  const work = (p.worked ?? []).filter(({ ref }) => !handed.some((h) => h.ref === ref));
+  const worked = (p.worked ?? []).filter(({ ref }) => !handed.some((h) => h.ref === ref));
+  // The branch the board guards and its repository belong to «Rama e integración», not on the page.
+  const guarded = p.board ? guardedBranch(p.board.def) : undefined;
+  const ofBranch = ({ ref }: WorkedSec) => ref === guarded?.id || ref === guarded?.guard.repo;
+  const work = worked.filter((sec) => !ofBranch(sec));
+  const branchWork = worked.filter(ofBranch);
+  const plain = handed.filter((f) => !f.long);
   const [pick, setPick] = useState<number | 'compare' | null>(null);
   const shown = pick === 'compare' ? null : (rounds.find((r) => r.n === pick) ?? rounds[0] ?? null);
   const newest = rounds[0];
@@ -916,6 +902,7 @@ export function PhoneItem(p: PhoneItemProps) {
   // The one reading of what was delivered, the desk's too: where the newest round stands apart from
   // the rest, and the order of the parts' cards.
   const split = deliveredOf(rounds, item.evidence, item.turn);
+  const branchNotices = shown === newest ? (p.technicalNotices ?? 0) : 0;
   const cardOrder = deliveryOf({ item, type: p.type }).parts.map(({ entry }) => entry.id);
 
   // The files the person has opened in the reader, for Aprobar to say what is left unseen.
@@ -1318,8 +1305,6 @@ export function PhoneItem(p: PhoneItemProps) {
             seen={seen}
             handed={shown === newest ? handed : undefined}
             gaps={shown === newest ? gaps : undefined}
-            technical={shown === newest ? p.technical : undefined}
-            technicalNotices={shown === newest ? p.technicalNotices : undefined}
             blind={blind}
             total={distinctFiles(item.evidence)}
             every={shown === newest && !split ? item.evidence : undefined}
@@ -1346,6 +1331,35 @@ export function PhoneItem(p: PhoneItemProps) {
         ) : null}
 
         {work.length ? <Body id={item.id} sections={work} /> : null}
+
+        {/* One fold for the branch: what Otea says of it, the branch and commit the step handed in
+          and the board's branch fields, its notices counted on its summary. A native one, so what
+          it holds is found on the page while closed. */}
+        {(shown === newest && (p.technical || plain.length > 0)) || branchWork.length ? (
+          <details className="p-fold-sec p-branch" data-c>
+            <summary className="p-more">
+              <span className="l">{t('iv2.f.integration')}</span>
+              <span className={branchNotices ? 's warn' : 's'}>
+                {[
+                  guarded ? item.fields[guarded.id] : undefined,
+                  branchNotices
+                    ? t('iv2.f.integrationNotices', { count: branchNotices })
+                    : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <Icon name="chevron" />
+            </summary>
+            <div className="p-fold-body">
+              {shown === newest ? p.technical : null}
+              {shown === newest && plain.length > 0 && newest ? (
+                <HandedList fields={plain} agent={newest.by} />
+              ) : null}
+              {branchWork.length ? <Body id={item.id} sections={branchWork} /> : null}
+            </div>
+          </details>
+        ) : null}
 
         <Fold
           label={t('phone.r.details')}
