@@ -31,6 +31,20 @@ import {
   zoomAt,
 } from './camera.ts';
 import { selectOnce } from './focus.ts';
+import { type Grip, Grips, gripOf, withoutTurn } from './Grips.tsx';
+import {
+  addBreak,
+  fractionAt,
+  type Hand,
+  moveEnd,
+  moveRun,
+  moveTurn,
+  pathOf,
+  shifted,
+  snapTo,
+  type Trace,
+  traceOf,
+} from './hand.ts';
 import {
   BOX,
   LARGE,
@@ -91,7 +105,18 @@ type Props = {
   inset: Inset;
   map: boolean;
   onSelect: (keys: Set<string>) => void;
-  onMove: (moves: Positions) => void;
+  // `carried`: the arrows shaped by hand whose two boxes moved together, gone along with them.
+  onMove: (moves: Positions, carried?: Readonly<Record<string, Hand>>) => void;
+  // Arrows shaped by hand (hand.ts): layout, like the positions. With `onHand`, the arrow chosen
+  // has its handles; without it they are only drawn.
+  hands?: Readonly<Record<string, Hand>> | undefined;
+  onHand?: ((edge: string, hand: Hand | undefined) => void) | undefined;
+  // An end taken onto another box. Without it an end stays on its own.
+  onReconnect?: ((edge: string, end: 'from' | 'to', node: string) => void) | undefined;
+  // Something asked of an arrow that cannot be done.
+  onRefused?: ((text: string) => void) | undefined;
+  // A panel that opens over the drawing moves it into the room left.
+  fitRoom?: boolean | undefined;
   onDropZone: (node: string, zone: string, at: Point) => void;
   onConnect: (from: string, to: string) => void;
   onRename: (target: Target) => void;
@@ -112,7 +137,21 @@ type Gesture = {
   | { t: 'drag'; ids: string[]; from: Positions; to: Positions; over?: string | undefined }
   | { t: 'marquee'; base: Set<string> }
   | { t: 'connect'; from: string; at: Point; over?: string | undefined }
+  | {
+      t: 'shape';
+      id: string;
+      grip: Grip;
+      trace: Trace;
+      hand: Hand | undefined;
+      next?: Hand | undefined;
+      over?: string | undefined;
+    }
 );
+
+const NO_HANDS: Readonly<Record<string, Hand>> = {};
+
+// How near, on screen, a stretch is pulled into line.
+const SNAP = 7;
 
 const rectOf = (p: Point, shape?: Pick<Shaped, 'edge' | 'bleed'>): Shaped => ({
   x: p.x,
@@ -159,6 +198,11 @@ export function DiagramCanvas({
   onAddBox,
   onZoom,
   overlay,
+  hands = NO_HANDS,
+  onHand,
+  onReconnect,
+  onRefused,
+  fitRoom,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -208,7 +252,28 @@ export function DiagramCanvas({
   // be put away.
   const [firstLevel] = useState(() => (large ? 'far' : undefined));
   const detailed = useRef(false);
-  const routes = useMemo(() => (wired ? routeAll(boxes, edges) : UNWIRED), [wired, boxes, edges]);
+  // The arrow being shaped, as it stands under the pointer.
+  const [draft, setDraft] = useState<{ id: string; hand: Hand }>();
+  const handed = useMemo(() => {
+    const m = new Map(Object.entries(hands));
+    if (draft) m.set(draft.id, draft.hand);
+    return m;
+  }, [hands, draft]);
+  // The arrow with handles: the only thing chosen.
+  const [only] = selection;
+  const shaping =
+    onHand && movable && selection.size === 1 && only?.startsWith('e:') ? only.slice(2) : undefined;
+  const shapingNow = useRef(shaping);
+  shapingNow.current = shaping;
+  // The handles keep their size on screen: the zoom the camera rests at.
+  const [rested, setRested] = useState(1);
+  useEffect(() => {
+    if (shaping) setRested(view.current.k);
+  }, [shaping]);
+  const routes = useMemo(
+    () => (wired ? routeAll(boxes, edges, undefined, handed) : UNWIRED),
+    [wired, boxes, edges, handed],
+  );
   const words = useMemo(() => {
     const m = new Map<string, string>();
     for (const e of edges) if (e.label) m.set(e.id, signOf(e) + e.label);
@@ -237,16 +302,20 @@ export function DiagramCanvas({
     }
     return spreadLabels(routes, words, written, pinned);
   }, [routes, words, boxes, nodes, edges, zones, zoned, pins]);
-  const all = useMemo(
-    () =>
-      union([...[...boxes.values()].map(groundOf), ...zoned.values()]) ?? {
+  const all = useMemo(() => {
+    // An arrow shaped by hand may run out past every box.
+    const far = [...routes.values()].flatMap((r) =>
+      r.hand ? r.points.map((p) => ({ x: p.x - 2, y: p.y - 2, w: 4, h: 4 })) : [],
+    );
+    return (
+      union([...[...boxes.values()].map(groundOf), ...zoned.values(), ...far]) ?? {
         x: 0,
         y: 0,
         w: 1,
         h: 1,
-      },
-    [boxes, zoned],
-  );
+      }
+    );
+  }, [boxes, zoned, routes]);
   const bounds = useMemo(() => mapBounds(all), [all]);
   const allNow = useRef(all);
   allNow.current = all;
@@ -275,6 +344,8 @@ export function DiagramCanvas({
     const zs = `${Math.round(Math.min(7, Math.max(1, 0.72 / k)) * 4) / 4}`;
     if (world.current.style.getPropertyValue('--zs') !== zs)
       world.current.style.setProperty('--zs', zs);
+    world.current.style.setProperty('--ik', `${Math.round((1 / k) * 100) / 100}`);
+    if (shapingNow.current) setRested(k);
     settlePins(el, k);
   }, []);
 
@@ -404,12 +475,12 @@ export function DiagramCanvas({
       // All of them: setting overlapping runs apart looks at every arrow.
       const rects = new Map<string, Shaped>();
       for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)));
-      for (const [id, r] of routeAll(rects, edges)) {
+      for (const [id, r] of routeAll(rects, edges, undefined, handed)) {
         const was = s.edges.get(id);
         if (was) s.edges.set(id, { ...was, d: r.d });
       }
     },
-    [edges, boxes],
+    [edges, boxes, handed],
   );
 
   useImperativeHandle(
@@ -494,23 +565,73 @@ export function DiagramCanvas({
 
   // A list, a card or the bar of changes came or went: still fitted, it makes room.
   const room = `${inset.top} ${inset.right} ${inset.bottom} ${inset.left}`;
-  const roomed = useRef(room);
+  const roomed = useRef({ room, inset });
+  const selected = useRef(selection);
+  selected.current = selection;
+  const onStage = useRef({ boxes, routes });
+  onStage.current = { boxes, routes };
+  // A panel came over the drawing. A view the camera chose is fitted into what is left, when some of
+  // it would be under the panel; one the person set only slides, as little as shows what is chosen.
+  const makeRoom = useCallback(
+    (grew: boolean) => {
+      const v = view.current;
+      const i = insetNow.current;
+      const clear = (r: Rect) =>
+        r.x * v.k + v.x >= i.left - 1 &&
+        (r.x + r.w) * v.k + v.x <= size.current.w - i.right + 1 &&
+        r.y * v.k + v.y >= i.top - 1 &&
+        (r.y + r.h) * v.k + v.y <= size.current.h - i.bottom + 1;
+      if (fitted.current || opened.current) {
+        if (grew && clear(allNow.current)) return;
+        opened.current = false;
+        fitted.current = true;
+        flyTo(fitted_(), 440);
+        return;
+      }
+      if (!grew) return;
+      const chosen = union(
+        [...selected.current].flatMap((key) => {
+          if (key.startsWith('n:')) return onStage.current.boxes.get(key.slice(2)) ?? [];
+          const points = onStage.current.routes.get(key.slice(2))?.points ?? [];
+          return points.map((p) => ({ ...p, w: 0, h: 0 }));
+        }),
+      );
+      if (!chosen || clear(chosen)) return;
+      const slide = (from: number, long: number, lo: number, hi: number) =>
+        from < lo ? lo - from : from + long > hi ? Math.max(lo - from, hi - from - long) : 0;
+      const dx = slide(chosen.x * v.k + v.x, chosen.w * v.k, i.left, size.current.w - i.right);
+      const dy = slide(chosen.y * v.k + v.y, chosen.h * v.k, i.top, size.current.h - i.bottom);
+      flyTo({ k: v.k, x: v.x + dx, y: v.y + dy }, 440);
+    },
+    [flyTo, fitted_],
+  );
   useEffect(() => {
-    if (roomed.current === room) return;
-    roomed.current = room;
+    const was = roomed.current;
+    if (was.room === room) return;
+    const i = insetNow.current;
+    roomed.current = { room, inset: i };
+    if (fitRoom) {
+      makeRoom(
+        i.top > was.inset.top ||
+          i.right > was.inset.right ||
+          i.bottom > was.inset.bottom ||
+          i.left > was.inset.left,
+      );
+      return;
+    }
     if (!desk.current || !fitted.current) return;
     const to = fitted_();
     // Never shrunk past reading to make room: what is chosen is brought clear by a slide instead.
     if (to.k >= Math.min(view.current.k, OPENS)) flyTo(to, 440);
     else fitted.current = false;
-  }, [room, flyTo, fitted_]);
-
+  }, [room, flyTo, fitted_, fitRoom, makeRoom]);
   // The map is drawn again: its frame is written again.
   useLayoutEffect(() => {
     apply();
   });
 
   // ---- the change of picture ----
+  const handsSeen = useRef(handed);
   useLayoutEffect(() => {
     const el = world.current;
     if (!el || !wired) return;
@@ -536,8 +657,11 @@ export function DiagramCanvas({
     };
     const was = snapshot.current;
     snapshot.current = now;
+    // An arrow the person shapes is where they put it: nothing to show them arriving.
+    const reshaped = handsSeen.current !== handed;
+    handsSeen.current = handed;
     if (!was) arrive(el, now);
-    else if (unchanged(was, now)) return;
+    else if (unchanged(was, now) || (reshaped && was.stage === stage)) return;
     else if (was.stage.split('/')[0] !== stage.split('/')[0]) {
       // Another diagram altogether: fit it and let it arrive. A flight still on its way to the one
       // before would win over the fit.
@@ -551,7 +675,21 @@ export function DiagramCanvas({
       change(el, was, now);
       if (was.stage !== stage && fitted.current) flyTo(fitted_(), 760);
     }
-  }, [wired, stage, nodes, edges, positions, routes, zoned, apply, stop, flyTo, fitted_, opening]);
+  }, [
+    wired,
+    stage,
+    nodes,
+    edges,
+    positions,
+    routes,
+    handed,
+    zoned,
+    apply,
+    stop,
+    flyTo,
+    fitted_,
+    opening,
+  ]);
 
   // ---- wheel and space ----
   useEffect(() => {
@@ -589,6 +727,28 @@ export function DiagramCanvas({
   }, [go]);
 
   // ---- dragging ----
+  // The shaped arrows whose two boxes are both carried the same way go along whole.
+  const carried = useCallback(
+    (ids: readonly string[], at: Positions): Record<string, Hand> | undefined => {
+      const held = new Set(ids);
+      const by = (id: string) => {
+        const was = spotOf(positions, id);
+        const now = spotOf(at, id);
+        return was && now ? { x: now.x - was.x, y: now.y - was.y } : undefined;
+      };
+      const out: [string, Hand][] = [];
+      for (const e of edges) {
+        const hand = handed.get(e.id);
+        if (!hand?.path || !held.has(e.from) || !held.has(e.to)) continue;
+        const a = by(e.from);
+        const b = by(e.to);
+        if (a && b && a.x === b.x && a.y === b.y) out.push([e.id, shifted(hand, a.x, a.y)]);
+      }
+      return out.length ? Object.fromEntries(out) : undefined;
+    },
+    [edges, handed, positions],
+  );
+
   // Writes the boxes held and their arrows where they are now, without a render.
   const paint = useCallback(
     (ids: readonly string[], at: Positions) => {
@@ -606,10 +766,101 @@ export function DiagramCanvas({
       const attached = new Set(
         edges.filter((e) => held.has(e.from) || held.has(e.to)).map((e) => e.id),
       );
-      for (const [id, r] of routeAll(moved, edges, attached)) write(el, id, r);
+      const going = new Map([...handed, ...Object.entries(carried(ids, at) ?? {})]);
+      for (const [id, r] of routeAll(moved, edges, attached, going)) write(el, id, r);
     },
-    [boxes, edges],
+    [boxes, edges, handed, carried],
   );
+
+  // ---- shaping an arrow ----
+  // The arrow as it stands, ready to be shaped.
+  function standingPath(id: string): Trace | undefined {
+    const edge = edges.find((x) => x.id === id);
+    const route = routes.get(id);
+    const a = edge && boxes.get(edge.from);
+    const b = edge && boxes.get(edge.to);
+    if (!route || !a || !b) return undefined;
+    const path = handed.get(id)?.path;
+    return path
+      ? traceOf(path, a, b)
+      : { points: route.points, from: route.from.side, to: route.to.side, a, b };
+  }
+
+  // What a press on an arrow takes hold of: its words, or the stretch under it.
+  function graspOf(target: Element, trace: Trace, at: Point): Grip {
+    if (target.closest('.dl-label')) return { t: 'label' };
+    const p = toWorld(view.current, at);
+    let best = 0;
+    let near = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < trace.points.length - 1; i++) {
+      const a = trace.points[i] as Point;
+      const b = trace.points[i + 1] as Point;
+      const x = Math.max(Math.min(a.x, b.x), Math.min(Math.max(a.x, b.x), p.x));
+      const y = Math.max(Math.min(a.y, b.y), Math.min(Math.max(a.y, b.y), p.y));
+      const far = Math.hypot(x - p.x, y - p.y);
+      if (far < near) {
+        near = far;
+        best = i;
+      }
+    }
+    return { t: 'run', i: best };
+  }
+
+  // The places a stretch at `axis` is pulled into line with: box middles, the arrow's own
+  // stretches, and the other arrows, on them or at an even gap.
+  function targets(id: string, trace: Trace, axis: 'x' | 'y', skip: readonly number[]) {
+    const out: number[] = [];
+    for (const r of boxes.values()) out.push(axis === 'x' ? r.x + r.w / 2 : r.y + r.h / 2);
+    for (const [edge, r] of routes) {
+      const points = edge === id ? trace.points : r.points;
+      for (let i = 0; i < points.length - 1; i++) {
+        const p = points[i] as Point;
+        const q = points[i + 1] as Point;
+        if (Math.abs(p[axis] - q[axis]) > 0.5) continue;
+        if (edge !== id) out.push(p[axis], p[axis] - 14, p[axis] + 14);
+        else if (!skip.includes(i)) out.push(p[axis]);
+      }
+    }
+    return out;
+  }
+
+  // The hand as the pointer asks it: `p` in the world, `by` how far it came.
+  function shaped(
+    g: Extract<Gesture, { t: 'shape' }>,
+    p: Point,
+    by: Point,
+    free: boolean,
+  ): Hand | undefined {
+    const { trace, grip, hand } = g;
+    const reach = free ? 0 : SNAP / view.current.k;
+    const path = () => hand?.path ?? pathOf(trace.points, trace.from, trace.to, trace.a, trace.b);
+    const kept = (next: Trace): Hand => ({
+      ...hand,
+      path: pathOf(next.points, next.from, next.to, next.a, next.b),
+    });
+    const put = (value: number, axis: 'x' | 'y', skip: readonly number[]) =>
+      Math.round(snapTo(value, targets(g.id, trace, axis, skip), reach));
+    if (grip.t === 'run' || grip.t === 'break') {
+      const a = trace.points[grip.i] as Point;
+      const b = trace.points[grip.i + 1] as Point;
+      const axis = Math.abs(a.y - b.y) < 0.5 ? 'y' : 'x';
+      const value = put(a[axis] + by[axis], axis, [grip.i]);
+      if (grip.t === 'run') return kept(moveRun(trace, grip.i, value));
+      if (Math.abs(value - a[axis]) < 1) return hand;
+      // The new turn stands where the hand took hold.
+      return kept(addBreak(trace, grip.i, { x: p.x - by.x, y: p.y - by.y }, value));
+    }
+    if (grip.t === 'turn') {
+      const at = trace.points[grip.k] as Point;
+      const near = [grip.k - 1, grip.k];
+      const to = { x: put(at.x + by.x, 'x', near), y: put(at.y + by.y, 'y', near) };
+      return kept(moveTurn(trace, grip.k, to));
+    }
+    if (grip.t === 'end')
+      return { ...hand, path: moveEnd(path(), grip.end, p, trace.a, trace.b, reach) };
+    const along = fractionAt(trace.points, p);
+    return { ...hand, label: free ? along : snapTo(along, [0.5], 0.03) };
+  }
 
   const local = (e: { clientX: number; clientY: number }): Point => {
     const r = (root.current as HTMLDivElement).getBoundingClientRect();
@@ -624,7 +875,7 @@ export function DiagramCanvas({
 
   function down(e: React.PointerEvent<HTMLDivElement>) {
     const target = e.target as Element;
-    if (target.closest('.dl-float, .dl-map, input')) return;
+    if (target.closest('.dl-float, .dl-map, input, [data-grip-auto]')) return;
     if (e.button === 2) return;
     stop();
     const at = local(e);
@@ -640,7 +891,15 @@ export function DiagramCanvas({
     const key = box ? keyOf({ node: box }) : edge ? keyOf({ edge }) : undefined;
     const base = { start: at, last: at, moved: false, tap: { key, shift: e.shiftKey } };
     const panning = e.button === 1 || space.current;
-    if (!panning && editable && port && box) {
+    // A handle of the chosen arrow, or any arrow's line or words taken in the hand.
+    const held = target.closest('[data-grip]')?.getAttribute('data-grip');
+    const taken = held ? shaping : onHand && movable && !e.shiftKey ? edge : undefined;
+    const trace = !panning && taken ? standingPath(taken) : undefined;
+    if (trace && taken) {
+      const grip = held ? gripOf(held) : graspOf(target, trace, at);
+      const hand = handed.get(taken);
+      gesture.current = { ...base, t: 'shape', id: taken, grip, trace, hand };
+    } else if (!panning && editable && port && box) {
       const r = boxes.get(box) as Rect;
       const side = port.getAttribute('data-port');
       const from =
@@ -695,7 +954,18 @@ export function DiagramCanvas({
     const dx = at.x - g.start.x;
     const dy = at.y - g.start.y;
     if (g.t === 'pan') go({ ...g.view, x: g.view.x + dx, y: g.view.y + dy });
-    else if (g.t === 'drag') {
+    else if (g.t === 'shape') {
+      const k = view.current.k;
+      const to = toWorld(view.current, at);
+      g.next = shaped(g, to, { x: dx / k, y: dy / k }, e.altKey);
+      // An end over another box asks to reach it instead.
+      const edge = edges.find((x) => x.id === g.id);
+      const end = g.grip.t === 'end' ? g.grip.end : undefined;
+      const hit = end && onReconnect ? boxAt(e) : undefined;
+      g.over = hit && end && edge && hit !== edge[end] ? hit : undefined;
+      mark('.dl-box', 'data-id', g.over, 'data-target');
+      if (g.next) setDraft({ id: g.id, hand: g.next });
+    } else if (g.t === 'drag') {
       const k = view.current.k;
       g.to = {};
       for (const id of g.ids) {
@@ -776,9 +1046,21 @@ export function DiagramCanvas({
     if (!g) return;
     if (cancelled) {
       if (g.t === 'drag') paint(g.ids, g.from);
+      if (g.t === 'shape') setDraft(undefined);
+      return;
+    }
+    if (g.t === 'shape' && g.moved) {
+      setDraft(undefined);
+      const end = g.grip.t === 'end' ? g.grip.end : undefined;
+      if (g.over && end) onReconnect?.(g.id, end, g.over);
+      else if (g.next) onHand?.(g.id, g.next);
+      // Shaped by its line, it is the arrow in hand from then on.
+      if (!selection.has(keyOf({ edge: g.id }))) onSelect(new Set([keyOf({ edge: g.id })]));
       return;
     }
     if (!g.moved) {
+      // A handle only pressed: the arrow stays chosen.
+      if (g.t === 'shape' && !g.tap.key) return;
       const { key, shift } = g.tap;
       if (!key) onSelect(new Set());
       else if (shift) {
@@ -793,7 +1075,7 @@ export function DiagramCanvas({
       const [id] = g.ids;
       settled(g.to);
       if (g.over && id) onDropZone(id, g.over, spotOf(g.to, id) as Point);
-      else onMove(g.to);
+      else onMove(g.to, carried(g.ids, g.to));
     } else if (g.t === 'connect' && g.over) onConnect(g.from, g.over);
   }
 
@@ -858,6 +1140,36 @@ export function DiagramCanvas({
       .filter(Boolean)
       .join(', ');
   };
+  function drop(grip: Grip) {
+    const trace = grip.t === 'turn' && shaping ? standingPath(shaping) : undefined;
+    if (grip.t !== 'turn' || !shaping || !trace) return;
+    const next = withoutTurn(trace, handed.get(shaping), grip.k);
+    if (next) onHand?.(shaping, next);
+    else onRefused?.(t('live.hand.needed'));
+  }
+  function grips() {
+    if (!shaping || !onHand) return null;
+    const edge = edges.find((x) => x.id === shaping);
+    const route = routes.get(shaping);
+    const trace = standingPath(shaping);
+    if (!edge || !route || !trace) return null;
+    const name = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
+    const written = words.get(shaping);
+    return (
+      <Grips
+        route={route}
+        trace={trace}
+        hand={handed.get(shaping)}
+        words={written ? (labels.get(shaping) ?? route.label) : undefined}
+        wordsWide={(written?.length ?? 0) * 6 + 16}
+        from={name(edge.from)}
+        to={name(edge.to)}
+        k={rested}
+        onShape={(hand) => onHand(edge.id, hand)}
+        onRefused={(text) => onRefused?.(text)}
+      />
+    );
+  }
   const zoneList = [...zoned].sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h);
   const renamingEdge = renaming && 'edge' in renaming ? renaming.edge : undefined;
   const renameRoute = renamingEdge ? routes.get(renamingEdge) : undefined;
@@ -870,6 +1182,7 @@ export function DiagramCanvas({
       data-level={firstLevel}
       data-changes={changed || undefined}
       data-editable={editable || undefined}
+      data-shaping={movable && onHand ? '' : undefined}
       data-focus={focus.on || undefined}
       data-dim={dimSame || undefined}
       tabIndex={-1}
@@ -879,10 +1192,17 @@ export function DiagramCanvas({
       onPointerCancel={(e) => end(true, e.pointerId)}
       onPointerLeave={() => setHover(undefined)}
       onDoubleClick={(e) => {
+        const under = document.elementsFromPoint(e.clientX, e.clientY);
+        // A handle, not what lies under it: on a turn, a double click takes it out.
+        const held = under[0]?.closest('[data-grip], [data-grip-auto]');
+        if (held) {
+          const name = held.getAttribute('data-grip');
+          if (name) drop(gripOf(name));
+          return;
+        }
         if (!editable) return;
         const t = e.target as Element;
         if (t.closest('.dl-float, .dl-map, input')) return;
-        const under = document.elementsFromPoint(e.clientX, e.clientY);
         const box = under.find((x) => x.classList.contains('dl-box'));
         const edge = under.find((x) => x.closest('.dl-edge'))?.closest('.dl-edge');
         const id = box?.getAttribute('data-id');
@@ -1014,6 +1334,7 @@ export function DiagramCanvas({
           <rect ref={marquee} className="dl-marquee" width="0" rx="8" />
         </svg>
         {overlay}
+        {grips()}
         {renamingEdge && renameRoute ? (
           <input
             className="dl-rename dl-rename-edge"
