@@ -165,6 +165,14 @@ describe('what is new, several versions', () => {
   });
 });
 
+describe('«Look for updates» with one ready', () => {
+  it('still looks: a newer one may be out', async () => {
+    await desk(view({ look: true }));
+    await press(buttonNamed(document.body, 'Look for updates'));
+    expect(calls).toContain('look');
+  });
+});
+
 describe('«Restart and update»', () => {
   it('says it is looking, then that there is a newer one, with its progress and a way to stop', async () => {
     await desk(view());

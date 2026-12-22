@@ -52,7 +52,7 @@ export function UpdateStatus() {
           variant="quiet"
           size="sm"
           className="ver-look"
-          disabled={looking || ready || !!coming}
+          disabled={looking || !!coming || view.restarting !== undefined}
           aria-busy={looking}
           onClick={() => void lookForUpdates()}
         >
