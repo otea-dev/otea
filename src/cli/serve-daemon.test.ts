@@ -202,16 +202,36 @@ describe('serve start, status and stop', () => {
     const second = await fetch(link, { redirect: 'manual' });
 
     expect(first.status).toBe(302);
-    expect(first.headers.get('set-cookie')).toContain(`=${ensureUiToken(home())}`);
+    // A session of the browser's own, never the key.
+    expect(first.headers.get('set-cookie')).toMatch(/^otea_session_\d+=b[0-9a-f]{12}\./);
+    expect(first.headers.get('set-cookie')).not.toContain(ensureUiToken(home()));
     expect(second.status).toBe(401);
-    // A second start prints another one, and the key still signs in (otea open uses it).
+    // A second start prints another one.
     const again = await spawnCli(repo.dir, 'serve', 'start', '--no-open');
     expect(/Sign a browser in at (\S+) /.exec(again.out)?.[1]).not.toBe(link);
-    const origin = new URL(link).origin;
-    expect(
-      (await fetch(`${origin}/auth?token=${ensureUiToken(home())}`, { redirect: 'manual' })).status,
-    ).toBe(302);
   }, 60_000);
+
+  // A home whose key this version made has no browser that ever held it: the key signs nobody in.
+  // And changing the key takes the links that were waiting with it.
+  it('never takes a new key at /auth, and drops the links waiting when the key changes', async () => {
+    rmSync(join(home(), 'ui-token'), { force: true });
+    const signIn = async (origin: string, token: string) =>
+      (await fetch(`${origin}/auth?token=${token}`, { redirect: 'manual' })).status;
+    const serve = () => spawnCli(repo.dir, 'serve', 'start', '--no-open', '--port', '0');
+    const started = await serve();
+    const link = new URL(/Sign a browser in at (\S+) \(works once/.exec(started.out)?.[1] ?? '');
+    expect(await signIn(link.origin, ensureUiToken(home()))).toBe(401);
+    expect((await spawnCli(repo.dir, 'serve', 'stop')).code).toBe(0);
+
+    rmSync(join(home(), 'ui-token'));
+    const again = await serve();
+
+    const fresh = new URL(/Sign a browser in at (\S+) \(works once/.exec(again.out)?.[1] ?? '');
+    const waiting = link.searchParams.get('token') ?? '';
+    expect(await signIn(fresh.origin, waiting)).toBe(401);
+    expect(await signIn(fresh.origin, ensureUiToken(home()))).toBe(401);
+    expect(await signIn(fresh.origin, fresh.searchParams.get('token') ?? '')).toBe(302);
+  }, 90_000);
 
   // P6-F4: a restart without --port came back on 4400, and the bookmarks of the port before died.
   it('starts again on the port it last ran on, and says so', async () => {

@@ -260,6 +260,28 @@ export const surfaces = {
   'settings.repos': 'repos',
   'settings.reposNote':
     "Otea writes only {agents}, when an agent runs otea connect, and git's {hook} hook, if you make the gate hard, into your repos. It writes no agent's config.",
+  // The browsers signed in on this computer (src/app/browser-sessions.ts).
+  'browsers.section': 'Browsers signed in',
+  'browsers.sectionSub': 'who can act as you on this computer',
+  'browsers.app': 'Desktop app',
+  'browsers.other': 'A browser',
+  'browsers.command': 'An otea command',
+  'browsers.today': 'today',
+  'browsers.meta': 'signed in {since} · last used {used}',
+  'browsers.metaCurrent': 'this one · signed in {since}',
+  'browsers.metaApp':
+    'stays while the app is in use here, or until 30 days unused · last used {used}',
+  'browsers.metaAppCurrent':
+    'this one · stays while the app is in use here, or until 30 days unused',
+  'browsers.signOut': 'Sign out',
+  'browsers.close': 'Close',
+  'browsers.closeLabel': 'Close {name}',
+  'browsers.closeOthers': 'Close the others',
+  'browsers.closedOthers': { one: '{count} other closed.', other: '{count} others closed.' },
+  'browsers.noneClosed': 'No other in the list to close.',
+  'browsers.earlier': 'Browsers with the earlier sign-in must sign in again.',
+  'browsers.hint':
+    'A browser unused for 30 days is signed out, and otea open signs it in again. Until then a private window or a cleared browser can stay listed, and one with several tabs at the update can show more than once.',
   // Disk space (src/app/disk.ts).
   'space.section': 'Disk space',
   'space.sectionSub': 'what closed items keep',

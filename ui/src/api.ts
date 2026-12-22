@@ -40,6 +40,8 @@ import { noteServerDate } from './server-clock.ts';
 import { leaveStaleProject, NO_PROJECT } from './stale-project.ts';
 import type { TopicList, TopicRead } from './topics.ts';
 import type {
+  BrowserSession,
+  ClosedOthers,
   CollectionView,
   EvidenceRole,
   GitHookInstall,
@@ -615,6 +617,19 @@ export function postDeviceTestPush(id: string): Promise<TestPush> {
 
 export async function revokeDevice(id: string): Promise<void> {
   await post(`/api/devices/${encodeURIComponent(id)}/revoke`, {});
+}
+
+// The browsers signed in on this computer (the signed-in desk only).
+export async function fetchBrowsers(signal: AbortSignal): Promise<BrowserSession[]> {
+  return (await get('/api/browsers', signal)).json();
+}
+
+export async function closeBrowser(id: string): Promise<void> {
+  await post(`/api/browsers/${encodeURIComponent(id)}/close`, {});
+}
+
+export async function closeOtherBrowsers(): Promise<ClosedOthers> {
+  return post('/api/browsers/close-others', {});
 }
 
 // A refused pairing keeps the server's code (invalid_code, code_expired, too_many_attempts…),

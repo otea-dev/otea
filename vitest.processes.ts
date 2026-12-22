@@ -29,6 +29,7 @@ export const SPAWNS_PROCESSES = [
   'desktop/src/shims.test.ts',
   // Found by src/test-no-spawn.ts: each of these starts git, Node, a shell or npm, in its own
   // body or through the code it tests (a project made with initProject, a copy, a worktree).
+  'desktop/src/app-session.test.ts',
   'desktop/src/bundled-paths.test.ts',
   'desktop/src/older-server.test.ts',
   'desktop/src/path-script.test.ts',

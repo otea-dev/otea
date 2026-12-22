@@ -13,21 +13,24 @@ import type { Item, Lease } from './types.ts';
 export type Connection = 'connecting' | 'live' | 'reconnecting';
 
 // version: bumped on every change to the items; presence: on every change to who is connected
-// (a session seen, a harness named, a lease taken or given back).
+// (a session seen, a harness named, a lease taken or given back); opened: each time the stream is
+// there again.
 // retry: opens the stream again and reads everything again now (the offline line's Reintentar).
 export type Live = {
   connection: Connection;
   version: number;
   presence: number;
+  opened: number;
   retry: () => void;
 };
 
-const RETRY_MS = 10_000;
+export const RETRY_MS = 10_000;
 
 export function useLive(url = '/api/stream'): Live {
   const [connection, setConnection] = useState<Connection>('connecting');
   const [version, setVersion] = useState(0);
   const [presence, setPresence] = useState(0);
+  const [opened, setOpened] = useState(0);
   const retryRef = useRef<() => void>(() => undefined);
   const retryNow = useCallback(() => retryRef.current(), []);
   useEffect(() => {
@@ -42,6 +45,7 @@ export function useLive(url = '/api/stream'): Live {
       source = new EventSource(apiUrl(url));
       source.addEventListener('ready', () => {
         setConnection('live');
+        setOpened((current) => current + 1);
         refresh();
       });
       source.addEventListener('change', refresh);
@@ -78,7 +82,7 @@ export function useLive(url = '/api/stream'): Live {
       source.close();
     };
   }, [url]);
-  return { connection, version, presence, retry: retryNow };
+  return { connection, version, presence, opened, retry: retryNow };
 }
 
 export function useRemote<T>(

@@ -8,16 +8,19 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../app/project.ts';
 import { createServer, type OteaServer } from './server.ts';
 import {
+  endProgramSession,
   issueSignInLink,
   redeemSignInLink,
   SIGNIN_DIR,
   SIGNIN_LINK_LIFETIME_MS,
+  signInByLink,
 } from './signin-links.ts';
 import { memoryProject, request, TOKEN } from './testing.ts';
 
@@ -37,6 +40,24 @@ describe('single-use sign-in links', () => {
   });
 
   afterEach(() => rmSync(home, { recursive: true, force: true, maxRetries: 10 }));
+
+  // A server from before each browser had a session sets the key itself as the cookie: a command
+  // that kept it would send the key back with its next request.
+  it('takes no cookie that is not a session, and says to restart the server', async () => {
+    const older = createHttpServer((_request, response) => {
+      response.writeHead(302, { location: '/', 'set-cookie': `otea_session_1=${TOKEN}; Path=/` });
+      response.end();
+    });
+    await new Promise<void>((resolve) => older.listen(0, '127.0.0.1', resolve));
+    const { port } = older.address() as { port: number };
+
+    await expect(signInByLink(`http://127.0.0.1:${port}`, home, 'x')).rejects.toThrow(
+      /otea serve stop/,
+    );
+
+    older.closeAllConnections();
+    older.close();
+  });
 
   it('works once', () => {
     const link = issueSignInLink(home);
@@ -242,22 +263,34 @@ describe('single-use sign-in links', () => {
       project.db.close();
     });
 
-    it('signs in once, with the same session the key gives, and never again', async () => {
+    it('signs in once, with a session of its own, and never again', async () => {
       const link = issueSignInLink(home);
 
       const first = await request(server, `/auth?token=${link}`);
       expect(first.status).toBe(302);
-      expect(first.headers.get('set-cookie')).toBe(
-        `otea_session_4400=${TOKEN}; Path=/; HttpOnly; SameSite=Strict`,
+      expect(first.headers.get('set-cookie')).toMatch(
+        /^otea_session_4400=b[0-9a-f]{12}\.[A-Za-z0-9_-]{43}; Max-Age=2592000; Path=\/; HttpOnly; SameSite=Strict$/,
       );
       const second = await request(server, `/auth?token=${link}`);
       expect(second.status).toBe(401);
       expect(second.headers.get('set-cookie')).toBeNull();
     });
 
-    it('still takes the key, which is what otea open and the desktop app use', async () => {
+    it('still takes the key, which is what an older otea or desktop app sends', async () => {
       expect((await request(server, `/auth?token=${TOKEN}`)).status).toBe(302);
       expect((await request(server, `/auth?token=${TOKEN}`)).status).toBe(302);
+    });
+  });
+
+  // A server from before sessions answers a link with the key as its cookie.
+  describe('a command on a server from before sessions', () => {
+    it('has no session to end, and puts nothing of that cookie in an address', async () => {
+      const sent = vi.spyOn(globalThis, 'fetch');
+
+      await endProgramSession('http://127.0.0.1:4400', `otea_session_4400=${TOKEN}`);
+
+      expect(sent).not.toHaveBeenCalled();
+      sent.mockRestore();
     });
   });
 });
