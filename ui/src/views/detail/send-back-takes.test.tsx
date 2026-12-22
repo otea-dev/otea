@@ -180,7 +180,7 @@ const frames = async (n = 40) => {
   }
 };
 async function openReader(root: HTMLElement) {
-  await press(named(root, /leer uno a uno/i));
+  await press(named(root, /leer uno a uno|revisar la entrega/i));
   expect(dialog()).not.toBeNull();
   return dialog() as HTMLElement;
 }

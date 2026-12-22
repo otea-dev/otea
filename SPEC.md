@@ -47,8 +47,8 @@ and one send-back that carries them all. It is the reason to choose Otea over a 
   becomes a string of springs on the lanes' own engine (`Cord`, the same curves), sweeping top to foot to uncover the
   review behind it, no leading thread; the dot rides the route with an undulating trail on approve and send back.
 - Sending back from the review uses the notes left as the reason; no second ask.
-- The item page's decision bar is the flush band at the pane's foot (variant B), one row, short status left, larger
-  buttons (`.local/backlog/V2/barra/b2/`).
+- The item page's decision bar is the flush band at the pane's foot (variant B, composition b3: the short status
+  centred above two equal-width buttons, Devolver left and Aprobar right) (`.local/backlog/V2/barra/b3/`).
 - Every invariant in `AGENTS.md` keeps holding; what an invariant requires may move or fold, never vanish. The
   shown-facts, review-notices, rounds and decisions guard tests pass at every milestone.
 - One send-back is atomic (all notes and the move, or nothing). The server stays permissive for agents and the CLI.

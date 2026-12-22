@@ -14,7 +14,9 @@ import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/index.ts';
 import { useBlind, useSideWord } from '../../preset-words.ts';
 import type { Evidence } from '../../types.ts';
+import type { PressHow } from '../../views/detail/caution.ts';
 import type { ItemNote } from '../../views/detail/notes.ts';
+import { useHeldKey } from '../../views/detail/v2/DecisionBar.tsx';
 import { keepDraftThen, sendThenClear } from '../note-send.ts';
 import { readerStep } from './arrows.ts';
 import { pickNoteText, pickOf } from './blind-pick.ts';
@@ -183,8 +185,15 @@ export type ReaderDecide = {
       }
     | undefined;
   // `hold`: true when the move waits for a second press (its line shows here in `warn`), so a
-  // host that closes the reader first leaves it open instead.
-  approve?: { label: string; onClick: () => void; hold?: () => boolean } | undefined;
+  // host that closes the reader first leaves it open instead. Both get how the press came: a
+  // double-click or a held key is no second press.
+  approve?:
+    | {
+        label: string;
+        onClick: (how?: PressHow) => void;
+        hold?: (how?: PressHow) => boolean;
+      }
+    | undefined;
   // What waits for the second press, said where the person is: a refusal-weight line, never a hold.
   warn?: string | undefined;
   // What the person should know before Aprobar (the attached diff is not what lands, what the
@@ -512,6 +521,8 @@ export function EvidenceReader({
   };
   // Devolver from here: what it answers, said where the person is, never a press that did nothing.
   const [backSays, setBackSays] = useState<string | null>(null);
+  // Aprobar from here is told how it was pressed, as the decision bar's is.
+  const keys = useHeldKey();
   const goBack = (back: NonNullable<ReaderDecide['back']>) =>
     withDraft((left) => {
       setBackSays(null);
@@ -607,7 +618,12 @@ export function EvidenceReader({
           type="button"
           className="btn primary"
           disabled={sending || waitsForDiff}
-          onClick={withDraft(decide.approve.onClick)}
+          onClick={(e) => {
+            // Read at the press: the note typed here may go first.
+            const how = { detail: e.detail, held: keys.held() };
+            withDraft((typed) => decide.approve?.onClick({ ...how, typed }))();
+          }}
+          {...keys.props}
         >
           {decide.approve.label}
         </button>

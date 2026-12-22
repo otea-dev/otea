@@ -161,6 +161,31 @@ export function distinctFiles(evidence: readonly { id: number; sha256?: string }
   return unopenedOf(evidence, new Set()).total;
 }
 
+// What the delivery shows, one reading for the desk and the phone: after several rounds, the last one
+// handed in apart from every other file. Null where there is no such split and every file is shown:
+// one round or none, or, while the agent is at work or asks, files it attached since that round and
+// has not handed in. `reviewing`: that round waits for the person's verdict.
+export function deliveredOf(
+  rounds: readonly PhoneRound[],
+  evidence: readonly Evidence[],
+  turn: 'human' | 'agent' | 'none',
+  asking: boolean,
+) {
+  const [newest] = rounds;
+  if (!newest || rounds.length < 2) return null;
+  const since = (e: Evidence) => e.actor.kind !== 'human' && e.createdAt > newest.at;
+  if ((turn === 'agent' || asking) && evidence.some(since)) return null;
+  const reviewing = turn === 'human' && !asking;
+  const current = new Set(newest.evidence.map(({ id }) => id));
+  const here = new Set(newest.evidence.flatMap(({ sha256 }) => (sha256 ? [sha256] : [])));
+  // The ones whose bytes this round holds already are not counted twice.
+  const others = distinctFiles(
+    evidence.filter(({ id, sha256 }) => !current.has(id) && !(sha256 && here.has(sha256))),
+  );
+  const fresh = distinctFiles(newest.evidence);
+  return { n: newest.n, current, fresh, others, all: fresh + others, reviewing };
+}
+
 // The board part each evidence module is, by module id: the same file attached to two parts (a
 // recording and its frames strip) then reads as two parts, not as a duplicate. A module without a
 // part's name (a preset's) is left out, and its files read by their kind.
