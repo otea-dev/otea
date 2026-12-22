@@ -10,7 +10,8 @@ import type { Evidence, TypeView } from '../../types.ts';
 import { DeskReader } from '../evidence/DeskReader.tsx';
 import type { ReaderNote } from '../evidence/EvidenceViewer.tsx';
 import { ItemReview } from '../evidence/item-evidence.ts';
-import { forgetDraftsForTests, PhoneReview } from './phone/PhoneReview.tsx';
+import { PhoneReview } from './phone/PhoneReview.tsx';
+import { forgetDraftsForTests } from './unsent.ts';
 
 // What the reader the review replaced did, and the review does too, on the desk and on the phone: the
 // pick of a compare judged blind, a comment not yet sent changed, and the round an older file is from.

@@ -47,6 +47,7 @@ import {
   type ReviewNote,
 } from '../notes.ts';
 import { ICON, stateWord, useOlderRound } from '../Rail.tsx';
+import { forgetDrafts, useDrafts } from '../unsent.ts';
 import { useHandIn } from '../use-hand-in.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
@@ -109,10 +110,6 @@ type Composer = Place & {
 // What is written in a box and not sent yet; `tried` is what was last sent under its id, and
 // `wrote` the hand-off it was written on.
 type Draft = Composer & { text: string; tried?: string; wrote?: string | undefined };
-
-// Words typed and not sent are kept while the page lives, through a review closed and opened again.
-const keptDrafts = new Map<string, ReadonlyMap<string, Draft>>();
-export const forgetDraftsForTests = () => keptDrafts.clear();
 
 const targetOf = ({ item, evidence, anchor }: Place) =>
   `${item.key}:${evidence.id}:${JSON.stringify(anchor)}`;
@@ -206,25 +203,13 @@ function Body({
   const [stood, setStood] = useState<ReadonlySet<number>>(new Set());
 
   // ---- notes ----
-  const written = `${project ?? ''}:${task}`;
   const [local, setLocal] = useState<ReviewNote[]>([]);
   // How each note written here went, by its id (below zero: never one of the server's).
   const [went, setWent] = useState<ReadonlyMap<number, Said>>(new Map());
   const nextNote = useRef(0);
   const [composer, setComposer] = useState<Composer | null>(null);
-  const [drafts, setDraftsHere] = useState<ReadonlyMap<string, Draft>>(
-    () => keptDrafts.get(written) ?? new Map(),
-  );
-  const setDrafts = useCallback(
-    (change: (drafts: Map<string, Draft>) => void) =>
-      setDraftsHere((was) => {
-        const next = new Map(was);
-        change(next);
-        keptDrafts.set(written, next);
-        return next;
-      }),
-    [written],
-  );
+  // Words typed and not sent are kept while the page lives, through a review closed and opened again.
+  const [drafts, setDrafts] = useDrafts<Draft>(project, task);
   const left = note?.left;
   const isPending = note?.pending;
   const kept = useMemo(
@@ -637,7 +622,7 @@ function Body({
       const title = app?.all.find((i) => i.id === task)?.title ?? task;
       if (app) await app.sendBack(task, body, sendKey.current.key, rv('send.done', { title }));
       else await postSendBack(task, body, sendKey.current.key);
-      keptDrafts.delete(written);
+      forgetDrafts(project, task);
       onClose();
     } catch (error) {
       setRefusal(refusalOf(error, t('sheet.refused')));
