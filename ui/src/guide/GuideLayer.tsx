@@ -62,6 +62,8 @@ type StageProps = {
   onClose: (why: Closing) => void;
   // Whether what it points at is part of its description (not once it has said «Guides off»).
   pointed?: boolean;
+  // The person asked to be shown it: it opens whatever they have in hand.
+  asked?: boolean;
   children: (hands: BoxHands) => ReactNode;
 };
 
@@ -105,8 +107,8 @@ export function GuideStage(props: StageProps) {
   const closing = useRef(false);
   const openedAt = useRef(0);
   const back = useRef<HTMLElement | null>(null);
-  const latest = useRef({ els, onClose, onRead });
-  latest.current = { els, onClose, onRead };
+  const latest = useRef({ els, onClose, onRead, asked: props.asked });
+  latest.current = { els, onClose, onRead, asked: props.asked };
   const read = useRef(false);
   const said = useCallback(() => {
     if (read.current) return;
@@ -138,7 +140,10 @@ export function GuideStage(props: StageProps) {
 
   useLayoutEffect(() => {
     const lit = latest.current.els();
-    if (!lit || !dim.current || !dots.current || !svg.current || !box.current) {
+    // The page was calm when the claim was asked for, and may not be now: nothing opens over a field
+    // that took the focus or a dialog that came meanwhile. The claim is given back and it comes again.
+    const busy = !latest.current.asked && blockedBy(document, Date.now(), layer.current) !== null;
+    if (busy || !lit || !dim.current || !dots.current || !svg.current || !box.current) {
       void close('gone');
       return;
     }
@@ -436,6 +441,7 @@ export function GuideLayer(props: LayerProps) {
       onRead={props.onRead}
       onClose={props.onClose}
       pointed={!off}
+      asked={props.fromPage}
     >
       {(hands) => <MomentBox {...props} off={off} setOff={() => setOff(true)} hands={hands} />}
     </GuideStage>

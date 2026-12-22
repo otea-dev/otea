@@ -205,8 +205,9 @@ export function browserLanguage(): Language {
   return chooseLanguage({ preferred: typeof navigator === 'undefined' ? [] : navigator.languages });
 }
 
-// What says this device knows where the language is changed: it chose one here, or it was told by
-// the first-run card Otea had before the guide said it (that card's key, only read).
+// What says this device knows where the language is changed: it chose one here, or it was told,
+// by the guide's box or by the first-run card Otea had before it (whose key this is). A fact of this
+// browser only: the computer and the person's other devices are never told it.
 const CARD_KEY = 'otea.languageNote';
 
 function cardSeen(): boolean {
@@ -219,9 +220,27 @@ function cardSeen(): boolean {
 
 export const languageSettled = (): boolean => isLanguage(readStored()) || cardSeen();
 
+// The guide's box about the language was read on this device.
+export function keepLanguageTold(): void {
+  try {
+    window.localStorage.setItem(CARD_KEY, 'seen');
+  } catch {
+    // Nothing can be remembered: the computer's gap still keeps it from coming back at once.
+  }
+}
+
+// «Mostrarlas de nuevo», pressed on this device: told here again while nothing is chosen.
+export function forgetLanguageTold(): void {
+  try {
+    window.localStorage.removeItem(CARD_KEY);
+  } catch {
+    // Nothing was remembered.
+  }
+}
+
 // The browser's tag Otea took its language from, while there is something to tell of it: Otea chose
 // by itself (nothing asked in the address, nothing chosen before), this device was never told, and
-// the language is not English. The guide's moment about it says it, once for the computer.
+// the language is not English. The guide's moment about it says it, once on each device.
 export function autoLanguageTag(): string | undefined {
   if (languageSettled()) return undefined;
   const preferred = typeof navigator === 'undefined' ? [] : navigator.languages;

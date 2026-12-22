@@ -2,7 +2,13 @@ import bugYaml from '../../presets/bug-triage/preset.yaml?raw';
 import { compileBoard } from '../../src/core/board/compile.ts';
 import type { BoardDefinition } from '../../src/core/board/model.ts';
 import { cambios, creatures, step } from '../../src/core/board/testing.ts';
-import { GUIDE_RESERVE_MS, type GuideId, type GuideView, heldByGap } from '../../src/core/guide.ts';
+import {
+  GUIDE_RESERVE_MS,
+  type GuideId,
+  type GuideView,
+  heldByGap,
+  isDeviceMoment,
+} from '../../src/core/guide.ts';
 import { parsePreset } from '../../src/core/preset.ts';
 import { typeViews } from '../../src/core/views.ts';
 import type { App } from '../../ui/src/app/context.tsx';
@@ -1992,8 +1998,13 @@ function guideAnswer(path: string, init?: RequestInit): Response {
       how === 'told' && body.asked !== true
         ? { lastToldAt: new Date().toISOString(), lastToldId: body.id }
         : {};
-    if (!g.seen.some((s) => s.id === body.id))
-      set({ guide: { ...g, seen: [...g.seen, { id: body.id, at, how }], ...told } as GuideView });
+    // A device's own moment holds its gap and is seen by no computer.
+    if (!g.seen.some((s) => s.id === body.id)) {
+      const seen = isDeviceMoment(body.id as GuideId)
+        ? g.seen
+        : [...g.seen, { id: body.id, at, how }];
+      set({ guide: { ...g, seen, ...told } as GuideView });
+    }
     return json(state.guide);
   }
   if (path.endsWith('/api/guide/release')) {

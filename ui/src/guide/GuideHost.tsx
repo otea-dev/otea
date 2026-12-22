@@ -5,7 +5,7 @@ import { type App, useApp } from '../app/context.tsx';
 import { assistantPanel } from '../assistant/panel.ts';
 import { boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
 import { focusSettings } from '../components/settings-focus.ts';
-import { chooseLanguageSetting, languageSettled, t } from '../i18n/i18n.ts';
+import { chooseLanguageSetting, keepLanguageTold, t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { assistantHere } from '../listening.ts';
 import { usePhoneNoteAway } from '../phone-offer.ts';
@@ -84,6 +84,8 @@ type Shown = {
   facts: GuideFacts;
   canAsk: boolean;
   phoneSaid: PhoneSaid;
+  // Whether this visit had a box before this one: one that goes away unseen was none.
+  toldBefore: boolean;
 };
 
 export function GuideHost() {
@@ -135,12 +137,14 @@ export function GuideHost() {
         void postGuideRelease(id).catch(() => undefined);
         return;
       }
+      const toldBefore = visitTold.current;
       visitTold.current = true;
       const f = facts(appRef.current);
       keyed.current += 1;
       setShown({
         key: keyed.current,
         id,
+        toldBefore,
         fromPage: how.asked === true,
         facts: f,
         canAsk: m.asks && assistantHere(appRef.current.assistant) !== undefined,
@@ -178,18 +182,6 @@ export function GuideHost() {
   const idle = shown === null;
   // What the person with their hands is doing is watched for as long as the app is open.
   useEffect(() => watchHands(), []);
-
-  // This device already knows where the language is changed (it chose one, or had the old card): the
-  // computer is told, so no other page of theirs tells it. A phone keeps what it knows to itself.
-  const knowsLanguage =
-    !app.phone &&
-    app.session.canWrite &&
-    guide !== undefined &&
-    !guide.seen.some(({ id }) => id === 'language') &&
-    languageSettled();
-  useEffect(() => {
-    if (knowsLanguage) void postGuideSeen('language', 'known').catch(() => undefined);
-  }, [knowsLanguage]);
 
   // A moment is due: the page is looked at until it is calm and the thing is in sight.
   useEffect(() => {
@@ -278,6 +270,7 @@ export function GuideHost() {
   const read = (was: Shown) => {
     if (readKey.current === was.key) return;
     readKey.current = was.key;
+    if (was.id === 'language') keepLanguageTold();
     readSent.current = postGuideSeen(was.id, was.fromPage ? 'asked' : 'told').catch(
       () => undefined,
     );
@@ -293,7 +286,10 @@ export function GuideHost() {
     if (!was) return;
     // Gone by itself before it was seen: given back, it comes again; and no gap is owed.
     if (why === 'gone') {
-      if (readKey.current !== was.key) void postGuideRelease(was.id).catch(() => undefined);
+      if (readKey.current !== was.key) {
+        visitTold.current = was.toldBefore;
+        void postGuideRelease(was.id).catch(() => undefined);
+      }
       return;
     }
     read(was);

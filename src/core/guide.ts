@@ -131,9 +131,14 @@ export const GUIDE_RESERVE_MS = 20_000;
 // touched it.
 export const GUIDE_READ_MS = 2_500;
 
-// When the first release with the guide was published (v0.19.0). A project with a record from before
-// it was in use when Otea had no guide: that person is asked once whether to keep the guides on.
-export const GUIDE_SINCE = '2026-12-20T15:40:00.000Z';
+// The moments each device is told on its own: what they say is of that browser. The computer keeps no
+// «seen» of them, only the gap their box holds; the device keeps that it read them.
+export const isDeviceMoment = (id: GuideId): boolean => id === 'language';
+
+// When the first release with the guide was published (v0.19.0, as npm dates it). A project with a
+// record from before it was in use when Otea had no guide: that person is asked once whether to keep
+// the guides on.
+export const GUIDE_SINCE = '2026-12-20T15:39:53.000Z';
 
 // How a moment came to be seen: `told` (the box was shown) or `known` (the person had already done
 // the thing, read once from their history; the box is never shown for it).

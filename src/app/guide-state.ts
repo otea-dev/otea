@@ -7,6 +7,7 @@ import {
   type GuideSeen,
   type GuideView,
   heldByGap,
+  isDeviceMoment,
   isGuideId,
 } from '../core/guide.ts';
 import { transaction } from '../store/database.ts';
@@ -53,20 +54,15 @@ function decide(machine: DatabaseSync, now: Date): void {
     upsertPreference(machine, DECIDED, now.toISOString());
 }
 
-// Whether the question is still to be answered. Only what the records prove: a project from before
-// the guide, history the person had lived, no box ever shown to them and nothing decided. A computer
-// with history whose `known` moments are gone had «Mostrarlas de nuevo» pressed on a version that
-// kept no other mark of it.
+// Whether the question is still to be answered. What the history says was judged once, at the first
+// look that read a project's dates (`judgeHistory`); the rest is what stands now: the guide on, no box
+// ever shown to them and nothing decided.
 function asking(machine: DatabaseSync): boolean {
   if (selectPreference(machine, DECIDED) !== undefined) return false;
-  if (selectPreference(machine, OLDER) === undefined) return false;
+  if (selectPreference(machine, OLDER) !== '1') return false;
   const row = selectGuide(machine);
-  if (!row.enabled || !row.updated || row.lastToldAt !== null) return false;
-  const seen = selectGuideSeen(machine);
-  return (
-    !seen.some(({ how }) => how === 'told') &&
-    seen.some(({ moment, how }) => how === 'known' && moment !== 'language')
-  );
+  if (!row.enabled || row.lastToldAt !== null) return false;
+  return !selectGuideSeen(machine).some(({ how }) => how === 'told');
 }
 
 // Another page's box holds the guide: a reservation that has not run out.
@@ -102,7 +98,10 @@ export function guideView(machine: DatabaseSync, now = new Date(), project?: str
 // first shows. A moment the person has lived in any project is taken as seen (`known`) and never told;
 // a project with no history takes none, and one that has history but not this moment lets it be told
 // when its thing comes. `updated` marks a computer where anything was found lived: the desk then shows
-// one moment per visit (never a burst).
+// one moment per visit (never a burst). The first look that reads a project's dates also says for good
+// whether this person used Otea before it had guides (`asking`): a project added later does not change
+// it. A computer with a history and nothing `known` left had «Mostrarlas de nuevo» pressed on a version
+// that kept no other mark of it.
 export function judgeHistory(
   machine: DatabaseSync,
   projects: () => Iterable<Project>,
@@ -110,6 +109,8 @@ export function judgeHistory(
 ): void {
   const at = now.toISOString();
   let found = false;
+  const dated: string[] = [];
+  let older = false;
   for (const project of projects()) {
     const id = project.identity.id;
     const read = new Set(selectGuideRead(machine, id));
@@ -118,7 +119,6 @@ export function judgeHistory(
     if (open.length === 0 && !undated) continue;
     const lived: GuideId[] = [];
     const done: string[] = [];
-    let older = false;
     for (const moment of open) {
       try {
         if (KNOWN[moment](project)) lived.push(moment);
@@ -129,8 +129,8 @@ export function judgeHistory(
     }
     if (undated) {
       try {
-        older = usedBeforeGuide(project);
-        done.push(BEFORE_GUIDE);
+        if (usedBeforeGuide(project)) older = true;
+        dated.push(id);
       } catch {
         // The same: read again at the next look.
       }
@@ -138,11 +138,19 @@ export function judgeHistory(
     transaction(machine, () => {
       for (const moment of lived) insertGuideSeen(machine, moment, at, 'known');
       for (const moment of done) insertGuideRead(machine, id, moment, at);
-      if (older) upsertPreference(machine, OLDER, '1');
     });
     if (lived.length > 0) found = true;
   }
   if (found) updateGuideUpdated(machine, true);
+  if (dated.length === 0) return;
+  // Kept together, so a project is never marked as dated with its verdict lost.
+  transaction(machine, () => {
+    for (const id of dated) insertGuideRead(machine, id, BEFORE_GUIDE, at);
+    if (selectPreference(machine, OLDER) !== undefined) return;
+    const lived =
+      selectGuide(machine).updated && selectGuideSeen(machine).some(({ how }) => how === 'known');
+    upsertPreference(machine, OLDER, older && lived ? '1' : '0');
+  });
 }
 
 export function setGuideOn(machine: DatabaseSync, on: boolean, now = new Date()): void {
@@ -251,7 +259,8 @@ export function claimMoment(
 // then the moment is seen and the gap begins. One shown because the person asked (`asked`) is seen too
 // but holds no gap for the others. `known`: the page says the person had already done the thing (a
 // fact only the device holds, such as pressing the lanes' button): it is seen, never shown, and holds
-// no gap. Written once however many pages say it.
+// no gap. Written once however many pages say it. A device's own moment (`isDeviceMoment`) holds its
+// gap and is never seen by the computer.
 export function confirmMoment(
   machine: DatabaseSync,
   id: GuideId,
@@ -261,12 +270,9 @@ export function confirmMoment(
 ): GuideView {
   transaction(machine, () => {
     const at = now.toISOString();
-    const first = insertGuideSeen(
-      machine,
-      seenKey(id, project),
-      at,
-      how === 'known' ? 'known' : 'told',
-    );
+    const first =
+      isDeviceMoment(id) ||
+      insertGuideSeen(machine, seenKey(id, project), at, how === 'known' ? 'known' : 'told');
     const row = selectGuide(machine);
     if (first && how === 'told') updateGuideTold(machine, id, at);
     if (row.reservedId === id) updateGuideReserved(machine, null, null);

@@ -3,7 +3,7 @@ import { GUIDE_MOMENTS, type GuideGroup, type GuideId } from '../../../src/core/
 import { postGuideOpened, postGuideRearm } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
-import { t } from '../i18n/i18n.ts';
+import { forgetLanguageTold, languageSettled, t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { guideBus, guideReturn } from './bus.ts';
@@ -46,6 +46,8 @@ export function GuidePage() {
   const root = useRef<HTMLDivElement>(null);
   const [rearmed, setRearmed] = useState(false);
   const seen = new Map((guide?.seen ?? []).map((s) => [s.id, s]));
+  // The language is each device's: what this one knows, it says itself.
+  if (languageSettled()) seen.set('language', { id: 'language', at: '', how: 'known' });
   const shown = listed(phone);
   const hasDeskOnly = GUIDE_MOMENTS.some((m) => 'desk' in m);
   const canSay = guide !== undefined && app.session.canWrite;
@@ -165,7 +167,7 @@ export function GuidePage() {
     );
     return [head, ...ids.map((id) => moment(id, n++))];
   });
-  const any = (guide?.seen.length ?? 0) > 0;
+  const any = seen.size > 0;
 
   return (
     <div className="page pj-settings prefs-page gs gs-a gs-enter" data-gs="guide" ref={root}>
@@ -192,6 +194,7 @@ export function GuidePage() {
               disabled={rearmed || !app.session.canWrite}
               onClick={() => {
                 setRearmed(true);
+                forgetLanguageTold();
                 void postGuideRearm().catch(() => setRearmed(false));
               }}
             >

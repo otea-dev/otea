@@ -571,8 +571,8 @@ async function pageChecks(browser, url) {
         }));
         check(!m.wide, `${tag} ${file}: the page is wider than the window`);
         if (scene === 'guide-page') {
-          // These devices know where the language is changed, which the desk reports as known.
-          const known = seen.length + (size.phone ? 0 : 1);
+          // These devices know where the language is changed, which their page says itself.
+          const known = seen.length + 1;
           check(m.checks === known, `${tag}: ${m.checks} checks for ${known} seen`);
           check(
             m.articles === (size.phone ? ALL.length - DESK_ONLY.length : ALL.length),
