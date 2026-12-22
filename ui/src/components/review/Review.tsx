@@ -16,6 +16,7 @@ import { Icon } from '../../kit/Icon.tsx';
 import { focusFirst, onDialogTab, returnFocus } from '../../kit/pop/focus.ts';
 import { toast } from '../../kit/pop/toast.tsx';
 import { reduced } from '../../motion/reduced.ts';
+import { captureId } from '../../offline/capture-queue.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import type { Evidence } from '../../types.ts';
 import { NoteBox } from '../annotate/NoteBox.tsx';
@@ -45,8 +46,10 @@ import {
   type ReviewNote,
 } from './notes.ts';
 import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
+import { forgetDrafts, useDrafts } from './unsent.ts';
 import { useHandIn } from './use-hand-in.ts';
 import { rv } from './words.ts';
+import { mv } from './words-media.ts';
 
 // The review of a whole hand-in, in the whole window: a checklist of everything the round
 // delivered, the walk that goes only to what changed, «looks good» or «needs a change» for each,
@@ -121,15 +124,27 @@ export function Review(props: ReviewProps) {
   return createPortal(<Shell {...props} handle={handle.current} begin={begin} />, document.body);
 }
 
-type Writing = { item: string; evidence: number; anchor: Anchor; id?: number };
+// `key`: the box of words already kept, opened again from the list.
+type Writing = { item: string; evidence: number; anchor: Anchor; id?: number; key?: string };
 
 // Words typed for a place and not saved: kept for that place while the page lives, through Escape,
-// another place and a review closed and opened again.
-type Draft = { evidence: number; anchor: Anchor; id?: number; text: string };
-const kept = new Map<string, ReadonlyMap<string, Draft>>();
+// another place and a review closed and opened again. The phone's review keeps its own in the same
+// store (`unsent.ts`), so both write the same shape: `id` is the one a note would be sent under,
+// `edit` the note on the item whose words are being changed, `wrote` the hand-off they were
+// written on.
+type Draft = {
+  item: ReviewItem;
+  evidence: Evidence;
+  anchor: Anchor;
+  target: string;
+  id: string;
+  edit?: { text: string; note?: number };
+  text: string;
+  wrote?: string | undefined;
+};
 
-const placeKey = (evidence: number, anchor: Anchor) =>
-  `${evidence}:${JSON.stringify(placeFrom(anchor, { round: 2, priorRound: 1 }))}`;
+const targetOf = (item: string, evidence: number, anchor: Anchor) =>
+  `${item}:${evidence}:${JSON.stringify(placeFrom(anchor, { round: 2, priorRound: 1 }))}`;
 
 // How long a question beside Aprobar stands before it settles.
 const ASK_MS = 6000;
@@ -267,22 +282,14 @@ function Shell({
     return map;
   }, [notes]);
   const [writing, setWriting] = useState<Writing | null>(null);
-  const writingKey = writing ? placeKey(writing.evidence, writing.anchor) : '';
-  const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(
-    () => kept.get(itemId) ?? new Map(),
-  );
-  const keepDrafts = useCallback(
-    (change: (drafts: Map<string, Draft>) => void) => {
-      setDrafts((was) => {
-        const next = new Map(was);
-        change(next);
-        kept.set(itemId, next);
-        return next;
-      });
-    },
-    [itemId],
-  );
+  const writingKey = writing
+    ? (writing.key ?? targetOf(writing.item, writing.evidence, writing.anchor))
+    : '';
+  const [drafts, keepDrafts] = useDrafts<Draft>(app?.project?.id, itemId);
   const forget = (key: string) => keepDrafts((all_) => all_.delete(key));
+  // Written before the hand-off on the screen arrived.
+  const older = (d: Draft | undefined) =>
+    d?.wrote !== undefined && data.hand?.handoff !== undefined && d.wrote !== data.hand.handoff;
   const [busy, setBusy] = useState(false);
   const [noteFailed, setNoteFailed] = useState(false);
   const [panel, setPanel] = useState<'none' | 'notes' | 'send'>('none');
@@ -335,7 +342,7 @@ function Shell({
   const remove = async (id: number) => {
     if (!(await note?.onWithdraw?.(id))) return;
     keepDrafts((all_) => {
-      for (const [key, d] of all_) if (d.id === id) all_.delete(key);
+      for (const [key, d] of all_) if (d.edit?.note === id) all_.delete(key);
     });
     setWriting(null);
   };
@@ -412,13 +419,15 @@ function Shell({
   // ---- the decision ----
   const flagged = [...review.changed, ...review.folded].filter((i) => status(i).verdict === 'fix');
   // Words typed for a place and not saved yet go with a send-back too.
-  const unsaved = [...drafts.values()].filter(
-    (d) => d.id === undefined && d.text.trim() && evidence.some((e) => e.id === d.evidence),
+  const unsaved = [...drafts].filter(
+    ([, d]) => !d.edit && d.text.trim() && evidence.some((e) => e.id === d.evidence.id),
   );
-  const draftItem = (d: Draft) => itemOfFile(review, d.evidence);
+  const draftItem = (d: Draft) => itemOfFile(review, d.evidence.id);
+  const olderWords = unsaved.filter(([, d]) => older(d)).length;
   const bare = flagged.filter(
     (i) =>
-      !pending.some((n) => n.item === i.key) && !unsaved.some((d) => draftItem(d)?.key === i.key),
+      !pending.some((n) => n.item === i.key) &&
+      !unsaved.some(([, d]) => draftItem(d)?.key === i.key),
   );
   const total = pending.length + bare.length + unsaved.length;
   const what: Left = {
@@ -487,11 +496,11 @@ function Shell({
   const keepTyped = async (): Promise<boolean> => {
     for (const [key, d] of drafts) {
       const text = d.text.trim();
-      const was = pending.find((n) => n.id === d.id);
+      const was = pending.find((n) => n.id === d.edit?.note);
       if (!text || !note) continue;
-      if (d.id === undefined) {
-        if (!evidence.some((e) => e.id === d.evidence)) continue;
-        const anchor = noteAnchor(d.evidence, d.anchor, roundsOf(draftItem(d)));
+      if (!d.edit) {
+        if (!evidence.some((e) => e.id === d.evidence.id)) continue;
+        const anchor = noteAnchor(d.evidence.id, d.anchor, roundsOf(draftItem(d)));
         if (!(await note.onSend(text, anchor))) return false;
       } else if (was && text !== was.text) {
         if (!(await note.onEdit?.(was.id, text))) return false;
@@ -569,9 +578,9 @@ function Shell({
       text: rv('flag.note'),
       anchor: noteAnchor(item.after.id, { t: 'item' }, { round: item.round }),
     })),
-    ...unsaved.map((d) => ({
+    ...unsaved.map(([, d]) => ({
       text: d.text.trim(),
-      anchor: noteAnchor(d.evidence, d.anchor, roundsOf(draftItem(d))),
+      anchor: noteAnchor(d.evidence.id, d.anchor, roundsOf(draftItem(d))),
     })),
   ];
   const send = async () => {
@@ -585,7 +594,7 @@ function Shell({
       await data.settled();
       // A note changed and not saved goes as it was changed.
       for (const d of drafts.values()) {
-        const was = pending.find((n) => n.id === d.id);
+        const was = pending.find((n) => n.id === d.edit?.note);
         if (was && d.text.trim() && d.text.trim() !== was.text)
           if (!(await note?.onEdit?.(was.id, d.text.trim()))) throw new Error(rv('notes.failed'));
       }
@@ -606,7 +615,7 @@ function Shell({
       followRoute('sendback');
       if (app) await app.sendBack(itemId, body, sendKey.current.key, rv('send.done', { title }));
       else await postSendBack(itemId, body, sendKey.current.key);
-      kept.delete(itemId);
+      forgetDrafts(app?.project?.id, itemId);
       sendingNow.current = false;
       onClose();
     } catch (error) {
@@ -730,14 +739,22 @@ function Shell({
         key={writingKey}
         onDraft={(text) =>
           keepDrafts((all_) => {
-            if (!text.trim() || text === editing?.text) all_.delete(writingKey);
-            else
-              all_.set(writingKey, {
-                evidence: writing.evidence,
-                anchor: writing.anchor,
-                ...(writing.id === undefined ? {} : { id: writing.id }),
-                text,
-              });
+            const on = evidence.find((e) => e.id === writing.evidence);
+            if (!text.trim() || text === editing?.text) return void all_.delete(writingKey);
+            if (!writingOn || !on) return;
+            const was = all_.get(writingKey);
+            all_.set(writingKey, {
+              item: writingOn,
+              evidence: on,
+              anchor: writing.anchor,
+              target: writingKey,
+              id: was?.id ?? captureId(),
+              ...(writing.id === undefined
+                ? {}
+                : { edit: { note: writing.id, text: editing?.text ?? '' } }),
+              text,
+              wrote: was?.wrote ?? data.hand?.handoff,
+            });
           })
         }
         words={{
@@ -770,6 +787,7 @@ function Shell({
             : undefined
         }
       />
+      {older(drafts.get(writingKey)) ? <p className="rv-dim">{mv('phone.older')}</p> : null}
       {noteFailed ? (
         <p className="rv-refused" role="alert">
           {rv('notes.failed')}
@@ -849,8 +867,8 @@ function Shell({
         ) : null}
         <ol>
           {present.map(noteRow)}
-          {unsaved.map((d) => (
-            <li key={placeKey(d.evidence, d.anchor)} data-draft="true">
+          {unsaved.map(([key, d]) => (
+            <li key={key} data-draft="true">
               <button
                 type="button"
                 className="rv-nbody"
@@ -858,12 +876,13 @@ function Shell({
                   const item = draftItem(d);
                   if (!item) return;
                   go(item);
-                  setWriting({ item: item.key, evidence: d.evidence, anchor: d.anchor });
+                  setWriting({ item: item.key, evidence: d.evidence.id, anchor: d.anchor, key });
                 }}
               >
                 <b>·</b>
                 <span className="rv-nwhere">
-                  {draftItem(d)?.title} · {anchorWord(d.anchor)}
+                  {draftItem(d)?.title} · {anchorWord(d.anchor)} ·{' '}
+                  {mv(older(d) ? 'phone.unsentOlder' : 'phone.unsent')}
                 </span>
                 <span className="rv-ntext">{d.text}</span>
               </button>
@@ -1098,6 +1117,11 @@ function Shell({
           {warn ? (
             <p className="rv-ask" role="alert">
               {warn}
+            </p>
+          ) : null}
+          {olderWords > 0 ? (
+            <p className="rv-ask" role="status">
+              {mv('phone.warn.older', { count: olderWords })}
             </p>
           ) : null}
           {refusal ? (
