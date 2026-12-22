@@ -1,0 +1,253 @@
+// Mermaid into the drawing: a text opened or pasted, and a text being written beside the drawing.
+// While it is written only what changed in the text changes the drawing, so what Mermaid cannot say
+// (positions, icons, routes, a finer shape) stays with its box.
+
+import {
+  type Box,
+  clean,
+  type Diagram,
+  diagramOf,
+  FORMAT,
+  finite,
+  idMaker,
+  type Link,
+  VERSION,
+  validId,
+} from './diagram.ts';
+import { META, type Problem, readMermaid, type TextNode } from './mermaid-read.ts';
+import { bracketOf, type Dress, kindOfLink, matchEdges, SHAPE_OF } from './mermaid-write.ts';
+
+export type Applied = { ok: true; diagram: Diagram } | { ok: false; problems: Problem[] };
+
+type Entry = Record<string, unknown>;
+
+// What the `%% otea` comments say, as the parts of a diagram file. Lines that do not read are
+// passed over: they are only comments.
+function metaOf(text: string) {
+  const nodes = new Map<string, Entry>();
+  const positions: Entry = Object.create(null) as Entry;
+  const edges = new Map<string, Entry>();
+  const zones = new Map<string, Entry>();
+  const routes = new Map<string, Entry & { steps: Entry[] }>();
+  let title: string | undefined;
+  let style: Entry | undefined;
+  const lines = text.split('\n').filter((l) => META.test(l));
+  for (const line of lines.slice(0, 2000)) {
+    const found = /^\s*%%\s*otea\.([a-z]+)\s+(\[.*\])\s*$/.exec(line);
+    if (!found) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(found[2] as string);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(value)) continue;
+    const [first, ...rest] = value as unknown[];
+    const id = typeof first === 'string' ? first : '';
+    const fields = (list: unknown[]) =>
+      Object.fromEntries(
+        list.filter(
+          (p): p is [string, unknown] =>
+            Array.isArray(p) && typeof p[0] === 'string' && p[0] !== '__proto__',
+        ),
+      );
+    if (found[1] === 'title') title = id;
+    else if (found[1] === 'pos') positions[id] = { x: finite(rest[0]), y: finite(rest[1]) };
+    else if (found[1] === 'box') nodes.set(id, fields(rest));
+    else if (found[1] === 'edge') edges.set(`${id}>${rest[0]}#${rest[1]}`, fields(rest.slice(2)));
+    else if (found[1] === 'zone') zones.set(id, fields(rest));
+    else if (found[1] === 'style') style = { colour: value[0], kinds: value[1], icons: value[2] };
+    else if (found[1] === 'route')
+      routes.set(id, { id, name: rest[0], icon: rest[1], mode: rest[2], steps: [] });
+    else if (found[1] === 'step') routes.get(id)?.steps.push({ box: rest[0], text: rest[1] });
+  }
+  return { nodes, positions, edges, zones, routes, title, style, any: lines.length > 0 };
+}
+
+// A Mermaid text as a diagram of its own: what was opened or pasted.
+export function openMermaid(text: string): Applied {
+  const p = readMermaid(text);
+  if (p.problems.length) return { ok: false, problems: p.problems };
+  if (!p.nodes.size) return { ok: false, problems: [{ line: 1, text: 'no tiene ninguna caja' }] };
+  const meta = metaOf(text);
+  const nth = new Map<string, number>();
+  const raw = {
+    format: FORMAT,
+    version: VERSION,
+    title: meta.title ?? p.title ?? '',
+    zones: p.zones.map((z) => ({ ...z, ...meta.zones.get(z.id) })),
+    nodes: [...p.nodes.values()].map((n) => {
+      const more = meta.nodes.get(n.id) ?? {};
+      // The bracket says the shape, and the class the colour, unless the comments say they were
+      // only written for what the box is, or say a finer shape that writes the same way.
+      const [bracket, hue] = Array.isArray(more.as) ? (more.as as unknown[]) : [];
+      const shape = n.bracket === bracket ? undefined : SHAPE_OF[n.bracket];
+      return {
+        ...(shape ? { shape } : {}),
+        ...(n.hue && n.hue !== hue && !('color' in more) ? { color: n.hue } : {}),
+        ...more,
+        id: n.id,
+        label: n.label,
+        zone: n.zone,
+      };
+    }),
+    edges: p.edges.map((e) => {
+      const key = `${e.from}>${e.to}`;
+      const n = (nth.get(key) ?? 0) + 1;
+      nth.set(key, n);
+      const more = meta.edges.get(`${key}#${n}`) ?? {};
+      // What the comments already draw is not said twice.
+      const known = kindOfLink(more as Link);
+      return {
+        ...(e.kind.dashed && !known.dashed ? { line: 'dashed' } : {}),
+        ...(e.kind.thick && !known.thick ? { width: 'thick' } : {}),
+        ...(e.kind.headless ? { headless: true } : {}),
+        ...more,
+        from: e.from,
+        to: e.to,
+        label: e.label,
+      };
+    }),
+    positions: meta.positions,
+    ...(meta.style ? { style: meta.style } : {}),
+    routes: [...meta.routes.values()],
+  };
+  // A name the format does not take (`end`, one with an accent) is renamed here, and the text is
+  // then written again from the drawing.
+  const read = diagramOf(raw);
+  if (!read.ok) return { ok: false, problems: [{ line: 1, text: read.why }] };
+  return { ok: true, diagram: read.diagram };
+}
+
+const nodeChanged = (a: TextNode | undefined, b: TextNode) =>
+  !a || a.label !== b.label || a.bracket !== b.bracket || a.zone !== b.zone || a.hue !== b.hue;
+
+// The text beside the drawing went from `prev` to `next`.
+export function applyText(doc: Diagram, prev: string, next: string, dress: Dress): Applied {
+  const b = readMermaid(next);
+  if (b.problems.length) return { ok: false, problems: b.problems };
+  const refused = [...b.nodes.keys()].find((id) => !validId(id));
+  if (refused !== undefined) {
+    const line = b.lines.findIndex(
+      (l) => l.t === 'chain' && l.tokens.some((t) => t.id === refused),
+    );
+    return {
+      ok: false,
+      problems: [
+        {
+          line: line + 1,
+          text: `«${clean(refused, 30)}» no sirve de nombre: usa letras sin tilde, números o _`,
+        },
+      ],
+    };
+  }
+  const a = readMermaid(prev);
+  // A whole file pasted over, with its own comments, is that file.
+  const pasted = metaOf(next);
+  if (pasted.any) return openMermaid(next);
+
+  const has = new Map(doc.nodes.map((n) => [n.id, n]));
+  const nodes: Box[] = [];
+  for (const [id, now] of b.nodes) {
+    const then = a.nodes.get(id);
+    const kept = has.get(id);
+    const box: Box = kept ? { ...kept } : { id, label: now.label };
+    if (!kept || nodeChanged(then, now)) {
+      if (!kept || then?.label !== now.label) box.label = now.label || id;
+      if (!kept || then?.zone !== now.zone) {
+        if (now.zone) box.zone = now.zone;
+        else delete box.zone;
+      }
+      if (!kept || then?.bracket !== now.bracket) {
+        if (bracketOf(dress(box, doc).shape) !== now.bracket) {
+          const shape = SHAPE_OF[now.bracket];
+          if (shape) box.shape = shape;
+          else delete box.shape;
+          if (bracketOf(dress(box, doc).shape) !== now.bracket) box.shape = 'rect';
+        }
+      }
+      if ((!kept || then?.hue !== now.hue) && dress(box, doc).hue !== now.hue) {
+        if (now.hue) box.color = now.hue;
+        else if (kept) box.color = 'none';
+      }
+    }
+    nodes.push(box);
+  }
+
+  const drawn = (e: Link) => ({
+    from: e.from,
+    to: e.to,
+    label: e.label ?? '',
+    kind: kindOfLink(e),
+  });
+  const before = matchEdges(a.edges, doc.edges.map(drawn));
+  // The arrows of the new text against those of the old one, then each to its arrow of the drawing.
+  const same = matchEdges(b.edges, a.edges);
+  const newId = idMaker(doc.edges.map((e) => e.id));
+  const edges: Link[] = b.edges.map((now, i) => {
+    const old = same[i];
+    const then = old === undefined ? undefined : a.edges[old];
+    const at = old === undefined ? undefined : before[old];
+    const kept = at === undefined ? undefined : doc.edges[at];
+    const link: Link = kept
+      ? { ...kept }
+      : { id: newId(undefined, 'f'), from: now.from, to: now.to };
+    if (!kept || then?.label !== now.label) {
+      if (now.label) link.label = now.label;
+      else delete link.label;
+    }
+    if (!kept || then?.kind.dashed !== now.kind.dashed) {
+      if (kindOfLink(link).dashed !== now.kind.dashed) {
+        link.line = now.kind.dashed ? 'dashed' : 'solid';
+      }
+    }
+    if (!kept || then?.kind.thick !== now.kind.thick) {
+      if (now.kind.thick) link.width = 'thick';
+      else if (!now.kind.dashed) delete link.width;
+    }
+    if (!kept || then?.kind.headless !== now.kind.headless) {
+      if (now.kind.headless) link.headless = true;
+      else delete link.headless;
+    }
+    return link;
+  });
+
+  const positions = { ...doc.positions };
+  let routes = doc.routes;
+  // One box gone and one new with its name on it: its id was rewritten, and it keeps its place.
+  const gone = doc.nodes.filter((n) => !b.nodes.has(n.id));
+  const fresh = nodes.filter((n) => !has.has(n.id));
+  const [old] = gone;
+  const [young] = fresh;
+  if (gone.length === 1 && fresh.length === 1 && old && young && old.label === young.label) {
+    const at = nodes.indexOf(young);
+    nodes[at] = { ...old, id: young.id, ...(young.zone ? { zone: young.zone } : {}) };
+    if (!young.zone) delete nodes[at]?.zone;
+    const p = positions[old.id];
+    if (p) positions[young.id] = p;
+    routes = routes.map((r) => ({
+      ...r,
+      steps: r.steps.map((s) => (s.box === old.id ? { ...s, box: young.id } : s)),
+    }));
+  }
+  const ids = new Set(nodes.map((n) => n.id));
+  for (const id of Object.keys(positions)) if (!ids.has(id)) delete positions[id];
+  routes = routes.map((r) => ({ ...r, steps: r.steps.filter((s) => ids.has(s.box)) }));
+
+  const zones = b.zones.map(({ parent, ...z }) => {
+    const color = doc.zones.find((q) => q.id === z.id)?.color;
+    return { ...z, ...(parent ? { parent } : {}), ...(color ? { color } : {}) };
+  });
+  return {
+    ok: true,
+    diagram: {
+      ...doc,
+      title: b.title && b.title !== a.title ? b.title : doc.title,
+      nodes,
+      edges,
+      zones,
+      positions,
+      routes,
+    },
+  };
+}
