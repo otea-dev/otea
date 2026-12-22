@@ -4,12 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { setLanguage } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
-import { buttonNamed, type Mounted, mount, press, settle, stubServer } from '../test-dom.tsx';
+import {
+  buttonNamed,
+  type Mounted,
+  mount,
+  press,
+  settle,
+  stubServer,
+  typeInto,
+} from '../test-dom.tsx';
 import { Composer } from '../views/hablar/Composer.tsx';
 import { installDictation } from './controller.ts';
 import { EngineError, type ListeningEvents } from './engine.ts';
 import { fakeDictation, securePage } from './testing.ts';
 import { VoiceSettings } from './VoiceSettings.tsx';
+import { VoiceShell } from './VoiceShell.tsx';
 
 // The computer drops out in the middle of a dictation: what it never wrote firm is kept, said so,
 // and written once the computer takes it.
@@ -110,6 +119,7 @@ async function droppedOut() {
   page = mount(
     <AppTestProvider value={testApp({})}>
       <Talk />
+      <VoiceShell />
     </AppTestProvider>,
   );
   await settle();
@@ -170,23 +180,37 @@ describe('the computer drops out while it listens', () => {
     expect(box().value).toBe('estás.');
   });
 
-  it('drops the audio when the box goes, and keeps the words that were written', async () => {
+  const shell = () => $('.vc-shell');
+
+  it('keeps the audio when the box goes, offered by the app until it is discarded', async () => {
     await droppedOut();
     await act(async () => leave());
+    await turns();
+    expect(computer.dropped).toBe(0);
+    expect(shell()?.textContent).toContain('Lo último que dijiste aún no está escrito.');
+    await press(buttonNamed(shell() as HTMLElement, 'Descartar'));
     await turns();
     expect(computer.dropped).toBe(1);
     expect(computer.asked).toBe(0);
   });
 
-  // Another topic is another box, though the same element draws it.
-  it('drops the audio when another topic is opened, and a tap there sends none of it', async () => {
+  // Another topic is another box, though the same element draws it: a send there is not about the
+  // audio held, and a try writes it for its own topic.
+  it('writes held audio for its own topic after a send in another', async () => {
     await droppedOut();
     await act(async () => openTopic('t2'));
     await turns();
-    expect(computer.dropped).toBe(1);
-    await press($('.vc-mic'));
+    expect(computer.dropped).toBe(0);
+    expect(shell()?.textContent).toContain('Lo último que dijiste aún no está escrito.');
+    await typeInto(box(), 'Otra cosa');
+    await press($('.hb-send'));
     await turns();
-    expect(computer.asked).toBe(0);
+    await press(buttonNamed(shell() as HTMLElement, 'Reintentar'));
+    await turns();
+    expect(computer.asked).toBe(1);
+    await act(async () => openTopic('t1'));
+    await turns();
+    expect(box().value).toBe('Hola que tal estás.');
   });
 });
 

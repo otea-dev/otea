@@ -24,9 +24,10 @@ import { ItemSheet } from '../views/detail/ItemSheet.tsx';
 import { AskCard } from '../views/hablar/Branch.tsx';
 import { Composer } from '../views/hablar/Composer.tsx';
 import { remoteDictation } from './computer.ts';
-import { installDictation } from './controller.ts';
+import { dictation, installDictation } from './controller.ts';
 import { SEND_WAIT_MS } from './Dictation.tsx';
 import { fakeDictation, securePage } from './testing.ts';
+import { VoiceShell } from './VoiceShell.tsx';
 
 // A send pressed while it listens waits for the last words. What the person does meanwhile is the
 // last thing they said: a Cancel, or leaving the box, and nothing is sent.
@@ -203,6 +204,8 @@ interface Box {
   open: () => Promise<void>;
   send: () => HTMLElement;
   mic: () => HTMLElement;
+  // The box is still there after it sends.
+  stays?: boolean;
   // What went out: how many times, and the words of the first.
   sent: () => number;
   words: () => unknown;
@@ -241,6 +244,7 @@ const BOXES: [string, Box][] = [
       },
       send: () => $('.hb-send') as HTMLElement,
       mic: () => $('.vc-mic') as HTMLElement,
+      stays: true,
       sent: () => posted.length,
       words: () => body()?.text,
       away: [
@@ -498,13 +502,27 @@ describe('a send that stops waiting for the last words', () => {
 });
 
 // The computer as computer.ts reaches it. `down`: nothing comes back, and a request gives up at the
-// time limit the browser would hold it to. The last words are not written until the test says.
+// time limit the browser would hold it to. The last words are never written, unless `takes` says how
+// long they take, or `end` what comes of them at once.
 function line() {
-  const made = { down: false, end: undefined as undefined | { text: string; error: string } };
+  const made = {
+    down: false,
+    takes: undefined as undefined | number,
+    end: undefined as undefined | { text: string; error: string },
+  };
   const answer = (body: unknown) => new Response(JSON.stringify(body));
   const silence = (ms: number) =>
     new Promise<Response>((_, reject) => {
       setTimeout(() => reject(new TypeError('timed out')), ms);
+    });
+  // The answer to the end of a dictation, when the words are written; none if it dropped before.
+  const written = (ms: number) =>
+    new Promise<Response>((resolve, reject) => {
+      setTimeout(() => {
+        const last = made.end ?? { text: 'mundo entero.' };
+        if (!made.down) resolve(answer(last));
+        else silence(120_000 - ms).catch(reject);
+      }, ms);
     });
   const request = (path: string, init: RequestInit): Promise<Response> => {
     if (made.down) return silence(15_000);
@@ -516,6 +534,7 @@ function line() {
       return Promise.resolve(answer({ received, from: 0, parts }));
     }
     if (path.endsWith('/end')) {
+      if (made.takes !== undefined) return written(made.takes);
       return made.end ? Promise.resolve(answer(made.end)) : silence(120_000);
     }
     return Promise.resolve(answer({}));
@@ -523,38 +542,46 @@ function line() {
   return { made, request };
 }
 
+const textBox = () => $('textarea') as HTMLTextAreaElement | null;
+const strip = () => $('.vc-strip:not([data-leaving])')?.textContent ?? '';
+const shell = () => $('.vc-shell')?.textContent ?? '';
+const pass = async (ms: number) => {
+  await act(async () => vi.advanceTimersByTimeAsync(ms));
+  await turns();
+};
+const said = () => seen.toasts.join(' ');
+
+// Draws a box on a phone, the app's own dictation shell beside it, and speaks into it with the
+// computer transcribing.
+async function dictateTo(draw: (place: string) => React.ReactNode) {
+  const computer = line();
+  const { engine } = remoteDictation({ request: computer.request });
+  installDictation({ ...fake.deps, where: 'computer', engine });
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  page = mount(
+    <AppTestProvider value={phone()}>
+      <Place draw={draw} />
+      <VoiceShell />
+    </AppTestProvider>,
+  );
+  await settle();
+  await press($('.vc-mic'));
+  await until(() => $('.vc-strip[data-kind="listening"]'));
+  await act(async () => fake.speak());
+  await until(() => textBox()?.value === 'mundo');
+  expect(textBox()?.value).toBe('mundo');
+  return computer;
+}
+const bandeja = () => <NoteCapture onSent={() => put({ there: false })} />;
+const conversation = (place: string) => <Composer onSent={() => undefined} place={place} />;
+
 // A note for the Bandeja closes its box when it is sent: a send that goes without the words the
 // computer never wrote would lose them with it.
 describe('a send that waits for a computer that stops answering', () => {
-  let computer: ReturnType<typeof line>;
-  const box = () => $('textarea') as HTMLTextAreaElement | null;
-  const strip = () => $('.vc-strip:not([data-leaving])')?.textContent ?? '';
-  const pass = async (ms: number) => {
-    await act(async () => vi.advanceTimersByTimeAsync(ms));
-    await turns();
-  };
-  const dictate = async () => {
-    computer = line();
-    const { engine } = remoteDictation({ request: computer.request });
-    installDictation({ ...fake.deps, where: 'computer', engine });
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    page = mount(
-      <AppTestProvider value={phone()}>
-        <Place draw={() => <NoteCapture onSent={() => put({ there: false })} />} />
-      </AppTestProvider>,
-    );
-    await settle();
-    await press($('.vc-mic'));
-    await until(() => $('.vc-strip[data-kind="listening"]'));
-    await act(async () => fake.speak());
-    await until(() => box()?.value === 'mundo');
-    expect(box()?.value).toBe('mundo');
-  };
-
   it.each(['before the last audio went', 'while the last words were being written'])(
     'sends nothing when it dropped %s, and says so',
     async (when) => {
-      await dictate();
+      const computer = await dictateTo(bandeja);
       if (when === 'before the last audio went') {
         computer.made.down = true;
         await act(async () => fake.speakOn());
@@ -566,8 +593,8 @@ describe('a send that waits for a computer that stops answering', () => {
       }
       await pass(SEND_WAIT_MS + 3_000);
       expect(posted).toHaveLength(0);
-      expect(box()?.value).toBe('mundo');
-      expect(seen.toasts.join(' ')).toContain('No se envió nada: tu equipo no responde');
+      expect(textBox()?.value).toBe('mundo');
+      expect(said()).toContain('No se envió nada: tu equipo no responde');
       // Given up after the wait: the audio is still held for the box that is still there.
       await pass(180_000);
       expect(posted).toHaveLength(0);
@@ -575,20 +602,136 @@ describe('a send that waits for a computer that stops answering', () => {
     },
   );
 
-  it('goes with what is seen when the computer is only slow', async () => {
-    await dictate();
-    await press($('.bn-save'));
-    await pass(SEND_WAIT_MS + 3_000);
-    expect(posted).toHaveLength(1);
-    expect(body()?.text).toBe('mundo');
-  });
-
   it('sends nothing when the last words fail while it waits', async () => {
-    await dictate();
+    const computer = await dictateTo(bandeja);
     computer.made.end = { text: '', error: 'memory' };
     await press($('.bn-save'));
     await pass(1_000);
     expect(posted).toHaveLength(0);
-    expect(box()?.value).toBe('mundo');
+    expect(textBox()?.value).toBe('mundo');
+  });
+});
+
+// A box that goes when it sends does not send without words still on their way, however well the
+// computer answers. Only the conversation is there afterwards to take them.
+const CLOSING = BOXES.filter(([, box]) => !box.stays);
+describe.each(CLOSING)('%s, when the words are late', (_name, box) => {
+  it('holds the send, and sends them whole at the next tap', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    const words = await sendWhileListening(box);
+    await pass(SEND_WAIT_MS + 3_000);
+    expect(box.sent()).toBe(0);
+    expect(said()).toContain('todavía se está escribiendo');
+    await act(async () => words());
+    await turns();
+    expect(box.sent()).toBe(0);
+    await press(box.send());
+    await turns();
+    expect(box.sent()).toBe(1);
+    expect(box.words()).toBe('mundo entero.');
+  });
+});
+
+describe('words that arrive at 12 s from a computer that answers', () => {
+  it('keep a note open, which sends them whole at the next tap', async () => {
+    const computer = await dictateTo(bandeja);
+    computer.made.takes = 12_000;
+    await press($('.bn-save'));
+    await pass(SEND_WAIT_MS + 2_000);
+    expect(posted).toHaveLength(0);
+    expect(said()).toContain('todavía se está escribiendo');
+    await pass(3_000);
+    expect(textBox()?.value).toBe('mundo entero.');
+    await press($('.bn-save'));
+    await turns();
+    expect(posted).toHaveLength(1);
+    expect(body()?.text).toBe('mundo entero.');
+  });
+
+  it('are kept for a note when the computer drops at 10 s, and go only if let go', async () => {
+    const computer = await dictateTo(bandeja);
+    computer.made.takes = 12_000;
+    await press($('.bn-save'));
+    await pass(10_000);
+    computer.made.down = true;
+    await pass(200_000);
+    expect(posted).toHaveLength(0);
+    expect(strip()).toContain('Lo último que dijiste sigue aquí.');
+    // A send would close the box, and the audio with it.
+    await press($('.bn-save'));
+    await turns();
+    expect(posted).toHaveLength(0);
+    expect(said()).toContain('lo último que dijiste aún no está escrito');
+    // Closing the notice is how the person lets it go.
+    await press($('.vc-strip [aria-label="Cerrar"]'));
+    await turns();
+    await press($('.bn-save'));
+    await turns();
+    expect(posted).toHaveLength(1);
+    expect(body()?.text).toBe('mundo');
+  });
+
+  // The conversation is still there after a send: the message goes, the late words land in it.
+  const sendLate = async () => {
+    const computer = await dictateTo(conversation);
+    computer.made.takes = 12_000;
+    await press($('.hb-send'));
+    await pass(SEND_WAIT_MS + 1_000);
+    expect(posted).toHaveLength(1);
+    expect(body()?.text).toBe('mundo');
+    expect(textBox()?.value).toBe('');
+    return computer;
+  };
+
+  it('land in the empty box of the conversation', async () => {
+    await sendLate();
+    await pass(5_000);
+    expect(textBox()?.value).toBe('entero.');
+    expect(posted).toHaveLength(1);
+  });
+
+  it('are offered by the app, and wait for their topic, when another one is open', async () => {
+    await sendLate();
+    await change({ place: 't2' });
+    await pass(5_000);
+    expect(textBox()?.value).toBe('');
+    expect(shell()).toContain('Lo que dictaste');
+    expect(shell()).toContain('entero.');
+    await change({ place: 't1' });
+    await turns();
+    expect(textBox()?.value).toBe('entero.');
+  });
+
+  it('are offered to be tried again when another topic is open and the computer drops', async () => {
+    const computer = await sendLate();
+    await change({ place: 't2' });
+    await pass(500);
+    computer.made.down = true;
+    await pass(200_000);
+    expect(shell()).toContain('Lo último que dijiste aún no está escrito.');
+    computer.made.down = false;
+    computer.made.takes = 100;
+    await press(named('Reintentar', '.vc-shell'));
+    await pass(5_000);
+    expect(shell()).toContain('entero.');
+    expect(textBox()?.value).toBe('');
+  });
+
+  it('are said to be lost when they cannot be written and their box is not there', async () => {
+    const computer = await sendLate();
+    computer.made.end = { text: '', error: 'memory' };
+    await change({ place: 't2' });
+    await pass(5_000);
+    expect(said()).toContain('parte de lo último que dijiste no haya quedado escrito');
+  });
+
+  it('are said to be lost when a change of model lets held audio go', async () => {
+    const computer = await sendLate();
+    await pass(500);
+    computer.made.down = true;
+    await pass(200_000);
+    await act(async () => dictation().choose('whisper'));
+    await turns();
+    expect(said()).toContain('parte de lo último que dijiste no haya quedado escrito');
   });
 });
