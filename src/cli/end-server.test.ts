@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { processesOf } from '../../test/testing-table.ts';
+import { endServerProcess } from './daemon.ts';
+
+// An id that ends a server may be another program's a moment later (Windows hands one out within
+// seconds): what is forced is only the process that was read, told apart by when it started. The
+// table is the test's own: nothing here signals a real process.
+describe('ending a server by its id', () => {
+  const home = () => process.env.OTEA_HOME as string;
+  const PID = 2_000_000_100;
+  const server = { pid: PID, parent: 1, name: 'node', started: 1_000_000_000_000 };
+  // The first signal is the request to end; `after` is what the system says once it was sent.
+  const ending = (after: (table: Map<number, typeof server | { pid: number }>) => void) => {
+    const processes = processesOf({ ...server });
+    const { signal } = processes;
+    processes.signal = (pid, name) => {
+      signal(pid, name);
+      if (name === undefined) after(processes.table as never);
+      else processes.table.delete(pid);
+    };
+    return processes;
+  };
+  const end = (processes: ReturnType<typeof processesOf>) =>
+    endServerProcess(PID, home(), processes, 200);
+
+  it('forces the very server that would not end', async () => {
+    const processes = ending(() => {});
+
+    await end(processes);
+
+    expect(processes.signals).toEqual([`SIGTERM ${PID}`, `SIGKILL ${PID}`]);
+  });
+
+  it('forces nothing once the id is another process’s: the server has ended', async () => {
+    const processes = ending((table) => {
+      table.set(PID, { ...server, started: server.started + 3_600_000 });
+    });
+
+    await end(processes);
+
+    expect(processes.signals).toEqual([`SIGTERM ${PID}`]);
+  });
+
+  it('forces nothing when the start cannot be read, and says so', async () => {
+    const processes = ending((table) => {
+      table.set(PID, { pid: PID });
+    });
+
+    await expect(end(processes)).rejects.toThrow('was not forced');
+
+    expect(processes.signals).toEqual([`SIGTERM ${PID}`]);
+  });
+});
