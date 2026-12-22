@@ -124,6 +124,33 @@ describe("the app's own otea that an update cuts", () => {
     },
   );
 
+  // Another shell of the same name (WSL's, another tool's) knows nothing of the Git Bash processes.
+  it('asks another shell when the first in the table is not the Git Bash that knows', async () => {
+    const windows = [
+      row(5, 1, 'bash.exe'),
+      row(10, 1, 'claude.exe'),
+      row(11, 10, 'bash.exe'),
+      row(16, 15, 'timeout.exe'),
+      otea(17, 16, 'wait BUG-1'),
+    ];
+    const posix = ['      100     1     100     11  ?  1000 10:00:00 /usr/bin/bash']
+      .concat('      101   100     101     16  ?  1000 10:00:01 /usr/bin/bash')
+      .join('\n');
+    const list = async (signal: AbortSignal, start = 1) => {
+      const path = start === 5 ? 'C:\\Windows\\System32\\bash.exe' : 'C:\\Git\\usr\\bin\\bash.exe';
+      return withMsysParents(
+        windows.map((one) => (one.pid === start ? { ...one, path } : one)),
+        start,
+        signal,
+        async () => posix,
+        false,
+        (shell) => (shell.includes('Git') ? 'ps.exe' : undefined),
+      );
+    };
+    const runs = await listRuns(WINDOWS, list);
+    expect(lines(runs?.runs ?? [])).toEqual([{ kind: 'wait', who: 'Claude Code', count: 1 }]);
+  });
+
   let home: string;
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'otea-cut-'));
