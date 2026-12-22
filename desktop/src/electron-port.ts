@@ -28,7 +28,7 @@ export type AutoUpdater = {
 
 // The steps of a delta download (NsisUpdater and MacUpdater; AppImageUpdater), which do not listen
 // to the token: a stalled one would be «already in progress» until the app is closed.
-const DELTA = ['differentialDownloadInstaller', 'downloadDifferential'] as const;
+export const DELTA = ['differentialDownloadInstaller', 'downloadDifferential'] as const;
 
 export function electronPort(
   auto: AutoUpdater,

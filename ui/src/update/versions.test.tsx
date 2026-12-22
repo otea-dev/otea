@@ -77,7 +77,7 @@ function bridge(first: unknown): UpdateBridge {
   };
 }
 
-async function desk(first: unknown) {
+async function desk(first: unknown, app: Record<string, unknown> = {}) {
   (window as { oteaDesktopUpdate?: unknown }).oteaDesktopUpdate = bridge(first);
   stubServer((path) =>
     path.endsWith('/api/version') ? { version: '0.20.0', platform: 'linux' } : undefined,
@@ -92,6 +92,7 @@ async function desk(first: unknown) {
           all: [],
           now: 0,
           feed: undefined,
+          ...app,
         } as unknown as App
       }
     >
@@ -275,6 +276,21 @@ describe('a restart nobody sees coming never happens', () => {
     await say({ next: '0.24.0' });
     expect(dialog()?.textContent).toContain('2 agents are working.');
     expect(buttonNamed(dialog() as HTMLElement, 'Restart and update')).toBeDefined();
+  });
+
+  // No answer about the agents is not «no agent works».
+  it('asks until the agents have been read', async () => {
+    for (const agents of [undefined, null]) {
+      calls = [];
+      await desk(view(), { agents });
+      await say(downloaded);
+      expect(calls).toEqual(['answer false']);
+      page?.unmount();
+      document.body.innerHTML = '';
+      closeWindow();
+      resetUpdate();
+      stopFollowing();
+    }
   });
 
   it('asks when something typed is not sent yet', async () => {

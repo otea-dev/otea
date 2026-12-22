@@ -309,6 +309,8 @@ describe('what the page may ask main to do', () => {
     expect(made.updateView().restarting).toBe('confirm');
     made.updateAnswerRestart(true);
     expect(await asked).toBe(true);
+    // Answered, the question is over: the window does not go on saying it.
+    expect(made.updateView().restarting).toBeUndefined();
     const refused = made.confirmRestart(1_000);
     made.updateAnswerRestart(false);
     expect(await refused).toBe(false);
