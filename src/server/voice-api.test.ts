@@ -274,6 +274,30 @@ describe('the audio on its way', () => {
   });
 });
 
+describe('the model in memory', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('is given back three minutes after the last dictation, not while one goes on', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    });
+    const engine = fakeEngine();
+    const voice = computerVoice({ models: fakeModels(), engine });
+    const id = await voice.open('desk', 'parakeet', 'es');
+    for (let second = 0; second < 240; second += 10) {
+      voice.hear('desk', id, second * RATE, new Float32Array(10 * RATE));
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    expect(engine.released).toBe(0);
+
+    await voice.end('desk', id, 240 * RATE);
+    await vi.advanceTimersByTimeAsync(181_000);
+
+    expect(engine.released).toBe(1);
+    voice.close();
+  });
+});
+
 describe('what is kept of a dictation', () => {
   const every = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {

@@ -130,7 +130,8 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
       clearInterval(sweeping);
       sweeping = undefined;
     }
-    releaseWhenIdle();
+    // One already ended started the count then: forgetting its words does not restart it.
+    if (!dictation.done) releaseWhenIdle();
   };
 
   const sweep = () => {
