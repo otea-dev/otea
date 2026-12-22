@@ -19,6 +19,7 @@ import { selectEvents } from '../store/queries.ts';
 import { setChecks } from './checks.ts';
 import { addCollection } from './collections.ts';
 import { detachEvidence, evidenceDir } from './evidence.ts';
+import { handInOf } from './hand-in.ts';
 import { createItem, moveItem, showItem } from './items.ts';
 import type { Project } from './project.ts';
 import { attachResponsive } from './responsive.ts';
@@ -195,6 +196,18 @@ describe('attachResponsive', () => {
     attach(folder('second', report()), { at: '2026-01-01T00:09:00.000Z' });
     to('review');
     expect(view().responsive?.current).toBe(true);
+  });
+
+  it('keeps the card’s files out of the round the person reviews, so nothing waits unseen forever', () => {
+    const to = (state: string) =>
+      moveItem(project, { id: 'TASKS-1', to: state, actor: claude, channel: 'cli' });
+    to('in_progress');
+    attach(folder('one', withFaults()));
+    to('review');
+    const hand = handInOf(project, 'TASKS-1');
+    // The review draws the item's files, which do not hold the card's: none of them is counted.
+    expect(hand.items).toEqual([]);
+    expect(hand.progress).toMatchObject({ total: 0, unseen: 0 });
   });
 
   it('stops showing a report whose files were taken back', () => {

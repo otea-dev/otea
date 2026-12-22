@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { progressOf } from '../../../../../src/core/hand-in.ts';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
+import { useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
 import { PhoneReview } from './PhoneReview.tsx';
 
@@ -11,19 +13,12 @@ import { PhoneReview } from './PhoneReview.tsx';
 // drawn is the one the test picks.
 const picked = vi.hoisted(() => ({ at: 0 }));
 vi.mock('../ItemBody.tsx', () => ({
-  ItemBody: ({ item }: { item: ReviewItem }) => (
-    <img
-      key={picked.at}
-      className="vw-img"
-      alt=""
-      src={`/api/evidence/${item.pairs?.[picked.at]?.after?.id}/file`}
-      ref={(img) => {
-        if (!img) return;
-        Object.defineProperty(img, 'complete', { configurable: true, value: true });
-        Object.defineProperty(img, 'naturalWidth', { configurable: true, value: 10 });
-      }}
-    />
-  ),
+  ItemBody: ({ item }: { item: ReviewItem }) => {
+    const { showing } = useReview();
+    const id = item.pairs?.[picked.at]?.after?.id ?? item.after.id;
+    useEffect(() => showing(id), [showing, id]);
+    return <p>{id}</p>;
+  },
 }));
 
 const shot = (id: number, filename: string): Evidence => ({
@@ -42,6 +37,30 @@ const shot = (id: number, filename: string): Evidence => ({
   channel: 'cli',
 });
 const files = [shot(1, 'home-escritorio.png'), shot(2, 'home-movil.png')];
+const items = files.map((f) => ({
+  evidence: f.id,
+  filename: f.filename,
+  kind: f.kind,
+  module: null,
+  role: 'single',
+  sha256: f.sha256,
+  size: f.size,
+  change: 'new' as const,
+  changed: true,
+  how: 'none',
+  delta: { bytes: 0 },
+  mark: { seen: false, verdict: null, seenAt: null },
+  facts: { state: 'ready' },
+}));
+const hand = {
+  item: 'CAM-3',
+  handoff: 'todo:1',
+  round: 1,
+  rounds: [1],
+  items,
+  gone: [],
+  progress: progressOf(items as never),
+};
 
 let page: Mounted | undefined;
 let posted: Record<string, unknown>[] = [];
@@ -52,7 +71,7 @@ beforeEach(() => {
   picked.at = 0;
   vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
     if (init?.method === 'POST') posted.push(JSON.parse(String(init.body)));
-    return new Response(JSON.stringify({ items: [] }));
+    return new Response(JSON.stringify(hand));
   });
 });
 afterEach(() => {
@@ -78,14 +97,9 @@ describe('a capture of several sizes on a phone', () => {
         open
         onClose={() => undefined}
         files={files}
-        roundOf={
-          new Map([
-            [1, 1],
-            [2, 1],
-          ])
-        }
         at={0}
         canNote
+        decide={{ seen: 0 }}
         renderFile={() => null}
       />,
     );

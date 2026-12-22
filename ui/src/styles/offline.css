@@ -1,6 +1,15 @@
 /* The installed app without the PC (offline/): the line under the top bar while the PC does not
    answer, and Te toca's queue of what was captured meanwhile. */
 
+/* Without the PC the lanes are dashed: what they show is the last it said. use-back-ink.ts inks them
+   again when it answers. */
+.app[data-offline] .lanes .lines path,
+.lanes .ln-ghost {
+  fill: none;
+  stroke: var(--closed);
+  stroke-dasharray: 3 6;
+}
+
 /* ───────── the line under the top bar ───────── */
 .app[data-offline] {
   grid-template-rows: 60px auto minmax(0, 1fr);

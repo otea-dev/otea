@@ -7,7 +7,9 @@ import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
+import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
+import type { HandInItem, Progress, Verdict } from '../../src/core/hand-in.ts';
 import type { Reason } from '../../src/core/landing-reason.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import { SURFACE_HEADER } from '../../src/core/surface.ts';
@@ -246,13 +248,37 @@ async function post<T>(
 // The option picked with an approval, on a board item that carries options, and why.
 export type MoveChoiceInput = { option: string; comment?: string };
 
+// What an approval made from the review looked at, taken by the page's own move for it (the next
+// one of that item to that place, within a moment), so the server refuses it when something else
+// was handed in since.
+const looked = new Map<string, { to: string; handoff: string; until: number }>();
+export function expectHandIn(id: string, to: string, handoff: string): void {
+  looked.set(id, { to, handoff, until: Date.now() + 3000 });
+}
+
+// The hand-off each open item page shows: every move made of that item while it is open says it,
+// so a page that has not heard of a newer one approves and sends back nothing.
+const onScreen = new Map<string, string>();
+export function showsHandIn(id: string, handoff: string | undefined): () => void {
+  if (handoff === undefined) return () => undefined;
+  onScreen.set(id, handoff);
+  return () => {
+    if (onScreen.get(id) === handoff) onScreen.delete(id);
+  };
+}
+
 export async function moveItem(
   id: string,
   to: string,
   reason: string,
   choice?: MoveChoiceInput,
 ): Promise<void> {
+  const seen = looked.get(id);
+  const mine = seen && seen.to === to ? seen : undefined;
+  if (mine) looked.delete(id);
+  const handoff = mine && Date.now() < mine.until ? mine.handoff : onScreen.get(id);
   await post(`/api/items/${encodeURIComponent(id)}/move`, {
+    ...(handoff === undefined ? {} : { handoff }),
     to,
     ...(reason === '' ? {} : { reason }),
     ...(choice ? { choice } : {}),
@@ -344,6 +370,53 @@ export type NoteAnchorInput = {
 // the item, by its id, and for a recording the moment seen.
 export async function postNote(id: string, text: string, anchor?: NoteAnchorInput): Promise<void> {
   await post(`/api/items/${encodeURIComponent(id)}/notes`, anchor ? { text, anchor } : { text });
+}
+
+// The hand-in of the newest round as the server reads it (src/app/hand-in.ts).
+export type HandInView = {
+  item: string;
+  // Which hand-off was read: its step and event.
+  handoff: string;
+  round: number;
+  earlier?: number;
+  rounds: number[];
+  items: HandInItem[];
+  progress: Progress;
+};
+
+export async function fetchHandIn(id: string, signal: AbortSignal): Promise<HandInView> {
+  return (await get(`/api/items/${encodeURIComponent(id)}/hand-in`, signal)).json();
+}
+
+// What the person judged of a file in the review, kept on the server for the desk and the phone:
+// answered with the hand-in as it stands after it.
+export const REVIEW_MARKED = 'otea:review-marked';
+export async function postReviewMark(
+  id: string,
+  mark: { evidence: number; round: number; seen?: boolean; verdict?: Verdict | null },
+): Promise<HandInView> {
+  const answer = await post(`/api/items/${encodeURIComponent(id)}/review-marks`, mark);
+  // What else counts what is left to see reads it again (the item's bar).
+  window.dispatchEvent(new Event(REVIEW_MARKED));
+  return answer as HandInView;
+}
+
+// The review's send-back as one request: its notes, the verdicts and the move, or nothing. Sent
+// again under the same key it answers what the first send did.
+export async function postSendBack(
+  id: string,
+  body: {
+    round: number;
+    notes: { text: string; anchor?: NoteAnchorInput }[];
+    verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
+    // The way back picked, where the page offers several.
+    to?: string;
+    // The hand-off the review read.
+    handoff?: string;
+  },
+  key: string,
+): Promise<{ item: { state: string } }> {
+  return post(`/api/items/${encodeURIComponent(id)}/send-back`, body, { 'idempotency-key': key });
 }
 
 // A review comment of the review still open, changed or taken back before it goes (P5-3).
@@ -692,6 +765,22 @@ export async function fetchRolePrompt(
 
 export async function fetchProjectSettings(signal: AbortSignal): Promise<ProjectSettings> {
   return (await get('/api/project/settings', signal)).json();
+}
+
+// Disk space (src/app/disk.ts): what the project takes, what each time would free, and the choice.
+export async function fetchDiskSpace(signal: AbortSignal): Promise<DiskView> {
+  return (await get('/api/project/space', signal)).json();
+}
+
+export async function postFreeAfter(after: FreeAfter): Promise<DiskView> {
+  return post('/api/project/space', { after });
+}
+
+// Files back from the trash: an item's, or one of its files (by its evidence id).
+export async function postRestore(
+  what: { item: string } | { evidence: number },
+): Promise<{ restored: { files: number; held: number } }> {
+  return post('/api/project/space/restore', what);
 }
 
 // Otea's pre-push hook in every repo of the project that has none (Publicar's offer, P2S-R3-1).

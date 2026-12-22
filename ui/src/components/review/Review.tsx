@@ -1,5 +1,4 @@
 import {
-  type CSSProperties,
   type ReactNode,
   useCallback,
   useEffect,
@@ -9,29 +8,26 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { postSendBack, refusalOf } from '../../api.ts';
+import { useAppAround } from '../../app/context.tsx';
 import { t } from '../../i18n/i18n.ts';
 import { useEscape } from '../../kit/escape.ts';
-import { Icon, type IconName } from '../../kit/Icon.tsx';
+import { Icon } from '../../kit/Icon.tsx';
+import { focusFirst, onDialogTab, returnFocus } from '../../kit/pop/focus.ts';
+import { toast } from '../../kit/pop/toast.tsx';
 import { reduced } from '../../motion/reduced.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
-import { useKeyboardInset } from '../../phone/CaptureSheet.tsx';
 import type { Evidence } from '../../types.ts';
-import type { ReaderNote } from '../evidence/EvidenceViewer.tsx';
+import { NoteBox } from '../annotate/NoteBox.tsx';
+import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
+import type { ReaderPick } from '../evidence/reader-pick.ts';
+import { type Asked, askLine, judgePress, type Left } from './approve.ts';
 import { composing, type ReviewApi, ReviewContext } from './context.tsx';
 import { ItemBody } from './ItemBody.tsx';
-import {
-  handInOf,
-  type Kind,
-  NONE,
-  progressOf,
-  type ReviewItem,
-  type Status,
-  walk,
-} from './model.ts';
+import { itemOfFile, notesShown, type ReviewItem, roundsOf, statusOf, walk } from './model.ts';
 import {
   type Exit,
   enter,
-  fallAside,
   followRoute,
   type Leave,
   leave,
@@ -39,57 +35,42 @@ import {
   type Origin,
   takeOrigin,
 } from './motion.ts';
-import { type Anchor, anchorWord, newNoteId, type ReviewNote, toInput } from './notes.ts';
-import { writeReason } from './reason.ts';
+import {
+  type Anchor,
+  anchorFrom,
+  anchorWord,
+  noteAnchor,
+  placeFrom,
+  type ReviewNote,
+} from './notes.ts';
+import { Glyph, ICON, Rail, stateWord } from './Rail.tsx';
+import { useHandIn } from './use-hand-in.ts';
 import { rv } from './words.ts';
 
-// The review of a whole hand-in, in the whole window (a prototype, harness only). A checklist of
-// everything the round delivered, of every kind; the walk that goes only to what changed; for each
-// item «looks good» or «needs a change»; notes on the exact place, whatever the kind; Aprobar when
-// everything is seen, Devolver with the notes listed. On a phone, one column of cards.
-
-export type ReviewDecide = {
-  seen: number;
-  notice?: string | undefined;
-  notices?: readonly string[] | undefined;
-  warn?: string | undefined;
-  back?: { label: string; onClick: () => void } | undefined;
-  approve?: { label: string; onClick: () => void; hold?: () => boolean } | undefined;
-};
+// The review of a whole hand-in, in the whole window: a checklist of everything the round
+// delivered, the walk that goes only to what changed, «looks good» or «needs a change» for each,
+// notes on the exact place, and the decision at the top right. What is paired, changed and seen is
+// the server's reading (GET /items/:id/hand-in); the notes are the item's own review comments.
 
 export type ReviewProps = {
   open: boolean;
   onClose: () => void;
-  files: readonly Evidence[];
-  roundOf: ReadonlyMap<number, number>;
-  // The file the reader was opened on: the review starts at the item it belongs to.
+  // The files of the item, and the one the review was opened on.
+  evidence: readonly Evidence[];
   at: number;
   onAt: (at: number) => void;
-  phone?: boolean;
-  decide?: ReviewDecide | undefined;
+  decide?: ReaderDecide | undefined;
   note?: ReaderNote | undefined;
+  // A line or a node the person picked on the page, and whether to write a note on it.
+  start?: ReaderPick | undefined;
+  write?: boolean | undefined;
+  // A file was drawn and stood on the screen.
+  onSeen?: ((evidence: number) => void) | undefined;
   renderFile: (file: Evidence) => ReactNode;
 };
 
-const ICON: Record<Kind, IconName> = {
-  picture: 'image',
-  code: 'code',
-  prose: 'list',
-  diagram: 'diagram',
-  data: 'grid',
-  video: 'video',
-  pdf: 'log',
-  other: 'attach',
-};
-
-// The page's own «Descartar…», under the review: it asks why in its own box.
-const pageDrop = (): HTMLButtonElement | null =>
-  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (b) => !b.closest('.rv') && b.textContent?.trim() === t('bi.drop.open'),
-  ) ?? null;
-
-// What the way in and the way out share: the card the review came from, its window, and the leave
-// that is running (started by the back arrow, Escape or a decision, whichever came first).
+// What the way in and the way out share: the card the review came from, and the leave that is
+// running (started by the back arrow, Escape or a decision, whichever came first).
 type Handle = {
   root: HTMLElement | null;
   origin: Origin | null;
@@ -105,8 +86,6 @@ export function Review(props: ReviewProps) {
     setMounted(true);
     handle.current.origin = takeOrigin() ?? handle.current.origin;
   }
-  // The review goes the way the person asked (back, a move); a move starts it before the page
-  // hears of it, so the page's own drawing then runs under a review that has left.
   const begin = useCallback((kind: Exit): Leave | null => {
     const h = handle.current;
     if (h.leaving || !h.root) return h.leaving;
@@ -118,8 +97,7 @@ export function Review(props: ReviewProps) {
     if (props.open) {
       // Asked for again while it is leaving: it stays.
       if (h.leaving && h.root) {
-        h.leaving.cancel();
-        h.root.style.pointerEvents = '';
+        h.leaving.revert();
         h.leaving = null;
       }
       return;
@@ -139,550 +117,697 @@ export function Review(props: ReviewProps) {
     };
   }, [props.open, mounted, begin]);
   if (!mounted) return null;
-  return createPortal(<Body {...props} handle={handle.current} begin={begin} />, document.body);
+  return createPortal(<Shell {...props} handle={handle.current} begin={begin} />, document.body);
 }
 
-// A card that renders its body only when it is near the screen: a hand-in of twenty items on a phone
-// does not decode twenty pictures and a video at once.
-function useNear(ref: React.RefObject<HTMLElement | null>): boolean {
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || near) return;
-    const watch = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setNear(true);
-      },
-      { rootMargin: '700px 0px' },
-    );
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [ref, near]);
-  return near;
-}
+type Writing = { item: string; evidence: number; anchor: Anchor; id?: number };
 
-function Body({
+// Words typed for a place and not saved: kept for that place while the page lives, through Escape,
+// another place and a review closed and opened again.
+type Draft = { evidence: number; anchor: Anchor; id?: number; text: string };
+const kept = new Map<string, ReadonlyMap<string, Draft>>();
+
+const placeKey = (evidence: number, anchor: Anchor) =>
+  `${evidence}:${JSON.stringify(placeFrom(anchor, { round: 2, priorRound: 1 }))}`;
+
+// How long a question beside Aprobar stands before it settles.
+const ASK_MS = 6000;
+
+const same = (a: Anchor, b: Anchor) =>
+  JSON.stringify(placeFrom(a, { round: 2, priorRound: 1 })) ===
+  JSON.stringify(placeFrom(b, { round: 2, priorRound: 1 }));
+
+// A button held down with Enter or Space clicks again and again: only the first counts.
+const oncePerKey = (e: { repeat: boolean; key: string; preventDefault: () => void }) => {
+  if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+};
+
+function Shell({
+  open,
   onClose,
-  files,
-  roundOf,
+  evidence,
   at,
   onAt,
-  phone = false,
   decide,
   note,
+  start,
+  write,
+  onSeen,
   renderFile,
-  open,
   handle,
   begin,
 }: ReviewProps & { handle: Handle; begin: (kind: Exit) => Leave | null }) {
-  const hand = useMemo(() => handInOf(files, roundOf), [files, roundOf]);
   const root = useRef<HTMLDivElement>(null);
   const openNow = useRef(open);
   openNow.current = open;
+  const app = useAppAround();
   // The task this review is of, named on the way back («← CAM-3»).
-  const task = files[0]?.itemId ?? '';
-  // The file it was opened on, for the picture of several sizes that starts on that one.
-  const startFile = useRef(files[at]?.id).current;
-  // It comes from the card the person pressed, before the first frame is painted.
+  const itemId = evidence[0]?.itemId ?? '';
+  const [startFile] = useState(() => evidence[at]?.id);
+  const data = useHandIn({ itemId, evidence, wanted: startFile });
+  const { review, marked, count, mark } = data;
+
+  // ---- where the person is ----
+  const [currentFile, setCurrentFile] = useState(startFile);
+  const current = itemOfFile(review, currentFile) ?? review.changed[0] ?? review.items[0];
+  const status = useCallback((item: ReviewItem) => statusOf(item, marked), [marked]);
+  const [railOpen, setRailOpen] = useState(false);
+  const go = useCallback((item: ReviewItem | null | undefined) => {
+    if (!item) return;
+    setCurrentFile(item.after.id);
+    setRailOpen(false);
+  }, []);
+  const step = useCallback(
+    (dir: 1 | -1) => go(walk(review, status, current?.key, dir)),
+    [review, status, current?.key, go],
+  );
+  const all = useCallback(
+    (dir: 1 | -1) => {
+      const list = [...review.changed, ...review.folded, ...review.others];
+      const found = list.findIndex((i) => i.key === current?.key);
+      go(list[(found + dir + list.length) % list.length]);
+    },
+    [review, current?.key, go],
+  );
+
+  // ---- what is on the screen ----
+  const told = useRef(onAt);
+  told.current = onAt;
+  // The page is told which file the review is on.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each file the review turns to
+  useEffect(() => {
+    if (!openNow.current) return;
+    const found = evidence.findIndex((e) => e.id === current?.after.id);
+    if (found >= 0) told.current(found);
+  }, [current?.after.id]);
+  // A file is seen only once its view drew it and it stood half a second: never for being asked
+  // for, while it loads, when it could not be read, or while the person runs past it.
+  const [stood, setStood] = useState<ReadonlySet<number>>(new Set());
+  const markDrawn = useRef<(ids: ReadonlySet<number>) => void>(() => undefined);
+  markDrawn.current = (ids) => {
+    const files = [...review.changed, ...review.folded]
+      .flatMap((i) => i.files)
+      .filter((f) => ids.has(f.id) && !marked.find((h) => h.evidence === f.id)?.mark.seen);
+    mark(files, { seen: true });
+  };
+  const seenBy = useRef(onSeen);
+  seenBy.current = onSeen;
+  // The files drawn right now, by how many views hold each.
+  const drawnNow = useRef(new Map<number, number>());
+  const showing = useCallback((id: number) => {
+    drawnNow.current.set(id, (drawnNow.current.get(id) ?? 0) + 1);
+    const timer = window.setTimeout(() => {
+      if (!openNow.current) return;
+      seenBy.current?.(id);
+      markDrawn.current(new Set([id]));
+      setStood((was) => (was.has(id) ? was : new Set(was).add(id)));
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+      const left_ = (drawnNow.current.get(id) ?? 1) - 1;
+      if (left_ > 0) drawnNow.current.set(id, left_);
+      else drawnNow.current.delete(id);
+    };
+  }, []);
+  // What stood before the hand-in was read is marked once it is.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the reading arrives
+  useEffect(() => {
+    if (review.loaded) markDrawn.current(stood);
+  }, [review.loaded]);
+
+  // ---- notes ----
+  const left = note?.left;
+  const isPending = note?.pending;
+  const notes = useMemo(
+    () => notesShown(review, evidence, left, isPending, !!decide),
+    [left, isPending, review, evidence, decide],
+  );
+  // Those of this round: what the counts and the list of what goes back are of.
+  const present = notes.filter((n) => !n.earlier);
+  const pending = notes.filter((n) => n.pending);
+  const notesOf = useCallback(
+    (item: ReviewItem) => notes.filter((n) => n.item === item.key),
+    [notes],
+  );
+  const noted = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const n of notes) if (n.item && !n.earlier) map.set(n.item, (map.get(n.item) ?? 0) + 1);
+    return map;
+  }, [notes]);
+  const [writing, setWriting] = useState<Writing | null>(null);
+  const writingKey = writing ? placeKey(writing.evidence, writing.anchor) : '';
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(
+    () => kept.get(itemId) ?? new Map(),
+  );
+  const keepDrafts = useCallback(
+    (change: (drafts: Map<string, Draft>) => void) => {
+      setDrafts((was) => {
+        const next = new Map(was);
+        change(next);
+        kept.set(itemId, next);
+        return next;
+      });
+    },
+    [itemId],
+  );
+  const forget = (key: string) => keepDrafts((all_) => all_.delete(key));
+  const [busy, setBusy] = useState(false);
+  const [noteFailed, setNoteFailed] = useState(false);
+  const [panel, setPanel] = useState<'none' | 'notes' | 'send'>('none');
+  const [focus, setFocus] = useState<{ note: number } | null>(null);
+  useEffect(() => {
+    if (!focus) return;
+    const timer = window.setTimeout(() => setFocus(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [focus]);
+
+  // Where no round keeps a note, the review keeps it and sends it as the words of the send-back.
+  const asReason = !!decide?.back?.asReason;
+  const writes = !!note || asReason;
+  const pin = useCallback(
+    (item: ReviewItem, file: Evidence, anchor: Anchor) => {
+      if (!writes) return;
+      const found = notes.find(
+        (n) => n.item === item.key && n.evidence === file.id && same(n.anchor, anchor),
+      );
+      if (found && !(found.pending && note?.onEdit)) {
+        setPanel('notes');
+        setFocus({ note: found.id });
+        return;
+      }
+      setNoteFailed(false);
+      setWriting({
+        item: item.key,
+        evidence: file.id,
+        anchor,
+        ...(found ? { id: found.id } : {}),
+      });
+    },
+    [note, notes, writes],
+  );
+  const writingOn = writing ? review.items.find((i) => i.key === writing.item) : undefined;
+  const save = async (text: string) => {
+    if (!writing) return;
+    // Kept here with the words typed: they go with the send-back.
+    if (asReason && writing.id === undefined) return setWriting(null);
+    if (!note) return;
+    setBusy(true);
+    setNoteFailed(false);
+    const went =
+      writing.id !== undefined
+        ? await note.onEdit?.(writing.id, text)
+        : await note.onSend(
+            text,
+            noteAnchor(writing.evidence, writing.anchor, roundsOf(writingOn)),
+          );
+    setBusy(false);
+    if (went) {
+      forget(writingKey);
+      setWriting(null);
+    } else setNoteFailed(true);
+  };
+  const remove = async (id: number) => {
+    if (!(await note?.onWithdraw?.(id))) return;
+    keepDrafts((all_) => {
+      for (const [key, d] of all_) if (d.id === id) all_.delete(key);
+    });
+    setWriting(null);
+  };
+
+  // A line or a node picked on the page, to write a note on: the box opens on it.
+  const wrote = useRef(false);
+  useEffect(() => {
+    if (!write || !start || !note || wrote.current || !current || !review.loaded) return;
+    wrote.current = true;
+    setWriting({
+      item: current.key,
+      evidence: current.after.id,
+      anchor: anchorFrom(
+        start.node !== undefined
+          ? { kind: 'node', node: start.node }
+          : start.line !== undefined
+            ? { kind: 'lines', line: start.line, side: 'new', quote: start.quote ?? '' }
+            : start.quote !== undefined
+              ? { kind: 'text', quote: start.quote }
+              : { kind: 'item' },
+        { round: current.round },
+      ),
+    });
+  }, [write, start, note, current, review.loaded]);
+
+  // ---- judging ----
+  // A verdict is on what was drawn: of a capture at several sizes, on those shown.
+  const judging = !!decide;
+  const [notDrawn, setNotDrawn] = useState<string | undefined>(undefined);
+  const advance = useRef<number | undefined>(undefined);
+  const drawnOf = useCallback(
+    (item: ReviewItem) => item.files.filter((f) => drawnNow.current.has(f.id) || stood.has(f.id)),
+    [stood],
+  );
+  const all_ = useCallback(
+    (files_: ReviewItem['files'], verdict: 'ok' | 'fix') =>
+      files_.every((f) => marked.find((h) => h.evidence === f.id)?.mark.verdict === verdict),
+    [marked],
+  );
+  const ok = useCallback(
+    (item: ReviewItem) => {
+      if (!judging || item.files.length === 0) return;
+      const drawn = drawnOf(item);
+      // What is not on the screen cannot be called good.
+      if (drawn.length === 0) return setNotDrawn(item.key);
+      setNotDrawn(undefined);
+      const on = all_(drawn, 'ok');
+      mark(drawn, { seen: true, verdict: on ? null : 'ok' });
+      if (on) return;
+      // On to what is left, after a breath, so the mark is seen.
+      const next = walk(review, status, item.key, 1);
+      if (next && !status(next).seen)
+        advance.current = window.setTimeout(() => openNow.current && go(next), reduced() ? 0 : 380);
+    },
+    [judging, drawnOf, all_, status, mark, review, go],
+  );
+  // Moved by the person in the meantime: the review does not move them again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each item shown
+  useEffect(() => () => window.clearTimeout(advance.current), [current?.key]);
+  const fix = useCallback(
+    (item: ReviewItem) => {
+      if (!judging || item.files.length === 0) return;
+      setNotDrawn(undefined);
+      // A file that could not be read can still be said to need a change.
+      const drawn = drawnOf(item);
+      const files_ = drawn.length > 0 ? drawn : item.files;
+      const on = all_(files_, 'fix');
+      mark(files_, { verdict: on ? null : 'fix' });
+      if (!on && writes && !pending.some((n) => n.item === item.key))
+        setWriting({ item: item.key, evidence: item.after.id, anchor: { t: 'item' } });
+    },
+    [judging, drawnOf, all_, mark, writes, pending],
+  );
+
+  // ---- the decision ----
+  const flagged = [...review.changed, ...review.folded].filter((i) => status(i).verdict === 'fix');
+  // Words typed for a place and not saved yet go with a send-back too.
+  const unsaved = [...drafts.values()].filter(
+    (d) => d.id === undefined && d.text.trim() && evidence.some((e) => e.id === d.evidence),
+  );
+  const draftItem = (d: Draft) => itemOfFile(review, d.evidence);
+  const bare = flagged.filter(
+    (i) =>
+      !pending.some((n) => n.item === i.key) && !unsaved.some((d) => draftItem(d)?.key === i.key),
+  );
+  const total = pending.length + bare.length + unsaved.length;
+  const what: Left = {
+    unseen: count.unseen,
+    total: count.total,
+    flagged: flagged.length,
+    notes: pending.length + unsaved.length,
+    ...(data.hand ? {} : { unread: true }),
+  };
+  const approval = decide?.approve;
+  const [asked, setAsked] = useState<Asked | null>(null);
+  // Pressed with another hand-off there, or with no way to tell: it is said, and nothing is
+  // approved.
+  const [stopped, setStopped] = useState<'newer' | 'unknown' | undefined>(undefined);
+  const seeNewer = useRef<HTMLButtonElement>(null);
+  const newer = data.newer;
+  // A later round of the same step is named by its number; any other hand-off is only «new».
+  const nextRound =
+    !!newer &&
+    !!data.hand &&
+    newer.round > data.hand.round &&
+    newer.handoff.split(':')[0] === data.hand.handoff?.split(':')[0];
+  const keyDown = useRef(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const said = asked && approval ? askLine(what, approval.ask, approval.label) : null;
+  // A question stands only for what it was asked about: anything flagged or written since, another
+  // hand-off or a warning of the page's, and it is asked afresh; and it settles by itself.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each of them unsettles the question
+  useEffect(
+    () => setAsked(null),
+    [what.flagged, what.notes, newer?.handoff, data.hand?.handoff, decide?.warn],
+  );
+  useEffect(() => {
+    if (!asked) return;
+    const timer = window.setTimeout(() => setAsked(null), ASK_MS);
+    return () => window.clearTimeout(timer);
+  }, [asked]);
+  useEffect(() => {
+    if (stopped === 'newer' && newer) seeNewer.current?.focus();
+  }, [stopped, newer]);
+
+  // What the person left on the files of the card the review came from, to show on it.
+  handle.notes = () => {
+    const ids = handle.origin?.ids ?? [];
+    return pending.filter((n) => ids.length === 0 || ids.includes(n.evidence ?? 0)).length;
+  };
+
+  const goingBack = useRef(false);
+  const sendingNow = useRef(false);
+  const approving = useRef(false);
+  const back = useCallback(() => {
+    // Nothing is left half done: a send or an approval on its way is waited for.
+    if (goingBack.current || sendingNow.current) return;
+    goingBack.current = true;
+    const going = begin('back');
+    void (going?.done ?? Promise.resolve()).then(() => onClose());
+  }, [begin, onClose]);
+
+  const stay = () => {
+    handle.leaving?.revert();
+    handle.leaving = null;
+  };
+
+  // Words typed or changed and not saved stay on the item as notes of the round: approving loses
+  // none of them. False when one could not be saved.
+  const keepTyped = async (): Promise<boolean> => {
+    for (const [key, d] of drafts) {
+      const text = d.text.trim();
+      const was = pending.find((n) => n.id === d.id);
+      if (!text || !note) continue;
+      if (d.id === undefined) {
+        if (!evidence.some((e) => e.id === d.evidence)) continue;
+        const anchor = noteAnchor(d.evidence, d.anchor, roundsOf(draftItem(d)));
+        if (!(await note.onSend(text, anchor))) return false;
+      } else if (was && text !== was.text) {
+        if (!(await note.onEdit?.(was.id, text))) return false;
+      } else continue;
+      forget(key);
+    }
+    return true;
+  };
+
+  // Sent once: further presses wait until the page takes it, or says it did not.
+  const approveNow = async () => {
+    if (!approval || approving.current) return;
+    approving.current = true;
+    setStopped(undefined);
+    // What is approved is what was looked at: the hand-off is asked for once more.
+    const still = await data.stillNewest();
+    if (still !== 'same') {
+      approving.current = false;
+      setAsked(null);
+      setStopped(still);
+      return;
+    }
+    if (!(await keepTyped())) {
+      approving.current = false;
+      setAsked(null);
+      setRefusal(rv('notes.failed'));
+      return;
+    }
+    if (!openNow.current) return;
+    begin('approve');
+    if (approval.confirm) approval.confirm(data.hand?.handoff);
+    else approval.onClick();
+    // The page takes the move and closes the review; if it is still open, it did not take it.
+    window.setTimeout(() => {
+      if (!openNow.current) {
+        followRoute('approve');
+        return;
+      }
+      stay();
+      setAsked(null);
+      window.setTimeout(() => {
+        approving.current = false;
+      }, 1500);
+    }, moveAfterMs('approve'));
+  };
+
+  const pressApprove = (detail: number) => {
+    if (!approval || approval.blocked || approving.current) return;
+    if (newer) {
+      setAsked(null);
+      setStopped('newer');
+      seeNewer.current?.focus();
+      return;
+    }
+    const how = { detail, held: keyDown.current };
+    const now = Date.now();
+    const verdict = judgePress(asked, what, approval.ask, how, now);
+    if (verdict === 'go') void approveNow();
+    else if (verdict === 'ask') setAsked({ left: what, ask: approval.ask, at: now });
+  };
+
+  // ---- sending back ----
+  const [sending, setSending] = useState(false);
+  // One key for one send, so a send that is tried again is one send-back.
+  const sendKey = useRef<{ sig: string; key: string } | null>(null);
+  const targets = decide?.back?.targets;
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const to = targets ? (picked ?? targets[0]?.to) : decide?.back?.to;
+  // The send-back the review can make itself, with what it holds.
+  const takes = !!(decide?.back?.direct || targets || decide?.back?.to);
+  // What goes with the send-back and is not on the item yet: a note for what was flagged with
+  // none, and the words typed and not saved.
+  const unsent = () => [
+    ...bare.map((item) => ({
+      text: rv('flag.note'),
+      anchor: noteAnchor(item.after.id, { t: 'item' }, { round: item.round }),
+    })),
+    ...unsaved.map((d) => ({
+      text: d.text.trim(),
+      anchor: noteAnchor(d.evidence, d.anchor, roundsOf(draftItem(d))),
+    })),
+  ];
+  const send = async () => {
+    if (!data.hand || total === 0 || sendingNow.current) return;
+    sendingNow.current = true;
+    setSending(true);
+    setRefusal(null);
+    const title = app?.all.find((i) => i.id === itemId)?.title ?? itemId;
+    try {
+      // The marks are on the server first; the send-back carries none, so none is written over.
+      await data.settled();
+      // A note changed and not saved goes as it was changed.
+      for (const d of drafts.values()) {
+        const was = pending.find((n) => n.id === d.id);
+        if (was && d.text.trim() && d.text.trim() !== was.text)
+          if (!(await note?.onEdit?.(was.id, d.text.trim()))) throw new Error(rv('notes.failed'));
+      }
+      const body = {
+        round: data.hand.round,
+        notes: unsent(),
+        verdicts: [],
+        ...(to === undefined ? {} : { to }),
+        ...(data.hand.handoff === undefined ? {} : { handoff: data.hand.handoff }),
+      };
+      const sig = JSON.stringify([body, pending.map((n) => n.id)]);
+      if (sendKey.current?.sig !== sig)
+        sendKey.current = {
+          sig,
+          key: `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+        };
+      begin('sendback');
+      followRoute('sendback');
+      if (app) await app.sendBack(itemId, body, sendKey.current.key, rv('send.done', { title }));
+      else await postSendBack(itemId, body, sendKey.current.key);
+      kept.delete(itemId);
+      sendingNow.current = false;
+      onClose();
+    } catch (error) {
+      sendingNow.current = false;
+      stay();
+      const why = refusalOf(error, t('sheet.refused'));
+      setRefusal(why);
+      // Said even when the review is no longer there to say it.
+      if (!openNow.current) toast({ msg: why, id: itemId, fail: `move:${itemId}` });
+    } finally {
+      setSending(false);
+    }
+  };
+  const openSend = () => {
+    // With nothing of the review to take, and no round to keep a note for, the page's own box asks
+    // why.
+    if (decide?.back?.direct || (takes && total > 0)) {
+      setPanel(panel === 'send' ? 'none' : 'send');
+    } else decide?.back?.onClick(0);
+  };
+
+  // ---- keys ----
+  const [keys, setKeys] = useState(false);
+  useEscape(open, 'dialog', () => {
+    if (sendingNow.current || approving.current) return;
+    const answered = !!asked;
+    setAsked(null);
+    if (writing) setWriting(null);
+    else if (keys) setKeys(false);
+    else if (panel !== 'none') setPanel('none');
+    else if (railOpen) setRailOpen(false);
+    else if (!answered) back();
+  });
+  useEffect(() => holdBackOnPhone(back), [back]);
   useLayoutEffect(() => {
     handle.root = root.current;
     if (!root.current) return;
     const coming = enter(root.current, handle.origin);
     return () => coming.cancel();
   }, [handle]);
-  const [status, setStatus] = useState<Map<string, Status>>(new Map());
-  const [notes, setNotes] = useState<ReviewNote[]>([]);
-  const [sizes, setSizes] = useState<Record<string, string>>({});
-  const [composer, setComposer] = useState<{
-    item: ReviewItem;
-    evidence: Evidence;
-    anchor: Anchor;
-    editing?: number;
-  } | null>(null);
-  const [panel, setPanel] = useState<'none' | 'notes' | 'send'>('none');
-  const [focus, setFocus] = useState<{ note: number } | null>(null);
-  const [foldedOpen, setFoldedOpen] = useState(false);
-  const [railOpen, setRailOpen] = useState(false);
-  const [sending, setSending] = useState(false);
-  const keyboard = useKeyboardInset(phone);
-
-  // The item the review is on: the one of the file the reader was opened on, else the first change.
-  const startKey = useMemo(() => {
-    const file = files[at];
-    const own = hand.items.find(
-      (i) =>
-        i.after === file ||
-        i.before === file ||
-        i.pairs?.some((p) => p.after === file || p.before === file),
-    );
-    return (own ?? hand.changed[0] ?? hand.items[0])?.key;
-  }, [files, at, hand]);
-  const [currentKey, setCurrent] = useState<string | undefined>(startKey);
-  const current = hand.items.find((i) => i.key === currentKey) ?? hand.items[0];
-  const of = (i: ReviewItem) => status.get(i.key) ?? NONE;
-
-  // An item is seen once it has been on the screen a moment; the reader is told which file.
+  useEffect(() => {
+    const was = document.activeElement as HTMLElement | null;
+    const node = root.current;
+    if (node && !node.contains(document.activeElement)) focusFirst(node);
+    return () => returnFocus(was);
+  }, []);
+  // What the keyboard was on may be gone with the item: it stays inside the review.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each item shown
   useEffect(() => {
-    if (!current || phone) return;
-    onAt(files.indexOf(current.after));
-    const timer = window.setTimeout(() => mark(current.key, { seen: true }), 500);
-    return () => window.clearTimeout(timer);
-  }, [current?.key, phone]);
+    if (document.activeElement === document.body) root.current?.focus({ preventScroll: true });
+  }, [current?.key, panel, writing === null]);
+  useEffect(() => {
+    // In the bubble, after the views: a key a view uses (a frame step, a divider) stays its own.
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (
+        e.defaultPrevented ||
+        target.closest?.('input, textarea, select, [contenteditable], [role="slider"]') ||
+        composing() ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey
+      )
+        return;
+      const key = e.key.toLowerCase();
+      // A verdict is never given by a key held down.
+      if (e.repeat && (key === 'o' || key === 'x')) return e.preventDefault();
+      if (key === 'n') step(e.shiftKey ? -1 : 1);
+      else if (key === 'p') step(-1);
+      else if (key === 'j' || key === 'arrowright') all(1);
+      else if (key === 'k' || key === 'arrowleft') all(-1);
+      else if (key === 'o' && current) ok(current);
+      else if (key === 'x' && current) fix(current);
+      else if (key === '?') setKeys((k) => !k);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [step, all, ok, fix, current]);
 
-  const mark = useCallback((key: string, patch: Partial<Status>) => {
-    setStatus((was) => {
-      const next = new Map(was);
-      next.set(key, { ...(was.get(key) ?? NONE), ...patch });
-      return next;
-    });
-  }, []);
-
-  const progress = progressOf(hand, status);
-  const go = useCallback((key: string | undefined) => {
-    if (!key) return;
-    setCurrent(key);
-    setRailOpen(false);
-  }, []);
-  const step = useCallback(
-    (dir: 1 | -1, onlyLeft = true) => {
-      const to = walk(hand, status, current?.key, dir, onlyLeft);
-      if (to) go(to.key);
-    },
-    [hand, status, current?.key, go],
-  );
-  const all = useCallback(
-    (dir: 1 | -1) => {
-      const list = [...hand.changed, ...hand.folded];
-      const at0 = list.findIndex((i) => i.key === current?.key);
-      const to = list[(at0 + dir + list.length) % list.length];
-      if (to) go(to.key);
-    },
-    [hand, current?.key, go],
-  );
-
-  // ---- judging ----
-  const ok = useCallback(
-    (key: string) => {
-      const on = (status.get(key) ?? NONE).verdict === 'ok';
-      mark(key, { seen: true, verdict: on ? null : 'ok' });
-      if (!on) {
-        // On to what is left, after a breath, so the mark is seen.
-        const next = walk(
-          hand,
-          new Map(status).set(key, { seen: true, verdict: 'ok' }),
-          key,
-          1,
-          true,
-        );
-        if (
-          next &&
-          progressOf(hand, new Map(status).set(key, { seen: true, verdict: 'ok' })).left > 0
-        )
-          window.setTimeout(() => go(next.key), reduced() ? 0 : 380);
-      }
-    },
-    [status, mark, hand, go],
-  );
-  const fix = useCallback(
-    (item: ReviewItem) => {
-      const on = (status.get(item.key) ?? NONE).verdict === 'fix';
-      mark(item.key, { seen: true, verdict: on ? null : 'fix' });
-      if (!on && !notes.some((n) => n.item === item.key))
-        setComposer({ item, evidence: item.after, anchor: { t: 'item' } });
-    },
-    [status, mark, notes],
-  );
-
-  // ---- notes ----
-  const pin = useCallback(
-    (item: ReviewItem, evidence: Evidence, anchor: Anchor) => {
-      const same = notes.find(
-        (n) => n.item === item.key && JSON.stringify(n.anchor) === JSON.stringify(anchor),
-      );
-      setComposer({ item, evidence, anchor, ...(same ? { editing: same.id } : {}) });
-    },
-    [notes],
-  );
-  const saveNote = (text: string) => {
-    if (!composer || !text.trim()) return;
-    const { item, evidence, anchor, editing } = composer;
-    setNotes((was) =>
-      editing !== undefined
-        ? was.map((n) => (n.id === editing ? { ...n, text: text.trim() } : n))
-        : [
-            ...was,
-            { id: newNoteId(), item: item.key, evidence: evidence.id, anchor, text: text.trim() },
-          ],
-    );
-    mark(item.key, { seen: true });
-    setComposer(null);
-  };
-  const removeNote = (id: number) => {
-    setNotes((was) => was.filter((n) => n.id !== id));
-    setComposer(null);
-  };
-
+  // ---- the parts ----
+  const [sizes, setSizes] = useState<Record<string, string>>({});
   const api: ReviewApi = useMemo(
     () => ({
-      phone,
+      phone: false,
       pin,
-      notesOf: (item) => notes.filter((n) => n.item === item.key),
+      notesOf,
       draft:
-        composer && composer.editing === undefined
-          ? { item: composer.item.key, anchor: composer.anchor }
-          : null,
+        writing && writing.id === undefined ? { item: writing.item, anchor: writing.anchor } : null,
       size: (item, label) =>
         setSizes((was) => (was[item.key] === label ? was : { ...was, [item.key]: label })),
+      showing,
+      unseen: (id) => marked.some((h) => h.evidence === id && h.changed && !h.mark.seen),
       renderFile,
       focus,
       startFile,
     }),
-    [phone, pin, notes, composer, renderFile, focus, startFile],
+    [pin, notesOf, writing, showing, renderFile, focus, startFile, marked],
   );
 
-  // ---- the moves ----
-  const flagged = hand.items.filter((i) => of(i).verdict === 'fix');
-  const total = notes.length + flagged.filter((i) => !notes.some((n) => n.item === i.key)).length;
-  const canApprove = progress.ready && notes.length === 0;
-  // What the person left on the files of the card the review came from, to show on it when it is back.
-  handle.notes = () => {
-    const ids = handle.origin?.ids ?? [];
-    return notes.filter((n) => ids.length === 0 || ids.includes(n.evidence)).length;
-  };
-  // A decision: the review leaves toward the item first (the route's dot for a move, the card for a
-  // discard), and the page is told of the move once it has nearly gone, so what the move changes
-  // is drawn by the page itself, in sight. If the page does not take it (a held approval, a refusal)
-  // the review comes back.
-  // Going back: the review walks into its card first, and the page is told it is closed once it is
-  // there, so the page's own render (the heaviest thing here) never lands in the middle of the move.
-  const back = useCallback(() => {
-    const going = begin('back');
-    void (going?.done ?? Promise.resolve()).then(() => onClose());
-  }, [begin, onClose]);
-  const exit = (kind: Exit, act: () => void) => {
-    const going = begin(kind);
-    window.setTimeout(() => {
-      act();
-      window.setTimeout(() => {
-        if (openNow.current && going && handle.leaving === going) {
-          going.revert();
-          handle.leaving = null;
+  // Nothing handed in yet (a question with files): no round is named, and nothing is «all seen».
+  const noRound = data.hand?.rounds.length === 0;
+  const progress = !data.hand
+    ? data.failed
+      ? rv('progress.unread')
+      : rv('progress.reading')
+    : noRound
+      ? rv('progress.none')
+      : count.unseen === 0
+        ? rv('progress.done')
+        : rv('progress.unseen', { n: count.unseen, total: count.total });
+  const title = data.hand && !noRound ? rv('round.review', { n: review.round }) : rv('title');
+  const order = [...review.changed, ...review.folded, ...review.others];
+  const place = order.findIndex((i) => i.key === current?.key) + 1;
+  const editing = writing?.id === undefined ? undefined : notes.find((n) => n.id === writing.id);
+
+  const noteBox = writing ? (
+    <div className="rv-writing">
+      <NoteBox
+        key={writingKey}
+        onDraft={(text) =>
+          keepDrafts((all_) => {
+            if (!text.trim() || text === editing?.text) all_.delete(writingKey);
+            else
+              all_.set(writingKey, {
+                evidence: writing.evidence,
+                anchor: writing.anchor,
+                ...(writing.id === undefined ? {} : { id: writing.id }),
+                text,
+              });
+          })
         }
-      }, 1400);
-    }, moveAfterMs(kind));
-  };
-  const send = async () => {
-    setSending(true);
-    try {
-      if (note) for (const n of notes) await note.onSend(toInput(n).text, toInput(n).anchor);
-      setPanel('none');
-      // The notes are the reason: the page's box opens with them written in it and they go.
-      const reason = [
-        ...notes.map((n, k) => {
-          const item = hand.items.find((i) => i.key === n.item);
-          return `${k + 1}. ${item?.title ?? ''} · ${anchorWord(n.anchor)}: ${n.text}`;
-        }),
-        ...flagged
-          .filter((i) => !notes.some((n) => n.item === i.key))
-          .map((i) => `- ${i.title}: ${rv('notes.flagged')}`),
-      ].join('\n');
-      exit('sendback', () => {
-        decide?.back?.onClick();
-        void writeReason(reason).then((sent) => sent && followRoute('sendback'));
-      });
-    } finally {
-      setSending(false);
-    }
-  };
-  const approve = () =>
-    exit('approve', () => {
-      decide?.approve?.onClick();
-      followRoute('approve');
-    });
-  // Discard is the page's own: its box asks why, and the review has gone before it opens. Once the
-  // person confirms there, the card they came from dissolves aside.
-  const canDrop = !!decide && pageDrop() !== null;
-  const discard = () => {
-    const card = handle.origin?.el ?? null;
-    exit('discard', () => {
-      onClose();
-      requestAnimationFrame(() => pageDrop()?.click());
-      const confirm = (e: Event) => {
-        const b = (e.target as HTMLElement | null)?.closest('[role="dialog"] button');
-        if (b && !b.closest('.rv') && /^(Descartar|Discard)$/.test(b.textContent?.trim() ?? '')) {
-          document.removeEventListener('click', confirm, true);
-          fallAside(card);
-        }
-      };
-      document.addEventListener('click', confirm, true);
-      window.setTimeout(() => document.removeEventListener('click', confirm, true), 30000);
-    });
-  };
-
-  // ---- keys ----
-  useEscape(open, 'dialog', () => {
-    if (composer) setComposer(null);
-    else if (panel !== 'none') setPanel('none');
-    else if (railOpen) setRailOpen(false);
-    else back();
-  });
-  useEffect(() => {
-    if (!phone) return;
-    return holdBackOnPhone(back);
-  }, [phone, back]);
-  useEffect(() => {
-    root.current?.focus({ preventScroll: true });
-    const back = document.activeElement as HTMLElement | null;
-    return () => back?.focus?.({ preventScroll: true });
-  }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]') ||
-        composing()
-      )
-        return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const used = () => {
-        e.preventDefault();
-        e.stopPropagation();
-      };
-      if (e.key === 'n' || e.key === 'N') {
-        step(e.shiftKey ? -1 : 1);
-        used();
-      } else if (e.key === 'p' || e.key === 'P') {
-        step(-1);
-        used();
-      } else if (e.key === 'j' || e.key === 'J') {
-        all(1);
-        used();
-      } else if (e.key === 'k' || e.key === 'K') {
-        all(-1);
-        used();
-      } else if ((e.key === 'o' || e.key === 'O') && current) {
-        ok(current.key);
-        used();
-      } else if ((e.key === 'x' || e.key === 'X') && current) {
-        fix(current);
-        used();
-      }
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [step, all, ok, fix, current]);
-
-  // ---- the parts ----
-  const stateWord = (i: ReviewItem) =>
-    i.change === 'same'
-      ? rv('state.same')
-      : i.change === 'new' && hand.prior !== undefined
-        ? rv('state.new')
-        : i.change === 'changed'
-          ? rv('state.changed')
-          : '';
-  const glyph = (i: ReviewItem) => {
-    const s = of(i);
-    return s.verdict === 'ok' ? (
-      <span className="rv-g ok" role="img" aria-label={rv('ok.done')}>
-        <Icon name="check" />
-      </span>
-    ) : s.verdict === 'fix' ? (
-      <span className="rv-g fix" role="img" aria-label={rv('fix.done')}>
-        !
-      </span>
-    ) : s.seen ? (
-      <span className="rv-g seen" role="img" aria-label={rv('seen')} />
-    ) : null;
-  };
-  const row = (i: ReviewItem) => (
-    <li key={i.key}>
-      <button
-        type="button"
-        className="rv-row"
-        aria-current={i.key === current?.key ? 'true' : undefined}
-        data-change={i.change}
-        onClick={() => go(i.key)}
-      >
-        <span className="rv-kind" aria-hidden="true">
-          <Icon name={ICON[i.kind]} />
-        </span>
-        <span className="rv-rowtext">
-          <b title={i.title}>{i.title}</b>
-          <small>
-            {rv(`kind.${i.kind}`)}
-            {i.pairs && i.pairs.length > 1
-              ? ` · ${i.pairs.length} ${rv('sizes').toLowerCase()}`
-              : ''}
-            {sizes[i.key]
-              ? ` · ${sizes[i.key]}`
-              : i.change === 'new' && hand.prior !== undefined
-                ? ` · ${rv('state.new')}`
-                : ''}
-          </small>
-        </span>
-        {notes.some((n) => n.item === i.key) ? (
-          <span className="rv-count" role="img" aria-label={rv('notes')}>
-            {notes.filter((n) => n.item === i.key).length}
-          </span>
-        ) : null}
-        {glyph(i)}
-      </button>
-    </li>
-  );
-
-  const rail = (
-    <nav className="rv-rail" aria-label={rv('rail.label')}>
-      <div className="rv-rail-head">
-        <b>{rv('round.review', { n: hand.round })}</b>
-        <span>
-          {hand.prior === undefined
-            ? rv('progress.first', { count: hand.items.length })
-            : progress.left === 0
-              ? rv('progress.done')
-              : rv('progress.left', { count: progress.left, total: progress.total })}
-        </span>
-      </div>
-      <h4>{hand.prior === undefined ? rv('rail.first') : rv('rail.changed', { n: hand.round })}</h4>
-      <ul>{hand.changed.map(row)}</ul>
-      {hand.folded.length > 0 ? (
-        <>
-          <button
-            type="button"
-            className="rv-foldbtn"
-            aria-expanded={foldedOpen}
-            onClick={() => setFoldedOpen((o) => !o)}
-          >
-            <Icon name="chevron" />
-            {rv('rail.same', { count: hand.folded.length, prior: hand.prior ?? 0 })}
-          </button>
-          {foldedOpen ? <ul className="rv-folded">{hand.folded.map(row)}</ul> : null}
-        </>
-      ) : null}
-    </nav>
-  );
-
-  const bar = (
-    <div className="rv-progress" role="status">
-      <i
-        style={{
-          width: `${progress.total === 0 ? 100 : ((progress.total - progress.left) / progress.total) * 100}%`,
+        words={{
+          label: rv('note.on'),
+          placeholder: rv('note.placeholder'),
+          save: rv(judging ? 'note.save' : 'note.send'),
+          cancel: rv('note.cancel'),
+          remove: rv('notes.delete'),
         }}
+        where={
+          <>
+            <span>{rv('note.on')}</span> <b>{writingOn?.title}</b> · {anchorWord(writing.anchor)}
+          </>
+        }
+        quote={
+          writing.anchor.t === 'lines' || writing.anchor.t === 'text'
+            ? writing.anchor.quote
+            : undefined
+        }
+        existing={drafts.get(writingKey)?.text ?? editing?.text}
+        busy={busy}
+        onSave={(text) => void save(text)}
+        onCancel={() => {
+          forget(writingKey);
+          setWriting(null);
+        }}
+        onRemove={
+          writing.id !== undefined && note?.onWithdraw
+            ? () => void remove(writing.id as number)
+            : undefined
+        }
       />
-    </div>
-  );
-
-  const moves = (
-    <div className="rv-moves">
-      {canDrop ? (
-        <button type="button" className="btn quiet sm rv-drop" onClick={discard}>
-          {rv('drop')}
-        </button>
-      ) : null}
-      {decide?.back ? (
-        <button
-          type="button"
-          className="btn quiet sm"
-          disabled={total === 0}
-          onClick={() => setPanel('send')}
-        >
-          {rv('back.n', { count: total })}
-        </button>
-      ) : null}
-      {decide?.approve ? (
-        <button
-          type="button"
-          className="btn primary sm"
-          disabled={!canApprove}
-          title={
-            canApprove
-              ? ''
-              : flagged.length > 0 || notes.length > 0
-                ? rv('approve.fix')
-                : rv('approve.wait')
-          }
-          onClick={approve}
-        >
-          {decide.approve.label}
-        </button>
-      ) : null}
-    </div>
-  );
-
-  const notesButton = (
-    <button
-      type="button"
-      className="btn quiet sm"
-      onClick={() => setPanel(panel === 'notes' ? 'none' : 'notes')}
-      aria-expanded={panel === 'notes'}
-    >
-      {rv('notes')}
-      {notes.length > 0 ? <span className="rv-count">{notes.length}</span> : null}
-    </button>
-  );
-
-  // The way back names the task the review is of; a cross would only close it.
-  const backArrow = (
-    <button
-      type="button"
-      className="rv-back"
-      aria-label={rv('back.to', { task })}
-      title={`${rv('back.to', { task })} (Esc)`}
-      onClick={back}
-    >
-      <Icon name="left" />
-      <b>{task}</b>
-    </button>
-  );
-
-  const itemHead = current ? (
-    <header className="rv-itemhead">
-      <span className="rv-kind" aria-hidden="true">
-        <Icon name={ICON[current.kind]} />
-      </span>
-      <div className="rv-ititle">
-        <h2>{current.title}</h2>
-        <p>
-          {rv(`kind.${current.kind}`)}
-          {stateWord(current) ? (
-            <em className="rv-chip" data-change={current.change}>
-              {stateWord(current)}
-            </em>
-          ) : null}
-          {sizes[current.key] ? (
-            <span className="rv-size" title={rv('size')}>
-              {sizes[current.key]}
-            </span>
-          ) : null}
+      {noteFailed ? (
+        <p className="rv-refused" role="alert">
+          {rv('notes.failed')}
         </p>
-      </div>
-      <fieldset className="rv-verdict" aria-label={rv('ok')}>
-        <button
-          type="button"
-          className="btn quiet sm"
-          aria-pressed={of(current).verdict === 'ok'}
-          onClick={() => ok(current.key)}
-        >
-          <Icon name="check" />
-          {rv('ok')} <kbd>O</kbd>
-        </button>
-        <button
-          type="button"
-          className="btn quiet sm"
-          data-danger="true"
-          aria-pressed={of(current).verdict === 'fix'}
-          onClick={() => fix(current)}
-        >
-          {rv('fix')} <kbd>X</kbd>
-        </button>
-      </fieldset>
-    </header>
+      ) : null}
+    </div>
   ) : null;
 
-  // The panel of notes: what will be sent back, with where each one is.
+  const noteRow = (n: ReviewNote) => {
+    const item = review.items.find((i) => i.key === n.item);
+    const number = item ? notesOf(item).indexOf(n) + 1 : '·';
+    return (
+      <li key={n.id} data-note={n.id}>
+        <button
+          type="button"
+          className="rv-nbody"
+          disabled={!item}
+          onClick={() => {
+            go(item);
+            setFocus({ note: n.id });
+          }}
+        >
+          <b>{number}</b>
+          <span className="rv-nwhere">
+            {item ? `${item.title} · ${anchorWord(n.anchor)}` : rv('notes.noFile')}
+            {n.pending || n.earlier ? '' : ` · ${rv('notes.sent')}`}
+          </span>
+          <span className="rv-ntext">{n.text}</span>
+        </button>
+        {n.pending && note?.onWithdraw ? (
+          <button type="button" className="btn quiet sm" onClick={() => void remove(n.id)}>
+            {rv('notes.delete')}
+          </button>
+        ) : null}
+      </li>
+    );
+  };
+  // Notes of earlier rounds are read in the list, never among what goes back.
+  const past = panel === 'notes' ? notes.filter((n) => n.earlier) : [];
+
   const notesPanel =
     panel !== 'none' ? (
-      <aside className="rv-panel" data-mode={panel} aria-label={rv('notes.title')}>
+      <aside className="rv-panel" data-mode={panel} aria-label={rv('notes')}>
         <header>
           <h3>{panel === 'send' ? rv('notes.title') : rv('notes')}</h3>
           <button
@@ -694,59 +819,78 @@ function Body({
             <Icon name="close" />
           </button>
         </header>
-        {notes.length === 0 && flagged.length === 0 ? (
-          <p className="rv-dim">{rv('notes.empty')}</p>
+        {present.length === 0 && past.length === 0 && bare.length === 0 && !unsaved.length ? (
+          <p className="rv-dim" role={panel === 'send' ? 'alert' : undefined}>
+            {rv(panel === 'send' ? 'notes.nothing' : 'notes.empty')}
+          </p>
         ) : null}
         <ol>
-          {notes.map((n, k) => {
-            const item = hand.items.find((i) => i.key === n.item);
-            return (
-              <li key={n.id}>
-                <button
-                  type="button"
-                  className="rv-nbody"
-                  onClick={() => {
-                    go(n.item);
-                    setFocus({ note: n.id });
-                    if (phone) setPanel('none');
-                  }}
-                >
-                  <b>{k + 1}</b>
-                  <span className="rv-nwhere">
-                    {item?.title} · {anchorWord(n.anchor)}
-                  </span>
-                  <span className="rv-ntext">{n.text}</span>
-                </button>
-                <button type="button" className="btn quiet sm" onClick={() => removeNote(n.id)}>
-                  {rv('notes.delete')}
-                </button>
-              </li>
-            );
-          })}
-          {flagged
-            .filter((i) => !notes.some((n) => n.item === i.key))
-            .map((i) => (
-              <li key={`f${i.key}`} data-flag="true">
-                <button type="button" className="rv-nbody" onClick={() => go(i.key)}>
-                  <b>!</b>
-                  <span className="rv-nwhere">{i.title}</span>
-                  <span className="rv-ntext">{rv('notes.flagged')}</span>
-                </button>
-              </li>
-            ))}
+          {present.map(noteRow)}
+          {unsaved.map((d) => (
+            <li key={placeKey(d.evidence, d.anchor)} data-draft="true">
+              <button
+                type="button"
+                className="rv-nbody"
+                onClick={() => {
+                  const item = draftItem(d);
+                  if (!item) return;
+                  go(item);
+                  setWriting({ item: item.key, evidence: d.evidence, anchor: d.anchor });
+                }}
+              >
+                <b>·</b>
+                <span className="rv-nwhere">
+                  {draftItem(d)?.title} · {anchorWord(d.anchor)}
+                </span>
+                <span className="rv-ntext">{d.text}</span>
+              </button>
+            </li>
+          ))}
+          {bare.map((item) => (
+            <li key={`flag:${item.key}`} data-flag="true">
+              <button type="button" className="rv-nbody" onClick={() => go(item)}>
+                <b>!</b>
+                <span className="rv-nwhere">{item.title}</span>
+                <span className="rv-ntext">{rv('notes.flagged')}</span>
+              </button>
+            </li>
+          ))}
+          {past.length > 0 ? (
+            <li className="rv-past">
+              <h4>{rv('notes.earlier')}</h4>
+            </li>
+          ) : null}
+          {past.map(noteRow)}
         </ol>
+        {panel === 'send' && targets ? (
+          <fieldset className="rv-targets">
+            <legend>{rv('back.to.label')}</legend>
+            {targets.map((target) => (
+              <label key={target.to}>
+                <input
+                  type="radio"
+                  name="rv-target"
+                  value={target.to}
+                  checked={to === target.to}
+                  onChange={() => setPicked(target.to)}
+                />
+                <span>{target.label}</span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
         {panel === 'send' ? (
           <footer>
-            {canDrop ? (
-              <button type="button" className="btn quiet rv-drop" onClick={discard}>
-                {rv('drop')}
-              </button>
-            ) : null}
             <span className="rv-grow" />
             <button type="button" className="btn quiet" onClick={() => setPanel('none')}>
               {rv('notes.cancel')}
             </button>
-            <button type="button" className="btn primary" disabled={sending} onClick={send}>
+            <button
+              type="button"
+              className="btn primary rv-send"
+              disabled={sending || total === 0 || !data.hand}
+              onClick={() => void send()}
+            >
               {rv('notes.send')} ({total})
             </button>
           </footer>
@@ -754,142 +898,79 @@ function Body({
       </aside>
     ) : null;
 
-  const noteBox = composer ? (
-    <Composer
-      key={`${composer.item.key}:${JSON.stringify(composer.anchor)}`}
-      composer={composer}
-      existing={
-        composer.editing !== undefined
-          ? notes.find((n) => n.id === composer.editing)?.text
-          : undefined
-      }
-      onSave={saveNote}
-      onCancel={() => setComposer(null)}
-      onDelete={
-        composer.editing !== undefined ? () => removeNote(composer.editing as number) : undefined
-      }
-    />
-  ) : null;
-
-  const ctxFocusClear = useRef(0);
-  useEffect(() => {
-    if (!focus) return;
-    window.clearTimeout(ctxFocusClear.current);
-    ctxFocusClear.current = window.setTimeout(() => setFocus(null), 1500);
-  }, [focus]);
-
-  // ---- the phone: one column of cards ----
-  if (phone)
-    return (
-      <ReviewContext.Provider value={api}>
-        <div
-          ref={root}
-          className="rv rv-phone"
-          role="dialog"
-          aria-modal="true"
-          aria-label={rv('title')}
-          tabIndex={-1}
-          // What the keyboard takes of the screen: the note's box and the sheets stand above it.
-          style={{ '--kb': `${keyboard}px` } as CSSProperties}
-        >
-          <header className="rv-top">
-            {backArrow}
-            <button
-              type="button"
-              className="rv-pill"
-              onClick={() => setRailOpen(true)}
-              aria-haspopup="dialog"
-            >
-              <span>
-                {hand.prior === undefined
-                  ? rv('progress.first', { count: hand.items.length })
-                  : progress.left === 0
-                    ? rv('progress.done')
-                    : rv('progress.left', { count: progress.left, total: progress.total })}
-              </span>
-              {bar}
-            </button>
-          </header>
-          <div className="rv-feed">
-            {[...hand.changed, ...hand.folded].map((item) => (
-              <Card
-                key={item.key}
-                item={item}
-                status={of(item)}
-                state={stateWord(item)}
-                size={sizes[item.key]}
-                notes={notes.filter((n) => n.item === item.key).length}
-                onOk={() => ok(item.key)}
-                onFix={() => fix(item)}
-                onSeen={() => mark(item.key, { seen: true })}
-                active={item.key === current?.key}
-                onActive={() => setCurrent(item.key)}
-                folded={item.change === 'same'}
-              />
-            ))}
-          </div>
-          <footer className="rv-dock">
-            <button
-              type="button"
-              className="btn quiet rv-dock-notes"
-              aria-label={rv('notes')}
-              aria-expanded={panel === 'notes'}
-              onClick={() => setPanel(panel === 'notes' ? 'none' : 'notes')}
-            >
-              <Icon name="list" />
-              {notes.length > 0 ? <span className="rv-count">{notes.length}</span> : null}
-            </button>
-            {decide?.back ? (
-              <button
-                type="button"
-                className="btn quiet"
-                disabled={total === 0}
-                onClick={() => setPanel('send')}
-              >
-                {rv('back.n', { count: total })}
-              </button>
-            ) : null}
-            {decide?.approve ? (
-              <button
-                type="button"
-                className="btn primary"
-                disabled={!canApprove}
-                onClick={approve}
-              >
-                {decide.approve.label}
-              </button>
-            ) : null}
-          </footer>
-          {railOpen ? (
-            <div className="rv-sheet" role="dialog" aria-label={rv('rail.label')}>
-              <button
-                type="button"
-                className="rv-sheet-scrim"
-                aria-label={rv('close')}
-                onClick={() => setRailOpen(false)}
-              />
-              <div className="rv-sheet-in">{rail}</div>
-            </div>
-          ) : null}
-          {notesPanel}
-          {noteBox}
-        </div>
-      </ReviewContext.Provider>
+  const decision =
+    decide && (decide.back || approval) ? (
+      <div className="rv-moves">
+        {decide.back ? (
+          <button
+            type="button"
+            className="btn quiet sm rv-sendback"
+            aria-expanded={takes ? panel === 'send' : undefined}
+            onClick={openSend}
+          >
+            {takes && total > 0
+              ? rv('back.n', { count: total })
+              : decide.back.direct
+                ? rv('back')
+                : decide.back.label}
+          </button>
+        ) : null}
+        {approval ? (
+          <button
+            type="button"
+            className="btn primary sm rv-approve"
+            disabled={!!approval.blocked}
+            aria-describedby={approval.blocked || said ? 'rv-why' : undefined}
+            data-asking={said ? '' : undefined}
+            onKeyDown={(e) => {
+              if (e.repeat) keyDown.current = true;
+            }}
+            onKeyUp={() => {
+              keyDown.current = false;
+            }}
+            // The keyboard left: the question it was asked is no longer standing.
+            onBlur={() => {
+              keyDown.current = false;
+              setAsked(null);
+            }}
+            onClick={(e) => pressApprove(e.detail)}
+          >
+            {approval.label}
+          </button>
+        ) : null}
+      </div>
+    ) : (
+      <div className="rv-moves" />
     );
+
+  const notices = decide?.notices ?? [];
+  const warn = decide?.warn && !said?.includes(decide.warn) ? decide.warn : undefined;
 
   return (
     <ReviewContext.Provider value={api}>
       <div
         ref={root}
-        className="rv"
+        className="rv rd-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={rv('title')}
+        aria-label={`${rv('title')} · ${itemId}`}
         tabIndex={-1}
+        data-notes={writes ? 'on' : 'off'}
+        onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
       >
         <header className="rv-top">
-          {backArrow}
-          <b className="rv-name">{rv('round.review', { n: hand.round })}</b>
+          {/* The way back names the task the review is of; a cross would only close it. */}
+          <button
+            type="button"
+            className="rv-back"
+            aria-label={rv('back.to', { task: itemId })}
+            title={`${rv('back.to', { task: itemId })} (Esc)`}
+            onClick={back}
+          >
+            <Icon name="left" />
+            <b>{itemId}</b>
+          </button>
+          <b className="rv-name">{title}</b>
           <div className="rv-walk">
             <button
               type="button"
@@ -900,16 +981,21 @@ function Body({
             >
               <Icon name="up" />
             </button>
-            <span className="rv-pill">
-              <span>
-                {hand.prior === undefined
-                  ? rv('progress.first', { count: hand.items.length })
-                  : progress.left === 0
-                    ? rv('progress.done')
-                    : rv('progress.left', { count: progress.left, total: progress.total })}
+            <button
+              type="button"
+              className="rv-pill"
+              aria-expanded={railOpen}
+              onClick={() => setRailOpen((o) => !o)}
+            >
+              <span role="status">{progress}</span>
+              <span className="rv-progress" aria-hidden="true">
+                <i
+                  style={{
+                    width: `${count.total === 0 ? 0 : ((count.total - count.unseen) / count.total) * 100}%`,
+                  }}
+                />
               </span>
-              {bar}
-            </span>
+            </button>
             <button
               type="button"
               className="btn quiet sm"
@@ -918,14 +1004,197 @@ function Body({
             >
               {rv('next')} <kbd>N</kbd>
             </button>
-            {notesButton}
+            <button
+              type="button"
+              className="btn quiet sm rv-notes-btn"
+              onClick={() => setPanel(panel === 'notes' ? 'none' : 'notes')}
+              aria-expanded={panel === 'notes'}
+            >
+              {rv('notes')}
+              {present.length > 0 ? <span className="rv-count">{present.length}</span> : null}
+            </button>
+            <button
+              type="button"
+              className="btn quiet icon sm"
+              aria-label={rv('keys.title')}
+              aria-expanded={keys}
+              title={`${rv('keys.title')} (?)`}
+              onClick={() => setKeys((k) => !k)}
+            >
+              <span aria-hidden="true">?</span>
+            </button>
           </div>
-          {moves}
+          {decision}
         </header>
-        <div className="rv-main">
-          {rail}
+        <div className="rv-say">
+          {newer ? (
+            <p className="rv-new-round" role="status">
+              {nextRound ? rv('round.ready', { n: newer.round }) : rv('round.other')}{' '}
+              <button
+                ref={seeNewer}
+                type="button"
+                className="btn quiet sm"
+                onClick={() => {
+                  setWriting(null);
+                  setAsked(null);
+                  setStopped(undefined);
+                  setCurrentFile(undefined);
+                  data.see();
+                }}
+              >
+                {nextRound ? rv('round.see', { n: newer.round }) : rv('round.other.see')}
+              </button>
+            </p>
+          ) : null}
+          {stopped === 'newer' && newer ? (
+            <p className="rv-ask" role="alert">
+              {nextRound ? rv('round.first', { n: newer.round }) : rv('round.other.first')}
+            </p>
+          ) : null}
+          {stopped === 'unknown' ? (
+            <p className="rv-ask" role="alert">
+              {rv('round.unchecked')}
+            </p>
+          ) : null}
+          {current && notDrawn === current.key && !current.files.some((f) => stood.has(f.id)) ? (
+            <p className="rv-ask" role="alert">
+              {rv('ok.notDrawn')}
+            </p>
+          ) : null}
+          {approval?.blocked ? (
+            <p className="rv-blocked" id="rv-why">
+              <Icon name="lock" />
+              {approval.blocked}
+            </p>
+          ) : null}
+          {said ? (
+            <p className="rv-ask" role="alert" id="rv-why">
+              {said}
+            </p>
+          ) : null}
+          {warn ? (
+            <p className="rv-ask" role="alert">
+              {warn}
+            </p>
+          ) : null}
+          {refusal ? (
+            <p className="rv-refused" role="alert">
+              {refusal}
+            </p>
+          ) : null}
+          {decide?.extra ? <p className="rv-advice">{decide.extra}</p> : null}
+          {data.unsaved ? (
+            <p className="rv-refused" role="alert">
+              {rv('marks.failed')}
+            </p>
+          ) : null}
+          {data.failed ? (
+            <p className="rv-refused" role="alert">
+              {rv('progress.unread')}{' '}
+              <button type="button" className="btn quiet sm" onClick={data.retry}>
+                {rv('retry')}
+              </button>
+            </p>
+          ) : null}
+          {/* The line of the question already counts the notes. */}
+          {decide?.notice && !said ? <p className="rv-advice">{decide.notice}</p> : null}
+          {notices.map((line) => (
+            <p key={line} className="rv-advice" data-rvn="">
+              {line}
+            </p>
+          ))}
+        </div>
+        {keys ? (
+          <section className="rv-keys" aria-label={rv('keys.title')}>
+            <h3>{rv('keys.title')}</h3>
+            <dl>
+              {(
+                [
+                  ['N / P', 'keys.walk'],
+                  ['J / K', 'keys.all'],
+                  ['O', 'keys.ok'],
+                  ['X', 'keys.fix'],
+                  ['C', 'keys.mark'],
+                  ['+ − 0 1', 'keys.zoom'],
+                  ['M', 'keys.compare'],
+                  ['F', 'keys.zones'],
+                  ['Esc', 'keys.back'],
+                ] as const
+              ).map(([key, word]) => (
+                <div key={key}>
+                  <dt>
+                    <kbd>{key}</kbd>
+                  </dt>
+                  <dd>{rv(word)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ) : null}
+        <p className="visually-hidden" aria-live="polite">
+          {current
+            ? `${current.title}. ${rv(`kind.${current.kind}`)}. ${rv('progress.of', { n: place, total: order.length })}`
+            : ''}
+        </p>
+        <div className="rv-main" data-rail={railOpen ? 'open' : undefined}>
+          <Rail
+            review={review}
+            head={{ title, left: progress }}
+            current={current?.key}
+            status={status}
+            sizes={sizes}
+            noted={noted}
+            onGo={go}
+          />
           <section className="rv-content" aria-label={current?.title}>
-            {itemHead}
+            {current ? (
+              <header className="rv-itemhead">
+                <span className="rv-kind" aria-hidden="true">
+                  <Icon name={ICON[current.kind]} />
+                </span>
+                <div className="rv-ititle">
+                  <h2>{current.title}</h2>
+                  <p>
+                    {rv(`kind.${current.kind}`)}
+                    {stateWord(review, current) ? (
+                      <em className="rv-chip" data-change={current.change}>
+                        {stateWord(review, current)}
+                      </em>
+                    ) : null}
+                    {sizes[current.key] ? (
+                      <span className="rv-size" title={rv('size')}>
+                        {sizes[current.key]}
+                      </span>
+                    ) : null}
+                    <Glyph status={status(current)} />
+                  </p>
+                </div>
+                {judging && current.files.length > 0 ? (
+                  <fieldset className="rv-verdict" aria-label={current.title}>
+                    <button
+                      type="button"
+                      className="btn quiet sm"
+                      aria-pressed={status(current).verdict === 'ok'}
+                      onKeyDown={oncePerKey}
+                      onClick={() => ok(current)}
+                    >
+                      <Icon name="check" />
+                      {rv('ok')} <kbd>O</kbd>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn quiet sm"
+                      data-danger="true"
+                      aria-pressed={status(current).verdict === 'fix'}
+                      onKeyDown={oncePerKey}
+                      onClick={() => fix(current)}
+                    >
+                      {rv('fix')} <kbd>X</kbd>
+                    </button>
+                  </fieldset>
+                ) : null}
+              </header>
+            ) : null}
             <div className="rv-body" key={current?.key}>
               {current ? <ItemBody item={current} compact={false} /> : null}
             </div>
@@ -935,202 +1204,5 @@ function Body({
         </div>
       </div>
     </ReviewContext.Provider>
-  );
-}
-
-// ---- a card of the phone's column ----
-function Card({
-  item,
-  status,
-  state,
-  size,
-  notes,
-  onOk,
-  onFix,
-  onSeen,
-  active,
-  onActive,
-  folded,
-}: {
-  item: ReviewItem;
-  status: Status;
-  state: string;
-  size: string | undefined;
-  notes: number;
-  onOk: () => void;
-  onFix: () => void;
-  onSeen: () => void;
-  active: boolean;
-  onActive: () => void;
-  folded: boolean;
-}) {
-  const ref = useRef<HTMLElement>(null);
-  const near = useNear(ref);
-  const [shown, setShown] = useState(!folded);
-  // The mark takes the card away: the column shows a thin row for what is judged, and goes to the next.
-  const judged = status.verdict === 'ok';
-  // biome-ignore lint/correctness/useExhaustiveDependencies: set up once for the card
-  useLayoutEffect(() => {
-    if (!ref.current) return;
-    const el = ref.current;
-    const watch = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.intersectionRatio > 0.5)) {
-          onSeen();
-          onActive();
-        }
-      },
-      { threshold: [0.5] },
-    );
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-  return (
-    <article
-      ref={ref}
-      className="rv-card"
-      id={`card-${item.key}`}
-      data-verdict={status.verdict ?? undefined}
-      data-folded={folded ? 'true' : undefined}
-      data-active={active ? 'true' : undefined}
-    >
-      <header>
-        <span className="rv-kind" aria-hidden="true">
-          <Icon name={ICON[item.kind]} />
-        </span>
-        <div className="rv-ititle">
-          <h3>{item.title}</h3>
-          <p>
-            {rv(`kind.${item.kind}`)}
-            {state ? (
-              <em className="rv-chip" data-change={item.change}>
-                {state}
-              </em>
-            ) : null}
-            {size ? <span className="rv-size">{size}</span> : null}
-          </p>
-        </div>
-        {notes > 0 ? <span className="rv-count">{notes}</span> : null}
-        {judged ? (
-          <span className="rv-g ok" role="img" aria-label={rv('ok.done')}>
-            <Icon name="check" />
-          </span>
-        ) : null}
-      </header>
-      {folded && !shown ? (
-        <button type="button" className="btn quiet sm rv-showfolded" onClick={() => setShown(true)}>
-          {rv('show')}
-        </button>
-      ) : near && shown ? (
-        <div className="rv-card-body" data-kind={item.kind}>
-          <ItemBody item={item} compact />
-        </div>
-      ) : (
-        <div className="rv-card-body rv-card-skel" />
-      )}
-      <footer>
-        <button
-          type="button"
-          className="btn quiet"
-          aria-pressed={status.verdict === 'ok'}
-          onClick={() => {
-            onOk();
-            // On to the next card, after the mark has been seen.
-            window.setTimeout(() => {
-              const cards = [
-                ...document.querySelectorAll<HTMLElement>(
-                  '.rv-card:not([data-folded="true"]):not([data-verdict])',
-                ),
-              ];
-              const mine = ref.current;
-              const next = cards.find(
-                (c) => mine && c.compareDocumentPosition(mine) & Node.DOCUMENT_POSITION_PRECEDING,
-              );
-              next?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
-            }, 420);
-          }}
-        >
-          <Icon name="check" />
-          {rv('ok')}
-        </button>
-        <button
-          type="button"
-          className="btn quiet"
-          data-danger="true"
-          aria-pressed={status.verdict === 'fix'}
-          onClick={onFix}
-        >
-          {rv('fix')}
-        </button>
-      </footer>
-    </article>
-  );
-}
-
-// ---- the box a note is written in ----
-function Composer({
-  composer,
-  existing,
-  onSave,
-  onCancel,
-  onDelete,
-}: {
-  composer: { item: ReviewItem; evidence: Evidence; anchor: Anchor; editing?: number };
-  existing: string | undefined;
-  onSave: (text: string) => void;
-  onCancel: () => void;
-  onDelete: (() => void) | undefined;
-}) {
-  const [text, setText] = useState(existing ?? '');
-  const area = useRef<HTMLTextAreaElement>(null);
-  // The box takes the keyboard before anything is painted, so no first letter is a key of the review.
-  useLayoutEffect(() => {
-    area.current?.focus({ preventScroll: true });
-  }, []);
-  const quote =
-    composer.anchor.t === 'lines' || composer.anchor.t === 'text'
-      ? composer.anchor.quote
-      : undefined;
-  return (
-    <form
-      className="rv-composer vw-ui"
-      aria-label={rv('note.on')}
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave(text);
-      }}
-    >
-      <p className="rv-where">
-        <span>{rv('note.on')}</span> <b>{composer.item.title}</b> · {anchorWord(composer.anchor)}
-      </p>
-      {quote ? <blockquote>{quote.slice(0, 140)}</blockquote> : null}
-      <textarea
-        ref={area}
-        rows={3}
-        value={text}
-        placeholder={rv('note.placeholder')}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            onSave(text);
-          }
-        }}
-      />
-      <div className="rv-composer-acts">
-        {onDelete ? (
-          <button type="button" className="btn quiet sm" onClick={onDelete}>
-            {rv('notes.delete')}
-          </button>
-        ) : null}
-        <span className="rv-grow" />
-        <button type="button" className="btn quiet sm" onClick={onCancel}>
-          {rv('note.cancel')}
-        </button>
-        <button type="submit" className="btn primary sm" disabled={!text.trim()}>
-          {rv('note.save')}
-        </button>
-      </div>
-    </form>
   );
 }

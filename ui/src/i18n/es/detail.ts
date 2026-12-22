@@ -279,6 +279,16 @@ export const detail = {
   'evidence.viewport.desktop': 'Escritorio',
   'evidence.slider': 'deslizador',
   'evidence.sideBySide': 'lado a lado',
+  'evidence.freed': 'Archivo liberado el {date} para ahorrar espacio',
+  'evidence.freedTrash': {
+    one: 'Archivo liberado el {date}; se borra tras {count} día de uso (en la papelera hasta entonces)',
+    other:
+      'Archivo liberado el {date}; se borra tras {count} días de uso (en la papelera hasta entonces)',
+  },
+  'evidence.freedDue': 'Archivo liberado el {date}; se borra en la próxima revisión',
+  'evidence.restore': 'Recuperar',
+  'evidence.freedMeta': '{size} · adjuntado el {date}',
+  'evidence.freedImage': '{file}: esta imagen se liberó para ahorrar espacio.',
   'evidence.md.noImage':
     '{path}: esta imagen no está adjunta. Adjúntala con ese nombre para verla aquí.',
   'evidence.divider': 'Divisor entre antes y después',
@@ -309,13 +319,11 @@ export const detail = {
   'evidence.prevFile': 'Archivo anterior',
   'evidence.nextFile': 'Archivo siguiente',
   'evidence.ofFiles': '{n} de {total}',
-  'evidence.seenOf': 'Visto {n} de {total}',
   'evidence.reader.title': 'Lector',
   'evidence.reader.open': 'Leer uno a uno',
   'evidence.reader.openAt': 'Leer {file} en el lector',
   'evidence.reader.close': 'Cerrar',
   'evidence.reader.files': 'Archivos',
-  'evidence.reader.opened': 'abierto',
   'evidence.reader.side': 'Lado «{side}» de un antes y después.',
   'evidence.reader.compare': 'Comparar antes y después',
   'evidence.reader.unopened': {
@@ -822,6 +830,7 @@ export const detail = {
   'bi.approve.shortOne': '{name} ({have} de {min})',
   'bi.hand.note': 'Nota de la entrega',
   'bi.hand.missing': 'falta',
+  'bi.hand.title': 'Lo que pide este paso',
   'bi.hand.optional': 'opcional',
   'bi.hand.group': '{name}: al menos {min} de {list}',
   'bi.hand.ready': 'listo',

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
@@ -66,6 +66,8 @@ vi.mock('./PictureView.tsx', () => ({
   }) => {
     const review = useReview();
     const [variant] = variants;
+    const { showing } = review;
+    useEffect(() => showing(item.after.id), [showing, item.after.id]);
     return (
       <div data-pages={`${variant?.before?.page ?? '-'}|${variant?.after?.page ?? '-'}`}>
         <button
@@ -113,6 +115,7 @@ const item: ReviewItem = {
   change: 'changed',
   round: 2,
   priorRound: 1,
+  files: [],
 };
 
 let page: Mounted | undefined;
@@ -125,7 +128,12 @@ const api: ReviewApi = {
   size: () => undefined,
   renderFile: () => null,
   focus: null,
+  showing: (id) => {
+    drawnIds.add(id);
+    return () => void drawnIds.delete(id);
+  },
 };
+const drawnIds = new Set<number>();
 const live = new Set<string>();
 let made = 0;
 
@@ -149,6 +157,7 @@ const shown = () => page?.root.querySelector('[data-pages]')?.getAttribute('data
 beforeEach(() => {
   setLanguage('es');
   pinned.length = 0;
+  drawnIds.clear();
   live.clear();
   made = 0;
   Object.assign(docs, {
@@ -239,6 +248,15 @@ describe('a PDF in a review', () => {
     await act(async () => entries().at(-1)?.click());
     await vi.waitFor(() => expect(shown()).toBe('-|231'));
   }, 30_000);
+
+  it('says the file is on the screen only once a page is drawn', async () => {
+    await open();
+    await vi.waitFor(() => expect(shown()).toBeDefined());
+    await vi.waitFor(() => expect([...drawnIds]).toEqual([2]));
+    await hidden('hidden');
+    expect([...drawnIds]).toEqual([]);
+    await hidden('visible');
+  });
 
   it('lets each page go once drawn, and never asks for a canvas past the cap', async () => {
     docs.size = { width: 5000, height: 7000 };

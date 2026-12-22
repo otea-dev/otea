@@ -18,9 +18,11 @@ import {
   setArchived,
 } from '../store/boards.ts';
 import { transaction } from '../store/database.ts';
+import { forgetFreed } from '../store/disk.ts';
 import { appendEvent, clearLease, deleteCollection, selectItems } from '../store/queries.ts';
 import { syncBoardPresets } from './boards.ts';
 import type { Context } from './context.ts';
+import { trashFile } from './disk.ts';
 import { evidenceFile } from './evidence.ts';
 import { type Clock, systemClock } from './items.ts';
 import type { Project } from './project.ts';
@@ -322,6 +324,9 @@ export function deleteBoardForever(
       continue;
     if (entryFileKept(db, String(sha))) continue;
     rmSync(evidenceFile(project.dataDir, sha), { force: true });
+    // What was freed of it waits in the trash (app/disk.ts): it goes with the board too.
+    rmSync(trashFile(project.dataDir, sha), { force: true });
+    forgetFreed(db, sha);
   }
   syncBoardPresets(project);
   return result;

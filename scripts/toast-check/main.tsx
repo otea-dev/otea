@@ -57,7 +57,10 @@ import '../../ui/src/styles/scrollbar.css';
 import '../../ui/src/styles/update.css';
 import '../../ui/src/styles/touch.css';
 import '../../ui/src/styles/room.css';
+import '../../ui/src/styles/moments.css';
 import '../../ui/src/styles/guide.css';
+import '../../ui/src/styles/item-v2.css';
+import '../../ui/src/styles/item-v2-bar.css';
 import { useSyncExternalStore } from 'react';
 import { Shell } from '../../ui/src/App.tsx';
 import { AppTestProvider } from '../../ui/src/app/context.tsx';
@@ -106,6 +109,7 @@ if (name.startsWith('guide-') || params.get('off') === '1')
     params.get('off') !== '1',
     params.get('updated') === '1',
     params.get('paired') === '1',
+    name === 'guide-space',
   );
 // `door=1`: an agent has taken a task and no phone is paired, as the server says it, so the rail's foot
 // holds the phone's door beside the gear.

@@ -5,11 +5,13 @@ import type { Advice } from '../../../../src/core/board/advice.ts';
 import { creatures, tareasDeRepo } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { TriCard } from '../../components/Triage.tsx';
+import { blockedBy } from '../../guide/calm.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, stubServer } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
+import { ARM_GUARD_MS } from './caution.ts';
 import { ItemSheet } from './ItemSheet.tsx';
 
 // s-real2 D-13751d, D-00b356 and n6: every page that offers Aprobar on an item in review says, beside
@@ -143,6 +145,13 @@ const crowd = (): Advice[] => [
 
 let page: Mounted | undefined;
 let made: string[];
+let clock: number;
+
+// A moment passes: long enough after the question for the next press to be a deliberate one.
+const answerLater = () => {
+  clock += ARM_GUARD_MS + 100;
+  vi.setSystemTime(clock);
+};
 
 // The server as the page reaches it, answering the attached diff's check with `diffFiles`.
 const serve = (diffFiles: unknown = { mismatch: null }) =>
@@ -151,11 +160,15 @@ const serve = (diffFiles: unknown = { mismatch: null }) =>
 beforeEach(() => {
   setLanguage('en');
   made = [];
+  vi.useFakeTimers({ toFake: ['Date'] });
+  clock = Date.UTC(2026, 11, 21, 12);
+  vi.setSystemTime(clock);
   seen.board = { id: 'b-cri', version: 1, changed: false, live: def };
 });
 afterEach(() => {
   page?.unmount();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   setLanguage('en');
 });
 
@@ -302,6 +315,10 @@ describe('commits of another branch the delivery carries into main', () => {
       // What Otea cannot know is said, one tap away.
       expect(said.querySelector('details')?.textContent).toMatch(/not listed/);
       await press(approve(root));
+      // The page also asks for what was not opened: its second press approves.
+      expect(made).toEqual([]);
+      answerLater();
+      await press(approve(root));
       expect(made).toEqual(['sanimate']);
       unmount();
       page = undefined;
@@ -368,6 +385,10 @@ describe('what the assistant or the delivering agent advised', () => {
       const button = approve(root);
       expect(button?.disabled).toBe(false);
       await press(button);
+      // Advice is never a block: the press asks for what was not opened, and the next one approves.
+      expect(made).toEqual([]);
+      answerLater();
+      await press(approve(root));
       expect(made).toEqual(['sanimate']);
       unmount();
       page = undefined;
@@ -445,7 +466,7 @@ describe('what the assistant or the delivering agent advised', () => {
     serve();
     const { root } = sheet(review({ advice: advice('send_back') }), false);
     const opener = [...root.querySelectorAll('button')].find((b) =>
-      /leer uno a uno/i.test(b.textContent ?? ''),
+      /leer uno a uno|revisar la entrega/i.test(b.textContent ?? ''),
     );
     await press(opener);
 
@@ -608,7 +629,7 @@ describe('what each agent advised, on every Aprobar', () => {
     serve();
     const { root } = sheet(review({ advice: crowd() }), false);
     const opener = [...root.querySelectorAll('button')].find((b) =>
-      /read one by one/i.test(b.textContent ?? ''),
+      /read one by one|review the delivery/i.test(b.textContent ?? ''),
     );
     await press(opener);
 
@@ -622,10 +643,75 @@ describe('what each agent advised, on every Aprobar', () => {
     await vi.waitFor(() => expect(root.querySelector('.p-shot')).not.toBeNull());
     await press(root.querySelector('.p-shot'));
 
-    const reader = document.querySelector('.p-read');
+    const reader = document.querySelector('.rvp');
     expect(reader).not.toBeNull();
     expect(approve(reader as ParentNode)).toBeDefined();
     const lines = [...(reader?.querySelectorAll('[data-rvn]') ?? [])];
     expect(lines.map((n) => n.textContent)).toEqual(SAID);
+  });
+});
+
+// One number per fact (AGENTS.md): the count beside Aprobar says how many notices there are, and the
+// desk and the phone say the same one for the same item, from the same notices, the assistant's first.
+describe('the count of notices in the decision bar', () => {
+  const carried = [
+    {
+      branch: 'colleague/price-format',
+      count: 3,
+      authors: ['Ravi', 'Dana'],
+      item: { id: 'CHA-4', title: 'Show dollar price' },
+    },
+  ];
+  const countIn = (root: ParentNode) => root.querySelector('.iv2-b-count')?.textContent;
+  const opened = async (root: ParentNode) => {
+    await press(root.querySelector('.iv2-b-count'));
+    // The open notices are no calm instant: the on-screen guide keeps quiet over them.
+    expect(blockedBy(document, Date.now(), null)).toBe('iv2-b-pop');
+    return [...(root.querySelectorAll('.iv2-b-pop [data-notice]') ?? [])].map((n) => n.textContent);
+  };
+
+  it('is the same on the desk and on the phone, and lists the assistant’s doubt first', async () => {
+    serve();
+    const item = review({ advice: advice('doubt', true), carried });
+    const found: { count: string | null | undefined; list: (string | null)[] }[] = [];
+    for (const phone of [false, true]) {
+      const { root, unmount } = sheet(item, phone);
+      await vi.waitFor(() => expect(notice(root, 'carried')).not.toBeNull());
+      found.push({ count: countIn(root), list: await opened(root) });
+      unmount();
+      page = undefined;
+    }
+    const [desk, phone] = found;
+    // Two notices: the assistant's doubt and the commits of another branch.
+    expect(desk?.count).toBe('2 notices');
+    expect(phone?.count).toBe(desk?.count);
+    expect(phone?.list).toEqual(desk?.list);
+    expect(desk?.list[0]).toMatch(/assistant has a doubt/i);
+    expect(desk?.list[1]).toContain('colleague/price-format');
+  });
+
+  it('counts a round that only merges main as one more, the same on the desk and the phone', async () => {
+    const merge = { since: 'aaaaaaa1', tip: 'bbbbbbb2', branch: 'main', files: [], diff: '' };
+    stubServer((path) =>
+      path.endsWith('/merge-only')
+        ? { merge }
+        : path.endsWith('/diff-files')
+          ? { mismatch: null }
+          : undefined,
+    );
+    const item = { ...branched(), advice: advice('doubt', true) } as ItemView;
+    const counts: (string | null | undefined)[] = [];
+    for (const phone of [false, true]) {
+      const { root, unmount } = sheet(item, phone);
+      await vi.waitFor(() => expect(root.querySelector('.iv2-b-count')?.textContent).toMatch(/2/));
+      counts.push(countIn(root));
+      // The merge's own sentence is in the sheet the count opens, beside the one notice.
+      const list = await opened(root);
+      expect(list).toHaveLength(1);
+      expect(root.querySelector('.iv2-b-pop .iv2-b-extra')?.textContent).toContain('bbbbbbb');
+      unmount();
+      page = undefined;
+    }
+    expect(counts).toEqual(['2 notices', '2 notices']);
   });
 });

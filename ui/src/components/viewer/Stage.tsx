@@ -6,6 +6,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { type Pin, Pins } from '../annotate/Pins.tsx';
+import { spotBetween } from '../annotate/spot.ts';
 import type { Camera } from './camera.ts';
 import type { Rect } from './camera-math.ts';
 import { isNotch, wheelFactor } from './camera-math.ts';
@@ -37,7 +39,7 @@ export type Layer = {
 export type Zone = { rect: Rect; on: boolean };
 
 // A note on the picture, in the picture's pixels: a point (w = h = 0) or a zone, numbered as listed.
-export type Pin = { id: number; rect: Rect; n: number; on?: boolean };
+export type { Pin };
 
 export type PaneSpec = {
   key: string;
@@ -179,14 +181,10 @@ export function Stage({
     let swept = { x: 0, y: 0 };
     let kind: string = 'mouse';
     let marked: { u: number; v: number; pane: number } | null = null;
+    // The zone from where the press began to here (the press itself judged a point or a drag).
     const rectOf = (m: { u: number; v: number }, x: number, y: number): Rect => {
       const p = camera.pointAt(x, y);
-      return {
-        x: Math.min(m.u, p.u),
-        y: Math.min(m.v, p.v),
-        w: Math.abs(p.u - m.u),
-        h: Math.abs(p.v - m.v),
-      };
+      return spotBetween({ x: m.u, y: m.v }, { x: p.u, y: p.v }, -1);
     };
 
     const local = (clientX: number, clientY: number) => ({
@@ -426,36 +424,11 @@ export function Stage({
           ))}
           <div className="vw-layer">
             <div className="vw-world vw-pinworld" style={{ width: content.w, height: content.h }}>
-              {(pane.pins ?? []).map((pin) => (
-                <button
-                  type="button"
-                  key={pin.id}
-                  className="vw-pin vw-ui"
-                  data-zone={pin.rect.w > 0 || pin.rect.h > 0 ? 'true' : undefined}
-                  data-on={pin.on ? 'true' : undefined}
-                  style={{
-                    left: pin.rect.x,
-                    top: pin.rect.y,
-                    width: pin.rect.w,
-                    height: pin.rect.h,
-                  }}
-                  aria-label={`${pin.n}`}
-                  onClick={() => onPin?.(pin.id)}
-                >
-                  <i>{pin.n}</i>
-                </button>
-              ))}
-              {draft && draft.pane === i ? (
-                <i
-                  className="vw-draft"
-                  style={{
-                    left: draft.rect.x,
-                    top: draft.rect.y,
-                    width: draft.rect.w,
-                    height: draft.rect.h,
-                  }}
-                />
-              ) : null}
+              <Pins
+                pins={pane.pins ?? []}
+                draft={draft && draft.pane === i ? draft.rect : null}
+                onPin={onPin}
+              />
             </div>
           </div>
           {pane.tag}

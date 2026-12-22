@@ -124,10 +124,9 @@ describe('the phone reader', () => {
     expect(read).toMatch(/height:\s*calc\(94dvh - var\(--kb, 0px\)\)/);
   });
 
-  it('keeps the note and the moves in one sticky foot, the note never under them', () => {
+  it('keeps the note in the sheet’s sticky foot', () => {
     expect(rules(phoneCss, '.p-read .ev-reader-foot')).toMatch(/position:\s*sticky/);
     expect(rules(phoneCss, '.p-read .ev-reader-note')).not.toMatch(/position:\s*sticky/);
-    expect(rules(phoneCss, '.p-read .ev-reader-decide')).not.toMatch(/position:\s*sticky/);
   });
 });
 
@@ -171,10 +170,7 @@ describe('the phone reader’s note box, untouched', () => {
     expect(rules(phoneCss, `${idle}`)).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
   });
 
-  it('leaves the pictures compared the room of what a comment does, and the sheet its height', () => {
-    expect(rules(phoneCss, '.p-read .ev-reader:has(.ev-compare) .ev-reader-notice')).toMatch(
-      /display:\s*none/,
-    );
+  it('leaves the sheet its height', () => {
     // The reader is a note sheet too (p-sb), whose own max-height comes later in the file.
     expect(rules(phoneCss, '.nsheet.p-sb.p-read')).toMatch(
       /max-height:\s*calc\(94dvh - var\(--kb, 0px\)\)/,

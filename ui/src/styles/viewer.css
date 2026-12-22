@@ -528,7 +528,7 @@
   color: var(--ink-2);
 }
 .vw-doc b {
-  font: 500 10px var(--mono);
+  font: 500 11px var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink-3);
@@ -537,7 +537,7 @@
   position: absolute;
   left: 4px;
   bottom: 3px;
-  font: 500 9.5px var(--mono);
+  font: 500 11px var(--mono);
   color: var(--ink-3);
 }
 
@@ -705,7 +705,7 @@
   max-width: calc(100% - 24px);
 }
 .vw-diff kbd {
-  font: 500 10.5px var(--mono);
+  font: 500 11px var(--mono);
   padding: 1px 5px;
   margin-left: 4px;
   border-radius: 5px;

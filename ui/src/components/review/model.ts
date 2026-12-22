@@ -1,11 +1,21 @@
-import { viewportOf } from '../../evidence.ts';
+import type { ItemNote } from '../../../../src/core/board/notes.ts';
+import {
+  type HandInItem,
+  markKey,
+  progressOf,
+  type Verdict,
+} from '../../../../src/core/hand-in.ts';
+import { caseWords } from '../../../../src/core/pairing.ts';
+import type { HandInView } from '../../api.ts';
+import { pairIn, viewportOf } from '../../evidence.ts';
 import type { Evidence } from '../../types.ts';
 import { fileViewOf } from '../evidence/file-view.ts';
-import { caseWords, type Pair, pairFiles } from '../viewer/pairing.ts';
+import { noteFrom, type ReviewNote, type Rounds } from './notes.ts';
 
-// What a hand-in is, for the review: every file the round delivered as an item to look at, of the
-// kind it is, set against the file it replaced in the round before. Pure; the review draws it and
-// keeps what the person did (seen, ok, needs change, notes) beside it, never in it.
+// What the review looks at, out of the hand-in the server reads (GET /api/items/:id/hand-in: its
+// files, what each answers from the round before, what changed and what the person judged) and the
+// files the page holds. Pure: the server says what is paired and changed, this only says how it is
+// laid out to be looked at.
 
 export type Kind = 'picture' | 'code' | 'prose' | 'diagram' | 'video' | 'pdf' | 'data' | 'other';
 
@@ -43,157 +53,311 @@ export function kindOf(file: Pick<Evidence, 'kind' | 'filename' | 'contentType'>
 
 export type Change = 'new' | 'changed' | 'same';
 
+// A file of the round an item stands for, and whether the person is asked to look at it.
+export type ItemFile = { id: number; sha256: string; changed: boolean };
+
+// A capture and the one it answers, when one item holds several (the same page at several sizes).
+export type PicturePair = { before?: Evidence; after?: Evidence };
+
 export type ReviewItem = {
   key: string;
   kind: Kind;
   title: string;
-  // The file of this round and the one it replaced.
+  // The file of this round and the one it is compared with.
   after: Evidence;
   before?: Evidence;
   change: Change;
-  // The round of each.
+  // The round of each; no `priorRound` when `before` is of the same round (its before picture).
   round: number;
   priorRound?: number;
-  // For a picture: every capture of the case (one for each viewport, when the same page was shot at
-  // several sizes), each with its counterpart; the first is the one the rail names.
-  pairs?: Pair[];
+  pairs?: PicturePair[];
+  // The files of the round it stands for (none for a file that is not of the round).
+  files: ItemFile[];
 };
 
-export type HandIn = {
+export type Review = {
+  // The round read and the one before it; `loaded` false while the server's reading is not there,
+  // when nothing is said about what changed.
   round: number;
   prior?: number;
+  loaded: boolean;
   items: ReviewItem[];
-  // What is new or changed since the round before, in the rail's order; and what came back as it was.
+  // What is new or changed since the round before, in the rail's order; what came back as it was;
+  // and the item's other files (an earlier step's, the ones the person attached), never counted.
   changed: ReviewItem[];
   folded: ReviewItem[];
+  others: ReviewItem[];
 };
-
-const same = (a: Evidence | undefined, b: Evidence | undefined) =>
-  !!a && !!b && a.sha256 !== '' && a.sha256 === b.sha256;
-
-function changeOf(before: Evidence | undefined, after: Evidence): Change {
-  if (!before) return 'new';
-  return same(before, after) ? 'same' : 'changed';
-}
 
 const caseKey = (name: string) => [...caseWords(name)].sort().join(' ');
 
-// A hand-in out of the files of an item and the round each was handed in. `round` is the one under
-// review (the newest, unless the caller says); the round before it is the newest earlier one that
-// holds files.
-export function handInOf(
-  files: readonly Evidence[],
-  roundOf: ReadonlyMap<number, number>,
-  round?: number,
-): HandIn {
-  const n = (e: Evidence) => roundOf.get(e.id) ?? 0;
-  const rounds = [...new Set(files.map(n))].sort((a, b) => a - b);
-  const now = round ?? rounds.at(-1) ?? 0;
-  const prior = rounds.filter((r) => r < now).at(-1);
-  const here = files.filter((e) => n(e) === now);
-  const before = prior === undefined ? [] : files.filter((e) => n(e) === prior);
+function changeOfList(list: readonly Change[]): Change {
+  if (list.every((c) => c === 'same')) return 'same';
+  return list.includes('changed') ? 'changed' : (list[0] ?? 'new');
+}
+
+type Entry = { hand: HandInItem; after: Evidence; before?: Evidence };
+
+const plain = (file: Evidence, round: number): ReviewItem => ({
+  key: `f${file.id}`,
+  kind: kindOf(file),
+  title: file.filename,
+  after: file,
+  change: 'new',
+  round,
+  files: [],
+});
+
+export function reviewOf(
+  hand: HandInView | undefined,
+  evidence: readonly Evidence[],
+  // The file the review was asked to open on: always one of the items, never another in its place.
+  wanted?: number,
+): Review {
+  if (!hand) {
+    const items = evidence.map((file) => plain(file, 0));
+    return { round: 0, loaded: false, items, changed: items, folded: [], others: [] };
+  }
+  const byId = new Map(evidence.map((e) => [e.id, e] as const));
+  let entries: Entry[] = hand.items.flatMap((h): Entry[] => {
+    const after = byId.get(h.evidence);
+    if (!after) return [];
+    const before = h.counterpart ? byId.get(h.counterpart.evidence) : undefined;
+    return [{ hand: h, after, ...(before ? { before } : {}) }];
+  });
+  // A capture handed with its before picture in this same round, with nothing of an earlier round to
+  // set it against: the two are one thing to look at, matched as every before and after of the desk
+  // are (evidence.ts).
+  const lone = entries.filter((e) => kindOf(e.after) === 'picture' && !e.before && !e.hand.blind);
+  const within = new Map<number, Entry>();
+  const taken = new Set<number>();
+  for (const e of lone) {
+    if (e.after.role !== 'after') continue;
+    const free = lone.map((x) => x.after).filter((x) => !taken.has(x.id));
+    const found = pairIn(free, e.after)?.before;
+    const was = found && lone.find((x) => x.after.id === found.id);
+    if (!was) continue;
+    taken.add(was.after.id);
+    within.set(e.after.id, was);
+  }
+  entries = entries.filter((e) => !taken.has(e.after.id));
+
+  const fileOf = (h: HandInItem): ItemFile => ({
+    id: h.evidence,
+    sha256: h.sha256,
+    changed: h.changed,
+  });
+  const prior = hand.earlier;
   const items: ReviewItem[] = [];
   for (const kind of KIND_ORDER) {
-    const theseHere = here.filter((e) => kindOf(e) === kind);
-    if (theseHere.length === 0) continue;
-    const pairs = pairFiles(
-      before.filter((e) => kindOf(e) === kind),
-      theseHere,
-      true,
-      () => true,
-    ).filter((p) => p.after);
-    if (kind === 'picture') {
-      // The captures of one case at several sizes are one thing to decide.
-      const groups = new Map<string, Pair[]>();
-      for (const p of pairs) {
-        const name = p.after?.filename ?? '';
-        const own = caseKey(name);
-        const key = viewportOf(name) && own !== '' ? own : `#${p.after?.id}`;
-        groups.set(key, [...(groups.get(key) ?? []), p]);
-      }
-      for (const [key, list] of groups) {
-        const [first] = list;
-        if (!first?.after) continue;
-        const change = list.every((p) => changeOf(p.before, p.after as Evidence) === 'same')
-          ? 'same'
-          : list.some((p) => changeOf(p.before, p.after as Evidence) === 'changed')
-            ? 'changed'
-            : changeOf(first.before, first.after);
-        items.push({
-          key: `p${first.after.id}`,
-          kind,
-          title: list.length > 1 ? key || first.after.filename : first.after.filename,
-          after: first.after,
-          ...(first.before ? { before: first.before } : {}),
-          change,
-          round: now,
-          ...(prior === undefined ? {} : { priorRound: prior }),
-          pairs: list,
-        });
-      }
-      continue;
+    const here = entries.filter((e) => kindOf(e.after) === kind);
+    // The captures of one case at several sizes are one thing to decide.
+    const groups = new Map<string, Entry[]>();
+    for (const e of here) {
+      const own = caseKey(e.after.filename);
+      const key =
+        kind === 'picture' && viewportOf(e.after.filename) && own !== '' && !e.hand.blind
+          ? `p:${own}`
+          : `f${e.after.id}`;
+      groups.set(key, [...(groups.get(key) ?? []), e]);
     }
-    for (const p of pairs) {
-      if (!p.after) continue;
+    for (const [key, list] of groups) {
+      const [first] = list;
+      if (!first) continue;
+      const sides = list.map((e) => within.get(e.after.id));
+      const before = first.before ?? sides[0]?.after;
+      const changes = list.map((e) => (e.hand.change === 'blind' ? 'new' : e.hand.change));
       items.push({
-        key: `f${p.after.id}`,
+        key: list.length > 1 ? `p${first.after.id}` : `f${first.after.id}`,
         kind,
-        title: p.after.filename,
-        after: p.after,
-        ...(p.before ? { before: p.before } : {}),
-        change: changeOf(p.before, p.after),
-        round: now,
-        ...(prior === undefined ? {} : { priorRound: prior }),
+        title: list.length > 1 ? key.slice(2) : first.after.filename,
+        after: first.after,
+        ...(before ? { before } : {}),
+        change: changeOfList(changes),
+        round: hand.round,
+        ...(prior !== undefined && first.before ? { priorRound: prior } : {}),
+        ...(kind === 'picture'
+          ? {
+              pairs: list.map((e, i) => {
+                const was = e.before ?? sides[i]?.after;
+                return { ...(was ? { before: was } : {}), after: e.after };
+              }),
+            }
+          : {}),
+        files: list.flatMap((e, i) => {
+          const side = sides[i];
+          return side ? [fileOf(side.hand), fileOf(e.hand)] : [fileOf(e.hand)];
+        }),
       });
     }
   }
-  // With no round before, everything is new and nothing folds.
+  // Every other file of the item stays within reach: what no item of the round shows, and the file
+  // the review was asked to open on when it is only shown as something's earlier version.
+  const shown = new Set(
+    items.flatMap((i) => [
+      ...i.files.map((f) => f.id),
+      ...(i.before ? [i.before.id] : []),
+      ...(i.pairs ?? []).flatMap((p) => (p.before ? [p.before.id] : [])),
+    ]),
+  );
+  const own = new Set(items.flatMap((i) => i.files.map((f) => f.id)));
+  const others = evidence
+    .filter((e) => !shown.has(e.id) || (e.id === wanted && !own.has(e.id)))
+    .map((e) => plain(e, hand.round));
   return {
-    round: now,
+    round: hand.round,
     ...(prior === undefined ? {} : { prior }),
-    items,
+    loaded: true,
+    items: [...items, ...others],
     changed: items.filter((i) => i.change !== 'same'),
     folded: items.filter((i) => i.change === 'same'),
+    others,
   };
 }
 
-// What the person has done with an item.
-export type Status = { seen: boolean; verdict: 'ok' | 'fix' | null };
+// The item a file belongs to: the one of the round that stands for it, else the one that shows it.
+export function itemOfFile(review: Review, id: number | undefined): ReviewItem | undefined {
+  if (id === undefined) return undefined;
+  return (
+    review.items.find((i) => i.files.some((f) => f.id === id)) ??
+    review.items.find((i) => i.after.id === id) ??
+    review.items.find((i) => i.before?.id === id || i.pairs?.some((p) => p.before?.id === id))
+  );
+}
+
+// The files of earlier rounds that each item of the round is a new version of, so the notes written
+// on them are read where their place is now: what it is compared with, and the older files of the
+// same case (name without its round marks) and size.
+export function earlierVersions(
+  review: Review,
+  evidence: readonly Evidence[],
+): Map<number, ReviewItem> {
+  const current = [...review.changed, ...review.folded];
+  const ofRound = new Set(current.flatMap((i) => i.files.map((f) => f.id)));
+  const found = new Map<number, ReviewItem>();
+  if (!review.loaded) return found;
+  for (const item of current) {
+    const afters = item.pairs?.flatMap((p) => (p.after ? [p.after] : [])) ?? [item.after];
+    const befores = item.pairs?.flatMap((p) => (p.before ? [p.before] : [])) ?? [];
+    for (const before of [...(item.before ? [item.before] : []), ...befores])
+      if (!ofRound.has(before.id)) found.set(before.id, item);
+    for (const after of afters) {
+      const own = caseKey(after.filename);
+      for (const e of evidence) {
+        if (e.id >= after.id || ofRound.has(e.id) || found.has(e.id) || e.kind !== after.kind)
+          continue;
+        const sameName =
+          e.filename === after.filename ||
+          (own !== '' &&
+            caseKey(e.filename) === own &&
+            viewportOf(e.filename) === viewportOf(after.filename));
+        if (sameName) found.set(e.id, item);
+      }
+    }
+  }
+  return found;
+}
+
+export const roundsOf = (item: ReviewItem | undefined): Rounds => ({
+  round: item?.round ?? 0,
+  ...(item?.priorRound ? { priorRound: item.priorRound } : {}),
+});
+
+// The person's notes as a review shows them: those still to go with it, those an agent at work has
+// not answered, and those written on earlier versions of the round's files. One rule for the desk and
+// the phone. `deciding`: the round waits for the person, so only what goes back with it is listed.
+export function notesShown(
+  review: Review,
+  evidence: readonly Evidence[],
+  left: readonly ItemNote[] | undefined,
+  isPending: ((note: ItemNote) => boolean) | undefined,
+  deciding: boolean,
+): ReviewNote[] {
+  const roundFiles = new Set(
+    [...review.changed, ...review.folded].flatMap((i) => i.files.map((f) => f.id)),
+  );
+  const before = earlierVersions(review, evidence);
+  const itemFor = (id: number) => {
+    const item = before.get(id) ?? itemOfFile(review, id);
+    return item ? { key: item.key, rounds: roundsOf(item) } : undefined;
+  };
+  return (left ?? []).flatMap((n): ReviewNote[] => {
+    const pending = isPending?.(n) ?? false;
+    const on = n.anchor?.evidence;
+    if (!pending && on !== undefined && before.has(on))
+      return [{ ...noteFrom(n, itemFor, false), earlier: true }];
+    const open = !n.answer && !n.review && on !== undefined && roundFiles.has(on) && !deciding;
+    return pending || open ? [noteFrom(n, itemFor, pending)] : [];
+  });
+}
+
+// What the person has done with a file, by its bytes (as the server keeps it).
+export type Mark = { seen?: boolean; verdict?: Verdict | null };
+
+// The hand-in with what was done here since it was read laid over the server's marks.
+export function markedItems(
+  hand: HandInView | undefined,
+  local: ReadonlyMap<string, Mark>,
+): HandInItem[] {
+  return (hand?.items ?? []).map((item) => {
+    const said = local.get(markKey({ id: item.evidence, sha256: item.sha256 }));
+    if (!said) return item;
+    const verdict = said.verdict === undefined ? item.mark.verdict : said.verdict;
+    return {
+      ...item,
+      mark: {
+        ...item.mark,
+        seen: item.mark.seen || said.seen === true || verdict !== null,
+        verdict,
+      },
+    };
+  });
+}
+
+export type Status = { seen: boolean; verdict: Verdict | null };
 
 export const NONE: Status = { seen: false, verdict: null };
 
-// How many of the changes are left to look at (an item is done once it is judged, or seen and not
-// flagged); what Aprobar waits for.
-export function progressOf(
-  hand: HandIn,
-  status: ReadonlyMap<string, Status>,
-): { left: number; total: number; flagged: number; ready: boolean } {
-  const of = (i: ReviewItem) => status.get(i.key) ?? NONE;
-  const total = hand.changed.length;
-  const left = hand.changed.filter((i) => !of(i).seen && of(i).verdict === null).length;
-  const flagged = hand.items.filter((i) => of(i).verdict === 'fix').length;
-  return { left, total, flagged, ready: left === 0 && flagged === 0 };
+// Where an item stands: seen once every file it asks to look at was; flagged when any of its files
+// is; fine once all of them are said to be.
+export function statusOf(item: ReviewItem, files: readonly HandInItem[]): Status {
+  const mine = item.files.flatMap((f) => files.filter((h) => h.evidence === f.id));
+  if (mine.length === 0) return NONE;
+  const asked = mine.filter((h) => h.changed);
+  const judged = asked.length > 0 ? asked : mine;
+  const verdict = mine.some((h) => h.mark.verdict === 'fix')
+    ? 'fix'
+    : judged.every((h) => h.mark.verdict === 'ok')
+      ? 'ok'
+      : null;
+  return { seen: judged.every((h) => h.mark.seen), verdict };
 }
+
+// «N de M sin ver»: the files of the round, counted as the server and the command line count them.
+export const countOf = (files: readonly HandInItem[]) => progressOf(files);
 
 // The item the walk goes to from `from`: the next (or previous) change not yet seen or judged, else
 // the next one at all; null when there is none. `n` and `p` call it.
 export function walk(
-  hand: HandIn,
-  status: ReadonlyMap<string, Status>,
+  review: Review,
+  status: (item: ReviewItem) => Status,
   from: string | undefined,
   dir: 1 | -1,
   onlyLeft = true,
 ): ReviewItem | null {
-  const list = hand.changed;
+  const list = review.changed;
   if (list.length === 0) return null;
-  const at = list.findIndex((i) => i.key === from);
+  const found = list.findIndex((i) => i.key === from);
+  // From something that is not a change, «next» is the first and «previous» the last.
+  const at = found >= 0 ? found : dir > 0 ? -1 : 0;
+  const wrap = (n: number) => list[((n % list.length) + list.length) % list.length];
   for (let step = 1; step <= list.length; step++) {
-    const item = list[(((at + dir * step) % list.length) + list.length) % list.length];
+    const item = wrap(at + dir * step);
     if (!item || item.key === from) continue;
-    const s = status.get(item.key) ?? NONE;
+    const s = status(item);
     if (!onlyLeft || (!s.seen && s.verdict === null)) return item;
   }
   // All looked at: the plain next one.
-  const next = list[(((at + dir) % list.length) + list.length) % list.length];
+  const next = wrap(at + dir);
   return next && next.key !== from ? next : null;
 }

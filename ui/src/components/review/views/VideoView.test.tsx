@@ -37,6 +37,7 @@ const video = (before = true): ReviewItem => ({
   change: before ? 'changed' : 'new',
   round: 2,
   ...(before ? { priorRound: 1 } : {}),
+  files: [],
 });
 
 // What the server read of the files: the rate of each, when it could.
@@ -65,6 +66,7 @@ const api: ReviewApi = {
   size: () => undefined,
   renderFile: () => null,
   focus: null,
+  showing: () => () => undefined,
 };
 
 async function open(item: ReviewItem, over: Partial<ReviewApi> = {}) {
@@ -122,7 +124,7 @@ describe('a recording in a review', () => {
     await key('ArrowRight');
     expect(frameWords()).toBeUndefined();
     await key('c');
-    expect(anchorWord(lastAnchor())).toBe('00:00,10 del video');
+    expect(anchorWord(lastAnchor())).toBe('00:00,10');
   });
 
   it('puts a note on the round that is looked at, on that round’s own file', async () => {
@@ -215,17 +217,22 @@ describe('what a recording keeps in memory', () => {
 
   it('says its content is shown only once the new round’s video has a picture', async () => {
     facts(25);
-    await open(video(false));
-    const shown = () => page?.root.querySelector('.rv-video')?.getAttribute('data-shown');
-    expect(shown()).toBe('false');
+    const up = new Set<number>();
+    await open(video(false), {
+      showing: (id) => {
+        up.add(id);
+        return () => void up.delete(id);
+      },
+    });
+    expect([...up]).toEqual([]);
     await act(async () => {
       page?.root.querySelector('video')?.dispatchEvent(new Event('loadeddata'));
     });
-    expect(shown()).toBe('true');
+    expect([...up]).toEqual([2]);
     await act(async () => {
       page?.root.querySelector('video')?.dispatchEvent(new Event('error'));
     });
-    expect(shown()).toBe('false');
+    expect([...up]).toEqual([]);
   });
 
   it('closes a GIF’s frames while the tab is hidden, and takes it apart again', async () => {

@@ -612,6 +612,24 @@
     -webkit-tap-highlight-color: transparent;
     transition: color 120ms var(--ease);
   }
+  /* the line under the tab you are on (phone/tab-line.ts) */
+  .tabbar .tab-line {
+    position: absolute;
+    left: 0;
+    bottom: calc(3px + env(safe-area-inset-bottom, 0px));
+    width: 32px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--you);
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .tabbar .tab-line {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+  }
   .tabbar .tab .ic {
     width: 24px;
     height: 24px;
@@ -1262,6 +1280,26 @@
 .p-item .acts {
   margin-top: 14px;
 }
+/* A stuck item's or one set aside's buttons (Retomar, Reasignar) at a thumb's size. */
+.p-item .acts .btn {
+  min-height: 44px;
+}
+/* «Rama e integración», a fold as its siblings are. */
+.p-branch > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.p-branch > summary::-webkit-details-marker {
+  display: none;
+}
+.p-branch[open] > summary .ic {
+  transform: rotate(180deg);
+}
+.p-branch .p-more .n {
+  flex: none;
+  font: 400 12px var(--sans);
+  color: var(--warn);
+}
 /* The rounds of the step, one segment: Ronda N · … · Comparar. */
 .p-rseg {
   min-inline-size: 0;
@@ -1280,7 +1318,10 @@
   display: none;
 }
 .p-rseg button {
-  flex: 1 0 96px;
+  /* as wide as its words, never cutting one: the tabs share the row and scroll only past it */
+  flex: 1 0 auto;
+  padding-inline: 8px;
+  white-space: nowrap;
   min-height: 52px;
   border-radius: 10px;
   display: flex;
@@ -1392,12 +1433,12 @@
 }
 .p-shot {
   position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   padding: 0;
   border: 0;
   cursor: pointer;
-  height: 124px;
   border-radius: 10px;
   overflow: hidden;
   background: var(--fig);
@@ -1408,22 +1449,42 @@
 .p-shot img {
   display: block;
   width: 100%;
-  height: calc(100% - 22px);
+  height: 102px;
   object-fit: contain;
 }
+.p-shot .ev-freed-thumb {
+  min-height: 102px;
+}
+/* A freed file's row says so on a line of its own. */
+.p-card .p-file:has(.ev-freed-said) {
+  flex-wrap: wrap;
+}
+.p-file .ev-freed-said {
+  flex-basis: 100%;
+  font: 400 12px / 1.35 var(--sans);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+/* The whole name, on as many lines as it takes, and what changed beside it: never over the picture. */
 .p-shot .cap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 22px;
-  padding: 3px 10px 4px;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: baseline;
+  gap: 2px 6px;
+  padding: 4px 8px 5px;
   background: var(--sheet);
-  font: 400 11px var(--mono);
+  font: 400 11px / 1.35 var(--mono);
   color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.p-shot .cap .nm {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p-card .p-file .fn {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .p-files {
   margin-top: 10px;
@@ -1465,7 +1526,8 @@
 }
 .p-diff-head {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font: 600 13px var(--sans);
 }
 .p-diff ul {
@@ -1541,12 +1603,7 @@
   color: var(--you);
 }
 .p-shot .mk {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: color-mix(in oklch, var(--sheet) 90%, transparent);
+  padding: 0;
 }
 .p-file.changed .ch {
   color: var(--you);
@@ -1636,13 +1693,6 @@
 /* the picture runs the sheet's whole width: the stage's own frame and dots stay for the desk */
 .p-read .ev-reader-view {
   margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
-}
-/* a short screen keeps the picture: the foot says its count and its moves, not the sentence under
-   them */
-@media (max-height: 640px) {
-  .p-read .ev-reader-notice {
-    display: none;
-  }
 }
 /* The reader on a short screen (a phone on its side, a desk window at 200% zoom: 384 px high): the
    sheet's own title row, a line of its own over the file's name, was a fifth of the height, and with
@@ -2013,8 +2063,7 @@
   gap: 10px;
   padding: 12px 0 4px;
 }
-/* The reader's foot (DR2-10): the note and the moves in one block that stays at the sheet's bottom,
-   the note above the moves; while the note is being typed the moves step aside for it. */
+/* The reader's foot (DR2-10): the note stays at the sheet's bottom. */
 .p-read .ev-reader-foot {
   position: sticky;
   bottom: 0;
@@ -2026,31 +2075,11 @@
   /* The sheet's own padding below stays covered, so no line shows under the foot. */
   box-shadow: 0 24px 0 var(--sheet);
 }
-/* Its send button counts too: a press on it moved focus off the box, the moves came back and pushed
-   the button up from under the finger, and the note was never sent. */
-.p-read .ev-reader-foot:has(.ev-reader-note :focus) .ev-reader-decide {
-  display: none;
-}
-.p-read .ev-reader-decide .btn {
-  min-height: 44px;
-}
-/* At phone width the count and its notice take the row above the moves, which share the next: beside
-   two buttons the notice was squeezed to a word per line. */
-.p-read .ev-reader-decide {
-  flex-wrap: wrap;
-}
-.p-read .ev-reader-seen {
-  flex: 1 0 100%;
-  margin-right: 0;
-}
-.p-read .ev-reader-decide .btn {
-  flex: 1 1 0;
-}
 .p-read .ev-reader-note {
   padding-top: 8px;
 }
-/* Untouched, the note box is one line, its words and its button waiting for a tap (P5-R3-7): with
-   the moves it took 45% of a 412 x 784 phone, and a picture compared showed as a strip. */
+/* Untouched, the note box is one line, its words and its button waiting for a tap (P5-R3-7): it took
+   the room a picture compared needs. */
 .p-read .ev-reader-note[data-idle]:not(:focus-within) {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -2062,10 +2091,6 @@
   height: 44px;
   min-height: 44px;
   resize: none;
-}
-/* While two pictures are compared, what a comment does waits under the count: the pictures first. */
-.p-read .ev-reader:has(.ev-compare) .ev-reader-notice {
-  display: none;
 }
 .p-read .ev-reader-note .btn {
   min-height: 44px;
@@ -2457,12 +2482,10 @@
     min-width: 0;
     font-size: 15px;
   }
-  /* the reader on its side: the picture first. Its foot keeps only the two moves; the dots, the
-     note box and the count wait for an upright phone (they took the whole window, and the file
-     none of it) */
+  /* the reader on its side: the picture first. The dots and the note box wait for an upright phone
+     (they took the whole window, and the file none of it) */
   .p-read .ev-lane,
-  .p-read .ev-reader-note,
-  .p-read .ev-reader-seen {
+  .p-read .ev-reader-note {
     display: none;
   }
   .p-read .ev-reader-bar .btn,

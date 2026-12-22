@@ -19,6 +19,7 @@ import { reduced } from '../motion/reduced.ts';
 import { spring } from '../motion/spring.ts';
 import { holdBack } from './back.ts';
 import { type DragState, dragFrame, dragStart, release } from './drag.ts';
+import { archOpen } from './sheet-arch.ts';
 import { sheetParts } from './sheet-parts.ts';
 
 // A sheet from below, for the phone (SPEC §10.7, mock:3581-3616): the scrim fades in, the sheet
@@ -116,6 +117,10 @@ export function BottomSheet({
             grab: el.querySelector('.grab'),
             items: [...el.querySelectorAll('[data-i]')],
             grow,
+            arch:
+              el.offsetHeight > 0
+                ? archOpen(el.offsetWidth, el.offsetHeight, grow ? 0.92 : 1)
+                : undefined,
           }),
         );
         el.focus({ preventScroll: true });

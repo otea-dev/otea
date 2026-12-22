@@ -261,6 +261,51 @@
 .cs-do {
   color: var(--ink);
 }
+/* the line from one step's node to the next: faint until the step is done, then inked down it */
+.cs-steps {
+  position: relative;
+}
+.cs-line,
+.cs-line::after {
+  position: absolute;
+  width: 1px;
+}
+.cs-line {
+  left: 9.5px;
+  top: 25px;
+  bottom: -9px;
+  background: var(--lane);
+}
+.cs-line::after {
+  content: "";
+  inset: 0;
+  background: var(--you);
+  transform: scaleY(0);
+  transform-origin: 0 0;
+  transition: transform 360ms var(--o-ink);
+}
+.cs-line[data-drawn]::after {
+  transform: scaleY(1);
+}
+.cs-steps > li[data-done]::before {
+  box-shadow: inset 0 0 0 1.5px var(--you);
+  color: var(--ink);
+}
+:root[data-motion="reduced"] .cs-line::after {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .cs-line::after {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .cs-line,
+  .cs-line::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
 /* the folder is the lesser thing here: a small line, its button quiet, so the text's button is the one */
 .cs-path {
   display: flex;
@@ -908,15 +953,59 @@
   font: 400 italic 15px / 1.4 var(--serif);
   color: var(--ink-2);
 }
-.hb-thinking .bar {
-  width: 64px;
-  height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--assistant), transparent);
-  background-size: 200% 100%;
-  animation: hb-sweep 1.8s ease-in-out infinite;
+/* The answer to come, while the assistant holds the message: its outline is drawn and waits, and
+   when the words arrive it is their edge for a moment (.hb-landed). */
+.hb-hollow {
+  display: block;
+  width: min(420px, 100%);
+  height: 42px;
+  margin-top: 8px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--assistant);
+  stroke-width: 1.4;
 }
-/* the assistant held a message for minutes: no sweeping bar, what it means and what to do */
+.hb-hollow rect {
+  stroke-dasharray: 1;
+  opacity: 0.45;
+  animation:
+    hb-hollow-draw 520ms var(--o-ink) backwards,
+    hb-hollow-wait 2.4s var(--o-drift) 520ms infinite;
+}
+@keyframes hb-hollow-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes hb-hollow-wait {
+  50% {
+    opacity: 0.8;
+  }
+}
+.hb-landed {
+  position: relative;
+}
+.hb-landed::after {
+  content: "";
+  position: absolute;
+  inset: -6px -10px;
+  border: 1.4px solid var(--assistant);
+  border-radius: 12px;
+  opacity: 0;
+  pointer-events: none;
+  animation: hb-hollow-edge 700ms var(--o-drift);
+}
+@keyframes hb-hollow-edge {
+  from {
+    opacity: 0.85;
+  }
+}
+@media (forced-colors: active) {
+  .hb-hollow {
+    stroke: CanvasText;
+  }
+}
+/* the assistant held a message for minutes: no hollow, what it means and what to do */
 .hb-thinking.hb-silent {
   display: block;
   font-style: normal;
@@ -945,15 +1034,6 @@
   font: 400 italic 13.5px / 1.4 var(--serif);
   color: var(--ink-2);
 }
-@keyframes hb-sweep {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: -100% 0;
-  }
-}
-
 /* the kind of a turn, and the one tap that corrects it */
 .hb-kind {
   position: relative;
@@ -2204,7 +2284,8 @@ button.hb-kid:hover {
 }
 
 /* ───────── reduced motion: a 160 ms crossfade, nothing travels, perpetual motion rests ───────── */
-:root[data-motion="reduced"] .hb-thinking .bar {
+:root[data-motion="reduced"] .hb-hollow rect,
+:root[data-motion="reduced"] .hb-landed::after {
   animation: none;
 }
 :root[data-motion="reduced"] .hb-fold {
@@ -2228,7 +2309,8 @@ button.hb-kid:hover {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) .hb-thinking .bar {
+  :root:not([data-motion="full"]) .hb-hollow rect,
+  :root:not([data-motion="full"]) .hb-landed::after {
     animation: none;
   }
   :root:not([data-motion="full"]) .hb-fold {

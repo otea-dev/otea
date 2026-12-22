@@ -46,7 +46,9 @@ export function DiagramView({ item }: { item: ReviewItem }) {
           edgesGone: new Set([...wasEdges].filter((k) => !nowEdges.has(k))),
         })
       : undefined;
-    return { now, changes, afterSvg, beforeSvg } as const;
+    // An earlier diagram that cannot be read says nothing of what changed: never «no change».
+    const lost = !!was && 'error' in was;
+    return { now, changes, afterSvg, beforeSvg, lost } as const;
   }, [isSvg, texts]);
 
   // The pictures, as addresses that live as long as the view.
@@ -69,7 +71,7 @@ export function DiagramView({ item }: { item: ReviewItem }) {
 
   // The size, for the rail.
   useEffect(() => {
-    if (!drawn || 'error' in drawn) return;
+    if (!drawn || 'error' in drawn || drawn.lost) return;
     const c = drawn.changes;
     const n = c.nodesAdded.length + c.nodesRemoved.length + c.nodesRenamed.length;
     const e = c.edgesAdded.length + c.edgesRemoved.length;
@@ -140,6 +142,8 @@ export function DiagramView({ item }: { item: ReviewItem }) {
       <h4>{rv('diagram.changes')}</h4>
       {!item.before ? (
         <p className="rv-dim">{rv('state.new')}</p>
+      ) : drawn.lost ? (
+        <p className="rv-dim">{rv('diagram.beforeUnreadable')}</p>
       ) : nothing ? (
         <p className="rv-dim">{rv('diagram.same')}</p>
       ) : (

@@ -9,12 +9,19 @@ export type ReviewApi = {
   phone: boolean;
   // Opens the box for a note on this place of this file; the view says where, the review writes.
   pin: (item: ReviewItem, evidence: Evidence, anchor: Anchor) => void;
-  // The notes of this item, in the order they were written.
+  // The notes of this item, in the order they were written: a note is numbered by its place here.
   notesOf: (item: ReviewItem) => ReviewNote[];
   // The note being written, to mark its place on the view.
   draft: { item: string; anchor: Anchor } | null;
   // A change's size, in words, for the rail.
   size: (item: ReviewItem, label: string) => void;
+  // A file's content is drawn on the screen: it counts as seen if it stands there half a second.
+  // Every view calls it once it has drawn, never while loading or when it could not, and keeps what
+  // it answers to say the content left the screen:
+  //   useEffect(() => (drawn ? showing(file.id) : undefined), [drawn, file.id]);
+  showing: (evidence: number) => () => void;
+  // A file of the round the person has not seen yet.
+  unseen?: (evidence: number) => boolean;
   // The files as the product reads them (a log, an audio): the reader it always had.
   renderFile: (file: Evidence) => React.ReactNode;
   // Jumps to a note: the review opens its item and the view brings the place into sight.

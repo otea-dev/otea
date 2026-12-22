@@ -133,6 +133,10 @@ export function ProseView({ item }: { item: ReviewItem }) {
     [texts],
   );
   const notes = review.notesOf(item);
+  // Drawn: the file counts as seen if it stands.
+  const { showing } = review;
+  const drawn = texts.status === 'ready' && !!diff;
+  useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
 
   // The size, for the rail.
   useEffect(() => {

@@ -132,6 +132,15 @@ export const guide = {
   'guide.tray.switch': 'Switch project…',
   'guide.tray.quit': 'Quit Otea',
 
+  'guide.space.title': '{name} takes more than 1 GB',
+  'guide.space.body':
+    'In Settings you can free the captures, videos and large files of items closed long ago: they wait 7 days in the trash before they are deleted. Text, notes and decisions stay.',
+  'guide.space.tip': 'Nothing is freed unless you choose a time.',
+  'guide.space.points': 'the project menu, where Settings is',
+  'guide.space.ask': 'What does freeing disk space remove, and what stays?',
+  'guide.space.when': 'Appears once for each project, when its data passes 1 GB.',
+  'guide.space.go': 'Open Settings',
+
   // The editor's first visit: four boxes that follow one another with «Next».
   'guide.editor-route.title': 'The route of every item',
   'guide.editor-route.body':

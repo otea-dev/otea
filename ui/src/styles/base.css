@@ -182,22 +182,17 @@ code.tick {
   /* biome-ignore lint/complexity/noImportantStyles: the fallback crossfade wins over every component */
   transition-timing-function: var(--o-drift) !important;
 }
-@property --r {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-:root.vt-mask::view-transition-new(root) {
-  -webkit-mask-image: radial-gradient(
-    circle at var(--vx) var(--vy),
-    #000 calc(var(--r) - 48px),
-    transparent var(--r)
-  );
-  mask-image: radial-gradient(
-    circle at var(--vx) var(--vy),
-    #000 calc(var(--r) - 48px),
-    transparent var(--r)
-  );
+/* the lit edge of the circle (theme-dom.ts), only while it grows */
+.theme-ring {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2147483647;
+  overflow: hidden;
+  fill: none;
+  stroke: var(--you);
+  pointer-events: none;
 }
 
 /* The language switch (i18n.ts). */

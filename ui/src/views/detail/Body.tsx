@@ -5,6 +5,7 @@ import { attachFiles } from '../../api.ts';
 import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceModule } from '../../components/evidence/EvidenceModule.tsx';
+import { isFreed } from '../../components/evidence/Freed.tsx';
 import { ItemReview } from '../../components/evidence/item-evidence.ts';
 import { Pic } from '../../components/evidence/Pic.tsx';
 import { OptionsModule } from '../../components/OptionsModule.tsx';
@@ -431,7 +432,7 @@ export function bodySections(o: {
     if (block.kind === 'evidence' && looseBefore.length > 0)
       earlier.push(<EvidenceList key="loose-before" evidence={looseBefore} canWrite={canWrite} />);
     if (block.kind === 'evidence' && loose.length > 0) {
-      const images = canWrite ? loose.filter((e) => e.kind === 'image') : [];
+      const images = canWrite ? loose.filter((e) => e.kind === 'image' && !isFreed(e)) : [];
       const rest = loose.filter((e) => !images.includes(e));
       if (images.length)
         (reviewing ? pictures : evidence).push(<Figures key="figs" images={images} />);
@@ -557,7 +558,7 @@ function NoneThisRound({ entry, files }: { entry: LayoutEntry; files: readonly E
 // The person adds a file to the item as it stands (ONB-18): a screenshot of what is wrong before a
 // send-back, a log to go with a note. On a board it stays with the item, outside the parts the
 // agents hand; the agent sees it in show among the other files.
-function AttachFile({ id }: { id: string }) {
+export function AttachFile({ id }: { id: string }) {
   const input = useRef<HTMLInputElement>(null);
   const send = (list: FileList | null) => {
     const files = [...(list ?? [])];

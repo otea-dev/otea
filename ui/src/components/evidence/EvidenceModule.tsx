@@ -14,6 +14,7 @@ import { EvidenceList } from '../EvidenceList.tsx';
 import { DiagramView } from './DiagramView.tsx';
 import { BlindPick } from './EvidenceViewer.tsx';
 import { FileView } from './FileViews.tsx';
+import { Freed, isFreed } from './Freed.tsx';
 import { ImageCompare, ImageCompares, ImageGallery, ImageSingle, OpenFile } from './ImageViews.tsx';
 import { ItemReview, useMarkWord } from './item-evidence.ts';
 import { pickAt, READ_AT } from './reader-pick.ts';
@@ -264,6 +265,8 @@ export function EvidenceModule({
   onRead,
 }: EvidenceModuleProps) {
   const held = evidenceOf(evidence, entry);
+  // What was freed to save space says so in its place; only what is still there is drawn.
+  const live = held.filter((e) => !isFreed(e));
   const notes = held.reduce((sum, { id }) => sum + (noted?.get(id) ?? 0), 0);
   const title = moduleTitle(entry);
   const headingId = `evidence-${entry.id}`;
@@ -284,14 +287,14 @@ export function EvidenceModule({
           <span className="ev-required t-cap">{t('evidence.required')}</span>
         ) : null}
         {notes ? <span className="ev-noted">{t('notes.count', { count: notes })}</span> : null}
-        {onRead && canWrite && held.length ? (
+        {onRead && canWrite && live.length ? (
           <Button
             size="sm"
             variant="text"
             className="ev-read"
-            aria-label={t('evidence.reader.openAt', { file: latestFirst(held)[0]?.filename ?? '' })}
+            aria-label={t('evidence.reader.openAt', { file: latestFirst(live)[0]?.filename ?? '' })}
             onClick={() => {
-              const newest = latestFirst(held)[0];
+              const newest = latestFirst(live)[0];
               if (newest) onRead(newest.id);
             }}
           >
@@ -303,7 +306,10 @@ export function EvidenceModule({
         <Empty entry={entry} />
       ) : canWrite ? (
         <OpenFile.Provider value={onRead ? (file) => onRead(file.id) : undefined}>
-          <Body entry={entry} held={held} title={title} />
+          {latestFirst(held.filter(isFreed)).map((file) => (
+            <Freed key={file.id} evidence={file} />
+          ))}
+          {live.length ? <Body entry={entry} held={live} title={title} /> : null}
         </OpenFile.Provider>
       ) : (
         <EvidenceList evidence={held} canWrite={false} />

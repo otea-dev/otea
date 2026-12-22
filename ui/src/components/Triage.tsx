@@ -26,7 +26,6 @@ import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
 import { anim } from '../motion/anim.ts';
 import { Choreo, part } from '../motion/choreo.ts';
 import { reduced } from '../motion/reduced.ts';
-import { BottomSheet } from '../phone/BottomSheet.tsx';
 import { keepRevealed } from '../phone/reveal.ts';
 import { stateWord, valueWord } from '../preset-words.ts';
 import { approvalWaitWords } from '../refusals.ts';
@@ -80,10 +79,11 @@ import { askPick } from '../views/detail/pick-intent.ts';
 import { ReviewNotices } from '../views/detail/ReviewNotices.tsx';
 import { noticeIdOf, useReviewNotices } from '../views/detail/review-notices.ts';
 import { DeskReader } from './evidence/DeskReader.tsx';
-import { BlindPick, EvidenceReader, type ReaderNote } from './evidence/EvidenceViewer.tsx';
+import { BlindPick, EvidenceViewer, type ReaderNote } from './evidence/EvidenceViewer.tsx';
 import { Pic } from './evidence/Pic.tsx';
 import { DiffView, useEvidenceText } from './evidence/TextViews.tsx';
 import { NoteText } from './NoteText.tsx';
+import { PhoneReview } from './review/phone/PhoneReview.tsx';
 import {
   arriveUnder,
   dropFace,
@@ -133,10 +133,10 @@ function useViews(ids: readonly string[], version: number): ReadonlyMap<string, 
 }
 
 const NO_BLIND: ReadonlySet<string> = new Set();
-const NONE_OPENED: ReadonlySet<number> = new Set();
+const fileView = (file: Evidence) => <EvidenceViewer evidence={file} phone />;
 
-// The card's pictures read larger, from a tap: the phone's reader (a sheet from below) or the
-// desk's, over the card, with the same viewer the item's page opens (zoom, before against after).
+// The card's pictures read larger, from a tap: the phone's review or the desk's, over the card, the
+// same the item's page opens (zoom, before against after), with no decision of its own.
 // Only the card's own pictures are in it: the item's other files are a tap on «abrir el ítem» away
 // (D-2bef05: on the phone they were 75 px wide and nothing enlarged them).
 function FigureReader({
@@ -152,22 +152,18 @@ function FigureReader({
 }) {
   const phone = usePhone();
   if (!phone) {
-    return (
-      <DeskReader open onClose={onClose} evidence={files} at={at} onAt={onAt} seen={NONE_OPENED} />
-    );
+    return <DeskReader open onClose={onClose} evidence={files} at={at} onAt={onAt} />;
   }
   return (
-    <BottomSheet
+    <PhoneReview
       open
-      label={t('phone.r.reader')}
-      title={t('phone.r.reader')}
-      className="p-sb p-read"
       onClose={onClose}
-    >
-      <div data-i="">
-        <EvidenceReader evidence={files} at={at} onAt={onAt} phone />
-      </div>
-    </BottomSheet>
+      files={files}
+      at={at}
+      onAt={onAt}
+      canNote={false}
+      renderFile={fileView}
+    />
   );
 }
 

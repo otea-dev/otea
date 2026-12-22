@@ -1,8 +1,8 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { type AssistantAgents, assistantAgents } from '../app/assistant-agents.ts';
 import { listCollectionViews, typeOfItem } from '../app/collections.ts';
+import { sizeOf } from '../app/disk-size.ts';
 import { evidenceDir } from '../app/evidence.ts';
 import { repoOfItem } from '../app/gates.ts';
 import {
@@ -171,19 +171,6 @@ export type ProjectSettings = {
   // Who does the project's paperwork, and whether Otea's offer to is still open (app/paperwork.ts).
   paperwork: PaperworkView & { remoteAdded: RemoteAdded[] };
 };
-
-function sizeOf(path: string): { bytes: number; files: number } {
-  if (!existsSync(path)) return { bytes: 0, files: 0 };
-  const stat = statSync(path);
-  if (!stat.isDirectory()) return { bytes: stat.size, files: 1 };
-  return readdirSync(path).reduce(
-    (sum, entry) => {
-      const inner = sizeOf(join(path, entry));
-      return { bytes: sum.bytes + inner.bytes, files: sum.files + inner.files };
-    },
-    { bytes: 0, files: 0 },
-  );
-}
 
 // `itemRepos`: the repository each item's branch is in (a board's guard reads it from a field);
 // `known`: the repos the project knows, by what identifies them.

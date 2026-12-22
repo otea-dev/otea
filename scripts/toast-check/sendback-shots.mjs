@@ -101,7 +101,9 @@ for (const scheme of ['light', 'dark']) {
       await o.page.waitForTimeout(800);
       const back = o.phone
         ? o.page.locator('.p-dock button', { hasText: /^Devolver/ }).first()
-        : o.page.locator('article.sheet .acts .actions button', { hasText: /^Devolver…$/ }).first();
+        : o.page
+            .locator('article.sheet .d-decide .iv2-bar-btns button', { hasText: /^Devolver…$/ })
+            .first();
       await back.click();
       await o.page.waitForTimeout(1500);
       await shot(o.page, 'box');

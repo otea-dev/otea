@@ -43,6 +43,7 @@ import {
 } from '../app/conversation.ts';
 import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
+import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
@@ -152,14 +153,16 @@ import {
   MAX_MESSAGE_CHARS,
   MESSAGE_KINDS,
 } from '../core/conversation.ts';
+import { NOTICE_BYTES } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
 import { MAX_EVIDENCE_MB } from '../core/evidence.ts';
 import type { FirewallView } from '../core/firewall.ts';
-import { GUIDE_IDS, type GuideId } from '../core/guide.ts';
+import { GUIDE_IDS, type GuideId, type GuideView } from '../core/guide.ts';
 import { isAgentName } from '../core/item.ts';
 import type { Pending } from '../core/pending.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
 import { dataVersion } from '../store/database.ts';
+import { hasChosen } from '../store/disk.ts';
 import {
   type EventFilter,
   itemOfClientKey,
@@ -170,6 +173,7 @@ import { boardsApi } from './boards.ts';
 import { type ChangeFeed, createChangeFeed } from './changes.ts';
 import { diffFilesOff } from './diff-files.ts';
 import { diffOffTip } from './diff-tip.ts';
+import { diskApi } from './disk-api.ts';
 import { branchDrift } from './drift.ts';
 import {
   errorBody,
@@ -468,8 +472,18 @@ const GuideOnBody = z.object({ on: z.boolean() });
 
 // What is the computer's rather than a project's: the session, the pairing code and the paired
 // devices, and how a phone reaches the server. Answered at /api and in every project's API alike.
-function machineApi(doors: Doors): Hono<OteaEnv> {
+// `project`: the one whose pages ask, where it is a project's API (the guide tells its gigabyte
+// once for each).
+function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
   const { auth, phone, port, machine } = doors;
+  const own = project?.identity.id;
+  // The project's own data past a gigabyte: measured only for the desk, until it was told, and not
+  // where the person has already chosen about freeing.
+  const isBig = (view: GuideView) =>
+    project !== undefined &&
+    !view.seen.some(({ id }) => id === 'space') &&
+    !hasChosen(project.db) &&
+    projectBytes(project) >= NOTICE_BYTES;
   return (
     new Hono<OteaEnv>()
       .get('/session', (c) =>
@@ -544,7 +558,9 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         judgeHistory(machine, () =>
           doors.source.list().flatMap(({ project }) => (project ? [project] : [])),
         );
-        return c.json(guideView(machine));
+        const view = guideView(machine, new Date(), own);
+        const big = auth.canConfigure(c) && isBig(view);
+        return c.json(big ? { ...view, big } : view);
       })
       .post('/guide/claim', async (c) => {
         assertWritable(c, auth);
@@ -558,7 +574,7 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         }
         const { id, after, asked } = parsed.data;
         // Only a reservation: nothing is seen yet, so no page needs to hear of it.
-        return c.json(claimMoment(machine, id, after, new Date(), asked === true));
+        return c.json(claimMoment(machine, id, after, new Date(), asked === true, own));
       })
       // The box was really up (or the person acted on it): now it is seen, for every page.
       .post('/guide/seen', async (c) => {
@@ -573,6 +589,7 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
           parsed.data.id,
           new Date(),
           known === true ? 'known' : asked === true ? 'asked' : 'told',
+          own,
         );
         doors.changed();
         return c.json(view);
@@ -584,7 +601,7 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         if (!parsed.success) {
           throw new RejectedRequest(400, 'invalid_body', 'Expected {"id": a moment}');
         }
-        return c.json(releaseMoment(machine, parsed.data.id));
+        return c.json(releaseMoment(machine, parsed.data.id, new Date(), own));
       })
       .post('/guide/on', async (c) => {
         assertWritable(c, auth);
@@ -594,13 +611,13 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         }
         setGuideOn(machine, parsed.data.on);
         doors.changed();
-        return c.json(guideView(machine));
+        return c.json(guideView(machine, new Date(), own));
       })
       .post('/guide/rearm', (c) => {
         assertWritable(c, auth);
         rearmGuide(machine);
         doors.changed();
-        return c.json(guideView(machine));
+        return c.json(guideView(machine, new Date(), own));
       })
       .get('/lan', (c) => {
         assertCanManageDevices(c, auth);
@@ -746,10 +763,11 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         syncBoardPresets(project);
         await next();
       })
-      .route('/', machineApi(doors))
+      .route('/', machineApi(doors, project))
       .get('/project', (c) => c.json(projectView(project)))
       .get('/projects', (c) => c.json(projectOverviews(doors.source.list(), project.identity.id)))
       .route('/', removalApi(project, doors))
+      .route('/', diskApi(project, { auth, env: doors.env, changed: () => live.feed.notify() }))
       .get('/project/settings', (c) => c.json(projectSettings(project, env)))
       // «The assistant may start agents»: yes, ask or no. The desk's, never an agent's.
       .post('/project/assistant-agents', async (c) => {
@@ -1993,6 +2011,12 @@ export function createServer(
     };
     const factsTimer = setInterval(factsLook, options.livenessEveryMs ?? LIVENESS_EVERY_MS);
     factsTimer.unref();
+    // The files the person chose to free (app/disk.ts): what a delete left unfinished at every look,
+    // and what has come due since, once an hour. Nothing when they chose no time.
+    const diskLook = diskLooker(project, doors.env, () => feed.notify());
+    const diskTimer = setInterval(diskLook, options.livenessEveryMs ?? LIVENESS_EVERY_MS);
+    diskTimer.unref();
+    setImmediate(diskLook);
     try {
       adoptFacts(project);
     } catch {
@@ -2003,6 +2027,7 @@ export function createServer(
     feed.close = () => {
       clearInterval(landTimer);
       clearInterval(factsTimer);
+      clearInterval(diskTimer);
       // The tool making a preview for this project is ended with it.
       stopFacts(project);
       closeFeed();

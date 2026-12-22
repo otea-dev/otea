@@ -40,6 +40,7 @@ const you = { kind: 'human', name: 'fede' } as const;
 const rounds: Round[] = [
   {
     n: 1,
+    handoff: 1,
     endedAt: '2026-11-11T09:00:00Z',
     to: 'todo__review',
     by: kiln,
@@ -55,6 +56,7 @@ const rounds: Round[] = [
   },
   {
     n: 2,
+    handoff: 2,
     endedAt: '2026-11-11T11:00:00Z',
     to: 'todo__review',
     by: kiln,

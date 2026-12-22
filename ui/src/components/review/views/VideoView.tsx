@@ -304,6 +304,15 @@ export function VideoView({ item }: { item: ReviewItem }) {
     );
   }, []);
 
+  // The new round's own picture is drawn and in sight: a GIF's once a frame of it has a size.
+  const onScreen =
+    !hidden &&
+    !panes.after.failed &&
+    (mode !== 'one' || lead === 'after') &&
+    (isGif ? !panes.after.loading && meta.after.width > 0 : !!meta.after.shown);
+  const { showing: report } = review;
+  useEffect(() => (onScreen ? report(after.id) : undefined), [onScreen, report, after.id]);
+
   // Drawing a box on a frame: in percent of the frame itself.
   const drawing = useRef<{ x: number; y: number; pane: Side; el: HTMLElement } | null>(null);
   const pct = (e: React.PointerEvent, el: HTMLElement) => {
@@ -477,15 +486,6 @@ export function VideoView({ item }: { item: ReviewItem }) {
       data-phone={phone ? 'true' : undefined}
       data-mode={mode}
       data-boxing={boxing ? 'true' : undefined}
-      // Seen by the person: the new round's own picture is drawn and in sight.
-      data-shown={
-        !hidden &&
-        !panes.after.failed &&
-        (mode !== 'one' || lead === 'after') &&
-        (isGif ? !panes.after.loading : !!meta.after.shown)
-          ? 'true'
-          : 'false'
-      }
     >
       {phone ? <Zoomable drawing={boxing}>{stage}</Zoomable> : stage}
       {why.map((text) => (

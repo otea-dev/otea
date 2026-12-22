@@ -16,6 +16,7 @@ import { type PlainKey, t } from '../i18n/i18n.ts';
 import { Button } from '../kit/index.ts';
 import { comparedFiles, type Round, roundFiles, sameBytes } from '../rounds.ts';
 import type { Evidence } from '../types.ts';
+import { Freed, isFreed } from './evidence/Freed.tsx';
 
 const MODE_LABEL: Readonly<Record<CompareMode, PlainKey>> = {
   side: 'compare.side',
@@ -42,6 +43,7 @@ type LayerProps = {
 function Layer({ entry, side, media, onSize, onDuration }: LayerProps) {
   const fileUrl = useFileUrl();
   const src = fileUrl(entry);
+  if (isFreed(entry)) return <Freed evidence={entry} />;
   if (entry.kind === 'video') {
     return (
       // biome-ignore lint/a11y/useMediaCaption: agents attach recordings without captions.

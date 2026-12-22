@@ -324,10 +324,28 @@ export function PdfView({ item }: { item: ReviewItem }) {
     setAt(entry.key);
   }, [review.focus]);
 
+  // Seen by the person: a page is drawn on the screen (its picture, or its words marked) and every
+  // page could be compared. A cut document never counts.
+  const [pictures, setPictures] = useState(0);
+  const pageOnScreen =
+    !!current &&
+    uncompared === 0 &&
+    (way === 'redline' && compared && current.change !== 'uncompared' ? true : pictures > 0);
+  const { showing: report } = review;
+  useEffect(
+    () => (pageOnScreen ? report(item.after.id) : undefined),
+    [pageOnScreen, report, item.after.id],
+  );
+
   // The picture tools know one page number for the two sides. A note on the earlier round keeps that
   // round's own page and file, and is shown where that page is.
   const pictureApi: ReviewApi = {
     ...review,
+    // The pictures of a page are of this view: it says itself when the file was seen.
+    showing: () => {
+      setPictures((n) => n + 1);
+      return () => setPictures((n) => n - 1);
+    },
     pin: (on, evidence, anchor) => {
       if (anchor.t !== 'zone' || anchor.side !== 'before' || !current || current.before === null) {
         return review.pin(on, evidence, anchor);
@@ -393,9 +411,6 @@ export function PdfView({ item }: { item: ReviewItem }) {
   const openRows = list.filter((e) => e.change === 'uncompared');
   const sameRows = list.filter((e) => e.change === 'same');
   const readable = !!current && current.change !== 'uncompared';
-  // Seen by the person: a page is on the screen and every page could be compared.
-  const onScreen =
-    !!current && uncompared === 0 && (way === 'redline' || !!(shot?.after || shot?.before));
   const comparingTotal = docs.before
     ? Math.min(total, COMPARE_LIMIT) + Math.min(docs.before.pages.length, COMPARE_LIMIT)
     : 0;
@@ -440,11 +455,7 @@ export function PdfView({ item }: { item: ReviewItem }) {
   };
 
   return (
-    <div
-      className="rv-pdf"
-      data-phone={review.phone ? 'true' : undefined}
-      data-shown={onScreen ? 'true' : 'false'}
-    >
+    <div className="rv-pdf" data-phone={review.phone ? 'true' : undefined}>
       <nav className="rv-pages" aria-label={mv('pdf.list')}>
         {item.before && compared ? (
           <label className="rv-check">

@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ItemNote } from '../../../../../src/core/board/notes.ts';
+import { type HandInItem, progressOf } from '../../../../../src/core/hand-in.ts';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import type { QueuedCapture } from '../../../offline/capture-queue.ts';
 import { discard } from '../../../offline/queue-store.ts';
 import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
-import { PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
+import { forgetDraftsForTests, PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
 
 // The phone's queue is the app's own; only where it is kept is faked.
 const kept = vi.hoisted(() => new Map<string, unknown>());
@@ -60,13 +62,6 @@ const files = [
   file(4, 'e2e.log', 'd'),
   file(5, 'smoke.log', 'e'),
 ];
-const roundOf = new Map([
-  [1, 1],
-  [2, 1],
-  [3, 2],
-  [4, 2],
-  [5, 2],
-]);
 // Round 3 is in: the same shape, other files.
 const later = [
   ...files,
@@ -74,12 +69,16 @@ const later = [
   file(7, 'e2e.log', 'g'),
   file(8, 'smoke.log', 'h'),
 ];
-const laterRounds = new Map([...roundOf, [6, 3], [7, 3], [8, 3]]);
+const ROUNDS: Record<number, number[]> = { 1: [1, 2], 2: [3, 4, 5], 3: [6, 7, 8] };
+// The file of the round before each answers.
+const BEFORE: Record<number, number> = { 3: 1, 4: 2, 6: 3, 7: 4, 8: 5 };
 
 type Posted = { url: string; body: Record<string, unknown>; key: string | null };
 let page: Mounted | undefined;
 let posted: Posted[] = [];
-// What the server holds: the marks already judged, how it answers a note, how late the hand-in is.
+// What the server holds: the newest round, the marks already judged, how it answers a note, how late
+// the hand-in is.
+let newest = 2;
 let marks: Record<number, { seen: boolean; verdict: 'ok' | 'fix' | null }> = {};
 let notesAnswer: 'ok' | 'down' | 'refused' = 'ok';
 let handInDelay = 0;
@@ -87,9 +86,52 @@ let clock = 1_000_000;
 const approve = vi.fn();
 const back = vi.fn(async () => null);
 
+function handIn() {
+  const items = (ROUNDS[newest] ?? []).map((id): HandInItem => {
+    const own = later[id - 1] as Evidence;
+    const was = BEFORE[id];
+    return {
+      evidence: id,
+      filename: own.filename,
+      kind: own.kind,
+      module: null,
+      role: 'single',
+      sha256: own.sha256,
+      size: own.size,
+      change: was ? 'changed' : 'new',
+      changed: true,
+      how: was ? 'name' : 'none',
+      ...(was
+        ? {
+            counterpart: {
+              evidence: was,
+              filename: own.filename,
+              round: newest - 1,
+              sha256: (later[was - 1] as Evidence).sha256,
+            },
+          }
+        : {}),
+      delta: { bytes: 0 },
+      mark: { seenAt: null, ...(marks[id] ?? { seen: false, verdict: null }) },
+      facts: { state: 'ready' },
+    } as unknown as HandInItem;
+  });
+  return {
+    item: 'CAM-3',
+    handoff: `todo:${newest}`,
+    round: newest,
+    earlier: newest - 1,
+    rounds: [1, newest],
+    items,
+    gone: [],
+    progress: progressOf(items),
+  };
+}
+
 beforeEach(async () => {
   setLanguage('es');
   posted = [];
+  newest = 2;
   marks = {};
   notesAnswer = 'ok';
   handInDelay = 0;
@@ -97,6 +139,7 @@ beforeEach(async () => {
   approve.mockClear();
   back.mockClear();
   backs.length = 0;
+  forgetDraftsForTests();
   vi.spyOn(Date, 'now').mockImplementation(() => clock);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
@@ -110,22 +153,11 @@ beforeEach(async () => {
       if (url.endsWith('/notes') && notesAnswer === 'refused') {
         return new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 });
       }
-      return new Response('{}');
+      if (url.endsWith('/review-marks')) return new Response(JSON.stringify(handIn()));
+      return new Response(JSON.stringify({ item: { state: 'todo.doing' } }));
     }
     if (handInDelay) await new Promise((ok) => setTimeout(ok, handInDelay));
-    const round = Number(new URL(url, 'http://x').searchParams.get('round'));
-    const ids = later.filter((f) => laterRounds.get(f.id) === round).map((f) => f.id);
-    return new Response(
-      JSON.stringify({
-        items: ids.map((id) => ({
-          evidence: id,
-          sha256: later[id - 1]?.sha256,
-          changed: true,
-          mark: { seenAt: null, ...(marks[id] ?? { seen: false, verdict: null }) },
-          facts: { state: 'ready' },
-        })),
-      }),
-    );
+    return new Response(JSON.stringify(handIn()));
   });
   // The queue's view is the module's: emptied between tests.
   kept.clear();
@@ -144,7 +176,6 @@ const base: PhoneReviewProps = {
   open: true,
   onClose: () => undefined,
   files,
-  roundOf,
   at: 2,
   canNote: true,
   project: 'p1',
@@ -169,6 +200,7 @@ function Host({ first }: { first: PhoneReviewProps }) {
 async function open(over: Partial<PhoneReviewProps> = {}) {
   page = mount(<Host first={{ ...base, ...over }} />);
   await settle();
+  await settle();
 }
 const root = () => document.querySelector<HTMLElement>('.rvp') as HTMLElement;
 const button = (text: string | RegExp) =>
@@ -181,6 +213,7 @@ const press = async (text: string | RegExp, detail = 1) => {
     button(text)?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
   });
   await settle();
+  await settle();
 };
 const shownFiles = () =>
   [...root().querySelectorAll('[data-file]')].map((p) => p.getAttribute('data-file'));
@@ -189,6 +222,7 @@ const pill = () => root().querySelector('.rvp-pill')?.textContent ?? '';
 const wait = (ms: number) => act(async () => new Promise((ok) => setTimeout(ok, ms)));
 const seenPosts = () => posted.filter((p) => p.url.endsWith('/review-marks'));
 const notePosts = () => posted.filter((p) => p.url.endsWith('/notes'));
+const sendBacks = () => posted.filter((p) => p.url.endsWith('/send-back'));
 
 const NOTES = /^(Notas|\d+ notas?)$/;
 const inSheet = (text: string) =>
@@ -254,16 +288,17 @@ describe('what is seen', () => {
     await open();
     await wait(900);
     expect(button('Hay que cambiarlo')?.getAttribute('aria-pressed')).toBe('true');
-    expect(seenPosts().filter((p) => 'verdict' in p.body)).toEqual([]);
+    expect(seenPosts()).toEqual([]);
   });
 
-  it('writes only «seen» when the server’s marks come late, never an empty verdict', async () => {
-    marks = { 3: { seen: false, verdict: 'fix' } };
+  it('writes nothing until the hand-in is read, and never an empty verdict', async () => {
     handInDelay = 1200;
     await open();
-    await wait(1500);
+    await wait(900);
+    expect(seenPosts()).toEqual([]);
+    await wait(600);
+    await wait(900);
     expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
-    expect(button('Hay que cambiarlo')?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('counts a file seen once its content is on the screen, and not one that did not open', async () => {
@@ -287,9 +322,9 @@ describe('Aprobar', () => {
     await press('Aprobar');
     expect(approve).not.toHaveBeenCalled();
     expect(says()).toContain('No revisaste');
-    expect(button('Aprobar igual')?.disabled).toBe(false);
+    expect(button('Aprobar')?.disabled).toBe(false);
     clock += 1000;
-    await press('Aprobar igual');
+    await press('Aprobar');
     expect(approve).toHaveBeenCalledTimes(1);
   });
 
@@ -297,35 +332,45 @@ describe('Aprobar', () => {
     await open();
     await press('Aprobar');
     clock += 100;
-    await press('Aprobar igual');
+    await press('Aprobar');
     clock += 1000;
-    await press('Aprobar igual', 2);
+    await press('Aprobar', 2);
     await act(async () => {
-      button('Aprobar igual')?.dispatchEvent(
+      button('Aprobar')?.dispatchEvent(
         new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', repeat: true }),
       );
     });
-    await press('Aprobar igual', 0);
+    await press('Aprobar', 0);
     expect(approve).not.toHaveBeenCalled();
     await act(async () => {
-      button('Aprobar igual')?.dispatchEvent(
-        new KeyboardEvent('keyup', { bubbles: true, key: 'Enter' }),
-      );
+      button('Aprobar')?.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'Enter' }));
     });
-    await press('Aprobar igual', 0);
+    await press('Aprobar', 0);
     expect(approve).toHaveBeenCalledTimes(1);
   });
 
-  it('asks again of a new round, though it counts the same', async () => {
-    await open();
+  it('goes through the page’s move with the hand-off it was read on', async () => {
+    const confirm = vi.fn();
+    await open({
+      decide: { seen: 0, approve: { label: 'Aprobar', onClick: approve, confirm } },
+    });
     await press('Aprobar');
-    const asked = says();
-    await change({ files: later, roundOf: laterRounds });
     clock += 1000;
-    expect(says()).not.toContain('Toca otra vez');
+    await press('Aprobar');
+    expect(confirm).toHaveBeenCalledWith('todo:2');
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('says a new round that arrived, and approves nothing until it is looked at', async () => {
+    await open();
+    newest = 3;
+    await change({ files: later });
+    expect(root().querySelector('.rvp-new')?.textContent).toContain('La ronda 3 está lista');
     await press('Aprobar');
     expect(approve).not.toHaveBeenCalled();
-    expect(says()).toBe(asked);
+    expect(says()).toContain('mírala antes de aprobar');
+    await press('Ver la ronda 3');
+    expect(shownFiles()).toEqual(['6']);
   });
 
   it('says the notes that are still queued', async () => {
@@ -333,7 +378,7 @@ describe('Aprobar', () => {
     await leaveNote('El pie queda tapado');
     await change({ offline: false });
     await press('Aprobar');
-    expect(says()).toContain('1 nota sigue en cola, sin enviar.');
+    expect(says()).toContain('1 nota en cola');
   });
 });
 
@@ -353,7 +398,7 @@ describe('notes on a phone', () => {
     expect(says()).toContain('1 nota en cola');
   });
 
-  it('sends the queued note before the send-back, so none is left behind', async () => {
+  it('sends the queued note before the send-back, which names the hand-off it read', async () => {
     await open({ offline: true });
     await leaveNote('Falta la cola');
     await change({ offline: false });
@@ -361,7 +406,9 @@ describe('notes on a phone', () => {
     await press(/^Devolver/);
     expect(notePosts()).toHaveLength(1);
     expect(kept.size).toBe(0);
-    expect(back).toHaveBeenCalledWith(1);
+    expect(sendBacks().map((p) => p.body)).toEqual([
+      { round: 2, notes: [], verdicts: [], handoff: 'todo:2' },
+    ]);
   });
 
   it('does not send back while the queued note cannot go', async () => {
@@ -370,7 +417,7 @@ describe('notes on a phone', () => {
     notesAnswer = 'down';
     await change({ offline: false });
     await press(/^Devolver/);
-    expect(back).not.toHaveBeenCalled();
+    expect(sendBacks()).toEqual([]);
     expect(says()).toContain('sale cuando tu equipo responda');
   });
 
@@ -410,7 +457,8 @@ describe('notes on a phone', () => {
     await open();
     expect(says()).not.toContain('en cola');
     await press(/^Devolver/);
-    expect(back).toHaveBeenCalledWith(0);
+    expect(sendBacks()).toEqual([]);
+    expect(says()).toContain('Deja una nota');
   });
 
   it('says on the card when a queued note was refused, without opening the notes', async () => {
@@ -444,7 +492,46 @@ describe('notes on a phone', () => {
     await leaveNote('Falta la cola');
     expect(notePosts()).toHaveLength(1);
     await press(/^Devolver/);
-    expect(back).toHaveBeenCalledWith(1);
+    expect(sendBacks()).toHaveLength(1);
+  });
+
+  it('sends a note for what was marked and left without words, and what was typed', async () => {
+    await open();
+    await press('Hay que cambiarlo');
+    await goBack();
+    await press(/^Devolver/);
+    expect(sendBacks()[0]?.body.notes).toMatchObject([
+      { text: 'Hay que cambiarlo.', anchor: { evidence: 3 } },
+    ]);
+  });
+
+  it('asks which way back where there are several, and sends the one picked', async () => {
+    const targets = [
+      { to: 'design.doing', label: 'A Diseño' },
+      { to: 'todo.doing', label: 'A Hacer' },
+    ];
+    await open({
+      decide: { seen: 0, back: { label: 'Devolver…', targets, onClick: back } },
+    });
+    await leaveNote('Falta la cola');
+    await press(/^Devolver/);
+    expect(sendBacks()).toEqual([]);
+    await press('A Hacer');
+    expect(sendBacks()[0]?.body.to).toBe('todo.doing');
+  });
+
+  it('shows the notes the person already left, the desk’s too', async () => {
+    const left = [
+      {
+        note: 7,
+        text: 'Lo dejé en el escritorio',
+        anchor: { evidence: 3, filename: 'build.log' },
+        review: true,
+      },
+    ] as unknown as ItemNote[];
+    await open({ note: { left, pending: () => true } });
+    await press(NOTES);
+    expect(root().querySelector('.rvp-sheet')?.textContent).toContain('Lo dejé en el escritorio');
   });
 });
 
@@ -457,7 +544,6 @@ describe('the phone’s Back', () => {
     await goBack();
     expect(box()).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
-    await press('Aprobar');
     expect(says()).toContain('1 nota sin enviar.');
     await openBox();
     expect(box()?.value).toBe('A medio escribir');

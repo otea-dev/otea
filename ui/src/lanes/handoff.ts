@@ -1,6 +1,7 @@
 import { motionBus } from '../motion/bus.ts';
 import { C, clamp, sstep } from '../motion/curves.ts';
 import { type Drive, drive, wait } from '../motion/drive.ts';
+import { fallingLight, pageHidden, ring } from '../motion/line.ts';
 import { reduced } from '../motion/reduced.ts';
 import { breathe } from './breathe.ts';
 import { type Lane, lanePaths, lerpPinches, X } from './geometry.ts';
@@ -172,6 +173,56 @@ type Flying = Carry & {
 const mixOf = (cA: string, cB: string, mx: number) =>
   mx <= 0 ? cA : mx >= 1 ? cB : `color-mix(in oklch, ${cA} ${(100 - mx * 100).toFixed(1)}%, ${cB})`;
 
+// A row that was not in your lane and now is, with nowhere in the list to be carried from: it comes
+// down its lane (a light falls from the head of the list), its node lights, and only then its words
+// are drawn out. The first three come one behind another; the rest with the third.
+const LEAD = 3;
+const NODE_AT = 260;
+const WORDS_AT = 340;
+const ARRIVAL = NODE_AT + 100 + 300;
+
+function arrive(
+  list: HTMLElement,
+  el: HTMLElement,
+  lane: Lane,
+  y: number,
+  i: number,
+  temps: Element[],
+  anims: Animation[],
+): void {
+  const x = X[lane];
+  const at = 60 * Math.min(i, LEAD - 1);
+  if (i < LEAD) {
+    const fall = fallingLight(list, x, 4, y, 340, at);
+    const open = ring(list, x, y, 30, at + NODE_AT);
+    temps.push(fall.el, open.el);
+    anims.push(fall.anim, open.anim);
+  }
+  const node = el.querySelector('.nd');
+  if (node)
+    anims.push(
+      node.animate(
+        [
+          { opacity: 0, transform: 'scale(0.3)' },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 360, delay: at + NODE_AT, easing: C.settle, fill: 'backwards' },
+      ),
+    );
+  // Clipped to its node's column until then. The row itself is not: a tap lands at once.
+  const words = el.querySelector('.lift');
+  if (words)
+    anims.push(
+      words.animate(
+        [
+          { clipPath: `inset(-12px calc(100% - ${x + 10}px) -12px -40px)` },
+          { clipPath: 'inset(-12px -40px -12px -40px)' },
+        ],
+        { duration: 300, delay: at + WORDS_AT, easing: C.settle, fill: 'backwards' },
+      ),
+    );
+}
+
 // Runs a data change in a list. LaneList has already committed the new blocks when it calls: A is
 // the snapshot it kept from before, apply re-measures (redraws the lanes) and the after snapshot is
 // taken here. The first frame (the starting pose) is written before this returns, so the change is
@@ -180,7 +231,13 @@ export function runHandoff(
   list: HTMLElement,
   A0: Snap,
   apply: () => void,
-  opts: { arrive?: boolean; onHalf?: () => void; universe?: Universe } = {},
+  opts: {
+    arrive?: boolean;
+    onHalf?: () => void;
+    universe?: Universe;
+    // The list says what reaches you (Te toca): its new rows come down their lane.
+    arrivals?: boolean;
+  } = {},
 ): Promise<void> {
   const before = flights.get(list);
   const where = before?.where() ?? new Map();
@@ -281,6 +338,17 @@ export function runHandoff(
   };
   flights.set(list, flight_);
 
+  // What is new in your lane, and not merely shown again (a section unfolded, a filter).
+  const arrivals = new Map<HTMLElement, BlockSnap>();
+  if (opts.arrivals)
+    for (const e of plan.enters) {
+      const b = B.m.get(e.k);
+      if (b?.row && b.lane === 'you' && A.st[e.k]?.h !== 'you') arrivals.set(e.el, b);
+    }
+  // A page nobody looks at animates no arrival: the row is simply there.
+  const unseen = pageHidden();
+  const enters = plan.enters.filter((e) => !(unseen && arrivals.has(e.el)));
+
   // Reduced: short crossfades in place (mock:2104-2112).
   if (reduced()) {
     const fade = (el: HTMLElement, from: number, to: number, keep = false) =>
@@ -296,7 +364,16 @@ export function runHandoff(
       else fade(c.el, 0.25, 1);
     }
     for (const r of [...plan.rooms, ...plan.restyles]) fade(r.el, 0.25, 1);
-    for (const e of plan.enters) fade(e.el, 0, 1);
+    for (const e of enters) {
+      fade(e.el, 0, 1);
+      // The signal without the way: its node lights where it is.
+      const b = arrivals.get(e.el);
+      if (b) {
+        const lit = ring(list, X[b.lane ?? 'you'], b.ny ?? 0);
+        temps.push(lit.el);
+        anims.push(lit.anim);
+      }
+    }
     for (const l of leaves) fade(l, 1, 0, true);
     half();
     wait(180).then(() => finish(false));
@@ -414,7 +491,13 @@ export function runHandoff(
   });
 
   for (const r of plan.restyles) restyleInPlace(r.el, r.pre, r.post, svg, list, temps);
-  for (const e of plan.enters) {
+  let coming = 0;
+  for (const e of enters) {
+    const b = arrivals.get(e.el);
+    if (b) {
+      arrive(list, e.el, b.lane ?? 'you', b.ny ?? 0, coming++, temps, anims);
+      continue;
+    }
     e.el.animate(
       [
         { opacity: 0, transform: 'translateY(-4px)', filter: 'blur(1px)' },
@@ -423,6 +506,8 @@ export function runHandoff(
       { duration: 380, delay: flying.length ? T * 0.55 : 60, easing: C.glide, fill: 'backwards' },
     );
   }
+  // The move lasts until the last of them is written, so another change can take it over.
+  const end = Math.max(total, coming ? ARRIVAL + 60 * (Math.min(coming, LEAD) - 1) : 0) + 60;
   for (const l of leaves) {
     l.animate(
       [
@@ -560,10 +645,10 @@ export function runHandoff(
   };
 
   // The starting pose lands in this same task (drive calls the frame at 0 synchronously).
-  flight = drive(total + 60, (_, t) => {
+  flight = drive(end, (_, t) => {
     if (ended) return;
     frame(t);
-    if (t >= total + 60) finish(false);
+    if (t >= end) finish(false);
   });
   return done;
 }

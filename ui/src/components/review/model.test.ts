@@ -1,8 +1,24 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { type HandInItem, NO_MARK } from '../../../../src/core/hand-in.ts';
+import { noteLine, parsePlace } from '../../../../src/core/note-place.ts';
+import { changeOf, pairRounds } from '../../../../src/core/pairing.ts';
+import type { HandInView } from '../../api.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
-import { handInOf, kindOf, NONE, progressOf, type Status, walk } from './model.ts';
-import { anchorWord, momentWord, toInput } from './notes.ts';
+import {
+  countOf,
+  earlierVersions,
+  itemOfFile,
+  kindOf,
+  markedItems,
+  NONE,
+  type Review,
+  type ReviewItem,
+  reviewOf,
+  statusOf,
+  walk,
+} from './model.ts';
+import { anchorFrom, anchorWord, momentWord, noteAnchor, placeFrom } from './notes.ts';
 
 let id = 1;
 const file = (filename: string, o: Partial<Evidence> & { sha?: string } = {}): Evidence => {
@@ -34,144 +50,212 @@ const file = (filename: string, o: Partial<Evidence> & { sha?: string } = {}): E
   };
 };
 
+// The hand-in as the server answers it: its own pairing (core/pairing.ts) over the two rounds.
+function served(before: readonly Evidence[], now: readonly Evidence[]): HandInView {
+  const items = pairRounds(before, now).flatMap((pair): HandInItem[] => {
+    const { after, before: was } = pair;
+    if (!after) return [];
+    const change = before.length === 0 ? 'new' : changeOf(pair);
+    return [
+      {
+        evidence: after.id,
+        filename: after.filename,
+        kind: after.kind,
+        module: after.module,
+        role: after.role,
+        sha256: after.sha256,
+        size: after.size,
+        change,
+        changed: change !== 'same',
+        how: pair.how,
+        ...(was
+          ? {
+              counterpart: {
+                evidence: was.id,
+                filename: was.filename,
+                round: 1,
+                sha256: was.sha256,
+                size: was.size,
+              },
+            }
+          : {}),
+        delta: { bytes: 0 },
+        mark: NO_MARK,
+        facts: {} as HandInItem['facts'],
+      },
+    ];
+  });
+  const round = before.length === 0 ? 1 : 2;
+  return {
+    item: 'CAM-2',
+    round,
+    handoff: `todo:${round}`,
+    ...(round === 2 ? { earlier: 1 } : {}),
+    rounds: round === 2 ? [1, 2] : [1],
+    items,
+    progress: countOf(items),
+  };
+}
+
 const round1 = [
   file('pagina.png'),
   file('home-1280.png'),
   file('home-390.png'),
   file('cambios.diff'),
   file('guia.md'),
-  file('precios.csv'),
   file('flujo.svg', { sha: 'same-flow' }),
-  file('arquitectura.mmd'),
-  file('transicion.mp4'),
-  file('manual.pdf'),
 ];
 const round2 = [
-  file('pagina2.png'),
+  file('pagina-v2.png'),
   file('home-1280-v2.png'),
   file('home-390-v2.png'),
   file('cambios.diff'),
   file('guia.md'),
-  file('precios.csv'),
   file('flujo.svg', { sha: 'same-flow' }),
-  file('arquitectura.mmd'),
-  file('transicion.mp4'),
-  file('manual.pdf'),
   file('notas-nuevas.md'),
 ];
-const files = [...round1, ...round2];
-const rounds = new Map([
-  ...round1.map((e) => [e.id, 1] as const),
-  ...round2.map((e) => [e.id, 2] as const),
-]);
+const files = [...round2, ...round1];
+const hand = served(round1, round2);
+const named = (review: Review, name: string) => review.items.find((i) => i.after.filename === name);
 
 describe('the review of a hand-in', () => {
   it('reads what each file is, by its kind and not by where it was put', () => {
-    expect(kindOf(file('a.png'))).toBe('picture');
-    expect(kindOf(file('a.gif'))).toBe('video');
-    expect(kindOf(file('a.svg'))).toBe('diagram');
-    expect(kindOf(file('a.mmd'))).toBe('diagram');
-    expect(kindOf(file('a.md'))).toBe('prose');
-    expect(kindOf(file('a.csv'))).toBe('data');
-    expect(kindOf(file('a.json'))).toBe('data');
-    expect(kindOf(file('a.pdf'))).toBe('pdf');
-    expect(kindOf(file('a.diff'))).toBe('code');
+    expect(
+      ['a.png', 'a.gif', 'a.svg', 'a.mmd', 'a.md', 'a.csv', 'a.pdf', 'a.diff'].map((n) =>
+        kindOf(file(n)),
+      ),
+    ).toEqual(['picture', 'video', 'diagram', 'diagram', 'prose', 'data', 'pdf', 'code']);
   });
 
-  it('sets each file against the one it replaced and folds what came back as it was', () => {
-    const hand = handInOf(files, rounds);
-    expect(hand.round).toBe(2);
-    expect(hand.prior).toBe(1);
-    const by = (name: string) => hand.items.find((i) => i.after.filename === name);
-    expect(by('guia.md')?.change).toBe('changed');
-    expect(by('notas-nuevas.md')?.change).toBe('new');
-    expect(by('flujo.svg')?.change).toBe('same');
-    expect(hand.folded.map((i) => i.title)).toEqual(['flujo.svg']);
-    expect(hand.changed.map((i) => i.title)).not.toContain('flujo.svg');
+  it('takes pairing and change from the server’s reading and folds what came back as it was', () => {
+    const review = reviewOf(hand, files);
+    expect([review.round, review.prior]).toEqual([2, 1]);
+    expect(named(review, 'guia.md')?.change).toBe('changed');
+    expect(named(review, 'guia.md')?.before?.id).toBe(round1[4]?.id);
+    expect(named(review, 'notas-nuevas.md')?.change).toBe('new');
+    expect(review.folded.map((i) => i.title)).toEqual(['flujo.svg']);
+    // The earlier versions are reached through their comparison, never listed as other files.
+    expect(review.others).toEqual([]);
   });
 
-  it('makes one thing to decide of a page shot at several sizes', () => {
-    const hand = handInOf(files, rounds);
-    const group = hand.items.find((i) => i.pairs && i.pairs.length > 1);
+  it('makes one thing to decide of a page shot at several sizes, with both its files', () => {
+    const review = reviewOf(hand, files);
+    const group = review.items.find((i) => (i.pairs?.length ?? 0) > 1);
     expect(group?.title).toBe('home');
-    expect(group?.pairs).toHaveLength(2);
     expect(group?.pairs?.every((p) => p.before && p.after)).toBe(true);
-    // The other capture is its own item, paired though its name changed.
-    expect(hand.items.find((i) => i.after.filename === 'pagina2.png')?.before?.filename).toBe(
-      'pagina.png',
+    expect(group?.files.map((f) => f.id)).toEqual([round2[1]?.id, round2[2]?.id]);
+  });
+
+  it('keeps every file of the item in reach, and opens the very one asked for', () => {
+    const extra = file('captura-del-dueno.png');
+    const review = reviewOf(hand, [...files, extra]);
+    expect(review.others.map((i) => i.title)).toEqual(['captura-del-dueno.png']);
+    expect(itemOfFile(review, extra.id)?.after).toBe(extra);
+    // An earlier version asked for by name (a note's cite) is opened itself, not its successor.
+    const old = round1[0] as Evidence;
+    expect(itemOfFile(reviewOf(hand, files, old.id), old.id)?.after).toBe(old);
+    expect(itemOfFile(review, old.id)?.after.filename).toBe('pagina-v2.png');
+  });
+
+  it('knows which earlier files each item of the round is a new version of', () => {
+    const review = reviewOf(hand, files);
+    const before = earlierVersions(review, files);
+    const [page1, wide1, narrow1, , guide1] = round1;
+    expect(before.get(page1?.id ?? 0)?.after.filename).toBe('pagina-v2.png');
+    expect(before.get(guide1?.id ?? 0)?.after.filename).toBe('guia.md');
+    // Each size keeps to its own earlier capture, in the one item of both.
+    expect(before.get(wide1?.id ?? 0)).toBe(before.get(narrow1?.id ?? 0));
+    expect(before.has(round2[0]?.id ?? 0)).toBe(false);
+  });
+
+  it('sets a before picture of the same round against its after', () => {
+    const before = file('antes.png', { role: 'before' });
+    const after = file('despues.png', { role: 'after' });
+    const review = reviewOf(served([], [before, after]), [before, after]);
+    expect(review.items).toHaveLength(1);
+    expect(review.items[0]?.after).toBe(after);
+    expect(review.items[0]?.before).toBe(before);
+    expect(review.items[0]?.priorRound).toBeUndefined();
+    expect(review.items[0]?.files.map((f) => f.id)).toEqual([before.id, after.id]);
+  });
+
+  it('says nothing about what changed until the server’s reading is there', () => {
+    const review = reviewOf(undefined, files);
+    expect(review.loaded).toBe(false);
+    expect(review.items).toHaveLength(files.length);
+    expect(review.items.every((i) => i.files.length === 0)).toBe(true);
+  });
+
+  it('counts by files as the server does, with what was just done laid over it', () => {
+    const review = reviewOf(hand, files);
+    const group = review.items.find((i) => (i.pairs?.length ?? 0) > 1) as ReviewItem;
+    const [wide, narrow] = group.files;
+    const seen = markedItems(hand, new Map([[wide?.sha256 ?? '', { seen: true }]]));
+    expect(countOf(seen)).toMatchObject({ total: 7, unseen: 5, same: 1 });
+    // One size looked at is not the whole group.
+    expect(statusOf(group, seen)).toEqual(NONE);
+    const both = markedItems(
+      hand,
+      new Map([
+        [wide?.sha256 ?? '', { verdict: 'ok' as const }],
+        [narrow?.sha256 ?? '', { verdict: 'fix' as const }],
+      ]),
     );
-  });
-
-  it('with no round before, everything is new and nothing folds', () => {
-    const hand = handInOf(round1, new Map(round1.map((e) => [e.id, 1] as const)));
-    expect(hand.prior).toBeUndefined();
-    expect(hand.folded).toEqual([]);
-    expect(hand.items.every((i) => i.change === 'new')).toBe(true);
-  });
-
-  it('counts what is left, and lets Aprobar wait for it and for nothing flagged', () => {
-    const hand = handInOf(files, rounds);
-    const status = new Map<string, Status>();
-    expect(progressOf(hand, status)).toMatchObject({ left: hand.changed.length, ready: false });
-    for (const i of hand.changed) status.set(i.key, { seen: true, verdict: null });
-    expect(progressOf(hand, status).ready).toBe(true);
-    const [first] = hand.changed;
-    if (first) status.set(first.key, { seen: true, verdict: 'fix' });
-    expect(progressOf(hand, status)).toMatchObject({ flagged: 1, ready: false });
+    expect(statusOf(group, both)).toEqual({ seen: true, verdict: 'fix' });
   });
 
   it('walks only what is new or changed and not yet looked at', () => {
-    const hand = handInOf(files, rounds);
-    const [a, b, c] = hand.changed;
-    const status = new Map<string, Status>([[b?.key ?? '', { seen: true, verdict: 'ok' }]]);
-    expect(walk(hand, status, a?.key, 1)?.key).toBe(c?.key);
-    expect(walk(hand, status, c?.key, -1)?.key).toBe(a?.key);
-    expect(walk(hand, new Map(), undefined, 1)?.key).toBe(a?.key);
-    expect(NONE.seen).toBe(false);
+    const review = reviewOf(hand, files);
+    const [a, b, c] = review.changed;
+    const status = (i: ReviewItem) =>
+      i.key === b?.key ? { seen: true, verdict: 'ok' as const } : NONE;
+    expect(walk(review, status, a?.key, 1)?.key).toBe(c?.key);
+    expect(walk(review, status, c?.key, -1)?.key).toBe(a?.key);
+    expect(walk(review, () => NONE, review.folded[0]?.key, 1)?.key).toBe(a?.key);
   });
 });
 
 describe('notes on the exact place', () => {
   beforeAll(() => setLanguage('es'));
-  it('says where a note is in words, for every kind', () => {
+
+  it('says where a note is in words', () => {
     expect(
       anchorWord({ t: 'lines', file: 'src/cart.js', line: 12, end: 15, side: 'new', quote: 'x' }),
     ).toContain('src/cart.js');
     expect(anchorWord({ t: 'cell', row: '4', col: 'precio' })).toBe('celda precio · fila 4');
-    expect(anchorWord({ t: 'time', seconds: 4.12, frame: 124, round: 'after' })).toBe(
-      '00:04,12 · fotograma 124',
-    );
     expect(momentWord(63.5, 1905)).toBe('01:03,50 · fotograma 1905');
     expect(anchorWord({ t: 'zone', x: 12, y: 30, w: 20, h: 10 })).toContain('zona');
   });
 
-  it('sends what the server takes today in the anchor and the rest in the words', () => {
-    const line = toInput({
-      id: 1,
-      item: 'f1',
-      evidence: 7,
-      text: 'Redondea antes',
-      anchor: { t: 'lines', file: 'src/cart.js', line: 8, side: 'new', quote: 'return sum;' },
-    });
-    expect(line.anchor).toMatchObject({ evidence: 7, line: 8, quote: 'return sum;' });
-    expect(line.text).toContain('src/cart.js');
-    const cell = toInput({
-      id: 2,
-      item: 'f2',
-      evidence: 9,
-      text: 'No es 16',
-      anchor: { t: 'cell', row: '4', col: 'precio' },
-    });
-    expect(cell.anchor).toEqual({ evidence: 9 });
-    expect(cell.text).toBe('[celda precio · fila 4] No es 16');
-    const spot = toInput({
-      id: 3,
-      item: 'p',
-      evidence: 3,
-      text: 'Más grande',
-      anchor: { t: 'zone', x: 10, y: 20, w: 0, h: 0 },
-    });
-    expect(spot.anchor).toEqual({ evidence: 3, x: 10, y: 20 });
-    expect(spot.text).toBe('Más grande');
+  it('keeps every kind of place as the typed place the server takes, and reads it back', () => {
+    const rounds = { round: 2, priorRound: 1 };
+    const anchors = [
+      { t: 'item' },
+      { t: 'zone', x: 10, y: 20, w: 0, h: 0 },
+      { t: 'zone', x: 10, y: 20, w: 30, h: 5, side: 'before' },
+      { t: 'lines', file: 'src/cart.js', line: 8, end: 9, side: 'new', quote: 'return sum;' },
+      { t: 'text', block: 2, quote: 'una frase' },
+      { t: 'cell', row: '4', col: 'precio', value: '16' },
+      { t: 'path', path: '$.a.b' },
+      { t: 'time', seconds: 4.1, frame: 123, round: 'before' },
+      // A recording whose rate is unknown: a time and no frame, and none is made up.
+      { t: 'time', seconds: 4.1, round: 'after' },
+      { t: 'node', node: 'Caja' },
+    ] as const;
+    expect(anchorWord({ t: 'time', seconds: 4.1, round: 'after' })).toBe('00:04,10');
+    for (const anchor of anchors) {
+      const place = placeFrom(anchor, rounds);
+      // The server accepts it as it is, and the agent reads where it is.
+      const parsed = parsePlace(place);
+      expect(parsed).toHaveProperty('place');
+      expect(anchorFrom(place, rounds)).toEqual(anchor);
+    }
+    const sent = noteAnchor(7, anchors[2], rounds);
+    expect(sent).toMatchObject({ evidence: 7, round: 1, place: { kind: 'zone', side: 'before' } });
+    expect(
+      noteLine({ text: 'Más grande', anchor: { filename: 'p.png', place: sent.place as never } }),
+    ).toBe(
+      'p.png · zone x 10–40%, y 20–25% (from the top left, drawn on the before picture) · Más grande',
+    );
   });
 });

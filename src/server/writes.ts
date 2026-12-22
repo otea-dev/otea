@@ -34,12 +34,15 @@ const MoveBody = z.object({
   to: z.string().min(1),
   reason: z.string().optional(),
   choice: z.object({ option: z.string().min(1), comment: z.string().optional() }).optional(),
+  // The hand-off a review's approval looked at.
+  handoff: z.string().optional(),
 });
 
 export type MoveRequest = {
   to: string;
   reason?: string;
   choice?: { option: string; comment?: string };
+  handoff?: string;
 };
 
 const UndoBody = z.union([
@@ -111,9 +114,10 @@ export async function moveRequest(c: Context): Promise<MoveRequest> {
       'Expected {"to": string, "reason"?: string, "choice"?: {"option": string, "comment"?: string}}',
     );
   }
-  const { to, reason, choice } = parsed.data;
+  const { to, reason, choice, handoff } = parsed.data;
   return {
     to,
+    ...(handoff === undefined ? {} : { handoff }),
     ...(reason === undefined ? {} : { reason }),
     ...(choice === undefined
       ? {}
@@ -788,6 +792,10 @@ const SendBackBody = z.object({
     .max(1000)
     .optional(),
   reason: z.string().optional(),
+  // The way back picked, where the page offers several.
+  to: z.string().optional(),
+  // The hand-off the review read.
+  handoff: z.string().optional(),
 });
 
 export type SendBackRequest = {
@@ -795,6 +803,8 @@ export type SendBackRequest = {
   notes: { text: string; anchor?: NoteAnchorRequest }[];
   verdicts: { evidence: number; seen?: boolean; verdict?: 'ok' | 'fix' | null }[];
   reason?: string;
+  to?: string;
+  handoff?: string;
 };
 
 // The person's send-back of a review as one request: all its notes, the verdicts given, and why.
@@ -807,9 +817,11 @@ export async function sendBackRequest(c: Context): Promise<SendBackRequest> {
       'invalid_body',
       'Expected {"round": number, "notes": [{"text": string, "anchor"?: {…as a note}}], "verdicts"?: [{"evidence": number, "verdict"?: "ok" | "fix" | null, "seen"?: boolean}], "reason"?: string}',
     );
-  const { round, notes, verdicts, reason } = parsed.data;
+  const { round, notes, verdicts, reason, to, handoff } = parsed.data;
   return {
     round,
+    ...(to === undefined ? {} : { to }),
+    ...(handoff === undefined ? {} : { handoff }),
     notes: notes.map(({ text, anchor }) => ({
       text,
       ...(anchor === undefined ? {} : { anchor: anchorOf(anchor) }),

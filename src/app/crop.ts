@@ -50,11 +50,12 @@ export function cropNote(project: Project, input: CropInput): CropResult {
   const bytes = source && existsSync(source) ? readFileSync(source) : undefined;
   const size = bytes ? imageSize(bytes) : null;
   const base = { id, note, filename: anchor.filename, zone };
-  if (!bytes || !size)
-    return {
-      ...base,
-      text: `The zone of note ${note} is ${where} of ${anchor.filename}; Otea cannot read its size.`,
-    };
+  if (!bytes || !size) {
+    const why = evidence?.freedAt
+      ? `the file was freed on ${evidence.freedAt.slice(0, 10)} to save disk space`
+      : 'Otea cannot read its size';
+    return { ...base, text: `The zone of note ${note} is ${where} of ${anchor.filename}; ${why}.` };
+  }
   const rect = pixelRect(zone, size);
   const pixels = { ...rect, of: `${size.width}×${size.height}` };
   const box = `pixels ${rect.left},${rect.top} to ${rect.left + rect.width},${rect.top + rect.height} of ${size.width}×${size.height}`;

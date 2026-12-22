@@ -51,6 +51,9 @@ export type Verdict = {
 
 export type Round<E extends RoundFile = RoundFile> = {
   n: number;
+  // The event that handed it in: with the step, what tells it from every other round (a number
+  // starts again on each step).
+  handoff: number;
   // The move that ended it.
   endedAt: string;
   to: string;
@@ -118,6 +121,7 @@ export function roundsOf<E extends RoundFile>(
       const step = board ? stepLeft(event) : undefined;
       rounds.push({
         n: rounds.length + 1,
+        handoff: event.id,
         endedAt: event.at,
         to,
         by: event.actor,

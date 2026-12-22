@@ -11,8 +11,6 @@ const es: Record<string, Entry> = {
   'video.noRate':
     'Otea no pudo leer los fotogramas por segundo: se avanza de a 0,1 s, sin número de fotograma.',
   'video.frames': { one: '1 fotograma', other: '{count} fotogramas' },
-  'video.moment': '{time} del video',
-  'video.moment.before': '{time} del video de la ronda anterior',
   'video.ended': 'terminó',
   'video.box': 'Marcar una zona',
   'video.boxing': 'Arrastra sobre el video',
@@ -83,19 +81,6 @@ const es: Record<string, Entry> = {
     other:
       'Hay {count} notas en cola: salen cuando tu equipo responda. Devuelve cuando hayan salido.',
   },
-  'phone.approveAnyway': 'Aprobar igual',
-  'phone.unseen': {
-    one: 'No revisaste 1 de {total} archivos',
-    other: 'No revisaste {count} de {total} archivos',
-  },
-  'phone.flagged': { one: 'Marcaste 1 para cambiar', other: 'Marcaste {count} para cambiar' },
-  'phone.left.notes': { one: 'dejaste 1 nota', other: 'dejaste {count} notas' },
-  'phone.and': ' y ',
-  'phone.again': 'Toca otra vez para aprobar igual.',
-  'phone.warn.queued': {
-    one: '1 nota sigue en cola, sin enviar',
-    other: '{count} notas siguen en cola, sin enviar',
-  },
   'phone.warn.unsent': { one: '1 nota sin enviar', other: '{count} notas sin enviar' },
   'phone.unsent': 'sin enviar',
   'phone.toSee': 'Falta ver: {sizes}',
@@ -108,8 +93,6 @@ const en: Record<string, Entry> = {
   'video.noRate':
     'Otea could not read the frames per second: it moves 0.1 s at a time, with no frame number.',
   'video.frames': { one: '1 frame', other: '{count} frames' },
-  'video.moment': '{time} of the video',
-  'video.moment.before': '{time} of the earlier round’s video',
   'video.ended': 'ended',
   'video.box': 'Mark a zone',
   'video.boxing': 'Drag on the video',
@@ -174,19 +157,6 @@ const en: Record<string, Entry> = {
     one: '1 note is queued: it goes when your computer answers. Send back once it has gone.',
     other:
       '{count} notes are queued: they go when your computer answers. Send back once they have.',
-  },
-  'phone.approveAnyway': 'Approve anyway',
-  'phone.unseen': {
-    one: 'You did not look at 1 of {total} files',
-    other: 'You did not look at {count} of {total} files',
-  },
-  'phone.flagged': { one: 'You marked 1 to change', other: 'You marked {count} to change' },
-  'phone.left.notes': { one: 'you left 1 note', other: 'you left {count} notes' },
-  'phone.and': ' and ',
-  'phone.again': 'Tap again to approve anyway.',
-  'phone.warn.queued': {
-    one: '1 note is still queued, not sent',
-    other: '{count} notes are still queued, not sent',
   },
   'phone.warn.unsent': { one: '1 note not sent', other: '{count} notes not sent' },
   'phone.unsent': 'not sent',

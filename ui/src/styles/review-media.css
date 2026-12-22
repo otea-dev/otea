@@ -337,6 +337,23 @@
   font: 500 13px var(--sans);
   color: var(--ink-2);
 }
+/* A new hand-in arrived while this one is open. */
+.rvp-new {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 10px 6px 14px;
+  background: var(--tint);
+  font: 500 13px var(--sans);
+  color: var(--ink);
+}
+.rvp-new .btn {
+  flex: none;
+  min-height: 44px;
+}
 .rvp-head {
   flex: none;
   display: flex;
@@ -419,6 +436,10 @@
   justify-content: center;
   flex: 1;
   min-width: 0;
+}
+/* With nothing to judge, the two steps stand at the ends. */
+.rvp-gap {
+  flex: 1;
 }
 .rvp-row .btn.rvp-step,
 .rvp-row .btn.rvp-notes {
