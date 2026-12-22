@@ -52,11 +52,11 @@ function dag(
 }
 
 // Blocks in rows of about the same width, in the order given: a big diagram stays near a screen's
-// shape instead of one long strip.
-function pack(items: Item[]): Map<string, Point> {
+// shape (`aspect`, wide over tall) instead of one long strip.
+function pack(items: Item[], aspect = 1.7): Map<string, Point> {
   const gap = 72;
   const area = items.reduce((s, i) => s + (i.w + gap) * (i.h + gap), 0);
-  const limit = Math.max(Math.sqrt(area * 1.7), ...items.map((i) => i.w));
+  const limit = Math.max(Math.sqrt(area * aspect), ...items.map((i) => i.w));
   const out = new Map<string, Point>();
   let x = 0;
   let y = 0;
@@ -74,8 +74,9 @@ function pack(items: Item[]): Map<string, Point> {
   return out;
 }
 
-// Which way the zones flow and which way their insides do. A small diagram tries the four and keeps
-// the one that can be read largest in a window of the shape given (`aspect`, wide over tall).
+// Which way the zones flow and which way their insides do, or the zones wrapped in rows. The ways
+// are tried and the one that can be read largest in a window of the shape given (`aspect`, wide over
+// tall) is kept.
 export function autoLayout(
   nodes: readonly DrawnNode[],
   edges: readonly DrawnEdge[],
@@ -83,18 +84,15 @@ export function autoLayout(
   aspect = 1.8,
 ): Positions {
   if (aspect < 1) return columns(nodes, edges, zones);
-  if (nodes.length > 60) return flow(nodes, edges, zones, 'LR', 'LR').at;
-  const ways: [Dir, Dir][] = [
-    ['LR', 'LR'],
-    ['LR', 'TB'],
-    ['TB', 'LR'],
-    ['TB', 'TB'],
-  ];
+  const ways: [Dir, Dir, boolean?][] = [['LR', 'LR']];
+  // Past this, a way costs too much to try for little gain.
+  if (nodes.length <= 60) ways.push(['LR', 'TB'], ['TB', 'LR'], ['TB', 'TB']);
+  if (zones.filter((z) => !z.parent).length > 2) ways.push(['LR', 'LR', true], ['LR', 'TB', true]);
   let best: { at: Positions; fits: number } | undefined;
-  for (const [outer, inner] of ways) {
-    const { at, w, h } = flow(nodes, edges, zones, outer, inner);
+  for (const [outer, inner, wrap] of ways) {
+    const { at, w, h } = flow(nodes, edges, zones, outer, inner, wrap ? aspect : undefined);
     // Left to right reads as a flow: another way has to be clearly larger to win.
-    const fits = Math.min(aspect / (w + 80), 1 / (h + 80)) * (outer === 'LR' ? 1.08 : 1);
+    const fits = Math.min(aspect / (w + 80), 1 / (h + 80)) * (outer === 'LR' && !wrap ? 1.08 : 1);
     if (!best || fits > best.fits) best = { at, fits };
   }
   return best?.at ?? {};
@@ -138,6 +136,8 @@ function flow(
   zones: readonly DiagramZone[],
   outer: Dir,
   inner: Dir,
+  // The zones at the top wrapped in rows of this shape, in the order the flow gives them.
+  wrap?: number,
 ): { at: Positions; w: number; h: number } {
   const zoneIds = new Set(zones.map((z) => z.id));
   const parentOfZone = new Map(zones.map((z) => [z.id, z.parent]));
@@ -177,15 +177,22 @@ function flow(
       const b = chain.get(e.to)?.find((k) => own.has(k));
       if (a && b && a !== b) links.set(`${a}>${b}`, [a, b]);
     }
+    const top = container === undefined;
+    const ranked = () => dag(items, [...links.values()], top ? outer : inner, nodes.length > LARGE);
+    const inRows = () => {
+      const order = ranked();
+      const spot = (i: Item) => order.get(i.id) as Point;
+      return pack(
+        [...items].sort((a, b) => spot(a).x - spot(b).x || spot(a).y - spot(b).y),
+        wrap,
+      );
+    };
     const at =
-      items.length > 4 && items.every((i) => i.zone)
-        ? pack(items)
-        : dag(
-            items,
-            [...links.values()],
-            container === undefined ? outer : inner,
-            nodes.length > LARGE,
-          );
+      top && wrap !== undefined
+        ? inRows()
+        : items.length > 4 && items.every((i) => i.zone)
+          ? pack(items)
+          : ranked();
     const out: Positions = {};
     let minX = Number.POSITIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;

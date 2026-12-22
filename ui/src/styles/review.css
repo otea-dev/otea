@@ -986,9 +986,6 @@ li[data-flag="true"] .rv-nbody b {
   flex: 1;
   min-height: 0;
 }
-.rv-phone .rv-diagram-live {
-  height: 70dvh;
-}
 .rv-diag-changes {
   overflow-y: auto;
   padding: 16px 14px 60px;

@@ -78,9 +78,27 @@ export function fitClear(
   return best ?? fitView(r, size, { ...base, top, bottom });
 }
 
+// The zoom at `k` on `at`, a part of the drawing `all`: an axis the drawing fits is centred; on one
+// it does not, `at` is centred as far as that leaves no side of the window empty.
+export function viewOn(all: Rect, at: Rect, size: Size, inset: Inset, k: number): View {
+  const PAD = 24;
+  const along = (from: number, long: number, on: number, lo: number, hi: number): number => {
+    if (long * k + 2 * PAD <= hi - lo) return (lo + hi - long * k) / 2 - from * k;
+    const centred = (lo + hi) / 2 - on * k;
+    return Math.min(lo + PAD - from * k, Math.max(hi - PAD - (from + long) * k, centred));
+  };
+  return {
+    k,
+    x: along(all.x, all.w, at.x + at.w / 2, inset.left, size.w - inset.right),
+    y: along(all.y, all.h, at.y + at.h / 2, inset.top, size.h - inset.bottom),
+  };
+}
+
 // What the eye tells apart at this distance.
 export type Level = 'near' | 'mid' | 'far';
-// Where a box says all of itself, and the least at which a list or a card may leave the picture.
+// Where a box says all of itself.
 export const READABLE = 0.62;
-export const READABLE_BESIDE = 0.45;
+// The least a diagram opens at, or is shrunk to for a list or a card: a box's name (16.5px) at about
+// 11px on the screen. «Fit» alone goes further out.
+export const OPENS = 0.67;
 export const levelOf = (k: number): Level => (k >= READABLE ? 'near' : k >= 0.3 ? 'mid' : 'far');

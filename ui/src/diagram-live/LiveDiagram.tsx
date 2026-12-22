@@ -3,7 +3,7 @@
 // round, which goes with the review's one send-back. The agent's file is never edited here, and what
 // changed between rounds is the server's comparison, never one worked out on the page.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { proposalSay } from '../components/review/diagram-say.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
@@ -55,6 +55,15 @@ export type LiveDiagramProps = {
   // Told once the diagram stands drawn; answers how to say it left the screen.
   onDrawn?: (() => () => void) | undefined;
 };
+
+// The room the drawing is seen in (the window less the list and the controls), wide over tall. Only
+// a phone's gets the columns of a tall window.
+function shapeOf(el: HTMLElement | null, phone: boolean, panel: boolean): number {
+  const w = (el?.clientWidth ?? 0) - (phone ? 20 : (panel ? 332 : 28) + 28);
+  const h = (el?.clientHeight ?? 0) - 120;
+  if (w <= 0 || h <= 0) return phone ? 0.55 : 1.8;
+  return Math.min(3, Math.max(phone ? 0.35 : 1, w / h));
+}
 
 // A box's place is kept when the person put it there; one that changed zone since finds a new place
 // unless it stands where its zone now is.
@@ -151,9 +160,16 @@ export default function LiveDiagram({
   // A large diagram is laid out once the page has painted: what is seen first is never a blank.
   const large = doc.nodes.length > LARGE;
   const [painted, setPainted] = useState<string>();
-  const ready = !large || painted === id;
+  const laid = !large || painted === id;
+  // The shape of the room it opens in, measured once: a first arrangement takes it, and a window
+  // resized later moves no box.
+  const [shape, setShape] = useState<number>();
+  useLayoutEffect(() => {
+    if (shape === undefined) setShape(shapeOf(root.current, phone, !phone && toSay));
+  }, [shape, phone, toSay]);
+  const ready = laid && shape !== undefined;
   useEffect(() => {
-    if (ready) return;
+    if (laid) return;
     let timer = 0;
     const frame = requestAnimationFrame(() => {
       timer = window.setTimeout(() => setPainted(id));
@@ -162,12 +178,11 @@ export default function LiveDiagram({
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [ready, id]);
+  }, [laid, id]);
 
   useEffect(() => (ready ? onDrawn?.() : undefined), [ready, onDrawn]);
 
   // ---- where each box stands ----
-  const shape = phone ? 0.55 : 1.8;
   // The round before is laid out first, so what both hold stays where it was.
   const base = useMemo(
     () => (ready && was ? arrange(drawn(was, undefined, [], []), saved, shape) : {}),
@@ -540,10 +555,12 @@ export default function LiveDiagram({
 
   if (!ready)
     return (
-      <div className="dl-root" data-phone={phone || undefined}>
-        <p className="dl-laying" role="status">
-          {t('live.laying', { count: doc.nodes.length })}
-        </p>
+      <div className="dl-root" data-phone={phone || undefined} ref={root}>
+        {laid ? null : (
+          <p className="dl-laying" role="status">
+            {t('live.laying', { count: doc.nodes.length })}
+          </p>
+        )}
       </div>
     );
 

@@ -1,7 +1,10 @@
 // The live diagram of a hand-in, end to end, on a served desk: an agent hands in a diagram; the
 // person opens the review, moves a box, notes another, proposes to take one out, asks about one and
 // sends back; `otea show` prints the note and the proposal; the agent answers and hands in a second
-// round, and the canvas shows what changed, the box where it was left and the note of before.
+// round, and the canvas shows what changed, the box where it was left and the note of before. The
+// same round trip is run on a `.diagram.json`, on a Mermaid flowchart and on a diagram of a real size
+// (40 boxes, 60 arrows, 6 zones), with what each takes to open, how a drag holds its frames, how
+// large the names open and what lies over what.
 //
 //   node scripts/toast-check/diagram-e2e.mjs [--out <dir>]
 //
@@ -47,16 +50,18 @@ const otea = async (argv, as) => {
   }
 };
 
+// ---- the three diagrams ----
+
 const zones = [
   { id: 'cliente', label: 'Cliente' },
   { id: 'tienda', label: 'Tienda' },
   { id: 'datos', label: 'Datos' },
 ];
 const box = (id, label, kind, zone, more = {}) => ({ id, label, kind, zone, ...more });
-const ARROW = { sync: 'sync', async: 'async', secret: 'secret' };
-const link = (id, from, to, label, style = ARROW.sync) => ({ id, from, to, label, style });
+const link = (id, from, to, label, style = 'sync') => ({ id, from, to, label, style });
+const json = (doc) => `${JSON.stringify(doc, null, 2)}\n`;
 
-const first = {
+const small = {
   format: 1,
   title: 'Cobro de un pedido',
   zones,
@@ -75,28 +80,200 @@ const first = {
     link('e1', 'app', 'api', 'envía el pedido'),
     link('e2', 'api', 'pedidos', 'guarda'),
     link('e3', 'api', 'cobros', 'pide el cobro'),
-    link('e4', 'cobros', 'pasarela', 'cobra', ARROW.secret),
-    link('e5', 'api', 'avisos', 'pedido tomado', ARROW.async),
+    link('e4', 'cobros', 'pasarela', 'cobra', 'secret'),
+    link('e5', 'api', 'avisos', 'pedido tomado', 'async'),
   ],
 };
-
 // Round 2: a queue between the API and the notices, and the database renamed.
-const second = {
-  ...first,
+const smallNext = {
+  ...small,
   nodes: [
-    ...first.nodes.map((n) => (n.id === 'pedidos' ? { ...n, label: 'Base de pedidos' } : n)),
+    ...small.nodes.map((n) => (n.id === 'pedidos' ? { ...n, label: 'Base de pedidos' } : n)),
     box('cola', 'Cola de avisos', 'queue', 'tienda'),
   ],
   edges: [
-    ...first.edges.filter((e) => e.id !== 'e5'),
-    link('e6', 'api', 'cola', 'pedido tomado', ARROW.async),
-    link('e7', 'cola', 'avisos', 'de a uno', ARROW.async),
+    ...small.edges.filter((e) => e.id !== 'e5'),
+    link('e6', 'api', 'cola', 'pedido tomado', 'async'),
+    link('e7', 'cola', 'avisos', 'de a uno', 'async'),
   ],
 };
 
-const write = (name, doc) => {
+const mermaid = `flowchart LR
+  subgraph cliente[Cliente]
+    app[App de la tienda]
+  end
+  subgraph tienda[Tienda]
+    api[API de pedidos]
+    cobros[Cobros]
+    avisos[Avisos por correo]
+  end
+  subgraph datos[Datos]
+    pedidos[(Pedidos)]
+  end
+  pasarela[Pasarela de pago]
+  app -->|envía el pedido| api
+  api -->|guarda| pedidos
+  api -->|pide el cobro| cobros
+  cobros -->|cobra| pasarela
+  api -.->|pedido tomado| avisos
+`;
+const mermaidNext = mermaid
+  .replace('pedidos[(Pedidos)]', 'pedidos[(Base de pedidos)]')
+  .replace('avisos[Avisos por correo]', 'avisos[Avisos por correo]\n    cola[Cola de avisos]')
+  .replace(
+    'api -.->|pedido tomado| avisos',
+    'api -.->|pedido tomado| cola\n  cola -.->|de a uno| avisos',
+  );
+
+// 40 boxes in 6 zones (39 of them) and 60 arrows, the same every run.
+function large() {
+  const groups = [
+    ['web', 'Web', 'client', ['Tienda web', 'App móvil', 'Panel', 'Mostrador', 'Kiosco']],
+    [
+      'entrada',
+      'Entrada',
+      'service',
+      ['Puerta de enlace', 'Sesiones', 'Límites', 'Búsqueda', 'Catálogo', 'Precios'],
+    ],
+    [
+      'compra',
+      'Compra',
+      'service',
+      [
+        'Carrito',
+        'Pedidos',
+        'Cupones',
+        'Stock',
+        'Envíos',
+        'Devoluciones',
+        'Facturas',
+        'Impuestos',
+        'Reservas',
+      ],
+    ],
+    [
+      'pagos',
+      'Pagos',
+      'service',
+      ['Cobros', 'Reembolsos', 'Antifraude', 'Conciliación', 'Billetera', 'Cuotas', 'Comisiones'],
+    ],
+    [
+      'datos',
+      'Datos',
+      'store',
+      [
+        'Base de pedidos',
+        'Base de clientes',
+        'Base de pagos',
+        'Caché',
+        'Índice de búsqueda',
+        'Archivo',
+      ],
+    ],
+    [
+      'avisos',
+      'Avisos',
+      'worker',
+      ['Cola de avisos', 'Correo', 'Mensajes', 'Notificaciones', 'Plantillas', 'Reintentos'],
+    ],
+  ];
+  const nodes = [];
+  for (const [zone, , kind, names] of groups)
+    nodes.push(...names.map((name, i) => box(`${zone}${i + 1}`, name, kind, zone)));
+  nodes.push(box('banco', 'Banco', 'external', undefined));
+  let seed = 7;
+  const pick = (n) => {
+    seed = (seed * 48271) % 2147483647;
+    return seed % n;
+  };
+  const words = ['pide', 'guarda', 'lee', 'avisa', 'consulta', 'envía'];
+  const edges = [];
+  const joined = new Set();
+  const join_ = (from, to) => {
+    if (from === to || joined.has(`${from}>${to}`) || joined.has(`${to}>${from}`)) return false;
+    joined.add(`${from}>${to}`);
+    const n = edges.length + 1;
+    edges.push(link(`a${n}`, from, to, n % 3 === 0 ? words[pick(words.length)] : undefined));
+    return true;
+  };
+  // Every box hangs from one a little before it, then arrows forward until there are 60.
+  nodes.slice(1).forEach((n, i) => {
+    join_(nodes[Math.max(0, i - pick(7))].id, n.id);
+  });
+  while (edges.length < 60) {
+    const a = pick(nodes.length - 1);
+    join_(nodes[a].id, nodes[Math.min(nodes.length - 1, a + 1 + pick(9))].id);
+  }
+  return {
+    format: 1,
+    title: 'La tienda entera',
+    zones: groups.map(([id, label]) => ({ id, label })),
+    nodes,
+    edges,
+  };
+}
+const big = large();
+const bigNext = {
+  ...big,
+  nodes: [
+    ...big.nodes.map((n) => (n.id === 'compra2' ? { ...n, label: 'Pedidos y ventas' } : n)),
+    box('cola', 'Cola de pagos', 'queue', 'pagos'),
+  ],
+  edges: [
+    ...big.edges.filter((e) => e.id !== 'a60'),
+    link('n1', 'pagos1', 'cola', 'encola'),
+    link('n2', 'cola', 'pagos4', 'de a uno', 'async'),
+  ],
+};
+
+const scenarios = [
+  {
+    prefix: '',
+    title: 'Dibujar el cobro de un pedido',
+    file: 'cobro.diagram.json',
+    first: json(small),
+    next: json(smallNext),
+    boxes: 6,
+    move: 'pasarela',
+    note: 'api',
+    remove: 'avisos',
+    arrow: 'e4',
+    added: 'cola',
+    changed: 'pedidos',
+  },
+  {
+    prefix: 'mmd-',
+    title: 'Dibujar el cobro en Mermaid',
+    file: 'cobro.mmd',
+    first: mermaid,
+    next: mermaidNext,
+    boxes: 6,
+    move: 'pasarela',
+    note: 'api',
+    remove: 'avisos',
+    arrow: 'cobros->pasarela',
+    added: 'cola',
+    changed: 'pedidos',
+  },
+  {
+    prefix: 'big-',
+    title: 'Dibujar la tienda entera',
+    file: 'tienda.diagram.json',
+    first: json(big),
+    next: json(bigNext),
+    boxes: 40,
+    move: 'banco',
+    note: 'compra2',
+    remove: 'avisos6',
+    arrow: 'a3',
+    added: 'cola',
+    changed: 'compra2',
+  },
+];
+
+const write = (name, text) => {
   const path = join(project, name);
-  writeFileSync(path, `${JSON.stringify(doc, null, 2)}\n`);
+  writeFileSync(path, text);
   return path;
 };
 
@@ -136,6 +313,7 @@ async function startDesk(port) {
   return {
     link: `${origin}/auth?token=${up.token}&next=${encodeURIComponent(`/p/${id}/`)}`,
     lan: `${origin}/p/${id}/#/lan`,
+    home: `http://${LAN}:${port}/p/${id}/`,
     // Ends the server this run started (it goes when its input does), and nothing else.
     stop: () => {
       server.stdin.end();
@@ -177,11 +355,10 @@ async function pairPhone(browser, server, port) {
   return { context, page };
 }
 
-const TITLE = 'Dibujar el cobro de un pedido';
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const errors = [];
 
-async function desk(browser, link_, { width = 1366, height = 820, scheme = 'light' }) {
+async function desk(browser, link_, { width = 1366, height = 820, scheme = 'light', title }) {
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme: scheme,
@@ -192,10 +369,10 @@ async function desk(browser, link_, { width = 1366, height = 820, scheme = 'ligh
   const scripts = [];
   page.on('request', (r) => r.resourceType() === 'script' && scripts.push(r.url()));
   await page.goto(link_);
-  await page.getByText(TITLE).first().click();
-  const open = page
-    .getByRole('button', { name: /Leer uno a uno|Revisar la entrega|Revisar/ })
-    .first();
+  if (!title) return { context, page, scripts };
+  await page.getByText(title).first().click();
+  // Not «Revisar uno por uno», the list's own way through everything that waits.
+  const open = page.getByRole('button', { name: /^(Leer uno a uno|Revisar la entrega)/ }).first();
   await open.waitFor();
   return { context, page, open, scripts };
 }
@@ -212,20 +389,332 @@ const at = (locator) =>
     return { x: Number(found?.[1]), y: Number(found?.[2]) };
   });
 
-async function openCanvas(session) {
+// Opens the canvas and answers how long from the press to every box drawn.
+async function openCanvas(session, boxes) {
   // The item's sheet arrives first: a click on a button still in flight is lost.
   await sleep(900);
-  await session.open.click();
+  const from = Date.now();
   try {
+    await session.open.click({ timeout: 15000 });
     await canvas(session.page).waitFor();
+    await session.page.waitForFunction(
+      (n) => document.querySelectorAll('.dl-box').length >= n,
+      boxes,
+      { polling: 'raf' },
+    );
   } catch (error) {
     await shot(session.page, 'failed');
     throw new Error(
       `no canvas\n${errors.join('\n')}\n${(await session.page.locator('body').innerText()).slice(0, 1500)}\n${error.message}`,
     );
   }
-  await session.page.locator('.dl-box').first().waitFor();
+  const took = Date.now() - from;
   await sleep(1400);
+  return took;
+}
+
+// A box's name on the screen, in px: its size by the camera's zoom.
+const nameSize = (page) =>
+  page.evaluate(() => {
+    const box_ = document.querySelector('.dl-box:not([data-mine~="removed"])');
+    const k = box_.getBoundingClientRect().width / box_.offsetWidth;
+    return (
+      Math.round(parseFloat(getComputedStyle(box_.querySelector('.dl-title')).fontSize) * k * 10) /
+      10
+    );
+  });
+
+// What lies over what among the boxes, the words of the arrows, the zones and their names.
+const overlaps = (page) =>
+  page.evaluate(() => {
+    const rects = (selector) =>
+      [...document.querySelectorAll(selector)]
+        .map((el) => ({ name: el.dataset.id ?? el.textContent, r: el.getBoundingClientRect() }))
+        .filter((x) => x.r.width > 0 && x.r.height > 0);
+    const cross = (a, b) =>
+      a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const holds = (a, b) =>
+      a.left <= b.left + 1 &&
+      a.top <= b.top + 1 &&
+      a.right >= b.right - 1 &&
+      a.bottom >= b.bottom - 1;
+    const between = (one, two, same) => {
+      const found = [];
+      one.forEach((a, i) => {
+        two.forEach((b, j) => {
+          if (same && j <= i) return;
+          if (cross(a.r, b.r)) found.push(`${a.name} / ${b.name}`);
+        });
+      });
+      return found;
+    };
+    const boxes = rects('.dl-view .dl-box');
+    const words = rects('.dl-view .dl-label');
+    const names = rects('.dl-view .dl-zone-name');
+    const grounds = [...document.querySelectorAll('.dl-view .dl-under .dl-zone')].map((el) => ({
+      name: el.getAttribute('data-zone'),
+      r: el.getBoundingClientRect(),
+    }));
+    const zonesCrossed = [];
+    grounds.forEach((a, i) => {
+      grounds.forEach((b, j) => {
+        if (j > i && cross(a.r, b.r) && !holds(a.r, b.r) && !holds(b.r, a.r))
+          zonesCrossed.push(`${a.name} / ${b.name}`);
+      });
+    });
+    return {
+      boxes: between(boxes, boxes, true),
+      zones: zonesCrossed,
+      'words over boxes': between(words, boxes),
+      'words over words': between(words, words, true),
+      'zone names over boxes': between(names, boxes),
+    };
+  });
+const counts = (found) =>
+  Object.entries(found)
+    .map(([what, list]) =>
+      list.length ? `${what} ${list.length} (${list.slice(0, 4).join('; ')})` : `${what} 0`,
+    )
+    .join(', ');
+
+// Ground out of every zone, box and control, where a box can be dropped as layout only.
+const emptyGround = (page) =>
+  page.evaluate(() => {
+    const view = document.querySelector('.dl-view').getBoundingClientRect();
+    const taken = [
+      ...document.querySelectorAll(
+        '.dl-view .dl-box, .dl-view .dl-under .dl-zone, .dl-root .dl-float, .dl-root .dl-panel',
+      ),
+    ].map((el) => el.getBoundingClientRect());
+    let best;
+    for (let y = view.bottom - 90; y > view.top + 70; y -= 16) {
+      for (let x = view.left + 90; x < view.right - 90; x += 16) {
+        const free = !taken.some(
+          (r) => x + 70 > r.left && x - 70 < r.right && y + 30 > r.top && y - 30 < r.bottom,
+        );
+        if (!free) continue;
+        const far = Math.hypot(x - (view.left + view.right) / 2, y - view.bottom);
+        if (!best || far < best.far) best = { x, y, far };
+      }
+    }
+    return best;
+  });
+
+// Drags a box to empty ground in small steps, and says how the frames held meanwhile.
+async function drag(page, id) {
+  const spot = await boxOf(page, id).boundingBox();
+  const to = await emptyGround(page);
+  assert.ok(to, 'no empty ground to drop on');
+  await page.evaluate(() => {
+    const frames = [];
+    window.__frames = frames;
+    let last = performance.now();
+    const tick = (now) => {
+      frames.push(now - last);
+      last = now;
+      if (window.__frames === frames) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 90 });
+  await page.mouse.up();
+  const frames = await page.evaluate(() => {
+    const taken = window.__frames.slice(1).sort((a, b) => a - b);
+    window.__frames = null;
+    return taken;
+  });
+  const of = (share) => Math.round(frames[Math.floor((frames.length - 1) * share)]);
+  return { frames: frames.length, median: of(0.5), p95: of(0.95), worst: of(1) };
+}
+
+async function roundTrip(browser, server, scenario, phone, first_) {
+  const { prefix, title, file } = scenario;
+  console.log(`\n=== ${file} ===`);
+  const created = await otea(
+    [
+      'create',
+      '--collection',
+      'Tasks',
+      '--title',
+      title,
+      '--field',
+      'What is needed=Un diagrama de cómo se cobra un pedido',
+    ],
+    'lumen',
+  );
+  const item = created.match(/[A-Z]+-\d+/)?.[0];
+  assert.ok(item, `no item id in: ${created}`);
+  await otea(['next', '--claim'], 'quill');
+  await otea(['attach', item, write(file, scenario.first)], 'quill');
+  await otea(['update', item, '--field', 'What I did=Dibujé el cobro.'], 'quill');
+  await otea(['handoff', item, '--note', 'Así se cobra hoy.'], 'quill');
+
+  // ---- round 1: the person looks, moves, notes, proposes and sends back ----
+  const main_ = await desk(browser, server.link, { title });
+  const { page } = main_;
+  await sleep(800);
+  if (first_) {
+    const early = main_.scripts.filter((url) => /DiagramLive/.test(url));
+    assert.equal(early.length, 0, 'the canvas was in the first load');
+  }
+  const took = await openCanvas(main_, scenario.boxes);
+  assert.ok(
+    main_.scripts.some((url) => /DiagramLive/.test(url)),
+    'the canvas did not come as its own chunk',
+  );
+  const size = await nameSize(page);
+  assert.ok(size >= 10.8, `names open at ${size}px`);
+  await shot(page, `${prefix}1-desk-round1`);
+  console.log(
+    `desk: open ${took} ms, ${await page.locator('.dl-box').count()} boxes, names ${size}px`,
+  );
+  console.log(`desk over: ${counts(await overlaps(page))}`);
+  await page.getByRole('button', { name: 'Encajar' }).click();
+  await sleep(900);
+  await shot(page, `${prefix}1-desk-all`);
+  const all = await overlaps(page);
+  console.log(`desk, all in sight, over: ${counts(all)}`);
+  assert.deepEqual(all.boxes, [], 'boxes over boxes');
+
+  // Move a box by dragging it.
+  const before = await at(boxOf(page, scenario.move));
+  const held = await drag(page, scenario.move);
+  await sleep(900);
+  const moved = await at(boxOf(page, scenario.move));
+  assert.notDeepEqual(moved, before, 'the box did not move');
+  assert.equal(await page.locator('.dl-ask').count(), 0, 'the drop asked for a zone');
+  console.log(
+    `drag: ${held.frames} frames, median ${held.median} ms, p95 ${held.p95} ms, worst ${held.worst} ms`,
+  );
+
+  // A note on a box, through the review's own composer.
+  await boxOf(page, scenario.note).focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.dl-card').waitFor();
+  await sleep(700);
+  await shot(page, `${prefix}2-desk-card`);
+  await page.locator('.dl-card').getByRole('button', { name: 'Anotar' }).click();
+  await page.locator('.rv-composer textarea').fill('Si la pasarela tarda, ¿qué ve la persona?');
+  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await page.locator('.rv-composer').waitFor({ state: 'detached' });
+
+  // A proposal: take a box out.
+  await boxOf(page, scenario.remove).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Delete');
+  await page.locator(`.dl-box[data-id="${scenario.remove}"][data-mine~="removed"]`).waitFor();
+  await sleep(900);
+  await shot(page, `${prefix}3-desk-proposed`);
+
+  // A question on an arrow, without a pointer.
+  await page.locator(`.dl-edge[role="button"][data-id="${scenario.arrow}"]`).focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.dl-card').getByRole('button', { name: 'Preguntar sobre esto' }).click();
+  await page.locator('.dl-composer textarea').fill('¿Quién guarda la clave de la pasarela?');
+  await shot(page, `${prefix}4-desk-ask`);
+  await page.locator('.dl-composer').getByRole('button', { name: 'Enviar pregunta' }).click();
+  await page.locator('.dl-composer').waitFor({ state: 'detached' });
+
+  // The focus stays in the canvas after sending, so Escape there closes the card, not the review.
+  await sleep(400);
+  assert.ok(
+    await page.evaluate(() => !!document.activeElement?.closest('.dl-root')),
+    'the focus left the canvas after asking',
+  );
+  await page.keyboard.press('Escape');
+  await sleep(400);
+  await page.locator('.rv-sendback').click({ timeout: 5000 });
+  await sleep(700);
+  await shot(page, `${prefix}5-desk-send`);
+  await page.locator('.rv-send').click();
+  await sleep(2500);
+  await main_.context.close();
+
+  const shown = await otea(['show', item]);
+  assert.match(shown, /qué ve la persona/, 'the note did not reach the agent');
+  assert.match(
+    shown,
+    new RegExp(`remove[^\\n]*${scenario.remove}|${scenario.remove}[^\\n]*remove`, 'i'),
+    'no proposal reached the agent',
+  );
+  // With no agent at work on it, the question went to the assistant, saying what it is about.
+  const talk = await otea(['conversation'], 'sol');
+  assert.match(talk, /clave de la pasarela/, 'the question was not sent');
+  const about = `about «${file}[^»]*\\[${scenario.arrow}\\]`;
+  assert.match(talk, new RegExp(about), 'the question lost its arrow');
+
+  // ---- round 2 ----
+  await otea(['next', '--claim'], 'quill');
+  await otea(['attach', item, write(file, scenario.next)], 'quill');
+  for (const note of ['1', '2']) await otea(['reply', item, 'Hecho.', '--note', note], 'quill');
+  await otea(['update', item, '--field', 'What I did=Puse una cola.'], 'quill');
+  await otea(['handoff', item, '--note', 'Ahora pasa por una cola.'], 'quill');
+  const said = (await otea(['show', item, '--diagram', file])).match(
+    /Changed since the round before[^\n]*?(\d+) changes?:/,
+  );
+  assert.ok(said, 'otea show gives no count of what changed');
+  const count = Number(said[1]);
+
+  for (const scheme of first_ ? ['light', 'dark'] : ['light']) {
+    const again = await desk(browser, server.link, { scheme, title });
+    const later = await openCanvas(again, scenario.boxes + 1);
+    assert.equal(await boxOf(again.page, scenario.added).getAttribute('data-mark'), 'added');
+    assert.equal(await boxOf(again.page, scenario.changed).getAttribute('data-mark'), 'changed');
+    assert.deepEqual(await at(boxOf(again.page, scenario.move)), moved, 'the box lost its place');
+    const big_ = await nameSize(again.page);
+    assert.ok(big_ >= 10.8, `names open at ${big_}px`);
+    const panel = again.page.locator('.dl-panel');
+    await panel.getByText('qué ve la persona').waitFor();
+    await panel.getByText('ronda 1', { exact: false }).first().waitFor();
+    assert.equal(await panel.locator('.dl-changed li').count(), count, 'the list counts apart');
+    await again.page.getByText(`${count} cambios`).first().waitFor();
+    await shot(again.page, `${prefix}6-desk-round2-${scheme}`);
+    if (scheme === 'light') {
+      console.log(`desk round 2: open ${later} ms, names ${big_}px, ${count} cambios`);
+      console.log(`desk round 2 over: ${counts(await overlaps(again.page))}`);
+      await again.page.getByRole('button', { name: 'Encajar' }).click();
+      await sleep(900);
+      await shot(again.page, `${prefix}6-desk-round2-all`);
+      await boxOf(again.page, scenario.changed).focus();
+      await again.page.keyboard.press('Enter');
+      await sleep(900);
+      await shot(again.page, `${prefix}7-desk-round2-card`);
+    }
+    await again.context.close();
+  }
+
+  await phone.page.goto(server.home);
+  await phone.page.getByText(title).first().tap();
+  await sleep(1500);
+  if (first_) await shot(phone.page, `${prefix}8-phone-item`);
+  // Its row under what was handed in opens the phone's full screen.
+  phone.open = phone.page.locator('.p-files').getByText(file).first();
+  const onPhone = await openCanvas(phone, scenario.boxes + 1);
+  const read = await nameSize(phone.page);
+  assert.ok(read >= 10.8, `names open at ${read}px on the phone`);
+  await shot(phone.page, `${prefix}8-phone-round2`);
+  const gap = await phone.page.evaluate(
+    () =>
+      document.querySelector('.rvp-view').getBoundingClientRect().bottom -
+      document.querySelector('.dl-view').getBoundingClientRect().bottom,
+  );
+  assert.ok(Math.abs(gap) < 2, `${gap}px between the canvas and the dock`);
+  console.log(`phone: open ${onPhone} ms, names ${read}px, under the canvas ${gap}px`);
+  console.log(`phone over: ${counts(await overlaps(phone.page))}`);
+  // What does not fit opens readable, at what changed; «Fit» shows all of it.
+  await phone.page.getByRole('button', { name: 'Encajar' }).tap();
+  await sleep(900);
+  await shot(phone.page, `${prefix}8-phone-all`);
+  const onAll = await overlaps(phone.page);
+  assert.deepEqual(onAll.boxes, [], 'boxes over boxes on the phone');
+  await boxOf(phone.page, scenario.added).focus();
+  await phone.page.keyboard.press('Enter');
+  await phone.page.locator('.dl-card').waitFor();
+  await sleep(900);
+  await shot(phone.page, `${prefix}9-phone-card`);
+  assert.equal(await phone.page.getByRole('button', { name: 'Quitar' }).count(), 0);
 }
 
 async function main() {
@@ -244,157 +733,15 @@ async function main() {
       ['profile', '--model', 'claude-opus-5-5', '--effort', 'high', '--harness', 'claude-code'],
       'quill',
     );
-    const created = await otea(
-      [
-        'create',
-        '--collection',
-        'Tasks',
-        '--title',
-        TITLE,
-        '--field',
-        'What is needed=Un diagrama de cómo se cobra un pedido',
-      ],
-      'lumen',
-    );
-    const item = created.match(/[A-Z]+-\d+/)?.[0];
-    assert.ok(item, `no item id in: ${created}`);
-    await otea(['next', '--claim'], 'quill');
-    await otea(['attach', item, write('cobro.diagram.json', first)], 'quill');
-    await otea(['update', item, '--field', 'What I did=Dibujé el cobro.'], 'quill');
-    await otea(['handoff', item, '--note', 'Así se cobra hoy.'], 'quill');
-    server = await startDesk(port);
-
-    // ---- round 1: the person looks, moves, notes, proposes and sends back ----
-    const main_ = await desk(browser, server.link, {});
-    const { page } = main_;
-    await sleep(800);
-    const early = main_.scripts.filter((url) => /DiagramLive/.test(url));
-    assert.equal(early.length, 0, 'the canvas was in the first load');
-    await openCanvas(main_);
-    assert.ok(
-      main_.scripts.some((url) => /DiagramLive/.test(url)),
-      'the canvas did not come as its own chunk',
-    );
-    await shot(page, '1-desk-round1');
-    console.log(`canvas open, ${await page.locator('.dl-box').count()} boxes`);
-
-    // Move a box by dragging it.
-    const before = await at(boxOf(page, 'pasarela'));
-    const spot = await boxOf(page, 'pasarela').boundingBox();
-    await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
-    await page.mouse.down();
-    // To the empty ground below, out of every zone: moving inside them is only layout.
-    await page.mouse.move(560, 690, { steps: 8 });
-    await page.mouse.up();
-    await sleep(900);
-    const moved = await at(boxOf(page, 'pasarela'));
-    assert.ok(moved.y > before.y + 20, `the box did not move: ${JSON.stringify([before, moved])}`);
-    assert.equal(await page.locator('.dl-ask').count(), 0, 'the drop asked for a zone');
-
-    // A note on a box, through the review's own composer.
-    await boxOf(page, 'api').click();
-    await page.locator('.dl-card').waitFor();
-    await sleep(500);
-    await shot(page, '2-desk-card');
-    await page.locator('.dl-card').getByRole('button', { name: 'Anotar' }).click();
-    await page.locator('.rv-composer textarea').fill('Si la pasarela tarda, ¿qué ve la persona?');
-    await page.getByRole('button', { name: 'Guardar nota' }).click();
-    await page.locator('.rv-composer').waitFor({ state: 'detached' });
-
-    // A proposal: take the notices out.
-    await boxOf(page, 'avisos').click();
-    await page.keyboard.press('Delete');
-    await page.locator('.dl-box[data-id="avisos"][data-mine~="removed"]').waitFor();
-    await sleep(900);
-    await shot(page, '3-desk-proposed');
-
-    // A question on an arrow, without a pointer.
-    await page.locator('.dl-edge[role="button"][data-id="e4"]').focus();
-    await page.keyboard.press('Enter');
-    await page.locator('.dl-card').getByRole('button', { name: 'Preguntar sobre esto' }).click();
-    await page.locator('.dl-composer textarea').fill('¿Quién guarda la clave de la pasarela?');
-    await shot(page, '4-desk-ask');
-    await page.locator('.dl-composer').getByRole('button', { name: 'Enviar pregunta' }).click();
-    await page.locator('.dl-composer').waitFor({ state: 'detached' });
-    console.log('question sent');
-
-    // The focus stays in the canvas after sending, so Escape there closes the card, not the review.
-    await sleep(400);
-    assert.ok(
-      await page.evaluate(() => !!document.activeElement?.closest('.dl-root')),
-      'the focus left the canvas after asking',
-    );
-    await page.keyboard.press('Escape');
-    await sleep(400);
-    await page.locator('.rv-sendback').click({ timeout: 5000 });
-    await sleep(700);
-    await shot(page, '5-desk-send');
-    await page.locator('.rv-send').click();
-    await sleep(2500);
-    await main_.context.close();
-
-    const shown = await otea(['show', item]);
-    assert.match(shown, /qué ve la persona/, 'the note did not reach the agent');
-    assert.match(shown, /remove[^\n]*avisos|avisos[^\n]*remove/i, 'no proposal reached the agent');
-    console.log('--- what the agent reads ---');
-    console.log(
-      shown
-        .split('\n')
-        .filter((line) => /#\d+|propos|clave|persona|avisos/i.test(line))
-        .join('\n'),
-    );
-
-    // With no agent at work on it, the question went to the assistant, saying what it is about.
     await otea(['profile', '--role', 'assistant'], 'sol');
-    const talk = await otea(['conversation'], 'sol');
-    assert.match(talk, /clave de la pasarela/, 'the question was not sent');
-    assert.match(talk, /about «cobro\.diagram\.json[^»]*\[e4\]/, 'the question lost its arrow');
-
-    // ---- round 2 ----
-    await otea(['next', '--claim'], 'quill');
-    await otea(['attach', item, write('cobro.diagram.json', second)], 'quill');
-    for (const note of ['1', '2']) await otea(['reply', item, 'Hecho.', '--note', note], 'quill');
-    await otea(['update', item, '--field', 'What I did=Puse una cola.'], 'quill');
-    await otea(['handoff', item, '--note', 'Los avisos salen de una cola.'], 'quill');
-
-    for (const scheme of ['light', 'dark']) {
-      const again = await desk(browser, server.link, { scheme });
-      await openCanvas(again);
-      assert.equal(await boxOf(again.page, 'cola').getAttribute('data-mark'), 'added');
-      assert.equal(await boxOf(again.page, 'pedidos').getAttribute('data-mark'), 'changed');
-      assert.deepEqual(await at(boxOf(again.page, 'pasarela')), moved, 'the box lost its place');
-      const panel = again.page.locator('.dl-panel');
-      await panel.getByText('qué ve la persona').waitFor();
-      await panel.getByText('ronda 1', { exact: false }).first().waitFor();
-      await shot(again.page, `6-desk-round2-${scheme}`);
-      if (scheme === 'light') {
-        await boxOf(again.page, 'pedidos').click();
-        await sleep(900);
-        await shot(again.page, '7-desk-round2-card');
-      }
-      await again.context.close();
-    }
-
+    server = await startDesk(port);
     const phone = await pairPhone(browser, server, port);
-    await phone.page.getByText(TITLE).first().tap();
-    await sleep(1500);
-    await shot(phone.page, '8-phone-item');
-    // Its row under what was handed in opens the phone's full screen.
-    phone.open = phone.page.locator('.p-files').getByText('cobro.diagram.json').first();
-    await openCanvas(phone);
-    await shot(phone.page, '8-phone-round2');
-    // A wide arrangement opens readable, at what changed; «Fit» shows all of it.
-    await phone.page.locator('.dl-fit').tap();
-    await sleep(900);
-    await boxOf(phone.page, 'cola').tap();
-    await phone.page.locator('.dl-card').waitFor();
-    await sleep(900);
-    await shot(phone.page, '9-phone-card');
-    assert.equal(await phone.page.getByRole('button', { name: 'Quitar' }).count(), 0);
+    for (const [i, scenario] of scenarios.entries())
+      await roundTrip(browser, server, scenario, phone, i === 0);
     await phone.context.close();
 
     assert.deepEqual(errors, [], 'the page threw');
-    console.log('diagram end to end: ok');
+    console.log('\ndiagram end to end: ok');
     if (out) console.log(`pictures in ${out}`);
   } finally {
     server?.stop();

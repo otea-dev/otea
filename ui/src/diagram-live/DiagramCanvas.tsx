@@ -23,15 +23,22 @@ import {
   type Inset,
   levelOf,
   MIN_K,
-  READABLE,
-  READABLE_BESIDE,
+  OPENS,
   toWorld,
   type View,
+  viewOn,
   zoomAt,
 } from './camera.ts';
 import { BOX, LARGE, type Positions, type Rect, union, zoneRects } from './layout.ts';
 import { frameOf, Minimap, mapBounds } from './Minimap.tsx';
-import { type Drawn, type DrawnEdge, keyOf, type Point, type Target } from './model.ts';
+import {
+  type Drawn,
+  type DrawnEdge,
+  type DrawnNode,
+  keyOf,
+  type Point,
+  type Target,
+} from './model.ts';
 import { type Route, rounded, routeAll, type Shaped, spreadLabels } from './route.ts';
 import { arrive, change, type Snapshot, settle, unchanged } from './stage-motion.ts';
 
@@ -135,6 +142,8 @@ export function DiagramCanvas({
   const flight = useRef(0);
   // The camera is still where fitting left it: a resize fits again.
   const fitted = useRef(true);
+  // The camera is still where opening left it: a resize opens again.
+  const opened = useRef(true);
   const gesture = useRef<Gesture | null>(null);
   const pointers = useRef(new Map<number, Point>());
   const space = useRef(false);
@@ -307,28 +316,36 @@ export function DiagramCanvas({
     const covers = desk.current && root.current ? coversOf(root.current) : [];
     return fitClear(allNow.current, size.current, insetNow.current, shownNow.current, covers);
   }, []);
-  // How it opens. A narrow window never opens so far out that no box can be read: it starts at
-  // what changed, or at the beginning, and the rest is a swipe away («Fit» shows all of it).
+  // How it opens: never so far out that a box's name cannot be read. A diagram that does not fit at
+  // that zoom opens on what changed, or where the flow starts; «Fit» shows all of it.
+  const changedNow = useRef<Rect[]>([]);
   const startNow = useRef<Rect>(undefined);
-  const changedFirst = nodes.find((n) => n.mark || n.mine.length);
-  startNow.current =
-    (changedFirst && boxes.get(changedFirst.id)) ??
-    [...boxes.values()].sort((a, b) => a.x + a.y - (b.x + b.y))[0];
+  const first = (list: readonly DrawnNode[]) =>
+    list.flatMap((n) => boxes.get(n.id) ?? []).sort((a, b) => a.x + a.y - (b.x + b.y));
+  changedNow.current = first(nodes.filter((n) => n.mark || n.mine.length));
+  const entered = new Set(edges.map((e) => e.to));
+  startNow.current = first(nodes.filter((n) => !entered.has(n.id)))[0] ?? first(nodes)[0];
   const opening = useCallback((): View => {
     const all = fitted_();
-    const at = startNow.current;
-    if (desk.current || all.k >= READABLE || !at || !size.current.w) return all;
-    fitted.current = false;
-    return {
-      k: READABLE,
-      x: size.current.w / 2 - (at.x + at.w / 2) * READABLE,
-      y: size.current.h / 2 - (at.y + at.h / 2) * READABLE,
-    };
+    const changed = union(changedNow.current);
+    const i = insetNow.current;
+    // Clear of the controls over the top and the bottom edge.
+    const room = { ...i, top: Math.max(i.top, 60), bottom: Math.max(i.bottom, 60) };
+    // All that changed when it fits in sight at that zoom, else the first of it.
+    const fits =
+      changed &&
+      changed.w * OPENS <= size.current.w - room.left - room.right &&
+      changed.h * OPENS <= size.current.h - room.top - room.bottom;
+    const at = fits ? changed : (changedNow.current[0] ?? startNow.current);
+    fitted.current = all.k >= OPENS || !at || !size.current.w;
+    if (fitted.current) return all;
+    return viewOn(allNow.current, at as Rect, size.current, room, OPENS);
   }, [fitted_]);
   const go = useCallback(
     (to: View) => {
       stop();
       fitted.current = false;
+      opened.current = false;
       view.current = to;
       apply();
     },
@@ -362,10 +379,12 @@ export function DiagramCanvas({
     () => ({
       fit: () => {
         fitted.current = true;
+        opened.current = false;
         flyTo(fitted_());
       },
       zoom: (factor) => {
         fitted.current = false;
+        opened.current = false;
         const i = insetNow.current;
         const mid = {
           x: (size.current.w + i.left - i.right) / 2,
@@ -385,6 +404,7 @@ export function DiagramCanvas({
         }
         if (!r) return;
         fitted.current = false;
+        opened.current = false;
         const k = clampK(Math.max(view.current.k, 'node' in t ? 0.9 : 0.6));
         const i = insetNow.current;
         const room = fitView(r, size.current, i, k);
@@ -404,6 +424,7 @@ export function DiagramCanvas({
         const dy = over_(y, r.h * v.k, i.top, size.current.h - i.bottom);
         if (!dx && !dy) return;
         fitted.current = false;
+        opened.current = false;
         flyTo({ k: v.k, x: v.x + dx, y: v.y + dy }, 440);
       },
       center: () => toWorld(view.current, { x: size.current.w / 2, y: size.current.h / 2 }),
@@ -421,7 +442,8 @@ export function DiagramCanvas({
     const watch = new ResizeObserver(() => {
       if (el.clientWidth === size.current.w && el.clientHeight === size.current.h) return;
       size.current = { w: el.clientWidth, h: el.clientHeight };
-      if (fitted.current) view.current = fitted_();
+      if (opened.current) view.current = opening();
+      else if (fitted.current) view.current = fitted_();
       apply();
     });
     watch.observe(el);
@@ -441,7 +463,7 @@ export function DiagramCanvas({
     if (!desk.current || !fitted.current) return;
     const to = fitted_();
     // Never shrunk past reading to make room: what is chosen is brought clear by a slide instead.
-    if (to.k >= Math.min(view.current.k, READABLE_BESIDE)) flyTo(to, 440);
+    if (to.k >= Math.min(view.current.k, OPENS)) flyTo(to, 440);
     else fitted.current = false;
   }, [room, flyTo, fitted_]);
 
@@ -483,15 +505,15 @@ export function DiagramCanvas({
       // before would win over the fit.
       stop();
       settle(el);
-      fitted.current = true;
-      view.current = fitted_();
+      opened.current = true;
+      view.current = opening();
       apply();
       arrive(el, now);
     } else {
       change(el, was, now);
       if (was.stage !== stage && fitted.current) flyTo(fitted_(), 760);
     }
-  }, [wired, stage, nodes, edges, positions, routes, zoned, apply, stop, flyTo, fitted_]);
+  }, [wired, stage, nodes, edges, positions, routes, zoned, apply, stop, flyTo, fitted_, opening]);
 
   // ---- wheel and space ----
   useEffect(() => {
