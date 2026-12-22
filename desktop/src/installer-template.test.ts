@@ -71,13 +71,10 @@ describe.skipIf(!existsSync(templates))('the installer’s hold on the template'
     ]);
     // What theirs does, and so what ours stands in for: search, ask, end. Nothing more to lose.
     const check = between(once(), '!macro _CHECK_APP_RUNNING', '!macroend');
-    expect(
-      new Set(
-        check
-          .filter((line) => line.startsWith('!insertmacro'))
-          .map((line) => line.split(' ')[1]),
-      ),
-    ).toEqual(new Set(['FIND_PROCESS', 'KILL_PROCESS']));
+    const does = check.filter((line) => line.startsWith('!insertmacro'));
+    expect(new Set(does.map((line) => line.split(' ')[1]))).toEqual(
+      new Set(['FIND_PROCESS', 'KILL_PROCESS']),
+    );
   });
 
   it('brings in what the template leaves out when the macro is defined', () => {
