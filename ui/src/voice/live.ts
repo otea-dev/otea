@@ -6,8 +6,11 @@
 //  - A pause (an energy detector) or the end closes the phrase: the whole phrase is transcribed
 //    once more and that text is firm. It replaces the phrase's provisional text.
 //  - A phrase that runs on is cut at its quietest moment of the last seconds.
+//  - `eager` (a model fast enough to spend a pass): a third of a second into a pause the phrase is
+//    already asked for, the very audio its final pass would take. The words are shown as they come,
+//    and are firm once the pause says the phrase ended, with no second pass.
 //
-// The model takes one clip at a time: finals go first, then only the newest provisional one. A
+// The model takes one clip at a time: finals go first, then those, then the newest provisional. A
 // model that fails ends the session with its error; the firm text stays (firm()). The audio lives
 // in this object's memory and goes with it, and only the phrase being spoken is held: what was
 // already sent to the model is let go, however long the person speaks.
@@ -21,6 +24,9 @@ const MAX_PHRASE = 20 * RATE;
 const MIN_PROVISIONAL = 0.8 * RATE;
 const PREROLL = 0.3 * RATE;
 const TAIL = 0.2 * RATE;
+// Eager: the quiet after which the phrase is asked for, and after which no provisional pass starts.
+const EARLY = 0.3 * RATE;
+const PAUSING = 0.06 * RATE;
 
 export interface Part {
   text: string;
@@ -31,6 +37,7 @@ export interface LiveDeps {
   transcribe(audio: Float32Array): Promise<string>;
   onText(parts: Part[]): void;
   onError?(error: unknown): void;
+  eager?: boolean;
 }
 
 const norm = (word: string): string =>
@@ -94,10 +101,14 @@ interface Phrase {
   lastSpeech: number;
   words: string[];
   firm: boolean;
+  // Asked for during a pause: the audio up to `end`, and its words once they came.
+  ahead: { end: number; job: Job; words?: string[] } | null;
 }
 
 interface Job {
   final: boolean;
+  // The whole phrase, asked for before its end is sure.
+  ahead: boolean;
   phrase: Phrase;
   audio: Float32Array;
   from: number;
@@ -192,7 +203,8 @@ export class LiveSession {
 
   // The recording ended: closes the phrase that is open, waits for the model, gives the text.
   async stop(): Promise<string> {
-    if (this.open) this.close(this.open, this.len);
+    // What was asked for in the pause is the phrase: after it there is only quiet.
+    if (this.open) this.close(this.open, this.open.ahead?.end ?? this.len);
     if (!this.failure && !this.dropped && (this.working || this.queue.length > 0)) {
       await new Promise<void>((resolve) => this.idle.push(resolve));
     }
@@ -218,6 +230,8 @@ export class LiveSession {
     const end = at + FRAME;
     if (voiced) {
       this.run++;
+      // The pause was not the end: what was asked for in it is not the phrase.
+      if (this.open?.ahead) this.forgetAhead(this.open);
       if (this.open) this.open.lastSpeech = end;
       else if (this.run >= 3) {
         this.open = this.newPhrase(Math.max(0, end - this.run * FRAME - PREROLL), end);
@@ -231,11 +245,35 @@ export class LiveSession {
       this.close(phrase, Math.min(this.len, phrase.lastSpeech + TAIL));
     } else if (end - phrase.start > MAX_PHRASE) {
       this.cutQuietest(phrase, end);
+    } else if (this.deps.eager && !phrase.ahead && end - phrase.lastSpeech >= EARLY) {
+      this.askAhead(phrase, phrase.lastSpeech + TAIL);
     }
   }
 
+  private askAhead(phrase: Phrase, end: number): void {
+    const audio = this.clip(phrase.start, end);
+    if (audio.length < 0.3 * RATE) return;
+    const job: Job = { final: false, ahead: true, phrase, audio, from: phrase.start };
+    phrase.ahead = { end, job };
+    this.queue = this.queue.filter((queued) => queued.final || queued.phrase !== phrase);
+    this.queue.push(job);
+    this.pump();
+  }
+
+  private forgetAhead(phrase: Phrase): void {
+    this.queue = this.queue.filter((job) => job !== phrase.ahead?.job);
+    phrase.ahead = null;
+  }
+
   private newPhrase(start: number, lastSpeech: number): Phrase {
-    const phrase: Phrase = { start, closed: false, lastSpeech, words: [], firm: false };
+    const phrase: Phrase = {
+      start,
+      closed: false,
+      lastSpeech,
+      words: [],
+      firm: false,
+      ahead: null,
+    };
     this.phrases.push(phrase);
     return phrase;
   }
@@ -263,6 +301,14 @@ export class LiveSession {
     phrase.closed = true;
     if (this.open === phrase) this.open = null;
     this.run = 0;
+    const { ahead } = phrase;
+    // Asked for already, this very audio: its words, there or on their way, are the final ones.
+    if (ahead?.end === end) {
+      ahead.job.final = true;
+      if (ahead.words) this.settle(phrase, ahead.words);
+      return;
+    }
+    if (ahead) this.forgetAhead(phrase);
     const audio = this.clip(phrase.start, end);
     if (audio.length < 0.3 * RATE) {
       this.phrases = this.phrases.filter((p) => p !== phrase);
@@ -270,26 +316,37 @@ export class LiveSession {
       return;
     }
     this.queue = this.queue.filter((job) => job.final || job.phrase !== phrase);
-    this.queue.push({ final: true, phrase, audio, from: phrase.start });
+    this.queue.push({ final: true, ahead: false, phrase, audio, from: phrase.start });
     this.pump();
+  }
+
+  private settle(phrase: Phrase, words: string[]): void {
+    phrase.words = words;
+    phrase.firm = true;
+    if (words.length === 0) this.phrases = this.phrases.filter((p) => p !== phrase);
+    this.emit();
   }
 
   private step(): void {
     const phrase = this.open;
     if (!phrase || this.working) return;
+    // In a pause the whole phrase is coming: a window would only hold it back.
+    if (this.deps.eager && (phrase.ahead || this.frameAt - phrase.lastSpeech >= PAUSING)) return;
     // A phrase's first words come as soon as there is enough to hear; the next ones by the step.
     if (this.len - phrase.start < MIN_PROVISIONAL) return;
     if (this.lastStepAt > phrase.start && this.len - this.lastStepAt < STEP) return;
     this.lastStepAt = this.len;
     const from = Math.max(phrase.start, this.len - WINDOW);
-    this.queue = this.queue.filter((job) => job.final);
-    this.queue.push({ final: false, phrase, audio: this.clip(from, this.len), from });
+    this.queue = this.queue.filter((job) => job.final || job.ahead);
+    const audio = this.clip(from, this.len);
+    this.queue.push({ final: false, ahead: false, phrase, audio, from });
     this.pump();
   }
 
   private pump(): void {
     if (this.working || this.failure || this.dropped) return;
-    const at = this.queue.findIndex((job) => job.final);
+    let at = this.queue.findIndex((job) => job.final);
+    if (at < 0) at = this.queue.findIndex((job) => job.ahead);
     const job = this.queue.splice(Math.max(at, 0), 1)[0];
     if (!job) {
       for (const resolve of this.idle.splice(0)) resolve();
@@ -318,11 +375,17 @@ export class LiveSession {
     const phrase = job.phrase;
     const words = wordsOf(text);
     if (job.final) {
+      this.settle(phrase, words);
+      return;
+    }
+    if (job.ahead) {
+      // Speaking went on since: these are not its words.
+      if (phrase.ahead?.job !== job) return;
+      phrase.ahead.words = words;
       phrase.words = words;
-      phrase.firm = true;
-      if (words.length === 0) this.phrases = this.phrases.filter((p) => p !== phrase);
     } else {
-      if (phrase.closed) return; // closed meanwhile: its final is on the way
+      // Closed meanwhile (its final is on the way), or heard whole already.
+      if (phrase.closed || phrase.ahead?.words) return;
       phrase.words = mergeWindow(phrase.words, words, job.from <= phrase.start);
     }
     this.emit();

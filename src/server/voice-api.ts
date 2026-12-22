@@ -8,16 +8,25 @@ import { fromPcm, MAX_PIECE } from '../../ui/src/voice/wire.ts';
 import { type ComputerVoice, type VoiceRefusal, VoiceRefused } from '../app/voice-computer.ts';
 import { RejectedRequest } from './errors.ts';
 import { clientOf, type OteaEnv, type Session } from './session.ts';
-import { assertOrigin, assertSignedIn } from './writes.ts';
+import { assertConfigurable, assertOrigin, assertSignedIn } from './writes.ts';
 
 const ModelId = z.enum(['parakeet', 'whisper']);
 const LoadBody = z.object({ model: ModelId });
-const OpenBody = z.object({ model: ModelId, lang: z.enum(['es', 'en']) });
+const OpenBody = z.object({
+  model: ModelId,
+  lang: z.enum(['es', 'en']),
+  // Which tap this is, and whether it asks again for a dictation the computer lost.
+  page: z.string().max(64).optional(),
+  again: z.boolean().optional(),
+});
 const EndBody = z.object({ at: z.number().int().min(0) });
 const MAX_JSON = 1024;
+// How long the answer to a piece waits for the words being worked out, to carry them itself.
+const WORDS_WAIT_MS = 250;
 
 const REFUSED: Record<VoiceRefusal, { status: 404 | 409 | 413 | 429; message: string }> = {
-  voice_no_session: { status: 404, message: 'No such dictation: it ended, or another took it' },
+  voice_no_session: { status: 404, message: 'No such dictation: it ended' },
+  voice_taken: { status: 409, message: 'This device goes on dictating in another window' },
   voice_gap: { status: 409, message: 'Audio is missing before this piece' },
   voice_busy: { status: 429, message: 'The computer is taking other dictations' },
   voice_rate: { status: 429, message: 'Audio is arriving too fast; wait a moment' },
@@ -54,7 +63,11 @@ export function voiceApi(voice: ComputerVoice | undefined, auth: Session): Hono<
   const session = (c: Context) => c.req.param('id') ?? '';
 
   const api = new Hono<OteaEnv>()
-    .get('/', async (c) => c.json(await guard(c, false).voice.view()))
+    .get('/', async (c) => {
+      const view = await guard(c, false).voice.view();
+      // Deleting the computer's model is the computer's desk's; a phone only asks for it.
+      return c.json({ ...view, deletable: auth.canConfigure(c) });
+    })
     .post('/load', small, async (c) => {
       const { voice } = guard(c, true);
       const { model } = await body(c, LoadBody, '{"model": "parakeet" | "whisper"}');
@@ -71,13 +84,20 @@ export function voiceApi(voice: ComputerVoice | undefined, auth: Session): Hono<
       return c.json({});
     })
     .post('/models/:model/delete', async (c) => {
-      await guard(c, true).voice.remove(model(c));
+      const { voice } = guard(c, true);
+      assertConfigurable(c, auth);
+      await voice.remove(model(c));
       return c.json({});
     })
     .post('/sessions', small, async (c) => {
       const { voice, owner } = guard(c, true);
-      const { model, lang } = await body(c, OpenBody, '{"model": string, "lang": "es" | "en"}');
-      return c.json({ session: await voice.open(owner, model, lang) }, 201);
+      const { model, lang, page, again } = await body(
+        c,
+        OpenBody,
+        '{"model": string, "lang": "es" | "en"}',
+      );
+      const from = page === undefined ? undefined : { page, again: again === true };
+      return c.json({ session: await voice.open(owner, model, lang, from) }, 201);
     })
     .post(
       '/sessions/:id/audio',
@@ -100,7 +120,8 @@ export function voiceApi(voice: ComputerVoice | undefined, auth: Session): Hono<
             'Expected ?at=<sample> and 16-bit samples',
           );
         }
-        return c.json(voice.hear(owner, session(c), Number(at), fromPcm(bytes)));
+        voice.hear(owner, session(c), Number(at), fromPcm(bytes));
+        return c.json(await voice.words(owner, session(c), WORDS_WAIT_MS));
       },
     )
     .post('/sessions/:id/end', small, async (c) => {

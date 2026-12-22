@@ -2,7 +2,7 @@
 // alone, and a transcriber that reads them. A word is a burst of a square wave whose height is its
 // number, so a piece of audio lost, doubled or out of order shows in the text.
 import type { ModelId } from '../../ui/src/voice/catalog.ts';
-import type { Engine } from '../../ui/src/voice/engine.ts';
+import type { Engine, WorkerLike } from '../../ui/src/voice/engine.ts';
 import type { VoiceModels } from './voice-computer.ts';
 
 const RATE = 16000;
@@ -76,6 +76,53 @@ export function fakeEngine(): FakeEngine {
     transcribe: async (audio) => wordsHeard(audio),
     release: () => {
       made.released++;
+    },
+  };
+  return made;
+}
+
+// A transcriber's worker, for the real `workerEngine` over it (which ends it, and what it was doing,
+// when another model is asked for). `hold()` keeps the answers to audio until the call it returns.
+export function fakeWorker() {
+  const made = {
+    loads: [] as ModelId[],
+    ended: 0,
+    held: null as Promise<void> | null,
+    hold(): () => void {
+      let free = () => {};
+      made.held = new Promise<void>((resolve) => {
+        free = resolve;
+      });
+      return () => {
+        made.held = null;
+        free();
+      };
+    },
+    make(): WorkerLike {
+      let gone = false;
+      const worker: WorkerLike = {
+        onmessage: null,
+        onerror: null,
+        terminate() {
+          gone = true;
+          made.ended++;
+        },
+        postMessage(message) {
+          const answer = (data: unknown) => {
+            if (!gone) worker.onmessage?.({ data } as never);
+          };
+          if (message.type === 'load') {
+            made.loads.push(message.model);
+            queueMicrotask(() => answer({ type: 'loaded', id: message.id }));
+            return;
+          }
+          const text = wordsHeard(message.audio);
+          void (made.held ?? Promise.resolve()).then(() =>
+            answer({ type: 'text', id: message.id, text }),
+          );
+        },
+      };
+      return worker;
     },
   };
   return made;

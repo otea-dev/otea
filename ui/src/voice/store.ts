@@ -20,6 +20,8 @@ export interface Held {
   bytes: number;
   total: number;
   complete: boolean;
+  // False where this page may not delete it (the computer's, from a phone).
+  deletable?: boolean;
 }
 
 interface Part {

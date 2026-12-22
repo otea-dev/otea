@@ -733,6 +733,8 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
         assertSameOrigin(c);
         // Its push subscription goes with it.
         const device = revoke(machine, c.req.param('id'));
+        // And what it was dictating.
+        doors.voice?.forget(`device:${device.id}`);
         doors.changed();
         return c.json(device);
       })

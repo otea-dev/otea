@@ -58,12 +58,19 @@ function program(): string {
 export const voiceThreads = (cores = availableParallelism()): number =>
   Math.min(8, Math.max(1, Math.ceil(cores / 2)));
 
-export function transcriberProcess(dir: string, runtime: RuntimeFiles): WorkerLike {
-  const child = fork(program(), [], {
+// The process as `workerEngine` speaks to it; its id, and the program it runs, for the tests.
+export function transcriberProcess(
+  dir: string,
+  runtime: RuntimeFiles,
+  run: string = program(),
+): WorkerLike & { pid: number | undefined } {
+  const child = fork(run, [], {
     // Nothing it could print is kept: only the pipe to here.
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     serialization: 'advanced',
     execArgv: ['--disable-warning=ExperimentalWarning'],
+    // No console window on Windows (`fork` hands it to `spawn`; its types leave it out).
+    ...{ windowsHide: true },
     env: {
       ...process.env,
       OTEA_VOICE_DIR: dir,
@@ -83,7 +90,8 @@ export function transcriberProcess(dir: string, runtime: RuntimeFiles): WorkerLi
     ended = true;
     worker.onerror?.({ message } as ErrorEvent);
   };
-  const worker: WorkerLike = {
+  const worker: WorkerLike & { pid: number | undefined } = {
+    pid: child.pid,
     postMessage(message) {
       child.send(message, (error) => error && failed(error.message));
     },

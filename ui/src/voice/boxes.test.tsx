@@ -9,6 +9,7 @@ import { testApp } from '../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
 import type { CollectionView } from '../types.ts';
 import { Composer } from '../views/hablar/Composer.tsx';
+import { remoteDictation } from './computer.ts';
 import { installDictation } from './controller.ts';
 import { useDictation } from './Dictation.tsx';
 import { fakeDictation, securePage } from './testing.ts';
@@ -274,6 +275,20 @@ describe('dictation asked for in Preferences', () => {
     await retry();
     expect(fake.micOpened()).toBe(0);
     expect($('.vc-box')?.textContent).toContain('Listo');
+  });
+
+  // The computer says who may delete its models: a paired phone may not.
+  it('offers no Delete of the computer’s model on a phone', async () => {
+    const there = { bytes: 10, total: 10, complete: true };
+    const computer = remoteDictation({
+      request: async () =>
+        Response.json({ models: { parakeet: there, whisper: there }, deletable: false }),
+    });
+    installDictation({ ...fake.deps, where: 'computer', held: computer.held });
+    page = mount(<VoiceSettings />);
+    await appears(() => page?.root.textContent?.includes('En tu equipo:'));
+    expect(buttonNamed(page.root, 'Borrar de tu equipo')).toBeUndefined();
+    expect(page.root.textContent).toContain('Para borrarlo, usa Preferencias en tu equipo.');
   });
 
   it('is cancelled when the person leaves', async () => {

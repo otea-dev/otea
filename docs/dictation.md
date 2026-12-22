@@ -1,6 +1,6 @@
 # Dictation
 
-Speak and Otea writes the words where you are typing. Your computer, the one running Otea, turns the audio into text: from a paired phone the audio goes to your computer and nowhere else. It is kept in memory only while it is turned into text, and is never written to disk, logged or sent on. If you prefer, a device can run the model itself (below).
+Speak and Otea writes the words where you are typing. Your computer, the one running Otea, turns the audio into text: from a paired phone the audio goes to your computer and nowhere else. It is kept in memory only while it is turned into text: Otea never writes it, logs it or sends it on (your system may still put memory on disk by itself, when it swaps or hibernates). If you prefer, a device can run the model itself (below).
 
 ## Where you find it
 
@@ -13,13 +13,13 @@ The browser gives the microphone only to a secure page. That is the desk on your
 
 ## The first time
 
-Tapping the microphone opens a small window by it (a sheet on a phone) with the models to choose from: the recommended one marked, each with one line about it and its size, and a button that downloads the chosen one. Nothing is downloaded before you say yes, from the desk or from the phone. While it downloads, a ring around the microphone fills, a line under the box says how far along it is, and you can go on writing. When it is done it says it is ready; it does not start listening by itself.
+Tapping the microphone opens a small window by it (a sheet on a phone) with the models to choose from: the recommended one marked, each with one line about it and its size, and a button that downloads the chosen one. Nothing is downloaded before you say yes, from the desk or from the phone. While it downloads, a ring around the microphone fills, the top of the box says how far along it is, and you can go on writing. When it is done it says it is ready; it does not start listening by itself.
 
 The model comes from its public repository on Hugging Face, at one pinned version. Each part is checked against its SHA-256 as it arrives and kept in the Otea home (`~/.otea/voice`), one copy for the desk and every phone. A download that stops goes on where it was. Once it is downloaded, the next tap listens.
 
 ## Dictating
 
-Tap the microphone and speak. The words are written straight into the box, at your cursor (over what you had selected), as they are heard. The last seconds, which can still change, are underlined with dots; after a pause they are firm and the underline goes. Meanwhile the microphone takes your colour, and a small bubble over the box says it is listening, for how long, and has a button to stop. Tap the microphone, or that button, to end it. Esc ends it too, and keeps the words.
+Tap the microphone and speak. The words are written straight into the box, at your cursor (over what you had selected), as they are heard. The last seconds, which can still change, are underlined with dots; after a pause they are firm and the underline goes. Meanwhile the microphone takes your colour, and the top edge of the box stretches up to say it is listening and for how long, with a button to stop. Tap the microphone, or that button, to end it. Esc ends it too, and keeps the words.
 
 You can go on writing, moving the cursor, deleting and pasting anywhere while it listens: nothing you do is undone or written over, and the words that come go on where the dictation was. Touching the underlined words makes them yours: they are not changed again.
 
@@ -31,11 +31,11 @@ On a computer, Ctrl+Z (Cmd+Z) takes the dictation back one phrase at a time, as 
 
 The page keeps the audio that is not written firm yet, in memory, and sends it again when the computer answers. A computer that restarted half way is given that audio again. If the computer cannot be reached for about 20 seconds, the dictation ends, says so, and writes the words heard so far, the provisional ones too. With the computer out of reach dictation does not start, as messages cannot be sent then either.
 
-The computer ends a dictation nothing arrives for in 15 seconds (a phone that slept or closed) and throws its audio away.
+The computer ends a dictation nothing arrives for in 15 seconds (a phone that slept or closed) and throws its audio away. Tapping the microphone in another window of the same device takes the dictation over: the first window ends, keeps what it had heard and says the dictation goes on in the other one.
 
 ## If something takes you away
 
-From the tap until the microphone is open, the bubble says it is getting ready. If you close or leave the box, open another topic, switch away or tap again then, the microphone never opens.
+From the tap until the microphone is open, the top of the box says it is getting ready. If you close or leave the box, open another topic, switch away or tap again then, the microphone never opens.
 
 Once it is listening, Otea listens only while that box is on screen. When the box goes, for whatever reason, the microphone closes, and what had been heard stays with that box:
 
@@ -48,14 +48,14 @@ Closing or reloading the page while it listens loses what was not written yet.
 
 ## The models
 
-Choose one in **Preferences › Dictation**, which also says what your computer has and deletes it.
+Choose one in **Preferences › Dictation**, which also says what your computer has. A model on your computer is deleted there: a paired phone can ask for the download, not delete it.
 
 | Model | Download | What to expect | Licence |
 | --- | --- | --- | --- |
 | Parakeet v3 (the default) | 670 MB | More accurate. Recognizes 25 languages by itself. Needs about 2 GB of memory on your computer while it is loaded. | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), by NVIDIA |
 | Whisper base (light) | 78 MB | Quicker to download and to load, about 0.5 GB of memory, with more mistakes. Writes in the language of the interface (English or Spanish). | [MIT](https://github.com/openai/whisper/blob/main/LICENSE), by OpenAI |
 
-On your computer the model runs on the CPU, in a process of its own with low priority, on half its cores (eight at most). A few minutes after the last dictation it is ended and its memory given back. The computer takes one dictation per device and two at once. A model that does not answer is stopped by itself, and so is one there is no memory for. Otea then offers the light one. The model is also checked each time it is loaded: a damaged part is thrown away and only that part is downloaded again.
+On your computer the model runs on the CPU, in a process of its own with low priority, on half its cores (eight at most). A few minutes after the last dictation it is ended and its memory given back. The computer takes one dictation per device and two at once, with one model in memory: while one device is dictating, a second one uses that model, whichever it chose. A model that does not answer is stopped by itself, and so is one there is no memory for. Otea then offers the light one. The model is also checked each time it is loaded: a damaged part is thrown away and only that part is downloaded again.
 
 ## In the device instead
 

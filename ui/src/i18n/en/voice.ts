@@ -4,13 +4,13 @@ export const voice = {
   'voice.dictate': 'Dictate',
   'voice.title': 'Dictation',
   'voice.computer.consent':
-    'The first time, the {name} model is downloaded from Hugging Face to your computer ({mb} MB). Your audio goes to your computer only, which turns it into text and does not store it.',
+    'The first time, the {name} model is downloaded from Hugging Face to your computer ({mb} MB). Your audio goes to your computer only, which turns it into text. Otea never writes it.',
   'voice.computer.checking': 'Trying the model on your computer…',
   'voice.computer.offline': 'No connection, and your computer lacks the model.',
   'voice.computer.full': 'There is no room on your computer for the model.',
   'voice.computer.memory': 'Your computer ran out of memory for the model.',
   'voice.computer.note':
-    'You speak and the words are written where you type. Your audio goes to your computer only, which turns it into text, keeps it in memory just that long, and does not store it.',
+    'You speak and the words are written where you type. Your audio goes to your computer only, which turns it into text and keeps it in memory just that long. Otea never writes it.',
   'voice.computer.here': 'On your computer: {mb} MB',
   'voice.computer.delete': 'Delete from your computer',
   'voice.place': 'Where speech becomes text',
@@ -18,6 +18,8 @@ export const voice = {
   'voice.place.here': 'This device',
   'voice.error.unreachable': 'Your computer is out of reach. The words are kept.',
   'voice.error.busy': 'Your computer has another dictation. Wait a moment.',
+  'voice.error.taken': 'It goes on in the other window. The words are kept.',
+  'voice.computer.deleteThere': 'To delete it, use Preferences on your computer.',
   'voice.consent':
     'The first time, the {name} model is downloaded from Hugging Face ({mb} MB). Your audio does not leave this device: it is turned into text here and is not stored.',
   'voice.consent.partial': '{mb} MB are already here.',

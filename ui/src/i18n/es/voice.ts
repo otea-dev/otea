@@ -4,13 +4,13 @@ export const voice = {
   'voice.dictate': 'Dictar',
   'voice.title': 'Dictado',
   'voice.computer.consent':
-    'La primera vez, el modelo {name} se descarga desde Hugging Face en tu equipo ({mb} MB). El audio solo va a tu equipo, que lo convierte en texto y no lo guarda.',
+    'La primera vez, el modelo {name} se descarga desde Hugging Face en tu equipo ({mb} MB). El audio solo va a tu equipo, que lo convierte en texto. Otea no lo escribe en ningún momento.',
   'voice.computer.checking': 'Probando el modelo en tu equipo…',
   'voice.computer.offline': 'No hay conexión y el modelo no está en tu equipo.',
   'voice.computer.full': 'No hay espacio en tu equipo para el modelo.',
   'voice.computer.memory': 'A tu equipo le faltó memoria para el modelo.',
   'voice.computer.note':
-    'Hablas y las palabras se escriben donde estás escribiendo. El audio solo va a tu equipo, que lo convierte en texto, lo tiene en memoria solo mientras tanto y no lo guarda.',
+    'Hablas y las palabras se escriben donde estás escribiendo. El audio solo va a tu equipo, que lo convierte en texto y lo tiene en memoria solo mientras tanto. Otea no lo escribe en ningún momento.',
   'voice.computer.here': 'En tu equipo: {mb} MB',
   'voice.computer.delete': 'Borrar de tu equipo',
   'voice.place': 'Dónde se convierte la voz en texto',
@@ -18,6 +18,8 @@ export const voice = {
   'voice.place.here': 'Este dispositivo',
   'voice.error.unreachable': 'No se llega a tu equipo. Lo oído queda en la caja.',
   'voice.error.busy': 'Tu equipo atiende otro dictado. Espera un momento.',
+  'voice.error.taken': 'Sigue en la otra ventana. Lo oído queda en la caja.',
+  'voice.computer.deleteThere': 'Para borrarlo, usa Preferencias en tu equipo.',
   'voice.consent':
     'La primera vez se descarga el modelo {name} desde Hugging Face ({mb} MB). El audio no sale de este dispositivo: aquí se convierte en texto y no se guarda.',
   'voice.consent.partial': 'Ya se descargaron {mb} MB.',

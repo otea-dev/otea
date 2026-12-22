@@ -120,7 +120,7 @@ With less motion the block fades in place instead of travelling. A taller page i
 
 ### Dictating on the phone
 
-Over Tailscale the message box, the quick note and the other boxes have a microphone, and your computer turns what you say into text: the phone sends it the audio as you speak and the words come back. The model is downloaded to the computer, from the phone too, after it says how large it is. The audio is not stored, and with the computer out of reach dictation says so. Over the home network (plain HTTP) browsers give no microphone. See [Dictation](dictation.md).
+Over Tailscale the message box, the quick note and the other boxes have a microphone, and your computer turns what you say into text: the phone sends it the audio as you speak and the words come back. The model is downloaded to the computer, from the phone too, after it says how large it is. Otea never writes the audio, and with the computer out of reach dictation says so. Over the home network (plain HTTP) browsers give no microphone. See [Dictation](dictation.md).
 
 ### Notifications
 
