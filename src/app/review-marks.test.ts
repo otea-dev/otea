@@ -49,6 +49,21 @@ describe('the marks of a review', () => {
   });
   afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
 
+  it('keeps a «needs a change» over a word whose writer had not seen it', () => {
+    setReviewMark(project, { id: 'CRI-1', evidence, verdict: 'fix', actor: you }, now);
+    const given = row().verdict_at;
+    for (const verdict of ['ok', null] as const) {
+      expect(() =>
+        setReviewMark(project, { id: 'CRI-1', evidence, verdict, knownAt: null, actor: you }, now),
+      ).toThrow(expect.objectContaining({ code: 'mark_moved_on' }));
+    }
+    expect(row().verdict).toBe('fix');
+    // Looking at the file is no verdict, and passes.
+    setReviewMark(project, { id: 'CRI-1', evidence, seen: true, knownAt: null, actor: you }, now);
+    setReviewMark(project, { id: 'CRI-1', evidence, verdict: 'ok', knownAt: given, actor: you }, now);
+    expect(row().verdict).toBe('ok');
+  });
+
   it('keeps when the verdict was given while it does not change', () => {
     setReviewMark(project, { id: 'CRI-1', evidence, verdict: 'fix', actor: you }, now);
     const given = row().verdict_at;

@@ -80,7 +80,9 @@ let posted: Posted[] = [];
 // What the server holds: the newest round, the marks already judged, how it answers a note, how late
 // the hand-in is.
 let newest = 2;
-let marks: Record<number, { seen: boolean; verdict: 'ok' | 'fix' | null }> = {};
+type ServerMark = { seen: boolean; verdict: 'ok' | 'fix' | null; verdictAt?: string | null };
+let marks: Record<number, ServerMark> = {};
+let written = 0;
 let notesAnswer: 'ok' | 'down' | 'refused' = 'ok';
 // How the next writes of a mark are answered; 200 once these are used up.
 let markAnswers: number[] = [];
@@ -140,6 +142,7 @@ beforeEach(async () => {
   posted = [];
   newest = 2;
   marks = {};
+  written = 0;
   notesAnswer = 'ok';
   markAnswers = [];
   unchanged = [];
@@ -164,7 +167,17 @@ beforeEach(async () => {
         return new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 });
       }
       if (url.endsWith('/review-marks')) {
-        return new Response(JSON.stringify(handIn()), { status: markAnswers.shift() ?? 200 });
+        const status = markAnswers.shift() ?? 200;
+        const said = JSON.parse(String(init.body)) as { evidence: number } & Partial<ServerMark>;
+        if (status === 200 && said.verdict !== undefined) {
+          written += 1;
+          marks[said.evidence] = {
+            seen: true,
+            verdict: said.verdict,
+            verdictAt: said.verdict === null ? null : `at-${written}`,
+          };
+        }
+        return new Response(JSON.stringify(handIn()), { status });
       }
       return new Response(JSON.stringify({ item: { state: 'todo.doing' } }));
     }
@@ -296,6 +309,7 @@ describe('the review on a phone', () => {
       seen: true,
       verdict: 'ok',
       round: 2,
+      knownAt: null,
     });
   });
 
@@ -430,7 +444,7 @@ describe('a verdict that could not be sent', () => {
     posted = [];
     await open();
     expect(verdicts().map((p) => p.body)).toEqual([
-      { evidence: 3, seen: true, verdict: 'ok', round: 2 },
+      { evidence: 3, seen: true, verdict: 'ok', round: 2, knownAt: null },
     ]);
     await press('Anterior');
   });
@@ -453,6 +467,61 @@ describe('a verdict that could not be sent', () => {
     await goBack();
     expect(button('Hay que cambiarlo')?.getAttribute('aria-pressed')).toBe('false');
     expect(says()).toContain('Otea no guardó lo que marcaste');
+  });
+});
+
+describe('a later word of the desk', () => {
+  const flaggedOnDesk = { seen: true, verdict: 'fix' as const, verdictAt: 'desk' };
+  const flagPressed = () => button('Hay que cambiarlo')?.getAttribute('aria-pressed');
+  const comeBack = async () => {
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await settle();
+    await settle();
+  };
+
+  it('shows the desk’s «Hay que cambiarlo» given after this phone said OK', async () => {
+    await open();
+    await press('Está bien');
+    marks[3] = flaggedOnDesk;
+    await comeBack();
+    await press('Anterior');
+    expect(flagPressed()).toBe('true');
+  });
+
+  it('approves nothing over a flag the phone had not seen when it was pressed', async () => {
+    marks = { 3: seenMark, 4: seenMark, 5: seenMark };
+    await open();
+    await press('Está bien');
+    marks[3] = flaggedOnDesk;
+    clock += 1000;
+    await press('Aprobar');
+    expect(approve).not.toHaveBeenCalled();
+    expect(says()).toContain('Míralo antes de aprobar');
+  });
+
+  it('sends what it knew with a verdict, and shows the desk’s when the computer keeps it', async () => {
+    await open({ offline: true, decide: undefined, judges: true });
+    await press('Está bien');
+    marks[3] = flaggedOnDesk;
+    markAnswers = [409];
+    await change({ offline: false });
+    const sent = seenPosts().find((p) => p.body.verdict === 'ok');
+    expect(sent?.body.knownAt).toBeNull();
+    await press('Anterior');
+    expect(flagPressed()).toBe('true');
+    expect(says()).toContain('en el escritorio');
+  });
+
+  it('names its own last verdict when it changes its mind before the hand-in is read again', async () => {
+    await open();
+    await press('Hay que cambiarlo');
+    await goBack();
+    await press('Está bien');
+    const verdicts = seenPosts().filter((p) => p.body.verdict !== undefined);
+    expect(verdicts.map((p) => [p.body.verdict, p.body.knownAt])).toEqual([
+      ['fix', null],
+      ['ok', 'at-1'],
+    ]);
   });
 });
 
