@@ -346,6 +346,35 @@
   display: none;
 }
 
+/* A mark wins over the chosen colour on the border and the background, lid and fold included. */
+.dl-box:is([data-mark], [data-mine]) {
+  --edge: var(--rule-2);
+  --face: var(--sheet);
+}
+.dl-box[data-mark="added"] {
+  --edge: var(--plus);
+  --face: color-mix(in oklab, var(--plus) 7%, var(--sheet));
+}
+.dl-box[data-mark="changed"] {
+  --edge: var(--ink-2);
+}
+.dl-box[data-mark="removed"] {
+  --edge: var(--minus);
+  --face: var(--ground);
+}
+.dl-box[data-mine] {
+  --edge: var(--you);
+}
+.dl-box[data-mine~="new"] {
+  --face: color-mix(in oklab, var(--you) 6%, var(--sheet));
+}
+.dl-box[data-mine~="removed"] {
+  --face: var(--ground);
+}
+.dl-box:is([data-mark], [data-mine]) .dl-face {
+  fill: color-mix(in oklab, var(--lane) 16%, var(--face));
+}
+
 /* what the round changed */
 .dl-box[data-mark="added"] .dl-outline {
   fill: color-mix(in oklab, var(--plus) 7%, var(--sheet));

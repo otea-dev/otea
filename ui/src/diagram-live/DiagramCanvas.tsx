@@ -34,6 +34,7 @@ import { selectOnce } from './focus.ts';
 import {
   BOX,
   LARGE,
+  nameGround,
   type Positions,
   type Rect,
   setSpot,
@@ -187,6 +188,14 @@ export function DiagramCanvas({
     return m;
   }, [nodes, positions, dressed]);
   const zoned = useMemo(() => zoneRects(nodes, zones, positions), [nodes, zones, positions]);
+  const names = useMemo(
+    () =>
+      zones.flatMap((z) => {
+        const r = zoned.get(z.id);
+        return r ? [nameGround(r, z.label)] : [];
+      }),
+    [zones, zoned],
+  );
   // In a large diagram the boxes are drawn first and what joins them on the frame after.
   const large = nodes.length > LARGE;
   const [wired, setWired] = useState(!large);
@@ -205,7 +214,10 @@ export function DiagramCanvas({
   // be put away.
   const [firstLevel] = useState(() => (large ? 'far' : undefined));
   const detailed = useRef(false);
-  const routes = useMemo(() => (wired ? routeAll(boxes, edges) : UNWIRED), [wired, boxes, edges]);
+  const routes = useMemo(
+    () => (wired ? routeAll(boxes, edges, undefined, names) : UNWIRED),
+    [wired, boxes, edges, names],
+  );
   const words = useMemo(() => {
     const m = new Map<string, string>();
     for (const e of edges) if (e.label) m.set(e.id, signOf(e) + e.label);
@@ -214,10 +226,7 @@ export function DiagramCanvas({
   // Arrows' words keep off what is already written: boxes, zone names and the name a box had.
   const labels = useMemo(() => {
     const written = [...boxes.values()].map(groundOf);
-    for (const z of zones) {
-      const r = zoned.get(z.id);
-      if (r) written.push({ x: r.x + 14, y: r.y + 12, w: z.label.length * 8 + 40, h: 26 });
-    }
+    written.push(...names);
     for (const n of nodes) {
       const r = boxes.get(n.id);
       if (!r) continue;
@@ -233,7 +242,7 @@ export function DiagramCanvas({
       if (held) pinned.set(e.id, held);
     }
     return spreadLabels(routes, words, written, pinned);
-  }, [routes, words, boxes, nodes, edges, zones, zoned, pins]);
+  }, [routes, words, boxes, nodes, edges, names, pins]);
   const all = useMemo(
     () =>
       union([...[...boxes.values()].map(groundOf), ...zoned.values()]) ?? {
@@ -401,12 +410,12 @@ export function DiagramCanvas({
       // All of them: setting overlapping runs apart looks at every arrow.
       const rects = new Map<string, Shaped>();
       for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)));
-      for (const [id, r] of routeAll(rects, edges)) {
+      for (const [id, r] of routeAll(rects, edges, undefined, names)) {
         const was = s.edges.get(id);
         if (was) s.edges.set(id, { ...was, d: r.d });
       }
     },
-    [edges, boxes],
+    [edges, boxes, names],
   );
 
   useImperativeHandle(
@@ -603,9 +612,9 @@ export function DiagramCanvas({
       const attached = new Set(
         edges.filter((e) => held.has(e.from) || held.has(e.to)).map((e) => e.id),
       );
-      for (const [id, r] of routeAll(moved, edges, attached)) write(el, id, r);
+      for (const [id, r] of routeAll(moved, edges, attached, names)) write(el, id, r);
     },
-    [boxes, edges],
+    [boxes, edges, names],
   );
 
   const local = (e: { clientX: number; clientY: number }): Point => {

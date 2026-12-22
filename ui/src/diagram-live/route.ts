@@ -199,12 +199,20 @@ function labelAt(points: readonly Point[]): Point & { vertical: boolean } {
   return best;
 }
 
+// Whether a zone's name lies over the middle of a box's top, where an arrow would come through it.
+const under = (box: Rect, names: readonly Rect[]) =>
+  names.some(
+    (n) => cx(box) > n.x - 7 && cx(box) < n.x + n.w + 7 && n.y < box.y && box.y - (n.y + n.h) < OUT,
+  );
+
 // Every link's route. The ports of one side are spread along it in the order of where they go, so
-// two arrows out of a box do not cross at its edge.
+// two arrows out of a box do not cross at its edge. `names` are the zones' names, which no arrow
+// runs through.
 export function routeAll(
   boxes: ReadonlyMap<string, Shaped>,
   links: readonly Link[],
   only?: ReadonlySet<string>,
+  names: readonly Rect[] = [],
 ): Map<string, Route> {
   const ends = new Map<string, { id: string; end: 0 | 1; other: number }[]>();
   const chosen = new Map<string, [Side, Side]>();
@@ -212,7 +220,9 @@ export function routeAll(
     const a = boxes.get(l.from);
     const b = boxes.get(l.to);
     if (!a || !b) continue;
-    const s = sides(a, b);
+    let s = sides(a, b);
+    // The name stands at a frame's top left: the box under it is joined on its right.
+    if ((s[0] === 't' && under(a, names)) || (s[1] === 't' && under(b, names))) s = ['r', 'r'];
     chosen.set(l.id, s);
     const put = (node: string, side: Side, end: 0 | 1, other: Rect) => {
       const key = `${node}|${side}`;
@@ -252,7 +262,7 @@ export function routeAll(
     const a = ports.get(`${l.id}|0`);
     const b = ports.get(`${l.id}|1`);
     if (!s || !a || !b) continue;
-    const obstacles: Rect[] = [];
+    const obstacles: Rect[] = [...names];
     for (const [id, r] of all) if (id !== l.from && id !== l.to) obstacles.push(groundOf(r));
     const points = between(a.p, s[0], b.p, s[1], obstacles, (a.slot + b.slot) * 7);
     paths.push({ id: l.id, points, obstacles });

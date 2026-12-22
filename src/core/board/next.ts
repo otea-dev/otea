@@ -747,9 +747,11 @@ function diagramLine(lang: Lang, id: string): string {
     : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. To read it back: ${read}`;
 }
 
-// The looks a .diagram.json may ask for, short: only what the person's style shows is named.
-function looksLine(lang: Lang, style: Style): string {
+// The looks a .diagram.json may ask for, short: only what the drawing shows is named. With no
+// choice of the person's it is the default, and never said to be their liking.
+function looksLine(lang: Lang, chosen: Style | undefined): string {
   const es = lang === 'es';
+  const style = chosen ?? DEFAULT_STYLE;
   const lists = [
     ...(style.kinds ? [`shape: ${SHAPES.join(' ')}`] : []),
     ...(style.colour ? [`color: ${HUES.join(' ')}`] : []),
@@ -767,9 +769,16 @@ function looksLine(lang: Lang, style: Style): string {
         : 'boxes all alike',
     style.icons ? (es ? 'con iconos' : 'with icons') : es ? 'sin iconos' : 'no icons',
   ].join(', ');
+  const said = chosen
+    ? es
+      ? 'a la persona le gustan así'
+      : 'the person likes them'
+    : es
+      ? 'la persona no dijo cómo le gustan; por defecto'
+      : 'the person has not said how they like them; by default';
   return es
-    ? `a la persona le gustan así: ${likes}. Opcional en .diagram.json, solo estos nombres: ${lists.join('; ')}`
-    : `the person likes them: ${likes}. Optional in .diagram.json, only these names: ${lists.join('; ')}`;
+    ? `${said}: ${likes}. Opcional en .diagram.json, solo estos nombres: ${lists.join('; ')}`
+    : `${said}: ${likes}. Optional in .diagram.json, only these names: ${lists.join('; ')}`;
 }
 
 function partLines(def: BoardDefinition, hands: readonly Hand[], input: NextInput): string[] {
@@ -807,7 +816,7 @@ function partLines(def: BoardDefinition, hands: readonly Hand[], input: NextInpu
       part.kind === 'diagram' && !waiver
         ? [
             `      ${diagramLine(langOf(def), input.id)}`,
-            `      ${looksLine(langOf(def), input.drawStyle ?? DEFAULT_STYLE)}`,
+            `      ${looksLine(langOf(def), input.drawStyle)}`,
           ]
         : [];
     return [

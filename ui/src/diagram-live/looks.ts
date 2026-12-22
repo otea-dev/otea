@@ -116,6 +116,10 @@ export function dressArrow(
   };
 }
 
+// Read as a key of its own: a box may be called anything, `__proto__` too.
+export const lookOn = <T>(of: Readonly<Record<string, T>>, id: string): T | undefined =>
+  Object.hasOwn(of, id) ? of[id] : undefined;
+
 // The same change on several at once. A value of `undefined` takes that choice away, so the box
 // goes back to what the file or its kind say.
 export function withLook<T extends BoxLook | ArrowLook>(
@@ -125,9 +129,15 @@ export function withLook<T extends BoxLook | ArrowLook>(
 ): Record<string, T> {
   const next = { ...of };
   for (const id of ids) {
-    const look = { ...next[id], ...change } as Record<string, unknown>;
+    const look = { ...lookOn(next, id), ...change } as Record<string, unknown>;
     for (const key of Object.keys(look)) if (look[key] === undefined) delete look[key];
-    if (Object.keys(look).length) next[id] = look as T;
+    if (Object.keys(look).length)
+      Object.defineProperty(next, id, {
+        value: look as T,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     else delete next[id];
   }
   return next;

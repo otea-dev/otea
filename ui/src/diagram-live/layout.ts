@@ -112,8 +112,17 @@ export function autoLayout(
   return best?.at ?? {};
 }
 
+// The ground a zone's name and count take, at its top left: arrows and their words keep off it.
+export const nameGround = (zone: Rect, label: string): Rect => ({
+  x: zone.x + 14,
+  y: zone.y + 12,
+  w: label.length * 8 + 40,
+  h: 26,
+});
+
 // A tall, narrow window (a phone): each zone two boxes wide, the zones one under another, both in
-// the order the flow from top to bottom gives them, so it is read by scrolling down.
+// the order the flow from top to bottom gives them, so it is read by scrolling down. A zone's own
+// boxes and the zones inside it stand together, so no other box falls within its frame.
 function columns(
   nodes: readonly DrawnNode[],
   edges: readonly DrawnEdge[],
@@ -125,11 +134,16 @@ function columns(
     const q = spotOf(down, b.id) as Point;
     return p.y - q.y || p.x - q.x;
   };
-  const groups = new Map<string, DrawnNode[]>();
-  for (const n of [...nodes].sort(order)) {
-    const zone = zones.some((z) => z.id === n.zone) ? (n.zone as string) : '';
-    groups.set(zone, [...(groups.get(zone) ?? []), n]);
-  }
+  const sorted = [...nodes].sort(order);
+  const rank = new Map(sorted.map((n, i) => [n.id, i]));
+  const zoneIds = new Set(zones.map((z) => z.id));
+  const within = (id: string | undefined) => (id && zoneIds.has(id) ? id : undefined);
+  // Where the first box of a zone, or of the zones inside it, comes in the flow.
+  const first = (zone: string): number =>
+    Math.min(
+      ...sorted.filter((n) => n.zone === zone).map((n) => rank.get(n.id) as number),
+      ...zones.filter((z) => z.parent === zone).map((z) => first(z.id)),
+    );
   const out: Positions = {};
   const step = { x: BOX.w + 40, y: BOX.h + 40 };
   // The words of an arrow between two boxes side by side lie in the ground between them: two whose
@@ -142,7 +156,7 @@ function columns(
         wordsWidth(e.label) > step.x - BOX.w,
     );
   let y = 0;
-  for (const list of groups.values()) {
+  const lay = (list: readonly DrawnNode[]) => {
     const rows: DrawnNode[][] = [];
     for (const n of list) {
       const open = rows[rows.length - 1];
@@ -156,8 +170,30 @@ function columns(
         setSpot(out, n.id, { x, y: y + r * step.y });
       });
     });
-    y += rows.length * step.y + ZONE_PAD.top + ZONE_PAD.bottom + 8;
-  }
+    y += rows.length * step.y;
+  };
+  // The room of a frame around what `inside` lays, and the ground to the next one.
+  const framed = (inside: () => void) => {
+    y += ZONE_PAD.top;
+    inside();
+    y += ZONE_PAD.bottom + 8;
+  };
+  const place = (container: string | undefined) => {
+    const own = sorted.filter((n) => within(n.zone) === container);
+    const parts = zones
+      .filter((z) => within(z.parent) === container)
+      .map((z) => ({ at: first(z.id), lay: () => framed(() => place(z.id)) }))
+      // A zone with nothing in it has no frame.
+      .filter((part) => Number.isFinite(part.at));
+    if (own.length)
+      parts.push({
+        at: rank.get((own[0] as DrawnNode).id) as number,
+        // Boxes in no zone keep the same distance from the frames around them.
+        lay: () => (container === undefined ? framed(() => lay(own)) : lay(own)),
+      });
+    for (const part of parts.sort((a, b) => a.at - b.at)) part.lay();
+  };
+  place(undefined);
   return out;
 }
 

@@ -37,6 +37,7 @@ import {
   type LookChanges,
   type Looks,
   lookChanges,
+  lookOn,
   NO_LOOKS,
   type Style,
   sameStyle,
@@ -311,12 +312,17 @@ export default function LiveDiagram({
   // The diagram's own style only where it differs from the usual one, so that it follows it.
   const restyle = (next: Style) =>
     changeLooks({ ...looks, style: sameStyle(next, usual) ? undefined : next });
+  // Read when the write of the usual style ends, so over the looks as they are by then.
+  const follow = useRef<(kept: Style) => void>(() => {});
+  follow.current = (kept) => {
+    if (looks.style && sameStyle(looks.style, kept)) changeLooks({ ...looks, style: undefined });
+  };
   const dressed = useMemo(
-    () => new Map(view.nodes.map((n) => [n.id, dressBox(n, looks.boxes[n.id], style)])),
+    () => new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style)])),
     [view.nodes, looks.boxes, style],
   );
   const arrowLooks = useMemo(
-    () => new Map(view.edges.map((e) => [e.id, dressArrow(e, looks.arrows[e.id], style)])),
+    () => new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(looks.arrows, e.id), style)])),
     [view.edges, looks.arrows, style],
   );
   const zoneHues = useMemo(
@@ -328,14 +334,26 @@ export default function LiveDiagram({
   );
   const picked = [...selection].map(targetOf);
   const chosenBoxes: ChosenBox[] = picked.flatMap((p) => {
-    const n = 'node' in p ? view.nodes.find((x) => x.id === p.node) : undefined;
+    const n =
+      'node' in p && ofFile.has(p.node) ? view.nodes.find((x) => x.id === p.node) : undefined;
     return n
-      ? [{ id: n.id, kind: n.kind, dressed: dressed.get(n.id) ?? {}, own: !!looks.boxes[n.id] }]
+      ? [
+          {
+            id: n.id,
+            kind: n.kind,
+            dressed: dressed.get(n.id) ?? {},
+            own: !!lookOn(looks.boxes, n.id),
+          },
+        ]
       : [];
   });
   const chosenArrows: ChosenArrow[] = picked.flatMap((p) => {
-    const d = 'edge' in p ? arrowLooks.get(p.edge) : undefined;
-    return d && 'edge' in p ? [{ id: p.edge, dressed: d, own: !!looks.arrows[p.edge] }] : [];
+    // One that is not in the file (proposed, removed) is offered no look: nothing would keep it.
+    const inFile = 'edge' in p && doc.edges.some((e) => e.id === p.edge);
+    const d = 'edge' in p && inFile ? arrowLooks.get(p.edge) : undefined;
+    return d && 'edge' in p
+      ? [{ id: p.edge, dressed: d, own: !!lookOn(looks.arrows, p.edge) }]
+      : [];
   });
   const boxIds = chosenBoxes.map((b) => b.id);
   const arrowIds = chosenArrows.map((a) => a.id);
@@ -717,7 +735,7 @@ export default function LiveDiagram({
   // ---- the frame ----
   const cardOpen = (!!single && singleThere) || (!phone && selection.size > 1);
   // Arrows the person drew otherwise no longer tell what the file meant by their line.
-  const asWritten = view.edges.filter((e) => !looks.arrows[e.id]?.line && !e.line);
+  const asWritten = view.edges.filter((e) => !lookOn(looks.arrows, e.id)?.line && !e.line);
   const inset: Inset = phone
     ? {
         top: 64,
@@ -909,9 +927,12 @@ export default function LiveDiagram({
           touched={hasLooks(looks)}
           onStyle={restyle}
           onUsual={() => {
-            void keepStyle(style).then((went) => !went && say(t('look.notKept')));
-            if (looks.style) changeLooks({ ...looks, style: undefined });
-            say(t('style.kept'));
+            // Its own style is let go only once the usual one is kept, or it would be lost.
+            void keepStyle(style).then((went) => {
+              if (!went) return say(t('look.notKept'));
+              follow.current(style);
+              say(t('style.kept'));
+            });
           }}
           onOriginal={() => changeLooks(NO_LOOKS)}
           onClose={closeStyle}
