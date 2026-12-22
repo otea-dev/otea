@@ -76,6 +76,8 @@ export function edgeSweep(node: HTMLElement): EdgeSweep {
 
   return {
     open() {
+      // A close still holds its last frame on the panel: nothing of it outlives the reopening.
+      for (const a of node.getAnimations?.() ?? []) a.cancel();
       if (reduced()) {
         node.style.clipPath = '';
         node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: C.drift });
@@ -94,7 +96,6 @@ export function edgeSweep(node: HTMLElement): EdgeSweep {
           );
         return;
       }
-      for (const a of node.getAnimations?.() ?? []) a.cancel();
       const cord = measure();
       line();
       cord.aim(1, lag(OPEN_LAG)).then((done) => {
