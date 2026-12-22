@@ -1536,7 +1536,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             id={item.id}
             delivery={delivery}
             marks={split ? handed.marks : NO_MARKS}
-            round={split ? split.n : round > 0 ? round : null}
+            // The round named is one that was handed in, never the one still under way.
+            round={split ? split.n : readerRounds[0]?.n === round ? round : null}
             total={total}
             fresh={split ? split.fresh : total}
             inRound={!!split && split.others > 0}

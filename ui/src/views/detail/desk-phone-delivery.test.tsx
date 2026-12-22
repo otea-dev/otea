@@ -208,6 +208,9 @@ describe('what was delivered, on the desk and on the phone', () => {
     expect(phone.parts).toEqual(desk.parts);
     expect(desk.count).toBe('4 archivos');
     expect(phone.count).toContain(desk.count);
+    // Nothing was handed in in the round under way, so no round is named over what was delivered.
+    const root = await open(midway, false);
+    expect(root.querySelector('.iv2-delivery .iv2-sub')).toBeNull();
   });
 
   it('says nothing twice on the phone’s cards, and keeps the mark off the picture', async () => {
