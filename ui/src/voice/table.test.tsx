@@ -237,9 +237,9 @@ afterEach(() => {
 });
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
-const turns = async () => {
-  for (let i = 0; i < 4; i++) await settle();
-};
+// One turn of the page after what `press` or `act` already let settle: the table has hundreds of
+// cases.
+const turns = () => settle();
 const until = async (check: () => unknown) => {
   for (let i = 0; i < 100 && !check(); i++) await settle();
 };
