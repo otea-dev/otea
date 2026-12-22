@@ -215,7 +215,11 @@ describe('a PDF in a review', () => {
 
   it('keeps only the pictures of the pages near the one shown', async () => {
     await open();
-    const all = page?.root.querySelector<HTMLInputElement>('.rv-check input');
+    // Every page, by Otea's own control.
+    expect(page?.root.querySelector('input[type="checkbox"]')).toBeNull();
+    const all = [...(page?.root.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === 'Todas',
+    );
     await act(async () => all?.click());
     expect(entries()).toHaveLength(41);
     for (const at of [5, 12, 20, 33, 40]) {
