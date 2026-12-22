@@ -18,6 +18,7 @@ import {
   harnessOf,
   isKnownHarness,
   isShell,
+  isSystemProcess,
   isWrapper,
   listProcesses,
   type ProcessLister,
@@ -372,6 +373,8 @@ export function judgeCaller(
     if (leftBy(caller, bound)) return { verdict: 'other', orphan: true };
     return { verdict: 'gone', harness: bound };
   }
+  // One of the system's own processes, which an earlier Otea could note: it is nobody's session.
+  if (isSystemProcess(row)) return { verdict: 'unverified' };
   if (noted.kind === 'cli' && !sameStart(noted.started, row.started)) {
     // The noted harness ended and its id is another process's: what its shells left running is still
     // its leftover (D-46af8a), not a new session that takes the name over.
