@@ -13,7 +13,8 @@ const out = resolve(process.argv[2] ?? resolve(root, 'dist-proto/live-diagram.ht
 
 const common = {
   bundle: true,
-  minify: true,
+  // MINIFY=0 keeps the names, to read a profile.
+  minify: process.env.MINIFY !== '0',
   write: false,
   jsx: 'automatic',
   legalComments: 'none',
@@ -27,6 +28,19 @@ const page = await build({
   ...common,
   entryPoints: ['ui/src/diagram-live/proto/main.tsx'],
   format: 'iife',
+  plugins: [
+    {
+      // The kit's menu holds the phone's Back through the app's hooks, which bring the whole app's
+      // words. The prototype opens no menu on a phone, so the page takes a hold that holds nothing.
+      name: 'no-phone-back',
+      setup(b) {
+        b.onResolve({ filter: /\/phone\/back\.ts$/ }, () => ({ path: 'back', namespace: 'none' }));
+        b.onLoad({ filter: /.*/, namespace: 'none' }, () => ({
+          contents: 'export const holdBackOnPhone = () => () => {};',
+        }));
+      },
+    },
+  ],
 });
 const js = page.outputFiles.find((f) => f.path.endsWith('.js')).text;
 const css = page.outputFiles.find((f) => f.path.endsWith('.css')).text;
@@ -58,7 +72,10 @@ const chunk = await build({
     {
       name: 'app-has-them',
       setup(b) {
-        b.onResolve({ filter: /\/(kit|motion)\// }, (a) => ({ path: a.path, external: true }));
+        b.onResolve({ filter: /\/(kit|motion|phone)\// }, (a) => ({
+          path: a.path,
+          external: true,
+        }));
       },
     },
   ],

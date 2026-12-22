@@ -90,8 +90,10 @@ async function drag(page, from, to, steps = 12) {
   await page.locator('.dl-new-edge input').fill('indexa productos');
   await page.locator('.dl-new-edge input').press('Enter');
   await settle(page);
-  await page.locator('.dl-new-edge select').selectOption('async');
+  await page.locator('.dl-how .dl-choose').click();
+  await page.getByRole('menuitem', { name: 'Asíncrona (no espera)' }).click();
   await settle(page);
+  check((await page.locator('select').count()) === 0, "choices are Otea's menu, no browser list");
 
   await page.keyboard.press('Escape');
   await page.locator('.dl-view').click({ position: { x: 20, y: 20 } });
@@ -149,6 +151,25 @@ async function drag(page, from, to, steps = 12) {
   await page.getByRole('button', { name: 'Proponer el cambio' }).click();
   await settle(page);
   check((await bar(page)).startsWith('5 cambios'), 'proposed, it is a change', await bar(page));
+
+  // "Mover a…" from the card, and Escape closes the menu alone.
+  await page.getByRole('button', { name: 'Encajar' }).click();
+  await settle(page, 900);
+  await box(page, 'buscador').click();
+  await settle(page, 700);
+  await page.getByRole('button', { name: 'Mover a otra zona' }).click();
+  await settle(page);
+  const offeredZones = await page.getByRole('menuitem').allTextContents();
+  await page.keyboard.press('Escape');
+  await settle(page, 900);
+  check(
+    offeredZones.includes('Clientes') &&
+      (await page.getByRole('menuitem').count()) === 0 &&
+      (await page.locator('.dl-card').count()) === 1,
+    'the menu offers the zones; Escape closes it, not the card',
+    offeredZones.join(', '),
+  );
+  await page.getByRole('button', { name: 'Cerrar la ficha' }).click();
 
   // Several at once.
   await page.getByRole('button', { name: 'Encajar' }).click();
@@ -220,9 +241,10 @@ async function drag(page, from, to, steps = 12) {
 
   // The second round keeps the person's layout and says how each request stands.
   const keep = await placeOf(page, 'buscador');
-  await page.getByRole('button', { name: 'Ver la vuelta 2 (ejemplo)' }).click();
+  await page.getByRole('button', { name: 'Ver la ronda 2 (ejemplo)' }).click();
   await settle(page, 2200);
   check((await placeOf(page, 'buscador')) === keep, 'round 2 keeps where the person put a box');
+  check(!/vuelta/i.test(await page.locator('#root').innerText()), 'the word is ronda');
   const panel = await page.locator('.dl-panel').textContent();
   check(
     /Lo que cambió/.test(panel) && /Receptor de pagos/.test(panel),
@@ -239,7 +261,7 @@ async function drag(page, from, to, steps = 12) {
   check((await box(page, 'sesiones').getAttribute('data-mark')) === 'removed', 'removed is marked');
   check((await box(page, 'webhooks').getAttribute('data-mark')) === 'added', 'added is marked');
   check((await box(page, 'worker').getAttribute('data-mark')) === 'changed', 'changed is marked');
-  await page.screenshot({ path: join(out, '1366-claro-vuelta2-tus-notas.png') });
+  await page.screenshot({ path: join(out, '1366-claro-ronda2-tus-notas.png') });
 
   // Kept across a reload.
   await page.reload();
@@ -249,10 +271,219 @@ async function drag(page, from, to, steps = 12) {
   await page.context().close();
 }
 
+// ---- a note on a proposed box follows it ----
+{
+  const page = await open('?theme=light');
+  await page.getByRole('button', { name: 'Caja', exact: true }).click();
+  await page.locator('.dl-box .dl-rename').fill('Auditoría de cobros');
+  await page.keyboard.press('Enter');
+  await settle(page, 700);
+  const id = await page.locator('.dl-box[data-mine~="new"]').getAttribute('data-id');
+  await page.getByRole('button', { name: 'Anotar' }).click();
+  await page.locator('.dl-composer textarea').fill('Que guarde un año.');
+  await page.keyboard.press('Control+Enter');
+  await settle(page);
+  await page.getByRole('button', { name: 'Mandar al agente' }).click();
+  await settle(page);
+  await page.getByRole('button', { name: 'Ver la ronda 2 (ejemplo)' }).click();
+  await settle(page, 2200);
+  const there = box(page, id);
+  check(
+    (await there.getAttribute('data-mark')) === 'added' &&
+      (await there.locator('.dl-pin').count()) >= 1,
+    "the note on a proposed box follows it to the agent's version",
+  );
+  await there.click();
+  await settle(page, 700);
+  check(/Que guarde un año/.test(await page.locator('.dl-card').textContent()), 'and its card');
+  await page.context().close();
+}
+
+// ---- words on their own place, nothing under a control ----
+// Every arrow's words, measured against the other arrows' lines and every box.
+const struck = (page) =>
+  page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.dl-box')].map((el) => {
+      const [x, y] = el.style.transform.match(/-?[\d.]+/g).map(Number);
+      return { x, y, w: 216, h: 64 };
+    });
+    const lines = [...document.querySelectorAll('.dl-edge .dl-line')].map((p) => {
+      const long = p.getTotalLength();
+      const points = [];
+      for (let at = 0; at <= long; at += 3) points.push(p.getPointAtLength(at));
+      return { id: p.closest('.dl-edge').dataset.id, points };
+    });
+    const bad = [];
+    for (const t of document.querySelectorAll('.dl-label')) {
+      const id = t.closest('.dl-edge').dataset.id;
+      const b = t.getBBox();
+      // The line box of the letters, without the air over and under them.
+      const r = { x: b.x + 1, y: b.y + 2, w: b.width - 2, h: b.height - 4 };
+      const over = lines.some(
+        (l) =>
+          l.id !== id &&
+          l.points.some((p) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h),
+      );
+      const boxed = boxes.some(
+        (q) => q.x < r.x + r.w && r.x < q.x + q.w && q.y < r.y + r.h && r.y < q.y + q.h,
+      );
+      if (over || boxed) bad.push(`${t.textContent}${over ? ' on a line' : ' on a box'}`);
+    }
+    return bad;
+  });
+// Every box, measured against every control floating over the canvas.
+const covered = (page) =>
+  page.evaluate(() => {
+    const controls = [
+      ...document.querySelectorAll(
+        '.dl-search input, .dl-top .btn, .dl-zoom, .dl-key, .dl-bar, .dl-card, .dl-panel, .dl-map',
+      ),
+    ]
+      .filter((el) => getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length)
+      .map((el) => [el.getAttribute('class') ?? el.tagName, el.getBoundingClientRect()]);
+    const out = [];
+    // A box and the name it had before, which stands under it.
+    for (const box of document.querySelectorAll('.dl-box')) {
+      const parts = [box, ...box.querySelectorAll('.dl-was')].map((el) =>
+        el.getBoundingClientRect(),
+      );
+      const under = controls.find(([, c]) =>
+        parts.some(
+          (b) => c.left < b.right && b.left < c.right && c.top < b.bottom && b.top < c.bottom,
+        ),
+      );
+      if (under) out.push(`${box.dataset.id} under ${under[0]}`);
+    }
+    return out;
+  });
+// Every arrow, its two ends included, stays out of the boxes: a port stands on the outline.
+const threaded = (page) =>
+  page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.dl-box')].map((el) => {
+      const [x, y] = el.style.transform.match(/-?[\d.]+/g).map(Number);
+      return { id: el.dataset.id, x, y };
+    });
+    const out = [];
+    for (const p of document.querySelectorAll('.dl-edge .dl-line')) {
+      const long = p.getTotalLength();
+      const under = new Set();
+      for (let at = 0; at <= long; at += 2) {
+        const q = p.getPointAtLength(at);
+        // Well inside: a port on a slanted outline stands a little within the 216 by 64.
+        for (const b of boxes)
+          if (q.x > b.x + 18 && q.x < b.x + 198 && q.y > b.y + 19 && q.y < b.y + 45)
+            under.add(b.id);
+      }
+      if (under.size) out.push(`${p.closest('.dl-edge').dataset.id} under ${[...under].join(',')}`);
+    }
+    return out;
+  });
+for (const [w, h] of [
+  [1366, 800],
+  [1920, 1080],
+]) {
+  for (const query of [
+    'sample=shop',
+    'sample=shop&round=2',
+    'sample=kinds',
+    'sample=kinds&round=2',
+    'sample=big',
+  ]) {
+    const page = await open(`?theme=light&${query}`, { w, h });
+    const where = `${w} ${query}`;
+    if (!query.includes('big')) {
+      const bad = await struck(page);
+      check(bad.length === 0, `words on their own place, ${where}`, bad.join('; '));
+      const through = await threaded(page);
+      check(through.length === 0, `no arrow under a box, ${where}`, through.join('; '));
+    }
+    let under = await covered(page);
+    check(under.length === 0, `nothing under a control, ${where}`, under.slice(0, 4).join('; '));
+    check(
+      (await page.locator('.dl-map').isVisible()) === false,
+      `no small map with all in sight, ${where}`,
+    );
+    if (!query.includes('big')) {
+      const id = query.includes('kinds') ? 'mapa' : 'pagos';
+      await box(page, id).click();
+      await settle(page, 900);
+      await page.getByRole('button', { name: 'Encajar' }).click();
+      await settle(page, 900);
+      under = await covered(page);
+      check(under.length === 0, `nothing under a control, card open, ${where}`, under.join('; '));
+      await page.keyboard.press('Escape');
+    }
+    await page.mouse.move(w / 2, h / 2);
+    await page.mouse.wheel(0, -600);
+    await settle(page, 700);
+    check(await page.locator('.dl-map').isVisible(), `the small map once zoomed in, ${where}`);
+    await page.context().close();
+  }
+}
+
+// ---- colour by kind ----
+// The kind's word against the sheet it is written on, as the screen shows them.
+const colours = (page) =>
+  page.evaluate(() => {
+    const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext(
+      '2d',
+      { willReadFrequently: true },
+    );
+    const rgb = (colour) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const light = (c) => {
+      const [r, g, b] = c.map((v) => {
+        const s = v / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    return [...document.querySelectorAll('.dl-box:not([data-mark="removed"])')].map((box) => {
+      const word = rgb(getComputedStyle(box.querySelector('.dl-kind')).color);
+      const sheet = rgb(getComputedStyle(box.querySelector('.dl-outline')).fill);
+      const [hi, lo] = [light(word), light(sheet)].sort((a, b) => b - a);
+      return {
+        kind: box.dataset.kind,
+        colour: word.join(),
+        ratio: (hi + 0.05) / (lo + 0.05),
+      };
+    });
+  });
+for (const theme of ['light', 'dark']) {
+  const page = await open(`?theme=${theme}&sample=kinds`);
+  const tinted = await colours(page);
+  const least = Math.min(...tinted.map((c) => c.ratio));
+  check(least >= 4.5, `kind words read, ${theme}`, `least contrast ${least.toFixed(2)}`);
+  const kinds = new Set(tinted.map((c) => c.colour)).size;
+  await page.getByRole('radio', { name: 'Sobrio' }).click();
+  await settle(page);
+  const sober = new Set((await colours(page)).map((c) => c.colour)).size;
+  check(kinds >= 5 && sober === 1, `colour by kind, and sober takes it away, ${theme}`, `${kinds}`);
+  await page.getByRole('radio', { name: 'Con color' }).click();
+  await page.getByRole('radio', { name: 'Ronda 2' }).click();
+  await settle(page, 2000);
+  const faded = await colours(page);
+  const spread = (list) => {
+    const v = list.map((c) => c.colour.split(',').map(Number));
+    return Math.max(...v.map(([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b)));
+  };
+  check(
+    spread(faded) < spread(tinted) * 0.6,
+    `with changes on screen the kinds step back, ${theme}`,
+    `${spread(tinted)} to ${spread(faded)}`,
+  );
+  check(Math.min(...faded.map((c) => c.ratio)) >= 4.5, `and still read, ${theme}`);
+  await page.context().close();
+}
+
 // ---- less motion ----
 {
   const page = await open('?theme=light', { motion: 'reduce' });
-  await page.getByRole('radio', { name: 'Vuelta 2' }).click();
+  await page.getByRole('radio', { name: 'Ronda 2' }).click();
   const longest = await page.evaluate(() =>
     Math.max(0, ...document.getAnimations().map((a) => a.effect.getTiming().duration)),
   );
@@ -414,6 +645,74 @@ for (const rate of [1, 4]) {
   await context.close();
 }
 
+// ---- opening 200 boxes on a page already there, as the app does ----
+for (const rate of [1, 4]) {
+  const runs = [];
+  for (let run = 0; run < 3; run++) {
+    const page = await open('?theme=light');
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+    runs.push(
+      await page.evaluate(
+        () =>
+          new Promise((done) => {
+            const seen = {};
+            let t0 = 0;
+            const after = (k) => {
+              seen[k] = -1;
+              requestAnimationFrame(() =>
+                setTimeout(() => {
+                  seen[k] = Math.round(performance.now() - t0);
+                  if (seen.shell >= 0 && seen.boxes >= 0 && seen.arrows >= 0) done(seen);
+                }),
+              );
+            };
+            new MutationObserver(() => {
+              if (seen.shell === undefined && document.querySelector('.dl-laying')) after('shell');
+              const all = document.querySelectorAll('.dl-box').length >= 200;
+              if (seen.boxes === undefined && all) after('boxes');
+              const wired = seen.boxes !== undefined && document.querySelector('.dl-line');
+              if (seen.arrows === undefined && wired) after('arrows');
+            }).observe(document.body, { childList: true, subtree: true });
+            t0 = performance.now();
+            [...document.querySelectorAll('[role="radio"]')]
+              .find((x) => x.textContent === '200 cajas')
+              .click();
+          }),
+      ),
+    );
+    await page.context().close();
+  }
+  const middle = (k) => runs.map((r) => r[k]).sort((a, b) => a - b)[1];
+  check(
+    middle('boxes') < 1200 && middle('shell') < middle('boxes'),
+    `200 boxes opened at CPU /${rate}`,
+    `median ms: first paint ${middle('shell')}, boxes ${middle('boxes')}, arrows ${middle('arrows')}`,
+  );
+}
+
+// ---- another diagram while a round change is still running ----
+{
+  const page = await open('?theme=light', { w: 1366, h: 800 });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('.dl-box');
+  await settle(page, 1700);
+  await page.getByRole('radio', { name: 'Ronda 2' }).click();
+  await settle(page, 2200);
+  await page.getByRole('radio', { name: 'Ronda 1' }).click();
+  await page.getByRole('radio', { name: 'Tipos' }).click();
+  await settle(page, 2000);
+  const fitted = await page.locator('.dl-percent').textContent();
+  await page.locator('.dl-zoom button', { hasText: 'Encajar' }).click();
+  await settle(page, 1000);
+  const again = await page.locator('.dl-percent').textContent();
+  check(fitted === again, 'another diagram opens fitted, mid-change too', `${fitted} and ${again}`);
+  const ghosts = await page.locator('.dl-was-line').count();
+  check(ghosts === 0, 'no line of the one before stays behind', `${ghosts}`);
+  await page.context().close();
+}
+
 // ---- pictures ----
 const shot = (page, name) => page.screenshot({ path: join(out, `${name}.png`) });
 for (const theme of ['light', 'dark']) {
@@ -427,15 +726,32 @@ for (const theme of ['light', 'dark']) {
     await page.reload();
     await page.waitForSelector('.dl-box');
     await settle(page, 1700);
-    await shot(page, `${w}-${word}-vuelta1`);
+    await shot(page, `${w}-${word}-ronda1`);
     await box(page, 'api').click();
     await settle(page, 900);
     await shot(page, `${w}-${word}-ficha`);
-    await page.getByRole('radio', { name: 'Vuelta 2' }).click();
+    await page.getByRole('button', { name: 'Cerrar la ficha' }).click();
+    await page.getByRole('radio', { name: 'Ronda 2' }).click();
     await settle(page, 2200);
-    await shot(page, `${w}-${word}-vuelta2`);
+    await shot(page, `${w}-${word}-ronda2`);
+    await page.getByRole('radio', { name: 'Ronda 1' }).click();
+    await page.getByRole('radio', { name: 'Tipos' }).click();
+    await settle(page, 2000);
+    await shot(page, `${w}-${word}-tipos`);
+    await page.getByRole('radio', { name: 'Sobrio' }).click();
+    await settle(page, 600);
+    await shot(page, `${w}-${word}-tipos-sobrio`);
+    await page.getByRole('radio', { name: 'Con color' }).click();
+    await page.mouse.move(w / 2, h / 2);
+    for (let i = 0; i < 12; i++) {
+      const now = Number((await page.locator('.dl-percent').textContent()).replace('%', ''));
+      if (Math.abs(now - 30) <= 2) break;
+      await page.mouse.wheel(0, Math.log(now / 30) / 0.0016);
+      await settle(page, 150);
+    }
+    await settle(page, 600);
+    await shot(page, `${w}-${word}-tipos-30`);
     await page.getByRole('radio', { name: '200 cajas' }).click();
-    await page.getByRole('radio', { name: 'Vuelta 1' }).click();
     await settle(page, 2200);
     await shot(page, `${w}-${word}-200`);
     await page.locator('.dl-search input').fill('Servicio de conciliación');
@@ -445,15 +761,17 @@ for (const theme of ['light', 'dark']) {
     await page.context().close();
   }
   let page = await open(`?theme=${theme}`, { w: 390, h: 844, phone: true });
-  await shot(page, `390-${word}-vuelta1`);
+  await shot(page, `390-${word}-ronda1`);
   await box(page, 'api').tap();
   await settle(page, 900);
   await shot(page, `390-${word}-ficha`);
   page = await open(`?theme=${theme}&round=2`, { w: 390, h: 844, phone: true });
-  await shot(page, `390-${word}-vuelta2`);
+  await shot(page, `390-${word}-ronda2`);
   await page.locator('.dl-panel-pill').tap();
   await settle(page, 900);
   await shot(page, `390-${word}-cambios`);
+  page = await open(`?theme=${theme}&sample=kinds`, { w: 390, h: 844, phone: true });
+  await shot(page, `390-${word}-tipos`);
   await page.context().close();
 }
 
@@ -462,7 +780,7 @@ for (const theme of ['light', 'dark']) {
   const page = await open('?theme=light');
   await page.evaluate(async () => {
     [...document.querySelectorAll('[role="radio"]')]
-      .find((b) => b.textContent === 'Vuelta 2')
+      .find((b) => b.textContent === 'Ronda 2')
       .click();
     await new Promise((r) => setTimeout(r, 0));
     window.held = document.getAnimations();
@@ -481,7 +799,7 @@ for (const theme of ['light', 'dark']) {
       // A paused animation never finishes: the old strokes are taken away when their fade ends.
       if (now >= 420) for (const g of document.querySelectorAll('.dl-was-line')) g.remove();
     }, t);
-    await shot(page, `cambio-de-vuelta-${i + 1}-${String(t).padStart(4, '0')}ms`);
+    await shot(page, `cambio-de-ronda-${i + 1}-${String(t).padStart(4, '0')}ms`);
   }
   await page.context().close();
 }
