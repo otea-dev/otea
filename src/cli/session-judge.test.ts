@@ -39,6 +39,25 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller(cli, callerIn(broken(1_300_000), 310, true)).verdict).toBe('other');
   });
 
+  // In a container the harness may be the first process: its MCP server's launcher is process 1.
+  it('still judges by a known harness that is process 1', () => {
+    const container: ProcessRow[] = [
+      { pid: 1, parent: 0, name: 'claude' },
+      { pid: 20, parent: 1, name: 'node' },
+      { pid: 25, parent: 1, name: 'bash' },
+      { pid: 30, parent: 999, name: 'node' },
+    ];
+    const noted: Noted = { kind: 'mcp', session: 20, launcher: 1 };
+    expect(judgeCaller(noted, callerIn(container, 25)).verdict).toBe('bound');
+    expect(judgeCaller(noted, callerIn(container, 30)).verdict).toBe('other');
+  });
+
+  // An earlier Otea could note one of the system's own processes: it is nobody's session.
+  it('does not believe a system process that was noted', () => {
+    const system = [...rows, { pid: 60, parent: 1, name: 'systemd' }];
+    expect(judgeCaller({ kind: 'cli', pid: 60 }, callerIn(system, 150)).verdict).toBe('unverified');
+  });
+
   it('takes a command of another harness for another session', () => {
     const other = [...rows, { pid: 400, parent: 1, name: 'codex' }];
     expect(judgeCaller(cli, callerIn(other, 400)).verdict).toBe('other');

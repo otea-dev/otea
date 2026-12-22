@@ -7,6 +7,7 @@ import {
   otherServerQuestion,
   startOnFreePort,
   startWhereItWas,
+  stillAsked,
 } from './server.ts';
 
 describe('the question before ending another server', () => {
@@ -32,11 +33,50 @@ describe('the question before ending another server', () => {
       });
     });
 
-    const both = Promise.all([ask(), ask()]);
+    const both = Promise.all([ask('12:1000'), ask('12:1000')]);
     answer(false);
 
     expect(await both).toEqual([false, false]);
     expect(put).toBe(1);
+  });
+
+  it('is put again for a server that started meanwhile, after the first', async () => {
+    const answers: ((end: boolean) => void)[] = [];
+    const ask = oneAtATime(() => new Promise<boolean>((resolve) => answers.push(resolve)));
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    const first = ask('12:1000');
+    const second = ask('40:9000');
+    await settled();
+    expect(answers).toHaveLength(1);
+    answers[0]?.(true);
+    await settled();
+    expect(answers).toHaveLength(2);
+    answers[1]?.(false);
+
+    expect([await first, await second]).toEqual([true, false]);
+  });
+});
+
+describe('the server asked about, when the answer comes', () => {
+  const asked = { pid: 12, port: 4400, version: '0.9.2' };
+
+  it.each([
+    ['its start reads the same', 5_000, 5_000],
+    ['its start reads a little differently', 5_000, 5_900],
+    ['its start cannot be read again', 5_000, undefined],
+    ['its start was never read', undefined, 5_000],
+  ])('is the one when %s', (_when, began, now) => {
+    expect(stillAsked(asked, began, asked, now)).toBe(true);
+  });
+
+  it.each([
+    ['another process is recorded', { ...asked, pid: 13 }, 5_000],
+    ['another version is recorded', { ...asked, version: '0.25.0' }, 5_000],
+    ['nothing is recorded', undefined, 5_000],
+    ['its id now runs a process started much later', asked, 3_600_000],
+  ])('is not when %s', (_when, record, now) => {
+    expect(stillAsked(asked, 5_000, record, now)).toBe(false);
   });
 });
 
