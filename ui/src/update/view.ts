@@ -24,6 +24,7 @@ export type TerminalReason =
   | 'held'
   | 'auth'
   | 'elsewhere'
+  | 'server'
   | 'lock';
 export type TerminalView = {
   // The person's switch, and whether the terminal's otea is the global npm package (the one case
@@ -165,6 +166,7 @@ const REASONS: readonly string[] = [
   'held',
   'auth',
   'elsewhere',
+  'server',
   'lock',
 ];
 const STATES: readonly string[] = ['idle', 'updating', 'done', 'unpublished', 'busy', 'failed'];

@@ -8,6 +8,7 @@ import { processAlive } from '../../src/app/presence.ts';
 import { OTEA_VERSION } from '../../src/cli/version.ts';
 import { type OlderServer, startOlderServer } from '../../test/older-server.ts';
 import { type AppServer, type Cli, type Connection, connect } from './server.ts';
+import { realSyncPort } from './terminal-real.ts';
 
 // The app opening a folder while a server of another version of its home is still running. It never
 // attaches to it: the new files under an old server draw blank pages.
@@ -110,6 +111,23 @@ describe('the app with a server of another version running', () => {
     },
     60_000,
   );
+
+  // What keeps the terminal's npm update from replacing the files under it (terminal-sync.ts).
+  it('knows that a server of another version runs, for the terminal’s update', async () => {
+    const port = realSyncPort({
+      app: OTEA_VERSION,
+      appBin: [],
+      workDir: dir,
+      enabled: () => true,
+      setEnabled: () => {},
+    });
+    expect(port.serverOfOther(OTEA_VERSION)).toBe(false);
+
+    older = await startOlderServer('npm', 'foreground');
+
+    expect(port.serverOfOther(OTEA_VERSION)).toBe(true);
+    expect(port.serverOfOther('0.9.2')).toBe(false);
+  }, 60_000);
 
   it('attaches to a server of its own version', async () => {
     older = await startOlderServer('npm', 'foreground', false, OTEA_VERSION);

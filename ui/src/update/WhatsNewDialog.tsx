@@ -255,7 +255,9 @@ function TerminalSaid({
       sync.state === 'busy'
         ? sync.reason === 'elsewhere'
           ? 'update.terminal.elsewhere'
-          : 'update.terminal.busy'
+          : sync.reason === 'server'
+            ? 'update.terminal.server'
+            : 'update.terminal.busy'
         : 'update.terminal.unpublished';
     return (
       <p className="wn-warn">
@@ -282,7 +284,9 @@ function TerminalSaid({
     return (
       <div className="wn-term">
         <p className="wn-warn">
-          {t(`update.terminal.why.${sync.reason as Exclude<typeof sync.reason, 'elsewhere'>}`)}
+          {t(
+            `update.terminal.why.${sync.reason as Exclude<typeof sync.reason, 'elsewhere' | 'server'>}`,
+          )}
           {sync.reason === 'broken'
             ? ` ${t(sync.rolledBack ? 'update.terminal.back' : 'update.terminal.notBack')}`
             : ''}

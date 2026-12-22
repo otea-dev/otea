@@ -164,7 +164,7 @@ describe('the terminal otea follows the app', () => {
   // A server running from those files would serve the new pages with its old code.
   it('does not replace the files under a running server of another version, and says so', async () => {
     let running = true;
-    const h = rig({ terminal: ['0.11.0'], oldServer: () => running });
+    const h = machine({ terminal: ['0.11.0'], oldServer: () => running });
 
     await h.sync.run('start');
 

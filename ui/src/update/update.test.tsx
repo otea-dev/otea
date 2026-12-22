@@ -507,6 +507,15 @@ describe('the terminal brought to the app', () => {
     expect(w.textContent).not.toMatch(/administrator|rights/);
   });
 
+  it('says a server of an earlier version runs, and what ends it', async () => {
+    const w = await windowOf(
+      { state: 'busy', reason: 'server', version: '0.11.0', from: '0.10.0' },
+      '0.10.0',
+    );
+    expect(w.textContent).toContain('otea serve stop');
+    expect(w.textContent).not.toContain('Something is using');
+  });
+
   it('says another copy of the app is installing, and that nothing could say none was', async () => {
     const w = await windowOf(
       { state: 'busy', reason: 'elsewhere', version: '0.11.0', from: '0.10.0' },

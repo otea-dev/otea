@@ -28,6 +28,12 @@ const en = {
   installing: 'Otea is still being installed. It opens by itself as soon as the installer is done.',
   updating: 'Updating Otea…',
   updatingNote: 'It reopens by itself in a few seconds.',
+  otherServer: 'Another Otea server is running',
+  otherServerDetail: (version: string | undefined) =>
+    `An otea serve of ${version ? `version ${version}` : 'an earlier version'} is running, and this app cannot use it. Otea can end it and start its own.`,
+  otherServerEnd: 'End it',
+  otherServerKept: (version: string | undefined) =>
+    `The otea serve of ${version ? `version ${version}` : 'an earlier version'} was left running, so this app opened nothing. End it with otea serve stop (Ctrl+C in its terminal works too), then open the project again.`,
   cancel: 'Cancel',
   updated: 'Otea updated',
   restart: 'restart',
@@ -83,6 +89,12 @@ const es: Copy = {
   installing: 'Otea todavía se está instalando. Se abre sola en cuanto termine el instalador.',
   updating: 'Actualizando Otea…',
   updatingNote: 'Se vuelve a abrir sola en unos segundos.',
+  otherServer: 'Hay otro servidor de Otea corriendo',
+  otherServerDetail: (version) =>
+    `Hay un otea serve de ${version ? `la versión ${version}` : 'una versión anterior'} corriendo, y esta app no puede usarlo. Otea puede cerrarlo y abrir el suyo.`,
+  otherServerEnd: 'Cerrarlo',
+  otherServerKept: (version) =>
+    `El otea serve de ${version ? `la versión ${version}` : 'una versión anterior'} quedó corriendo, así que esta app no abrió nada. Ciérralo con otea serve stop (también sirve Ctrl+C en su terminal) y vuelve a abrir el proyecto.`,
   cancel: 'Cancelar',
   updated: 'Otea se actualizó',
   restart: 'reiniciar',

@@ -12,8 +12,10 @@ import {
   rmSync,
   writeSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { processStartAsync } from '../../src/app/process-start.ts';
+import { readServeFile, running } from './server.ts';
 import { findOtea, realRun, terminalVersionNow } from './terminal.ts';
 import { runNpm } from './terminal-install.ts';
 import { lockDir, takeLock } from './terminal-lock.ts';
@@ -159,6 +161,10 @@ export function realSyncPort(o: {
           return undefined;
         }
       },
+    },
+    serverOfOther: (version) => {
+      const record = readServeFile(env.OTEA_HOME || join(homedir(), '.otea'));
+      return record !== undefined && record.version !== version && running(record.pid);
     },
     lock: (prefix) =>
       takeLock(prefix, {
