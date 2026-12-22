@@ -81,6 +81,8 @@ let posted: Posted[] = [];
 let newest = 2;
 let marks: Record<number, { seen: boolean; verdict: 'ok' | 'fix' | null }> = {};
 let notesAnswer: 'ok' | 'down' | 'refused' = 'ok';
+// How the next writes of a mark are answered; 200 once these are used up.
+let markAnswers: number[] = [];
 let handInDelay = 0;
 let clock = 1_000_000;
 const approve = vi.fn();
@@ -136,6 +138,8 @@ beforeEach(async () => {
   newest = 2;
   marks = {};
   notesAnswer = 'ok';
+  markAnswers = [];
+  localStorage.clear();
   handInDelay = 0;
   clock = 1_000_000;
   approve.mockClear();
@@ -155,7 +159,9 @@ beforeEach(async () => {
       if (url.endsWith('/notes') && notesAnswer === 'refused') {
         return new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 });
       }
-      if (url.endsWith('/review-marks')) return new Response(JSON.stringify(handIn()));
+      if (url.endsWith('/review-marks')) {
+        return new Response(JSON.stringify(handIn()), { status: markAnswers.shift() ?? 200 });
+      }
       return new Response(JSON.stringify({ item: { state: 'todo.doing' } }));
     }
     if (handInDelay) await new Promise((ok) => setTimeout(ok, handInDelay));
@@ -394,6 +400,43 @@ describe('Aprobar', () => {
     await change({ offline: false });
     await press('Aprobar');
     expect(says()).toContain('1 nota en cola');
+  });
+});
+
+describe('a verdict that could not be sent', () => {
+  const verdicts = () => seenPosts().filter((p) => p.body.verdict !== undefined);
+
+  it('can be given with no connection, stays through a closed review and goes when it opens', async () => {
+    await open({ offline: true, decide: undefined, judges: true });
+    await press('Está bien');
+    expect(seenPosts()).toEqual([]);
+    page?.unmount();
+    posted = [];
+    await open();
+    expect(verdicts().map((p) => p.body)).toEqual([
+      { evidence: 3, seen: true, verdict: 'ok', round: 2 },
+    ]);
+    await press('Anterior');
+  });
+
+  it('is tried again when the write failed with the computer there, and says so meanwhile', async () => {
+    markAnswers = [500];
+    await open();
+    await press('Hay que cambiarlo');
+    await goBack();
+    expect(says()).toContain('lo intenta otra vez');
+    await wait(3500);
+    expect(verdicts()).toHaveLength(2);
+    expect(says()).not.toContain('lo intenta otra vez');
+  }, 15_000);
+
+  it('is taken back and said when the computer refuses it', async () => {
+    markAnswers = [400, 400];
+    await open();
+    await press('Hay que cambiarlo');
+    await goBack();
+    expect(button('Hay que cambiarlo')?.getAttribute('aria-pressed')).toBe('false');
+    expect(says()).toContain('Otea no guardó lo que marcaste');
   });
 });
 
