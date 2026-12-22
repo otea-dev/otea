@@ -16,17 +16,38 @@
 Var pid
 !include "${BUILD_RESOURCES_DIR}\installer-look.nsh"
 
+; Ends what still runs from the install folder, but never the program that runs this: the template
+; runs the uninstaller from that folder when it cannot run its copy from %TEMP%, and its own kill
+; would then end the uninstaller. The folder goes by the environment, so a quote in the user's name
+; does not break the command.
+!macro oteaEndLeft
+  Push $0
+  Push $1
+  System::Call 'kernel32::GetCurrentProcessId() i .r0'
+  StrCpy $1 "$INSTDIR\"
+  System::Call 'kernel32::SetEnvironmentVariable(t "OTEA_ENDING", t r1)'
+  nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? { $$_.Path -and $$_.Path.StartsWith($$env:OTEA_ENDING, 'CurrentCultureIgnoreCase') -and $$_.ProcessId -ne $0 } | % { Stop-Process -Id $$_.ProcessId -Force }"`
+  Pop $1
+  Pop $1
+  Pop $0
+!macroend
+
 !macro customCheckAppRunning
   !ifndef BUILD_UNINSTALLER
     Call oteaDress
   !endif
+  ; The template's search and kill take every program whose path starts with $INSTDIR: with its
+  ; backslash, a sibling folder's (Programs\OteaBeta) is left alone.
+  Push $INSTDIR
+  StrCpy $INSTDIR "$INSTDIR\"
   !insertmacro IS_POWERSHELL_AVAILABLE
   !insertmacro _CHECK_APP_RUNNING
+  Pop $INSTDIR
   ; The template's search counts what it finds with .Count, which Windows PowerShell 5.1 does not
   ; give one process: an `otea wait` or `otea mcp` alone would outlive the update, on the old
-  ; version. Its kill ends one as well, and nothing where nothing runs.
+  ; version.
   ${If} $IsPowerShellAvailable == 0
-    !insertmacro KILL_PROCESS "${APP_EXECUTABLE_FILENAME}" 1
+    !insertmacro oteaEndLeft
   ${EndIf}
 !macroend
 

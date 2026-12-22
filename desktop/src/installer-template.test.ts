@@ -3,10 +3,7 @@
 // electron-builder's templates are not its public interface: an upgrade that changes what the macro
 // stands in for, or when it is called, must fail here, not ship an installer that skips the search
 // or keeps an unfinished window. Only where the desktop package is installed (CI's desktop job).
-import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -46,74 +43,6 @@ describe('the installer is shown over /S', () => {
     const all = ['installer.nsh', 'installer-look.nsh'].flatMap(build);
     expect(all.filter((line) => /\bSetSilent\b/i.test(line))).toEqual(['SetSilent normal']);
   });
-});
-
-describe('the installer’s ending of what is left', () => {
-  const macro = () =>
-    between(lines(join(desktop, 'build', 'installer.nsh')), '!macro oteaEndLeft', '!macroend');
-
-  it('is told the folder with its backslash and the process that runs it', () => {
-    expect(macro()).toEqual(
-      expect.arrayContaining([
-        "System::Call 'kernel32::GetCurrentProcessId() i .r0'",
-        'StrCpy $1 "$INSTDIR\\"',
-        'System::Call \'kernel32::SetEnvironmentVariable(t "OTEA_ENDING", t r1)\'',
-      ]),
-    );
-  });
-
-  // The command itself, over processes of the test's own, made to name what it would end instead of
-  // ending it.
-  it.runIf(process.platform === 'win32')(
-    'takes what runs under the folder, never its caller nor a neighbouring folder’s',
-    async () => {
-      const said = macro().find((line) => line.startsWith('nsExec::Exec')) as string;
-      const command = said.slice(said.indexOf('-C "') + 4, said.lastIndexOf('"'));
-      const kill = '| % { Stop-Process -Id $$_.ProcessId -Force }';
-      expect(command).toContain(kill);
-      const home = mkdtempSync(join(tmpdir(), 'otea-ending-'));
-      const running: ChildProcess[] = [];
-      const run = async (folder: string) => {
-        mkdirSync(join(home, folder), { recursive: true });
-        const program = join(home, folder, 'program.exe');
-        if (!existsSync(program)) copyFileSync(process.execPath, program);
-        const child = spawn(program, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
-        running.push(child);
-        await once(child, 'spawn');
-        return child.pid as number;
-      };
-      try {
-        // A quote in the user's name must not break the command.
-        const inside = await run(join('O’Brien', "it's", 'Otea'));
-        const caller = await run(join('O’Brien', "it's", 'Otea'));
-        await run(join('O’Brien', "it's", 'OteaBeta'));
-        const named = execFileSync(
-          join(process.env.SystemRoot as string, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            command
-              .replace(kill, '| % { $$_.ProcessId }')
-              .replaceAll('$$', '$')
-              .replace('$0', String(caller)),
-          ],
-          {
-            encoding: 'utf8',
-            env: { ...process.env, OTEA_ENDING: `${join(home, 'O’Brien', "it's", 'Otea')}\\` },
-          },
-        );
-        expect(named.split(/\s+/).filter(Boolean).map(Number)).toEqual([inside]);
-      } finally {
-        for (const child of running) child.kill();
-        await Promise.all(
-          running.map((child) => child.exitCode ?? child.signalCode ?? once(child, 'exit')),
-        );
-        rmSync(home, { recursive: true, force: true, maxRetries: 10 });
-      }
-    },
-    60_000,
-  );
 });
 
 describe.skipIf(!existsSync(templates))('the installer’s hold on the template', () => {
