@@ -148,11 +148,11 @@ describe('what is freed', () => {
     expect(existsSync(preview)).toBe(false);
     expect(existsSync(named)).toBe(false);
     expect(view().freed).toEqual({ files: 0, bytes: PREVIEW, at: NOW() });
-    const deletesAt = at(200 + TRASH_DAYS)();
+    const daysLeft = TRASH_DAYS;
     expect(view().trash).toEqual({
       files: 2,
       bytes: HEAVY,
-      items: [{ id, title: 'Closed', files: 2, bytes: HEAVY, deletesAt }],
+      items: [{ id, title: 'Closed', files: 2, bytes: HEAVY, daysLeft }],
     });
     // The text stays, and every entry keeps its name, size and date.
     expect(stored(note.sha256)).toBe(true);
@@ -161,7 +161,7 @@ describe('what is freed', () => {
       ['run.log', 'short log of Closed'.length],
       ['trace.log', HEAVY_BYTES],
     ]);
-    expect(entry(id, picture.id)).toMatchObject({ freedAt: NOW(), deletesAt });
+    expect(entry(id, picture.id)).toMatchObject({ freedAt: NOW(), trashDaysLeft: daysLeft });
     expect(freedAt(id, note.id)).toBeUndefined();
     expect(() => evidenceToServe(project, String(picture.id))).toThrow(/freed/);
   });
@@ -224,6 +224,42 @@ describe('the previews of a closed item past the time', () => {
     remakePreviews(project, paper, NOW);
     expect(state()).toBe('pending');
   });
+
+  it('are not counted as freed once made again, and are cleared again later', async () => {
+    const id = item('Closed');
+    // The header of a picture 1000 by 500; Notes hold the same bytes, so the file itself stays.
+    const png = Buffer.alloc(33);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    png.writeUInt32BE(1000, 16);
+    png.writeUInt32BE(500, 20);
+    const wide = attach(id, 'wide.png', png);
+    close(id);
+    captureToBandeja(project, { text: '', files: [{ filename: 'wide.png', bytes: png }] }, NOW);
+    const preview = previewOf(wide.sha256, 'image');
+    project.db
+      .prepare(`UPDATE evidence_facts SET state = 'ready', facts = ? WHERE sha256 = ?`)
+      .run(
+        JSON.stringify({ width: 1000, height: 500, previews: { widths: [320], type: 'webp' } }),
+        wide.sha256,
+      );
+    free(30);
+    expect(existsSync(preview)).toBe(false);
+    expect(view().freed.bytes).toBe(PREVIEW);
+
+    remakePreviews(project, wide, NOW);
+    useRunner(async (_tool, args) => {
+      writeFileSync(String(args.at(-1)), 'made again');
+      return { ok: true, stdout: Buffer.alloc(0) };
+    });
+    await sweepFacts(project, { tools: { ffmpeg: 'fake' } });
+    useRunner(undefined);
+    expect(existsSync(preview)).toBe(true);
+    expect(view().freed.bytes).toBe(0);
+
+    freeDue(project, env, NOW, UP);
+    expect(existsSync(preview)).toBe(false);
+    expect(view().freed.bytes).toBeGreaterThan(0);
+  });
 });
 
 describe('a preview job of a file that moves', () => {
@@ -269,9 +305,76 @@ describe('the trash', () => {
 
     expect(trashed(picture.sha256) || stored(picture.sha256)).toBe(false);
     expect(entry(id, picture.id)?.freedAt).toBe(NOW());
-    expect(entry(id, picture.id)?.deletesAt).toBeUndefined();
+    expect(entry(id, picture.id)?.trashDaysLeft).toBeUndefined();
     expect(view().freed).toMatchObject({ files: 2, bytes: HEAVY });
     expect(view().trash).toEqual({ files: 0, bytes: 0, items: [] });
+  });
+
+  it('says the days of use left, never a date that may have passed', () => {
+    const { id, picture } = inTrash();
+    const said = () => {
+      try {
+        evidenceToServe(project, String(picture.id));
+      } catch (error) {
+        return (error as Error).message;
+      }
+      return '';
+    };
+    // Nobody looked for a month: nothing of it counted, and no day has passed that is said.
+    expect(entry(id, picture.id)?.trashDaysLeft).toBe(TRASH_DAYS);
+    expect(said()).toContain(`deleted after ${TRASH_DAYS} more days of use`);
+    for (let day = 201; day <= 203; day++) look(day);
+    expect(entry(id, picture.id)?.trashDaysLeft).toBe(TRASH_DAYS - 3);
+    expect(said()).not.toContain('until 2026');
+  });
+
+  it('says a file is freed once it is in the trash, though a copy of it is still held', () => {
+    const { id, picture } = closedItem();
+    const copy = dirname(evidenceReadPath(project.dataDir, picture) as string);
+    useDiskHook((step, path) => {
+      if (step === 'purging' && path === copy) throw new Error('held');
+    });
+    free(30);
+    expect(trashed(picture.sha256) && existsSync(copy)).toBe(true);
+    expect(freedAt(id, picture.id)).toBe(NOW());
+    expect(view()).toMatchObject({ finishing: 0, trash: { files: 2 } });
+    // The next look takes the copy away once it is let go.
+    useDiskHook(undefined);
+    look(201);
+    expect(existsSync(copy)).toBe(false);
+  });
+
+  it('takes away again what a reader made just before the file moved', () => {
+    const id = item('Closed');
+    const picture = attach(id, 'shot.png', 'a single picture');
+    close(id);
+    const copy = join(project.dataDir, 'files', String(picture.id));
+    const preview = previewDir(project.dataDir, picture.sha256, 'image');
+    useDiskHook((step) => {
+      if (step !== 'moving') return;
+      for (const dir of [copy, preview]) {
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, 'late.png'), 'remade');
+      }
+    });
+    free(30);
+    expect(trashed(picture.sha256)).toBe(true);
+    expect(existsSync(copy) || existsSync(preview)).toBe(false);
+  });
+
+  it('says how many files another program holds, and brings them back once it lets go', () => {
+    const { id, picture, big } = inTrash();
+    let held = false;
+    useDiskHook((step) => {
+      if (step !== 'restoring' || held) return;
+      held = true;
+      throw new Error('held');
+    });
+    expect(restoreFiles(project, env, { item: id }, at(202))).toMatchObject({ files: 1, held: 1 });
+    useDiskHook(undefined);
+    look(202);
+    expect(stored(picture.sha256) && stored(big.sha256)).toBe(true);
+    expect(view(202).trash.files).toBe(0);
   });
 
   it('counts a clock that jumps as no more than the computer was on', () => {
@@ -288,6 +391,7 @@ describe('the trash', () => {
     expect(restoreFiles(project, env, { evidence: picture.id }, at(202))).toEqual({
       files: 1,
       bytes: picture.size,
+      held: 0,
     });
     expect(readFileSync(evidenceFile(project.dataDir, picture.sha256), 'utf8')).toBe(
       'picture of Closed',
@@ -390,8 +494,8 @@ describe('a clock that is not to be trusted', () => {
 });
 
 describe('everything is judged again before a file moves', () => {
-  const recorded = () => {
-    const made = closedItem();
+  const recorded = (closedOn = 1) => {
+    const made = closedItem('Closed', closedOn);
     project.db
       .prepare('INSERT INTO disk_policy (one, free_after_days, chosen_at) VALUES (1, 30, ?)')
       .run(NOW());
@@ -418,11 +522,10 @@ describe('everything is judged again before a file moves', () => {
     kept(made);
   });
 
-  it('a longer time chosen in between', () => {
-    const made = recorded();
+  it('a longer time chosen in between, with the item closed all along', () => {
+    // Closed 100 days ago: due at 30 days, not at 180.
+    const made = recorded(100);
     project.db.prepare('UPDATE disk_policy SET free_after_days = 180').run();
-    reopen(made.id, 100);
-    close(made.id, 100);
     kept(made);
   });
 
@@ -452,7 +555,7 @@ describe('everything is judged again before a file moves', () => {
     reopen(id);
     look(200);
     expect(freedAt(id, picture.id)).toBe(NOW());
-    expect(entry(id, picture.id)?.deletesAt).toBeUndefined();
+    expect(entry(id, picture.id)?.trashDaysLeft).toBeUndefined();
   });
 
   it('makes again the previews cleared for a record that is dropped', () => {
@@ -617,7 +720,7 @@ describe('a kill at any step', () => {
     rmSync(trashFile(project.dataDir, picture.sha256));
     look(201);
     expect(entry(id, picture.id)?.freedAt).toBe(NOW());
-    expect(entry(id, picture.id)?.deletesAt).toBeUndefined();
+    expect(entry(id, picture.id)?.trashDaysLeft).toBeUndefined();
   });
 
   it('keeps a file an open item took in the meantime', () => {

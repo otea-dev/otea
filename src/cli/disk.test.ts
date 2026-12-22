@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { finishFreeing, freeDue, trashFile } from '../app/disk.ts';
+import { finishFreeing, freeDue, trashFile, useDiskHook } from '../app/disk.ts';
 import { evidenceFile } from '../app/evidence.ts';
 import { attachFiles } from '../app/intake.ts';
 import { createItem } from '../app/items.ts';
@@ -142,15 +142,28 @@ describe('otea space', () => {
     expect(done.out).toContain('Moved 24 B in 2 files to the trash');
     expect(inTrash()).toBe(true);
     const item = await person('show', 'TASKS-1');
-    expect(item.out).toMatch(/shot\.png.*in the trash until \d{4}-\d\d-\d\d/);
+    expect(item.out).toMatch(/shot\.png.*in the trash for 7 more days of use/);
     const shown = await person('space');
-    expect(shown.out).toMatch(/TASKS-1 Old: 2 files, 24 B, deleted on \d{4}-\d\d-\d\d/);
+    expect(shown.out).toMatch(/TASKS-1 Old: 2 files, 24 B, deleted after 7 more days of use/);
 
     const back = await person('space', 'restore', 'TASKS-1');
     expect(back.code, back.err).toBe(0);
     expect(back.out).toContain('Brought back 24 B in 2 files');
     expect(inPlace()).toBe(true);
     expect((await person('space', 'restore', 'TASKS-1')).code).not.toBe(0);
+  });
+
+  it('says that another program holds the files, and that they come back on their own', async () => {
+    expect((await person('space', 'free-after', '30', '--yes')).code).toBe(0);
+    useDiskHook((step) => {
+      if (step === 'restoring') throw new Error('held');
+    });
+    const held = await person('space', 'restore', 'TASKS-1');
+    useDiskHook(undefined);
+    expect(held.out + held.err).toContain('2 files: another program has them open');
+    expect(held.out + held.err).toContain('come back on their own once it lets go');
+    look();
+    expect(inPlace()).toBe(true);
   });
 
   it('refuses an agent', async () => {
