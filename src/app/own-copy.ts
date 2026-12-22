@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { guardedBranch } from '../core/board/model.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
 import { checksFor } from './checks.ts';
-import { checkEnv, DEFAULT_BUDGET_MS, redact } from './checks-run.ts';
+import { checkEnv, redact } from './checks-run.ts';
 import { DEPS_BUDGET_MS, makeCopy, prefixOf } from './copy.ts';
 import { repoOfItem } from './gates.ts';
 import { oteaHome } from './home.ts';
@@ -174,5 +174,5 @@ export function checksLine(project: Project, repo: string): string | undefined {
     took.length === 0
       ? ''
       : ` and take about ${Math.max(1, Math.round(took.reduce((a, b) => a + b, 0) / took.length / 60))} min`;
-  return `Otea runs the project's checks when you hand in (${checks.map(({ name, run }) => `${name}: ${run}`).join('; ')}${about}; accepted by the person on ${accepted.at.slice(0, 10)}): run only what you need while you work, never to repeat them. Otea does for you the commit, the diff and the checks' output. In the foreground the handoff stops by itself after ${Math.round(DEFAULT_BUDGET_MS / 1000)} s of checks, saying what passed and what is left (no failure): run the same command again and it goes on where it was, with a longer --budget if one check needs it.`;
+  return `Otea runs the project's checks when you hand in (${checks.map(({ name, run }) => `${name}: ${run}`).join('; ')}${about}; accepted by the person on ${accepted.at.slice(0, 10)}): run only what you need while you work, never to repeat them. Otea attaches the diff and their output.`;
 }

@@ -532,13 +532,26 @@ describe('nextText, what the item starts with', () => {
     );
   });
 
-  it('points to otea show for a value too long to give whole', () => {
-    const long = `${'Musgo verde. '.repeat(60)}FIN`;
-    const text = nextText(def, { ...doing, fields: { ...base.fields, fdesc: long } });
-    const line = text.split('\n').find((each) => each.startsWith('  Descripción: ')) ?? '';
-    expect(line).not.toContain('FIN');
-    expect(line.endsWith('… (the whole of it: otea show CRI-12)')).toBe(true);
-    expect(line.length).toBeLessThan(560);
+  // A request cut in two cost a second command that printed the whole item and this text again, so
+  // the one who takes it reads it whole; only --brief and a very long value are cut.
+  it('gives the request whole, and points to otea show in brief or when it is very long', () => {
+    const line = (words: number, brief?: true) => {
+      const long = `${'Musgo verde. '.repeat(words)}FIN`;
+      const text = nextText(def, {
+        ...doing,
+        fields: { ...base.fields, fdesc: long },
+        ...(brief ? { brief } : {}),
+      });
+      return text.split('\n').find((each) => each.startsWith('  Descripción: ')) ?? '';
+    };
+    expect(line(120).endsWith('FIN')).toBe(true);
+    for (const [cut, most] of [
+      [line(120, true), 560],
+      [line(300), 2060],
+    ] as const) {
+      expect(cut.endsWith('… (the whole of it: otea show CRI-12)')).toBe(true);
+      expect(cut.length).toBeLessThan(most);
+    }
   });
 });
 
