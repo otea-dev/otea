@@ -45,16 +45,38 @@ export function isShown(element: Element | null | undefined): boolean {
   return true;
 }
 
+// Another screen is painted over it: what the page shows at its middle belongs to neither side of it
+// and covers it whole. A notice or a bar that only crosses it does not.
+export function isCovered(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) return false;
+  let top = document.elementFromPoint?.((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+  for (; top && !top.contains(element) && !element.contains(top); top = top.parentElement) {
+    const over = top.getBoundingClientRect();
+    if (
+      over.left <= box.left &&
+      over.top <= box.top &&
+      over.right >= box.right &&
+      over.bottom >= box.bottom
+    )
+      return true;
+  }
+  return false;
+}
+
+export const inSight = (element: Element | null | undefined): boolean =>
+  !!element && isShown(element) && !isCovered(element);
+
 const seatsOf = (id: object, box?: string) =>
   [...taken].filter((seat) => seat.id === id && (box === undefined || seat.box === box));
 
 // The box is in sight, its text box with it (which dictation itself hides while it listens).
 export function seated(id: object, box?: string): boolean {
   return seatsOf(id, box).some((seat) => {
-    if (!isShown(seat.element)) return false;
+    if (!inSight(seat.element)) return false;
     if (!seat.field) return true;
     const field = seat.field();
-    return !!field?.isConnected && isShown(field.parentElement);
+    return !!field?.isConnected && inSight(field.parentElement);
   });
 }
 

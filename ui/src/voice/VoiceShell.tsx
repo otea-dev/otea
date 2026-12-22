@@ -6,10 +6,10 @@ import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { hearing, subscribeHearing } from './hearing.ts';
 import { onWords, takeWords, type Waiting, waitingWords } from './kept.ts';
-import { isShown, watchSeats } from './seats.ts';
+import { inSight, watchSeats } from './seats.ts';
 
 // Read from the page, not from the seats: it holds even where they would be wrong.
-const boxInSight = () => [...document.querySelectorAll('.vc-box')].some(isShown);
+const boxInSight = () => [...document.querySelectorAll('.vc-box')].some(inSight);
 
 function Offer({ box, words }: Waiting) {
   const [copied, setCopied] = useState(false);
@@ -42,6 +42,11 @@ export function VoiceShell() {
   const [, again] = useReducer((n: number) => n + 1, 0);
   const waiting = typeof window === 'undefined' ? [] : waitingWords();
   useEffect(() => onWords(again), []);
+  // Another tab took them or threw them away.
+  useEffect(() => {
+    window.addEventListener('storage', again);
+    return () => window.removeEventListener('storage', again);
+  }, []);
   // Only while there is something to say is the page watched.
   useEffect(() => (open ? watchSeats(again) : undefined), [open]);
   const lost = open !== null && !boxInSight();

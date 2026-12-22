@@ -62,3 +62,13 @@ it('keeps offering words that have no box, to copy or to discard', async () => {
   expect(waitingWords()).toEqual([]);
   expect(root().textContent).toBe('');
 });
+
+it('stops offering words another tab has taken', async () => {
+  keepWords(boxKey('ask:elsewhere'), 'Palabras de otra pestaña.');
+  await open();
+  expect(root().textContent).toContain('Palabras de otra pestaña.');
+  localStorage.clear();
+  await act(async () => void window.dispatchEvent(new Event('storage')));
+  await settle();
+  expect(root().textContent).toBe('');
+});

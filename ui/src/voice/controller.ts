@@ -532,6 +532,8 @@ export function createDictation(deps: Deps) {
       await press(owner, undefined, model, false, () => forget(model));
     },
     remove: async (model: ModelId) => {
+      // What was heard is written before its model goes.
+      if (state.kind === 'listening' || state.kind === 'finishing') await stop();
       cancel();
       deps.engine.release();
       const mine = turn;

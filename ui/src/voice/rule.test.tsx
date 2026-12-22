@@ -2,7 +2,7 @@
 import { act, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../i18n/i18n.ts';
-import { type Mounted, mount, press, settle } from '../test-dom.tsx';
+import { type Mounted, mount } from '../test-dom.tsx';
 import { dictation, installDictation } from './controller.ts';
 import { installPanel, useDictation } from './Dictation.tsx';
 import { waitingWords } from './kept.ts';
@@ -23,6 +23,7 @@ beforeEach(() => {
   fake = fakeDictation();
   installDictation(fake.deps);
   chunk = Promise.resolve();
+  painted();
   installPanel(async () => {
     await chunk;
     return import('./panel.tsx');
@@ -45,6 +46,7 @@ interface Shown {
   hidden: boolean;
   unseen: boolean;
   inert: boolean;
+  covered: boolean;
   name: string;
 }
 const SHOWN: Shown = {
@@ -54,6 +56,7 @@ const SHOWN: Shown = {
   hidden: false,
   unseen: false,
   inert: false,
+  covered: false,
   name: 'box:one',
 };
 
@@ -76,19 +79,40 @@ function Host() {
   const [shown, set] = useState(SHOWN);
   show = (change) => set((was) => ({ ...was, ...change }));
   return (
-    <div
-      hidden={shown.hidden}
-      inert={shown.inert}
-      style={shown.unseen ? { display: 'none' } : undefined}
-    >
-      {shown.there ? <Screen name={shown.name} box={shown.box} field={shown.field} /> : null}
-    </div>
+    <>
+      <div
+        hidden={shown.hidden}
+        inert={shown.inert}
+        style={shown.unseen ? { display: 'none' } : undefined}
+      >
+        {shown.there ? <Screen name={shown.name} box={shown.box} field={shown.field} /> : null}
+      </div>
+      {shown.covered ? <div className="layer" /> : null}
+      <div className="toast" />
+    </>
   );
 }
 
+// What a browser paints: a screen over everything while there is one, and a notice that stands on the
+// middle of the box without covering it. Every box measures the same here.
+const painted = () => {
+  const whole = { left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 };
+  const small = { left: 40, top: 40, right: 60, bottom: 60, width: 20, height: 20 };
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return (this.classList.contains('toast') ? small : whole) as DOMRect;
+  });
+  Object.assign(document, {
+    elementFromPoint: () => document.querySelector('.layer') ?? document.querySelector('.toast'),
+  });
+};
+
 const $ = (selector: string) => page?.root.querySelector<HTMLElement>(selector) ?? null;
+// Turns of the event loop with no timer between them: a timer of nothing takes some 15 ms on Windows,
+// and this file waits thousands of times.
 const turns = async () => {
-  for (let i = 0; i < 6; i++) await settle();
+  await act(async () => {
+    for (let i = 0; i < 30; i++) await new Promise((resolve) => setImmediate(resolve));
+  });
 };
 const to = async (change: Partial<Shown>) => {
   await act(async () => show(change));
@@ -97,6 +121,10 @@ const to = async (change: Partial<Shown>) => {
 const speak = async () => {
   await act(async () => fake.speak());
   await turns();
+};
+const press = async (el: HTMLElement | null) => {
+  if (!el) throw new Error('nothing to press');
+  await act(async () => el.click());
 };
 const tapMic = async () => {
   await press($('.vc-mic'));
@@ -183,6 +211,7 @@ const WAYS: [string, Partial<Shown>][] = [
   ['something above is not displayed', { unseen: true }],
   ['something above is inert', { inert: true }],
   ['it becomes another box', { name: 'box:two' }],
+  ['another screen is painted over it', { covered: true }],
 ];
 
 describe.each(STATES)('%s', (_state, reach) => {

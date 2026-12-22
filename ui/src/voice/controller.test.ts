@@ -311,6 +311,17 @@ describe('dictation', () => {
     expect(w.dictation.state()).toMatchObject({ kind: 'error', code: 'corrupt' });
   });
 
+  it('writes what was heard before the model it was heard with is deleted', async () => {
+    const w = world();
+    w.have.add('parakeet');
+    await w.dictation.press(w.owner);
+    await settle();
+    w.speak();
+    await settle();
+    await w.dictation.remove('parakeet');
+    expect(w.inserted).toEqual(['Hola desde el micrófono.']);
+  });
+
   it.each([
     ['cancelled', (w: ReturnType<typeof world>) => w.dictation.cancel()],
     ['deleted', (w: ReturnType<typeof world>) => void w.dictation.remove('parakeet')],
