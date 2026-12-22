@@ -4,6 +4,9 @@ param([string]$Previous, [string]$Next, [string]$Out)
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'for a CI runner only' }
 New-Item -ItemType Directory -Force $Out | Out-Null
+# The installer as the app starts it: without this step's PowerShell 7 module path, under which the
+# installer finds Windows PowerShell unusable and takes its other way (tasklist).
+$env:PSModulePath = @([Environment]::GetEnvironmentVariable('PSModulePath', 'User'), [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine') | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\7' }) -join ';'
 $dir = "$env:LOCALAPPDATA\Programs\Otea"
 $log = Join-Path $Out 'measure.txt'
 function Say($line) { Write-Host $line; Add-Content $log $line }
@@ -41,7 +44,7 @@ function Case($label, [string[]]$agents, [string[]]$arguments) {
   $env:OTEA_BIN = "$dir\resources\bin\otea.cmd"
   foreach ($agent in $agents) {
     # `mcp` reads its requests from a pipe that stays open.
-    $line = if ($agent -eq 'mcp') { "ping -n 900 127.0.0.1 | `"$env:OTEA_BIN`" mcp" } else { "`"$env:OTEA_BIN`" wait --turn agent --as prober --timeout 30m" }
+    $line = if ($agent -eq 'mcp') { "ping -n 900 127.0.0.1 | `"$env:OTEA_BIN`" mcp" } else { "`"$env:OTEA_BIN`" wait --turn agent --as prober-$label --timeout 30m" }
     Start-Process -FilePath cmd.exe -ArgumentList "/d /s /c `"$line`"" -WorkingDirectory $project -WindowStyle Hidden `
       -RedirectStandardOutput "$Out\$label-$agent.out" -RedirectStandardError "$Out\$label-$agent.err" | Out-Null
   }
