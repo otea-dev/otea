@@ -200,9 +200,15 @@ export type Cut = {
   record(): Promise<void>;
   // The installer did not start: nothing was ended.
   forget(): void;
+  // A quit that installs on its own ends them too: true when this one is to be held, and `quit`
+  // is then called once the list is kept (or in QUIT_MS at most).
+  holdQuit(quit: () => void): boolean;
   // After the update: what it ended and is not running again, as it stands when asked.
   after(): Promise<CutLine[]>;
 };
+
+// The longest a quit waits for the list.
+const QUIT_MS = 5_000;
 
 export function createCut(o: {
   userData: string;
@@ -236,18 +242,33 @@ export function createCut(o: {
   const found = read();
   const kept = found && found.from !== o.current ? found : undefined;
   forget();
+  const record = async () => {
+    if (!ends) return;
+    forget();
+    const runs = (await list())?.runs ?? [];
+    if (runs.length === 0) return;
+    try {
+      writeFileSync(file, JSON.stringify({ from: o.current, runs } satisfies Kept));
+    } catch {
+      // Without the record the window only says nothing after the update.
+    }
+  };
+  let held = false;
   return {
     before: async () => ({ ends, lines: lines((await list())?.runs ?? []) }),
-    record: async () => {
-      if (!ends) return;
-      forget();
-      const runs = (await list())?.runs ?? [];
-      if (runs.length === 0) return;
-      try {
-        writeFileSync(file, JSON.stringify({ from: o.current, runs } satisfies Kept));
-      } catch {
-        // Without the record the window only says nothing after the update.
-      }
+    record,
+    holdQuit: (quit) => {
+      if (!ends || held) return false;
+      held = true;
+      let late: NodeJS.Timeout | undefined;
+      const limit = new Promise<void>((done) => {
+        late = setTimeout(done, QUIT_MS);
+      });
+      void Promise.race([record(), limit]).then(() => {
+        clearTimeout(late);
+        quit();
+      });
+      return true;
     },
     forget,
     after: async () => {

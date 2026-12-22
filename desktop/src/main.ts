@@ -490,6 +490,12 @@ class Shell {
         this.installOnMacQuit();
         return;
       }
+      // A Windows quit that installs ends the agents' processes too: their list is kept first.
+      const installs = ready && !FAKE && electronUpdater.autoUpdater.autoInstallOnAppQuit;
+      if (installs && this.cut.holdQuit(() => app.quit())) {
+        event.preventDefault();
+        return;
+      }
       this.quitting = true;
       this.detach();
       this.server?.kill();
