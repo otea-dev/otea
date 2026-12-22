@@ -109,9 +109,9 @@ describe('the list of released versions', () => {
   it('is read from the releases feed, the tags that are versions', async () => {
     const link = (tag: string) =>
       `<entry><link rel="alternate" type="text/html" href="https://github.com/otea-dev/otea/releases/tag/${tag}"/></entry>`;
-    expect(await feed(['v0.22.0', 'v0.21.0-rc.1', 'nightly', 'v0.21.0'].map(link).join(''))).toEqual(
-      ['0.22.0', '0.21.0'],
-    );
+    expect(
+      await feed(['v0.22.0', 'v0.21.0-rc.1', 'nightly', 'v0.21.0'].map(link).join('')),
+    ).toEqual(['0.22.0', '0.21.0']);
   });
 
   it('is unknown when the feed does not answer or names none', async () => {

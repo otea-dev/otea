@@ -118,8 +118,8 @@ describe('startUpdates', () => {
     await run.settle();
     expect(run.updater.download).toHaveBeenCalledTimes(1);
     expect(run.notices).toEqual([{ kind: 'restart', version: '0.2.0' }]);
-    // Nothing more to fetch until the restart.
-    expect(run.stopped()).toBe(true);
+    // It goes on looking: a newer one may come out before the restart.
+    expect(run.stopped()).toBe(false);
   });
 
   it('keeps quiet when a check or a download fails, and tries again later', async () => {
@@ -254,16 +254,16 @@ describe('a look the person asks for', () => {
     expect(run.looks).toEqual(['start', 'failed']);
   });
 
-  it('does not look again while a version is ready or only to download', async () => {
-    const ready = asked(['0.2.0']);
-    await ready.flow.lookNow();
-    await ready.flow.lookNow();
-    expect(ready.check).toHaveBeenCalledTimes(1);
-
-    const link = asked(['0.2.0'], 'notify');
-    await link.flow.lookNow();
-    await link.flow.lookNow();
-    expect(link.check).toHaveBeenCalledTimes(1);
+  it('looks again while a version is ready or only to download', async () => {
+    for (const mode of ['install', 'notify'] as const) {
+      const run = asked(['0.2.0', '0.3.0'], mode);
+      await run.flow.lookNow();
+      await new Promise((done) => setTimeout(done, 0));
+      await run.flow.lookNow();
+      await new Promise((done) => setTimeout(done, 0));
+      expect(run.check).toHaveBeenCalledTimes(2);
+      expect(run.phases.at(-1)).toBe(mode === 'install' ? 'ready:0.3.0' : 'link:0.3.0');
+    }
   });
 
   it('a download that fails is no failed look: the look was answered', async () => {

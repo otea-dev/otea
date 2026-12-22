@@ -31,6 +31,7 @@ import {
   type NativeImage,
   Notification,
   nativeTheme,
+  autoUpdater as nativeUpdater,
   net,
   shell,
   systemPreferences,
@@ -46,6 +47,7 @@ import {
   type LinkState,
 } from './command-link.ts';
 import { COPY, type Copy, type Lang, langOf } from './copy.ts';
+import { electronPort } from './electron-port.ts';
 import { fakeSource } from './fake-updates.ts';
 import { showNotice, whenAsked } from './front.ts';
 import { type Icons, loadIcons, type Theme } from './icons.ts';
@@ -106,7 +108,7 @@ import { cooldown, throttle } from './throttle.ts';
 import { keepInTray } from './tray-close.ts';
 import { createUpdateDesk } from './update-desk.ts';
 import { restartWithNotice } from './update-restart.ts';
-import { type Notice, startUpdates, updateMode } from './updates.ts';
+import { type Notice, type Restart, startUpdates, type UpdateFlow, updateMode } from './updates.ts';
 import { stepZoom, wheelPace, type ZoomMove, zoomKey } from './zoom.ts';
 
 const { values: options } = parseArgs({
@@ -368,6 +370,10 @@ class Shell {
   private opening: string | undefined;
   private pickerError: string | undefined;
   private update: Notice | undefined;
+  // When the app looks for a newer Otea (updates.ts); none in a development run.
+  flow: UpdateFlow | undefined;
+  // A Mac hands the downloaded file to its installer at the quit itself (electron-port.ts).
+  private installedOnQuit = false;
   private readonly macCommand: string | undefined =
     IS_MAC && app.isPackaged ? join(process.resourcesPath, 'bin', 'otea') : undefined;
 
@@ -412,8 +418,11 @@ class Shell {
     });
     this.win.on('focus', () => {
       if (IS_WIN) this.win.flashFrame(false);
+      // Back after hours away: a newer Otea may be out.
+      this.flow?.wake();
     });
     this.win.on('show', () => {
+      this.flow?.wake();
       this.drawOverlay();
       // The offer to add Otea to the applications menu waits for a window in sight.
       setTimeout(() => void this.offerMenuEntry(), 2_000).unref();
@@ -467,6 +476,13 @@ class Shell {
         event.preventDefault();
         void this.waitForSync().then(() => app.quit());
         return;
+      }
+      if (IS_MAC && !FAKE && this.update?.kind === 'restart' && !this.restarting) {
+        if (!this.installedOnQuit) {
+          event.preventDefault();
+          this.installOnMacQuit();
+          return;
+        }
       }
       this.quitting = true;
       this.detach();
@@ -721,15 +737,47 @@ class Shell {
     return this.pickerState();
   }
 
+  // Quitting a Mac with an update ready applies it, and does not open the app again.
+  private installOnMacQuit(): void {
+    this.installedOnQuit = true;
+    this.quitting = true;
+    const { autoUpdater } = electronUpdater;
+    autoUpdater.autoRunAppAfterInstall = false;
+    nativeUpdater.once('error', () => app.quit());
+    // Never a quit that does not end.
+    setTimeout(() => app.quit(), 60_000).unref();
+    autoUpdater.quitAndInstall();
+  }
+
   // An update to tell about: the window says it (the desk's capsule, its row, Configuración) from
-  // `updates`; here it is an item in the tray menu.
-  setUpdate(notice: Notice): void {
+  // `updates`; here it is an item in the tray menu. None: the one that was ready is gone.
+  setUpdate(notice: Notice | undefined): void {
     this.update = notice;
     this.buildMenu();
   }
 
-  // «Restart and update»: waits once for npm, then really updates (its quit is not held again).
+  // What «Restart and update» is doing. A newer one found is said in the window, so a tap on the
+  // tray's item brings it into sight.
+  restartState(restart: Restart | undefined): void {
+    this.updates.center.setRestart(restart);
+    if (restart?.state === 'newer' && !this.win.isVisible()) this.show();
+  }
+
+  // «Restart and update», or the tray's item. The app's own flow looks for a newer one first and
+  // downloads it; then, once, it is applied.
   actOnUpdate(): void {
+    if (this.update?.kind === 'download') {
+      void shell.openExternal(this.update.url);
+      return;
+    }
+    if (this.restarting || this.updateAsked) return;
+    void this.flow?.restart().then((go) => {
+      if (go) this.applyUpdate();
+    });
+  }
+
+  // Waits once for npm, then really updates (its quit is not held again).
+  private applyUpdate(): void {
     const asked = this.update?.kind === 'restart' && !FAKE && !this.restarting;
     if (asked) {
       // From the tap: nothing else starts npm, any quit waits for this update, and the button says what
@@ -745,6 +793,7 @@ class Shell {
       if (asked && !this.restarting) {
         this.updateAsked = false;
         this.updates.sync.thaw();
+        this.flow?.resume();
       }
     });
   }
@@ -764,6 +813,16 @@ class Shell {
       // The installer runs silently for several seconds with no window, which looked like a crash:
       // say first that Otea is updating and reopens by itself.
       let notice: BrowserWindow | undefined;
+      // The installer could not start: the app stays, so the notice goes and the window returns.
+      const recover = () => {
+        this.quitting = false;
+        this.restarting = false;
+        this.updateAsked = false;
+        this.updates.sync.thaw();
+        this.flow?.resume();
+        if (notice && !notice.isDestroyed()) notice.destroy();
+        this.show();
+      };
       void restartWithNotice({
         show: () => {
           this.win.hide();
@@ -779,19 +838,21 @@ class Shell {
         sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
         install: () => {
           this.quitting = true;
-          electronUpdater.autoUpdater.quitAndInstall(true, true);
+          const { autoUpdater } = electronUpdater;
+          // A Mac's installer answers later; a Windows or Linux one says at once that it cannot.
+          if (IS_MAC) nativeUpdater.once('error', recover);
+          let failed: unknown;
+          const onError = (error: unknown) => {
+            failed = error;
+          };
+          autoUpdater.once('error', onError);
+          autoUpdater.quitAndInstall(true, true);
+          autoUpdater.removeListener('error', onError);
+          if (failed) throw failed;
         },
-        // The installer could not start: the app stays, so the notice goes and the window returns.
-        recover: () => {
-          this.quitting = false;
-          this.restarting = false;
-          this.updateAsked = false;
-          this.updates.sync.thaw();
-          if (notice && !notice.isDestroyed()) notice.destroy();
-          this.show();
-        },
+        recover,
       });
-    } else if (update?.kind === 'download') void shell.openExternal(update.url);
+    }
   }
 
   // The update as the desk's page reaches it (update-desk.ts): what main knows, what it keeps across
@@ -804,12 +865,13 @@ class Shell {
       ? join(process.resourcesPath, 'whats-new')
       : join(import.meta.dirname, '..', '..', 'whats-new'),
     fetch: (url, init) => net.fetch(url, init),
-    ...(FAKE ? { notesOf: FAKE.notesOf } : {}),
+    ...(FAKE ? { notesOf: FAKE.notesOf, versionsOf: FAKE.versionsOf } : {}),
     send: (view) => {
       if (!this.win.isDestroyed()) this.win.webContents.send('update:changed', view);
     },
     openExternal: (url) => void shell.openExternal(url),
     restart: () => this.actOnUpdate(),
+    cancelRestart: () => this.flow?.cancelRestart(),
     terminal: () => (FAKE ? FAKE.terminalVersion() : terminalVersionNow()),
     sync: FAKE
       ? FAKE.sync(FAKE.current() ?? app.getVersion())
@@ -1165,27 +1227,16 @@ function wireUpdates(shellInstance: Shell): void {
   if (!FAKE) setTimeout(() => void shellInstance.updates.sync.run('start'), 8_000).unref();
   const { autoUpdater } = electronUpdater;
   if (!FAKE) {
-    autoUpdater.autoDownload = false;
-    // An update downloaded is applied when Otea quits, even if nobody clicks the notice.
-    autoUpdater.autoInstallOnAppQuit = mode === 'install';
     autoUpdater.logger = null;
     // An AppImage that updates is renamed with its version: the menu entry follows the new name.
     autoUpdater.on('appimage-filename-updated', (file) =>
       shellInstance.followMenuEntry('renamed', file),
     );
   }
+  // electron-port.ts also says what installs on quit: a download is applied when Otea next quits.
+  const updater = FAKE ? FAKE.updater : electronPort(autoUpdater, process.platform);
   const flow = startUpdates({
-    updater: FAKE
-      ? FAKE.updater
-      : {
-          check: async () => {
-            const result = await autoUpdater.checkForUpdates();
-            return result?.isUpdateAvailable ? result.updateInfo.version : undefined;
-          },
-          download: async () => {
-            await autoUpdater.downloadUpdate();
-          },
-        },
+    updater,
     mode,
     releasesUrl: RELEASES_URL,
     every: (ms, run) => {
@@ -1200,8 +1251,11 @@ function wireUpdates(shellInstance: Shell): void {
       else center.failedLook();
     },
     onNotice: (notice) => shellInstance.setUpdate(notice),
+    onWithdraw: () => shellInstance.setUpdate(undefined),
+    onRestart: (restart) => shellInstance.restartState(restart),
     log: (text) => console.warn(text),
   });
+  shellInstance.flow = flow;
   // «Buscar actualizaciones» in the window: the same updater's look, never another one.
   shellInstance.updates.attachLook(flow.lookNow);
 }

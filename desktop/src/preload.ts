@@ -54,7 +54,8 @@ if (location.protocol === 'file:') {
     told: (version: string) => ipcRenderer.invoke('update:told', version),
     confirmed: () => ipcRenderer.invoke('update:confirmed'),
     restart: (): Promise<void> => ipcRenderer.invoke('update:restart'),
-    openRelease: (which?: 'current'): Promise<void> =>
+    cancelRestart: (): Promise<void> => ipcRenderer.invoke('update:cancel-restart'),
+    openRelease: (which?: 'current' | 'all'): Promise<void> =>
       ipcRenderer.invoke('update:open-release', which),
     // «Buscar actualizaciones»: a call with no argument.
     look: (): Promise<unknown> => ipcRenderer.invoke('update:look'),
