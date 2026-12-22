@@ -198,6 +198,8 @@ describe('Devolver inside the reader', () => {
     await frames();
     expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
     // The reader goes, and no box of notes was opened on the page behind it to press Devolver again.
+    // Its going takes real time, which a fast machine has not spent in those frames.
+    for (let i = 0; i < 200 && dialog() !== null; i++) await frames(1);
     expect(dialog()).toBeNull();
     expect(root.querySelector('.notes textarea')).toBeNull();
   });
