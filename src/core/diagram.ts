@@ -4,9 +4,11 @@
 // nodes, `-->`-style edges with an optional `|label|`, `subgraph` blocks as zones). Nothing in a file
 // is run or read as HTML. A Mermaid file outside the subset does not parse: the module shows its
 // source and the line that stopped the parser. A `.diagram.json` that does not read is refused when
-// attached. The diagram module (ui/src/diagram.ts) lays out what `parseDiagram` returns.
+// attached. The diagram module (ui/src/diagram.ts) lays out what `parseDiagram` returns. Every text
+// of a file is an agent's: it is kept on one line, and quoted where it is read in a sentence.
 
-import type { AnyPlace, EdgeStyle } from './note-place.ts';
+import { type AnyPlace, boxNamed, DIAGRAM_ID, type EdgeStyle, ID_LENGTH } from './note-place.ts';
+import { oneLine, quoteAgent } from './quote.ts';
 
 export type Direction = 'LR' | 'RL' | 'TD' | 'BT';
 
@@ -33,7 +35,7 @@ export type Diagram = {
 
 // A failure says why as data (`why`, and `at`, the text it stopped at) for the page to word in its
 // language; `message` is the English the CLI and agents read.
-export type ParseFailure = 'header' | 'unread' | 'edge' | 'edgeEnd' | 'empty';
+export type ParseFailure = 'header' | 'unread' | 'edge' | 'edgeEnd' | 'empty' | 'limit';
 
 export type Parsed =
   | { ok: true; diagram: Diagram }
@@ -46,7 +48,7 @@ const NODE =
 const EDGE = /^(-\.->|==>|-->|---|-\.-|--\s+([^-][^>]*?)\s+-->)(?:\|([^|]*)\|)?/;
 
 function labelOf(raw: string): { title: string; sub?: string } {
-  const text = raw.replace(/^"(.*)"$/, '$1').trim();
+  const text = oneLine(oneLine(raw).replace(/^"(.*)"$/, '$1'));
   const split = text.indexOf(' · ');
   if (split < 0) return { title: text };
   return { title: text.slice(0, split).trim(), sub: text.slice(split + 3).trim() };
@@ -59,11 +61,13 @@ const SUBGRAPH = /^subgraph\b\s*(.*)$/;
 const SUBGRAPH_NAMED = /^([A-Za-z0-9_]+)\s*\[(.*)\]$/;
 
 // `subgraph id[Label]`, or `subgraph A title`, whose id is the title with what an id cannot hold
-// taken out. Never a failure: a subgraph line was always accepted.
-function zoneOfLine(rest: string, number: number): DocZone {
+// taken out. An untitled one takes the first free `zone1`, `zone2`..., which no other line moves.
+// Never a failure: a subgraph line was always accepted.
+function zoneOfLine(rest: string, taken: ReadonlyMap<string, DocZone>): DocZone {
   const named = SUBGRAPH_NAMED.exec(rest);
-  const said = (named?.[2] ?? rest).replace(/^"(.*)"$/, '$1').trim();
-  const id = named?.[1] ?? (said.replace(/[^\p{L}\p{N}_]+/gu, '_') || `zone${number}`);
+  const said = oneLine(oneLine(named?.[2] ?? rest).replace(/^"(.*)"$/, '$1'));
+  let id = named?.[1] ?? said.replace(/[^\p{L}\p{N}_]+/gu, '_');
+  for (let n = 1; id === ''; n++) if (!taken.has(`zone${n}`)) id = `zone${n}`;
   return { id, label: said || id };
 }
 
@@ -76,7 +80,21 @@ export function parseDiagram(source: string): Parsed {
   return parseMermaid(source);
 }
 
+const isTooLarge = (source: string): boolean =>
+  source.length > DIAGRAM_LIMITS.bytes ||
+  new TextEncoder().encode(source).length > DIAGRAM_LIMITS.bytes;
+
+const tooLarge = (line: number, over: string): Parsed => ({
+  ok: false,
+  line,
+  message: `${over}, so it is not read as a diagram`,
+  why: 'limit',
+});
+
 function parseMermaid(source: string): Parsed {
+  // Past the limits of a diagram (the same as Otea's own format) the file is not read: before
+  // anything is split or matched.
+  if (isTooLarge(source)) return tooLarge(1, `it is over ${DIAGRAM_LIMITS.bytes / 1024} KB`);
   const lines = source.split(/\r?\n/);
   const nodes = new Map<string, DiagramNode>();
   const edges: DiagramEdge[] = [];
@@ -86,10 +104,20 @@ function parseMermaid(source: string): Parsed {
   const fail = (line: number, message: string, why: ParseFailure, at?: string): Parsed => ({
     ok: false,
     line,
-    message,
+    message: oneLine(message),
     why,
-    ...(at === undefined ? {} : { at }),
+    ...(at === undefined ? {} : { at: oneLine(at) }),
   });
+  const over = () =>
+    nodes.size > DIAGRAM_LIMITS.nodes
+      ? `it has more than ${DIAGRAM_LIMITS.nodes} boxes`
+      : edges.length > DIAGRAM_LIMITS.edges
+        ? `it has more than ${DIAGRAM_LIMITS.edges} connections`
+        : zones.size > DIAGRAM_LIMITS.zones
+          ? `it has more than ${DIAGRAM_LIMITS.zones} zones`
+          : within.length > DIAGRAM_LIMITS.depth
+            ? `it has more than ${DIAGRAM_LIMITS.depth} zones inside one another`
+            : undefined;
   const node = (id: string, open?: string, label?: string) => {
     const known = nodes.get(id);
     // A node belongs to the first subgraph a line inside it names it in.
@@ -119,7 +147,7 @@ function parseMermaid(source: string): Parsed {
     }
     const block = SUBGRAPH.exec(line);
     if (block) {
-      const zone = zoneOfLine(block[1] ?? '', index + 1);
+      const zone = zoneOfLine(block[1] ?? '', zones);
       const parent = within.at(-1);
       if (!zones.has(zone.id))
         zones.set(zone.id, {
@@ -127,9 +155,11 @@ function parseMermaid(source: string): Parsed {
           ...(parent === undefined || parent === zone.id ? {} : { parent }),
         });
       within.push(zone.id);
+      const past = over();
+      if (past) return tooLarge(index + 1, past);
       continue;
     }
-    if (line === 'end') {
+    if (/^end\s*;?\s*(?:%%.*)?$/.test(line)) {
       within.pop();
       continue;
     }
@@ -151,11 +181,13 @@ function parseMermaid(source: string): Parsed {
       if (!edge)
         return fail(index + 1, `expected an edge such as --> before "${rest}"`, 'edge', rest);
       const [arrow, kind = '', inline, piped] = edge;
-      const text = (piped ?? inline)?.trim();
+      const text = oneLine(piped ?? inline ?? '');
       pending = { dashed: kind.startsWith('-.'), ...(text ? { label: text } : {}) };
       rest = rest.slice(arrow.length).trim();
       if (rest === '') return fail(index + 1, 'an edge needs a node after it', 'edgeEnd');
     }
+    const past = over();
+    if (past) return tooLarge(index + 1, past);
   }
   if (direction === undefined) return fail(1, 'the file is empty', 'empty');
   return {
@@ -185,7 +217,7 @@ export const DIAGRAM_LIMITS = {
   zones: 50,
   // Zones inside zones.
   depth: 6,
-  id: 64,
+  id: ID_LENGTH,
   label: 120,
   description: 1000,
   files: 20,
@@ -193,8 +225,6 @@ export const DIAGRAM_LIMITS = {
   // kind and status.
   word: 40,
 } as const;
-
-export const DIAGRAM_ID = new RegExp(`^[\\p{L}\\p{N}_.:#>-]{1,${DIAGRAM_LIMITS.id}}$`, 'u');
 
 // The format in one line, said with a refusal.
 export const DIAGRAM_FORMAT =
@@ -253,7 +283,7 @@ function textOf(entry: Entry, key: string, at: string, max: number): string | un
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') fail(`${at}: "${key}" must be text`);
   if (value.length > max) fail(`${at}: "${key}" is over ${max} characters`);
-  return value.trim() || undefined;
+  return oneLine(value) || undefined;
 }
 
 const optional = <K extends string, V>(key: K, value: V | undefined) =>
@@ -309,13 +339,21 @@ function filesOf(entry: Entry, at: string): string[] | undefined {
     fail(`${at}: at most ${DIAGRAM_LIMITS.files} files a node`);
   if (files.some((file) => file.length > DIAGRAM_LIMITS.path))
     fail(`${at}: a path in "files" is over ${DIAGRAM_LIMITS.path} characters`);
-  return files.length === 0 ? undefined : [...files];
+  return files.length === 0 ? undefined : files.map(oneLine);
+}
+
+// The version a file says it is, in a few words: never the value written out, which may be of any
+// size or depth.
+function versionSaid(format: unknown): string {
+  if (typeof format === 'string') return quoteAgent(format, 40);
+  if (Array.isArray(format)) return 'a list';
+  return isEntry(format) ? 'an object' : String(format);
 }
 
 function docOf(raw: Entry): DiagramDoc {
   if (raw.format === undefined) fail('it has no "format": 1');
   if (raw.format !== 1)
-    fail(`format ${JSON.stringify(raw.format)} is not one Otea reads: it reads format 1`);
+    fail(`format ${versionSaid(raw.format)} is not one Otea reads: it reads format 1`);
   const title = textOf(raw, 'title', 'the diagram', DIAGRAM_LIMITS.label);
   const zones = zonesOf(raw);
   const zoneIds = new Set(zones.map(({ id }) => id));
@@ -363,13 +401,13 @@ function docOf(raw: Entry): DiagramDoc {
 // alone and never a reason to refuse.
 export function readDiagramJson(text: string): DocRead {
   try {
-    if (new TextEncoder().encode(text).length > DIAGRAM_LIMITS.bytes)
+    if (isTooLarge(text))
       fail(`it is over ${DIAGRAM_LIMITS.bytes / 1024} KB, more than Otea reads of a diagram`);
     let raw: unknown;
     try {
       raw = JSON.parse(text.replace(/^\uFEFF/, ''));
     } catch (error) {
-      fail(`it is not valid JSON (${(error as Error).message})`);
+      fail(`it is not valid JSON (${oneLine((error as Error).message)})`);
     }
     if (!isEntry(raw)) fail('it must be a JSON object');
     return { ok: true, doc: docOf(raw) };
@@ -454,31 +492,28 @@ function drawnOf(doc: DiagramDoc): Diagram {
 
 const DESCRIPTION_SHOWN = 160;
 
-function short(text: string): string {
-  const line = text.replace(/\s+/g, ' ');
-  return line.length <= DESCRIPTION_SHOWN
-    ? line
-    : `${line.slice(0, DESCRIPTION_SHOWN - 1).trimEnd()}…`;
-}
-
 export function diagramText(doc: DiagramDoc): string[] {
   const zones = doc.zones.map(
-    ({ id, label, parent }) => `${id} "${label}"${parent === undefined ? '' : ` in ${parent}`}`,
+    ({ id, label, parent }) =>
+      `${id} ${quoteAgent(label)}${parent === undefined ? '' : ` in ${parent}`}`,
   );
   const nodes = doc.nodes.map((node) => {
     const kind = node.kind === undefined ? '' : ` [${node.kind}]`;
     const zone = node.zone === undefined ? '' : ` in ${node.zone}`;
-    const about = node.description === undefined ? '' : `: ${short(node.description)}`;
+    const about =
+      node.description === undefined ? '' : `: ${quoteAgent(node.description, DESCRIPTION_SHOWN)}`;
     const status = node.status === undefined ? '' : ` · status: ${node.status}`;
     const files = node.files === undefined ? '' : ` · files: ${node.files.join(', ')}`;
-    return `  ${node.id} "${node.label}"${kind}${zone}${about}${status}${files}`;
+    return `  ${node.id} ${quoteAgent(node.label)}${kind}${zone}${about}${status}${files}`;
   });
+  const ids = new Set(doc.edges.map(({ id }) => id));
   const edges = doc.edges.map(({ id, from, to, label, style }) => {
-    const said = label === undefined ? '' : ` "${label}"`;
+    const said = label === undefined ? '' : ` ${quoteAgent(label)}`;
     const how = style === undefined || style === 'sync' ? '' : ` (${style})`;
-    // A Mermaid arrow's id is its two ends: not said twice.
-    const own = doc.from === 'mermaid' ? '' : `${id} `;
-    return `  ${own}${from} -> ${to}${said}${how}`;
+    // A Mermaid arrow's id is its two ends, not said twice, but where several join the same two: a
+    // note names one of them by it.
+    const alone = doc.from === 'mermaid' && !id.includes('#') && !ids.has(`${id}#2`);
+    return `  ${alone ? '' : `${id} `}${from} -> ${to}${said}${how}`;
   });
   return [
     ...(zones.length === 0 ? [] : [`Zones: ${zones.join('; ')}`]),
@@ -495,8 +530,10 @@ export type DiagramPart = 'zone' | 'box' | 'connection';
 export type FieldChange = { field: string; before?: string; after?: string };
 
 export type DiagramChange =
+  // `name`: as a sentence says it, quoted.
   | { change: 'added' | 'removed'; what: DiagramPart; id: string; name: string }
   | { change: 'changed'; what: DiagramPart; id: string; fields: FieldChange[] }
+  | { change: 'retitled'; before?: string; after?: string }
   | {
       change: 'moved';
       what: 'zone' | 'box';
@@ -600,7 +637,7 @@ const nameIn = (doc: DiagramDoc, id: string) =>
   doc.nodes.find((node) => node.id === id)?.label ?? id;
 
 const edgeName = (doc: DiagramDoc, { from, to, label }: DocEdge) =>
-  `${nameIn(doc, from)} -> ${nameIn(doc, to)}${label === undefined ? '' : ` "${label}"`}`;
+  `${quoteAgent(nameIn(doc, from))} -> ${quoteAgent(nameIn(doc, to))}${label === undefined ? '' : ` ${quoteAgent(label)}`}`;
 
 // What changed from one version of a diagram to the next: zones, boxes and arrows added, removed,
 // changed (which fields) and moved to another zone.
@@ -608,6 +645,15 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
   const pairs = pairedEdges(before, after);
   const kept = new Set(pairs.values());
   return [
+    ...(before.title === after.title
+      ? []
+      : [
+          {
+            change: 'retitled' as const,
+            ...optional('before', before.title),
+            ...optional('after', after.title),
+          },
+        ]),
     ...partsBetween<DocZone>('zone', before.zones, after.zones, ({ parent }) => parent, {
       label: ({ label }) => label,
     }),
@@ -648,37 +694,47 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
   ];
 }
 
+// One value that changed, before and after; said so when the two would read alike.
+function changed({ before, after }: { before?: string; after?: string }): string {
+  const shown = (value: string | undefined) =>
+    value === undefined ? '(none)' : quoteAgent(value, DESCRIPTION_SHOWN);
+  const [was, is] = [shown(before), shown(after)];
+  if (was !== is) return `${was} -> ${is}`;
+  return (before?.length ?? 0) > DESCRIPTION_SHOWN
+    ? `${was}: they differ past the first ${DESCRIPTION_SHOWN} characters`
+    : `${was}: they differ only in characters not shown here`;
+}
+
 export function diagramChangeText(change: DiagramChange): string {
+  if (change.change === 'retitled') return `changed title: ${changed(change)}`;
   if (change.change === 'changed') {
-    const said = change.fields.map(
-      ({ field, before, after }) =>
-        `${field} ${before === undefined ? '(none)' : `"${short(before)}"`} -> ${after === undefined ? '(none)' : `"${short(after)}"`}`,
-    );
+    const said = change.fields.map((field) => `${field.field} ${changed(field)}`);
     return `changed ${change.what} ${change.id}: ${said.join('; ')}`;
   }
   if (change.change === 'moved') {
     const zone = (id: string | undefined) => (id === undefined ? 'no zone' : `zone ${id}`);
-    return `moved ${change.what} ${change.id} "${change.name}": ${zone(change.from)} -> ${zone(change.to)}`;
+    return `moved ${change.what} ${change.id} ${quoteAgent(change.name)}: ${zone(change.from)} -> ${zone(change.to)}`;
   }
   return change.what === 'connection'
     ? `${change.change} connection ${change.id} (${change.name})`
-    : `${change.change} ${change.what} ${change.id} "${change.name}"`;
+    : `${change.change} ${change.what} ${change.id} ${quoteAgent(change.name)}`;
 }
 
 // --- The person's places on a diagram -----------------------------------------------------------
 
-// A box or zone as a sentence names it: its label, with the id when the label does not say it.
-const named = (id: string, label: string) =>
-  label.toLowerCase() === id.toLowerCase() ? label : `${label} [${id}]`;
+export type ProposedBox = { id: string; label: string };
+
+// What the person has proposed on a file besides what it holds: the ids `taken` by new boxes still
+// open, and the boxes a new arrow may join (those, and the ones proposed in the same batch).
+export type Proposed = { taken: readonly string[]; joinable: readonly ProposedBox[] };
 
 // A place on this diagram, checked against what it holds, with the names it has for what the place
-// points at (names the caller sends are not taken); or why it points at nothing. `proposed`: the
-// boxes the person has already proposed on this file, which a new arrow may join.
+// points at (names the caller sends are not taken); or why it points at nothing.
 export function placeOnDiagram(
   place: AnyPlace,
   doc: DiagramDoc,
   file: string,
-  proposed: readonly { id: string; label: string }[] = [],
+  proposed: Proposed = { taken: [], joinable: [] },
 ): { place: AnyPlace } | { error: string } {
   try {
     return { place: resolved(place, doc, file, proposed) };
@@ -688,19 +744,17 @@ export function placeOnDiagram(
   }
 }
 
-function resolved(
-  place: AnyPlace,
-  doc: DiagramDoc,
-  file: string,
-  proposed: readonly { id: string; label: string }[],
-): AnyPlace {
+function resolved(place: AnyPlace, doc: DiagramDoc, file: string, proposed: Proposed): AnyPlace {
   const missing = (what: string, id: string): never => fail(`${what} ${id} is not in ${file}`);
   const node = (id: string) => doc.nodes.find((each) => each.id === id) ?? missing('node', id);
   const zone = (id: string) => doc.zones.find((each) => each.id === id) ?? missing('zone', id);
   const edge = (id: string) => doc.edges.find((each) => each.id === id) ?? missing('edge', id);
-  const nodeName = (id: string) => named(id, node(id).label);
-  const zoneName = (id: string) => named(id, zone(id).label);
-  const ends = ({ from, to }: DocEdge) => `${nodeName(from)} → ${nodeName(to)}`;
+  const nodeName = (id: string) => node(id).label;
+  const zoneName = (id: string) => zone(id).label;
+  // An arrow as a sentence names it, quoted here: its ends, and what it says, which tells it from
+  // another between the same two.
+  const ends = ({ from, to, label }: DocEdge) =>
+    `${boxNamed(from, nodeName(from))} → ${boxNamed(to, nodeName(to))}${label === undefined ? '' : ` ${quoteAgent(label)}`}`;
   if (place.kind === 'edge') {
     return { kind: 'edge', edge: place.edge, name: ends(edge(place.edge)) };
   }
@@ -714,10 +768,8 @@ function resolved(
   if (place.kind !== 'proposal') return place;
   switch (place.op) {
     case 'add-edge': {
-      const end = (id: string) => {
-        const newBox = proposed.find((each) => each.id === id);
-        return newBox ? named(id, newBox.label) : nodeName(id);
-      };
+      const end = (id: string) =>
+        proposed.joinable.find((each) => each.id === id)?.label ?? nodeName(id);
       const { from, to, label, style } = place;
       return {
         kind: 'proposal',
@@ -734,6 +786,8 @@ function resolved(
       const { id, label, nodeKind } = place;
       if (id !== undefined && doc.nodes.some((each) => each.id === id))
         fail(`node ${id} is already in ${file}`);
+      if (id !== undefined && proposed.taken.includes(id))
+        fail(`node ${id} is already proposed on ${file}: give the new box another id`);
       return {
         kind: 'proposal',
         op: 'add-node',

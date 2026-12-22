@@ -27,7 +27,7 @@ import {
   selectLeases,
 } from '../store/queries.ts';
 import type { Context } from './context.ts';
-import { type Files, placeOfNote } from './diagrams.ts';
+import { type Files, type NewBox, placeOfNote } from './diagrams.ts';
 import { requireItem, requireWritableItem, systemClock } from './items.ts';
 import { assertMayWriteItem } from './lease-take.ts';
 import { itemOnBoard, type LiveBoard, liveBoardOf, type Worker, workerOf } from './next.ts';
@@ -122,6 +122,7 @@ function anchorFor(
   item: ItemRecord,
   board: LiveBoard,
   given: NonNullable<LeaveNoteInput['anchor']>,
+  together: readonly NewBox[],
 ): NoteAnchor {
   // Any file of the item, of this round or an earlier step's: the reader lists them all.
   const evidence = findEvidence(ctx.db, given.evidence);
@@ -163,7 +164,7 @@ function anchorFor(
   const node = clip(given.node, NODE_MAX);
   if (typed && 'place' in typed) {
     // On a diagram, the place is checked against the file and takes its names from it.
-    const on = placeOfNote(ctx, evidence, typed.place);
+    const on = placeOfNote(ctx, evidence, typed.place, together);
     if ('error' in on)
       refuse('invalid_fields', item.id, 'anchor', `No note left on ${item.id}: ${on.error}`);
     return {
@@ -216,7 +217,13 @@ function spotOf(given: {
 // The person leaves a note on an item an agent is doing: the step, its round and the lease stay as
 // they are. The note keeps its moment: the step and round, how many of the step's required
 // deliverables were in, the agent at work and the evidence it is on.
-export function leaveNote(ctx: Files, input: LeaveNoteInput, now = systemClock): ItemNote {
+export function leaveNote(
+  ctx: Files,
+  input: LeaveNoteInput,
+  now = systemClock,
+  // The new boxes proposed in the same batch, when the note comes in one (app/send-back.ts).
+  together: readonly NewBox[] = [],
+): ItemNote {
   const { id } = input;
   if (input.actor.kind !== 'human')
     refuse(
@@ -238,7 +245,7 @@ export function leaveNote(ctx: Files, input: LeaveNoteInput, now = systemClock):
     const { board, step, review } = workedOn(ctx, item);
     const on = itemOnBoard(ctx, item, board.def);
     const anchor =
-      input.anchor === undefined ? undefined : anchorFor(ctx, item, board, input.anchor);
+      input.anchor === undefined ? undefined : anchorFor(ctx, item, board, input.anchor, together);
     // Numbered past every note ever left, a withdrawn one too: a number never names two notes.
     const note = Math.max(0, ...leftNumbers(ctx, item.id)) + 1;
     const to = activeLease(item.lease, at)?.holder;

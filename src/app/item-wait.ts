@@ -1,12 +1,12 @@
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
 import { DONE, DROPPED, stepById } from '../core/board/model.ts';
-import { toldNotes } from '../core/board/notes.ts';
+import { notesOf, toldNotes } from '../core/board/notes.ts';
 import { answerLines } from '../core/board/questions.ts';
 import { OteaError } from '../core/errors.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
 import { reasonText } from '../core/landing-reason.ts';
 import { activeLease } from '../core/lease.ts';
-import { diagramSaid } from '../core/note-place.ts';
+import { diagramSaid, proposalWords } from '../core/note-place.ts';
 import { notePickup } from '../store/assistant.ts';
 import { findBoardOfCollection } from '../store/boards.ts';
 import { type EventRecord, lastEventId, selectEvents } from '../store/queries.ts';
@@ -142,7 +142,11 @@ export function itemWake(
   // record outlives the claim for as long as the agent holds the item.
   if (wake.held && wake.kind !== 'yours')
     notePickup(ctx.db, id, me, requireItem(ctx.db, id).state, now());
-  const words = spokenOf(ctx, id);
+  // With the words of an open proposal on a diagram, which its sentence quotes.
+  const proposed = notesOf(selectEvents(ctx.db, id)).flatMap(({ anchor, answer }) =>
+    answer ? [] : proposalWords(anchor?.place),
+  );
+  const words = [...spokenOf(ctx, id), ...proposed];
   return words.length === 0 ? wake : { ...wake, words };
 }
 

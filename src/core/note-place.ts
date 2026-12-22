@@ -5,6 +5,8 @@
 // `seconds`, `x` and `y`) are read as the place they meant, never rewritten (`placeOf`). The agent reads
 // every note as «file · place · text», from `noteLine`.
 
+import { quoteAgent } from './quote.ts';
+
 export type Box = { x: number; y: number; w: number; h: number };
 
 export type Place =
@@ -91,6 +93,17 @@ export type PlaceKind = AnyPlace['kind'];
 export const QUOTE_MAX = 200;
 export const NODE_MAX = 120;
 
+// The id of a box, an arrow or a zone of a diagram.
+export const ID_LENGTH = 64;
+export const DIAGRAM_ID = new RegExp(`^[\\p{L}\\p{N}_.:#>-]{1,${ID_LENGTH}}$`, 'u');
+
+// A box or zone as a sentence names it: its name, which is the agent's, quoted, with the id when the
+// name does not say it. With no name, the id.
+export const boxNamed = (id: string, name: string | undefined): string =>
+  name === undefined
+    ? id
+    : `${quoteAgent(name)}${name.toLowerCase() === id.toLowerCase() ? '' : ` [${id}]`}`;
+
 const tenth = (n: number) => Math.round(n * 10) / 10;
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -141,9 +154,9 @@ export const PLACE_KINDS: readonly PlaceKind[] = [
 const PROPOSAL_OPS = ['add-edge', 'add-node', 'remove', 'rename', 'move-zone'] as const;
 
 // The fields a proposal keeps, by the longest each may be: ids of the diagram, the person's words,
-// and the names Otea read.
+// and the names Otea read (an arrow's: its two ends and what it says, quoted).
 const ID_MAX = 140;
-const NAME_MAX = 400;
+const NAME_MAX = 600;
 
 const kept = (
   raw: Record<string, unknown>,
@@ -170,6 +183,16 @@ function proposalOf(raw: Record<string, unknown>): { place: DiagramPlace } | { e
       return bad('has a style: sync, async or secret');
   }
   if (op === 'add-node' && !has('label')) return bad('adds a box with a label');
+  // A zone given as nothing or as a number is not «no zone»: it would take the box out of its own.
+  if ((op === 'add-node' || op === 'move-zone') && raw.zone !== undefined && !has('zone'))
+    return bad('names its zone by the zone’s id, or names none');
+  const { id } = raw;
+  if (
+    op === 'add-node' &&
+    id !== undefined &&
+    !(typeof id === 'string' && DIAGRAM_ID.test(id.trim()))
+  )
+    return bad(`has an id of 1 to ${ID_LENGTH} letters, digits or _ . : - # >`);
   if ((op === 'remove' || op === 'rename') && targets !== 1)
     return bad(`says what to ${op}: one node, edge or zone`);
   if (op === 'rename' && !has('to')) return bad('renames to a new name');
@@ -347,15 +370,13 @@ const pin = (node: string): Place => ({ kind: 'node', node });
 
 // Where a viewer points for a note: the place it was saved with, else the one its old fields mean.
 // An arrow and a change proposed on a diagram have no pin of their own yet: the box a proposal is
-// about, else the whole file.
+// about, by its id, else the whole file.
 export function placeOf(anchor: PlacedAnchor): Place {
   const { place } = anchor;
   if (place) {
     if (place.kind === 'edge') return { kind: 'item' };
     if (place.kind === 'proposal')
-      return 'node' in place && place.node !== undefined
-        ? pin(place.name ?? place.node)
-        : { kind: 'item' };
+      return 'node' in place && place.node !== undefined ? pin(place.node) : { kind: 'item' };
     return place.kind === 'node' ? pin(place.name ?? place.node) : place;
   }
   const { seconds, line, quote, node, page, x, y, w, h } = anchor;
@@ -421,10 +442,7 @@ export function moment(seconds: number): string {
 const pct = (n: number) => `${Math.round(n * 10) / 10}`;
 const said = (text: string) => `"${text}"`;
 
-// A box as a sentence names it: its label, with the id when the label does not say it.
-const boxNamed = (id: string, name: string) =>
-  name.toLowerCase() === id.toLowerCase() ? name : `${name} [${id}]`;
-
+// An arrow’s name comes quoted already (core/diagram.ts): ends and label.
 const connection = (edge: string, name: string | undefined) =>
   name === undefined ? `connection ${edge}` : `connection ${name} (id ${edge})`;
 
@@ -435,11 +453,12 @@ function proposalText(change: Proposal): string {
       const label = change.label === undefined ? '' : `, labelled ${said(change.label)}`;
       const style =
         change.style === undefined || change.style === 'sync' ? '' : ` (${change.style})`;
-      return `New connection: ${change.fromName ?? change.from} → ${change.toName ?? change.to}${label}${style}`;
+      return `New connection: ${boxNamed(change.from, change.fromName)} → ${boxNamed(change.to, change.toName)}${label}${style}`;
     }
     case 'add-node': {
       const kind = change.nodeKind === undefined ? '' : ` (${change.nodeKind})`;
-      const zone = change.zone === undefined ? '' : ` in zone ${change.zoneName ?? change.zone}`;
+      const zone =
+        change.zone === undefined ? '' : ` in zone ${boxNamed(change.zone, change.zoneName)}`;
       const id =
         change.id === undefined || change.id.toLowerCase() === change.label.toLowerCase()
           ? ''
@@ -447,27 +466,41 @@ function proposalText(change: Proposal): string {
       return `New box ${said(change.label)}${kind}${zone}${id}`;
     }
     case 'move-zone': {
-      const box = `box ${change.name ?? change.node}`;
+      const box = `box ${boxNamed(change.node, change.name)}`;
       const from =
-        change.fromZone === undefined ? undefined : (change.fromZoneName ?? change.fromZone);
+        change.fromZone === undefined ? undefined : boxNamed(change.fromZone, change.fromZoneName);
       if (change.zone === undefined)
         return `Move ${box} out of ${from === undefined ? 'its zone' : `zone ${from}`}`;
       const left = from === undefined ? 'into' : `from zone ${from} to`;
-      return `Move ${box} ${left} zone ${change.zoneName ?? change.zone}`;
+      return `Move ${box} ${left} zone ${boxNamed(change.zone, change.zoneName)}`;
     }
     default: {
       const target =
         change.node !== undefined
-          ? `box ${change.name ?? change.node}`
+          ? `box ${boxNamed(change.node, change.name)}`
           : change.zone !== undefined
-            ? `zone ${change.name ?? change.zone}`
+            ? `zone ${boxNamed(change.zone, change.name)}`
             : connection(change.edge ?? '', change.name);
       if (change.op === 'remove') return `Remove ${target}`;
       if (change.edge === undefined) return `Rename ${target} to ${said(change.to)}`;
-      const was = change.was === undefined ? '' : ` from ${said(change.was)}`;
+      const was = change.was === undefined ? '' : ` from ${quoteAgent(change.was)}`;
       return `Relabel ${target}${was} to ${said(change.to)}`;
     }
   }
+}
+
+// The person's own words in a proposed change: what a box or an arrow is to say, and its kind.
+export function proposalWords(place: AnyPlace | undefined): string[] {
+  if (place?.kind !== 'proposal') return [];
+  const words =
+    place.op === 'add-node'
+      ? [place.label, place.nodeKind]
+      : place.op === 'add-edge'
+        ? [place.label]
+        : place.op === 'rename'
+          ? [place.to]
+          : [];
+  return words.filter((each): each is string => each !== undefined);
 }
 
 // A place of a diagram Otea could name, which says by itself what the note is about; else undefined.

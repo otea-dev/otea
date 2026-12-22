@@ -420,6 +420,13 @@ function tooLarge(): never {
 const MAX_ANSWER_BYTES = MAX_MESSAGE_CHARS * 4 + 1024;
 const MAX_KIND_BYTES = 1024;
 
+// Every box a diagram may hold, each under a long id.
+const MAX_LAYOUT_BYTES = 128 * 1024;
+
+function layoutTooLarge(): never {
+  throw new RejectedRequest(413, 'body_too_large', 'That is more than any diagram’s layout');
+}
+
 function answerTooLarge(): never {
   throw new RejectedRequest(
     413,
@@ -1315,17 +1322,21 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         if (!file) throw new InvalidQuery('file is the diagram’s name');
         return c.json({ file, positions: layoutOf(project, c.req.param('id'), file) });
       })
-      .post('/items/:id/diagram-layout', async (c) => {
-        assertWritable(c, auth);
-        const request = await layoutRequest(c);
-        const positions = moveBoxes(project, {
-          id: c.req.param('id'),
-          ...request,
-          ...HUMAN_IN_UI,
-          surface: surfaceOf(c),
-        });
-        return c.json({ file: request.file, positions });
-      })
+      .post(
+        '/items/:id/diagram-layout',
+        bodyLimit({ maxSize: MAX_LAYOUT_BYTES, onError: layoutTooLarge }),
+        async (c) => {
+          assertWritable(c, auth);
+          const request = await layoutRequest(c);
+          const positions = moveBoxes(project, {
+            id: c.req.param('id'),
+            ...request,
+            ...HUMAN_IN_UI,
+            surface: surfaceOf(c),
+          });
+          return c.json({ file: request.file, positions });
+        },
+      )
       // A file of the hand-in the person saw or judged (ok, has to change), on the desk or the phone: kept
       // by the file's bytes. Reading marks nothing, and nothing here stops an approval.
       .post('/items/:id/review-marks', async (c) => {

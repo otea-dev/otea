@@ -392,7 +392,7 @@ describe('a diagram as evidence', () => {
         doer: 'you',
         reviewer: 'none',
         hand: [],
-        back: first.id,
+        ways: [first.id],
       });
       saveDraft(project, boardId, {
         definition,

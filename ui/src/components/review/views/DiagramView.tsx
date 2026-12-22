@@ -144,9 +144,12 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     );
     return hit ? { t: 'node', node: hit.title } : undefined;
   };
+  // A note names its box by the id, or by the title one was pinned on.
+  const boxOf = (node: string) =>
+    nodes.find((n) => n.id === node) ?? nodes.find((n) => n.title === node);
   const anchorRect = (a: Anchor): Rect | undefined => {
     if (a.t !== 'node') return undefined;
-    const n = nodes.find((x) => x.title === a.node);
+    const n = boxOf(a.node);
     return n ? { x: n.x, y: n.y, w: n.w, h: n.h } : undefined;
   };
   const c = drawn.changes;
@@ -224,10 +227,7 @@ export function DiagramView({ item }: { item: ReviewItem }) {
         const earlier = n.evidence !== item.after.id;
         const { anchor } = n;
         // A node's place is the node; anything else is on the diagram as a whole.
-        const changed =
-          anchor.t === 'node'
-            ? !nodes.some((x) => x.title === anchor.node)
-            : item.change === 'changed';
+        const changed = anchor.t === 'node' ? !boxOf(anchor.node) : item.change === 'changed';
         return (
           <NoteRow
             key={n.id}

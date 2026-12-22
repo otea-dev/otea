@@ -2,17 +2,20 @@ import { existsSync, readFileSync } from 'node:fs';
 import { notesOf } from '../core/board/notes.ts';
 import {
   compareDiagrams,
+  DIAGRAM_LIMITS,
   type DiagramChange,
   type DiagramDoc,
   type DocRead,
   diagramChangeText,
   diagramText,
+  type ProposedBox,
   placeOnDiagram,
   readDiagramDoc,
 } from '../core/diagram.ts';
 import { decodeText } from '../core/diff.ts';
 import { OteaError } from '../core/errors.ts';
 import type { AnyPlace } from '../core/note-place.ts';
+import { quoteAgent } from '../core/quote.ts';
 import { type EvidenceRecord, selectEvents, selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { evidenceFile } from './evidence.ts';
@@ -27,7 +30,13 @@ import type { Project } from './project.ts';
 // A note is written from places that hold no data folder of their own: with none, no file is read.
 export type Files = Context & { dataDir?: string };
 
-function docOfEvidence(project: Files, file: EvidenceRecord): DocRead {
+export function docOfEvidence(project: Files, file: EvidenceRecord): DocRead {
+  // Told by the size alone: a file too large to be a diagram is never loaded, a note's write or not.
+  if (file.size > DIAGRAM_LIMITS.bytes)
+    return {
+      ok: false,
+      why: `it is over ${DIAGRAM_LIMITS.bytes / 1024} KB, so it is not read as a diagram`,
+    };
   const path =
     project.dataDir === undefined ? undefined : evidenceFile(project.dataDir, file.sha256);
   if (path === undefined || !existsSync(path))
@@ -44,6 +53,10 @@ export type DiagramRead = {
   // The version of the round before, and what changed since it.
   since?: number;
   changes?: DiagramChange[];
+  // The bytes are another file's than that version's.
+  rewritten?: boolean;
+  // A version of the round before there is, and why it cannot be compared with.
+  uncompared?: { since: number; why: string };
 };
 
 // The version of a diagram handed in a round before the newest one was: the one a review compares
@@ -69,31 +82,38 @@ function readOf(project: Project, versions: EvidenceRecord[], earlier?: Evidence
   const now = docOfEvidence(project, newest);
   if (!now.ok) return { ...read, why: now.why };
   read.model = now.doc;
-  const then = earlier ? docOfEvidence(project, earlier) : undefined;
-  if (earlier && then?.ok) {
-    read.since = earlier.id;
-    read.changes = compareDiagrams(then.doc, now.doc);
-  }
+  if (!earlier) return read;
+  const then = docOfEvidence(project, earlier);
+  if (!then.ok) return { ...read, uncompared: { since: earlier.id, why: then.why } };
+  read.since = earlier.id;
+  read.changes = compareDiagrams(then.doc, now.doc);
+  read.rewritten = earlier.sha256 !== newest.sha256;
   return read;
 }
 
+function comparisonOf({ since, changes = [], rewritten, uncompared }: DiagramRead): string[] {
+  if (uncompared)
+    return [
+      `No comparison with the round before (#${uncompared.since}): Otea cannot read it (${uncompared.why}).`,
+    ];
+  if (since === undefined) return [];
+  if (changes.length > 0)
+    return [
+      `Changed since the round before (#${since}):`,
+      ...changes.map((change) => `  ${diagramChangeText(change)}`),
+    ];
+  return [
+    rewritten
+      ? `Only spacing or fields Otea does not read changed since the round before (#${since}): its zones, boxes and connections are the same.`
+      : `Unchanged since the round before (#${since}).`,
+  ];
+}
+
 function textOfRead(id: string, read: DiagramRead): string[] {
-  const title = read.model?.title === undefined ? '' : ` "${read.model.title}"`;
+  const title = read.model?.title === undefined ? '' : ` ${quoteAgent(read.model.title)}`;
   const head = `${id} ${read.file} (#${read.evidence})${title}`;
   if (!read.model) return [head, `  Otea cannot read it: ${read.why}`];
-  const changes = read.changes ?? [];
-  return [
-    head,
-    ...diagramText(read.model),
-    ...(read.since === undefined
-      ? []
-      : changes.length === 0
-        ? [`Unchanged since the round before (#${read.since}).`]
-        : [
-            `Changed since the round before (#${read.since}):`,
-            ...changes.map((change) => `  ${diagramChangeText(change)}`),
-          ]),
-  ];
+  return [head, ...diagramText(read.model), ...comparisonOf(read)];
 }
 
 // The diagrams of an item, or the one of a name (`all` for every one).
@@ -124,12 +144,17 @@ export function itemDiagrams(
   };
 }
 
+// A box the person proposes, on the file it is proposed on.
+export type NewBox = ProposedBox & { evidence: number };
+
 // The place of a note on an arrow, a box or a proposed change, checked against the file the note is
-// on and named from it. A node pinned on any other file is kept as it is said.
+// on and named from it. A node pinned on any other file is kept as it is said. `together`: the boxes
+// proposed in the same batch as this note, which its arrow may join whichever comes first.
 export function placeOfNote(
   project: Files,
   file: EvidenceRecord,
   place: AnyPlace,
+  together: readonly NewBox[] = [],
 ): { place: AnyPlace } | { error: string } {
   if (place.kind !== 'node' && place.kind !== 'edge' && place.kind !== 'proposal') return { place };
   const read = file.kind === 'diagram' ? docOfEvidence(project, file) : undefined;
@@ -138,11 +163,14 @@ export function placeOfNote(
     const why = read ? `Otea cannot read it (${read.why})` : 'it is no diagram';
     return { error: `${file.filename} has nothing to point at: ${why}` };
   }
-  const proposed = notesOf(selectEvents(project.db, file.itemId)).flatMap(({ anchor }) => {
+  const proposed = notesOf(selectEvents(project.db, file.itemId)).flatMap(({ anchor, answer }) => {
     const said = anchor?.evidence === file.id ? anchor.place : undefined;
     return said?.kind === 'proposal' && said.op === 'add-node' && said.id !== undefined
-      ? [{ id: said.id, label: said.label }]
+      ? [{ id: said.id, label: said.label, open: !answer }]
       : [];
   });
-  return placeOnDiagram(place, read.doc, file.filename, proposed);
+  return placeOnDiagram(place, read.doc, file.filename, {
+    taken: proposed.filter(({ open }) => open).map(({ id }) => id),
+    joinable: [...proposed, ...together.filter(({ evidence }) => evidence === file.id)],
+  });
 }

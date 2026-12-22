@@ -159,6 +159,7 @@ export const detail = {
   'diagram.why.edge': 'expected an arrow such as --> before “{at}”',
   'diagram.why.edgeEnd': 'an arrow needs a node after it',
   'diagram.why.empty': 'the file is empty',
+  'diagram.why.limit': 'it is too large to draw',
   'diagram.newNodes': 'new in v{version}: {names}',
   'diagram.newEdges': {
     one: 'new in v{version}: {count} edge',

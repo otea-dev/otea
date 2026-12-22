@@ -1719,18 +1719,12 @@ const STATE_EVENTS = 4;
 const show: Command = {
   name: 'show',
   summary:
-    'Show an item, what to do with it now, its fields, the moves available to the agent and its events timeline; --brief leaves out the board and step instructions: only to read again an item you hold and already read',
+    'Show an item: what to do now, fields, your moves and timeline; --brief leaves out the board and step instructions: only to reread an item you hold',
   args: ['id'],
   options: {
     ...BRIEFING,
-    full: {
-      flag: true as const,
-      about: "the assistant's whole page, not where it stands",
-    },
-    diagram: {
-      placeholder: 'file|all',
-      about: 'its diagrams as text, with changes',
-    },
+    full: { flag: true as const, about: 'assistant: the whole page' },
+    diagram: { placeholder: 'file|all', about: 'as text, with changes' },
   },
   execute: (input) => {
     const [id = ''] = input.args;

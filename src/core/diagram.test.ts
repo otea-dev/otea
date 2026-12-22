@@ -4,6 +4,7 @@ import {
   DIAGRAM_LIMITS,
   type DiagramDoc,
   diagramChangeText,
+  diagramText,
   docOfMermaid,
   parseDiagram,
   readDiagramJson,
@@ -177,13 +178,13 @@ describe('what changed between two rounds', () => {
     });
 
     expect(changes(read(base), after)).toEqual([
-      'changed zone back: label "Backend" -> "Core"',
-      'added box cache "Cache"',
-      'removed box worker "Worker"',
-      'changed box api: label "API" -> "Gateway"',
-      'moved box db "Postgres": zone data -> zone back',
-      'removed connection e2 (API -> Worker)',
-      'changed connection e1: label "reads" -> "writes"',
+      'changed zone back: label «Backend» -> «Core»',
+      'added box cache «Cache»',
+      'removed box worker «Worker»',
+      'changed box api: label «API» -> «Gateway»',
+      'moved box db «Postgres»: zone data -> zone back',
+      'removed connection e2 («API» -> «Worker»)',
+      'changed connection e1: label «reads» -> «writes»',
     ]);
     expect(changes(read(base), read(base))).toEqual([]);
   });

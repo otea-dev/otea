@@ -248,7 +248,7 @@ export function placeFile(
   if (drawn && !drawn.ok)
     throw new OteaError(
       'evidence_not_accepted',
-      `${file.filename} is not a diagram Otea can draw: ${drawn.why}. Fix it and attach it again; the format is ${DIAGRAM_FORMAT}`,
+      `${file.filename} is not a diagram Otea can draw: ${drawn.why}. Fix it and attach it again; the format is ${DIAGRAM_FORMAT}. If it is no diagram, rename it so it does not end in .diagram.json`,
     );
   const request = {
     filename: file.filename,

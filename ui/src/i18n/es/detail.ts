@@ -161,6 +161,7 @@ export const detail = {
   'diagram.why.edge': 'falta una flecha como --> antes de «{at}»',
   'diagram.why.edgeEnd': 'una flecha necesita un nodo después',
   'diagram.why.empty': 'el archivo está vacío',
+  'diagram.why.limit': 'es demasiado grande para dibujarlo',
   'diagram.newNodes': 'nuevo en v{version}: {names}',
   'diagram.newEdges': {
     one: 'nuevo en v{version}: {count} conexión',

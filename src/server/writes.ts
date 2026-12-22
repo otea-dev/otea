@@ -10,7 +10,7 @@ import {
   MESSAGE_KINDS,
   type MessageKind,
 } from '../core/conversation.ts';
-import { DIAGRAM_ID, DIAGRAM_LIMITS } from '../core/diagram.ts';
+import { DIAGRAM_LIMITS } from '../core/diagram.ts';
 import {
   EVIDENCE_ROLES,
   type EvidenceRole,
@@ -725,8 +725,10 @@ export async function openedRequest(c: Context): Promise<{ evidence: number }> {
 const Coordinate = z.number().gte(-100_000).lte(100_000);
 const LayoutBody = z.object({
   file: z.string().min(1).max(300),
+  // A box of a Mermaid file is named as the file names it, however long: which ids are boxes is
+  // asked of the diagram (app/diagram-layout.ts), and the body's own limit bounds them.
   positions: z
-    .record(z.string().regex(DIAGRAM_ID), z.object({ x: Coordinate, y: Coordinate }).nullable())
+    .record(z.string(), z.object({ x: Coordinate, y: Coordinate }).nullable())
     .refine((boxes) => Object.keys(boxes).length <= DIAGRAM_LIMITS.nodes),
 });
 

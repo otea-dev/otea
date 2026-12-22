@@ -1,8 +1,9 @@
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { joinTransaction } from '../store/database.ts';
-import { selectEvidence } from '../store/queries.ts';
+import { type EvidenceRecord, selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
+import { docOfEvidence, type Files } from './diagrams.ts';
 import { requireItem, systemClock } from './items.ts';
 
 // Where the person put the boxes of a diagram, on the desk or the phone: by item, file name and box
@@ -11,16 +12,18 @@ import { requireItem, systemClock } from './items.ts';
 
 export type Positions = Record<string, { x: number; y: number }>;
 
-// Boxes that left the diagram keep their place, up to this many for a file.
+// Where the newest version cannot be read, nothing says which boxes left: at most this many for a
+// file.
 const KEPT_MAX = 1000;
 
-function requireDiagram(ctx: Context, id: string, file: string): string {
+// The newest version of the diagram of that name on the item.
+function requireDiagram(ctx: Context, id: string, file: string): EvidenceRecord {
   const item = requireItem(ctx.db, id);
-  const found = selectEvidence(ctx.db, item.id).some(
+  const newest = selectEvidence(ctx.db, item.id).findLast(
     ({ kind, filename }) => kind === 'diagram' && filename === file,
   );
-  if (!found) throw new OteaError('not_found', `${item.id} has no diagram ${file}`);
-  return item.id;
+  if (!newest) throw new OteaError('not_found', `${item.id} has no diagram ${file}`);
+  return newest;
 }
 
 function positionsOf(ctx: Context, itemId: string, file: string): Positions {
@@ -31,7 +34,7 @@ function positionsOf(ctx: Context, itemId: string, file: string): Positions {
 }
 
 export function layoutOf(ctx: Context, id: string, file: string): Positions {
-  return positionsOf(ctx, requireDiagram(ctx, id, file), file);
+  return positionsOf(ctx, requireDiagram(ctx, id, file).itemId, file);
 }
 
 export type MoveBoxesInput = {
@@ -45,11 +48,17 @@ export type MoveBoxesInput = {
 
 const tenth = (n: number) => Math.round(n * 10) / 10;
 
-export function moveBoxes(ctx: Context, input: MoveBoxesInput, now = systemClock): Positions {
+// An id that is no box of the diagram is passed over, and the places of the boxes that left it are
+// dropped.
+export function moveBoxes(ctx: Files, input: MoveBoxesInput, now = systemClock): Positions {
   if (input.actor.kind !== 'human')
     throw new OteaError('forbidden', 'Only the person arranges a diagram');
+  // Read before the write begins: the file is parsed with no lock held.
+  const read = docOfEvidence(ctx, requireDiagram(ctx, input.id, input.file));
+  const boxes = read.ok ? new Set(read.doc.nodes.map(({ id }) => id)) : undefined;
+  const gone = (node: string) => boxes !== undefined && !boxes.has(node);
   return joinTransaction(ctx.db, () => {
-    const item = requireDiagram(ctx, input.id, input.file);
+    const { itemId } = requireDiagram(ctx, input.id, input.file);
     const at = now();
     const put = ctx.db.prepare(
       `INSERT INTO diagram_layout (item_id, file, node_id, x, y, at, surface)
@@ -60,15 +69,18 @@ export function moveBoxes(ctx: Context, input: MoveBoxesInput, now = systemClock
     const drop = ctx.db.prepare(
       'DELETE FROM diagram_layout WHERE item_id = ? AND file = ? AND node_id = ?',
     );
+    for (const node of Object.keys(positionsOf(ctx, itemId, input.file)))
+      if (gone(node)) drop.run(itemId, input.file, node);
     for (const [node, spot] of Object.entries(input.positions)) {
-      if (spot === null) drop.run(item, input.file, node);
-      else put.run(item, input.file, node, tenth(spot.x), tenth(spot.y), at, input.surface ?? null);
+      if (spot === null) drop.run(itemId, input.file, node);
+      else if (!gone(node))
+        put.run(itemId, input.file, node, tenth(spot.x), tenth(spot.y), at, input.surface ?? null);
     }
-    const kept = positionsOf(ctx, item, input.file);
+    const kept = positionsOf(ctx, itemId, input.file);
     if (Object.keys(kept).length > KEPT_MAX)
       throw new OteaError(
         'invalid_fields',
-        `${item}: at most ${KEPT_MAX} boxes are placed by hand on one diagram`,
+        `${itemId}: at most ${KEPT_MAX} boxes are placed by hand on one diagram`,
       );
     return kept;
   });

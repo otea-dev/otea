@@ -90,7 +90,7 @@ describe('a diagram’s layout, over the API', () => {
     project = { ...memoryProject(), dataDir };
     const record = createBoard(project, { name: 'Criaturas', lang: 'es' });
     saveDraft(project, record.id, { definition: creatures(), baseVersion: null });
-    publishBoard(project, record.id, { moves: {}, by: { kind: 'human', name: 'fede' } });
+    publishBoard(project, record.id, { moves: {}, by: { kind: 'human', name: 'human' } });
     createItem(project, {
       collection: 'Criaturas',
       title: 'Tortuga',
