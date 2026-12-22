@@ -155,6 +155,19 @@ it('writes at the caret, and sends nothing until the person presses Send', async
   expect(files).toEqual([]);
 });
 
+it('leaving the conversation closes the microphone and keeps the words in its draft', async () => {
+  have = true;
+  let root = await open();
+  await typeInto(root.querySelector('textarea'), 'Antes.');
+  await press(mic(root));
+  await speak();
+  page?.unmount();
+  await settle();
+  expect(micOpen).toBe(false);
+  root = await open();
+  expect(root.querySelector('textarea')?.value).toBe('Antes. mundo entero.');
+});
+
 it('cancel leaves what was typed as it was', async () => {
   have = true;
   const root = await open();

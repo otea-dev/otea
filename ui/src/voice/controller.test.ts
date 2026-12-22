@@ -129,6 +129,20 @@ describe('dictation', () => {
     expect(w.calls).toContain('release');
   });
 
+  it("another box's microphone ends the first, whose words stay in its box", async () => {
+    const w = world();
+    w.have.add('parakeet');
+    await w.dictation.press(w.owner);
+    w.speak();
+    const other: string[] = [];
+    const second: Owner = { id: {}, lang: 'es', insert: (words) => other.push(words) };
+    await w.dictation.press(second);
+    expect(w.inserted).toEqual(['Hola desde el micrófono.']);
+    expect(other).toEqual([]);
+    expect(w.dictation.state()).toMatchObject({ kind: 'listening' });
+    expect(w.dictation.owner()).toBe(second.id);
+  });
+
   it.each([
     ['NotAllowedError', 'denied'],
     ['NotFoundError', 'nomic'],
