@@ -6008,7 +6008,16 @@ const serve: Command = {
     // agent's (person-only.ts). The background server (`serve start` runs it with --daemon) prints
     // neither, so it is no sign-in to refuse.
     // With --lan even that one opens this computer to the network, which is the person's too.
-    if (!flag('daemon')) await personOnly(input, 'otea serve');
+    // The desktop app's server starts even where a project's data is damaged: the person has no
+    // other way in from the app.
+    const damaged =
+      option('served-by') === 'desktop'
+        ? (path: string) => {
+            warn(`Otea could not read ${path}: its agents' sessions were not looked at`);
+            return true;
+          }
+        : undefined;
+    if (!flag('daemon')) await personOnly(input, 'otea serve', undefined, damaged);
     else if (flag('lan')) {
       await personOnly(input, 'otea serve --lan', 'opens Otea to the local network');
     }

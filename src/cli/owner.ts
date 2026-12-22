@@ -279,7 +279,7 @@ const TERMINALS = new Set(
     'konsole yakuake xterm uxterm rxvt urxvt alacritty kitty wezterm wezterm-gui',
     'wezterm-mux-server foot ghostty terminator tilix xfce4-terminal mate-terminal lxterminal',
     'qterminal terminology guake tilda blackbox deepin-terminal io.elementary.t cool-retro-term',
-    'hyper tabby warp warp-terminal orca',
+    'hyper tabby warp warp-terminal orca st sakura rio',
     // Sessions: multiplexers, logins, SSH, WSL.
     'tmux screen zellij login sshd sshd-session tailscaled mosh-server relay sessionleader',
   ]

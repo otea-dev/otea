@@ -58,18 +58,29 @@ function databases(cwd: string): string[] {
   ].filter((path) => existsSync(path));
 }
 
+// What to do about a data file that cannot be read.
+function remedy(path: string): string {
+  const id = withRegistry(process.env, (registry) =>
+    selectRegisteredProjects(registry).find(({ dataDir }) => databasePath(dataDir) === path),
+  )?.id;
+  return id === undefined
+    ? 'restore that file from a copy, or move its folder away'
+    : `restore that file from a copy, or delete its project with otea projects delete ${id}`;
+}
+
 // The harnesses one project noted. A database from before they were noted has none; one that is
-// there and cannot be read stops the command.
-function harnessesIn(path: string) {
+// there and cannot be read stops the command, unless the command is one that goes on without it
+// (`without`: the desktop app's own server, and deleting that very project).
+function harnessesIn(path: string, without: (path: string) => boolean) {
   let db: DatabaseSync | undefined;
   try {
     db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
     return [...selectListenerProcesses(db).values()];
   } catch (error) {
-    if (/no such (table|column)/.test((error as Error).message)) return [];
+    if (/no such (table|column)/.test((error as Error).message) || without(path)) return [];
     throw new OteaError(
       'forbidden',
-      `Otea could not read a project's data (${path}) to see whether an agent's session runs this command, so it did not do it. Run it again; if that file is damaged, restore or delete its project first`,
+      `Otea could not read a project's data (${path}) to see whether an agent's session runs this command, so it did not do it. Run it again; if that file is damaged, ${remedy(path)}`,
     );
   } finally {
     db?.close();
@@ -78,10 +89,14 @@ function harnessesIn(path: string) {
 
 // Whether one of the programs above the command is the session noted for an agent. A terminal is
 // not one: a person who once ran an agent's command by hand would be refused in that window.
-export function agentSessionAmong(cwd: string, above: readonly ProcessRow[]): boolean {
+export function agentSessionAmong(
+  cwd: string,
+  above: readonly ProcessRow[],
+  without: (path: string) => boolean = () => false,
+): boolean {
   const byPid = new Map(above.map((row) => [row.pid, row]));
   return databases(cwd).some((path) =>
-    harnessesIn(path).some(({ harness, harnessStarted }) => {
+    harnessesIn(path, without).some(({ harness, harnessStarted }) => {
       const row = harness === null ? undefined : byPid.get(harness);
       if (row === undefined || isTerminalProgram(row.name)) return false;
       // The id of a session that ended is handed out again.
