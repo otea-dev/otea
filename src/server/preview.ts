@@ -3,7 +3,7 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { Context } from 'hono';
 import { evidenceToServe } from '../app/evidence.ts';
-import { previewFor, storedAttributes } from '../app/facts.ts';
+import { previewFor, remakePreviews, storedAttributes } from '../app/facts.ts';
 import type { Project } from '../app/project.ts';
 import { type DiffFile, decodeText, parseDiff } from '../core/diff.ts';
 import { pageOfDiff } from '../core/diff-index.ts';
@@ -58,6 +58,8 @@ export function servePreview(c: Context, project: Project, id: string): Response
   if (frame !== undefined && page !== undefined) {
     throw new InvalidQuery('ask for a frame or a page, not both');
   }
+  // Cleared to save space: asked for again, they are made again (the page shows the file meanwhile).
+  remakePreviews(project, evidence);
   const found = previewFor(
     project,
     evidence.sha256,
