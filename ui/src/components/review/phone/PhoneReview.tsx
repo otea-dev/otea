@@ -725,6 +725,7 @@ function Body({
     ...(ask ? [{ text: ask, warn: true as const }] : []),
     ...(refusal ? [{ text: refusal, warn: true as const }] : []),
   ];
+  const notDone = review.folded.filter((i) => status(i).verdict === 'fix');
   const entry = (i: ReviewItem) => (
     <li key={i.key}>
       <button
@@ -1072,7 +1073,15 @@ function Body({
             {sheet === 'list' ? (
               <>
                 <h3>{mv('phone.list')}</h3>
-                <ul>{round.map(entry)}</ul>
+                {/* As on the desk's rail: asked for and not done is never below the fold. */}
+                {notDone.length > 0 ? (
+                  <>
+                    <h4>{rv('rail.flagged')}</h4>
+                    <ul>{notDone.map(entry)}</ul>
+                    <h4>{mv('phone.listRest')}</h4>
+                  </>
+                ) : null}
+                <ul>{round.filter((i) => !notDone.includes(i)).map(entry)}</ul>
                 {review.others.length > 0 ? (
                   <>
                     <h4>{rv('rail.others', { count: review.others.length })}</h4>
