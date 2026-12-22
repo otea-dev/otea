@@ -1,4 +1,4 @@
-<!-- otea-es source=18d59f8bd6cd sections=d25f05,760cfb,f44513 -->
+<!-- otea-es source=cb93d9f3e093 sections=d25f05,760cfb,d53541 -->
 # Varios proyectos y un teléfono
 
 ## Varios proyectos
@@ -106,11 +106,11 @@ La app instalada se actualiza sola. Cuando este equipo ejecuta una versión nuev
 
 ### Revisar en el teléfono
 
-Un toque en una imagen o en un archivo de una tarea abre la revisión de su entrega: una tarjeta por cada archivo, una debajo de otra, con lo que cambió marcado en la imagen. **Abrir y comparar** muestra uno a pantalla completa, donde pellizcas, arrastras y tocas dos veces para mirar de cerca. Una grabación o un GIF avanza fotograma a fotograma, y las dos rondas se pueden ver lado a lado o una sobre la otra; un PDF muestra primero las páginas que cambiaron. Cada tarjeta termina con **Está bien** y **Hay que cambiarlo**, y la decisión queda abajo, igual que en el equipo: lo que marcas en uno queda marcado en el otro, y un archivo cuenta como visto cuando su contenido pasó por la pantalla. Un archivo que no se puede mostrar dice por qué, y no se puede dar por bueno.
+Un toque en una imagen o en un archivo de una tarea abre la revisión de su entrega: una tarjeta por cada archivo, una debajo de otra, con lo que cambió marcado en la imagen. **Abrir y comparar** muestra uno a pantalla completa, donde pellizcas, arrastras y tocas dos veces para mirar de cerca. Una grabación o un GIF avanza fotograma a fotograma, y las dos rondas se pueden ver lado a lado o una sobre la otra; un PDF muestra primero las páginas que cambiaron. Cada tarjeta termina con **Está bien** y **Hay que cambiarlo**, y la decisión queda abajo, igual que en el equipo: lo que marcas en uno queda marcado en el otro, y un archivo cuenta como visto cuando su contenido pasó por la pantalla. Un archivo que no se puede mostrar dice por qué, y no se puede dar por bueno. Un archivo de texto muy grande (más de 2 MB en código, una tabla o un log; más de 512 KB en JSON, un documento o un diagrama) no se dibuja, ni en el teléfono ni en el equipo: lo dice, ofrece descargar el archivo y no cuenta como visto.
 
-**Devolver** se lleva las notas que dejaste, en un solo acto. **Aprobar** nunca se desactiva por lo que no viste: el primer toque dice qué falta (archivos sin ver, archivos marcados para cambiar, notas), y solo un segundo toque, aparte, aprueba. Cuando llega una ronda nueva con la revisión abierta, lo dice y no aprueba nada hasta que la mires.
+**Devolver** se lleva las notas que dejaste, en un solo acto. **Aprobar** nunca se desactiva por lo que no viste: el primer toque dice qué falta (archivos sin ver, archivos marcados para cambiar, notas y marcas que todavía no salieron), y solo un segundo toque, aparte, aprueba. Cuando llega una ronda nueva con la revisión abierta, lo dice y no aprueba nada hasta que la mires.
 
-Sin conexión puedes mirar lo que ya se cargó y dejar notas (los archivos no se guardan en el teléfono, y el que no se cargó lo dice): cada una espera en la cola del teléfono, se dice **en cola** hasta que sale, y sale sola. Aprobar y devolver necesitan tu equipo, y una devolución espera a que salgan las notas en cola.
+Sin conexión puedes mirar lo que ya se cargó, marcar archivos y dejar notas (los archivos no se guardan en el teléfono, y el que no se cargó lo dice): cada nota espera en la cola del teléfono, se dice **en cola** hasta que sale, y sale sola, igual que cada marca. Aprobar y devolver necesitan tu equipo, y una devolución espera a que salgan las notas en cola. Una nota o una marca solo llega a la entrega sobre la que la escribiste: si la tarea ya avanzó cuando puede salir, la nota se queda en el teléfono y dice por qué, y puedes ponerla en la ronda actual o descartarla, y una marca que ya no puede salir se avisa.
 
 ### La conversación en el teléfono
 
