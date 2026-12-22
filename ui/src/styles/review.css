@@ -1511,7 +1511,7 @@ li[data-flag="true"] .rv-nbody b {
 .rv-live[data-held] {
   min-height: 24px;
 }
-.rv-live p {
+.rv-say .rv-live p {
   /* One line wherever the desk's width holds it: a second line would push the page. */
   max-width: none;
 }

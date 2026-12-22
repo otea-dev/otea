@@ -262,6 +262,8 @@ async function desk(browser, link, { width, height, scheme, before }) {
     viewport: { width, height },
     colorScheme: scheme,
     locale: 'es-AR',
+    // A request the page's service worker answers cannot be changed by the check.
+    ...(before ? { serviceWorkers: 'block' } : {}),
   });
   const page = await context.newPage();
   const errors = [];
@@ -706,6 +708,7 @@ async function main() {
       await freed.open.click();
       await sleep(1500);
       await row(freed.page, 'ajustes.json');
+      assert.match(await rv(freed.page).locator('.rv-body').innerText(), /Archivo liberado/);
       await shot(freed.page, 'freed-1366-light');
       errors.push(...freed.errors);
       await freed.context.close();
