@@ -107,12 +107,16 @@ const strip = () => document.querySelector('.vc-strip:not([data-leaving])')?.tex
 
 let leave: () => void = () => undefined;
 let openTopic: (place: string) => void = () => undefined;
+// The box cannot send (its topic not read yet).
+let block: (is: boolean) => void = () => undefined;
 function Talk() {
   const [there, set] = useState(true);
   const [place, go] = useState('t1');
+  const [blocked, hold] = useState(false);
   leave = () => set(false);
   openTopic = go;
-  return there ? <Composer onSent={() => undefined} place={place} /> : null;
+  block = hold;
+  return there ? <Composer onSent={() => undefined} place={place} blocked={blocked} /> : null;
 }
 
 async function droppedOut() {
@@ -211,6 +215,48 @@ describe('the computer drops out while it listens', () => {
     await act(async () => openTopic('t1'));
     await turns();
     expect(box().value).toBe('Hola que tal estás.');
+  });
+});
+
+describe('with audio held', () => {
+  const underline = () => document.querySelector('.vc-mirror');
+
+  // Enter pressed while the conversation cannot send sends nothing, so nothing is taken as sent: a
+  // try still writes over what was provisional.
+  it('takes nothing as sent when it cannot send', async () => {
+    await droppedOut();
+    await act(async () => block(true));
+    await act(async () =>
+      box().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      ),
+    );
+    await turns();
+    expect(posted).toHaveLength(0);
+    computer.words = 'Hola qué tal estás.';
+    await retry();
+    expect(box().value).toBe('Hola qué tal estás.');
+  });
+
+  it('takes its underline away when another topic is drawn there', async () => {
+    await droppedOut();
+    expect(underline()).not.toBeNull();
+    await act(async () => openTopic('t2'));
+    await turns();
+    expect(underline()).toBeNull();
+  });
+
+  it('stops drawing its underline when its box goes', async () => {
+    await droppedOut();
+    expect(underline()).not.toBeNull();
+    await act(async () => leave());
+    await turns();
+    const frames = vi.spyOn(window, 'requestAnimationFrame');
+    vi.stubGlobal('requestAnimationFrame', frames);
+    await turns();
+    expect(underline()).toBeNull();
+    expect(frames).not.toHaveBeenCalled();
+    frames.mockRestore();
   });
 });
 

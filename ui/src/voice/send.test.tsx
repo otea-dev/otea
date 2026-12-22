@@ -509,6 +509,8 @@ function line() {
     down: false,
     takes: undefined as undefined | number,
     end: undefined as undefined | { text: string; error: string },
+    // Asked whether it is there, it says nothing.
+    mute: false,
   };
   const answer = (body: unknown) => new Response(JSON.stringify(body));
   const silence = (ms: number) =>
@@ -526,6 +528,7 @@ function line() {
     });
   const request = (path: string, init: RequestInit): Promise<Response> => {
     if (made.down) return silence(15_000);
+    if (made.mute && path === '/api/voice') return silence(10_000);
     if (path === '/api/voice/sessions') return Promise.resolve(answer({ session: 's' }));
     const at = /\/audio\?at=(\d+)/.exec(path)?.[1];
     if (at !== undefined) {
@@ -575,6 +578,9 @@ async function dictateTo(draw: (place: string) => React.ReactNode) {
 const bandeja = () => <NoteCapture onSent={() => put({ there: false })} />;
 const conversation = (place: string) => <Composer onSent={() => undefined} place={place} />;
 
+// The whole wait of a send goes by on the fake clock, drawing as it goes: seconds of real work.
+const SLOW = { timeout: 30_000 };
+
 // A note for the Bandeja closes its box when it is sent: a send that goes without the words the
 // computer never wrote would lose them with it.
 describe('a send that waits for a computer that stops answering', () => {
@@ -602,6 +608,28 @@ describe('a send that waits for a computer that stops answering', () => {
     },
   );
 
+  // The wait ran out and the computer is being asked whether it is there: the words fail and the
+  // person closes the notice before it answers.
+  it.each([
+    ['a note', bandeja, '.bn-save'],
+    ['the conversation', () => conversation('t1'), '.hb-send'],
+  ])(
+    'sends nothing from %s when the words fail while the computer is asked',
+    SLOW,
+    async (_name, draw, button) => {
+      const computer = await dictateTo(draw);
+      computer.made.takes = SEND_WAIT_MS + 1_000;
+      computer.made.end = { text: '', error: 'memory' };
+      computer.made.mute = true;
+      await press($(button));
+      await pass(SEND_WAIT_MS + 1_500);
+      await press($('.vc-strip [aria-label="Cerrar"]'));
+      await pass(3_000);
+      expect(posted).toHaveLength(0);
+      expect(said()).toContain('No se envió nada');
+    },
+  );
+
   it('sends nothing when the last words fail while it waits', async () => {
     const computer = await dictateTo(bandeja);
     computer.made.end = { text: '', error: 'memory' };
@@ -615,8 +643,6 @@ describe('a send that waits for a computer that stops answering', () => {
 // A box that goes when it sends does not send without words still on their way, however well the
 // computer answers. Only the conversation is there afterwards to take them.
 const CLOSING = BOXES.filter(([, box]) => !box.stays);
-// The whole wait of a send goes by on the fake clock, drawing as it goes: seconds of real work.
-const SLOW = { timeout: 30_000 };
 describe.each(CLOSING)('%s, when the words are late', SLOW, (_name, box) => {
   it('holds the send, and sends them whole at the next tap', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });

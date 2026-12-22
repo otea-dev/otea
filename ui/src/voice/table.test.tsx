@@ -1,0 +1,438 @@
+// @vitest-environment happy-dom
+// Every state dictation can be in against every thing that can happen to it, then whatever the
+// computer does after. One rule for what was heard: it ends exactly once, written in its own box,
+// or held with an offer on screen, or said as lost, or let go by the person. And one for a send: it
+// does not go without words the person has not let go of.
+import { act, useReducer, useRef, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../i18n/i18n.ts';
+import { type Mounted, mount, press, settle } from '../test-dom.tsx';
+import { installDictation } from './controller.ts';
+import { useDictation } from './Dictation.tsx';
+import { EngineError, type ListeningEvents } from './engine.ts';
+import { fakeDictation, securePage } from './testing.ts';
+import { VoiceShell } from './VoiceShell.tsx';
+
+const toasts = vi.hoisted(() => [] as string[]);
+vi.mock('../kit/index.ts', async (actual) => ({
+  ...(await actual<typeof import('../kit/index.ts')>()),
+  toast: ({ msg }: { msg: string }) => toasts.push(msg),
+}));
+
+// What is said into the first box, as the computer writes it whole.
+const WHOLE = 'alfa beta gamma.';
+
+// The computer as computer.ts shows itself to the controller. Each listening is a session of its
+// own; what is asked of it (the last words, held audio again) waits for the test to answer.
+function computer() {
+  interface Session {
+    events: ListeningEvents;
+    broke: 'passing' | 'lasting' | null;
+    ask: { resolve(words: string): void; reject(error: unknown): void } | null;
+    heard: boolean;
+    over: boolean;
+  }
+  const sessions: Session[] = [];
+  const listen = (_model: string, _lang: string, events: ListeningEvents) => {
+    const session: Session = { events, broke: null, ask: null, heard: false, over: false };
+    sessions.push(session);
+    const asked = () =>
+      new Promise<string>((resolve, reject) => {
+        session.ask = { resolve, reject };
+      });
+    return {
+      feed: () => undefined,
+      firm: () => (session.heard ? 'alfa' : ''),
+      stop: asked,
+      cancel: () => {
+        session.ask = null;
+        session.over = true;
+      },
+      unheard: () =>
+        session.broke === 'passing'
+          ? session.heard
+            ? ('all' as const)
+            : null
+          : session.broke === 'lasting' && session.heard
+            ? ('gone' as const)
+            : null,
+      again: () => {
+        session.broke = null;
+        return asked();
+      },
+      stalled: async () => false,
+    };
+  };
+  const waiting = () => sessions.find((session) => session.ask !== null);
+  return {
+    listen,
+    waiting,
+    // Words of the first box are said and begin to come back.
+    hears: async () => {
+      const session = sessions[0];
+      if (!session) return;
+      session.heard = true;
+      await act(async () =>
+        session.events.onText([
+          { text: 'alfa', firm: true },
+          { text: 'beta', firm: false },
+        ]),
+      );
+      await settle();
+    },
+    words: async () => {
+      const session = sessions[0];
+      if (!session?.heard || session.over) return;
+      await act(async () =>
+        session.events.onText([
+          { text: 'alfa beta', firm: true },
+          { text: 'gamma.', firm: false },
+        ]),
+      );
+      await settle();
+    },
+    answer: async () => {
+      const session = waiting();
+      const ask = session?.ask;
+      if (!session || !ask) return;
+      session.ask = null;
+      session.over = true;
+      await act(async () => ask.resolve(session.heard ? WHOLE : ''));
+      await settle();
+    },
+    // A failure the next try can get past, or one it cannot.
+    fail: async (kind: 'passing' | 'lasting') => {
+      const session = waiting() ?? sessions.findLast((each) => !each.over);
+      if (!session) return;
+      const ask = session.ask;
+      session.ask = null;
+      session.broke = kind;
+      if (kind === 'lasting') session.over = true;
+      const error = new EngineError(kind === 'passing' ? 'unreachable' : 'memory');
+      await act(async () => (ask ? ask.reject(error) : session.events.onError(error)));
+      await settle();
+    },
+  };
+}
+
+interface Sent {
+  box: string;
+  text: string;
+  // Whether it might go without some of the words: they were let go of, or already said as lost.
+  excused: boolean;
+}
+
+let drafts: Record<string, string>;
+let sent: Sent[];
+let released: boolean;
+let excusedPress: boolean;
+let change: (to: Partial<Where>) => void;
+
+interface Where {
+  there: boolean;
+  topic: 't1' | 't2';
+  can: boolean;
+}
+
+const lostSaid = () => toasts.some((msg) => msg.startsWith('Puede que parte'));
+
+function Box({
+  name,
+  stays,
+  can,
+  close,
+}: {
+  name: string;
+  stays: boolean;
+  can: boolean;
+  close: () => void;
+}) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [, draw] = useReducer((n: number) => n + 1, 0);
+  const voice = useDictation({
+    field,
+    box: name,
+    stays,
+    onText: (next) => {
+      drafts[name] = next(drafts[name] ?? '');
+      draw();
+    },
+  });
+  const give = () => {
+    if (!can) return false;
+    const text = drafts[name] ?? '';
+    if (text.trim() === '') return false;
+    sent.push({ box: name, text, excused: released || excusedPress });
+    drafts[name] = '';
+    draw();
+    if (!stays) close();
+    return true;
+  };
+  const submit = voice.sends(give);
+  return (
+    <div data-box={name === 'b' ? 'b' : 'a'}>
+      <textarea
+        ref={field}
+        value={drafts[name] ?? ''}
+        onChange={(event) => {
+          drafts[name] = event.target.value;
+          draw();
+        }}
+      />
+      {voice.button}
+      {voice.box}
+      <button type="button" className="send" onClick={submit}>
+        send
+      </button>
+      <button type="button" className="cancel" onClick={voice.cancel}>
+        cancel
+      </button>
+    </div>
+  );
+}
+
+function Page({ stays }: { stays: boolean }) {
+  const [at, set] = useState<Where>({ there: true, topic: 't1', can: true });
+  change = (to) => set((was) => ({ ...was, ...to }));
+  return (
+    <>
+      {at.there ? (
+        <Box name={at.topic} stays={stays} can={at.can} close={() => change({ there: false })} />
+      ) : null}
+      <Box name="b" stays={stays} can close={() => undefined} />
+      <VoiceShell />
+    </>
+  );
+}
+
+let page: Mounted | undefined;
+let fake: ReturnType<typeof fakeDictation>;
+let remote: ReturnType<typeof computer>;
+let openMic: () => void;
+
+beforeEach(() => {
+  setLanguage('es');
+  globalThis.localStorage?.clear();
+  securePage(vi, true);
+  fake = fakeDictation();
+  remote = computer();
+  installDictation({
+    ...fake.deps,
+    where: 'computer',
+    engine: { ...fake.deps.engine, listen: remote.listen },
+  });
+  drafts = {};
+  sent = [];
+  toasts.length = 0;
+  released = false;
+  excusedPress = false;
+  openMic = () => undefined;
+});
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  setLanguage('en');
+  installDictation(null);
+  vi.unstubAllGlobals();
+});
+
+const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
+const turns = async () => {
+  for (let i = 0; i < 4; i++) await settle();
+};
+const until = async (check: () => unknown) => {
+  for (let i = 0; i < 100 && !check(); i++) await settle();
+};
+const where = async (to: Partial<Where>) => {
+  await act(async () => change(to));
+  await turns();
+};
+const tap = async (selector: string) => {
+  const el = $(selector);
+  if (el) await press(el);
+  await turns();
+};
+const send = async () => {
+  excusedPress = lostSaid();
+  await tap('[data-box="a"] .send');
+};
+const offer = () =>
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      '.vc-strip:not([data-leaving]) button, .vc-shell button',
+    ),
+  ].find((button) => button.textContent?.trim() === 'Reintentar');
+
+const listening = async () => {
+  await tap('[data-box="a"] .vc-mic');
+  await until(() => $('.vc-strip[data-kind="listening"]'));
+  await act(async () => fake.speak());
+  await remote.hears();
+};
+
+const STATES = {
+  preparing: async () => {
+    openMic = fake.wait('mic');
+    await tap('[data-box="a"] .vc-mic');
+  },
+  listening,
+  finishing: async () => {
+    await listening();
+    await tap('[data-box="a"] .vc-mic');
+  },
+  'finishing, a send waiting': async () => {
+    await listening();
+    await send();
+  },
+  'error, audio held': async () => {
+    await listening();
+    await remote.fail('passing');
+    await turns();
+  },
+  'error, audio lost': async () => {
+    await listening();
+    await remote.fail('lasting');
+    await turns();
+  },
+} satisfies Record<string, () => Promise<void>>;
+
+const EVENTS = {
+  'its mic is tapped': () => tap('[data-box="a"] .vc-mic'),
+  'another mic is tapped': () => tap('[data-box="b"] .vc-mic'),
+  'send is pressed': send,
+  'the notice is closed': async () => {
+    const x = $('.vc-strip:not([data-leaving]) .vc-x');
+    if (x) {
+      released = true;
+      await press(x);
+    } else await tap('.vc-strip:not([data-leaving]) .vc-stop:not([hidden])');
+    await turns();
+  },
+  'the box is cancelled': async () => {
+    released = true;
+    await tap('[data-box="a"] .cancel');
+  },
+  'another topic is opened': () => where({ topic: 't2' }),
+  'another topic is opened and sends': async () => {
+    await where({ topic: 't2' });
+    drafts.t2 = 'otro';
+    await where({});
+    await send();
+  },
+  'the box goes': () => where({ there: false }),
+  'the box is opened again': async () => {
+    await where({ there: false });
+    await where({ there: true });
+  },
+  'the box is opened again and sends': async () => {
+    await where({ there: false });
+    await where({ there: true });
+    await send();
+  },
+  'send is pressed while it cannot send': async () => {
+    await where({ can: false });
+    await send();
+    await where({ can: true });
+  },
+  'the computer drops': () => remote.fail('passing'),
+  'the computer fails for good': () => remote.fail('lasting'),
+  'words arrive': () => remote.words(),
+} satisfies Record<string, () => Promise<void>>;
+
+// What the computer does with what is still asked of it once the thing has happened.
+const AFTER = ['answers', 'drops', 'fails for good'] as const;
+type After = (typeof AFTER)[number];
+
+async function computerDoes(after: After) {
+  if (after === 'answers') await remote.answer();
+  else await remote.fail(after === 'drops' ? 'passing' : 'lasting');
+  await turns();
+}
+
+// Lets everything under way end, comes back to the first box and takes what is offered.
+async function settleDown(after: After) {
+  openMic();
+  await turns();
+  if (remote.waiting()) await computerDoes(after);
+  // Whoever waited behind it may ask too.
+  if (remote.waiting()) await computerDoes('answers');
+  // Still listening in the first box (the thing happened before the microphone was open).
+  if ($('[data-box="a"] .vc-mic[data-state="listening"]')) {
+    await act(async () => fake.speak());
+    await remote.hears();
+    await tap('[data-box="a"] .vc-mic');
+    if (remote.waiting()) await computerDoes(after);
+  }
+  await where({ there: true, topic: 't1', can: true });
+  await turns();
+  if (offer()) {
+    await press(offer());
+    await turns();
+    if (remote.waiting()) await computerDoes('answers');
+  }
+}
+
+const count = (text: string, word: string) => text.split(word).length - 1;
+
+const cases = Object.keys(STATES).flatMap((state) =>
+  Object.keys(EVENTS).flatMap((event) =>
+    AFTER.flatMap((after) => [false, true].map((stays) => ({ state, event, after, stays }))),
+  ),
+);
+
+// Whether the box stays after a send only changes what a send does. And with the audio already lost
+// there is nothing left for the computer to do with it.
+const CASES = cases.filter(
+  ({ state, event, after, stays }) =>
+    (!stays || state.includes('send') || event.includes('send')) &&
+    (after === 'answers' || state !== 'error, audio lost'),
+);
+
+describe.each(CASES)(
+  '$state, $event, then the computer $after (stays: $stays)',
+  ({ state, event, after, stays }) => {
+    it('what was heard ends once, and no send goes without it', { timeout: 20_000 }, async () => {
+      page = mount(<Page stays={stays} />);
+      await settle();
+      await STATES[state as keyof typeof STATES]();
+      await EVENTS[event as keyof typeof EVENTS]();
+      await settleDown(after);
+
+      const own = [
+        ...sent.filter((message) => message.box === 't1').map((message) => message.text),
+        drafts.t1 ?? '',
+      ].join(' | ');
+      const elsewhere = [
+        ...sent.filter((message) => message.box !== 't1').map((message) => message.text),
+        drafts.t2 ?? '',
+        drafts.b ?? '',
+      ].join(' | ');
+      expect(elsewhere).not.toMatch(/alfa|beta|gamma/);
+      expect({ own, alfa: count(own, 'alfa') > 1, gamma: count(own, 'gamma') > 1 }).toEqual({
+        own,
+        alfa: false,
+        gamma: false,
+      });
+
+      const heard = count(own, 'alfa') > 0 || lostSaid() || offer() !== undefined;
+      const written = count(own, 'gamma') === 1;
+      const spoke = state !== 'preparing' || heard;
+      if (spoke) {
+        expect({
+          own,
+          accounted: written || offer() !== undefined || lostSaid() || released,
+        }).toEqual({ own, accounted: true });
+      }
+
+      // A conversation sends what is seen while its audio is held; the rest lands in it after.
+      const short = sent.filter(
+        (message) =>
+          message.box === 't1' &&
+          !message.excused &&
+          !message.text.includes('gamma') &&
+          !(stays && state === 'error, audio held'),
+      );
+      expect(short).toEqual([]);
+    });
+  },
+);
