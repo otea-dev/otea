@@ -76,7 +76,7 @@ describe('the guide’s page', () => {
     const html = page();
     expect(html).toContain('Empieza por tu asistente');
     expect(html).toContain('Tu primera revisión');
-    expect(html).toContain('Aprueba, o devuelve con comentarios');
+    expect(html).toContain('Aprueba, o devuelve con notas');
   });
 
   // What was seen carries the check in its node, with its date on hover and for a screen reader; what

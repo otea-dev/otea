@@ -10,6 +10,7 @@ import {
 import { createPortal } from 'react-dom';
 import { postSendBack, refusalOf } from '../../api.ts';
 import { useAppAround } from '../../app/context.tsx';
+import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import { useEscape } from '../../kit/escape.ts';
 import { Icon } from '../../kit/Icon.tsx';
@@ -30,6 +31,7 @@ import { ItemBody } from './ItemBody.tsx';
 import {
   countOf,
   itemOfFile,
+  kindOf,
   notesShown,
   type ReviewItem,
   roundsOf,
@@ -46,6 +48,7 @@ import {
   type Origin,
   takeOrigin,
 } from './motion.ts';
+import { NoteCrop } from './NoteCrop.tsx';
 import {
   type Anchor,
   anchorOfPick,
@@ -190,6 +193,7 @@ function Shell({
   const itemId = evidence[0]?.itemId ?? '';
   const [startFile] = useState(() => evidence[at]?.id);
   const data = useHandIn({ itemId, evidence, wanted: startFile });
+  const fileUrl = useFileUrl();
   const { review, marked, count, mark } = data;
   const olderRound = useOlderRound(review);
 
@@ -832,9 +836,20 @@ function Shell({
     </div>
   ) : null;
 
-  const noteRow = (n: ReviewNote) => {
+  // What goes back is numbered in one run, 1 to N; the list of all notes numbers each file's own, as
+  // the marks on it do.
+  const sending_ = panel === 'send';
+  const cropOf = (anchor: Anchor, evidenceId: number | undefined, item: ReviewItem | undefined) => {
+    if (anchor.t !== 'zone' || anchor.page !== undefined || !(anchor.w > 0 && anchor.h > 0))
+      return null;
+    const shown =
+      anchor.side === 'before' ? item?.before : evidence.find((e) => e.id === evidenceId);
+    if (!shown || isFreed(shown) || kindOf(shown) !== 'picture') return null;
+    return <NoteCrop src={fileUrl(shown)} zone={anchor} />;
+  };
+  const noteRow = (n: ReviewNote, at?: number) => {
     const item = review.items.find((i) => i.key === n.item);
-    const number = item ? notesOf(item).indexOf(n) + 1 : '·';
+    const number = (sending_ ? at : undefined) ?? (item ? notesOf(item).indexOf(n) + 1 : '·');
     return (
       <li key={n.id} data-note={n.id}>
         <button
@@ -849,8 +864,9 @@ function Shell({
           <b>{number}</b>
           <span className="rv-nwhere">
             {item ? `${item.title} · ${anchorWord(n.anchor)}` : rv('notes.noFile')}
-            {n.pending || n.earlier ? '' : ` · ${rv('notes.sent')}`}
+            {n.pending || n.earlier ? '' : ` · ${rv('notes.saved')}`}
           </span>
+          {cropOf(n.anchor, n.evidence, item)}
           <span className="rv-ntext">{n.text}</span>
         </button>
         {n.pending && note?.onEdit && item && n.evidence !== undefined ? (
@@ -902,8 +918,8 @@ function Shell({
           </p>
         ) : null}
         <ol>
-          {present.map(noteRow)}
-          {unsaved.map(([key, d]) => (
+          {present.map((n, i) => noteRow(n, i + 1))}
+          {unsaved.map(([key, d], i) => (
             <li key={key} data-draft="true">
               <button
                 type="button"
@@ -915,19 +931,20 @@ function Shell({
                   setWriting({ item: item.key, evidence: d.evidence.id, anchor: d.anchor, key });
                 }}
               >
-                <b>·</b>
+                <b>{sending_ ? present.length + i + 1 : '·'}</b>
                 <span className="rv-nwhere">
                   {draftItem(d)?.title} · {anchorWord(d.anchor)} ·{' '}
                   {mv(older(d) ? 'phone.unsentOlder' : 'phone.unsent')}
                 </span>
+                {cropOf(d.anchor, d.evidence.id, draftItem(d))}
                 <span className="rv-ntext">{d.text}</span>
               </button>
             </li>
           ))}
-          {bare.map((item) => (
+          {bare.map((item, i) => (
             <li key={`flag:${item.key}`} data-flag="true">
               <button type="button" className="rv-nbody" onClick={() => go(item)}>
-                <b>!</b>
+                <b>{sending_ ? present.length + unsaved.length + i + 1 : '!'}</b>
                 <span className="rv-nwhere">{item.title}</span>
                 <span className="rv-ntext">{rv('notes.flagged')}</span>
               </button>
@@ -938,7 +955,7 @@ function Shell({
               <h4>{rv('notes.earlier')}</h4>
             </li>
           ) : null}
-          {past.map(noteRow)}
+          {past.map((n) => noteRow(n))}
         </ol>
         {panel === 'send' && targets ? (
           <fieldset className="rv-targets">

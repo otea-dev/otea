@@ -164,7 +164,7 @@ describe('the thread of notes', () => {
     const html = renderToStaticMarkup(
       <Thread notes={[comment]} evidence={[gif]} now={NOW} agent="claude-d" />,
     );
-    expect(html).toContain('Comentario de tu revisión.');
+    expect(html).toContain('Nota de tu revisión.');
     expect(html).toContain('Va con la devolución');
     expect(html).not.toContain('todavía no contestó');
   });
@@ -201,18 +201,18 @@ describe('the thread of notes', () => {
         at={{ step: 'sdo', round: 3 }}
       />,
     );
-    expect(fold).toContain('2 comentarios de tu revisión');
+    expect(fold).toContain('2 notas de tu revisión');
     expect(fold).not.toContain('mientras la hacía');
   });
 
   it('says in the reader’s foot, before any comment, what goes with a send-back (DR2-15)', () => {
     setLanguage('es');
     expect(t('notes.review.phone')).toBe(
-      'Un comentario que dejes va con la devolución; si apruebas, queda como nota de esta ronda.',
+      'Una nota que dejes va con la devolución; si apruebas, queda como nota de esta ronda.',
     );
     setLanguage('en');
     expect(t('notes.review.phone')).toBe(
-      'A comment you leave goes with a send-back; if you approve, it stays a note of this round.',
+      'A note you leave goes with a send-back; if you approve, it stays a note of this round.',
     );
   });
 

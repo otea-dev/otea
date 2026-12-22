@@ -917,8 +917,24 @@
 .rv-nbody:hover {
   background: var(--hov);
 }
+.rv-crop {
+  position: relative;
+  grid-column: 2;
+  display: block;
+  margin: 2px 0;
+  overflow: hidden;
+  border-radius: 4px;
+  outline: 1px solid var(--rule);
+}
+.rv-crop[hidden] {
+  display: none;
+}
+.rv-crop img {
+  position: absolute;
+  max-width: none;
+}
 .rv-nbody b {
-  grid-row: span 2;
+  grid-row: span 3;
   display: grid;
   place-items: center;
   width: 22px;
@@ -936,6 +952,7 @@ li[data-flag="true"] .rv-nbody b {
   color: var(--ink-2);
 }
 .rv-ntext {
+  grid-column: 2;
   font: 400 15px / 1.45 var(--serif);
 }
 .rv-panel footer {

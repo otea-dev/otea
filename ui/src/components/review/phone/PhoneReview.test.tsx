@@ -272,7 +272,7 @@ describe('the review on a phone', () => {
     await open();
     await act(async () => root().querySelector<HTMLButtonElement>('.rvp-pill')?.click());
     const sheet = root().querySelector('.rvp-sheet');
-    expect(sheet?.querySelector('h4')?.textContent).toBe('A cambiar, sin cambios');
+    expect(sheet?.querySelector('h4')?.textContent).toBe('Pediste cambiarlo y volvió igual');
     expect(sheet?.querySelector('.rvp-entry')?.textContent).toContain('smoke.log');
     expect(sheet?.querySelectorAll('.rvp-entry')).toHaveLength(3);
   });
