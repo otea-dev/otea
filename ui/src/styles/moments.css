@@ -32,6 +32,50 @@
   transform: translate(-50%, -50%);
   opacity: 0;
 }
+/* The one recipe for a block that resolves (br, the next step): it waits for its line and comes in
+   80 ms later. `translate`, so a block's own transform stays its own. */
+@keyframes o-resolve {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes o-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* the sweep down a group that arrives at once (motion/sweep-in.ts) */
+:has(> .o-sweep) {
+  position: relative;
+}
+.o-sweep {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  overflow: visible;
+  pointer-events: none;
+}
+.o-sweep path {
+  fill: none;
+  stroke: var(--you);
+  stroke-linecap: round;
+}
+.o-sweep .ink {
+  stroke-width: 1.6;
+}
+.o-sweep .glow {
+  stroke-width: 6;
+  opacity: 0.18;
+}
+@media (forced-colors: active) {
+  .o-sweep path {
+    stroke: Highlight;
+  }
+}
+
 /* a board just published (board-studio/editor/publish-motion.ts) */
 .o-node-ring {
   fill: none;
