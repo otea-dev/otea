@@ -31,6 +31,8 @@ function png(width: number, height: number, salt: string): Buffer {
 describe('the captures of a second round', () => {
   let repo: TempRepo;
   let otea: Cli;
+  // The piece under way, as create named it.
+  let id = '';
 
   const ok = async (...argv: string[]) => {
     const done = await otea(...argv);
@@ -43,11 +45,16 @@ describe('the captures of a second round', () => {
     writeFileSync(file, png(width, height, `${name} ${round}`));
     return file;
   };
+  // The design board has two parts that take pictures: the captures name theirs.
+  const image = (name: string, width: number, height: number, round: number) =>
+    `Imágenes=${shot(name, width, height, round)}`;
+  const attach = (name: string, width: number, height: number) =>
+    ok('attach', id, shot(name, width, height, 2), '--module', 'Imágenes');
   const sendBack = () => {
     const project = openProject(repo.dir);
     try {
       sendBackItem(project, {
-        id: 'DIS-1',
+        id,
         actor: { kind: 'human', name: 'Ana' },
         channel: 'ui',
         reason: 'El total, más visible.',
@@ -64,7 +71,7 @@ describe('the captures of a second round', () => {
     await person('init', '--template', 'none');
     await person('board', 'add', 'Diseño', '--template', 'design');
     declareProfiles(repo.dir, 'quill');
-    await ok(
+    const created = await ok(
       'create',
       '--collection',
       'Diseño',
@@ -72,39 +79,41 @@ describe('the captures of a second round', () => {
       'Carrito',
       '--field',
       'Qué tiene que transmitir=el total',
+      '--json',
     );
-    await ok('claim', 'DIS-1');
+    id = JSON.parse(created).id;
+    await ok('claim', id);
     await ok(
       'handoff',
-      'DIS-1',
+      id,
       '--note',
       'la primera',
-      '--shot',
-      shot('carrito-1280.png', 1280, 800, 1),
-      '--shot',
-      shot('carrito-390.png', 390, 844, 1),
+      '--attach',
+      image('carrito-1280.png', 1280, 800, 1),
+      '--attach',
+      image('carrito-390.png', 390, 844, 1),
     );
     sendBack();
-    await ok('claim', 'DIS-1');
+    await ok('claim', id);
   });
 
   afterEach(() => repo.remove());
 
   it('are asked for by name and real size in what next prints', async () => {
-    const text = await ok('show', 'DIS-1');
+    const text = await ok('show', id);
     const next = await ok('next', '--collection', 'Diseño');
     for (const said of [text, next])
       expect(said).toContain('carrito-1280.png (1280×800), carrito-390.png (390×844)');
   });
 
   it('are compared as they are attached: said at once, with both sizes and how to redo it', async () => {
-    const wide = await ok('attach', 'DIS-1', shot('carrito-1280.png', 1440, 800, 2));
+    const wide = await attach('carrito-1280.png', 1440, 800);
     expect(wide).toContain(
       'Not taken alike: carrito-1280.png is 1440×800, and carrito-1280.png of the last round',
     );
     expect(wide).toContain('Take it again 1280 wide');
-    expect(wide).toMatch(/otea detach DIS-1 \d+/);
-    const alike = await ok('attach', 'DIS-1', shot('carrito-390.png', 390, 900, 2));
+    expect(wide).toContain(`otea detach ${id} `);
+    const alike = await attach('carrito-390.png', 390, 900);
     expect(alike).not.toContain('Not taken alike');
     expect(alike).not.toContain('compared with no capture');
   });
@@ -112,13 +121,13 @@ describe('the captures of a second round', () => {
   it('are compared when handed in with the one command, which is never refused for it', async () => {
     const out = await ok(
       'handoff',
-      'DIS-1',
+      id,
       '--note',
       'la segunda',
-      '--shot',
-      shot('tienda.png', 1280, 800, 2),
-      '--shot',
-      shot('carrito-390.png', 780, 1688, 2),
+      '--attach',
+      image('tienda.png', 1280, 800, 2),
+      '--attach',
+      image('carrito-390.png', 780, 1688, 2),
     );
     expect(out).toContain('carrito-390.png is 780×1688');
     expect(out).toContain('It is handed in as it is; if it is sent back, take it again 390 wide');

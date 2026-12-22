@@ -130,8 +130,9 @@ describe('the advice to capture a fully loaded page, the same way twice', () => 
     );
 
     it('says it in English too, and a capture whose size is not known by its name alone', () => {
-      expect(retakeLine('en', [{ filename: 'cart.png' }, earlier.eart[1] ?? { filename: '' }])).toBe(
-        'Take these again exactly as before, same name, window size, page, scroll and data, so the person sees only what changed: cart.png, carrito-390.png (390×800)',
+      const known = { filename: 'cart-390.png', width: 390, height: 844 };
+      expect(retakeLine('en', [{ filename: 'cart.png' }, known])).toBe(
+        'Take these again exactly as before, same name, window size, page, scroll and data, so the person sees only what changed: cart.png, cart-390.png (390×844)',
       );
     });
 
@@ -155,8 +156,14 @@ describe('the advice to capture a fully loaded page, the same way twice', () => 
       height: 800,
       ...extra,
     });
-    const told = (before: Shot[], now: Shot[], handed = false) =>
-      shotLines(shotFindings(before, now, now.map((s) => s.id)), { id: 'CRI-12', handed });
+    const told = (before: Shot[], now: Shot[], handed = false, attached = now) => {
+      const found = shotFindings(
+        before,
+        now,
+        attached.map((s) => s.id),
+      );
+      return shotLines(found, { id: 'CRI-12', handed });
+    };
 
     it('says the width that differs, with both names and sizes and how to take it again', () => {
       const was = shot('carrito-1280.png', 1280);
@@ -196,9 +203,7 @@ describe('the advice to capture a fully loaded page, the same way twice', () => 
       expect(told([was], [shot('pago.png', 1440, { module: 'other' })])).toEqual([]);
       const again = shot('carrito-1280.png', 1280);
       const added = shot('ayuda.png', 1280);
-      expect(
-        shotLines(shotFindings([was], [again, added], [added.id]), { id: 'CRI-12', handed: false }),
-      ).toEqual([]);
+      expect(told([was], [again, added], false, [added])).toEqual([]);
       // A phone capture is no new name of a desktop one.
       expect(told([was], [shot('carrito-390.png', 390)])).toEqual([]);
     });
