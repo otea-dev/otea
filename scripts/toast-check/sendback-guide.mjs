@@ -36,6 +36,9 @@ async function scenario(name, press, worked) {
   await page.goto(new URL(`#/i/${item}`, page.url()).href);
   await page.reload();
   await page.locator('.app').waitFor();
+  // The project's first note stands over Te toca on a new project, and the guide waits for it.
+  const first = page.locator('.paperwork-card button', { hasText: 'Entendido' });
+  await first.click({ timeout: 5000 }).catch(() => undefined);
   await page
     .locator('.gd-box')
     .waitFor({ timeout: 8000 })
