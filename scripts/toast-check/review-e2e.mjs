@@ -564,6 +564,32 @@ async function main() {
       errors.push(...other.errors);
       await other.context.close();
     }
+    // Where the outlines of what changed stand, side by side and on the new one alone.
+    for (const [width, height, scheme] of [
+      [1366, 820, 'light'],
+      [1366, 820, 'dark'],
+      [1920, 1080, 'light'],
+      [1920, 1080, 'dark'],
+    ]) {
+      if (!out) break;
+      const look = await desk(browser, server.link, { width, height, scheme });
+      await look.open.click();
+      await sleep(2000);
+      for (const [capture, slug] of [
+        ['carrito', 'carrito'],
+        ['detalle.png', 'detalle'],
+      ]) {
+        await row(look.page, capture);
+        await sleep(1500);
+        await shot(look.page, `outline-${slug}-side-${width}-${scheme}`);
+        await rv(look.page).getByRole('button', { name: 'Una', exact: true }).click();
+        await sleep(600);
+        await shot(look.page, `outline-${slug}-one-${width}-${scheme}`);
+        await rv(look.page).getByRole('button', { name: 'Lado a lado' }).click();
+      }
+      errors.push(...look.errors);
+      await look.context.close();
+    }
     if (out) {
       await row(page, 'detalle.png');
       await rv(page).locator('button[data-m="diff"]').click();

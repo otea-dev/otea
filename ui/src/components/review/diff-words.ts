@@ -11,17 +11,22 @@ type Found = {
   // How much of its size it was compared at (1: all of it).
   scale: number;
   sameBytes: boolean;
+  // Something changed that no outline could bound, or nothing did but its place.
+  unbounded?: boolean;
+  moved?: boolean;
 };
 
 // What the difference of two captures found, in words that are true of it: two files whose bytes
 // differ are never «the same», what went counts as what came, and a capture compared smaller than
 // it is says so.
 export function diffWords(found: Found): string {
-  const parts = [
-    found.zones === 0
-      ? rv(found.sameBytes ? 'diff.none' : 'diff.nothingSeen')
-      : rv('diff.zones', { count: found.zones }),
-  ];
+  const none = () => {
+    if (found.unbounded) return rv('diff.unbounded');
+    if (found.sameBytes) return rv('diff.none');
+    return rv(found.moved ? 'diff.moved' : 'diff.nothingSeen');
+  };
+  const parts = [found.zones === 0 ? none() : rv('diff.zones', { count: found.zones })];
+  if (found.zones > 0 && found.unbounded) parts.push(rv('diff.more'));
   if (found.scale < 1)
     parts.push(rv('diff.shrunk', { n: Math.max(1, Math.floor(found.scale * 100)) }));
   return parts.join(' · ');

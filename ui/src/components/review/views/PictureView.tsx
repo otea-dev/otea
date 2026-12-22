@@ -19,11 +19,12 @@ import type { Rect } from '../../viewer/camera-math.ts';
 import { diffAsync } from '../../viewer/diff.ts';
 import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
-import { alignedDiff, type Band, blankIn, type ChangedZone, mergeZones } from '../align-diff.ts';
+import { type Band, blankIn, type ChangedZone, mergeZones } from '../align-diff.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
 import { diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
+import { changedPlaces } from '../places.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
 import { Unreadable } from './CantShow.tsx';
@@ -53,6 +54,10 @@ type Result = {
   total: number;
   // In the capture's own pixels.
   zones: ChangedZone[];
+  // By rows, for the tint of a difference nothing could bound.
+  loose?: ChangedZone[];
+  unbounded?: boolean;
+  moved?: boolean;
   inserted: Band[];
   removed: Band[];
   // How much of its size the capture was compared at.
@@ -269,7 +274,7 @@ export function PictureView({
           const [b, a] = await Promise.all([readPixels(Bs.src, w, hb), readPixels(A.src, w, ha)]);
           await new Promise((done) => setTimeout(done, 0));
           if (token.cancelled) return;
-          const d = alignedDiff(b, hb, a, ha, w);
+          const d = changedPlaces(b, hb, a, ha, w);
           const back = (r: ChangedZone): ChangedZone => ({
             ...r,
             x: r.x / f,
@@ -285,7 +290,10 @@ export function PictureView({
               h: ha,
               changed: d.changed,
               total: w * ha,
-              zones: mergeZones(d.zones.map(back)),
+              zones: d.zones.map(back),
+              loose: d.loose.map(back),
+              unbounded: d.unbounded,
+              moved: d.moved,
               inserted: bands(d.inserted),
               removed: bands(d.removed),
               scale: f,
@@ -352,15 +360,18 @@ export function PictureView({
     },
     [done, zoneAt, camera],
   );
-  // The outlines over the newer capture.
+  // The outlines over the newer capture. A difference asked for by position, or one that could not
+  // be bounded, is tinted only: a line would run through what it shows.
+  const loose = mode === 'diff' && !!done && (!aligned || (!!done.unbounded && !done.zones.length));
   const zones =
     (tells || mode === 'diff') && outlined
-      ? (done?.zones ?? []).map((rect, i) => ({
+      ? ((loose ? (done?.loose ?? done?.zones) : done?.zones) ?? []).map((rect, i) => ({
           rect,
           on: i === zoneAt,
           tone: rect.gone ? ('gone' as const) : ('new' as const),
           // Looked at as a difference, the place is tinted too, over a picture left as it is.
           wash: mode === 'diff',
+          loose,
         }))
       : [];
 
@@ -607,6 +618,8 @@ export function PictureView({
           removed: done.removed.reduce((s, b) => s + b.h, 0),
           scale: done.scale,
           sameBytes: !changed,
+          unbounded: !!done.unbounded,
+          moved: !!done.moved,
         };
   const zoneButton = (dir: 1 | -1) => (
     <button
