@@ -1,0 +1,86 @@
+// Where the eye is: a world point w is drawn at w * k + (x, y).
+
+import type { Rect } from './layout.ts';
+import type { Point } from './model.ts';
+
+export type View = { x: number; y: number; k: number };
+export type Size = { w: number; h: number };
+export type Inset = { top: number; right: number; bottom: number; left: number };
+
+export const MIN_K = 0.06;
+export const MAX_K = 2.2;
+
+export const clampK = (k: number, least = MIN_K) => Math.max(least, Math.min(MAX_K, k));
+
+export const toWorld = (v: View, p: Point): Point => ({
+  x: (p.x - v.x) / v.k,
+  y: (p.y - v.y) / v.k,
+});
+
+export function zoomAt(v: View, at: Point, factor: number): View {
+  const k = clampK(v.k * factor);
+  const w = toWorld(v, at);
+  return { k, x: at.x - w.x * k, y: at.y - w.y * k };
+}
+
+// The whole of `r` in sight, inside what the floating controls leave free. `most` keeps a small
+// diagram from being blown up.
+export function fitView(r: Rect, size: Size, inset: Inset, most = 1.15): View {
+  const w = Math.max(80, size.w - inset.left - inset.right);
+  const h = Math.max(80, size.h - inset.top - inset.bottom);
+  const k = clampK(Math.min(w / r.w, h / r.h, most));
+  return {
+    k,
+    x: inset.left + (w - r.w * k) / 2 - r.x * k,
+    y: inset.top + (h - r.h * k) / 2 - r.y * k,
+  };
+}
+
+const crosses = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+// Fitted so that no box ends under a floating control: `covers` are the controls, in the window's
+// own measures. Only the room a control really takes from a box is given up: the strip over or
+// under the drawing, or the column beside it, whichever leaves it largest.
+export function fitClear(
+  r: Rect,
+  size: Size,
+  base: Inset,
+  boxes: readonly Rect[],
+  covers: readonly Rect[],
+): View {
+  if (!covers.length) return fitView(r, size, base);
+  const high = covers.filter((c) => c.y + c.h / 2 < size.h / 2);
+  const low = covers.filter((c) => c.y + c.h / 2 >= size.h / 2);
+  const top = Math.max(base.top, ...high.map((c) => c.y + c.h + 8));
+  const bottom = Math.max(base.bottom, ...low.map((c) => size.h - c.y + 8));
+  const right = Math.max(
+    base.right,
+    ...high.filter((c) => c.x > size.w / 2).map((c) => size.w - c.x + 8),
+  );
+  const clear = (v: View) =>
+    boxes.every((b) => {
+      const seen = { x: b.x * v.k + v.x, y: b.y * v.k + v.y, w: b.w * v.k, h: b.h * v.k };
+      return !covers.some((c) => crosses(seen, c));
+    });
+  let best: View | undefined;
+  for (const inset of [
+    base,
+    { ...base, top },
+    { ...base, bottom },
+    { ...base, right },
+    { ...base, right, bottom },
+    { ...base, top, bottom },
+  ]) {
+    const v = fitView(r, size, inset);
+    if ((!best || v.k > best.k + 0.001) && clear(v)) best = v;
+  }
+  return best ?? fitView(r, size, { ...base, top, bottom });
+}
+
+// What the eye tells apart at this distance.
+export type Level = 'near' | 'mid' | 'far';
+// Where a box says all of itself, and the least at which a list or a card may leave the picture.
+export const READABLE = 0.62;
+export const READABLE_BESIDE = 0.45;
+export const levelOf = (k: number): Level => (k >= READABLE ? 'near' : k >= 0.3 ? 'mid' : 'far');

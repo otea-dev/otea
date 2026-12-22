@@ -165,6 +165,22 @@ describe('a diagram’s layout, over the API', () => {
     expect(await positions()).toEqual({});
   });
 
+  it('gives the desk and the phone the diagram as Otea reads it, one at a time', async () => {
+    const read = (file: string, from: 'desk' | 'phone' = 'desk') =>
+      call(`/items/CRI-1/diagram?file=${file}`, {}, from);
+
+    for (const from of ['desk', 'phone'] as const) {
+      const answer = await read('orders.diagram.json', from);
+      expect(answer.status).toBe(200);
+      expect(await answer.json()).toMatchObject({
+        file: 'orders.diagram.json',
+        model: { nodes: [{ id: 'api' }, { id: 'db' }] },
+      });
+    }
+    expect((await read('other.diagram.json')).status).toBe(404);
+    expect((await read('all')).status).toBe(404);
+  });
+
   it('refuses what is no position, and a diagram the item does not have', async () => {
     expect((await move({ api: { x: 'left', y: 1 } })).status).toBe(400);
     expect((await move({ api: { x: 1e9, y: 1 } })).status).toBe(400);

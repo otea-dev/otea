@@ -44,6 +44,7 @@ import {
 import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
 import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
+import { diagramForView } from '../app/diagrams.ts';
 import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
@@ -1314,6 +1315,13 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/items/:id/hand-in', (c) => {
         const round = wholeNumber('round', c.req.query('round'), 1);
         return c.json(handInOf(project, c.req.param('id'), round));
+      })
+      // A diagram of the item as the page draws it, with what changed since the round before: the
+      // same comparison an agent reads (app/diagrams.ts), and the version compared with.
+      .get('/items/:id/diagram', (c) => {
+        const file = c.req.query('file');
+        if (!file) throw new InvalidQuery('file is the diagram’s name');
+        return c.json(diagramForView(project, c.req.param('id'), file));
       })
       // Where the person put the boxes of a diagram (app/diagram-layout.ts), from the desk or the
       // phone: no event, no feed change, and no agent is given it.

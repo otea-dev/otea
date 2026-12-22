@@ -144,6 +144,23 @@ export function itemDiagrams(
   };
 }
 
+// One diagram as the page draws it: the same reading, with the version it was compared with, so what
+// was taken out can still be shown. The page works out no difference of its own.
+export function diagramForView(
+  project: Project,
+  itemId: string,
+  file: string,
+): DiagramRead & { was?: DiagramDoc } {
+  if (file === 'all') throw new OteaError('not_found', 'Name one diagram of the item');
+  const read = itemDiagrams(project, itemId, file).data.diagrams[0] as DiagramRead;
+  if (read.since === undefined) return read;
+  const earlier = selectEvidence(project.db, requireItem(project.db, itemId).id).find(
+    ({ id }) => id === read.since,
+  );
+  const was = earlier && docOfEvidence(project, earlier);
+  return was?.ok ? { ...read, was: was.doc } : read;
+}
+
 // A box the person proposes, on the file it is proposed on.
 export type NewBox = ProposedBox & { evidence: number };
 

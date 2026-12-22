@@ -82,7 +82,8 @@ export type MessageAction = {
 
 // What the person was looking at when they wrote a message: data stored with it and shown to the
 // assistant, never an instruction (nothing follows or executes it). `items` are item ids (the one in
-// view, or the card of Triage), `board` a board's name, `filter` the words of the filter on it.
+// view, or the card of Triage), `board` a board's name, `filter` the words of the filter on it,
+// `about` the part of the open item the words are about (a box of a diagram), as the page names it.
 export const CONTEXT_VIEWS = ['item', 'board', 'toca', 'triage'] as const;
 export type ContextView = (typeof CONTEXT_VIEWS)[number];
 export type MessageContext = {
@@ -90,12 +91,14 @@ export type MessageContext = {
   items?: string[];
   board?: string;
   filter?: string;
+  about?: string;
 };
 
 export const MAX_CONTEXT_ITEMS = 8;
 export const MAX_CONTEXT_ITEM_CHARS = 64;
 export const MAX_CONTEXT_BOARD_CHARS = 120;
 export const MAX_CONTEXT_FILTER_CHARS = 200;
+export const MAX_CONTEXT_ABOUT_CHARS = 200;
 export const MAX_CONTEXT_BYTES = 1024;
 
 export type Message = {

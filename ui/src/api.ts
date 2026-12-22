@@ -7,6 +7,7 @@ import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
+import type { DiagramChange, DiagramDoc } from '../../src/core/diagram.ts';
 import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
 import type { HandInItem, Progress, Verdict } from '../../src/core/hand-in.ts';
@@ -386,6 +387,47 @@ export type HandInView = {
 
 export async function fetchHandIn(id: string, signal: AbortSignal): Promise<HandInView> {
   return (await get(`/api/items/${encodeURIComponent(id)}/hand-in`, signal)).json();
+}
+
+// A diagram of the item as the server reads it, with what changed since the round before
+// (src/app/diagrams.ts), and where the person put its boxes (src/app/diagram-layout.ts).
+export type DiagramView = {
+  file: string;
+  evidence: number;
+  why?: string;
+  since?: number;
+  was?: DiagramDoc;
+  changes?: DiagramChange[];
+  uncompared?: { since: number; why: string };
+};
+export type DiagramPositions = Record<string, { x: number; y: number }>;
+
+export async function fetchDiagram(
+  id: string,
+  file: string,
+  signal: AbortSignal,
+): Promise<DiagramView> {
+  const query = `?file=${encodeURIComponent(file)}`;
+  return (await get(`/api/items/${encodeURIComponent(id)}/diagram${query}`, signal)).json();
+}
+
+export async function fetchDiagramLayout(
+  id: string,
+  file: string,
+  signal: AbortSignal,
+): Promise<DiagramPositions> {
+  const query = `?file=${encodeURIComponent(file)}`;
+  const path = `/api/items/${encodeURIComponent(id)}/diagram-layout${query}`;
+  return (await (await get(path, signal)).json()).positions;
+}
+
+// null puts a box back where the drawing places it.
+export async function postDiagramLayout(
+  id: string,
+  file: string,
+  positions: Record<string, { x: number; y: number } | null>,
+): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/diagram-layout`, { file, positions });
 }
 
 // What the person judged of a file in the review, kept on the server for the desk and the phone:

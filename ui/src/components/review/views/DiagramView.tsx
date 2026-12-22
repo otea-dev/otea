@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { readDiagramDoc } from '../../../../../src/core/diagram.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
 import { useReview } from '../context.tsx';
@@ -15,14 +16,25 @@ import { PictureView, type Src } from './PictureView.tsx';
 // structure. A Mermaid flowchart is drawn here (the parser and layout are the product's); an SVG is
 // the picture it is. A note goes on a node, by its label, or on a zone.
 
-export function DiagramView({ item }: { item: ReviewItem }) {
+// The canvas, its layout library and its styles: fetched only when there is one to draw.
+const DiagramLive = lazy(() => import('./DiagramLive.tsx'));
+
+// `compact`: the still drawing alone, for a card among others.
+export function DiagramView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
   const fileUrl = useFileUrl();
   const isSvg = /\.svg$/i.test(item.after.filename) || item.after.kind === 'image';
   const texts = useTexts(item.after, isSvg ? undefined : item.before);
 
+  // What Otea reads is looked at on the canvas; the rest stays the still drawing.
+  const live = useMemo(() => {
+    if (isSvg || compact || texts.status !== 'ready') return undefined;
+    const read = readDiagramDoc(texts.after, item.after.filename);
+    return read.ok ? read.doc : undefined;
+  }, [isSvg, compact, texts, item.after.filename]);
+
   const drawn = useMemo(() => {
-    if (isSvg || texts.status !== 'ready') return null;
+    if (isSvg || live || texts.status !== 'ready') return null;
     const now = readDiagram(texts.after);
     const was = texts.before === undefined ? undefined : readDiagram(texts.before);
     if ('error' in now) return { error: now.error } as const;
@@ -50,7 +62,7 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     // An earlier diagram that cannot be read says nothing of what changed: never «no change».
     const lost = !!was && 'error' in was;
     return { now, changes, afterSvg, beforeSvg, lost } as const;
-  }, [isSvg, texts]);
+  }, [isSvg, texts, live]);
 
   // The pictures, as addresses that live as long as the view.
   const urls = useMemo(() => {
@@ -121,6 +133,12 @@ export function DiagramView({ item }: { item: ReviewItem }) {
         <FileNotes item={item} failed />
         <p className="rv-wait">{rv('failed')}</p>
       </>
+    );
+  if (live)
+    return (
+      <Suspense fallback={<p className="rv-wait">{rv('opening')}</p>}>
+        <DiagramLive item={item} doc={live} />
+      </Suspense>
     );
   if (!drawn || 'error' in drawn || !urls)
     return (

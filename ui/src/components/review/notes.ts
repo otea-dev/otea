@@ -1,8 +1,9 @@
 import type { ItemNote } from '../../../../src/core/board/notes.ts';
-import { type Place, placeOf } from '../../../../src/core/note-place.ts';
+import { type AnyPlace, type Proposal, placeOf } from '../../../../src/core/note-place.ts';
 import type { NoteAnchorInput } from '../../api.ts';
 import { language } from '../../i18n/i18n.ts';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
+import { proposalSay } from './diagram-say.ts';
 
 // Where a note of the review is, as the views say it (`Anchor`) and as it is kept (the typed `Place`
 // of core/note-place.ts, the one every surface and the agent read). The two hold the same kinds; an
@@ -29,8 +30,11 @@ export type Anchor =
   // A moment of a recording or a GIF: the time, the frame it is (none when the recording's rate is
   // unknown), the side, and a box on it.
   | { t: 'time'; seconds: number; frame?: number; round: Side; box?: Box }
-  // A node of a diagram, by its label.
-  | { t: 'node'; node: string };
+  // A node of a diagram, by its id or (pinned on the still drawing) its label; an arrow; and a
+  // change the person proposes, which says itself and may come with no words.
+  | { t: 'node'; node: string }
+  | { t: 'edge'; edge: string; name?: string }
+  | { t: 'proposal'; proposal: Proposal };
 
 export type ReviewNote = {
   // The number of the note on the item.
@@ -50,7 +54,7 @@ export type ReviewNote = {
 
 export type Rounds = { round: number; priorRound?: number };
 
-export function placeFrom(a: Anchor, rounds: Rounds): Place {
+export function placeFrom(a: Anchor, rounds: Rounds): AnyPlace {
   switch (a.t) {
     case 'item':
       return { kind: 'item' };
@@ -100,11 +104,21 @@ export function placeFrom(a: Anchor, rounds: Rounds): Place {
     }
     case 'node':
       return { kind: 'node', node: a.node };
+    case 'edge':
+      return { kind: 'edge', edge: a.edge };
+    case 'proposal':
+      return { kind: 'proposal', ...a.proposal };
   }
 }
 
-export function anchorFrom(place: Place, rounds: Rounds): Anchor {
+export function anchorFrom(place: AnyPlace, rounds: Rounds): Anchor {
   switch (place.kind) {
+    case 'edge':
+      return { t: 'edge', edge: place.edge, ...(place.name ? { name: place.name } : {}) };
+    case 'proposal': {
+      const { kind: _, ...proposal } = place;
+      return { t: 'proposal', proposal };
+    }
     case 'item':
       return { t: 'item' };
     case 'zone':
@@ -178,6 +192,13 @@ export function anchorOfPick(pick: ReaderPick, rounds: Rounds): Anchor {
   return anchorFrom(cited ?? placeOf(legacy), rounds);
 }
 
+// The place a note was kept with: an arrow and a proposed change keep their own, which `placeOf`
+// (what a viewer pins) has no pin for.
+const keptPlace = (anchor: NonNullable<ItemNote['anchor']>): AnyPlace =>
+  anchor.place?.kind === 'edge' || anchor.place?.kind === 'proposal'
+    ? anchor.place
+    : placeOf(anchor);
+
 // A note kept on the item, as the review draws it.
 export function noteFrom(
   note: ItemNote,
@@ -191,7 +212,7 @@ export function noteFrom(
     ...(on ? { item: on.key } : {}),
     ...(evidence === undefined ? {} : { evidence }),
     anchor: note.anchor
-      ? anchorFrom(placeOf(note.anchor), on?.rounds ?? { round: 0 })
+      ? anchorFrom(keptPlace(note.anchor), on?.rounds ?? { round: 0 })
       : { t: 'item' },
     text: note.text,
     pending,
@@ -259,5 +280,9 @@ export function anchorWord(a: Anchor): string {
     }
     case 'node':
       return `${spanish ? 'nodo' : 'node'} «${a.node}»`;
+    case 'edge':
+      return `${spanish ? 'conexión' : 'connection'} ${a.name ?? a.edge}`;
+    case 'proposal':
+      return proposalSay(a.proposal);
   }
 }

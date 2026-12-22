@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
+import { diagramForView } from '../app/diagrams.ts';
 import { evidenceFile } from '../app/evidence.ts';
 import { newestRound } from '../app/hand-in-rounds.ts';
 import { requireItem } from '../app/items.ts';
@@ -231,6 +232,15 @@ describe('a diagram as evidence', () => {
     const data = JSON.parse(await ok(otea, 'show', id, '--diagram', 'all', '--json'));
     expect(data.diagrams[0].model.nodes).toHaveLength(4);
     expect(data.diagrams[0].changes).toHaveLength(4);
+    // The page gets the same comparison, with the version it was compared with to draw what left.
+    const reading = openProject(repo.dir);
+    try {
+      const view = diagramForView(reading, id, 'orders.diagram.json');
+      expect(view.changes).toEqual(data.diagrams[0].changes);
+      expect(view.was?.edges.map((e) => e.id)).toEqual(['e1', 'e2']);
+    } finally {
+      reading.db.close();
+    }
   });
 
   it('refuses to read a diagram the item does not have', async () => {

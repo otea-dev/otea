@@ -22,6 +22,7 @@ import { NoteBox } from '../annotate/NoteBox.tsx';
 import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from './approve.ts';
+import { askAbout } from './ask-about.ts';
 import { Blind } from './Blind.tsx';
 import { composing, type Focus, type ReviewApi, ReviewContext } from './context.tsx';
 import { ItemBody } from './ItemBody.tsx';
@@ -694,6 +695,28 @@ function Shell({
     () => ({
       phone: false,
       pin,
+      // A proposed change is a note with no words: its place says it, and it goes with the rest.
+      propose:
+        note && !asReason
+          ? (item, file, proposal) =>
+              note.onSend('', noteAnchor(file.id, { t: 'proposal', proposal }, roundsOf(item)))
+          : undefined,
+      withdraw: note?.onWithdraw
+        ? async (id) => {
+            await note.onWithdraw?.(id);
+          }
+        : undefined,
+      ask: askAbout({
+        item: itemId,
+        note,
+        words: (_, file, anchor) => drafts.get(placeKey(file.id, anchor))?.text ?? '',
+        keep: (_, file, anchor, text) =>
+          keepDrafts((all_) => {
+            const key = placeKey(file.id, anchor);
+            if (text.trim()) all_.set(key, { evidence: file.id, anchor, text });
+            else all_.delete(key);
+          }),
+      }),
       notesOf,
       draft:
         writing && writing.id === undefined ? { item: writing.item, anchor: writing.anchor } : null,
@@ -705,7 +728,21 @@ function Shell({
       focus,
       startFile,
     }),
-    [pin, notesOf, writing, showing, renderFile, focus, startFile, marked],
+    [
+      pin,
+      notesOf,
+      writing,
+      showing,
+      renderFile,
+      focus,
+      startFile,
+      marked,
+      note,
+      asReason,
+      itemId,
+      drafts,
+      keepDrafts,
+    ],
   );
 
   // Nothing handed in yet (a question with files): no round is named, and nothing is «all seen».
@@ -799,7 +836,11 @@ function Shell({
           </span>
           <span className="rv-ntext">{n.text}</span>
         </button>
-        {n.pending && note?.onEdit && item && n.evidence !== undefined ? (
+        {n.pending &&
+        note?.onEdit &&
+        item &&
+        n.evidence !== undefined &&
+        n.anchor.t !== 'proposal' ? (
           <button
             type="button"
             className="btn quiet sm"

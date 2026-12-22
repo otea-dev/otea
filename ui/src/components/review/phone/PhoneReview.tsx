@@ -26,6 +26,7 @@ import type { Evidence } from '../../../types.ts';
 import type { ReaderDecide, ReaderNote } from '../../evidence/EvidenceViewer.tsx';
 import type { ReaderPick } from '../../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from '../approve.ts';
+import { askAbout } from '../ask-about.ts';
 import { Blind } from '../Blind.tsx';
 import { type Focus, type ReviewApi, ReviewContext } from '../context.tsx';
 import { ItemBody } from '../ItemBody.tsx';
@@ -75,7 +76,7 @@ export type PhoneReviewProps = {
   judges?: boolean | undefined;
   // The person's notes already left, and how one of the review still open is taken back.
   note?:
-    | (Pick<ReaderNote, 'left' | 'pending' | 'onWithdraw' | 'onEdit'> &
+    | (Pick<ReaderNote, 'left' | 'pending' | 'onWithdraw' | 'onEdit' | 'agent'> &
         Partial<Pick<ReaderNote, 'onSend'>>)
     | undefined;
   // Whether a note can be left (when offline, into the queue).
@@ -480,6 +481,18 @@ function Body({
     phone: true,
     pin: (item, evidence, anchor) => openNote({ item, evidence, anchor }),
     notesOf: (item) => notes.filter((n) => n.item === item.key),
+    // A phone only looks, asks and notes: it proposes no change to a diagram.
+    ask: askAbout({
+      item: task,
+      note: note?.onSend && !offline ? (note as ReaderNote) : undefined,
+      words: (item, evidence, anchor) =>
+        drafts.get(targetOf({ item, evidence, anchor }))?.text ?? '',
+      keep: (item, evidence, anchor, text) =>
+        keep(
+          { item, evidence, anchor, target: targetOf({ item, evidence, anchor }), id: captureId() },
+          text,
+        ),
+    }),
     draft: composer ? { item: composer.item.key, anchor: composer.anchor } : null,
     size: (item, label) =>
       setSizes((was) => (was[item.key] === label ? was : { ...was, [item.key]: label })),
@@ -839,7 +852,9 @@ function Body({
         {on &&
         n.pending &&
         (capture ? capture.refused === undefined : n.id > 0 && !offline) &&
-        (capture || note?.onEdit) ? (
+        (capture || note?.onEdit) &&
+        // A proposed change is withdrawn, never reworded here.
+        n.anchor.t !== 'proposal' ? (
           <button
             type="button"
             className="btn quiet sm"

@@ -294,7 +294,7 @@ const MessageBody = z.object({
 });
 
 const MESSAGE_SHAPE =
-  '{"text": string, "replyTo"?: number, "topic"?: "t12", "cites"?: number, "context"?: {"view": "item"|"board"|"toca"|"triage", "items"?: string[], "board"?: string, "filter"?: string}}';
+  '{"text": string, "replyTo"?: number, "topic"?: "t12", "cites"?: number, "context"?: {"view": "item"|"board"|"toca"|"triage", "items"?: string[], "board"?: string, "filter"?: string, "about"?: string}}';
 
 // What the person says in the conversation: the text and, when it answers one, the message it
 // follows; the files come with it.

@@ -215,6 +215,8 @@ export type ReaderNote = {
   pending?: ((note: ItemNote) => boolean) | undefined;
   onEdit?: ((note: number, text: string) => Promise<boolean>) | undefined;
   onWithdraw?: ((note: number) => Promise<boolean>) | undefined;
+  // Set while a note reaches an agent at work on the item now (its name when one holds it).
+  agent?: { name: string | null } | undefined;
 };
 
 // Files read one at a time, where a note to the agent at work is put on one, and the Responsive

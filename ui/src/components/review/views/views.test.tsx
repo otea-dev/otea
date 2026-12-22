@@ -676,9 +676,10 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
     delete item.before;
     item.beforeFreed = true;
     const root = draw(<DiagramView item={item} />);
-    await until(() => root.querySelector('.rv-diag-changes'));
+    // The list of what changed, over the canvas.
+    await until(() => root.querySelector('.dl-panel-body'));
     await settle();
-    expect(root.querySelector('.rv-diag-changes')?.textContent).not.toMatch(/\bnew\b|same/i);
+    expect(root.querySelector('.dl-panel-body')?.textContent).not.toMatch(/\bnew\b|same/i);
     expect(sized).toBe('the earlier version was freed');
   });
 });

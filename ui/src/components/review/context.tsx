@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Proposal } from '../../../../src/core/note-place.ts';
 import type { Evidence } from '../../types.ts';
 import type { ReviewItem } from './model.ts';
 import type { Anchor, ReviewNote } from './notes.ts';
@@ -29,6 +30,32 @@ export type ReviewApi = {
   focus: Focus | null;
   // The file the review was opened on: a picture of several sizes starts on that one.
   startFile?: number | undefined;
+  // A change the person proposes to a diagram: a note of the round like any other, with no words,
+  // that goes with the send-back. Absent where the round keeps no notes.
+  propose?:
+    | ((item: ReviewItem, evidence: Evidence, proposal: Proposal) => Promise<boolean>)
+    | undefined;
+  // A note of the round still to go, taken back.
+  withdraw?: ((note: number) => Promise<void>) | undefined;
+  // A question about a place of a diagram, sent now (not with the send-back).
+  ask?: AskAbout | undefined;
+};
+
+export type AskAbout = {
+  // Who it reaches: the agent at work on the item, else the assistant.
+  to: 'agent' | 'assistant';
+  agent?: string | undefined;
+  // The words typed for this place and not sent, kept where the review keeps its drafts.
+  words: (item: ReviewItem, evidence: Evidence, anchor: Anchor) => string;
+  keep: (item: ReviewItem, evidence: Evidence, anchor: Anchor, text: string) => void;
+  // `about` names the place for who reads it apart from the file.
+  send: (
+    item: ReviewItem,
+    evidence: Evidence,
+    anchor: Anchor,
+    text: string,
+    about: string,
+  ) => Promise<boolean>;
 };
 
 export type Focus = { note?: number; anchor?: Anchor };
