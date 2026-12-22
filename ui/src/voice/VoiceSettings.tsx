@@ -5,9 +5,10 @@ import { language, t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Seg } from '../kit/Seg.tsx';
 import { bytesOf, MODELS, type ModelId, megabytes } from './catalog.ts';
-import { useDictationState, voiceSupported } from './controller.ts';
-import { Licence, VoiceSteps } from './Dictation.tsx';
+import { useDictationState } from './controller.ts';
+import { Licence, VoiceSteps } from './panel.tsx';
 import type { Held } from './store.ts';
+import { voiceSupported } from './supported.ts';
 
 const IDS = Object.keys(MODELS) as ModelId[];
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useApp } from '../app/context.tsx';
 import { PageSection } from '../components/PageSection.tsx';
 import { focusSettings } from '../components/settings-focus.ts';
@@ -11,9 +11,13 @@ import { Seg } from '../kit/Seg.tsx';
 import { NotifyGroup } from '../notify/NotifyGroup.tsx';
 import { InstallHint, wantsInstallLine } from '../offline/InstallHint.tsx';
 import { type ReviewDetail, reviewDetail, setReviewDetail } from '../review-detail.ts';
-import { VoiceSettings } from '../voice/VoiceSettings.tsx';
 import { QuickPrefs } from './Preferences.tsx';
 import { prefsScope } from './prefs-model.ts';
+
+// Dictation's section comes with dictation's own chunk, not with the app's first load.
+const VoiceSettings = lazy(() =>
+  import('../voice/VoiceSettings.tsx').then((m) => ({ default: m.VoiceSettings })),
+);
 
 // The Preferences page (`#/preferences`): what is yours on this browser, as against the project's
 // Settings. The pop at the rail's foot holds the quick three and leads here for the rest. Sections,
@@ -84,7 +88,9 @@ export function PreferencesView({
         </PageSection>
         <NotifyGroup />
         <PageSection name={t('voice.section')} stack>
-          <VoiceSettings />
+          <Suspense fallback={null}>
+            <VoiceSettings />
+          </Suspense>
         </PageSection>
         {wantsInstallLine(app.phone) ? (
           <PageSection name={t('prefs.sec.app')} stack>
