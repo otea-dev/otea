@@ -48,6 +48,38 @@ const mermaid = (...lines: string[]): DiagramDoc => {
 const changes = (before: DiagramDoc, after: DiagramDoc) =>
   compareDiagrams(before, after).map(diagramChangeText);
 
+describe('the looks a file asks for', () => {
+  const dressed = {
+    ...base,
+    zones: [{ id: 'back', label: 'Backend', color: 'teal' }, base.zones[1]],
+    nodes: [
+      { ...base.nodes[0], shape: 'diamond', color: 'amber', icon: 'mail' },
+      { ...base.nodes[1], shape: 'star', color: 'green', icon: 7 },
+      base.nodes[2],
+    ],
+    edges: [{ ...base.edges[0], color: 'rose', line: 'dotted' }, base.edges[1]],
+  };
+
+  it('keeps the names of its lists, and says the ones it does not have instead of refusing', () => {
+    const doc = read(dressed);
+
+    expect(doc.nodes[0]).toMatchObject({ shape: 'diamond', color: 'amber', icon: 'mail' });
+    expect(doc.nodes[1]).not.toHaveProperty('shape');
+    expect(doc.nodes[1]).not.toHaveProperty('color');
+    expect(doc.zones[0]?.color).toBe('teal');
+    expect(doc.edges[0]).toMatchObject({ color: 'rose', line: 'dotted' });
+    const text = diagramText(doc).join('\n');
+    expect(text).toContain('shape diamond, color amber, icon mail');
+    expect(text).toContain('node db: shape «star»');
+    expect(text).toContain('color «green» (reserved)');
+    expect(text).toContain('node db: icon a value that is no name');
+  });
+
+  it('never counts a change of looks as a change between rounds', () => {
+    expect(changes(read(base), read(dressed))).toEqual([]);
+  });
+});
+
 describe('a diagram in Otea’s JSON format', () => {
   it('reads zones, boxes and arrows, and lets unknown fields and kinds through', () => {
     const doc = read({
