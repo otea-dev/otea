@@ -372,14 +372,15 @@ export function createDictation(deps: Deps) {
     owner?.begin?.();
     set({ kind: 'listening', model, parts: [], loaded: false, since: Date.now() });
     // The model loads while the person already speaks.
-    load(model).then(
-      () => {
-        if (current() && state.kind === 'listening') set({ ...state, loaded: true });
-      },
-      (error: unknown) => {
-        if (current()) broke(error, model);
-      },
-    );
+    const ready = () => {
+      if (current() && state.kind === 'listening') set({ ...state, loaded: true });
+    };
+    load(model).then(ready, (error: unknown) => {
+      // The computer's request to load is only a head start: the dictation it hears says for
+      // itself what it cannot do.
+      if (deps.where === 'computer') ready();
+      else if (current()) broke(error, model);
+    });
   };
 
   // The last words being written, while they are.
