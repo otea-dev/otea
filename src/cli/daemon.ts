@@ -13,7 +13,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { restrictToOwner } from '../app/owner-only.ts';
 import { processAlive } from '../app/presence.ts';
-import { powershellProgram, psEnv, psProgram, systemProgram } from '../app/process-start.ts';
+import {
+  powershellProgram,
+  processStartAsync,
+  psEnv,
+  psProgram,
+  systemProgram,
+} from '../app/process-start.ts';
 import { readUiToken } from '../server/token.ts';
 import { probeServer } from './probe.ts';
 import { readServeFile, removeServeFile, SERVE_FILE, type ServeInfo } from './serve-file.ts';
@@ -438,24 +444,44 @@ export async function ensureServer(
 
 const STOP_TIMEOUT_MS = 10_000;
 
-async function kill(pid: number, home: string): Promise<void> {
+// What ending a process asks of the system; a test gives its own table.
+export type Processes = {
+  alive: (pid: number) => boolean;
+  startOf: (pid: number) => Promise<number | undefined>;
+  signal: (pid: number, signal?: NodeJS.Signals) => void;
+};
+
+const SYSTEM: Processes = {
+  alive: processAlive,
+  startOf: processStartAsync,
+  signal: (pid, signal) => {
+    process.kill(pid, signal);
+  },
+};
+
+export async function endServerProcess(
+  pid: number,
+  home: string,
+  processes: Processes = SYSTEM,
+  timeoutMs = STOP_TIMEOUT_MS,
+): Promise<void> {
   try {
-    process.kill(pid);
+    processes.signal(pid);
   } catch (error) {
     // It ended by itself just now: what was asked for.
     if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
   }
-  const deadline = Date.now() + STOP_TIMEOUT_MS;
-  while (processAlive(pid) && Date.now() < deadline) await pause(POLL_MS);
-  if (processAlive(pid)) {
+  const deadline = Date.now() + timeoutMs;
+  while (processes.alive(pid) && Date.now() < deadline) await pause(POLL_MS);
+  if (processes.alive(pid)) {
     try {
-      process.kill(pid, 'SIGKILL');
+      processes.signal(pid, 'SIGKILL');
     } catch {
       // It ended in between.
     }
-    while (processAlive(pid) && Date.now() < deadline + STOP_TIMEOUT_MS) await pause(POLL_MS);
+    while (processes.alive(pid) && Date.now() < deadline + timeoutMs) await pause(POLL_MS);
   }
-  if (processAlive(pid)) throw new Error(`otea serve (pid ${pid}) did not end`);
+  if (processes.alive(pid)) throw new Error(`otea serve (pid ${pid}) did not end`);
   removeServeFile(home, pid);
 }
 
@@ -471,7 +497,7 @@ export async function stopServer(
   const state = await inspectServer(home);
   if (state.kind === 'none') return undefined;
   if (state.kind === 'running') {
-    await kill(state.pid, home);
+    await endServerProcess(state.pid, home);
     return { stopped: { pid: state.pid, port: state.port } };
   }
   const { info } = state;
@@ -487,7 +513,7 @@ export async function stopServer(
   }
   // `stale` here: what answers on its port is not it, so it may be another home's.
   if (verdict === 'ours' && state.kind === 'unresponsive') {
-    await kill(info.pid, home);
+    await endServerProcess(info.pid, home);
     return { stopped: info };
   }
   throw new Error(
