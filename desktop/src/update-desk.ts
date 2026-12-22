@@ -85,7 +85,10 @@ export function createUpdateDesk(o: UpdateDeskOptions): Omit<UpdateDesk, 'fromSe
       new Promise<boolean>((done) => {
         const mine = (go: boolean) => {
           clearTimeout(timer);
-          if (answer === mine) answer = undefined;
+          if (answer === mine) {
+            answer = undefined;
+            center.setRestart(undefined);
+          }
           done(go);
         };
         const timer = setTimeout(() => mine(false), ms);

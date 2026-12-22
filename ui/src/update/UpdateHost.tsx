@@ -43,8 +43,8 @@ export function UpdateHost() {
   const answered = useRef(false);
 
   // The newer one a tap asked for is downloaded, some time after the tap. It restarts by itself only
-  // when the person sees the page, has nothing typed and no agent works; else the window stands as
-  // the tap found it, with what there is to know, and the button.
+  // when the person sees the page, has nothing typed and no agent works (known: the agents have been
+  // read); else the window stands as the tap found it, with what there is to know, and the button.
   useEffect(() => {
     if (view?.restarting !== 'confirm') {
       answered.current = false;
@@ -54,7 +54,8 @@ export function UpdateHost() {
     answered.current = true;
     const { agents, all, now, feed } = appNow.current;
     const working = agentCounts(agentRows(workersOf(agents), all, now, feed)).holding;
-    const go = document.visibilityState !== 'hidden' && working === 0 && !somethingTyped();
+    const idle = Array.isArray(agents) && working === 0;
+    const go = document.visibilityState !== 'hidden' && idle && !somethingTyped();
     void desktopUpdate()?.answerRestart?.(go);
     if (!go) openWindow({ of: 'next', done: false });
   }, [view]);
