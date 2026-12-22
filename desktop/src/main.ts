@@ -33,6 +33,7 @@ import {
   nativeTheme,
   autoUpdater as nativeUpdater,
   net,
+  powerMonitor,
   shell,
   systemPreferences,
   Tray,
@@ -107,7 +108,7 @@ import { TerminalSync } from './terminal-sync.ts';
 import { cooldown, throttle } from './throttle.ts';
 import { keepInTray } from './tray-close.ts';
 import { createUpdateDesk } from './update-desk.ts';
-import { restartWithNotice } from './update-restart.ts';
+import { cancelWhenOutOfSight, restartWithNotice } from './update-restart.ts';
 import { type Notice, type Restart, startUpdates, type UpdateFlow, updateMode } from './updates.ts';
 import { stepZoom, wheelPace, type ZoomMove, zoomKey } from './zoom.ts';
 
@@ -416,6 +417,7 @@ class Shell {
       quitting: () => this.quitting,
       platform: process.platform,
     });
+    cancelWhenOutOfSight(this.win, () => this.flow?.cancelRestart());
     this.win.on('focus', () => {
       if (IS_WIN) this.win.flashFrame(false);
       // Back after hours away: a newer Otea may be out.
@@ -755,11 +757,15 @@ class Shell {
     this.buildMenu();
   }
 
-  // What «Restart and update» is doing. A newer one found is said in the window, so a tap on the
-  // tray's item brings it into sight.
+  // What «Restart and update» is doing.
   restartState(restart: Restart | undefined): void {
     this.updates.center.setRestart(restart);
-    if (restart?.state === 'newer' && !this.win.isVisible()) this.show();
+  }
+
+  // A newer one found is said in the window, so a tap on the tray's item brings it into sight: once,
+  // at the finding.
+  showForNewer(): void {
+    if (!this.win.isVisible() || this.win.isMinimized()) this.show();
   }
 
   // «Restart and update», or the tray's item. The app's own flow looks for a newer one first and
@@ -1233,7 +1239,9 @@ function wireUpdates(shellInstance: Shell): void {
     );
   }
   // electron-port.ts also says what installs on quit: a download is applied when Otea next quits.
-  const updater = FAKE ? FAKE.updater : electronPort(autoUpdater, process.platform);
+  const updater = FAKE
+    ? FAKE.updater
+    : electronPort(autoUpdater, process.platform, () => new electronUpdater.CancellationToken());
   const flow = startUpdates({
     updater,
     mode,
@@ -1252,9 +1260,13 @@ function wireUpdates(shellInstance: Shell): void {
     onNotice: (notice) => shellInstance.setUpdate(notice),
     onWithdraw: () => shellInstance.setUpdate(undefined),
     onRestart: (restart) => shellInstance.restartState(restart),
+    onNewer: () => shellInstance.showForNewer(),
+    confirm: () => shellInstance.updates.confirmRestart(),
     log: (text) => console.warn(text),
   });
   shellInstance.flow = flow;
+  // A look or a download the computer slept through may never end.
+  powerMonitor.on('resume', () => flow.awake());
   // «Buscar actualizaciones» in the window: the same updater's look, never another one.
   shellInstance.updates.attachLook(flow.lookNow);
 }

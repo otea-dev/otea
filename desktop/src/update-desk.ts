@@ -10,6 +10,8 @@ import { readMemory, UpdateCenter, type UpdateView } from './update-state.ts';
 import { packedVersions, type Read, readNotes } from './whats-new.ts';
 
 const RELEASES_PAGE = 'https://github.com/otea-dev/otea/releases';
+// How long the page has to say whether to restart now.
+const CONFIRM_MS = 5_000;
 
 export type UpdateDeskOptions = {
   current: string;
@@ -41,6 +43,8 @@ export function createUpdateDesk(o: UpdateDeskOptions): Omit<UpdateDesk, 'fromSe
   center: UpdateCenter;
   sync: TerminalSync;
   attachLook(run: () => Promise<void>): void;
+  // Asks the page whether to restart now (updateAnswerRestart); no answer in time is a no.
+  confirmRestart(ms?: number): Promise<boolean>;
 } {
   const file = join(o.userData, 'update.json');
   const center = new UpdateCenter({
@@ -74,7 +78,21 @@ export function createUpdateDesk(o: UpdateDeskOptions): Omit<UpdateDesk, 'fromSe
   // The updater's look (updates.ts), once there is one: a development run has none, and then the
   // window offers no look.
   let look: (() => Promise<void>) | undefined;
+  // The question to the page that waits for its answer.
+  let answer: ((go: boolean) => void) | undefined;
   return {
+    confirmRestart: (ms = CONFIRM_MS) =>
+      new Promise<boolean>((done) => {
+        const mine = (go: boolean) => {
+          clearTimeout(timer);
+          if (answer === mine) answer = undefined;
+          done(go);
+        };
+        const timer = setTimeout(() => mine(false), ms);
+        answer = mine;
+        center.setRestart({ state: 'confirm' });
+      }),
+    updateAnswerRestart: (go) => answer?.(go),
     center,
     sync: o.sync,
     attachLook: (run: () => Promise<void>) => {

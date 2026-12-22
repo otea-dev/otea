@@ -15,7 +15,7 @@ function token(): Token {
   });
   return {
     cancel: () => stop(),
-    createPromise: <T>(run: (ok: (value: T) => void, no: (error: unknown) => void) => void) =>
+    createPromise: <T>(run: (ok: (value: T) => void, no: (error: Error) => void) => void) =>
       new Promise<T>((ok, no) => {
         void stopped.then(() => no(new Error('cancelled')));
         run(ok, no);
