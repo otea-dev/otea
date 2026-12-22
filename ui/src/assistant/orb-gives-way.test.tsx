@@ -314,23 +314,6 @@ describe('out of the way', () => {
     expect(btn.hasAttribute('data-small')).toBe(true);
   });
 
-  it('gives way to a card the page marks, with no control or words under it', async () => {
-    const card = document.createElement('div');
-    card.className = 'wide';
-    card.setAttribute('data-orb-avoid', '');
-    boxes.wide = { left: 0, top: 560, width: 1300, height: 208 };
-    main.append(card);
-    under = (x, y) => {
-      const b = boxes.wide as NonNullable<(typeof boxes)[string]>;
-      return x >= b.left && x <= b.left + b.width && y >= b.top && y <= b.top + b.height
-        ? [card]
-        : [];
-    };
-    const btn = await draw();
-    await wait(10);
-    expect(btn.hasAttribute('data-small')).toBe(true);
-  });
-
   it('is whole there when it holds something the person must see', async () => {
     wide();
     const asks = {

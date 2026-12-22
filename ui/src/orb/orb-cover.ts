@@ -5,8 +5,6 @@ import type { Box } from './orb-place.ts';
 // points over it), never from a list of pages, so a page that has not been written yet is covered too.
 
 const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-// A card of pictures and figures, which a page marks so the button leaves it whole.
-const CARD = '[data-orb-avoid]';
 const CONTROL =
   'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"]';
 
@@ -73,11 +71,6 @@ export function coveredBy(
       const y = box.top + 1 + ((h - 2) * j) / (rows - 1);
       for (const el of probe.at(x, y)) {
         if (own(el) || seen.has(el)) continue;
-        if (el.matches(CARD)) {
-          seen.add(el);
-          n++;
-          continue;
-        }
         // a control or a field is covered by any part of it, a row that is one link included; each
         // counts once, however many points fall on it
         if (el.matches(FIELD) || el.matches(CONTROL)) {
