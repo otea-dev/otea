@@ -86,6 +86,7 @@ import { boardFactsOf, factsOf, standAgentOf, standOf } from './facts.ts';
 import { pressInView, shortTitle, toastOf } from './frame.ts';
 import { History } from './History.tsx';
 import { historyOf, withoutSaidAbove } from './history.ts';
+import { useItemMotion } from './item-motion.ts';
 import { landsAfterText } from './lands-after.ts';
 import { useLocalBehind } from './local-behind.ts';
 import { mergeOnlyText, useMergeOnly } from './merge-only.ts';
@@ -523,6 +524,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     below: number | null;
   } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const phoneRoot = useRef<HTMLDivElement>(null);
+  useItemMotion(item, app.sync?.offline === true, () => root.current ?? phoneRoot.current);
   const openNotes = (choice: MoveChoice, button: HTMLButtonElement) => {
     if (notes?.open && notes.choice.move.to === choice.move.to) {
       // A second press of the button that opened the box is no way to close it (Cancelar and Escape
@@ -1085,6 +1088,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         <ItemEvidence.Provider value={item.evidence}>
           <ItemReview.Provider value={review}>
             <PhoneItem
+              rootRef={phoneRoot}
               item={item}
               type={type}
               board={
@@ -1705,7 +1709,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           key: 'history',
           title: t('iv2.f.history'),
           summary: t('iv2.f.historyCount', { count: lines.length }),
-          node: <History id={item.id} lines={lines} />,
+          node: (
+            <History
+              id={item.id}
+              lines={lines}
+              events={item.events}
+              offline={app.sync?.offline === true}
+            />
+          ),
         });
         return out;
       })()}

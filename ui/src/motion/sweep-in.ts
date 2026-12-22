@@ -14,16 +14,31 @@ const RISE: Keyframe[] = [
   { opacity: 1, translate: '0 0' },
 ];
 
-export function sweepIn(box: HTMLElement, blocks: readonly HTMLElement[]): () => void {
+const stopAll = (anims: readonly Animation[]) => () => {
+  for (const a of anims) a.cancel();
+};
+
+const fade = (b: HTMLElement) =>
+  b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: C.drift });
+
+// One block that arrives alone: the recipe, with no line.
+export function resolveIn(block: HTMLElement): () => void {
+  if (pageHidden()) return () => {};
+  return stopAll([
+    reduced()
+      ? fade(block)
+      : block.animate(RISE, { duration: 420, delay: 80, easing: C.glide, fill: 'backwards' }),
+  ]);
+}
+
+export function sweepIn(
+  box: HTMLElement,
+  blocks: readonly HTMLElement[],
+  // The line has gone.
+  done?: () => void,
+): () => void {
   if (pageHidden() || blocks.length === 0) return () => {};
-  if (reduced()) {
-    const fades = blocks.map((b) =>
-      b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: C.drift }),
-    );
-    return () => {
-      for (const a of fades) a.cancel();
-    };
-  }
+  if (reduced()) return stopAll(blocks.map(fade));
   // Measured once: nothing is read while it moves.
   const w = box.offsetWidth;
   const h = box.offsetHeight;
@@ -34,10 +49,15 @@ export function sweepIn(box: HTMLElement, blocks: readonly HTMLElement[]): () =>
     const i = way.frames.findIndex((q) => (q[middle] ?? 0) * h >= y);
     return i < 0 ? way.ms : i * 16;
   };
+  // A block deeper in the box is measured against it, not against its own parent.
+  const topIn = (b: HTMLElement) =>
+    b.parentElement === box
+      ? b.offsetTop
+      : b.getBoundingClientRect().top - box.getBoundingClientRect().top;
   const anims = blocks.map((b) =>
     b.animate(RISE, {
       duration: 420,
-      delay: 80 + reached(b.offsetTop + 6),
+      delay: 80 + reached(topIn(b) + 6),
       easing: C.glide,
       fill: 'backwards',
     }),
@@ -69,10 +89,11 @@ export function sweepIn(box: HTMLElement, blocks: readonly HTMLElement[]): () =>
       easing: C.drift,
       fill: 'forwards',
     });
-    out.finished.then(
-      () => svg.remove(),
-      () => svg.remove(),
-    );
+    const gone = () => {
+      svg.remove();
+      done?.();
+    };
+    out.finished.then(gone, gone);
   });
   return () => {
     run.stop();

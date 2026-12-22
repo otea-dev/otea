@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type ReactNode,
+  type Ref,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -91,6 +92,8 @@ import { deliveryOf } from './v2/parts.ts';
 export type WorkedSec = Sec & { ref: string };
 
 type PhoneItemProps = {
+  // The page itself, for what moves on it (item-motion.ts).
+  rootRef?: Ref<HTMLDivElement> | undefined;
   item: ItemView;
   type: TypeView | undefined;
   // On a Studio board: its definition and the step the item is on (or, closed, none).
@@ -191,7 +194,10 @@ function Fold({
   open,
   onToggle,
   children,
+  links,
 }: {
+  // The items its summary names, for a link just added to show there while the fold is closed.
+  links?: string | undefined;
   label: string;
   summary: string;
   open: boolean;
@@ -202,7 +208,9 @@ function Fold({
     <div className={open ? 'p-fold-sec open' : 'p-fold-sec'} data-c>
       <button type="button" className="p-more" aria-expanded={open} onClick={onToggle}>
         <span className="l">{label}</span>
-        <span className="s">{summary}</span>
+        <span className="s" data-link={open ? undefined : links}>
+          {summary}
+        </span>
         <Icon name="chevron" />
       </button>
       {open ? <div className="p-fold-body">{children}</div> : null}
@@ -401,6 +409,7 @@ function Files({
             key={card.key}
             className="iv2-part p-card"
             data-module={card.key}
+            data-ev-ids={all.map(({ id }) => id).join(' ')}
             aria-labelledby={`p-card-${card.key}`}
           >
             <header className="iv2-part-head">
@@ -537,7 +546,7 @@ export function HandedList({
   return (
     <dl className="p-handed">
       {fields.map((f) => (
-        <div key={f.ref} className={f.long ? 'long' : undefined}>
+        <div key={f.ref} className={f.long ? 'long' : undefined} data-key={`f:${f.ref}`}>
           <dt>{f.name}</dt>
           {f.options && parseOptions(f.value).length > 0 ? (
             <dd>
@@ -1228,7 +1237,7 @@ export function PhoneItem(p: PhoneItemProps) {
   );
   return (
     <CardFiles.Provider value={item.responsive?.current === true}>
-      <div className={docked ? 'p-item docked' : 'p-item'}>
+      <div className={docked ? 'p-item docked' : 'p-item'} ref={p.rootRef}>
         <div className="p-ihead" data-c>
           <button type="button" className="p-back" onClick={p.onClose}>
             <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -1422,6 +1431,7 @@ export function PhoneItem(p: PhoneItemProps) {
           <Fold
             label={t('bi.links.title')}
             summary={p.linksSummary ?? ''}
+            links={p.linksSummary?.replaceAll(' · ', ' ')}
             open={linked}
             onToggle={() => setLinked((v) => !v)}
           >
