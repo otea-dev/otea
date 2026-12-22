@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { win32 } from 'node:path';
 import { promisify } from 'node:util';
 
 // The system's own programs that tell what runs, by their own path and never through the caller's
@@ -8,11 +8,28 @@ import { promisify } from 'node:util';
 // folder the program runs from, where Windows looks first) would hand Otea a table of its making, a
 // command «under the session», or on macOS a harness marked a zombie, which is then unbound.
 
-// Windows PowerShell, from the system folder.
-export function powershellProgram(): string {
-  const root = process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows';
-  return join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+let windows: string | undefined;
+
+// The Windows folder as the kernel names it (\\?\GLOBALROOT\SystemRoot is its own link to it): no
+// variable of the caller's says where it is.
+export function windowsFolder(): string {
+  if (windows === undefined) {
+    try {
+      windows = realpathSync.native('\\\\?\\GLOBALROOT\\SystemRoot');
+    } catch {
+      windows = 'C:\\Windows';
+    }
+  }
+  return windows;
 }
+
+// One of Windows' own programs, by its whole path.
+export const systemProgram = (...names: string[]) =>
+  win32.join(windowsFolder(), 'System32', ...names);
+
+// Windows PowerShell, from the system folder.
+export const powershellProgram = (): string =>
+  systemProgram('WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 // Where the system keeps `ps`: macOS and the BSDs in /bin, Linux (procps, busybox) in /bin or /usr/bin.
 const PS_PROGRAMS = ['/bin/ps', '/usr/bin/ps'];

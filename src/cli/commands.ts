@@ -456,7 +456,7 @@ import { harnessOf, isKnownHarness, listProcesses, watchOwner } from './owner.ts
 import { personOnly, whoAsks } from './person-only.ts';
 import { PHONE_COMMANDS } from './phone.ts';
 import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
-import { probeSignIn } from './probe.ts';
+import { probeServer } from './probe.ts';
 import { listedText, projectsDelete, projectsRestore } from './projects-delete.ts';
 import { saysWhereItLives, unreachedWhere } from './reach.ts';
 import { readServeFile, removeServeFile, serverVersionNote, writeServeFile } from './serve-file.ts';
@@ -5551,6 +5551,7 @@ async function serveUntil(
         port: listening.port,
         pid: process.pid,
         links: true,
+        proves: true,
         version: OTEA_VERSION,
         owner: unattended ? 'daemon' : desktop ? 'desktop' : 'foreground',
       },
@@ -6093,19 +6094,20 @@ const open: Command = {
   options: { port: {}, 'no-open': { flag: true } },
   execute: async (input) => {
     const { cwd, option, flag, openUrl, warn } = input;
+    // A sign-in is the person's: no agent, named or not, gets one (person-only.ts). Asked before the
+    // key is read or anything is asked of the port.
+    await personOnly(input, 'otea open');
     const here = projectHere(cwd);
     const home = oteaHome();
     const port = portToOpen(option('port'));
     const token = readUiToken(home);
     if (!token) throw notRunning('No Otea server has been started on this computer');
     const { url, signInUrl: link } = pages(`http://127.0.0.1:${port}`, token, here);
-    const probe = await probeSignIn(link);
+    // The server shows it holds this home's key before a link is made for it (probe.ts).
+    const probe = await probeServer(port, token);
     if (probe === 'down') throw notRunning(`No Otea server answers on port ${port}`);
     if (probe === 'other')
       throw notRunning(`The Otea server on port ${port} is another Otea home's (OTEA_HOME)`);
-    // A sign-in is the person's: no agent, named or not, gets one (person-only.ts). Asked once there
-    // is a server to sign in to: reading the processes takes seconds on Windows.
-    await personOnly(input, 'otea open');
     // Opened or printed, the link is single-use and never the key. A server an older Otea started
     // cannot redeem one: nothing to open or print, so it is no success.
     const running = readServeFile(home);
@@ -6114,6 +6116,17 @@ const open: Command = {
       throw new CommandFailure(
         'not_running',
         `No sign-in link: the Otea server running here (pid ${running.pid}) is from an older Otea and cannot take single-use links. Run otea serve stop, then otea serve start, and run ${again} again`,
+      );
+    }
+    if (probe === 'slow') {
+      throw new CommandFailure(
+        'timeout',
+        `What holds port ${port} did not answer in time; run ${again} again`,
+      );
+    }
+    if (probe !== 'ours') {
+      throw notRunning(
+        `What answers on port ${port} does not show that it is this Otea home's server: an older Otea, or another program. Stop an older one where it was started`,
       );
     }
     if (flag('no-open')) {

@@ -9,7 +9,7 @@ import { cliAt, endTree, type TempRepo, tempGitRepo, until } from './testing.ts'
 
 // otea as a person runs it (testing-main.ts): what is tried here is the watch on who started the
 // server, not whose it is, so it runs the same when an agent runs the suite.
-const MAIN = fileURLToPath(new URL('./testing-main.ts', import.meta.url));
+const MAIN = fileURLToPath(new URL('../../test/testing-main.ts', import.meta.url));
 
 // Starts otea serve from a process that ends once it serves, as the shell that ran PowerShell's
 // Start-Process or an agent's background shell does, with its output in files (the serve log);

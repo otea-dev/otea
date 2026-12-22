@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename } from 'node:path';
 import { ownerGone, processAlive } from '../app/presence.ts';
 import { differentProcess } from '../app/process-start.ts';
+import { gitPsFor } from './git-ps.ts';
 import { type RawListing, readListing, readRaw } from './listing.ts';
 import { STARTED_BY } from './started-by.ts';
 
@@ -23,6 +23,9 @@ export type ProcessRow = {
 // The programs that only run a command for someone else: a harness runs `otea` through them (its
 // shell, npm's sh or cmd shim), and on Windows they outlive the harness that started them.
 const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh', 'ksh', 'fish', 'cmd', 'powershell', 'pwsh']);
+for (const shell of ['ash', 'busybox', 'csh', 'tcsh', 'mksh', 'yash', 'nu', 'elvish', 'xonsh']) {
+  SHELLS.add(shell);
+}
 
 export const isShell = (name: string) =>
   SHELLS.has(
@@ -102,12 +105,17 @@ const WRAPPERS = new Set([
   'bunx',
 ]);
 
-// The program a process runs, by its name: `npm exec otea` (a process title) is npm.
+// The program a process runs, by its name without its version: `npm exec otea` (a process title)
+// is npm, `python3.12` python, `node22` node, `tmux: server` tmux, `Relay(8)` relay.
 const programOf = (name: string) =>
-  basename(name.replaceAll('\\', '/'))
-    .toLowerCase()
-    .replace(/\.(exe|cmd|bat)$/, '')
-    .split(/\s+/)[0] as string;
+  (
+    basename(name.replaceAll('\\', '/'))
+      .toLowerCase()
+      .replace(/\.(exe|cmd|bat)$/, '')
+      .split(/[\s(]+/)[0] as string
+  )
+    .replace(/:$/, '')
+    .replace(/(?<=[a-z])-?\d+(\.\d+)*$/, '');
 
 // The words of a command line, a double-quoted one whole (a folder with a space in its name).
 function commandWords(command: string): string[] {
@@ -213,13 +221,28 @@ const harnessWord = (token: string) =>
       .toLowerCase(),
   );
 
+// The folders a harness's own package is installed in. A plain folder called claude or gemini is
+// somebody's project.
+const HARNESS_PACKAGE = /^(claude-code|gemini-cli|codex-cli|antigravity-cli|opencode-ai)$/i;
+
+// Whether the script is a harness: its file is called as one, or it is inside a harness's package.
+function scriptIsHarness(script: string): boolean {
+  const parts = script.split(/[\\/]/).filter(Boolean);
+  const modules = parts.indexOf('node_modules');
+  return parts.some(
+    (part, at) =>
+      HARNESS_PACKAGE.test(part) ||
+      ((at === parts.length - 1 || (modules >= 0 && at > modules)) && harnessWord(part)),
+  );
+}
+
 // Whether the command line runs a known harness: its program (a bin called claude), or the script
 // it runs (node .../claude-code/cli.js), never a word further on (`ssh host claude` is ssh). Some
 // systems name a process by its thread, whatever it runs, so the name alone cannot say it.
 function commandRunsHarness(command: string): boolean {
   const program = commandWords(command)[0] ?? '';
   const script = scriptOf(command)?.replace(/^["']|["']$/g, '');
-  return harnessWord(program) || (script?.split(/[\\/]/).some(harnessWord) ?? false);
+  return harnessWord(program) || (script !== undefined && scriptIsHarness(script));
 }
 
 export function isKnownHarness(rows: readonly ProcessRow[], pid: number): boolean {
@@ -231,24 +254,82 @@ export function isKnownHarness(rows: readonly ProcessRow[], pid: number): boolea
 
 // The programs that run a script: what such a process is, only its command line says. Linux names
 // node by its main thread where the command lines were not read.
-const RUNTIMES = new Set(['node', 'mainthread', 'bun', 'deno']);
-// Programs that run a script or another's command: a chain that ends at one has lost what started
-// it, as one that ends at a shell. (Shells and wrappers are these too.)
+const RUNTIMES = new Set(['node', 'nodejs', 'mainthread', 'bun', 'deno']);
+// Programs that run a script or another's command. (Shells and wrappers are these too.)
 const SCRIPT_RUNNERS = new Set([...RUNTIMES, 'ruby', 'perl', 'php', 'java', 'dotnet', 'lua']);
-for (const runner of ['cscript', 'wscript', 'git']) SCRIPT_RUNNERS.add(runner);
+for (const runner of ['cscript', 'wscript', 'git', 'tsx', 'ts-node', 'go', 'julia', 'rscript']) {
+  SCRIPT_RUNNERS.add(runner);
+}
 // The system's processes an orphan is handed to (besides pid 1).
 const ADOPTERS = new Set(['init', 'systemd']);
+
+// Where a person types: what a terminal window, an editor's terminal, a remote login or the desktop
+// runs them from. Without one of these above it, a command cut off from what started it is nobody's.
+const TERMINALS = new Set(
+  [
+    // Windows' desktop and terminals.
+    'explorer windowsterminal wt mintty git-bash conemu cmder',
+    // Editors with a terminal of their own.
+    'code codium vscodium cursor windsurf antigravity zed zed-editor devenv emacs electron',
+    'idea pycharm webstorm phpstorm rider goland clion rubymine datagrip rustrover studio',
+    // Otea's desktop app.
+    'otea otea-desktop',
+    // Terminal emulators (Linux cuts a program's name at 15 letters).
+    'terminal iterm iterm2 itermserver gnome-terminal gnome-terminal- kgx ptyxis ptyxis-agent',
+    'konsole yakuake xterm uxterm rxvt urxvt alacritty kitty wezterm wezterm-gui',
+    'wezterm-mux-server foot ghostty terminator tilix xfce4-terminal mate-terminal lxterminal',
+    'qterminal terminology guake tilda blackbox deepin-terminal io.elementary.t cool-retro-term',
+    'hyper tabby warp warp-terminal orca',
+    // Sessions: multiplexers, logins, SSH, WSL.
+    'tmux screen zellij login sshd sshd-session mosh-server relay sessionleader',
+  ]
+    .join(' ')
+    .split(' '),
+);
+
+function isTerminal(
+  byPid: ReadonlyMap<number, ProcessRow>,
+  row: ProcessRow,
+  program: string,
+): boolean {
+  if (TERMINALS.has(program)) return true;
+  // A console host with a console somebody sees: a headless one is any program's.
+  if (program === 'conhost' || program === 'openconsole') {
+    return row.command !== undefined && !row.command.includes('--headless');
+  }
+  // WSL's own init stands under the system's: an init whose parent is an init too.
+  const parent = program === 'init' ? parentOf(byPid, row) : undefined;
+  return parent !== undefined && programOf(parent.name) === 'init';
+}
+
+// A terminal or a desktop, by its name: a window a person types in, never an agent's session. The
+// editors are left out, as an agent may run inside one.
+const EDITORS = new Set(['code', 'codium', 'vscodium', 'cursor', 'windsurf', 'antigravity', 'zed']);
+export const isTerminalProgram = (name: string) => {
+  const program = programOf(name);
+  return TERMINALS.has(program) && !EDITORS.has(program);
+};
+
+// An agent by its program's name. An editor whose name a harness also has is no agent by its name:
+// the agent inside Antigravity is its language server.
+function isAgentProgram(row: ProcessRow, program: string): boolean {
+  if (program.startsWith('language_server')) {
+    return /antigravity/i.test(row.command ?? row.path ?? '');
+  }
+  return program !== 'antigravity' && KNOWN_HARNESS.test(program);
+}
 
 export type Who = 'person' | 'agent' | 'detached' | 'unknown';
 
 // Whose a command started by `start` is, read up its whole chain: a script or a tool may stand
-// between it and an agent's harness. `person` only when nothing says otherwise and the top can be
-// told: a program that lasts (a terminal, an editor, a desktop) stands above the shells and scripts.
-// `detached`: the links break at a shell, or before any such program, or the system adopted what is
-// left. `unknown`: a process that may be a harness did not say its command line.
+// between it and an agent's harness. A chain that ends at the system's first process, or breaks
+// because a parent ended, is the person's only when a place a person types in stands above the
+// command; otherwise it is `detached`. `unknown`: a process that may be a harness did not say its
+// command line.
 export function whoRuns(rows: readonly ProcessRow[], start: number): Who {
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
+  let terminal = false;
   let lasting = false;
   let unknown = false;
   let row = byPid.get(start);
@@ -257,23 +338,30 @@ export function whoRuns(rows: readonly ProcessRow[], start: number): Who {
     if (seen.has(row.pid)) return 'detached';
     seen.add(row.pid);
     const program = programOf(row.name);
-    if (KNOWN_HARNESS.test(program)) return 'agent';
+    if (isAgentProgram(row, program)) return 'agent';
     if (RUNTIMES.has(program)) {
       if (row.command === undefined) unknown = true;
       else if (commandRunsHarness(row.command)) return 'agent';
     }
-    const shell = SHELLS.has(program);
-    if (!lasting && !shell && !isWrapper(row) && !SCRIPT_RUNNERS.has(program)) {
+    if (isTerminal(byPid, row, program)) {
+      terminal = true;
+      lasting = true;
+    } else if (
+      !lasting &&
+      !SHELLS.has(program) &&
+      !isWrapper(row) &&
+      !SCRIPT_RUNNERS.has(program)
+    ) {
       // The nearest program that lasts is also known by what it runs (a harness under another
-      // name). Further up only a runtime is: an editor opened on a folder named as one is none.
+      // name). Further up only a runtime is: a program opened on a folder named as one is none.
       if (row.command !== undefined && commandRunsHarness(row.command)) return 'agent';
-      if (row.pid <= 1 || ADOPTERS.has(program)) return 'detached';
       lasting = true;
     }
     const parent = parentOf(byPid, row);
+    if (!terminal && (ADOPTERS.has(program) || row.pid <= 1)) return 'detached';
     if (parent === undefined) {
-      // 0 or 1 is no ended parent (the first process of a container).
-      if (row.parent > 1 && (shell || !lasting)) return 'detached';
+      // 0 is no ended parent (the first process of a container).
+      if (!terminal && row.parent >= 1) return 'detached';
       return unknown ? 'unknown' : 'person';
     }
     row = parent;
@@ -349,11 +437,12 @@ export function readPosixTable(text: string): PosixRow[] {
   });
 }
 
-// The Windows rows with each parent as MSYS knows it. Git Bash runs a command in a fork of itself
-// that becomes the command and ends, so Windows names as parent a process long gone, while MSYS
-// still links the command to the bash that forked it. A program that is no MSYS one (node) runs
-// from MSYS with the shell left as its stub: Windows lists the stub as its parent, MSYS lists the
-// program under the stub's id, so the stub's parent is the program's MSYS parent.
+// The Windows rows with each lost parent as MSYS knows it. Git Bash runs a command in a fork of
+// itself that becomes the command and ends, so Windows names as parent a process long gone, while
+// MSYS still links the command to the bash that forked it. A program that is no MSYS one (node)
+// runs from MSYS with the shell left as its stub: Windows lists the stub as its parent, MSYS lists
+// the program under the stub's id, so the stub's parent is the program's MSYS parent. A parent
+// Windows lists is never replaced: MSYS's table only fills what Windows does not say.
 export function withPosixParents(
   rows: readonly ProcessRow[],
   posix: readonly PosixRow[],
@@ -371,9 +460,10 @@ export function withPosixParents(
       parents.set(row.parent, parent);
     }
   }
+  const windows = new Map(rows.map((row) => [row.pid, row]));
   return rows.map((row) => {
     const parent = parents.get(row.pid);
-    return parent === undefined || parent === row.parent ? row : { ...row, parent };
+    return parent === undefined || parentOf(windows, row) !== undefined ? row : { ...row, parent };
   });
 }
 
@@ -382,13 +472,14 @@ export { readListing };
 
 const run = readListing;
 
-// The ps of the MSYS whose shell is `start` (Git Bash's usr/bin, next to its sh.exe), if it is one;
-// with `further`, of the first shell above it too: a script started from Git Bash has that shell
-// further up, past links only MSYS knows. `own`: it is `start` itself.
+// The ps of the Git installation whose shell is `start` (git-ps.ts), if it is one; with `further`,
+// of the first shell above it too: a script started from Git Bash has that shell further up, past
+// links only MSYS knows. `own`: it is `start` itself.
 function posixLister(
   rows: readonly ProcessRow[],
   start: number,
   further: boolean,
+  psOf: (shell: string) => string | undefined,
 ): { ps: string; own: boolean } | undefined {
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
@@ -396,8 +487,8 @@ function posixLister(
   while (row && !seen.has(row.pid)) {
     seen.add(row.pid);
     if (row.path && isShell(row.path)) {
-      const ps = join(dirname(row.path), 'ps.exe');
-      if (existsSync(ps)) return { ps, own: row.pid === start };
+      const ps = psOf(row.path);
+      if (ps !== undefined) return { ps, own: row.pid === start };
     }
     if (!further) break;
     row = parentOf(byPid, row);
@@ -452,8 +543,9 @@ export async function withMsysParents(
   signal: AbortSignal,
   read: typeof readListing = run,
   further = false,
+  psOf: (shell: string) => string | undefined = gitPsFor,
 ): Promise<ProcessTable | undefined> {
-  const found = posixLister(rows, start, further);
+  const found = posixLister(rows, start, further, psOf);
   if (found === undefined) return { rows, complete: false };
   const posix = await read(found.ps, [], signal);
   if (posix === undefined) return found.own ? undefined : { rows, complete: false };

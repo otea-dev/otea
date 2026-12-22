@@ -1,6 +1,6 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { win32 } from 'node:path';
+import { systemProgram } from '../app/process-start.ts';
 
 export type Opener = (url: string) => Promise<void>;
 
@@ -33,9 +33,8 @@ export function openCommand(
   exists: (path: string) => boolean = existsSync,
 ): { command: string; args: string[] } {
   if (platform === 'win32') {
-    const root = process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows';
     return {
-      command: win32.join(root, 'System32', 'rundll32.exe'),
+      command: systemProgram('rundll32.exe'),
       args: ['url.dll,FileProtocolHandler', url],
     };
   }

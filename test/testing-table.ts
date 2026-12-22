@@ -1,5 +1,5 @@
-import type { ProcessLister, ProcessRow } from './owner.ts';
-import { STARTED_BY } from './started-by.ts';
+import type { ProcessLister, ProcessRow } from '../src/cli/owner.ts';
+import { STARTED_BY } from '../src/cli/started-by.ts';
 
 // The processes above a command as a test says them: the person-only check (person-only.ts) reads
 // this table instead of the machine's, so what a test gets does not depend on who runs the suite

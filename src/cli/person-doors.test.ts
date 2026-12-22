@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -152,16 +152,23 @@ describe('the doors that are the person’s', () => {
     expect(code, err).toBe(0);
   });
 
-  // The one case with nothing given: otea as installed, reading the processes of this machine.
+  // The one case with nothing given: otea as installed, reading the processes of this machine. The
+  // program that runs it is called as a terminal Otea knows: a runner has none above the tests.
   it.skipIf(noPerson !== undefined)(
     `gives a person a link, judged by the real processes${noPerson ? ` (skipped: ${noPerson})` : ''}`,
     async () => {
       const main = fileURLToPath(new URL('./main.ts', import.meta.url));
-      const { stdout } = await promisify(execFile)(
-        process.execPath,
-        ['--disable-warning=ExperimentalWarning', main, 'open', '--no-open'],
-        { cwd: repo.dir, env: process.env },
-      );
+      const terminal = join(repo.dir, process.platform === 'win32' ? 'tmux.exe' : 'tmux');
+      if (process.platform === 'win32') copyFileSync(process.execPath, terminal);
+      else symlinkSync(process.execPath, terminal);
+      const run = `process.stdout.write(require('node:child_process').execFileSync(
+        ${JSON.stringify(process.execPath)},
+        ['--disable-warning=ExperimentalWarning', ${JSON.stringify(main)}, 'open', '--no-open']))`;
+
+      const { stdout } = await promisify(execFile)(terminal, ['-e', run], {
+        cwd: repo.dir,
+        env: process.env,
+      });
 
       expect(stdout).toContain('/auth?token=');
     },

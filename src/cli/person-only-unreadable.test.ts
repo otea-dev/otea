@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Input } from './command.ts';
 import type { ProcessRow, ProcessTable } from './owner.ts';
@@ -180,7 +182,6 @@ describe('a person-only command when the process listing did not answer', () => 
       'a script under shells whose parent ended',
       chain(['bash', ['node', 'node a.js'], 'bash', 'bash'], true),
     ],
-    ['a shell that lost its parent above a terminal', chain(['zsh', 'Terminal', 'bash'], true)],
     ['a tool whose parent ended', chain(['sh', 'git', 'sh'], true)],
     ['a shell the system adopted', chain(['bash', 'systemd'])],
     ['a script the system adopted', chain(['sh', ['node', 'node a.js'], 'init'])],
@@ -201,6 +202,8 @@ describe('a person-only command when the process listing did not answer', () => 
     ],
     ['a Git Bash window, its links read', chain(['sh', 'bash', 'mintty'], true)],
     ['an editor’s terminal', chain(['bash', 'Code', 'Code', 'explorer'], true)],
+    // The terminal is there, whatever stood above it and ended.
+    ['a terminal started by a shell that ended', chain(['zsh', 'Terminal', 'bash'], true)],
   ])('goes on for %s', async (_what, table) => {
     listing.answers = [table];
 
@@ -224,18 +227,14 @@ describe('a person-only command when the process listing did not answer', () => 
 
   // A session noted for an agent is in the project's database: one that cannot be opened (held by
   // another process on a busy machine, made by a newer Otea) has not said there is none.
-  it('refuses when the project here cannot be opened to see its sessions', async () => {
-    vi.doMock('../app/project.ts', async (importOriginal) => ({
-      ...(await importOriginal<typeof import('../app/project.ts')>()),
-      openProject: () => {
-        throw new Error('database is locked');
-      },
-    }));
+  it('refuses when a project’s data cannot be read to see its sessions', async () => {
+    mkdirSync(join(repo.dir, '.otea'), { recursive: true });
+    writeFileSync(join(repo.dir, '.otea', 'otea.db'), 'not a database, whatever its name says');
     listing.answers = [aTerminal];
-    try {
-      await expect(asked()).rejects.toThrow('database is locked');
-    } finally {
-      vi.doUnmock('../app/project.ts');
-    }
+
+    await expect(asked()).rejects.toMatchObject({
+      code: 'forbidden',
+      message: expect.stringContaining('could not read a project'),
+    });
   });
 });

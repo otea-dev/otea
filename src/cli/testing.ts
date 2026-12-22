@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, vi } from 'vitest';
+import { agentsShell, personsTerminal } from '../../test/testing-table.ts';
 import { addCollection } from '../app/collections.ts';
 import { setPaperwork } from '../app/paperwork.ts';
 import { processAlive } from '../app/presence.ts';
@@ -25,17 +26,17 @@ import { saveProfile, updateItemState } from '../store/queries.ts';
 import type { Opener } from './opener.ts';
 import { listProcesses, whoRuns } from './owner.ts';
 import { type Io, run } from './run.ts';
-import { agentsShell, personsTerminal } from './testing-table.ts';
 
 export { agentsShell, personsTerminal };
 
-// Why a test that needs this machine to see a person cannot run here: under an agent, or detached,
-// Otea rightly refuses. Nothing in CI, where the real processes must say a person.
+// Why a test that needs this machine to see a person cannot run here: under an agent, Otea rightly
+// refuses whatever stands in between. Nothing in CI, where no agent runs the suite. The test puts a
+// terminal of its own above the command: a runner has none.
 export async function whyNoPerson(): Promise<string | undefined> {
   if (process.env.CI) return undefined;
   const table = await listProcesses(AbortSignal.timeout(60_000), process.pid, undefined, true);
   const who = table ? whoRuns(table.rows, process.pid) : 'unreadable';
-  if (who === 'person') return undefined;
+  if (who !== 'agent' && who !== 'unreadable') return undefined;
   return `this suite does not run as a person here (${who}): run it in a terminal window`;
 }
 
@@ -143,7 +144,7 @@ export async function untilWritten(file: string, timeoutMs = 20_000): Promise<st
 }
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
-const PERSON_MAIN = fileURLToPath(new URL('./testing-main.ts', import.meta.url));
+const PERSON_MAIN = fileURLToPath(new URL('../../test/testing-main.ts', import.meta.url));
 
 // Runs the CLI as a separate process, for tests that need real concurrent writers.
 export function spawnCli(cwd: string, ...argv: string[]): Promise<Result> {

@@ -1,7 +1,6 @@
-import { openProject, type Project } from '../app/project.ts';
 import { OteaError } from '../core/errors.ts';
-import { selectListenerProcesses } from '../store/queries.ts';
 import type { Input } from './command.ts';
+import { agentSessionAmong } from './noted-sessions.ts';
 import { ancestorsOf, type Who, whoRuns } from './owner.ts';
 import { readTable, type Unread, unreadHint } from './session-guard.ts';
 import { STARTED_BY } from './started-by.ts';
@@ -13,34 +12,30 @@ import { STARTED_BY } from './started-by.ts';
 //   - a name: --as, or OTEA_AGENT in the environment (whatever the name is);
 //   - a command that runs under an agent's harness without giving a name: any process above it is a
 //     harness Otea knows by name (Claude Code, Codex, ...), a script or a tool of the agent's own
-//     between them or not, or is the session noted for an agent of this project. On a first run no
-//     session is noted: only the processes say it;
-//   - a command whose chain is lost: a parent ended above a shell or a script (a double fork, nohup,
-//     `start /b`, a fork of Git Bash that nothing lists), so what stands above cannot be named, and
-//     Otea cannot tell whose it is (whoRuns, owner.ts).
-// What is left: a process an agent starts from outside its tree under a parent that lasts (WMI,
-// Task Scheduler, cron, an ssh back to this computer) has a live chain like a terminal's.
+//     between them or not, or is the session noted for an agent of any project on this computer;
+//   - a command Otea cannot place: its chain ends or breaks with no terminal, editor, remote login
+//     or desktop above it (whoRuns, owner.ts).
 // A process table that cannot be read (after a second reading) refuses the command: it says nothing
-// of who runs it, and the caller can make the listing fail at will. So does a runtime above it whose
-// command line did not come, and a project here that cannot be opened to see its sessions.
+// of who runs it. So does a runtime above it whose command line did not come, and a project's data
+// that cannot be read to see its sessions.
 //
-// What this stops is a process that asks Otea for the link. An agent that runs as the same user can
-// still read the Otea home, or write the database: docs/security.md says so.
+// This is a guard against an agent signing in through Otea's own commands, not a wall: a process of
+// the same user can read that user's files (docs/security.md).
 export function agentRefusal(what: string, act?: string): string {
   if (act !== undefined)
     return `${what} ${act}: it is the person's, and an agent never does it. Ask the person to run it in a terminal of their own, or to do it from the desk`;
   return `${what} signs a browser in as the person, which is the person's: an agent never gets it from Otea. Ask the person to run it in a terminal of their own (otea open), or to open the desk from the Otea desktop app`;
 }
 
-// What a command is told when a process above it has ended: it was left running, started in the
-// background, or run from a script whose links are gone, so Otea cannot tell a person's terminal
-// from an agent's leftover. It says the person's, as the refusal above, and how to run it.
+// What a command is told when Otea cannot place it: no terminal stands above it, as when it was
+// left running, started in the background or by a scheduler. It says the person's, as the refusal
+// above, and what to do.
 export function detachedRefusal(what: string, act?: string): string {
   const lost =
-    "Otea cannot tell whose this command is (a process above it has ended: it was left running, started in the background, or run from a script), so it is not taken as the person's";
+    "Otea cannot tell whose this command is: it sees no terminal window behind it (it may have been left running, started in the background or by a scheduled job), so it is not taken as the person's";
   if (act !== undefined)
-    return `${what} ${act}: ${lost}. Run the command directly in a terminal window`;
-  return `${what} signs a browser in as the person, which is the person's. ${lost}. Run the command directly in a terminal window, or open the desk from the Otea desktop app`;
+    return `${what} ${act}: ${lost}. Run it yourself in a terminal window, or in your system's own terminal`;
+  return `${what} signs a browser in as the person, which is the person's. ${lost}. Run it yourself in a terminal window or in your system's own terminal, or open the desk from the Otea desktop app`;
 }
 
 // What a command is told when the processes could not be read: Otea cannot tell a person's terminal
@@ -60,7 +55,8 @@ export async function whoAsks(input: Input): Promise<{ who: Who | 'unreadable'; 
   const who = whoRuns(table.rows, STARTED_BY);
   if (who !== 'person') return { who };
   const above = new Set([STARTED_BY, ...ancestorsOf(table.rows, STARTED_BY)]);
-  return { who: sessionAmong(input.cwd, above) ? 'agent' : 'person' };
+  const rows = table.rows.filter((row) => above.has(row.pid));
+  return { who: agentSessionAmong(input.cwd, rows) ? 'agent' : 'person' };
 }
 
 export async function personOnly(input: Input, what: string, act?: string): Promise<void> {
@@ -73,24 +69,4 @@ export async function personOnly(input: Input, what: string, act?: string): Prom
         ? detachedRefusal(what, act)
         : unreadableRefusal(what, act, why);
   throw new OteaError('forbidden', refusal);
-}
-
-// Whether one of the processes is the harness noted for an agent of the project here. Only «not
-// found» (no project here, or its data is gone) says no session is noted: a project that is there
-// and cannot be read stops the command.
-function sessionAmong(cwd: string, processes: ReadonlySet<number>): boolean {
-  let project: Project;
-  try {
-    project = openProject(cwd);
-  } catch (error) {
-    if (error instanceof OteaError && error.code === 'not_found') return false;
-    throw error;
-  }
-  try {
-    return [...selectListenerProcesses(project.db).values()].some(
-      ({ harness }) => harness !== null && processes.has(harness),
-    );
-  } finally {
-    project.db.close();
-  }
 }

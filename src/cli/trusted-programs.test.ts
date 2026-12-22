@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { restrictToOwner } from '../app/owner-only.ts';
 import { powershellProgram } from '../app/process-start.ts';
 import { processCommand } from './daemon.ts';
-import { openCommand } from './opener.ts';
 import { withMsysParents, withPosixParents } from './owner.ts';
 
 const onWindows = process.platform === 'win32';
@@ -22,13 +21,17 @@ describe('the programs whose answer is trusted', () => {
     rmSync(fake, { recursive: true, force: true, maxRetries: 10 });
   });
 
-  it.runIf(onWindows)('takes the Windows folder from no variable', () => {
+  it.runIf(onWindows)('takes the Windows folder from no variable', async () => {
     const before = powershellProgram();
     vi.stubEnv('SystemRoot', fake);
     vi.stubEnv('windir', fake);
+    // Read anew, as a command started with these variables reads it.
+    vi.resetModules();
+    const fresh = await import('../app/process-start.ts');
+    const opener = await import('./opener.ts');
 
-    expect(powershellProgram().toLowerCase()).toBe(before.toLowerCase());
-    expect(openCommand('win32', 'http://127.0.0.1/').command.toLowerCase()).not.toContain(
+    expect(fresh.powershellProgram().toLowerCase()).toBe(before.toLowerCase());
+    expect(opener.openCommand('win32', 'http://127.0.0.1/').command.toLowerCase()).not.toContain(
       fake.toLowerCase(),
     );
   });

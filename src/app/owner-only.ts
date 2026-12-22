@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { systemProgram } from './process-start.ts';
 
 // A secret file kept to its owner. On POSIX the mode it is written with (0600) does that; Windows
 // ignores the mode, so there the file's ACL is cut to the current user alone: icacls drops the
@@ -29,7 +30,10 @@ export function ownerOnlyCommand(
   domain?: string,
 ): { file: string; args: string[] } {
   const who = domain ? `${domain}\\${user}` : user;
-  return { file: 'icacls', args: [path, '/inheritance:r', '/grant:r', `${who}:F`] };
+  return {
+    file: systemProgram('icacls.exe'),
+    args: [path, '/inheritance:r', '/grant:r', `${who}:F`],
+  };
 }
 
 const reasonOf = (error: unknown) => {

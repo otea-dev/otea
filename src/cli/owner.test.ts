@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { processAlive } from '../app/presence.ts';
@@ -427,6 +427,11 @@ describe('the processes that own a command', () => {
           row.pid === 300 ? { ...row, path: join(folder, 'bash.exe') } : row,
         );
       };
+      // The temp folder stands for a Git installation here: which folders are one is git-ps.ts's.
+      const beside = (shell: string) => {
+        const ps = join(dirname(shell), 'ps.exe');
+        return existsSync(ps) ? ps : undefined;
+      };
       const inFolder = (run: (folder: string) => Promise<void>) => async () => {
         const folder = mkdtempSync(join(tmpdir(), 'otea-msys-'));
         try {
@@ -442,11 +447,10 @@ describe('the processes that own a command', () => {
           const rows = withShellAt(folder, true);
           const failing = async () => undefined;
 
-          expect(await withMsysParents(rows, 300, new AbortController().signal, failing)).toBe(
-            undefined,
-          );
+          const signal = new AbortController().signal;
+          expect(await withMsysParents(rows, 300, signal, failing, false, beside)).toBe(undefined);
           const aborted = AbortSignal.abort();
-          expect(await withMsysParents(rows, 300, aborted, failing)).toBe(undefined);
+          expect(await withMsysParents(rows, 300, aborted, failing, false, beside)).toBe(undefined);
         }),
       );
 
@@ -460,6 +464,8 @@ describe('the processes that own a command', () => {
             300,
             new AbortController().signal,
             async () => msys,
+            false,
+            beside,
           );
 
           expect(table?.complete).toBe(true);
@@ -472,9 +478,12 @@ describe('the processes that own a command', () => {
         inFolder(async (folder) => {
           const rows = withShellAt(folder, false);
 
-          const table = await withMsysParents(rows, 300, new AbortController().signal, async () => {
+          const none = async () => {
             throw new Error('there is no ps to ask');
-          });
+          };
+          const signal = new AbortController().signal;
+
+          const table = await withMsysParents(rows, 300, signal, none, false, beside);
 
           expect(table).toEqual({ rows, complete: false });
         }),
@@ -498,6 +507,7 @@ describe('the processes that own a command', () => {
             new AbortController().signal,
             async () => msys,
             true,
+            beside,
           );
 
           expect(table?.complete).toBe(true);
@@ -509,6 +519,8 @@ describe('the processes that own a command', () => {
               900,
               AbortSignal.timeout(1000),
               async () => msys,
+              false,
+              beside,
             ),
           ).toMatchObject({ complete: false });
         }),
@@ -522,7 +534,7 @@ describe('the processes that own a command', () => {
           const signal = new AbortController().signal;
           const silent = async () => undefined;
 
-          expect(await withMsysParents(rows, 900, signal, silent, true)).toEqual({
+          expect(await withMsysParents(rows, 900, signal, silent, true, beside)).toEqual({
             rows,
             complete: false,
           });

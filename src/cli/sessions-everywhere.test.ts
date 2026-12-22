@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { noteHarness } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
+import { upsertAgent } from '../store/queries.ts';
 import type { ProcessLister } from './owner.ts';
 import { STARTED_BY } from './started-by.ts';
 import { cliAt, type TempRepo, tempGitRepo } from './testing.ts';
@@ -20,20 +21,41 @@ const throughAHelper: ProcessLister = async () => ({
   complete: true,
 });
 
+// The same terminal with nothing in between, its window under an id of its own.
+const OTHER_TERMINAL = 2_000_000_011;
+const inTheTerminal: ProcessLister = async () => ({
+  rows: [
+    { pid: OTHER_TERMINAL, parent: 0, name: 'WindowsTerminal.exe' },
+    { pid: STARTED_BY, parent: OTHER_TERMINAL, name: 'zsh' },
+    { pid: process.pid, parent: STARTED_BY, name: 'node' },
+  ],
+  complete: true,
+});
+
 // An agent's session is noted by the project it works in. Run from another project's folder, a
 // command under that session is still the agent's.
 describe('a session noted in another project', () => {
   let here: TempRepo;
   let there: TempRepo;
 
-  const cli = (cwd: string) =>
+  const cli = (cwd: string, listing = throughAHelper) =>
     cliAt(cwd, {}, new AbortController().signal, undefined, undefined, undefined, false, {
-      listing: throughAHelper,
+      listing,
     });
 
   const note = (pid: number) => {
     const project = openProject(there.dir);
     try {
+      upsertAgent(project.db, {
+        name: 'other-agent',
+        harness: null,
+        harnessVersion: null,
+        lastSeen: new Date().toISOString(),
+        mcpAt: null,
+        folder: null,
+        actedAt: null,
+        boundAt: null,
+      });
       noteHarness(project.db, 'other-agent', pid, undefined, true, undefined, () => true);
     } finally {
       project.db.close();
@@ -64,9 +86,9 @@ describe('a session noted in another project', () => {
   });
 
   it('does not refuse the person when the noted program is their terminal', async () => {
-    note(TERMINAL);
+    note(OTHER_TERMINAL);
 
-    const ran = await cli(here.dir)('phone', 'lan', '--open');
+    const ran = await cli(here.dir, inTheTerminal)('phone', 'lan', '--open');
 
     expect(ran.code, ran.err).toBe(0);
   });

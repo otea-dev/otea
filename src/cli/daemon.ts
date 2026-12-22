@@ -13,8 +13,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { restrictToOwner } from '../app/owner-only.ts';
 import { processAlive } from '../app/presence.ts';
+import { powershellProgram, psProgram, systemProgram } from '../app/process-start.ts';
 import { readUiToken } from '../server/token.ts';
-import { probeSignIn } from './probe.ts';
+import { probeServer } from './probe.ts';
 import { readServeFile, removeServeFile, type ServeInfo } from './serve-file.ts';
 
 // What the background server prints (its stdout and stderr), kept in the Otea home beside serve.json.
@@ -31,17 +32,22 @@ export type ServerState =
   // to stop.
   | { kind: 'stale'; info: ServeInfo; ended: boolean }
   // The process lives but cannot be told from a server of this home: its port did not answer in
-  // time, several times over (it may be busy), or the key to ask it with is missing or unreadable.
-  // The record stays; nothing here proves it stale.
-  | { kind: 'unresponsive'; info: ServeInfo; why: 'timeout' | 'no-key' }
+  // time, several times over (it may be busy), the key to check its answer with is missing or
+  // unreadable, or its record is from a server too old to prove whose it is. The record stays;
+  // nothing here proves it stale.
+  | { kind: 'unresponsive'; info: ServeInfo; why: 'timeout' | 'no-key' | 'unproven' }
   | { kind: 'none' };
 
 // What a person is told about a server that cannot be confirmed.
 export function unresponsiveText(state: Extract<ServerState, { kind: 'unresponsive' }>): string {
   const { pid, port } = state.info;
-  return state.why === 'no-key'
-    ? `otea serve (pid ${pid}, port ${port}) is running but this home's key (ui-token) is missing or unreadable, so it cannot be confirmed`
-    : `otea serve (pid ${pid}, port ${port}) is running but did not answer in time`;
+  if (state.why === 'no-key') {
+    return `otea serve (pid ${pid}, port ${port}) is running but this home's key (ui-token) is missing or unreadable, so it cannot be confirmed`;
+  }
+  if (state.why === 'unproven') {
+    return `What answers for otea serve (pid ${pid}, port ${port}) does not show that it is this home's server: an older Otea, or another program. An older Otea is ended where it was started (quit the desktop app, Ctrl+C in its terminal, or otea serve stop) and then started again`;
+  }
+  return `otea serve (pid ${pid}, port ${port}) is running but did not answer in time`;
 }
 
 function readKey(home: string): string | undefined {
@@ -57,9 +63,10 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const PROBE_TRIES = 3;
 
 // Whether this Otea home's server runs, from the record it keeps in the home (serve.json) and a
-// sign-in probe: a process id alone proves nothing, one that ended may belong to anything by now.
-// Only a definite no makes a record stale: the process gone, the port refusing or answering as
-// something else. A probe that times out is retried, then reported as unresponsive.
+// probe: a process id alone proves nothing, one that ended may belong to anything by now.
+// Only a definite no makes a record stale: the process gone, the port refusing, or answering as
+// something else than the server that record was written by. A probe that times out is retried,
+// then reported as unresponsive.
 export async function inspectServer(home: string): Promise<ServerState> {
   const info = readServeFile(home);
   if (!info) return { kind: 'none' };
@@ -69,8 +76,12 @@ export async function inspectServer(home: string): Promise<ServerState> {
   if (!token) return { kind: 'unresponsive', info, why: 'no-key' };
   const url = `http://127.0.0.1:${info.port}`;
   for (let attempt = 1; ; attempt++) {
-    const probe = await probeSignIn(`${url}/auth?token=${encodeURIComponent(token)}`);
+    const probe = await probeServer(info.port, token);
     if (probe === 'ours') return { kind: 'running', pid: info.pid, port: info.port, url, token };
+    // An older server cannot prove anything: its record is kept, so it can still be stopped.
+    if (probe === 'unproven' && !info.proves) {
+      return { kind: 'unresponsive', info, why: 'unproven' };
+    }
     if (probe !== 'slow') return { kind: 'stale', info, ended: false };
     if (attempt >= PROBE_TRIES) return { kind: 'unresponsive', info, why: 'timeout' };
     await pause(300);
@@ -88,12 +99,12 @@ export function processCommand(pid: number): string | undefined {
     const out =
       process.platform === 'win32'
         ? execFileSync(
-            'powershell.exe',
+            powershellProgram(),
             [
               '-NoProfile',
               '-NonInteractive',
               '-Command',
-              `(Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`,
+              `Import-Module "$PSHOME\\Modules\\CimCmdlets\\CimCmdlets.psd1"; (CimCmdlets\\Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`,
             ],
             {
               encoding: 'utf8',
@@ -102,7 +113,7 @@ export function processCommand(pid: number): string | undefined {
               stdio: ['ignore', 'pipe', 'ignore'],
             },
           )
-        : execFileSync('ps', ['-o', 'command=', '-p', String(Math.trunc(pid))], {
+        : execFileSync(psProgram() ?? '', ['-o', 'command=', '-p', String(Math.trunc(pid))], {
             encoding: 'utf8',
             timeout: 5_000,
             windowsHide: true,
@@ -246,14 +257,15 @@ async function detachOnWindows(
   const quoted = words.map((_, index) => `"%OTEA_DAEMON_${index}%"`).join(' ');
   // cmd /s drops the outer pair of quotes and keeps the rest as typed.
   const line = `/d /s /c "${quoted} >>"%OTEA_DAEMON_LOG%" 2>&1"`;
+  const cmd = systemProgram('cmd.exe').replaceAll("'", "''");
   const script = [
-    `$p = Start-Process -FilePath cmd.exe -ArgumentList '${line}' -WindowStyle Hidden -PassThru`,
+    `$p = Start-Process -FilePath '${cmd}' -ArgumentList '${line}' -WindowStyle Hidden -PassThru`,
     '[Console]::Out.Write($p.Id)',
   ].join('\n');
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   const wrapper = await new Promise<number>((resolve, reject) => {
     const helper = spawn(
-      'powershell.exe',
+      powershellProgram(),
       ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
       {
         cwd: tmpdir(),
@@ -295,7 +307,9 @@ async function detachOnWindows(
     failed: () => undefined,
     ended: () => !processAlive(wrapper),
     kill: () => {
-      spawnSync('taskkill', ['/PID', String(wrapper), '/T', '/F'], { windowsHide: true });
+      spawnSync(systemProgram('taskkill.exe'), ['/PID', String(wrapper), '/T', '/F'], {
+        windowsHide: true,
+      });
     },
   };
 }
