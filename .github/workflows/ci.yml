@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# A newer run of the same pull request or branch cancels the one before it. Pushes to main are each
+# their own group: every merged commit is checked (but see check-macos).
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || github.event_name }}
+  cancel-in-progress: true
+
 env:
   # The release pull request's branch (release-please's).
   RELEASE: ${{ startsWith(github.head_ref || github.ref_name, 'release-please--') }}
@@ -46,10 +52,11 @@ jobs:
   # its expanded names, so this one stays and skips its steps (green and empty), and the Windows
   # gate below accepts a skipped check-windows. A job skipped by `if` is how the others stay out.
   #
-  # A change that touched only site/, docs/ and the Markdown files at the root (`full` is `false`)
-  # runs the Linux check alone: the tests that read the docs (readme-links, `otea help` against
-  # docs/desk.md) and the packed package run there, and the Windows, macOS, Node 22 and desktop jobs
-  # test the code on other systems, which a text cannot change. The same two required names report.
+  # A change that touched only site/, docs/, whats-new/ and the Markdown files at the root (`full`
+  # is `false`) runs the Linux check alone: the tests that read the docs (readme-links, `otea help`
+  # against docs/desk.md), the shape of the release texts and the packed package run there, and the
+  # Windows, macOS, Node 22 and desktop jobs test the code on other systems, which a text cannot
+  # change. The same two required names report.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -88,26 +95,26 @@ jobs:
             && echo "site=true" >> "$GITHUB_OUTPUT" || echo "site=false" >> "$GITHUB_OUTPUT"
           grep -qvE '^site/' changed.txt \
             && echo "app=true" >> "$GITHUB_OUTPUT" || echo "app=false" >> "$GITHUB_OUTPUT"
-          # Everything that is not a text: not site/, not docs/, not a Markdown file at the root.
-          grep -qvE '^(site/|docs/|[^/]+\.md$)' changed.txt \
+          # Everything that is not a text: not site/, not docs/, not whats-new/, not a Markdown file
+          # at the root.
+          grep -qvE '^(site/|docs/|whats-new/|[^/]+\.md$)' changed.txt \
             && echo "full=true" >> "$GITHUB_OUTPUT" || echo "full=false" >> "$GITHUB_OUTPUT"
 
   check:
     needs: [changes, release-text]
     # A matrix of one, and run when the release's text is missing, to fail saying so: skipped as a
     # whole it would never report `check (ubuntu-latest)`, which reads as waiting, not as failed.
-    # Windows has its own jobs below.
+    # macOS has its own job below, Windows its own after it.
     if: ${{ !cancelled() && needs.changes.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     # A run takes 5 minutes on Linux; a hang should fail long before the 6-hour default.
     timeout-minutes: 25
     env:
-      # Linux runs for any change outside site/; macOS only for one that is more than a text.
-      APP: ${{ matrix.os == 'macos-latest' && needs.changes.outputs.full != 'false' || matrix.os != 'macos-latest' && needs.changes.outputs.app != 'false' }}
+      APP: ${{ needs.changes.outputs.app != 'false' }}
     steps:
       - name: The release waits for the text of its version
         if: needs.release-text.result != 'success'
@@ -144,6 +151,39 @@ jobs:
       - name: Try the packed package
         if: env.APP == 'true'
         shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --pack-destination "$RUNNER_TEMP/pack"
+          node scripts/try-package.mjs "$RUNNER_TEMP/pack"
+
+  # The same check on macOS, for a change that is more than a text. It runs on GitHub's Intel
+  # runners (the same macOS as macos-latest, standard and free for a public repository): the arm64
+  # ones are short of capacity, and jobs were left 15 minutes with no machine and then cancelled
+  # (rerun-unacquired.yml runs those again). The app's arm64 build is made and tried by desktop.yml.
+  # On main a newer push takes the place of one still waiting; one already running ends.
+  check-macos:
+    name: check (macos)
+    needs: [changes, release-text]
+    if: needs.changes.outputs.full != 'false'
+    concurrency:
+      group: ci-macos-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: The release's text, as main has it
+        if: env.RELEASE == 'true'
+        run: |
+          git fetch --depth=1 origin +main:refs/remotes/origin/main
+          node .github/scripts/check-whats-new.mjs --take
+      - run: npm ci
+      - run: npm run check
+      - name: Try the packed package
         run: |
           mkdir -p "$RUNNER_TEMP/pack"
           npm pack --pack-destination "$RUNNER_TEMP/pack"
