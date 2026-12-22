@@ -15,6 +15,7 @@ export default defineConfig({
         // Windows runner starved them until a beforeEach that only opens a database took 10s.
         test: {
           name: 'unit',
+          ...(SLOW_RUNNER ? { testTimeout: 30_000, hookTimeout: 30_000 } : {}),
           // .claude/worktrees holds agents' full checkouts of this repo: without this a run in the
           // main checkout collects every copy's tests too, and takes hours instead of minutes.
           // site/ is the public website: its own package, its tests run with node --test.

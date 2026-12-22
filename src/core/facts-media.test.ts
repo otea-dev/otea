@@ -206,11 +206,11 @@ describe('hostile input', () => {
   });
 
   it('walks a JSON a million levels deep and one of unbalanced closers without keeping a stack', async () => {
-    expect(await quick(() => jsonFacts('['.repeat(1_000_000)), 500)).toMatchObject({
+    expect(await quick(() => jsonFacts('['.repeat(1_000_000)))).toMatchObject({
       type: 'array',
       depth: 1_000_000,
     });
-    expect(await quick(() => jsonFacts(`[${'}'.repeat(1_000_000)}`), 500)).toMatchObject({
+    expect(await quick(() => jsonFacts(`[${'}'.repeat(1_000_000)}`))).toMatchObject({
       type: 'array',
     });
   });
