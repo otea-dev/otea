@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type App, AppTestProvider } from '../app/context.tsx';
 import { VersionLine } from '../components/VersionLine.tsx';
@@ -649,6 +650,27 @@ describe('the agents’ processes an update cuts', () => {
     cutting = { ends: true, lines: [] };
     await desk(view({ told: true }));
     await press(restartButton());
+    await settle();
+    expect(calls).toEqual(['restart']);
+  });
+
+  it('says it could not tell when the list does not come, and shows the step before restarting', async () => {
+    cutting = new Promise(() => {});
+    await desk(view({ told: true }));
+    vi.useFakeTimers();
+    try {
+      // Not press: it settles on real timers.
+      await act(async () => (restartButton() as HTMLElement).click());
+      await act(() => vi.advanceTimersByTimeAsync(4_000));
+      await act(() => vi.advanceTimersByTimeAsync(4_000));
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+    const w = document.querySelector('.whatsnew') as HTMLElement;
+    expect(calls).toEqual([]);
+    expect(w.textContent).toContain('Otea could not tell which agents are open.');
+    await press(buttonNamed(w, 'Restart and update'));
     await settle();
     expect(calls).toEqual(['restart']);
   });

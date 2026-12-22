@@ -155,6 +155,17 @@ describe("the app's own otea that an update cuts", () => {
     expect(mac.holdQuit(() => {})).toBe(false);
   });
 
+  it('says it could not tell when the system gives no list, never that there is none', async () => {
+    const blind = createCut({
+      userData: home,
+      current: '1.0.0',
+      platform: 'win32',
+      list: async () => undefined,
+    });
+    expect(await blind.before()).toEqual({ ends: true, lines: [], unknown: true });
+    expect(await app('1.0.0', []).before()).toEqual({ ends: true, lines: [] });
+  });
+
   it('keeps the list before a quit that installs on its own, and the next start says it', async () => {
     const quitting = app('1.0.0', table);
     await new Promise<void>((quit) => expect(quitting.holdQuit(quit)).toBe(true));
