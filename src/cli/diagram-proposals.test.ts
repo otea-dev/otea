@@ -8,7 +8,7 @@ import { openProject, type Project } from '../app/project.ts';
 import { sendBackWithNotes } from '../app/send-back.ts';
 import { creatures } from '../core/board/testing.ts';
 import { readDiagramDoc } from '../core/diagram.ts';
-import { type Place, type Proposal, placeText } from '../core/note-place.ts';
+import { type AnyPlace, type Proposal, placeText } from '../core/note-place.ts';
 import { selectEvidence } from '../store/queries.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
@@ -32,8 +32,8 @@ const you = { kind: 'human' as const, name: 'human' };
 
 type Case = {
   leave: Proposal[];
-  // A note of the person's words on the proposed box.
-  pinned?: string;
+  // A note of the person's words on the thing proposed.
+  pinned?: AnyPlace;
   drawn: string[];
   sent: string[];
   // The first of `leave` as the person changes it, and what then stands.
@@ -46,7 +46,7 @@ const CASES: Record<string, Case> = {
       { op: 'add-node', id: 'cache', label: 'Cache' },
       { op: 'add-edge', from: 'api', to: 'cache' },
     ],
-    pinned: 'keep it small',
+    pinned: { kind: 'node', node: 'cache' },
     drawn: ['arrow api->cache new -', 'box cache new Cache -'],
     sent: ['New box "Cache"', 'New connection: «API» → «Cache»'],
     renamed: {
@@ -57,6 +57,7 @@ const CASES: Record<string, Case> = {
   },
   'a new arrow': {
     leave: [{ op: 'add-edge', from: 'db', to: 'api', label: 'reads' }],
+    pinned: { kind: 'edge', edge: 'new:db->api' },
     drawn: ['arrow db->api new reads'],
     sent: ['New connection: «Postgres» [db] → «API», labelled "reads"'],
     renamed: {
@@ -133,7 +134,7 @@ describe('a change asked for on a diagram', () => {
   const evidence = () =>
     on((project) => selectEvidence(project.db, id).findLast((e) => e.kind === 'diagram')?.id ?? 0);
 
-  const leave = (proposal: Proposal | Place, text = '') =>
+  const leave = (proposal: Proposal | AnyPlace, text = '') =>
     on(
       (project) =>
         leaveNote(project, {
@@ -240,7 +241,7 @@ describe('a change asked for on a diagram', () => {
   describe.each(Object.entries(CASES))('%s', (_, each) => {
     const left = () => {
       const notes = each.leave.map((proposal) => leave(proposal));
-      if (each.pinned) leave({ kind: 'node', node: 'cache' }, each.pinned);
+      if (each.pinned) leave(each.pinned, 'keep it small');
       return notes[0] as number;
     };
 

@@ -3,7 +3,7 @@ import { type AnyPlace, type Proposal, placeOf } from '../../../../src/core/note
 import type { NoteAnchorInput } from '../../api.ts';
 import { language } from '../../i18n/i18n.ts';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
-import { proposalSay } from './diagram-say.ts';
+import { noteSaid, proposalSay } from './diagram-say.ts';
 
 // Where a note of the review is, as the views say it (`Anchor`) and as it is kept (the typed `Place`
 // of core/note-place.ts, the one every surface and the agent read). The two hold the same kinds; an
@@ -214,7 +214,7 @@ export function noteFrom(
     anchor: note.anchor
       ? anchorFrom(keptPlace(note.anchor), on?.rounds ?? { round: 0 })
       : { t: 'item' },
-    text: note.text,
+    text: noteSaid(note.text, note.anchor?.place),
     pending,
     round: note.round,
   };

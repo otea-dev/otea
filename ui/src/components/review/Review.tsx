@@ -735,19 +735,22 @@ function Shell({
       phone: false,
       pin,
       // A proposed change is a note with no words: its place says it, and it goes with the rest.
+      // None while an agent works on the item: it would have it at once, with no way back.
+      atWork: !!note?.agent,
       propose:
-        note && !asReason
+        note && !asReason && !note.agent
           ? (item, file, proposal) =>
               note.onSend('', noteAnchor(file.id, { t: 'proposal', proposal }, roundsOf(item)))
           : undefined,
-      withdraw: note?.onWithdraw
-        ? async (id) => {
-            await note.onWithdraw?.(id);
-          }
-        : undefined,
+      change:
+        note?.onChange && !asReason && !note.agent
+          ? async (id, proposal) => !!(await note.onChange?.(id, proposal))
+          : undefined,
+      withdraw: note?.onWithdraw ? async (id) => !!(await note.onWithdraw?.(id)) : undefined,
       ask: askAbout({
         item: itemId,
         note,
+        unheard: !!app && (!app.assistant || app.assistant.state === 'offline'),
         words: (_, file, anchor) => drafts.get(askKey(file.filename, anchor))?.text ?? '',
         keep: (item, file, anchor, text) =>
           keepDrafts((all_) => {
@@ -791,6 +794,7 @@ function Shell({
       itemId,
       drafts,
       keepDrafts,
+      app,
     ],
   );
 

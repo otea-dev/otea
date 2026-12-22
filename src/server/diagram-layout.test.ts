@@ -121,6 +121,16 @@ describe('a diagram’s layout, over the API', () => {
     });
   });
 
+  it('keeps the place of a box whose id is a name every object has', async () => {
+    attach('orders.diagram.json', boxes('__proto__', 'constructor'));
+    const sent = JSON.parse('{"__proto__":{"x":1,"y":2},"constructor":{"x":3,"y":4}}') as unknown;
+
+    expect((await move(sent)).status).toBe(200);
+
+    expect(JSON.stringify(await positions())).toContain('"__proto__":{"x":1,"y":2}');
+    expect(JSON.stringify(await positions())).toContain('"constructor":{"x":3,"y":4}');
+  });
+
   it('forgets the boxes that left the diagram', async () => {
     await move({ api: { x: 1, y: 1 }, db: { x: 2, y: 2 } });
     attach('orders.diagram.json', boxes('api', 'cache'));

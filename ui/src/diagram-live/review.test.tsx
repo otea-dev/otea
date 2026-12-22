@@ -453,7 +453,7 @@ describe('something new, changed or taken back', () => {
     const { root, review } = await open({ changes: [] }, { notesOf: () => notes });
 
     if (from === 'the list') {
-      await press(root.querySelector('.dl-panel-pill'));
+      if (!root.querySelector('.dl-panel')) await press(root.querySelector('.dl-panel-pill'));
       const row = [...root.querySelectorAll('.dl-asked li')].find((li) =>
         li.textContent?.includes('Cache'),
       ) as HTMLElement;
@@ -524,6 +524,8 @@ describe('joining two boxes without a pointer', () => {
       (b) => b.textContent === 'API',
     );
     await press(choice);
+    // A menu shows the choice a moment before it acts on it.
+    await act(async () => new Promise((done) => setTimeout(done, 200)));
 
     expect(review.propose).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), {
       op: 'add-edge',

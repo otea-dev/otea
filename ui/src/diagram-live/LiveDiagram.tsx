@@ -12,9 +12,20 @@ import type { Pin } from './Box.tsx';
 import { type Asking, Card, type CardActions, type Mine, type Said } from './Card.tsx';
 import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
+import { focusOnce } from './focus.ts';
 import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
 import { COLOUR } from './kinds.ts';
-import { arrange, BOX, clearOf, LARGE, type Positions, type Rect, zoneRects } from './layout.ts';
+import {
+  arrange,
+  BOX,
+  clearOf,
+  LARGE,
+  type Positions,
+  type Rect,
+  setSpot,
+  spotOf,
+  zoneRects,
+} from './layout.ts';
 import {
   drawn,
   keyOf,
@@ -46,8 +57,11 @@ export type LiveDiagramProps = {
   phone: boolean;
   // Keeps where the boxes stand; null puts one back where the drawing places it.
   onPlace?: ((moves: Record<string, Point | null>) => Promise<boolean>) | undefined;
+  // An agent is at work on the item: what would reach it at once is not offered.
+  atWork?: boolean | undefined;
   onPropose?: ((p: Proposal) => Promise<boolean>) | undefined;
-  onWithdraw?: ((note: number) => Promise<void>) | undefined;
+  onChange?: ((note: number, p: Proposal) => Promise<boolean>) | undefined;
+  onWithdraw?: ((note: number) => Promise<boolean>) | undefined;
   onNote?: ((t: Target) => void) | undefined;
   ask?: Asking | undefined;
   // A place the review was asked to show.
@@ -80,7 +94,7 @@ function keptPlaces(
     p.x + BOX.w > r.x && p.x < r.x + r.w && p.y + BOX.h > r.y && p.y < r.y + r.h;
   const out = { ...saved };
   for (const id of moved) {
-    const p = out[id];
+    const p = spotOf(out, id);
     const zone = view.nodes.find((n) => n.id === id)?.zone;
     const rect = zone ? zones.get(zone) : undefined;
     if (p && !(rect && within(p, rect))) delete out[id];
@@ -99,7 +113,9 @@ export default function LiveDiagram({
   saved,
   phone,
   onPlace,
+  atWork,
   onPropose,
+  onChange,
   onWithdraw,
   onNote,
   ask,
@@ -126,7 +142,9 @@ export default function LiveDiagram({
   const [said, setSaid] = useState<{ text: string; key: number }>();
   const past = useRef<Positions[]>([]);
   const told = useRef(false);
-  const editable = !phone && !!onPropose;
+  // Boxes are carried on the desk; changes are asked for only where the round can take them.
+  const movable = !phone;
+  const editable = movable && !!onPropose;
 
   // Another file or version: nothing held from the last one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run when the picture changes
@@ -193,9 +211,10 @@ export default function LiveDiagram({
     const kept = keptPlaces(saved, view, changes ?? []);
     const held: Positions = { ...base };
     for (const c of changes ?? []) if (c.change === 'moved' && c.what === 'box') delete held[c.id];
-    Object.assign(held, kept, local);
-    if (drop) held[drop.node] = drop.at;
-    return arrange(view, held, shape);
+    // Spread, never `Object.assign`: a box may be named `__proto__`.
+    const all: Positions = { ...held, ...kept, ...local };
+    if (drop) setSpot(all, drop.node, drop.at);
+    return arrange(view, all, shape);
   }, [ready, base, saved, local, view, changes, drop, shape]);
 
   const say = useCallback((text: string) => setSaid({ text, key: Date.now() }), []);
@@ -224,10 +243,10 @@ export default function LiveDiagram({
       void keep(next);
       if (!told.current) {
         told.current = true;
-        say(t('live.moved'));
+        say(t(onPlace ? 'live.moved' : 'live.moveFailed'));
       }
     },
-    [positions, keep, say],
+    [positions, keep, say, onPlace],
   );
   const undo = () => {
     const before = past.current.pop();
@@ -261,10 +280,18 @@ export default function LiveDiagram({
   const withdraw = async (notesToo: readonly number[]) => {
     for (const note of notesToo) await onWithdraw?.(note);
   };
-  // One proposal of a kind for a place: the new one takes the old one's.
+  // One proposal of a kind for a place: the new one is said in the old one's note. Never taken back
+  // and asked for again: what failed half way would leave two of them, or what hung from it gone.
   const replace = async (old: readonly Mine[], next: Proposal | undefined) => {
-    await withdraw(old.map((m) => m.note));
-    if (next) await propose(next);
+    const [first, ...more] = old;
+    if (!first) {
+      if (next) await propose(next);
+      return;
+    }
+    if (!next) return withdraw(old.map((m) => m.note));
+    const went = await onChange?.(first.note, next);
+    say(went ? t('live.proposed') : t('live.proposeFailed'));
+    if (went) await withdraw(more.map((m) => m.note));
   };
 
   const nodeNow = (node: string) => view.nodes.find((n) => n.id === node);
@@ -275,7 +302,9 @@ export default function LiveDiagram({
     const added = about({ node }).find((m) => m.proposal.op === 'add-node');
     const into = zone ? { zone } : {};
     if (where) {
-      const others = view.nodes.flatMap((x) => (x.id === node ? [] : (positions[x.id] ?? [])));
+      const others = view.nodes.flatMap((x) =>
+        x.id === node ? [] : (spotOf(positions, x.id) ?? []),
+      );
       const next = { ...positions, [node]: clearOf(where, others) };
       setLocal(next);
       void keep(next);
@@ -296,22 +325,20 @@ export default function LiveDiagram({
         'node' in target ? nodeNow(target.node) : view.edges.find((e) => e.id === target.edge);
       return x?.mine.includes('removed');
     });
+    const boxes = new Set(
+      targets.flatMap((target) =>
+        'node' in target && nodeNow(target.node)?.mine.includes('new') ? [target.node] : [],
+      ),
+    );
     for (const target of targets) {
       const x =
         'node' in target ? nodeNow(target.node) : view.edges.find((e) => e.id === target.edge);
       if (!x || x.mark === 'removed') continue;
       if (x.mine.includes('new')) {
-        // Their own new thing just goes, with what hangs from it and what they said on it.
-        const hanging = mine.filter((m) => {
-          const p = m.proposal;
-          const of = targetOfProposal(p);
-          if (of && keyOf(of) === keyOf(target)) return true;
-          return 'node' in target && p.op === 'add-edge' && [p.from, p.to].includes(target.node);
-        });
-        const onIt = notes.filter(
-          (n) => n.pending && n.target && keyOf(n.target) === keyOf(target),
-        );
-        void withdraw([...hanging.map((m) => m.note), ...onIt.map((n) => n.id)]);
+        // Their own new thing just goes: what hangs from it goes with it where the notes are kept,
+        // and so does an arrow to a new box picked with it.
+        if ('from' in x && (boxes.has(x.from) || boxes.has(x.to))) continue;
+        void withdraw(about(target).map((m) => m.note));
         continue;
       }
       const marked = about(target).filter((m) => m.proposal.op === 'remove');
@@ -437,6 +464,7 @@ export default function LiveDiagram({
     },
     remove: (target) => remove([target]),
     moveZone: (node, zone) => moveZone(node, zone),
+    connect,
     asked: () => say(t('live.ask.sent')),
   };
 
@@ -501,12 +529,12 @@ export default function LiveDiagram({
       const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
       const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
       const boxes = picked.filter((p) => 'node' in p) as { node: string }[];
-      if (boxes.length && editable) {
+      if (boxes.length && movable) {
         const step = e.shiftKey ? 40 : 8;
         const moves: Positions = {};
         for (const b of boxes) {
-          const p = positions[b.node];
-          if (p) moves[b.node] = { x: p.x + dx * step, y: p.y + dy * step };
+          const p = spotOf(positions, b.node);
+          if (p) setSpot(moves, b.node, { x: p.x + dx * step, y: p.y + dy * step });
         }
         canvas.current?.settled(moves);
         move(moves);
@@ -587,6 +615,7 @@ export default function LiveDiagram({
         selection={selection}
         pins={pins}
         editable={editable}
+        movable={movable}
         dimSame={dim}
         renaming={renaming}
         inset={inset}
@@ -706,6 +735,12 @@ export default function LiveDiagram({
         ) : null}
       </div>
 
+      {movable && atWork ? (
+        <p className="dl-held">
+          <span>{t('live.held')}</span>
+        </p>
+      ) : null}
+
       {!phone && view.edges.some((e) => e.style && e.style !== 'sync') ? (
         <ul className="dl-key" aria-label={t('live.keysTitle')}>
           {(['sync', 'async', 'secret'] as const)
@@ -740,7 +775,7 @@ export default function LiveDiagram({
         <button type="button" className="dl-fit" onClick={() => canvas.current?.fit()}>
           {t('live.fit')}
         </button>
-        {editable && (Object.keys(saved).length || Object.keys(local).length) ? (
+        {movable && onPlace && (Object.keys(saved).length || Object.keys(local).length) ? (
           <button type="button" className="dl-fit" onClick={rearrange}>
             {t('live.rearrange')}
           </button>
@@ -765,7 +800,7 @@ export default function LiveDiagram({
       ) : selection.size > 1 ? (
         <section className="dl-many dl-float" aria-label={t('live.selection')}>
           <b>{t('live.selected', { count: selection.size })}</b>
-          <span>{editable ? t('live.dragTogether') : ''}</span>
+          <span>{movable ? t('live.dragTogether') : ''}</span>
           {editable ? (
             <Button size="sm" variant="text" onClick={() => remove([...selection].map(targetOf))}>
               {t('live.card.remove')}
@@ -796,7 +831,7 @@ export default function LiveDiagram({
             <Button
               size="sm"
               variant="primary"
-              ref={(el) => el?.focus({ preventScroll: true })}
+              ref={focusOnce}
               onClick={() => {
                 const d = drop;
                 setDrop(undefined);

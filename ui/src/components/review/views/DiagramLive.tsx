@@ -17,27 +17,34 @@ import LiveDiagram from '../../../diagram-live/LiveDiagram.tsx';
 import { keyOf, type Target, targetOfProposal } from '../../../diagram-live/model.ts';
 import { t } from '../../../i18n/i18n.ts';
 import { placeAsked, useReview } from '../context.tsx';
-import { proposalSay } from '../diagram-say.ts';
+import { addedNow } from '../diagram-say.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
 import { rv } from '../words.ts';
 import { FileNotes } from './Notes.tsx';
 
+// Why there is no comparison: the computer was not reached, it speaks of a newer version of the
+// file, or it could not read one of the two.
+type NoView = 'offline' | 'newer' | 'failed';
+
+const NOWHERE: DiagramPositions = {};
+
 // What the server says of this file and the person's arrangement of it.
 function useServer(item: string, file: string, evidence: number) {
-  const [view, setView] = useState<DiagramView | 'failed'>();
-  const [saved, setSaved] = useState<DiagramPositions>();
+  const [view, setView] = useState<DiagramView | NoView>();
+  const [saved, setSaved] = useState<DiagramPositions | 'unread'>();
   useEffect(() => {
     const stop = new AbortController();
     setView(undefined);
     setSaved(undefined);
     fetchDiagram(item, file, stop.signal).then(
-      (read) => !stop.signal.aborted && setView(read.evidence === evidence ? read : 'failed'),
-      () => !stop.signal.aborted && setView('failed'),
+      (read) => !stop.signal.aborted && setView(read.evidence === evidence ? read : 'newer'),
+      // What `fetch` throws when nothing answered.
+      (why) => !stop.signal.aborted && setView(why instanceof TypeError ? 'offline' : 'failed'),
     );
     fetchDiagramLayout(item, file, stop.signal).then(
       (positions) => !stop.signal.aborted && setSaved(positions ?? {}),
-      () => !stop.signal.aborted && setSaved({}),
+      () => !stop.signal.aborted && setSaved('unread'),
     );
     return () => stop.abort();
   }, [item, file, evidence]);
@@ -66,59 +73,85 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
   const file = item.after.filename;
   const id = item.after.itemId;
   const { view, saved } = useServer(id, file, item.after.id);
-  const read = view === 'failed' ? undefined : view;
+  const read = typeof view === 'object' ? view : undefined;
   const was = read?.was;
   const changes = read?.changes;
   // A version of the round before that cannot be compared with says so, never «no change».
   const lost = item.beforeFreed
     ? rv('earlier.freed')
-    : item.before && (view === 'failed' || read?.uncompared)
-      ? rv('diagram.beforeUnreadable')
-      : undefined;
+    : !item.before
+      ? undefined
+      : view === 'offline'
+        ? t('live.lost.offline')
+        : view === 'newer'
+          ? t('live.lost.newer')
+          : view === 'failed' || read?.uncompared
+            ? rv('diagram.beforeUnreadable')
+            : undefined;
 
   const all = review.notesOf(item);
-  const mine: Mine[] = [];
-  const notes: Said[] = [];
-  all.forEach((n, i) => {
-    const earlier = n.evidence !== item.after.id;
-    if (n.anchor.t === 'proposal' && !earlier) {
-      mine.push({ note: n.id, proposal: n.anchor.proposal, sent: !n.pending });
-      return;
-    }
-    const target = targetOfAnchor(n.anchor, [doc, was]);
-    // One on the whole file is said above the canvas, and one of this round with no box of its
-    // own is in the review's list.
-    if (!target && (!earlier || n.anchor.t === 'item')) return;
-    const there =
-      !!target &&
-      ('node' in target
-        ? doc.nodes.some((x) => x.id === target.node)
-        : doc.edges.some((x) => x.id === target.edge));
-    const touched =
-      !!target &&
-      changes?.some(
-        (c) =>
-          c.change !== 'retitled' &&
-          c.change !== 'added' &&
-          c.id === ('node' in target ? target.node : target.edge) &&
-          c.what === ('node' in target ? 'box' : 'connection'),
-      );
-    notes.push({
-      id: n.id,
-      number: i + 1,
-      text: n.text || (n.anchor.t === 'proposal' ? proposalSay(n.anchor.proposal) : ''),
-      target,
-      where: target ? undefined : anchorWord(n.anchor),
-      pending: n.pending,
-      ...(earlier
-        ? {
-            earlier: n.round ?? item.priorRound ?? item.round - 1,
-            // Elsewhere on the diagram than a box or an arrow, its place is the whole of it.
-            stale: target ? !there || !!touched : item.change === 'changed',
-          }
-        : {}),
+  // Which of them cannot be taken back from here.
+  const held = all.map((n) => !review.withdraw || review.canWithdraw?.(n.id) === false);
+  // The canvas is given the same notes until one of them changes: what is typed around it, a
+  // question too, lays nothing out again.
+  const asSaid = JSON.stringify([
+    held,
+    all.map((n) => [n.id, n.evidence, n.anchor, n.text, n.pending, n.round]),
+  ]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `asSaid` is what `all` and `held` say
+  const { mine, notes } = useMemo(() => {
+    const mine: Mine[] = [];
+    const notes: Said[] = [];
+    all.forEach((n, i) => {
+      const earlier = n.evidence !== item.after.id;
+      const fixed = held[i] ? { fixed: true } : {};
+      if (n.anchor.t === 'proposal' && !earlier) {
+        mine.push({ note: n.id, proposal: n.anchor.proposal, sent: !n.pending, ...fixed });
+        return;
+      }
+      // What an earlier round asked to add is judged by whether it is there now.
+      const added =
+        earlier && n.anchor.t === 'proposal' ? addedNow(n.anchor.proposal, doc) : undefined;
+      const target =
+        added === undefined ? targetOfAnchor(n.anchor, [doc, was]) : added || undefined;
+      // One on the whole file is said above the canvas, and one of this round with no box of its
+      // own is in the review's list.
+      if (!target && (!earlier || n.anchor.t === 'item')) return;
+      const there =
+        !!target &&
+        ('node' in target
+          ? doc.nodes.some((x) => x.id === target.node)
+          : doc.edges.some((x) => x.id === target.edge));
+      const touched =
+        !!target &&
+        changes?.some(
+          (c) =>
+            c.change !== 'retitled' &&
+            c.change !== 'added' &&
+            c.id === ('node' in target ? target.node : target.edge) &&
+            c.what === ('node' in target ? 'box' : 'connection'),
+        );
+      notes.push({
+        id: n.id,
+        number: i + 1,
+        text: n.text,
+        target,
+        where: target || added === false ? undefined : anchorWord(n.anchor),
+        pending: n.pending,
+        ...fixed,
+        ...(earlier
+          ? {
+              earlier: n.round ?? item.priorRound ?? item.round - 1,
+              // Elsewhere on the diagram than a box or an arrow, its place is the whole of it.
+              stale:
+                added === undefined && (target ? !there || !!touched : item.change === 'changed'),
+              there: !!added,
+            }
+          : {}),
+      });
     });
-  });
+    return { mine, notes };
+  }, [asSaid, doc, was, changes, item]);
 
   // What changed, in a few words, for the rail.
   useEffect(() => {
@@ -153,7 +186,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
   const ask: Asking | undefined = asking && {
     hint:
       asking.to === 'assistant'
-        ? t('live.ask.toAssistant')
+        ? t(asking.unheard ? 'live.ask.toNoAssistant' : 'live.ask.toAssistant')
         : asking.agent
           ? t('live.ask.toAgent', { agent: asking.agent })
           : t('live.ask.toAnyAgent'),
@@ -200,10 +233,13 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         lost={lost}
         mine={mine}
         notes={notes}
-        saved={saved}
+        saved={saved === 'unread' ? NOWHERE : saved}
         phone={review.phone}
-        onPlace={onPlace}
+        // An arrangement that could not be read is never written over.
+        onPlace={saved === 'unread' ? undefined : onPlace}
+        atWork={review.atWork}
         onPropose={propose ? (p) => propose(item, item.after, p) : undefined}
+        onChange={review.change}
         onWithdraw={review.withdraw}
         onNote={(target) => review.pin(item, item.after, anchorOfTarget(target))}
         ask={ask}

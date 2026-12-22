@@ -29,7 +29,17 @@ import {
   viewOn,
   zoomAt,
 } from './camera.ts';
-import { BOX, LARGE, type Positions, type Rect, union, zoneRects } from './layout.ts';
+import { selectOnce } from './focus.ts';
+import {
+  BOX,
+  LARGE,
+  type Positions,
+  type Rect,
+  setSpot,
+  spotOf,
+  union,
+  zoneRects,
+} from './layout.ts';
 import { frameOf, Minimap, mapBounds } from './Minimap.tsx';
 import {
   type Drawn,
@@ -65,7 +75,10 @@ type Props = {
   selection: ReadonlySet<string>;
   pins: ReadonlyMap<string, Pin[]>;
   // The desk: boxes move, connect and rename. A phone only looks, asks and notes.
+  // Changes can be asked for.
   editable: boolean;
+  // Boxes can be carried and picked together: layout, asked of nobody.
+  movable: boolean;
   dimSame: boolean;
   renaming: Target | undefined;
   // What the floating controls cover, so fitting and focusing keep clear of them.
@@ -120,6 +133,7 @@ export function DiagramCanvas({
   selection,
   pins,
   editable,
+  movable,
   dimSame,
   renaming,
   inset,
@@ -157,7 +171,7 @@ export function DiagramCanvas({
   const boxes = useMemo(() => {
     const m = new Map<string, Shaped>();
     for (const n of nodes) {
-      const p = positions[n.id];
+      const p = spotOf(positions, n.id);
       if (p) m.set(n.id, rectOf(p, n.kind));
     }
     return m;
@@ -485,8 +499,8 @@ export function DiagramCanvas({
         nodes.map((n) => [
           n.id,
           {
-            x: positions[n.id]?.x ?? 0,
-            y: positions[n.id]?.y ?? 0,
+            x: spotOf(positions, n.id)?.x ?? 0,
+            y: spotOf(positions, n.id)?.y ?? 0,
             mark: n.mine.join() || (n.mark ?? ''),
           },
         ]),
@@ -561,7 +575,7 @@ export function DiagramCanvas({
       if (!el) return;
       const moved = new Map(boxes);
       for (const id of ids) {
-        const p = at[id];
+        const p = spotOf(at, id);
         if (!p) continue;
         moved.set(id, rectOf(p, boxes.get(id)?.kind));
         const box = el.querySelector<HTMLElement>(`.dl-box[data-id="${CSS.escape(id)}"]`);
@@ -617,14 +631,14 @@ export function DiagramCanvas({
               ? { x: r.x, y: r.y + r.h / 2 }
               : { x: r.x + r.w, y: r.y + r.h / 2 };
       gesture.current = { ...base, t: 'connect', from: box, at: from };
-    } else if (!panning && editable && box) {
+    } else if (!panning && movable && box) {
       const held = selection.has(keyOf({ node: box }))
         ? nodes.filter((n) => selection.has(keyOf({ node: n.id }))).map((n) => n.id)
         : [box];
       const from: Positions = {};
-      for (const id of held) from[id] = positions[id] as Point;
+      for (const id of held) setSpot(from, id, spotOf(positions, id) as Point);
       gesture.current = { ...base, t: 'drag', ids: held, from, to: from };
-    } else if (!panning && editable && e.shiftKey && !key) {
+    } else if (!panning && movable && e.shiftKey && !key) {
       gesture.current = { ...base, t: 'marquee', base: new Set(selection) };
     } else gesture.current = { ...base, t: 'pan', view: view.current };
   }
@@ -664,11 +678,12 @@ export function DiagramCanvas({
       const k = view.current.k;
       g.to = {};
       for (const id of g.ids) {
-        const p = g.from[id] as Point;
-        g.to[id] = { x: Math.round(p.x + dx / k), y: Math.round(p.y + dy / k) };
+        const p = spotOf(g.from, id) as Point;
+        setSpot(g.to, id, { x: Math.round(p.x + dx / k), y: Math.round(p.y + dy / k) });
       }
       paint(g.ids, g.to);
-      g.over = otherZone(g.ids, g.to);
+      // Carried into another zone it asks for that change; where none can be asked, it just moves.
+      g.over = editable ? otherZone(g.ids, g.to) : undefined;
       mark('.dl-zone', 'data-zone', g.over, 'data-drop');
     } else if (g.t === 'connect') {
       const to = toWorld(view.current, at);
@@ -707,7 +722,7 @@ export function DiagramCanvas({
     const [id, more] = ids;
     if (!id || more) return undefined;
     const n = nodes.find((x) => x.id === id);
-    const p = to[id];
+    const p = spotOf(to, id);
     if (!n || !p) return undefined;
     const c = { x: p.x + BOX.w / 2, y: p.y + BOX.h / 2 };
     const own = n.zone ? zoned.get(n.zone) : undefined;
@@ -756,7 +771,7 @@ export function DiagramCanvas({
     if (g.t === 'drag') {
       const [id] = g.ids;
       settled(g.to);
-      if (g.over && id) onDropZone(id, g.over, g.to[id] as Point);
+      if (g.over && id) onDropZone(id, g.over, spotOf(g.to, id) as Point);
       else onMove(g.to);
     } else if (g.t === 'connect' && g.over) onConnect(g.from, g.over);
   }
@@ -949,7 +964,7 @@ export function DiagramCanvas({
           ))}
         </svg>
         {nodes.map((n) => {
-          const p = positions[n.id];
+          const p = spotOf(positions, n.id);
           if (!p) return null;
           const k = keyOf({ node: n.id });
           return (
@@ -977,10 +992,7 @@ export function DiagramCanvas({
             style={{ left: renameRoute.label.x, top: renameRoute.label.y }}
             defaultValue={edges.find((e) => e.id === renamingEdge)?.label ?? ''}
             aria-label={t('live.edgeWords')}
-            ref={(el) => {
-              el?.focus();
-              el?.select();
-            }}
+            ref={selectOnce}
             onKeyDown={(e) => {
               e.stopPropagation();
               if (e.key === 'Enter') onRenamed({ edge: renamingEdge }, e.currentTarget.value);

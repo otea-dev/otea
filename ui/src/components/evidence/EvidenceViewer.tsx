@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import type { Proposal } from '../../../../src/core/note-place.ts';
 import { parseTestReport } from '../../../../src/core/test-report.ts';
 import { pairIn } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
@@ -16,6 +17,7 @@ import { useBlind, useSideWord } from '../../preset-words.ts';
 import type { Evidence } from '../../types.ts';
 import type { ItemNote } from '../../views/detail/notes.ts';
 import { sendThenClear } from '../note-send.ts';
+import { noteSaid } from '../review/diagram-say.ts';
 import { readerStep } from './arrows.ts';
 import { pickNoteText, pickOf } from './blind-pick.ts';
 import { DiagramView } from './DiagramView.tsx';
@@ -214,6 +216,8 @@ export type ReaderNote = {
   pending?: ((note: ItemNote) => boolean) | undefined;
   onEdit?: ((note: number, text: string) => Promise<boolean>) | undefined;
   onWithdraw?: ((note: number) => Promise<boolean>) | undefined;
+  // A change proposed on a diagram, asked for differently while it waits to go.
+  onChange?: ((note: number, proposal: Proposal) => Promise<boolean>) | undefined;
   // Set while a note reaches an agent at work on the item now (its name when one holds it).
   agent?: { name: string | null } | undefined;
 };
@@ -905,7 +909,7 @@ function LeftNotes({
                     onChange={(e) => setEditing({ note: n.note, text: e.currentTarget.value })}
                   />
                 ) : (
-                  <p>{n.text}</p>
+                  <p>{noteSaid(n.text, n.anchor?.place)}</p>
                 )}
               </div>
               {pending && note.onEdit && note.onWithdraw ? (
@@ -935,14 +939,17 @@ function LeftNotes({
                     </>
                   ) : (
                     <>
-                      <button
-                        type="button"
-                        className="btn quiet sm"
-                        disabled={busy}
-                        onClick={() => setEditing({ note: n.note, text: n.text })}
-                      >
-                        {t('notes.left.edit')}
-                      </button>
+                      {/* A proposed change is withdrawn, never reworded here. */}
+                      {n.anchor?.place?.kind === 'proposal' ? null : (
+                        <button
+                          type="button"
+                          className="btn quiet sm"
+                          disabled={busy}
+                          onClick={() => setEditing({ note: n.note, text: n.text })}
+                        >
+                          {t('notes.left.edit')}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn quiet sm"

@@ -4,6 +4,7 @@
 
 import { memo } from 'react';
 import { t } from '../i18n/i18n.ts';
+import { selectOnce } from './focus.ts';
 import { edgeAt, kindOf, kindWord, type Side } from './kinds.ts';
 import type { DrawnNode, Mark, Mine, Point } from './model.ts';
 
@@ -116,10 +117,7 @@ export const Box = memo(function Box({
           className="dl-rename"
           defaultValue={node.label}
           aria-label={t('live.boxName')}
-          ref={(el) => {
-            el?.focus();
-            el?.select();
-          }}
+          ref={selectOnce}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === 'Enter') onRenamed(e.currentTarget.value);

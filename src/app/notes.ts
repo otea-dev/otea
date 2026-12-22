@@ -17,7 +17,13 @@ import {
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease } from '../core/lease.ts';
-import { legacyOf, noteWhere, type Proposal, parsePlace } from '../core/note-place.ts';
+import {
+  legacyOf,
+  noteWhere,
+  type Proposal,
+  parsePlace,
+  proposedArrowId,
+} from '../core/note-place.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
@@ -460,25 +466,36 @@ export function changeProposal(
   });
 }
 
-// The notes of the same review that speak of a box only this one proposes: the arrows to and from
-// it, and what was pinned on it.
-function hangingFrom(box: ItemNote, thread: readonly ItemNote[]): ItemNote[] {
-  const place = box.anchor?.place;
-  if (place?.kind !== 'proposal' || place.op !== 'add-node' || place.id === undefined) return [];
-  const { id } = place;
-  return thread.filter((note) => {
+// The notes of the same review that speak only of what this one proposes to add: for a new box,
+// the arrows to and from it and what was pinned on it or on them; for a new arrow, what was pinned
+// on it.
+function hangingFrom(added: ItemNote, thread: readonly ItemNote[]): ItemNote[] {
+  const place = added.anchor?.place;
+  if (place?.kind !== 'proposal') return [];
+  const box = place.op === 'add-node' ? place.id : undefined;
+  if (box === undefined && place.op !== 'add-edge') return [];
+  const mates = thread.filter(
+    (note) =>
+      note.note !== added.note &&
+      !note.answer &&
+      note.step === added.step &&
+      note.round === added.round &&
+      note.anchor?.evidence === added.anchor?.evidence,
+  );
+  const arrows = new Set(place.op === 'add-edge' ? [proposedArrowId(place)] : []);
+  const joining = mates.filter((note) => {
     const on = note.anchor?.place;
-    if (
-      note.note === box.note ||
-      note.answer ||
-      note.step !== box.step ||
-      note.round !== box.round ||
-      note.anchor?.evidence !== box.anchor?.evidence
-    )
-      return false;
-    if (on?.kind === 'node') return on.node === id;
-    return on?.kind === 'proposal' && on.op === 'add-edge' && (on.from === id || on.to === id);
+    if (on?.kind !== 'proposal' || on.op !== 'add-edge') return false;
+    if (box === undefined || (on.from !== box && on.to !== box)) return false;
+    arrows.add(proposedArrowId(on));
+    return true;
   });
+  const pinned = mates.filter((note) => {
+    const on = note.anchor?.place;
+    if (on?.kind === 'node') return box !== undefined && on.node === box;
+    return on?.kind === 'edge' && arrows.has(on.edge);
+  });
+  return [...joining, ...pinned];
 }
 
 // The person takes back a review comment while the review is open: it never reaches the agent, and

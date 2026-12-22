@@ -21,6 +21,53 @@ const NONE: ReadonlyMap<string, never> = new Map<string, never>();
 const kept = new Map<string, Drafts>();
 const listeners = new Set<() => void>();
 
+// A question typed and not sent is kept on this device too, so that a reload does not lose it: by
+// review, its key, its words and the file it asks about.
+const STORE = 'otea.review.asks';
+type Asked = Words & { evidence?: { filename?: string } };
+type Stored = [review: string, asks: [key: string, text: string, file: string][]][];
+
+function stored(): Stored {
+  try {
+    const read: unknown = JSON.parse(localStorage.getItem(STORE) ?? '[]');
+    return Array.isArray(read) ? (read as Stored) : [];
+  } catch {
+    return [];
+  }
+}
+
+// Only the review that changed is written: another tab's are left as they are.
+function keepAsks(review: string, drafts: ReadonlyMap<string, Asked>): void {
+  const all = new Map(stored());
+  const asks = [...drafts].flatMap(([key, d]): Stored[number][1] =>
+    d.ask && d.text.trim() ? [[key, d.text, d.evidence?.filename ?? '']] : [],
+  );
+  if (asks.length) all.set(review, asks);
+  else if (!all.delete(review)) return;
+  try {
+    localStorage.setItem(STORE, JSON.stringify([...all]));
+  } catch {
+    // No room or no store: the words stay as long as the page.
+  }
+}
+
+for (const [review, asks] of stored())
+  kept.set(
+    review,
+    new Map(
+      asks.map(([key, text, filename]) => [
+        key,
+        { text, ask: true, evidence: { filename } } as Asked,
+      ]),
+    ),
+  );
+
+// Whether the page holds words that loading it again would lose, or take some way to find.
+export const holdsWords = (): boolean =>
+  [...kept.values()].some((drafts) => [...drafts.values()].some((d) => d.text.trim() !== '')) ||
+  (typeof document !== 'undefined' &&
+    [...document.querySelectorAll('textarea')].some((field) => field.value.trim() !== ''));
+
 const keyOf = (project: string | undefined, item: string) => `${project ?? ''}:${item}`;
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
@@ -39,6 +86,7 @@ export function changeDrafts<D extends Words>(
   const next = new Map((kept.get(key) ?? NONE) as ReadonlyMap<string, D>);
   change(next);
   kept.set(key, next);
+  keepAsks(key, next);
   changed();
 }
 
@@ -50,6 +98,7 @@ export function forgetDrafts(project: string | undefined, item: string): void {
 }
 
 export const forgetDraftsForTests = (): void => {
+  for (const review of kept.keys()) keepAsks(review, NONE);
   kept.clear();
   changed();
 };

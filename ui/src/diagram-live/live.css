@@ -1413,6 +1413,33 @@
 }
 
 /* what the three kinds of line mean */
+/* what is not offered while an agent works on the item, said once under the drawing */
+.dl-held {
+  position: absolute;
+  right: 190px;
+  bottom: 56px;
+  left: 14px;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.dl-root[data-panel] .dl-held {
+  left: 328px;
+}
+.dl-root[data-card] .dl-held {
+  right: 372px;
+}
+.dl-held span {
+  padding: 5px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 14px;
+  background: var(--sheet);
+  font: italic 400 13px / 1.4 var(--serif);
+  text-align: center;
+  color: var(--ink-2);
+}
+
 .dl-key {
   position: absolute;
   bottom: 10px;

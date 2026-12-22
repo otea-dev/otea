@@ -2,6 +2,7 @@
 // changes the person proposes laid over it. The page compares nothing itself, and nothing here
 // edits the agent's file.
 
+import { proposedArrowId } from '../../../src/core/note-place.ts';
 import type {
   DiagramChange,
   DiagramEdge,
@@ -19,8 +20,8 @@ export const keyOf = (t: Target): string => ('node' in t ? `n:${t.node}` : `e:${
 export const targetOf = (key: string): Target =>
   key.startsWith('n:') ? { node: key.slice(2) } : { edge: key.slice(2) };
 
-// A proposed arrow has no id in the format: the page knows it by its two ends.
-export const newEdgeId = (p: { from: string; to: string }) => `new:${p.from}->${p.to}`;
+// A proposed arrow has no id in the format: the page knows it as its notes name it.
+export const newEdgeId = proposedArrowId;
 
 export const newNodeId = (p: { id?: string | undefined; label: string }) =>
   p.id ?? `new:${p.label}`;

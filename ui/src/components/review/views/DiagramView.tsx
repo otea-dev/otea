@@ -1,10 +1,19 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import {
+  Component,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { readDiagramDoc } from '../../../../../src/core/diagram.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { t } from '../../../i18n/i18n.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
 import { useReview } from '../context.tsx';
-import { proposalSay } from '../diagram-say.ts';
+import { addedNow, proposalSay } from '../diagram-say.ts';
 import {
   blobOf,
   type ChangeLine,
@@ -30,6 +39,19 @@ import { PictureView, type Src } from './PictureView.tsx';
 // The canvas, its layout library and its styles: fetched only when there is one to draw.
 const DiagramLive = lazy(() => import('./DiagramLive.tsx'));
 
+class Fallback extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override componentDidCatch() {
+    this.props.onFail();
+  }
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 // `compact`: the still drawing alone, for a card among others.
 export function DiagramView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
@@ -37,12 +59,14 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
   const isSvg = /\.svg$/i.test(item.after.filename) || item.after.kind === 'image';
   const texts = useTexts(item.after, isSvg ? undefined : item.before);
 
-  // What Otea reads is looked at on the canvas; the rest stays the still drawing.
+  // What Otea reads is looked at on the canvas; the rest stays the still drawing, and so does
+  // everything when the canvas could not be fetched.
+  const [noCanvas, setNoCanvas] = useState(false);
   const live = useMemo(() => {
-    if (isSvg || compact || texts.status !== 'ready') return undefined;
+    if (isSvg || compact || noCanvas || texts.status !== 'ready') return undefined;
     const read = readDiagramDoc(texts.after, item.after.filename);
     return read.ok ? read.doc : undefined;
-  }, [isSvg, compact, texts, item.after.filename]);
+  }, [isSvg, compact, noCanvas, texts, item.after.filename]);
 
   const drawn = useMemo(() => {
     if (isSvg || live || texts.status !== 'ready') return null;
@@ -70,9 +94,10 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     // An earlier diagram that cannot be read says nothing of what changed: never «no change».
     const lost = !!was && 'error' in was;
     const then = wasOk ? readDiagramDoc(texts.before as string, item.after.filename) : undefined;
-    const doc = then?.ok ? readDiagramDoc(texts.after, item.after.filename) : undefined;
-    const lines = then?.ok && doc?.ok ? changeLines(then.doc, doc.doc) : [];
-    return { now, was: wasOk, marks, lines, lost } as const;
+    const read = readDiagramDoc(texts.after, item.after.filename);
+    const doc = read.ok ? read.doc : undefined;
+    const lines = then?.ok && doc ? changeLines(then.doc, doc) : [];
+    return { now, was: wasOk, doc, marks, lines, lost } as const;
   }, [isSvg, texts, live, item.after.filename]);
 
   // How wide a card draws it: what does not read whole there is shown in part.
@@ -160,9 +185,11 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     );
   if (live)
     return (
-      <Suspense fallback={<p className="rv-wait">{rv('opening')}</p>}>
-        <DiagramLive item={item} doc={live} />
-      </Suspense>
+      <Fallback onFail={() => setNoCanvas(true)}>
+        <Suspense fallback={<p className="rv-wait">{rv('opening')}</p>}>
+          <DiagramLive item={item} doc={live} />
+        </Suspense>
+      </Fallback>
     );
   if (!drawn || 'error' in drawn)
     return (
@@ -267,6 +294,11 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
               ? proposal.node
               : undefined;
         const changed = box === undefined ? item.change === 'changed' : !boxOf(box);
+        // An addition is judged by whether it is there now, once the diagram is read.
+        const added =
+          earlier && proposal && drawn && !('error' in drawn) && drawn.doc
+            ? addedNow(proposal, drawn.doc)
+            : undefined;
         return (
           <NoteRow
             key={n.id}
@@ -274,7 +306,8 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
             // A proposal with no words of the person's says what it asks for.
             text={n.text || (proposal ? proposalSay(proposal) : '')}
             earlier={earlier ? (n.round ?? item.priorRound ?? item.round - 1) : undefined}
-            stale={earlier && changed}
+            stale={earlier && added === undefined && changed}
+            there={!!added}
           />
         );
       })}
@@ -288,6 +321,11 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
   ): Src => ({ src, name: e.filename, evidence: e, round, ...(said ? { said } : {}) });
   return (
     <div className="rv-diagram" data-phone={review.phone ? 'true' : undefined}>
+      {noCanvas ? (
+        <p className="rv-dim" role="status">
+          {rv('diagram.noCanvas')}
+        </p>
+      ) : null}
       <div ref={setBox} className="rv-diagram-pic">
         {urls ? (
           <PictureView

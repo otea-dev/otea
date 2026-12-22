@@ -603,14 +603,28 @@ function Body({
     if (anchor.t !== 'item') showPlace(current, { anchor });
   }, [write, start, current?.key, review.loaded, data.failed]);
 
+  // A note taken back: the one that waits in the queue is dropped there, one already sent is
+  // withdrawn on the computer, and with no connection that one cannot be.
+  const takesBack = (id: number) => !!queuedOf(id) || (id > 0 && !!note?.onWithdraw && !offline);
+  const takeBack = async (id: number): Promise<boolean> => {
+    const capture = queuedOf(id);
+    if (!capture) return !!(await note?.onWithdraw?.(id));
+    void discard(capture.id);
+    setLocal((was) => was.filter((x) => x.id !== id));
+    return true;
+  };
+
   const api: ReviewApi = {
     phone: true,
     pin: (item, evidence, anchor) => openNote({ item, evidence, anchor }),
     notesOf: (item) => notes.filter((n) => n.item === item.key),
+    withdraw: takeBack,
+    canWithdraw: takesBack,
     // A phone only looks, asks and notes: it proposes no change to a diagram.
     ask: askAbout({
       item: task,
       note: note?.onSend && !offline ? (note as ReaderNote) : undefined,
+      unheard: !!app && (!app.assistant || app.assistant.state === 'offline'),
       words: (_, evidence, anchor) => drafts.get(askKey(evidence.filename, anchor))?.text ?? '',
       keep: (item, evidence, anchor, text) =>
         setDrafts((all) => {
@@ -965,14 +979,7 @@ function Body({
             : mv(`phone.${state}`)}
         </span>
         {capture ? (
-          <button
-            type="button"
-            className="btn quiet sm"
-            onClick={() => {
-              void discard(capture.id);
-              setLocal((was) => was.filter((x) => x.id !== n.id));
-            }}
-          >
+          <button type="button" className="btn quiet sm" onClick={() => void takeBack(n.id)}>
             {mv('phone.discard')}
           </button>
         ) : n.id > 0 && n.pending && note?.onWithdraw && !offline ? (

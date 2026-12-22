@@ -3,7 +3,7 @@
 import { memo, type Ref } from 'react';
 import { t } from '../i18n/i18n.ts';
 import type { Size, View } from './camera.ts';
-import { BOX, type Positions, type Rect } from './layout.ts';
+import { BOX, type Positions, type Rect, spotOf } from './layout.ts';
 import type { DrawnNode, Point } from './model.ts';
 
 export const MAP = { w: 176, h: 108 };
@@ -67,7 +67,7 @@ export const Minimap = memo(function Minimap({
         <rect key={id} className="dl-map-zone" x={z.x} y={z.y} width={z.w} height={z.h} rx={20} />
       ))}
       {nodes.map((n) => {
-        const p = positions[n.id];
+        const p = spotOf(positions, n.id);
         return p ? (
           <rect
             key={n.id}

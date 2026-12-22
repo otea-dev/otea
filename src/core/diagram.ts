@@ -755,8 +755,13 @@ export function diagramChangeText(change: DiagramChange): string {
 export type ProposedBox = { id: string; label: string };
 
 // What the person has proposed on a file besides what it holds: the ids `taken` by new boxes still
-// open, and the boxes a new arrow may join (those, and the ones proposed in the same batch).
-export type Proposed = { taken: readonly string[]; joinable: readonly ProposedBox[] };
+// open, the boxes a new arrow may join (those, and the ones proposed in the same batch), and the
+// new arrows a note may be on.
+export type Proposed = {
+  taken: readonly string[];
+  joinable: readonly ProposedBox[];
+  arrows?: readonly string[];
+};
 
 // A place on this diagram, checked against what it holds, with the names it has for what the place
 // points at (names the caller sends are not taken); or why it points at nothing.
@@ -786,6 +791,8 @@ function resolved(place: AnyPlace, doc: DiagramDoc, file: string, proposed: Prop
   const ends = ({ from, to, label }: DocEdge) =>
     `${boxNamed(from, nodeName(from))} → ${boxNamed(to, nodeName(to))}${label === undefined ? '' : ` ${quoteAgent(label)}`}`;
   if (place.kind === 'edge') {
+    // One the person proposed is in the file only once the agent draws it.
+    if (proposed.arrows?.includes(place.edge)) return { kind: 'edge', edge: place.edge };
     return { kind: 'edge', edge: place.edge, name: ends(edge(place.edge)) };
   }
   if (place.kind === 'node') {

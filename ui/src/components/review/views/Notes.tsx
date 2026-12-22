@@ -1,3 +1,4 @@
+import { t } from '../../../i18n/i18n.ts';
 import { useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
 import { anchorWord } from '../notes.ts';
@@ -11,6 +12,7 @@ export function NoteRow({
   text,
   earlier,
   stale = false,
+  there = false,
   unchecked = false,
   where,
   onShow,
@@ -20,6 +22,8 @@ export function NoteRow({
   // The round it was written on, when not this one.
   earlier?: number | undefined;
   stale?: boolean;
+  // What it asked to add to a diagram is in this round.
+  there?: boolean | undefined;
   unchecked?: boolean | undefined;
   where?: string | undefined;
   onShow?: (() => void) | undefined;
@@ -33,6 +37,7 @@ export function NoteRow({
             {cw('note.stale')}
           </em>
         ) : null}
+        {there ? <em className="rv-tag">{t('live.there')}</em> : null}
         {unchecked ? <em className="rv-tag">{cw('note.unchecked')}</em> : null}
         {earlier !== undefined ? (
           <em className="rv-tag">{cw('note.earlier', { n: earlier })}</em>

@@ -35,12 +35,18 @@ export type ReviewApi = {
   // The file the review was opened on: a picture of several sizes starts on that one.
   startFile?: number | undefined;
   // A change the person proposes to a diagram: a note of the round like any other, with no words,
-  // that goes with the send-back. Absent where the round keeps no notes.
+  // that goes with the send-back. Absent where the round keeps no notes, and while an agent works.
   propose?:
     | ((item: ReviewItem, evidence: Evidence, proposal: Proposal) => Promise<boolean>)
     | undefined;
-  // A note of the round still to go, taken back.
-  withdraw?: ((note: number) => Promise<void>) | undefined;
+  // The agent is at work on the item: a proposal would reach it at once, so none is made.
+  atWork?: boolean | undefined;
+  // A change already proposed, asked for differently: the same note says the new one.
+  change?: ((note: number, proposal: Proposal) => Promise<boolean>) | undefined;
+  // A note of the round still to go, taken back; true once it went.
+  withdraw?: ((note: number) => Promise<boolean>) | undefined;
+  // Where only some notes can be taken back from here (the phone's queue, no connection).
+  canWithdraw?: ((note: number) => boolean) | undefined;
   // A question about a place of a diagram, sent now (not with the send-back).
   ask?: AskAbout | undefined;
 };
@@ -49,6 +55,8 @@ export type AskAbout = {
   // Who it reaches: the agent at work on the item, else the assistant.
   to: 'agent' | 'assistant';
   agent?: string | undefined;
+  // No assistant is connected to read it now.
+  unheard?: boolean | undefined;
   // The words typed for this place and not sent, kept where the review keeps its drafts.
   words: (item: ReviewItem, evidence: Evidence, anchor: Anchor) => string;
   keep: (item: ReviewItem, evidence: Evidence, anchor: Anchor, text: string) => void;
