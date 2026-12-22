@@ -70,6 +70,8 @@ describe('a project whose data cannot be read', () => {
       expect(serve.out()).toContain('http://127.0.0.1:');
     } finally {
       await serve.stop();
+      // The server closes its databases after the command ends: the home is removed once it has.
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }, 60_000);
 });
