@@ -11,31 +11,49 @@ type Of<T> = Extract<Anchor, { t: T }>;
 
 const clip = (text: string, max = QUOTE_MAX) => text.trim().slice(0, max).trim();
 
+export type NumberedLine = { n: number; text: string };
+
+// Every line of a text handed in whole: its note is looked for in all of it, not only near changes.
+export const textLines = (text: string): NumberedLine[] =>
+  text
+    .replace(/\n$/, '')
+    .split('\n')
+    .map((line, i) => ({ n: i + 1, text: line }));
+
 export function linesPlace(
   file: CodeFile | undefined,
   anchor: Of<'lines'>,
 ): { line: number; end: number; stale: boolean } {
-  const end = anchor.end ?? anchor.line;
-  const stale = { line: anchor.line, end, stale: true };
-  if (!file) return stale;
-  const lines: { n: number; text: string }[] = [];
-  for (const h of file.hunks)
+  const lines: NumberedLine[] = [];
+  for (const h of file?.hunks ?? [])
     for (const l of h.lines) {
       const side = l.kind === 'del' ? 'old' : 'new';
       const n = side === 'old' ? l.old : l.new;
       if (n !== undefined && side === anchor.side) lines.push({ n, text: l.text });
     }
+  return placeAmong(lines, anchor);
+}
+
+// Where a note on lines stands among the lines of its side.
+export function placeAmong(
+  lines: readonly NumberedLine[],
+  anchor: Of<'lines'>,
+): { line: number; end: number; stale: boolean } {
+  const end = anchor.end ?? anchor.line;
+  const stale = { line: anchor.line, end, stale: true };
   const count = end - anchor.line + 1;
   const quoted = clip(anchor.quote);
   // `count` lines in a row from here that read as quoted.
-  const matches = (at: number) =>
-    lines[at + count - 1]?.n === (lines[at]?.n ?? 0) + count - 1 &&
-    clip(
-      lines
-        .slice(at, at + count)
-        .map((l) => l.text)
-        .join('\n'),
-    ) === quoted;
+  const matches = (at: number) => {
+    if (lines[at + count - 1]?.n !== (lines[at]?.n ?? 0) + count - 1) return false;
+    const text = lines
+      .slice(at, at + count)
+      .map((l) => l.text)
+      .join('\n');
+    // Trimmed then cut, as it is sent now; or cut first and trimmed by the server, as older notes
+    // were kept.
+    return clip(text) === quoted || clip(text.slice(0, QUOTE_MAX)) === quoted;
+  };
   const here = lines.findIndex((l) => l.n === anchor.line);
   if (here >= 0 && matches(here)) return { line: anchor.line, end, stale: false };
   // Moved only when one place alone holds it: with two, which one it was cannot be told.
@@ -55,6 +73,13 @@ export function textPlace(
   before?: readonly string[],
 ): { block: number; stale: boolean } {
   const quote = clip(flat(anchor.quote.replace(/…$/, '')));
+  // A paragraph that was removed when it was noted is as it was while the document lacks it.
+  if (anchor.removed) {
+    const back = blocks.findIndex((b) => flat(b).includes(quote));
+    return back < 0
+      ? { block: Math.max(0, Math.min(anchor.block, blocks.length - 1)), stale: false }
+      : { block: back, stale: true };
+  }
   const whole = (before ?? []).map(flat).filter((b) => clip(b) === quote);
   const holds = (i: number) => {
     const block = flat(blocks[i] ?? '');

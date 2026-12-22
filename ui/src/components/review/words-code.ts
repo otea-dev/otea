@@ -5,6 +5,7 @@ type Entry = string | { one: string; other: string };
 
 const es: Record<string, Entry> = {
   'note.stale': 'Este lugar cambió',
+  'note.unchecked': 'Sin comprobar',
   'said.added': 'Agregado',
   'said.removed': 'Quitado',
   'said.before': 'Antes',
@@ -60,7 +61,6 @@ const es: Record<string, Entry> = {
   'data.noChanges': 'Ninguna fila cambió',
   'data.cell.note': 'Anotar esta celda',
   'data.path.note': 'Anotar este valor',
-  'data.changeCount': { one: '1 cambio', other: '{count} cambios' },
   'data.items': { one: '1 elemento sin cambios', other: '{count} elementos sin cambios' },
   'data.cell.pick': 'Elige una celda para verla entera',
   'data.path.pick': 'Elige un valor para verlo entero',
@@ -72,6 +72,7 @@ const es: Record<string, Entry> = {
 
 const en: Record<string, Entry> = {
   'note.stale': 'This place changed',
+  'note.unchecked': 'Not checked',
   'said.added': 'Added',
   'said.removed': 'Removed',
   'said.before': 'Before',
@@ -124,7 +125,6 @@ const en: Record<string, Entry> = {
   'data.noChanges': 'No row changed',
   'data.cell.note': 'Note this cell',
   'data.path.note': 'Note this value',
-  'data.changeCount': { one: '1 change', other: '{count} changes' },
   'data.items': { one: '1 element unchanged', other: '{count} elements unchanged' },
   'data.cell.pick': 'Pick a cell to see it whole',
   'data.path.pick': 'Pick a value to see it whole',

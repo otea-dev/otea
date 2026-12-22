@@ -1,5 +1,5 @@
 import { type DiffHunk, type DiffLine, parseDiff } from '../../../../src/core/diff.ts';
-import { type DiffFileJson, entryOf } from '../../../../src/core/diff-index.ts';
+import { type DiffEntry, type DiffFileJson, entryOf } from '../../../../src/core/diff-index.ts';
 import { diffSeq } from './seq-diff.ts';
 
 // A code diff read the way a reviewer reads one: the words that changed inside a changed line, the
@@ -223,11 +223,25 @@ const lineOf = (l: DiffLine): CodeLine =>
 export const hunkKey = (h: { lines: readonly { kind: string; text: string }[] }): string =>
   hashOf(h.lines.map((l) => `${l.kind.charAt(1)}${l.text}`).join('\n'));
 
+// Where it starts in the old file.
+const startOf = (h: { header: string }): string => /^@@ -(\d+)/.exec(h.header)?.[1] ?? '';
+
+// git shortens an id to as many characters as tell it apart, which can differ between two diffs.
+const sameBlob = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+
+// Against the same old file a hunk is the same only where it was: two places of a file can read
+// alike, lines around them too. When the old file is known to be another, its lines moved under the
+// hunk, and only what it holds can tell.
+const atItsPlace = (now: string | undefined, was: string | undefined) =>
+  now === undefined || was === undefined || sameBlob(now, was);
+
 // What of a file says whether it is as it was in the round before.
 export type Signature = {
   status: string;
   oldPath?: string | undefined;
   keys: string[];
+  // Where each of those starts in the old file.
+  starts: string[];
   oldBlob?: string | undefined;
   newBlob?: string | undefined;
   oldMode?: string | undefined;
@@ -238,6 +252,7 @@ export const signatureOf = (file: DiffFileJson): Signature => ({
   status: file.status,
   oldPath: file.oldPath,
   keys: file.patch.map(hunkKey),
+  starts: file.patch.map(startOf),
   oldBlob: file.oldBlob,
   newBlob: file.newBlob,
   oldMode: file.oldMode,
@@ -249,10 +264,9 @@ export const bothOf = (a: Signature, b: Signature): Signature => ({
   status: a.status,
   oldPath: a.oldPath,
   keys: a.keys.concat(b.keys),
+  starts: a.starts.concat(b.starts),
 });
 
-// git shortens an id to as many characters as tell it apart, which can differ between two diffs.
-const sameBlob = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
 const differs = (a: string | undefined, b: string | undefined) =>
   a !== undefined && b !== undefined && a !== b;
 
@@ -271,8 +285,11 @@ export function sinceOf(now: Signature, was: Signature | null | undefined): Code
       : 'changed';
   if (now.keys.length === 0 || was.keys.length === 0) return 'unchecked';
   // The same only when nothing is new and nothing the person read is gone, copy for copy.
-  const a = [...was.keys].sort();
-  const b = [...now.keys].sort();
+  const placed = atItsPlace(now.oldBlob, was.oldBlob);
+  const read = (s: Signature) =>
+    s.keys.map((key, i) => (placed ? `${key}@${s.starts[i]}` : key)).sort();
+  const a = read(was);
+  const b = read(now);
   return a.length === b.length && a.every((key, i) => key === b[i]) ? 'same' : 'changed';
 }
 
@@ -296,15 +313,16 @@ function spanOf(h: DiffHunk): [number, number] {
 
 // Which hunks of this round the person has not read, and which of those they read are gone: not
 // here as they were, and no hunk here changes the same lines. Each copy counts once.
-function compare(now: readonly DiffHunk[], was: readonly DiffHunk[]) {
+function compare(now: readonly DiffHunk[], was: readonly DiffHunk[], placed: boolean) {
+  const keyOf = (h: DiffHunk) => (placed ? `${hunkKey(h)}@${startOf(h)}` : hunkKey(h));
   const unmatched = new Map<string, DiffHunk[]>();
   for (const h of was) {
-    const key = hunkKey(h);
+    const key = keyOf(h);
     const list = unmatched.get(key);
     if (list) list.push(h);
     else unmatched.set(key, [h]);
   }
-  const fresh = now.map((h) => !unmatched.get(hunkKey(h))?.shift());
+  const fresh = now.map((h) => !unmatched.get(keyOf(h))?.shift());
   const spans = now.map(spanOf);
   const gone = [...unmatched.values()].flat().filter((h) => {
     const [first, last] = spanOf(h);
@@ -322,7 +340,7 @@ export function readFile(file: DiffFileJson, earlier: Earlier, elsewhere?: Elsew
   const { fresh, gone } =
     since === 'same'
       ? { fresh: file.patch.map(() => false), gone: [] }
-      : compare(file.patch, earlier?.patch ?? []);
+      : compare(file.patch, earlier?.patch ?? [], atItsPlace(file.oldBlob, earlier?.oldBlob));
   let lastEnd = 0;
   const hunks: CodeHunk[] = file.patch.map((h, at) => {
     const lines = h.lines.map(lineOf);
@@ -368,17 +386,28 @@ export function readFile(file: DiffFileJson, earlier: Earlier, elsewhere?: Elsew
   };
 }
 
-// The files of a round before by path, two entries of one path read as one.
+// Two entries of one path as one file: what git writes of a file that left and came back as another
+// kind (a link) is a change of it. Which one's blob ids stand for the file cannot be told.
+export function mergedEntry(a: DiffEntry, b: DiffEntry): DiffEntry {
+  const { oldBlob, newBlob, ...rest } = a;
+  const statuses = [a.status, b.status];
+  return {
+    ...rest,
+    status: statuses.includes('deleted') && statuses.includes('added') ? 'modified' : a.status,
+    additions: a.additions + b.additions,
+    deletions: a.deletions + b.deletions,
+    hunks: a.hunks + b.hunks,
+    ...(b.newMode ? { newMode: b.newMode } : {}),
+    ...(a.binary || b.binary ? { binary: true as const } : {}),
+  };
+}
+
+// The files by path, two entries of one path read as one.
 export function byPath(files: readonly DiffFileJson[]): Map<string, DiffFileJson> {
   const out = new Map<string, DiffFileJson>();
   for (const f of files) {
     const had = out.get(f.path);
-    if (!had) out.set(f.path, f);
-    else {
-      // Two entries of one path: which one's blob ids stand for the file cannot be told.
-      const { oldBlob, newBlob, ...rest } = had;
-      out.set(f.path, { ...rest, patch: had.patch.concat(f.patch) });
-    }
+    out.set(f.path, had ? { ...mergedEntry(had, f), patch: had.patch.concat(f.patch) } : f);
   }
   return out;
 }
@@ -412,9 +441,17 @@ export function readDiff(text: string, earlier?: string): CodeDiff {
   };
 }
 
+// Lines of one side that are drawn whatever changed around them (those a note stands on).
+export type Kept = { side: 'old' | 'new'; from: number; to: number };
+
 // A unified diff of two texts, for a file handed in whole and not as a diff: the lines in common are
-// found, three lines of context kept around each change.
-export function unifiedOf(path: string, before: string | undefined, after: string): string {
+// found, three lines of context kept around each change and around each line asked for.
+export function unifiedOf(
+  path: string,
+  before: string | undefined,
+  after: string,
+  noted: readonly Kept[] = [],
+): string {
   const a = before === undefined ? [] : before.replace(/\n$/, '').split('\n');
   const b = after.replace(/\n$/, '').split('\n');
   type Op = { t: ' ' | '-' | '+'; text: string; old: number; neu: number };
@@ -426,8 +463,13 @@ export function unifiedOf(path: string, before: string | undefined, after: strin
         : { t: '+', text: b[o.b] ?? '', old: 0, neu: o.b + 1 },
   );
   const keep = new Set<number>();
+  const asked = (op: Op) =>
+    noted.some((range) => {
+      const n = range.side === 'new' ? (op.t === '-' ? 0 : op.neu) : op.t === '+' ? 0 : op.old;
+      return n >= range.from && n <= range.to;
+    });
   ops.forEach((op, k) => {
-    if (op.t === ' ') return;
+    if (op.t === ' ' && !(noted.length > 0 && asked(op))) return;
     for (let d = -3; d <= 3; d++) keep.add(k + d);
   });
   const out = [`diff --git a/${path} b/${path}`];

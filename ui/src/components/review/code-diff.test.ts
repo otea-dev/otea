@@ -267,3 +267,18 @@ describe('reading a code diff', () => {
     expect(rows.filter((r) => r.left === r.right).length).toBeGreaterThan(0);
   });
 });
+
+describe('a hunk that moved, its lines and its context alike', () => {
+  // The same base file (1111111), the same words added at another of its two like places.
+  const at = (line: number) =>
+    `diff --git a/a.js b/a.js\nindex 1111111..${line} 100644\n--- a/a.js\n+++ b/a.js\n@@ -${line},3 +${line},4 @@\n open()\n+check()\n run()\n close()\n`;
+
+  it('is new this round, and the one it left is no longer made', () => {
+    const file = readDiff(at(40), at(10)).files[0];
+    expect(file?.since).toBe('changed');
+    expect(file?.hunks.map((h) => h.fresh)).toEqual([true]);
+    expect(file?.gone).toHaveLength(1);
+    // And the same place is the same hunk.
+    expect(readDiff(at(10), at(10)).files[0]?.hunks.map((h) => h.fresh)).toEqual([false]);
+  });
+});

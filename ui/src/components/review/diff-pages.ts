@@ -12,13 +12,16 @@ import {
   countLines,
   type Earlier,
   type Elsewhere,
+  type Kept,
   leftOut,
+  mergedEntry,
   noElsewhere,
   type Signature,
   signatureOf,
   sinceOf,
   unifiedOf,
 } from './code-diff.ts';
+import type { NumberedLine } from './stale.ts';
 
 // A diff of any size, asked of the server a few files at a time (`?format=json`): the index of its
 // files first, then the hunks of the ones the person is near. Only the last pages stay in memory.
@@ -42,6 +45,8 @@ export type DiffSource = {
   earlierOf: (entry: DiffEntry) => DiffEntry | undefined;
   load: (at: number) => Promise<Loaded>;
   scan: (step: (s: ScanStep) => void, stopped: () => boolean) => Promise<void>;
+  // Of a file handed in whole: every line of each side, for a note to be looked for in.
+  whole?: (side: 'old' | 'new') => NumberedLine[];
 };
 
 const INDEX = 5000;
@@ -110,28 +115,46 @@ export async function openPaged(
 ): Promise<DiffSource> {
   const now = side(url, get);
   const was = earlierUrl === undefined ? undefined : side(earlierUrl, get);
-  const [entries, earlier] = await Promise.all([now.index(), was?.index()]);
-  // Where each path stands in the round before (a path may have two entries).
-  const earlierAt = new Map<string, number[]>();
-  earlier?.forEach((e, i) => {
-    const list = earlierAt.get(e.path);
-    if (list) list.push(i);
-    else earlierAt.set(e.path, [i]);
-  });
+  const [index, earlierIndex] = await Promise.all([now.index(), was?.index()]);
+  // One file for each path: git writes two entries for some (a file that became a link), and they
+  // are one thing to read. Where each one's entries are in its index.
+  const grouped = (list: readonly DiffEntry[]) => {
+    const places = new Map<string, number[]>();
+    list.forEach((e, i) => {
+      const at = places.get(e.path);
+      if (at) at.push(i);
+      else places.set(e.path, [i]);
+    });
+    return places;
+  };
+  const nowAt = grouped(index);
+  const earlierAt = grouped(earlierIndex ?? []);
+  const one = (list: readonly DiffEntry[], places: number[]) =>
+    places.map((i) => list[i] as DiffEntry).reduce(mergedEntry);
+  const entries = [...nowAt.values()].map((places) => one(index, places));
+  const earlier = earlierIndex
+    ? [...earlierAt.values()].map((places) => one(earlierIndex, places))
+    : undefined;
+  const merged = async (from: ReturnType<typeof side>, places: number[]) => {
+    const files = await Promise.all(places.map((i) => from.file(i)));
+    return [...byPath(files).values()][0];
+  };
+  const placesBefore = (file: { path: string; oldPath?: string }) =>
+    earlierAt.get(file.path) ?? earlierAt.get(file.oldPath ?? '');
   return {
     entries,
     hasEarlier: was !== undefined,
     gone: earlier ? leftOut(earlier, entries) : [],
     earlierOf: (entry) => {
-      const at = earlierAt.get(entry.path) ?? earlierAt.get(entry.oldPath ?? '');
-      return at ? earlier?.[at[0] as number] : undefined;
+      const places = placesBefore(entry);
+      return places && earlierIndex ? one(earlierIndex, places) : undefined;
     },
     load: async (at) => {
-      const file = await now.file(at);
+      const path = (entries[at] as DiffEntry).path;
+      const file = (await merged(now, nowAt.get(path) as number[])) as DiffFileJson;
       if (!was) return { file, earlier: undefined };
-      const places = earlierAt.get(file.path) ?? earlierAt.get(file.oldPath ?? '') ?? [];
-      const before = byPath(await Promise.all(places.map((i) => was.file(i))));
-      return { file, earlier: [...before.values()][0] ?? null };
+      const places = placesBefore(file);
+      return { file, earlier: (places && (await merged(was, places))) ?? null };
     },
     scan: async (step, stopped) => {
       const lines = entries.reduce((sum, e) => sum + e.additions + e.deletions, 0);
@@ -146,14 +169,19 @@ export async function openPaged(
           before.set(f.path, had ? bothOf(had, one) : one);
         }
       }, stopped);
+      // A path of two entries is judged by both, which may come in different pages.
+      const seen = new Map<string, Signature>();
       await now.walk((files) => {
         if (moves) for (const f of files) countLines(elsewhere, f.patch);
         if (!was) return;
         step({
-          since: files.map((f) => [
-            f.path,
-            sinceOf(signatureOf(f), before.get(f.path) ?? before.get(f.oldPath ?? '') ?? null),
-          ]),
+          since: files.map((f) => {
+            const had = seen.get(f.path);
+            const signature = had ? bothOf(had, signatureOf(f)) : signatureOf(f);
+            seen.set(f.path, signature);
+            const earlierOne = before.get(f.path) ?? before.get(f.oldPath ?? '') ?? null;
+            return [f.path, sinceOf(signature, earlierOne)];
+          }),
           done: false,
         });
       }, stopped);
@@ -163,8 +191,13 @@ export async function openPaged(
 }
 
 // Two texts handed in whole (a source file, not a diff): the same shape, one file.
-export function openText(path: string, before: string | undefined, after: string): DiffSource {
-  const files = parseDiff(unifiedOf(path, before, after));
+export function openText(
+  path: string,
+  before: string | undefined,
+  after: string,
+  noted: readonly Kept[] = [],
+): DiffSource {
+  const files = parseDiff(unifiedOf(path, before, after, noted));
   const list: DiffFileJson[] = files.map((f) => ({ ...entryOf(f), patch: f.hunks }));
   return {
     entries: list,

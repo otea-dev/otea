@@ -21,8 +21,9 @@ export type Place =
     }
   // One line or a range of a diff or a text, on its old or new side, with the line as seen.
   | { kind: 'lines'; file?: string; line: number; end?: number; side: 'old' | 'new'; quote: string }
-  // A block of a document (its place in the document, from 0) and the phrase, or the whole block.
-  | { kind: 'text'; block?: number | string; quote: string; whole?: true }
+  // A block of a document (its place in the document, from 0) and the phrase, or the whole block;
+  // `removed` when it is a paragraph that round took out, which the document no longer holds.
+  | { kind: 'text'; block?: number | string; quote: string; whole?: true; removed?: true }
   | { kind: 'cell'; row: string | number; col: string | number; value?: string }
   | { kind: 'path'; path: string; value?: string }
   // A moment of a recording or a GIF, and the frame, and a box drawn on it (round: the one it is of).
@@ -140,6 +141,7 @@ export function parsePlace(raw: unknown): { place: Place } | { error: string } {
             : { block: typeof block === 'number' ? block : (clip(block, 120) as string) }),
           quote,
           ...(raw.whole === true ? { whole: true as const } : {}),
+          ...(raw.removed === true ? { removed: true as const } : {}),
         },
       };
     }
@@ -293,7 +295,12 @@ export function placeText(place: Place, crop?: string): string {
       // Kept from 0; said from 1, as the review says «paragraph 5».
       const at = typeof place.block === 'number' ? place.block + 1 : place.block;
       const block = at === undefined ? '' : `block ${at}, `;
-      return `${block}${place.whole ? 'the whole paragraph' : 'the phrase'} ${said(place.quote)}`;
+      const what = place.removed
+        ? 'in a paragraph that was removed:'
+        : place.whole
+          ? 'the whole paragraph'
+          : 'the phrase';
+      return `${block}${what} ${said(place.quote)}`;
     }
     case 'cell': {
       const value = place.value === undefined ? '' : ` (${said(place.value)})`;

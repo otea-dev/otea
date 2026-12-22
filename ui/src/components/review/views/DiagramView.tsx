@@ -7,6 +7,7 @@ import type { ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
+import { FileNotes, NoteRow } from './Notes.tsx';
 import { PictureView, type Src } from './PictureView.tsx';
 
 // A diagram at its best: drawn, never read as code, and looked at with the tools of a capture
@@ -114,13 +115,22 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     );
   }
   if (texts.status === 'loading') return <p className="rv-wait">{rv('opening')}</p>;
-  if (texts.status === 'failed') return <p className="rv-wait">{rv('failed')}</p>;
+  if (texts.status === 'failed')
+    return (
+      <>
+        <FileNotes item={item} failed />
+        <p className="rv-wait">{rv('failed')}</p>
+      </>
+    );
   if (!drawn || 'error' in drawn || !urls)
     return (
-      <div className="rv-wait">
-        <p>{rv('diagram.unreadable')}</p>
-        {drawn && 'error' in drawn ? <code>{drawn.error}</code> : null}
-      </div>
+      <>
+        <FileNotes item={item} failed />
+        <div className="rv-wait">
+          <p>{rv('diagram.unreadable')}</p>
+          {drawn && 'error' in drawn ? <code>{drawn.error}</code> : null}
+        </div>
+      </>
     );
 
   const nodes = drawn.now.drawing.nodes;
@@ -210,12 +220,24 @@ export function DiagramView({ item }: { item: ReviewItem }) {
           ))}
         </ul>
       )}
-      {review.notesOf(item).map((n, i) => (
-        <div key={n.id} className="rv-noterow">
-          <b>{i + 1}</b>
-          <span>{n.text}</span>
-        </div>
-      ))}
+      {review.notesOf(item).map((n, i) => {
+        const earlier = n.evidence !== item.after.id;
+        const { anchor } = n;
+        // A node's place is the node; anything else is on the diagram as a whole.
+        const changed =
+          anchor.t === 'node'
+            ? !nodes.some((x) => x.title === anchor.node)
+            : item.change === 'changed';
+        return (
+          <NoteRow
+            key={n.id}
+            number={i + 1}
+            text={n.text}
+            earlier={earlier ? (n.round ?? item.priorRound ?? item.round - 1) : undefined}
+            stale={earlier && changed}
+          />
+        );
+      })}
     </aside>
   );
 
