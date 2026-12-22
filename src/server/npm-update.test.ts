@@ -523,10 +523,9 @@ describe('the window looks again', () => {
     for (const v of ['0.11.0', '0.12.0', '0.13.0', '0.14.0'])
       writeFileSync(join(packed, `${v}.json`), notesText(v));
     const after = desk({ words: packed, version: '0.14.0', store: { ran: '0.11.0' } });
-    expect((await after.view()).nowEarlier.list.map((e: { version: string }) => e.version)).toEqual([
-      '0.13.0',
-      '0.12.0',
-    ]);
+    expect((await after.view()).nowEarlier.list.map((e: { version: string }) => e.version)).toEqual(
+      ['0.13.0', '0.12.0'],
+    );
   });
 });
 

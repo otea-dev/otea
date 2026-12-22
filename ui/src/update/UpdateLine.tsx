@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { checkedLabel } from './look.ts';
+import { RestartNewer } from './RestartNewer.tsx';
 import { lookForUpdates, openWindow, useLookError, useLooking, useUpdate } from './store.ts';
-import { desktopUpdate, isNewReady } from './view.ts';
+import { desktopUpdate, isNewReady, isOffered } from './view.ts';
 
 // What Configuración (and Preferencias › Acerca de) says of the update, in the one line of the
 // version that runs (VersionLine: «Otea 0.11.0», the copy button, then this): only in the desktop
@@ -31,7 +32,9 @@ export function UpdateStatus() {
   // not answer, or the latest version with the time of the look that said so. Nothing is claimed of
   // a version no look has answered, and «the latest» is never said after one that failed.
   let said: string | undefined;
-  if (looking) said = t('update.look.looking');
+  // While a tap downloads a newer one, the offer below says it (UpdateOffer).
+  if (view.restarting === 'newer') said = undefined;
+  else if (looking) said = t('update.look.looking');
   else if (coming) said = t('update.cfg.fetching');
   else if (ready) said = undefined;
   else if (downloadFailed && !lookError) {
@@ -88,12 +91,26 @@ function useMinute(): number {
   return now;
 }
 
+const restartLabel = (restarting: 'checking' | 'newer' | 'waiting' | undefined) =>
+  restarting === 'checking'
+    ? 'update.restart.checking'
+    : restarting === 'waiting'
+      ? 'update.finishing'
+      : 'update.restart';
+
 // A new version ready (or only to download): said once, with «Ver qué cambió» and the move.
 export function UpdateOffer() {
   const view = useUpdate();
-  if (!isNewReady(view)) return null;
+  if (!isOffered(view)) return null;
   const bridge = desktopUpdate();
   const ready = view.phase === 'ready';
+  if (view.restarting === 'newer') {
+    return (
+      <div className="ver-new">
+        <RestartNewer view={view} />
+      </div>
+    );
+  }
   return (
     <div className="ver-new">
       <div className="ver-new-t">
@@ -108,10 +125,10 @@ export function UpdateOffer() {
       {view.npm ? null : ready ? (
         <Button
           variant="primary"
-          disabled={view.restarting === 'waiting'}
+          disabled={view.restarting !== undefined}
           onClick={() => void bridge?.restart()}
         >
-          {t(view.restarting === 'waiting' ? 'update.finishing' : 'update.restart')}
+          {t(restartLabel(view.restarting))}
         </Button>
       ) : (
         <Button variant="primary" onClick={() => void bridge?.openRelease()}>

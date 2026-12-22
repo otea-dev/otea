@@ -67,6 +67,11 @@ export function UpdateHost() {
         void bridge.told(next).then(setView, () => {});
       }
     }
+    // A tap on «Restart and update» (in the tray too) found a newer one: the window says it.
+    if (view.restarting === 'newer' && !said.current.has(`restart:${view.next}`)) {
+      said.current.add(`restart:${view.next}`);
+      openWindow({ of: 'next', done: false });
+    }
     if (view.updated && !said.current.has('done')) {
       said.current.add('done');
       toast({

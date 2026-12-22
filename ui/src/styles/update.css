@@ -236,6 +236,45 @@
 .wn-fixes li {
   margin: 3px 0;
 }
+/* The versions skipped, each folded under its number and date. */
+.wn-older {
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+}
+.wn-older summary {
+  cursor: pointer;
+  font: 400 12px / 1.6 var(--mono);
+  color: var(--ink-2);
+}
+.wn-older .wn-fixes {
+  padding-bottom: 0;
+}
+.dialog .wn-list p.wn-older-missing {
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+  font: 400 13px / 1.5 var(--sans);
+  color: var(--ink-3);
+}
+/* A newer one found at «Restart and update», downloading. */
+.wn-newer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.dialog .wn-foot .wn-newer .wn-warn,
+.wn-newer .wn-warn {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink);
+}
+.wn-newer progress {
+  flex: 1;
+  min-width: 140px;
+  height: 6px;
+  accent-color: var(--you-ink);
+}
 .wn-foot {
   padding: 14px 28px 22px;
   border-top: 1px solid var(--rule);
