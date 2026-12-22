@@ -70,6 +70,22 @@ describe("the app's own otea that an update cuts", () => {
     ]);
   });
 
+  it('finds the command where its options come first, as the CLI reads it', () => {
+    const first = [
+      row(10, 1, 'claude.exe'),
+      otea(12, 10, '--as worker-e wait --collection Bugs'),
+      otea(13, 10, '--project bistro mcp'),
+      otea(14, 10, '--json --collection "My Board" --as=worker-h wait'),
+      // A value that reads as a command is a value: this one only shows an item.
+      otea(15, 10, '--as wait show BUG-1'),
+    ];
+    expect(appRuns(first, WINDOWS).map(({ kind, name }) => ({ kind, name }))).toEqual([
+      { kind: 'wait', name: 'worker-e' },
+      { kind: 'mcp', name: undefined },
+      { kind: 'wait', name: 'worker-h' },
+    ]);
+  });
+
   // Claude Code → bash → a fork of it, long gone → what Windows names as the parent: the shell's
   // stub, or a program of Git Bash's own such as `timeout`. MSYS still links it, under that one's
   // id, to the bash that forked it.
