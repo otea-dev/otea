@@ -69,24 +69,29 @@ export function VoiceShell() {
     window.addEventListener('storage', again);
     return () => window.removeEventListener('storage', again);
   }, []);
+  // Whether no box says it on screen. Kept as state: the page is rewritten often while a box speaks,
+  // and the shell draws again only when the answer changes.
+  const [away, setAway] = useState(false);
   // Only while there is something to say is the page watched. Scrolling changes nothing in the page,
   // so it is heard apart: the way to stop is there as soon as the box is gone from sight.
   useEffect(() => {
     if (!open) return;
-    const unwatch = watchSeats(again);
+    const look = () => setAway(!boxInSight());
+    look();
+    const unwatch = watchSeats(look);
     // A phone's keyboard shrinks what is seen without resizing the window.
     const view = window.visualViewport;
-    window.addEventListener('scroll', again, true);
-    view?.addEventListener('scroll', again);
-    view?.addEventListener('resize', again);
+    window.addEventListener('scroll', look, true);
+    view?.addEventListener('scroll', look);
+    view?.addEventListener('resize', look);
     return () => {
       unwatch();
-      window.removeEventListener('scroll', again, true);
-      view?.removeEventListener('scroll', again);
-      view?.removeEventListener('resize', again);
+      window.removeEventListener('scroll', look, true);
+      view?.removeEventListener('scroll', look);
+      view?.removeEventListener('resize', look);
     };
   }, [open]);
-  const lost = open !== null && !boxInSight();
+  const lost = open !== null && away;
   if (!lost && waiting.length === 0) return null;
   return (
     <div className="vc-shell">
