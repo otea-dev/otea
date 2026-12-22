@@ -4,6 +4,7 @@ import {
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -31,13 +32,15 @@ import { Pop } from '../../kit/pop/Pop.tsx';
 import { cleared, toast } from '../../kit/pop/toast.tsx';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import { endsWithHash, noteWords } from '../../topics.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
+import { boxKey, moveWords } from '../../voice/kept.ts';
 import { draftStore, keepDraft, readDraft, talkDraftKeyOf } from '../detail/note-draft.ts';
 
 // Where you write to your assistant: the words, files to attach (picked, pasted or dropped, the
-// way a new item takes them), three suggestions to start from, and Enviar. Dictation is the
-// system's own (the phone's keyboard, or what dictation.ts points at on a computer). The send
-// carries an Idempotency-Key kept until it lands, so a send that was repeated (a phone that never
-// heard back) is one message.
+// way a new item takes them), three suggestions to start from, and Enviar. Dictation is Otea's own,
+// on the device (voice/), where the page can use the microphone; elsewhere the system's own is
+// pointed at (dictation.ts). The send carries an Idempotency-Key kept until it lands, so a send
+// that was repeated (a phone that never heard back) is one message.
 
 // The name of the first file whose content can no longer be read, else null.
 export async function unreadableOf(files: readonly File[]): Promise<string | null> {
@@ -52,6 +55,33 @@ export async function unreadableOf(files: readonly File[]): Promise<string | nul
 }
 
 const MAX_HEIGHT = 168;
+const px = (value: string, otherwise: number) => Number.parseFloat(value) || otherwise;
+
+// The box grows with what is written, up to a few lines, then scrolls. With one line the words
+// share their row with the buttons; from the second on they take the whole width and the buttons
+// have their own row under them (`data-tall` on the row).
+function grow(el: HTMLTextAreaElement): void {
+  const row = el.parentElement;
+  // Its tallest is the style sheet's (a short window caps it lower, so Enviar stays in sight).
+  const tallest = px(getComputedStyle(el).maxHeight, MAX_HEIGHT);
+  const scrolled = el.scrollTop;
+  // Measured beside the buttons, whatever it is now: a second line there is a second line.
+  row?.removeAttribute('data-tall');
+  el.style.height = 'auto';
+  const style = getComputedStyle(el);
+  const one = px(style.paddingTop, 7) + px(style.paddingBottom, 7) + px(style.lineHeight, 23) * 1.5;
+  if (el.value !== '' && (el.value.includes('\n') || el.scrollHeight > one)) {
+    row?.setAttribute('data-tall', '');
+    el.style.height = 'auto';
+  }
+  el.style.height = `${Math.min(el.scrollHeight, tallest)}px`;
+  // It scrolls only once it has reached its tallest: a box that fits its words draws no scroll
+  // bar (a phone drew a grey bar between the words and Enviar when the line was a pixel taller
+  // than the box).
+  el.style.overflowY = el.scrollHeight > tallest ? 'auto' : 'hidden';
+  el.scrollTop = scrolled;
+}
+
 // A suggestion tapped again inside this is the same tap.
 const CHIP_AGAIN_MS = 700;
 
@@ -209,6 +239,8 @@ export function Composer({
         [theirs, mine].filter((words) => words.trim() !== '').join('\n\n'),
       );
       keepDraft(draftStore(), keyOf(from), '');
+      // And what was dictated into it and waits, or is still being written.
+      moveWords(boxKey(`talk:${from}`), boxKey(`talk:${to}`));
       if (nowAt.current.place === from) setText('');
       setByPlace((was) => ({
         ...was,
@@ -234,10 +266,26 @@ export function Composer({
   const room = useRoom();
   const folded = app.phone && room && !compact && !inOpenTopic;
   const opened = menu && folded;
+  // Otea's own dictation. Each place of the conversation is a box of its own: what was heard in
+  // one stays with it, also when another topic or view is open by then.
+  const voice = useDictation({
+    field,
+    box: `talk:${place}`,
+    disabled: !canWrite,
+    onText: setText,
+    // The message goes and the box stays: words that come late land in it.
+    stays: true,
+  });
   const large = drafts.find(({ file }) => tooLarge(file));
   const words = text.trim();
   const ready =
-    (words !== '' || drafts.length > 0) && !large && !offline && canWrite && !busy && !blocked;
+    // While it listens the words may still be on their way: sending ends it and waits for them.
+    (words !== '' || drafts.length > 0 || voice.listening) &&
+    !large &&
+    !offline &&
+    canWrite &&
+    !busy &&
+    !blocked;
 
   // The line that says the send failed sits under the box, which a small or zoomed window keeps
   // below its fold: out of sight, it is said over the page too. In sight, once is enough (D-0607d1).
@@ -252,20 +300,23 @@ export function Composer({
       toast({ msg: t('hablar.failed', { message: error }), fail: 'send' });
   }, [error]);
 
-  // The box grows with what is written, up to a few lines, then scrolls.
   // biome-ignore lint/correctness/useExhaustiveDependencies: measures after the text changes
-  useEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    // Its tallest is the style sheet's (a short window caps it lower, so Enviar stays in sight).
-    const tallest = Number.parseFloat(getComputedStyle(el).maxHeight) || MAX_HEIGHT;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, tallest)}px`;
-    // It scrolls only once it has reached its tallest: a box that fits its words draws no scroll
-    // bar (a phone drew a grey bar between the words and Enviar when the line was a pixel taller
-    // than the box).
-    el.style.overflowY = el.scrollHeight > tallest ? 'auto' : 'hidden';
+  useLayoutEffect(() => {
+    if (field.current) grow(field.current);
   }, [text]);
+  // A window resized or turned changes what fits beside the buttons.
+  useEffect(() => {
+    const row = field.current?.parentElement;
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    let width = row.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (row.clientWidth === width || !field.current) return;
+      width = row.clientWidth;
+      grow(field.current);
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
 
   // A screen the finger is the pointer of (a phone, a tablet): the keyboard comes up on the field.
   // By the pointer, never the width: a laptop at 200% zoom is as narrow as a phone and has a
@@ -300,8 +351,9 @@ export function Composer({
     return () => document.removeEventListener('keydown', press);
   }, []);
 
+  // False when it could not go: dictation then takes nothing as sent.
   const send = () => {
-    if (!ready) return;
+    if (!ready) return false;
     const sig = JSON.stringify([
       words,
       drafts.map(({ file }) => [file.name, file.size, file.lastModified]),
@@ -344,7 +396,7 @@ export function Composer({
           // Only what was sent goes: words or files added while it was on its way stay, and are
           // the next send, under a key of their own.
           if (nowAt.current.place === sentPlace && nowAt.current.project === project) {
-            setText((now) => (now === sentText ? '' : now));
+            setText((now) => (now === sentText ? '' : voice.unsent(now, sentText)));
           } else if (readDraft(draftStore(), sentDraftAt) === sentText) {
             // Another place is open now: the draft of the one that sent goes, if it is still what was sent.
             keepDraft(draftStore(), sentDraftAt, '');
@@ -367,6 +419,8 @@ export function Composer({
       );
   };
 
+  const submit = voice.sends(send);
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // An Enter that confirms an IME candidate is not a send: Safari ends the composition before
     // the key arrives, and marks it with keyCode 229.
@@ -383,7 +437,7 @@ export function Composer({
       toast({ msg: t('hablar.notSent'), fail: 'offline', link: true });
       return;
     }
-    send();
+    submit();
   };
 
   // A suggestion is words put in the box, after what was there (never over it).
@@ -571,7 +625,7 @@ export function Composer({
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
-        {dictation && canWrite && !offline && text === '' ? (
+        {dictation && !voice.supported && canWrite && !offline && text === '' ? (
           <button
             type="button"
             className="hb-dictate"
@@ -689,19 +743,24 @@ export function Composer({
             ))}
           </Pop>
         ) : null}
+        {voice.button}
         <button
           type="button"
           className="hb-send"
-          disabled={!ready}
-          aria-label={t('hablar.send')}
-          onClick={send}
+          disabled={!ready || voice.closing}
+          aria-label={voice.closing ? t('voice.sending') : t('hablar.send')}
+          data-closing={voice.closing || undefined}
+          onClick={submit}
         >
-          <span className="lb">{busy ? t('hablar.sending') : t('hablar.send')}</span>
+          <span className="lb">
+            {voice.closing ? t('voice.sending') : busy ? t('hablar.sending') : t('hablar.send')}
+          </span>
           <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 12h13M13 6l6 6-6 6" />
           </svg>
         </button>
       </div>
+      {voice.box}
       {error !== null ? (
         <p ref={failure} className="hb-err" role="alert">
           {t('hablar.failed', { message: error })}

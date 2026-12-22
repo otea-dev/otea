@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type ProcessProbe, processAlive } from './presence.ts';
 
 // Field study 7: in a Linux container without an init, `otea serve stop` said «did not end» of a
@@ -36,6 +36,21 @@ describe('processAlive', () => {
     expect(processAlive(here, probe({ stat: () => `${here} (node) S 1 2 3` }))).toBe(true);
     expect(processAlive(here, probe({ stat: () => `${here} (Z) R 1 2 3` }))).toBe(true);
     expect(processAlive(here, probe({}))).toBe(true);
+  });
+
+  // A process reaped between the signal and the read of its stat (CI on PR #857: «Stopped», then
+  // alive), and one the kernel is taking away (state X). Both were seen on a Linux runner.
+  it('counts as gone on Linux one reaped before its stat was read, and one that is dead', () => {
+    const kill = vi.spyOn(process, 'kill').mockImplementationOnce(() => true);
+    kill.mockImplementationOnce(() => {
+      throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+    });
+    try {
+      expect(processAlive(here, probe({}))).toBe(false);
+    } finally {
+      kill.mockRestore();
+    }
+    expect(processAlive(here, probe({ stat: () => `${here} (node) X 1 2 3` }))).toBe(false);
   });
 
   it('counts a zombie as gone on macOS, from ps', () => {

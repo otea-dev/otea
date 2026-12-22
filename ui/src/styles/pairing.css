@@ -385,6 +385,10 @@
   gap: 4px;
   margin-left: auto;
 }
+/* The one action on the whole list, under it (Configuración › Navegadores). */
+.devs + .pj-add {
+  margin-top: 10px;
+}
 .dialog .devs-none {
   font-size: 14px;
   padding: 10px 0;

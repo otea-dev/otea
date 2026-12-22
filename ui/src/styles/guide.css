@@ -192,6 +192,78 @@
   }
 }
 
+/* the question about the guides: two answers of one size, where they stay, and a cross to close */
+.gd-head .gd-title {
+  flex: 1;
+}
+.gd-x {
+  flex: none;
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -6px -8px 0 -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.gd-x svg {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: hover) {
+  .gd-x:hover {
+    color: var(--ink);
+  }
+}
+.gd-acts.gd-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.gd-acts.gd-two .btn {
+  justify-content: center;
+}
+.gd-where {
+  margin: 12px 0 0;
+  font: 400 12px / 1.45 var(--sans);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+.gd-where + .gd-where {
+  margin-top: 2px;
+}
+.gd-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--ink-3) 55%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .gd-link:hover {
+    color: var(--ink);
+  }
+}
+@media (pointer: coarse) {
+  .gd-x {
+    width: 44px;
+    height: 44px;
+    margin: -12px -14px -8px -4px;
+  }
+  .gd-link {
+    padding: 14px 4px;
+    margin: -14px -4px;
+  }
+}
+
 /* the phone: the box at the foot, thumb-sized controls */
 .gd[data-phone] .gd-box {
   --gd-w: min(calc(100vw - 24px), 420px);

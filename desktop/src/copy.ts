@@ -27,7 +27,17 @@ const en = {
   folderMissing: (dir: string) => `There is no folder ${dir}.`,
   installing: 'Otea is still being installed. It opens by itself as soon as the installer is done.',
   updating: 'Updating Otea…',
-  updatingNote: 'It reopens by itself in a few seconds.',
+  updatingNote: 'It reopens when the install is done. It usually takes under a minute.',
+  // The words of the update window (ui/src/i18n), for the tray's dialog.
+  restartUpdate: 'Restart and update',
+  cutEnds: 'Updating closes these:',
+  cutStays: 'These stay open on the earlier version until you reopen them:',
+  cutUnknown: 'Otea could not tell which agents are open.',
+  cutAgent: 'An agent',
+  cutLine: (kind: 'wait' | 'mcp', who: string, count: number) => {
+    const what = kind === 'wait' ? 'waiting in otea wait' : 'Otea’s MCP server';
+    return `${who}: ${what}${count === 1 ? '' : ` (${count} sessions)`}`;
+  },
   otherServer: 'Another Otea server is running',
   otherServerDetail: (version: string | undefined) =>
     `An otea serve of ${version ? `version ${version}` : 'an earlier version'} is running, and this app cannot use it. Otea can end it and start its own.`,
@@ -93,7 +103,16 @@ const es: Copy = {
   folderMissing: (dir) => `No existe la carpeta ${dir}.`,
   installing: 'Otea todavía se está instalando. Se abre sola en cuanto termine el instalador.',
   updating: 'Actualizando Otea…',
-  updatingNote: 'Se vuelve a abrir sola en unos segundos.',
+  updatingNote: 'Se abre al terminar la instalación. Suele tardar menos de un minuto.',
+  restartUpdate: 'Reiniciar y actualizar',
+  cutEnds: 'Al actualizar se cierran:',
+  cutStays: 'Estos siguen abiertos con la versión anterior hasta que los vuelvas a abrir:',
+  cutUnknown: 'Otea no pudo saber qué agentes están abiertos.',
+  cutAgent: 'Un agente',
+  cutLine: (kind, who, count) => {
+    const what = kind === 'wait' ? 'esperando con otea wait' : 'el servidor MCP de Otea';
+    return `${who}: ${what}${count === 1 ? '' : ` (${count} sesiones)`}`;
+  },
   otherServer: 'Hay otro servidor de Otea corriendo',
   otherServerDetail: (version) =>
     `Hay un otea serve de ${version ? `la versión ${version}` : 'una versión anterior'} corriendo, y esta app no puede usarlo. Otea puede cerrarlo y abrir el suyo.`,

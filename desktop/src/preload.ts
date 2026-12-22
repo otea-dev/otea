@@ -56,6 +56,9 @@ if (location.protocol === 'file:') {
     restart: (): Promise<void> => ipcRenderer.invoke('update:restart'),
     cancelRestart: (): Promise<void> => ipcRenderer.invoke('update:cancel-restart'),
     answerRestart: (go: boolean): Promise<void> => ipcRenderer.invoke('update:answer-restart', go),
+    // The agents' processes a restart would cut, and those an update left cut (cut.ts).
+    cut: (): Promise<unknown> => ipcRenderer.invoke('update:cut'),
+    stopped: (): Promise<unknown> => ipcRenderer.invoke('update:stopped'),
     openRelease: (which?: 'current' | 'all'): Promise<void> =>
       ipcRenderer.invoke('update:open-release', which),
     // «Buscar actualizaciones»: a call with no argument.

@@ -110,6 +110,7 @@ export const CLI_ONLY_COMMANDS = [
   'serve status',
   'open',
   'devices list',
+  'devices browsers',
   'devices revoke',
   'phone status',
   'phone lan',

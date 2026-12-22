@@ -4,6 +4,7 @@ import { isStuck, waitsForPerson } from '../../../src/core/waiting.ts';
 import type { App } from '../app/context.tsx';
 import type { BoardSummary } from '../board-studio/api.ts';
 import { turnSince } from '../derive/when.ts';
+import { autoLanguageTag } from '../i18n/i18n.ts';
 import { agentsHere, assistantHere } from '../listening.ts';
 import { roundOf } from '../rounds.ts';
 import type { Route, ViewRoute } from '../selection.ts';
@@ -82,6 +83,10 @@ export type GuideFacts = {
   lanesNews: boolean;
   // Otea's data passed a gigabyte, on the desk that may change the setting.
   dataBig: boolean;
+  // The browser's tag Otea took its language from on this device, while there is something to tell.
+  languageTag: string | undefined;
+  // The first moment is past: its box was seen, or an assistant is here and it cannot come.
+  startDone: boolean;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -163,6 +168,17 @@ export const MOMENTS: readonly Moment[] = [
     where: (f) => (f.assistantHere ? { route: { view: 'hablar' } } : null),
     next: 'agents',
     asks: true,
+  },
+  {
+    id: 'language',
+    group: 'start',
+    // Preferences, where it is changed: the rail's foot, or the phone's Panel, which holds it.
+    lights: { desk: ['prefs'], phone: ['prefs'] },
+    canBe: () => autoLanguageTag() !== undefined,
+    // Only after the start: its box comes first where there is no assistant yet.
+    due: (f) => f.languageTag !== undefined && f.startDone,
+    where: () => ({ here: true }),
+    asks: false,
   },
   {
     id: 'agents',
@@ -444,6 +460,10 @@ export function factsOf(
     desktopApp: window.desktopApp,
     lanesNews: lanesNewsHere(app.guide?.updated === true),
     dataBig: app.guide?.big === true && app.session.canConfigure && !app.phone,
+    languageTag: autoLanguageTag(),
+    startDone:
+      assistantHere(app.assistant) !== undefined ||
+      app.guide?.seen.some(({ id }) => id === 'start') === true,
   };
 }
 

@@ -1,12 +1,15 @@
 // Finding this computer's `otea serve`, or starting it: one server per Otea home serves every
 // project, each at /p/<id>/. Everything goes through the otea CLI and the files it keeps in the Otea
-// home (serve.json, ui-token), so the shell never opens a database itself and stays a client like
-// the browser.
+// home (serve.json, ui-token, a sign-in link), so the shell never opens a database itself and stays a
+// client like the browser.
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { identityOf, processStartAsync } from '../../src/app/process-start.ts';
+import { probeServer } from '../../src/cli/probe.ts';
+import { APP_AGENT } from '../../src/core/sign-in-agents.ts';
+import { signInByLink } from '../../src/server/signin-links.ts';
 import type { Copy } from './copy.ts';
 import type { Probe } from './pick.ts';
 import { olderThan, VERSION } from './whats-new.ts';
@@ -26,8 +29,8 @@ export type Connection = {
   // The project's page on the server, without the trailing slash (`<origin>/p/<id>`): its API is
   // under it.
   url: string;
-  signInUrl: string;
-  // The session cookie the sign-in sets (`name=value`): the main process reads the API with it.
+  // The session the app holds on the server (`name=value`, see appSession): the main process reads
+  // the API with it and gives it to the window.
   cookie: string;
   // Set when the shell started the server, which it then stops on quit.
   child?: ChildProcess;
@@ -135,6 +138,8 @@ export function readServeFile(home: string): ServeRecord | undefined {
 // What the app is to a server it finds: its own version, the only one it attaches to.
 export type AppServer = {
   version: string;
+  // Which build of the app this is: each has one session on the server.
+  instance: string;
   // The server this app started itself and has running, when it does.
   ownPid?: number | undefined;
   // Asked before a server run in a terminal is ended. `background`: it was started with `otea serve
@@ -145,6 +150,8 @@ export type AppServer = {
   kept: (version: string | undefined) => string;
   // Another program has the port of the server replaced (`from`): the app's is on `to`.
   moved?: (from: number, to: number) => void;
+  // The session the app holds already, which the next open goes on with.
+  signedIn?: { home: string; cookie: string } | undefined;
 };
 
 // The question before a server of another version is ended. Nothing is ended unless the person
@@ -288,14 +295,52 @@ export function followedBase(watched: string, url: string): string | undefined {
   }
 }
 
-// The session cookie the sign-in sets, named after the server's port: the main process sends it
-// with its own reads, as the window does.
-export const sessionCookie = (origin: string, token: string) =>
-  `otea_session_${new URL(origin).port}=${token}`;
+// Whether the server at `origin` has shown it holds this home's key (probe.ts). A busy one answers
+// late, which says nothing yet: it is asked `tries` times.
+export async function provesItself(origin: string, home: string, tries = 1): Promise<boolean> {
+  const token = readUiToken(home);
+  if (token === undefined) return false;
+  for (let at = 1; ; at++) {
+    const answer = await probeServer(Number(new URL(origin).port), token);
+    if (answer !== 'slow' || at >= tries) return answer === 'ours';
+  }
+}
 
-// The sign-in link that lands on a project's page: `origin` is the server's, `id` the project's.
-export const signInUrl = (origin: string, token: string, id: string) =>
-  `${origin}/auth?token=${encodeURIComponent(token)}&next=${encodeURIComponent(`/p/${id}/`)}`;
+// A session's own cookie, not the home's key, which a server from before sessions sets.
+const isSession = (cookie: string) => /=b[0-9a-f]{12}\./.test(cookie);
+
+async function stillSignedIn(origin: string, cookie: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${origin}/api/session`, {
+      headers: { cookie },
+      signal: AbortSignal.timeout(5000),
+    });
+    return ((await response.json()) as { canConfigure?: unknown }).canConfigure === true;
+  } catch {
+    return false;
+  }
+}
+
+// The cookie of the app's session on this home's server, named after its port: the one it holds
+// while that still signs it in, else a new one. Nothing is sent to a server that has not shown it
+// holds the home's key, and the key itself is never sent.
+export async function appSession(
+  origin: string,
+  home: string,
+  { version, instance }: Pick<AppServer, 'version' | 'instance'>,
+  held?: string,
+): Promise<string> {
+  if (!(await provesItself(origin, home, 5))) {
+    throw new Error(`The server at ${origin} did not show it is this computer's Otea`);
+  }
+  if (held !== undefined && isSession(held)) {
+    const value = held.slice(held.indexOf('=') + 1);
+    const again = `otea_session_${new URL(origin).port}=${value}`;
+    if (await stillSignedIn(origin, again)) return again;
+  }
+  const agent = `${APP_AGENT}/${version} (${process.platform})`;
+  return signInByLink(origin, home, agent, { as: 'app', instance });
+}
 
 // `otea serve --json` prints {"url": ...} once it listens and keeps running until it is stopped;
 // when this computer's otea serve runs already it prints {"url": ..., "attached": true} and ends.
@@ -377,14 +422,23 @@ export async function connect(
 ): Promise<Connection> {
   const project = await currentProject(cli, cwd);
   const serve = () => startOnFreePort((free) => startServe(cli, cwd, free), port);
+  // One open signs in once: what it got asking the version is what it goes on with.
+  let held = app.signedIn?.home === project.home ? app.signedIn.cookie : undefined;
+  const signIn = async (origin: string) => {
+    held = await appSession(origin, project.home, app, held);
+    return held;
+  };
   // The server attached to, when it says it is of another version than the app's.
   const otherThan = async ({ url, attached }: { url: string; attached: boolean }) => {
     const record = readServeFile(project.home);
     if (!attached || (record && record.pid === app.ownPid)) return undefined;
-    const token = readUiToken(project.home);
-    if (!token) return undefined;
+    if (!readUiToken(project.home)) return undefined;
     const { origin } = new URL(url);
-    const version = (await versionAt(origin, sessionCookie(origin, token))) ?? record?.version;
+    // Asked with a session; a server that gives none is taken at what it recorded.
+    const cookie = await signIn(origin).catch(() => undefined);
+    const asked =
+      cookie !== undefined && isSession(cookie) ? await versionAt(origin, cookie) : undefined;
+    const version = asked ?? record?.version;
     return version === app.version ? undefined : { version };
   };
   // Ends the other one and starts the app's in its place. A port the person gave the app wins.
@@ -413,16 +467,11 @@ export async function connect(
     if (still) throw new Error(app.kept(still.version));
   }
   const { url, child, attached } = served;
-  const token = readUiToken(project.home);
-  if (!token) {
-    if (!attached) child.kill();
-    throw new Error(`otea serve started without a sign-in token in ${project.home}`);
-  }
   const { origin } = new URL(url);
+  const cookie = await signIn(origin).catch((error: unknown) => {
+    if (!attached) child.kill();
+    throw error;
+  });
   const page = `${origin}/p/${project.id}`;
-  const link = signInUrl(origin, token, project.id);
-  const cookie = sessionCookie(origin, token);
-  return attached
-    ? { project, url: page, signInUrl: link, cookie }
-    : { project, url: page, signInUrl: link, cookie, child };
+  return attached ? { project, url: page, cookie } : { project, url: page, cookie, child };
 }

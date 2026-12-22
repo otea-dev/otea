@@ -413,10 +413,25 @@ const SYSTEM_PROBE: ProcessProbe = {
   },
 };
 
-function isZombie(pid: number, probe: ProcessProbe): boolean {
+// Whether a signal to `pid` finds a process (one that may not be signalled is one).
+function signalReaches(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+// Whether a process that answered a signal has ended all the same.
+function hasEnded(pid: number, probe: ProcessProbe): boolean {
   if (probe.platform === 'linux') {
     const stat = probe.stat(pid);
-    return stat !== undefined && procState(stat) === 'Z';
+    // No stat: it was reaped after it answered, unless it answers still (no /proc, or one that
+    // hides other users' processes).
+    if (stat === undefined) return !signalReaches(pid);
+    // Z: ended, not reaped. X: being taken away.
+    return ['Z', 'X', 'x'].includes(procState(stat) ?? '');
   }
   if (probe.platform === 'darwin' || probe.platform.endsWith('bsd')) {
     return probe.ps(pid)?.trim().startsWith('Z') === true;
@@ -427,12 +442,7 @@ function isZombie(pid: number, probe: ProcessProbe): boolean {
 export function processAlive(pid: number, given?: ProcessProbe | number): boolean {
   // Passed straight to every/some/filter, the second argument is the array index, not a probe.
   const probe = typeof given === 'object' && given !== null ? given : SYSTEM_PROBE;
-  try {
-    process.kill(pid, 0);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EPERM') return false;
-  }
-  return !isZombie(pid, probe);
+  return signalReaches(pid) && !hasEnded(pid, probe);
 }
 
 // Long past any listening window: the rows of processes killed before they could say they ended.
