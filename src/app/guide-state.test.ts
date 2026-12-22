@@ -13,6 +13,7 @@ import { publishBoard, saveDraft } from './boards.ts';
 import { addCollection } from './collections.ts';
 import { KNOWN } from './guide-known.ts';
 import {
+  answerGuideQuestion,
   claimMoment,
   confirmMoment,
   guideView,
@@ -303,6 +304,8 @@ describe('what the person already did is never explained', () => {
 
   it('the moments it knows are told never: a claim for one is refused', () => {
     judgeHistory(machine, () => [usedProject()], at(0));
+    // Used since before the guide: the question comes first (guide-ask.test.ts).
+    answerGuideQuestion(machine, true, at(0));
     expect(claimMoment(machine, 'review', undefined, at(1))).toMatchObject({
       claimed: false,
       why: 'seen',
@@ -311,9 +314,8 @@ describe('what the person already did is never explained', () => {
 
   it('reads one entry per moment of the list for each project', () => {
     judgeHistory(machine, () => [emptyProject('a')], at(0));
-    expect(machine.prepare('SELECT count(*) AS n FROM guide_read').get()).toEqual({
-      n: GUIDE_IDS.length,
-    });
+    const perMoment = "SELECT count(*) AS n FROM guide_read WHERE moment != 'before-guide'";
+    expect(machine.prepare(perMoment).get()).toEqual({ n: GUIDE_IDS.length });
   });
 });
 

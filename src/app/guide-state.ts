@@ -19,12 +19,14 @@ import {
   selectGuide,
   selectGuideRead,
   selectGuideSeen,
+  selectPreference,
   updateGuideEnabled,
   updateGuideReserved,
   updateGuideTold,
   updateGuideUpdated,
+  upsertPreference,
 } from '../store/machine.ts';
-import { KNOWN } from './guide-known.ts';
+import { KNOWN, usedBeforeGuide } from './guide-known.ts';
 import type { Project } from './project.ts';
 
 // What the person has seen of the on-screen guide and whether it is on: theirs, so kept for this
@@ -36,6 +38,46 @@ import type { Project } from './project.ts';
 // project's own name (`space:<id>`); every other moment is the computer's.
 const seenKey = (id: GuideId, project: string | undefined) =>
   id === 'space' ? `space:${project ?? ''}` : id;
+
+// The one question put to who used Otea before it had guides (GUIDE_SINCE): leave them on, or off.
+// It is kept with the person's other choices (preferences), so no schema version moves and an older
+// `otea` still on the PATH opens the file as before.
+const OLDER = 'guide.older';
+const DECIDED = 'guide.decided';
+// The row of `guide_read` that says a project's dates were looked at.
+const BEFORE_GUIDE = 'before-guide';
+// What holds the question for one page while its box is up, in the reservation of the moments.
+const questionOf = (page: string) => `ask:${page}`;
+
+// They answered, used the switch, brought the boxes back or opened the guide's page: never asked.
+function decide(machine: DatabaseSync, now: Date): void {
+  if (selectPreference(machine, DECIDED) === undefined)
+    upsertPreference(machine, DECIDED, now.toISOString());
+}
+
+// Whether the question is still to be answered. Only what the records prove: a project from before
+// the guide, history the person had lived, no box ever shown to them and nothing decided. A computer
+// with history whose `known` moments are gone had «Mostrarlas de nuevo» pressed on a version that
+// kept no other mark of it.
+function asking(machine: DatabaseSync): boolean {
+  if (selectPreference(machine, DECIDED) !== undefined) return false;
+  if (selectPreference(machine, OLDER) === undefined) return false;
+  const row = selectGuide(machine);
+  if (!row.enabled || !row.updated || row.lastToldAt !== null) return false;
+  const seen = selectGuideSeen(machine);
+  return (
+    !seen.some(({ how }) => how === 'told') &&
+    seen.some(({ moment, how }) => how === 'known' && moment !== 'language')
+  );
+}
+
+// Another page's box holds the guide: a reservation that has not run out.
+function held(machine: DatabaseSync, now: Date): string | undefined {
+  const { reservedId, reservedAt } = selectGuide(machine);
+  if (reservedId === null || reservedAt === null) return undefined;
+  const age = now.getTime() - Date.parse(reservedAt);
+  return age >= 0 && age < GUIDE_RESERVE_MS ? reservedId : undefined;
+}
 
 export function guideView(machine: DatabaseSync, now = new Date(), project?: string): GuideView {
   const row = selectGuide(machine);
@@ -50,6 +92,7 @@ export function guideView(machine: DatabaseSync, now = new Date(), project?: str
     lastToldAt: row.lastToldAt,
     updated: row.updated,
     now: now.toISOString(),
+    ...(asking(machine) ? { ask: true } : {}),
   };
 }
 
@@ -72,9 +115,11 @@ export function judgeHistory(
     const id = project.identity.id;
     const read = new Set(selectGuideRead(machine, id));
     const open = GUIDE_IDS.filter((moment) => !read.has(moment));
-    if (open.length === 0) continue;
+    const undated = !read.has(BEFORE_GUIDE);
+    if (open.length === 0 && !undated) continue;
     const lived: GuideId[] = [];
-    const done: GuideId[] = [];
+    const done: string[] = [];
+    let older = false;
     for (const moment of open) {
       try {
         if (KNOWN[moment](project)) lived.push(moment);
@@ -83,23 +128,92 @@ export function judgeHistory(
         // A read that failed says nothing and is tried again, never taken as «no».
       }
     }
+    if (undated) {
+      try {
+        older = usedBeforeGuide(project);
+        done.push(BEFORE_GUIDE);
+      } catch {
+        // The same: read again at the next look.
+      }
+    }
     transaction(machine, () => {
       for (const moment of lived) insertGuideSeen(machine, moment, at, 'known');
       for (const moment of done) insertGuideRead(machine, id, moment, at);
+      if (older) upsertPreference(machine, OLDER, '1');
     });
     if (lived.length > 0) found = true;
   }
   if (found) updateGuideUpdated(machine, true);
 }
 
-export function setGuideOn(machine: DatabaseSync, on: boolean): void {
-  updateGuideEnabled(machine, on);
+export function setGuideOn(machine: DatabaseSync, on: boolean, now = new Date()): void {
+  transaction(machine, () => {
+    updateGuideEnabled(machine, on);
+    decide(machine, now);
+  });
 }
 
 // «Mostrarlas de nuevo»: every moment is unseen again, the ones known from the history included
 // (the person asked for them all); what was read stays read.
-export function rearmGuide(machine: DatabaseSync): void {
-  clearGuideSeen(machine);
+export function rearmGuide(machine: DatabaseSync, now = new Date()): void {
+  transaction(machine, () => {
+    clearGuideSeen(machine);
+    decide(machine, now);
+  });
+}
+
+// The person opened the guide's page: they know of the guides, and are not asked.
+export function guideOpened(machine: DatabaseSync, now = new Date()): void {
+  transaction(machine, () => decide(machine, now));
+}
+
+// A page asks to put the question up, and asks again while its box stands: only one page has it at a
+// time (a tab, the app, a phone), for GUIDE_RESERVE_MS from its last word.
+export function claimGuideQuestion(
+  machine: DatabaseSync,
+  page: string,
+  now = new Date(),
+): GuideClaim {
+  const outcome = transaction(machine, (): Pick<GuideClaim, 'claimed' | 'why'> => {
+    if (!asking(machine)) return { claimed: false, why: 'seen' };
+    const holder = held(machine, now);
+    if (holder !== undefined && holder !== questionOf(page)) return { claimed: false, why: 'busy' };
+    updateGuideReserved(machine, questionOf(page), now.toISOString());
+    return { claimed: true };
+  });
+  return { ...outcome, view: guideView(machine, now) };
+}
+
+// The box of the question went away unanswered (something opened over it, the page closed).
+export function releaseGuideQuestion(
+  machine: DatabaseSync,
+  page: string,
+  now = new Date(),
+): GuideView {
+  transaction(machine, () => {
+    if (selectGuide(machine).reservedId === questionOf(page))
+      updateGuideReserved(machine, null, null);
+  });
+  return guideView(machine, now);
+}
+
+// Their answer: `on` or off, or nothing for a box they closed, which leaves the guides as they are.
+// Either way it is not asked again, and the box counts as one the guide told: the next moment keeps
+// its gap.
+export function answerGuideQuestion(
+  machine: DatabaseSync,
+  on: boolean | undefined,
+  now = new Date(),
+): GuideView {
+  transaction(machine, () => {
+    const pending = asking(machine);
+    if (on !== undefined) updateGuideEnabled(machine, on);
+    decide(machine, now);
+    if (!pending) return;
+    updateGuideTold(machine, 'ask', now.toISOString());
+    updateGuideReserved(machine, null, null);
+  });
+  return guideView(machine, now);
 }
 
 // A page asks to tell a moment: it is only reserved, for GUIDE_RESERVE_MS, so two pages open at once
@@ -122,11 +236,10 @@ export function claimMoment(
     if (asked) return { claimed: true };
     const row = selectGuide(machine);
     if (!row.enabled) return { claimed: false, why: 'off' };
+    if (asking(machine)) return { claimed: false, why: 'ask' };
     if (selectGuideSeen(machine).some(({ moment }) => moment === seenKey(id, project)))
       return { claimed: false, why: 'seen' };
-    const held = row.reservedAt === null ? undefined : now.getTime() - Date.parse(row.reservedAt);
-    if (row.reservedId !== null && held !== undefined && held >= 0 && held < GUIDE_RESERVE_MS)
-      return { claimed: false, why: 'busy' };
+    if (held(machine, now) !== undefined) return { claimed: false, why: 'busy' };
     const last = row.lastToldAt === null ? undefined : Date.parse(row.lastToldAt);
     const chained =
       (after !== undefined && row.lastToldId === after && GUIDE_CHAIN[after] === id) ||

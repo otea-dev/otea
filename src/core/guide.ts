@@ -22,6 +22,9 @@ export type GuideMoment = {
 export const GUIDE_MOMENTS = [
   { id: 'start', group: 'start' },
   { id: 'talk', group: 'start' },
+  // Otea took its language from the browser: what stays in its own, and where to change it. Early,
+  // but after the start; only the device knows whether there is anything to say (ui/src/guide).
+  { id: 'language', group: 'start' },
   { id: 'agents', group: 'start' },
   { id: 'board', group: 'first' },
   { id: 'task', group: 'first' },
@@ -114,6 +117,10 @@ export const GUIDE_RESERVE_MS = 20_000;
 // touched it.
 export const GUIDE_READ_MS = 2_500;
 
+// When the first release with the guide was published (v0.19.0). A project with a record from before
+// it was in use when Otea had no guide: that person is asked once whether to keep the guides on.
+export const GUIDE_SINCE = '2026-12-20T15:40:00.000Z';
+
 // How a moment came to be seen: `told` (the box was shown) or `known` (the person had already done
 // the thing, read once from their history; the box is never shown for it).
 export type GuideHow = 'told' | 'known';
@@ -131,10 +138,13 @@ export type GuideView = {
   now: string;
   // Otea's data is past NOTICE_BYTES (core/disk.ts): measured for the desk until it was told.
   big?: boolean;
+  // The person used Otea before it had guides and has neither decided about them nor been shown one:
+  // the desk asks, once, and no moment is told before the answer.
+  ask?: boolean;
 };
 
 export type GuideClaim = {
   claimed: boolean;
-  why?: 'off' | 'seen' | 'soon' | 'busy';
+  why?: 'off' | 'seen' | 'soon' | 'busy' | 'ask';
   view: GuideView;
 };
