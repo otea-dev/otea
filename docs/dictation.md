@@ -13,18 +13,19 @@ The browser gives the microphone only to a secure page. That is the desk on your
 
 ## The first time
 
-Tapping the microphone says what will be downloaded to your computer and how large it is, and asks. Nothing is downloaded before you say yes, from the desk or from the phone.
+Tapping the microphone opens a small window by it (a sheet on a phone) with the models to choose from: the recommended one marked, each with one line about it and its size, and a button that downloads the chosen one. Nothing is downloaded before you say yes, from the desk or from the phone. While it downloads, a ring around the microphone fills, a line under the box says how far along it is, and you can go on writing. When it is done it says it is ready; it does not start listening by itself.
 
 The model comes from its public repository on Hugging Face, at one pinned version. Each part is checked against its SHA-256 as it arrives and kept in the Otea home (`~/.otea/voice`), one copy for the desk and every phone. A download that stops goes on where it was. Once it is downloaded, the next tap listens.
 
 ## Dictating
 
-Tap the microphone and speak. The words appear as you go:
+Tap the microphone and speak. The words are written straight into the box, at your cursor (over what you had selected), as they are heard. The last seconds, which can still change, are underlined with dots; after a pause they are firm and the underline goes. Meanwhile the microphone takes your colour, and a small bubble over the box says it is listening, for how long, and has a button to stop. Tap the microphone, or that button, to end it. Esc ends it too, and keeps the words.
 
-- **Provisional** words, the last seconds heard, are in italics with a dotted underline. They can change.
-- **Firm** words, after a pause, are plain text.
+You can go on writing, moving the cursor, deleting and pasting anywhere while it listens: nothing you do is undone or written over, and the words that come go on where the dictation was. Touching the underlined words makes them yours: they are not changed again.
 
-**Done** (or a second tap on the microphone) puts the words where your cursor was when you started, and you can edit them. On a computer, Ctrl+Z (Cmd+Z) takes them back, as it takes back typing. **Cancel**, Esc or the box's own Cancel leaves what you had typed as it was. Nothing is ever sent until you send it.
+**Send** (or Enter) while it listens ends the listening, waits a few seconds at most for the last words, saying so on the button, and sends what you see. Nothing is ever sent until you send it.
+
+On a computer, Ctrl+Z (Cmd+Z) takes the dictation back one phrase at a time, as it takes back typing. If you typed right after a phrase, your words are taken back with it. A box you left to write somewhere else while it listened cannot be undone.
 
 ## If the connection drops
 
@@ -34,7 +35,7 @@ The computer ends a dictation nothing arrives for in 15 seconds (a phone that sl
 
 ## If something takes you away
 
-From the tap until the microphone is open, the box says it is getting ready. If you close or leave the box, open another topic, switch away or cancel then, the microphone never opens.
+From the tap until the microphone is open, the bubble says it is getting ready. If you close or leave the box, open another topic, switch away or tap again then, the microphone never opens.
 
 Once it is listening, Otea listens only while that box is on screen. When the box goes, for whatever reason, the microphone closes, and what had been heard stays with that box:
 

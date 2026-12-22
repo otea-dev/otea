@@ -1,4 +1,4 @@
-<!-- otea-es source=33ed137eeeb0 sections=f3c230,d49ab6,728f66,c7ef4a,1bd678,7c6167,415cd5,4e797f -->
+<!-- otea-es source=828ed4976913 sections=f3c230,d49ab6,a34271,672394,1bd678,9e6497,415cd5,4e797f -->
 # Dictado
 
 Hablas y Otea escribe las palabras donde estás escribiendo. Tu equipo, el que ejecuta Otea, convierte el audio en texto: desde un teléfono emparejado el audio va a tu equipo y a ningún otro lado. Está en memoria solo mientras se convierte en texto, y nunca se escribe en disco, se anota en un registro ni se envía a otro lado. Si lo prefieres, un dispositivo puede ejecutar el modelo él mismo (abajo).
@@ -14,18 +14,19 @@ El navegador da el micrófono solo a una página segura. Lo son el escritorio en
 
 ## La primera vez
 
-Al tocar el micrófono, Otea dice qué se va a descargar en tu equipo y cuánto pesa, y pregunta. No se descarga nada antes de que digas que sí, desde el escritorio o desde el teléfono.
+Al tocar el micrófono se abre junto a él una ventana pequeña (una hoja en el teléfono) con los modelos para elegir: el recomendado marcado, cada uno con una línea sobre él y su tamaño, y un botón que descarga el elegido. No se descarga nada antes de que digas que sí, desde el escritorio o desde el teléfono. Mientras descarga, un anillo alrededor del micrófono se va llenando, una línea bajo la caja dice cuánto lleva, y puedes seguir escribiendo. Cuando termina dice que está listo; no empieza a escuchar solo.
 
 El modelo viene de su repositorio público en Hugging Face, en una versión fija. Cada parte se comprueba con su SHA-256 al llegar y se guarda en el directorio de Otea (`~/.otea/voice`), una sola copia para el escritorio y todos los teléfonos. Una descarga que se corta sigue donde quedó. Cuando ya está descargado, el siguiente toque escucha.
 
 ## Dictar
 
-Toca el micrófono y habla. Las palabras aparecen mientras hablas:
+Toca el micrófono y habla. Las palabras se escriben directamente en la caja, donde está tu cursor (sobre lo que tenías seleccionado), mientras se oyen. Los últimos segundos, que todavía pueden cambiar, van subrayados con puntos; después de una pausa quedan firmes y el subrayado desaparece. Mientras tanto el micrófono toma tu color, y una burbuja pequeña sobre la caja dice que está escuchando, desde hace cuánto, y tiene un botón para parar. Toca el micrófono, o ese botón, para terminar. Esc también termina, y conserva las palabras.
 
-- Las palabras **provisionales**, los últimos segundos oídos, van en cursiva con un subrayado punteado. Pueden cambiar.
-- Las palabras **firmes**, después de una pausa, son texto normal.
+Puedes seguir escribiendo, mover el cursor, borrar y pegar en cualquier lugar mientras escucha: nada de lo que hagas se deshace ni se sobrescribe, y las palabras que llegan siguen donde iba el dictado. Si tocas las palabras subrayadas pasan a ser tuyas: no se vuelven a cambiar.
 
-**Listo** (o un segundo toque en el micrófono) pone las palabras donde estaba tu cursor cuando empezaste, y puedes editarlas. En un equipo, Ctrl+Z (Cmd+Z) las deshace, como deshace lo que tecleas. **Cancelar**, Esc o el Cancelar de la propia caja dejan lo que habías escrito como estaba. Nada se envía hasta que lo envíes.
+**Enviar** (o Enter) mientras escucha termina la escucha, espera como mucho unos segundos las últimas palabras, diciéndolo en el botón, y envía lo que ves. Nada se envía hasta que lo envíes.
+
+En un equipo, Ctrl+Z (Cmd+Z) deshace el dictado frase por frase, como deshace lo que tecleas. Si escribiste justo después de una frase, tus palabras se deshacen con ella. Una caja que dejaste para escribir en otro lado mientras escuchaba no se puede deshacer.
 
 ## Si se corta la conexión
 
@@ -35,7 +36,7 @@ El equipo da por terminado un dictado del que no llega nada en 15 segundos (un t
 
 ## Si algo te saca de ahí
 
-Desde el toque hasta que el micrófono está abierto, la caja dice que se está preparando. Si entonces cierras o dejas la caja, abres otro tema, cambias de app o cancelas, el micrófono no llega a abrirse.
+Desde el toque hasta que el micrófono está abierto, la burbuja dice que se está preparando. Si entonces cierras o dejas la caja, abres otro tema, cambias de app o vuelves a tocar, el micrófono no llega a abrirse.
 
 Cuando ya está escuchando, Otea escucha solo mientras esa caja está en pantalla. Cuando la caja se va, por lo que sea, el micrófono se cierra, y lo que se había oído queda con esa caja:
 
