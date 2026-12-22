@@ -180,6 +180,7 @@ export const shell = {
   'update.finishing': 'Terminando de actualizar tu terminal…',
   'update.download': 'Descargar',
   'update.restart.checking': 'Buscando una más nueva…',
+  'update.restart.reading': 'Revisando los agentes abiertos…',
   'update.restart.newer': 'Hay una más nueva, la {version}: la descargo y reinicio.',
   'update.restart.progress': 'Descargando la versión {version}',
   'update.restart.cancel': 'Cancelar',

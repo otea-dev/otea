@@ -179,6 +179,7 @@ export const shell = {
   'update.finishing': 'Finishing your terminal’s update…',
   'update.download': 'Download',
   'update.restart.checking': 'Looking for a newer one…',
+  'update.restart.reading': 'Looking at the open agents…',
   'update.restart.newer': 'There is a newer one, {version}: downloading it, then restarting.',
   'update.restart.progress': 'Downloading version {version}',
   'update.restart.cancel': 'Cancel',

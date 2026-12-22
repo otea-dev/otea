@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/context.tsx';
 import { language, t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
@@ -106,10 +106,22 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
   const { cut, read: readCut } = useCut(ready && !npm, view.restarting);
   const stopped = useStopped(of === 'now' && done);
   // Restarts only over what has been on the screen: the list is read again at the press, and one
-  // that holds an agent the person has not seen is shown first.
+  // that holds an agent the person has not seen is shown first. Reading takes seconds: a window
+  // closed or a page out of sight meanwhile restarts nothing.
+  const [looking, setLooking] = useState(false);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const restart = async () => {
     if (cut) sawCut(cut);
-    if (unseenCut(await readCut())) return;
+    setLooking(true);
+    const now = await readCut();
+    setLooking(false);
+    if (!here.current || document.visibilityState === 'hidden' || unseenCut(now)) return;
     await bridge?.restart();
   };
   return (
@@ -223,15 +235,17 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
                 <Button
                   variant="primary"
                   data-autofocus=""
-                  disabled={view.restarting !== undefined}
+                  disabled={looking || view.restarting !== undefined}
                   onClick={() => void restart()}
                 >
                   {t(
-                    view.restarting === 'checking'
-                      ? 'update.restart.checking'
-                      : view.restarting === 'waiting'
-                        ? 'update.finishing'
-                        : 'update.restart',
+                    looking
+                      ? 'update.restart.reading'
+                      : view.restarting === 'checking'
+                        ? 'update.restart.checking'
+                        : view.restarting === 'waiting'
+                          ? 'update.finishing'
+                          : 'update.restart',
                   )}
                 </Button>
               ) : null}
