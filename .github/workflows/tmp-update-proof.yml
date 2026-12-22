@@ -1,6 +1,6 @@
 name: Temporary update proof
 
-# TEMPORARY, removed before this branch lands: on a throwaway Windows runner, updates a build of
+# TEMPORARY, removed before this branch lands: on throwaway Windows runners, updates a build of
 # this branch to a later one with the uninstaller run from the install folder, and uninstalls it.
 on:
   pull_request:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  proof:
+  build:
     if: github.head_ref == 'feat/update-calm'
     runs-on: windows-latest
     timeout-minutes: 45
@@ -27,7 +27,7 @@ jobs:
           }
           pack() {
             (cd desktop && node build.mjs && node scripts/stage-cli.mjs && npx electron-builder --win nsis --publish never)
-            mkdir -p "$RUNNER_TEMP/$1" && mv desktop/release/Otea-Setup-*.exe "$RUNNER_TEMP/$1/"
+            mkdir -p "installers/$1" && mv desktop/release/Otea-Setup-*.exe "installers/$1/"
           }
           version 0.26.0
           npm ci
@@ -40,12 +40,31 @@ jobs:
           pack fixed
           version 0.27.0
           pack later
-      - name: Update and uninstall
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installers
+          retention-days: 1
+          path: installers
+  case:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [before-in-place, fixed-in-place, fixed-two, fixed-uninstall]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installers
+          path: installers
+      - name: Update or uninstall
         shell: pwsh
-        run: .github/scripts/tmp-update-proof.ps1 -Out "$env:RUNNER_TEMP\proof"
+        run: .github/scripts/tmp-update-proof.ps1 -Case ${{ matrix.case }} -Out "$env:RUNNER_TEMP\proof"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: update-proof
+          name: proof-${{ matrix.case }}
           retention-days: 7
           path: ${{ runner.temp }}/proof
