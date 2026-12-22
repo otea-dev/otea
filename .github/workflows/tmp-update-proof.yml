@@ -1,0 +1,41 @@
+name: Temporary update proof
+
+# TEMPORARY, removed before this branch lands: on a throwaway Windows runner, an installer of this
+# branch that cannot end what runs gives up, and then updates with a lone `otea wait` running.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    if: github.head_ref == 'feat/update-calm'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build a later installer of this branch, fetch the published one
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm version 0.27.0 --no-git-tag-version --allow-same-version
+          npm --prefix desktop version 0.27.0 --no-git-tag-version --allow-same-version
+          npm ci
+          npm run build:ui
+          (cd desktop && npm ci && node build.mjs && node scripts/stage-cli.mjs && npx electron-builder --win nsis --publish never)
+          mkdir -p installers/later && mv desktop/release/Otea-Setup-*.exe installers/later/
+          gh release download v0.24.0 --repo "$GITHUB_REPOSITORY" --pattern 'Otea-Setup-*.exe' --dir installers/published
+      - name: Give up, then update
+        shell: pwsh
+        run: .github/scripts/tmp-update-proof.ps1 -Out "$env:RUNNER_TEMP\proof"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof
+          retention-days: 7
+          path: ${{ runner.temp }}/proof
