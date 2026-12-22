@@ -1,22 +1,43 @@
 import { useEffect, useState } from 'react';
+import { decodeText } from '../../../../src/core/diff.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import type { Evidence } from '../../types.ts';
 
-// The text of one file of a hand-in and of the file it replaced, asked for together and kept: a
-// file never changes under its address, so it is fetched once for the page.
-const kept = new Map<string, Promise<string>>();
+// The text of one file of a hand-in and of the file it replaced, asked for together. A file never
+// changes under its address, so the last ones read are kept, up to a size: a hand-in of large files
+// never holds them all at once.
+const KEPT = 32 * 1024 * 1024;
+const kept = new Map<string, { text: Promise<string>; size: number }>();
+
+function trim() {
+  let total = 0;
+  for (const one of kept.values()) total += one.size;
+  for (const [url, one] of kept) {
+    if (total <= KEPT || kept.size <= 1) return;
+    kept.delete(url);
+    total -= one.size;
+  }
+}
 
 function fetchText(url: string): Promise<string> {
-  let hit = kept.get(url);
-  if (!hit) {
-    hit = fetch(url).then((r) => {
-      if (!r.ok) throw new Error(String(r.status));
-      return r.text();
-    });
-    hit.catch(() => kept.delete(url));
+  const hit = kept.get(url);
+  if (hit) {
+    kept.delete(url);
     kept.set(url, hit);
+    return hit.text;
   }
-  return hit;
+  const entry = { size: 0, text: Promise.resolve('') };
+  entry.text = fetch(url).then(async (r) => {
+    if (!r.ok) throw new Error(String(r.status));
+    // By its bytes: a file PowerShell wrote is UTF-16 and reads as such.
+    const text = decodeText(new Uint8Array(await r.arrayBuffer()));
+    entry.size = text.length;
+    trim();
+    return text;
+  });
+  entry.text.catch(() => kept.delete(url));
+  kept.set(url, entry);
+  return entry.text;
 }
 
 export type Texts =

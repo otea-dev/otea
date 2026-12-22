@@ -285,10 +285,14 @@ export function placeText(place: Place, crop?: string): string {
       const lines =
         place.end === undefined ? `line ${place.line}` : `lines ${place.line}–${place.end}`;
       const side = place.side === 'old' ? ' (old side)' : '';
-      return `${lines}${side}${place.quote === '' ? '' : `: ${said(place.quote)}`}`;
+      // The file of a diff the line is in: a diff holds many, each with a line 25 of its own.
+      const file = place.file === undefined ? '' : `${place.file}, `;
+      return `${file}${lines}${side}${place.quote === '' ? '' : `: ${said(place.quote)}`}`;
     }
     case 'text': {
-      const block = place.block === undefined ? '' : `block ${place.block}, `;
+      // Kept from 0; said from 1, as the review says «paragraph 5».
+      const at = typeof place.block === 'number' ? place.block + 1 : place.block;
+      const block = at === undefined ? '' : `block ${at}, `;
       return `${block}${place.whole ? 'the whole paragraph' : 'the phrase'} ${said(place.quote)}`;
     }
     case 'cell': {
@@ -324,7 +328,13 @@ export type NoteOn = PlacedAnchor & {
 export function noteWhere(anchor: NoteOn, options: { crop?: string } = {}): string {
   const part = anchor.partName ? ` (${anchor.partName})` : '';
   const round = anchor.round === undefined ? '' : `, drawn on round ${anchor.round}`;
-  return `${anchor.filename}${part} · ${placeText(placeOf(anchor), options.crop)}${round}`;
+  // A source file handed in whole is its own file: it is not named a second time.
+  let place = placeOf(anchor);
+  if (place.kind === 'lines' && place.file === anchor.filename) {
+    const { file: _itself, ...rest } = place;
+    place = rest;
+  }
+  return `${anchor.filename}${part} · ${placeText(place, options.crop)}${round}`;
 }
 
 // The one line a note is read as: «file · place · text», or just the text when it is on no file.

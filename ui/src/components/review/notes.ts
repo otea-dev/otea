@@ -43,6 +43,8 @@ export type ReviewNote = {
   pending: boolean;
   // Written on an earlier version of the item's file: its `evidence` is that file.
   earlier?: true;
+  // The round of the item it was written in.
+  round?: number;
 };
 
 export type Rounds = { round: number; priorRound?: number };
@@ -176,6 +178,7 @@ export function noteFrom(
       : { t: 'item' },
     text: note.text,
     pending,
+    round: note.round,
   };
 }
 

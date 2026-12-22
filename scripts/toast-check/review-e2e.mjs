@@ -74,7 +74,7 @@ ${round > 1 ? '<p>IVA <b style="float:right">15,12 €</b></p>' : ''}
 </aside></main></body>`;
 
 const diff = (round) => `diff --git a/src/carrito.js b/src/carrito.js
-index 1111111..2222222 100644
+index 1111111..222222${round} 100644
 --- a/src/carrito.js
 +++ b/src/carrito.js
 @@ -1,6 +1,7 @@
@@ -94,7 +94,7 @@ ${
    return [];
  }
 +
-+export const iva = (base) => Math.round(base * 0.21 * 100) / 100;
++export const iva = (base) => Math.round(base * ${round > 2 ? '21) / 100' : '0.21 * 100) / 100'};
 +export const freeShipping = (base) => base >= 40;
 `
     : ''
@@ -106,7 +106,7 @@ El carrito muestra cada producto con su precio${round > 1 ? ' y la cantidad eleg
 
 ## Envío
 
-El envío es gratis desde ${round > 1 ? '40' : '50'} euros.
+El envío es gratis desde ${round > 2 ? '35' : round > 1 ? '40' : '50'} euros.
 
 - Entrega en dos a cuatro días
 - Devoluciones durante treinta días
@@ -120,14 +120,26 @@ ${round > 1 ? '  direccion --> recogida[Recogida en tienda]\n  recogida --> pago
 
 const prices = (round) => `id,producto,precio
 1,Linterna de latón,12
-2,Brújula de bolsillo,${round > 1 ? '22' : '24'}
+2,Brújula de bolsillo,${round > 2 ? '23' : round > 1 ? '22' : '24'}
 3,Cuaderno de bitácora,36
 ${round > 1 ? '4,Farol de cubierta,48\n' : ''}`;
+
+const settings = (round) =>
+  `${JSON.stringify(
+    {
+      tienda: 'Tienda del faro',
+      envio: { gratis_desde: round > 1 ? 40 : 50, dias: [2, 4], recogida: round > 1 },
+      impuestos: { iva: 0.21, incluido: false },
+      pagos: ['tarjeta', 'transferencia'],
+    },
+    null,
+    2,
+  )}\n`;
 
 async function makeAssets(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
-  for (const round of [1, 2]) {
+  for (const round of [1, 2, 3]) {
     for (const [name, width, height] of [
       ['carrito-1280', 1280, 900],
       ['carrito-390', 390, 844],
@@ -165,6 +177,7 @@ async function makeAssets(browser) {
     text(`r${round}-guia.md`, guide(round));
     text(`r${round}-flujo.mmd`, flow(round));
     text(`r${round}-precios.csv`, prices(round));
+    text(`r${round}-ajustes.json`, settings(round));
   }
   text('leeme.md', '# Léeme\n\nEsto no cambia entre rondas.\n');
   await context.close();
@@ -179,6 +192,7 @@ const roundFiles = (round) => [
   [`r${round}-guia.md`, 'guia.md'],
   [`r${round}-flujo.mmd`, 'flujo.mmd'],
   [`r${round}-precios.csv`, 'precios.csv'],
+  [`r${round}-ajustes.json`, 'ajustes.json'],
   [`r${round}-cargando.gif`, 'cargando.gif'],
   [`r${round}-manual.pdf`, 'manual.pdf'],
   ['leeme.md', 'leeme.md'],
@@ -269,6 +283,27 @@ const frames = async (page, name, count) => {
 };
 
 const rv = (page) => page.locator('.rv');
+// The other ways of the views of text: prose as it reads and as its source, a table and a JSON with
+// a value chosen, the code in two columns.
+const dataPictures = async (page, name) => {
+  await rv(page).getByRole('button', { name: 'Dividido' }).click();
+  await sleep(500);
+  await shot(page, `review-code-split-${name}`);
+  await rv(page).getByRole('button', { name: 'Unificado' }).click();
+  await row(page, 'guia.md');
+  await shot(page, `review-prose-${name}`);
+  await rv(page).getByRole('button', { name: 'Fuente' }).click();
+  await sleep(300);
+  await shot(page, `review-prose-source-${name}`);
+  await row(page, 'precios.csv');
+  await rv(page).locator('.rv-cell').nth(1).click();
+  await sleep(300);
+  await shot(page, `review-data-${name}`);
+  await row(page, 'ajustes.json');
+  await rv(page).locator('.rv-changes li button').first().click();
+  await sleep(300);
+  await shot(page, `review-json-${name}`);
+};
 const row = async (page, name) => {
   const found = rv(page).locator('.rv-row', { hasText: name }).first();
   await found.click();
@@ -391,11 +426,59 @@ async function main() {
 
     // A line note on the diff.
     await row(page, 'carrito.diff');
-    await rv(page).locator('.rv-ln[data-kind="add"] .rv-num').nth(1).click();
+    await shot(page, 'code-1366-light');
+    await rv(page)
+      .locator('.rv-ln', { hasText: 'export const iva' })
+      .locator('.rv-num')
+      .last()
+      .click();
     await rv(page).locator('.rv-pinrow .btn.primary').click();
     await note(page, 'Redondea el IVA una sola vez.');
     await sleep(500);
     await shot(page, 'line-note-1366-light');
+
+    // A note on a cell of the CSV, by two presses on it.
+    await row(page, 'precios.csv');
+    await shot(page, 'data-1366-light');
+    await rv(page).locator('.rv-tr', { hasText: 'Brújula' }).locator('.rv-cell').nth(2).dblclick();
+    await note(page, 'Ese precio no puede bajar tanto.');
+    await sleep(500);
+    await shot(page, 'cell-note-1366-light');
+
+    // A note on a phrase of the Markdown.
+    await row(page, 'guia.md');
+    await shot(page, 'prose-1366-light');
+    await rv(page).locator('.rv-doc li', { hasText: 'Devoluciones' }).click({ clickCount: 3 });
+    await rv(page).locator('.rv-float').click();
+    await note(page, 'Confirma el plazo de las devoluciones.');
+    await sleep(500);
+    await shot(page, 'phrase-note-1366-light');
+
+    // «n» and «p» walk to what is left to see.
+    const at = () => rv(page).locator('.rv-row[aria-current="true"] b').innerText();
+    for (const key of ['n', 'p']) {
+      const from = await at();
+      await page.keyboard.press(key);
+      await sleep(600);
+      assert.notEqual(await at(), from, `«${key}» did not move`);
+    }
+    // «o»: a drawn file can be called good, and the mark is there.
+    await row(page, 'flujo.mmd');
+    await page.keyboard.press('o');
+    await rv(page).locator('.rv-row', { hasText: 'flujo.mmd' }).locator('.rv-g.ok').waitFor();
+    for (const name of ['carrito.diff', 'guia.md', 'precios.csv']) {
+      await row(page, name);
+      await page.keyboard.press('o');
+      await rv(page).locator('.rv-row', { hasText: name }).locator('.rv-g.ok').waitFor();
+      // Back where it was: what the pictures show is what the person has said, no more. After the
+      // breath in which the review moves on to what is left.
+      await sleep(800);
+      await row(page, name);
+      await page.keyboard.press('o');
+      await rv(page).locator('.rv-row', { hasText: name }).locator('.rv-g.ok').waitFor({
+        state: 'detached',
+      });
+    }
 
     // Aprobar says what is unseen, flagged and not sent, and nothing moves.
     const approve = rv(page).locator('.rv-approve');
@@ -405,7 +488,7 @@ async function main() {
     await ask.waitFor();
     const said = await ask.innerText();
     console.log(`Aprobar says: ${said}`);
-    assert.match(said, /Marcaste 1 para cambiar y dejaste 2 notas/);
+    assert.match(said, /Marcaste 1 para cambiar y dejaste 4 notas/);
     await sleep(600);
     await shot(page, 'approve-asks-1366-light');
 
@@ -437,6 +520,7 @@ async function main() {
       await shot(other.page, `review-diagram-${name}`);
       await row(other.page, 'carrito.diff');
       await shot(other.page, `review-code-${name}`);
+      await dataPictures(other.page, name);
       await rv(other.page).locator('.rv-sendback').click();
       await sleep(600);
       await shot(other.page, `send-list-${name}`);
@@ -450,6 +534,9 @@ async function main() {
       await shot(page, 'review-diff-1366-light');
       await row(page, 'flujo.mmd');
       await shot(page, 'review-diagram-1366-light');
+      await row(page, 'carrito.diff');
+      await shot(page, 'review-code-1366-light');
+      await dataPictures(page, '1366-light');
     }
 
     // Send it back with the notes as the reason.
@@ -465,12 +552,104 @@ async function main() {
     const shown = await otea(['show', item]);
     const notes = shown
       .split('\n')
-      .filter((line) =>
-        /Redondea el IVA|franja amarilla|Needs a change|Hay que cambiarlo/.test(line),
-      );
+      .filter((line) => /^\s+\d · .* · "/.test(line) || /Needs a change/.test(line));
     console.log(`otea show:\n${notes.join('\n')}`);
-    assert.match(shown, /detalle\.png.*zone x .*La franja amarilla/s);
-    assert.match(shown, /carrito\.diff.*line \d+.*Redondea el IVA/s);
+    for (const place of [
+      /detalle\.png[^\n]*zone x [^\n]*La franja amarilla/,
+      /carrito\.diff[^\n]*src\/carrito\.js, line 25[^\n]*Redondea el IVA/,
+      /precios\.csv[^\n]*cell row 2, column precio \("22"\)[^\n]*Ese precio/,
+      /guia\.md[^\n]*block 5, the phrase "Devoluciones durante treinta días"[^\n]*Confirma el plazo/,
+    ])
+      assert.match(shown, place);
+
+    // Round 3: the agent answers, changes some of what was noted and hands in again. The notes are
+    // on their places, and those whose place changed say so.
+    await otea(['next', '--claim'], 'quill');
+    for (const n of [1, 2, 3, 4])
+      await otea(['reply', item, 'Hecho.', '--note', String(n)], 'quill');
+    await attachRound(3);
+    await otea(['update', item, '--field', 'What I did=Redondeé el IVA una vez.'], 'quill');
+    await otea(['handoff', item, '--note', 'Redondeé el IVA una vez.'], 'quill');
+    const third = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });
+    await third.open.click();
+    await sleep(2000);
+    const noted = async (name, words) => {
+      await row(third.page, name);
+      const found = rv(third.page).locator('.rv-body .rv-noterow', { hasText: words }).first();
+      await found.waitFor();
+      return (await found.innerText()).replace(/\s+/g, ' ');
+    };
+    for (const [name, words, moved, pictureName] of [
+      ['carrito.diff', 'Redondea el IVA', true, 'code'],
+      ['precios.csv', 'Ese precio', true, 'data'],
+      ['guia.md', 'Confirma el plazo', false, 'prose'],
+    ]) {
+      const read = await noted(name, words);
+      console.log(`round 3, ${name}: ${read}`);
+      assert.match(read, /Nota de la ronda 2/);
+      assert.equal(/Este lugar cambió/.test(read), moved, `${name}: ${read}`);
+      await shot(third.page, `round3-${pictureName}-1366-light`);
+    }
+    // From round 3 on the code opens on what is new in it.
+    await row(third.page, 'carrito.diff');
+    assert.equal(
+      await rv(third.page)
+        .getByRole('button', { name: 'Solo lo nuevo de esta ronda' })
+        .getAttribute('aria-pressed'),
+      'true',
+    );
+    errors.push(...third.errors);
+    await third.context.close();
+    for (const [width, height, scheme] of [
+      [1366, 820, 'dark'],
+      [1920, 1080, 'light'],
+      [1920, 1080, 'dark'],
+    ]) {
+      if (!out) break;
+      const other = await desk(browser, server.link, { width, height, scheme });
+      await other.open.click();
+      await sleep(2000);
+      for (const [name, pictureName] of [
+        ['carrito.diff', 'code'],
+        ['precios.csv', 'data'],
+        ['guia.md', 'prose'],
+      ]) {
+        await row(other.page, name);
+        await shot(other.page, `round3-${pictureName}-${width}-${scheme}`);
+      }
+      errors.push(...other.errors);
+      await other.context.close();
+    }
+
+    // A file that cannot be read says so, and is never called good.
+    const broken = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });
+    const guides = await broken.page.evaluate(
+      async ([id, on]) =>
+        (await (await fetch(`/p/${id}/api/items/${on}`)).json()).evidence
+          .filter((e) => e.filename === 'guia.md')
+          .map((e) => e.id),
+      [server.id, item],
+    );
+    assert.equal(guides.length, 3, 'a guide for each round');
+    await broken.page.route(
+      (url) => guides.some((id) => url.pathname.endsWith(`/evidence/${id}/file`)),
+      (route) => route.fulfill({ status: 404, body: 'gone' }),
+    );
+    await broken.open.click();
+    await sleep(1500);
+    await row(broken.page, 'guia.md');
+    await rv(broken.page).locator('.rv-body').getByText('No se pudo abrir').waitFor();
+    assert.equal(await rv(broken.page).locator('.rv-body').getByText('Abriendo').count(), 0);
+    await broken.page.keyboard.press('o');
+    await sleep(900);
+    assert.equal(
+      await rv(broken.page).locator('.rv-row', { hasText: 'guia.md' }).locator('.rv-g.ok').count(),
+      0,
+      'a file that could not be read was called good',
+    );
+    await shot(broken.page, 'failed-1366-light');
+    errors.push(...broken.errors);
+    await broken.context.close();
 
     // Leaving with the back arrow goes back to the card.
     const again = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });

@@ -47,6 +47,70 @@ describe('which files nobody writes', () => {
   });
 });
 
+describe('the blob ids and modes of each file', () => {
+  const entries = (text: string) => parsedDiff(text).files.map((file) => entryOf(file));
+
+  it('gives the ids and modes git writes, and none it does not', () => {
+    const text = [
+      'diff --git a/a.ts b/a.ts',
+      'index 83db48f..bf269f4 100644',
+      '--- a/a.ts',
+      '+++ b/a.ts',
+      '@@ -1 +1 @@',
+      '-a',
+      '+b',
+      'diff --git a/run.sh b/run.sh',
+      'old mode 100644',
+      'new mode 100755',
+      'diff --git a/logo.png b/logo.png',
+      'new file mode 100644',
+      'index 0000000..1111111',
+      'Binary files /dev/null and b/logo.png differ',
+      'diff --git a/old.txt b/old.txt',
+      'deleted file mode 100644',
+      'index e69de29..0000000',
+      'diff --git a/by-hand.txt b/by-hand.txt',
+      '--- a/by-hand.txt',
+      '+++ b/by-hand.txt',
+      '@@ -1 +1 @@',
+      '-x',
+      '+y',
+      // What follows a patch is not this file's header.
+      '-- ',
+      'index 2222222..3333333',
+      'new mode 100755',
+    ].join('\n');
+    const read = entries(text).map(({ path, oldBlob, newBlob, oldMode, newMode }) => ({
+      path,
+      oldBlob,
+      newBlob,
+      oldMode,
+      newMode,
+    }));
+    expect(read).toEqual([
+      {
+        path: 'a.ts',
+        oldBlob: '83db48f',
+        newBlob: 'bf269f4',
+        oldMode: '100644',
+        newMode: '100644',
+      },
+      { path: 'run.sh', oldMode: '100644', newMode: '100755' },
+      { path: 'logo.png', oldBlob: '0000000', newBlob: '1111111', newMode: '100644' },
+      { path: 'old.txt', oldBlob: 'e69de29', newBlob: '0000000', oldMode: '100644' },
+      { path: 'by-hand.txt' },
+    ]);
+    expect(entries(text)[4]).not.toHaveProperty('oldBlob');
+  });
+
+  it("gives no ids for a merge's combined diff, which has one for each parent", () => {
+    const [entry] = entries(
+      'diff --cc a.ts\nindex 1111111,2222222..3333333\n--- a/a.ts\n+++ b/a.ts\n@@@ -1 -1 +1 @@@\n--a\n -b\n++c\n',
+    );
+    expect(entry).not.toHaveProperty('newBlob');
+  });
+});
+
 describe('a diff in the parsed form', () => {
   it('says what happened to each file and how much', () => {
     const text = [

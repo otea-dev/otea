@@ -19,6 +19,12 @@ export type DiffEntry = {
   hunks: number;
   generated: boolean;
   why?: GeneratedWhy;
+  // git's blob ids of each side (`index old..new`, all zeros where there is no file) and its modes,
+  // when the diff says them.
+  oldBlob?: string;
+  newBlob?: string;
+  oldMode?: string;
+  newMode?: string;
 };
 
 export type DiffFileJson = DiffEntry & { patch: DiffHunk[] };
@@ -82,6 +88,37 @@ function statusOf(file: DiffFile): { status: DiffStatus; oldPath?: string } {
   return { status: 'modified' };
 }
 
+// git's lines between `diff --git` and the patch. What follows a patch is kept with the file too (a
+// mail's signature, the next patch's words), so they are read only up to the first that is none.
+const EXTENDED =
+  /^(?:old mode|new mode|deleted file mode|new file mode|copy from|copy to|rename from|rename to|similarity index|dissimilarity index|index) /;
+
+type Sides = Pick<DiffEntry, 'oldBlob' | 'newBlob' | 'oldMode' | 'newMode'>;
+
+// A combined diff has an id for each parent, and gives none here.
+function sidesOf(file: DiffFile): Sides {
+  const out: Sides = {};
+  for (const line of file.meta) {
+    if (!EXTENDED.test(line)) break;
+    const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)(?: ([0-7]{6}))?\s*$/.exec(line);
+    if (index) {
+      out.oldBlob = index[1] as string;
+      out.newBlob = index[2] as string;
+      // The mode after the ids is the one both sides have.
+      if (index[3]) {
+        if (!/^0+$/.test(out.oldBlob)) out.oldMode ??= index[3];
+        if (!/^0+$/.test(out.newBlob)) out.newMode ??= index[3];
+      }
+      continue;
+    }
+    const mode = /^(old|new|deleted file|new file) mode ([0-7]{6})\s*$/.exec(line);
+    if (!mode) continue;
+    if (mode[1] === 'old' || mode[1] === 'deleted file') out.oldMode = mode[2] as string;
+    else out.newMode = mode[2] as string;
+  }
+  return out;
+}
+
 export function entryOf(file: DiffFile, attributes?: Attributes): DiffEntry {
   const { status, oldPath } = statusOf(file);
   const said = attributes?.generated(file.path);
@@ -96,6 +133,7 @@ export function entryOf(file: DiffFile, attributes?: Attributes): DiffEntry {
     hunks: file.hunks.length,
     generated: why !== undefined,
     ...(why === undefined ? {} : { why }),
+    ...sidesOf(file),
   };
 }
 
