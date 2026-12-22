@@ -219,6 +219,99 @@ describe('the difference of two captures', () => {
   });
 });
 
+describe('two captures that were not taken alike', () => {
+  // The width each file says, and what a canvas reads of it: `page` draws the capture of a side.
+  const seen = (widths: { b: number; a: number }, page_?: (side: 'b' | 'a') => number[][]) => {
+    let drawn: 'b' | 'a' = 'b';
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(function (
+      this: HTMLImageElement,
+    ) {
+      return this.src.includes('/b') ? widths.b : widths.a;
+    });
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(200);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          fillRect: () => undefined,
+          drawImage: (img: HTMLImageElement) => {
+            drawn = img.src.includes('/b') ? 'b' : 'a';
+          },
+          getImageData: (_x: number, _y: number, w: number, h: number) => {
+            const data = new Uint8ClampedArray(w * h * 4).fill(250);
+            for (const [x0 = 0, y0 = 0, bw = 0, bh = 0] of page_?.(drawn) ?? [])
+              for (let y = y0; y < y0 + bh; y++)
+                data.fill(30, (y * w + x0) * 4, (y * w + x0 + bw) * 4);
+            return { data };
+          },
+        }) as unknown as CanvasRenderingContext2D,
+    );
+  };
+  const shown = async (id: number, compact: boolean) => {
+    const after = file(id + 1, 'home.png', 'image');
+    const before = file(id, 'home.png', 'image');
+    page = mount(
+      <ReviewContext.Provider value={compact ? { ...api, phone: true } : api}>
+        <PictureView
+          item={{ ...item(after, before), kind: 'picture' }}
+          compact={compact}
+          variants={[
+            {
+              key: 'v',
+              label: 'home',
+              before: { src: `/b${id}`, name: 'home.png', evidence: before },
+              after: { src: `/a${id}`, name: 'home.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    for (const ms of [100, 1600]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
+    await settle();
+    const root = page.root;
+    return {
+      text: root.querySelector(compact ? '.rv-card-said' : '.vw-diff')?.textContent,
+      zones: root.querySelectorAll('.vw-zone').length,
+      modes: root.querySelectorAll('.vw-seg button, .rv-card-open').length,
+    };
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['the desk', false, 1010],
+    ['a card of the phone', true, 1020],
+  ])(
+    'of two widths are said so on %s, with no change marked and the ways to compare by eye',
+    async (_, compact, id) => {
+      seen({ b: 1280, a: 1440 }, (side) => (side === 'b' ? [[10, 10, 60, 10]] : [[10, 40, 60, 10]]));
+      const got = await shown(id, compact);
+      expect(got.text).toBe(
+        'No se tomaron igual: antes 1280 de ancho, ahora 1440. No marco cambios.',
+      );
+      expect(got.zones).toBe(0);
+      expect(got.modes).toBeGreaterThan(0);
+    },
+  );
+
+  it('of one width where almost everything differs say what is known, and mark nothing', async () => {
+    seen({ b: 400, a: 400 }, (side) =>
+      Array.from({ length: 8 }, (_, i) =>
+        side === 'b'
+          ? [10 + (i % 2) * 180, 10 + i * 22, 40 + ((i * 7) % 90), 9]
+          : [60 + (i % 2) * 180, 10 + i * 22, 40 + ((i * 13) % 90), 11],
+      ),
+    );
+    const got = await shown(1030, false);
+    expect(got.text).toBe(
+      'Cambió casi todo; puede que se hayan tomado distinto. No marco cambios.',
+    );
+    expect(got.zones).toBe(0);
+  });
+});
+
 describe('the size said of a capture at several sizes', () => {
   const sized = async (now: [string, string]) => {
     const said: string[] = [];

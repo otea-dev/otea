@@ -88,6 +88,70 @@ function moved(shot: Shot, box: Box, down: number): Shot {
 beforeEach(() => setLanguage('es'));
 afterEach(() => setLanguage('en'));
 
+// A page drawn here: a light ground, and boxes of one grey on it.
+const sheet = (w: number, h: number, boxes: readonly (Box & { v: number })[]): Shot => {
+  const data = new Uint8ClampedArray(w * h * 4).fill(250);
+  for (const box of boxes)
+    for (let y = box.y; y < box.y + box.h; y++)
+      for (let x = box.x; x < box.x + box.w; x++)
+        data.set([box.v, box.v, box.v, 255], (y * w + x) * 4);
+  return { data, w, h };
+};
+const ink = (x: number, y: number, w: number, h: number, v = 30) => ({ x, y, w, h, v });
+// A table: its borders join its cells, so it is one thing. `word`: the width of the fourth cell's.
+const table = (word: number) =>
+  sheet(300, 200, [
+    ...[20, 60, 100].map((y) => ink(10, y, 271, 1, 120)),
+    ...[10, 100, 190, 280].map((x) => ink(x, 20, 1, 81, 120)),
+    ...[20, 110, 200].flatMap((x) => [ink(x, 35, 40, 8), ink(x, 75, x === 110 ? word : 40, 8)]),
+    ink(10, 130, 60, 10),
+  ]);
+
+describe('what is outlined of two captures of one page', () => {
+  it('is the one cell that changed, not the whole table around it', () => {
+    const cell = { x: 110, y: 75, w: 52, h: 8 };
+    const found = of(table(40), table(52));
+    expect(found.zones).toHaveLength(1);
+    const [zone] = found.zones as [Box];
+    expect(meets(zone, cell)).toBe(true);
+    expect(zone.w * zone.h).toBeLessThan(cell.w * cell.h * 4);
+  });
+
+  it('is nothing where only the soft edge of a shape was drawn another way', () => {
+    // A dark button whose corners another build of a browser smooths a little differently.
+    const button = (soft: number) =>
+      sheet(200, 100, [
+        ink(20, 20, 60, 24),
+        ...[20, 79].flatMap((x) => [20, 21, 42, 43].map((y) => ink(x, y, 1, 1, soft))),
+        ink(20, 70, 90, 8),
+      ]);
+    const found = of(button(120), button(136));
+    expect(found.zones).toEqual([]);
+    expect(found.moved).toBe(false);
+    expect(found.unbounded).toBe(false);
+  });
+
+  it('is a faint ground that came behind something, on no edge', () => {
+    const page = (ground: number) =>
+      sheet(300, 120, [ink(10, 30, 280, 40, ground), ink(20, 45, 90, 8), ink(10, 90, 60, 10)]);
+    expect(of(page(250), page(236)).zones).toHaveLength(1);
+  });
+
+  it('says almost everything changed only when almost nothing of either is in the other', () => {
+    const words = (from: number, grow: number) =>
+      sheet(
+        400,
+        200,
+        Array.from({ length: 8 }, (_, i) =>
+          ink(from + (i % 2) * 180, 10 + i * 22, 40 + ((i * grow) % 90), 9 + (grow % 4)),
+        ),
+      );
+    expect(of(words(10, 7), words(60, 13)).most).toBe(true);
+    expect(of(words(10, 7), words(10, 7)).most).toBe(false);
+    expect(of(table(40), table(52)).most).toBe(false);
+  });
+});
+
 describe('the places that changed between two captures', () => {
   const r1 = png('shop-r1.png');
 
