@@ -160,10 +160,54 @@ describe('the code view', () => {
     expect(root.querySelector('.rv-stale')?.textContent).toContain('you ignored this');
   });
 
+  const binary = (path: string, blob: string) =>
+    `diff --git a/${path} b/${path}\nindex 1111111..${blob} 100644\nBinary files a/${path} and b/${path} differ\n`;
+
+  it('folds a binary file with the same blobs, and says one with others changed', async () => {
+    serve(
+      binary('kept.png', '2222222') + binary('new.png', '2222222'),
+      binary('kept.png', '2222222') + binary('new.png', '3333333'),
+    );
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => text(root).includes('1 file same as in round 1'));
+    expect(text(root)).not.toContain('kept.png');
+    const tags = [...root.querySelectorAll('.rv-file header .rv-tag')].map((e) => e.textContent);
+    expect(tags).toContain('changed');
+    expect(tags).not.toContain('Not checked against round 1');
+  });
+
+  it('says that a file is now executable, or no longer is', async () => {
+    const mode = (path: string, from: string, to: string) =>
+      `diff --git a/${path} b/${path}\nold mode ${from}\nnew mode ${to}\n`;
+    serve(
+      diffFile('a.js', 'x'),
+      mode('run.sh', '100644', '100755') + mode('stop.sh', '100755', '100644'),
+    );
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => text(root).includes('stop.sh'));
+    const tagsOf = (path: string) =>
+      root.querySelector(`[aria-label="${path}"] header`)?.textContent;
+    expect(tagsOf('run.sh')).toContain('Now executable');
+    expect(tagsOf('stop.sh')).toContain('No longer executable');
+  });
+
+  it('says a mode the round before had and this one dropped', async () => {
+    const file = (modes: string) =>
+      `diff --git a/run.sh b/run.sh\n${modes}--- a/run.sh\n+++ b/run.sh\n@@ -1 +1 @@\n-a\n+b\n`;
+    serve(
+      file('old mode 100644\nnew mode 100755\nindex 1111111..2222222\n'),
+      file('index 1111111..2222222 100644\n'),
+    );
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => text(root).includes('No longer executable'));
+    expect(text(root)).toContain('No longer executable');
+  });
+
   it('keeps a file it cannot compare in sight and says so', async () => {
-    const binary =
-      'diff --git a/logo.png b/logo.png\nindex 1..2 100644\nBinary files a/logo.png and b/logo.png differ\n';
-    serve(binary, binary);
+    // Written by hand: no ids to compare.
+    const bare =
+      'diff --git a/logo.png b/logo.png\nBinary files a/logo.png and b/logo.png differ\n';
+    serve(bare, bare);
     const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
     await until(() => text(root).includes('logo.png'));
     expect(text(root)).toContain('Not checked against round 1');

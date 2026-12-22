@@ -174,8 +174,38 @@ describe('reading a code diff', () => {
     const mode = 'diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n';
     const gone =
       'diff --git a/empty.txt b/empty.txt\ndeleted file mode 100644\nindex e69de29..0000000\n';
-    const { files } = readDiff(binary + mode + gone, binary + mode + gone);
-    expect(files.map((f) => f.since)).toEqual(['changed', 'changed', 'changed']);
+    // No blob ids given: a binary and a change of mode cannot be compared. An empty file that left
+    // says its ids, and they are the same.
+    const bare = binary.replace('index 1..2 100644\n', '');
+    const { files } = readDiff(bare + mode + gone, bare + mode + gone);
+    expect(files.map((f) => f.since)).toEqual(['unchecked', 'unchecked', 'same']);
+  });
+
+  it('knows a file by its blob ids, a binary one too', () => {
+    const binary = (old: string, now: string) =>
+      `diff --git a/logo.png b/logo.png\nindex ${old}..${now} 100644\nBinary files a/logo.png and b/logo.png differ\n`;
+    const since = (was: string, is: string) => readDiff(is, was).files[0]?.since;
+    expect(since(binary('1111111', '2222222'), binary('1111111', '2222222'))).toBe('same');
+    // Shortened to other lengths, the same blobs.
+    expect(since(binary('1111111', '2222222'), binary('11111111', '22222229'))).toBe('changed');
+    expect(since(binary('1111111', '2222222'), binary('11111118', '22222228'))).toBe('same');
+    expect(since(binary('1111111', '2222222'), binary('1111111', '3333333'))).toBe('changed');
+    // The same hunks over another base are another file.
+    const text = (now: string) =>
+      `diff --git a/a.js b/a.js\nindex 1111111..${now} 100644\n--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-a\n+b\n`;
+    expect(since(text('2222222'), text('3333333'))).toBe('changed');
+    // And the same blobs are the same file, however much context each diff keeps.
+    const wider = text('2222222').replace('@@ -1 +1 @@\n', '@@ -1,2 +1,2 @@\n more\n');
+    expect(since(text('2222222'), wider)).toBe('same');
+    expect(readDiff(wider, text('2222222')).files[0]?.hunks[0]?.fresh).toBe(false);
+  });
+
+  it('counts a change of mode as a change', () => {
+    const file = (modes: string) =>
+      `diff --git a/run.sh b/run.sh\n${modes}--- a/run.sh\n+++ b/run.sh\n@@ -1 +1 @@\n-a\n+b\n`;
+    const plain = file('index 1111111..2222222 100644\n');
+    const executable = file('old mode 100644\nnew mode 100755\nindex 1111111..2222222\n');
+    expect(readDiff(executable, plain).files[0]?.since).toBe('changed');
   });
 
   it('says a second copy of a change, and the same line put elsewhere, are new', () => {

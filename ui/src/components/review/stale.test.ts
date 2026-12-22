@@ -109,6 +109,25 @@ describe('where a note of the round before stands now', () => {
     expect(cellPlace(table, { t: 'cell', row: '1', col: 'p', value: '' }).stale).toBe(true);
   });
 
+  it('finds a path the server cut short', () => {
+    const key = 'k'.repeat(400);
+    const doc = (a: number, b: number) => `{"${key}":{"a":${a},"b":${b}}}`;
+    const json = readJson(doc(1, 2), doc(1, 3));
+    const single = readJson(`{"${key}":1}`, `{"${key}":1}`);
+    if (!json || !single) throw new Error('not read');
+    const cut = (path: string) => {
+      const parsed = parsePlace({ kind: 'path', path });
+      return 'place' in parsed && parsed.place.kind === 'path' ? parsed.place.path : '';
+    };
+    // One path alone is cut to what the note kept: it is that one.
+    expect(pathPlace(single, { t: 'path', path: cut(`$.${key}`), value: '1' })).toEqual({
+      stale: false,
+      path: `$.${key}`,
+    });
+    // Two are: unchanged only when the value noted is what every one of them holds.
+    expect(pathPlace(json, { t: 'path', path: cut(`$.${key}.a`), value: '1' }).stale).toBe(true);
+  });
+
   it('says a path whose value changed or left', () => {
     const json = readJson('{"a":{"b":1},"c":[1]}', '{"a":{"b":2},"c":[1]}');
     if (!json) throw new Error('not read');
