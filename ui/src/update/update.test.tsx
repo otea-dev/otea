@@ -701,25 +701,51 @@ describe('the agents’ processes an update cuts', () => {
     expect(w.textContent).not.toContain('worker-f');
   });
 
-  // The list read at the press takes up to 4 s to come.
-  const pressAndWait = async () => {
-    cutting = { ends: true, lines: [] };
-    await desk(view({ told: true }));
-    const w = await openWindowNow();
+  // From here on the list does not come until it is let: main takes up to 4 s to answer.
+  const holdList = () => {
     let come = () => {};
     cutting = new Promise((done) => {
       come = () => done({ ends: true, lines: [] });
     });
+    return async () => {
+      await act(async () => come());
+      await settle();
+    };
+  };
+  const hidden = async (meanwhile: () => Promise<void>) => {
+    const spy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      await meanwhile();
+    } finally {
+      spy.mockRestore();
+    }
+  };
+  // The press in the window about the new version.
+  const pressAndWait = async () => {
+    cutting = { ends: true, lines: [] };
+    await desk(view({ told: true }));
+    const w = await openWindowNow();
+    const arrive = holdList();
     const button = buttonNamed(w, 'Restart and update') as HTMLButtonElement;
     await press(button);
-    return {
-      w,
-      button,
-      arrive: async () => {
-        await act(async () => come());
-        await settle();
-      },
-    };
+    return { w, button, arrive };
+  };
+  // The press on the offer of Configuración, which lists nothing itself.
+  const pressOfferAndWait = async () => {
+    const arrive = holdList();
+    await desk(view({ told: true }));
+    const button = restartButton() as HTMLButtonElement;
+    await press(button);
+    return { button, arrive };
+  };
+  // «Restart now?», asked by the app after a download.
+  const askedAndWaiting = async () => {
+    const arrive = holdList();
+    await desk(view({ told: true }));
+    push(view({ told: true, restarting: 'confirm' }));
+    await settle();
+    expect(calls).toEqual([]);
+    return arrive;
   };
 
   it('says it is looking while the list comes, and takes no second press', async () => {
@@ -739,15 +765,48 @@ describe('the agents’ processes an update cuts', () => {
 
   it('does not restart out of sight, when the app was minimized while the list came', async () => {
     const { button, arrive } = await pressAndWait();
-    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    try {
-      await arrive();
-    } finally {
-      hidden.mockRestore();
-    }
+    await hidden(arrive);
     expect(calls).toEqual([]);
     // Back in sight, the button works again.
     expect(button.disabled).toBe(false);
+  });
+
+  it('the offer’s button says it is looking too, and takes no second press', async () => {
+    const { button, arrive } = await pressOfferAndWait();
+    expect(button.textContent).toContain('Looking at the open agents…');
+    expect(button.disabled).toBe(true);
+    await arrive();
+    expect(calls).toEqual(['restart']);
+  });
+
+  it('the offer’s button restarts nothing once its page was left while the list came', async () => {
+    const { arrive } = await pressOfferAndWait();
+    page?.unmount();
+    page = undefined;
+    await arrive();
+    expect(calls).toEqual([]);
+  });
+
+  it('the offer’s button restarts nothing out of sight', async () => {
+    const { button, arrive } = await pressOfferAndWait();
+    await hidden(arrive);
+    expect(calls).toEqual([]);
+    expect(button.disabled).toBe(false);
+  });
+
+  it('answers no to «restart now?» when something was typed while the list came', async () => {
+    const arrive = await askedAndWaiting();
+    const draft = document.body.appendChild(document.createElement('textarea'));
+    draft.value = 'half a message';
+    draft.dispatchEvent(new Event('input', { bubbles: true }));
+    await arrive();
+    expect(calls).toEqual(['answer false']);
+  });
+
+  it('answers no to «restart now?» when the page went out of sight while the list came', async () => {
+    const arrive = await askedAndWaiting();
+    await hidden(arrive);
+    expect(calls).toEqual(['answer false']);
   });
 
   // The tray's item, or a download that ended: nobody has the list on the screen.
