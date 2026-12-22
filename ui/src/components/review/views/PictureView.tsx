@@ -203,6 +203,11 @@ export function PictureView({
   const Bs = B ? { ...B, w: B.w * k, h: B.h * k } : null;
   const first = A ?? Bs;
   const content = first ? { w: first.w, h: Math.max(A?.h ?? 0, Bs?.h ?? 0) } : { w: 1, h: 1 };
+  // Captures of two widths were not taken alike: nothing to work out, nothing to mark and no height
+  // to compare. A diagram and the pages of a PDF are drawn at whatever width they need, so only
+  // captures are judged.
+  const captures = item.kind === 'picture' && changed && !!A && !!B;
+  const widths = captures ? alikeOf(B.w, A.w) : undefined;
 
   // The size of the change, for the rail: how many of the sizes changed, or the capture's size and
   // how much taller or shorter it came (a banner more is 159 px, said at once).
@@ -219,7 +224,7 @@ export function PictureView({
             total: variants.length,
           });
     if (!A) return '';
-    const dh = Bs ? Math.round(A.h - Bs.h) : 0;
+    const dh = Bs && !widths ? Math.round(A.h - Bs.h) : 0;
     return `${A.w}×${A.h}${dh === 0 ? '' : ` · ${dh > 0 ? '+' : '−'}${Math.abs(dh)} px`}`;
   })();
   // biome-ignore lint/correctness/useExhaustiveDependencies: said when the size is known
@@ -260,10 +265,6 @@ export function PictureView({
   const [results, setResults] = useState<Record<string, Result | 'failed'>>({});
   const align = mode !== 'diff' || aligned;
   const diffKey = both ? `${key}|${align ? 'a' : 'p'}` : '';
-  // Captures of two widths were not taken alike: nothing to work out, and nothing to mark. A diagram
-  // and the pages of a PDF are drawn at whatever width they need, so only captures are judged.
-  const captures = item.kind === 'picture' && changed && !!A && !!B;
-  const widths = captures ? alikeOf(B.w, A.w) : undefined;
   const wanting = !widths && (mode === 'diff' || tells) && !!diffKey && !!A && !!Bs;
   const result = diffKey ? results[diffKey] : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: worked out once for each pair and way
