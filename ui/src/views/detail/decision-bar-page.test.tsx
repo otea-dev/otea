@@ -190,6 +190,15 @@ async function hold(el: Element | null | undefined) {
   await settle();
 }
 
+async function frames() {
+  for (let i = 0; i < 40; i++) {
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    await settle();
+  }
+}
+
 // The band at the pane's foot (Acts draws it into the sheet's dock).
 const bar = (root: ParentNode) => root.querySelector<HTMLElement>('.d-decide .iv2-bar');
 const approveIn = (root: ParentNode) =>
@@ -329,13 +338,37 @@ describe('the decision bar on the item page', () => {
     const approvePhone = () => dock()?.querySelector<HTMLButtonElement>('.iv2-approve');
     expect(dock()?.querySelector('.iv2-b-text')?.textContent).toBe('2 de 2 sin ver');
     await click(approvePhone());
+    // Long after the guard, so only how the press came keeps it from being the answer.
+    later(ARM_GUARD_MS + 100);
     await click(approvePhone(), 2);
+    await hold(approvePhone());
     expect(made).toEqual([]);
     expect(approvePhone()?.textContent).toBe('¿Aprobar igual?');
-    later(ARM_GUARD_MS + 100);
     await click(approvePhone());
     expect(made).toEqual(['sanimate']);
   });
+
+  for (const phone of [false, true]) {
+    it(`takes no slow double-click and no held Enter for the second press in the ${phone ? 'phone' : 'desk'} reader`, async () => {
+      const root = open(review(two), phone);
+      await press(root.querySelector(phone ? '.p-shot' : '.iv2-review'));
+      const approve = () =>
+        document.querySelector<HTMLButtonElement>('.ev-reader-decide .btn.primary');
+
+      await click(approve());
+      later(ARM_GUARD_MS + 100);
+      await click(approve(), 2);
+      await hold(approve());
+      // Frames a closing reader would take before it pressed the page's button.
+      await frames();
+      expect(made).toEqual([]);
+      expect(approve()).not.toBeNull();
+
+      await click(approve());
+      await frames();
+      expect(made).toEqual(['sanimate']);
+    });
+  }
 
   it('a link that holds the item is a real block: Aprobar is off and the band says why', async () => {
     concept.waits = ['blockers'];
