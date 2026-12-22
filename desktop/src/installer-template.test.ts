@@ -26,6 +26,25 @@ function between(script: string[], from: string, to: string): string[] {
   return script.slice(start + 1, end);
 }
 
+// A silent install is made shown only for a restart the person asked from an app that launched it
+// silently (--updated /S --force-run): a quit's (no --force-run) and a script's (/S) stay silent.
+describe('the installer is shown over /S', () => {
+  const build = (file: string) => lines(join(desktop, 'build', file));
+
+  it('only for an update that reopens Otea, and nowhere else', () => {
+    const init = between(build('installer.nsh'), '!macro customInit', '!macroend');
+    expect(init.slice(0, 5)).toEqual([
+      `\${If} \${Silent}`,
+      `\${AndIf} \${isUpdated}`,
+      `\${AndIf} \${isForceRun}`,
+      'SetSilent normal',
+      `\${EndIf}`,
+    ]);
+    const all = ['installer.nsh', 'installer-look.nsh'].flatMap(build);
+    expect(all.filter((line) => /\bSetSilent\b/i.test(line))).toEqual(['SetSilent normal']);
+  });
+});
+
 describe.skipIf(!existsSync(templates))('the installer’s hold on the template', () => {
   const once = () => lines(join(templates, 'include', 'allowOnlyOneInstallerInstance.nsh'));
   const ours = () => lines(join(desktop, 'build', 'installer.nsh'));
