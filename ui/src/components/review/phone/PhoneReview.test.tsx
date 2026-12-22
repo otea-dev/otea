@@ -792,6 +792,30 @@ describe('notes on a phone', () => {
     expect(sendBacks()[0]?.body.to).toBe('todo.doing');
   });
 
+  it('leaves no copy of a note written here once it is changed or taken back', async () => {
+    const read = (text?: string) => ({
+      left: (text
+        ? [{ note: 7, text, anchor: { evidence: 3, filename: 'build.log' }, review: true }]
+        : []) as unknown as ItemNote[],
+      pending: () => true,
+    });
+    await open({ note: read() });
+    await press('Hay que cambiarlo');
+    await typeInto(box(), 'Falta la cola');
+    await press('Guardar nota');
+    // The page reads it, then its change, then nothing: it was taken back.
+    await change({ note: read('Falta la cola') });
+    await change({ note: read('Falta el pie') });
+    await press(NOTES);
+    const sheet = () => root().querySelector('.rvp-sheet')?.textContent;
+    expect(sheet()).toContain('Falta el pie');
+    expect(sheet()).not.toContain('Falta la cola');
+    await goBack();
+    await change({ note: read() });
+    await press(/^Devolver/);
+    expect(sendBacks()[0]?.body.notes).toMatchObject([{ text: 'Hay que cambiarlo.' }]);
+  });
+
   it('shows the notes the person already left, the desk’s too', async () => {
     const left = [
       {
