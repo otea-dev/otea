@@ -41,7 +41,7 @@ function Case($label, [string[]]$agents, [string[]]$arguments) {
   $env:OTEA_BIN = "$dir\resources\bin\otea.cmd"
   foreach ($agent in $agents) {
     # `mcp` reads its requests from a pipe that stays open.
-    $line = if ($agent -eq 'mcp') { "ping -n 900 127.0.0.1 | `"$env:OTEA_BIN`" mcp" } else { "`"$env:OTEA_BIN`" wait --as prober --timeout 30m" }
+    $line = if ($agent -eq 'mcp') { "ping -n 900 127.0.0.1 | `"$env:OTEA_BIN`" mcp" } else { "`"$env:OTEA_BIN`" wait --turn agent --as prober --timeout 30m" }
     Start-Process -FilePath cmd.exe -ArgumentList "/d /s /c `"$line`"" -WorkingDirectory $project -WindowStyle Hidden `
       -RedirectStandardOutput "$Out\$label-$agent.out" -RedirectStandardError "$Out\$label-$agent.err" | Out-Null
   }
@@ -51,8 +51,28 @@ function Case($label, [string[]]$agents, [string[]]$arguments) {
   $listed = node .github/scripts/tmp-list.mjs "$dir\resources\otea\src\cli\main.ts"
   Say "the window would list: $listed"
   $clock = [Diagnostics.Stopwatch]::StartNew()
+  # Each watched process is held by a handle, so its exit code can be read once it is gone.
+  $watched = @($before | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; if ($p) { $null = $p.Handle; $p } })
   $run = Start-Process -FilePath $Next -ArgumentList $arguments -PassThru
-  $ended = $run.WaitForExit(240000)
+  $gone = @{}
+  $asked = @{}
+  while (-not $run.HasExited -and $clock.Elapsed.TotalSeconds -lt 240) {
+    foreach ($p in $watched) {
+      if ($p.HasExited -and -not $gone.ContainsKey($p.Id)) {
+        $gone[$p.Id] = $true
+        Say ("  process {0} ended at {1:n1} s with code {2}" -f $p.Id, $clock.Elapsed.TotalSeconds, $p.ExitCode)
+      }
+    }
+    foreach ($c in Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='taskkill.exe' OR Name='cmd.exe' OR Name LIKE '%uninstall%' OR Name LIKE 'Un_%'") {
+      $said = "$($c.Name) $($c.CommandLine)"
+      if ($said -match 'Otea|Stop-Process|taskkill|Get-CimInstance' -and $said -notmatch 'otea\.cmd' -and -not $asked.ContainsKey($said)) {
+        $asked[$said] = $true
+        Say ("  at {0:n1} s: {1}" -f $clock.Elapsed.TotalSeconds, $said)
+      }
+    }
+    Start-Sleep -Milliseconds 100
+  }
+  $ended = $run.HasExited
   $code = if ($ended) { $run.ExitCode } else { 'still running after 240 s' }
   $seconds = [int]$clock.Elapsed.TotalSeconds
   Start-Sleep -Seconds 5
@@ -67,6 +87,7 @@ function Case($label, [string[]]$agents, [string[]]$arguments) {
 }
 
 Case 'one-wait-quit' @('wait') @('--updated', '/S')
+Case 'one-wait-restart' @('wait') @('--updated', '/S', '--force-run')
 Case 'one-mcp-restart' @('mcp') @('--updated', '/S', '--force-run')
 Case 'wait-and-mcp' @('wait', 'mcp') @('--updated', '/S')
 Get-Content $log | Add-Content $env:GITHUB_STEP_SUMMARY
