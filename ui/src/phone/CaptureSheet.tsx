@@ -156,16 +156,19 @@ export function CaptureBody(p: CaptureBodyProps) {
   const ready =
     !!type &&
     p.title.trim() !== '' &&
-    !noteMissing &&
+    // While it listens the note's words are on their way: saving waits for them.
+    (!noteMissing || voice.listening) &&
     !p.posting &&
     !p.photo?.tooLarge &&
-    !picking &&
-    !voice.listening;
+    !picking;
   // The keyboard's done key: saves, or goes on to the note the board asks for.
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const save = voice.sends(() => {
     if (ready) p.onSave();
     else if (noteMissing && p.title.trim() !== '') note.current?.focus();
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save();
   };
   const pickPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     p.onPhoto(e.target.files?.[0] ?? null);
@@ -236,7 +239,6 @@ export function CaptureBody(p: CaptureBodyProps) {
             onChange={(e) => p.onNote(e.target.value)}
           />
         ) : null}
-        {voice.box}
         {p.photo ? (
           <div className="cap-photo">
             <img src={p.photo.url} alt="" />
@@ -285,7 +287,6 @@ export function CaptureBody(p: CaptureBodyProps) {
             />
             <Icon name="image" className="cam" />
           </label>
-          {type && noteField(type) !== undefined ? voice.button : null}
           <span className="lands">
             {type && p.queues
               ? t('offline.lands', { board: board.name })
@@ -296,10 +297,17 @@ export function CaptureBody(p: CaptureBodyProps) {
                   })
                 : null}
           </span>
-          <button type="submit" className="btn primary" disabled={!ready} aria-busy={p.posting}>
-            {t('phone.capture.save')}
+          {type && noteField(type) !== undefined ? voice.button : null}
+          <button
+            type="submit"
+            className="btn primary"
+            disabled={!ready || voice.closing}
+            aria-busy={p.posting}
+          >
+            {voice.closing ? t('voice.sending') : t('phone.capture.save')}
           </button>
         </div>
+        {voice.box}
         {p.error ? (
           <p className="cap-err" role="alert">
             {p.error}

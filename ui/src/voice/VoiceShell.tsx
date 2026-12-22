@@ -9,7 +9,8 @@ import { onWords, takeWords, type Waiting, waitingWords } from './kept.ts';
 import { inSight, watchSeats } from './seats.ts';
 
 // Read from the page, not from the seats: it holds even where they would be wrong.
-const boxInSight = () => [...document.querySelectorAll('.vc-box')].some(inSight);
+const boxInSight = () =>
+  [...document.querySelectorAll('.vc-bubble:not([data-leaving])')].some(inSight);
 
 function Offer({ box, words }: Waiting) {
   const [copied, setCopied] = useState(false);

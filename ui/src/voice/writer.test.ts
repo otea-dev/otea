@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { writeWords } from './write.ts';
+import { openWriter } from './writer.ts';
 
 // The browser's editing types wherever the focus is: it is used only when the focus is the box.
 
@@ -8,8 +8,9 @@ let edits: string[] = [];
 beforeEach(() => {
   edits = [];
   Object.assign(document, {
-    execCommand: (_command: string, _ui: boolean, value: string) => {
-      edits.push(`${(document.activeElement as HTMLElement).id}:${value}`);
+    execCommand: (command: string, _ui: boolean, value: string) => {
+      if (command === 'insertText')
+        edits.push(`${(document.activeElement as Element).id}:${value}`);
       return true;
     },
   });
@@ -26,6 +27,12 @@ const two = () => {
   other.id = 'other';
   return { box, other };
 };
+const into = (box: HTMLTextAreaElement, change = vi.fn()) =>
+  openWriter(
+    { field: () => box, here: () => true, change, keep: () => undefined },
+    { value: '', start: 0, end: 0 },
+  );
+const say = [{ text: 'hola', firm: true }];
 
 it('never types into another field: the box takes no focus', () => {
   const { box, other } = two();
@@ -33,23 +40,24 @@ it('never types into another field: the box takes no focus', () => {
   box.focus = () => undefined;
   other.focus();
   const change = vi.fn();
-  writeWords(box, change, { start: 0, end: 0 }, 'hola');
+  into(box, change).hear(say);
   expect(edits).toEqual([]);
   expect(change).toHaveBeenCalledTimes(1);
+  expect(box.value).toBe('hola');
 });
 
 it('never takes the focus from a field the person went on to', () => {
   const { box, other } = two();
+  const writer = into(box);
   other.focus();
-  const change = vi.fn();
-  writeWords(box, change, { start: 0, end: 0 }, 'hola');
+  writer.hear(say);
   expect(edits).toEqual([]);
-  expect(change).toHaveBeenCalledTimes(1);
+  expect(box.value).toBe('hola');
   expect(document.activeElement).toBe(other);
 });
 
 it('types into the box when the focus was on nothing to write in', () => {
   const { box } = two();
-  writeWords(box, vi.fn(), { start: 0, end: 0 }, 'hola');
+  into(box).hear(say);
   expect(edits).toEqual(['box:hola']);
 });

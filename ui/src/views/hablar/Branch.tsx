@@ -285,6 +285,27 @@ export function AskBody({
       },
     );
   };
+  // What your own words are sent as.
+  const give = () => {
+    const mine = free?.trim() ?? '';
+    if (blocked || mine === '') return;
+    if (picked !== null)
+      return answer(
+        // The assistant's question takes the option and what you add apart; an item's or a note's
+        // takes them as one text.
+        joined
+          ? { text: `${options[picked - 1] ?? ''} — ${mine}` }
+          : { option: picked, explain: mine },
+        t('hablar.ask.answered', { text: `${options[picked - 1] ?? ''} — ${mine}` }),
+      );
+    if (action)
+      return answer(
+        { option: 1, note: mine },
+        t('hablar.ask.answered', { text: options[0] ?? '' }),
+      );
+    return answer({ text: mine }, t('hablar.ask.answered', { text: mine }));
+  };
+  const sendOwn = voice.sends(give);
   return (
     // A fieldset is a group: its accessible name is the question the buttons answer, by its first
     // sentence (the whole of a long one is read in the page, not at every focus), and what it is
@@ -399,42 +420,7 @@ export function AskBody({
                 placeholder={t('sheet.qa.placeholder')}
                 onChange={(event) => setFree(event.target.value)}
               />
-              {voice.box}
               <div className="hb-foot">
-                {voice.button}
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={blocked || free.trim() === '' || voice.listening}
-                  onClick={() =>
-                    picked !== null
-                      ? answer(
-                          // The assistant's question takes the option and what you add apart; an
-                          // item's or a note's takes them as one text.
-                          joined
-                            ? { text: `${options[picked - 1] ?? ''} — ${free.trim()}` }
-                            : { option: picked, explain: free.trim() },
-                          t('hablar.ask.answered', {
-                            text: `${options[picked - 1] ?? ''} — ${free.trim()}`,
-                          }),
-                        )
-                      : action
-                        ? answer(
-                            { option: 1, note: free.trim() },
-                            t('hablar.ask.answered', { text: options[0] ?? '' }),
-                          )
-                        : answer(
-                            { text: free.trim() },
-                            t('hablar.ask.answered', { text: free.trim() }),
-                          )
-                  }
-                >
-                  {action
-                    ? t(action.kind === 'drop' ? 'hablar.act.send.drop' : 'hablar.act.send', {
-                        item: action.item,
-                      })
-                    : t('sheet.qa.send')}
-                </Button>
                 <button
                   type="button"
                   onClick={() => {
@@ -445,7 +431,23 @@ export function AskBody({
                 >
                   {t('common.cancel')}
                 </button>
+                {voice.button}
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={blocked || (free.trim() === '' && !voice.listening) || voice.closing}
+                  onClick={sendOwn}
+                >
+                  {voice.closing
+                    ? t('voice.sending')
+                    : action
+                      ? t(action.kind === 'drop' ? 'hablar.act.send.drop' : 'hablar.act.send', {
+                          item: action.item,
+                        })
+                      : t('sheet.qa.send')}
+                </Button>
               </div>
+              {voice.box}
             </div>
           )}
         </>

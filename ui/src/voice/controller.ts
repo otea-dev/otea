@@ -1,15 +1,16 @@
 // Dictation, one at a time on a page: what it is doing, and what happens on each tap. The boxes it
 // writes in are owners: each says how words go into it. Words are handed over only to their owner's
-// box, never sent anywhere; audio goes from the microphone to the model on this device and is gone.
+// box, never sent anywhere; audio goes from the microphone to the model (source.ts) and is gone.
 import { useSyncExternalStore } from 'react';
 import { bytesOf, DEFAULT_MODEL, isModel, LIGHT_MODEL, MODELS, type ModelId } from './catalog.ts';
-import { type Engine, EngineError, workerEngine } from './engine.ts';
-import { publishHearing } from './hearing.ts';
+import { type Engine, EngineError } from './engine.ts';
+import { publishHearing, publishLevel } from './hearing.ts';
 import { LiveSession, type Part } from './live.ts';
 import { dropPress, type Press, settlePress, startPress, subscribePress } from './press.ts';
 import { type Mic, openMic } from './recorder.ts';
 import { mounted, seated, watchSeats } from './seats.ts';
-import { DownloadError, download, type Held, held, remove } from './store.ts';
+import { deviceSource, type Source } from './source.ts';
+import { DownloadError, type Held } from './store.ts';
 
 export type Failure =
   | 'denied'
@@ -45,7 +46,12 @@ export interface Owner {
   offerOnly?: boolean;
   // Called each time listening starts: the box notes where its caret is and what it holds.
   begin?(): void;
+  // What is heard so far, as it changes: the box writes it where it was begun.
+  hear?(parts: Part[]): void;
+  // Every word of the listening that ended.
   insert(words: string): void;
+  // The listening is over, with words or none.
+  end?(): void;
 }
 
 export interface Deps {
@@ -72,6 +78,8 @@ export interface Deps {
     options: { onProgress?: (loaded: number, total: number) => void; signal?: AbortSignal },
   ): Promise<void>;
   remove(model: ModelId): Promise<void>;
+  // Where the engine and its model are (source.ts); this device when nothing says.
+  where?: Source['where'];
   online(): boolean;
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 }
@@ -250,11 +258,16 @@ export function createDictation(deps: Deps) {
   const broke = (error: unknown, model: ModelId) => {
     turn++;
     closeMic();
-    const firm = session?.firm() ?? '';
+    // What was seen in the box stays in it, the words still provisional with it.
+    const seen =
+      state.kind === 'listening' || state.kind === 'finishing'
+        ? state.parts.map((part) => part.text).join(' ')
+        : (session?.firm() ?? '');
     session?.cancel();
     session = null;
     deps.engine.release();
-    if (firm !== '') owner?.insert(firm);
+    if (seen !== '') owner?.insert(seen);
+    owner?.end?.();
     fail(error instanceof EngineError ? error.code : 'failed', model);
   };
 
@@ -273,8 +286,10 @@ export function createDictation(deps: Deps) {
         return current() ? deps.engine.transcribe(audio, lang) : '';
       },
       onText: (parts) => {
-        if (current() && (state.kind === 'listening' || state.kind === 'finishing'))
+        if (current() && (state.kind === 'listening' || state.kind === 'finishing')) {
+          owner?.hear?.(parts);
           set({ ...state, parts });
+        }
       },
       onError: (error) => {
         if (current()) broke(error, model);
@@ -297,7 +312,9 @@ export function createDictation(deps: Deps) {
     try {
       opened = await deps.mic(
         (samples) => {
-          if (current() && state.kind === 'listening') live.feed(samples);
+          if (!current() || state.kind !== 'listening') return;
+          publishLevel(samples);
+          live.feed(samples);
         },
         () => {
           if (!current()) return;
@@ -362,6 +379,7 @@ export function createDictation(deps: Deps) {
     session = null;
     releaseAfter(IDLE_RELEASE_MS);
     if (words !== '') owner?.insert(words);
+    owner?.end?.();
     if (lost) return fail('lost', model);
     if (words === '') return fail('empty', model);
     set({ kind: 'idle' });
@@ -380,6 +398,7 @@ export function createDictation(deps: Deps) {
     session?.cancel();
     session = null;
     if (owner) dropPress(owner.id);
+    owner?.end?.();
     set({ kind: 'idle' });
     releaseAfter(IDLE_RELEASE_MS);
   };
@@ -448,8 +467,21 @@ export function createDictation(deps: Deps) {
     }
   };
 
-  // The person's yes: only now does anything come from the model's source.
-  const accept = async () => {
+  // The person's yes: only now does anything come from the model's source. `pick`: the model
+  // chosen in the window, when it is not the one it opened with.
+  const accept = async (pick?: ModelId): Promise<void> => {
+    if (pick && state.kind === 'consent' && pick !== state.model) {
+      const mine = ++turn;
+      const there = await deps.held(pick).catch(() => null);
+      if (mine !== turn || state.kind !== 'consent') return;
+      if (!there) return fail('failed', pick);
+      deps.storage.setItem(CHOICE, pick);
+      if (there.complete) {
+        stored++;
+        return set({ kind: 'ready', model: pick });
+      }
+      set({ kind: 'consent', model: pick, held: there.bytes, total: there.total });
+    }
     const retry = state.kind === 'error' && ['network', 'corrupt', 'full'].includes(state.code);
     if (state.kind !== 'consent' && !retry) return;
     const { model } = state as { model: ModelId };
@@ -496,6 +528,7 @@ export function createDictation(deps: Deps) {
     state: () => state,
     owner: () => owner?.id ?? null,
     stored: () => stored,
+    where: (): Source['where'] => deps.where ?? 'here',
     chosen,
     held: (model: ModelId) => deps.held(model),
     subscribe: (listener: () => void) => {
@@ -590,12 +623,8 @@ const safeStorage: Deps['storage'] = {
 function browserDeps(): Deps {
   return {
     seats: { seated, mounted, watch: watchSeats },
-    engine: workerEngine(
-      () =>
-        new Worker(new URL('./dictation.worker.ts', import.meta.url), {
-          type: 'module',
-        }),
-    ),
+    // Where the words come from: the one line another source changes.
+    ...deviceSource(),
     mic: openMic,
     hold: (name) =>
       new Promise((ready) => {
@@ -611,13 +640,6 @@ function browserDeps(): Deps {
       const { held: locks = [] } = await navigator.locks.query();
       return new Set(locks.map((lock) => lock.name ?? ''));
     },
-    held: (model) => held(MODELS[model]),
-    download: async (model, options) => {
-      // Asks the browser not to take the model away when space runs short.
-      void navigator.storage?.persist?.().catch(() => false);
-      await download(MODELS[model], options);
-    },
-    remove: (model) => remove(MODELS[model]),
     online: () => navigator.onLine,
     storage: safeStorage,
   };

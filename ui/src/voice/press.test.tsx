@@ -6,6 +6,8 @@ import { type Mounted, mount, press, settle } from '../test-dom.tsx';
 import { installDictation } from './controller.ts';
 import { installPanel, useDictation } from './Dictation.tsx';
 import { fakeDictation, securePage, type Wait } from './testing.ts';
+// Read ahead: what each test holds back is the tap, not the first reading of the file.
+import './panel.tsx';
 
 // Between the tap and the microphone there are waits: the dictation's own code arriving, which tabs
 // are alive, what is on the device, the microphone itself. Whatever makes the tap stale meanwhile
@@ -74,6 +76,9 @@ function Host() {
 }
 
 const $ = (selector: string) => page?.root.querySelector<HTMLElement>(selector) ?? null;
+// The bubble over the box at work, and what each microphone says of itself.
+const bubble = () => document.querySelector<HTMLElement>('.vc-bubble:not([data-leaving])');
+const state = (box: string) => $(`#${box} .vc-mic`)?.dataset.state;
 const turns = async () => {
   for (let i = 0; i < 6; i++) await settle();
 };
@@ -121,13 +126,14 @@ describe.each(WAITS)('a tap still waiting for %s', (wait) => {
     await press($('#first .vc-mic'));
     await turns();
     // Said from the tap, whatever it is waiting for.
-    expect($('#first .vc-box')?.dataset.kind).toBe('preparing');
-    expect($('#first .vc-box')?.textContent).toContain('Preparando');
+    expect(state('first')).toBe('preparing');
+    expect(bubble()?.dataset.kind).toBe('preparing');
+    expect(bubble()?.textContent).toContain('Preparando');
     await stale();
     await act(async () => release());
     await turns();
     expect(fake.micOpen()).toBe(false);
-    expect($('.vc-box')).toBeNull();
+    expect(bubble()).toBeNull();
   });
 
   it('is replaced by a tap on another box', async () => {
@@ -139,8 +145,11 @@ describe.each(WAITS)('a tap still waiting for %s', (wait) => {
     await act(async () => release());
     await turns();
     expect(fake.micOpened()).toBeLessThanOrEqual(wait === 'mic' ? 2 : 1);
-    expect($('#first .vc-box')).toBeNull();
-    expect($('#second .vc-box')?.dataset.kind).toBe('listening');
+    expect(state('first')).toBeUndefined();
+    expect(state('second')).toBe('listening');
+    // One bubble on the page, the second box's.
+    expect(document.querySelectorAll('.vc-bubble:not([data-leaving])')).toHaveLength(1);
+    expect(bubble()?.dataset.kind).toBe('listening');
     expect(fake.micOpen()).toBe(true);
     await press($('#second .host-cancel'));
     expect(fake.micOpen()).toBe(false);
@@ -153,7 +162,8 @@ describe.each(WAITS)('a tap still waiting for %s', (wait) => {
     await turns();
     await act(async () => release());
     await turns();
-    expect($('#first .vc-box')?.dataset.kind).toBe('listening');
+    expect(state('first')).toBe('listening');
+    expect(bubble()?.dataset.kind).toBe('listening');
     expect(fake.micOpen()).toBe(true);
   });
 });

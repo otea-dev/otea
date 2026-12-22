@@ -1169,6 +1169,8 @@ export function PhoneItem(p: PhoneItemProps) {
     setAsking({ ...asking, open: false });
     make(asking.choice, text.trim());
   };
+  const submit = voice.sends(send);
+  const submitNote = noteVoice.sends(sendNote);
 
   // The note takes the focus as the sheet rises, so the keyboard comes up with it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each opening only
@@ -1639,7 +1641,7 @@ export function PhoneItem(p: PhoneItemProps) {
               value={noteText}
               aria-keyshortcuts={SEND_KEYS}
               onChange={(e) => setNoteText(e.target.value)}
-              onKeyDown={(e) => sendsOnCtrlEnter(e, sendNote)}
+              onKeyDown={(e) => sendsOnCtrlEnter(e, submitNote)}
             />
             {noteVoice.box}
             {leave.pieces.length ? (
@@ -1661,7 +1663,6 @@ export function PhoneItem(p: PhoneItemProps) {
               </div>
             ) : null}
             <div className="p-sb-acts" data-i="">
-              {noteVoice.button}
               <Button
                 variant="quiet"
                 onClick={() => {
@@ -1671,12 +1672,13 @@ export function PhoneItem(p: PhoneItemProps) {
               >
                 {t('phone.sb.cancel')}
               </Button>
+              {noteVoice.button}
               <Button
                 variant="primary"
-                disabled={!noteText.trim() || noteVoice.listening}
-                onClick={sendNote}
+                disabled={(!noteText.trim() && !noteVoice.listening) || noteVoice.closing}
+                onClick={submitNote}
               >
-                {t('notes.phone.send')}
+                {noteVoice.closing ? t('voice.sending') : t('notes.phone.send')}
               </Button>
             </div>
           </BottomSheet>
@@ -1781,11 +1783,10 @@ export function PhoneItem(p: PhoneItemProps) {
             value={text}
             aria-keyshortcuts={SEND_KEYS}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => sendsOnCtrlEnter(e, send)}
+            onKeyDown={(e) => sendsOnCtrlEnter(e, submit)}
           />
           {voice.box}
           <div className="p-sb-acts" data-i="">
-            {voice.button}
             <Button
               variant="quiet"
               onClick={() => {
@@ -1795,16 +1796,19 @@ export function PhoneItem(p: PhoneItemProps) {
             >
               {t('phone.sb.cancel')}
             </Button>
+            {voice.button}
             <Button
               variant="primary"
-              disabled={(!text.trim() && !bare) || voice.listening}
-              onClick={send}
+              disabled={(!text.trim() && !bare && !voice.listening) || voice.closing}
+              onClick={submit}
             >
-              {asking?.choice.kind === 'sendback'
-                ? commentCount
-                  ? t('notes.back.send', { count: commentCount })
-                  : t('notes.back.sendPlain')
-                : t('phone.sb.send')}
+              {voice.closing
+                ? t('voice.sending')
+                : asking?.choice.kind === 'sendback'
+                  ? commentCount
+                    ? t('notes.back.send', { count: commentCount })
+                    : t('notes.back.sendPlain')
+                  : t('phone.sb.send')}
             </Button>
           </div>
         </BottomSheet>

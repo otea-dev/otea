@@ -43,15 +43,17 @@ const textarea = (selector = 'textarea') => $<HTMLTextAreaElement>(selector);
 const appears = async (check: () => unknown) => {
   for (let i = 0; i < 400 && !check(); i++) await settle();
 };
+const bubble = () => document.querySelector('.vc-bubble:not([data-leaving])');
 const tap = async (el: Element) => {
   await press(el);
-  await appears(() => $('.vc-box'));
+  await appears(() => $('.vc-box') ?? document.querySelector('.vc-bubble[data-kind="listening"]'));
 };
 const speak = async () => {
   await act(async () => fake.speak());
   await settle();
 };
-const done = () => press(buttonNamed(page?.root as HTMLElement, 'Listo'));
+// The same microphone ends it.
+const done = () => press($('.vc-mic'));
 const retry = () => press(buttonNamed(page?.root as HTMLElement, 'Volver a intentar'));
 const caretAt = (el: HTMLTextAreaElement, at: number) => {
   el.focus();
@@ -156,9 +158,9 @@ describe('where the words go', () => {
     await act(async () => go('t2'));
     await settle();
     expect(fake.micOpen()).toBe(false);
-    expect($('.vc-box')).toBeNull();
+    expect(bubble()).toBeNull();
     expect(textarea().value).toBe('');
-    expect(textarea().hasAttribute('data-voice-hidden')).toBe(false);
+    expect(document.querySelector('.vc-mirror')).toBeNull();
     await act(async () => go('t1'));
     await settle();
     expect(textarea().value).toBe('uno mundo entero.');

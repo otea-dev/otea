@@ -1,9 +1,10 @@
-// The microphone beside a text box. The host places the button and the box it opens; the textarea
-// is hidden while the words are heard, and its text changes only when the dictation ends, at the
-// caret. The host says nothing else: the box takes a seat where it is drawn (seats.ts), and the
-// controller listens only while it is there and in sight. A box is named (with its item, topic or
-// question): words ready when it is not there wait for it (kept.ts).
-// Only the button, and what it says while the rest comes, are part of the app's first load (panel).
+// The microphone beside a text box. One tap starts and one tap ends; the words are written straight
+// into the box as they are heard (writer.ts) while a bubble over it shows it listens (bubble.ts).
+// The host places the button and, under its text box, `box`: the seat where dictation says what
+// there is to say. A box takes that seat (seats.ts) and the controller listens only while the text
+// box and its microphone are in sight. A box is named (with its item, topic or question): words
+// ready when it is not there wait for it (kept.ts).
+// Only the button and the bubble are part of the app's first load: the rest comes on the first tap.
 import {
   type ReactNode,
   type RefObject,
@@ -14,16 +15,23 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { language, t } from '../i18n/i18n.ts';
-import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
+import { type Bubble, type BubbleKind, openBubble } from './bubble.ts';
 import type { Owner, State } from './controller.ts';
-import { backAgain, boxKey, hasWords, keepWords, movedTo, onWords, takeWords } from './kept.ts';
-import type { Spot } from './panel.tsx';
+import {
+  backAgain,
+  boxKey,
+  hasWords,
+  keepWords,
+  movedTo,
+  onWords,
+  reconciled,
+  takeWords,
+} from './kept.ts';
 import { dropPress, pressingId, settlePress, startPress, subscribePress } from './press.ts';
 import { seated, takeSeat, watchSeats } from './seats.ts';
 import { voiceSupported } from './supported.ts';
-import { insertAt } from './words.ts';
-import { type Change, writeWords } from './write.ts';
+import type { Change, Writer } from './writer.ts';
 
 export type { Change };
 
@@ -48,21 +56,28 @@ const nobody = () => null;
 const IDLE: State = { kind: 'idle' };
 const idle = () => IDLE;
 const unheard = () => () => undefined;
-const NOWHERE: Spot = { before: '', after: '', start: 0, end: 0 };
+
+// The longest a send waits for the last words.
+export const SEND_WAIT_MS = 8000;
 
 const touch = () =>
   typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches === true;
 
-// Where a box's dictation is drawn, there also with nothing to draw: its seat.
+// Where a box's dictation says things, there also with nothing to say: its seat.
 export function VoiceSeat({
   id,
   box,
   field,
+  mic,
+  bare = false,
   children,
 }: {
   id: object;
   box: string;
   field?: RefObject<Element | null>;
+  mic?: RefObject<Element | null>;
+  // Nothing in it takes room.
+  bare?: boolean;
   children: ReactNode;
 }) {
   const element = useRef<HTMLDivElement>(null);
@@ -75,10 +90,11 @@ export function VoiceSeat({
       box,
       element: element.current,
       ...(field ? { field: () => field.current } : {}),
+      ...(mic ? { mic: () => mic.current } : {}),
     });
-  }, [id, box, field]);
+  }, [id, box, field, mic]);
   return (
-    <div ref={element} className={children ? undefined : 'vc-seat-empty'}>
+    <div ref={element} className={bare ? 'vc-seat-empty' : 'vc-seat'}>
       {children}
     </div>
   );
@@ -103,35 +119,58 @@ export function useDictation({
   const state = useSyncExternalStore(at?.subscribe ?? unheard, at?.state ?? idle, idle);
   const id = useRef({}).current;
   const key = boxKey(name);
+  const mic = useRef<HTMLButtonElement>(null);
   // The box as it is drawn now.
   const here = useRef({ key, onText });
   Object.assign(here.current, { key, onText });
-  // The box as it was when listening last started.
-  const begun = useRef<{ key: string; spot: Spot; change: (change: Change) => void } | null>(null);
+  // The box listening last started in, and what writes into it.
+  const begun = useRef<string | null>(null);
+  const writer = useRef<Writer | null>(null);
+  // What a screen reader is told of the last listening: its start, each firm phrase, its end.
+  const told = useRef<{ turn: number; lines: string[]; over: boolean } | null>(null);
   // A box nobody has put the caret in takes the words at its end.
   const touched = useRef(false);
 
   const hearing = state.kind === 'listening' || state.kind === 'finishing';
   const owned = at?.owner() === id;
-  // While it listens, the dictation shows only in the box it was begun in.
+  // While it listens, dictation shows only in the box it was begun in.
   const mine =
     supported &&
     owned &&
     state.kind !== 'idle' &&
     state.kind !== 'preparing' &&
-    (!hearing || begun.current?.key === key);
+    (!hearing || begun.current === key);
   const listening = mine && hearing;
   // Tapped, and not there yet: said from the tap on, whatever it waits for.
   const tapped = useSyncExternalStore(subscribePress, pressingId, nobody) === id;
   const preparing = supported && !mine && (tapped || (owned && state.kind === 'preparing'));
+  const shows: BubbleKind | null = preparing
+    ? 'preparing'
+    : !listening
+      ? null
+      : state.kind === 'finishing'
+        ? 'finishing'
+        : state.kind === 'listening' && state.loaded
+          ? 'listening'
+          : 'loading';
+  const since = state.kind === 'listening' ? state.since : null;
 
-  // Ends what is under way for this box: the tap on its way, the listening, the box it shows. For
-  // the box's own «Cancel»: what is being heard is dropped, where closing the box would keep it.
+  // Ends what is under way for this box: the tap on its way, the listening, what it says. For the
+  // box's own «Cancel», which closes the box.
   const cancel = () => {
     dropPress(id);
     const now = loaded?.dictation();
     if (now?.owner() === id) now.cancel();
   };
+  // Ends the listening and keeps its words; before it listens, ends the tap.
+  const stop = () => {
+    const now = loaded?.dictation();
+    const kind = now?.state().kind;
+    if (now?.owner() === id && (kind === 'listening' || kind === 'finishing')) void now.stop();
+    else cancel();
+  };
+  const stopNow = useRef(stop);
+  stopNow.current = stop;
 
   useEffect(() => {
     const el = field.current;
@@ -143,11 +182,7 @@ export function useDictation({
     return () => el.removeEventListener('focus', mark);
   });
 
-  useEffect(() => {
-    field.current?.toggleAttribute('data-voice-hidden', listening);
-  }, [field, listening]);
-
-  // Words that waited for this box go in at its end, once it is in sight.
+  // Words that waited for this box go in, once it is in sight.
   useEffect(() => {
     if (!supported) return;
     let unwatch: (() => void) | null = null;
@@ -161,9 +196,8 @@ export function useDictation({
         unwatch ??= watchSeats(claim);
         return;
       }
-      const words = takeWords(key);
-      if (words !== '')
-        here.current.onText((was) => insertAt(was, was.length, was.length, words).value);
+      const kept = takeWords(key);
+      if (kept) here.current.onText((was) => reconciled(was, kept));
     };
     claim();
     const off = onWords(claim);
@@ -173,20 +207,37 @@ export function useDictation({
     };
   }, [key, id, supported]);
 
-  const cancelNow = useRef(cancel);
-  cancelNow.current = cancel;
+  const open = shows !== null;
+  const bubble = useRef<Bubble | null>(null);
   useEffect(() => {
-    if (!listening && !preparing) return;
+    if (!open) return;
+    const made = openBubble({
+      box: () => field.current,
+      mic: () => mic.current,
+      stop: () => stopNow.current(),
+    });
+    bubble.current = made;
+    return () => {
+      made.close();
+      bubble.current = null;
+    };
+  }, [open, field]);
+  useEffect(() => {
+    if (shows) bubble.current?.say(shows, since);
+  }, [shows, since]);
+
+  useEffect(() => {
+    if (!open) return;
     const onEscape = (event: KeyboardEvent) => {
       // An Escape that closes an input method's candidates is the composition's own.
       if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       event.stopPropagation();
-      cancelNow.current();
+      stopNow.current();
     };
     document.addEventListener('keydown', onEscape, true);
     return () => document.removeEventListener('keydown', onEscape, true);
-  }, [listening, preparing]);
+  }, [open]);
 
   const begin = () => {
     const el = field.current;
@@ -194,28 +245,45 @@ export function useDictation({
     const placed = el !== null && (touched.current || document.activeElement === el);
     const start = placed ? (el?.selectionStart ?? value.length) : value.length;
     const end = placed ? (el?.selectionEnd ?? value.length) : value.length;
-    begun.current = {
-      key: here.current.key,
-      change: here.current.onText,
-      spot: { before: value.slice(0, start), after: value.slice(end), start, end },
-    };
-  };
-
-  const insert = (words: string) => {
-    const from = begun.current;
-    if (!from) return;
-    const box = field.current;
-    // Into the box only while it is the same one and in sight; else they wait for it.
-    if (box && movedTo(from.key) === from.key && seated(id, from.key)) {
-      writeWords(box, from.change, from.spot, words);
-    } else keepWords(from.key, words);
+    const from = here.current.key;
+    const change = here.current.onText;
+    begun.current = from;
+    told.current = { turn: (told.current?.turn ?? 0) + 1, lines: [], over: false };
+    writer.current?.close();
+    writer.current =
+      loaded?.openWriter(
+        {
+          field: () => field.current,
+          // Into the box only while it is the same one and in sight.
+          here: () => here.current.key === from && movedTo(from) === from && seated(id, from),
+          change,
+          keep: (words, was, now) => keepWords(from, words, was, now),
+        },
+        { value, start, end },
+      ) ?? null;
   };
 
   const press = () => {
-    // A second tap while the first is on its way: never mind.
-    if (preparing) return cancel();
+    // A second tap while the first is on its way, or with the models' window open: never mind.
+    if (preparing || (owned && state.kind === 'consent')) return cancel();
     const tap = startPress(id);
-    const owner: Owner = { id, box: key, lang: language(), begin, insert };
+    const owner: Owner = {
+      id,
+      box: key,
+      lang: language(),
+      begin,
+      hear: (parts) => {
+        const lines = parts.filter((part) => part.firm).map((part) => part.text);
+        if (told.current) told.current.lines = lines;
+        writer.current?.hear(parts);
+      },
+      insert: (words) => writer.current?.hear([{ text: words, firm: true }]),
+      end: () => {
+        if (told.current) told.current.over = true;
+        writer.current?.close();
+        writer.current = null;
+      },
+    };
     loadPanel().then(
       (ready) => {
         // The tap may be over by the time the chunk came.
@@ -227,38 +295,98 @@ export function useDictation({
     );
   };
 
+  // A box's send, to be used in its place: while it listens it first ends the listening, waits a
+  // moment for the last words, and then sends what is seen.
+  const [closing, setClosing] = useState(false);
+  const [due, setDue] = useState(0);
+  const send = useRef<(() => void) | null>(null);
+  const asked = useRef<string | null>(null);
+  const sends = (now: () => void) => {
+    send.current = now;
+    return () => {
+      if (closing) return;
+      if (!listening) return send.current?.();
+      setClosing(true);
+      asked.current = key;
+      const last = loaded?.dictation().stop();
+      const enough = new Promise<void>((resolve) => setTimeout(resolve, SEND_WAIT_MS));
+      void Promise.race([last, enough]).then(() => {
+        setClosing(false);
+        setDue((n) => n + 1);
+      });
+    };
+  };
+  // After the box has drawn its new words, with the send of that drawing.
+  useEffect(() => {
+    if (due && asked.current === here.current.key) send.current?.();
+  }, [due]);
+
+  const live = state.kind === 'listening';
+  const downloading = mine && state.kind === 'downloading';
+  const label = t(live || preparing ? 'voice.stopDictating' : 'voice.dictate');
   const button =
     supported && !disabled ? (
       <button
+        ref={mic}
         type="button"
         className="vc-mic"
-        aria-label={t('voice.dictate')}
-        data-tip={touch() ? undefined : t('voice.dictate')}
-        aria-pressed={listening || preparing}
+        data-state={
+          preparing
+            ? 'preparing'
+            : listening && live
+              ? 'listening'
+              : downloading
+                ? 'downloading'
+                : undefined
+        }
+        aria-label={label}
+        data-tip={touch() ? undefined : label}
+        // The box keeps the focus and a phone's keyboard stays as it was.
+        onMouseDown={(event) => event.preventDefault()}
         onClick={press}
       >
         <Icon name="mic" />
+        {downloading ? (
+          <svg className="vc-ring" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="16" />
+            <circle
+              className="vc-ring-done"
+              cx="18"
+              cy="18"
+              r="16"
+              pathLength="100"
+              strokeDasharray={`${(100 * state.loaded) / Math.max(1, state.total)} 100`}
+            />
+          </svg>
+        ) : null}
       </button>
     ) : null;
 
-  const shows = preparing ? (
-    <section className="vc-box" aria-label={t('voice.title')} data-kind="preparing">
-      <p role="status">{t('voice.starting')}</p>
-      <div className="vc-acts">
-        <Button size="sm" onClick={cancel}>
-          {t('voice.cancel')}
-        </Button>
-      </div>
-    </section>
-  ) : mine && panel && at ? (
-    <panel.VoiceBox at={at} state={state} spot={begun.current?.spot ?? NOWHERE} />
-  ) : null;
+  const heard = told.current;
+  const lines = heard
+    ? [t('voice.listening'), ...heard.lines, ...(heard.over ? [t('voice.ended')] : [])]
+    : [];
+  const says = mine && ['downloading', 'checking', 'ready', 'error'].includes(state.kind);
 
   const box = supported ? (
-    <VoiceSeat id={id} box={key} field={field}>
-      {shows}
+    <VoiceSeat id={id} box={key} field={field} mic={mic} bare={!says}>
+      <div className="visually-hidden" role="log">
+        {lines.map((line, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the lines are only added to
+          <p key={`${heard?.turn}:${index}`}>{line}</p>
+        ))}
+      </div>
+      {panel && at && says ? <panel.VoiceLine at={at} state={state} /> : null}
+      {panel && at && owned ? (
+        <panel.VoiceChooser
+          at={at}
+          state={state}
+          open={mine && state.kind === 'consent'}
+          mic={mic.current}
+        />
+      ) : null}
     </VoiceSeat>
   ) : null;
 
-  return { supported, listening, button, box, cancel };
+  return { supported, listening, closing, button, box, cancel, sends };
 }
