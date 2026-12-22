@@ -243,7 +243,8 @@ function Body({
   const { refused } = useUnsentIn(project, task);
   // The ones written before this page was opened.
   const earlierQueued = inQueue.filter((c) => ![...went.values()].some((s) => s.id === c.id));
-  const unsent = [...drafts.values()].filter((d) => d.text.trim() !== '');
+  // Words that would be a note: the desk's change of one already left, kept with them, is not.
+  const unsent = [...drafts.values()].filter((d) => !d.edit && d.text.trim() !== '');
   const present = notes.filter((n) => !n.earlier);
   const notesCount = present.length + earlierQueued.length + unsent.length;
 
