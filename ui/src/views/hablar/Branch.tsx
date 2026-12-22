@@ -19,6 +19,7 @@ import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import type { Item } from '../../types.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
 import { shortSaid } from '../detail/frame.ts';
 import {
   askDraftKeyOf,
@@ -209,6 +210,14 @@ export function AskBody({
   // Writing an answer of your own on a phone: its box stands over the keyboard, as the one at the foot.
   const own = useRef<HTMLDivElement>(null);
   useAboveKeyboard(own, app.phone && free !== null, true);
+  // On a phone the answer can be spoken into its box.
+  const freeBox = useRef<HTMLTextAreaElement>(null);
+  const voice = useDictation({
+    field: freeBox,
+    disabled: !app.phone,
+    enabled: free !== null,
+    onText: (change) => setFree((was) => change(was ?? '')),
+  });
   // The options that need your words: the ones marked, and any that promises them (a label that
   // says «te escribo…» is never sent as it reads).
   // The first option of a card that acts does what it says: its note has a box of its own.
@@ -383,17 +392,20 @@ export function AskBody({
                 </p>
               )}
               <textarea
+                ref={freeBox}
                 rows={2}
                 value={free}
                 aria-label={action ? t('hablar.act.note') : t('hablar.ask.other')}
                 placeholder={t('sheet.qa.placeholder')}
                 onChange={(event) => setFree(event.target.value)}
               />
+              {voice.box}
               <div className="hb-foot">
+                {voice.button}
                 <Button
                   variant="primary"
                   size="sm"
-                  disabled={blocked || free.trim() === ''}
+                  disabled={blocked || free.trim() === '' || voice.listening}
                   onClick={() =>
                     picked !== null
                       ? answer(

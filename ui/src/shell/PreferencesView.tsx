@@ -11,6 +11,7 @@ import { Seg } from '../kit/Seg.tsx';
 import { NotifyGroup } from '../notify/NotifyGroup.tsx';
 import { InstallHint, wantsInstallLine } from '../offline/InstallHint.tsx';
 import { type ReviewDetail, reviewDetail, setReviewDetail } from '../review-detail.ts';
+import { VoiceSettings } from '../voice/VoiceSettings.tsx';
 import { QuickPrefs } from './Preferences.tsx';
 import { prefsScope } from './prefs-model.ts';
 
@@ -82,6 +83,9 @@ export function PreferencesView({
           </button>
         </PageSection>
         <NotifyGroup />
+        <PageSection name={t('voice.section')} stack>
+          <VoiceSettings />
+        </PageSection>
         {wantsInstallLine(app.phone) ? (
           <PageSection name={t('prefs.sec.app')} stack>
             <InstallHint />

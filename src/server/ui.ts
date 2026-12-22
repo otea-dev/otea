@@ -39,6 +39,18 @@ function localizedManifest(c: Context, path: string): Response {
   return c.body(JSON.stringify(described), 200, { 'content-type': 'application/manifest+json' });
 }
 
+// What the page and its workers may connect to: Otea itself and, for dictation, the public source
+// of its speech models (Hugging Face and the hosts its downloads are served from). The models run
+// in the page and nothing else leaves it.
+const PAGE_HEADERS = {
+  'content-security-policy':
+    "connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co",
+  // Isolated, the speech engine may use the device's cores (SharedArrayBuffer). `credentialless`
+  // keeps other sites' pictures in a note loading, sent without cookies.
+  'cross-origin-opener-policy': 'same-origin',
+  'cross-origin-embedder-policy': 'credentialless',
+};
+
 export function mountUi(app: Hono<OteaEnv>, uiDir: string): void {
   const index = join(uiDir, 'index.html');
   if (!existsSync(index)) {
@@ -50,6 +62,7 @@ export function mountUi(app: Hono<OteaEnv>, uiDir: string): void {
   app.use('*', async (c, next) => {
     await next();
     if (!c.req.path.startsWith('/assets/')) c.header('cache-control', 'no-cache');
+    for (const [name, value] of Object.entries(PAGE_HEADERS)) c.header(name, value);
   });
   // The built scripts and styles go compressed to a browser that accepts it (an installed app
   // downloads all of them to open without the PC, often over a slow link). Fonts and images are

@@ -16,6 +16,7 @@ import { studioPreview } from './es/studio-preview.ts';
 import { surfaces } from './es/surfaces.ts';
 import { toca } from './es/toca.ts';
 import { topics } from './es/topics.ts';
+import { voice } from './es/voice.ts';
 import type { Catalog } from './i18n.ts';
 
 // La interfaz en español: neutro, profesional, de tú. Las palabras de la interfaz son las del diseño
@@ -89,4 +90,5 @@ export const es: Catalog = {
   ...projects,
   ...topics,
   ...guide,
+  ...voice,
 };

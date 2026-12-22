@@ -21,6 +21,7 @@ import { toast } from '../kit/pop/toast.tsx';
 import { Seg } from '../kit/Seg.tsx';
 import { captureId, QUEUE_MAX_MB, type QueuedCapture } from '../offline/capture-queue.ts';
 import { enqueue, queueAvailable } from '../offline/queue-store.ts';
+import { useDictation } from '../voice/Dictation.tsx';
 import { BottomSheet } from './BottomSheet.tsx';
 import {
   type BoardPick,
@@ -72,6 +73,8 @@ export type CaptureBodyProps = {
   error?: string | undefined;
   titleRef?: Ref<HTMLInputElement>;
   photoRef?: Ref<HTMLInputElement>;
+  // The sheet is up: closing it ends a dictation into the note.
+  open?: boolean;
   onPick: () => void;
   onChoose: (name: string) => void;
   onTitle: (v: string) => void;
@@ -143,9 +146,20 @@ export function CaptureBody(p: CaptureBodyProps) {
   const type = board?.type;
   const hint = hintOf(p);
   const note = useRef<HTMLTextAreaElement>(null);
+  const voice = useDictation({
+    field: note,
+    enabled: p.open !== false && !picking,
+    onText: (change) => p.onNote(change(p.note)),
+  });
   const noteMissing = board?.noteNeeded !== undefined && p.note.trim() === '';
   const ready =
-    !!type && p.title.trim() !== '' && !noteMissing && !p.posting && !p.photo?.tooLarge && !picking;
+    !!type &&
+    p.title.trim() !== '' &&
+    !noteMissing &&
+    !p.posting &&
+    !p.photo?.tooLarge &&
+    !picking &&
+    !voice.listening;
   // The keyboard's done key: saves, or goes on to the note the board asks for.
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -221,6 +235,7 @@ export function CaptureBody(p: CaptureBodyProps) {
             onChange={(e) => p.onNote(e.target.value)}
           />
         ) : null}
+        {voice.box}
         {p.photo ? (
           <div className="cap-photo">
             <img src={p.photo.url} alt="" />
@@ -269,6 +284,7 @@ export function CaptureBody(p: CaptureBodyProps) {
             />
             <Icon name="image" className="cam" />
           </label>
+          {type && noteField(type) !== undefined ? voice.button : null}
           <span className="lands">
             {type && p.queues
               ? t('offline.lands', { board: board.name })
@@ -570,6 +586,7 @@ export function CaptureSheet() {
           queues={app.sync.offline && queueAvailable()}
           error={error}
           titleRef={titleRef}
+          open={cap.open}
           onPick={() => setPicking((v) => !v)}
           onChoose={(name) => {
             // Back to the title in the same press, so the keyboard stays.

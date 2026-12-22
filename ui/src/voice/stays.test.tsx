@@ -147,7 +147,7 @@ it('writes at the caret, and sends nothing until the person presses Send', async
   expect(sent).toEqual([]);
 
   await press(root.querySelector('.hb-send'));
-  expect(sent.map((s) => s.url.split('/api/')[1])).toEqual(['conversation']);
+  expect(sent.map((s) => s.url.split('/api/')[1])).toEqual(['conversation/messages']);
   const body = sent[0]?.body;
   const words = body instanceof FormData ? body.get('text') : (body as { text: string }).text;
   expect(words).toBe('Hola mundo entero. y adiós');

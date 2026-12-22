@@ -19,6 +19,7 @@ import { OrbBand } from '../../orb/OrbBand.tsx';
 import { keepInView } from '../../phone/keep-in-view.ts';
 import { statusWord } from '../../presence.ts';
 import type { ItemView, TypeView } from '../../types.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
 import { closerOf, type Facts } from './facts.ts';
 import { reopenedToastOf, resumedToastOf, stuckToastOf, toastOf } from './frame.ts';
 import { type Lands, type MoveChoice, type MovePlan, moveSaysOf } from './moves.ts';
@@ -266,6 +267,17 @@ export function Acts({
   const following = useRef<(() => void) | null>(null);
   const freeBox = useRef<HTMLTextAreaElement>(null);
   useEffect(() => () => following.current?.(), []);
+  // On a phone the answer can be spoken into its box (the desk's sheet has the system's dictation).
+  const voice = useDictation({
+    field: freeBox,
+    disabled: !app.phone,
+    onText: (change) =>
+      setFreeText((was) => {
+        const next = change(was);
+        keepDraft(draftStore(), answerKey, next);
+        return next;
+      }),
+  });
   const agent = facts.agent;
   const says = (c: MoveChoice | null) =>
     c ? moveSaysOf(c, { agent, round: facts.round, word, back }) : null;
@@ -599,10 +611,12 @@ export function Acts({
               }}
             />
           </label>
+          {voice.box}
           <div className="actions" ref={sendRow}>
+            {voice.button}
             <Button
               variant="primary"
-              disabled={!answer || offline}
+              disabled={!answer || offline || voice.listening}
               onClick={() => {
                 // An agent's question (otea ask) takes the answer with no move; an old handoff
                 // that asked is answered by sending it back with it.

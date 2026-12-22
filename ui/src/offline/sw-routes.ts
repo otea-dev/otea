@@ -6,6 +6,8 @@
 //   on the next open. Never the sign-in link (/auth), which must reach the PC to set its cookie
 //   (P3C-1), nor `/`, which the PC answers by opening the last project.
 // - static: the page's own files, listed when it was built (precached). Cache first.
+// - runtime: dictation's speech engine, listed when it was built but not downloaded at install:
+//   cache first, kept the first time it is asked for.
 // - data: what the read views show. The network first; when the PC does not answer, the last
 //   answer that came back, marked as such (see offline headers below).
 // - home: `/`, the home-screen shortcut's. The PC first (it opens the last project); without the
@@ -13,7 +15,7 @@
 // - network: everything else, untouched: writes, the live stream, evidence files, pairing and the
 //   phone settings, the notification settings, other origins.
 
-export type SwRoute = 'shell' | 'home' | 'static' | 'data' | 'network';
+export type SwRoute = 'shell' | 'home' | 'static' | 'runtime' | 'data' | 'network';
 
 const PROJECT_PREFIX = /^\/p\/[^/]+(?=\/)/;
 
@@ -34,6 +36,7 @@ export function swRoute(
   request: SwRequest,
   origin: string,
   precached: ReadonlySet<string>,
+  runtime: ReadonlySet<string> = new Set(),
 ): SwRoute {
   if (request.method !== 'GET') return 'network';
   const url = new URL(request.url);
@@ -48,6 +51,7 @@ export function swRoute(
     const page = url.pathname.startsWith('/p/') || url.pathname === '/pair';
     return page ? 'shell' : 'network';
   }
+  if (runtime.has(url.pathname)) return 'runtime';
   return precached.has(url.pathname) ? 'static' : 'network';
 }
 

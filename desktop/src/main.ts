@@ -70,6 +70,7 @@ import {
 import { type DeskNotice, type Snapshot, type Watch, watchItems, watchNotices } from './live.ts';
 import { FRAME_MS } from './marks.ts';
 import { externalUrl, navigationVerdict } from './navigation.ts';
+import { permissionCheck, permissionRequest } from './permissions.ts';
 import { type Answer, pickProject, type Question, samePath } from './pick.ts';
 import type { PickerState } from './picker.ts';
 import { quitDecision, waitForSync } from './quit-wait.ts';
@@ -390,6 +391,14 @@ class Shell {
         preload: join(import.meta.dirname, 'preload.cjs'),
       },
     });
+    // The microphone (dictation, which runs in the page) goes to the desk's own page only.
+    const session = this.win.webContents.session;
+    session.setPermissionRequestHandler((_contents, permission, answer, details) => {
+      answer(permissionRequest(permission, details, this.connection?.url));
+    });
+    session.setPermissionCheckHandler((_contents, permission, origin, details) =>
+      permissionCheck(permission, origin, details, this.connection?.url),
+    );
     // The switcher opens another project in this window: the tray and the notices follow it.
     this.win.webContents.on('did-navigate', (_event, url) => this.follow(url));
     this.win.webContents.setWindowOpenHandler(({ url }) => {

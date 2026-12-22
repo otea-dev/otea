@@ -42,6 +42,7 @@ import { useKeyboardInset } from '../../phone/CaptureSheet.tsx';
 import { useSideWord, valueWord } from '../../preset-words.ts';
 import { roundsOf } from '../../rounds.ts';
 import type { Evidence, ItemView, TypeView } from '../../types.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
 import { evidenceWords } from '../toca/phone.ts';
 import { Acts, type ActsMode } from './Acts.tsx';
 import { Body, type Sec } from './Body.tsx';
@@ -896,6 +897,9 @@ export function PhoneItem(p: PhoneItemProps) {
   const [pickIn, setPickIn] = useState<number | null>(null);
   const noteBtn = useRef<HTMLButtonElement>(null);
   const noteArea = useRef<HTMLTextAreaElement>(null);
+  // Speaking the note, or the answer of a send back, into its box.
+  const noteVoice = useDictation({ field: noteArea, onText: setNoteText, enabled: noting });
+  const voice = useDictation({ field: area, onText: setText, enabled: !!asking?.open });
   const inset = useKeyboardInset(!!asking?.open || noting || pickIn !== null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each opening only
   useLayoutEffect(() => {
@@ -1405,6 +1409,7 @@ export function PhoneItem(p: PhoneItemProps) {
               onChange={(e) => setNoteText(e.target.value)}
               onKeyDown={(e) => sendsOnCtrlEnter(e, sendNote)}
             />
+            {noteVoice.box}
             {leave.pieces.length ? (
               <div className="nt-pstrip" data-i="">
                 <div className="nt-apick-l">
@@ -1424,10 +1429,15 @@ export function PhoneItem(p: PhoneItemProps) {
               </div>
             ) : null}
             <div className="p-sb-acts" data-i="">
+              {noteVoice.button}
               <Button variant="quiet" onClick={() => setNoting(false)}>
                 {t('phone.sb.cancel')}
               </Button>
-              <Button variant="primary" disabled={!noteText.trim()} onClick={sendNote}>
+              <Button
+                variant="primary"
+                disabled={!noteText.trim() || noteVoice.listening}
+                onClick={sendNote}
+              >
                 {t('notes.phone.send')}
               </Button>
             </div>
@@ -1535,14 +1545,20 @@ export function PhoneItem(p: PhoneItemProps) {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => sendsOnCtrlEnter(e, send)}
           />
+          {voice.box}
           <div className="p-sb-acts" data-i="">
+            {voice.button}
             <Button
               variant="quiet"
               onClick={() => setAsking((a) => (a ? { ...a, open: false } : a))}
             >
               {t('phone.sb.cancel')}
             </Button>
-            <Button variant="primary" disabled={!text.trim() && !bare} onClick={send}>
+            <Button
+              variant="primary"
+              disabled={(!text.trim() && !bare) || voice.listening}
+              onClick={send}
+            >
               {asking?.choice.kind === 'sendback'
                 ? commentCount
                   ? t('notes.back.send', { count: commentCount })

@@ -182,7 +182,7 @@ describe('dictation', () => {
       light: true,
     });
     expect(w.mic.open).toBe(false);
-    await w.dictation.useLight();
+    await w.dictation.switchToLight();
     expect(w.dictation.state()).toMatchObject({ kind: 'consent', model: 'whisper' });
   });
 

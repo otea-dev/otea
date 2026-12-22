@@ -31,13 +31,14 @@ import { Pop } from '../../kit/pop/Pop.tsx';
 import { cleared, toast } from '../../kit/pop/toast.tsx';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import { endsWithHash, noteWords } from '../../topics.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
 import { draftStore, keepDraft, readDraft, talkDraftKeyOf } from '../detail/note-draft.ts';
 
 // Where you write to your assistant: the words, files to attach (picked, pasted or dropped, the
-// way a new item takes them), three suggestions to start from, and Enviar. Dictation is the
-// system's own (the phone's keyboard, or what dictation.ts points at on a computer). The send
-// carries an Idempotency-Key kept until it lands, so a send that was repeated (a phone that never
-// heard back) is one message.
+// way a new item takes them), three suggestions to start from, and Enviar. Dictation is Otea's own,
+// on the device (voice/), where the page can use the microphone; elsewhere the system's own is
+// pointed at (dictation.ts). The send carries an Idempotency-Key kept until it lands, so a send
+// that was repeated (a phone that never heard back) is one message.
 
 // The name of the first file whose content can no longer be read, else null.
 export async function unreadableOf(files: readonly File[]): Promise<string | null> {
@@ -234,10 +235,27 @@ export function Composer({
   const room = useRoom();
   const folded = app.phone && room && !compact && !inOpenTopic;
   const opened = menu && folded;
+  // Otea's own dictation: the words go to the box they were spoken into, also when another place
+  // of the conversation is open by then.
+  const voice = useDictation({
+    field,
+    disabled: !canWrite,
+    onText: (change) => {
+      if (nowAt.current.place === place && nowAt.current.project === project) setText(change);
+      else keepDraft(draftStore(), draftAt, change(readDraft(draftStore(), draftAt)));
+    },
+  });
   const large = drafts.find(({ file }) => tooLarge(file));
   const words = text.trim();
   const ready =
-    (words !== '' || drafts.length > 0) && !large && !offline && canWrite && !busy && !blocked;
+    (words !== '' || drafts.length > 0) &&
+    !large &&
+    !offline &&
+    canWrite &&
+    !busy &&
+    !blocked &&
+    // Never half a dictation: it ends (or is cancelled) first.
+    !voice.listening;
 
   // The line that says the send failed sits under the box, which a small or zoomed window keeps
   // below its fold: out of sight, it is said over the page too. In sight, once is enough (D-0607d1).
@@ -536,6 +554,7 @@ export function Composer({
           ) : null}
         </div>
       ) : null}
+      {voice.box}
       <div className="hb-input">
         <textarea
           ref={field}
@@ -571,7 +590,8 @@ export function Composer({
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
-        {dictation && canWrite && !offline && text === '' ? (
+        {voice.button}
+        {dictation && !voice.supported && canWrite && !offline && text === '' ? (
           <button
             type="button"
             className="hb-dictate"
