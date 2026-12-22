@@ -1075,7 +1075,7 @@ export function PhoneItem(p: PhoneItemProps) {
     setNoting(true);
   };
   const sendNote = () => {
-    if (!leave || !noteText.trim()) return;
+    if (!noting || !leave || !noteText.trim()) return;
     setNoting(false);
     leave.send(noteText.trim(), anchor);
   };
@@ -1174,7 +1174,7 @@ export function PhoneItem(p: PhoneItemProps) {
   const bare = asking?.choice.kind === 'sendback' && !!p.notes?.review?.commented;
   const commentCount = p.notes?.review?.count ?? 0;
   const send = () => {
-    if (!asking || (!text.trim() && !bare)) return;
+    if (!asking?.open || (!text.trim() && !bare)) return;
     setAsking({ ...asking, open: false });
     make(asking.choice, text.trim());
   };

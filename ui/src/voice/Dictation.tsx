@@ -17,6 +17,7 @@ import {
 import { createPortal } from 'react-dom';
 import { language, t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
+import { toast } from '../kit/index.ts';
 import type { Owner, State } from './controller.ts';
 import {
   backAgain,
@@ -160,9 +161,25 @@ export function useDictation({
             : 'loading';
   const since = state.kind === 'listening' ? state.since : null;
 
-  // Ends what is under way for this box: the tap on its way, the listening, what it says. For the
-  // box's own «Cancel», which closes the box.
+  // A send pressed while it listens, waiting for the last words: the box it was pressed in, and what
+  // ends the watch on it.
+  const asked = useRef<{ box: string; done: () => void } | null>(null);
+  const [closing, setClosing] = useState(false);
+  const unask = () => {
+    asked.current?.done();
+    asked.current = null;
+    setClosing(false);
+  };
+  // The person left that box before its words came: what they pressed is off, and they are told.
+  const leftUnsent = () => {
+    unask();
+    toast({ msg: t('voice.send.left') });
+  };
+
+  // Ends what is under way for this box: the tap on its way, the listening, what it says, a send
+  // that waits. For the box's own «Cancel», which closes the box.
   const cancel = () => {
+    unask();
     dropPress(id);
     const now = loaded?.dictation();
     if (now?.owner() === id) now.cancel();
@@ -305,28 +322,36 @@ export function useDictation({
 
   // A box's send, to be used in its place: while it listens it first ends the listening, waits a
   // moment for the last words, and then sends what is seen.
-  const [closing, setClosing] = useState(false);
   const [due, setDue] = useState(0);
   const send = useRef<(() => void) | null>(null);
-  const asked = useRef<string | null>(null);
   const sends = (now: () => void) => {
     send.current = now;
     return () => {
       if (closing) return;
       if (!listening) return send.current?.();
       setClosing(true);
-      asked.current = key;
+      const mine = { box: key, done: () => {} };
+      asked.current = mine;
+      mine.done = watchSeats(() => {
+        if (asked.current === mine && !seated(id, mine.box)) leftUnsent();
+      });
       const last = loaded?.dictation().stop();
       const enough = new Promise<void>((resolve) => setTimeout(resolve, SEND_WAIT_MS));
       void Promise.race([last, enough]).then(() => {
+        if (asked.current !== mine) return;
         setClosing(false);
         setDue((n) => n + 1);
       });
     };
   };
   // After the box has drawn its new words, with the send of that drawing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each send that is due
   useEffect(() => {
-    if (due && asked.current === here.current.key) send.current?.();
+    const waiting = asked.current;
+    if (!due || !waiting) return;
+    if (waiting.box !== here.current.key || !seated(id, waiting.box)) return leftUnsent();
+    unask();
+    send.current?.();
   }, [due]);
 
   const live = state.kind === 'listening';
