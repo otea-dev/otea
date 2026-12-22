@@ -364,8 +364,7 @@ export const detail = {
   'notes.review.saved': 'Nota guardada en «{title}»: va con la devolución.',
   'notes.review.notice': {
     one: '{count} nota va con la devolución; si apruebas, queda como nota de esta ronda.',
-    other:
-      '{count} notas van con la devolución; si apruebas, quedan como notas de esta ronda.',
+    other: '{count} notas van con la devolución; si apruebas, quedan como notas de esta ronda.',
   },
   'notes.pick.pageZone': 'una zona de la página {n}',
   'notes.pick.pagePoint': 'un punto de la página {n}',
@@ -396,11 +395,9 @@ export const detail = {
   // words are optional, and the button says what it does.
   'notes.back.lead': {
     one: 'Tu nota ya va con la devolución. Si quieres, escribe algo más: es opcional.',
-    other:
-      'Tus {count} notas ya van con la devolución. Si quieres, escribe algo más: es opcional.',
+    other: 'Tus {count} notas ya van con la devolución. Si quieres, escribe algo más: es opcional.',
   },
-  'notes.back.leadNone':
-    'Todavía no dejaste notas en los archivos: escribe qué hay que cambiar.',
+  'notes.back.leadNone': 'Todavía no dejaste notas en los archivos: escribe qué hay que cambiar.',
   'notes.back.send': {
     one: 'Devolver con {count} nota',
     other: 'Devolver con {count} notas',
