@@ -188,15 +188,18 @@ export function PictureView({
 
   // The size of the change, for the rail: how many of the sizes changed, or the capture's size and
   // how much taller or shorter it came (a banner more is 159 px, said at once).
-  const sameSizes = variants.filter(
+  const changedSizes = variants.filter(
     (v) => v.before && v.after && v.before.evidence.sha256 !== v.after.evidence.sha256,
   ).length;
   const sizeWord = (() => {
     if (variants.length > 1)
-      return rv(sameSizes === variants.length ? 'group.all' : 'group.changed', {
-        changed: sameSizes,
-        total: variants.length,
-      });
+      // None changed is no change to tell: the row says it is the same.
+      return changedSizes === 0
+        ? ''
+        : rv(changedSizes === variants.length ? 'group.all' : 'group.changed', {
+            changed: changedSizes,
+            total: variants.length,
+          });
     if (!A) return '';
     const dh = Bs ? Math.round(A.h - Bs.h) : 0;
     return `${A.w}×${A.h}${dh === 0 ? '' : ` · ${dh > 0 ? '+' : '−'}${Math.abs(dh)} px`}`;

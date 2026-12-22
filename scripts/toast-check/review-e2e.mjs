@@ -257,7 +257,7 @@ const TITLE = 'Mostrar el IVA en el carrito';
 let item;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-async function desk(browser, link, { width, height, scheme }) {
+async function desk(browser, link, { width, height, scheme, before }) {
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme: scheme,
@@ -274,6 +274,7 @@ async function desk(browser, link, { width, height, scheme }) {
     'response',
     (r) => api(r.url()) && asked.push(`${Date.now()} < ${r.status()} ${api(r.url())}`),
   );
+  await before?.(page);
   await page.goto(link);
   await page.getByText(TITLE).first().click();
   const open = page.getByRole('button', { name: /Leer uno a uno|Revisar la entrega/ }).first();
@@ -688,17 +689,21 @@ async function main() {
 
     // A file freed to save disk space, said in the same way.
     if (out) {
-      const freed = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });
-      await freed.page.route(
-        (url) => url.pathname.endsWith(`/api/items/${item}`),
-        async (route) => {
-          const response = await route.fetch();
-          const body = await response.json();
-          for (const e of body.evidence)
-            if (e.filename === 'ajustes.json') e.freedAt = new Date().toISOString();
-          await route.fulfill({ response, json: body });
-        },
-      );
+      const freeIt = async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        for (const e of body.evidence)
+          if (e.filename === 'ajustes.json') e.freedAt = new Date().toISOString();
+        await route.fulfill({ response, json: body });
+      };
+      const freed = await desk(browser, server.link, {
+        width: 1366,
+        height: 820,
+        scheme: 'light',
+        // Set before the item is read, which is where the review takes its files from.
+        before: (page) =>
+          page.route((url) => url.pathname.endsWith(`/api/items/${item}`), freeIt),
+      });
       await freed.open.click();
       await sleep(1500);
       await row(freed.page, 'ajustes.json');
