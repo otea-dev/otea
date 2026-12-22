@@ -1,15 +1,16 @@
 // The `otea wait` and `otea mcp` of agents that run from the desktop app's own files
 // (desktop/src/cut.ts): which a restart into the update cuts, said before it, and which it ended
-// are not running again, said after. Only what main read from the system is said; a list that did
-// not arrive says nothing.
+// are not running again, said after. Only what main read from the system is said: before a restart a
+// list that did not arrive is said to be unknown, never taken for none; after it, it says nothing.
 import { useEffect, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { desktopUpdate } from './view.ts';
 
 export type CutLine = { kind: 'wait' | 'mcp'; who?: string; count: number };
-export type Cut = { ends: boolean; lines: CutLine[] };
+export type Cut = { ends: boolean; lines: CutLine[]; unknown?: true };
 
 const NOTHING: Cut = { ends: false, lines: [] };
+const UNKNOWN: Cut = { ...NOTHING, unknown: true };
 // The longest the page waits for the list: shorter than main waits for the page's answer to
 // «restart now?».
 const WAIT_MS = 4_000;
@@ -48,9 +49,10 @@ export function askCut(): Promise<Cut> | undefined {
       asked,
       (raw) => {
         const cut = raw as Partial<Cut> | null;
-        return { ends: cut?.ends === true, lines: readLines(cut?.lines) };
+        const read: Cut = { ends: cut?.ends === true, lines: readLines(cut?.lines) };
+        return cut?.unknown === true ? { ...read, unknown: true } : read;
       },
-      NOTHING,
+      UNKNOWN,
     )
   );
 }
@@ -58,11 +60,15 @@ export function askCut(): Promise<Cut> | undefined {
 const key = (line: CutLine) => `${line.kind} ${line.who ?? ''}`;
 // What the person had on the screen when they pressed «Restart and update».
 const seen = new Set<string>();
-export const sawCut = (lines: readonly CutLine[]): void => {
+const UNSEEN = '?';
+export const sawCut = ({ lines, unknown }: Cut): void => {
   for (const line of lines) seen.add(key(line));
+  if (unknown) seen.add(UNSEEN);
 };
-export const unseenCut = (lines: readonly CutLine[]): boolean =>
-  lines.some((line) => !seen.has(key(line)));
+export const unseenCut = ({ lines, unknown }: Cut): boolean =>
+  (unknown === true && !seen.has(UNSEEN)) || lines.some((line) => !seen.has(key(line)));
+// Something to put on the screen before a restart.
+export const hasCut = ({ lines, unknown }: Cut): boolean => unknown === true || lines.length > 0;
 
 // The list for the window about the new version: asked when `ask` turns true. `read` is the same
 // question, for a press that comes before the answer.

@@ -205,6 +205,7 @@ export const shell = {
     other:
       '{count} agents are working. It is better to wait for them to finish: their terminals still use the earlier version.',
   },
+  'update.cut.unknown': 'Otea could not tell which agents are open.',
   'update.cut.ends': 'Updating closes these:',
   'update.cut.stays': 'These stay open on the earlier version until you reopen them:',
   'update.cut.stopped': 'Closed by the update and not open again:',

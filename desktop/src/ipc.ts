@@ -1,7 +1,7 @@
 // The main process's side of the preload's calls. Every handler checks who is asking (the frame's
 // URL) and what it was asked (the argument's type and value) before it does anything: the window
 // may be sent to a page that is not the app's, and a page's argument is never trusted.
-import type { CutLine } from './cut.ts';
+import type { Coming, CutLine } from './cut.ts';
 import type { PickerState } from './picker.ts';
 import { type Recent, recentRoot } from './recent.ts';
 import { booleanArg } from './settings.ts';
@@ -149,7 +149,7 @@ export type UpdateDesk = {
   updateAnswerRestart(go: boolean): void;
   // The agents' processes a restart would cut, and after an update those it ended that are not
   // running again (cut.ts). Takes nothing from the page.
-  updateCut(): Promise<{ ends: boolean; lines: CutLine[] }>;
+  updateCut(): Promise<Coming>;
   updateStopped(): Promise<CutLine[]>;
   // Open the release page of the new version (or the latest), or the list of releases, in the browser.
   updateOpenRelease(which?: 'current' | 'all'): void;

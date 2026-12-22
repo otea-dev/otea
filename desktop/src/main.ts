@@ -918,9 +918,11 @@ class Shell {
     if (
       this.update?.kind === 'restart' &&
       this.updates.center.view().phase === 'ready' &&
-      this.fromServerPage(this.win.webContents.getURL()) &&
-      (await this.cut.before()).lines.length > 0
+      this.fromServerPage(this.win.webContents.getURL())
     ) {
+      // None to cut, and known to be none: nothing to show first.
+      const coming = await this.cut.before();
+      if (coming.lines.length === 0 && !coming.unknown) return this.actOnUpdate();
       this.show();
       if (!(await this.updates.confirmRestart())) return;
     }

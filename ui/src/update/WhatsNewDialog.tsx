@@ -6,7 +6,7 @@ import { Icon } from '../kit/Icon.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
 import { workersOf } from '../listening.ts';
 import { agentCounts, agentRows } from '../shell/topbar-model.ts';
-import { CutList, sawCut, useCut, useStopped } from './Cut.tsx';
+import { CutList, hasCut, sawCut, useCut, useStopped } from './Cut.tsx';
 import { RestartNewer } from './RestartNewer.tsx';
 import {
   closeWindow,
@@ -108,8 +108,8 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
   // Restarts only over what is on the screen: a list that arrives after the press is shown first.
   const restart = async () => {
     const list = cut ?? (await readCut());
-    if (!cut && list.lines.length > 0) return;
-    sawCut(list.lines);
+    if (!cut && hasCut(list)) return;
+    sawCut(list);
     await bridge?.restart();
   };
   return (
@@ -173,6 +173,11 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
         ) : null}
         {ready && cut ? (
           <CutList title={t(cut.ends ? 'update.cut.ends' : 'update.cut.stays')} lines={cut.lines} />
+        ) : null}
+        {ready && cut?.unknown ? (
+          <p className="wn-warn" role="status">
+            {t('update.cut.unknown')}
+          </p>
         ) : null}
         <CutList title={t('update.cut.stopped')} lines={stopped} />
         {npm ? (

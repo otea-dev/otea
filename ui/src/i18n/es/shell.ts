@@ -206,6 +206,7 @@ export const shell = {
     other:
       '{count} agentes están trabajando. Conviene esperar a que terminen: sus terminales usan todavía la versión anterior.',
   },
+  'update.cut.unknown': 'Otea no pudo saber qué agentes están abiertos.',
   'update.cut.ends': 'Al actualizar se cierran:',
   'update.cut.stays':
     'Estos siguen abiertos con la versión anterior hasta que los vuelvas a abrir:',

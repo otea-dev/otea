@@ -71,7 +71,7 @@ export function UpdateHost() {
     };
     // Nor over agents' processes the person has not been shown: the window lists them.
     const cut = go ? askCut() : undefined;
-    if (cut) void cut.then(({ lines }) => answer(!unseenCut(lines)));
+    if (cut) void cut.then((list) => answer(!unseenCut(list)));
     else answer(go);
   }, [view]);
 

@@ -27,7 +27,7 @@ const en = {
   folderMissing: (dir: string) => `There is no folder ${dir}.`,
   installing: 'Otea is still being installed. It opens by itself as soon as the installer is done.',
   updating: 'Updating Otea…',
-  updatingNote: 'It reopens by itself. It usually takes under a minute.',
+  updatingNote: 'It reopens when the install is done. It usually takes under a minute.',
   otherServer: 'Another Otea server is running',
   otherServerDetail: (version: string | undefined) =>
     `An otea serve of ${version ? `version ${version}` : 'an earlier version'} is running, and this app cannot use it. Otea can end it and start its own.`,
@@ -88,7 +88,7 @@ const es: Copy = {
   folderMissing: (dir) => `No existe la carpeta ${dir}.`,
   installing: 'Otea todavía se está instalando. Se abre sola en cuanto termine el instalador.',
   updating: 'Actualizando Otea…',
-  updatingNote: 'Se vuelve a abrir sola. Suele tardar menos de un minuto.',
+  updatingNote: 'Se abre al terminar la instalación. Suele tardar menos de un minuto.',
   otherServer: 'Hay otro servidor de Otea corriendo',
   otherServerDetail: (version) =>
     `Hay un otea serve de ${version ? `la versión ${version}` : 'una versión anterior'} corriendo, y esta app no puede usarlo. Otea puede cerrarlo y abrir el suyo.`,

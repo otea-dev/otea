@@ -215,9 +215,12 @@ const isRun = (value: unknown): value is Run => {
   );
 };
 
+// What a restart now would end (`ends`) or leave on the earlier version; `unknown`: the system gave
+// no list, which is not the same as none.
+export type Coming = { ends: boolean; lines: CutLine[]; unknown?: true };
+
 export type Cut = {
-  // What a restart now would end (`ends`) or leave on the earlier version.
-  before(): Promise<{ ends: boolean; lines: CutLine[] }>;
+  before(): Promise<Coming>;
   // Keeps what runs now, right before the installer ends it. Never throws.
   record(): Promise<void>;
   // The installer did not start: nothing was ended.
@@ -277,7 +280,10 @@ export function createCut(o: {
   };
   let held = false;
   return {
-    before: async () => ({ ends, lines: lines((await list())?.runs ?? []) }),
+    before: async () => {
+      const now = await list();
+      return now ? { ends, lines: lines(now.runs) } : { ends, lines: [], unknown: true };
+    },
     record,
     holdQuit: (quit) => {
       if (!ends || held) return false;

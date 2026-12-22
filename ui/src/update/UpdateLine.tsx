@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
-import { askCut } from './Cut.tsx';
+import { askCut, hasCut } from './Cut.tsx';
 import { checkedLabel } from './look.ts';
 import { RestartNewer } from './RestartNewer.tsx';
 import { lookForUpdates, openWindow, useLookError, useLooking, useUpdate } from './store.ts';
@@ -102,7 +102,7 @@ const restartLabel = (restarting: UpdateView['restarting']) =>
 // This line lists nothing: with agents' processes to cut, the window opens and lists them.
 async function restartFromLine(): Promise<void> {
   const cut = await askCut();
-  if (cut && cut.lines.length > 0) openWindow({ of: 'next', done: false });
+  if (cut && hasCut(cut)) openWindow({ of: 'next', done: false });
   else await desktopUpdate()?.restart();
 }
 
