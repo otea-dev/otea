@@ -135,6 +135,15 @@ describe('a review over several steps', () => {
     expect((await approve('spolish', second.handoff)).status).toBe(200);
   });
 
+  it('says on the item’s page which hand-in it shows, for the page’s own moves to carry', async () => {
+    const page = async () => (await (await call('/items/CRI-1')).json()) as { handIn?: string };
+    const first = await handIn();
+    expect((await page()).handIn).toBe(first.handoff);
+    await nextStep();
+    const second = await handIn();
+    expect((await page()).handIn).toBe(second.handoff);
+  });
+
   // The person's own step, after both reviews.
   const toPolish = async () => {
     await nextStep();

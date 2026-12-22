@@ -17,6 +17,7 @@ import {
   restorePair,
   saveDraft,
 } from '../api.ts';
+import { inkPublished } from '../editor/publish-motion.ts';
 import type { PairWorkspace } from '../pair.ts';
 import type { ReadyDraft } from '../use-board-draft.ts';
 import { changeText, problemText } from '../words.ts';
@@ -170,6 +171,7 @@ function SinglePublishDialog({
       setBusy(false);
       onClose();
       onPublished(result.record);
+      inkPublished(document.querySelector('.se'));
       const board = result.record.collection;
       const view = board ? (
         <a className="bsp-tlink" href={`#/b/${encodeURIComponent(board)}`}>

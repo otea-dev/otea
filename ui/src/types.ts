@@ -203,6 +203,10 @@ export type Evidence = {
   createdAt: string;
   actor: Actor;
   channel: string;
+  // When the file was freed to save disk space: the entry stands, the file is away.
+  freedAt?: string;
+  // While the freed file waits in the trash: the days of use it has left there.
+  trashDaysLeft?: number;
 };
 
 // A relation as the detail lists it: how it reads from the item, and where the other item stands.
@@ -240,6 +244,8 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   advice?: Advice[];
   // While it waits for the person: commits of other branches its branch carries into main.
   carried?: Carried[];
+  // While it waits for the person: which hand-in this is, for the page's moves to carry.
+  handIn?: string;
   // While it waits for the person: the delivery changes no code, and why, as its handoff said.
   noChange?: { why: string; by: string };
   // Otea's own run of the project's checks on the commit handed in (src/app/checks-run.ts).

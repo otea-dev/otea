@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creatures } from '../../../../src/core/board/testing.ts';
+import { moveItem } from '../../api.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
@@ -166,9 +167,9 @@ const app = (phone: boolean): App =>
     },
   });
 
-function open(item: ItemView, phone = false) {
+function open(item: ItemView, phone = false, move?: App['move']) {
   page = mount(
-    <AppTestProvider value={app(phone)}>
+    <AppTestProvider value={{ ...app(phone), ...(move ? { move } : {}) }}>
       <ItemSheet
         item={item}
         full={false}
@@ -194,7 +195,7 @@ const frames = async (n = 40) => {
   }
 };
 async function openReader(root: HTMLElement) {
-  await press(named(root, /leer uno a uno/i));
+  await press(named(root, /leer uno a uno|revisar la entrega/i));
   expect(dialog()).not.toBeNull();
   return dialog() as HTMLElement;
 }
@@ -378,6 +379,40 @@ describe('Devolver on the item page', () => {
     await frames(15);
     expect(root.querySelector('.notes textarea')).not.toBeNull();
     expect(send(root)).toBeDefined();
+  });
+});
+
+// The server refuses a move made of an older hand-in only if the move says which one it saw.
+describe('the page’s own Aprobar and Devolver', () => {
+  const real = async (id: string, to: string, reason = '') => moveItem(id, to, reason);
+  const seen = { ...review(0), evidence: [], handIn: 'sconcept:3' } as ItemView;
+  const movesOf = (sent: { url: string; body: unknown }[]) =>
+    sent.filter((s) => s.url.endsWith('/move')).map((s) => s.body);
+
+  for (const phone of [false, true]) {
+    it(`say which hand-in the page shows, on the ${phone ? 'phone' : 'desk'}`, async () => {
+      const sent = stubServer();
+      const root = open(seen, phone, real);
+      const approve = () =>
+        [...root.querySelectorAll<HTMLButtonElement>('button.primary')].find((b) =>
+          /aprobar/i.test(b.textContent ?? ''),
+        );
+      // It asks first (a required part is missing): the second press, a moment later, approves.
+      await press(approve());
+      await act(() => new Promise<void>((done) => setTimeout(done, 500)));
+      await press(approve());
+      await frames(5);
+      expect(movesOf(sent)).toEqual([{ handoff: 'sconcept:3', to: 'sanimate' }]);
+    });
+  }
+
+  it('say nothing of a page that was left', async () => {
+    const sent = stubServer();
+    open(seen, false, real);
+    page?.unmount();
+    page = undefined;
+    await real('CRI-1', 'sanimate');
+    expect(movesOf(sent)).toEqual([{ to: 'sanimate' }]);
   });
 });
 

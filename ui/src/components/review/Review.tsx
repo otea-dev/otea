@@ -500,6 +500,25 @@ function Shell({
     handle.leaving = null;
   };
 
+  // Words typed or changed and not saved stay on the item as notes of the round: approving loses
+  // none of them. False when one could not be saved.
+  const keepTyped = async (): Promise<boolean> => {
+    for (const [key, d] of drafts) {
+      const text = d.text.trim();
+      const was = pending.find((n) => n.id === d.id);
+      if (!text || !note) continue;
+      if (d.id === undefined) {
+        if (!evidence.some((e) => e.id === d.evidence)) continue;
+        const anchor = noteAnchor(d.evidence, d.anchor, roundsOf(draftItem(d)));
+        if (!(await note.onSend(text, anchor))) return false;
+      } else if (was && text !== was.text) {
+        if (!(await note.onEdit?.(was.id, text))) return false;
+      } else continue;
+      forget(key);
+    }
+    return true;
+  };
+
   // Sent once: further presses wait until the page takes it, or says it did not.
   const approveNow = async () => {
     if (!approval || approving.current) return;
@@ -511,6 +530,12 @@ function Shell({
       approving.current = false;
       setAsked(null);
       setStopped(still);
+      return;
+    }
+    if (!(await keepTyped())) {
+      approving.current = false;
+      setAsked(null);
+      setRefusal(rv('notes.failed'));
       return;
     }
     if (!openNow.current) return;
@@ -701,14 +726,18 @@ function Shell({
     [pin, notesOf, writing, showing, renderFile, focus, startFile, marked],
   );
 
+  // Nothing handed in yet (a question with files): no round is named, and nothing is «all seen».
+  const noRound = data.hand?.rounds.length === 0;
   const progress = !data.hand
     ? data.failed
       ? rv('progress.unread')
       : rv('progress.reading')
-    : count.unseen === 0
-      ? rv('progress.done')
-      : rv('progress.unseen', { n: count.unseen, total: count.total });
-  const title = data.hand ? rv('round.review', { n: review.round }) : rv('title');
+    : noRound
+      ? rv('progress.none')
+      : count.unseen === 0
+        ? rv('progress.done')
+        : rv('progress.unseen', { n: count.unseen, total: count.total });
+  const title = data.hand && !noRound ? rv('round.review', { n: review.round }) : rv('title');
   const order = [...review.changed, ...review.folded, ...review.others];
   const place = order.findIndex((i) => i.key === current?.key) + 1;
   const editing = writing?.id === undefined ? undefined : notes.find((n) => n.id === writing.id);

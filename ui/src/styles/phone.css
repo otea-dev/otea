@@ -612,6 +612,24 @@
     -webkit-tap-highlight-color: transparent;
     transition: color 120ms var(--ease);
   }
+  /* the line under the tab you are on (phone/tab-line.ts) */
+  .tabbar .tab-line {
+    position: absolute;
+    left: 0;
+    bottom: calc(3px + env(safe-area-inset-bottom, 0px));
+    width: 32px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--you);
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .tabbar .tab-line {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+  }
   .tabbar .tab .ic {
     width: 24px;
     height: 24px;
@@ -1262,6 +1280,26 @@
 .p-item .acts {
   margin-top: 14px;
 }
+/* A stuck item's or one set aside's buttons (Retomar, Reasignar) at a thumb's size. */
+.p-item .acts .btn {
+  min-height: 44px;
+}
+/* «Rama e integración», a fold as its siblings are. */
+.p-branch > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.p-branch > summary::-webkit-details-marker {
+  display: none;
+}
+.p-branch[open] > summary .ic {
+  transform: rotate(180deg);
+}
+.p-branch .p-more .n {
+  flex: none;
+  font: 400 12px var(--sans);
+  color: var(--warn);
+}
 /* The rounds of the step, one segment: Ronda N · … · Comparar. */
 .p-rseg {
   min-inline-size: 0;
@@ -1280,7 +1318,10 @@
   display: none;
 }
 .p-rseg button {
-  flex: 1 0 96px;
+  /* as wide as its words, never cutting one: the tabs share the row and scroll only past it */
+  flex: 1 0 auto;
+  padding-inline: 8px;
+  white-space: nowrap;
   min-height: 52px;
   border-radius: 10px;
   display: flex;
@@ -1392,12 +1433,12 @@
 }
 .p-shot {
   position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   padding: 0;
   border: 0;
   cursor: pointer;
-  height: 124px;
   border-radius: 10px;
   overflow: hidden;
   background: var(--fig);
@@ -1408,22 +1449,42 @@
 .p-shot img {
   display: block;
   width: 100%;
-  height: calc(100% - 22px);
+  height: 102px;
   object-fit: contain;
 }
+.p-shot .ev-freed-thumb {
+  min-height: 102px;
+}
+/* A freed file's row says so on a line of its own. */
+.p-card .p-file:has(.ev-freed-said) {
+  flex-wrap: wrap;
+}
+.p-file .ev-freed-said {
+  flex-basis: 100%;
+  font: 400 12px / 1.35 var(--sans);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+/* The whole name, on as many lines as it takes, and what changed beside it: never over the picture. */
 .p-shot .cap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 22px;
-  padding: 3px 10px 4px;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: baseline;
+  gap: 2px 6px;
+  padding: 4px 8px 5px;
   background: var(--sheet);
-  font: 400 11px var(--mono);
+  font: 400 11px / 1.35 var(--mono);
   color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.p-shot .cap .nm {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p-card .p-file .fn {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .p-files {
   margin-top: 10px;
@@ -1465,7 +1526,8 @@
 }
 .p-diff-head {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font: 600 13px var(--sans);
 }
 .p-diff ul {
@@ -1541,12 +1603,7 @@
   color: var(--you);
 }
 .p-shot .mk {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: color-mix(in oklch, var(--sheet) 90%, transparent);
+  padding: 0;
 }
 .p-file.changed .ch {
   color: var(--you);

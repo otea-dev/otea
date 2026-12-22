@@ -134,7 +134,7 @@
   border-radius: 12px;
   background: var(--sheet);
   box-shadow: 0 0 0 1px var(--rule);
-  animation: ns-in 560ms var(--ease) both;
+  animation: o-resolve 420ms var(--o-glide) 80ms backwards;
 }
 .phonenote .pn-ic {
   flex: none;
@@ -218,7 +218,7 @@
   box-shadow: 0 0 0 1px var(--rule);
   display: grid;
   gap: 14px;
-  animation: ns-in 560ms var(--ease) both;
+  animation: o-resolve 420ms var(--o-glide) 80ms backwards;
   transition:
     opacity 320ms var(--ease),
     transform 320ms var(--ease);
@@ -236,12 +236,6 @@
 .nextstep[data-leaving] {
   opacity: 0;
   transform: translateY(-6px);
-}
-@keyframes ns-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }
 .nextstep h4 {
   font: 450 20px / 1.2 var(--serif);
@@ -342,16 +336,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nextstep {
-    animation-duration: 320ms;
+  .nextstep,
+  .phonenote {
+    animation: o-fade 160ms var(--o-drift) both;
   }
   .nextstep[data-leaving] {
     transform: none;
-  }
-  @keyframes ns-in {
-    from {
-      opacity: 0;
-    }
   }
 }
 .head {

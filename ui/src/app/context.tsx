@@ -465,6 +465,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
+// For a piece that is also drawn outside the app (a test, a preview): null there.
+export const useAppIfAny = (): App | null => useContext(AppContext);
+
 export function useApp(): App {
   const app = useContext(AppContext);
   if (!app) throw new Error('useApp outside AppProvider');

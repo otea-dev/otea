@@ -7,6 +7,7 @@ import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
+import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
 import type { HandInItem, Progress, Verdict } from '../../src/core/hand-in.ts';
 import type { Reason } from '../../src/core/landing-reason.ts';
@@ -255,6 +256,17 @@ export function expectHandIn(id: string, to: string, handoff: string): void {
   looked.set(id, { to, handoff, until: Date.now() + 3000 });
 }
 
+// The hand-off each open item page shows: every move made of that item while it is open says it,
+// so a page that has not heard of a newer one approves and sends back nothing.
+const onScreen = new Map<string, string>();
+export function showsHandIn(id: string, handoff: string | undefined): () => void {
+  if (handoff === undefined) return () => undefined;
+  onScreen.set(id, handoff);
+  return () => {
+    if (onScreen.get(id) === handoff) onScreen.delete(id);
+  };
+}
+
 export async function moveItem(
   id: string,
   to: string,
@@ -264,8 +276,9 @@ export async function moveItem(
   const seen = looked.get(id);
   const mine = seen && seen.to === to ? seen : undefined;
   if (mine) looked.delete(id);
+  const handoff = mine && Date.now() < mine.until ? mine.handoff : onScreen.get(id);
   await post(`/api/items/${encodeURIComponent(id)}/move`, {
-    ...(mine && Date.now() < mine.until ? { handoff: mine.handoff } : {}),
+    ...(handoff === undefined ? {} : { handoff }),
     to,
     ...(reason === '' ? {} : { reason }),
     ...(choice ? { choice } : {}),
@@ -377,11 +390,15 @@ export async function fetchHandIn(id: string, signal: AbortSignal): Promise<Hand
 
 // What the person judged of a file in the review, kept on the server for the desk and the phone:
 // answered with the hand-in as it stands after it.
+export const REVIEW_MARKED = 'otea:review-marked';
 export async function postReviewMark(
   id: string,
   mark: { evidence: number; round: number; seen?: boolean; verdict?: Verdict | null },
 ): Promise<HandInView> {
-  return post(`/api/items/${encodeURIComponent(id)}/review-marks`, mark);
+  const answer = await post(`/api/items/${encodeURIComponent(id)}/review-marks`, mark);
+  // What else counts what is left to see reads it again (the item's bar).
+  window.dispatchEvent(new Event(REVIEW_MARKED));
+  return answer as HandInView;
 }
 
 // The review's send-back as one request: its notes, the verdicts and the move, or nothing. Sent
@@ -748,6 +765,22 @@ export async function fetchRolePrompt(
 
 export async function fetchProjectSettings(signal: AbortSignal): Promise<ProjectSettings> {
   return (await get('/api/project/settings', signal)).json();
+}
+
+// Disk space (src/app/disk.ts): what the project takes, what each time would free, and the choice.
+export async function fetchDiskSpace(signal: AbortSignal): Promise<DiskView> {
+  return (await get('/api/project/space', signal)).json();
+}
+
+export async function postFreeAfter(after: FreeAfter): Promise<DiskView> {
+  return post('/api/project/space', { after });
+}
+
+// Files back from the trash: an item's, or one of its files (by its evidence id).
+export async function postRestore(
+  what: { item: string } | { evidence: number },
+): Promise<{ restored: { files: number; held: number } }> {
+  return post('/api/project/space/restore', what);
 }
 
 // Otea's pre-push hook in every repo of the project that has none (Publicar's offer, P2S-R3-1).

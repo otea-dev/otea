@@ -6,16 +6,19 @@ import { t } from '../../i18n/i18n.ts';
 // what changed in plain words and the pictures. Closed unless the person opens it; never removed.
 export function TechDetails({
   notices = 0,
+  title,
   children,
 }: {
   // How many warnings wait inside: said on the summary, so a closed fold does not hide a problem.
   notices?: number | undefined;
+  // What the fold is called: «Detalles técnicos», or what it holds when that is only the branch.
+  title?: string | undefined;
   children: ReactNode;
 }) {
   return (
     <details className="tech" data-c>
       <summary>
-        <span>{t('tech.title')}</span>
+        <span>{title ?? t('tech.title')}</span>
         {notices > 0 ? <small>{t('tech.notices', { count: notices })}</small> : null}
       </summary>
       <div className="tech-body">{children}</div>

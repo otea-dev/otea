@@ -1,6 +1,7 @@
 import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { viewportOf } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
+import { Freed, isFreed } from '../evidence/Freed.tsx';
 import { useReview } from './context.tsx';
 import type { ReviewItem } from './model.ts';
 import { CodeView } from './views/CodeView.tsx';
@@ -99,7 +100,47 @@ function OtherView({ item }: { item: ReviewItem }) {
   );
 }
 
+// A file freed to save disk space has no contents to draw: it says so, as everywhere, and no view
+// asks for it (which would read as «cannot be read»). What is still there is compared and drawn.
 export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean }) {
+  const sides = item.pairs ?? [
+    { after: item.after, ...(item.before ? { before: item.before } : {}) },
+  ];
+  const gone = [
+    ...new Map(
+      sides
+        .flatMap((p) => [p.after, p.before])
+        .flatMap((f) => (f && isFreed(f) ? [[f.id, f] as const] : [])),
+    ).values(),
+  ];
+  if (gone.length === 0) return <Drawn item={item} compact={compact} />;
+  const pairs = sides.flatMap((p) => {
+    if (!p.after || isFreed(p.after)) return [];
+    return [p.before && !isFreed(p.before) ? p : { after: p.after }];
+  });
+  const [first] = pairs;
+  const { before: _before, pairs: _pairs, ...rest } = item;
+  return (
+    <>
+      {gone.map((file) => (
+        <Freed key={file.id} evidence={file} />
+      ))}
+      {first?.after ? (
+        <Drawn
+          item={{
+            ...rest,
+            after: first.after,
+            ...('before' in first && first.before ? { before: first.before } : {}),
+            ...(item.pairs ? { pairs } : {}),
+          }}
+          compact={compact}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function Drawn({ item, compact }: { item: ReviewItem; compact: boolean }) {
   switch (item.kind) {
     case 'picture':
       return <PictureItem item={item} compact={compact} />;

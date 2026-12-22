@@ -33,7 +33,12 @@ const PASS_MS = 3000;
 
 // How the press came: the second click of a double-click or double-tap (`detail` 2 or more), or a key
 // held down (each repeat clicks the button). Neither is a second, deliberate press.
-export type PressHow = { detail?: number | undefined; held?: boolean | undefined };
+// `typed`: notes typed in the reader and sent with this press, not yet read back into the thread.
+export type PressHow = {
+  detail?: number | undefined;
+  held?: boolean | undefined;
+  typed?: number | undefined;
+};
 
 export type Caution = {
   // Presses a move: the line to show while it waits for a second press, null when it goes.
@@ -43,24 +48,38 @@ export type Caution = {
   line: string;
   clear: () => void;
   // The reader's second press has passed; the page's own button, which it presses for it, is the same
-  // press and goes through without asking again.
-  letThrough: (to: string) => void;
+  // press and goes through without asking again. `wrote`: the press left notes of its own first (the
+  // desk's review), which update the item; the server still holds the move to the hand-in seen.
+  letThrough: (to: string, wrote?: boolean) => void;
 };
+
+// The item as it stands, whatever was written on it since: its key without its last update.
+const unwritten = (key: string): string => key.replace(/:\d{4}-\d\d-\d\dT[\d:.]+Z:/, ':');
 
 export function useCaution(
   key: string,
-  caution: ((choice: MoveChoice) => string | null) | undefined,
+  caution: ((choice: MoveChoice, typed?: number) => string | null) | undefined,
 ): Caution {
-  const [warned, setWarned] = useState<(Warned & { choice: MoveChoice; at: number }) | null>(null);
+  const [warned, setWarned] = useState<
+    (Warned & { choice: MoveChoice; at: number; typed: number }) | null
+  >(null);
+  // The line asked for still stands while the item says it, with the note typed for it already in the
+  // thread or still on its way there.
+  const stands = (w: { choice: MoveChoice; line: string; typed: number }): boolean =>
+    (caution?.(w.choice) ?? null) === w.line ||
+    (w.typed > 0 && (caution?.(w.choice, w.typed) ?? null) === w.line);
   // The page's button pressed for the reader: one press, for this move, for a few seconds.
-  const pass = useRef<{ key: string; to: string; until: number } | null>(null);
+  const pass = useRef<{ key: string; to: string; until: number; wrote: boolean } | null>(null);
   const press = (choice: MoveChoice, how?: PressHow) => {
     const to = choice.move.to;
-    const line = caution?.(choice) ?? null;
+    const typed = how?.typed ?? 0;
+    const line = caution?.(choice, typed) ?? null;
     const now = Date.now();
     const passed = pass.current;
     pass.current = null;
-    if (line !== null && passed && passed.key === key && passed.to === to && now < passed.until) {
+    const same =
+      !!passed && (passed.wrote ? unwritten(passed.key) === unwritten(key) : passed.key === key);
+    if (line !== null && passed && same && passed.to === to && now < passed.until) {
       setWarned(null);
       return null;
     }
@@ -68,9 +87,12 @@ export function useCaution(
       if (warned !== null) setWarned(null);
       return null;
     }
-    const asked = warned?.key === key && warned.to === to && warned.line === line;
+    const asked =
+      warned?.key === key &&
+      warned.to === to &&
+      (typed > 0 ? warned.line === line : stands(warned));
     if (!asked) {
-      setWarned({ key, to, line, choice, at: now });
+      setWarned({ key, to, line, choice, at: now, typed });
       return line;
     }
     // Asked already: a press so soon, or the second of a double-click, or a held key, is not the answer.
@@ -79,17 +101,16 @@ export function useCaution(
     setWarned(null);
     return null;
   };
-  const letThrough = (to: string) => {
-    pass.current = { key, to, until: Date.now() + PASS_MS };
+  const letThrough = (to: string, wrote = false) => {
+    pass.current = { key, to, wrote, until: Date.now() + PASS_MS };
   };
   // Lets a question settle: what was asked is forgotten, the next press asks again.
   const clear = () => setWarned(null);
   // Read afresh at every render: the question stands only while the item is the same and the sentence
   // says what it said when it was asked.
-  const fresh = warned && warned.key === key ? (caution?.(warned.choice) ?? null) : null;
   return {
     press,
-    line: warned && fresh !== null && fresh === warned.line ? fresh : '',
+    line: warned && warned.key === key && stands(warned) ? warned.line : '',
     clear,
     letThrough,
   };

@@ -63,6 +63,24 @@ describe('the third step, where the page holds no state of its own (the dialog)'
   });
 });
 
+describe('a step reads done only when something proves it', () => {
+  const done = (root: HTMLElement) =>
+    [...root.querySelectorAll('.cs-steps > li')].map((li) => li.hasAttribute('data-done'));
+
+  it('marks none for a path or a text copied, and all of them once the assistant is there', async () => {
+    page = mount(<Harness bare />);
+    await settle();
+    const root = page.root;
+    await press(buttonNamed(root, 'Copiar ruta'));
+    await press(buttonNamed(root, 'Copiar el texto'));
+    expect(done(root)).toEqual([false, false, false]);
+    expect(root.querySelector('.cs-line[data-drawn]')).toBeNull();
+
+    await act(async () => change(there));
+    expect(done(root)).toEqual([true, true, true]);
+  });
+});
+
 describe('the third step', () => {
   it('says nothing until the text is copied, then waits, then says it is connected from the state', async () => {
     page = mount(<Harness />);

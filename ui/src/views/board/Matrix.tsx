@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { mappedScales, type ScaleRole } from '../../../../src/core/board/analysis.ts';
 import type { BoardDefinition } from '../../../../src/core/board/model.ts';
 import { roleWord } from '../../board-studio/words.ts';
 import { t } from '../../i18n/i18n.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { sweepIn } from '../../motion/sweep-in.ts';
 import type { Item } from '../../types.ts';
 import {
   type Axes,
@@ -70,6 +71,17 @@ export function MatrixView({
       behavior: reduced() ? 'auto' : 'smooth',
     });
   }, [picking]);
+  // It arrives all at once: one sweep down it, the axes, the grid and the lists as the line passes.
+  useLayoutEffect(() => {
+    const box = root.current;
+    if (!box) return;
+    return sweepIn(
+      box,
+      [...box.querySelectorAll<HTMLElement>(':scope > div, .mx-body > *')].filter(
+        (el) => !el.classList.contains('mx-body'),
+      ),
+    );
+  }, []);
   const axes = axesOf(def, picked);
   if (!axes) return null;
   const m = matrixOf(def, items, axes);

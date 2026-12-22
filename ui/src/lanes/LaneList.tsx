@@ -65,6 +65,8 @@ export type LaneListProps = {
   blocks: LaneBlock[];
   universe?: Universe;
   sink?: boolean;
+  // Rows new in your lane come down it (Te toca).
+  arrivals?: boolean;
   drawInOnMount?: boolean | { delay?: number };
   onRow?: (key: string) => void;
   handle?: Ref<LaneListHandle>;
@@ -205,6 +207,7 @@ export function LaneList({
   blocks,
   universe,
   sink = false,
+  arrivals = false,
   drawInOnMount = false,
   onRow,
   handle,
@@ -218,6 +221,9 @@ export function LaneList({
     snap: null,
   });
   const universeRef = useRef(universe);
+  // Another list shown in the same place: its rows were not waiting to arrive.
+  const shownList = useRef(list);
+  const listName = list;
   // While the list first draws in, the data still arriving (the feed, the agents) lands in place.
   const born = useRef(0);
   universeRef.current = universe;
@@ -284,12 +290,10 @@ export function LaneList({
       if (ghosted.size !== ghosts.size || [...ghosted.keys()].some((k) => !ghosts.has(k))) {
         setGhosts(ghosted);
       }
-      runHandoff(
-        list,
-        A,
-        redraw,
-        universeRef.current ? { universe: universeRef.current } : {},
-      ).then(() => {
+      runHandoff(list, A, redraw, {
+        ...(universeRef.current ? { universe: universeRef.current } : {}),
+        arrivals: arrivals && shownList.current === listName,
+      }).then(() => {
         setGhosts((now) => {
           const next = new Map(now);
           for (const k of ghosted.keys()) next.delete(k);
@@ -304,6 +308,7 @@ export function LaneList({
       redraw();
     }
     last.current = { blocks, sig, snap: snap(list, universeRef.current) };
+    shownList.current = listName;
     // Which rows stand somewhere else than at the last commit (their place among the blocks or
     // their top): they ignore a tap for a moment.
     const at = new Map<string, string>();

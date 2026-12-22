@@ -570,6 +570,9 @@ export type ItemView = ItemWithEvents & {
   // While it waits for the person: the commits of other branches its branch carries into the base,
   // as its handoff saw them (app/carried.ts). Said beside Aprobar, never a block.
   carried?: Carried[];
+  // While it waits for the person: which hand-in this is (app/hand-in-rounds.ts). The page's moves
+  // carry it, so one made of an older one is refused.
+  handIn?: string;
   // While it waits for the person: the delivery changes no code, and why, as its handoff said
   // (otea handoff --no-changes). Said beside Aprobar.
   noChange?: NoChange;
@@ -682,6 +685,7 @@ export function showItem(
     ...(changed === undefined ? {} : { requestChanged: changed }),
     ...(advice.length === 0 ? {} : { advice }),
     ...(carried.length === 0 ? {} : { carried }),
+    ...(item.turn === 'human' ? { handIn: handInIdOf(ctx, item) } : {}),
     ...(noChange === undefined ? {} : { noChange }),
     ...(checks === undefined ? {} : { checks }),
     ...(noChecks === undefined ? {} : { noChecks }),

@@ -15,6 +15,8 @@ export function sheetParts(o: {
   grab: Element | null | undefined;
   items: readonly Element[];
   grow?: boolean;
+  // The sheet's first way up, with its edge arched (sheet-arch.ts).
+  arch?: { kf: Keyframe[]; ms: number } | undefined;
 }): Part[] {
   const g = o.grow ? ' scale(0.92)' : '';
   const g1 = o.grow ? ' scale(1)' : '';
@@ -27,7 +29,7 @@ export function sheetParts(o: {
       SHEET,
       'settle',
       0,
-      { d1: 0 },
+      { d1: 0, open: o.arch },
     ),
     part(o.grab, { transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }, 360, 'ink', 120, {
       d1: 0,

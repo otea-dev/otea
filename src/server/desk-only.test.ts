@@ -32,6 +32,9 @@ const DESK_ONLY: DeskRoute[] = [
   { path: '/api/project/removal', body: () => ({ mode: 'keep' }) },
   { path: '/api/projects/kept/x-abcdef/restore', body: () => ({}) },
   { path: '/api/projects/kept/x-abcdef/purge', body: () => ({ name: 'x' }) },
+  // Freeing disk space: the files of closed items go for good.
+  { path: '/api/project/space', body: () => ({ after: 30 }) },
+  { path: '/api/project/space/restore', body: () => ({ item: 'X-1' }) },
   // Writing Otea's pre-push hook into the project's repos.
   { path: '/api/project/git-hook', body: () => ({}) },
   // Who does the project's paperwork, and what Otea runs: the person's tap at the desk (app/paperwork.ts).

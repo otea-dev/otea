@@ -15,6 +15,27 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.23.0](https://github.com/otea-dev/otea/compare/v0.22.0...v0.23.0) (2026-12-22)
+
+
+### Features
+
+* **checks:** hand in a Width Lens folder with otea handoff --responsive, and propose the Responsive check for a web project ([358adbe](https://github.com/otea-dev/otea/commit/358adbea97f888f6f028eefac90d1dd0241860b5))
+* **checks:** keep a Width Lens report with the item and read it for the page ([98cb4fd](https://github.com/otea-dev/otea/commit/98cb4fd11f00957da511c5a7615df0e261cfbb8f))
+* **checks:** otea next tells an agent how to run the Responsive check the person accepted ([c37531f](https://github.com/otea-dev/otea/commit/c37531f43a93c8addf89f06617a9cd7ce6933ea6))
+* **checks:** Pruebas shows the Responsive check as one Otea does not run, with only-report, and keeps manual checks manual when edited ([39977dd](https://github.com/otea-dev/otea/commit/39977ddf40c164448193bd0c69da8f85c2887b59))
+* **checks:** read a Width Lens report by its format, and the Responsive check the person can accept ([9e0c074](https://github.com/otea-dev/otea/commit/9e0c074a75321ea4a1d0c9218f08aca92346d5e2))
+* **checks:** the boards for a web change point at the Responsive check where they ask for screenshots ([2f9b775](https://github.com/otea-dev/otea/commit/2f9b775b241a7551b9e1cc3108c1277c865f2c31))
+* **checks:** the Responsive card has its own place on the item page, and a capture script that runs the real Width Lens ([f184303](https://github.com/otea-dev/otea/commit/f184303d50c5e48c68c89e478459edfbdd5352f1))
+* **checks:** the Responsive card on the item page and the phone, with the boxes drawn on the capture in the reader ([4716313](https://github.com/otea-dev/otea/commit/4716313dffb353acf202bf2a5e8474a4424847c2))
+
+
+### Bug fixes
+
+* **checks:** read each capture once within its cap, judge the accepted kinds, and say the card's files only for the round that has them ([5a3d166](https://github.com/otea-dev/otea/commit/5a3d166484b082a98ac5183705a6ead3cba7c135))
+* **checks:** the Responsive check and its report claim only what Otea can tell ([8c44568](https://github.com/otea-dev/otea/commit/8c44568faa92fd30df2177e6798ad2ea8b954259))
+* **checks:** the Responsive options in a few words, and the tools' budget raised by what they cost ([fbc9962](https://github.com/otea-dev/otea/commit/fbc9962bf0a46fbcc30ea795e24aad04d1aac810))
+
 ## [0.22.0](https://github.com/otea-dev/otea/compare/v0.21.0...v0.22.0) (2026-12-21)
 
 

@@ -41,6 +41,8 @@ let round = 2;
 let handoff = 'sconcept:5';
 // Whether the server can be asked about the hand-in.
 let reachable = true;
+// Whether any round was handed in yet.
+let handed = true;
 let verdicts = new Map<number, Verdict>();
 const hand = (): HandInView => {
   const items = files.map((f): HandInItem => {
@@ -69,6 +71,7 @@ const hand = (): HandInView => {
     rounds: [1, round],
     items,
     progress: progressOf(items),
+    ...(handed ? {} : { round: 1, rounds: [], items: [], progress: progressOf([]) }),
   };
 };
 
@@ -93,6 +96,7 @@ beforeEach(() => {
   base += 10;
   files = [1, 2, 3].map((n) => file(base + n, `f${base + n}.log`));
   round = 2;
+  handed = true;
   handoff = 'sconcept:5';
   reachable = true;
   verdicts = new Map();
@@ -335,6 +339,31 @@ describe('«está bien» and «hay que cambiarlo»', () => {
     expect(alerts()).toContain('no se puede dar por bueno');
     await key('x');
     expect(verdictSent().map((p) => p.body.verdict)).toEqual(['fix']);
+  });
+
+  it('say a freed file was freed, ask the server for none of it, and take no «está bien»', async () => {
+    let asked = 0;
+    content = async () => {
+      asked += 1;
+      return new Response('', { status: 404 });
+    };
+    files = files.map((f) => ({ ...f, freedAt: '2026-12-10T09:00:00Z' }));
+    await open();
+    await rest(100);
+    expect(review().querySelector('.ev-freed')?.textContent).toContain(files[0]?.filename);
+    expect(asked).toBe(0);
+    await key('o');
+    expect(verdictSent()).toEqual([]);
+  });
+
+  it('claim no round and nothing seen while nothing was handed in (a question with files)', async () => {
+    handed = false;
+    await open();
+    const text = review().querySelector('header')?.textContent ?? '';
+    expect(text).not.toMatch(/ronda/i);
+    expect(text).not.toContain('todo visto');
+    // Its files are still there to read.
+    expect(review().querySelector('.rv-rail, .rv-body')?.textContent).toContain(files[0]?.filename);
   });
 
   it('are never given by a held key', async () => {
