@@ -234,8 +234,38 @@ describe('the decision bar on the item page', () => {
   it('counts a file attached twice (the same bytes) once, in the bar and in the part’s card', () => {
     const dup = [file(1, 'eart', 'a.png'), { ...file(2, 'eart', 'b.png'), sha256: 'sha-1' }];
     const root = open(review(dup));
-    expect(statusIn(root)).toBe('1 de 1 sin ver');
+    expect(statusIn(root)).toBe('1 archivo sin ver');
     expect(root.querySelector('.iv2-part .iv2-count')?.textContent).toBe('1');
+  });
+
+  it('says it cannot be approved only where Aprobar is offered: not on a question or a stuck item', () => {
+    concept.waits = ['blockers'];
+    try {
+      const blocker = {
+        kind: 'blocked_by',
+        id: 'CRI-9',
+        collection: 'Criaturas',
+        type: 'item',
+        title: 'Renombrar el glosario',
+        state: 'sconcept',
+        turn: 'agent',
+        lease: null,
+      } as RelatedItem;
+      const asking = {
+        ...review(two, [blocker]),
+        state: 'sconcept',
+        asks: { question: 1, by: 'quill', text: '¿Cuál?', at: at(11), options: [] },
+      } as unknown as ItemView;
+      for (const phone of [false, true]) {
+        const root = open(asking, phone);
+        const band = root.querySelector('.iv2-blocked');
+        expect(band?.textContent).toContain('CRI-9');
+        expect(band?.textContent).not.toMatch(/aprobar/i);
+        page?.unmount();
+      }
+    } finally {
+      concept.waits = [];
+    }
   });
 
   it('is never off for what was not seen: the first press asks beside the button, the second approves', async () => {
@@ -265,7 +295,7 @@ describe('the decision bar on the item page', () => {
     ];
     try {
       const root = open(review([file(1, 'eart', 'a.png')]));
-      expect(statusIn(root)).toBe('1 de 1 sin ver · falta 1 obligatorio');
+      expect(statusIn(root)).toBe('1 archivo sin ver · falta 1 obligatorio');
       await click(approveIn(root));
       expect(made).toEqual([]);
       expect(statusIn(root)).toBe('No revisaste 1 de 1 archivo · falta 1 obligatorio');
@@ -384,7 +414,7 @@ describe('the decision bar on the item page', () => {
       const root = open({
         ...review(two),
         fields: { title: 'Tortuga', ebranch: 'cambio/tortuga' },
-        landsAfter: { first: 'CRI-9', overlap: false },
+        landsAfter: { first: 'CRI-9', text: 'lands after CRI-9' },
       } as ItemView);
       const summary = root.querySelector('details[data-key="integration"] .iv2-fold-s');
       expect(summary?.textContent).toBe('cambio/tortuga · 1 sobre la rama');
@@ -417,6 +447,7 @@ describe('the decision bar on the item page', () => {
       // What holds it back is also on top of the page, before anything asked or delivered.
       const blocked = root.querySelector('.iv2-blocked');
       expect(blocked?.textContent).toContain('CRI-9');
+      expect(blocked?.textContent).toMatch(/No se puede aprobar/);
       const delivery = root.querySelector('.iv2-delivery');
       expect(
         blocked &&

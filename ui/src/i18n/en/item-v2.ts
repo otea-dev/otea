@@ -24,7 +24,7 @@ export const itemV2 = {
   'iv2.lines': { one: '{count} line', other: '{count} lines' },
   'iv2.noPreview': 'No preview',
   'iv2.requiredEmpty': 'Required, not attached yet',
-  'iv2.short.unseen': '{n} of {total} unseen',
+  'iv2.short.unseen': { one: '{n} file unseen', other: '{n} of {total} unseen' },
   'iv2.short.notes': { one: '{count} note', other: '{count} notes' },
   'iv2.whole.unseen': {
     one: '{n} of {total} file not seen',

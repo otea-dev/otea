@@ -240,7 +240,7 @@ describe('what was delivered, on the desk and on the phone', () => {
       [
         {
           ...file(9, 'etext', 'despues.md', 10),
-          kind: 'markdown',
+          kind: 'file',
           contentType: 'text/markdown',
         },
       ],

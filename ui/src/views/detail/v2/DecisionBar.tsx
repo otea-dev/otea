@@ -131,7 +131,13 @@ export function BarStatus({
   const seen = unseen ? unseen.total - unseen.n : 0;
   // The short pieces, and the whole of them said plainly.
   const short = [
-    left > 0 ? t('iv2.short.unseen', { n: left, total: unseen?.total ?? left }) : null,
+    left > 0
+      ? t('iv2.short.unseen', {
+          n: left,
+          total: unseen?.total ?? left,
+          count: unseen?.total ?? left,
+        })
+      : null,
     required > 0 ? t('iv2.short.required', { count: required }) : null,
     notes > 0 ? t('iv2.short.notes', { count: notes }) : null,
   ].filter((piece): piece is string => piece !== null);

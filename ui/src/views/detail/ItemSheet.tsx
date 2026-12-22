@@ -780,6 +780,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   };
   const choices = plan.primary ? [plan.primary, ...plan.quiet] : plan.quiet;
   const approveChoice = choices.find((c) => c.kind === 'approve' && !c.blocked);
+  // Aprobar stands on the page, held or not: a question or a stuck item offers none.
+  const approving = mode === 'moves' && choices.some((c) => c.kind === 'approve');
   const backChoice = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
   const severalBacks = plan.quiet.filter((c) => c.kind === 'sendback' && !c.blocked).length > 1;
   const deciding = mode === 'moves' && app.session.canWrite && !!(approveChoice || backChoice);
@@ -1156,7 +1158,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               worked={worked}
               request={request.length ? <Body id={item.id} sections={request} /> : null}
               requestSummary={firstField ? requestLine(String(item.fields[firstField] ?? '')) : ''}
-              blocked={live ? <BlockedBand rows={waits} now={now} /> : null}
+              blocked={live ? <BlockedBand rows={waits} now={now} approving={approving} /> : null}
               opened={[seen, markSeen]}
               bar={{
                 unseen: barUnseen,
@@ -1447,7 +1449,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           {route}
         </>
       }
-      blocked={live ? <BlockedBand rows={waits} now={now} /> : null}
+      blocked={live ? <BlockedBand rows={waits} now={now} approving={approving} /> : null}
       decisionFirst={actsMode !== 'moves' && actsMode !== 'pick'}
       asked={(() => {
         const askedParts = new Set(live?.form.map(({ ref }) => ref));

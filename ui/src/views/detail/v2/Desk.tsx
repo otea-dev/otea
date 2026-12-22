@@ -37,7 +37,16 @@ export function FoldRow({ fold }: { fold: Fold }) {
 
 // What stops the item, at the top, before anything is read: the items it waits for, each one a way
 // to it. The words say what it costs (it cannot be approved), never only that there is a link.
-export function BlockedBand({ rows, now }: { rows: readonly WaitRow[]; now: number }) {
+export function BlockedBand({
+  rows,
+  now,
+  approving,
+}: {
+  rows: readonly WaitRow[];
+  now: number;
+  // Aprobar is offered here: only then does the band say it cannot be.
+  approving: boolean;
+}) {
   const app = useApp();
   const open = rows.filter((row) => row.open.length > 0);
   if (open.length === 0) return null;
@@ -65,7 +74,11 @@ export function BlockedBand({ rows, now }: { rows: readonly WaitRow[]; now: numb
               </button>
             ))}
           </span>
-          <span className="iv2-blocked-n">{t('iv2.blockedTail', { count: row.open.length })}</span>
+          {approving ? (
+            <span className="iv2-blocked-n">
+              {t('iv2.blockedTail', { count: row.open.length })}
+            </span>
+          ) : null}
         </div>
       ))}
     </div>
