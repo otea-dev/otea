@@ -15,6 +15,10 @@ export type Left = {
   required?: number | undefined;
   // Notes the person left while reviewing: if they approve, they stay as notes of the round.
   notes?: number | undefined;
+  // Words typed in a review and not saved, and notes the computer refused from the phone's queue
+  // (components/review/unsent.ts): no send took them.
+  drafts?: number | undefined;
+  refused?: number | undefined;
 };
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -30,6 +34,8 @@ export function v2Reason(o: Left): string | null {
     o.flagged && o.flagged > 0 ? t('iv2.reason.flagged', { count: o.flagged }) : null,
     o.required && o.required > 0 ? t('iv2.reason.required', { count: o.required }) : null,
     o.notes && o.notes > 0 ? t('iv2.reason.notes', { count: o.notes }) : null,
+    o.drafts && o.drafts > 0 ? t('iv2.reason.drafts', { count: o.drafts }) : null,
+    o.refused && o.refused > 0 ? t('iv2.reason.refused', { count: o.refused }) : null,
   ].filter((piece): piece is string => piece !== null);
   return pieces.length > 0 ? capital(pieces.join(' · ')) : null;
 }
@@ -54,9 +60,11 @@ export function v2Caution(
           ? t('iv2.again.notes', { count: notes })
           : null;
   const flagged = o.flagged && o.flagged > 0 ? t('iv2.again.flagged', { count: o.flagged }) : null;
+  const drafts = o.drafts && o.drafts > 0 ? t('iv2.again.drafts', { count: o.drafts }) : null;
+  const refused = o.refused && o.refused > 0 ? t('iv2.again.refused', { count: o.refused }) : null;
   const required =
     o.required && o.required > 0 ? t('iv2.again.required', { count: o.required }) : null;
-  const text = [left, flagged, required]
+  const text = [left, flagged, drafts, refused, required]
     .filter((piece): piece is string => piece !== null)
     .join('. ');
   if (text === '') return o.group;

@@ -11,7 +11,7 @@ import { isClosed, positionOf } from '../../../src/core/board/engine.ts';
 import type { BoardDefinition } from '../../../src/core/board/model.ts';
 import { waitsOf } from '../actions.ts';
 import { evidenceFileUrl, fetchItem } from '../api.ts';
-import { typeOfItem, useApp } from '../app/context.tsx';
+import { typeOfItem, useApp, useAppAround } from '../app/context.tsx';
 import { setTriageCard } from '../assistant/triage-card.ts';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
 import { blindPartsOf, diffOrigin, sideWord } from '../evidence.ts';
@@ -87,6 +87,7 @@ import { Pic } from './evidence/Pic.tsx';
 import { DiffView, useEvidenceText } from './evidence/TextViews.tsx';
 import { NoteText } from './NoteText.tsx';
 import { PhoneReview } from './review/phone/PhoneReview.tsx';
+import { useUnsentIn } from './review/unsent.ts';
 import {
   arriveUnder,
   dropFace,
@@ -514,10 +515,12 @@ function planOf(view: ItemView | undefined, round: RoundShown): TriagePlan | und
 }
 
 // What Aprobar says on a card, the same as the item's page says (v2Caution): the server's count of
-// what was not seen and marked to change, the notes of the review that go with no send-back, and
-// what the step requires. Null when there is nothing to say.
+// what was not seen and marked to change, the notes of the review that go with no send-back, what a
+// closed review holds that no send took, and what the step requires. Null when there is nothing to
+// say.
 function useCardCaution(item: Item, view: ItemView | undefined, group: string | null) {
   const counted = useUnseen(item.id, true, item.updatedAt);
+  const unsent = useUnsentIn(useAppAround()?.project?.id, item.id);
   const block = (view as (ItemView & { board?: ItemBoardBlock }) | undefined)?.board;
   const at = view ? positionOf(view.state) : null;
   // The review's notes of the round under review, as the card's own reader holds them pending.
@@ -532,6 +535,7 @@ function useCardCaution(item: Item, view: ItemView | undefined, group: string | 
     unseen: counted ? { n: counted.unopened, total: counted.total } : undefined,
     flagged: counted?.flagged,
     notes,
+    ...unsent,
     action: t('triage.approve'),
   });
 }

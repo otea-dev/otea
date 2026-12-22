@@ -6,6 +6,7 @@ import { ago, item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { settle, stubServer } from '../test-dom.tsx';
 import type { ItemView, Move } from '../types.ts';
+import { changeDrafts, forgetDraftsForTests } from './review/unsent.ts';
 import { TriCard } from './Triage.tsx';
 
 // P5-F1: approving from the phone's Triage did not ask when an "at least N of" group of the
@@ -125,6 +126,16 @@ describe('Aprobar on a Triage card with a group short', () => {
     expect(decisions).toEqual([]);
     act(() => approve(into)?.click());
     expect(decisions).toEqual(['approve']);
+  });
+
+  it('holds a card over words a closed review holds and no send took', () => {
+    setLanguage('es');
+    changeDrafts(undefined, 'IDE-2', (drafts) => drafts.set('1:x', { text: 'Falta el índice' }));
+    const { into } = draw(null);
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual([]);
+    expect(into.querySelector('.tc-caution')?.textContent).toContain('1 nota sin guardar');
+    forgetDraftsForTests();
   });
 
   it('forgets what it asked once the group is met, and asks again if it falls short again', () => {

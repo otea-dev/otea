@@ -21,6 +21,7 @@ import {
 import { READ_AT, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { noteAnchor } from '../../components/evidence/video-moment.ts';
 import { PhoneReview } from '../../components/review/phone/PhoneReview.tsx';
+import { useUnsentIn } from '../../components/review/unsent.ts';
 import { blindPartsOf, latestFirst } from '../../evidence.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { TypeIcon } from '../../icons/TypeIcon.tsx';
@@ -794,14 +795,17 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const unseen = approveChoice && deciding ? (counted ?? unopenedOf(reader.files, seen)) : null;
   const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
   const barRequired = live ? evidenceGaps(live, item).required.length : 0;
-  // What the review marked «needs a change» and did not send back is held back here too.
+  // What a review marked «needs a change», and what it holds that no send took, is held back here
+  // too, with the review closed.
   const flagged = approveChoice && deciding ? (counted?.flagged ?? 0) : 0;
+  const unsent = useUnsentIn(app.project?.id, item.id);
   const askingLine =
     v2Reason({
       unseen: barUnseen,
       flagged,
       required: barRequired,
       notes: reviewComments.length,
+      ...unsent,
     }) ?? undefined;
   // Approving a delivery whose "at least N of" group is short asks once (a second press approves).
   // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
@@ -816,6 +820,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       flagged,
       required: barRequired,
       notes: reviewComments.length,
+      ...unsent,
       action: c.label,
     });
   };
