@@ -481,6 +481,48 @@ describe('notes on a phone', () => {
     expect(says()).toContain('sale cuando tu equipo responda');
   });
 
+  it('does not approve while a queued note cannot go', async () => {
+    await open({ offline: true });
+    await leaveNote('Falta la cola');
+    notesAnswer = 'down';
+    await change({ offline: false });
+    await press('Aprobar');
+    await press('Aprobar');
+    expect(approve).not.toHaveBeenCalled();
+    expect(says()).toContain('Aprueba cuando haya salido');
+  });
+
+  it('does not approve when what was typed has to wait in the queue', async () => {
+    await open();
+    await openBox();
+    await typeInto(box(), 'A medio escribir');
+    await goBack();
+    notesAnswer = 'down';
+    await press('Aprobar');
+    await press('Aprobar');
+    expect(approve).not.toHaveBeenCalled();
+    expect(says()).toContain('Aprueba cuando haya salido');
+  });
+
+  it('says a draft was written on an earlier hand-in', async () => {
+    await open();
+    await openBox();
+    await typeInto(box(), 'Sobre la primera');
+    await goBack();
+    await press(NOTES);
+    expect(root().querySelector('.rvp-sheet')?.textContent).not.toContain('entrega anterior');
+    page?.unmount();
+    newest = 3;
+    await open({ files: later });
+    expect(says()).toContain('de una entrega anterior');
+    await press(NOTES);
+    const sheet = () => root().querySelector('.rvp-sheet');
+    expect(sheet()?.textContent).toContain('sin enviar, de una entrega anterior');
+    await act(async () => sheet()?.querySelector<HTMLButtonElement>('.rvp-entry')?.click());
+    await settle();
+    expect(root().querySelector('.rvp-note')?.textContent).toContain('entrega anterior');
+  });
+
   it('keeps one id for a note through a send that failed, and a new one for other words', async () => {
     notesAnswer = 'refused';
     await open();
