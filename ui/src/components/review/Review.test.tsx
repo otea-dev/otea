@@ -392,6 +392,43 @@ describe('the review of a hand-in', () => {
     expect(panel?.textContent).toContain('Falta el final');
   });
 
+  it('calls a note kept and not sent «guardada», and numbers what goes back 1 to N', async () => {
+    const at = { at: '2026-12-01T00:00:00Z', by: 'fede', step: 's', stepName: 'S', round: 2 };
+    const had = { delivered: { done: 0, of: 0 } };
+    const zone: ItemNote = {
+      note: 1,
+      text: 'Falta el total',
+      ...at,
+      ...had,
+      anchor: { evidence: 1, filename: 'uno.log', x: 8, y: 12, w: 47, h: 10 },
+    };
+    const whole: ItemNote = {
+      note: 2,
+      text: 'Falta el pie',
+      ...at,
+      ...had,
+      anchor: { evidence: 2, filename: 'dos.log' },
+    };
+    await open({
+      decision: decide(),
+      note: { left: [zone, whole], pending: () => true, onSend: async () => true },
+    });
+    await press(review().querySelector('.rv-sendback'));
+    const rows = [...review().querySelectorAll('.rv-panel li[data-note]')];
+    expect(rows.map((r) => r.querySelector('b')?.textContent)).toEqual(['1', '2']);
+    const said = rows[0]?.querySelector('.rv-nwhere')?.textContent;
+    expect(said).toContain('zona marcada');
+    expect(said).not.toContain('%');
+    expect(review().textContent).not.toMatch(/enviada|comentario/i);
+    page?.unmount();
+    // Kept on the item with no review to take it: kept, and nothing more is said of it.
+    await open({ note: { left: [zone], pending: () => false, onSend: async () => true } });
+    await press(review().querySelector('.rv-notes-btn'));
+    const kept = review().querySelector('.rv-panel li[data-note] .rv-nwhere')?.textContent;
+    expect(kept).toContain('Guardada');
+    expect(kept).not.toMatch(/enviada/i);
+  });
+
   it('says a newer round is ready without swapping what is on the screen', async () => {
     page = mount(<Grows />);
     await settle();
