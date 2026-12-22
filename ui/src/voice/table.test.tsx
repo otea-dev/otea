@@ -1,22 +1,30 @@
 // @vitest-environment happy-dom
-// Every state dictation can be in against every thing that can happen to it, then whatever the
-// computer does after. One rule for what was heard: it ends exactly once, written in its own box,
-// or held with an offer on screen, or said as lost, or let go by the person. And one for a send: it
-// does not go without words the person has not let go of.
+// Each state dictation can be in against one thing that happens to it, then what the computer does
+// with what is still asked of it. One rule for what was said into the first box: it ends written in
+// that box, every word once and in order; or held with an offer on screen; or said as lost; or let go
+// by the person. And one for a send: it does not go without words the person has not let go of.
+//
+// Not covered here: the wait of a send running out (send.test.tsx), two things happening one after
+// the other, the transport to the computer (computer.ts, faked) or the model on this device, and
+// what is only drawn (no frame runs: the underline is unheard.test.tsx's).
 import { act, useReducer, useRef, useState } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../i18n/i18n.ts';
 import { type Mounted, mount } from '../test-dom.tsx';
-import { installDictation } from './controller.ts';
+import { dictation, installDictation } from './controller.ts';
 import { useDictation } from './Dictation.tsx';
 import { EngineError, type ListeningEvents } from './engine.ts';
 import { fakeDictation, securePage } from './testing.ts';
 import { VoiceShell } from './VoiceShell.tsx';
 
-const toasts = vi.hoisted(() => [] as string[]);
+// The notices said, each with the listening whose failure it came with: the first box's is 0.
+const notices = vi.hoisted(() => ({
+  said: [] as { msg: string; of: number | null }[],
+  failing: null as number | null,
+}));
 vi.mock('../kit/index.ts', async (actual) => ({
   ...(await actual<typeof import('../kit/index.ts')>()),
-  toast: ({ msg }: { msg: string }) => toasts.push(msg),
+  toast: ({ msg }: { msg: string }) => notices.said.push({ msg, of: notices.failing }),
 }));
 
 // Nothing here waits on the real clock: the page's timers are the test's, no frame is drawn (the
@@ -36,6 +44,7 @@ const press = async (el: HTMLElement) => {
 
 // What is said into the first box, as the computer writes it whole.
 const WHOLE = 'alfa beta gamma.';
+const SAID = WHOLE.split(' ');
 
 // The computer as computer.ts shows itself to the controller. Each listening is a session of its
 // own; what is asked of it (the last words, held audio again) waits for the test to answer.
@@ -82,6 +91,8 @@ function computer() {
   return {
     listen,
     waiting,
+    // Whether anything was said into the first box.
+    heard: () => sessions[0]?.heard === true,
     // Words of the first box are said and begin to come back.
     hears: async () => {
       const session = sessions[0];
@@ -124,8 +135,10 @@ function computer() {
       session.broke = kind;
       if (kind === 'lasting') session.over = true;
       const error = new EngineError(kind === 'passing' ? 'unreachable' : 'memory');
+      notices.failing = sessions.indexOf(session);
       await act(async () => (ask ? ask.reject(error) : session.events.onError(error)));
       await turns();
+      notices.failing = null;
     },
   };
 }
@@ -149,7 +162,9 @@ interface Where {
   can: boolean;
 }
 
-const lostSaid = () => toasts.some((msg) => msg.startsWith('Puede que parte'));
+// Said as lost of the first box's audio, not of another's.
+const lostSaid = () =>
+  notices.said.some(({ msg, of }) => of === 0 && msg.startsWith('Puede que parte'));
 
 function Box({
   name,
@@ -196,7 +211,7 @@ function Box({
       />
       {voice.button}
       {voice.box}
-      <button type="button" className="send" onClick={submit}>
+      <button type="button" className="send" data-closing={voice.closing} onClick={submit}>
         send
       </button>
       <button type="button" className="cancel" onClick={voice.cancel}>
@@ -246,7 +261,8 @@ beforeEach(() => {
   });
   drafts = {};
   sent = [];
-  toasts.length = 0;
+  notices.said.length = 0;
+  notices.failing = null;
   released = false;
   excusedPress = false;
   openMic = () => undefined;
@@ -317,6 +333,33 @@ const STATES = {
   },
 } satisfies Record<string, () => Promise<void>>;
 
+// What each state must be before anything happens to it: a case that never got there proves nothing.
+const REACHED: Record<keyof typeof STATES, object> = {
+  preparing: { kind: 'preparing', said: false, waiting: false },
+  listening: { kind: 'listening', said: true, waiting: false },
+  finishing: { kind: 'finishing', said: true, waiting: false },
+  'finishing, a send waiting': { kind: 'finishing', said: true, waiting: true },
+  'error, audio held': { kind: 'error', kept: 'all', said: true, waiting: false },
+  'error, audio lost': { kind: 'error', said: true, waiting: false, lost: true },
+};
+const reached = () => {
+  const now = dictation().state();
+  return {
+    kind: now.kind,
+    ...(now.kind === 'error' && now.kept ? { kept: now.kept } : {}),
+    said: remote.heard(),
+    waiting: $('[data-box="a"] .send')?.dataset.closing === 'true',
+    ...(lostSaid() ? { lost: true } : {}),
+  };
+};
+
+// The box closed and opened again, with its draft or (`empty`) with nothing of it.
+const reopen = async (empty = false) => {
+  await where({ there: false });
+  if (empty) delete drafts.t1;
+  await where({ there: true });
+};
+
 const EVENTS = {
   'its mic is tapped': () => tap('[data-box="a"] .vc-mic'),
   'another mic is tapped': () => tap('[data-box="b"] .vc-mic'),
@@ -341,13 +384,14 @@ const EVENTS = {
     await send();
   },
   'the box goes': () => where({ there: false }),
-  'the box is opened again': async () => {
-    await where({ there: false });
-    await where({ there: true });
-  },
+  'the box is opened again': () => reopen(),
   'the box is opened again and sends': async () => {
-    await where({ there: false });
-    await where({ there: true });
+    await reopen();
+    await send();
+  },
+  'the box is opened again empty': () => reopen(true),
+  'the box is opened again empty and sends': async () => {
+    await reopen(true);
     await send();
   },
   'send is pressed while it cannot send': async () => {
@@ -394,8 +438,6 @@ async function settleDown(after: After) {
   }
 }
 
-const count = (text: string, word: string) => text.split(word).length - 1;
-
 const cases = Object.keys(STATES).flatMap((state) =>
   Object.keys(EVENTS).flatMap((event) =>
     AFTER.flatMap((after) => [false, true].map((stays) => ({ state, event, after, stays }))),
@@ -417,33 +459,34 @@ describe.each(CASES)(
       page = mount(<Page stays={stays} />);
       await turns();
       await STATES[state as keyof typeof STATES]();
+      expect(reached()).toEqual(REACHED[state as keyof typeof STATES]);
       await EVENTS[event as keyof typeof EVENTS]();
       await settleDown(after);
 
+      // What the first box sent and what it still holds, in that order.
       const own = [
         ...sent.filter((message) => message.box === 't1').map((message) => message.text),
         drafts.t1 ?? '',
-      ].join(' | ');
+      ].join(' ');
       const elsewhere = [
         ...sent.filter((message) => message.box !== 't1').map((message) => message.text),
         drafts.t2 ?? '',
         drafts.b ?? '',
-      ].join(' | ');
+      ].join(' ');
       expect(elsewhere).not.toMatch(/alfa|beta|gamma/);
-      expect({ own, alfa: count(own, 'alfa') > 1, gamma: count(own, 'gamma') > 1 }).toEqual({
-        own,
-        alfa: false,
-        gamma: false,
-      });
+      // Never a word twice or out of its place: what is there is the sentence, or how it begins.
+      const words = own.split(/\s+/).filter(Boolean);
+      expect(words).toEqual(SAID.slice(0, words.length));
 
-      const heard = count(own, 'alfa') > 0 || lostSaid() || offer() !== undefined;
-      const written = count(own, 'gamma') === 1;
-      const spoke = state !== 'preparing' || heard;
-      if (spoke) {
-        expect({
+      const unwritten = dictation().unwritten();
+      const offered =
+        unwritten?.held === true && !!unwritten.box?.endsWith('#t1') && offer() !== undefined;
+      if (remote.heard()) {
+        const whole = words.length === SAID.length;
+        expect({ own, accounted: whole || offered || lostSaid() || released }).toEqual({
           own,
-          accounted: written || offer() !== undefined || lostSaid() || released,
-        }).toEqual({ own, accounted: true });
+          accounted: true,
+        });
       }
 
       // A conversation sends what is seen while its audio is held; the rest lands in it after.
@@ -451,7 +494,7 @@ describe.each(CASES)(
         (message) =>
           message.box === 't1' &&
           !message.excused &&
-          !message.text.includes('gamma') &&
+          !message.text.includes(WHOLE) &&
           !(stays && state === 'error, audio held'),
       );
       expect(short).toEqual([]);
