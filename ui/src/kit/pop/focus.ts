@@ -57,18 +57,41 @@ export function onMenuKey(root: HTMLElement, event: KeyboardEvent): void {
   items[next]?.focus({ preventScroll: true });
 }
 
-// Tab kept inside a dialog.
-export function onDialogTab(root: HTMLElement, event: KeyboardEvent): void {
+const drawn = (el: HTMLElement): boolean =>
+  !el.closest('[hidden], [inert]') && (el.checkVisibility?.() ?? true);
+
+// Tab kept inside a dialog. `beside` is what stands outside it and can still be pressed (the toast):
+// Tab goes on into it and comes back, since the browser's own order would leave for the page behind.
+export function onDialogTab(
+  root: HTMLElement,
+  event: KeyboardEvent,
+  beside?: HTMLElement | null,
+): void {
   if (event.key !== 'Tab') return;
-  const all = focusables(root);
-  const next = tabStep(
-    event.shiftKey,
-    all.indexOf(document.activeElement as HTMLElement),
-    all.length,
-  );
+  const inside = focusables(root).filter(drawn);
+  const all = beside ? [...inside, ...focusables(beside).filter(drawn)] : inside;
+  const at = all.indexOf(document.activeElement as HTMLElement);
+  let next = tabStep(event.shiftKey, at, all.length);
+  // The seam between the two: they are apart in the document.
+  if (next === null && all.length > inside.length) {
+    if (!event.shiftKey && at === inside.length - 1) next = inside.length;
+    if (event.shiftKey && at === inside.length) next = inside.length - 1;
+  }
   if (next === null) return;
   event.preventDefault();
   all[next]?.focus({ preventScroll: true });
+}
+
+// A review holds Tab wherever the keyboard is: in it, in the toast, or on the page's body after the
+// toast it was in closed.
+export function holdTab(root: () => HTMLElement | null): () => void {
+  const tab = (event: KeyboardEvent) => {
+    const node = root();
+    if (!node || event.defaultPrevented) return;
+    onDialogTab(node, event, document.querySelector<HTMLElement>('.toast'));
+  };
+  document.addEventListener('keydown', tab);
+  return () => document.removeEventListener('keydown', tab);
 }
 
 // Where focus goes back when a pop, a dialog or a drawer closes. Each remembers what had focus

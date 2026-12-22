@@ -14,7 +14,7 @@ import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import { useEscape } from '../../kit/escape.ts';
 import { Icon } from '../../kit/Icon.tsx';
-import { focusFirst, onDialogTab, returnFocus } from '../../kit/pop/focus.ts';
+import { focusFirst, holdTab, returnFocus } from '../../kit/pop/focus.ts';
 import { toast } from '../../kit/pop/toast.tsx';
 import { reduced } from '../../motion/reduced.ts';
 import { captureId } from '../../offline/capture-queue.ts';
@@ -696,6 +696,7 @@ function Shell({
     if (node && !node.contains(document.activeElement)) focusFirst(node);
     return () => returnFocus(was);
   }, []);
+  useEffect(() => holdTab(() => root.current), []);
   // What the keyboard was on may be gone with the item: it stays inside the review.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each item shown
   useEffect(() => {
@@ -1065,7 +1066,6 @@ function Shell({
         aria-label={`${rv('title')} · ${itemId}`}
         tabIndex={-1}
         data-notes={writes ? 'on' : 'off'}
-        onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
       >
         <header className="rv-top">
           {/* The way back names the task the review is of; a cross would only close it. */}

@@ -16,6 +16,7 @@ import { viewportOf } from '../../../evidence.ts';
 import { t } from '../../../i18n/i18n.ts';
 import { useEscape } from '../../../kit/escape.ts';
 import { Icon } from '../../../kit/Icon.tsx';
+import { holdTab } from '../../../kit/pop/focus.ts';
 import { reduced } from '../../../motion/reduced.ts';
 import {
   captureId,
@@ -466,6 +467,7 @@ function Body({
     root.current?.focus({ preventScroll: true });
     return () => before?.focus?.({ preventScroll: true });
   }, []);
+  useEffect(() => holdTab(() => root.current), []);
 
   // ---- judging ----
   const judging = !!decide || !!judges;
