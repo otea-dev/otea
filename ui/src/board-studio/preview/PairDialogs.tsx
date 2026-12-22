@@ -15,6 +15,7 @@ import {
   restorePair,
   saveDraft,
 } from '../api.ts';
+import { inkPublished } from '../editor/publish-motion.ts';
 import { draftOf, type PairRole, type PairWorkspace } from '../pair.ts';
 import type { ReadyDraft } from '../use-board-draft.ts';
 import { changeText, problemText } from '../words.ts';
@@ -173,6 +174,7 @@ export function PairPublishDialog({
       for (const role of ROLES) draftOf(pair, role).reload();
       const active = result[pair.active]?.record ?? result.parent?.record ?? result.child?.record;
       if (active) onPublished(active);
+      inkPublished(document.querySelector('.se'));
       const words = pairToast(recs, parentDef.item, { rich: true });
       const first = roles[0] ? result[roles[0]]?.record : undefined;
       const board = first?.collection;

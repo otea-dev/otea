@@ -32,6 +32,28 @@
   transform: translate(-50%, -50%);
   opacity: 0;
 }
+/* a board just published (board-studio/editor/publish-motion.ts) */
+.o-node-ring {
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  pointer-events: none;
+}
+.se-nameline:has(> .o-underline) {
+  position: relative;
+}
+.o-underline {
+  position: absolute;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--you);
+  transform-origin: 0 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* a mark that answers: it holds the ring only while the ring is there */
 .orb:has(> .o-ring) {
   position: relative;
