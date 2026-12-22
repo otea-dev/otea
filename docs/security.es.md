@@ -1,4 +1,4 @@
-<!-- otea-es source=b6936545546b sections=bcdf86,238358,2311d4,5c601c,e27a82,073ba8,ae7e49,14b9c3,4628d0,493f52,fce0e1 -->
+<!-- otea-es source=d14fa8baa967 sections=bcdf86,238358,2311d4,7377f5,e27a82,073ba8,ae7e49,14b9c3,4628d0,493f52,fce0e1 -->
 # Seguridad y datos
 
 Qué guarda Otea en tu equipo, en qué escucha, qué envía, qué escribe en tus repositorios y cómo quitarlo. Todo lo que dice esta página se leyó del código; si encuentras una línea que ya no coincide con lo que hace Otea, es un error que vale la pena reportar (mira [SECURITY.md](../SECURITY.md)).
@@ -60,7 +60,7 @@ Las escrituras necesitan todavía más: el navegador con la sesión iniciada, el
 
 ### El audio del dictado
 
-Tu equipo convierte la voz en texto para el escritorio y tus teléfonos emparejados ([Dictado](dictation.md)). Solo llegan a eso el navegador con la sesión iniciada y un dispositivo emparejado, desde el origen propio de la página; ningún comando ni herramienta de un agente. El audio llega por la conexión que el dispositivo ya tiene, está en memoria solo hasta que queda escrito como texto, y Otea no lo escribe, no lo anota en un registro ni lo envía a otro lado (el sistema igual puede pasar memoria a disco por su cuenta, al usar el archivo de intercambio o al hibernar); las palabras vuelven a la caja y Otea no guarda copia (se guardan solo si envías lo que dictaste, como cualquier cosa que escribes). Un dictado es de su dispositivo, el equipo atiende dos a la vez, rechaza el audio que llega mucho más rápido que el habla y da por terminado uno del que no llega nada en 15 segundos, tirando su audio. Revocar un dispositivo termina su dictado y tira su audio en el momento, y solo el escritorio del equipo borra un modelo.
+Tu equipo convierte la voz en texto para el escritorio y tus teléfonos emparejados ([Dictado](dictation.md)). Solo llegan a eso el navegador con la sesión iniciada y un dispositivo emparejado, desde el origen propio de la página; ningún comando ni herramienta de un agente. El audio llega por la conexión que el dispositivo ya tiene, está en memoria solo hasta que queda escrito como texto, y Otea no lo escribe, no lo anota en un registro ni lo envía a otro lado (el sistema igual puede pasar memoria a disco por su cuenta, al usar el archivo de intercambio o al hibernar); las palabras vuelven a la caja y Otea no guarda copia (se guardan solo si envías lo que dictaste, como cualquier cosa que escribes). Un dictado es de su dispositivo, el equipo atiende dos a la vez, rechaza el audio que llega mucho más rápido que el habla y da por terminado uno del que no llega nada en 15 segundos, tirando su audio. Revocar un dispositivo desde el escritorio termina su dictado y tira su audio en el momento; revocado desde la terminal, se le rechaza el siguiente trozo de audio y el equipo tira el resto en unos 15 segundos. Solo el escritorio del equipo borra un modelo.
 
 ### Qué puede hacer un teléfono emparejado con un tablero
 

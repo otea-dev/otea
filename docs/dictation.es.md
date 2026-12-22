@@ -1,4 +1,4 @@
-<!-- otea-es source=45a527a592b7 sections=63daf9,d49ab6,317df1,7ebd21,195ec8,8fc6d6,f9492c,4e797f -->
+<!-- otea-es source=bb598a4bfa29 sections=63daf9,d49ab6,317df1,ca9dad,754a17,734348,f9492c,4e797f -->
 # Dictado
 
 Hablas y Otea escribe las palabras donde estás escribiendo. Tu equipo, el que ejecuta Otea, convierte el audio en texto: desde un teléfono emparejado el audio va a tu equipo y a ningún otro lado. Está en memoria solo mientras se convierte en texto: Otea no lo escribe, no lo anota en un registro ni lo envía a otro lado (tu sistema igual puede pasar memoria a disco por su cuenta, al usar el archivo de intercambio o al hibernar). Si lo prefieres, un dispositivo puede ejecutar el modelo él mismo (abajo).
@@ -24,13 +24,13 @@ Toca el micrófono y habla. Las palabras se escriben directamente en la caja, do
 
 Puedes seguir escribiendo, mover el cursor, borrar y pegar en cualquier lugar mientras escucha: nada de lo que hagas se deshace ni se sobrescribe, y las palabras que llegan siguen donde iba el dictado. Si tocas las palabras subrayadas pasan a ser tuyas: no se vuelven a cambiar.
 
-**Enviar** (o Enter) mientras escucha termina la escucha, espera como mucho unos segundos las últimas palabras, diciéndolo en el botón, y envía lo que ves. Nada se envía hasta que lo envíes.
+**Enviar** (o Enter) mientras escucha termina la escucha, espera como mucho unos segundos las últimas palabras, diciéndolo en el botón, y envía lo que ves; las palabras que llegan después de esa espera quedan en la caja, sin enviar. Si cancelas mientras espera, no se envía nada; tampoco si sales de la caja, y Otea lo dice. Nada se envía hasta que lo envíes.
 
 En un equipo, Ctrl+Z (Cmd+Z) deshace el dictado frase por frase, como deshace lo que tecleas. Si escribiste justo después de una frase, tus palabras se deshacen con ella. Una caja que dejaste para escribir en otro lado mientras escuchaba no se puede deshacer.
 
 ## Si se corta la conexión
 
-La página guarda en memoria el audio que todavía no quedó escrito en firme, y lo vuelve a mandar cuando el equipo responde. Un equipo que se reinició a mitad de camino recibe ese audio otra vez. Si no se puede llegar al equipo durante unos 20 segundos, el dictado termina, lo dice y escribe las palabras oídas hasta ahí, también las provisionales. Con el equipo fuera de alcance el dictado no empieza, como tampoco se pueden enviar mensajes.
+La página guarda en memoria el audio que todavía no quedó escrito en firme, y lo vuelve a mandar cuando el equipo responde. Un equipo que se reinició a mitad de camino recibe ese audio otra vez. Si no se puede llegar al equipo durante unos 20 segundos, el dictado termina y lo dice. Las palabras oídas hasta ahí quedan en la caja, también las provisionales, y la página conserva el audio que no quedó escrito en firme. **Reintentar**, o el micrófono, se lo da al equipo cuando responde, y sus palabras ocupan el lugar de las provisionales. Un envío que esperaba esas palabras no sale sin ellas. Ese audio está solo en la memoria de la página, diez minutos como mucho (pasado eso se suelta lo más viejo, y Otea dice que solo queda lo último): cerrar o recargar la página, o cerrar la caja o salir de su vista, lo descarta, y las palabras ya escritas quedan. Con el equipo fuera de alcance el dictado no empieza, como tampoco se pueden enviar mensajes.
 
 El equipo da por terminado un dictado del que no llega nada en 15 segundos (un teléfono que se durmió o se cerró) y tira su audio. Tocar el micrófono en otra ventana del mismo dispositivo toma el dictado: la primera termina, conserva lo que había oído y dice que el dictado sigue en la otra.
 
@@ -38,7 +38,7 @@ El equipo da por terminado un dictado del que no llega nada en 15 segundos (un t
 
 Desde el toque hasta que el micrófono está abierto, la caja de arriba dice que se está preparando. Si entonces cierras o dejas la caja, abres otro tema, cambias de app o vuelves a tocar, el micrófono no llega a abrirse.
 
-Cuando ya está escuchando, Otea escucha solo mientras esa caja está en pantalla. Cuando la caja se va, por lo que sea, el micrófono se cierra, y lo que se había oído queda con esa caja:
+Cuando ya está escuchando, Otea escucha solo mientras esa caja está en pantalla. Que se vaya de la vista al desplazarte no lo termina: mientras tanto queda un botón **Parar** en pantalla. Cuando la caja se va, por cualquier otra razón, el micrófono se cierra, y lo que se había oído queda con esa caja:
 
 - Si cambias de app o de pestaña, o bloqueas el teléfono, queda escrito en la caja en el momento.
 - Si abres otro tema u otra vista, o cierras el panel donde está la caja, está ahí cuando vuelves a abrir esa caja: en el tema donde empezaste, nunca en otro. Un tema unido a otro se lo lleva.

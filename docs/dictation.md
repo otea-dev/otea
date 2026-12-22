@@ -23,13 +23,13 @@ Tap the microphone and speak. The words are written straight into the box, at yo
 
 You can go on writing, moving the cursor, deleting and pasting anywhere while it listens: nothing you do is undone or written over, and the words that come go on where the dictation was. Touching the underlined words makes them yours: they are not changed again.
 
-**Send** (or Enter) while it listens ends the listening, waits a few seconds at most for the last words, saying so on the button, and sends what you see. Nothing is ever sent until you send it.
+**Send** (or Enter) while it listens ends the listening, waits a few seconds at most for the last words, saying so on the button, and sends what you see; words that come after that wait stay in the box, not sent. If you cancel while it waits, nothing is sent; neither if you leave the box, and Otea says so. Nothing is ever sent until you send it.
 
 On a computer, Ctrl+Z (Cmd+Z) takes the dictation back one phrase at a time, as it takes back typing. If you typed right after a phrase, your words are taken back with it. A box you left to write somewhere else while it listened cannot be undone.
 
 ## If the connection drops
 
-The page keeps the audio that is not written firm yet, in memory, and sends it again when the computer answers. A computer that restarted half way is given that audio again. If the computer cannot be reached for about 20 seconds, the dictation ends, says so, and writes the words heard so far, the provisional ones too. With the computer out of reach dictation does not start, as messages cannot be sent then either.
+The page keeps the audio that is not written firm yet, in memory, and sends it again when the computer answers. A computer that restarted half way is given that audio again. If the computer cannot be reached for about 20 seconds, the dictation ends and says so. The words heard so far stay in the box, the provisional ones too, and the page keeps the audio that was not written firm. **Try again**, or the microphone, gives it to the computer once it answers, and its words take the place of the provisional ones. A send that was waiting for those words does not go without them. That audio is only in the page's memory, ten minutes of it at most (past that the oldest is let go, and Otea says only the last is still there): closing or reloading the page, or closing the box or leaving its view, drops it, and the words already written stay. With the computer out of reach dictation does not start, as messages cannot be sent then either.
 
 The computer ends a dictation nothing arrives for in 15 seconds (a phone that slept or closed) and throws its audio away. Tapping the microphone in another window of the same device takes the dictation over: the first window ends, keeps what it had heard and says the dictation goes on in the other one.
 
@@ -37,7 +37,7 @@ The computer ends a dictation nothing arrives for in 15 seconds (a phone that sl
 
 From the tap until the microphone is open, the box over it says it is getting ready. If you close or leave the box, open another topic, switch away or tap again then, the microphone never opens.
 
-Once it is listening, Otea listens only while that box is on screen. When the box goes, for whatever reason, the microphone closes, and what had been heard stays with that box:
+Once it is listening, Otea listens only while that box is on screen. Scrolling it out of sight does not end it: a **Stop** button stays on screen meanwhile. When the box goes, for whatever other reason, the microphone closes, and what had been heard stays with that box:
 
 - If you switch to another app or tab, or lock the phone, it is written in the box at once.
 - If you open another topic or view, or close the panel the box is in, it is there when you open that box again: in the topic where you started, never in another. A topic joined into another takes it along.
