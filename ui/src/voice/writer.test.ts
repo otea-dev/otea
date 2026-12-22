@@ -56,6 +56,19 @@ it('never takes the focus from a field the person went on to', () => {
   expect(document.activeElement).toBe(other);
 });
 
+it('writes after a send only what was not sent, the words the person had touched included', () => {
+  const { box } = two();
+  const writer = into(box);
+  writer.hear([{ text: 'hola que tal', firm: false }]);
+  // The person corrects one of them: the words are theirs now, not yet firm.
+  box.value = 'hola qué tal';
+  box.dispatchEvent(new Event('input'));
+  writer.release();
+  box.value = '';
+  writer.hear([{ text: 'hola que tal entero', firm: true }]);
+  expect(box.value).toBe('entero');
+});
+
 it('types into the box when the focus was on nothing to write in', () => {
   const { box } = two();
   into(box).hear(say);
