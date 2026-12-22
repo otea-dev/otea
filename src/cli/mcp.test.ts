@@ -388,7 +388,9 @@ describe('mcp', () => {
     };
     child.stdin.write(`${JSON.stringify(initialize)}\n`);
     // A request still in flight when stdin ends is dropped, so close it once the reply is out.
-    await until(() => out.endsWith('\n'));
+    // The first reply waits for Node to start and load the server: on a busy macOS runner the tests
+    // of this file that start one took 6 to 16 s each, past the 5 s `until` gives by default.
+    await until(() => out.endsWith('\n'), 30_000);
     child.stdin.end();
 
     expect(await exited).toBe(0);
