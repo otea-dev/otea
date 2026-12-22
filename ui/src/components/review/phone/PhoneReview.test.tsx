@@ -482,6 +482,8 @@ describe('a later word of the desk', () => {
   it('shows the desk’s «Hay que cambiarlo» given after this phone said OK', async () => {
     await open();
     await press('Está bien');
+    // The next file takes the screen.
+    await wait(500);
     marks[3] = flaggedOnDesk;
     await comeBack();
     await press('Anterior');
@@ -502,6 +504,7 @@ describe('a later word of the desk', () => {
   it('sends what it knew with a verdict, and shows the desk’s when the computer keeps it', async () => {
     await open({ offline: true, decide: undefined, judges: true });
     await press('Está bien');
+    await wait(500);
     marks[3] = flaggedOnDesk;
     markAnswers = [409];
     await change({ offline: false });

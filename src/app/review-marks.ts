@@ -41,6 +41,9 @@ export type MarkInput = {
   seen?: boolean;
   // ok or fix; null takes it back.
   verdict?: Verdict | null;
+  // Said by a phone, which may have written it long before it arrives: when the verdict it had read
+  // was given (null for none). A «needs a change» given since is not replaced.
+  knownAt?: string | null;
   actor: Actor;
   surface?: string;
 };
@@ -61,6 +64,12 @@ export function setReviewMark(ctx: Context, input: MarkInput, now = systemClock)
       .sort((a, b) => b.round - a.round)[0];
     const seenAt = was?.seenAt ?? null;
     const verdict = input.verdict === undefined ? (was?.verdict ?? null) : input.verdict;
+    const replaces = was?.verdict === 'fix' && verdict !== 'fix';
+    if (replaces && input.knownAt !== undefined && was.verdictAt !== input.knownAt)
+      throw new OteaError(
+        'mark_moved_on',
+        `${item.id}: evidence #${input.evidence} was marked «needs a change» since it was read`,
+      );
     // A verdict says the file was looked at.
     const looked = input.seen === true || verdict !== null || seenAt !== null;
     const next = {

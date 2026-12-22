@@ -8,11 +8,13 @@ import type { FilesOfHandIn } from '../views/use-hand-in.ts';
 // what was done here laid over them, field by field. Only what was done here is written back, so a
 // verdict given on the desk is never undone by a file being looked at. A write the computer has not
 // taken is kept on the phone, through a closed review or a reload, and goes when it answers; one it
-// refuses is taken back. Which items are seen or to change is the desk's rule (model.ts).
+// refuses is taken back. A write it took stands until the hand-in is read again. A verdict goes with
+// the time of the one the person was looking at, so the computer never lets it replace a «needs a
+// change» they had not seen. Which items are seen or to change is the desk's rule (model.ts).
 
 type Verdict = 'ok' | 'fix';
 // What was done here to a file, of the round it was done on; a field not touched is the server's.
-type Patch = { seen?: true; verdict?: Verdict | null; round: number };
+type Patch = { seen?: true; verdict?: Verdict | null; round: number; knownAt?: string | null };
 export type FileMark = { seen: boolean; verdict: Verdict | null };
 // Why a mark is not on the computer yet: it is tried again, or it was refused.
 export type NotKept = 'retry' | 'refused';
@@ -46,6 +48,7 @@ export function useMarks({
   files,
   offline,
   round,
+  onOverruled,
 }: {
   project: string | undefined;
   itemId: string;
@@ -53,6 +56,8 @@ export function useMarks({
   offline: boolean;
   // The round of the hand-in on the screen; none until it is read, and nothing is judged then.
   round: number | undefined;
+  // The computer kept a later «needs a change»: the hand-in is to be read again.
+  onOverruled: () => void;
 }) {
   const key = keyOf(project, itemId);
   const waiting = useRef<Map<number, Patch> | null>(null);
@@ -63,6 +68,12 @@ export function useMarks({
   const patchesRef = useRef(patches);
   const [notKept, setNotKept] = useState<NotKept | undefined>(undefined);
   const [failures, setFailures] = useState(0);
+  // The files whose verdict here gave way to the computer's, until they are judged again.
+  const [overruled, setOverruled] = useState<ReadonlySet<number>>(new Set());
+  // When the computer gave each verdict it took from here, until the hand-in says it.
+  const taken = useRef(new Map<number, string | null>());
+  const heard = useRef(onOverruled);
+  heard.current = onOverruled;
   // The writes go one at a time.
   const writes = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -70,6 +81,14 @@ export function useMarks({
     patchesRef.current = next;
     setPatches(next);
   }, []);
+
+  // A new reading says what stands: only what has not gone yet is still laid over it.
+  useEffect(() => {
+    if (!files) return;
+    taken.current.clear();
+    const still = [...patchesRef.current].filter(([id]) => waiting.current?.has(id));
+    if (still.length < patchesRef.current.size) lay(new Map(still));
+  }, [files, lay]);
 
   const fileMark = useCallback(
     (id: number): FileMark => {
@@ -97,6 +116,22 @@ export function useMarks({
             },
           );
           status = response.status;
+          if (response.ok && patch.verdict !== undefined) {
+            const answer = (await response.json().catch(() => undefined)) as
+              | { items?: { evidence: number; mark?: { verdictAt?: string } }[] }
+              | undefined;
+            const item = answer?.items?.find((i) => i.evidence === evidence);
+            if (item) {
+              const at = item.mark?.verdictAt ?? null;
+              taken.current.set(evidence, at);
+              // One given here while this one was on its way was given over it.
+              const next = waiting.current?.get(evidence);
+              if (next && next !== patch && next.verdict !== undefined) {
+                waiting.current?.set(evidence, { ...next, knownAt: at });
+                if (waiting.current) keepWaiting(key, waiting.current);
+              }
+            }
+          }
         } catch {
           status = 0;
         }
@@ -116,7 +151,10 @@ export function useMarks({
             lay(next);
           }
         }
-        if (status >= 400) return setNotKept('refused');
+        if (status === 409) {
+          setOverruled((was) => new Set(was).add(evidence));
+          heard.current();
+        } else if (status >= 400) return setNotKept('refused');
         setNotKept((was) => (waiting.current?.size ? was : undefined));
         // What else counts what is left to see reads it again (the item's bar).
         window.dispatchEvent(new Event(REVIEW_MARKED));
@@ -134,14 +172,28 @@ export function useMarks({
       if (round === undefined || !waiting.current) return;
       const next = new Map(patchesRef.current);
       for (const id of ids) {
-        next.set(id, { ...next.get(id), ...patch, round });
-        waiting.current.set(id, { ...waiting.current.get(id), ...patch, round });
+        const was = waiting.current.get(id);
+        // What the person was looking at: their own verdict still to go, else the computer's.
+        const knownAt =
+          was?.verdict !== undefined
+            ? (was.knownAt ?? null)
+            : taken.current.has(id)
+              ? (taken.current.get(id) ?? null)
+              : (files?.get(id)?.mark.verdictAt ?? null);
+        const said = patch.verdict === undefined ? patch : { ...patch, knownAt };
+        next.set(id, { ...next.get(id), ...said, round });
+        waiting.current.set(id, { ...was, ...said, round });
       }
+      if (patch.verdict !== undefined)
+        setOverruled((now) => {
+          if (!ids.some((id) => now.has(id))) return now;
+          return new Set([...now].filter((id) => !ids.includes(id)));
+        });
       keepWaiting(key, waiting.current);
       lay(next);
       if (!offline) for (const id of ids) write(id);
     },
-    [offline, write, round, key, lay],
+    [offline, write, round, key, lay, files],
   );
 
   // The files looked at, the ones not seen yet.
@@ -177,5 +229,5 @@ export function useMarks({
     return () => window.clearTimeout(timer);
   }, [offline, notKept, failures, flush]);
 
-  return { fileMark, see, judge, settled, notKept: offline ? undefined : notKept };
+  return { fileMark, see, judge, settled, overruled, notKept: offline ? undefined : notKept };
 }

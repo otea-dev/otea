@@ -178,7 +178,14 @@ function Body({
     () => (hand ? new Map(hand.items.map((i) => [i.evidence, i])) : null),
     [hand],
   );
-  const marks = useMarks({ project, itemId: task, files: server, offline, round: hand?.round });
+  const marks = useMarks({
+    project,
+    itemId: task,
+    files: server,
+    offline,
+    round: hand?.round,
+    onOverruled: data.retry,
+  });
   const { fileMark, see, judge } = marks;
   const marked = useMemo(
     () => (hand?.items ?? []).map((i) => ({ ...i, mark: { ...i.mark, ...fileMark(i.evidence) } })),
@@ -542,11 +549,22 @@ function Body({
     setStopped(undefined);
     setRefusal(null);
     try {
-      // What is approved is what was looked at: the hand-off is asked for once more.
+      // What is approved is what was looked at: the marks go first, then the hand-off is asked for
+      // once more.
+      await marks.settled();
       const still = await data.stillNewest();
       if (still !== 'same') {
         setAsked(null);
         setStopped(still);
+        return;
+      }
+      // Marked to change since this screen was drawn, on the desk: nothing is approved over it.
+      const flaggedSince = data
+        .latestRead()
+        ?.items.some((i) => i.mark.verdict === 'fix' && fileMark(i.evidence).verdict !== 'fix');
+      if (flaggedSince) {
+        setAsked(null);
+        setRefusal(mv('phone.flaggedSince'));
         return;
       }
       const stuck = await stuckInQueue();
@@ -560,7 +578,6 @@ function Body({
         );
         return;
       }
-      await marks.settled();
       // The page's move says which hand-off was looked at, and closes the review itself.
       if (approval.confirm) approval.confirm(hand?.handoff);
       else {
@@ -695,6 +712,7 @@ function Body({
       : []),
     // A later reading that fails (no connection) leaves the one on the screen standing.
     ...(data.failed && !hand ? [{ text: `${rv('progress.unread')}.`, warn: true as const }] : []),
+    ...(marks.overruled.size > 0 ? [{ text: mv('phone.overruled'), warn: true as const }] : []),
     ...(marks.notKept
       ? [
           {

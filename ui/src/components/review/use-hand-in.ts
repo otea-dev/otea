@@ -46,12 +46,16 @@ export function useHandIn({
   // Answers are applied in the order they were asked: an older one never covers a newer one.
   const asked = useRef(0);
   const applied = useRef(0);
+  // The last reading of the hand-off on the screen, before it is drawn.
+  const read = useRef<HandInView | undefined>(undefined);
+  const latestRead = useCallback(() => read.current, []);
   const take = useCallback((latest: HandInView, n: number): boolean => {
     if (n < applied.current) return false;
     applied.current = n;
     const at = pinned.current;
     if (!at || latest.handoff === at.handoff) {
       pinned.current = { handoff: latest.handoff };
+      read.current = latest;
       setHand(latest);
       setNewer(undefined);
     } else setNewer(latest);
@@ -175,6 +179,7 @@ export function useHandIn({
     mark,
     settled,
     stillNewest,
+    latestRead,
     unsaved: unsaved.size > 0,
   };
 }

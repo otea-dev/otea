@@ -762,20 +762,24 @@ export type MarkRequest = {
   seen?: boolean;
   verdict?: 'ok' | 'fix' | null;
   round?: number;
+  knownAt?: string | null;
 };
+
+const SaidMarkBody = MarkBody.extend({ knownAt: z.string().max(64).nullable().optional() });
 
 // A file of a hand-in the person looked at, or judged: seen, ok or has to change.
 export async function markRequest(c: Context): Promise<MarkRequest> {
   const raw: unknown = await c.req.json().catch(() => undefined);
-  const parsed = MarkBody.safeParse(raw);
+  const parsed = SaidMarkBody.safeParse(raw);
   if (!parsed.success)
     throw new RejectedRequest(
       400,
       'invalid_body',
       'Expected {"evidence": number, "seen"?: boolean, "verdict"?: "ok" | "fix" | null, "round"?: number}',
     );
-  const { evidence, seen, verdict, round } = parsed.data;
+  const { evidence, seen, verdict, round, knownAt } = parsed.data;
   return {
+    ...(knownAt === undefined ? {} : { knownAt }),
     evidence,
     ...(seen === undefined ? {} : { seen }),
     ...(verdict === undefined ? {} : { verdict }),

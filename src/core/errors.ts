@@ -45,6 +45,8 @@ export type ErrorCode =
   | 'invalid_draft'
   | 'invalid_board'
   | 'board_conflict'
+  // A review mark said without having seen the «needs a change» it would replace.
+  | 'mark_moved_on'
   | 'not_publishable'
   | 'invalid_gate'
   | 'invalid_profile'

@@ -55,7 +55,11 @@ export function useDrafts<D extends Words>(
   item: string,
 ): [ReadonlyMap<string, D>, (change: (drafts: Map<string, D>) => void) => void] {
   const key = keyOf(project, item);
-  const drafts = useSyncExternalStore(subscribe, () => draftsNow<D>(key));
+  const drafts = useSyncExternalStore(
+    subscribe,
+    () => draftsNow<D>(key),
+    () => draftsNow<D>(key),
+  );
   const change = useCallback(
     (how: (drafts: Map<string, D>) => void) => changeDrafts<D>(project, item, how),
     [project, item],

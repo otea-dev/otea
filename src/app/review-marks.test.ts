@@ -60,7 +60,11 @@ describe('the marks of a review', () => {
     expect(row().verdict).toBe('fix');
     // Looking at the file is no verdict, and passes.
     setReviewMark(project, { id: 'CRI-1', evidence, seen: true, knownAt: null, actor: you }, now);
-    setReviewMark(project, { id: 'CRI-1', evidence, verdict: 'ok', knownAt: given, actor: you }, now);
+    setReviewMark(
+      project,
+      { id: 'CRI-1', evidence, verdict: 'ok', knownAt: given, actor: you },
+      now,
+    );
     expect(row().verdict).toBe('ok');
   });
 
