@@ -79,19 +79,17 @@ function measure() {
   };
 }
 
-// The reader (D-480828): opened on the branch's diff, how much of the window is left to the diff
-// between what sticks at the sheet's head (its title, the file's name and arrows) and at its foot
-// (Devolver, Aprobar), and how many of the diff's lines show whole in it.
+// The review (D-480828): opened on the branch's diff, how much of the window is left to the diff
+// between what sticks at its head and at its foot (the verdicts and the moves), and how many of
+// the diff's lines show whole in it.
 function measureReader() {
-  const sheet = document.querySelector('.nsheet.p-read');
-  const bar = document.querySelector('.p-read .ev-reader-bar');
-  const foot =
-    document.querySelector('.p-read .ev-reader-foot') ||
-    document.querySelector('.p-read .ev-reader-decide');
+  const sheet = document.querySelector('.rvp');
+  const bar = document.querySelector('.rvp-head');
+  const foot = document.querySelector('.rvp-dock');
   if (!sheet || !bar || !foot) return { found: false };
   const top = bar.getBoundingClientRect().bottom;
   const bottom = foot.getBoundingClientRect().top;
-  const lines = [...document.querySelectorAll('.p-read .ev-line')].filter((el) => {
+  const lines = [...document.querySelectorAll('.rvp .rv-ln')].filter((el) => {
     const r = el.getBoundingClientRect();
     return r.height > 0 && r.top >= top - 1 && r.bottom <= bottom + 1;
   });
@@ -108,7 +106,7 @@ function measureReader() {
 }
 
 const { child, url } = await startVite();
-const browser = await chromium.launch({ channel: 'chromium' }).catch((e) => {
+const browser = await chromium.launch({ channel: process.env.CHANNEL ?? 'chromium' }).catch((e) => {
   child.kill();
   throw new Error(
     `no Chromium (npx playwright-core install chromium): ${e.message.split('\n')[0]}`,
@@ -139,9 +137,9 @@ try {
       console.log(
         `${size.name}${size.note ? ` (${size.note})` : ''}: dock ${row.dock?.h}px = ${Math.round((row.share ?? 0) * 100)}% of ${row.viewport.h}px, room above ${row.room}px, notices ${row.notices ? `${row.notices.h}px${row.notices.scrolls ? ' (scrolls)' : ''}` : '-'} of ${row.strips.map((s) => s.h).join('+') || '-'}, Devolver ${row.devolver ? 'on' : 'OFF'} screen, Aprobar ${row.aprobar ? 'on' : 'OFF'} screen${bad ? '  <- FAILS' : ''}`,
       );
-      // The reader on the diff.
+      // The review on the diff.
       await page.locator('.p-file[data-ev-ids="3"]').first().click();
-      await page.waitForSelector('.p-read .ev-line', { timeout: 10_000 }).catch(() => undefined);
+      await page.waitForSelector('.rvp .rv-ln', { timeout: 10_000 }).catch(() => undefined);
       await page.waitForTimeout(800);
       row.reader = await page.evaluate(measureReader);
       await page.screenshot({ path: join(out, `reader__${size.name}.png`) });
