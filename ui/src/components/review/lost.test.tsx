@@ -146,7 +146,7 @@ const phone = (at = 0) => (
     at={at}
     canNote
     note={note}
-    decide={{ approve: { label: 'Aprobar', onClick: () => {} } }}
+    decide={{ approve: { label: 'Aprobar', onClick: () => {}, confirm: () => {} } }}
     renderFile={(f) => <p>{f.filename}</p>}
   />
 );
