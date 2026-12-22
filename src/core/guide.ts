@@ -108,6 +108,20 @@ export const GUIDE_SOON: Readonly<Partial<Record<GuideId, GuideId>>> = {
 // cannot each tell one.
 export const GUIDE_GAP_MS = 3 * 60_000;
 
+// Whether the gap after the last moment told holds `id` back: the one reading of the rule, for the
+// server (which refuses the claim) and the page (which does not ask for it). What GUIDE_SOON names
+// after the last one is never held, nor is what follows it along GUIDE_CHAIN with «Seguir» (`after`).
+export function heldByGap(
+  last: { at: string | null; id: string | null | undefined },
+  id: GuideId,
+  now: number,
+  after?: GuideId,
+): boolean {
+  if (last.at === null || now - Date.parse(last.at) >= GUIDE_GAP_MS) return false;
+  if (GUIDE_SOON[last.id as GuideId] === id) return false;
+  return !(after !== undefined && last.id === after && GUIDE_CHAIN[after] === id);
+}
+
 // How long a page holds a moment while its box is up, so two pages open at once never both show it. A
 // moment is seen only when the box was really up (GUIDE_READ_MS, on the page) or the person acted on
 // it; a reservation nobody confirms runs out by itself and holds no gap.
@@ -134,6 +148,8 @@ export type GuideView = {
   on: boolean;
   seen: GuideSeen[];
   lastToldAt: string | null;
+  // The moment told then (`heldByGap`); the question about the guides is no moment's id.
+  lastToldId?: string | null;
   updated: boolean;
   now: string;
   // Otea's data is past NOTICE_BYTES (core/disk.ts): measured for the desk until it was told.

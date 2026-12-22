@@ -53,7 +53,7 @@ const ALL = [
   'editor',
   'lanes',
 ];
-const ONLY = new Set(arg('only', `${ALL.join(',')},ask,page,never,tour`).split(','));
+const ONLY = new Set(arg('only', `${ALL.join(',')},ask,follow,page,never,tour`).split(','));
 
 // Each moment: the scene where its thing is in play, and every other moment already seen so that only
 // it is due. `desk`: a moment of the computer only, never drawn at the phone's sizes. `bridge`: the
@@ -418,6 +418,49 @@ async function askChecks(browser, url) {
     }
 }
 
+// A follow-up of GUIDE_SOON comes at once on the real page: Your turn's box, a tap on the review it
+// lights, and the review's box right after, with no three minutes in between.
+async function followChecks(browser, url) {
+  for (const size of SIZES)
+    for (const theme of THEMES) {
+      const tag = `follow ${size.name} ${theme}`;
+      const { context, page } = await open(
+        browser,
+        url,
+        size,
+        theme,
+        'guide-toca',
+        ALL.filter((x) => x !== 'toca' && x !== 'review'),
+      );
+      const first = await page
+        .waitForSelector('.gd-box[data-on]', { timeout: 12000 })
+        .then(() => true)
+        .catch(() => false);
+      check(first, `${tag}: Your turn's box never came`);
+      if (!first) {
+        await context.close();
+        continue;
+      }
+      await page.waitForTimeout(1200);
+      await page.click('[data-guide="toca-row"]');
+      const then = await page
+        .waitForFunction(
+          () =>
+            document.querySelector('.gd-box[data-on] h2')?.textContent === 'Tu primera revisión',
+          null,
+          { timeout: 12000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      check(then, `${tag}: the review's box did not follow at once`);
+      if (then) {
+        mkdirSync(SHOTS, { recursive: true });
+        await page.screenshot({ path: join(SHOTS, `follow-${size.name}-${theme}.png`) });
+      }
+      await context.close();
+    }
+}
+
 // Never over what is open, and the first of a visit.
 async function neverChecks(browser, url) {
   const size = SIZES.find((s) => !s.phone) ?? SIZES[0];
@@ -576,6 +619,7 @@ try {
       for (const theme of THEMES)
         if (!(CASES[id].desk && size.phone)) await momentCase(browser, url, id, size, theme);
   if (ONLY.has('ask')) await askChecks(browser, url);
+  if (ONLY.has('follow')) await followChecks(browser, url);
   if (ONLY.has('page')) await pageChecks(browser, url);
   if (ONLY.has('never')) await neverChecks(browser, url);
   if (ONLY.has('tour')) await tourChecks(browser, url);

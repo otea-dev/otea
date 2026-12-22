@@ -2,13 +2,7 @@ import bugYaml from '../../presets/bug-triage/preset.yaml?raw';
 import { compileBoard } from '../../src/core/board/compile.ts';
 import type { BoardDefinition } from '../../src/core/board/model.ts';
 import { cambios, creatures, step } from '../../src/core/board/testing.ts';
-import {
-  GUIDE_CHAIN,
-  GUIDE_GAP_MS,
-  GUIDE_RESERVE_MS,
-  GUIDE_SOON,
-  type GuideView,
-} from '../../src/core/guide.ts';
+import { GUIDE_RESERVE_MS, type GuideId, type GuideView, heldByGap } from '../../src/core/guide.ts';
 import { parsePreset } from '../../src/core/preset.ts';
 import { typeViews } from '../../src/core/views.ts';
 import type { App } from '../../ui/src/app/context.tsx';
@@ -22,9 +16,7 @@ import type { Item, TypeView } from '../../ui/src/types.ts';
 // the page the person would see. Not part of the product.
 export const NOW = Date.parse('2026-12-02T10:00:00Z');
 const MIN = 60_000;
-// The guide's gap between two moments (src/core/guide.ts) and how far the page's own clock has run
-// since the scene was made, for the claim's judgement.
-const GAP = GUIDE_GAP_MS;
+// How far the scene's clock has run since it was made, for the guide's reservations.
 const guideClock = 0;
 const ago = (m: number) => new Date(NOW - m * MIN).toISOString();
 
@@ -1979,22 +1971,14 @@ function guideAnswer(path: string, init?: RequestInit): Response {
   if (path.endsWith('/api/guide/claim')) {
     if (body.asked === true) return json({ claimed: true, view: g });
     const known = g.seen.some((s) => s.id === body.id);
-    const soon = g.lastToldAt !== null && now - Date.parse(g.lastToldAt) < GAP;
-    const last = g.seen.at(-1)?.id as keyof typeof GUIDE_SOON | undefined;
-    const follows = last !== undefined && GUIDE_SOON[last] === body.id;
-    // «Seguir»: the claim that follows the moment before it in the chain (talk → agents, the editor's).
-    const chained =
-      body.after !== undefined && GUIDE_CHAIN[body.after as keyof typeof GUIDE_CHAIN] === body.id;
+    const soon = heldByGap(
+      { at: g.lastToldAt, id: g.lastToldId },
+      body.id as GuideId,
+      Date.now(),
+      body.after as GuideId | undefined,
+    );
     const busy = reserved !== null && now - reserved.at < GUIDE_RESERVE_MS;
-    const why = !g.on
-      ? 'off'
-      : known
-        ? 'seen'
-        : busy
-          ? 'busy'
-          : soon && !chained && !follows
-            ? 'soon'
-            : undefined;
+    const why = !g.on ? 'off' : known ? 'seen' : busy ? 'busy' : soon ? 'soon' : undefined;
     if (why) return json({ claimed: false, why, view: g });
     reserved = { id: String(body.id), at: now };
     return json({ claimed: true, view: g });
@@ -2003,14 +1987,13 @@ function guideAnswer(path: string, init?: RequestInit): Response {
     const how = body.known === true ? 'known' : 'told';
     const at = new Date(NOW + guideClock).toISOString();
     if (reserved?.id === body.id) reserved = null;
+    // The gap is judged by the page's own clock, which these scenes do not stop.
+    const told =
+      how === 'told' && body.asked !== true
+        ? { lastToldAt: new Date().toISOString(), lastToldId: body.id }
+        : {};
     if (!g.seen.some((s) => s.id === body.id))
-      set({
-        guide: {
-          ...g,
-          seen: [...g.seen, { id: body.id, at, how }],
-          lastToldAt: how === 'told' && body.asked !== true ? at : g.lastToldAt,
-        } as GuideView,
-      });
+      set({ guide: { ...g, seen: [...g.seen, { id: body.id, at, how }], ...told } as GuideView });
     return json(state.guide);
   }
   if (path.endsWith('/api/guide/release')) {
@@ -2018,10 +2001,20 @@ function guideAnswer(path: string, init?: RequestInit): Response {
     return json(state.guide);
   }
   if (path.endsWith('/api/guide/ask/claim')) return json({ claimed: g.ask === true, view: g });
+  // The question counts as a box told: nothing follows it at once.
   if (path.endsWith('/api/guide/ask/answer'))
-    set({ guide: { ...g, ask: false, on: body.on ?? g.on } });
+    set({
+      guide: {
+        ...g,
+        ask: false,
+        on: body.on ?? g.on,
+        lastToldAt: new Date().toISOString(),
+        lastToldId: 'ask',
+      },
+    });
   if (path.endsWith('/api/guide/on')) set({ guide: { ...g, on: body.on === true } });
-  if (path.endsWith('/api/guide/rearm')) set({ guide: { ...g, seen: [], lastToldAt: null } });
+  if (path.endsWith('/api/guide/rearm'))
+    set({ guide: { ...g, seen: [], lastToldAt: null, lastToldId: null } });
   return json(state.guide);
 }
 

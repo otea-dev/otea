@@ -1,4 +1,4 @@
-import { GUIDE_GAP_MS, type GuideId, type GuideView } from '../../../src/core/guide.ts';
+import { type GuideId, type GuideView, heldByGap } from '../../../src/core/guide.ts';
 import { type GuideFacts, MOMENTS } from './moments.ts';
 
 // Which moment the guide tells now, if any: one, from the one list, and never more than the rules
@@ -8,8 +8,9 @@ import { type GuideFacts, MOMENTS } from './moments.ts';
 // - Off: none. And none while the person is still to be asked whether they want them (GuideAsk).
 // - Seen (told, or known from the person's history): never again.
 // - A moment of the computer only is never told on a phone.
-// - Never right after another: GUIDE_GAP_MS between two moments, whichever page told the first (the
-//   server holds the same rule, so a page whose clock is off is still refused).
+// - Never right after another: GUIDE_GAP_MS between two moments, whichever page told the first, but
+//   for the follow-ups of GUIDE_SOON (`heldByGap`, the server's own reading, so a page whose clock is
+//   off is still refused).
 // - A computer that had projects in use when the guide first looked (`updated`) shows the person
 //   what they lack one moment per visit, never a burst; a new person's moments come when their things
 //   do, a gap apart.
@@ -34,12 +35,11 @@ export function choose({
   onScreen,
 }: Choosing): GuideId | undefined {
   if (!guide.on || guide.ask) return undefined;
-  if (guide.lastToldAt !== null && now - Date.parse(guide.lastToldAt) < GUIDE_GAP_MS)
-    return undefined;
   if (guide.updated && toldThisVisit) return undefined;
   const seen = new Set(guide.seen.map(({ id }) => id));
+  const last = { at: guide.lastToldAt, id: guide.lastToldId };
   for (const m of MOMENTS) {
-    if (seen.has(m.id)) continue;
+    if (seen.has(m.id) || heldByGap(last, m.id, now)) continue;
     if (facts.phone && m.desk) continue;
     if (!m.due(facts)) continue;
     if (!onScreen(m.id)) continue;

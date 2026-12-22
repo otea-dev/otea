@@ -1,14 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  GUIDE_CHAIN,
-  GUIDE_GAP_MS,
   GUIDE_IDS,
   GUIDE_RESERVE_MS,
-  GUIDE_SOON,
   type GuideClaim,
   type GuideId,
   type GuideSeen,
   type GuideView,
+  heldByGap,
   isGuideId,
 } from '../core/guide.ts';
 import { transaction } from '../store/database.ts';
@@ -90,6 +88,7 @@ export function guideView(machine: DatabaseSync, now = new Date(), project?: str
     on: row.enabled,
     seen,
     lastToldAt: row.lastToldAt,
+    lastToldId: row.lastToldId,
     updated: row.updated,
     now: now.toISOString(),
     ...(asking(machine) ? { ask: true } : {}),
@@ -240,11 +239,7 @@ export function claimMoment(
     if (selectGuideSeen(machine).some(({ moment }) => moment === seenKey(id, project)))
       return { claimed: false, why: 'seen' };
     if (held(machine, now) !== undefined) return { claimed: false, why: 'busy' };
-    const last = row.lastToldAt === null ? undefined : Date.parse(row.lastToldAt);
-    const chained =
-      (after !== undefined && row.lastToldId === after && GUIDE_CHAIN[after] === id) ||
-      (row.lastToldId !== null && GUIDE_SOON[row.lastToldId as GuideId] === id);
-    if (last !== undefined && now.getTime() - last < GUIDE_GAP_MS && !chained)
+    if (heldByGap({ at: row.lastToldAt, id: row.lastToldId }, id, now.getTime(), after))
       return { claimed: false, why: 'soon' };
     updateGuideReserved(machine, id, now.toISOString());
     return { claimed: true };
