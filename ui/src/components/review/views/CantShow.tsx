@@ -59,11 +59,15 @@ export function Unreadable({
   onRetry?: (() => void) | undefined;
   action?: ReactNode;
 }) {
+  // Said only of a file that was never seen: one seen before stays seen.
+  const unseen = useReview().unseen?.(file);
   return (
     <CantShow
       file={file}
       title={rv('cant.failed.title')}
-      why={rv('cant.failed.why', { name })}
+      why={[rv('cant.failed.why', { name }), unseen ? rv('cant.unseen') : '']
+        .filter(Boolean)
+        .join(' ')}
       action={
         onRetry || action ? (
           <div className="rv-cant-acts">

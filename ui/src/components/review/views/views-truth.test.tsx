@@ -195,6 +195,40 @@ describe('the difference of two captures', () => {
   });
 });
 
+describe('the size said of a capture at several sizes', () => {
+  const sized = async (now: [string, string]) => {
+    const said: string[] = [];
+    const variants = now.map((sha, i) => {
+      const before = { ...file(960 + i * 2, 'd.png', 'image'), sha256: 'was' };
+      const after = { ...file(961 + i * 2, 'd.png', 'image'), sha256: sha };
+      return {
+        key: `v${i}`,
+        label: `v${i}`,
+        before: { src: `/b${i}`, name: 'd.png', evidence: before },
+        after: { src: `/a${i}`, name: 'd.png', evidence: after },
+      };
+    });
+    const first = variants[0];
+    if (!first) throw new Error('no size');
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, size: (_, label) => said.push(label) }}>
+        <PictureView
+          item={item(first.after.evidence, first.before.evidence)}
+          variants={variants}
+        />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+    return said.at(-1) ?? '';
+  };
+
+  it('says how many changed, and says nothing of a change when none did', async () => {
+    expect(await sized(['now', 'was'])).toBe('cambió en 1 de 2 tamaños');
+    page?.unmount();
+    expect(await sized(['was', 'was'])).toBe('');
+  });
+});
+
 describe('what changed between two captures', () => {
   // A canvas where the newer capture has one black block the older one does not.
   const canvas = (broken = false, inked = '/new') => {
