@@ -1,4 +1,4 @@
-<!-- otea-es source=17fe48258504 sections=e5a2a4,d49ab6,4426a7,c7ef4a,93427d,a559a0,e1b9d9 -->
+<!-- otea-es source=e818a37f4819 sections=e5a2a4,d49ab6,4426a7,c7ef4a,f0859d,a559a0,e1b9d9 -->
 # Dictado
 
 Hablas y Otea escribe las palabras donde estás escribiendo. El modelo de voz funciona en tu propio dispositivo: ahí se convierte el audio en texto, sin enviarse ni guardarse.
@@ -31,10 +31,11 @@ Toca el micrófono y habla. Las palabras aparecen mientras hablas:
 
 Desde el toque hasta que el micrófono está abierto, la caja dice que se está preparando. Si entonces cierras o dejas la caja, abres otro tema, cambias de app o cancelas, el micrófono no llega a abrirse.
 
-Cuando ya está escuchando, salir cierra el micrófono, y lo que se había oído queda con la caja en la que hablaste. Es así en todas las cajas:
+Cuando ya está escuchando, Otea escucha solo mientras esa caja está en pantalla. Cuando la caja se va, por lo que sea, el micrófono se cierra, y lo que se había oído queda con esa caja:
 
 - Si cambias de app o de pestaña, o bloqueas el teléfono, queda escrito en la caja en el momento.
-- Si abres otro tema u otra vista, o cierras el panel donde está la caja, está ahí cuando vuelves a abrir esa caja: en el tema donde empezaste, nunca en otro.
+- Si abres otro tema u otra vista, o cierras el panel donde está la caja, está ahí cuando vuelves a abrir esa caja: en el tema donde empezaste, nunca en otro. Un tema unido a otro se lo lleva.
+- Mientras la caja no está, Otea muestra **Lo que dictaste**, con **Copiar** y **Descartar**. Así no se pierde nada cuando una caja no vuelve (una pregunta ya respondida, un ítem que avanzó).
 - Si el micrófono se desconecta, se bloquea o lo toma otra app, el dictado termina, lo dice y escribe lo que había oído.
 
 Cerrar o recargar la página mientras escucha pierde lo que todavía no se había escrito. Tras unos minutos sin uso, o medio minuto después de que la página deja de verse, el modelo se quita de la memoria.

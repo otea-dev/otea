@@ -30,10 +30,11 @@ Tap the microphone and speak. The words appear as you go:
 
 From the tap until the microphone is open, the box says it is getting ready. If you close or leave the box, open another topic, switch away or cancel then, the microphone never opens.
 
-Once it is listening, leaving closes the microphone, and what had been heard stays with the box you spoke into. This is so for every box:
+Once it is listening, Otea listens only while that box is on screen. When the box goes, for whatever reason, the microphone closes, and what had been heard stays with that box:
 
 - If you switch to another app or tab, or lock the phone, it is written in the box at once.
-- If you open another topic or view, or close the panel the box is in, it is there when you open that box again: in the topic where you started, never in another.
+- If you open another topic or view, or close the panel the box is in, it is there when you open that box again: in the topic where you started, never in another. A topic joined into another takes it along.
+- While the box is not there, Otea shows **What you dictated**, with **Copy** and **Discard**. So nothing is lost when a box does not come back (a question already answered, an item that moved on).
 - If the microphone is unplugged, blocked or taken by another app, the dictation ends, says so, and writes what it had heard.
 
 Closing or reloading the page while it listens loses what was not written yet. A few minutes without use, or half a minute after the page goes out of sight, the model is taken out of memory.
