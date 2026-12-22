@@ -152,6 +152,68 @@ describe('what is outlined of two captures of one page', () => {
   });
 });
 
+const words = (found: ReturnType<typeof of>) =>
+  diffWords({
+    ...found,
+    zones: found.zones.length,
+    total: 1,
+    inserted: 0,
+    removed: 0,
+    scale: 1,
+    sameBytes: false,
+  });
+
+// Small real changes stand on an edge too: none may be taken for another browser's smoothing.
+describe('a small change on an edge', () => {
+  const word = ink(20, 30, 90, 8);
+  it.each([
+    ['a border that goes from 1 to 2 px', [ink(10, 130, 60, 1)], [ink(10, 130, 60, 2)]],
+    ['an underline drawn thicker', [ink(20, 42, 40, 1)], [ink(20, 42, 40, 2)]],
+    ['a divider a shade lighter', [ink(10, 100, 280, 1, 204)], [ink(10, 100, 280, 1, 224)]],
+    ['a short line much darker', [ink(20, 100, 8, 1, 120)], [ink(20, 100, 8, 1, 30)]],
+    ['a short line thicker', [ink(20, 100, 8, 1)], [ink(20, 100, 8, 2)]],
+  ])('is marked: %s', (_, was, now) => {
+    const found = of(sheet(300, 200, [word, ...was]), sheet(300, 200, [word, ...now]));
+    expect(found.zones).toHaveLength(1);
+    const [zone] = found.zones as [Box];
+    expect(meets(zone, now[0] as Box)).toBe(true);
+  });
+
+  // What is left out as smoothing is said: two files that differ never read as alike.
+  const corner = (soft: number) => [
+    ink(200, 20, 60, 24),
+    ...[200, 259].flatMap((x) => [20, 21, 42, 43].map((y) => ink(x, y, 1, 1, soft))),
+  ];
+  it('is said to be there when it is too small to mark, alone or beside a marked one', () => {
+    const only = of(
+      sheet(300, 200, [word, ...corner(120)]),
+      sheet(300, 200, [word, ...corner(136)]),
+    );
+    expect(only.zones).toEqual([]);
+    expect(words(only)).toBe('Hay diferencias mínimas que no marco');
+    const more = of(
+      sheet(300, 200, [ink(20, 100, 40, 8), ...corner(120)]),
+      sheet(300, 200, [ink(20, 100, 70, 8), ...corner(136)]),
+    );
+    expect(more.zones).toHaveLength(1);
+    expect(words(more)).toBe('1 zona cambió · hay diferencias mínimas sin marcar');
+  });
+});
+
+// «Almost everything» is a matter of room as well as of how many things.
+describe('a large thing that stayed beside many small ones that did not', () => {
+  it('is not almost everything changed', () => {
+    const page = (from: number, grow: number) =>
+      sheet(400, 200, [
+        ink(220, 10, 170, 180, 90),
+        ...Array.from({ length: 8 }, (_, i) =>
+          ink(from, 10 + i * 22, 40 + ((i * grow) % 90), 9 + (grow % 4)),
+        ),
+      ]);
+    expect(of(page(10, 7), page(40, 13)).most).toBe(false);
+  });
+});
+
 describe('the places that changed between two captures', () => {
   const r1 = png('shop-r1.png');
 

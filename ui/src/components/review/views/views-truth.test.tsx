@@ -290,13 +290,23 @@ describe('two captures that were not taken alike', () => {
         side === 'b' ? [[10, 10, 60, 10]] : [[10, 40, 60, 10]],
       );
       const got = await shown(id, compact);
-      expect(got.text).toBe(
-        'No se tomaron igual: antes 1280 de ancho, ahora 1440. No marco cambios.',
-      );
+      // The fact of the widths only: a wider dialog or drawing may be the change itself.
+      expect(got.text).toBe('Tienen distinto ancho: antes 1280, ahora 1440. No marco cambios.');
       expect(got.zones).toBe(0);
       expect(got.modes).toBeGreaterThan(0);
     },
   );
+
+  // The difference of two widths would be a plain picture: the way is shut, and says why.
+  it('of two widths offer no «Diferencia», with the reason on the button', async () => {
+    seen({ b: 1280, a: 1440 });
+    await shown(1050, false);
+    const way = page?.root.querySelector<HTMLButtonElement>('.vw-seg [data-m="diff"]');
+    expect(way?.disabled).toBe(true);
+    expect(way?.title).toBe('Con distinto ancho no se calcula la diferencia');
+    const side = page?.root.querySelector<HTMLButtonElement>('.vw-seg [data-m="side"]');
+    expect(side?.disabled).toBe(false);
+  });
 
   // Set side by side at one width the two heights differ by the widths alone: that is no change.
   it('of two widths are given no difference of height in the rail', async () => {
