@@ -28,6 +28,7 @@ describe('the app with a server of another version running', () => {
   const home = () => process.env.OTEA_HOME as string;
   const app = (answer: boolean): AppServer => ({
     version: OTEA_VERSION,
+    instance: 'this-build',
     confirm: async (version) => {
       asked.push(version);
       return answer;
@@ -171,7 +172,7 @@ describe('the app with a server of another version running', () => {
   }, 60_000);
 
   it('attaches to a server of its own version', async () => {
-    older = await startOlderServer('npm', 'foreground', false, OTEA_VERSION);
+    older = await startOlderServer('npm', 'foreground', false, OTEA_VERSION, true);
 
     connection = await connect(cli, dir, 0, app(false));
 
