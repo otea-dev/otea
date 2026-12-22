@@ -587,6 +587,27 @@ describe('notes on a phone', () => {
     expect(says()).toContain('Deja una nota');
   });
 
+  it('asks before approving over a note the computer refused, which did not go', async () => {
+    marks = { 3: seenMark, 4: seenMark, 5: seenMark };
+    kept.set('old', {
+      id: 'old',
+      at: 1,
+      project: 'p1',
+      board: '',
+      type: '',
+      fields: {},
+      review: { item: 'CAM-3', text: 'vieja' },
+      refused: 'the item is closed',
+    });
+    await discard('');
+    await open();
+    await press('Aprobar');
+    expect(approve).not.toHaveBeenCalled();
+    clock += 1000;
+    await press('Aprobar');
+    expect(approve).toHaveBeenCalledTimes(1);
+  });
+
   it('says on the card when a queued note was refused, without opening the notes', async () => {
     kept.set('old', {
       id: 'old',
