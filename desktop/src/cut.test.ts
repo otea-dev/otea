@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProcessRow } from '../../src/cli/owner.ts';
 import { appRuns, createCut, lines, type Runs } from './cut.ts';
 
@@ -98,5 +98,37 @@ describe("the app's own otea that an update cuts", () => {
     expect((await mac.before()).ends).toBe(false);
     await mac.record();
     expect(await app('1.1.0', [row(10, 1, 'claude.exe')], 'darwin').after()).toEqual([]);
+    expect(mac.holdQuit(() => {})).toBe(false);
+  });
+
+  it('keeps the list before a quit that installs on its own, and the next start says it', async () => {
+    const quitting = app('1.0.0', table);
+    await new Promise<void>((quit) => expect(quitting.holdQuit(quit)).toBe(true));
+    // The quit that follows is not held again.
+    expect(quitting.holdQuit(() => {})).toBe(false);
+    expect(await app('1.1.0', [row(10, 1, 'claude.exe')]).after()).toEqual([
+      { kind: 'wait', who: 'worker-b', count: 1 },
+      { kind: 'mcp', who: 'Claude Code', count: 1 },
+    ]);
+  });
+
+  it('never holds a quit on a list that does not come', async () => {
+    vi.useFakeTimers();
+    try {
+      const silent = createCut({
+        userData: home,
+        current: '1.0.0',
+        platform: 'win32',
+        list: () => new Promise(() => {}),
+      });
+      let quit = false;
+      silent.holdQuit(() => {
+        quit = true;
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(quit).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
