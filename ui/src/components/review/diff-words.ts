@@ -1,5 +1,12 @@
 import { shareWord } from '../viewer/diff.ts';
+import type { Alike } from './alike.ts';
 import { rv } from './words.ts';
+
+// Why nothing is marked between two captures, said instead of what was found.
+export const alikeWords = (alike: Alike): string =>
+  alike.why === 'width'
+    ? rv('diff.unlikeWidth', { before: alike.before, after: alike.after })
+    : rv('diff.unlikeMost');
 
 type Found = {
   changed: number;

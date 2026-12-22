@@ -20,8 +20,9 @@ import { diffAsync } from '../../viewer/diff.ts';
 import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
 import { type Band, blankIn, type ChangedZone, mergeZones } from '../align-diff.ts';
+import { alikeOf } from '../alike.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
-import { diffDetail, diffWords } from '../diff-words.ts';
+import { alikeWords, diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
 import { changedPlaces } from '../places.ts';
@@ -58,6 +59,8 @@ type Result = {
   loose?: ChangedZone[];
   unbounded?: boolean;
   moved?: boolean;
+  // Almost nothing of either capture is in the other.
+  most?: boolean;
   inserted: Band[];
   removed: Band[];
   // How much of its size the capture was compared at.
@@ -257,7 +260,11 @@ export function PictureView({
   const [results, setResults] = useState<Record<string, Result | 'failed'>>({});
   const align = mode !== 'diff' || aligned;
   const diffKey = both ? `${key}|${align ? 'a' : 'p'}` : '';
-  const wanting = (mode === 'diff' || tells) && !!diffKey && !!A && !!Bs;
+  // Captures of two widths were not taken alike: nothing to work out, and nothing to mark. A diagram
+  // and the pages of a PDF are drawn at whatever width they need, so only captures are judged.
+  const captures = item.kind === 'picture' && changed && !!A && !!B;
+  const widths = captures ? alikeOf(B.w, A.w) : undefined;
+  const wanting = !widths && (mode === 'diff' || tells) && !!diffKey && !!A && !!Bs;
   const result = diffKey ? results[diffKey] : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: worked out once for each pair and way
   useEffect(() => {
@@ -294,6 +301,7 @@ export function PictureView({
               loose: d.loose.map(back),
               unbounded: d.unbounded,
               moved: d.moved,
+              most: d.most,
               inserted: bands(d.inserted),
               removed: bands(d.removed),
               scale: f,
@@ -345,26 +353,27 @@ export function PictureView({
     };
   }, [wanting, diffKey]);
   const done = result && result !== 'failed' ? result : null;
+  const unlike = widths ?? (captures ? alikeOf(B.w, A.w, done?.most) : undefined);
   const [zoneAt, setZoneAt] = useState(-1);
   const [outlined, setOutlined] = useState(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: back to the first with another pair
   useEffect(() => setZoneAt(-1), [diffKey]);
   const stepZone = useCallback(
     (dir: 1 | -1) => {
-      if (!done || done.zones.length === 0) return;
+      if (!done || unlike || done.zones.length === 0) return;
       const n = (zoneAt + dir + done.zones.length) % done.zones.length;
       setZoneAt(n);
       setOutlined(true);
       const zone = done.zones[n];
       if (zone) camera.show(zone);
     },
-    [done, zoneAt, camera],
+    [done, unlike, zoneAt, camera],
   );
   // The outlines over the newer capture. A difference asked for by position, or one that could not
   // be bounded, is tinted only: a line would run through what it shows.
   const loose = mode === 'diff' && !!done && (!aligned || (!!done.unbounded && !done.zones.length));
   const zones =
-    (tells || mode === 'diff') && outlined
+    (tells || mode === 'diff') && outlined && !unlike
       ? ((loose ? (done?.loose ?? done?.zones) : done?.zones) ?? []).map((rect, i) => ({
           rect,
           on: i === zoneAt,
@@ -638,9 +647,12 @@ export function PictureView({
       <div
         className="vw-ui vw-diff"
         role="status"
-        data-working={!done && result !== 'failed' ? 'true' : undefined}
+        data-working={!unlike && !done && result !== 'failed' ? 'true' : undefined}
+        data-unlike={unlike ? unlike.why : undefined}
       >
-        {result === 'failed' ? (
+        {unlike ? (
+          <span>{alikeWords(unlike)}</span>
+        ) : result === 'failed' ? (
           <span>{rv('diff.failed')}</span>
         ) : !found ? (
           <span>{rv('diff.working')}</span>
@@ -731,7 +743,7 @@ export function PictureView({
           }
         : {};
     // Where the earlier picture is shown, the outlines of the new one would lie.
-    const changes = side === 'after' ? (done?.zones ?? []) : [];
+    const changes = side === 'after' && !unlike ? (done?.zones ?? []) : [];
     return (
       <div className="rv-card-pic">
         {both ? (
@@ -780,9 +792,9 @@ export function PictureView({
           )}
         </div>
         {/* No line to draw, or not all of it outlined: it is said, as on the desk. */}
-        {tells && found && (found.zones === 0 || found.unbounded) ? (
+        {tells && (unlike || (found && (found.zones === 0 || found.unbounded))) ? (
           <p className="rv-card-said" role="status">
-            {diffWords(found)}
+            {unlike ? alikeWords(unlike) : found ? diffWords(found) : null}
           </p>
         ) : null}
         <div className="rv-card-float">

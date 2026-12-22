@@ -152,6 +152,9 @@ const es: Record<string, Entry> = {
   'diff.moved': 'Solo cambió de lugar',
   'diff.unbounded': 'Cambió; no pude marcar dónde',
   'diff.more': 'hay más sin marcar',
+  'diff.unlikeWidth':
+    'No se tomaron igual: antes {before} de ancho, ahora {after}. No marco cambios.',
+  'diff.unlikeMost': 'Cambió casi todo; puede que se hayan tomado distinto. No marco cambios.',
   'diff.shrunk': 'comparada reducida al {n} %',
   'diagram.beforeUnreadable': 'Otea no pudo leer el diagrama anterior: no puede decir qué cambió.',
   'round.first': 'La ronda {n} está lista: mírala antes de aprobar.',
@@ -403,6 +406,9 @@ const en: Record<string, Entry> = {
   'diff.moved': 'It only moved',
   'diff.unbounded': 'It changed; I could not mark where',
   'diff.more': 'there is more, not marked',
+  'diff.unlikeWidth': 'Not taken alike: {before} wide before, {after} now. No changes are marked.',
+  'diff.unlikeMost':
+    'Almost everything changed; they may have been taken differently. No changes are marked.',
   'diff.shrunk': 'compared shrunk to {n}%',
   'diagram.beforeUnreadable':
     'Otea could not read the earlier diagram, so it cannot say what changed.',

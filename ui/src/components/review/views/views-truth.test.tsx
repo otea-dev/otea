@@ -286,7 +286,9 @@ describe('two captures that were not taken alike', () => {
   ])(
     'of two widths are said so on %s, with no change marked and the ways to compare by eye',
     async (_, compact, id) => {
-      seen({ b: 1280, a: 1440 }, (side) => (side === 'b' ? [[10, 10, 60, 10]] : [[10, 40, 60, 10]]));
+      seen({ b: 1280, a: 1440 }, (side) =>
+        side === 'b' ? [[10, 10, 60, 10]] : [[10, 40, 60, 10]],
+      );
       const got = await shown(id, compact);
       expect(got.text).toBe(
         'No se tomaron igual: antes 1280 de ancho, ahora 1440. No marco cambios.',
