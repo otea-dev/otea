@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ModelId } from './catalog.ts';
+import { remoteDictation } from './computer.ts';
 import { createDictation, type Deps, IDLE_RELEASE_MS, type Owner } from './controller.ts';
 import { EngineError } from './engine.ts';
 import { RATE } from './live.ts';
@@ -508,6 +509,84 @@ describe('dictation', () => {
     await retrying;
     expect(w.mic.opened).toBe(0);
     expect(w.dictation.state()).toEqual({ kind: 'idle' });
+  });
+
+  // The computer as computer.ts reaches it, unable to write what was said for one reason.
+  const computerThat = (why: string) => (path: string, init: RequestInit) => {
+    const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    if (path === '/api/voice/sessions') {
+      // The answer takes a moment: the person speaks meanwhile.
+      return new Promise<Response>((resolve, reject) => {
+        setTimeout(() => {
+          if (why === 'unreachable') reject(new TypeError('fetch failed'));
+          else if (why === 'busy' || why === 'taken') {
+            resolve(answer({ error: { code: `voice_${why}` } }, 409));
+          } else resolve(answer({ session: 's' }, 201));
+        }, 10);
+      });
+    }
+    if (path.includes('/audio')) {
+      const received = (init.body as Uint8Array).length / 2;
+      return Promise.resolve(answer({ received, from: 0, parts: [], error: why }));
+    }
+    return Promise.resolve(answer({}));
+  };
+  const spokenTo = async (why: string) => {
+    const w = world();
+    w.have.add('parakeet');
+    const { engine } = remoteDictation({ request: computerThat(why), lostMs: 0 });
+    Object.assign(w.deps, { where: 'computer', engine });
+    await w.dictation.press(w.owner);
+    w.speak();
+    await vi.advanceTimersByTimeAsync(500);
+    return w;
+  };
+
+  it.each(['memory', 'stuck', 'failed'])(
+    'a computer that says %s offers the light model, and the next tap listens',
+    async (why) => {
+      const w = await spokenTo(why);
+      expect(w.dictation.state()).toMatchObject({ kind: 'error', code: why, light: true });
+      expect(w.dictation.state()).not.toHaveProperty('kept');
+      await w.dictation.press(w.owner);
+      expect(w.dictation.state()).toMatchObject({ kind: 'listening' });
+      expect(w.mic.opened).toBe(2);
+    },
+  );
+
+  it.each(['unreachable', 'busy', 'taken'])(
+    'keeps the audio when a later try can write it: %s',
+    async (why) => {
+      const w = await spokenTo(why);
+      expect(w.dictation.state()).toMatchObject({ kind: 'error', code: why, kept: 'all' });
+    },
+  );
+
+  it('hears what the microphone still holds when it stops, before the words are asked for', async () => {
+    const w = world();
+    w.have.add('parakeet');
+    let fed = 0;
+    w.deps.engine.listen = () => ({
+      feed: (chunk) => {
+        fed += chunk.length;
+      },
+      stop: async () => `${fed} samples`,
+      firm: () => '',
+      cancel: () => undefined,
+    });
+    const open = w.deps.mic;
+    w.deps.mic = async (onChunk, ...rest) => ({
+      ...(await open(onChunk, ...rest)),
+      flush: async () => {
+        await null;
+        onChunk(new Float32Array(300));
+      },
+    });
+    await w.dictation.press(w.owner);
+    w.speak();
+    await w.dictation.stop();
+    expect(w.inserted).toEqual([`${RATE + 300} samples`]);
+    expect(w.mic.open).toBe(false);
   });
 
   it('a box that only asks for the model never opens the microphone', async () => {

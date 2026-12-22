@@ -23,6 +23,7 @@ import type { StudioBoard } from '../views/board/studio-board.tsx';
 import { ItemSheet } from '../views/detail/ItemSheet.tsx';
 import { AskCard } from '../views/hablar/Branch.tsx';
 import { Composer } from '../views/hablar/Composer.tsx';
+import { remoteDictation } from './computer.ts';
 import { installDictation } from './controller.ts';
 import { SEND_WAIT_MS } from './Dictation.tsx';
 import { fakeDictation, securePage } from './testing.ts';
@@ -169,7 +170,7 @@ const phone = (over: Partial<App> = {}): App =>
     route: { view: 'toca', item: 'CRI-1' },
     move: async (_id, _to, reason = '') => void made.push(`move ${reason}`),
     note: async (_id, text) => void made.push(`note ${text}`),
-    answer: async () => void made.push('answer'),
+    answer: async (_id, given) => void made.push(`answer ${(given as { text?: string }).text}`),
     ...over,
   });
 
@@ -202,10 +203,14 @@ interface Box {
   open: () => Promise<void>;
   send: () => HTMLElement;
   mic: () => HTMLElement;
-  // What went out.
+  // What went out: how many times, and the words of the first.
   sent: () => number;
+  words: () => unknown;
   away: [string, () => Promise<void>][];
 }
+
+const body = () =>
+  (posted[0] as { body?: { text?: string; fields?: Record<string, string> } } | undefined)?.body;
 
 const left = (): [string, () => Promise<void>] => [
   'its view is left',
@@ -237,6 +242,7 @@ const BOXES: [string, Box][] = [
       send: () => $('.hb-send') as HTMLElement,
       mic: () => $('.vc-mic') as HTMLElement,
       sent: () => posted.length,
+      words: () => body()?.text,
       away: [
         left(),
         ['another topic is opened', () => change({ place: 't2' })],
@@ -269,6 +275,7 @@ const BOXES: [string, Box][] = [
       send: () => $('.hb-own .btn.primary') as HTMLElement,
       mic: () => $('.vc-mic') as HTMLElement,
       sent: () => made.length,
+      words: () => made[0]?.replace(/^answer /, ''),
       away: [['Cancelar', () => press(named('Cancelar', '.hb-own'))], left()],
     },
   ],
@@ -287,6 +294,7 @@ const BOXES: [string, Box][] = [
       send: () => $('.qa .actions .btn.primary') as HTMLElement,
       mic: () => $('.qa .vc-mic') as HTMLElement,
       sent: () => made.length,
+      words: () => made[0]?.replace(/^answer /, ''),
       away: [left(), ['the page is out of sight', () => change({ shown: false })]],
     },
   ],
@@ -310,6 +318,7 @@ const BOXES: [string, Box][] = [
       send: () => $('.nsheet .p-sb-acts .btn.primary') as HTMLElement,
       mic: () => $('.nsheet .vc-mic') as HTMLElement,
       sent: () => made.length,
+      words: () => made[0]?.replace(/^note /, ''),
       away: sheetAway(true),
     },
   ],
@@ -324,6 +333,7 @@ const BOXES: [string, Box][] = [
       send: () => $('.nsheet .p-sb-acts .btn.primary') as HTMLElement,
       mic: () => $('.nsheet .vc-mic') as HTMLElement,
       sent: () => made.length,
+      words: () => made[0]?.replace(/^move /, ''),
       away: sheetAway(true),
     },
   ],
@@ -341,6 +351,7 @@ const BOXES: [string, Box][] = [
       send: () => $('.bn-save') as HTMLElement,
       mic: () => $('.vc-mic') as HTMLElement,
       sent: () => posted.length,
+      words: () => body()?.text,
       away: [left(), ['its sheet closes', () => change({ shown: false })]],
     },
   ],
@@ -361,6 +372,7 @@ const BOXES: [string, Box][] = [
       send: () => $('.capture .cap-acts .btn.primary') as HTMLElement,
       mic: () => $('.capture .vc-mic') as HTMLElement,
       sent: () => posted.length,
+      words: () => body()?.fields?.description,
       away: [
         ['its sheet is closed', async () => void (await act(async () => closeCapture()))],
         ['a tap outside the sheet', () => press($('.scrim'))],
@@ -392,6 +404,7 @@ describe.each(BOXES)('%s, sent while it listens', (_name, box) => {
     await act(async () => words());
     await turns();
     expect(box.sent()).toBe(1);
+    expect(box.words()).toBe('mundo entero.');
     expect(seen.toasts.filter((msg) => msg.startsWith('No se envió'))).toEqual([]);
   });
 
@@ -481,5 +494,101 @@ describe('a send that stops waiting for the last words', () => {
     await act(async () => answer());
     await turns();
     expect(box().value).toBe('entero.');
+  });
+});
+
+// The computer as computer.ts reaches it. `down`: nothing comes back, and a request gives up after
+// 15 s, as the browser's own time limit does. The last words are not written until the test says.
+function line() {
+  const made = { down: false, end: undefined as undefined | { text: string; error: string } };
+  const answer = (body: unknown) => new Response(JSON.stringify(body));
+  const request = (path: string, init: RequestInit): Promise<Response> => {
+    if (made.down) {
+      return new Promise((_, reject) => {
+        setTimeout(() => reject(new TypeError('timed out')), 15_000);
+      });
+    }
+    if (path === '/api/voice/sessions') return Promise.resolve(answer({ session: 's' }));
+    const at = /\/audio\?at=(\d+)/.exec(path)?.[1];
+    if (at !== undefined) {
+      const received = Number(at) + (init.body as Uint8Array).length / 2;
+      const parts = [{ text: 'mundo', firm: false }];
+      return Promise.resolve(answer({ received, from: 0, parts }));
+    }
+    if (path.endsWith('/end')) {
+      return made.end ? Promise.resolve(answer(made.end)) : new Promise(() => undefined);
+    }
+    return Promise.resolve(answer({}));
+  };
+  return { made, request };
+}
+
+// A note for the Bandeja closes its box when it is sent: a send that goes without the words the
+// computer never wrote would lose them with it.
+describe('a send that waits for a computer that stops answering', () => {
+  let computer: ReturnType<typeof line>;
+  const box = () => $('textarea') as HTMLTextAreaElement | null;
+  const strip = () => $('.vc-strip:not([data-leaving])')?.textContent ?? '';
+  const pass = async (ms: number) => {
+    await act(async () => vi.advanceTimersByTimeAsync(ms));
+    await turns();
+  };
+  const dictate = async () => {
+    computer = line();
+    const { engine } = remoteDictation({ request: computer.request });
+    installDictation({ ...fake.deps, where: 'computer', engine });
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    page = mount(
+      <AppTestProvider value={phone()}>
+        <Place draw={() => <NoteCapture onSent={() => put({ there: false })} />} />
+      </AppTestProvider>,
+    );
+    await settle();
+    await press($('.vc-mic'));
+    await until(() => $('.vc-strip[data-kind="listening"]'));
+    await act(async () => fake.speak());
+    await until(() => box()?.value === 'mundo');
+    expect(box()?.value).toBe('mundo');
+  };
+
+  it.each(['before the last audio went', 'while the last words were being written'])(
+    'sends nothing when it dropped %s, and says so',
+    async (when) => {
+      await dictate();
+      if (when === 'before the last audio went') {
+        computer.made.down = true;
+        await act(async () => fake.speakOn());
+        await press($('.bn-save'));
+      } else {
+        await press($('.bn-save'));
+        await pass(500);
+        computer.made.down = true;
+      }
+      await pass(SEND_WAIT_MS + 3_000);
+      expect(posted).toHaveLength(0);
+      expect(box()?.value).toBe('mundo');
+      expect(seen.toasts.join(' ')).toContain('No se envió nada: tu equipo no responde');
+      // Given up after the wait: the audio is still held for the box that is still there.
+      await pass(60_000);
+      expect(posted).toHaveLength(0);
+      expect(strip()).toContain('Lo último que dijiste sigue aquí.');
+    },
+  );
+
+  it('goes with what is seen when the computer is only slow', async () => {
+    await dictate();
+    await press($('.bn-save'));
+    await pass(SEND_WAIT_MS + 3_000);
+    expect(posted).toHaveLength(1);
+    expect(body()?.text).toBe('mundo');
+  });
+
+  it('sends nothing when the last words fail while it waits', async () => {
+    await dictate();
+    computer.made.end = { text: '', error: 'memory' };
+    await press($('.bn-save'));
+    await pass(1_000);
+    expect(posted).toHaveLength(0);
+    expect(box()?.value).toBe('mundo');
   });
 });

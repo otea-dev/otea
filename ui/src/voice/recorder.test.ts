@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MUTE_LIMIT_MS, openMic } from './recorder.ts';
 
+interface Worklet {
+  port: {
+    onmessage?: ((event: { data: unknown }) => void) | null;
+    postMessage(data: unknown): void;
+  };
+  process(inputs: Float32Array[][]): boolean;
+}
+
 // The browser's microphone: a stream of one track that can end or be muted, and the audio graph.
 function microphone(rate = 16000) {
   const listeners = new Map<string, () => void>();
@@ -21,8 +29,35 @@ function microphone(rate = 16000) {
       getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }),
     },
   });
-  const port: { onmessage?: (event: { data: Float32Array }) => void } = {};
+  // The recorder's own worklet, run here as the audio thread runs it: messages take a turn each way.
+  let code: Blob | undefined;
+  let worklet: Worklet | undefined;
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+    code = blob as Blob;
+    return 'blob:tap';
+  });
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  const port: {
+    onmessage?: ((event: { data: Float32Array }) => void) | null;
+    postMessage(data: unknown): void;
+  } = {
+    postMessage: (data) => queueMicrotask(() => worklet?.port.onmessage?.({ data })),
+  };
   const node = { port, connect: () => ({ connect: () => undefined }) };
+  const run = (source: string) => {
+    class Processor {
+      port: Worklet['port'] = {
+        postMessage: (data) =>
+          queueMicrotask(() => port.onmessage?.({ data: data as Float32Array })),
+      };
+    }
+    new Function('AudioWorkletProcessor', 'registerProcessor', source)(
+      Processor,
+      (_name: string, Tap: new () => Worklet) => {
+        worklet = new Tap();
+      },
+    );
+  };
   vi.stubGlobal(
     'AudioContext',
     class {
@@ -33,6 +68,7 @@ function microphone(rate = 16000) {
         addModule: async () => {
           if (broken) throw new Error('no worklet');
           if (stuck === 'addModule') await never;
+          if (code) run(await code.text());
         },
       };
       constructor() {
@@ -58,6 +94,12 @@ function microphone(rate = 16000) {
     track,
     // A chunk from the worklet, at the device's rate.
     send: (samples: Float32Array) => port.onmessage?.({ data: samples }),
+    // Sound from the device, as the audio thread gets it: 128 samples at a time.
+    hear: (samples: Float32Array) => {
+      for (let at = 0; at < samples.length; at += 128) {
+        worklet?.process([[samples.subarray(at, at + 128)]]);
+      }
+    },
     graphs: () => graphs,
     fire: (name: string) => listeners.get(name)?.(),
     break: () => {
@@ -74,6 +116,40 @@ describe('the microphone', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('hands on every sample when it stops, the ones short of a whole block too', async () => {
+    const device = microphone();
+    const heard: number[] = [];
+    const mic = await openMic(
+      (samples) => heard.push(...samples),
+      () => undefined,
+    );
+    await mic.ready;
+    const said = Float32Array.from({ length: 5000 }, (_, i) => i);
+    device.hear(said);
+    await mic.flush?.();
+    expect(heard).toEqual([...said]);
+    expect(device.track.stopped).toBe(true);
+    mic.close();
+  });
+
+  it('does not wait for an audio that does not answer when it stops', async () => {
+    const device = microphone();
+    device.stick('resume');
+    const mic = await openMic(
+      () => undefined,
+      () => undefined,
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    let done = false;
+    void mic.flush?.().then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(done).toBe(true);
+    expect(device.track.stopped).toBe(true);
   });
 
   it('is let go when closed, and when it could not be set up', async () => {

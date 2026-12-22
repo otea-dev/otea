@@ -97,10 +97,13 @@ const box = () => $('textarea') as HTMLTextAreaElement;
 const strip = () => document.querySelector('.vc-strip:not([data-leaving])')?.textContent ?? '';
 
 let leave: () => void = () => undefined;
+let openTopic: (place: string) => void = () => undefined;
 function Talk() {
   const [there, set] = useState(true);
+  const [place, go] = useState('t1');
   leave = () => set(false);
-  return there ? <Composer onSent={() => undefined} /> : null;
+  openTopic = go;
+  return there ? <Composer onSent={() => undefined} place={place} /> : null;
 }
 
 async function droppedOut() {
@@ -172,6 +175,17 @@ describe('the computer drops out while it listens', () => {
     await act(async () => leave());
     await turns();
     expect(computer.dropped).toBe(1);
+    expect(computer.asked).toBe(0);
+  });
+
+  // Another topic is another box, though the same element draws it.
+  it('drops the audio when another topic is opened, and a tap there sends none of it', async () => {
+    await droppedOut();
+    await act(async () => openTopic('t2'));
+    await turns();
+    expect(computer.dropped).toBe(1);
+    await press($('.vc-mic'));
+    await turns();
     expect(computer.asked).toBe(0);
   });
 });
