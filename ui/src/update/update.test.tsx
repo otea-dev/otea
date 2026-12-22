@@ -675,6 +675,29 @@ describe('the agents’ processes an update cuts', () => {
     expect(calls).toEqual(['restart']);
   });
 
+  it('reads the list again at the press: a new one is shown first, an ended one leaves', async () => {
+    const b = { kind: 'wait', who: 'worker-b', count: 1 };
+    const c = { kind: 'wait', who: 'worker-c', count: 1 };
+    cutting = { ends: true, lines: [b] };
+    await desk(view({ told: true }));
+    const w = await openWindowNow();
+    cutting = { ends: true, lines: [b, c] };
+    await press(buttonNamed(w, 'Restart and update'));
+    await settle();
+    expect(calls).toEqual([]);
+    expect(w.textContent).toContain('worker-c: waiting in otea wait');
+    // A second session of one already shown is one the person has not seen.
+    cutting = { ends: true, lines: [b, { ...c, count: 2 }] };
+    await press(buttonNamed(w, 'Restart and update'));
+    await settle();
+    expect(calls).toEqual([]);
+    cutting = { ends: true, lines: [{ ...c, count: 2 }] };
+    await press(buttonNamed(w, 'Restart and update'));
+    await settle();
+    expect(calls).toEqual(['restart']);
+    expect(w.textContent).not.toContain('worker-b');
+  });
+
   // The tray's item, or a download that ended: nobody has the list on the screen.
   it('answers no to a restart over processes the person has not been shown, and lists them', async () => {
     cutting = { ends: true, lines: [{ kind: 'wait', who: 'worker-c', count: 1 }] };
