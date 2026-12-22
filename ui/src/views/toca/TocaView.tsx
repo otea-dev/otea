@@ -274,6 +274,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
               })}
               universe={universeOf(app.all, app.now)}
               sink
+              arrivals
               drawInOnMount
               onRow={open}
             />
