@@ -265,6 +265,29 @@ describe('dictation', () => {
     expect(w.kept.get('otea.voice.loading')).toBe(died);
   });
 
+  it('asking the computer to load its model ends no dictation that the computer hears', async () => {
+    const w = world({ where: 'computer' });
+    let cancelled = 0;
+    w.deps.engine.load = async () => {
+      throw new EngineError('unreachable');
+    };
+    w.deps.engine.listen = () => ({
+      feed: () => undefined,
+      stop: async () => 'Hola.',
+      firm: () => '',
+      cancel: () => {
+        cancelled++;
+      },
+    });
+    w.have.add('parakeet');
+    await w.dictation.press(w.owner);
+    await settle();
+    expect(w.dictation.state()).toMatchObject({ kind: 'listening', loaded: true });
+    expect(cancelled).toBe(0);
+    await w.dictation.stop();
+    expect(w.inserted).toEqual(['Hola.']);
+  });
+
   it('a tab still loading the model is no lack of memory to another tab', async () => {
     const first = world();
     first.have.add('parakeet');
