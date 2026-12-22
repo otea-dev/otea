@@ -283,7 +283,13 @@ export function openWriter(
       read();
       // With the box elsewhere, what the element holds is not its text.
       const value = host.here() ? (el?.value ?? '') : ink.value;
-      ink = { ...openInk(value, value.length, value.length), done: ink.done + ink.shown.length };
+      // All of it is the person's now, what they touched and what was still provisional: heard
+      // again, it is not written again.
+      ink = {
+        ...openInk(value, value.length, value.length),
+        done: ink.done,
+        taken: [...ink.taken, ...ink.shown],
+      };
       latest = null;
       soft = null;
       unmirror();
