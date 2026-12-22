@@ -89,6 +89,7 @@ function served(before: readonly Evidence[], now: readonly Evidence[]): HandInVi
   return {
     item: 'CAM-2',
     round,
+    handoff: `todo:${round}`,
     ...(round === 2 ? { earlier: 1 } : {}),
     rounds: round === 2 ? [1, 2] : [1],
     items,

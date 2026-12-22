@@ -181,6 +181,11 @@ export type ReaderDecide = {
         // Where there is more than one way back: the desk's review offers them and sends to the
         // one picked, with its notes, as one act.
         targets?: readonly { to: string; label: string }[];
+        // Where it goes back to, for the desk's review to send with its notes.
+        to?: string;
+        // No round is under review to keep a note for (the person's own step, a step that lands):
+        // the review keeps its notes with itself and sends them as the words of the send-back.
+        asReason?: true;
       }
     | undefined;
   // `hold`: true when the move waits for a second press (its line shows here in `warn`), so a
@@ -193,7 +198,8 @@ export type ReaderDecide = {
         onClick: () => void;
         hold?: () => boolean;
         ask?: string | undefined;
-        confirm?: () => void;
+        // `handoff`: the hand-off the review looked at, for the server to hold the move to it.
+        confirm?: (handoff?: string) => void;
         blocked?: string | undefined;
       }
     | undefined;

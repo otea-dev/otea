@@ -17,7 +17,7 @@ import { type EvidenceRecord, selectEvidence } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import { evidenceFile } from './evidence.ts';
 import { factsOf } from './facts.ts';
-import { newestRound, roundsOfItem } from './hand-in-rounds.ts';
+import { handInId, newestRound, roundsOfItem } from './hand-in-rounds.ts';
 import { type ItemView, requireItem } from './items.ts';
 import { liveBoardOf } from './next.ts';
 import { openedFiles } from './opened.ts';
@@ -31,6 +31,9 @@ import { marksOf } from './review-marks.ts';
 
 export type HandIn = {
   item: string;
+  // The hand-off read, told from every other (app/hand-in-rounds.ts): what an approval or a
+  // send-back of this reading is of.
+  handoff: string;
   // The round read, the one before it (none in the first), and every round handed in.
   round: number;
   earlier?: number;
@@ -134,6 +137,7 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   );
   return {
     item: item.id,
+    handoff: handInId(read),
     round,
     ...(before ? { earlier: before.n } : {}),
     rounds: rounds.map(({ n }) => n),

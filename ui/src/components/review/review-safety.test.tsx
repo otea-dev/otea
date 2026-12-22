@@ -426,6 +426,7 @@ describe('Aprobar', () => {
   it('never approves a newer round unseen, known or not', async () => {
     await open();
     round = 3;
+    handoff = 'sconcept:8';
     await click();
     await click();
     expect(confirms).toBe(0);

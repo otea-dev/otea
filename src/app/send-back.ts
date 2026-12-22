@@ -1,14 +1,17 @@
 import type { Channel } from '../core/authority.ts';
-import { isClosed, positionOf } from '../core/board/engine.ts';
+import { backTarget, isClosed, type Position, positionOf, stateOf } from '../core/board/engine.ts';
+import { stepIndex } from '../core/board/model.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Verdict } from '../core/hand-in.ts';
 import type { Actor } from '../core/item.ts';
+import { noteLine, parsePlace } from '../core/note-place.ts';
 import type { Surface } from '../core/surface.ts';
 import { joinTransaction } from '../store/database.ts';
+import { findEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { newestRound } from './hand-in-rounds.ts';
-import { moveItem, requireItem, workflowOf } from './items.ts';
-import { type BoardMoveResult, sendBackItem } from './next.ts';
+import { assertSameHandIn, moveItem, requireItem, workflowOf } from './items.ts';
+import { type BoardMoveResult, liveBoardOf, sendBackItem } from './next.ts';
 import { type LeaveNoteInput, leaveNote, type NoteView, notesView } from './notes.ts';
 import { setReviewMark } from './review-marks.ts';
 
@@ -30,6 +33,8 @@ export type SendBackInput = {
   reason?: string;
   // The way back the person picked, where the page offers several; else the review's own.
   to?: string;
+  // The hand-off the review read (the hand-in's): another since refuses it.
+  handoff?: string;
   actor: Actor;
   channel: Channel;
   surface?: Surface;
@@ -40,7 +45,9 @@ export type SentBack = { moved: BoardMoveResult; notes: NoteView[] };
 export function sendBackWithNotes(ctx: Context, input: SendBackInput): SentBack {
   const { id, actor, channel } = input;
   return joinTransaction(ctx.db, () => {
-    const at = newestRound(ctx, requireItem(ctx.db, id));
+    const item = requireItem(ctx.db, id);
+    if (input.handoff !== undefined) assertSameHandIn(ctx, item, input.handoff);
+    const at = newestRound(ctx, item);
     if (input.round !== at)
       throw new OteaError(
         'invalid_transition',
@@ -56,40 +63,90 @@ export function sendBackWithNotes(ctx: Context, input: SendBackInput): SentBack 
         ...(input.surface === undefined ? {} : { surface: input.surface }),
       });
     }
-    for (const note of input.notes) {
-      leaveNote(ctx, {
-        id,
-        text: note.text,
-        ...(note.anchor === undefined ? {} : { anchor: note.anchor }),
-        actor,
-        channel,
-      });
+    // Where the person is reviewing, the notes wait on the item for the next round. Where they are
+    // not (their own step, a step that lands) no round takes them: they are the move's reason, as
+    // the page's own box gives it there.
+    const position = positionOf(item.state);
+    const reviewing = !isClosed(position) && position.phase === 'review';
+    let reason = input.reason;
+    if (reviewing) {
+      for (const note of input.notes) {
+        leaveNote(ctx, {
+          id,
+          text: note.text,
+          ...(note.anchor === undefined ? {} : { anchor: note.anchor }),
+          actor,
+          channel,
+        });
+      }
+    } else {
+      const lines = input.notes.map((note) => asLine(ctx, id, note));
+      reason = [input.reason, ...lines].filter((line) => line?.trim()).join('\n') || undefined;
     }
     const move = {
       id,
       actor,
       channel,
-      ...(input.reason === undefined ? {} : { reason: input.reason }),
+      ...(reason === undefined ? {} : { reason }),
       ...(input.surface === undefined ? {} : { surface: input.surface }),
     };
-    const moved = input.to === undefined ? sendBackItem(ctx, move) : backTo(ctx, move, input.to);
+    // The review's own way back goes as a send-back does; any other way picked, as the page's move.
+    const own =
+      input.to === undefined ||
+      (reviewing && input.to === reviewBack(ctx, item.collection, position));
+    const moved = own ? sendBackItem(ctx, move) : backTo(ctx, move, input.to as string);
     return { moved, notes: notesView(ctx, id).notes };
   });
 }
 
-// The move back to the way picked, and only to a way back: one the item's state offers that asks
-// for a reason and leaves the item to be worked on again (never an approval or a discard).
+// A note as words of a reason: «file · place · text», the person's words as they are.
+function asLine(ctx: Context, id: string, note: SendBackInput['notes'][number]): string {
+  if (!note.anchor) return note.text;
+  const { evidence, place, round, whole, ...fields } = note.anchor;
+  const file = findEvidence(ctx.db, evidence);
+  const typed = place === undefined ? undefined : parsePlace(place);
+  if (!file || file.itemId !== id || (typed && 'error' in typed))
+    throw new OteaError('invalid_fields', `Not sent back: a note of ${id} is on no file of it`);
+  return noteLine({
+    text: note.text,
+    anchor: {
+      ...fields,
+      ...(whole ? { whole: true as const } : {}),
+      filename: file.filename,
+      ...(typed ? { place: typed.place } : {}),
+      ...(round === undefined ? {} : { round }),
+    },
+  });
+}
+
+const reviewBack = (ctx: Context, collection: string, position: Position): string | undefined => {
+  const def = liveBoardOf(ctx, collection)?.def;
+  return def && !isClosed(position)
+    ? stateOf({ step: backTarget(def, position.step), phase: 'doing' })
+    : undefined;
+};
+
+// The move back to the way picked, and only to a true way back: one the item's state offers that
+// asks for a reason, to an earlier step's work (or, from a review, the same step's). A hand-off
+// forward may ask for words too: it is not one. Nor is a discard.
 function backTo(
   ctx: Context,
   move: { id: string; actor: Actor; channel: Channel; reason?: string; surface?: Surface },
   to: string,
 ): BoardMoveResult {
   const item = requireItem(ctx.db, move.id);
+  const from = positionOf(item.state);
   const target = positionOf(to);
-  const back = workflowOf(ctx, item).transitions.some(
+  const def = liveBoardOf(ctx, item.collection)?.def;
+  const earlier =
+    def && !isClosed(from) && !isClosed(target) && target.phase === 'doing'
+      ? stepIndex(def, from.step) - stepIndex(def, target.step)
+      : -1;
+  const offered = workflowOf(ctx, item).transitions.some(
     (t) => t.from === item.state && t.to === to && t.reasonRequired,
   );
-  if (!back || isClosed(target) || target.phase !== 'doing')
+  const reviewing = !isClosed(from) && from.phase === 'review';
+  if (!offered || earlier < (reviewing ? 0 : 1))
     throw new OteaError(
       'invalid_transition',
       `Not sent back: ${to} is no way back for ${move.id} now. Read it again.`,

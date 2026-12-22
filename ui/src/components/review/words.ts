@@ -135,6 +135,13 @@ const es: Record<string, Entry> = {
   'diff.shrunk': 'comparada reducida al {n} %',
   'diagram.beforeUnreadable': 'Otea no pudo leer el diagrama anterior: no puede decir qué cambió.',
   'round.first': 'La ronda {n} está lista: mírala antes de aprobar.',
+  'round.other': 'Hay una entrega nueva.',
+  'round.other.see': 'Ver la entrega nueva',
+  'round.other.first': 'Hay una entrega nueva: mírala antes de aprobar.',
+  'round.unchecked':
+    'Otea no pudo comprobar que esta siga siendo la última entrega. Vuelve a intentarlo.',
+  'ok.notDrawn':
+    'No está a la vista (se está abriendo o no se pudo abrir): no se puede dar por bueno.',
   'back.to.label': 'Devolver a',
   'diff.share': 'cambió el {share} %',
   'diff.zones': { one: '1 zona', other: '{count} zonas' },
@@ -351,6 +358,12 @@ const en: Record<string, Entry> = {
   'diagram.beforeUnreadable':
     'Otea could not read the earlier diagram, so it cannot say what changed.',
   'round.first': 'Round {n} is ready: look at it before approving.',
+  'round.other': 'There is a new hand-in.',
+  'round.other.see': 'See the new hand-in',
+  'round.other.first': 'There is a new hand-in: look at it before approving.',
+  'round.unchecked': 'Otea could not check that this is still the latest hand-in. Try again.',
+  'ok.notDrawn':
+    'It is not on the screen (still opening, or it could not): it cannot be called good.',
   'back.to.label': 'Send back to',
   'diff.share': '{share} % changed',
   'diff.zones': { one: '1 zone', other: '{count} zones' },

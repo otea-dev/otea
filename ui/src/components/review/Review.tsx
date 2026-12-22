@@ -143,6 +143,11 @@ const same = (a: Anchor, b: Anchor) =>
   JSON.stringify(placeFrom(a, { round: 2, priorRound: 1 })) ===
   JSON.stringify(placeFrom(b, { round: 2, priorRound: 1 }));
 
+// A button held down with Enter or Space clicks again and again: only the first counts.
+const oncePerKey = (e: { repeat: boolean; key: string; preventDefault: () => void }) => {
+  if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+};
+
 function Shell({
   open,
   onClose,
@@ -213,14 +218,22 @@ function Shell({
   };
   const seenBy = useRef(onSeen);
   seenBy.current = onSeen;
+  // The files drawn right now, by how many views hold each.
+  const drawnNow = useRef(new Map<number, number>());
   const showing = useCallback((id: number) => {
+    drawnNow.current.set(id, (drawnNow.current.get(id) ?? 0) + 1);
     const timer = window.setTimeout(() => {
       if (!openNow.current) return;
       seenBy.current?.(id);
       markDrawn.current(new Set([id]));
       setStood((was) => (was.has(id) ? was : new Set(was).add(id)));
     }, 500);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      const left_ = (drawnNow.current.get(id) ?? 1) - 1;
+      if (left_ > 0) drawnNow.current.set(id, left_);
+      else drawnNow.current.delete(id);
+    };
   }, []);
   // What stood before the hand-in was read is marked once it is.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the reading arrives
@@ -291,13 +304,16 @@ function Shell({
     return () => window.clearTimeout(timer);
   }, [focus]);
 
+  // Where no round keeps a note, the review keeps it and sends it as the words of the send-back.
+  const asReason = !!decide?.back?.asReason;
+  const writes = !!note || asReason;
   const pin = useCallback(
     (item: ReviewItem, file: Evidence, anchor: Anchor) => {
-      if (!note) return;
+      if (!writes) return;
       const found = notes.find(
         (n) => n.item === item.key && n.evidence === file.id && same(n.anchor, anchor),
       );
-      if (found && !(found.pending && note.onEdit)) {
+      if (found && !(found.pending && note?.onEdit)) {
         setPanel('notes');
         setFocus({ note: found.id });
         return;
@@ -310,11 +326,14 @@ function Shell({
         ...(found ? { id: found.id } : {}),
       });
     },
-    [note, notes],
+    [note, notes, writes],
   );
   const writingOn = writing ? review.items.find((i) => i.key === writing.item) : undefined;
   const save = async (text: string) => {
-    if (!writing || !note) return;
+    if (!writing) return;
+    // Kept here with the words typed: they go with the send-back.
+    if (asReason && writing.id === undefined) return setWriting(null);
+    if (!note) return;
     setBusy(true);
     setNoteFailed(false);
     const went =
@@ -360,29 +379,52 @@ function Shell({
   }, [write, start, note, current, review.loaded]);
 
   // ---- judging ----
+  // A verdict is on what was drawn: of a capture at several sizes, on those shown.
   const judging = !!decide;
+  const [notDrawn, setNotDrawn] = useState<string | undefined>(undefined);
+  const advance = useRef<number | undefined>(undefined);
+  const drawnOf = useCallback(
+    (item: ReviewItem) => item.files.filter((f) => drawnNow.current.has(f.id) || stood.has(f.id)),
+    [stood],
+  );
+  const all_ = useCallback(
+    (files_: ReviewItem['files'], verdict: 'ok' | 'fix') =>
+      files_.every((f) => marked.find((h) => h.evidence === f.id)?.mark.verdict === verdict),
+    [marked],
+  );
   const ok = useCallback(
     (item: ReviewItem) => {
       if (!judging || item.files.length === 0) return;
-      const on = status(item).verdict === 'ok';
-      mark(item.files, { seen: true, verdict: on ? null : 'ok' });
+      const drawn = drawnOf(item);
+      // What is not on the screen cannot be called good.
+      if (drawn.length === 0) return setNotDrawn(item.key);
+      setNotDrawn(undefined);
+      const on = all_(drawn, 'ok');
+      mark(drawn, { seen: true, verdict: on ? null : 'ok' });
       if (on) return;
       // On to what is left, after a breath, so the mark is seen.
       const next = walk(review, status, item.key, 1);
       if (next && !status(next).seen)
-        window.setTimeout(() => openNow.current && go(next), reduced() ? 0 : 380);
+        advance.current = window.setTimeout(() => openNow.current && go(next), reduced() ? 0 : 380);
     },
-    [judging, status, mark, review, go],
+    [judging, drawnOf, all_, status, mark, review, go],
   );
+  // Moved by the person in the meantime: the review does not move them again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each item shown
+  useEffect(() => () => window.clearTimeout(advance.current), [current?.key]);
   const fix = useCallback(
     (item: ReviewItem) => {
       if (!judging || item.files.length === 0) return;
-      const on = status(item).verdict === 'fix';
-      mark(item.files, { seen: true, verdict: on ? null : 'fix' });
-      if (!on && note && !pending.some((n) => n.item === item.key))
+      setNotDrawn(undefined);
+      // A file that could not be read can still be said to need a change.
+      const drawn = drawnOf(item);
+      const files_ = drawn.length > 0 ? drawn : item.files;
+      const on = all_(files_, 'fix');
+      mark(files_, { verdict: on ? null : 'fix' });
+      if (!on && writes && !pending.some((n) => n.item === item.key))
         setWriting({ item: item.key, evidence: item.after.id, anchor: { t: 'item' } });
     },
-    [judging, status, mark, note, pending],
+    [judging, drawnOf, all_, mark, writes, pending],
   );
 
   // ---- the decision ----
@@ -406,24 +448,35 @@ function Shell({
   };
   const approval = decide?.approve;
   const [asked, setAsked] = useState<Asked | null>(null);
-  // Pressed with a newer round ready: it is said, and nothing is approved.
-  const [stale, setStale] = useState(false);
+  // Pressed with another hand-off there, or with no way to tell: it is said, and nothing is
+  // approved.
+  const [stopped, setStopped] = useState<'newer' | 'unknown' | undefined>(undefined);
   const seeNewer = useRef<HTMLButtonElement>(null);
+  const newer = data.newer;
+  // A later round of the same step is named by its number; any other hand-off is only «new».
+  const nextRound =
+    !!newer &&
+    !!data.hand &&
+    newer.round > data.hand.round &&
+    newer.handoff.split(':')[0] === data.hand.handoff?.split(':')[0];
   const keyDown = useRef(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = asked && approval ? askLine(what, approval.ask, approval.label) : null;
-  // A question stands only for what it was asked about: anything flagged or written since, or
-  // another round, and it is asked afresh; and it settles by itself.
+  // A question stands only for what it was asked about: anything flagged or written since, another
+  // hand-off or a warning of the page's, and it is asked afresh; and it settles by itself.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each of them unsettles the question
-  useEffect(() => setAsked(null), [what.flagged, what.notes, data.ready, data.hand?.round]);
+  useEffect(
+    () => setAsked(null),
+    [what.flagged, what.notes, newer?.handoff, data.hand?.handoff, decide?.warn],
+  );
   useEffect(() => {
     if (!asked) return;
     const timer = window.setTimeout(() => setAsked(null), ASK_MS);
     return () => window.clearTimeout(timer);
   }, [asked]);
   useEffect(() => {
-    if (stale && data.ready !== undefined) seeNewer.current?.focus();
-  }, [stale, data.ready]);
+    if (stopped === 'newer' && newer) seeNewer.current?.focus();
+  }, [stopped, newer]);
 
   // What the person left on the files of the card the review came from, to show on it.
   handle.notes = () => {
@@ -451,16 +504,19 @@ function Shell({
   const approveNow = async () => {
     if (!approval || approving.current) return;
     approving.current = true;
-    // What is approved is what was looked at: the round is asked for once more.
-    if (!(await data.stillNewest())) {
+    setStopped(undefined);
+    // What is approved is what was looked at: the hand-off is asked for once more.
+    const still = await data.stillNewest();
+    if (still !== 'same') {
       approving.current = false;
       setAsked(null);
-      setStale(true);
+      setStopped(still);
       return;
     }
     if (!openNow.current) return;
     begin('approve');
-    (approval.confirm ?? approval.onClick)();
+    if (approval.confirm) approval.confirm(data.hand?.handoff);
+    else approval.onClick();
     // The page takes the move and closes the review; if it is still open, it did not take it.
     window.setTimeout(() => {
       if (!openNow.current) {
@@ -477,9 +533,9 @@ function Shell({
 
   const pressApprove = (detail: number) => {
     if (!approval || approval.blocked || approving.current) return;
-    if (data.ready !== undefined) {
+    if (newer) {
       setAsked(null);
-      setStale(true);
+      setStopped('newer');
       seeNewer.current?.focus();
       return;
     }
@@ -496,7 +552,9 @@ function Shell({
   const sendKey = useRef<{ sig: string; key: string } | null>(null);
   const targets = decide?.back?.targets;
   const [picked, setPicked] = useState<string | undefined>(undefined);
-  const to = targets ? (picked ?? targets[0]?.to) : undefined;
+  const to = targets ? (picked ?? targets[0]?.to) : decide?.back?.to;
+  // The send-back the review can make itself, with what it holds.
+  const takes = !!(decide?.back?.direct || targets || decide?.back?.to);
   // What goes with the send-back and is not on the item yet: a note for what was flagged with
   // none, and the words typed and not saved.
   const unsent = () => [
@@ -529,6 +587,7 @@ function Shell({
         notes: unsent(),
         verdicts: [],
         ...(to === undefined ? {} : { to }),
+        ...(data.hand.handoff === undefined ? {} : { handoff: data.hand.handoff }),
       };
       const sig = JSON.stringify([body, pending.map((n) => n.id)]);
       if (sendKey.current?.sig !== sig)
@@ -555,9 +614,9 @@ function Shell({
     }
   };
   const openSend = () => {
-    // Where the way back is chosen on the page and there is nothing of the review to take, the
-    // page's own box asks why.
-    if (decide?.back?.direct || (targets && total > 0)) {
+    // With nothing of the review to take, and no round to keep a note for, the page's own box asks
+    // why.
+    if (decide?.back?.direct || (takes && total > 0)) {
       setPanel(panel === 'send' ? 'none' : 'send');
     } else decide?.back?.onClick(0);
   };
@@ -606,6 +665,8 @@ function Shell({
       )
         return;
       const key = e.key.toLowerCase();
+      // A verdict is never given by a key held down.
+      if (e.repeat && (key === 'o' || key === 'x')) return e.preventDefault();
       if (key === 'n') step(e.shiftKey ? -1 : 1);
       else if (key === 'p') step(-1);
       else if (key === 'j' || key === 'arrowright') all(1);
@@ -838,10 +899,10 @@ function Shell({
           <button
             type="button"
             className="btn quiet sm rv-sendback"
-            aria-expanded={decide.back.direct || targets ? panel === 'send' : undefined}
+            aria-expanded={takes ? panel === 'send' : undefined}
             onClick={openSend}
           >
-            {(decide.back.direct || targets) && total > 0
+            {takes && total > 0
               ? rv('back.n', { count: total })
               : decide.back.direct
                 ? rv('back')
@@ -888,7 +949,7 @@ function Shell({
         aria-modal="true"
         aria-label={`${rv('title')} · ${itemId}`}
         tabIndex={-1}
-        data-notes={note ? 'on' : 'off'}
+        data-notes={writes ? 'on' : 'off'}
         onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
       >
         <header className="rv-top">
@@ -960,9 +1021,9 @@ function Shell({
           {decision}
         </header>
         <div className="rv-say">
-          {data.ready !== undefined ? (
+          {newer ? (
             <p className="rv-new-round" role="status">
-              {rv('round.ready', { n: data.ready })}{' '}
+              {nextRound ? rv('round.ready', { n: newer.round }) : rv('round.other')}{' '}
               <button
                 ref={seeNewer}
                 type="button"
@@ -970,18 +1031,28 @@ function Shell({
                 onClick={() => {
                   setWriting(null);
                   setAsked(null);
-                  setStale(false);
+                  setStopped(undefined);
                   setCurrentFile(undefined);
                   data.see();
                 }}
               >
-                {rv('round.see', { n: data.ready })}
+                {nextRound ? rv('round.see', { n: newer.round }) : rv('round.other.see')}
               </button>
             </p>
           ) : null}
-          {stale && data.ready !== undefined ? (
+          {stopped === 'newer' && newer ? (
             <p className="rv-ask" role="alert">
-              {rv('round.first', { n: data.ready })}
+              {nextRound ? rv('round.first', { n: newer.round }) : rv('round.other.first')}
+            </p>
+          ) : null}
+          {stopped === 'unknown' ? (
+            <p className="rv-ask" role="alert">
+              {rv('round.unchecked')}
+            </p>
+          ) : null}
+          {current && notDrawn === current.key && !current.files.some((f) => stood.has(f.id)) ? (
+            <p className="rv-ask" role="alert">
+              {rv('ok.notDrawn')}
             </p>
           ) : null}
           {approval?.blocked ? (
@@ -1098,6 +1169,7 @@ function Shell({
                       type="button"
                       className="btn quiet sm"
                       aria-pressed={status(current).verdict === 'ok'}
+                      onKeyDown={oncePerKey}
                       onClick={() => ok(current)}
                     >
                       <Icon name="check" />
@@ -1108,6 +1180,7 @@ function Shell({
                       className="btn quiet sm"
                       data-danger="true"
                       aria-pressed={status(current).verdict === 'fix'}
+                      onKeyDown={oncePerKey}
                       onClick={() => fix(current)}
                     >
                       {rv('fix')} <kbd>X</kbd>

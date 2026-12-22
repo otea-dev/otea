@@ -241,6 +241,34 @@ describe('approving from the reader with a group short', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     vi.setSystemTime(now);
+    // The review approves only what it can tell is the hand-off it shows.
+    stubServer((path) =>
+      path.endsWith('/hand-in')
+        ? {
+            item: 'CRI-1',
+            round: 1,
+            handoff: 'sconcept:3',
+            rounds: [1],
+            items: [
+              {
+                evidence: 1,
+                filename: 'a.png',
+                kind: 'image',
+                module: 'eart',
+                role: 'single',
+                sha256: 'sha-1',
+                size: 12,
+                change: 'new',
+                changed: true,
+                how: 'none',
+                delta: { bytes: 0 },
+                mark: { seen: false, seenAt: null, verdict: null },
+                facts: {},
+              },
+            ],
+          }
+        : undefined,
+    );
   });
 
   it('says it inside the reader, which stays open, and the second press approves', async () => {

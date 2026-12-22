@@ -247,13 +247,25 @@ async function post<T>(
 // The option picked with an approval, on a board item that carries options, and why.
 export type MoveChoiceInput = { option: string; comment?: string };
 
+// What an approval made from the review looked at, taken by the page's own move for it (the next
+// one of that item to that place, within a moment), so the server refuses it when something else
+// was handed in since.
+const looked = new Map<string, { to: string; handoff: string; until: number }>();
+export function expectHandIn(id: string, to: string, handoff: string): void {
+  looked.set(id, { to, handoff, until: Date.now() + 3000 });
+}
+
 export async function moveItem(
   id: string,
   to: string,
   reason: string,
   choice?: MoveChoiceInput,
 ): Promise<void> {
+  const seen = looked.get(id);
+  const mine = seen && seen.to === to ? seen : undefined;
+  if (mine) looked.delete(id);
   await post(`/api/items/${encodeURIComponent(id)}/move`, {
+    ...(mine && Date.now() < mine.until ? { handoff: mine.handoff } : {}),
     to,
     ...(reason === '' ? {} : { reason }),
     ...(choice ? { choice } : {}),
@@ -350,6 +362,8 @@ export async function postNote(id: string, text: string, anchor?: NoteAnchorInpu
 // The hand-in of the newest round as the server reads it (src/app/hand-in.ts).
 export type HandInView = {
   item: string;
+  // Which hand-off was read: its step and event.
+  handoff: string;
   round: number;
   earlier?: number;
   rounds: number[];
@@ -380,6 +394,8 @@ export async function postSendBack(
     verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
     // The way back picked, where the page offers several.
     to?: string;
+    // The hand-off the review read.
+    handoff?: string;
   },
   key: string,
 ): Promise<{ item: { state: string } }> {

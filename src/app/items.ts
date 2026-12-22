@@ -59,6 +59,7 @@ import { collectionNamed, getCollection, presetOf, typeOfItem } from './collecti
 import type { Context } from './context.ts';
 import { draftRequestOf } from './draft-request.ts';
 import { presentEvidence } from './evidence.ts';
+import { handInIdOf } from './hand-in-rounds.ts';
 import {
   type HeldInMain,
   heldInMainsOf,
@@ -820,6 +821,9 @@ export type MoveItemInput = {
   // Done in the move's own transaction once the item has moved: what must hold the moment it does
   // (Otea taking the hold of an approved item it lands, app/landing.ts), never after a gap.
   within?: () => void;
+  // The hand-off the person looked at (the hand-in's), given by a review's approval: the move is
+  // refused when something else was handed in since.
+  handoff?: string;
 };
 
 // Lands an authorized move: the new state, its transitioned event and the release of the lease it
@@ -907,11 +911,21 @@ function assertDraftPublished(ctx: Context, id: string, closes: Closing | undefi
   );
 }
 
+// An approval or a send-back of a review is of the hand-off it read, never of a later one.
+export function assertSameHandIn(ctx: Context, item: ItemRecord, handoff: string): void {
+  if (handoff !== handInIdOf(ctx, item))
+    throw new OteaError(
+      'invalid_transition',
+      `Not moved ${item.id}: something else was handed in since it was read. Read it again.`,
+    );
+}
+
 export function moveItem(ctx: Context, input: MoveItemInput, now = systemClock): Item {
   const { db } = ctx;
   // Also part of a larger atomic act: a review's send-back to the way picked (app/send-back.ts).
   return joinTransaction(db, () => {
     const item = requireWritableItem(db, input.id);
+    if (input.handoff !== undefined) assertSameHandIn(ctx, item, input.handoff);
     const type = typeOfItem(ctx, item);
     const { workflow } = type;
     const { actor, channel, reason } = input;

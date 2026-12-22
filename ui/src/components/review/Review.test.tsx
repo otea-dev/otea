@@ -59,6 +59,7 @@ const hand = (round: number): HandInView => {
   return {
     item: 'CAM-3',
     round,
+    handoff: `todo:${round}`,
     earlier: round - 1,
     rounds: [1, round],
     items,
@@ -77,7 +78,10 @@ beforeEach(() => {
   now = Date.UTC(2026, 11, 21, 12);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(now);
-  sent = stubServer((path) => (path.endsWith('/hand-in') ? hand(latest) : undefined));
+  // The files are served too: what was not drawn takes no «está bien».
+  sent = stubServer((path) =>
+    path.endsWith('/hand-in') ? hand(latest) : path.endsWith('/file') ? 'una línea' : undefined,
+  );
 });
 afterEach(() => {
   page?.unmount();

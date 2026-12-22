@@ -9,11 +9,12 @@ import { countOf, type ItemFile, type Mark, markedItems, reviewOf } from './mode
 const isHandIn = (value: unknown): value is HandInView =>
   Array.isArray((value as HandInView | undefined)?.items);
 
-// The state of a review that is not the screen's: the hand-in as the server reads it, pinned to the
-// round it was opened on (a newer one is only said, never swapped in), and what the person judged of
-// each file, kept on the server for the desk and the phone. What the server answers is what stands:
-// the person's own mark shows at once and gives way to the answer, or is taken back and said when
-// it was not saved. The desk's review reads it, and so can the phone's.
+// The state of a review that is not the screen's: the hand-in as the server reads it, pinned to
+// the hand-off it was opened on (another, of any round or step, is only said, never swapped in),
+// and what the person judged of each file, kept on the server for the desk and the phone. What the
+// server answers is what stands: the person's own mark shows at once and gives way to the answer,
+// or is taken back and said when it was not saved. The desk's review reads it, and so can the
+// phone's.
 export function useHandIn({
   itemId,
   evidence,
@@ -27,12 +28,14 @@ export function useHandIn({
   const [failed, setFailed] = useState(false);
   const [newer, setNewer] = useState<HandInView | undefined>(undefined);
   const [local, setLocal] = useState<Map<string, Mark>>(new Map());
-  const [unsaved, setUnsaved] = useState(false);
-  const pinned = useRef<number | undefined>(undefined);
+  // The files whose mark was not saved.
+  const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
+  // The hand-off on the screen.
+  const pinned = useRef<{ handoff: string } | undefined>(undefined);
   const [tries, setTries] = useState(0);
   const again = useCallback(() => setTries((n) => n + 1), []);
-  // Read again when the files change or the server says something moved (a new round), and when the
-  // window is come back to (a mark made on the phone).
+  // Read again when the files change or the server says something moved (another hand-off), and
+  // when the window is come back to (a mark made on the phone).
   const files = evidence.map((e) => e.id).join(',');
   const moved = useAppAround()?.all;
   useEffect(() => {
@@ -47,11 +50,11 @@ export function useHandIn({
     if (n < applied.current) return false;
     applied.current = n;
     const at = pinned.current;
-    if (at === undefined || latest.round === at) {
-      pinned.current = latest.round;
+    if (!at || latest.handoff === at.handoff) {
+      pinned.current = { handoff: latest.handoff };
       setHand(latest);
       setNewer(undefined);
-    } else if (latest.round > at) setNewer(latest);
+    } else setNewer(latest);
     return true;
   }, []);
 
@@ -105,18 +108,28 @@ export function useHandIn({
           return next;
         });
       };
+      const failedFor = (key: string, is: boolean) =>
+        setUnsaved((was) => {
+          if (was.has(key) === is) return was;
+          const next = new Set(was);
+          if (is) next.add(key);
+          else next.delete(key);
+          return next;
+        });
       for (const { file, key, n } of mine) {
         writes.current = writes.current.then(async () => {
           const at = ++asked.current;
           try {
             const answer = await postReviewMark(itemId, { evidence: file.id, round, ...patch });
-            setUnsaved(false);
+            failedFor(key, false);
             if (!isHandIn(answer)) return;
-            if (take(answer, at)) drop(key, n);
-            else again();
+            // An answer older than what was read meanwhile says nothing more: it is read again,
+            // and the word of before it goes with it.
+            if (!take(answer, at)) again();
+            drop(key, n);
           } catch {
             drop(key, n);
-            setUnsaved(true);
+            failedFor(key, true);
           }
         });
       }
@@ -127,25 +140,25 @@ export function useHandIn({
   // Every mark sent has been answered.
   const settled = useCallback(() => writes.current.then(() => undefined), []);
 
-  // Asks once more whether the round on the screen is still the newest: what an approval is of.
-  const stillNewest = useCallback(async (): Promise<boolean> => {
+  // Asks once more whether what is on the screen is still the newest hand-off: what an approval is
+  // of. 'unknown' when the server could not be asked.
+  const stillNewest = useCallback(async (): Promise<'same' | 'newer' | 'unknown'> => {
     const at = pinned.current;
-    if (at === undefined) return true;
     try {
       const n = ++asked.current;
       const now = await fetchHandIn(itemId, new AbortController().signal);
-      if (!isHandIn(now)) return true;
+      if (!isHandIn(now)) return 'unknown';
       take(now, n);
-      return now.round <= at;
+      return !at || now.handoff === at.handoff ? 'same' : 'newer';
     } catch {
-      return true;
+      return 'unknown';
     }
   }, [itemId, take]);
 
-  // The newer round, asked for: the review turns to it.
+  // The newer hand-off, asked for: the review turns to it.
   const see = useCallback(() => {
     if (!newer) return;
-    pinned.current = newer.round;
+    pinned.current = { handoff: newer.handoff };
     setHand(newer);
     setNewer(undefined);
   }, [newer]);
@@ -154,7 +167,7 @@ export function useHandIn({
     hand,
     failed,
     retry: again,
-    ready: newer?.round,
+    newer,
     see,
     review,
     marked,
@@ -162,6 +175,6 @@ export function useHandIn({
     mark,
     settled,
     stillNewest,
-    unsaved,
+    unsaved: unsaved.size > 0,
   };
 }

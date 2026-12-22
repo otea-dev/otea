@@ -3,7 +3,7 @@ import { isClosed, NOTE_REF, positionOf } from '../../../../src/core/board/engin
 import { DONE, SAME, stepById } from '../../../../src/core/board/model.ts';
 import { waitsOf } from '../../actions.ts';
 import { clockOf } from '../../activity.ts';
-import { type NoteAnchorInput, refusalOf } from '../../api.ts';
+import { expectHandIn, type NoteAnchorInput, refusalOf } from '../../api.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../../board-studio/home/boards-store.ts';
 import { boardSpeech } from '../../board-words.ts';
@@ -789,21 +789,27 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           : undefined,
         back: !backChoice
           ? undefined
-          : severalBacks
-            ? // Which step it goes back to is the person's choice: on the page, or in the desk's
-              // review among its targets.
-              {
-                label: backChoice.label,
-                onClick: () => pressMove(backChoice.move.to),
-                targets: backs.map((c) => ({ to: c.move.to, label: c.label })),
-              }
-            : {
-                label: t('notes.back.sendPlain'),
-                comments: reviewComments.length,
-                direct: true as const,
-                labelWith: (count: number) => t('notes.back.send', { count }),
-                onClick: (left: number) => sendBackFromReader(backChoice, left),
-              },
+          : {
+              // Where no round of review is open, the desk's review sends the words written in it
+              // as the reason of the move (your own step), with the step it goes back to.
+              ...(readerNote ? {} : { asReason: true as const }),
+              ...(reviewing ? {} : { to: backChoice.move.to }),
+              ...(severalBacks
+                ? // Which step it goes back to is the person's choice: on the page, or in the
+                  // desk's review among its targets.
+                  {
+                    label: backChoice.label,
+                    onClick: () => pressMove(backChoice.move.to),
+                    targets: backs.map((c) => ({ to: c.move.to, label: c.label })),
+                  }
+                : {
+                    label: t('notes.back.sendPlain'),
+                    comments: reviewComments.length,
+                    direct: true as const,
+                    labelWith: (count: number) => t('notes.back.send', { count }),
+                    onClick: (left: number) => sendBackFromReader(backChoice, left),
+                  }),
+            },
         // A group short asks once, here, with the reader open; the second press closes it and goes.
         approve: approveChoice
           ? {
@@ -814,8 +820,10 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               },
               // The review asked, the page's question with its own: the page's button, pressed
               // for it, goes through.
-              confirm: () => {
+              confirm: (handoff?: string) => {
                 careful.letThrough(approveChoice.move.to);
+                // The move says which hand-off was looked at, and is refused if it is another.
+                if (handoff !== undefined) expectHandIn(item.id, approveChoice.move.to, handoff);
                 pressMove(approveChoice.move.to);
               },
             }

@@ -233,7 +233,14 @@ describe('Devolver inside the reader', () => {
   });
 
   it('says beside Aprobar that the round only merges main in, as the page does', async () => {
-    seen.merge = { branch: 'main', since: 'abcdef1234', tip: '1234567abc', files: [], diff: '' };
+    seen.merge = {
+      branch: 'main',
+      since: 'abcdef1234',
+      tip: '1234567abc',
+      joined: 'c7d8e9f',
+      files: [],
+      diff: '',
+    };
     const root = open(review(0));
     const reader = await openReader(root);
     expect(reader.querySelector('.rv-say')?.textContent).toContain('abcdef1');
@@ -241,12 +248,18 @@ describe('Devolver inside the reader', () => {
   });
 
   it('marks no file as opened before it is drawn, whatever the review opens on', async () => {
-    const sent = stubServer((path) => (path.endsWith('/hand-in') ? hand : undefined));
+    // A picture of its own: one already decoded for another test is kept and would be drawn.
+    const late = { ...picture, id: 77, filename: 'late.png', sha256: 'sha-77' };
+    const sent = stubServer((path) =>
+      path.endsWith('/hand-in')
+        ? { ...hand, items: [{ ...hand.items[0], evidence: 77, sha256: 'sha-77' }] }
+        : undefined,
+    );
     // The picture never arrives, so nothing of it is seen.
     const never = vi
       .spyOn(HTMLImageElement.prototype, 'decode')
       .mockImplementation(() => new Promise<void>(() => undefined));
-    const root = open(review(0));
+    const root = open({ ...review(0), evidence: [late] });
     await openReader(root);
     await frames(40);
     expect(sent.filter((s) => s.url.endsWith('/opened'))).toEqual([]);
@@ -293,6 +306,25 @@ describe('Devolver inside the reader', () => {
     await press(sendIt(reader));
     await frames();
     expect(sentBack).toMatchObject([{ notes: [{ text: 'falta el título' }] }]);
+  });
+
+  it('on your own step takes the words written in it, to the step it goes back to', async () => {
+    const root = open({
+      ...review(0),
+      state: 'spolish',
+      transitions: [{ to: 'sanimate', by: 'human', reasonRequired: true, turn: 'agent' }],
+    } as ItemView);
+    const reader = await openReader(root);
+    await press(named(reader, /^Hay que cambiarlo/));
+    await typeInto(reader.querySelector('.rv-composer textarea'), 'el bucle salta');
+    await press(named(reader.querySelector('.rv-composer') as HTMLElement, /^Guardar/));
+    // Kept, though no round of review is open to keep a comment in.
+    expect(readerBack(reader)?.textContent).toBe('Devolver (1)');
+    await press(readerBack(reader));
+    await press(sendIt(reader));
+    await frames();
+    expect(sentBack).toMatchObject([{ to: 'sanimate', notes: [{ text: 'el bucle salta' }] }]);
+    expect(left).toEqual([]);
   });
 
   it('says it where the person is when Otea refuses, and the reader stays', async () => {
