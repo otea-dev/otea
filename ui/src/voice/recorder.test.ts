@@ -14,6 +14,8 @@ function microphone() {
   };
   let broken = false;
   let graphs = 0;
+  let stuck: 'addModule' | 'resume' | null = null;
+  const never = new Promise<void>(() => undefined);
   vi.stubGlobal('navigator', {
     mediaDevices: {
       getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }),
@@ -24,11 +26,12 @@ function microphone() {
     'AudioContext',
     class {
       sampleRate = 16000;
-      state = 'running';
+      state = stuck === 'resume' ? 'suspended' : 'running';
       destination = {};
       audioWorklet = {
         addModule: async () => {
           if (broken) throw new Error('no worklet');
+          if (stuck === 'addModule') await never;
         },
       };
       constructor() {
@@ -37,7 +40,9 @@ function microphone() {
       createMediaStreamSource = () => ({ connect: () => undefined });
       createGain = () => ({ gain: { value: 1 }, connect: () => undefined });
       addEventListener = () => undefined;
-      resume = async () => undefined;
+      resume = async () => {
+        if (stuck === 'resume') await never;
+      };
       close = async () => undefined;
     },
   );
@@ -54,6 +59,9 @@ function microphone() {
     fire: (name: string) => listeners.get(name)?.(),
     break: () => {
       broken = true;
+    },
+    stick: (where: 'addModule' | 'resume') => {
+      stuck = where;
     },
   };
 }
@@ -76,14 +84,28 @@ describe('the microphone', () => {
     expect(first.track.stopped).toBe(true);
     const second = microphone();
     second.break();
-    await expect(
-      openMic(
-        () => undefined,
-        () => undefined,
-      ),
-    ).rejects.toThrow('no worklet');
+    const failing = await openMic(
+      () => undefined,
+      () => undefined,
+    );
+    await expect(failing.ready).rejects.toThrow('no worklet');
     expect(second.track.stopped).toBe(true);
   });
+
+  it.each(['addModule', 'resume'] as const)(
+    'gives the way to close it as soon as it is open, though %s never ends',
+    async (stuck) => {
+      const device = microphone();
+      device.stick(stuck);
+      const mic = await openMic(
+        () => undefined,
+        () => undefined,
+      );
+      expect(device.track.stopped).toBe(false);
+      mic.close();
+      expect(device.track.stopped).toBe(true);
+    },
+  );
 
   it('is stopped at once when it arrives for a tap that is over', async () => {
     const late = microphone();

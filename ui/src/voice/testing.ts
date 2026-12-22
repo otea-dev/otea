@@ -5,6 +5,7 @@ import { bytesOf, MODELS, type Model } from './catalog.ts';
 import type { Deps } from './controller.ts';
 import { EngineError } from './engine.ts';
 import { RATE } from './live.ts';
+import { mounted, seated, watchSeats } from './seats.ts';
 
 // What makes a page one where the microphone can be used.
 export function securePage(
@@ -21,7 +22,7 @@ export function securePage(
   });
 }
 
-export type Wait = 'held' | 'alive' | 'mic';
+export type Wait = 'held' | 'alive' | 'mic' | 'setup' | 'load' | 'transcribe';
 
 // A device with a model already downloaded once asked for, whose words are always the same.
 export function fakeDictation() {
@@ -38,11 +39,17 @@ export function fakeDictation() {
   const gates = new Map<Wait, Promise<void>>();
   const at = (wait: Wait) => gates.get(wait) ?? Promise.resolve();
   const deps: Deps = {
+    // Where the boxes are is read from the page itself.
+    seats: { seated, mounted, watch: watchSeats },
     engine: {
       load: async () => {
+        await at('load');
         if (failures-- > 0) throw new EngineError('stuck');
       },
-      transcribe: async () => 'mundo entero.',
+      transcribe: async () => {
+        await at('transcribe');
+        return 'mundo entero.';
+      },
       release: () => undefined,
     },
     mic: async (onChunk) => {
@@ -57,6 +64,8 @@ export function fakeDictation() {
           if (!closed) open--;
           closed = true;
         },
+        // The audio graph being set up: the stream is already open.
+        ready: at('setup'),
       };
     },
     held: async (id) => {
@@ -104,6 +113,10 @@ export function fakeDictation() {
     },
     speak: () => chunk(new Float32Array(RATE).fill(0.2)),
     micOpen: () => open > 0,
+    // The model is not on the device.
+    missing: () => {
+      have = false;
+    },
     micOpened: () => opened,
     refuseMic: (times: number) => {
       refusals = times;

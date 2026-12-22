@@ -17,7 +17,20 @@ function world(
   const have = new Set<ModelId>();
   const { kept, locks } = shared;
   const calls: string[] = [];
+  // The boxes of the page: in sight until a test says one went.
+  const gone = new Set<object>();
+  let looked: () => void = () => undefined;
   const deps: Deps = {
+    seats: {
+      seated: (id) => !gone.has(id),
+      mounted: (id) => !gone.has(id),
+      watch: (listener) => {
+        looked = listener;
+        return () => {
+          looked = () => undefined;
+        };
+      },
+    },
     engine: {
       load: async (model) => {
         calls.push(`load ${model}`);
@@ -38,6 +51,7 @@ function world(
         close: () => {
           mic.open = false;
         },
+        ready: Promise.resolve(),
       };
     },
     held: async (model) => ({
@@ -77,6 +91,11 @@ function world(
     speak,
     loseMic: () => lost(),
     shared,
+    // The box of an owner leaves the page.
+    leave: (id: object) => {
+      gone.add(id);
+      looked();
+    },
   };
 }
 
@@ -360,6 +379,33 @@ describe('dictation', () => {
     await removing;
     expect(order).toEqual(['download ended', 'removed']);
   });
+
+  it.each(['is cancelled', 'loses its box'])(
+    'stops the stream at once while the audio is still being set up, when it %s',
+    async (how) => {
+      const w = world();
+      w.have.add('parakeet');
+      let open = false;
+      w.deps.mic = async () => {
+        open = true;
+        return {
+          close: () => {
+            open = false;
+          },
+          // A worklet that never loads, a context that never resumes.
+          ready: new Promise<void>(() => undefined),
+        };
+      };
+      void w.dictation.press(w.owner);
+      await settle();
+      expect(open).toBe(true);
+      expect(w.dictation.state()).toMatchObject({ kind: 'preparing' });
+      if (how === 'is cancelled') w.dictation.cancel();
+      else w.leave(w.owner.id);
+      expect(open).toBe(false);
+      expect(w.dictation.state()).toEqual({ kind: 'idle' });
+    },
+  );
 
   it('of the taps made while the last words are written, the newest one listens', async () => {
     const w = world();
