@@ -462,19 +462,38 @@ export function PdfView({ item }: { item: ReviewItem }) {
     );
   };
 
+  // Its pages or their words: on the desk a part of the strip over them, on the phone a row above.
+  const ways =
+    compared && readable ? (
+      <fieldset
+        className={review.phone ? 'vw-mini rv-pdf-ways' : 'vw-mini rv-seg'}
+        aria-label={rv('mode.label')}
+      >
+        {(['pictures', 'redline'] as const).map((w) => (
+          <button key={w} type="button" aria-pressed={way === w} onClick={() => setWay(w)}>
+            {mv(`pdf.${w}`)}
+          </button>
+        ))}
+      </fieldset>
+    ) : null;
+
   return (
     <div className="rv-pdf" data-phone={review.phone ? 'true' : undefined}>
       <nav className="rv-pages" aria-label={mv('pdf.list')}>
         {item.before && compared ? (
-          <label className="rv-check">
-            <input
-              type="checkbox"
-              checked={onlyChanged && moved.length > 0}
-              disabled={moved.length === 0}
-              onChange={(e) => setOnlyChanged(e.target.checked)}
-            />
-            {rv('pdf.onlyChanged')}
-          </label>
+          <fieldset className="vw-mini rv-pdf-which" aria-label={rv('pdf.onlyChanged')}>
+            {([true, false] as const).map((only) => (
+              <button
+                key={String(only)}
+                type="button"
+                aria-pressed={(onlyChanged && moved.length > 0) === only}
+                disabled={only && moved.length === 0}
+                onClick={() => setOnlyChanged(only)}
+              >
+                {mv(only ? 'pdf.changedOnly' : 'pdf.allPages')}
+              </button>
+            ))}
+          </fieldset>
         ) : null}
         {item.before && !compared ? (
           <p className="rv-dim" role="status">
@@ -511,14 +530,12 @@ export function PdfView({ item }: { item: ReviewItem }) {
         )}
       </nav>
       <div className="rv-pdf-page">
-        {compared && readable ? (
-          <fieldset className="vw-mini rv-pdf-ways" aria-label={rv('mode.label')}>
-            {(['pictures', 'redline'] as const).map((w) => (
-              <button key={w} type="button" aria-pressed={way === w} onClick={() => setWay(w)}>
-                {mv(`pdf.${w}`)}
-              </button>
-            ))}
-          </fieldset>
+        {review.phone ? (
+          ways
+        ) : way === 'redline' && ways ? (
+          <div className="rv-bar rv-tools">
+            <div className="rv-tools-l">{ways}</div>
+          </div>
         ) : null}
         <div className="rv-pdf-view">
           {way === 'redline' && compared && readable ? (
@@ -529,6 +546,7 @@ export function PdfView({ item }: { item: ReviewItem }) {
                 key={current.key}
                 item={item}
                 quiet
+                lead={ways}
                 variants={[
                   {
                     key: current.key,

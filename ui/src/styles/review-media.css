@@ -180,12 +180,8 @@
   cursor: pointer;
 }
 .rv-rate {
-  height: 30px;
-  border-radius: 8px;
-  border: 1px solid var(--rule-2);
-  background: var(--sheet);
-  color: var(--ink);
-  font: 500 12.5px var(--mono);
+  flex: none;
+  font-family: var(--mono);
 }
 
 /* ---- a PDF ---- */
@@ -232,7 +228,7 @@
   padding: 0;
   list-style: none;
 }
-.rv-pages button {
+.rv-pages li button {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -247,14 +243,14 @@
   text-align: left;
   cursor: pointer;
 }
-.rv-pages button:hover {
+.rv-pages li button:hover {
   background: var(--hov);
 }
-.rv-pages button:focus-visible {
+.rv-pages li button:focus-visible {
   outline: 2px solid var(--you);
   outline-offset: -2px;
 }
-.rv-pages button[aria-current="true"] {
+.rv-pages li button[aria-current="true"] {
   background: var(--sel);
   color: var(--ink);
   box-shadow: inset 3px 0 0 var(--you);
@@ -265,13 +261,8 @@
   font: 500 11px var(--sans);
   color: var(--ink-3);
 }
-.rv-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  font: 500 12px var(--sans);
-  color: var(--ink-2);
+.rv-pdf-which {
+  margin: 0 8px 4px;
 }
 .rv-redline {
   box-sizing: border-box;
@@ -676,7 +667,7 @@
 .rv-phone .rv-pages h4 {
   display: none;
 }
-.rv-phone .rv-pages .rv-check {
+.rv-phone .rv-pages .rv-pdf-which {
   order: 9;
 }
 .rv-phone .rv-pages small {
@@ -692,12 +683,12 @@
   margin: 0;
 }
 .rv-phone .rv-pages p,
-.rv-phone .rv-pages .rv-check {
+.rv-phone .rv-pages .rv-pdf-which {
   flex: none;
   margin: 0;
   white-space: nowrap;
 }
-.rv-phone .rv-pages button {
+.rv-phone .rv-pages li button {
   width: auto;
   flex: none;
   flex-wrap: nowrap;

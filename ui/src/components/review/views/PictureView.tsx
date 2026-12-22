@@ -103,7 +103,10 @@ export function PictureView({
   anchorRect,
   quiet = false,
   startAt = 0,
+  lead,
 }: {
+  // The view's own ways, first in the desk's strip (a PDF's pages or text).
+  lead?: ReactNode;
   // The variant it starts on (the size of the file the review was opened on).
   startAt?: number;
   item: ReviewItem;
@@ -824,6 +827,7 @@ export function PictureView({
       {phone ? null : (
         <div className="rv-bar rv-tools">
           <div className="rv-tools-l">
+            {lead}
             {modes}
             {sizePills}
             {flip}

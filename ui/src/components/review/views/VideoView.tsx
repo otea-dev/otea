@@ -483,6 +483,63 @@ export function VideoView({ item }: { item: ReviewItem }) {
     const at = readTime(n.anchor);
     return at ? [{ id: n.id, n: i + 1, at: at.seconds }] : [];
   });
+  // Each side by its round; by «before» and «now» only when both came in the same one.
+  const sideWord = (side: Side) =>
+    item.priorRound !== undefined && item.priorRound !== item.round
+      ? rv('video.round', { n: whole(side) })
+      : rv(side === 'before' ? 'before' : 'now');
+  // The ways of looking and the note: on the desk the strip over the picture, on the phone a row
+  // under the player.
+  const looks = (
+    <>
+      {both ? (
+        <fieldset className="vw-mini rv-seg" aria-label={rv('mode.label')}>
+          {MODES.map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
+              {rv(`mode.${m}`)}
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+      {both && mode === 'one' ? (
+        <fieldset className="vw-mini rv-seg" aria-label={rv('flip')}>
+          {PANES.map((side) => (
+            <button
+              key={side}
+              type="button"
+              aria-pressed={showing === side}
+              onClick={() => setShowing(side)}
+            >
+              {sideWord(side)}
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+      {mode === 'overlay' ? (
+        <label className="rv-mixl">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={mix}
+            aria-label={rv('opacity')}
+            onChange={(e) => setMix(Number(e.target.value))}
+          />
+        </label>
+      ) : null}
+    </>
+  );
+  const noteTool = (
+    <button
+      type="button"
+      className="btn quiet sm rv-mark-tool"
+      onClick={() => note(null)}
+      title={`${rv('video.note')} (C)`}
+    >
+      <Icon name="plus" />
+      {leadTrack ? rv('video.note') : rv('other.whole')}
+    </button>
+  );
   const stage = (
     <div className="rv-vstage">
       {both ? paneOf('before') : null}
@@ -497,6 +554,12 @@ export function VideoView({ item }: { item: ReviewItem }) {
       data-mode={mode}
       data-boxing={boxing ? 'true' : undefined}
     >
+      {phone ? null : (
+        <div className="rv-bar rv-tools">
+          <div className="rv-tools-l">{looks}</div>
+          <div className="rv-bar-r">{noteTool}</div>
+        </div>
+      )}
       {phone ? <Zoomable drawing={boxing}>{stage}</Zoomable> : stage}
       {why.map((text) => (
         <p key={text} className="rv-vnote" role="status">
@@ -608,77 +671,37 @@ export function VideoView({ item }: { item: ReviewItem }) {
               <span aria-hidden="true">+1</span>
             </button>
             {phone ? null : (
-              <select
-                className="rv-rate"
-                aria-label={rv('video.speed')}
-                value={rate}
-                onChange={(e) => setRate(Number(e.target.value))}
-              >
+              <fieldset className="vw-mini rv-rate" aria-label={rv('video.speed')}>
                 {[0.25, 0.5, 1, 2].map((r) => (
-                  <option key={r} value={r}>
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={rate === r}
+                    onClick={() => setRate(r)}
+                  >
                     {String(r).replace('.', decimal)}×
-                  </option>
+                  </button>
                 ))}
-              </select>
+              </fieldset>
             )}
           </div>
         ) : null}
-        <div className="rv-vrow rv-vrow2">
-          {both ? (
-            <fieldset className="vw-mini" aria-label={rv('mode.label')}>
-              {MODES.map((m) => (
-                <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
-                  {rv(`mode.${m}`)}
-                </button>
-              ))}
-            </fieldset>
-          ) : null}
-          {both && mode === 'one' ? (
-            <fieldset className="vw-mini" aria-label={rv('flip')}>
-              {PANES.map((side) => (
-                <button
-                  key={side}
-                  type="button"
-                  aria-pressed={showing === side}
-                  onClick={() => setShowing(side)}
-                >
-                  {side === 'before' ? rv('before') : rv('now')}
-                </button>
-              ))}
-            </fieldset>
-          ) : null}
-          {mode === 'overlay' ? (
-            <label className="rv-mixl">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={mix}
-                aria-label={rv('opacity')}
-                onChange={(e) => setMix(Number(e.target.value))}
-              />
-            </label>
-          ) : null}
-          {phone && leadTrack ? (
-            <button
-              type="button"
-              className="btn quiet sm rv-mark-tool"
-              aria-pressed={boxing}
-              onClick={() => setBoxing((b) => !b)}
-            >
-              {boxing ? mv('video.boxing') : mv('video.box')}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="btn quiet sm rv-mark-tool"
-            onClick={() => note(null)}
-            title={`${rv('video.note')} (C)`}
-          >
-            <Icon name="plus" />
-            {leadTrack ? rv('video.note') : rv('other.whole')}
-          </button>
-        </div>
+        {phone ? (
+          <div className="rv-vrow rv-vrow2">
+            {looks}
+            {leadTrack ? (
+              <button
+                type="button"
+                className="btn quiet sm rv-mark-tool"
+                aria-pressed={boxing}
+                onClick={() => setBoxing((b) => !b)}
+              >
+                {boxing ? mv('video.boxing') : mv('video.box')}
+              </button>
+            ) : null}
+            {noteTool}
+          </div>
+        ) : null}
       </div>
     </div>
   );

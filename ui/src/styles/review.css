@@ -1451,7 +1451,7 @@ li[data-flag="true"] .rv-nbody b {
   gap: 6px;
   overflow-x: auto;
 }
-.rv-phone .rv-pages button {
+.rv-phone .rv-pages li button {
   width: auto;
   flex: none;
   min-height: 44px;

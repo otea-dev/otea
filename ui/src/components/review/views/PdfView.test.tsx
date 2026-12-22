@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useEffect } from 'react';
+import { act, type ReactNode, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
@@ -60,7 +60,9 @@ vi.mock('./PictureView.tsx', () => ({
   PictureView: ({
     item,
     variants,
+    lead,
   }: {
+    lead?: ReactNode;
     item: ReviewItem;
     variants: { before?: { page: number }; after?: { page: number } }[];
   }) => {
@@ -70,6 +72,7 @@ vi.mock('./PictureView.tsx', () => ({
     useEffect(() => showing(item.after.id), [showing, item.after.id]);
     return (
       <div data-pages={`${variant?.before?.page ?? '-'}|${variant?.after?.page ?? '-'}`}>
+        {lead}
         <button
           type="button"
           data-mark
@@ -150,7 +153,7 @@ async function open() {
   });
 }
 const entries = () => [
-  ...(page?.root.querySelectorAll<HTMLButtonElement>('.rv-pages button') ?? []),
+  ...(page?.root.querySelectorAll<HTMLButtonElement>('.rv-pages li button') ?? []),
 ];
 const shown = () => page?.root.querySelector('[data-pages]')?.getAttribute('data-pages');
 
