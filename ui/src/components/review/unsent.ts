@@ -76,7 +76,11 @@ const read = (
 ): Unsent => ({
   drafts: [...drafts.values()].filter((d) => d.text.trim() !== '').length,
   refused: captures.filter(
-    (c) => c.review?.item === item && c.project === project && c.refused !== undefined,
+    (c) =>
+      c.review?.item === item &&
+      c.project === project &&
+      c.refused !== undefined &&
+      !c.review.withdraw,
   ).length,
 });
 

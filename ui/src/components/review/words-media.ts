@@ -91,6 +91,12 @@ const es: Record<string, Entry> = {
   'phone.sending': 'enviando…',
   'phone.refused': 'no se envió: {message}',
   'phone.discard': 'Descartar',
+  'phone.moved': 'no se envió: no se escribió sobre la entrega que hay ahora',
+  'phone.moveHere': 'Ponerla en esta ronda',
+  'phone.notTakenBack': 'ya había llegado y no se pudo retirar',
+  'phone.understood': 'Entendido',
+  'phone.movedSince':
+    'El ítem cambió desde que abriste esta revisión: no se envió nada. Vuelve a mirarlo.',
   'phone.withdraw': 'Retirar',
   'phone.waitQueue': {
     one: 'Hay 1 nota en cola: sale cuando tu equipo responda. Devuelve cuando haya salido.',
@@ -203,6 +209,12 @@ const en: Record<string, Entry> = {
   'phone.sending': 'sending…',
   'phone.refused': 'not sent: {message}',
   'phone.discard': 'Discard',
+  'phone.moved': 'not sent: it was not written on the delivery that is there now',
+  'phone.moveHere': 'Put it in this round',
+  'phone.notTakenBack': 'it had already arrived and could not be taken back',
+  'phone.understood': 'OK',
+  'phone.movedSince':
+    'The item changed since you opened this review: nothing was sent. Look again.',
   'phone.withdraw': 'Withdraw',
   'phone.waitQueue': {
     one: '1 note is queued: it goes when your computer answers. Send back once it has gone.',

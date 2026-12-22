@@ -700,7 +700,9 @@ describe('notes on a phone', () => {
     notesAnswer = 'moved';
     await act(async () => void (await flushQueue()));
     await change({ offline: false });
-    await press('Ver ronda 3');
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await settle();
+    await press('Ver la ronda 3');
     await press(NOTES);
     expect(root().querySelector('.rvp-sheet')?.textContent).toContain(
       'no se envió: no se escribió sobre la entrega que hay ahora',

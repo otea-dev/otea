@@ -135,10 +135,12 @@ const EVENTS: Record<string, (w: World) => Promise<void>> = {
 async function invariant(w: World) {
   const kept = await w.store.all();
   const visible = kept.filter((c) => !isWithdrawing(c));
+  const onItsWay = kept.length > visible.length;
   const there = [...w.pc.notes.values()];
   expect(there.length, 'left once').toBeLessThanOrEqual(1);
   if (w.discarded) {
-    // Gone, or said plainly to be on the computer still.
+    // On its way to be taken back, gone, or said plainly to be on the computer still.
+    if (onItsWay) return;
     if (there.length === 0) expect(visible).toEqual([]);
     else expect(visible).toMatchObject([{ review: { withdraw: true } }]);
     return;
@@ -171,6 +173,8 @@ describe('a queued note ends once', () => {
         await flush(w.store, w.pc.send);
         await flush(w.store, w.pc.send);
         await invariant(w);
+        // Nothing is left on its way for good.
+        expect((await w.store.all()).filter(isWithdrawing)).toEqual([]);
       });
 
   it('is put in the round on the screen when the person says so, and left there once', async () => {

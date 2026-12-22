@@ -383,6 +383,8 @@ export type HandInView = {
   earlier?: number;
   rounds: number[];
   items: HandInItem[];
+  // What a note written now would be (src/app/hand-in.ts); absent where none goes.
+  notes?: 'review' | 'work';
   progress: Progress;
 };
 
