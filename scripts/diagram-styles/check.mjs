@@ -39,7 +39,8 @@ async function open(viewport, more = {}) {
   const context = await browser.newContext({
     viewport,
     reducedMotion: 'reduce',
-    locale: 'es-ES',
+    // A browser that does not speak Spanish: the page does all the same.
+    locale: 'en-US',
     ...more,
   });
   const page = await context.newPage();

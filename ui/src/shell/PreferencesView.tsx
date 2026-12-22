@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useApp } from '../app/context.tsx';
 import { PageSection } from '../components/PageSection.tsx';
 import { focusSettings } from '../components/settings-focus.ts';
 import { VersionLine } from '../components/VersionLine.tsx';
-import { StylePreference } from '../diagram-live/StylePreference.tsx';
 import { GuideSwitch } from '../guide/GuideSwitch.tsx';
 import { isStandalone } from '../home-screen.ts';
 import { t } from '../i18n/i18n.ts';
@@ -14,6 +13,11 @@ import { InstallHint, wantsInstallLine } from '../offline/InstallHint.tsx';
 import { type ReviewDetail, reviewDetail, setReviewDetail } from '../review-detail.ts';
 import { QuickPrefs } from './Preferences.tsx';
 import { prefsScope } from './prefs-model.ts';
+
+// The diagrams' row draws with the canvas's own shapes: loaded with the page, not with the app.
+const StylePreference = lazy(() =>
+  import('../diagram-live/StylePreference.tsx').then((m) => ({ default: m.StylePreference })),
+);
 
 // The Preferences page (`#/preferences`): what is yours on this browser, as against the project's
 // Settings. The pop at the rail's foot holds the quick three and leads here for the rest. Sections,
@@ -74,7 +78,9 @@ export function PreferencesView({
           </PageSection>
         )}
         <PageSection name={t('prefs.sec.diagrams')} stack>
-          <StylePreference />
+          <Suspense fallback={null}>
+            <StylePreference />
+          </Suspense>
         </PageSection>
         {/* The on-screen guides are the person's, not the project's: the switch, and the page that holds
             every moment of them. */}

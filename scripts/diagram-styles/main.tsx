@@ -27,7 +27,7 @@ import type { Looks, Style } from '../../ui/src/diagram-live/looks.ts';
 import { StylePreference } from '../../ui/src/diagram-live/StylePreference.tsx';
 import { StyleAnswers } from '../../ui/src/diagram-live/StyleQuestion.tsx';
 import { keepStyle, usePreferredStyle } from '../../ui/src/diagram-live/style-pref.ts';
-import { setLanguage } from '../../ui/src/i18n/i18n.ts';
+import { LANGUAGE_KEY, startLanguage } from '../../ui/src/i18n/i18n.ts';
 import { Seg } from '../../ui/src/kit/Seg.tsx';
 import { SAMPLES, type Sample } from './data.ts';
 
@@ -218,6 +218,18 @@ function App() {
           />
         ) : null}
         <div className="proto-tools">
+          {/* The canvas keeps the wheel for itself, so the pictures under it have their own way. */}
+          {document.getElementById('fotos') ? (
+            <button
+              type="button"
+              className="plink"
+              onClick={() =>
+                document.getElementById('fotos')?.scrollIntoView({ behavior: 'smooth' })
+              }
+            >
+              Fotos
+            </button>
+          ) : null}
           <button
             type="button"
             className="plink"
@@ -255,7 +267,14 @@ function App() {
   );
 }
 
-setLanguage('es');
+// In Spanish before the first render, whatever the browser prefers (setLanguage would change it
+// after, with a crossfade).
+try {
+  window.localStorage.setItem(LANGUAGE_KEY, 'es');
+} catch {
+  // Site data blocked: the browser's own language.
+}
+startLanguage();
 const root = document.getElementById('root');
 if (root)
   createRoot(root).render(

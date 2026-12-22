@@ -13,7 +13,7 @@ const BOXES = [
 
 export function MiniDiagram({ style }: { style: Style }) {
   return (
-    <svg className="dl-mini-diagram" viewBox="-6 -8 340 140" aria-hidden="true">
+    <svg className="dl-mini-diagram" viewBox="-6 -8 340 144" aria-hidden="true">
       <path className="dl-mini-wire" d="M112 66H126Q134 66 134 58V36Q134 28 142 28H146" />
       <path className="dl-mini-wire" d="M112 66H126Q134 66 134 74V100Q134 108 142 108H146" />
       <path className="dl-mini-wire" d="M141 23.5 147 28 141 32.5 M141 103.5 147 108 141 112.5" />
