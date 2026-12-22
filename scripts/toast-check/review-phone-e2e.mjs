@@ -267,6 +267,28 @@ const tall = async (page) => {
   if (small.length) console.log(`small targets: ${JSON.stringify(small)}`);
 };
 
+// The words of the two verdicts keep off the borders of their buttons.
+const roomy = async (page) => {
+  const room = await rvp(page)
+    .locator('.rvp-row .btn[aria-pressed]')
+    .evaluateAll((all) =>
+      all.map((b) => {
+        const words = document.createRange();
+        words.selectNodeContents(b);
+        const inside = words.getBoundingClientRect();
+        const box = b.getBoundingClientRect();
+        return {
+          name: (b.textContent ?? '').trim(),
+          left: Math.round(inside.left - box.left),
+          right: Math.round(box.right - inside.right),
+        };
+      }),
+    );
+  console.log(`verdict buttons: ${JSON.stringify(room)}`);
+  assert.equal(room.length, 2, 'the two verdicts are not there');
+  for (const b of room) assert.ok(Math.min(b.left, b.right) >= 6, `«${b.name}» touches its border`);
+};
+
 async function openItem(page) {
   await page.getByText(TITLE).first().tap();
   await page.locator('.p-shot').first().waitFor();
@@ -362,6 +384,7 @@ async function main() {
     await openReview(page);
     await drawn(page, 'carrito.png');
     console.log(`phone review open: ${await pill(page)}`);
+    await roomy(page);
 
     // Aprobar with files unseen asks, and nothing moves.
     await button(page, 'Aprobar').tap();
