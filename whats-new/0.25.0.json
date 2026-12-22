@@ -1,0 +1,54 @@
+{
+  "version": "0.25.0",
+  "date": "2026-12-22",
+  "en": {
+    "title": "One restart to the latest, and a safer sign-in",
+    "news": [
+      {
+        "title": "One restart, the latest version",
+        "text": "However many versions behind you are, one restart leaves you on the newest. The window names the version you will get and tells what each one you skipped brought."
+      },
+      {
+        "title": "Signing in is yours alone",
+        "text": "Opening your desk, pairing a phone and opening Otea to your network refuse a command that an agent runs. If Otea cannot tell who runs it, it refuses too and says what to do."
+      },
+      {
+        "title": "The app and its server, always the same version",
+        "text": "An older Otea left running in the background no longer gives you blank pages after an update: the app replaces it, and asks you first if it runs in a terminal."
+      },
+      {
+        "title": "Your answer, seen on its way",
+        "text": "On the item's page, an answered decision is outlined and folds into its dot in the history, and what arrives while you look comes in without a jump."
+      }
+    ],
+    "fixes": [
+      "On a busy Windows computer, Otea's commands are no longer refused at random.",
+      "A damaged project no longer stops the app from opening, and can be deleted."
+    ]
+  },
+  "es": {
+    "title": "Un reinicio y a la última, con un ingreso más seguro",
+    "news": [
+      {
+        "title": "Un solo reinicio, la última versión",
+        "text": "Aunque tengas muchas versiones de atraso, un reinicio te deja en la más nueva. La ventana dice qué versión vas a recibir y qué trajo cada una de las que te saltaste."
+      },
+      {
+        "title": "Entrar como tú es solo tuyo",
+        "text": "Abrir tu escritorio, emparejar un teléfono y abrir Otea a tu red rechazan un comando que ejecuta un agente. Si Otea no puede saber quién lo ejecuta, también lo rechaza y dice qué hacer."
+      },
+      {
+        "title": "La app y su servidor, siempre en la misma versión",
+        "text": "Un Otea viejo que quedó abierto en segundo plano ya no te deja páginas en blanco al actualizar: la app lo reemplaza, y te pregunta antes si corre en una terminal."
+      },
+      {
+        "title": "Tu respuesta, a la vista",
+        "text": "En la página del ítem, la decisión que respondes se bordea y se recoge en su punto del historial, y lo que llega mientras miras entra sin saltos."
+      }
+    ],
+    "fixes": [
+      "En una computadora con Windows muy ocupada, los comandos de Otea ya no se rechazan al azar.",
+      "Un proyecto dañado ya no impide que la app abra, y se puede eliminar."
+    ]
+  }
+}
