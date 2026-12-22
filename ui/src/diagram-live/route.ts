@@ -1,6 +1,7 @@
 // Arrows drawn as the lanes are: straight runs and small elbows, out of one side of a box and
 // into one side of another, passing around the boxes in between.
 
+import { type Hand, handPoints, type Port, pointAt, portPoint } from './hand.ts';
 import type { Rect } from './layout.ts';
 import type { Point } from './model.ts';
 import type { EdgeFn, Side } from './shapes.ts';
@@ -12,7 +13,6 @@ export type Shaped = Rect & {
   bleed?: { x: number; y: number } | undefined;
 };
 
-const flush: EdgeFn = (_side, off) => ({ off, in: 0 });
 // The ground a box's shape takes: what arrows and words go around.
 export const groundOf = (r: Shaped): Rect =>
   r.bleed
@@ -29,8 +29,16 @@ export type Route = {
   d: string;
   // The arrowhead's strokes, at the far end.
   head: string;
-  label: Point & { vertical: boolean };
+  // Where the words go; `fixed` when the person put them there.
+  label: Point & { vertical: boolean; fixed?: true };
+  // Where it leaves and reaches its boxes.
+  from: Port;
+  to: Port;
+  // Its path is the person's.
+  hand?: true;
 };
+
+const NO_HANDS: ReadonlyMap<string, Hand> = new Map();
 
 const OUT = 22;
 const R = 9;
@@ -205,6 +213,8 @@ export function routeAll(
   boxes: ReadonlyMap<string, Shaped>,
   links: readonly Link[],
   only?: ReadonlySet<string>,
+  // What the person set on arrows by hand (hand.ts).
+  hands: ReadonlyMap<string, Hand> = NO_HANDS,
 ): Map<string, Route> {
   const ends = new Map<string, { id: string; end: 0 | 1; other: number }[]>();
   const chosen = new Map<string, [Side, Side]>();
@@ -223,7 +233,7 @@ export function routeAll(
     put(l.from, s[0], 0, b);
     put(l.to, s[1], 1, a);
   }
-  const ports = new Map<string, { p: Point; slot: number }>();
+  const ports = new Map<string, { p: Point; slot: number; port: Port }>();
   for (const [key, list] of ends) {
     const [node, side] = [key.slice(0, key.lastIndexOf('|')), key.slice(-1) as Side];
     const r = boxes.get(node) as Shaped;
@@ -231,17 +241,9 @@ export function routeAll(
     const span = horizontal(side) ? r.h : r.w;
     const step = Math.min(horizontal(side) ? 13 : 28, (span - 16) / Math.max(1, list.length - 1));
     list.forEach((e, i) => {
-      // On the outline of its shape, not on the box around it.
-      const at = (r.edge ?? flush)(side, (i - (list.length - 1) / 2) * step);
-      const p =
-        side === 'l'
-          ? { x: r.x + at.in, y: cy(r) + at.off }
-          : side === 'r'
-            ? { x: r.x + r.w - at.in, y: cy(r) + at.off }
-            : side === 't'
-              ? { x: cx(r) + at.off, y: r.y + at.in }
-              : { x: cx(r) + at.off, y: r.y + r.h - at.in };
-      ports.set(`${e.id}|${e.end}`, { p, slot: i - (list.length - 1) / 2 });
+      const port = { side, at: (i - (list.length - 1) / 2) * step };
+      const p = portPoint(r, port);
+      ports.set(`${e.id}|${e.end}`, { p, slot: i - (list.length - 1) / 2, port });
     });
   }
   const all = [...boxes];
@@ -254,18 +256,45 @@ export function routeAll(
     if (!s || !a || !b) continue;
     const obstacles: Rect[] = [];
     for (const [id, r] of all) if (id !== l.from && id !== l.to) obstacles.push(groundOf(r));
+    const hand = hands.get(l.id);
+    if (hand?.path) {
+      // It still counted among the ports of its sides, so the other arrows stay where they were.
+      const from = boxes.get(l.from) as Shaped;
+      const to = boxes.get(l.to) as Shaped;
+      const { points } = handPoints(hand.path, from, to);
+      const ends = { from: hand.path.from, to: hand.path.to };
+      paths.push({ id: l.id, points, obstacles, ...ends, hand: true, along: hand.label });
+      continue;
+    }
     const points = between(a.p, s[0], b.p, s[1], obstacles, (a.slot + b.slot) * 7);
-    paths.push({ id: l.id, points, obstacles });
+    const ends = { from: a.port, to: b.port };
+    paths.push({ id: l.id, points, obstacles, ...ends, along: hand?.label });
   }
   // While a box is held only its arrows are drawn again: apart from the rest, they stay as found.
   if (!only) separate(paths);
   const out = new Map<string, Route>();
-  for (const { id, points } of paths)
-    out.set(id, { points, d: rounded(points), head: arrowhead(points), label: labelAt(points) });
+  for (const { id, points, from, to, hand, along } of paths)
+    out.set(id, {
+      points,
+      d: rounded(points),
+      head: arrowhead(points),
+      label: along === undefined ? labelAt(points) : { ...pointAt(points, along), fixed: true },
+      from,
+      to,
+      ...(hand ? { hand } : {}),
+    });
   return out;
 }
 
-type Path = { id: string; points: Point[]; obstacles: readonly Rect[] };
+type Path = {
+  id: string;
+  points: Point[];
+  obstacles: readonly Rect[];
+  from: Port;
+  to: Port;
+  hand?: true;
+  along?: number | undefined;
+};
 // One straight run: at `c` across, from `lo` to `hi` along.
 type Run = { id: string; c: number; lo: number; hi: number };
 
@@ -326,11 +355,16 @@ function separate(paths: readonly Path[]): void {
         return true;
     return false;
   };
-  for (const { id, points } of paths) {
+  for (const { id, points, hand } of paths) {
     keep(id, points[0] as Point, points[1] as Point);
     keep(id, points[points.length - 2] as Point, points[points.length - 1] as Point);
+    // A path drawn by hand stays as it is: all of it is taken before the others look for room.
+    if (hand)
+      for (let i = 1; i < points.length - 2; i++)
+        keep(id, points[i] as Point, points[i + 1] as Point);
   }
-  for (const { id, points, obstacles } of paths) {
+  for (const { id, points, obstacles, hand } of paths) {
+    if (hand) continue;
     for (let i = 1; i < points.length - 2; i++) {
       const before = points[i - 1] as Point;
       const p = points[i] as Point;
@@ -425,7 +459,17 @@ export function spreadLabels(
       lines.add(r, { id, r });
     }
   const out = new Map<string, Point>();
+  // Words the person placed stay there, and the others keep off them.
+  const placed = [...routes].filter(([, r]) => r.label.fixed);
+  for (const [id, route] of placed) {
+    const text = words.get(id) ?? '';
+    const w = text ? text.length * 5.6 + 12 : 22;
+    const box = { x: route.label.x - w / 2, y: route.label.y - 8, w, h: 15 };
+    taken.add(box, box);
+    out.set(id, { x: route.label.x, y: route.label.y });
+  }
   for (const [id, route] of routes) {
+    if (route.label.fixed) continue;
     const text = words.get(id) ?? '';
     const pins = pinned.get(id) ?? 0;
     if (!text && !pins) continue;
