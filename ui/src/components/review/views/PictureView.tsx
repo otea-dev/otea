@@ -176,7 +176,10 @@ export function PictureView({
   ).length;
   const sizeWord = (() => {
     if (variants.length > 1)
-      return rv('group.changed', { changed: sameSizes, total: variants.length });
+      return rv(sameSizes === variants.length ? 'group.all' : 'group.changed', {
+        changed: sameSizes,
+        total: variants.length,
+      });
     if (!A) return '';
     const dh = Bs ? Math.round(A.h - Bs.h) : 0;
     return `${A.w}×${A.h}${dh === 0 ? '' : ` · ${dh > 0 ? '+' : '−'}${Math.abs(dh)} px`}`;

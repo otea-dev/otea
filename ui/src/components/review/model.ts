@@ -64,6 +64,8 @@ export type ReviewItem = {
   // The file of this round and the one it is compared with.
   after: Evidence;
   before?: Evidence;
+  // There was an earlier version and its contents were freed: nothing to compare with.
+  beforeFreed?: true;
   change: Change;
   // The round of each; no `priorRound` when `before` is of the same round (its before picture).
   round: number;

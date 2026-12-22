@@ -104,13 +104,11 @@ export function PdfView({ item }: { item: ReviewItem }) {
     if (!docs) return;
     review.size(
       item,
-      docs.before
-        ? Object.keys(changed).length
-          ? `${rv('pdf.changedPages', { count: changedCount })} · ${pages}`
-          : rv('pdf.pages', { count: pages })
+      docs.before && changedCount > 0
+        ? rv('pdf.changedPages', { count: changedCount })
         : rv('pdf.pages', { count: pages }),
     );
-  }, [docs, changed, changedCount, pages, item, review]);
+  }, [docs, changedCount, pages, item, review]);
 
   // The first page that changed is the one it opens on.
   const opened = useRef(false);

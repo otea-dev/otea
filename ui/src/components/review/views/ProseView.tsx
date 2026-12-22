@@ -141,9 +141,11 @@ export function ProseView({ item }: { item: ReviewItem }) {
   // The size, for the rail.
   useEffect(() => {
     if (!diff || texts.status !== 'ready') return;
-    if (!texts.before) return review.size(item, rv('state.new'));
-    const changed = diff.blocks.filter((b) => b.kind !== 'same').length;
-    review.size(item, `${Math.round(diff.changedShare * 100)} % · ${changed}`);
+    if (!texts.before)
+      return review.size(item, rv(item.beforeFreed ? 'earlier.freed' : 'state.new'));
+    const share = Math.round(diff.changedShare * 100);
+    if (diff.blocks.every((b) => b.kind === 'same')) return review.size(item, rv('state.same'));
+    review.size(item, share < 1 ? rv('prose.little') : rv('diff.share', { share }));
   }, [diff, texts, item, review]);
 
   if (texts.status === 'loading' || !diff) return <p className="rv-wait">{rv('opening')}</p>;
@@ -181,7 +183,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
               <span className="rv-dim">{rv('state.changed')}</span>
             </>
           ) : (
-            <b>{rv('state.new')}</b>
+            <b>{rv(item.beforeFreed ? 'earlier.freed' : 'state.new')}</b>
           )}
         </span>
         <fieldset className="vw-mini rv-seg" aria-label="Vista">

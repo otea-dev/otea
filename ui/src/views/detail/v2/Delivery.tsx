@@ -259,7 +259,9 @@ function opening(text: string): { heading: string; paragraph: string } {
 function Doc({ part, marks, onRead }: PreviewProps) {
   const files = latestFirst(part.here);
   const text = useText(files[0]);
-  const { heading, paragraph } = opening(text ?? '');
+  // Only prose has an opening: a table's or a diagram's lines run together would say something else.
+  const prose = /\.(md|markdown|txt)$/i.test(files[0]?.filename ?? '');
+  const { heading, paragraph } = opening(prose ? (text ?? '') : '');
   return (
     <div className="iv2-rows">
       {heading || paragraph ? (
@@ -540,7 +542,9 @@ export function DeliverySection({
           {merge}
         </div>
       ) : null}
-      {summary ? <p className="iv2-summary mono">{summary}</p> : null}
+      {summary && !(onlyCard && nothingDrawn) ? (
+        <p className="iv2-summary mono">{summary}</p>
+      ) : null}
       {inRound && fresh === 0 && others > 0 && !inCard ? (
         <p className="iv2-empty">
           {past === undefined ? t('evidence.noneRound') : t('iv2.round.noFiles', { n: past })}

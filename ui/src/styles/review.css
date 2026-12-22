@@ -287,19 +287,6 @@
   background: var(--sheet);
   border-right: 1px solid var(--rule);
 }
-.rv-rail-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 10px 12px;
-}
-.rv-rail-head b {
-  font: 500 18px var(--serif);
-}
-.rv-rail-head span {
-  font: 500 12px var(--mono);
-  color: var(--ink-3);
-}
 .rv-rail h4 {
   margin: 8px 10px 6px;
   font: 600 11px var(--sans);
@@ -2007,6 +1994,7 @@ li[data-flag="true"] .rv-nbody b {
   min-width: 232px;
 }
 .rv-moves .btn {
+  justify-content: center;
   min-width: 110px;
 }
 .rv-say {

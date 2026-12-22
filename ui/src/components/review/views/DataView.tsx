@@ -244,15 +244,19 @@ export function DataReview({ item }: { item: ReviewItem }) {
     [texts, isJson],
   );
   useEffect(() => {
-    if (table && texts.status === 'ready' && texts.before !== undefined)
-      review.size(item, `+${table.added} −${table.removed} ~${table.changed}`);
-    else if (table) review.size(item, rv('data.rows', { count: table.rows.length }));
+    if (table && texts.status === 'ready' && texts.before !== undefined) {
+      // One idea: the rows, by what happened to them when it was only one thing.
+      const { added, removed, changed } = table;
+      const all = added + removed + changed;
+      const only = added === all ? 'data.added' : removed === all ? 'data.removed' : undefined;
+      review.size(item, all === 0 ? '' : rv(only ?? 'data.changed', { count: all }));
+    } else if (table) review.size(item, rv('data.rows', { count: table.rows.length }));
     if (json && texts.status === 'ready')
       review.size(
         item,
         texts.before === undefined
-          ? rv('state.new')
-          : `${json.changes.length} ${rv('data.changes').toLowerCase()}`,
+          ? rv(item.beforeFreed ? 'earlier.freed' : 'state.new')
+          : rv('data.values', { count: json.changes.length }),
       );
   }, [table, json, texts, item, review]);
   // Drawn: the file counts as seen if it stands.

@@ -1133,7 +1133,8 @@ export function PhoneItem(p: PhoneItemProps) {
                 },
           approve: primary
             ? {
-                label: primary.label,
+                // Asked once, the button says so, as the dock's does.
+                label: careful.line ? t('iv2.ask.any', { action: primary.label }) : primary.label,
                 onClick: () => choose(primary),
                 // Judged here, with the reader open; a press that passes is let through, as on the
                 // desk: the move that follows the closing reader is this same press.
