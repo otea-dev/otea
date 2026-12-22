@@ -191,9 +191,9 @@ async function hold(el: Element | null | undefined) {
 }
 
 async function frames() {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 6; i++) {
     await act(async () => {
-      await new Promise((done) => setTimeout(done, 20));
+      await new Promise((done) => setTimeout(done, 50));
     });
     await settle();
   }

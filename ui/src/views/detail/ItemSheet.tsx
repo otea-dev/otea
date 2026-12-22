@@ -79,7 +79,7 @@ import {
   waitBlock,
   waitRows,
 } from './board-item.ts';
-import { cautionKeyOf, useCaution } from './caution.ts';
+import { cautionKeyOf, type PressHow, useCaution } from './caution.ts';
 import { Details, detailCells, Value } from './Details.tsx';
 import { useDrift } from './drift.ts';
 import { boardFactsOf, factsOf, standAgentOf, standOf } from './facts.ts';
@@ -826,8 +826,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         approve: approveChoice
           ? {
               label: approveChoice.label,
-              onClick: () => {
-                if (careful.press(approveChoice) === null) {
+              onClick: (how?: PressHow) => {
+                if (careful.press(approveChoice, how) === null) {
                   // The page's own button, pressed for the reader, is this same press.
                   careful.letThrough(approveChoice.move.to);
                   pressMove(approveChoice.move.to);

@@ -307,9 +307,9 @@ function Files({
         approve: decide.approve
           ? {
               ...decide.approve,
-              onClick: () => {
-                if (decide.approve?.hold?.()) return;
-                after(decide.approve?.onClick ?? (() => undefined))();
+              onClick: (how?: PressHow) => {
+                if (decide.approve?.hold?.(how)) return;
+                after(() => decide.approve?.onClick(how))();
               },
             }
           : undefined,
@@ -1058,7 +1058,13 @@ export function PhoneItem(p: PhoneItemProps) {
             ? {
                 label: primary.label,
                 onClick: () => choose(primary),
-                hold: () => careful.press(primary) !== null,
+                // Judged here, with the reader open; a press that passes is let through, as on the
+                // desk: the move that follows the closing reader is this same press.
+                hold: (how?: PressHow) => {
+                  if (careful.press(primary, how) !== null) return true;
+                  careful.letThrough(primary.move.to);
+                  return false;
+                },
               }
             : undefined,
           warn: careful.line || undefined,
