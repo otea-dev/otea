@@ -43,6 +43,32 @@ describe('the live text', () => {
     expect(seen.at(-1)).toEqual([{ text: 'Hola, qué tal.', firm: true }]);
   });
 
+  it('holds only the audio it still needs, however long the person speaks', async () => {
+    const lengths: number[] = [];
+    const session = new LiveSession({
+      transcribe: async (audio) => {
+        lengths.push(audio.length);
+        return 'frase.';
+      },
+      onText: () => undefined,
+    });
+    // Ten minutes: phrases, pauses, and two minutes with no pause at all.
+    for (let i = 0; i < 160; i++) {
+      for (let t = 0; t < 20; t++) session.feed(voice(0.1));
+      session.feed(hush(1));
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    for (let i = 0; i < 1200; i++) {
+      session.feed(voice(0.1));
+      await Promise.resolve();
+    }
+    expect(session.heldSamples()).toBeLessThanOrEqual(60 * RATE);
+    await session.stop();
+    // And the phrases heard late were heard whole: two seconds and a little.
+    expect(lengths.filter((n) => n > 2 * RATE && n < 3 * RATE).length).toBeGreaterThan(100);
+  });
+
   it('ends with the error of a model that failed, and keeps what was firm', async () => {
     let calls = 0;
     const session = new LiveSession({

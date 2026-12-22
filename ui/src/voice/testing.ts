@@ -1,7 +1,96 @@
 // What the dictation tests stand in for: the browser's Cache API, the model's public source (which
-// answers byte ranges) and a model of a few small files.
+// answers byte ranges), a model of a few small files, and the device under the controller.
 import { createHash } from 'node:crypto';
-import type { Model } from './catalog.ts';
+import { bytesOf, MODELS, type Model } from './catalog.ts';
+import type { Deps } from './controller.ts';
+import { EngineError } from './engine.ts';
+import { RATE } from './live.ts';
+
+// What makes a page one where the microphone can be used.
+export function securePage(
+  vi: { stubGlobal(name: string, value: unknown): unknown },
+  secure: boolean,
+) {
+  vi.stubGlobal('isSecureContext', secure);
+  vi.stubGlobal('AudioWorkletNode', class {});
+  vi.stubGlobal('Worker', class {});
+  vi.stubGlobal('caches', {});
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: secure ? { getUserMedia: () => Promise.reject() } : undefined,
+  });
+}
+
+// A device with a model already downloaded once asked for, whose words are always the same.
+export function fakeDictation() {
+  let chunk: (samples: Float32Array) => void = () => undefined;
+  let open = false;
+  let opened = 0;
+  let refusals = 0;
+  let failures = 0;
+  let hang = false;
+  let signal: AbortSignal | undefined;
+  let have = true;
+  const kept = new Map<string, string>();
+  const deps: Deps = {
+    engine: {
+      load: async () => {
+        if (failures-- > 0) throw new EngineError('stuck');
+      },
+      transcribe: async () => 'mundo entero.',
+      release: () => undefined,
+    },
+    mic: async (onChunk) => {
+      if (refusals-- > 0) throw new DOMException('no', 'NotAllowedError');
+      chunk = onChunk;
+      open = true;
+      opened++;
+      return {
+        close: () => {
+          open = false;
+        },
+      };
+    },
+    held: async (id) => ({
+      bytes: have ? bytesOf(MODELS[id]) : 0,
+      total: bytesOf(MODELS[id]),
+      complete: have,
+    }),
+    download: (_id, options) => {
+      signal = options.signal;
+      if (hang) return new Promise(() => undefined);
+      have = true;
+      return Promise.resolve();
+    },
+    remove: async () => undefined,
+    online: () => true,
+    storage: {
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => void kept.set(key, value),
+      removeItem: (key) => void kept.delete(key),
+    },
+    hold: async () => undefined,
+    alive: async () => new Set(),
+  };
+  return {
+    deps,
+    speak: () => chunk(new Float32Array(RATE).fill(0.2)),
+    micOpen: () => open,
+    micOpened: () => opened,
+    refuseMic: (times: number) => {
+      refusals = times;
+    },
+    failLoad: (times: number) => {
+      have = false;
+      failures = times;
+    },
+    hangDownload: () => {
+      have = false;
+      hang = true;
+    },
+    downloading: () => signal,
+  };
+}
 
 export function memoryCaches() {
   const stores = new Map<string, Map<string, Uint8Array>>();

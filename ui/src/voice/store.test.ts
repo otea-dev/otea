@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MODELS, urlOf } from './catalog.ts';
-import { download, held, readFile, remove } from './store.ts';
+import { download, held, readFile, readModel, remove } from './store.ts';
 import { memoryCaches, smallModel, source } from './testing.ts';
 
 const ADDRESS = 'https://huggingface.co/someone/small/resolve/abc123';
@@ -51,6 +51,23 @@ describe('the model download', () => {
     expect([...(stores.get('otea-voice-models')?.keys() ?? [])]).toEqual([
       `${ADDRESS}/encoder.onnx?otea-part=0`,
     ]);
+  });
+
+  it.each([
+    ['tampered with', new TextEncoder().encode('EVIL')],
+    ['cut short', new TextEncoder().encode('ef')],
+  ])('throws away a kept part that was %s, and downloads only it again', async (_name, bad) => {
+    const { caches, stores } = memoryCaches();
+    await download(model, { fetch: source(bytes).fetch, caches });
+    const damaged = `${ADDRESS}/encoder.onnx?otea-part=1`;
+    stores.get('otea-voice-models')?.set(damaged, bad);
+    await expect(readModel(model, caches)).rejects.toMatchObject({ code: 'corrupt' });
+    expect([...(stores.get('otea-voice-models')?.keys() ?? [])]).not.toContain(damaged);
+    const again = source(bytes);
+    await download(model, { fetch: again.fetch, caches });
+    expect(again.asked.map((a) => a.range)).toEqual(['bytes=4-7']);
+    const read = await readModel(model, caches);
+    expect(new TextDecoder().decode(read['encoder.onnx'])).toBe('abcdefghij');
   });
 
   it('says a full disk as that', async () => {

@@ -5,11 +5,16 @@ import { EngineError } from './engine.ts';
 import { RATE } from './live.ts';
 import { DownloadError } from './store.ts';
 
-function world(over: Partial<Deps> = {}) {
+function world(
+  over: Partial<Deps> = {},
+  // What tabs of one browser share: the storage, and the locks of the pages that are open.
+  shared = { kept: new Map<string, string>(), locks: new Set<string>() },
+) {
   let chunk: (samples: Float32Array) => void = () => undefined;
+  let lost: () => void = () => undefined;
   const mic = { open: false, opened: 0 };
   const have = new Set<ModelId>();
-  const kept = new Map<string, string>();
+  const { kept, locks } = shared;
   const calls: string[] = [];
   const deps: Deps = {
     engine: {
@@ -21,8 +26,11 @@ function world(over: Partial<Deps> = {}) {
         calls.push('release');
       },
     },
-    mic: async (onChunk) => {
+    hold: async (name) => void locks.add(name),
+    alive: async () => new Set(locks),
+    mic: async (onChunk, onLost) => {
       chunk = onChunk;
+      lost = onLost;
       mic.open = true;
       mic.opened++;
       return {
@@ -55,7 +63,20 @@ function world(over: Partial<Deps> = {}) {
   const inserted: string[] = [];
   const owner: Owner = { id: {}, lang: 'es', insert: (words) => inserted.push(words) };
   const speak = () => chunk(new Float32Array(RATE).fill(0.2));
-  return { dictation: createDictation(deps), deps, owner, inserted, mic, have, kept, calls, speak };
+  return {
+    dictation: createDictation(deps),
+    deps,
+    owner,
+    inserted,
+    mic,
+    have,
+    kept,
+    locks,
+    calls,
+    speak,
+    loseMic: () => lost(),
+    shared,
+  };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(1);
@@ -203,9 +224,90 @@ describe('dictation', () => {
   it('after a page that died while loading, says so instead of loading it again', async () => {
     const w = world();
     w.have.add('parakeet');
-    w.kept.set('otea.voice.loading', 'parakeet');
+    // Another page was loading it and is gone: its lock went with it.
+    w.kept.set('otea.voice.loading', JSON.stringify({ 'otea-voice-page-gone': 'parakeet' }));
     await w.dictation.press(w.owner);
     expect(w.dictation.state()).toMatchObject({ kind: 'error', code: 'memory', light: true });
     expect(w.calls).toEqual([]);
+    // Trying again forgets that page.
+    await w.dictation.retry();
+    expect(w.dictation.state()).toMatchObject({ kind: 'listening' });
+  });
+
+  it('a tab still loading the model is no lack of memory to another tab', async () => {
+    const first = world();
+    first.have.add('parakeet');
+    first.deps.engine.load = () => new Promise(() => undefined);
+    await first.dictation.press(first.owner);
+    const second = world({}, first.shared);
+    second.have.add('parakeet');
+    await second.dictation.press(second.owner);
+    expect(second.dictation.state()).toMatchObject({ kind: 'listening' });
+    // The first tab dies while loading: now it is.
+    first.locks.clear();
+    const third = world({}, first.shared);
+    third.have.add('parakeet');
+    await third.dictation.press(third.owner);
+    expect(third.dictation.state()).toMatchObject({ kind: 'error', code: 'memory' });
+  });
+
+  it('a microphone that goes away ends it, says so and keeps what was heard', async () => {
+    const w = world();
+    w.have.add('parakeet');
+    await w.dictation.press(w.owner);
+    w.speak();
+    await settle();
+    w.loseMic();
+    await settle();
+    expect(w.inserted).toEqual(['Hola desde el micrófono.']);
+    expect(w.mic.open).toBe(false);
+    expect(w.dictation.state()).toMatchObject({ kind: 'error', code: 'lost' });
+  });
+
+  it('a damaged model is downloaded again and used', async () => {
+    const w = world();
+    w.have.add('parakeet');
+    let damaged = 1;
+    w.deps.engine.load = async () => {
+      if (damaged-- > 0) throw new EngineError('corrupt');
+    };
+    await w.dictation.press(w.owner);
+    w.speak();
+    await settle();
+    expect(w.calls).toContain('download parakeet');
+    await w.dictation.stop();
+    expect(w.inserted).toEqual(['Hola desde el micrófono.']);
+  });
+
+  it('a damaged model with no connection is said to be damaged', async () => {
+    const w = world({ online: () => false });
+    w.have.add('parakeet');
+    w.deps.engine.load = async () => {
+      throw new EngineError('corrupt');
+    };
+    await w.dictation.press(w.owner);
+    await settle();
+    expect(w.calls).not.toContain('download parakeet');
+    expect(w.dictation.state()).toMatchObject({ kind: 'error', code: 'corrupt' });
+  });
+
+  it('a box that only asks for the model never opens the microphone', async () => {
+    const w = world();
+    let fail = true;
+    w.deps.engine.load = async () => {
+      if (fail) throw new EngineError('stuck');
+    };
+    const settings: Owner = { id: {}, lang: 'es', offerOnly: true, insert: () => undefined };
+    await w.dictation.offer('parakeet', settings);
+    await w.dictation.accept();
+    fail = false;
+    await w.dictation.retry();
+    expect(w.dictation.state()).toMatchObject({ kind: 'ready' });
+    fail = true;
+    w.have.delete('whisper');
+    await w.dictation.offer('parakeet', settings);
+    await w.dictation.switchToLight();
+    expect(w.mic.opened).toBe(0);
+    expect(w.dictation.state()).toMatchObject({ kind: 'consent', model: 'whisper' });
   });
 });

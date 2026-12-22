@@ -50,6 +50,13 @@ describe('the model in its worker', () => {
     expect(made[0]?.ended).toBe(true);
   });
 
+  it('says a damaged model as that', async () => {
+    const engine = workerEngine(make);
+    const load = engine.load('parakeet');
+    made[0]?.say({ type: 'error', id: 1, message: 'a part did not match', code: 'corrupt' });
+    await expect(load).rejects.toMatchObject({ code: 'corrupt' });
+  });
+
   it('loads once, transcribes, and frees its memory when released', async () => {
     const engine = workerEngine(make);
     const load = engine.load('whisper');
