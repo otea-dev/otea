@@ -214,6 +214,8 @@ const root = () => document.querySelector<HTMLElement>('.rvp') as HTMLElement;
 const button = (text: string | RegExp) =>
   [...root().querySelectorAll<HTMLButtonElement>('button')].find((b) => {
     const said = b.getAttribute('aria-label') ?? b.textContent ?? '';
+    // Aprobar asked once says so on the button.
+    if (text === 'Aprobar' && said === '¿Aprobar igual?') return true;
     return typeof text === 'string' ? said === text : text.test(said);
   });
 const press = async (text: string | RegExp, detail = 1) => {
@@ -343,7 +345,7 @@ describe('Aprobar', () => {
     await press('Aprobar');
     expect(approve).not.toHaveBeenCalled();
     expect(says()).toContain('No revisaste');
-    expect(button('Aprobar')?.disabled).toBe(false);
+    expect(button('¿Aprobar igual?')?.disabled).toBe(false);
     clock += 1000;
     await press('Aprobar');
     expect(approve).toHaveBeenCalledTimes(1);

@@ -938,7 +938,7 @@ function Body({
                   held.current = false;
                 }}
               >
-                {approval.label}
+                {ask ? t('iv2.ask.any', { action: approval.label }) : approval.label}
               </button>
             ) : null}
           </div>

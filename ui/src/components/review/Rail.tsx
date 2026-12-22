@@ -42,7 +42,6 @@ export function Glyph({ status }: { status: Status }) {
 
 export function Rail({
   review,
-  head,
   current,
   status,
   sizes,
@@ -50,8 +49,6 @@ export function Rail({
   onGo,
 }: {
   review: Review;
-  // The round, and how much of it is left to see.
-  head: { title: string; left: string };
   current: string | undefined;
   status: (item: ReviewItem) => Status;
   sizes: Readonly<Record<string, string>>;
@@ -67,6 +64,10 @@ export function Rail({
     const word = stateWord(review, item);
     const notes = noted.get(item.key) ?? 0;
     const size = sizes[item.key];
+    // One idea after the kind, in words; the whole line is in the tooltip.
+    const several = item.pairs && item.pairs.length > 1;
+    const idea = size || (several ? `${item.pairs?.length} ${rv('sizes').toLowerCase()}` : word);
+    const line = `${rv(`kind.${item.kind}`)}${idea ? ` · ${idea}` : ''}`;
     return (
       <li key={item.key}>
         <button
@@ -74,20 +75,15 @@ export function Rail({
           className="rv-row"
           aria-current={item.key === current ? 'true' : undefined}
           data-change={item.change}
+          title={`${item.title}\n${line}`}
           onClick={() => onGo(item)}
         >
           <span className="rv-kind" aria-hidden="true">
             <Icon name={ICON[item.kind]} />
           </span>
           <span className="rv-rowtext">
-            <b title={item.title}>{item.title}</b>
-            <small>
-              {rv(`kind.${item.kind}`)}
-              {item.pairs && item.pairs.length > 1
-                ? ` · ${item.pairs.length} ${rv('sizes').toLowerCase()}`
-                : ''}
-              {size ? ` · ${size}` : word ? ` · ${word}` : ''}
-            </small>
+            <b>{item.title}</b>
+            <small>{line}</small>
           </span>
           {notes > 0 ? (
             <span
@@ -112,12 +108,18 @@ export function Rail({
       {open ? <ul className="rv-folded">{list.map(row)}</ul> : null}
     </>
   );
+  // What the person said to change and came back the same is never folded out of sight: it was
+  // asked for and not done, and it goes back with the next send-back.
+  const flagged = review.folded.filter((i) => status(i).verdict === 'fix');
+  const folded = review.folded.filter((i) => !flagged.includes(i));
   return (
     <nav className="rv-rail" aria-label={rv('rail.label')}>
-      <div className="rv-rail-head">
-        <b>{head.title}</b>
-        <span>{head.left}</span>
-      </div>
+      {flagged.length > 0 ? (
+        <>
+          <h4>{rv('rail.flagged')}</h4>
+          <ul>{flagged.map(row)}</ul>
+        </>
+      ) : null}
       {review.changed.length > 0 ? (
         <>
           <h4>
@@ -130,11 +132,11 @@ export function Rail({
           <ul>{review.changed.map(row)}</ul>
         </>
       ) : null}
-      {review.folded.length > 0
+      {folded.length > 0
         ? fold(
-            rv('rail.same', { count: review.folded.length, prior: review.prior ?? 0 }),
-            review.folded,
-            same || holds(review.folded),
+            rv('rail.same', { count: folded.length, prior: review.prior ?? 0 }),
+            folded,
+            same || holds(folded),
             () => setSame((o) => !o),
           )
         : null}

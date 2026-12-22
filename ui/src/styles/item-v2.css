@@ -521,6 +521,14 @@
 .iv2-delivery .ev-gaps {
   margin-top: 12px;
 }
+/* What was written and the Responsive card stand apart from the parts above them. */
+.iv2-delivery .iv2-parts + div:not([class]) {
+  margin-top: 18px;
+}
+/* A question's buttons never touch the box for one's own words. */
+.iv2 .qa .free + .actions {
+  margin-top: 8px;
+}
 
 /* ───────── the decision ───────── */
 .iv2-decision {

@@ -803,19 +803,29 @@ export function DataReview({ item }: { item: ReviewItem }) {
     () => (ready && isJson ? readJson(ready.before, ready.after) : null),
     [ready, isJson],
   );
+  // One idea in words: the rows, by what happened to them when it was only one thing.
+  const rowsSaid = () => {
+    if (!table) return '';
+    const { added, removed, changed } = table;
+    const all = added + removed + changed;
+    const only = added === all ? 'data.added' : removed === all ? 'data.removed' : undefined;
+    return all === 0 ? '' : rv(only ?? 'data.changed', { count: all });
+  };
   const label = !ready
     ? ''
     : table
       ? ready.before !== undefined
-        ? `+${table.added} −${table.removed} ~${table.changed}`
+        ? rowsSaid()
         : rv('data.rows', { count: table.length })
       : json
         ? json.hasBefore
           ? cw('data.changeCount', { count: json.changes.length })
           : // Nothing to set it against: it is new only when the hand-in says so.
-            item.change === 'new'
-            ? rv('state.new')
-            : ''
+            item.beforeFreed
+            ? rv('earlier.freed')
+            : item.change === 'new'
+              ? rv('state.new')
+              : ''
         : '';
   useEffect(() => {
     if (label) review.size(item, label);

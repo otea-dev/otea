@@ -938,7 +938,7 @@ function Shell({
             }}
             onClick={(e) => pressApprove(e.detail)}
           >
-            {approval.label}
+            {said ? t('iv2.ask.any', { action: approval.label }) : approval.label}
           </button>
         ) : null}
       </div>
@@ -1142,7 +1142,6 @@ function Shell({
         <div className="rv-main" data-rail={railOpen ? 'open' : undefined}>
           <Rail
             review={review}
-            head={{ title, left: progress }}
             current={current?.key}
             status={status}
             sizes={sizes}

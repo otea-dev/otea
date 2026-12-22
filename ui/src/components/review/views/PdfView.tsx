@@ -226,15 +226,16 @@ export function PdfView({ item }: { item: ReviewItem }) {
 
   const uncompared = moved.filter((e) => e.change === 'uncompared').length;
   const changedCount = moved.length - uncompared;
+  // One idea in words for the rail: the pages that changed, else how many there are; the ones not
+  // compared are always said.
   const sizeWord = !docs
     ? ''
-    : compared
-      ? [
-          rv('pdf.pages', { count: total }),
-          mv('pdf.changedShort', { count: changedCount }),
-          ...(uncompared ? [mv('pdf.uncomparedPages', { count: uncompared })] : []),
-        ].join(' · ')
-      : rv('pdf.pages', { count: total });
+    : [
+        compared && changedCount > 0
+          ? rv('pdf.changedPages', { count: changedCount })
+          : rv('pdf.pages', { count: total }),
+        ...(uncompared ? [mv('pdf.uncomparedPages', { count: uncompared })] : []),
+      ].join(' · ');
   // biome-ignore lint/correctness/useExhaustiveDependencies: said when the size is known
   useEffect(() => {
     if (sizeWord) review.size(item, sizeWord);

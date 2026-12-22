@@ -75,13 +75,22 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     const c = drawn.changes;
     const n = c.nodesAdded.length + c.nodesRemoved.length + c.nodesRenamed.length;
     const e = c.edgesAdded.length + c.edgesRemoved.length;
+    // One idea: the pieces, or the connections when no piece changed.
+    const pieces =
+      c.nodesAdded.length === n
+        ? 'diagram.newPieces'
+        : c.nodesRemoved.length === n
+          ? 'diagram.gonePieces'
+          : 'diagram.pieces';
     review.size(
       item,
-      item.before
-        ? n + e === 0
+      !item.before
+        ? rv(item.beforeFreed ? 'earlier.freed' : 'state.new')
+        : n + e === 0
           ? rv('diagram.same')
-          : `+${c.nodesAdded.length} −${c.nodesRemoved.length} · ${e}`
-        : rv('state.new'),
+          : n > 0
+            ? rv(pieces, { count: n })
+            : rv('diagram.links', { count: e }),
     );
   }, [drawn, item, review]);
 
@@ -141,7 +150,7 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     <aside className="rv-changes rv-diag-changes" aria-label={rv('diagram.changes')}>
       <h4>{rv('diagram.changes')}</h4>
       {!item.before ? (
-        <p className="rv-dim">{rv('state.new')}</p>
+        <p className="rv-dim">{rv(item.beforeFreed ? 'earlier.freed' : 'state.new')}</p>
       ) : drawn.lost ? (
         <p className="rv-dim">{rv('diagram.beforeUnreadable')}</p>
       ) : nothing ? (

@@ -153,7 +153,12 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
           item={{
             ...rest,
             after: first.after,
-            ...('before' in first && first.before ? { before: first.before } : {}),
+            // With its earlier version freed it is not new, and no view says so.
+            ...('before' in first && first.before
+              ? { before: first.before }
+              : gone.some((f) => f.id === item.before?.id)
+                ? { beforeFreed: true as const }
+                : {}),
             ...(item.pairs ? { pairs } : {}),
           }}
           compact={compact}

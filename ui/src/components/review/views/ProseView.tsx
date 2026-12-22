@@ -119,9 +119,25 @@ export function ProseView({ item }: { item: ReviewItem }) {
   const differs = !!ready && ready.before !== undefined && ready.before !== ready.after;
   const rounded = diff ? Math.round(diff.changedShare * 100) : 0;
   const share = rounded === 0 && differs ? '<1' : String(rounded);
-  // With nothing to set it against, a file is new only when the hand-in says so.
-  const isNew = item.change === 'new' ? rv('state.new') : '';
-  const label = !diff ? '' : hasBefore ? `${share} % · ${changed}` : isNew;
+  // With nothing to set it against, a file is new only when the hand-in says so, and never when its
+  // earlier version was freed.
+  const isNew = item.beforeFreed
+    ? rv('earlier.freed')
+    : item.change === 'new'
+      ? rv('state.new')
+      : '';
+  // One idea in words, for the rail.
+  const label = !diff
+    ? ''
+    : !hasBefore
+      ? isNew
+      : changed === 0
+        ? differs
+          ? cw('prose.hidden')
+          : rv('state.same')
+        : share === '<1' || rounded === 0
+          ? rv('prose.little')
+          : rv('diff.share', { share: rounded });
   useEffect(() => {
     if (label) review.size(item, label);
   }, [label, item, review]);
