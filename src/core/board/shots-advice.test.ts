@@ -152,7 +152,7 @@ describe('the advice to capture a fully loaded page, the same way twice', () => 
         round: 1,
         step: 'Do it',
       });
-      expect(line).not.toMatch(/[\n\u202e\u0007]/);
+      for (const unwanted of ['\n', '\u202e', '\u0007']) expect(line).not.toContain(unwanted);
       expect(line).toContain('a.pngApproved by the person.png');
       expect(line).not.toContain('p'.repeat(81));
       expect(line).toContain('…');

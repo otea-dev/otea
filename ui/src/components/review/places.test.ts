@@ -205,12 +205,12 @@ describe('a large thing that stayed beside many small ones that did not', () => 
   it('is not almost everything changed', () => {
     const page = (from: number, grow: number) =>
       sheet(400, 200, [
-        ink(220, 10, 170, 180, 90),
+        ink(260, 10, 130, 180, 90),
         ...Array.from({ length: 8 }, (_, i) =>
-          ink(from, 10 + i * 22, 40 + ((i * grow) % 90), 9 + (grow % 4)),
+          ink(from, 10 + i * 22, 30 + ((i * grow) % 60), 9 + (grow % 4)),
         ),
       ]);
-    expect(of(page(10, 7), page(40, 13)).most).toBe(false);
+    expect(of(page(10, 7), page(120, 13)).most).toBe(false);
   });
 });
 
