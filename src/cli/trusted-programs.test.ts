@@ -54,6 +54,19 @@ describe('the programs whose answer is trusted', () => {
     expect(ran[0]).toMatch(/^[A-Z]:\\.*\\System32\\icacls\.exe$/i);
   });
 
+  // A reg.exe that hangs would hold everything, a quit's limit among it, if it were waited for on
+  // the thread.
+  it.runIf(onWindows)('reads the registry for a shell without holding the thread', async () => {
+    let turned = false;
+    setImmediate(() => {
+      turned = true;
+    });
+
+    await gitPsFor('C:\\nowhere\\bin\\sh.exe', () => true);
+
+    expect(turned).toBe(true);
+  });
+
   // Git Bash's ps says who is above a shell. One lying beside whatever is called sh.exe is not it.
   it('does not run a ps beside a shell that is in no Git installation', async () => {
     writeFileSync(join(fake, 'ps.exe'), '');
