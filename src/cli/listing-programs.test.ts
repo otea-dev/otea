@@ -105,6 +105,19 @@ describe.runIf(process.platform === 'win32')('the Windows listing', () => {
     90_000,
   );
 
+  // Where the kernel's calls stopped answering, every command would read WMI after them, and the
+  // other tests here would still pass.
+  it('comes from the kernel’s calls here, with nothing asked after them', async () => {
+    let asked = 0;
+    const counted: typeof readListing = (...args) => {
+      asked += 1;
+      return readListing(...args);
+    };
+
+    expect(await readWindows(signal(), () => {}, process.ppid, counted)).toBeDefined();
+    expect(asked).toBe(1);
+  }, 90_000);
+
   it('is no table when it comes cut, or not at all', async () => {
     const warned: string[] = [];
     const cut = (async () => '4 0 System\n') as typeof readListing;
