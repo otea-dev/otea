@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { restrictToOwner } from '../app/owner-only.ts';
 import { powershellProgram } from '../app/process-start.ts';
 import { processCommand } from './daemon.ts';
+import { gitPsFor } from './git-ps.ts';
 import { withMsysParents, withPosixParents } from './owner.ts';
 
 const onWindows = process.platform === 'win32';
@@ -66,6 +67,30 @@ describe('the programs whose answer is trusted', () => {
 
     expect(asked).toEqual([]);
     expect(table).toEqual({ rows, complete: false });
+  });
+
+  // Git, MSYS2 and Cmder where their installers put them, and whatever an administrator put on the
+  // computer's own PATH (a portable Git). A folder that is neither is not taken.
+  it.each([
+    ['MSYS2', 'C:\\msys64'],
+    ['Scoop for all users', 'C:\\ProgramData\\scoop\\apps\\git\\current'],
+    ['MSYS2 of Scoop for all users', 'C:\\ProgramData\\scoop\\apps\\msys2\\current'],
+    ['Cmder', 'C:\\tools\\Cmder\\vendor\\git-for-windows'],
+  ])('knows the ps of %s', (_what, root) => {
+    const shell = `${root}\\usr\\bin\\bash.exe`;
+
+    expect(gitPsFor(shell, () => true)?.toLowerCase()).toBe(
+      `${root}\\usr\\bin\\ps.exe`.toLowerCase(),
+    );
+  });
+
+  it('knows the ps of an installation on the computer’s PATH, and of no other', () => {
+    const onPath = () => ['D:\\PortableGit\\cmd', '%SystemRoot%\\system32', 'D:\\tools'];
+    const ps = (shell: string) => gitPsFor(shell, () => true, onPath);
+
+    expect(ps('D:\\PortableGit\\usr\\bin\\sh.exe')).toBe('D:\\PortableGit\\usr\\bin\\ps.exe');
+    expect(ps('D:\\PortableGit\\bin\\bash.exe')).toBe('D:\\PortableGit\\usr\\bin\\ps.exe');
+    expect(ps('D:\\Downloads\\PortableGit\\usr\\bin\\sh.exe')).toBeUndefined();
   });
 
   // Its answer fills a parent the system lost. It never takes the place of one the system lists: a

@@ -192,6 +192,8 @@ describe('a person-only command when the process listing did not answer', () => 
       code: 'forbidden',
       message: expect.stringContaining('in a terminal window'),
     });
+    // What the person does, and nothing of what Otea looked for.
+    await expect(asked()).rejects.not.toThrow(/sees no terminal/);
   });
 
   it.each([

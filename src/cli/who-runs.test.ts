@@ -87,6 +87,9 @@ describe('whose a command is, from the programs above it', () => {
     ['the Mac Terminal', ['zsh', 'login', 'Terminal', 'launchd'], 'first'],
     ['a Linux terminal emulator', ['bash', 'gnome-terminal-', 'systemd'], 'first'],
     ['a text console', ['bash', 'login', 'systemd'], 'first'],
+    ['st', ['bash', 'st', 'systemd'], 'first'],
+    ['Sakura', ['bash', 'sakura', 'systemd'], 'first'],
+    ['Rio', ['bash', 'rio', 'systemd'], 'first'],
     [
       'the terminal of a remote VS Code',
       [

@@ -1,0 +1,78 @@
+// A server as an Otea before this one ran it, for the tests of an upgrade with it still running: it
+// takes the key at /auth, has no way to prove it holds it, and records itself without saying it can.
+// It is a real process, installed where a real one is, so its command line is what a real one shows.
+import { type ChildProcess, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+// Plain JavaScript that runs as CommonJS, as a module and as a type-stripped script alike.
+const SCRIPT = `const { createServer } = process.getBuiltinModule('node:http');
+const { writeFileSync } = process.getBuiltinModule('node:fs');
+const { join } = process.getBuiltinModule('node:path');
+const server = createServer((request, response) => {
+  const signIn = request.url.startsWith('/auth?');
+  response.writeHead(signIn ? 302 : 404, signIn ? { location: '/' } : {});
+  response.end();
+});
+server.listen(0, '127.0.0.1', () => {
+  const { port } = server.address();
+  writeFileSync(join(process.env.OTEA_HOME, 'serve.json'), JSON.stringify({
+    port, pid: process.pid, links: true, version: '0.23.0',
+    ...(process.env.OLDER_OWNER ? { owner: process.env.OLDER_OWNER } : {}),
+  }));
+  console.log(port);
+});
+`;
+
+// Where each way of installing Otea keeps the program that runs.
+export const INSTALLS = {
+  npm: 'node_modules/@otea/cli/bin/otea.mjs',
+  pnpm: '.pnpm/@otea+cli@0.23.0/node_modules/@otea/cli/dist/cli/main.js',
+  desktop: 'resources/otea/src/cli/main.ts',
+} as const;
+
+export type OlderServer = {
+  child: ChildProcess;
+  pid: number;
+  // Takes the install's files away, as an upgrade that replaces the folder does.
+  uninstall: () => void;
+  stop: () => void;
+};
+
+export async function startOlderServer(
+  install: keyof typeof INSTALLS,
+  owner: 'daemon' | 'desktop' | 'foreground' | undefined,
+  // Run by a relative path, as from a checkout: nothing in the command line says which install.
+  relative = false,
+): Promise<OlderServer> {
+  const root = mkdtempSync(join(tmpdir(), 'otea-older-'));
+  const entry = INSTALLS[install];
+  const script = join(root, entry);
+  mkdirSync(dirname(script), { recursive: true });
+  writeFileSync(script, SCRIPT);
+  const flags = owner === 'desktop' ? ['--no-open', '--json', '--served-by', 'desktop'] : [];
+  const child = spawn(process.execPath, [relative ? entry : script, 'serve', ...flags], {
+    cwd: relative ? root : tmpdir(),
+    env: { ...process.env, ...(owner ? { OLDER_OWNER: owner } : {}) },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  await new Promise((resolve, reject) => {
+    child.stdout?.once('data', resolve);
+    child.once('exit', () => reject(new Error('the older server ended before it served')));
+  });
+  const uninstall = () => rmSync(root, { recursive: true, force: true, maxRetries: 10 });
+  return {
+    child,
+    pid: child.pid ?? 0,
+    uninstall,
+    stop: () => {
+      child.kill();
+      try {
+        uninstall();
+      } catch {
+        // Windows may hold the folder a moment after the process ends.
+      }
+    },
+  };
+}
