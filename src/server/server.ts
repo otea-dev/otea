@@ -12,7 +12,7 @@ import {
   promptKindOf,
   roleFacts,
 } from '../app/agent-prompts.ts';
-import { freeUnreadAnswers } from '../app/answer-unread.ts';
+import { answersFor, freeUnreadAnswers } from '../app/answer-unread.ts';
 import { landedAhead } from '../app/approval-wait.ts';
 import { askingItems, holderAsksOf } from '../app/asking.ts';
 import { freeAssistant } from '../app/assistant.ts';
@@ -1018,6 +1018,10 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         // The questions that wait for the person: an item held by an agent that asks elsewhere.
         const asking = askingItems(project.db);
         const at = new Date().toISOString();
+        const answers = answersFor(
+          project,
+          items.map(({ id }) => id),
+        );
         // Git is asked about each branch once for the whole list.
         const scan = scanned(project);
         const estimated = estimatesOfItems(
@@ -1048,12 +1052,14 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
             const holderAsks = holderAsksOf(asking, item, at);
             // Approved and waiting for another to land first (src/app/land-order.ts).
             const landsAfter = landWaitOf(scan, item, at);
+            const answerFor = answers.get(item.id);
             return {
               ...item,
               ...row,
               ...steps,
               ...(landsAfter === undefined ? {} : { landsAfter }),
               ...(holderAsks === undefined ? {} : { holderAsks }),
+              ...(answerFor === undefined ? {} : { answerFor }),
               ...(enteredAt === undefined ? {} : { enteredAt }),
               ...(round === undefined ? {} : { round }),
               ...(notes === undefined ? {} : { notes }),
@@ -1128,6 +1134,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         const id = c.req.param('id');
         let item: ReturnType<typeof showItem> & {
           holderAsks?: { by: string; item: string };
+          answerFor?: string;
           landsAfter?: { first: string; text: string; overlap?: true };
           fromMessages?: FromMessage[];
           fromBandeja?: FromBandeja;
@@ -1160,6 +1167,8 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         if (landsAfter) item = { ...item, landsAfter };
         const holderAsks = holderAsksOf(askingItems(project.db), item, new Date().toISOString());
         if (holderAsks) item = { ...item, holderAsks };
+        const answerFor = answersFor(project, [item.id]).get(item.id);
+        if (answerFor !== undefined) item = { ...item, answerFor };
         // The turns of the conversation it came from: the page links back to them.
         const fromMessages = turnsOfItem(project, item.id);
         if (fromMessages.length > 0) item = { ...item, fromMessages };

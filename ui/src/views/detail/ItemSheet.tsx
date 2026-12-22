@@ -28,7 +28,15 @@ import { announce, cleared, GhostButton, Icon, StepPill, Swap, toast } from '../
 import { laneOf } from '../../lanes/geometry.ts';
 import { lookOf } from '../../lanes/looks.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
-import { assistantHere, goneHolder, unheard, unheardLead, workingAgents } from '../../listening.ts';
+import {
+  answererLeft,
+  assistantHere,
+  goneHolder,
+  speakingOf,
+  unheard,
+  unheardLead,
+  workingAgents,
+} from '../../listening.ts';
 import { hushLine, noticeLine, withSession } from '../../notice.ts';
 import { BottomSheet } from '../../phone/BottomSheet.tsx';
 import { ItemTypeScope, stateWord, stateWordIn, typeWord } from '../../preset-words.ts';
@@ -496,16 +504,21 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   );
   // An item nobody will bring an agent to says so in its header too, not only below (P8-R2-7).
   const silentHere = unheard(item, app.agents, now);
+  // Where an answer is for one agent, the sentence speaks of that one (B19).
+  const heardFrom = speakingOf(app.agents, item.answerFor);
+  const answererGone = answererLeft(app.agents, item.answerFor);
   const standText = silentHere ? (
     <>
       {standWords}{' '}
-      {unheardLead(
-        workingAgents(app.agents, app.all, now, item.collection),
-        app.agents,
-        item.id,
-        assistantHere(app.assistant),
-        item.collection,
-      )}
+      {answererGone !== undefined
+        ? t('listen.left', { agent: answererGone })
+        : unheardLead(
+            workingAgents(heardFrom, app.all, now, item.collection),
+            heardFrom,
+            item.id,
+            assistantHere(app.assistant),
+            item.collection,
+          )}
     </>
   ) : (
     standWords
