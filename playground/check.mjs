@@ -58,6 +58,12 @@ const drawn = (d) => ({
   ...d,
   nodes: [...d.nodes].sort((a, b) => a.id.localeCompare(b.id)),
   edges: d.edges.map(({ id, ...e }) => e),
+  paths: Object.fromEntries(
+    Object.entries(d.paths).map(([id, hand]) => {
+      const e = d.edges.find((x) => x.id === id);
+      return [`${e.from}>${e.to}`, hand];
+    }),
+  ),
 });
 
 async function download(page, click, name) {
@@ -540,6 +546,337 @@ const watch = (page, ms) =>
   assert.equal((await stored(page)).nodes.length, doc.nodes.length);
   await page.screenshot({ path: join(out, 'pagina-codigo.png') });
   said('a line that does not read is pointed at and the drawing stays');
+  await context.close();
+}
+
+// ---- arrows by hand ----
+const shots = join(out, 'flechas');
+mkdirSync(shots, { recursive: true });
+const centre = async (locator) => {
+  const r = await locator.boundingBox();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+};
+const grip = (page, name) => page.locator(`.dl-grip[data-grip="${name}"]`);
+const pull = async (page, name, dx, dy) => {
+  const from = await centre(grip(page, name));
+  await drag(page, from, { x: from.x + dx, y: from.y + dy });
+};
+// A point `f` of the way along an arrow, on the screen.
+const onLine = (page, id, f) =>
+  page.evaluate(
+    ([id, f]) => {
+      const path = document.querySelector(`.dl-edge[data-id="${id}"] path.dl-line`);
+      const at = path.getPointAtLength(path.getTotalLength() * f);
+      const m = path.getScreenCTM();
+      return { x: at.x * m.a + m.e, y: at.y * m.d + m.f };
+    },
+    [id, f],
+  );
+const lineOf = (page, id) =>
+  page.locator(`.dl-edge[data-id="${id}"] path.dl-line`).getAttribute('d');
+const hand = async (page, id) => (await stored(page)).paths[id];
+const dark = async (page, name) => {
+  await button(page, 'Ver en oscuro').click();
+  await wait(page, 700);
+  await page.screenshot({ path: join(shots, name) });
+  await button(page, 'Ver en claro').click();
+  await wait(page, 700);
+};
+const ARROW = 'cliente_web';
+
+{
+  const { context, page } = await open();
+  assert.equal(
+    await page.locator('.dl-grips').count(),
+    0,
+    'nothing extra until an arrow is chosen',
+  );
+  const at = await onLine(page, ARROW, 0.12);
+  await page.mouse.click(at.x, at.y);
+  await wait(page, 900);
+  const names = await page
+    .locator('.dl-grip')
+    .evaluateAll((all) => all.map((b) => [b.dataset.grip, b.getAttribute('aria-label')]));
+  assert.ok(names.length >= 5, `handles: ${names.map(([g]) => g).join(' ')}`);
+  for (const [g, name] of names) assert.ok(name?.length > 8 && !name.includes('live.'), g);
+  assert.equal(await page.locator('.dl-grip-auto').count(), 0);
+  await page.screenshot({ path: join(shots, '1-elegida.png') });
+  await dark(page, '1-elegida-oscuro.png');
+  said('choosing an arrow shows its handles, each with a name');
+
+  const auto = await lineOf(page, ARROW);
+  const stretch = await centre(grip(page, 'run:1'));
+  await page.mouse.move(stretch.x, stretch.y);
+  await page.mouse.down();
+  await page.mouse.move(stretch.x - 70, stretch.y, { steps: 8 });
+  await wait(page, 200);
+  await page.screenshot({ path: join(shots, '2-arrastrando.png') });
+  await page.mouse.up();
+  await wait(page);
+  const shifted = await hand(page, ARROW);
+  assert.equal(shifted.path.via.length, 1);
+  assert.notEqual(await lineOf(page, ARROW), auto);
+  await page.screenshot({ path: join(shots, '2-tramo-movido.png') });
+  await page.keyboard.press('Control+z');
+  assert.equal(await hand(page, ARROW), undefined);
+  assert.equal(await lineOf(page, ARROW), auto);
+  await page.keyboard.press('Control+y');
+  assert.deepEqual(await hand(page, ARROW), shifted);
+  said('a stretch moves sideways, and undo and redo follow');
+
+  // The line itself is a handle too.
+  const level = await onLine(page, ARROW, 0.9);
+  await drag(page, level, { x: level.x, y: level.y - 30 });
+  assert.notDeepEqual((await hand(page, ARROW)).path, shifted.path);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await hand(page, ARROW), shifted);
+  said('the line itself can be dragged');
+
+  await pull(page, 'break:0', 0, -60);
+  const broken = await hand(page, ARROW);
+  assert.equal(broken.path.via.length, 3);
+  await page.screenshot({ path: join(shots, '3-giro-nuevo.png') });
+  await dark(page, '3-giro-nuevo-oscuro.png');
+  await grip(page, 'turn:1').dblclick();
+  await wait(page);
+  assert.ok((await hand(page, ARROW)).path.via.length < 3, 'a double click takes a turn out');
+  await page.keyboard.press('Control+z');
+  await grip(page, 'turn:2').focus();
+  await page.keyboard.press('Delete');
+  await wait(page);
+  assert.ok((await hand(page, ARROW)).path.via.length < 3, 'so does Delete');
+  assert.ok(
+    (await stored(page)).edges.some((e) => e.id === ARROW),
+    'and the arrow stays',
+  );
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await hand(page, ARROW), broken);
+  said('a break is added, and removed with a double click or Delete');
+
+  await page.locator('.dl-grip[data-kind="run"][data-lie="level"]').nth(1).focus();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Shift+ArrowUp');
+  await wait(page);
+  const keyed = await hand(page, ARROW);
+  assert.notDeepEqual(keyed.path.via, broken.path.via);
+  assert.deepEqual((await stored(page)).positions.web, { x: 278, y: 50 }, 'no box was nudged');
+  said('the arrow keys move the chosen handle');
+
+  await pull(page, 'end:from', 0, 14);
+  const slid = await hand(page, ARROW);
+  assert.equal(slid.path.from.side, 'l');
+  assert.ok(slid.path.from.at > 3, `the end slid to ${slid.path.from.at}`);
+  const client = await page.locator('.dl-box[data-id="cliente"]').boundingBox();
+  const end = await centre(grip(page, 'end:from'));
+  await drag(page, end, { x: client.x + client.width / 2, y: client.y - 6 });
+  assert.equal((await hand(page, ARROW)).path.from.side, 't');
+  await page.screenshot({ path: join(shots, '4-extremo-arriba.png') });
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await hand(page, ARROW), slid);
+  said('an end slides along its side and goes to another');
+
+  const to = await centre(grip(page, 'end:to'));
+  await drag(page, to, await boxAt(page, 'base'));
+  let doc = await stored(page);
+  assert.equal(doc.edges.find((e) => e.id === ARROW).to, 'base');
+  assert.equal(doc.paths[ARROW], undefined, 'the path was for the other box');
+  await page.keyboard.press('Control+z');
+  const back = await centre(grip(page, 'end:to'));
+  await drag(page, back, await boxAt(page, 'cliente'));
+  assert.equal((await stored(page)).edges.find((e) => e.id === ARROW).to, 'web');
+  await page.keyboard.press('Control+z');
+  doc = await stored(page);
+  assert.equal(doc.edges.find((e) => e.id === ARROW).to, 'web');
+  said('an end dragged onto another box reconnects the arrow, when that makes sense');
+
+  const words = await centre(grip(page, 'label'));
+  await drag(page, words, { x: words.x - 140, y: words.y });
+  const placedAt = (await hand(page, ARROW)).label;
+  assert.ok(placedAt !== undefined && placedAt !== 0.5, `the words are at ${placedAt}`);
+  said('the words slide along their arrow');
+
+  // A box moves: what was placed stays, the stretches next to it adapt.
+  await page.locator('.pg-toast').waitFor({ state: 'detached' });
+  const before = await hand(page, ARROW);
+  const web = await boxAt(page, 'web');
+  await drag(page, web, { x: web.x - 40, y: web.y - 50 });
+  assert.deepEqual(await hand(page, ARROW), before);
+  const d = await lineOf(page, ARROW);
+  const joints = [...d.matchAll(/[ML]\s*([-\d.]+)[ ,]([-\d.]+)/g)];
+  assert.ok(joints.length >= 2);
+  await page.screenshot({ path: join(shots, '5-caja-movida.png') });
+  await dark(page, '5-caja-movida-oscuro.png');
+  said('a box moves and the turns stay where they were put');
+
+  // Back to the automatic path.
+  await page.locator('.dl-grip-auto').click();
+  await wait(page);
+  assert.equal(await hand(page, ARROW), undefined);
+  assert.equal(await page.locator('.dl-grip-auto').count(), 0);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await hand(page, ARROW), before);
+  said('back to the automatic path, and undone');
+
+  // Deleting and renaming other boxes leaves it be.
+  await page.keyboard.press('Escape');
+  await tap(page, 'banco');
+  await page.keyboard.press('Delete');
+  await wait(page);
+  assert.deepEqual(await hand(page, ARROW), before);
+  await page.keyboard.press('Control+z');
+
+  // A route walks the shaped arrow.
+  await button(page, 'Recorrido').click();
+  await wait(page, 700);
+  await page.getByRole('radio', { name: '2×' }).click();
+  await button(page, 'Reproducir').click();
+  const walked = await watch(page, 3500);
+  assert.equal(walked.error, undefined);
+  const astray = Math.max(...walked.seen.map((s) => s.off));
+  assert.ok(astray < 1.5, `the traveller left the shaped arrow by ${astray.toFixed(2)}`);
+  const top = Math.min(...walked.seen.filter((s) => s.step === 0).map((s) => s.y));
+  assert.ok(top < before.path.via[1] + 2, 'and it goes up through the new bend');
+  await page.screenshot({ path: join(shots, '6-recorrido.png') });
+  await button(page, 'Recorrido').click();
+  said('the icon of a route follows the shaped arrow');
+
+  // Round trip in every format.
+  await button(page, 'Descargar').click();
+  const original = await stored(page);
+  const files_ = [
+    await download(page, () => button(page, 'Archivo completo (JSON)').click(), 'mano.json'),
+    await download(page, () => button(page, 'Mermaid (.mmd)').click(), 'mano.mmd'),
+    await download(page, () => button(page, 'PNG 1x').click(), 'mano.png'),
+    await download(page, () => button(page, 'SVG').click(), 'mano.svg'),
+  ];
+  for (const { path } of files_) {
+    await blank(page);
+    await openFile(page, path);
+    assert.deepEqual(drawn(await stored(page)), drawn(original), `round trip of ${path}`);
+  }
+  assert.match(readFileSync(files_[1].path, 'utf8'), /^%% otea\.path \["cliente","web",1,/m);
+  said('JSON, Mermaid, PNG and SVG bring back the same shape');
+  await context.close();
+}
+
+// ---- the positions in the code ----
+{
+  const { context, page } = await open();
+  const clear = (panel) =>
+    page.evaluate((panel) => {
+      const p = document.querySelector(panel).getBoundingClientRect();
+      return [...document.querySelectorAll('.dl-box')].filter((b) => {
+        const r = b.getBoundingClientRect();
+        return r.left < p.right && r.right > p.left && r.top < p.bottom && r.bottom > p.top;
+      }).length;
+    }, panel);
+  await button(page, 'Código').click();
+  await wait(page, 900);
+  assert.equal(await clear('.pg-code'), 0, 'no box under the code panel');
+  await button(page, 'Descargar').click();
+  await wait(page, 900);
+  assert.equal((await clear('.pg-code')) + (await clear('.pg-card')), 0, 'nor under two');
+  await button(page, 'Descargar').click();
+  await wait(page, 900);
+  said('a panel opening leaves the drawing in the room left');
+
+  // A view set by hand is not undone: the panel only brings what is chosen out from under it.
+  await button(page, 'Código').click();
+  await wait(page, 900);
+  for (let i = 0; i < 2; i++) await button(page, 'Acercar').click();
+  await wait(page, 900);
+  const zoom = await page.locator('.dl-percent').textContent();
+  const free = await boxAt(page, 'web');
+  await drag(page, { x: 720, y: 820 }, { x: 720 - free.x + 200, y: 820 });
+  await tap(page, 'web');
+  await button(page, 'Código').click();
+  await wait(page, 900);
+  assert.equal(await page.locator('.dl-percent').textContent(), zoom, 'the zoom set stays');
+  const chosen = await page.locator('.dl-box[data-id="web"]').boundingBox();
+  const panel = await page.locator('.pg-code').boundingBox();
+  assert.ok(chosen.x >= panel.x + panel.width - 1, 'the chosen box is out from under the panel');
+  assert.ok(chosen.x - (panel.x + panel.width) < 40, 'and moved no further than that');
+  said('a view set by hand only slides to show what is chosen');
+  await page.keyboard.press('Escape');
+  await button(page, 'Encajar').click();
+  await wait(page, 900);
+
+  const area = page.getByRole('textbox', { name: 'Diagrama en formato Mermaid' });
+  const toggle = page.getByRole('checkbox', { name: 'Ver posiciones y recorridos' });
+  assert.equal(await toggle.isChecked(), false);
+  assert.doesNotMatch(await area.inputValue(), /%% otea/);
+  await page.getByText('Al copiar o descargar van también las posiciones').waitFor();
+  const at = await onLine(page, ARROW, 0.12);
+  await page.mouse.click(at.x, at.y);
+  await wait(page, 900);
+  await pull(page, 'run:1', -40, 0);
+  await page.keyboard.press('Escape');
+  const shaped = await hand(page, ARROW);
+  assert.ok(shaped);
+  await toggle.check();
+  await wait(page, 300);
+  const text = await area.inputValue();
+  assert.match(text, /^%% otea\.pos \["web",278,50\]$/m);
+  assert.match(text, /^%% otea\.path \["cliente","web",1,/m);
+  assert.ok(
+    await page.evaluate(() => {
+      const e = document.querySelector('.pg-editor');
+      return e.scrollWidth <= e.clientWidth;
+    }),
+    'long lines fold inside the panel',
+  );
+  await page.screenshot({ path: join(shots, 'codigo-posiciones.png') });
+  await dark(page, 'codigo-posiciones-oscuro.png');
+
+  await area.fill(text.replace('["web",278,50]', '["web",278,10]'));
+  assert.equal((await stored(page)).positions.web.y, 10);
+  const via = `["via",[${shaped.path.via[0]}]]`;
+  await area.fill((await area.inputValue()).replace(via, '["via",[600]]'));
+  assert.deepEqual((await hand(page, ARROW)).path.via, [600]);
+  const routed = (await area.inputValue()).replace('"El pago"', '"El cobro"');
+  await area.fill(routed);
+  assert.equal((await stored(page)).routes[0].name, 'El cobro');
+  assert.equal(await area.inputValue(), routed, 'what is typed stays as typed');
+  said('editing a line moves the box, the arrow or the route');
+
+  const banco = await boxAt(page, 'banco');
+  await drag(page, banco, { x: banco.x, y: banco.y + 80 });
+  const after = (await area.inputValue()).split('\n');
+  const was = routed.split('\n');
+  assert.equal(after.length, was.length);
+  const changed = after.filter((l, i) => l !== was[i]);
+  assert.equal(changed.length, 1, `changed: ${changed.join(' | ')}`);
+  assert.match(changed[0], /^%% otea\.pos \["banco",/);
+  said('moving a box changes only its line');
+
+  const full = await stored(page);
+  await toggle.uncheck();
+  assert.doesNotMatch(await area.inputValue(), /%% otea/);
+  await area.press('Control+End');
+  await area.pressSequentially('  pagos --> bodega[Bodega]', { delay: 10 });
+  await wait(page);
+  let doc = await stored(page);
+  assert.deepEqual(doc.paths, full.paths, 'the shapes are kept');
+  for (const id of Object.keys(full.positions))
+    assert.deepEqual(doc.positions[id], full.positions[id], id);
+  // A text pasted over, with no line of its own: the boxes that were there stay.
+  await area.fill('flowchart LR\n  web["Tienda en línea"] --> banco[Banco]\n');
+  await wait(page);
+  doc = await stored(page);
+  assert.deepEqual(doc.positions.web, full.positions.web);
+  assert.deepEqual(doc.positions.banco, full.positions.banco);
+  await toggle.check();
+  await area.fill('flowchart LR\n  web["Tienda en línea"] --> banco[Banco]\n');
+  await wait(page);
+  assert.deepEqual((await stored(page)).positions.web, full.positions.web);
+  // With them, it is drawn exactly the same.
+  await area.fill(routed);
+  await wait(page);
+  doc = await stored(page);
+  assert.deepEqual(doc.positions.web, { x: 278, y: 10 });
+  assert.deepEqual(Object.values(doc.paths)[0].path.via, [600]);
+  assert.equal(doc.nodes.length, 8);
+  said('typing and pasting never lose the places, and pasted places are drawn');
   await context.close();
 }
 
