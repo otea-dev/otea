@@ -106,6 +106,7 @@ if (name.startsWith('guide-') || params.get('off') === '1')
     params.get('off') !== '1',
     params.get('updated') === '1',
     params.get('paired') === '1',
+    name === 'guide-space',
   );
 // `door=1`: an agent has taken a task and no phone is paired, as the server says it, so the rail's foot
 // holds the phone's door beside the gear.
