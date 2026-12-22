@@ -1,9 +1,9 @@
 // Where the words come from, the one seam of dictation: the engine that turns audio into text and
-// the model it needs (whether it is there, getting it, taking it away). Today it is this device.
-// A paired phone is to be given the person's computer instead: another Source of this shape, with
-// `where: 'computer'`, chosen in the controller's browserDeps() and nothing else; the microphone,
-// the text box, the bubble and the model window stay as they are.
+// the model it needs (whether it is there, getting it, taking it away). It is the person's computer,
+// the one that serves this page (computer.ts), unless they chose this device in Preferences.
+import { apiUrl } from '../base.ts';
 import { MODELS, type ModelId } from './catalog.ts';
+import { remoteDictation } from './computer.ts';
 import { type Engine, workerEngine } from './engine.ts';
 import { download, type Held, held, remove } from './store.ts';
 
@@ -17,6 +17,12 @@ export interface Source {
   ): Promise<void>;
   remove(model: ModelId): Promise<void>;
 }
+
+// Kept on the device: 'here' only once the person asked for it.
+export const PLACE = 'otea.voice.place';
+
+export const placeKept = (storage: Pick<Storage, 'getItem'>): Source['where'] =>
+  storage.getItem(PLACE) === 'here' ? 'here' : 'computer';
 
 export const deviceSource = (): Source => ({
   where: 'here',
@@ -34,3 +40,36 @@ export const deviceSource = (): Source => ({
   },
   remove: (model) => remove(MODELS[model]),
 });
+
+export const computerSource = (): Source => ({
+  where: 'computer',
+  ...remoteDictation({ request: (path, init) => fetch(apiUrl(path), init) }),
+});
+
+// The one of the two the person has chosen, as it is asked: they may change it at any time.
+export function chosenSource(
+  place: () => Source['where'],
+  device: Source = deviceSource(),
+  computer: Source = computerSource(),
+): Source {
+  const at = () => (place() === 'computer' ? computer : device);
+  return {
+    get where() {
+      return place();
+    },
+    engine: {
+      load: (model) => at().engine.load(model),
+      transcribe: (audio, lang) => at().engine.transcribe(audio, lang),
+      release: () => {
+        device.engine.release();
+        computer.engine.release();
+      },
+      get listen() {
+        return at().engine.listen;
+      },
+    },
+    held: (model) => at().held(model),
+    download: (model, options) => at().download(model, options),
+    remove: (model) => at().remove(model),
+  };
+}

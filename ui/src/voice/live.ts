@@ -174,6 +174,13 @@ export class LiveSession {
       .join(' ');
   }
 
+  // The first sample not yet written firm (or, with no phrase open, what is kept ahead of the
+  // next): what has to be heard again if this session is lost.
+  pendingFrom(): number {
+    const waiting = this.phrases.find((p) => !p.firm);
+    return waiting ? waiting.start : Math.max(0, this.frameAt - PREROLL - 3 * FRAME);
+  }
+
   // Throws the session away: nothing more is transcribed or said.
   cancel(): void {
     this.dropped = true;

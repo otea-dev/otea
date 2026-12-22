@@ -2,11 +2,16 @@
 // and every call has a deadline: a model that does not answer is ended by itself (the worker is
 // terminated, which frees its memory), and so is one that ran out of memory. The next call starts a
 // fresh worker.
+//
+// The computer's transcriber (computer.ts) is an Engine too, which takes the audio as it comes
+// (`listen`) instead of one clip at a time.
 import type { ModelId } from './catalog.ts';
+import type { Part } from './live.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
-// 'corrupt': a part of the model on the device was damaged, and was thrown away.
-export type EngineFailure = 'stuck' | 'memory' | 'corrupt' | 'failed';
+// 'corrupt': a part of the model on the device was damaged, and was thrown away. 'unreachable': the
+// computer that transcribes did not answer. 'busy': it is taking other dictations.
+export type EngineFailure = 'stuck' | 'memory' | 'corrupt' | 'failed' | 'unreachable' | 'busy';
 
 export class EngineError extends Error {
   readonly code: EngineFailure;
@@ -17,11 +22,29 @@ export class EngineError extends Error {
   }
 }
 
+// One dictation as the controller drives it: what a LiveSession does (live.ts).
+export interface Listening {
+  feed(chunk: Float32Array): void;
+  // All that was said, once the last of it is written.
+  stop(): Promise<string>;
+  // What to keep if it breaks.
+  firm(): string;
+  cancel(): void;
+}
+
+export interface ListeningEvents {
+  onText(parts: Part[]): void;
+  onError(error: unknown): void;
+}
+
 export interface Engine {
   load(model: ModelId): Promise<void>;
   transcribe(audio: Float32Array, lang: 'es' | 'en'): Promise<string>;
   // Ends the worker: the model's memory is given back.
   release(): void;
+  // A transcriber that makes the words itself from the audio as it comes. Without it, the
+  // controller runs a LiveSession over `transcribe`.
+  listen?: ((model: ModelId, lang: 'es' | 'en', events: ListeningEvents) => Listening) | undefined;
 }
 
 // A phone loads Parakeet from its cache in about 4 s; these are several times what a slow one needs.
@@ -35,7 +58,9 @@ const OUT_OF_MEMORY = /memory|bad_alloc|allocation failed|RangeError|Aborted\(\)
 export interface WorkerLike {
   postMessage(message: ToWorker, transfer?: Transferable[]): void;
   terminate(): void;
-  onmessage: ((event: MessageEvent<FromWorker>) => void) | null;
+  // `data` is a FromWorker (Node's MessageEvent, which the computer's process also speaks as, takes
+  // no type).
+  onmessage: ((event: MessageEvent) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
 }
 
@@ -72,7 +97,8 @@ export function workerEngine(make: () => WorkerLike): Engine {
   const start = (): WorkerLike => {
     if (worker) return worker;
     const made = make();
-    made.onmessage = ({ data }) => {
+    made.onmessage = (event) => {
+      const data = event.data as FromWorker;
       const call = pending.get(data.id);
       if (!call) return;
       // A worker that failed once is not asked again: its memory goes with it.

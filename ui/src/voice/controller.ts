@@ -3,13 +3,13 @@
 // box, never sent anywhere; audio goes from the microphone to the model (source.ts) and is gone.
 import { useSyncExternalStore } from 'react';
 import { bytesOf, DEFAULT_MODEL, isModel, LIGHT_MODEL, MODELS, type ModelId } from './catalog.ts';
-import { type Engine, EngineError } from './engine.ts';
+import { type Engine, EngineError, type Listening, type ListeningEvents } from './engine.ts';
 import { publishHearing, publishLevel } from './hearing.ts';
 import { LiveSession, type Part } from './live.ts';
 import { dropPress, type Press, settlePress, startPress, subscribePress } from './press.ts';
 import { type Mic, openMic } from './recorder.ts';
 import { mounted, seated, watchSeats } from './seats.ts';
-import { deviceSource, type Source } from './source.ts';
+import { chosenSource, PLACE, placeKept, type Source } from './source.ts';
 import { DownloadError, type Held } from './store.ts';
 
 export type Failure =
@@ -23,7 +23,13 @@ export type Failure =
   | 'memory'
   | 'lost'
   | 'failed'
-  | 'empty';
+  | 'empty'
+  // The computer that transcribes did not answer, or is taking other dictations.
+  | 'unreachable'
+  | 'busy';
+
+const failureOf = (error: unknown): Failure =>
+  error instanceof EngineError || error instanceof DownloadError ? error.code : 'failed';
 
 export type State =
   | { kind: 'idle' }
@@ -97,7 +103,7 @@ export function createDictation(deps: Deps) {
   let owner: Owner | null = null;
   const listeners = new Set<() => void>();
   let mic: Mic | null = null;
-  let session: LiveSession | null = null;
+  let session: Listening | null = null;
   let abort: AbortController | null = null;
   let release: ReturnType<typeof setTimeout> | undefined;
   // Each new doing: what an older one finds when it comes back is not its own any more. After every
@@ -222,7 +228,8 @@ export function createDictation(deps: Deps) {
     holding ??= deps.hold(page);
     await holding;
     if (since !== era) throw new EngineError('failed', 'cancelled');
-    mark(page, model);
+    // A load on the computer cannot take this page down with it: nothing to remember.
+    if (deps.where !== 'computer') mark(page, model);
     try {
       await deps.engine.load(model);
     } finally {
@@ -279,12 +286,7 @@ export function createDictation(deps: Deps) {
       if (current()) enforce();
       return current();
     };
-    const live = new LiveSession({
-      transcribe: async (audio) => {
-        await load(model);
-        // Cancelled while the model loaded: nothing is left to hear it for.
-        return current() ? deps.engine.transcribe(audio, lang) : '';
-      },
+    const events: ListeningEvents = {
       onText: (parts) => {
         if (current() && (state.kind === 'listening' || state.kind === 'finishing')) {
           owner?.hear?.(parts);
@@ -294,7 +296,20 @@ export function createDictation(deps: Deps) {
       onError: (error) => {
         if (current()) broke(error, model);
       },
-    });
+    };
+    // The computer takes the audio as it comes; the device's model takes one clip at a time.
+    const hearer = (): Listening =>
+      deps.engine.listen?.(model, lang, events) ??
+      new LiveSession({
+        transcribe: async (audio) => {
+          await load(model);
+          // Cancelled while the model loaded: nothing is left to hear it for.
+          return current() ? deps.engine.transcribe(audio, lang) : '';
+        },
+        ...events,
+      });
+    // Made once the microphone is open: nothing is asked of the computer before.
+    let live: Listening | null = null;
     const refused = (error: unknown) => {
       if (!wanted()) return;
       closeMic();
@@ -314,7 +329,7 @@ export function createDictation(deps: Deps) {
         (samples) => {
           if (!current() || state.kind !== 'listening') return;
           publishLevel(samples);
-          live.feed(samples);
+          live?.feed(samples);
         },
         () => {
           if (!current()) return;
@@ -339,6 +354,7 @@ export function createDictation(deps: Deps) {
       return refused(error);
     }
     if (!wanted()) return;
+    live = hearer();
     session = live;
     owner?.begin?.();
     set({ kind: 'listening', model, parts: [], loaded: false, since: Date.now() });
@@ -459,8 +475,8 @@ export function createDictation(deps: Deps) {
       if (there.complete) return set({ kind: 'ready', model });
       if (!deps.online()) return fail('offline', model);
       set({ kind: 'consent', model, held: there.bytes, total: there.total });
-    } catch {
-      if (!stale()) fail('failed', model);
+    } catch (error) {
+      if (!stale()) fail(failureOf(error), model);
     } finally {
       unsubscribe();
       settlePress(tap);
@@ -472,9 +488,13 @@ export function createDictation(deps: Deps) {
   const accept = async (pick?: ModelId): Promise<void> => {
     if (pick && state.kind === 'consent' && pick !== state.model) {
       const mine = ++turn;
-      const there = await deps.held(pick).catch(() => null);
+      let why: Failure = 'failed';
+      const there = await deps.held(pick).catch((error: unknown) => {
+        why = failureOf(error);
+        return null;
+      });
       if (mine !== turn || state.kind !== 'consent') return;
-      if (!there) return fail('failed', pick);
+      if (!there) return fail(why, pick);
       deps.storage.setItem(CHOICE, pick);
       if (there.complete) {
         stored++;
@@ -507,7 +527,7 @@ export function createDictation(deps: Deps) {
         }),
       );
     } catch (error) {
-      if (mine === turn) fail(error instanceof DownloadError ? error.code : 'failed', model);
+      if (mine === turn) fail(failureOf(error), model);
       return;
     }
     stored++;
@@ -544,6 +564,14 @@ export function createDictation(deps: Deps) {
     choose: (model: ModelId) => {
       if (busy()) return;
       deps.storage.setItem(CHOICE, model);
+      stored++;
+      deps.engine.release();
+      set({ kind: 'idle' });
+    },
+    // Where the words are made: the computer, or this device.
+    choosePlace: (place: Source['where']) => {
+      if (busy()) return;
+      deps.storage.setItem(PLACE, place);
       stored++;
       deps.engine.release();
       set({ kind: 'idle' });
@@ -621,10 +649,17 @@ const safeStorage: Deps['storage'] = {
 };
 
 function browserDeps(): Deps {
+  // Where the words come from, the computer or this device, as the person chose (source.ts).
+  const source = chosenSource(() => placeKept(safeStorage));
   return {
     seats: { seated, mounted, watch: watchSeats },
-    // Where the words come from: the one line another source changes.
-    ...deviceSource(),
+    engine: source.engine,
+    held: source.held,
+    download: source.download,
+    remove: source.remove,
+    get where() {
+      return source.where;
+    },
     mic: openMic,
     hold: (name) =>
       new Promise((ready) => {

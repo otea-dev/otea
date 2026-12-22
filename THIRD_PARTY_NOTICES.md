@@ -8,7 +8,7 @@ The npm packages Otea is built from carry their own license files in their packa
 
 ## Dictation: the runtime the web app carries
 
-Dictation runs its speech models in the browser. The web app (and so the npm package and the desktop app) carries:
+Dictation runs its speech models on the person's computer (`otea serve`), or in the browser of a device that asks for it. The web app (and so the npm package and the desktop app) carries, for both:
 
 | Component | What Otea ships | npm package | Upstream source | License |
 |---|---|---|---|---|
@@ -42,7 +42,7 @@ SOFTWARE.
 
 ## Dictation: the speech models
 
-Otea does not carry or redistribute any model. When a person accepts, their own browser downloads one from Hugging Face, at a pinned revision.
+Otea does not carry or redistribute any model. When a person accepts, their own computer (or their own browser) downloads one from Hugging Face, at a pinned revision.
 
 | Model | Downloaded from | License | Credit |
 |---|---|---|---|

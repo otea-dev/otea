@@ -35,12 +35,13 @@ export function Licence({ model }: { model: ModelId }) {
 // The first time: the models as rows to choose from, and one button that downloads the chosen one.
 // Licences and the rest are Preferences'.
 function Choice({ at, state }: { at: Dictation; state: State & { kind: 'consent' } }) {
-  const low = littleMemory();
+  const computer = at.where() === 'computer';
+  // This device's memory matters only when this device runs the model.
+  const low = !computer && littleMemory();
   const recommended = low ? LIGHT_MODEL : DEFAULT_MODEL;
   const [pick, setPick] = useState<ModelId>(low ? LIGHT_MODEL : state.model);
   const [here, setHere] = useState<Partial<Record<ModelId, number>>>({ [state.model]: state.held });
   const group = useId();
-  const computer = at.where() === 'computer';
   useEffect(() => {
     let on = true;
     for (const model of [DEFAULT_MODEL, LIGHT_MODEL]) {
@@ -204,11 +205,20 @@ function useSolved(at: Dictation, code: Failure | 'ready' | null) {
 }
 
 // Why it could not, with what can be done about it.
+// The errors that name the device, said of the computer when it transcribes.
+const why = (at: Dictation, code: Failure) =>
+  at.where() === 'computer' && (code === 'offline' || code === 'full' || code === 'memory')
+    ? t(`voice.computer.${code}`)
+    : t(`voice.error.${code}`);
+
+const checking = (at: Dictation) =>
+  t(at.where() === 'computer' ? 'voice.computer.checking' : 'voice.checking');
+
 function Why({ at, state }: { at: Dictation; state: State & { kind: 'error' } }) {
   const again = !['offline', 'full'].includes(state.code);
   return (
     <>
-      <p role="alert">{t(`voice.error.${state.code}`)}</p>
+      <p role="alert">{why(at, state.code)}</p>
       <div className="vc-acts">
         {state.light ? (
           <Button variant="text" size="sm" onClick={() => void at.switchToLight()}>
@@ -245,7 +255,7 @@ export function VoiceLine({ at, state }: { at: Dictation; state: State }) {
           </div>
         </>
       ) : state.kind === 'checking' ? (
-        <p role="status">{t('voice.checking')}</p>
+        <p role="status">{checking(at)}</p>
       ) : state.kind === 'ready' ? (
         <p role="status">{t('voice.ready')}</p>
       ) : state.kind === 'error' ? (
@@ -266,11 +276,19 @@ export function VoiceSteps({ at, state }: { at: Dictation; state: State }) {
   if (state.kind === 'consent') {
     const { model, held } = state;
     const other: ModelId = model === LIGHT_MODEL ? DEFAULT_MODEL : LIGHT_MODEL;
+    const computer = at.where() === 'computer';
     return (
       <>
-        <p>{t('voice.consent', { name: MODELS[model].name, mb: sizeOf(model) })}</p>
+        <p>
+          {t(computer ? 'voice.computer.consent' : 'voice.consent', {
+            name: MODELS[model].name,
+            mb: sizeOf(model),
+          })}
+        </p>
         {held > 0 ? <p>{t('voice.consent.partial', { mb: megabytes(held) })}</p> : null}
-        {model !== LIGHT_MODEL && littleMemory() ? <p>{t('voice.consent.lowMemory')}</p> : null}
+        {!computer && model !== LIGHT_MODEL && littleMemory() ? (
+          <p>{t('voice.consent.lowMemory')}</p>
+        ) : null}
         <div className="vc-acts">
           <Button variant="primary" size="sm" className="vc-yes" onClick={() => void at.accept()}>
             {t('voice.consent.yes', { mb: megabytes(state.total - held) })}
@@ -314,7 +332,7 @@ export function VoiceSteps({ at, state }: { at: Dictation; state: State }) {
     );
   }
   if (state.kind === 'preparing') return <p role="status">{t('voice.starting')}</p>;
-  if (state.kind === 'checking') return <p role="status">{t('voice.checking')}</p>;
+  if (state.kind === 'checking') return <p role="status">{checking(at)}</p>;
   if (state.kind === 'ready') {
     return (
       <div className="vc-acts">

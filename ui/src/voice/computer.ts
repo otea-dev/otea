@@ -1,0 +1,321 @@
+// Dictation transcribed by the person's own computer (the one that runs `otea serve`), as the page
+// sees it: the same Engine as the model in the page (engine.ts), which here takes the audio as it
+// comes. The audio goes in pieces and the words come back with each answer. Nothing heard is let go
+// until the computer has written it firm: a lost request is sent again, and a computer that lost the
+// dictation (restarted, or gave it up) is given that audio again. Audio is held here only in memory.
+import type { ModelId } from './catalog.ts';
+import {
+  type Engine,
+  EngineError,
+  type EngineFailure,
+  type Listening,
+  type ListeningEvents,
+} from './engine.ts';
+import { type Part, RATE } from './live.ts';
+import { DownloadError } from './store.ts';
+import {
+  type ComputerView,
+  type Ended,
+  type Heard,
+  MAX_PIECE,
+  type ModelState,
+  toPcm,
+} from './wire.ts';
+
+export interface RemoteOptions {
+  // A request to the computer, by its API path (`/api/voice/...`).
+  request(path: string, init: RequestInit): Promise<Response>;
+  // How long between two pieces of audio, and before trying again.
+  pieceMs?: number;
+  retryMs?: number;
+  // How long the computer may not answer before the dictation is given up.
+  lostMs?: number;
+}
+
+export interface Remote {
+  engine: Engine;
+  held(model: ModelId): Promise<ModelState>;
+  download(
+    model: ModelId,
+    options: { onProgress?: (loaded: number, total: number) => void; signal?: AbortSignal },
+  ): Promise<void>;
+  remove(model: ModelId): Promise<void>;
+}
+
+// The computer answered, and said no.
+class Refused extends Error {
+  readonly code: string;
+  readonly received: number | undefined;
+  constructor(code: string, received?: number) {
+    super(`the computer refused: ${code}`);
+    this.code = code;
+    this.received = received;
+  }
+}
+
+const NO_SESSION = 'voice_no_session';
+
+const failureOf = (code: string): EngineFailure =>
+  code === 'voice_busy' ? 'busy' : code === 'voice_model_missing' ? 'corrupt' : 'failed';
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function remoteDictation(options: RemoteOptions): Remote {
+  const pieceMs = options.pieceMs ?? 250;
+  const retryMs = options.retryMs ?? 500;
+  const lostMs = options.lostMs ?? 20_000;
+
+  // One request. No answer (or a door with nothing behind it) is 'unreachable'.
+  async function call<T>(path: string, init: RequestInit, limit = 10_000): Promise<T> {
+    let response: Response;
+    let body: unknown;
+    try {
+      response = await options.request(path, { ...init, signal: AbortSignal.timeout(limit) });
+      body = await response.json().catch(() => undefined);
+    } catch (error) {
+      throw new EngineError('unreachable', String(error));
+    }
+    if ([502, 503, 504].includes(response.status)) throw new EngineError('unreachable');
+    if (!response.ok) {
+      const refusal = (body as { error?: { code?: string; details?: { received?: number } } })
+        ?.error;
+      throw new Refused(refusal?.code ?? String(response.status), refusal?.details?.received);
+    }
+    return body as T;
+  }
+
+  const json = (body: unknown): RequestInit => ({
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  // Tried again while the computer does not answer, for as long as `lostMs`.
+  async function patiently<T>(what: () => Promise<T>): Promise<T> {
+    const since = Date.now();
+    for (;;) {
+      try {
+        return await what();
+      } catch (error) {
+        const unanswered = error instanceof EngineError && error.code === 'unreachable';
+        if (!unanswered || Date.now() - since >= lostMs) throw error;
+        await pause(retryMs);
+      }
+    }
+  }
+
+  const named = async <T>(what: () => Promise<T>): Promise<T> => {
+    try {
+      return await what();
+    } catch (error) {
+      throw error instanceof Refused ? new EngineError(failureOf(error.code), error.code) : error;
+    }
+  };
+
+  const view = () => call<ComputerView>('/api/voice', { method: 'GET' });
+
+  function listen(model: ModelId, lang: 'es' | 'en', events: ListeningEvents): Listening {
+    // The audio from sample `first` on, in the chunks the microphone gave.
+    let chunks: Float32Array[] = [];
+    let first = 0;
+    let total = 0;
+    // The computer's dictation and the sample its own first one is.
+    let session: { id: string; base: number } | null = null;
+    let sent = 0;
+    let from = 0;
+    // Firm words of dictations the computer lost, and the parts of the one it has.
+    let before: Part[] = [];
+    let parts: Part[] = [];
+    let failure: EngineError | null = null;
+    let over = false;
+    let ending = false;
+    let downSince: number | null = null;
+    let wake = () => {};
+
+    const rest = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        wake = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+
+    const slice = (start: number, end: number): Float32Array => {
+      const out = new Float32Array(end - start);
+      let at = first;
+      for (const chunk of chunks) {
+        const lo = Math.max(start, at);
+        const hi = Math.min(end, at + chunk.length);
+        if (hi > lo) out.set(chunk.subarray(lo - at, hi - at), lo - start);
+        at += chunk.length;
+        if (at >= end) break;
+      }
+      return out;
+    };
+    const forget = (until: number) => {
+      while (chunks[0] && first + chunks[0].length <= until) {
+        first += chunks[0].length;
+        chunks.shift();
+      }
+    };
+    const words = (all: Part[]) => all.map((part) => part.text).join(' ');
+    const drop = (id: string) =>
+      void call(`/api/voice/sessions/${id}/cancel`, json({})).catch(() => undefined);
+    const heardBy = (error: EngineFailure | undefined) => {
+      if (error) throw new EngineError(error);
+    };
+
+    // One exchange with the computer; the text once it is all said, else null.
+    const exchange = async (): Promise<string | null> => {
+      if (!session) {
+        const opened = await call<{ session: string }>(
+          '/api/voice/sessions',
+          json({ model, lang }),
+        );
+        if (over) {
+          drop(opened.session);
+          return '';
+        }
+        session = { id: opened.session, base: from };
+        sent = from;
+      }
+      const { id, base } = session;
+      // An empty piece asks for the words still being worked out when there is no more audio.
+      if (total > sent || (!ending && sent - from > RATE / 2)) {
+        const piece = toPcm(slice(sent, Math.min(total, sent + MAX_PIECE)));
+        const heard = await call<Heard>(
+          `/api/voice/sessions/${id}/audio?at=${sent - base}`,
+          { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: piece },
+          15_000,
+        );
+        if (over) return '';
+        sent = base + heard.received;
+        from = base + heard.from;
+        forget(from);
+        parts = heard.parts;
+        events.onText([...before, ...parts]);
+        heardBy(heard.error);
+      } else if (ending) {
+        const ended = await call<Ended>(
+          `/api/voice/sessions/${id}/end`,
+          json({ at: total - base }),
+          120_000,
+        );
+        heardBy(ended.error);
+        return [words(before), ended.text].filter(Boolean).join(' ');
+      }
+      return null;
+    };
+
+    const run = async (): Promise<string> => {
+      while (!over) {
+        try {
+          const text = await exchange();
+          downSince = null;
+          if (text !== null) return text;
+          // A backlog, or the end, goes without waiting.
+          if (!ending && total - sent < MAX_PIECE) await rest(pieceMs);
+        } catch (error) {
+          if (over) break;
+          if (error instanceof Refused && error.code === NO_SESSION) {
+            before = [...before, ...parts.filter((part) => part.firm)];
+            parts = [];
+            session = null;
+            continue;
+          }
+          if (error instanceof Refused && error.code === 'voice_gap' && session) {
+            sent = session.base + (error.received ?? 0);
+            continue;
+          }
+          const later =
+            (error instanceof Refused && error.code === 'voice_rate') ||
+            (error instanceof EngineError && error.code === 'unreachable');
+          downSince ??= Date.now();
+          if (later && Date.now() - downSince < lostMs) {
+            await rest(retryMs);
+            continue;
+          }
+          failure =
+            error instanceof EngineError
+              ? error
+              : new EngineError(error instanceof Refused ? failureOf(error.code) : 'failed');
+          chunks = [];
+          if (session) drop(session.id);
+          // While it is being ended, stop() says it.
+          if (!ending) events.onError(failure);
+          throw failure;
+        }
+      }
+      return '';
+    };
+
+    const done = run();
+    done.catch(() => undefined);
+
+    return {
+      feed(chunk) {
+        if (over || failure || ending) return;
+        chunks.push(chunk.slice());
+        total += chunk.length;
+      },
+      stop() {
+        ending = true;
+        wake();
+        return done;
+      },
+      // With the computer lost, the provisional words too: nothing heard is let go.
+      firm: () => words([...before, ...parts].filter((part) => failure !== null || part.firm)),
+      cancel() {
+        if (over) return;
+        over = true;
+        chunks = [];
+        wake();
+        if (session && !failure) drop(session.id);
+      },
+    };
+  }
+
+  return {
+    engine: {
+      load: (model) =>
+        named(async () => {
+          const answer = await patiently(() =>
+            call<{ error?: EngineFailure }>('/api/voice/load', json({ model }), 100_000),
+          );
+          if (answer.error) throw new EngineError(answer.error);
+        }),
+      transcribe: () => Promise.reject(new EngineError('failed', 'the computer takes the audio')),
+      // The computer gives its model's memory back by itself.
+      release: () => {},
+      listen,
+    },
+    held: (model) => named(async () => (await view()).models[model]),
+    download: (model, { onProgress, signal }) =>
+      named(async () => {
+        const stop = () =>
+          void call(`/api/voice/models/${model}/stop`, json({})).catch(() => undefined);
+        signal?.throwIfAborted();
+        await call(`/api/voice/models/${model}/download`, json({}));
+        signal?.addEventListener('abort', stop, { once: true });
+        try {
+          for (;;) {
+            signal?.throwIfAborted();
+            const now = await patiently(view);
+            signal?.throwIfAborted();
+            const going = now.downloading[model];
+            if (going) onProgress?.(going.loaded, going.total);
+            else if (now.models[model].complete) return;
+            else throw new DownloadError(now.failed[model] ?? 'network');
+            await pause(pieceMs * 2);
+          }
+        } finally {
+          signal?.removeEventListener('abort', stop);
+        }
+      }),
+    remove: (model) =>
+      named(async () => {
+        await call(`/api/voice/models/${model}/delete`, json({}));
+      }),
+  };
+}

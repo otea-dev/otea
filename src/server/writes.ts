@@ -64,16 +64,21 @@ export function assertSignedIn(c: Context, auth: Session, purpose = 'act from th
   }
 }
 
-// A write comes from a page this server served, as JSON: no other site can forge one. Creating an
-// item may also come as a form, to carry the files it is filed with (withFiles); the origin check
-// covers both. A phone on Tailscale opens the UI over HTTPS, so its pages' origin is https://.
-export function assertSameOrigin(c: Context, withFiles = false): void {
+// The page's own origin alone, for a write whose body is not JSON (dictation's audio).
+export function assertOrigin(c: Context): void {
   const origin = c.req.header('origin');
   const client = clientOf(c);
   const scheme = client.kind !== 'local' && client.secure ? 'https' : 'http';
   if (origin !== `${scheme}://${c.req.header('host')}`) {
     throw new RejectedRequest(403, 'forbidden_origin', `Origin "${origin ?? ''}" is not allowed`);
   }
+}
+
+// A write comes from a page this server served, as JSON: no other site can forge one. Creating an
+// item may also come as a form, to carry the files it is filed with (withFiles); the origin check
+// covers both. A phone on Tailscale opens the UI over HTTPS, so its pages' origin is https://.
+export function assertSameOrigin(c: Context, withFiles = false): void {
+  assertOrigin(c);
   const media = mediaOf(c.req.header('content-type'));
   if (media === JSON_TYPE || (withFiles && media === FORM_TYPE)) return;
   const expected = withFiles ? `${JSON_TYPE} or ${FORM_TYPE}` : JSON_TYPE;
