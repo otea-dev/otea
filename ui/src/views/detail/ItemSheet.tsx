@@ -863,13 +863,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           ? {
               label: approveChoice.label,
               ask: stepAsk(approveChoice) ?? undefined,
-              onClick: () => {
-                if (careful.press(approveChoice) === null) {
-                  // The page's own button, pressed for the reader, is this same press.
-                  careful.letThrough(approveChoice.move.to);
-                  pressMove(approveChoice.move.to);
-                }
-              },
               // The review asked, the page's question with its own: the page's button, pressed
               // for it, goes through.
               confirm: (handoff?: string) => {
@@ -893,7 +886,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const reviewDecide = heldBack
     ? {
         ...decide,
-        approve: { label: heldBack.label, blocked: heldBack.blocked, onClick: () => undefined },
+        // Its button is off: there is nothing to confirm.
+        approve: { label: heldBack.label, blocked: heldBack.blocked, confirm: () => undefined },
       }
     : decide;
   // What Aprobar says in one line, never holding it: files left unopened, and the review comments

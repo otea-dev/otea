@@ -155,17 +155,15 @@ const rest = async (ms = 700) => {
   await settle();
 };
 
-let asks = 0;
 let confirms = 0;
 let closed = 0;
 beforeEach(() => {
-  asks = 0;
   confirms = 0;
   closed = 0;
 });
 
 const decide = (approve: Partial<NonNullable<ReaderDecide['approve']>> = {}): ReaderDecide => ({
-  approve: { label: 'Aprobar', onClick: () => asks++, confirm: () => confirms++, ...approve },
+  approve: { label: 'Aprobar', confirm: () => confirms++, ...approve },
   back: { label: 'Devolver', direct: true, onClick: () => undefined },
 });
 
@@ -447,9 +445,9 @@ describe('Aprobar', () => {
     expect(alerts()).toContain('Falta una prueba.');
     await key('Escape');
     await click();
-    expect([asks, confirms]).toEqual([0, 0]);
+    expect(confirms).toBe(0);
     await click();
-    expect([asks, confirms]).toEqual([0, 1]);
+    expect(confirms).toBe(1);
   });
 
   it('forgets what was asked once something is flagged', async () => {

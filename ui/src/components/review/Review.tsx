@@ -531,8 +531,7 @@ function Shell({
     }
     if (!openNow.current) return;
     begin('approve');
-    if (approval.confirm) approval.confirm(data.hand?.handoff);
-    else approval.onClick();
+    approval.confirm(data.hand?.handoff);
     // The page takes the move and closes the review; if it is still open, it did not take it.
     window.setTimeout(() => {
       if (!openNow.current) {

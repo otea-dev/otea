@@ -105,7 +105,7 @@ beforeEach(() => {
 });
 
 const decide = (): ReaderDecide => ({
-  approve: { label: 'Aprobar', onClick: () => approved++ },
+  approve: { label: 'Aprobar', confirm: () => approved++ },
   back: { label: 'Devolver', direct: true, onClick: () => undefined },
 });
 
@@ -250,7 +250,7 @@ describe('the review of a hand-in', () => {
     await open({
       decision: {
         ...decision,
-        approve: { label: 'Aprobar', blocked: 'Espera a CAM-9.', onClick: () => approved++ },
+        approve: { label: 'Aprobar', blocked: 'Espera a CAM-9.', confirm: () => approved++ },
       },
     });
     expect(approve().disabled).toBe(true);
