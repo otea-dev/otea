@@ -1096,6 +1096,9 @@ export type ReadOptions = {
   kindNews?: boolean;
   // Messages to give whole whatever else is read (the ones a wake brings back as owed).
   include?: readonly number[];
+  // How much talk comes before the new messages, in place of CONTEXT_SIZE: a helper starts with
+  // none of its own.
+  context?: number;
   // Mark nothing read: the look gives `commit`, which marks them once the words are written out. A
   // kill or a failure before it leaves the messages as they were, so the next look gives them again.
   defer?: boolean;
@@ -1151,14 +1154,15 @@ export function readAsAssistant(
       if (behind.length > 0) messages = [...behind, ...messages];
     } else {
       const first = selectPending(project.db)[0];
+      const context = input.context ?? CONTEXT_SIZE;
       if (first === undefined) {
-        ({ messages } = selectMessages(project.db, { limit: Math.min(limit, CONTEXT_SIZE * 2) }));
+        ({ messages } = selectMessages(project.db, { limit: Math.min(limit, context * 2) }));
         // Nothing is new: of what was said, the person's words only, when the assistant knows its own.
         if (input.lean) messages = messages.filter(({ author }) => author === 'person');
       } else {
         const before = selectMessages(project.db, {
           before: first.id,
-          limit: CONTEXT_SIZE,
+          limit: context,
         }).messages;
         const after = selectMessages(project.db, { since: first.id - 1, limit });
         messages = [
@@ -1331,8 +1335,9 @@ export function conversationText(
   now: number = Date.now(),
   zone?: string,
   // `howTo: false`: the assistant was told how to answer in this session, so it gets the reply
-  // line only. What is new, what is owed and what waits is said every time.
-  look: { howTo?: boolean } = {},
+  // line only. What is new, what is owed and what waits is said every time. `answer: false`: the
+  // reader's instructions name the message to answer, so no line here does (a helper's).
+  look: { howTo?: boolean; answer?: boolean } = {},
 ): string {
   const fresh = new Set(read.fresh);
   const last = read.messages.at(-1);
@@ -1353,7 +1358,7 @@ export function conversationText(
         : [];
   const replyTo = look.howTo === false ? (read.fresh.at(-1) ?? last?.id) : last?.id;
   const answer =
-    last === undefined || replyTo === undefined
+    last === undefined || replyTo === undefined || look.answer === false
       ? []
       : look.howTo === false
         ? [`Answer with: otea say "<text>" --reply-to ${replyTo} --as ${agent}`]

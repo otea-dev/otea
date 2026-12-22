@@ -24,6 +24,8 @@ export const AGENT_COMMANDS = [
   // The assistant's side of the conversation with the person: reading marks what it reads, so it
   // is no read-only tool. The person's side is the desk's alone.
   'conversation',
+  // A helper's one read of the message it was started for.
+  'attend',
   'say',
   // Answers the batch of older conversation (before topics) the assistant's wait returns.
   'sort-older',

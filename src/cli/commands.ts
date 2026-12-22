@@ -125,6 +125,7 @@ import {
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
 import { reviewSummary } from '../app/hand-in.ts';
+import { handOffText, helperTask, messageToHandOver, NOT_HANDED_OVER } from '../app/hand-off.ts';
 import {
   forgetProjectPath,
   listProjects,
@@ -367,6 +368,7 @@ import {
   selectScope,
   selectStartedOne,
 } from '../store/queries.ts';
+import { attendMessage } from './attend.ts';
 import { carriedCommits } from './carried-git.ts';
 import {
   type Command,
@@ -3960,6 +3962,8 @@ async function waitForAssistant(input: Input): Promise<Output> {
   const timeout = option('timeout');
   const timeoutMs = durationFrom('timeout', timeout);
   const me = input.actor.name;
+  // Its harness has helpers: a message of the person's is handed to one (app/hand-off.ts).
+  const helpers = input.flag('helpers');
   // Its harness session is noted as soon as the processes are read: that is the one process that
   // says the assistant's session ended once no wait of it runs (it works between two waits). Once
   // noted and still running it is not read again by the waits that follow, which stay as quick as
@@ -4013,7 +4017,7 @@ async function waitForAssistant(input: Input): Promise<Output> {
       if (deleted)
         throw new CommandFailure(
           'interrupted',
-          `Stopped waiting: ${deletedMessage(process.env, deleted)}. If the person brings the project back, run ${assistantWaitCommand(me)} again.`,
+          `Stopped waiting: ${deletedMessage(process.env, deleted)}. If the person brings the project back, run ${assistantWaitCommand(me, helpers)} again.`,
         );
     };
     const look = () => {
@@ -4035,6 +4039,26 @@ async function waitForAssistant(input: Input): Promise<Output> {
     if (lostToAnother) throw new OteaError('forbidden', assistantElsewhere(me));
     if (!('found' in waited)) return waited;
     const wake = waited.found;
+    const handed = helpers ? messageToHandOver(project, wake) : undefined;
+    if (handed !== undefined) {
+      return {
+        // Heard, not read: the helper reads it (otea attend).
+        after: () => {
+          crashAfterWrite();
+          withProject(input.cwd, heardAfter);
+        },
+        data: {
+          assistant: me,
+          kind: wake.kind,
+          ref: String(handed),
+          text: handOffText(me, handed),
+          handedOver: { message: handed, task: helperTask(me, handed) },
+        },
+        text: [handOffText(me, handed), assistantWaitAgainLine(me, input.channel, helpers)].join(
+          '\n',
+        ),
+      };
+    }
     // What the assistant would ask for next comes with the wake: the person's new messages whole
     // and where the items named stand (src/cli/wake-carry.ts).
     // What waits for the person, counted now: the notice «ready for review» never rests on memory.
@@ -4073,9 +4097,13 @@ async function waitForAssistant(input: Input): Promise<Output> {
         ...(carried.items.length === 0 ? {} : { stated: carried.items }),
       },
       text: [
+        // A message the light listener takes itself: no helper did.
+        ...(helpers && wake.kind === 'person_message' && hasOwnBoards(project)
+          ? [NOT_HANDED_OVER]
+          : []),
         carried.text,
         ...(waits ? [waits] : []),
-        assistantWaitAgainLine(me, input.channel),
+        assistantWaitAgainLine(me, input.channel, helpers),
       ].join('\n'),
     };
     // Released however it ends: a refusal (not the assistant) must not wait out the early listing.
@@ -4085,7 +4113,7 @@ async function waitForAssistant(input: Input): Promise<Output> {
     const within = /^\d+$/.test(timeout ?? '') ? `${timeout}s` : timeout;
     throw new CommandFailure(
       'timeout',
-      `Nothing reached the assistant within ${within}; a timeout is no failure, keep waiting: ${assistantWaitCommand(me)}`,
+      `Nothing reached the assistant within ${within}; a timeout is no failure, keep waiting: ${assistantWaitCommand(me, helpers)}`,
     );
   }
   if (owner.orphaned()) throw new CommandFailure('interrupted', WAIT_ORPHANED);
@@ -4268,10 +4296,15 @@ const wait: Command = {
     collection: {},
     unclaimed: { flag: true },
     assistant: { flag: true },
+    // With --assistant: the listening session starts helpers, so a message of the person's comes as
+    // a helper's task and not as words.
+    helpers: { flag: true },
     timeout: { placeholder: 'duration' },
   },
   execute: async (input) => {
     const [item] = input.args;
+    if (input.flag('helpers') && !input.flag('assistant'))
+      throw new UsageError('--helpers is the assistant wait: otea wait --assistant --helpers');
     if (item !== undefined && item !== '') {
       if (
         input.flag('assistant') ||
@@ -6956,6 +6989,50 @@ const conversation: Command = {
   },
 };
 
+// The helper's one command (app/hand-off.ts, cli/attend.ts): it reads as the wake does, and marks
+// read only once its words are written out.
+const attendCommand: Command = {
+  name: 'attend',
+  summary:
+    "For a helper the assistant started for one message of the person's (otea wait --assistant --helpers): prints its instructions and everything it needs to answer it, read once",
+  args: ['message'],
+  options: {},
+  execute: (input) => {
+    const message = countFrom('message', input.args[0], 1);
+    if (message === undefined) throw new UsageError('otea attend <message id>');
+    const me = input.actor.name;
+    return withAgent(input, (project) => {
+      requireAssistant(project.db, me, 'attends a message (attend)');
+      const attended = attendMessage(project, {
+        cwd: input.cwd,
+        me,
+        performer: { actor: input.actor, channel: input.channel },
+        view: (item) => readable(project, item),
+        message,
+      });
+      const { commit, items } = attended;
+      return {
+        data: {
+          assistant: me,
+          message,
+          text: attended.text,
+          ...(attended.answered ? { answered: true } : {}),
+        },
+        text: attended.text,
+        ...(commit === undefined
+          ? {}
+          : {
+              after: () =>
+                withProject(input.cwd, (later) => {
+                  commitRead(later, commit);
+                  noteItemsRead(later, input, items);
+                }),
+            }),
+      };
+    });
+  },
+};
+
 const say: Command = {
   name: 'say',
   summary:
@@ -7479,6 +7556,7 @@ const OWN_COMMANDS: readonly Command[] = [
   events,
   stats,
   wait,
+  attendCommand,
   claim,
   profileCommandSpec,
   whoami,

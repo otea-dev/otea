@@ -206,7 +206,9 @@ describe('the assistant text onboards a project with no boards of its own', () =
   // guide took its lines out (what a board is, Your turn, approving), with no slack to grow back into.
   // Raise one only on purpose, and say why in the commit.
   it('does not grow: the assistant text is no longer than it is', () => {
-    const was = { en: [29_798, 24_589], es: [31_477, 25_927] } as const;
+    // Raised by the sentence of the helpers (`--helpers`), which stops the listener from reading every
+    // message of the person's into a context it pays for at every later turn.
+    const was = { en: [29_983, 24_774], es: [31_660, 26_110] } as const;
     for (const lang of ['en', 'es'] as const) {
       const [onboarding, boards] = was[lang];
       expect(rolePrompt('assistant', lang, { name: 'ana' }).length).toBeLessThanOrEqual(onboarding);

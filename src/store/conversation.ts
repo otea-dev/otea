@@ -221,6 +221,45 @@ export function markHeard(db: DatabaseSync, at: string): number {
   );
 }
 
+// The person's messages the assistant was told of (heard) and has not read.
+export function countHeardPending(db: DatabaseSync): number {
+  const row = db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM conversation_messages WHERE author = 'person' AND read_at IS NULL AND heard_at IS NOT NULL",
+    )
+    .get() as { n: number };
+  return row.n;
+}
+
+// How many times an owed message was brought back to a wait.
+export function selectOwedReturns(db: DatabaseSync, id: number): number {
+  const row = db
+    .prepare('SELECT owed_returns AS n FROM conversation_messages WHERE id = ?')
+    .get(id);
+  return Number(row?.n ?? 0);
+}
+
+// Whether the message is the person's and still waits for the assistant's answer, read or not: the
+// condition selectOwed holds it to (nothing of the assistant's after it in its turn, nothing made
+// from the turn, not a record of a tap).
+export function isUnanswered(db: DatabaseSync, id: number): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM conversation_messages m
+         WHERE m.id = ? AND m.author = 'person' AND m.about IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM conversation_messages r
+             WHERE r.root = m.root AND r.id > m.id AND r.author <> 'person')
+           AND NOT EXISTS (SELECT 1 FROM conversation_links l WHERE l.message_id = m.root)
+           AND NOT EXISTS (
+             SELECT 1 FROM conversation_messages q
+             WHERE q.id = m.reply_to AND q.action IS NOT NULL)`,
+      )
+      .get(id) !== undefined
+  );
+}
+
 // How many times a message the assistant read and left unanswered is brought back to its waits.
 export const OWED_RETURNS = 2;
 // How long a message stays owed: an older one is no wait's business.

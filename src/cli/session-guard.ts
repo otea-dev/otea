@@ -52,6 +52,8 @@ const ASSISTANT_ACTS = new Set([
   'advise',
   'relay',
   'conversation',
+  // Its helper's read of one message: a helper is its session.
+  'attend',
   // The older conversation it sorts (src/app/older.ts): only its own session fills the topics.
   'sort-older',
   // The conversation is what only the assistant searches: from another session it is refused too.

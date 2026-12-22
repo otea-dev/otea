@@ -108,7 +108,7 @@ export async function readRaw(
 
 // The commands that act as the assistant and so are judged from the process table before they do
 // anything (session-guard.ts): their listing starts with the process, not when the guard asks.
-const ASSISTANT_ONLY = new Set(['say', 'conversation', 'advise', 'relay', 'sort-older']);
+const ASSISTANT_ONLY = new Set(['say', 'conversation', 'attend', 'advise', 'relay', 'sort-older']);
 
 // What a listing started early could not say, kept to be said only if a command takes the listing: one
 // that never needed it has nothing to warn of.
@@ -117,7 +117,7 @@ let early:
   | undefined;
 
 // Starts the listing a command is sure to need, when argv names one that is the assistant's own and
-// an agent name: `say`, `conversation`, `advise`, `relay`, `sort-older`, and `wait --assistant`. The
+// an agent name: `say`, `conversation`, `attend`, `advise`, `relay`, `sort-older`, and `wait --assistant`. The
 // guard (and nothing else) takes it with takeEarly; a command that ends without needing it drops it.
 export function startEarly(
   argv: readonly string[],

@@ -149,6 +149,9 @@ const ASKS_WHAT_WAITS =
   /\b(wait(?:s|ing)?|pending|outstanding|to-?do|left|open|today)\b|esper|pendient|por hacer|falta|queda|abiert|\bhoy\b/i;
 export const asksWhatWaits = (text: string): boolean => ASKS_WHAT_WAITS.test(text);
 
+// How much talk before the new messages a helper is given: it starts with none of its own.
+const HELPER_CONTEXT = 10;
+
 export function carryWake(
   project: Project,
   {
@@ -157,7 +160,17 @@ export function carryWake(
     performer,
     view,
     pending,
-  }: { cwd: string; me: string; performer: Performer; view: View; pending?: Pending },
+    helper,
+  }: {
+    cwd: string;
+    me: string;
+    performer: Performer;
+    view: View;
+    pending?: Pending;
+    // Read for a helper (otea attend): more of the talk, the assistant's own words too, and no line
+    // about how to answer (its instructions say it).
+    helper?: boolean;
+  },
   wake: AssistantWake,
 ): Carried {
   crashPoint('taken');
@@ -185,10 +198,11 @@ export function carryWake(
         : undefined;
     const owed = wake.owed ?? meanwhile;
     if (wake.kind === 'person_message' && (owed !== undefined || unreadFromPerson(project) > 0)) {
-      const lean = spokeThisSession(project.db, me);
+      const lean = !helper && spokeThisSession(project.db, me);
       const got = readAsAssistant(project, {
         agent: me,
         lean,
+        ...(helper ? { context: HELPER_CONTEXT } : {}),
         budget: WAKE_MESSAGE_CHARS,
         kindNews: false,
         // Marked read only once the words are written out (Output.after).
@@ -202,8 +216,11 @@ export function carryWake(
       said = got.messages
         .filter(({ id }) => own.has(id))
         .flatMap(({ text, context }) => [text, ...(context?.items ?? [])]);
-      const talk = conversationText(me, got, Date.now(), undefined, { howTo: !lean });
-      lead = wake.owed === undefined ? talk : `${wake.text}\n${talk}`;
+      const talk = conversationText(me, got, Date.now(), undefined, {
+        howTo: !lean && !helper,
+        answer: !helper,
+      });
+      lead = wake.owed === undefined || helper ? talk : `${wake.text}\n${talk}`;
       holds = true;
       // The talk around it: the last turns of the topics its words are about (or the latest topic,
       // for a short word that matches none), so `conversation --topic` is not needed to answer.
@@ -271,15 +288,15 @@ export function carryWake(
     crashPoint('composed');
     return {
       text: [
-        ...(holds ? [WAKE_HOLDS] : []),
+        ...(holds && !helper ? [WAKE_HOLDS] : []),
         lead,
         ...around,
         ...states.lines,
         ...(holds
           ? [
               left.length === 0
-                ? 'Left out of this wake: nothing.'
-                : `Left out of this wake: ${left.join(' ; ')}`,
+                ? `Left out of this ${helper ? 'brief' : 'wake'}: nothing.`
+                : `Left out of this ${helper ? 'brief' : 'wake'}: ${left.join(' ; ')}`,
             ]
           : []),
       ].join('\n'),

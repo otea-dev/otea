@@ -491,9 +491,12 @@ describe('an agent name is bound to the harness session noted for it', () => {
       sol,
     ).result();
     const wait = await harness('w', 'wait', '--assistant', '--timeout', '1', '--as', sol).result();
+    // A helper's read is the assistant's too: only its own session's helpers attend a message.
+    const attend = await harness('h', 'attend', '1', '--as', sol).result();
 
     expect(relay.err).toContain('runs in another session');
     expect(wait.err).toContain('runs in another session');
+    expect(attend.err).toContain('runs in another session');
   }, 120_000);
 
   // Field study 4, T1a: four new sessions starting `wait --assistant` under one name at once all kept
