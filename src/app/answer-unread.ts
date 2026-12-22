@@ -28,7 +28,7 @@ import {
   selectListening,
   selectWaiting,
 } from '../store/queries.ts';
-import { askingItem } from './asking.ts';
+import { askingItem, askingItems } from './asking.ts';
 import type { Context } from './context.ts';
 import { type Clock, requireItem, systemClock } from './items.ts';
 import { type ItemOnBoard, itemOnBoard, liveBoardOf } from './next.ts';
@@ -91,6 +91,34 @@ export type AnsweredTo = {
 function answerFor(roles: ReadonlyMap<string, string>, question: ItemQuestion): string | undefined {
   if (question.for !== undefined) return question.for;
   return roles.get(question.by) === 'assistant' ? undefined : question.by;
+}
+
+// Whom each of these items' answer is for, by item id, so the desk's sentence about who will see it
+// names that agent and no other: the one a waiting question is for, or, once answered, the one that
+// holds the item and has yet to act on it. An item with no such agent is left out.
+export function answersFor(ctx: Context, ids: readonly string[]): Map<string, string> {
+  const roles = selectRoles(ctx.db);
+  const asking = askingItems(ctx.db);
+  const answeredIds = new Set(
+    selectEventsOfTypes(ctx.db, [QUESTION_ANSWERED]).map(({ itemId }) => itemId),
+  );
+  const out = new Map<string, string>();
+  for (const id of ids) {
+    const open = asking.get(id);
+    if (open) {
+      const asker = answerFor(roles, open);
+      if (asker !== undefined) out.set(id, asker);
+      continue;
+    }
+    if (!answeredIds.has(id)) continue;
+    const item = requireItem(ctx.db, id);
+    if (!item.lease || isClosed(positionOf(item.state))) continue;
+    const board = liveBoardOf(ctx, item.collection);
+    if (!board) continue;
+    const answered = answeredTo(ctx, item, itemOnBoard(ctx, item, board.def));
+    if (answered?.asker === item.lease.holder) out.set(id, answered.asker);
+  }
+  return out;
 }
 
 // The agent whose question the person answered in the round of the step being done, while it has
