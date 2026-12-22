@@ -34,7 +34,9 @@ import {
   dressArrow,
   dressBox,
   hasLooks,
+  type LookChanges,
   type Looks,
+  lookChanges,
   NO_LOOKS,
   type Style,
   sameStyle,
@@ -74,9 +76,9 @@ export type LiveDiagramProps = {
   phone: boolean;
   // Keeps where the boxes stand; null puts one back where the drawing places it.
   onPlace?: ((moves: Record<string, Point | null>) => Promise<boolean>) | undefined;
-  // How the person chose it to look, kept with the arrangement.
+  // How the person chose it to look, kept with the arrangement: told only what changes.
   savedLooks?: Looks | undefined;
-  onLooks?: ((looks: Looks) => Promise<boolean>) | undefined;
+  onLooks?: ((changes: LookChanges) => Promise<boolean>) | undefined;
   // An agent is at work on the item: what would reach it at once is not offered.
   atWork?: boolean | undefined;
   onPropose?: ((p: Proposal) => Promise<boolean>) | undefined;
@@ -284,9 +286,11 @@ export default function LiveDiagram({
   const keepLooks = useCallback(
     (next: Looks) => {
       setChosen(next);
-      void onLooks?.(next).then((went) => !went && say(t('look.notKept')));
+      const changes = lookChanges(looks, next);
+      if (Object.keys(changes).length === 0) return;
+      void onLooks?.(changes).then((went) => !went && say(t('look.notKept')));
     },
-    [onLooks, say],
+    [looks, onLooks, say],
   );
   const changeLooks = (next: Looks) => {
     past.current.push({ looks });
@@ -876,7 +880,7 @@ export default function LiveDiagram({
           touched={hasLooks(looks)}
           onStyle={restyle}
           onUsual={() => {
-            keepStyle(style);
+            void keepStyle(style).then((went) => !went && say(t('look.notKept')));
             if (looks.style) changeLooks({ ...looks, style: undefined });
             say(t('style.kept'));
           }}

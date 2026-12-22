@@ -8,6 +8,7 @@ import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
 import type { DiagramChange, DiagramDoc } from '../../src/core/diagram.ts';
+import type { LookChanges, Looks, Style } from '../../src/core/diagram-look.ts';
 import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
 import type { HandInItem, Progress, Verdict } from '../../src/core/hand-in.ts';
@@ -430,6 +431,30 @@ export async function postDiagramLayout(
   positions: Record<string, { x: number; y: number } | null>,
 ): Promise<void> {
   await post(`/api/items/${encodeURIComponent(id)}/diagram-layout`, { file, positions });
+}
+
+// How the person chose the boxes and arrows of a diagram to look, kept beside their places.
+export async function fetchDiagramLooks(
+  id: string,
+  file: string,
+  signal: AbortSignal,
+): Promise<Looks> {
+  const query = `?file=${encodeURIComponent(file)}`;
+  const path = `/api/items/${encodeURIComponent(id)}/diagram-looks${query}`;
+  return (await (await get(path, signal)).json()).looks;
+}
+
+export async function postDiagramLooks(
+  id: string,
+  file: string,
+  changes: LookChanges,
+): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/diagram-looks`, { file, ...changes });
+}
+
+// How the person likes their diagrams, for this computer; null forgets it.
+export async function postDiagramStyle(style: Style | null): Promise<void> {
+  await post('/api/diagram-style', { style });
 }
 
 // What the person judged of a file in the review, kept on the server for the desk and the phone:
@@ -879,6 +904,8 @@ export type AssistantRead = {
   // What decides whether the desk may tell the person there is a phone (src/app/phone-offer.ts):
   // none of it until the server says it.
   phone: PhoneOffer | undefined;
+  // How the person likes their diagrams, this computer's one answer; none until they say.
+  diagramStyle: Style | undefined;
   // What to add to this device's clock to get the PC's (ms): the PC's `now` minus this device's at
   // the moment the answer arrived. 0 when the server sends none (an older one).
   skew: number;
@@ -890,6 +917,7 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     firstOpen?: boolean;
     ownBoards?: boolean;
     phone?: { paired?: boolean; taken?: boolean; notices?: boolean };
+    diagramStyle?: Style;
     now?: string;
   };
   const server = body.now === undefined ? Number.NaN : Date.parse(body.now);
@@ -905,6 +933,7 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     firstOpen: body.firstOpen === true,
     ownBoards: body.ownBoards === true,
     phone: offer,
+    diagramStyle: body.diagramStyle,
     skew: Number.isNaN(server) ? 0 : server - Date.now(),
   };
 }

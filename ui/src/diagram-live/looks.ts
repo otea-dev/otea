@@ -7,25 +7,56 @@
 // A look belongs to the person as the arrangement does: it is never a proposal, a note or a change
 // between rounds.
 
-import type { BoxShape, Hue, IconName, Line } from '../../../src/core/diagram-look.ts';
+import {
+  type ArrowLook,
+  type BoxLook,
+  type BoxShape,
+  DEFAULT_STYLE,
+  type Hue,
+  type IconName,
+  type Line,
+  type LookChanges,
+  type Looks,
+  type Style,
+} from '../../../src/core/diagram-look.ts';
 import type { EdgeStyle } from './format.ts';
 import { kindOf } from './kinds.ts';
 import { type Outline, SHAPE_OUTLINES } from './shapes.ts';
 
-export type BoxLook = { shape?: BoxShape; color?: Hue | 'none'; icon?: IconName | 'none' };
-export type ArrowLook = { color?: Hue | 'none'; line?: Line; width?: 'thin' | 'thick' };
-
-// The whole diagram's: coloured or sober, boxes by what they are or all alike, icons or none.
-export type Style = { colour: boolean; kinds: boolean; icons: boolean };
-export const DEFAULT_STYLE: Style = { colour: true, kinds: true, icons: true };
-
-// What the person chose on one diagram; `style` only where it is not their usual one.
-export type Looks = {
-  boxes: Record<string, BoxLook>;
-  arrows: Record<string, ArrowLook>;
-  style?: Style | undefined;
-};
+export type { ArrowLook, BoxLook, LookChanges, Looks, Style };
+export { DEFAULT_STYLE };
 export const NO_LOOKS: Looks = { boxes: {}, arrows: {} };
+
+// What has to be told to the server to go from one set of looks to another: each box and arrow
+// whose choice differs, `null` for the ones that lost theirs.
+export function lookChanges(from: Looks, to: Looks): LookChanges {
+  const byId = <T extends object>(
+    was: Record<string, T>,
+    is: Record<string, T>,
+  ): Record<string, T | null> =>
+    Object.fromEntries(
+      [...new Set([...Object.keys(was), ...Object.keys(is)])].flatMap((id) => {
+        const before = Object.hasOwn(was, id) ? was[id] : undefined;
+        const after = Object.hasOwn(is, id) ? is[id] : undefined;
+        return sameValues(before, after) ? [] : [[id, after ?? null]];
+      }),
+    );
+  const boxes = byId(from.boxes, to.boxes);
+  const arrows = byId(from.arrows, to.arrows);
+  return {
+    ...(Object.keys(boxes).length ? { boxes } : {}),
+    ...(Object.keys(arrows).length ? { arrows } : {}),
+    ...(sameValues(from.style, to.style) ? {} : { style: to.style ?? null }),
+  };
+}
+
+function sameValues(a: object | undefined, b: object | undefined): boolean {
+  if (!a || !b) return a === b;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every(
+    (k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k],
+  );
+}
 
 export const sameStyle = (a: Style, b: Style) =>
   a.colour === b.colour && a.kinds === b.kinds && a.icons === b.icons;

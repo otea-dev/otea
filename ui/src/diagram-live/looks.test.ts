@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STYLE, dressArrow, dressBox, withLook } from './looks.ts';
+import { DEFAULT_STYLE, dressArrow, dressBox, lookChanges, withLook } from './looks.ts';
 
 const asked = { kind: 'service', color: 'rose', shape: 'note' } as const;
 
@@ -34,6 +34,25 @@ describe('who decides how a box looks', () => {
       line: 'dotted',
       thick: true,
     });
+  });
+
+  it('tells the server only what differs, with null for what was taken back', () => {
+    const from = {
+      boxes: { pay: { color: 'teal' as const }, cart: { icon: 'lock' as const } },
+      arrows: { e1: { line: 'dashed' as const } },
+      style: { colour: false, kinds: true, icons: true },
+    };
+    const to = {
+      boxes: { pay: { color: 'rose' as const }, cart: { icon: 'lock' as const } },
+      arrows: {},
+    };
+
+    expect(lookChanges(from, to)).toEqual({
+      boxes: { pay: { color: 'rose' } },
+      arrows: { e1: null },
+      style: null,
+    });
+    expect(lookChanges(to, to)).toEqual({});
   });
 
   it('forgets a choice that is taken back', () => {

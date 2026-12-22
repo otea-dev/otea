@@ -17,6 +17,7 @@ import {
 } from '../api.ts';
 import { currentProjectId } from '../base.ts';
 import type { AssistantView } from '../conversation.ts';
+import { heardStyle } from '../diagram-live/style-pref.ts';
 import { type Connection, useBeat, useLive, useRemote, useThrottled } from '../hooks.ts';
 import { flushQueue, queueAvailable } from '../offline/queue-store.ts';
 import { type SyncState, useSync } from '../offline/sync-state.ts';
@@ -232,6 +233,11 @@ export function useAppData(): LoadedData {
   // the rail, Hablar, Te toca, the phone's sheet (s-real2, D-51081c: Hablar kept «conectado» after
   // the agents menu had dropped it, because it read the state only when an item changed).
   const assistant = useRemote(fetchAssistant, pendingKey, connection);
+  // The person's diagram style comes with it: handed to the store the canvas and Preferences read.
+  const assistantRead = ready(assistant);
+  useEffect(() => {
+    if (assistantRead) heardStyle(assistantRead.diagramStyle);
+  }, [assistantRead]);
   // What the person has seen of the guide is the machine's, so any tab's or the phone's write reaches
   // this page as a change of the stream, and it is read again with each.
   const guide = useRemote(fetchGuide, pendingKey, connection);

@@ -1,61 +1,47 @@
-// How the person likes their diagrams, asked once and kept. Here it is kept by the browser; as a
-// preference of the person it belongs on the server beside the guide's (machine.db), so that
-// `otea next` can tell the agent.
+// How the person likes their diagrams: one answer for the computer, kept on the server
+// (src/app/diagram-style.ts) and shared by every tab and the phone. It comes with the desk's read of
+// /assistant (`heardStyle`), so a change made elsewhere reaches an open page with no reload; a choice
+// made here shows at once and is taken back if it could not be kept.
 
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_STYLE, type Style } from './looks.ts';
-
-export const STYLE_KEY = 'otea.diagramStyle';
+import { DEFAULT_STYLE, type Style } from '../../../src/core/diagram-look.ts';
+import { postDiagramStyle } from '../api.ts';
 
 const listeners = new Set<() => void>();
-let held: { raw: string | null; style: Style | undefined } | undefined;
+let kept: Style | undefined;
 
-function read(): Style | undefined {
-  let raw: string | null = null;
-  try {
-    raw = window.localStorage.getItem(STYLE_KEY);
-  } catch {
-    // Site data blocked: nothing kept.
-  }
-  if (held && held.raw === raw) return held.style;
-  let style: Style | undefined;
-  try {
-    const said = raw ? (JSON.parse(raw) as Partial<Style>) : undefined;
-    if (said)
-      style = {
-        colour: said.colour !== false,
-        kinds: said.kinds !== false,
-        icons: said.icons !== false,
-      };
-  } catch {
-    // Not ours: as if nothing was said.
-  }
-  held = { raw, style };
-  return style;
+const same = (a: Style | undefined, b: Style | undefined) =>
+  a === b || (!!a && !!b && a.colour === b.colour && a.kinds === b.kinds && a.icons === b.icons);
+
+export function heardStyle(style: Style | undefined): void {
+  if (same(style, kept)) return;
+  kept = style;
+  for (const listener of listeners) listener();
 }
 
-export function keepStyle(style: Style | undefined): void {
-  try {
-    if (style) window.localStorage.setItem(STYLE_KEY, JSON.stringify(style));
-    else window.localStorage.removeItem(STYLE_KEY);
-  } catch {
-    // Holds for this visit only.
-    held = { raw: null, style };
-  }
-  for (const listener of listeners) listener();
+export function keepStyle(style: Style): Promise<boolean> {
+  const before = kept;
+  heardStyle(style);
+  return postDiagramStyle(style).then(
+    () => true,
+    () => {
+      heardStyle(before);
+      return false;
+    },
+  );
 }
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
-  window.addEventListener('storage', listener);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener('storage', listener);
   };
 };
 
-// What the person said they like, or nothing when they were never asked.
+const read = () => kept;
+
+// What the person said they like, or nothing when they never said.
 export const usePreferredStyle = (): Style | undefined =>
-  useSyncExternalStore(subscribe, read, () => undefined);
+  useSyncExternalStore(subscribe, read, read);
 
 export const useStyle = (): Style => usePreferredStyle() ?? DEFAULT_STYLE;
