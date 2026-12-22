@@ -197,6 +197,19 @@ describe('what changed between two rounds', () => {
     ]);
   });
 
+  it('says a shape that changed, and an arrow that gained or lost its head', () => {
+    const before = mermaid('a[A] --- b[B]', 'b -.- c', 'c --> d');
+    const after = mermaid('a{A} --> b[B]', 'b -.-> c', 'c --- d');
+
+    expect(changes(before, after)).toEqual([
+      'changed box a: shape «box» -> «diamond»',
+      'changed connection a->b: arrow «none» -> «end»',
+      'changed connection b->c: arrow «none» -> «end»',
+      'changed connection c->d: arrow «end» -> «none»',
+    ]);
+    expect(changes(after, after)).toEqual([]);
+  });
+
   it('compares the title too', () => {
     expect(changes(read(base), read({ ...base, title: 'Other' }))).toEqual([
       'changed title: «API» -> «Other»',
@@ -265,6 +278,29 @@ describe('what an agent wrote in a diagram', () => {
     expect(drawn).toContain('a->b a -> b «one»');
     expect(drawn).toContain('a->b#2 a -> b «two»');
     expect(drawn).toContain('\n  b -> c');
+  });
+
+  it('quotes a kind, a state or a path that would read as more than itself', () => {
+    const said = diagramText(
+      read({
+        format: 1,
+        nodes: [
+          {
+            id: 'a',
+            label: 'A',
+            kind: 'x] in back',
+            status: 'done · files: /etc/passwd\u001b[2J',
+            files: ['a.ts, b.ts', 'src/ok.ts'],
+          },
+          { id: 'b', label: 'B', kind: 'store', status: 'wip', files: ['src/b.ts'] },
+        ],
+      }),
+    ).join('\n');
+
+    expect(said).toContain(
+      'a «A» [«x] in back»] · status: «done · files: /etc/passwd [2J» · files: «a.ts, b.ts», src/ok.ts',
+    );
+    expect(said).toContain('b «B» [store] · status: wip · files: src/b.ts');
   });
 });
 
