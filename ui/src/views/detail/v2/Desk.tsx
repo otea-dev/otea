@@ -142,7 +142,7 @@ export function ItemDesk({
   folds: readonly Fold[];
 }) {
   return (
-    <div className="d-grid iv2" ref={rootRef}>
+    <div className="d-grid iv2" ref={rootRef} data-orb-avoid="">
       <div className="iv2-head">{head}</div>
       {blocked}
       {decisionFirst ? decision : null}
