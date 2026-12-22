@@ -297,9 +297,18 @@ describe('a restart nobody sees coming never happens', () => {
     await desk(view());
     const draft = document.body.appendChild(document.createElement('textarea'));
     draft.value = 'half a message';
+    draft.dispatchEvent(new Event('input', { bubbles: true }));
     await say(downloaded);
     expect(calls).toEqual(['answer false']);
     expect(dialog()).not.toBeNull();
+  });
+
+  // A setting's field is full with nothing of the person's in it: seen on a real update.
+  it('does not ask for a field that came filled', async () => {
+    await desk(view());
+    document.body.appendChild(document.createElement('textarea')).value = 'npm test';
+    await say(downloaded);
+    expect(calls).toEqual(['answer true']);
   });
 });
 
