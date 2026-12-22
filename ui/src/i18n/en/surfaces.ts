@@ -269,24 +269,31 @@ export const surfaces = {
   'space.days': '{days} days',
   'space.after.never': 'Nothing is freed unless you choose a time.',
   'space.after.days':
-    'Each item frees its captures, videos and large files {days} days after it closes.',
+    'Each item frees its captures, videos and large files {days} days after it closes. They wait {trash} days in the trash before they are deleted.',
   'space.stays':
     'Every text, note, decision and history stays, and the name, size and date of every file. Links keep working, and the item says which files were freed and when.',
-  'space.freed': 'Freed so far: {size} in {files}, the last on {date}.',
+  'space.freed': 'Freed from the disk so far: {size}, the last on {date}.',
+  'space.trash': 'In the trash: {size} in {files}, still on the disk.',
+  'space.trash.item': '{files}, {size} · deleted on {date}',
+  'space.restore': 'Bring back',
+  'space.restore.of': 'Bring back the files of {item}',
   'space.finishing': {
-    one: '{count} file is still to delete: another program holds it.',
-    other: '{count} files are still to delete: another program holds them.',
+    one: '{count} file is still to move: another program holds it.',
+    other: '{count} files are still to move: another program holds them.',
   },
   'space.local':
     'This project keeps its data inside its repository (.otea/), so Otea frees nothing here.',
   'space.closedItems': { one: '{count} closed item', other: '{count} closed items' },
   'space.confirm.title': 'Free files {days} days after an item closes?',
-  'space.confirm.now': 'Frees now: {size} in {files}, from {items}.',
+  'space.confirm.now': 'Moves to the trash now: {size} in {files}, from {items}.',
   'space.confirm.nothing': 'Nothing is due to be freed now.',
+  'space.confirm.previews':
+    'Previews ({size}) go at once; they are made again when somebody opens the file.',
   'space.confirm.later':
     'From then on, each closed item frees its heavy files when that time passes.',
-  'space.confirm.undo': 'What is freed cannot be brought back.',
-  'space.confirm.free': 'Free {size}',
+  'space.confirm.trash':
+    'What is freed waits {days} days in the trash and is then deleted; until then you can bring it back here or from the item.',
+  'space.confirm.free': 'Move {size} to the trash',
   'space.confirm.on': 'Turn on',
 
   'settings.copy': 'copy',

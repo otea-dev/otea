@@ -203,8 +203,10 @@ export type Evidence = {
   createdAt: string;
   actor: Actor;
   channel: string;
-  // When the file was freed to save disk space: the entry stands, the file is gone.
+  // When the file was freed to save disk space: the entry stands, the file is away.
   freedAt?: string;
+  // While the freed file waits in the trash: when it is deleted.
+  deletesAt?: string;
 };
 
 // A relation as the detail lists it: how it reads from the item, and where the other item stands.

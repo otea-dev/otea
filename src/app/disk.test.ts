@@ -357,7 +357,7 @@ describe('the trash', () => {
 
   it('takes the trashed copy with a board deleted for good', () => {
     const { picture } = inTrash();
-    archiveBoard(project, 'berr', { actor: you, channel: 'ui' }, at(200));
+    archiveBoard(project, 'berr', { by: you }, at(200));
     deleteBoardForever(project, 'berr', { confirm: 'Errores' });
     expect(trashed(picture.sha256) || stored(picture.sha256)).toBe(false);
     expect(view().trash.files).toBe(0);

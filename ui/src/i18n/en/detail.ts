@@ -282,6 +282,8 @@ export const detail = {
   'evidence.slider': 'slider',
   'evidence.sideBySide': 'side by side',
   'evidence.freed': 'File freed on {date} to save disk space',
+  'evidence.freedTrash': 'File freed on {date}; deleted on {until} (in the trash until then)',
+  'evidence.restore': 'Bring it back',
   'evidence.freedMeta': '{size} · attached {date}',
   'evidence.freedImage': '{file}: this image was freed to save disk space.',
   'evidence.md.noImage':

@@ -700,10 +700,13 @@ export async function fetchDiskSpace(signal: AbortSignal): Promise<DiskView> {
   return (await get('/api/project/space', signal)).json();
 }
 
-export async function postFreeAfter(
-  after: FreeAfter,
-): Promise<DiskView & { now: { files: number; bytes: number } }> {
+export async function postFreeAfter(after: FreeAfter): Promise<DiskView> {
   return post('/api/project/space', { after });
+}
+
+// Files back from the trash: an item's, or one of its files (by its evidence id).
+export async function postRestore(what: { item: string } | { evidence: number }): Promise<void> {
+  await post('/api/project/space/restore', what);
 }
 
 // Otea's pre-push hook in every repo of the project that has none (Publicar's offer, P2S-R3-1).

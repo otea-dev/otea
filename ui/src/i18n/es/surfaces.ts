@@ -275,24 +275,31 @@ export const surfaces = {
   'space.days': '{days} días',
   'space.after.never': 'No se libera nada si no eliges un plazo.',
   'space.after.days':
-    'Cada ítem libera sus capturas, videos y archivos grandes {days} días después de cerrarse.',
+    'Cada ítem libera sus capturas, videos y archivos grandes {days} días después de cerrarse. Quedan {trash} días en la papelera antes de borrarse.',
   'space.stays':
     'Quedan todos los textos, las notas, las decisiones y el historial, y el nombre, el tamaño y la fecha de cada archivo. Los enlaces siguen funcionando y el ítem dice qué archivos se liberaron y cuándo.',
-  'space.freed': 'Liberado hasta ahora: {size} en {files}, la última vez el {date}.',
+  'space.freed': 'Liberado del disco hasta ahora: {size}, la última vez el {date}.',
+  'space.trash': 'En la papelera: {size} en {files}, todavía en el disco.',
+  'space.trash.item': '{files}, {size} · se borra el {date}',
+  'space.restore': 'Recuperar',
+  'space.restore.of': 'Recuperar los archivos de {item}',
   'space.finishing': {
-    one: 'Falta borrar {count} archivo: otro programa lo tiene abierto.',
-    other: 'Faltan borrar {count} archivos: otro programa los tiene abiertos.',
+    one: 'Falta mover {count} archivo: otro programa lo tiene abierto.',
+    other: 'Faltan mover {count} archivos: otro programa los tiene abiertos.',
   },
   'space.local':
     'Este proyecto guarda sus datos dentro de su repositorio (.otea/), así que Otea no libera nada aquí.',
   'space.closedItems': { one: '{count} ítem cerrado', other: '{count} ítems cerrados' },
   'space.confirm.title': '¿Liberar archivos {days} días después de cerrar un ítem?',
-  'space.confirm.now': 'Se libera ahora: {size} en {files}, de {items}.',
+  'space.confirm.now': 'Ahora pasan a la papelera {size} en {files}, de {items}.',
   'space.confirm.nothing': 'Ahora no hay nada que liberar.',
+  'space.confirm.previews':
+    'Las vistas previas ({size}) se quitan enseguida; se vuelven a hacer cuando alguien abra el archivo.',
   'space.confirm.later':
     'Desde ahora, cada ítem cerrado libera sus archivos pesados cuando pasa ese plazo.',
-  'space.confirm.undo': 'Lo que se libera no se puede recuperar.',
-  'space.confirm.free': 'Liberar {size}',
+  'space.confirm.trash':
+    'Lo liberado queda {days} días en la papelera y después se borra; hasta entonces puedes recuperarlo aquí o desde el ítem.',
+  'space.confirm.free': 'Pasar {size} a la papelera',
   'space.confirm.on': 'Activar',
 
   'settings.copy': 'copiar',

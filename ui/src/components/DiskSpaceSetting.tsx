@@ -1,6 +1,11 @@
 import { useState } from 'react';
-import { type DiskView, FREE_AFTER_DAYS, type FreeAfterDays } from '../../../src/core/disk.ts';
-import { fetchDiskSpace, postFreeAfter } from '../api.ts';
+import {
+  type DiskView,
+  FREE_AFTER_DAYS,
+  type FreeAfterDays,
+  TRASH_DAYS,
+} from '../../../src/core/disk.ts';
+import { fetchDiskSpace, postFreeAfter, postRestore } from '../api.ts';
 import { type Connection, useRemote } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
@@ -9,9 +14,10 @@ import { Seg } from '../kit/Seg.tsx';
 import { sizeLabel } from '../projects.ts';
 import { dayOf } from './evidence/Freed.tsx';
 
-// Configuración's disk space (src/app/disk.ts): what the project takes, and the time after which
-// closed items free their heavy files. «Never» until the person chooses; choosing a time first says
-// what goes now, what stays, and that it cannot be undone.
+// Configuración's disk space (src/app/disk.ts): what the project takes, the time after which closed
+// items free their heavy files, and what waits in the trash to be brought back. «Never» until the
+// person chooses; choosing a time first says what goes now, what stays, and for how long it can be
+// brought back.
 
 type Value = 'never' | `${FreeAfterDays}`;
 
@@ -49,10 +55,11 @@ export function DiskSpaceSetting({
       </>
     );
   }
-  const choose = (after: 'never' | FreeAfterDays) => {
+  // One write at a time; the section is read again once it is done.
+  const write = (done: Promise<unknown>) => {
     setBusy(true);
     setError(undefined);
-    postFreeAfter(after).then(
+    done.then(
       () => {
         setBusy(false);
         setAsked(undefined);
@@ -64,6 +71,8 @@ export function DiskSpaceSetting({
       },
     );
   };
+  const choose = (after: 'never' | FreeAfterDays) => write(postFreeAfter(after));
+  const restore = (item: string) => write(postRestore({ item }));
   return (
     <div className="pj-space">
       {takes}
@@ -88,16 +97,46 @@ export function DiskSpaceSetting({
       <p className="pj-hint">
         {view.after === 'never'
           ? t('space.after.never')
-          : t('space.after.days', { days: view.after })}
+          : t('space.after.days', { days: view.after, trash: TRASH_DAYS })}
       </p>
       <p className="pj-hint">{t('space.stays')}</p>
-      {view.freed.files > 0 && view.freed.at !== null ? (
+      {view.trash.files > 0 ? (
+        <div className="pj-space-trash">
+          <p className="pj-hint">
+            {t('space.trash', {
+              size: sizeLabel(view.trash.bytes),
+              files: t('common.files', { count: view.trash.files }),
+            })}
+          </p>
+          <ul>
+            {view.trash.items.map((item) => (
+              <li key={item.id}>
+                <span className="t-small">
+                  <b>{item.id}</b> {item.title}
+                </span>
+                <span className="t-cap">
+                  {t('space.trash.item', {
+                    files: t('common.files', { count: item.files }),
+                    size: sizeLabel(item.bytes),
+                    date: dayOf(item.deletesAt),
+                  })}
+                </span>
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  aria-label={t('space.restore.of', { item: item.id })}
+                  onClick={() => restore(item.id)}
+                >
+                  {t('space.restore')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {view.freed.bytes > 0 && view.freed.at !== null ? (
         <p className="pj-hint">
-          {t('space.freed', {
-            size: sizeLabel(view.freed.bytes),
-            files: t('common.files', { count: view.freed.files }),
-            date: dayOf(view.freed.at),
-          })}
+          {t('space.freed', { size: sizeLabel(view.freed.bytes), date: dayOf(view.freed.at) })}
         </p>
       ) : null}
       {view.finishing > 0 ? (
@@ -147,13 +186,16 @@ function Confirm({
               files: t('common.files', { count: plan.files }),
               items: t('space.closedItems', { count: plan.items }),
             })}{' '}
+        {plan.previews > 0
+          ? `${t('space.confirm.previews', { size: sizeLabel(plan.previews) })} `
+          : ''}
         {t('space.confirm.later')}
       </p>
       <p className="pj-hint" data-i="">
         {t('space.stays')}
       </p>
       <p className="pj-hint" data-i="">
-        <b>{t('space.confirm.undo')}</b>
+        <b>{t('space.confirm.trash', { days: TRASH_DAYS })}</b>
       </p>
       {error ? (
         <p className="action-error t-small" role="alert">

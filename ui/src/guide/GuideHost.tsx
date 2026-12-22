@@ -321,6 +321,7 @@ export function GuideHost() {
           phoneSaid: shown.phoneSaid,
           agents: agentsOf(shown.facts),
           quiet: shown.facts.quietGone ? 'gone' : 'unknown',
+          name: app.project?.name,
         })}
         phone={app.phone}
         fromPage={shown.fromPage}
