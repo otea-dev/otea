@@ -214,7 +214,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  height: 48px;
+  height: 44px;
   padding: 0 14px;
   background: var(--sheet);
 }

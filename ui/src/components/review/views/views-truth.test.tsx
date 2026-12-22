@@ -262,6 +262,7 @@ describe('what changed between two captures', () => {
     canvas();
     const root = await open(950);
     expect(root.textContent).toContain('1 zona cambió');
+    expect(root.textContent).toContain('Ocultar');
     for (const way of ['Una', 'Lado a lado', 'Deslizador', 'Capas']) {
       await press_(root, way);
       expect([way, root.querySelectorAll('.vw-zone').length]).toEqual([way, 1]);
