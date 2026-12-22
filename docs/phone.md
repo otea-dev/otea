@@ -118,6 +118,10 @@ A phone's browser leaves a page of 560 to 730 px under its own bars (an installe
 
 With less motion the block fades in place instead of travelling. A taller page is as it was. Your turn, a board and Review one by one have a closer head on a short page.
 
+### Dictating on the phone
+
+Over Tailscale the message box, the quick note and the other boxes have a microphone, and your computer turns what you say into text: the phone sends it the audio as you speak and the words come back. The model is downloaded to the computer, from the phone too, after it says how large it is. The audio is not stored, and with the computer out of reach dictation says so. Over the home network (plain HTTP) browsers give no microphone. See [Dictation](dictation.md).
+
 ### Notifications
 
 On a phone over HTTPS (Tailscale), **Preferences › Notifications** turns on Web Push: the phone's browser subscribes with the server's VAPID key pair (made on the first `otea serve`, kept in `push-keys.json` in the Otea home with owner-only permissions); a notice names its project and opens it and `otea serve` posts each notice to that browser's push service, encrypted for it (aes128gcm) and to no other host. On iPhone, Safari allows it only for Otea added to the Home Screen; over the local network's plain HTTP no browser allows it, and Preferences says so. The desktop app shows the same notices as the system's notifications (see `desktop/README.md`).

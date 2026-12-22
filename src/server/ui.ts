@@ -39,9 +39,9 @@ function localizedManifest(c: Context, path: string): Response {
   return c.body(JSON.stringify(described), 200, { 'content-type': 'application/manifest+json' });
 }
 
-// What the page and its workers may connect to: Otea itself and, for dictation, the public source
-// of its speech models (Hugging Face and the hosts its downloads are served from). The models run
-// in the page and nothing else leaves it.
+// What the page and its workers may connect to: Otea itself and, for dictation in the device, the
+// public source of its speech models (Hugging Face and the hosts its downloads are served from).
+// Dictation's audio goes to Otea itself (voice-api.ts) or stays in the page.
 const PAGE_HEADERS = {
   'content-security-policy':
     "connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co",

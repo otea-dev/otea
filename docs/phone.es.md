@@ -1,4 +1,4 @@
-<!-- otea-es source=cb2b713035ca sections=d25f05,760cfb,8bf8ff -->
+<!-- otea-es source=a98a5a59f9ec sections=d25f05,760cfb,e1c30a -->
 # Varios proyectos y un teléfono
 
 ## Varios proyectos
@@ -118,6 +118,10 @@ El navegador de un teléfono deja una página de 560 a 730 px bajo sus propias b
 - Con el teclado abierto se van la barra de abajo y la de arriba, y sobre el hilo queda una línea: lo que hace el asistente y cuántas cosas esperan, a un toque de las filas.
 
 Con menos movimiento el bloque se desvanece en su sitio en lugar de desplazarse. Una página más alta queda como estaba. Te toca, un tablero y Revisar de a uno tienen un encabezado más cercano en una página corta.
+
+### Dictar en el teléfono
+
+Con Tailscale, la caja de mensajes, la nota rápida y las demás cajas tienen micrófono, y tu computadora convierte en texto lo que dices: el teléfono le manda el audio mientras hablas y vuelven las palabras. El modelo se descarga en la computadora, también desde el teléfono, después de decir cuánto pesa. El audio no se guarda, y con la computadora fuera de alcance el dictado lo dice. Por la red de casa (HTTP sin cifrar) los navegadores no dan micrófono. Mira [Dictado](dictation.md).
 
 ### Avisos
 
