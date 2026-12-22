@@ -691,15 +691,22 @@ async function main() {
     );
     const other = extra.match(/[A-Z]+-\d+/)?.[0];
     await otea(['next', '--claim'], 'quill');
+    await otea(['attach', other, file('leeme.md')], 'quill');
     await otea(['update', other, '--field', 'What I did=x'], 'quill');
     await otea(['handoff', other, '--note', 'Lista.'], 'quill');
     const undone = await desk(browser, server.link, { width: 1366, height: 820, scheme: 'light' });
     await rv(undone.page).waitFor({ state: 'detached' });
     await undone.page.getByText('Otra tarea').first().click();
-    await undone.page.locator('[data-move="done"]:visible').first().click();
+    const yes = undone.page.locator('[data-move="done"]:visible').first();
+    await yes.click();
+    // With a file not opened it asks, and a second press approves.
+    await sleep(700);
+    if (!(await undone.page.locator('.toast [data-undo]:visible').count())) await yes.click();
     await undone.page.locator('.toast [data-undo]:visible').waitFor();
-    await undone.page.getByText(TITLE).first().click();
-    await undone.open.click();
+    await undone.page
+      .getByRole('button', { name: /Leer uno a uno|Revisar la entrega/ })
+      .first()
+      .click();
     await toastOverReview(undone.page, 'the Undo of an approval');
     await shot(undone.page, 'undo-over-review-1366-light');
     errors.push(...undone.errors);

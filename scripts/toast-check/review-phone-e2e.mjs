@@ -593,6 +593,7 @@ async function main() {
     await sleep(2000);
     await shot(page, 'telefono-aprobado-light');
     // The Undo stays in sight over a review opened while it stands.
+    await page.goBack();
     await openReview(page);
     await toastOverReview(page, 'the Undo of an approval, on the phone');
     await shot(page, 'telefono-deshacer-sobre-revision-light');
