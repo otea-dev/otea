@@ -101,11 +101,12 @@ jobs:
           grep -qvE '^(site/|docs/|whats-new/|[^/]+\.md$)' changed.txt \
             && echo "full=true" >> "$GITHUB_OUTPUT" || echo "full=false" >> "$GITHUB_OUTPUT"
 
-  # The check on Linux, in two parts cut as on macOS below: the first runs the unit project and one
-  # quarter of the `processes` project, the second the other three quarters, lint, types, the builds
-  # and the packed package. Together they run exactly what `npm run check` and the try of the package
-  # run. They also run for a change to texts alone (the tests that read the docs), and one that
-  # touched only site/ leaves them empty and green.
+  # The check on Linux, in two parallel jobs. Here the unit project is the long one of the two vitest
+  # projects, so the first part runs it with one quarter of the `processes` project (--shard=1/4),
+  # and the second the other three quarters, lint, types, the builds and the packed package. Together
+  # they run exactly what `npm run check` and the try of the package run. They also run for a change
+  # to texts alone (the tests that read the docs), and one that touched only site/ leaves them empty
+  # and green.
   check-ubuntu:
     needs: [changes, release-text]
     # Run when the release's text is missing, to fail saying so.
@@ -144,10 +145,11 @@ jobs:
       - if: env.APP == 'true'
         run: npm ci
       # The tests of previews run the real tools where they are (ffmpeg, a PDF renderer), and on Linux
-      # they must run. Their packages come from the cache, by the runner's image; the install is held
-      # to a few minutes, and when the cache has none (or the install did not come through) they are
-      # fetched beside the tests and those tests run after, in a step of their own. A slow mirror
-      # neither cuts the run nor leaves them unrun (.github/scripts/preview-tools.sh). A cache cannot
+      # they must run: the last step of part 1 runs their files and fails if one was skipped. Their
+      # packages come from the cache, by the runner's image; the install is held to a few minutes,
+      # and when the cache has none (or the install did not come through) part 1 fetches them beside
+      # its tests, for that step. A slow mirror neither cuts the run nor leaves them unrun
+      # (.github/scripts/preview-tools.sh). A cache cannot
       # be written over, so what was fetched is saved under a new key only when the packages differ
       # from those restored, and the newest of an image is restored.
       - id: image
@@ -171,6 +173,10 @@ jobs:
             exit 0
           fi
           echo "ready=false" >> "$GITHUB_OUTPUT"
+          if [ "$PART" != "1" ]; then
+            echo "::notice::No preview tools in this part: part 1 runs their tests."
+            exit 0
+          fi
           echo "::notice::The preview tools are fetched beside the tests; their tests run after."
           rm -rf "$HOME/preview-debs"
           nohup bash -c 'timeout 1500 bash .github/scripts/preview-tools.sh fetch; echo $? > "$RUNNER_TEMP/tools.status"' \
@@ -204,7 +210,7 @@ jobs:
       # Only when the tools were not there for the tests above, which then skipped theirs.
       - name: The preview tools, fetched beside the tests
         id: fetched
-        if: ${{ !cancelled() && steps.tools.outputs.ready == 'false' }}
+        if: ${{ !cancelled() && env.PART == '1' && steps.tools.outputs.ready == 'false' }}
         run: |
           until [ -f "$RUNNER_TEMP/tools.status" ]; do sleep 10; done
           cat "$RUNNER_TEMP/tools.log"
@@ -220,11 +226,18 @@ jobs:
         with:
           path: ~/preview-debs
           key: preview-debs-${{ steps.image.outputs.name }}-${{ github.run_id }}
-      - name: The tests of previews, with their tools
-        if: ${{ !cancelled() && steps.fetched.outputs.ok == 'true' }}
+      # They skip themselves without the tools, and a skip is green: here, in part 1, the three
+      # files are run again with the tools there, and the step fails if any test of theirs was
+      # skipped or fewer files were found.
+      - name: The tests of previews ran, none skipped
+        if: ${{ !cancelled() && env.PART == '1' && (steps.tools.outputs.ready == 'true' || steps.fetched.outputs.ok == 'true') }}
         run: |
-          timeout 330 bash .github/scripts/preview-tools.sh install
-          npx vitest run $(grep -rlE "real\.(ffmpeg|pdftoppm)" src --include='*.test.ts')
+          if [ "${{ steps.tools.outputs.ready }}" != "true" ]; then
+            timeout 330 bash .github/scripts/preview-tools.sh install
+          fi
+          npx vitest run $(grep -rlE "real\.(ffmpeg|pdftoppm)" src --include='*.test.ts') \
+            --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/previews.json"
+          node .github/scripts/check-none-skipped.mjs "$RUNNER_TEMP/previews.json" 3
 
   # The required check is named `check (ubuntu-latest)`: this job keeps that name and is green only
   # when both parts are. Do not rename it (the repository ruleset requires the name).
