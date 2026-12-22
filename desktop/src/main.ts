@@ -109,6 +109,7 @@ import { realSyncPort } from './terminal-real.ts';
 import { TerminalSync } from './terminal-sync.ts';
 import { cooldown, throttle } from './throttle.ts';
 import { keepInTray } from './tray-close.ts';
+import { cutMessage, trayRestart } from './tray-restart.ts';
 import { createUpdateDesk } from './update-desk.ts';
 import { cancelWhenOutOfSight, restartWithNotice, stillWanted } from './update-restart.ts';
 import { type Notice, type Restart, startUpdates, type UpdateFlow, updateMode } from './updates.ts';
@@ -912,21 +913,37 @@ class Shell {
     }
   }
 
-  // The tray's item is a restart nobody has read the window for: with agents' processes to cut, the
-  // page is asked first, and lists them.
+  private trayAsking = false;
+
+  // The tray's item (tray-restart.ts): what a restart cuts is listed before it.
   private async updateFromTray(): Promise<void> {
-    if (
-      this.update?.kind === 'restart' &&
-      this.updates.center.view().phase === 'ready' &&
-      this.fromServerPage(this.win.webContents.getURL())
-    ) {
-      // None to cut, and known to be none: nothing to show first.
-      const coming = await this.cut.before();
-      if (coming.lines.length === 0 && !coming.unknown) return this.actOnUpdate();
-      this.show();
-      if (!(await this.updates.confirmRestart())) return;
+    if (this.update?.kind !== 'restart') return this.actOnUpdate();
+    if (this.restarting || this.updateAsked || this.trayAsking) return;
+    this.trayAsking = true;
+    try {
+      const go = await trayRestart({
+        desk:
+          this.connected &&
+          this.updates.center.view().phase === 'ready' &&
+          this.fromServerPage(this.win.webContents.getURL()),
+        before: () => this.cut.before(),
+        show: () => this.show(),
+        askPage: () => this.updates.confirmRestart(),
+        askDialog: async (coming) => {
+          const { response } = await dialog.showMessageBox(this.win, {
+            type: 'question',
+            ...cutMessage(this.copy, coming),
+            buttons: [this.copy.restartUpdate, this.copy.cancel],
+            defaultId: 0,
+            cancelId: 1,
+          });
+          return response === 0;
+        },
+      });
+      if (go) this.actOnUpdate();
+    } finally {
+      this.trayAsking = false;
     }
-    this.actOnUpdate();
   }
 
   // The agents' `otea wait` and `otea mcp` that run from this app's own files (cut.ts).
