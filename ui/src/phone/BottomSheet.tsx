@@ -117,7 +117,10 @@ export function BottomSheet({
             grab: el.querySelector('.grab'),
             items: [...el.querySelectorAll('[data-i]')],
             grow,
-            arch: el.offsetHeight > 0 ? archOpen(el.offsetWidth, el.offsetHeight) : undefined,
+            arch:
+              el.offsetHeight > 0
+                ? archOpen(el.offsetWidth, el.offsetHeight, grow ? 0.92 : 1)
+                : undefined,
           }),
         );
         el.focus({ preventScroll: true });
