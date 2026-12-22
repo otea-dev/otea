@@ -1,0 +1,108 @@
+/* The frame of the prototype: a quiet bar and the view under it. The canvas and the rows are
+   Otea's own styles. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+.proto {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--ground);
+  color: var(--ink);
+}
+.proto-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.proto-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+.proto main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.proto main > .rv-diagram-live,
+.proto-scroll {
+  position: absolute;
+  inset: 0;
+}
+.proto main > .rv-diagram-live {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.proto main > .rv-diagram-live > .dl-root {
+  flex: 1;
+  min-height: 0;
+}
+.proto-scroll {
+  overflow-y: auto;
+}
+
+/* the question, as the assistant's turn in a conversation */
+.proto-page {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 32px max(16px, calc(50% - 380px)) 60px;
+}
+.proto-turn {
+  margin-bottom: 26px;
+}
+.proto-turn[data-who="mine"] {
+  width: fit-content;
+  max-width: 80%;
+  margin-left: auto;
+  padding: 2px 16px;
+  border-radius: 16px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+}
+.proto-turn > b {
+  font: 500 15px / 1.4 var(--serif);
+}
+.proto-turn p {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.proto-turn .dl-answers {
+  margin: 14px 0 10px;
+}
+.proto-turn .proto-quiet {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.proto-next {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.proto-next span {
+  font: 400 11px / 1.4 var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+.proto-next code {
+  font: 400 12.5px / 1.6 var(--mono);
+}
+
+@media (max-width: 700px) {
+  .proto-head {
+    gap: 6px;
+    padding: 6px 10px;
+  }
+}
