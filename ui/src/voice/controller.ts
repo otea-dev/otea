@@ -215,8 +215,10 @@ export function createDictation(deps: Deps) {
     if (Object.keys(all).length === 0) deps.storage.removeItem(LOADING);
     else deps.storage.setItem(LOADING, JSON.stringify(all));
   };
-  // The pages that died loading this model.
+  // The pages that died loading this model. None of them says anything of the computer's: its model
+  // is loaded there.
   const dead = async (model: ModelId): Promise<string[]> => {
+    if (deps.where === 'computer') return [];
     const loading = Object.entries(marked()).filter(([, each]) => each === model);
     if (loading.length === 0) return [];
     const alive = await deps.alive();
