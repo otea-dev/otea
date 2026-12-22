@@ -1158,8 +1158,11 @@ export const MIGRATIONS = [
   );
   `,
   // Disk space (app/disk.ts): the time the person chose after which closed items free their heavy
-  // files (no row, or none, is never), and the record of each file freed, by its bytes: written
-  // before it is deleted, `done_at` once it is gone. The evidence entries are never changed.
+  // files (no row, or none, is never); the clock days are counted by (`seen`, `uptime`: the last
+  // look), and how long each closed item has been closed as it was lived; the record of each file
+  // freed, by its bytes (`done_at` once it is in the project's trash, `lived` its days there,
+  // `purged_at` once really deleted); what else left the disk (previews and copies); and the files
+  // the person brought back. The evidence entries are never changed.
   `
   CREATE TABLE disk_policy (
     one INTEGER PRIMARY KEY CHECK (one = 1),
@@ -1167,11 +1170,36 @@ export const MIGRATIONS = [
     chosen_at TEXT NOT NULL
   );
 
+  CREATE TABLE disk_clock (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    seen INTEGER NOT NULL,
+    uptime REAL NOT NULL
+  );
+
+  CREATE TABLE disk_ages (
+    item_id TEXT PRIMARY KEY,
+    closed_at TEXT NOT NULL,
+    lived INTEGER NOT NULL
+  );
+
   CREATE TABLE freed_files (
     sha256 TEXT PRIMARY KEY,
     bytes INTEGER NOT NULL,
     freed_at TEXT NOT NULL,
-    done_at TEXT
+    done_at TEXT,
+    lived INTEGER NOT NULL DEFAULT 0,
+    purged_at TEXT
+  );
+
+  CREATE TABLE cleared_previews (
+    sha256 TEXT PRIMARY KEY,
+    bytes INTEGER NOT NULL,
+    at TEXT NOT NULL
+  );
+
+  CREATE TABLE kept_files (
+    sha256 TEXT PRIMARY KEY,
+    at TEXT NOT NULL
   );
   `,
 ];

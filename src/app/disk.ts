@@ -1,4 +1,5 @@
-import { existsSync, lstatSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, unlinkSync } from 'node:fs';
+import { uptime as osUptime } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   type DiskView,
@@ -7,46 +8,84 @@ import {
   type FreeAfterDays,
   type FreePlan,
   isHeavy,
+  type TrashedItem,
 } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
 import { pathKey } from '../core/path-key.ts';
 import { turnOf } from '../core/workflow.ts';
 import { transaction } from '../store/database.ts';
 import {
+  addCleared,
+  ageFreed,
+  cancelFacts,
+  deleteAge,
+  deleteCleared,
   deleteFreed,
   type EntryFile,
-  finishFreed,
   insertFreed,
+  insertKept,
+  isCleared,
+  markPurged,
+  markTrashed,
+  remakeFacts,
+  selectAge,
+  selectAges,
+  selectCleared,
+  selectClock,
   selectEntriesOfFile,
   selectEntryFiles,
   selectFreeAfter,
   selectFreed,
+  selectFreedRow,
   selectHeldElsewhere,
-  selectPending,
+  selectKept,
+  selectUnsettled,
+  TRASH_MS,
+  upsertAge,
+  upsertClock,
   upsertFreeAfter,
 } from '../store/disk.ts';
-import { findItem, selectStateEntries } from '../store/queries.ts';
+import { findItem, selectItems, selectStateEntries } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import { sizeOf } from './disk-size.ts';
 import { evidenceDir, evidenceFile } from './evidence.ts';
 import { oteaHome } from './home.ts';
 import { systemClock } from './items.ts';
 import type { Env, Project } from './project.ts';
-import { ownFolder, purgeTree } from './trash.ts';
+import { crashPoint, livedSince, ownFolder, pausePoint, purgeTree } from './trash.ts';
 
 // Freeing disk space (L23), and nothing else.
 //
 // THE RULES. Nothing is freed unless the person chose a time. What goes is a heavy file
 // (core/disk.ts) whose every entry is of an item closed that long ago: a file an open item, the
-// conversation or the Bandeja also holds stays, by its bytes. Only this project's own folder inside
-// the Otea home is touched, and no link is followed. What is freed is recorded first
-// (freed_files), deleted after, each in the write that stores files too (so the same bytes attached
-// meanwhile are never taken), and only then said; a kill in between is finished by the next look.
-// The entries themselves are never changed: their names, sizes and dates stay.
+// conversation or the Bandeja also holds stays, by its bytes, and so does one the person brought
+// back. Days are counted as lived (app/trash.ts `livedSince`), for how long an item has been closed
+// and for the days in the trash, never read off a date: a clock that jumps frees nothing. Only this
+// project's own folder inside the Otea home is touched, and no link is followed.
+//
+// A file goes to the project's trash (trash/<sha256> in its data folder) and is deleted
+// TRASH_DAYS later. Everything is judged again in the write that moves it and in the write that
+// deletes it: the choice now, the age, that every item is closed, that nothing else holds it; what
+// is no longer due comes back. It is recorded before it is moved, and each state on the disk says
+// which step was reached, so a kill at any step is finished by the next look. It is said freed only
+// once it is in the trash, and gone only once nothing of it is left. Previews are made again from
+// the file, so they go at once, with no trash. The entries are never changed.
 
 const DAY_MS = 86_400_000;
 const SHA = /^[0-9a-f]{64}$/;
-const STORES = ['evidence', 'previews', 'files'];
+const STORES = ['evidence', 'previews', 'files', 'trash'];
+
+export const trashDir = (dataDir: string): string => join(dataDir, 'trash');
+export const trashFile = (dataDir: string, sha256: string): string =>
+  join(dataDir, 'trash', sha256);
+
+type Uptime = () => number;
+
+// For tests: stands in for a reader that acts in the gap just before a file moves or is deleted.
+let hook: (step: 'moving' | 'deleting') => void = () => undefined;
+export function useDiskHook(fake: typeof hook | undefined): void {
+  hook = fake ?? (() => undefined);
+}
 
 const isLink = (path: string): boolean => {
   try {
@@ -55,6 +94,9 @@ const isLink = (path: string): boolean => {
     return false;
   }
 };
+
+// Anything at all at a path, a link to nothing included.
+const there = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 
 const sameFolder = (a: string, b: string) =>
   pathKey(resolve(a), process.platform) === pathKey(resolve(b), process.platform);
@@ -76,20 +118,19 @@ function freeable(project: Project, env: Env): boolean {
   return true;
 }
 
-// What holds a freed file on the disk, the stored file last: its previews and the copies agents
-// open under its name (files/<entry>/).
-function pathsOf(project: Project, sha256: string, entries: readonly EntryFile[]): string[] {
-  return [
-    join(project.dataDir, 'previews', sha256),
-    ...entries.map(({ id }) => join(project.dataDir, 'files', String(id))),
-    evidenceFile(project.dataDir, sha256),
-  ];
-}
+// What is made from a stored file and can be made again: its previews, and the copies agents open
+// under its name (files/<entry>/).
+const madeFrom = (
+  project: Project,
+  sha256: string,
+  entries: readonly EntryFile[],
+): { previews: string; copies: string[] } => ({
+  previews: join(project.dataDir, 'previews', sha256),
+  copies: entries.map(({ id }) => join(project.dataDir, 'files', String(id))),
+});
 
-// An item that is closed now. One whose board cannot be read counts as open.
-function isClosedItem(project: Project, id: string): boolean {
-  const item = findItem(project.db, id);
-  if (!item) return false;
+// Whether an item is closed now. One whose board cannot be read counts as open.
+function isClosedNow(project: Project, item: { collection: string; type: string; state: string }) {
   try {
     return turnOf(typeOfItem(project, item).workflow, item.state) === 'none';
   } catch {
@@ -97,147 +138,423 @@ function isClosedItem(project: Project, id: string): boolean {
   }
 }
 
-// A heavy file that only closed items hold, and when the last of them was closed.
-type Candidate = { sha256: string; entries: EntryFile[]; closedAt: number };
+// Whether the time since the last look counts: a minute passed, the clock went back, or none yet.
+function counts(project: Project, at: number): boolean {
+  const clock = selectClock(project.db);
+  return !clock || at < clock.seen || at - clock.seen >= 60_000;
+}
 
-function candidates(project: Project): Candidate[] {
+// The look at the clock, inside a transaction: how long each closed item has been closed and how
+// long each file has waited in the trash, by what passed since the last look. The first look ever
+// takes the items' history as it reads; after it, an item found closed has been closed at most as
+// long as the span since the last look.
+function tick(project: Project, now: string, uptime: number): void {
+  const at = Date.parse(now);
+  const clock = selectClock(project.db);
+  const counted = counts(project, at);
+  const step = clock && counted ? livedSince(clock.seen, clock.uptime, at, uptime) : 0;
+  const ages = selectAges(project.db);
   const entered = selectStateEntries(project.db);
-  const elsewhere = selectHeldElsewhere(project.db);
-  const recorded = new Set(selectPending(project.db).map(({ sha256 }) => sha256));
-  const closed = new Map<string, number>();
-  const closedAt = (id: string): number => {
-    let at = closed.get(id);
-    if (at === undefined) {
-      at = isClosedItem(project, id) ? Date.parse(entered.get(id) ?? '') : Number.NaN;
-      closed.set(id, at);
+  for (const item of selectItems(project.db, {})) {
+    if (!isClosedNow(project, item)) continue;
+    const closedAt = entered.get(item.id) ?? '';
+    const had = ages.get(item.id);
+    ages.delete(item.id);
+    const wall = Math.max(0, at - Date.parse(closedAt)) || 0;
+    let lived: number;
+    if (had?.closedAt === closedAt) lived = Math.max(0, had.lived + step);
+    else lived = clock ? Math.min(wall, Math.max(0, step)) : wall;
+    if (had?.closedAt !== closedAt || had.lived !== lived) {
+      upsertAge(project.db, item.id, { closedAt, lived });
     }
-    return at;
-  };
+  }
+  // Opened again (or gone): its next closing counts from nothing.
+  for (const id of ages.keys()) deleteAge(project.db, id);
+  if (!counted) return;
+  ageFreed(project.db, step);
+  upsertClock(project.db, { seen: at, uptime });
+}
+
+// How long an item has been closed as lived, or undefined while it is open.
+function closedFor(project: Project, id: string, entered: Map<string, string>): number | undefined {
+  const item = findItem(project.db, id);
+  if (!item || !isClosedNow(project, item)) return undefined;
+  const age = selectAge(project.db, id);
+  return age && age.closedAt === (entered.get(id) ?? '') ? age.lived : 0;
+}
+
+// Whether a file may be freed now, judged whole: the choice, every item that holds it closed that
+// long, and nothing else holding it.
+function dueNow(project: Project, sha256: string): boolean {
+  const days = selectFreeAfter(project.db);
+  if (days === 'never') return false;
+  if (selectHeldElsewhere(project.db).has(sha256) || selectKept(project.db).has(sha256)) {
+    return false;
+  }
+  const entered = selectStateEntries(project.db);
+  return selectEntriesOfFile(project.db, sha256).every(
+    ({ itemId, kind, size }) =>
+      isHeavy(kind, size) && (closedFor(project, itemId, entered) ?? -1) >= days * DAY_MS,
+  );
+}
+
+// A file every item of which is closed: how long the last of them has been, and whether it may go
+// (heavy, and held by nothing else).
+type Closed = { sha256: string; entries: EntryFile[]; lived: number; may: boolean };
+
+function closedFiles(project: Project): Closed[] {
+  const ages = selectAges(project.db);
+  const elsewhere = selectHeldElsewhere(project.db);
+  const kept = selectKept(project.db);
   const files = new Map<string, EntryFile[]>();
   for (const entry of selectEntryFiles(project.db)) {
     const same = files.get(entry.sha256);
     if (same) same.push(entry);
     else files.set(entry.sha256, [entry]);
   }
-  const found: Candidate[] = [];
+  const found: Closed[] = [];
   for (const [sha256, entries] of files) {
-    if (!SHA.test(sha256) || elsewhere.has(sha256) || recorded.has(sha256)) continue;
-    if (!entries.every(({ kind, size }) => isHeavy(kind, size))) continue;
-    // NaN for an item that is open: no time chosen ever reaches it.
-    const last = Math.max(...entries.map(({ itemId }) => closedAt(itemId)));
-    if (Number.isNaN(last)) continue;
-    const blob = evidenceFile(project.dataDir, sha256);
-    if (!lstatSync(blob, { throwIfNoEntry: false })?.isFile()) continue;
-    found.push({ sha256, entries, closedAt: last });
+    if (!SHA.test(sha256) || !entries.every(({ itemId }) => ages.has(itemId))) continue;
+    found.push({
+      sha256,
+      entries,
+      lived: Math.min(...entries.map(({ itemId }) => ages.get(itemId)?.lived ?? 0)),
+      may:
+        !elsewhere.has(sha256) &&
+        !kept.has(sha256) &&
+        entries.every(({ kind, size }) => isHeavy(kind, size)),
+    });
   }
   return found;
 }
 
-const due = (found: readonly Candidate[], days: number, now: string): Candidate[] =>
-  found.filter(({ closedAt }) => closedAt <= Date.parse(now) - days * DAY_MS);
+const isFile = (path: string): boolean =>
+  lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
 
-const bytesOf = (project: Project, { sha256, entries }: Candidate): number =>
-  sizeOf(pathsOf(project, sha256, entries)).bytes;
+// The files a time would move to the trash now, not already on their way.
+function toTrash(project: Project, found: readonly Closed[], days: number): Closed[] {
+  const recorded = new Set(selectFreed(project.db).map(({ sha256 }) => sha256));
+  return found.filter(
+    ({ sha256, lived, may }) =>
+      may &&
+      lived >= days * DAY_MS &&
+      !recorded.has(sha256) &&
+      isFile(evidenceFile(project.dataDir, sha256)),
+  );
+}
 
-function planOf(project: Project, found: readonly Candidate[]): FreePlan {
+const previewBytes = (project: Project, sha256: string): number =>
+  sizeOf(join(project.dataDir, 'previews', sha256)).bytes;
+
+function planOf(project: Project, found: readonly Closed[], days: number): FreePlan {
+  const files = toTrash(project, found, days);
   return {
-    items: new Set(found.flatMap(({ entries }) => entries.map(({ itemId }) => itemId))).size,
-    files: found.length,
-    bytes: found.reduce((sum, file) => sum + bytesOf(project, file), 0),
+    items: new Set(files.flatMap(({ entries }) => entries.map(({ itemId }) => itemId))).size,
+    files: files.length,
+    bytes: files.reduce(
+      (sum, { sha256 }) => sum + sizeOf(evidenceFile(project.dataDir, sha256)).bytes,
+      0,
+    ),
+    previews: found
+      .filter(({ sha256, lived }) => lived >= days * DAY_MS && !isCleared(project.db, sha256))
+      .reduce((sum, { sha256 }) => sum + previewBytes(project, sha256), 0),
   };
 }
 
-export function diskView(project: Project, env: Env, now = systemClock): DiskView {
+function trashOf(project: Project): DiskView['trash'] {
+  const clock = selectClock(project.db);
+  const waiting = selectFreed(project.db).filter((row) => row.done !== null && row.purged === null);
+  const items = new Map<string, TrashedItem>();
+  for (const { sha256, bytes, lived } of waiting) {
+    const deletesAt = new Date((clock?.seen ?? 0) + Math.max(0, TRASH_MS - lived)).toISOString();
+    for (const id of new Set(selectEntriesOfFile(project.db, sha256).map(({ itemId }) => itemId))) {
+      const had = items.get(id) ?? {
+        id,
+        title: findItem(project.db, id)?.title ?? id,
+        files: 0,
+        bytes: 0,
+        deletesAt,
+      };
+      had.files += 1;
+      had.bytes += bytes;
+      if (deletesAt < had.deletesAt) had.deletesAt = deletesAt;
+      items.set(id, had);
+    }
+  }
+  return {
+    files: waiting.length,
+    bytes: waiting.reduce((sum, row) => sum + row.bytes, 0),
+    items: [...items.values()].sort((a, b) => a.deletesAt.localeCompare(b.deletesAt)),
+  };
+}
+
+export function diskView(
+  project: Project,
+  env: Env,
+  now = systemClock,
+  uptime: Uptime = osUptime,
+): DiskView {
   const available = freeable(project, env);
-  const at = now();
-  const found = available ? candidates(project) : [];
+  if (available) transaction(project.db, () => tick(project, now(), uptime()));
+  const found = available ? closedFiles(project) : [];
   const rows = selectFreed(project.db);
-  const done = rows.filter((row) => row.done !== null);
+  const purged = rows.filter((row) => row.purged !== null);
+  const cleared = selectCleared(project.db);
   return {
     available,
     bytes: sizeOf(project.dataDir).bytes,
     total: sizeOf(oteaHome(env)).bytes,
     after: selectFreeAfter(project.db),
     plans: Object.fromEntries(
-      FREE_AFTER_DAYS.map((days) => [days, planOf(project, due(found, days, at))]),
+      FREE_AFTER_DAYS.map((days) => [days, planOf(project, found, days)]),
     ) as Record<FreeAfterDays, FreePlan>,
     freed: {
-      files: done.length,
-      bytes: done.reduce((sum, row) => sum + row.bytes, 0),
+      files: purged.length,
+      bytes: [...purged, ...cleared].reduce((sum, row) => sum + row.bytes, 0),
       at:
-        done
-          .map((row) => row.done as string)
+        [...purged.map((row) => row.purged as string), ...cleared.map((row) => row.at)]
           .sort()
           .at(-1) ?? null,
     },
-    finishing: rows.length - done.length,
+    trash: trashOf(project),
+    finishing: rows.filter((row) => row.done === null).length,
   };
 }
 
-// The record of what is due, before anything is deleted.
-export function recordFreeing(project: Project, env: Env, now = systemClock): void {
+// The record of what is due, before anything moves.
+export function recordFreeing(
+  project: Project,
+  env: Env,
+  now = systemClock,
+  uptime: Uptime = osUptime,
+): void {
   if (!freeable(project, env)) return;
+  transaction(project.db, () => {
+    const at = now();
+    tick(project, at, uptime());
+    const days = selectFreeAfter(project.db);
+    if (days === 'never') return;
+    for (const { sha256 } of toTrash(project, closedFiles(project), days)) {
+      insertFreed(project.db, sha256, sizeOf(evidenceFile(project.dataDir, sha256)).bytes, at);
+    }
+  });
+  crashPoint('freeing-recorded');
+}
+
+export type FreedNow = {
+  // What went to the trash.
+  trashed: { files: number; bytes: number };
+  // Bytes that really left the disk.
+  gone: number;
+  // Files that came back from the trash.
+  back: number;
+};
+
+const nothing = (): FreedNow => ({ trashed: { files: 0, bytes: 0 }, gone: 0, back: 0 });
+
+// Takes away what was made from a file (previews and copies), counting what left the disk. True
+// when nothing of it stays. `held` is the file itself, whose links count as it.
+function clearMade(
+  project: Project,
+  sha256: string,
+  entries: readonly EntryFile[],
+  held: string | undefined,
+  at: string,
+  freed: FreedNow,
+): boolean {
+  const { previews, copies } = madeFrom(project, sha256, entries);
+  const made = [previews, ...copies].filter(there);
+  if (made.length === 0) return true;
+  const base = held === undefined ? [] : [held];
+  const before = sizeOf([...base, ...made]).bytes;
+  for (const path of made) {
+    try {
+      purgeTree(path);
+    } catch {
+      // Held: it stays, and the file is not said freed until it goes.
+    }
+  }
+  const left = [previews, ...copies].filter(there);
+  const bytes = before - sizeOf([...base, ...left]).bytes;
+  if (bytes > 0) {
+    addCleared(project.db, sha256, bytes, at);
+    freed.gone += bytes;
+  }
+  return left.length === 0;
+}
+
+// The previews of files whose items have all been closed past the chosen time: they are made again
+// from the file when somebody opens it (app/facts.ts `remakePreviews`), so they need no trash.
+function clearDuePreviews(project: Project, at: string, freed: FreedNow): void {
   transaction(project.db, () => {
     const days = selectFreeAfter(project.db);
     if (days === 'never') return;
-    const at = now();
-    for (const file of due(candidates(project), days, at)) {
-      insertFreed(project.db, file.sha256, bytesOf(project, file), at);
+    for (const { sha256, lived } of closedFiles(project)) {
+      if (lived < days * DAY_MS || isCleared(project.db, sha256)) continue;
+      const previews = join(project.dataDir, 'previews', sha256);
+      if (!there(previews)) continue;
+      clearMade(project, sha256, [], undefined, at, freed);
     }
   });
 }
 
-export type FreedNow = { files: number; bytes: number };
+// The record dropped: the file is where it was, and its previews are made again.
+function drop(project: Project, sha256: string, at: string): void {
+  deleteFreed(project.db, sha256);
+  if (isCleared(project.db, sha256)) {
+    deleteCleared(project.db, sha256);
+    remakeFacts(project.db, sha256, at);
+  }
+}
 
-// Deletes what was recorded and is not gone yet, one file in each write. A file an item opened again
-// uses is kept and its record dropped; one that another program holds waits for the next look.
-export function finishFreeing(project: Project, env: Env, now = systemClock): FreedNow {
-  const freed = { files: 0, bytes: 0 };
-  const pending = selectPending(project.db);
-  if (pending.length === 0 || !freeable(project, env)) return freed;
-  for (const { sha256, bytes } of pending) {
-    transaction(project.db, () => {
-      // Read again under the lock: another look may have finished it, or its bytes been stored again.
-      const still = selectPending(project.db).some((row) => row.sha256 === sha256);
-      if (!still || !SHA.test(sha256)) return;
-      const entries = selectEntriesOfFile(project.db, sha256);
-      if (
-        selectHeldElsewhere(project.db).has(sha256) ||
-        !entries.every(({ itemId }) => isClosedItem(project, itemId))
-      ) {
-        deleteFreed(project.db, sha256);
-        return;
-      }
-      const blob = evidenceFile(project.dataDir, sha256);
+// Brings the file in the trash back over nothing: a file already where it was stays as it is (the
+// same bytes), and the copy in the trash goes.
+function bringBack(project: Project, sha256: string): boolean {
+  const blob = evidenceFile(project.dataDir, sha256);
+  const bin = trashFile(project.dataDir, sha256);
+  if (there(blob)) {
+    try {
+      if (there(bin)) unlinkSync(bin);
+    } catch {
+      // The copy in the trash stays: the file itself is where it was.
+    }
+    return true;
+  }
+  try {
+    renameSync(bin, blob);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// One file's next step, in the write files are stored in: what is on the disk says how far it got.
+function settle(project: Project, sha256: string, at: string, freed: FreedNow): void {
+  const row = selectFreedRow(project.db, sha256);
+  if (!row || row.purged !== null || !SHA.test(sha256)) return;
+  // With no folder of files to look in (a project moved away), nothing is said or done.
+  if (!existsSync(evidenceDir(project.dataDir))) return;
+  const blob = evidenceFile(project.dataDir, sha256);
+  const bin = trashFile(project.dataDir, sha256);
+  const entries = selectEntriesOfFile(project.db, sha256);
+  // Already gone, whatever its item does now: said freed, never left unsaid.
+  if (!there(blob) && !there(bin)) {
+    if (clearMade(project, sha256, entries, undefined, at, freed)) {
+      cancelFacts(project.db, sha256);
+      markPurged(project.db, sha256, at);
+    }
+    return;
+  }
+  // Waiting in the trash, and the file is where it was: it came back (or was stored again).
+  if (row.done !== null && there(blob)) {
+    if (bringBack(project, sha256)) drop(project, sha256, at);
+    return;
+  }
+  if (!dueNow(project, sha256)) {
+    if (bringBack(project, sha256)) {
+      freed.back += 1;
+      drop(project, sha256, at);
+    }
+    return;
+  }
+  if (row.done === null) {
+    const held = there(blob) ? blob : bin;
+    const cleared = clearMade(project, sha256, entries, held, at, freed);
+    cancelFacts(project.db, sha256);
+    if (there(blob)) {
+      hook('moving');
       try {
-        for (const path of pathsOf(project, sha256, entries).slice(0, -1)) purgeTree(path);
-        if (lstatSync(blob, { throwIfNoEntry: false })) unlinkSync(blob);
+        mkdirSync(trashDir(project.dataDir), { recursive: true });
+        renameSync(blob, bin);
       } catch {
         return;
       }
-      // With no folder of files to look in (a project moved away), nothing is said to be freed.
-      if (!existsSync(evidenceDir(project.dataDir)) || existsSync(blob)) return;
-      finishFreed(project.db, sha256, now());
-      freed.files += 1;
-      freed.bytes += bytes;
+      crashPoint('freeing-moved');
+    }
+    // Again: a reader may have remade one while the file was still there.
+    if (!clearMade(project, sha256, entries, bin, at, freed) || !cleared || there(blob)) return;
+    markTrashed(project.db, sha256, at);
+    freed.trashed.files += 1;
+    freed.trashed.bytes += row.bytes;
+    return;
+  }
+  const cleared = clearMade(project, sha256, entries, bin, at, freed);
+  if (row.lived < TRASH_MS || !cleared) return;
+  hook('deleting');
+  try {
+    unlinkSync(bin);
+  } catch {
+    return;
+  }
+  crashPoint('freeing-deleted');
+  freed.gone += row.bytes;
+  if (!clearMade(project, sha256, entries, undefined, at, freed) || there(bin)) return;
+  markPurged(project.db, sha256, at);
+}
+
+// A file in the trash that no record names, while the same file is where it was: the copy goes.
+// One with no other copy stays.
+function sweepStrays(project: Project): void {
+  let names: string[];
+  try {
+    names = readdirSync(trashDir(project.dataDir));
+  } catch {
+    return;
+  }
+  for (const sha256 of names) {
+    if (!SHA.test(sha256) || !there(evidenceFile(project.dataDir, sha256))) continue;
+    transaction(project.db, () => {
+      if (selectFreedRow(project.db, sha256)) return;
+      if (there(evidenceFile(project.dataDir, sha256))) bringBack(project, sha256);
     });
   }
+}
+
+// Takes every file on its way one step further, one write each, judged again: what a kill or a held
+// file left is finished, what is no longer due comes back, what lived its days in the trash is
+// deleted.
+export function finishFreeing(
+  project: Project,
+  env: Env,
+  now = systemClock,
+  uptime: Uptime = osUptime,
+): FreedNow {
+  const freed = nothing();
+  if (!freeable(project, env)) return freed;
+  if (counts(project, Date.parse(now()))) {
+    transaction(project.db, () => tick(project, now(), uptime()));
+  }
+  const unsettled = selectUnsettled(project.db);
+  pausePoint('freeing-listed');
+  for (const sha256 of unsettled) {
+    transaction(project.db, () => settle(project, sha256, now(), freed));
+  }
+  sweepStrays(project);
   return freed;
 }
 
-// Records and frees what the person's choice makes due now.
-export function freeDue(project: Project, env: Env, now = systemClock): FreedNow {
-  recordFreeing(project, env, now);
-  return finishFreeing(project, env, now);
+// Records what the person's choice makes due now, takes it to the trash and clears the previews.
+export function freeDue(
+  project: Project,
+  env: Env,
+  now = systemClock,
+  uptime: Uptime = osUptime,
+): FreedNow {
+  if (!freeable(project, env)) return nothing();
+  recordFreeing(project, env, now, uptime);
+  const freed = finishFreeing(project, env, now, uptime);
+  clearDuePreviews(project, now(), freed);
+  return freed;
 }
 
 // The person's choice (the desk and the person's terminal only: the callers check it), and what is
-// due under it freed at once.
+// due under it done at once. «Never», or a longer time, brings back what is no longer due.
 export function setFreeAfter(
   project: Project,
   env: Env,
   after: FreeAfter,
   now = systemClock,
+  uptime: Uptime = osUptime,
 ): FreedNow {
   if (!freeable(project, env)) {
     throw new OteaError(
@@ -246,43 +563,86 @@ export function setFreeAfter(
     );
   }
   transaction(project.db, () => {
+    tick(project, now(), uptime());
     upsertFreeAfter(project.db, after, now());
-    if (after !== 'never') return;
-    // Never, again: what was recorded and is still whole is kept.
-    for (const { sha256 } of selectPending(project.db)) {
-      if (existsSync(evidenceFile(project.dataDir, sha256))) {
-        deleteFreed(project.db, sha256);
-      }
-    }
   });
-  return freeDue(project, env, now);
+  return freeDue(project, env, now, uptime);
+}
+
+// The person brings files back, of one item or one file of it: they are kept, never freed again.
+export function restoreFiles(
+  project: Project,
+  env: Env,
+  what: { item: string } | { evidence: number },
+  now = systemClock,
+): { files: number; bytes: number } {
+  const restored = { files: 0, bytes: 0 };
+  const named = 'item' in what ? what.item : `file #${what.evidence}`;
+  const wanted = freeable(project, env)
+    ? selectEntryFiles(project.db).filter((entry) =>
+        'item' in what ? entry.itemId === what.item : entry.id === what.evidence,
+      )
+    : [];
+  const shas = [...new Set(wanted.map(({ sha256 }) => sha256))].filter((sha256) => {
+    const row = selectFreedRow(project.db, sha256);
+    return row !== undefined && row.purged === null && SHA.test(sha256);
+  });
+  // Recorded first: a kill after the file moved leaves it kept, and the next look drops the record.
+  transaction(project.db, () => {
+    for (const sha256 of shas) insertKept(project.db, sha256, now());
+  });
+  for (const sha256 of shas) {
+    transaction(project.db, () => {
+      const row = selectFreedRow(project.db, sha256);
+      if (!row || row.purged !== null || !bringBack(project, sha256)) return;
+      crashPoint('freeing-restored');
+      drop(project, sha256, now());
+      restored.files += 1;
+      restored.bytes += row.bytes;
+    });
+  }
+  if (restored.files === 0) {
+    throw new OteaError('not_found', `Nothing of ${named} waits in the trash`);
+  }
+  return restored;
 }
 
 const EVERY_MS = 60 * 60_000;
 
-// The desk server's look at one project: it finishes what was recorded and not yet deleted, and once
-// an hour frees what came due. It never throws: a busy database or a held file waits for the next.
-export function diskLooker(project: Project, env: Env, freed: () => void): () => void {
+// The desk server's look at one project: every time it takes what is on its way a step further, and
+// once an hour it frees what came due. It never throws: a busy database or a held file waits for
+// the next.
+export function diskLooker(
+  project: Project,
+  env: Env,
+  changed: () => void,
+  clock: { now: () => number; uptime: Uptime } = { now: Date.now, uptime: osUptime },
+): () => void {
   let dueAt = 0;
   return () => {
     try {
-      const due = Date.now() >= dueAt;
-      if (due) dueAt = Date.now() + EVERY_MS;
-      const done = (due ? freeDue : finishFreeing)(project, env);
-      if (done.files > 0) freed();
+      const at = clock.now();
+      const due = at >= dueAt;
+      if (due) dueAt = at + EVERY_MS;
+      const now = () => new Date(at).toISOString();
+      const done = (due ? freeDue : finishFreeing)(project, env, now, clock.uptime);
+      if (done.trashed.files > 0 || done.gone > 0 || done.back > 0) changed();
     } catch {
       // closed, busy or not this project's folder: looked at again
     }
   };
 }
 
-// Whether the Otea home is past a size, read at most once every half hour: a walk of all it holds.
-let measured: { home: string; at: number; bytes: number } | undefined;
+// Whether a project's own data is past a size, read at most once every half hour: a walk of all it
+// holds. A project whose data is in its repository frees nothing, so it is never big.
+const measured = new Map<string, { at: number; bytes: number }>();
 
-export function oteaBytes(env: Env, now = Date.now()): number {
-  const home = oteaHome(env);
-  if (!measured || measured.home !== home || now - measured.at > 30 * 60_000) {
-    measured = { home, at: now, bytes: sizeOf(home).bytes };
+export function projectBytes(project: Project, now = Date.now()): number {
+  if (project.storage !== 'common') return 0;
+  let had = measured.get(project.dataDir);
+  if (!had || now - had.at > 30 * 60_000) {
+    had = { at: now, bytes: sizeOf(project.dataDir).bytes };
+    measured.set(project.dataDir, had);
   }
-  return measured.bytes;
+  return had.bytes;
 }

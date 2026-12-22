@@ -272,9 +272,11 @@ function byteSize(bytes: number): string {
 }
 
 function evidenceRow(entry: EvidenceRecord): string[] {
-  const { id, role, kind, filename, size, caption, freedAt } = entry;
-  // A freed file says so: its entry stays, the file is gone (app/disk.ts).
-  const freed = freedAt === undefined ? '' : `(file freed ${freedAt.slice(0, 10)}) `;
+  const { id, role, kind, filename, size, caption, freedAt, deletesAt } = entry;
+  // A freed file says so: its entry stays, the file is away (app/disk.ts).
+  const day = (at: string) => at.slice(0, 10);
+  const until = deletesAt === undefined ? '' : `, in the trash until ${day(deletesAt)}`;
+  const freed = freedAt === undefined ? '' : `(file freed ${day(freedAt)}${until}) `;
   return [`#${id}`, role, kind, filename, byteSize(size), `${freed}${caption ?? ''}`];
 }
 

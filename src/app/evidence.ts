@@ -94,7 +94,12 @@ export function namedReadPath(
   try {
     linkSync(stored, named);
   } catch {
-    copyFileSync(stored, named);
+    try {
+      copyFileSync(stored, named);
+    } catch {
+      // It went to the trash meanwhile (app/disk.ts): there is no path to give.
+      return undefined;
+    }
   }
   return named;
 }
@@ -550,9 +555,14 @@ export function evidenceToServe(
   const evidence = EVIDENCE_ID.test(id) ? findEvidence(project.db, Number(id)) : undefined;
   const path = evidence && evidenceFile(project.dataDir, evidence.sha256);
   if (evidence?.freedAt !== undefined) {
+    const day = (at: string) => at.slice(0, 10);
+    const where =
+      evidence.deletesAt === undefined
+        ? 'its name, size and date are kept'
+        : `it is in the trash until ${day(evidence.deletesAt)}: the person brings it back from the item's page or with otea space restore ${evidence.itemId}`;
     throw new OteaError(
       'file_freed',
-      `${evidence.filename} was freed on ${evidence.freedAt.slice(0, 10)} to save disk space: its name, size and date are kept`,
+      `${evidence.filename} was freed on ${day(evidence.freedAt)} to save disk space: ${where}`,
     );
   }
   if (!evidence || !path || !existsSync(path)) {
