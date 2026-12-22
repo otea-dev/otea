@@ -9,6 +9,7 @@ import {
   type FreePlan,
   isHeavy,
   type TrashedItem,
+  trashDaysLeft,
 } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
 import { pathKey } from '../core/path-key.ts';
@@ -81,8 +82,10 @@ export const trashFile = (dataDir: string, sha256: string): string =>
 
 type Uptime = () => number;
 
-// For tests: stands in for a reader that acts in the gap just before a file moves or is deleted.
-let hook: (step: 'moving' | 'deleting') => void = () => undefined;
+// For tests: stands in for a reader that acts in the gap just before a file moves or is deleted,
+// and, by throwing, for a program that holds what is about to be taken away or brought back.
+type Step = 'moving' | 'deleting' | 'purging' | 'restoring';
+let hook: (step: Step, path?: string) => void = () => undefined;
 export function useDiskHook(fake: typeof hook | undefined): void {
   hook = fake ?? (() => undefined);
 }
@@ -256,35 +259,34 @@ function planOf(project: Project, found: readonly Closed[], days: number): FreeP
       0,
     ),
     previews: found
-      .filter(({ sha256, lived }) => lived >= days * DAY_MS && !isCleared(project.db, sha256))
+      .filter(({ lived }) => lived >= days * DAY_MS)
       .reduce((sum, { sha256 }) => sum + previewBytes(project, sha256), 0),
   };
 }
 
 function trashOf(project: Project): DiskView['trash'] {
-  const clock = selectClock(project.db);
   const waiting = selectFreed(project.db).filter((row) => row.done !== null && row.purged === null);
   const items = new Map<string, TrashedItem>();
   for (const { sha256, bytes, lived } of waiting) {
-    const deletesAt = new Date((clock?.seen ?? 0) + Math.max(0, TRASH_MS - lived)).toISOString();
+    const daysLeft = trashDaysLeft(lived);
     for (const id of new Set(selectEntriesOfFile(project.db, sha256).map(({ itemId }) => itemId))) {
       const had = items.get(id) ?? {
         id,
         title: findItem(project.db, id)?.title ?? id,
         files: 0,
         bytes: 0,
-        deletesAt,
+        daysLeft,
       };
       had.files += 1;
       had.bytes += bytes;
-      if (deletesAt < had.deletesAt) had.deletesAt = deletesAt;
+      had.daysLeft = Math.min(had.daysLeft, daysLeft);
       items.set(id, had);
     }
   }
   return {
     files: waiting.length,
     bytes: waiting.reduce((sum, row) => sum + row.bytes, 0),
-    items: [...items.values()].sort((a, b) => a.deletesAt.localeCompare(b.deletesAt)),
+    items: [...items.values()].sort((a, b) => a.daysLeft - b.daysLeft),
   };
 }
 
@@ -369,6 +371,7 @@ function clearMade(
   const before = sizeOf([...base, ...made]).bytes;
   for (const path of made) {
     try {
+      hook('purging', path);
       purgeTree(path);
     } catch {
       // Held: it stays, and the file is not said freed until it goes.
@@ -390,7 +393,8 @@ function clearDuePreviews(project: Project, at: string, freed: FreedNow): void {
     const days = selectFreeAfter(project.db);
     if (days === 'never') return;
     for (const { sha256, lived } of closedFiles(project)) {
-      if (lived < days * DAY_MS || isCleared(project.db, sha256)) continue;
+      // Made again since (somebody opened the file): cleared again, as any that are there.
+      if (lived < days * DAY_MS) continue;
       const previews = join(project.dataDir, 'previews', sha256);
       if (!there(previews)) continue;
       clearMade(project, sha256, [], undefined, at, freed);
@@ -421,6 +425,7 @@ function bringBack(project: Project, sha256: string): boolean {
     return true;
   }
   try {
+    hook('restoring');
     renameSync(bin, blob);
     return true;
   } catch {
@@ -458,8 +463,7 @@ function settle(project: Project, sha256: string, at: string, freed: FreedNow): 
     return;
   }
   if (row.done === null) {
-    const held = there(blob) ? blob : bin;
-    const cleared = clearMade(project, sha256, entries, held, at, freed);
+    clearMade(project, sha256, entries, there(blob) ? blob : bin, at, freed);
     cancelFacts(project.db, sha256);
     if (there(blob)) {
       hook('moving');
@@ -471,8 +475,10 @@ function settle(project: Project, sha256: string, at: string, freed: FreedNow): 
       }
       crashPoint('freeing-moved');
     }
-    // Again: a reader may have remade one while the file was still there.
-    if (!clearMade(project, sha256, entries, bin, at, freed) || !cleared || there(blob)) return;
+    // Again: a reader may have remade one while the file was still there. One that is held stays for
+    // the next looks (the file is in the trash all the same).
+    clearMade(project, sha256, entries, bin, at, freed);
+    if (there(blob)) return;
     markTrashed(project.db, sha256, at);
     freed.trashed.files += 1;
     freed.trashed.bytes += row.bytes;
@@ -575,8 +581,10 @@ export function restoreFiles(
   env: Env,
   what: { item: string } | { evidence: number },
   now = systemClock,
-): { files: number; bytes: number } {
-  const restored = { files: 0, bytes: 0 };
+): { files: number; bytes: number; held: number } {
+  // `held`: files another program has open, which come back on their own once it lets go (they are
+  // kept, so no longer due, and every look tries again).
+  const restored = { files: 0, bytes: 0, held: 0 };
   const named = 'item' in what ? what.item : `file #${what.evidence}`;
   const wanted = freeable(project, env)
     ? selectEntryFiles(project.db).filter((entry) =>
@@ -594,14 +602,18 @@ export function restoreFiles(
   for (const sha256 of shas) {
     transaction(project.db, () => {
       const row = selectFreedRow(project.db, sha256);
-      if (!row || row.purged !== null || !bringBack(project, sha256)) return;
+      if (!row || row.purged !== null) return;
+      if (!bringBack(project, sha256)) {
+        restored.held += 1;
+        return;
+      }
       crashPoint('freeing-restored');
       drop(project, sha256, now());
       restored.files += 1;
       restored.bytes += row.bytes;
     });
   }
-  if (restored.files === 0) {
+  if (restored.files === 0 && restored.held === 0) {
     throw new OteaError('not_found', `Nothing of ${named} waits in the trash`);
   }
   return restored;

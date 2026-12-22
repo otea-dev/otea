@@ -274,7 +274,17 @@ export const surfaces = {
     'Every text, note, decision and history stays, and the name, size and date of every file. Links keep working, and the item says which files were freed and when.',
   'space.freed': 'Freed from the disk so far: {size}, the last on {date}.',
   'space.trash': 'In the trash: {size} in {files}, still on the disk.',
-  'space.trash.item': '{files}, {size} · deleted on {date}',
+  'space.trash.item': '{files}, {size} · {when}',
+  'space.trash.after': {
+    one: 'deleted after {count} more day of use',
+    other: 'deleted after {count} more days of use',
+  },
+  'space.trash.due': 'deleted at the next check',
+  'space.held': {
+    one: '{count} file: another program has it open. It comes back on its own once it lets go.',
+    other:
+      '{count} files: another program has them open. They come back on their own once it lets go.',
+  },
   'space.restore': 'Bring back',
   'space.restore.of': 'Bring back the files of {item}',
   'space.finishing': {

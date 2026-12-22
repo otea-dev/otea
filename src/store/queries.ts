@@ -1,12 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Channel } from '../core/authority.ts';
+import { trashDaysLeft } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
 import type { EvidenceKind, EvidenceRole } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
 import type { Lease } from '../core/lease.ts';
 import { modelFamily, type Profile } from '../core/profile.ts';
 import type { Relation, RelationKind } from '../core/relations.ts';
-import { TRASH_MS } from './disk.ts';
 
 export type CollectionRecord = {
   name: string;
@@ -584,13 +584,13 @@ export type EvidenceRecord = {
   channel: Channel;
   // When its file was freed to save disk space (app/disk.ts): the entry stays, the file is away.
   freedAt?: string;
-  // While the freed file waits in the trash: when it is deleted.
-  deletesAt?: string;
+  // While the freed file waits in the trash: the days of use it has left there.
+  trashDaysLeft?: number;
 };
 
 type EvidenceRow = {
   freed_at: string | null;
-  deletes_ms: number | null;
+  trash_lived: number | null;
   id: number;
   item_id: string;
   role: EvidenceRole;
@@ -623,18 +623,18 @@ function toEvidence(row: EvidenceRow): EvidenceRecord {
     actor: { kind: row.actor_kind, name: row.actor_name },
     channel: row.channel,
     ...(row.freed_at === null ? {} : { freedAt: row.freed_at }),
-    ...(row.deletes_ms === null ? {} : { deletesAt: new Date(row.deletes_ms).toISOString() }),
+    ...(row.trash_lived === null ? {} : { trashDaysLeft: trashDaysLeft(row.trash_lived) }),
   };
 }
 
 // Every read of an entry says whether its file was freed (once it is out of its place) and, while it
-// waits in the trash, when it is deleted: the last look at the clock plus the days it has left.
+// waits in the trash, how long it has lived there.
 const EVIDENCE = `SELECT evidence.*, (
     SELECT done_at FROM freed_files WHERE freed_files.sha256 = evidence.sha256
   ) AS freed_at, (
-    SELECT (SELECT seen FROM disk_clock) + max(0, ${TRASH_MS} - lived) FROM freed_files
+    SELECT lived FROM freed_files
     WHERE freed_files.sha256 = evidence.sha256 AND done_at IS NOT NULL AND purged_at IS NULL
-  ) AS deletes_ms FROM evidence`;
+  ) AS trash_lived FROM evidence`;
 
 export function insertEvidence(db: DatabaseSync, evidence: Omit<EvidenceRecord, 'id'>): number {
   const sql = `INSERT INTO evidence (item_id, role, module, kind, filename, content_type, size,

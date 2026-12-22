@@ -26,17 +26,24 @@ export const NOTICE_BYTES = 1024 ** 3;
 // deleted: it can be brought back meanwhile.
 export const TRASH_DAYS = 7;
 
+// The days of use a file in the trash has left, by the time it has lived there. Never a date: the
+// days only count while Otea looks, so any date could pass with the file still there.
+export const trashDaysLeft = (lived: number): number =>
+  Math.max(0, Math.ceil((TRASH_DAYS * 86_400_000 - lived) / 86_400_000));
+
+export const moreDays = (days: number): string => `${days} more day${days === 1 ? '' : 's'} of use`;
+
 // What a time would do now: the files that would go to the trash (their items and size), and the
 // size of the previews that would go at once (they are made again when needed).
 export type FreePlan = { items: number; files: number; bytes: number; previews: number };
 
-// What waits in the trash for one item, and when the first of it is deleted.
+// What waits in the trash for one item, and the days of use the first of it has left.
 export type TrashedItem = {
   id: string;
   title: string;
   files: number;
   bytes: number;
-  deletesAt: string;
+  daysLeft: number;
 };
 
 // What the desk and `otea space` show of one project. Every size is measured (app/disk-size.ts).

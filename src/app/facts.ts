@@ -27,6 +27,7 @@ import {
   attributesOf,
   foldersOf,
 } from '../core/gitattributes.ts';
+import { deleteCleared } from '../store/disk.ts';
 import {
   countPending,
   entriesOfFile,
@@ -332,9 +333,10 @@ export async function sweepFacts(project: Project, options: SweepOptions = {}): 
         ...outcome,
       });
       // Cancelled while it was made (the file went to the trash, app/disk.ts): nothing of it stays.
+      // Made after they had been cleared to save space: no longer counted as freed.
       if (!selectFacts(project.db, row.sha256, row.kind)) {
         rmSync(previewDir(project.dataDir, row.sha256, row.kind), { recursive: true, force: true });
-      }
+      } else if (outcome.facts.previews) deleteCleared(project.db, row.sha256);
       done += 1;
     }
     return done;

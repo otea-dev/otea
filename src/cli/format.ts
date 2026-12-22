@@ -2,6 +2,7 @@ import type { Item, ItemView } from '../app/items.ts';
 import type { ValidationReport } from '../app/validate.ts';
 import { anchorOf } from '../core/board/notes.ts';
 import { decisionLines, unreadClause, unreadHowOf } from '../core/board/questions.ts';
+import { moreDays } from '../core/disk.ts';
 import type { Actor } from '../core/item.ts';
 import type { Lease } from '../core/lease.ts';
 import type { Layout } from '../core/modules.ts';
@@ -272,11 +273,15 @@ function byteSize(bytes: number): string {
 }
 
 function evidenceRow(entry: EvidenceRecord): string[] {
-  const { id, role, kind, filename, size, caption, freedAt, deletesAt } = entry;
+  const { id, role, kind, filename, size, caption, freedAt, trashDaysLeft } = entry;
   // A freed file says so: its entry stays, the file is away (app/disk.ts).
-  const day = (at: string) => at.slice(0, 10);
-  const until = deletesAt === undefined ? '' : `, in the trash until ${day(deletesAt)}`;
-  const freed = freedAt === undefined ? '' : `(file freed ${day(freedAt)}${until}) `;
+  const trash =
+    trashDaysLeft === undefined
+      ? ''
+      : trashDaysLeft === 0
+        ? ', in the trash until the next check'
+        : `, in the trash for ${moreDays(trashDaysLeft)}`;
+  const freed = freedAt === undefined ? '' : `(file freed ${freedAt.slice(0, 10)}${trash}) `;
   return [`#${id}`, role, kind, filename, byteSize(size), `${freed}${caption ?? ''}`];
 }
 

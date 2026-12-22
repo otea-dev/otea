@@ -280,8 +280,12 @@ export const detail = {
   'evidence.slider': 'deslizador',
   'evidence.sideBySide': 'lado a lado',
   'evidence.freed': 'Archivo liberado el {date} para ahorrar espacio',
-  'evidence.freedTrash':
-    'Archivo liberado el {date}; se borra el {until} (en la papelera hasta entonces)',
+  'evidence.freedTrash': {
+    one: 'Archivo liberado el {date}; se borra tras {count} día de uso (en la papelera hasta entonces)',
+    other:
+      'Archivo liberado el {date}; se borra tras {count} días de uso (en la papelera hasta entonces)',
+  },
+  'evidence.freedDue': 'Archivo liberado el {date}; se borra en la próxima revisión',
   'evidence.restore': 'Recuperar',
   'evidence.freedMeta': '{size} · adjuntado el {date}',
   'evidence.freedImage': '{file}: esta imagen se liberó para ahorrar espacio.',

@@ -205,8 +205,8 @@ export type Evidence = {
   channel: string;
   // When the file was freed to save disk space: the entry stands, the file is away.
   freedAt?: string;
-  // While the freed file waits in the trash: when it is deleted.
-  deletesAt?: string;
+  // While the freed file waits in the trash: the days of use it has left there.
+  trashDaysLeft?: number;
 };
 
 // A relation as the detail lists it: how it reads from the item, and where the other item stands.

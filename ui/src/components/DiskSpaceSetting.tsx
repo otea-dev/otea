@@ -34,6 +34,8 @@ export function DiskSpaceSetting({
   const [asked, setAsked] = useState<FreeAfterDays>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // Files of the last restore that another program holds.
+  const [held, setHeld] = useState(0);
   if (read.status !== 'ready') {
     return (
       <p className={read.status === 'failed' ? 'action-error t-small' : 'pj-hint'}>
@@ -72,7 +74,12 @@ export function DiskSpaceSetting({
     );
   };
   const choose = (after: 'never' | FreeAfterDays) => write(postFreeAfter(after));
-  const restore = (item: string) => write(postRestore({ item }));
+  const restore = (item: string) =>
+    write(
+      postRestore({ item }).then(({ restored }) => {
+        setHeld(restored.held);
+      }),
+    );
   return (
     <div className="pj-space">
       {takes}
@@ -118,7 +125,10 @@ export function DiskSpaceSetting({
                   {t('space.trash.item', {
                     files: t('common.files', { count: item.files }),
                     size: sizeLabel(item.bytes),
-                    date: dayOf(item.deletesAt),
+                    when:
+                      item.daysLeft === 0
+                        ? t('space.trash.due')
+                        : t('space.trash.after', { count: item.daysLeft }),
                   })}
                 </span>
                 <Button
@@ -133,6 +143,11 @@ export function DiskSpaceSetting({
             ))}
           </ul>
         </div>
+      ) : null}
+      {held > 0 ? (
+        <p className="pj-hint" role="status">
+          {t('space.held', { count: held })}
+        </p>
       ) : null}
       {view.freed.bytes > 0 && view.freed.at !== null ? (
         <p className="pj-hint">

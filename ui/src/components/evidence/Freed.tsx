@@ -20,18 +20,23 @@ export function dayOf(iso: string): string {
   });
 }
 
-export const freedWords = (entry: Pick<Evidence, 'freedAt' | 'deletesAt'>): string => {
+// While it waits in the trash, the days of use left and never a date: they only count while Otea
+// looks.
+export const freedWords = (entry: Pick<Evidence, 'freedAt' | 'trashDaysLeft'>): string => {
   const date = dayOf(entry.freedAt ?? '');
-  return entry.deletesAt === undefined
-    ? t('evidence.freed', { date })
-    : t('evidence.freedTrash', { date, until: dayOf(entry.deletesAt) });
+  const left = entry.trashDaysLeft;
+  if (left === undefined) return t('evidence.freed', { date });
+  return left === 0
+    ? t('evidence.freedDue', { date })
+    : t('evidence.freedTrash', { date, count: left });
 };
 
 function Restore({ evidence }: { evidence: Evidence }) {
   const app = useAppIfAny();
   const [busy, setBusy] = useState(false);
+  // What went wrong, or that another program holds the file (it comes back on its own).
   const [error, setError] = useState<string>();
-  if (evidence.deletesAt === undefined || !app?.session.canConfigure || app.phone) return null;
+  if (evidence.trashDaysLeft === undefined || !app?.session.canConfigure || app.phone) return null;
   return (
     <>
       <span>
@@ -42,7 +47,10 @@ function Restore({ evidence }: { evidence: Evidence }) {
             setBusy(true);
             setError(undefined);
             postRestore({ evidence: evidence.id }).then(
-              () => setBusy(false),
+              ({ restored }) => {
+                setBusy(false);
+                if (restored.held > 0) setError(t('space.held', { count: restored.held }));
+              },
               (failure: unknown) => {
                 setBusy(false);
                 setError(failure instanceof Error ? failure.message : String(failure));
