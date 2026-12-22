@@ -701,6 +701,55 @@ describe('the agents’ processes an update cuts', () => {
     expect(w.textContent).not.toContain('worker-f');
   });
 
+  // The list read at the press takes up to 4 s to come.
+  const pressAndWait = async () => {
+    cutting = { ends: true, lines: [] };
+    await desk(view({ told: true }));
+    const w = await openWindowNow();
+    let come = () => {};
+    cutting = new Promise((done) => {
+      come = () => done({ ends: true, lines: [] });
+    });
+    const button = buttonNamed(w, 'Restart and update') as HTMLButtonElement;
+    await press(button);
+    return {
+      w,
+      button,
+      arrive: async () => {
+        await act(async () => come());
+        await settle();
+      },
+    };
+  };
+
+  it('says it is looking while the list comes, and takes no second press', async () => {
+    const { button, arrive } = await pressAndWait();
+    expect(button.textContent).toContain('Looking at the open agents…');
+    expect(button.disabled).toBe(true);
+    await arrive();
+    expect(calls).toEqual(['restart']);
+  });
+
+  it('does not restart over a window closed while the list came', async () => {
+    const { w, arrive } = await pressAndWait();
+    await press(buttonNamed(w, 'Later'));
+    await arrive();
+    expect(calls).toEqual([]);
+  });
+
+  it('does not restart out of sight, when the app was minimized while the list came', async () => {
+    const { button, arrive } = await pressAndWait();
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      await arrive();
+    } finally {
+      hidden.mockRestore();
+    }
+    expect(calls).toEqual([]);
+    // Back in sight, the button works again.
+    expect(button.disabled).toBe(false);
+  });
+
   // The tray's item, or a download that ended: nobody has the list on the screen.
   it('answers no to a restart over processes the person has not been shown, and lists them', async () => {
     cutting = { ends: true, lines: [{ kind: 'wait', who: 'worker-c', count: 1 }] };
