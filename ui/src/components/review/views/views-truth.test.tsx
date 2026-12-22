@@ -226,6 +226,54 @@ describe('the size said of a capture at several sizes', () => {
   });
 });
 
+describe('a diagram that marks its own changes', () => {
+  it('has no pixel zones laid over it: its list says what changed', async () => {
+    let reads = 0;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          fillRect: () => undefined,
+          drawImage: () => undefined,
+          // The two drawings differ to the eye.
+          getImageData: (_x: number, _y: number, w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4).fill(reads++ % 2 ? 0 : 255),
+          }),
+          createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+          putImageData: () => undefined,
+          measureText: (text: string) => ({ width: text.length * 7 }),
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(64);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(64);
+    const after = file(991, 'flujo.mmd', 'diagram');
+    const before = file(990, 'flujo.mmd', 'diagram');
+    vi.stubGlobal(
+      'fetch',
+      async (input: RequestInfo | URL) =>
+        new Response(
+          String(input).includes('990')
+            ? 'flowchart LR\n  a[Uno] --> b[Dos]\n'
+            : 'flowchart LR\n  a[Uno] --> b[Dos] --> c[Tres]\n',
+        ),
+    );
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <DiagramView item={item(after, before)} />
+      </ReviewContext.Provider>,
+    );
+    for (const ms of [100, 400, 100]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
+    await settle();
+    expect(page.root.textContent).toContain('Tres');
+    expect(page.root.querySelectorAll('.vw-zone')).toHaveLength(0);
+    expect(page.root.textContent).not.toMatch(/zonas? cambi/);
+    vi.restoreAllMocks();
+  });
+});
+
 describe('what changed between two captures', () => {
   // A canvas where the newer capture has one black block the older one does not.
   const canvas = (broken = false, inked = '/new') => {
