@@ -140,7 +140,8 @@ describe('hostile input', () => {
     const pages = Buffer.from(`%PDF-1.4\n${'/Type/Pages'.repeat(90_000)}`);
     expect(await quick(() => pdfFacts(pages))).toBeUndefined();
     const types = Buffer.from(`%PDF-1.4\n${'/Type /Page '.repeat(20_000)}`);
-    expect((await quick(() => pdfFacts(types)))?.pages).toBe(20_000);
+    // Its own room: with the walk's usual 150 ms a slow runner may stop it, and then it says no count.
+    expect((await quick(() => pdfFacts(types, 10_000)))?.pages).toBe(20_000);
     // A walk the budget stopped has counted part of the file: it says no count, never a short one.
     const endless = Buffer.from(`%PDF-1.4\n${'/Type /Page '.repeat(150_000)}`);
     expect(await quick(() => pdfFacts(endless))).toBeUndefined();

@@ -155,16 +155,35 @@ export function isWrapper(row: ProcessRow): boolean {
   return script !== undefined && PACKAGE_RUNNER.test(script);
 }
 
+// The system's own processes: they last as long as the computer runs and are no agent's session.
+const SYSTEM_PROGRAMS = new Set(
+  [
+    'init systemd launchd',
+    'system registry smss csrss wininit winlogon services svchost lsass wmiprvse taskhostw taskeng',
+  ]
+    .join(' ')
+    .split(' '),
+);
+
+// Never noted as an agent's session, nor believed if one was: it would refuse the person for as
+// long as it runs. A harness known by name is the session even as process 1 (a container).
+export function isSystemProcess(row: { pid: number; name: string; command?: string }): boolean {
+  if (SYSTEM_PROGRAMS.has(programOf(row.name))) return true;
+  return row.pid <= 1 && !runsKnownHarness(row);
+}
+
 // The harness session a command started by `start` runs under: the first process above it that is
 // no shell and no wrapper, and so lasts as long as the session does. Undefined when the table does
-// not reach one (a parent it does not list).
+// not reach one (a parent it does not list), or what stands there is the system's own.
 export function harnessOf(rows: readonly ProcessRow[], start: number): number | undefined {
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
   let row = byPid.get(start);
   while (row && !seen.has(row.pid)) {
     seen.add(row.pid);
-    if (!SHELLS.has(programOf(row.name)) && !isWrapper(row)) return row.pid;
+    if (!SHELLS.has(programOf(row.name)) && !isWrapper(row)) {
+      return isSystemProcess(row) ? undefined : row.pid;
+    }
     row = parentOf(byPid, row);
   }
   return undefined;
@@ -245,11 +264,14 @@ function commandRunsHarness(command: string): boolean {
   return harnessWord(program) || (script !== undefined && scriptIsHarness(script));
 }
 
-export function isKnownHarness(rows: readonly ProcessRow[], pid: number): boolean {
-  const row = rows.find((each) => each.pid === pid);
-  if (!row) return false;
+function runsKnownHarness(row: { name: string; command?: string }): boolean {
   if (KNOWN_HARNESS.test(programOf(row.name))) return true;
   return row.command !== undefined && commandRunsHarness(row.command);
+}
+
+export function isKnownHarness(rows: readonly ProcessRow[], pid: number): boolean {
+  const row = rows.find((each) => each.pid === pid);
+  return row !== undefined && runsKnownHarness(row);
 }
 
 // The programs that run a script: what such a process is, only its command line says. Linux names
@@ -279,7 +301,7 @@ const TERMINALS = new Set(
     'konsole yakuake xterm uxterm rxvt urxvt alacritty kitty wezterm wezterm-gui',
     'wezterm-mux-server foot ghostty terminator tilix xfce4-terminal mate-terminal lxterminal',
     'qterminal terminology guake tilda blackbox deepin-terminal io.elementary.t cool-retro-term',
-    'hyper tabby warp warp-terminal orca st sakura rio',
+    'hyper tabby warp warp-terminal orca st sakura rio cosmic-term',
     // Sessions: multiplexers, logins, SSH, WSL.
     'tmux screen zellij login sshd sshd-session tailscaled mosh-server relay sessionleader',
   ]
@@ -290,12 +312,16 @@ const TERMINALS = new Set(
 // The folder an editor installs its remote server in.
 const EDITOR_SERVER = /[\\/]\.(vscode|vscode-insiders|cursor|windsurf|antigravity)-server[\\/]/i;
 
+// Warp's program on a Mac has a name anything could have (`stable`): only its bundle says it is
+// Warp's. macOS names a process by its program's whole path.
+const WARP_BUNDLE = /(^|\/)Warp[A-Za-z]*\.app\/Contents\/MacOS\/[^/]+$/;
+
 function isTerminal(
   byPid: ReadonlyMap<number, ProcessRow>,
   row: ProcessRow,
   program: string,
 ): boolean {
-  if (TERMINALS.has(program)) return true;
+  if (TERMINALS.has(program) || WARP_BUNDLE.test(row.path ?? row.name)) return true;
   // An editor's server on a remote machine (SSH, WSL, a container): a node of its own install.
   if (RUNTIMES.has(program) && row.command !== undefined && EDITOR_SERVER.test(row.command)) {
     return true;
@@ -314,7 +340,7 @@ function isTerminal(
 const EDITORS = new Set(['code', 'codium', 'vscodium', 'cursor', 'windsurf', 'antigravity', 'zed']);
 export const isTerminalProgram = (name: string) => {
   const program = programOf(name);
-  return TERMINALS.has(program) && !EDITORS.has(program);
+  return (TERMINALS.has(program) && !EDITORS.has(program)) || WARP_BUNDLE.test(name);
 };
 
 // An agent by its program's name. An editor whose name a harness also has is no agent by its name:

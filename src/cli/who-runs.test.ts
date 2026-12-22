@@ -90,6 +90,8 @@ describe('whose a command is, from the programs above it', () => {
     ['st', ['bash', 'st', 'systemd'], 'first'],
     ['Sakura', ['bash', 'sakura', 'systemd'], 'first'],
     ['Rio', ['bash', 'rio', 'systemd'], 'first'],
+    ['COSMIC Terminal', ['bash', 'cosmic-term', 'systemd'], 'first'],
+    ['Warp on a Mac', ['zsh', '/Applications/Warp.app/Contents/MacOS/stable', 'launchd'], 'first'],
     [
       'the terminal of a remote VS Code',
       [
@@ -162,6 +164,8 @@ describe('whose a command is, from the programs above it', () => {
     ['a helper nothing knows, the chain broken', ['sh', 'some-helper'], 'ended'],
     ['a helper nothing knows, up to the system', ['zsh', 'some-helper', 'launchd'], 'first'],
     ['a scheduled job', ['bash', 'sh', 'cron', 'systemd'], 'first'],
+    ['a program that is only called stable', ['zsh', 'stable', 'launchd'], 'first'],
+    ['a script given Warp’s path', [['sh', 'sh /Applications/Warp.app/Contents/MacOS/x']], 'ended'],
     ['a Windows scheduled task', ['cmd.exe', 'svchost.exe', 'services.exe'], 'ended'],
     ['a Windows management process', ['cmd.exe', 'WmiPrvSE.exe', 'svchost.exe'], 'ended'],
     [

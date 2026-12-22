@@ -174,6 +174,24 @@ describe('the processes that own a command', () => {
     expect(harnessOf([], 500)).toBeUndefined();
   });
 
+  // A process of the system's own lasts as long as the computer: noted as an agent's session, it
+  // would refuse the person for as long.
+  it.each([
+    [1, 'launchd'],
+    [1, 'anything'],
+    [812, 'systemd'],
+    [812, '/sbin/init'],
+    [812, 'services.exe'],
+    [812, 'svchost.exe'],
+    [812, 'wininit.exe'],
+  ])('names no harness under the system’s own process (%i, %s)', (pid, name) => {
+    const rows = [
+      { pid: 500, parent: pid, name: 'sh' },
+      { pid, parent: 0, name },
+    ];
+    expect(harnessOf(rows, 500)).toBeUndefined();
+  });
+
   it('keeps what it found when a parent is no longer listed', () => {
     const shells = [
       { pid: 500, parent: 600, name: 'sh' },

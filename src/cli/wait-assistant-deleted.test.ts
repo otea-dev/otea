@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openProject, type Project } from '../app/project.ts';
@@ -54,12 +53,16 @@ describe('the assistant’s wait, as a real process, when the project is deleted
     let dataDir: string;
     try {
       dataDir = project.dataDir;
-      await until(() => existsSync(join(dataDir, 'otea.db')), 10_000);
+      // Waiting, with the database open and the folder watched: its beat says so, however slow the
+      // computer that starts it.
+      const waiting = project.db.prepare(
+        "SELECT 1 AS x FROM agents WHERE name = 'sol' AND waiting_at IS NOT NULL",
+      );
+      await until(() => waiting.get() !== undefined, 60_000);
+      expect(waiting.get(), 'the wait never started').toBeDefined();
     } finally {
       project.db.close();
     }
-    // Waiting, with the database open and the folder watched.
-    await new Promise((resolve) => setTimeout(resolve, 3000));
     const { id } = JSON.parse(
       (await cliAt(repo.dir, { OTEA_AGENT: 'claude' })('projects', 'current', '--json')).out,
     );
