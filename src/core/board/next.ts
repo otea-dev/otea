@@ -276,16 +276,19 @@ function valueText(part: Part, input: NextInput, lang: Lang): string {
   if (part.kind === 'yesno') return YES_NO_VALUE[lang][String(value)] ?? String(value);
   if (['choice', 'multi', 'check'].includes(part.kind)) return choiceNames(part, value);
   const text = String(value).trimEnd();
+  const most = input.brief ? VALUE_BRIEF : VALUE_WHOLE;
   const whole =
-    text.length <= VALUE_BRIEF
+    text.length <= most
       ? text
-      : `${text.slice(0, VALUE_BRIEF - 1).trimEnd()}… (the whole of it: otea show ${input.id})`;
+      : `${text.slice(0, most - 1).trimEnd()}… (the whole of it: otea show ${input.id})`;
   // Every line of the value, the later ones indented under its name.
   return whole.split(/\r?\n/).join('\n    ');
 }
 
-// A value longer than this is given up to here in `Starts with`, and read whole with otea show, so
-// every next stays short.
+// A value longer than this is given up to here in `Starts with`, and read whole with otea show. The
+// one who takes the item needs what was asked: cut at the brief's length, a plain request cost a
+// second command that printed the whole item and next's text again.
+const VALUE_WHOLE = 2000;
 const VALUE_BRIEF = 500;
 
 const REASON: Readonly<Record<Missing['reason'], string>> = {
@@ -753,7 +756,9 @@ function partLines(def: BoardDefinition, hands: readonly Hand[], input: NextInpu
       ? `; waived by ${waiver.by}${waiver.reason ? ` (${waiver.reason})` : ''}: hand it off without it`
       : '';
     const line = `  ${mark} ${part.name}: ${req}${waived}${proof}${missing ? ` (${reasonText(missing)})` : ''}${choicesText(part, hand.req !== 'no', langOf(def))}`;
-    if (hand.req === 'no') return [line];
+    // A part the item's own value rules out for now is said in one line: the text is read at every
+    // turn that follows, and its hint comes with it the day it is asked.
+    if (hand.req === 'no' || (!missing && ruledOut(def, hand, hands, input))) return [line];
     // A before and after compare (screenshots): a before and an after that do not match say nothing, so the advice stands where the agent reads the part.
     const loaded =
       part.kind === 'images' && part.show === 'ba' && !waiver
@@ -761,6 +766,22 @@ function partLines(def: BoardDefinition, hands: readonly Hand[], input: NextInpu
         : [];
     return [line, ...(part.hint ? [`      what goes here: ${part.hint}`] : []), ...loaded];
   });
+}
+
+// Asked only on a condition that the value the item already has does not meet. With the value still
+// empty the condition may yet hold, so nothing is ruled out; nor when this same step hands in the
+// field it depends on, which the agent may still change.
+function ruledOut(
+  def: BoardDefinition,
+  hand: Hand,
+  hands: readonly Hand[],
+  input: NextInput,
+): boolean {
+  if (hand.req !== 'when' || !hand.when) return false;
+  const on = hand.when.part;
+  if (hands.some(({ ref, req }) => ref === on && req !== 'no')) return false;
+  const given = String(input.fields[hand.when.part] ?? '').trim();
+  return given !== '' && !whenHolds(def, input, hand.when.part, hand.when.value);
 }
 
 // What a field takes, when it is a choice: the names an agent fills it with. A checklist the
@@ -778,17 +799,27 @@ function choicesText(part: Part, asked: boolean, lang: Lang): string {
 // The analysis matrix weighs items by the fields the board maps to effort, risk and impact
 // (core/board/analysis.ts): an agent doing a step estimates the ones still empty, and the person
 // corrects them.
-function estimateLines(def: BoardDefinition, input: NextInput): string[] {
-  const empty = mappedScales(def)
+function unestimated(def: BoardDefinition, input: NextInput): Part[] {
+  return mappedScales(def)
     .map((role) => rolePart(def, role))
     .filter((part): part is Part => part !== undefined)
     .filter((part) => {
       const value = input.fields[part.id];
       return value === undefined || value === null || value === '';
     });
+}
+
+// The one command takes the estimates as fields, so they cost no call of their own.
+const estimatedInHandoff = (input: NextInput) => input.oneCommand === true && !input.handIn;
+
+function estimateLines(def: BoardDefinition, input: NextInput): string[] {
+  const empty = unestimated(def, input);
   if (empty.length === 0) return [];
   const names = empty.map(({ name }) => name).join(', ');
   const flags = empty.map(({ name }) => ` --field "${name}=…"`).join('');
+  const how = estimatedInHandoff(input)
+    ? 'estimate them in the hand-in below'
+    : `estimate them (otea update ${input.id}${flags})`;
   // What each takes, so the agent never has to look for it elsewhere.
   const lang = langOf(def);
   const values = empty.flatMap((part) => {
@@ -796,7 +827,7 @@ function estimateLines(def: BoardDefinition, input: NextInput): string[] {
     return takes ? [`    ${part.name}: ${takes}`] : [];
   });
   return [
-    `  The person weighs items by ${names}: estimate them (otea update ${input.id}${flags}); they correct you.`,
+    `  The person weighs items by ${names}: ${how}; they correct you.`,
     ...(input.brief ? [] : values),
   ];
 }
@@ -1085,11 +1116,14 @@ function theHandoff(def: BoardDefinition, step: Step, input: NextInput, given: s
   const code = guard !== undefined && branchOf(def, input.fields) !== undefined;
   const pushes = code && guard.guard.push.includes(step.id);
   const flags = `${code ? ' --commit' : ''}${pushes ? ' --push' : ''}`;
-  const command = `  otea handoff ${input.id}${given}${flags}`;
+  const estimates = unestimated(def, input)
+    .map(({ name }) => ` --field "${name}=<…>"`)
+    .join('');
+  const command = `  otea handoff ${input.id}${given}${flags}${estimates}`;
   if (input.brief) return [command];
   return [
     command,
-    `  ${code ? '--commit commits your work (never .otea/) and attaches the diff. ' : ''}Also here: --attach [<part>=]<file>[::<command that made it>], --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. Run it in the foreground and read its answer: a refusal hands nothing in and says what to run again; once handed in, it gives the command that waits for the person.`,
+    `  ${code ? '--commit ["<message>"] commits your work (never .otea/) and attaches the diff. ' : ''}Also here: --attach [<part>=]<file>[::<command that made it>], --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. Run it in the foreground and read its answer: a refusal hands nothing in and says what to run again; once handed in, it gives the command that waits for the person.`,
   ];
 }
 
@@ -1772,7 +1806,7 @@ function matrixLines(def: BoardDefinition): string[] {
     .filter((name): name is string => name !== undefined);
   const [first = ''] = names;
   return [
-    `  The person weighs this board’s items on the Matrix, ${names.join(' × ')}, and fixes the order you take them in: otea next offers them in that order. Estimate ${and(names, 'and')} on every item you create (otea create … --field "${first}=…"), the person’s own included, and on every item you take that lacks them (otea update <id> --field "${first}=…"); the person corrects you.`,
+    `  The person weighs this board’s items on the Matrix, ${names.join(' × ')}, and fixes the order you take them in: otea next offers them in that order. Estimate ${and(names, 'and')} on every item you create (otea create … --field "${first}=…"), the person’s own included, and on every item you take that lacks them (with the hand-in, or otea update <id> --field "${first}=…"); the person corrects you.`,
   ];
 }
 
