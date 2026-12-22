@@ -86,6 +86,8 @@ let clock = 1_000_000;
 const approve = vi.fn();
 const back = vi.fn(async () => null);
 
+const seenMark = { seen: true, verdict: null };
+
 function handIn() {
   const items = (ROUNDS[newest] ?? []).map((id): HandInItem => {
     const own = later[id - 1] as Evidence;
@@ -529,6 +531,38 @@ describe('notes on a phone', () => {
     await leaveNote('Falta la cola');
     await press(/^Devolver/);
     expect(sendBacks()).toEqual([]);
+    await press('A Hacer');
+    expect(sendBacks()[0]?.body.to).toBe('todo.doing');
+  });
+
+  it('counts the notes already on the item where there are several ways back', async () => {
+    const left = [
+      {
+        note: 7,
+        text: 'Falta la cola',
+        anchor: { evidence: 3, filename: 'build.log' },
+        review: true,
+      },
+    ] as unknown as ItemNote[];
+    marks = { 3: seenMark, 4: seenMark, 5: seenMark };
+    const targets = [
+      { to: 'design.doing', label: 'A Diseño' },
+      { to: 'todo.doing', label: 'A Hacer' },
+    ];
+    await open({
+      note: { left, pending: () => true },
+      decide: {
+        seen: 0,
+        approve: { label: 'Aprobar', onClick: approve },
+        back: { label: 'Devolver…', targets, onClick: back },
+      },
+    });
+    await press('Aprobar');
+    expect(approve).not.toHaveBeenCalled();
+    expect(says()).toContain('Dejaste 1 nota');
+    // Sending it back asks which way, with the note counted.
+    await press(/^Devolver \(1\)$/);
+    expect(back).not.toHaveBeenCalled();
     await press('A Hacer');
     expect(sendBacks()[0]?.body.to).toBe('todo.doing');
   });
