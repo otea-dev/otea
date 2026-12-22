@@ -48,6 +48,17 @@ describe('where a note is', () => {
     }
   });
 
+  it.each([
+    ['an empty zone to move to', { op: 'move-zone', node: 'db', zone: '' }, 'zone'],
+    ['a numbered zone to move to', { op: 'move-zone', node: 'db', zone: 3 }, 'zone'],
+    ['a new box’s id with spaces', { op: 'add-node', id: 'a b', label: 'Cache' }, 'id'],
+    ['a new box’s id that is a number', { op: 'add-node', id: 7, label: 'Cache' }, 'id'],
+  ])('refuses %s', (_, change, why) => {
+    expect(parsePlace({ kind: 'proposal', ...change })).toEqual({
+      error: expect.stringContaining(why),
+    });
+  });
+
   it('reads the notes written before the union as the place they meant', () => {
     expect(placeOf({ seconds: 2, x: 1, y: 2, w: 3, h: 4 })).toMatchObject({
       kind: 'time',

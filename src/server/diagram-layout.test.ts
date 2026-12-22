@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { pairDevice } from '../app/devices.ts';
+import { evidenceDir, evidenceFile } from '../app/evidence.ts';
 import { createItem } from '../app/items.ts';
 import type { Project } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
@@ -54,8 +58,36 @@ describe('a diagram’s layout, over the API', () => {
   const positions = async (from: 'desk' | 'phone' = 'desk') =>
     ((await (await call(layout, {}, from)).json()) as { positions: unknown }).positions;
 
+  let dataDir: string;
+  let versions = 0;
+
+  // A version of the diagram on the item, its bytes where the server reads them.
+  const attach = (filename: string, source: string) => {
+    versions += 1;
+    const sha256 = String(versions).padStart(64, '0');
+    mkdirSync(evidenceDir(dataDir), { recursive: true });
+    writeFileSync(evidenceFile(dataDir, sha256), source);
+    insertEvidence(project.db, {
+      itemId: 'CRI-1',
+      role: 'single',
+      module: null,
+      kind: 'diagram',
+      filename,
+      contentType: 'text/plain',
+      size: source.length,
+      sha256,
+      caption: null,
+      createdAt: '2026-11-17T09:00:00.000Z',
+      actor: kiln,
+      channel: 'cli',
+    });
+  };
+  const boxes = (...ids: string[]) =>
+    JSON.stringify({ format: 1, nodes: ids.map((id) => ({ id, label: id })) });
+
   beforeEach(() => {
-    project = memoryProject();
+    dataDir = mkdtempSync(join(tmpdir(), 'otea-layout-'));
+    project = { ...memoryProject(), dataDir };
     const record = createBoard(project, { name: 'Criaturas', lang: 'es' });
     saveDraft(project, record.id, { definition: creatures(), baseVersion: null });
     publishBoard(project, record.id, { moves: {}, by: { kind: 'human', name: 'fede' } });
@@ -66,20 +98,7 @@ describe('a diagram’s layout, over the API', () => {
       actor: kiln,
       channel: 'cli',
     });
-    insertEvidence(project.db, {
-      itemId: 'CRI-1',
-      role: 'single',
-      module: null,
-      kind: 'diagram',
-      filename: 'orders.diagram.json',
-      contentType: 'text/plain',
-      size: 1,
-      sha256: 'a'.repeat(64),
-      caption: null,
-      createdAt: '2026-11-17T09:00:00.000Z',
-      actor: kiln,
-      channel: 'cli',
-    });
+    attach('orders.diagram.json', boxes('api', 'db'));
     server = createServer(project, { token: TOKEN, lan: { addresses: [DESK] } });
     phoneCookie = `otea_device_4400=${pairDevice(server.machine, 'Pixel · Chrome').token}`;
   });
@@ -87,6 +106,34 @@ describe('a diagram’s layout, over the API', () => {
   afterEach(() => {
     server.close();
     project.db.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  it('places a box whose Mermaid name is long, and passes over ids that are no box', async () => {
+    const long = `service_${'x'.repeat(100)}`;
+    attach('flow.mmd', `flowchart LR\n  ${long} --> b\n`);
+
+    const moved = await move({ [long]: { x: 1, y: 2 }, ghost: { x: 3, y: 4 } }, 'desk', 'flow.mmd');
+
+    expect(moved.status).toBe(200);
+    expect(((await moved.json()) as { positions: unknown }).positions).toEqual({
+      [long]: { x: 1, y: 2 },
+    });
+  });
+
+  it('forgets the boxes that left the diagram', async () => {
+    await move({ api: { x: 1, y: 1 }, db: { x: 2, y: 2 } });
+    attach('orders.diagram.json', boxes('api', 'cache'));
+
+    await move({ cache: { x: 3, y: 3 } });
+
+    expect(await positions()).toEqual({ api: { x: 1, y: 1 }, cache: { x: 3, y: 3 } });
+  });
+
+  it('refuses a body larger than any layout', async () => {
+    const response = await move({ api: { x: 1, y: 1 }, pad: 'x'.repeat(200_000) });
+
+    expect(response.status).toBe(413);
   });
 
   it('keeps what the desk or the phone moved, by box, and forgets a box set to null', async () => {
@@ -121,7 +168,6 @@ describe('a diagram’s layout, over the API', () => {
   it('refuses what is no position, and a diagram the item does not have', async () => {
     expect((await move({ api: { x: 'left', y: 1 } })).status).toBe(400);
     expect((await move({ api: { x: 1e9, y: 1 } })).status).toBe(400);
-    expect((await move({ 'a b': { x: 1, y: 1 } })).status).toBe(400);
     expect((await move({ api: { x: 1, y: 1 } }, 'desk', 'other.diagram.json')).status).toBe(404);
     expect(await positions()).toEqual({});
   });

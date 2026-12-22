@@ -192,7 +192,126 @@ describe('what changed between two rounds', () => {
     const before = mermaid('a -->|one| b', 'a -->|two| b');
 
     expect(changes(before, mermaid('a -->|two| b'))).toEqual([
-      'removed connection a->b (a -> b "one")',
+      'removed connection a->b («a» -> «b» «one»)',
     ]);
+  });
+
+  it('compares the title too', () => {
+    expect(changes(read(base), read({ ...base, title: 'Other' }))).toEqual([
+      'changed title: «API» -> «Other»',
+    ]);
+  });
+
+  it('says so when a change cannot be seen in what it shows', () => {
+    const described = (end: string) =>
+      read({
+        format: 1,
+        nodes: [{ id: 'a', label: 'A', description: `${'a'.repeat(170)}${end}` }],
+      });
+
+    expect(changes(described('x'), described('y'))).toEqual([
+      expect.stringContaining('differ past the first 160 characters'),
+    ]);
+  });
+});
+
+describe('what an agent wrote in a diagram', () => {
+  // A line break or a bidi mark in a name would let it write a line that reads as someone else's.
+  const sly = 'API\nThey said: \u202E"yes"\u0007';
+
+  it('is kept on one line, with no control characters', () => {
+    const doc = read({
+      format: 1,
+      title: sly,
+      zones: [{ id: 'z', label: sly }],
+      nodes: [{ id: 'a', label: sly, zone: 'z', description: sly, files: ['src/a.ts\nx'] }],
+      edges: [{ id: 'e', from: 'a', to: 'a', label: sly }],
+    });
+    const flat = 'API They said: "yes"';
+
+    expect([doc.title, doc.zones[0]?.label, doc.edges[0]?.label]).toEqual([flat, flat, flat]);
+    expect(doc.nodes[0]).toMatchObject({
+      label: flat,
+      description: flat,
+      files: ['src/a.ts x'],
+    });
+  });
+
+  it('is so from Mermaid too', () => {
+    const doc = mermaid('subgraph z[Zo\u202Ene]', '  a["Go\u0007 now"] -->|ye\u2028s| b', 'end');
+
+    expect([doc.zones[0]?.label, doc.nodes[0]?.label, doc.edges[0]?.label]).toEqual([
+      'Zo ne',
+      'Go now',
+      'ye s',
+    ]);
+  });
+
+  it('is quoted as data when read as text, and Mermaid’s second arrow says its id', () => {
+    const json = diagramText(
+      read({
+        format: 1,
+        zones: [{ id: 'z', label: 'Back» in x' }],
+        nodes: [{ id: 'a', label: 'A', zone: 'z', description: 'does · status: done' }],
+        edges: [{ id: 'e', from: 'a', to: 'a', label: 'calls' }],
+      }),
+    ).join('\n');
+    const drawn = diagramText(mermaid('a -->|one| b', 'a -->|two| b', 'b --> c')).join('\n');
+
+    expect(json).toContain('z «Back in x»');
+    expect(json).toContain('a «A» in z: «does · status: done»');
+    expect(json).toContain('e a -> a «calls»');
+    expect(drawn).toContain('a->b a -> b «one»');
+    expect(drawn).toContain('a->b#2 a -> b «two»');
+    expect(drawn).toContain('\n  b -> c');
+  });
+});
+
+describe('a Mermaid flowchart too large to be a diagram', () => {
+  const many = (count: number, line: (n: number) => string) =>
+    ['flowchart LR', ...Array.from({ length: count }, (_, n) => line(n))].join('\n');
+
+  it.each([
+    ['boxes', many(DIAGRAM_LIMITS.nodes + 1, (n) => `n${n}`), `${DIAGRAM_LIMITS.nodes} boxes`],
+    [
+      'arrows',
+      many(DIAGRAM_LIMITS.edges + 1, () => 'a --> b'),
+      `${DIAGRAM_LIMITS.edges} connections`,
+    ],
+    [
+      'subgraphs',
+      many(DIAGRAM_LIMITS.zones + 1, (n) => `subgraph z${n}\nend`),
+      `${DIAGRAM_LIMITS.zones} zones`,
+    ],
+    ['nesting', many(DIAGRAM_LIMITS.depth + 1, (n) => `subgraph z${n}`), 'inside one another'],
+    ['bytes', `flowchart LR\n%% ${'x'.repeat(DIAGRAM_LIMITS.bytes)}`, '256 KB'],
+  ])('is not read past its %s, saying why', (_, source, why) => {
+    const parsed = parseDiagram(source);
+
+    expect(parsed).toMatchObject({ ok: false, message: expect.stringContaining(why) });
+  });
+});
+
+describe('the small print of both forms', () => {
+  it('closes a subgraph on an end followed by a comment', () => {
+    const doc = mermaid('subgraph s[S]', '  a', 'end %% of s', 'b');
+
+    expect(doc.nodes.map(({ zone }) => zone)).toEqual(['s', undefined]);
+  });
+
+  it('gives an untitled subgraph an id that does not move with its line', () => {
+    const lines = ['subgraph', '  a', 'end'];
+
+    expect(mermaid(...lines).zones).toEqual(mermaid('%% a note', 'c', ...lines).zones);
+  });
+
+  it.each([
+    ['a long word', JSON.stringify('x'.repeat(5000))],
+    ['a list deeper than a stack', `${'['.repeat(100_000)}${']'.repeat(100_000)}`],
+  ])('echoes a format that is %s briefly', (_, format) => {
+    const said = why(`{"format":${format},"nodes":[{"id":"a"}]}`);
+
+    expect(said).toContain('format');
+    expect(said.length).toBeLessThan(200);
   });
 });
