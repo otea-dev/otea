@@ -38,7 +38,9 @@ html, body { margin: 0; width: ${SIZE.width}px; height: ${SIZE.height}px; overfl
   background-image: radial-gradient(circle, var(--dot) 0.9px, transparent 1.1px);
   background-size: 22px 22px; background-position: 2px 7px;
   -webkit-mask-image: linear-gradient(#000 0 96px, transparent 132px); }
-.edge { position: absolute; inset: 0; border: 1px solid var(--edge); border-radius: 8px; }
+/* Square: Windows rounds the window itself where it rounds windows, and where it does not (10, a
+   server) a rounded line would sit inside square corners. */
+.edge { position: absolute; inset: 0; border: 1px solid var(--edge); }
 .word { position: absolute; left: 0; right: 0; top: 38px; text-align: center; -webkit-font-smoothing: antialiased; }
 ${BRAND_CSS}
 .word .brand { font-size: 60px; }
