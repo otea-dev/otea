@@ -59,9 +59,12 @@ export function fakeFeed(running = '0.20.0') {
     downloads: [] as string[],
     // Every install, by button or on quit; 'no file' is the disaster.
     installed: [] as string[],
+    // An updater that goes on as if nobody had cancelled it.
+    deaf: false,
   };
   const checks = gate();
   const downloads = gate();
+  let moved: ((percent: number) => void) | undefined;
   const run = () => {
     if (state.pointer === undefined) return;
     state.installed.push(state.pointer === state.onDisk ? state.pointer : 'no file');
@@ -75,12 +78,20 @@ export function fakeFeed(running = '0.20.0') {
       state.checked = latest !== undefined && olderThan(running, latest) ? latest : undefined;
       return state.checked;
     },
-    download: async (progress) => {
+    download: async (progress, signal) => {
       const version = state.checked as string;
       state.downloads.push(version);
       if (state.onDisk !== version) state.onDisk = undefined;
+      moved = progress;
       progress?.(1);
-      await downloads.passed();
+      const cancelled = new Promise<void>((done) => {
+        if (!state.deaf) signal?.addEventListener('abort', () => done());
+      });
+      await Promise.race([downloads.passed(), cancelled]);
+      if (signal?.aborted) {
+        state.pointer = undefined;
+        throw new Error('the pretend download was cancelled');
+      }
       if (state.failing > 0 || state.offline) {
         state.failing = Math.max(0, state.failing - 1);
         state.pointer = undefined;
@@ -103,6 +114,8 @@ export function fakeFeed(running = '0.20.0') {
     },
     holdChecks: checks.hold,
     holdDownloads: downloads.hold,
+    // The download under way got this far.
+    progress: (percent: number) => moved?.(percent),
     // The person quits the app.
     quit: () => {
       if (state.handler && state.allowed) run();

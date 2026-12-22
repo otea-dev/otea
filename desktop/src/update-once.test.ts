@@ -7,7 +7,7 @@ import { type Restart, startUpdates, WAKE_AFTER_MS } from './updates.ts';
 
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
-function rig(first?: string) {
+function rig(first?: string, over: Partial<Parameters<typeof startUpdates>[0]> = {}) {
   const feed = fakeFeed('0.19.0');
   if (first) feed.publish(first);
   const phases: string[] = [];
@@ -34,6 +34,7 @@ function rig(first?: string) {
     onNotice: (notice) => offered.push(notice.version),
     onWithdraw: () => offered.push('withdrawn'),
     log: () => {},
+    ...over,
   });
   // What main does with a tap: install only when the flow says so.
   const tap = async () => {
@@ -60,6 +61,109 @@ function rig(first?: string) {
 
 const newest = (said: Restart[]) =>
   said.flatMap((r) => (r.state === 'newer' ? [r.version] : [])).at(-1);
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+describe('a restart nobody sees coming never happens', () => {
+  it('asks before restarting into the newer one it downloaded; a no leaves it ready', async () => {
+    const asked: string[] = [];
+    let calm = false;
+    const r = rig('0.20.0', {
+      confirm: async (version) => {
+        asked.push(version);
+        return calm;
+      },
+    });
+    await settle();
+    r.feed.publish('0.21.0');
+    expect(await r.tap()).toBe(false);
+    expect(asked).toEqual(['0.21.0']);
+    expect(r.phases.at(-1)).toBe('ready:0.21.0');
+    expect(r.feed.state.installed).toEqual([]);
+    // The person's next tap finds nothing newer: it restarts at once, with no second question.
+    calm = true;
+    expect(await r.tap()).toBe(true);
+    expect(asked).toEqual(['0.21.0']);
+    expect(r.feed.state.installed).toEqual(['0.21.0']);
+  });
+
+  it('a cancel while it is asking stops the restart', async () => {
+    const r = rig('0.20.0', { confirm: () => new Promise<boolean>(() => {}) });
+    await settle();
+    r.feed.publish('0.21.0');
+    const tapped = r.tap();
+    await wait(10);
+    r.flow.cancelRestart();
+    expect(await tapped).toBe(false);
+    expect(r.feed.state.installed).toEqual([]);
+  });
+
+  it('says once for each tap that there is a newer one, however far the download gets', async () => {
+    const found: string[] = [];
+    const r = rig('0.20.0', { onNewer: (version) => found.push(version) });
+    await settle();
+    r.feed.publish('0.21.0');
+    const release = r.feed.holdDownloads();
+    const tapped = r.tap();
+    await settle();
+    for (const percent of [10, 40, 90]) r.feed.progress(percent);
+    release();
+    await tapped;
+    expect(found).toEqual(['0.21.0']);
+  });
+});
+
+describe('a download that stops moving', () => {
+  it('is given up, said, and looking works again', async () => {
+    const r = rig('0.20.0', { stallMs: 40 });
+    await settle();
+    r.feed.publish('0.21.0');
+    r.feed.holdDownloads();
+    await r.tick();
+    await wait(150);
+    expect(r.phases.at(-1)).toBe('failed:0.21.0');
+    r.feed.quit();
+    expect(r.feed.state.installed).toEqual([]);
+    const checks = r.feed.state.checks;
+    await r.flow.lookNow();
+    expect(r.feed.state.checks).toBe(checks + 1);
+  });
+
+  it('is given up even when the updater does not answer the cancel', async () => {
+    const r = rig('0.20.0', { stallMs: 40 });
+    await settle();
+    r.feed.publish('0.21.0');
+    r.feed.state.deaf = true;
+    r.feed.holdDownloads();
+    await r.tick();
+    await wait(200);
+    expect(r.phases.at(-1)).toBe('failed:0.21.0');
+  });
+
+  it('is left alone while it moves', async () => {
+    const r = rig('0.20.0', { stallMs: 60 });
+    await settle();
+    r.feed.publish('0.21.0');
+    const release = r.feed.holdDownloads();
+    await r.tick();
+    for (let percent = 1; percent <= 6; percent++) {
+      await wait(30);
+      r.feed.progress(percent);
+    }
+    release();
+    await wait(10);
+    expect(r.phases.at(-1)).toBe('ready:0.21.0');
+  });
+
+  it('waking from sleep looks again, however recent the last look', async () => {
+    const r = rig('0.20.0');
+    await settle();
+    r.feed.publish('0.21.0');
+    r.flow.awake();
+    await settle();
+    expect(r.phases.at(-1)).toBe('ready:0.21.0');
+  });
+});
 
 describe('one restart, however many versions behind', () => {
   it('keeps looking after one is ready, and the newer takes its place', async () => {
