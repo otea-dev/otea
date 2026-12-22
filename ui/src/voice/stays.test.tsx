@@ -96,6 +96,12 @@ const open = async (phone = false) => {
   return page.root;
 };
 const mic = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('.vc-mic');
+// A tap on the microphone, and what it opens: the first one brings dictation's chunk, which on a
+// busy machine takes longer than the page's own turns.
+const tapMic = async (root: HTMLElement) => {
+  await press(mic(root));
+  for (let i = 0; i < 400 && !root.querySelector('.vc-box'); i++) await settle();
+};
 const speak = async () => {
   await act(async () => chunk(new Float32Array(RATE).fill(0.2)));
   await settle();
@@ -111,7 +117,7 @@ it('is not offered where the browser gives no microphone (plain HTTP)', async ()
 it('asks before anything is downloaded, saying the size and that the audio stays', async () => {
   const sent = stubServer();
   const root = await open();
-  await press(mic(root));
+  await tapMic(root);
   const box = root.querySelector('.vc-box');
   expect(box?.textContent).toContain(`${Math.round(bytesOf(MODELS.parakeet) / 1e6)} MB`);
   expect(box?.textContent).toContain('El audio no sale de este dispositivo');
@@ -131,7 +137,7 @@ it('writes at the caret, and sends nothing until the person presses Send', async
   await typeInto(field, 'Hola  y adiós');
   field.focus();
   field.setSelectionRange(5, 5);
-  await press(mic(root));
+  await tapMic(root);
   await speak();
   // While listening: the words so far are marked as provisional, not by colour alone, and nothing
   // can be sent.
@@ -159,7 +165,7 @@ it('leaving the conversation closes the microphone and keeps the words in its dr
   have = true;
   let root = await open();
   await typeInto(root.querySelector('textarea'), 'Antes.');
-  await press(mic(root));
+  await tapMic(root);
   await speak();
   page?.unmount();
   await settle();
@@ -173,7 +179,7 @@ it('cancel leaves what was typed as it was', async () => {
   const root = await open();
   const field = root.querySelector('textarea') as HTMLTextAreaElement;
   await typeInto(field, 'Lo que escribí');
-  await press(mic(root));
+  await tapMic(root);
   await speak();
   await press(buttonNamed(root, 'Cancelar'));
   expect(field.value).toBe('Lo que escribí');
