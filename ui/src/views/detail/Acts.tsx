@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
 import { type AnswerWords, refusalOf } from '../../api.ts';
@@ -22,7 +22,7 @@ import type { ItemView, TypeView } from '../../types.ts';
 import type { PressHow } from './caution.ts';
 import { closerOf, type Facts } from './facts.ts';
 import { reopenedToastOf, resumedToastOf, stuckToastOf, toastOf } from './frame.ts';
-import { decisionHeld, dropDecision, holdDecision } from './item-motion.ts';
+import { decisionHeld, dropDecision, holdDecision, keepFocusFrom } from './item-motion.ts';
 import { type Lands, type MoveChoice, type MovePlan, moveSaysOf } from './moves.ts';
 import { answerDraftKeyOf, draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import { PickForm, type PickMade } from './PickForm.tsx';
@@ -276,8 +276,17 @@ export function Acts({
   const sendRow = useRef<HTMLDivElement>(null);
   const following = useRef<(() => void) | null>(null);
   const freeBox = useRef<HTMLTextAreaElement>(null);
-  // The question's block, which gathers once its answer stands in the data.
-  const qa = useRef<HTMLElement>(null);
+  // The question's block, which gathers once its answer stands in the data. The callback is one for
+  // good, so what it returns runs only as the block leaves.
+  const qa = useRef<HTMLElement | null>(null);
+  const qaBlock = useCallback((node: HTMLElement | null) => {
+    qa.current = node;
+    if (!node) return;
+    return () => {
+      qa.current = null;
+      keepFocusFrom(node);
+    };
+  }, []);
   useEffect(() => () => following.current?.(), []);
   const agent = facts.agent;
   const says = (c: MoveChoice | null) =>
@@ -589,7 +598,7 @@ export function Acts({
         .then(() => dropDraft(draftStore(), answerKey), refusedBy);
     };
     body = (
-      <section className="qa" data-key="qa" ref={qa}>
+      <section className="qa" data-key="qa" ref={qaBlock}>
         <div className="margin-label">
           {t('sheet.qa.asks', { agent: agent ?? '—' })}
           <span>{ago}</span>

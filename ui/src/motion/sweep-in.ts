@@ -34,11 +34,14 @@ export function resolveIn(block: HTMLElement): () => void {
 export function sweepIn(
   box: HTMLElement,
   blocks: readonly HTMLElement[],
-  // The line has gone.
+  // The line has gone, or there was none to draw.
   done?: () => void,
 ): () => void {
-  if (pageHidden() || blocks.length === 0) return () => {};
-  if (reduced()) return stopAll(blocks.map(fade));
+  if (pageHidden() || blocks.length === 0 || reduced()) {
+    const stop = stopAll(pageHidden() ? [] : blocks.map(fade));
+    done?.();
+    return stop;
+  }
   // Measured once: nothing is read while it moves.
   const w = box.offsetWidth;
   const h = box.offsetHeight;
