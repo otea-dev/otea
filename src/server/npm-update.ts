@@ -6,10 +6,13 @@
 // itself here.
 //
 // How it knows: the command's own daily check and its stored answer (`latestKnown`, update-check.json:
-// a day has one request however many ask, and OTEA_NO_UPDATE_CHECK turns off both). An answer is data:
-// a plain x.y.z that is newer, or nothing. The words of the version are fetched from its GitHub
-// release only when the window is opened, by the one reader the app uses.
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+// a day has one request however many ask, and OTEA_NO_UPDATE_CHECK turns off both). The command the
+// window gives installs the latest there is, so opening that window or copying the command asks
+// again (at most once a minute): the version named is the one installed, and when the registry does
+// not answer the view says the look failed. An answer is data: a plain x.y.z that is newer, or
+// nothing. The words of the versions are fetched from their GitHub releases only when the window is
+// opened, by the one reader the app uses.
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -20,9 +23,9 @@ import {
   latestStored,
   registryDue,
 } from '../cli/update-notice.ts';
-import { fetchNotes } from '../core/notes-fetch.ts';
+import { fetchNotes, fetchVersions } from '../core/notes-fetch.ts';
 import { type Memory, readMemory, UpdateCenter, type UpdateView } from '../core/update-center.ts';
-import { type Read, readNotes, VERSION } from '../core/whats-new.ts';
+import { packedVersions, type Read, readNotes, VERSION } from '../core/whats-new.ts';
 
 const STORE_FILE = 'desk-update.json';
 const RELEASES_URL = 'https://github.com/otea-dev/otea/releases/latest';
@@ -31,6 +34,8 @@ const RELEASES_URL = 'https://github.com/otea-dev/otea/releases/latest';
 // request every ten minutes is not what the command does.
 const LOOK_EVERY_MS = 10 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
+// An answer this recent is still the latest for a window that asks again.
+const FRESH_MS = 60_000;
 
 export type Via = 'npm' | 'pnpm' | 'yarn' | 'volta';
 
@@ -92,6 +97,8 @@ export class NpmUpdate {
   private lookedAt: number | undefined;
   private looking: Promise<void> | undefined;
   private asking: Promise<void> | undefined;
+  // When the registry last answered this server (with no home, nothing else remembers it).
+  private answeredHere: number | undefined;
   private readonly o: NpmUpdateOptions;
 
   constructor(options: NpmUpdateOptions) {
@@ -126,6 +133,8 @@ export class NpmUpdate {
       },
       fetchNotes:
         o.notesOf ?? ((version) => fetchNotes((url, init) => o.fetch(url, init), version)),
+      fetchVersions: () => fetchVersions((url, init) => o.fetch(url, init)),
+      packedVersions: () => packedVersions(readdirSync, o.words),
       onChange: () => {},
     });
     // A server that has just started answers what the stored check already knows, not «none» while it
@@ -170,8 +179,10 @@ export class NpmUpdate {
         isNewer(heard.latest, this.o.version);
       if (newer && heard.latest !== undefined) this.center.set('link', heard.latest);
       else if (heard.answered) this.center.set('none');
-      if (heard.answered) this.center.answered((this.o.now ?? Date.now)());
-      else this.center.failedLook();
+      if (heard.answered) {
+        this.answeredHere = (this.o.now ?? Date.now)();
+        this.center.answered(this.answeredHere);
+      } else this.center.failedLook();
     })().finally(() => {
       if (this.asking === run) this.asking = undefined;
     });
@@ -230,10 +241,13 @@ export class NpmUpdate {
     return this.center.view();
   }
 
-  // The window was opened: the words of the new version are read now, from its release.
+  // The window was opened, or its command copied: the registry is asked again unless it answered just
+  // now, then the words of the new version are read, from its release.
   async words(): Promise<UpdateView> {
     // The window only opens on a version already found; the look is waited for only if it was not.
     await this.look();
+    const at = Math.max(this.answeredHere ?? 0, answeredAtStored(this.o.home) ?? 0);
+    if (!checkIsOff(this.o.env) && (this.o.now ?? Date.now)() - at >= FRESH_MS) await this.ask();
     await this.center.wantWords();
     return this.center.view();
   }

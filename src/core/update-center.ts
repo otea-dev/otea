@@ -349,8 +349,9 @@ export class UpdateCenter {
   wantWords(): Promise<void> {
     const { next } = this;
     if (next === undefined) return Promise.resolve();
-    if (this.asked === undefined || this.notes.state === 'missing' || this.earlier?.unknown)
-      return this.askWords(next);
+    if (this.asked === undefined || this.notes.state === 'missing') return this.askWords(next);
+    // Which versions are in between was not heard: asked again on its own.
+    if (this.earlier?.unknown) this.asked = this.askEarlier(next);
     return this.asked;
   }
 
