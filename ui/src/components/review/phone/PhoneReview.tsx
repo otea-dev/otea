@@ -47,7 +47,7 @@ import {
   type ReviewNote,
 } from '../notes.ts';
 import { ICON, stateWord, useOlderRound } from '../Rail.tsx';
-import { forgetDrafts, useDrafts } from '../unsent.ts';
+import { forgetDrafts, useDrafts, useUnsentIn } from '../unsent.ts';
 import { useHandIn } from '../use-hand-in.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
@@ -232,7 +232,8 @@ function Body({
   // What of this item still waits in the phone's queue for this project, a reload between or not.
   const inQueue = captures.filter((c) => c.review?.item === task && c.project === project);
   const waiting = inQueue.filter((c) => c.refused === undefined);
-  const refused = inQueue.length - waiting.length;
+  // Refused by the computer: read as the item page reads them.
+  const { refused } = useUnsentIn(project, task);
   // The ones written before this page was opened.
   const earlierQueued = inQueue.filter((c) => ![...went.values()].some((s) => s.id === c.id));
   const unsent = [...drafts.values()].filter((d) => d.text.trim() !== '');
@@ -487,7 +488,7 @@ function Body({
     unseen: count.unseen,
     total: count.total,
     flagged: flagged.length,
-    notes: comments + waiting.length + unsent.length,
+    notes: comments + waiting.length + unsent.length + refused,
     ...(hand ? {} : { unread: true }),
   };
   const ask = asked && approval ? askLine(what, approval.ask, approval.label) : null;
