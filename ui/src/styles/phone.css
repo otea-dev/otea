@@ -1277,7 +1277,9 @@
 .p-branch[open] > summary .ic {
   transform: rotate(180deg);
 }
-.p-branch .p-more .s.warn {
+.p-branch .p-more .n {
+  flex: none;
+  font: 400 12px var(--sans);
   color: var(--warn);
 }
 /* The rounds of the step, one segment: Ronda N · … · Comparar. */

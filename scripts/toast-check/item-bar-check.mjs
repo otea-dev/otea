@@ -213,6 +213,18 @@ try {
     );
     await context.close();
   }
+  // A closed fold never hides a problem: the branch's count is whole beside a long branch name.
+  {
+    const { page, context } = await open('review', 390, 844, true);
+    const count = await page.evaluate(() => {
+      const el = document.querySelector('.p-item details.p-branch > summary .n');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { cut: el.scrollWidth > el.clientWidth + 1, right: innerWidth - r.right };
+    });
+    say('phone branch count whole', !!count && !count.cut && count.right >= 0, count);
+    await context.close();
+  }
   // The bar over the page ends at the column's edge, on a wide window.
   for (const [w, h] of [
     [2560, 1440],

@@ -1339,16 +1339,11 @@ export function PhoneItem(p: PhoneItemProps) {
           <details className="p-fold-sec p-branch" data-c>
             <summary className="p-more">
               <span className="l">{t('iv2.f.integration')}</span>
-              <span className={branchNotices ? 's warn' : 's'}>
-                {[
-                  guarded ? item.fields[guarded.id] : undefined,
-                  branchNotices
-                    ? t('iv2.f.integrationNotices', { count: branchNotices })
-                    : undefined,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
+              <span className="s">{guarded ? item.fields[guarded.id] : null}</span>
+              {/* Apart from the branch's name, which is cut where it is long: never the count. */}
+              {branchNotices ? (
+                <span className="n">{t('iv2.f.integrationNotices', { count: branchNotices })}</span>
+              ) : null}
               <Icon name="chevron" />
             </summary>
             <div className="p-fold-body">
