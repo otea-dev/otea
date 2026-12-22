@@ -61,6 +61,10 @@ export function CodeView({ item }: { item: ReviewItem }) {
   }, [texts, isDiff, item.after.filename]);
   const hasPrior = !!item.before && isDiff;
   const notes = review.notesOf(item);
+  // Drawn: the file counts as seen if it stands.
+  const { showing } = review;
+  const drawn = texts.status === 'ready' && !!diff;
+  useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
 
   // The size, for the rail.
   useEffect(() => {

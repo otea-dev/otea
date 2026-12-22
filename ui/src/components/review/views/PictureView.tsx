@@ -16,11 +16,12 @@ import type { Evidence } from '../../../types.ts';
 import { inPercent } from '../../annotate/spot.ts';
 import { Camera } from '../../viewer/camera.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
-import { diffAsync, shareWord } from '../../viewer/diff.ts';
+import { diffAsync } from '../../viewer/diff.ts';
 import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
 import { alignedDiff, type Band } from '../align-diff.ts';
 import { composing, useReview } from '../context.tsx';
+import { diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
 import { rv } from '../words.ts';
@@ -53,7 +54,13 @@ type Result = {
   zones: Rect[];
   inserted: Band[];
   removed: Band[];
+  // How much of its size the capture was compared at.
+  scale: number;
 };
+
+// What Space presses on its own when the keyboard is on it: never the view's then.
+const pressable = (el: HTMLElement): boolean =>
+  !!el.closest?.('button, a[href], summary, [role="button"]');
 
 const MAX_PIXELS = 9_000_000;
 
@@ -236,6 +243,7 @@ export function PictureView({
               zones: d.zones.map(back),
               inserted: bands(d.inserted),
               removed: bands(d.removed),
+              scale: f,
             },
           }));
         } else {
@@ -262,6 +270,7 @@ export function PictureView({
               zones: out.zones.map((r) => ({ x: r.x / f2, y: r.y / f2, w: r.w / f2, h: r.h / f2 })),
               inserted: [],
               removed: [],
+              scale: f2,
             },
           }));
         }
@@ -355,12 +364,19 @@ export function PictureView({
     review.pin(item, ev, anchor);
   };
 
-  // What is on the screen, loaded, counts as seen: the file of the size shown.
-  const onScreen = ready ? (after ?? before)?.evidence.id : undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file shown
-  useEffect(() => {
-    if (onScreen !== undefined && (!compact || open)) review.showing?.(onScreen);
-  }, [onScreen]);
+  // What is drawn on the screen: both pictures when two are laid together, else the one shown.
+  // Nothing while they load, or when they could not be opened.
+  const drawn = ready && loaded.state === 'ready' && (!compact || open);
+  const together = mode !== 'one';
+  const seenAfter = drawn && (together || side === 'after') ? after?.evidence.id : undefined;
+  const seenBefore = drawn && (together || side === 'before') ? before?.evidence.id : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file drawn
+  useEffect(() => (seenAfter === undefined ? undefined : review.showing?.(seenAfter)), [seenAfter]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file drawn
+  useEffect(
+    () => (seenBefore === undefined ? undefined : review.showing?.(seenBefore)),
+    [seenBefore],
+  );
 
   // With the tool on, Enter marks the middle of what is in sight: the keyboard's way to a point.
   const markMiddle = () => {
@@ -409,7 +425,7 @@ export function PictureView({
       else if (key === 'Enter' && marking && !t.closest('button, a')) middle.current();
       else if (key === 'm' || key === 'M') {
         if (both) setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length] ?? 'one');
-      } else if (key === ' ' && mode === 'one' && both) {
+      } else if (key === ' ' && mode === 'one' && both && !pressable(t)) {
         if (!e.repeat) {
           (window as unknown as { __rvSpace?: number }).__rvSpace = performance.now();
           setPeek(true);
@@ -420,7 +436,7 @@ export function PictureView({
       if (did) used();
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || mode !== 'one' || !both) return;
+      if (e.key !== ' ' || mode !== 'one' || !both || pressable(e.target as HTMLElement)) return;
       setPeek(false);
       const t0 = (window as unknown as { __rvSpace?: number }).__rvSpace ?? 0;
       if (performance.now() - t0 < 260) setShowing((s) => (s === 'after' ? 'before' : 'after'));
@@ -570,33 +586,37 @@ export function PictureView({
               <span>{rv('diff.failed')}</span>
             ) : !done ? (
               <span>{rv('diff.working')}</span>
-            ) : done.changed === 0 && done.inserted.length === 0 ? (
-              <span>{rv('diff.none')}</span>
             ) : (
               <>
                 <span>
-                  {done.changed > 0
-                    ? `${rv('diff.share', { share: shareWord(done.changed, done.total, decimal) })} · `
-                    : ''}
-                  {rv('diff.zones', { count: done.zones.length })}
-                  {done.inserted.length > 0
-                    ? ` · ${rv('diff.inserted', { px: Math.round(done.inserted.reduce((s, b) => s + b.h, 0)) })}`
-                    : ''}
-                  {done.removed.length > 0
-                    ? ` · ${rv('diff.removed', { px: Math.round(done.removed.reduce((s, b) => s + b.h, 0)) })}`
-                    : ''}
+                  {diffWords(
+                    {
+                      changed: done.changed,
+                      total: done.total,
+                      zones: done.zones.length,
+                      inserted: done.inserted.reduce((s, b) => s + b.h, 0),
+                      removed: done.removed.reduce((s, b) => s + b.h, 0),
+                      scale: done.scale,
+                      sameBytes: !changed,
+                    },
+                    decimal,
+                  )}
                 </span>
-                <button
-                  type="button"
-                  className="btn quiet icon sm"
-                  aria-label={rv('diff.prev')}
-                  onClick={() => stepZone(-1)}
-                >
-                  <Icon name="up" />
-                </button>
-                <button type="button" className="btn quiet sm" onClick={() => stepZone(1)}>
-                  {rv('diff.next')} <kbd>F</kbd>
-                </button>
+                {done.zones.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn quiet icon sm"
+                      aria-label={rv('diff.prev')}
+                      onClick={() => stepZone(-1)}
+                    >
+                      <Icon name="up" />
+                    </button>
+                    <button type="button" className="btn quiet sm" onClick={() => stepZone(1)}>
+                      {rv('diff.next')} <kbd>F</kbd>
+                    </button>
+                  </>
+                ) : null}
               </>
             )}
           </div>

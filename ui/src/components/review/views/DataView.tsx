@@ -255,6 +255,10 @@ export function DataReview({ item }: { item: ReviewItem }) {
           : `${json.changes.length} ${rv('data.changes').toLowerCase()}`,
       );
   }, [table, json, texts, item, review]);
+  // Drawn: the file counts as seen if it stands.
+  const { showing } = review;
+  const drawn = texts.status === 'ready' && (!!table || !!json);
+  useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
   if (texts.status === 'loading') return <p className="rv-wait">{rv('opening')}</p>;
   if (texts.status === 'failed') return <p className="rv-wait">{rv('failed')}</p>;
   if (isJson) return <Json item={item} before={texts.before} after={texts.after} />;

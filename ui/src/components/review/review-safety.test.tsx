@@ -90,7 +90,13 @@ beforeEach(() => {
   round = 2;
   verdicts = new Map();
   posts = [];
-  onMark = () => json(hand());
+  // The server keeps what it is told and answers with it.
+  onMark = (post) => {
+    const { evidence, verdict } = post.body as { evidence: number; verdict?: Verdict | null };
+    if (verdict) verdicts.set(evidence, verdict);
+    else if (verdict === null) verdicts.delete(evidence);
+    return json(hand());
+  };
   onSendBack = () => json({ item: { state: 'x' } });
   content = async () => new Response('una línea\n');
   now = Date.UTC(2026, 11, 21, 12);
@@ -276,7 +282,8 @@ describe('sending back', () => {
       answer(json({ error: { code: 'invalid_transition', message: 'El ítem cambió.' } }, 409));
     });
     await rest(100);
-    expect(alerts()).toContain('El ítem cambió.');
+    // The product's words for a move it did not make (refusalOf).
+    expect(alerts()).toContain('Otea no lo movió');
   });
 
   it('goes back to the step picked, in the one request', async () => {

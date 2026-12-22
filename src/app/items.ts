@@ -909,7 +909,8 @@ function assertDraftPublished(ctx: Context, id: string, closes: Closing | undefi
 
 export function moveItem(ctx: Context, input: MoveItemInput, now = systemClock): Item {
   const { db } = ctx;
-  return transaction(db, () => {
+  // Also part of a larger atomic act: a review's send-back to the way picked (app/send-back.ts).
+  return joinTransaction(db, () => {
     const item = requireWritableItem(db, input.id);
     const type = typeOfItem(ctx, item);
     const { workflow } = type;

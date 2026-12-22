@@ -15,8 +15,11 @@ export type ReviewApi = {
   draft: { item: string; anchor: Anchor } | null;
   // A change's size, in words, for the rail.
   size: (item: ReviewItem, label: string) => void;
-  // A picture is on the screen, loaded: it counts as seen once it stays a moment.
-  showing?: (evidence: number) => void;
+  // A file's content is drawn on the screen: it counts as seen if it stands there half a second.
+  // Every view calls it once it has drawn, never while loading or when it could not, and keeps what
+  // it answers to say the content left the screen:
+  //   useEffect(() => (drawn ? showing(file.id) : undefined), [drawn, file.id]);
+  showing: (evidence: number) => () => void;
   // A file of the round the person has not seen yet.
   unseen?: (evidence: number) => boolean;
   // The files as the product reads them (a log, an audio): the reader it always had.

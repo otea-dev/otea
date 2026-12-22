@@ -86,7 +86,7 @@ import { History } from './History.tsx';
 import { historyOf, withoutSaidAbove } from './history.ts';
 import { landsAfterText } from './lands-after.ts';
 import { useLocalBehind } from './local-behind.ts';
-import { useMergeOnly } from './merge-only.ts';
+import { mergeOnlyText, useMergeOnly } from './merge-only.ts';
 import { useMergedOutside } from './merged-outside.ts';
 import { draftWaitsOf, type MoveChoice, planMoves } from './moves.ts';
 import { NotesForm } from './NotesForm.tsx';
@@ -711,9 +711,10 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const [seen, markSeen] = useOpened(item.id, app.session.canWrite);
   const readAt = reading?.item === item.id ? reading : null;
   const shownId = readAt?.open ? readable[readAt.at]?.id : undefined;
+  // The phone's reader opens a file by showing it; the desk's review says when one was drawn.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per file shown
   useEffect(() => {
-    if (shownId !== undefined) markSeen(shownId);
+    if (shownId !== undefined && app.phone) markSeen(shownId);
   }, [shownId, item.id]);
   const [start, setStart] = useState<ReaderPick | undefined>(undefined);
   // Opened to write a note on `start` (a line of the inline diff), not to read it.
@@ -777,7 +778,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const choices = plan.primary ? [plan.primary, ...plan.quiet] : plan.quiet;
   const approveChoice = choices.find((c) => c.kind === 'approve' && !c.blocked);
   const backChoice = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
-  const severalBacks = plan.quiet.filter((c) => c.kind === 'sendback' && !c.blocked).length > 1;
+  const backs = plan.quiet.filter((c) => c.kind === 'sendback' && !c.blocked);
+  const severalBacks = backs.length > 1;
   const deciding = mode === 'moves' && app.session.canWrite && !!(approveChoice || backChoice);
   const decide = deciding
     ? {
@@ -788,8 +790,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         back: !backChoice
           ? undefined
           : severalBacks
-            ? // Which step it goes back to is the person's choice, made on the page.
-              { label: backChoice.label, onClick: () => pressMove(backChoice.move.to) }
+            ? // Which step it goes back to is the person's choice: on the page, or in the desk's
+              // review among its targets.
+              {
+                label: backChoice.label,
+                onClick: () => pressMove(backChoice.move.to),
+                targets: backs.map((c) => ({ to: c.move.to, label: c.label })),
+              }
             : {
                 label: t('notes.back.sendPlain'),
                 comments: reviewComments.length,
@@ -805,10 +812,17 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               onClick: () => {
                 if (careful.press(approveChoice) === null) pressMove(approveChoice.move.to);
               },
+              // The review asked, the page's question with its own: the page's button, pressed
+              // for it, goes through.
+              confirm: () => {
+                careful.letThrough(approveChoice.move.to);
+                pressMove(approveChoice.move.to);
+              },
             }
           : undefined,
         warn: careful.line || undefined,
         notices: notices.map(({ text }) => text),
+        extra: merge ? mergeOnlyText(merge) : undefined,
       }
     : undefined;
   // What holds Aprobar back (a link, a part still open) is said in the review too, its button off.
@@ -1369,6 +1383,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   noted={noted}
                   seen={seen}
                   decide={reviewDecide}
+                  onSeen={markSeen}
                   start={start}
                   write={write}
                   note={readerNote}

@@ -266,7 +266,12 @@ describe('the review of a hand-in', () => {
     expect(post?.body).toMatchObject({
       round: 2,
       notes: [{ text: 'Hay que cambiarlo.', anchor: { evidence: 1, place: { kind: 'item' } } }],
-      verdicts: [{ evidence: 1, verdict: 'fix' }],
+      // The verdict went by its own request when it was given: none is written over here.
+      verdicts: [],
+    });
+    expect(sent.find((s) => s.url.endsWith('/review-marks'))?.body).toMatchObject({
+      evidence: 1,
+      verdict: 'fix',
     });
   });
 

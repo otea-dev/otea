@@ -229,6 +229,11 @@ export function VideoView({ item }: { item: ReviewItem }) {
 
   const unreadable = isGif && gifA.failed;
   const decimal = language() === 'es' ? ',' : '.';
+  // Drawn, a frame of it: the file counts as seen if it stands.
+  const [loaded, setLoaded] = useState<number | null>(null);
+  const { showing: onScreen } = review;
+  const drawn = isGif ? !!gifA.gif : loaded === after.id;
+  useEffect(() => (drawn ? onScreen(after.id) : undefined), [drawn, onScreen, after.id]);
 
   const paneOf = (which: 'after' | 'before') => {
     const file = which === 'after' ? after : before;
@@ -258,6 +263,7 @@ export function VideoView({ item }: { item: ReviewItem }) {
             muted
             playsInline
             preload="auto"
+            onLoadedData={which === 'after' ? () => setLoaded(after.id) : undefined}
             onLoadedMetadata={(e) => {
               const d = e.currentTarget.duration;
               if (Number.isFinite(d)) setDurations((x) => ({ ...x, [ref]: d }));

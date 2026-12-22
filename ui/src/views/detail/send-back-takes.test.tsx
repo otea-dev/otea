@@ -226,11 +226,15 @@ describe('Devolver inside the reader', () => {
 
   it('marks no file as opened before it is drawn, whatever the review opens on', async () => {
     const sent = stubServer((path) => (path.endsWith('/hand-in') ? hand : undefined));
+    // The picture never arrives, so nothing of it is seen.
+    const never = vi
+      .spyOn(HTMLImageElement.prototype, 'decode')
+      .mockImplementation(() => new Promise<void>(() => undefined));
     const root = open(review(0));
     await openReader(root);
-    // The picture never loads here, so nothing of it was seen.
-    await frames(10);
+    await frames(40);
     expect(sent.filter((s) => s.url.endsWith('/opened'))).toEqual([]);
+    never.mockRestore();
   });
 
   it('sends the item back with the comments already left, without asking again', async () => {

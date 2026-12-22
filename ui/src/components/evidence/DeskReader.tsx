@@ -125,7 +125,13 @@ export function DeskReader({
   note,
   start,
   write,
-}: PaneProps & { open: boolean; onClose: () => void }) {
+  onSeen,
+}: PaneProps & {
+  open: boolean;
+  onClose: () => void;
+  // A file was drawn and stood on the screen: it counts as opened from here, not from being asked.
+  onSeen?: ((evidence: number) => void) | undefined;
+}) {
   return (
     <Review
       open={open}
@@ -137,6 +143,7 @@ export function DeskReader({
       note={note}
       start={start}
       write={write}
+      onSeen={onSeen}
       renderFile={renderFile}
     />
   );

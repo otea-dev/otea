@@ -178,22 +178,29 @@ export type ReaderDecide = {
         // It does the send-back itself, where it is: a host that closes the reader first for a move
         // (the phone's) leaves it open for this one.
         direct?: true;
+        // Where there is more than one way back: the desk's review offers them and sends to the
+        // one picked, with its notes, as one act.
+        targets?: readonly { to: string; label: string }[];
       }
     | undefined;
   // `hold`: true when the move waits for a second press (its line shows here in `warn`), so a
-  // host that closes the reader first leaves it open instead. `ask`: what the page asks before
-  // this approval; when set, the first `onClick` only asks. `blocked`: why it cannot be approved.
+  // host that closes the reader first leaves it open instead. For the desk's review, which asks
+  // itself: `ask`, what the page would ask before this approval; `confirm`, approve now, the
+  // question answered (called once, on the review's own second press); `blocked`, why it cannot.
   approve?:
     | {
         label: string;
         onClick: () => void;
         hold?: () => boolean;
         ask?: string | undefined;
+        confirm?: () => void;
         blocked?: string | undefined;
       }
     | undefined;
   // What waits for the second press, said where the person is: a refusal-weight line, never a hold.
   warn?: string | undefined;
+  // A note that stands with the notices beside Aprobar (a round that only merges main in).
+  extra?: string | undefined;
   // What the person should know before Aprobar (the attached diff is not what lands, what the
   // assistant advised), the same lines the page says beside the button: advice, never a hold.
   notices?: readonly string[] | undefined;

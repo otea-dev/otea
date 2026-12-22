@@ -1,4 +1,5 @@
 import type { Channel } from '../core/authority.ts';
+import { isClosed, positionOf } from '../core/board/engine.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Verdict } from '../core/hand-in.ts';
 import type { Actor } from '../core/item.ts';
@@ -6,7 +7,7 @@ import type { Surface } from '../core/surface.ts';
 import { joinTransaction } from '../store/database.ts';
 import type { Context } from './context.ts';
 import { newestRound } from './hand-in-rounds.ts';
-import { requireItem } from './items.ts';
+import { moveItem, requireItem, workflowOf } from './items.ts';
 import { type BoardMoveResult, sendBackItem } from './next.ts';
 import { type LeaveNoteInput, leaveNote, type NoteView, notesView } from './notes.ts';
 import { setReviewMark } from './review-marks.ts';
@@ -27,6 +28,8 @@ export type SendBackInput = {
   verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
   // Words of the send-back itself; with notes it needs none.
   reason?: string;
+  // The way back the person picked, where the page offers several; else the review's own.
+  to?: string;
   actor: Actor;
   channel: Channel;
   surface?: Surface;
@@ -62,13 +65,34 @@ export function sendBackWithNotes(ctx: Context, input: SendBackInput): SentBack 
         channel,
       });
     }
-    const moved = sendBackItem(ctx, {
+    const move = {
       id,
       actor,
       channel,
       ...(input.reason === undefined ? {} : { reason: input.reason }),
       ...(input.surface === undefined ? {} : { surface: input.surface }),
-    });
+    };
+    const moved = input.to === undefined ? sendBackItem(ctx, move) : backTo(ctx, move, input.to);
     return { moved, notes: notesView(ctx, id).notes };
   });
+}
+
+// The move back to the way picked, and only to a way back: one the item's state offers that asks
+// for a reason and leaves the item to be worked on again (never an approval or a discard).
+function backTo(
+  ctx: Context,
+  move: { id: string; actor: Actor; channel: Channel; reason?: string; surface?: Surface },
+  to: string,
+): BoardMoveResult {
+  const item = requireItem(ctx.db, move.id);
+  const target = positionOf(to);
+  const back = workflowOf(ctx, item).transitions.some(
+    (t) => t.from === item.state && t.to === to && t.reasonRequired,
+  );
+  if (!back || isClosed(target) || target.phase !== 'doing')
+    throw new OteaError(
+      'invalid_transition',
+      `Not sent back: ${to} is no way back for ${move.id} now. Read it again.`,
+    );
+  return { item: moveItem(ctx, { ...move, to }), text: `${move.id} sent back to ${to}.` };
 }

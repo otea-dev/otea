@@ -788,6 +788,8 @@ const SendBackBody = z.object({
     .max(1000)
     .optional(),
   reason: z.string().optional(),
+  // The way back picked, where the page offers several.
+  to: z.string().optional(),
 });
 
 export type SendBackRequest = {
@@ -795,6 +797,7 @@ export type SendBackRequest = {
   notes: { text: string; anchor?: NoteAnchorRequest }[];
   verdicts: { evidence: number; seen?: boolean; verdict?: 'ok' | 'fix' | null }[];
   reason?: string;
+  to?: string;
 };
 
 // The person's send-back of a review as one request: all its notes, the verdicts given, and why.
@@ -807,9 +810,10 @@ export async function sendBackRequest(c: Context): Promise<SendBackRequest> {
       'invalid_body',
       'Expected {"round": number, "notes": [{"text": string, "anchor"?: {…as a note}}], "verdicts"?: [{"evidence": number, "verdict"?: "ok" | "fix" | null, "seen"?: boolean}], "reason"?: string}',
     );
-  const { round, notes, verdicts, reason } = parsed.data;
+  const { round, notes, verdicts, reason, to } = parsed.data;
   return {
     round,
+    ...(to === undefined ? {} : { to }),
     notes: notes.map(({ text, anchor }) => ({
       text,
       ...(anchor === undefined ? {} : { anchor: anchorOf(anchor) }),

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { viewportOf } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import { useReview } from './context.tsx';
@@ -45,11 +45,49 @@ function PictureItem({ item, compact }: { item: ReviewItem; compact: boolean }) 
   return <PictureView item={item} variants={variants} compact={compact} startAt={startAt} />;
 }
 
+// What the product's own reader shows while it has not drawn the file: loading, failed, too large,
+// or only the file offered to download.
+const NOT_DRAWN = '.ev-code-state, .ev-offer, .ev-missing-note, [aria-busy="true"]';
+
+const isDrawn = (box: HTMLElement): boolean =>
+  box.childElementCount > 0 &&
+  !box.querySelector(NOT_DRAWN) &&
+  [...box.querySelectorAll('img')].every((img) => img.complete && img.naturalWidth > 0) &&
+  [...box.querySelectorAll('video, audio')].every((m) => (m as HTMLMediaElement).readyState >= 2);
+
+// Whether the reader inside the box has drawn its file, watched as it changes.
+function useDrawn(box: RefObject<HTMLDivElement | null>): boolean {
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    const node = box.current;
+    if (!node) return;
+    const look = () => setDrawn(isDrawn(node));
+    look();
+    const watch = new MutationObserver(look);
+    watch.observe(node, { childList: true, subtree: true, attributes: true });
+    // Pictures and media say they arrived without changing the page.
+    node.addEventListener('load', look, true);
+    node.addEventListener('loadeddata', look, true);
+    return () => {
+      watch.disconnect();
+      node.removeEventListener('load', look, true);
+      node.removeEventListener('loadeddata', look, true);
+    };
+  }, [box]);
+  return drawn;
+}
+
 function OtherView({ item }: { item: ReviewItem }) {
   const review = useReview();
+  const box = useRef<HTMLDivElement>(null);
+  const drawn = useDrawn(box);
+  const { showing } = review;
+  useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
   return (
     <div className="rv-other">
-      <div className="rv-other-in">{review.renderFile(item.after)}</div>
+      <div className="rv-other-in" ref={box}>
+        {review.renderFile(item.after)}
+      </div>
       <button
         type="button"
         className="btn quiet sm"

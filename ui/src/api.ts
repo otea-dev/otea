@@ -361,12 +361,13 @@ export async function fetchHandIn(id: string, signal: AbortSignal): Promise<Hand
   return (await get(`/api/items/${encodeURIComponent(id)}/hand-in`, signal)).json();
 }
 
-// What the person judged of a file in the review, kept on the server for the desk and the phone.
+// What the person judged of a file in the review, kept on the server for the desk and the phone:
+// answered with the hand-in as it stands after it.
 export async function postReviewMark(
   id: string,
   mark: { evidence: number; round: number; seen?: boolean; verdict?: Verdict | null },
-): Promise<void> {
-  await post(`/api/items/${encodeURIComponent(id)}/review-marks`, mark);
+): Promise<HandInView> {
+  return post(`/api/items/${encodeURIComponent(id)}/review-marks`, mark);
 }
 
 // The review's send-back as one request: its notes, the verdicts and the move, or nothing. Sent
@@ -377,6 +378,8 @@ export async function postSendBack(
     round: number;
     notes: { text: string; anchor?: NoteAnchorInput }[];
     verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
+    // The way back picked, where the page offers several.
+    to?: string;
   },
   key: string,
 ): Promise<{ item: { state: string } }> {

@@ -334,8 +334,10 @@ export function enter(root: HTMLElement, o: Origin): Run {
       fill: 'both',
     }),
   );
+  // Only the way in's own: a way out begun meanwhile keeps the ones it added to the same string.
+  const own = [...s.anims];
   const done = start(s).then(() => {
-    for (const a of s.anims) a.cancel();
+    for (const a of own) a.cancel();
   });
   return { done, cancel: () => teardown(s) };
 }
