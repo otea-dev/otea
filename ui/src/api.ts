@@ -36,6 +36,7 @@ import { type Agent, parseAgents } from './presence.ts';
 import { markProjectGone } from './projects/gone.ts';
 import type { LinkRequest } from './relations.ts';
 import { serverMessage, unreachable } from './remote.ts';
+import { noteServerDate } from './server-clock.ts';
 import { leaveStaleProject, NO_PROJECT } from './stale-project.ts';
 import type { TopicList, TopicRead } from './topics.ts';
 import type {
@@ -100,6 +101,7 @@ async function get(path: string, signal: AbortSignal): Promise<Response> {
     throw new Error(t('error.getFailed', { path, status: response.status }));
   }
   const read = readOf(response.headers);
+  if (read.kind === 'fresh') noteServerDate(response.headers.get('date'));
   // The session's own read is the PC's answer to anyone: it says it is there, not that this
   // browser is signed in.
   noteRead(read.kind === 'fresh' && path === SESSION_PATH ? { kind: 'fresh', open: true } : read);

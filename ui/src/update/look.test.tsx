@@ -196,7 +196,8 @@ describe('what the line says', () => {
     expect(document.querySelector('.ver-new')?.textContent).toContain('0.12.0');
   });
 
-  it('while a version downloads or is ready it says so and does not look again', async () => {
+  // With one ready it still looks: a newer one may be out before the restart.
+  it('while a version downloads it says so and does not look again; ready, it can look', async () => {
     await open(view({ phase: 'downloading', next: '0.12.0' }));
     expect(said()).toContain('on its way');
     expect(button()?.disabled).toBe(true);
@@ -206,9 +207,9 @@ describe('what the line says', () => {
     resetUpdate();
 
     await open(view({ phase: 'ready', next: '0.12.0', told: true }));
-    expect(button()?.disabled).toBe(true);
+    expect(button()?.disabled).toBe(false);
     await press(button());
-    expect(calls).toEqual([]);
+    expect(calls).toEqual(['look']);
   });
 
   it('says it looks while the program itself looks (the automatic look)', async () => {

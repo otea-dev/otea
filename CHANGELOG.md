@@ -15,6 +15,42 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.24.0](https://github.com/otea-dev/otea/compare/v0.23.0...v0.24.0) (2026-12-22)
+
+
+### Features
+
+* bring files back from the trash, tell the gigabyte once per project, and pin the protections with tests ([5275d4e](https://github.com/otea-dev/otea/commit/5275d4ea5f512c9b6ea7328a4073d0d6f23d7708))
+* free the heavy files of closed items to save disk space ([3e73808](https://github.com/otea-dev/otea/commit/3e73808ac8f88b867d516f716364e2203ebaa712))
+* **item-page:** the decision always in sight, and what was delivered first ([732d1c3](https://github.com/otea-dev/otea/commit/732d1c3fea209c5baf130cabe98887525c5fb859))
+* the desk shows what waits in the trash and brings it back ([0d7fbba](https://github.com/otea-dev/otea/commit/0d7fbbae79e92c2898b566d410c952facd9aafa8))
+* **ui:** a line under the phone's tab carries to the next one ([0ad5f21](https://github.com/otea-dev/otea/commit/0ad5f2172b6a88b11f0f90cf7d953b4a95dae758))
+* **ui:** a new row in your lane comes down it ([b7b9832](https://github.com/otea-dev/otea/commit/b7b9832a7f7f6590e10e08ca76e49b85b96aeb61))
+* **ui:** a phone sheet comes up with its edge arched ([0d22ecf](https://github.com/otea-dev/otea/commit/0d22ecfc49951ee041458b39b25182d12620065c))
+* **ui:** a published board's route is inked from end to end ([69cfa5f](https://github.com/otea-dev/otea/commit/69cfa5f6bb74dcfa5949eac695893b9482a8f738))
+* **ui:** changing project, the cord crosses the screen and uncovers the new one ([d9afa00](https://github.com/otea-dev/otea/commit/d9afa009cf92c853b624715600ea5befa6f8d6a9))
+* **ui:** one recipe to resolve a block, and one sweep for a group that arrives at once ([57b1f17](https://github.com/otea-dev/otea/commit/57b1f1749406e099b6237edb1487399168424240))
+* **ui:** the answer to come is drawn as a hollow while the assistant holds the message ([4747df1](https://github.com/otea-dev/otea/commit/4747df18dcb3caa5951c55a9daa7fa6f449c71c2))
+* **ui:** the assistant's panel and Activity are uncovered by their own edge ([1255eec](https://github.com/otea-dev/otea/commit/1255eec94e855869c226d54efa7cce8c286f338f))
+* **ui:** the lanes are dashed without the PC and inked again when it answers ([90786be](https://github.com/otea-dev/otea/commit/90786be146de5069e7e552cf896312fd0d6460f5))
+* **ui:** the steps answer the moment the assistant connects ([5e6f7f9](https://github.com/otea-dev/otea/commit/5e6f7f9012633e9f5375b445dd5bdc75619c7f24))
+* **ui:** the theme's circle has a lit line for its edge ([0bec629](https://github.com/otea-dev/otea/commit/0bec6298c070a6833f65ca63c93e80160e73e395))
+
+
+### Bug fixes
+
+* a held copy or restore, previews made again, and days of use left instead of a date ([2e6327f](https://github.com/otea-dev/otea/commit/2e6327fbd2748d81194688f775657aab165469d4))
+* **agents:** a part's hint stays when the same step may change what it depends on ([8db903e](https://github.com/otea-dev/otea/commit/8db903e449e73b76704267388b051351f974092b))
+* **agents:** a task reads less through Otea, and one call fewer ([991abee](https://github.com/otea-dev/otea/commit/991abee22b9a5bf204d476a04dc25d5c3415c4bb))
+* days are counted as lived, everything is judged again before a file moves, and freed files wait seven days in the trash ([01ea4de](https://github.com/otea-dev/otea/commit/01ea4de96708207a1d7fae380a63d40475436e80))
+* **ui:** a connection step reads done only when something proves it ([ee99364](https://github.com/otea-dev/otea/commit/ee99364e1fab618c2f903a318261102ed9bfd036))
+* **ui:** a panel opened again while it closes is never held unseen ([b42274d](https://github.com/otea-dev/otea/commit/b42274d8255e9f318887d7cc5ec562069c9854a3))
+* **ui:** a panel resized while open closes whole ([f1231a7](https://github.com/otea-dev/otea/commit/f1231a7c7fc174c5012940c9cb459431547ef836))
+* **ui:** a sheet grown from its button arches too, no deeper than the approved one ([3b80c27](https://github.com/otea-dev/otea/commit/3b80c27e04150ce5df1b3ada4c4ebab85a618a39))
+* **ui:** changing project holds the page no longer than the browser needs for 200 ms of cord ([bf1bb35](https://github.com/otea-dev/otea/commit/bf1bb3578a5eed276535167142d989c969b101b2))
+* **ui:** the steps stay in sight at the first connection, and say nothing of an assistant away once it is there ([97f510d](https://github.com/otea-dev/otea/commit/97f510d35b03cb45b090197acd00f9aa8e9b12c9))
+* **ui:** with the computer out of reach the conversation says nothing of the assistant from a copy ([03d6dbe](https://github.com/otea-dev/otea/commit/03d6dbe56be1e42a285d2dacb38d79a6dd31083f))
+
 ## [0.23.0](https://github.com/otea-dev/otea/compare/v0.22.0...v0.23.0) (2026-12-22)
 
 

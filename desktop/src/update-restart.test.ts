@@ -1,5 +1,63 @@
 import { describe, expect, it } from 'vitest';
-import { NOTICE_MS, restartWithNotice } from './update-restart.ts';
+import {
+  cancelWhenOutOfSight,
+  NOTICE_MS,
+  restartWithNotice,
+  stillWanted,
+} from './update-restart.ts';
+
+// Waiting for the terminal's npm takes up to half a minute: the tap's moment is over by then.
+describe('stillWanted', () => {
+  const decide = async (o: { waited: boolean; wentOutOfSight: boolean; page: boolean }) => {
+    let asked = 0;
+    const go = await stillWanted({
+      waited: o.waited,
+      wentOutOfSight: () => o.wentOutOfSight,
+      ask: async () => {
+        asked++;
+        return o.page;
+      },
+    });
+    return { go, asked };
+  };
+
+  it('restarts at once when there was nothing to wait for', async () => {
+    expect(await decide({ waited: false, wentOutOfSight: false, page: false })).toEqual({
+      go: true,
+      asked: 0,
+    });
+  });
+
+  it('stops when the window went out of sight during the wait', async () => {
+    expect(await decide({ waited: true, wentOutOfSight: true, page: true })).toEqual({
+      go: false,
+      asked: 0,
+    });
+  });
+
+  it('asks the page again after a wait, and takes its answer', async () => {
+    for (const page of [true, false])
+      expect(await decide({ waited: true, wentOutOfSight: false, page })).toEqual({
+        go: page,
+        asked: 1,
+      });
+  });
+});
+
+// Hidden, minimized or closed to the tray, a restart still waiting for its download would take the
+// person by surprise.
+describe('cancelWhenOutOfSight', () => {
+  it('cancels the restart when the window is hidden or minimized', () => {
+    const on = new Map<string, () => void>();
+    let cancelled = 0;
+    cancelWhenOutOfSight({ on: (event: string, run: () => void) => on.set(event, run) }, () => {
+      cancelled++;
+    });
+    on.get('hide')?.();
+    on.get('minimize')?.();
+    expect(cancelled).toBe(2);
+  });
+});
 
 const parts = (over: Partial<Parameters<typeof restartWithNotice>[0]> = {}) => {
   const calls: string[] = [];

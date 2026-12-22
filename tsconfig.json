@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "vitest.config.ts", "vitest.processes.ts"]
+  "include": ["src", "test", "vitest.config.ts", "vitest.processes.ts"]
 }

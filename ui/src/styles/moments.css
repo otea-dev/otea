@@ -76,6 +76,76 @@
   }
 }
 
+/* a decision answered (motion/gather.ts): a copy of it, its outline, and the dot it gathers into.
+   Over the page and under the notices; it takes no click and stays only while it moves. */
+:has(> .o-gather, > .o-gather-dot, > .o-span) {
+  position: relative;
+}
+/* what one sweep crosses when several blocks arrive (views/detail/item-motion.ts) */
+.o-span {
+  z-index: 6;
+}
+.o-gather,
+.o-gather-dot {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}
+.o-gather {
+  background: var(--sheet);
+  border-radius: 12px;
+}
+.o-gather > :first-child {
+  margin: 0;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  height: 100%;
+  overflow: hidden;
+}
+.o-gather-fill,
+.o-gather-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.o-gather-fill {
+  background: var(--you);
+  opacity: 0;
+}
+.o-gather-edge {
+  border: 1.6px solid var(--you);
+}
+.o-gather-dot {
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--you);
+}
+/* the new stretch of History's lane (views/detail/History.tsx) */
+.o-grow {
+  position: absolute;
+  width: 1px;
+  background: var(--rule-2);
+  transform-origin: 50% 100%;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .o-gather-edge {
+    border-color: Highlight;
+  }
+  .o-gather-fill,
+  .o-gather-dot {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .o-grow {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
 /* a board just published (board-studio/editor/publish-motion.ts) */
 .o-node-ring {
   fill: none;

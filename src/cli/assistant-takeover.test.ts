@@ -112,7 +112,13 @@ describe('a new session takes the assistant role from one that was killed', () =
       viaBash,
     );
     await until(() => stateNow() === 'listening', 30_000);
-    await until(() => harnessNoted() === first.child.pid, 30_000);
+    // It times out now and then on Windows runners, where reading the processes takes under a
+    // second: what was noted instead is what says why, the next time.
+    await until(() => harnessNoted() === first.child.pid, 30_000).catch(() => {
+      throw new Error(
+        `the wait's harness was not noted: it is ${first.child.pid}, noted ${harnessNoted()}, under ${process.pid}; assistant ${stateNow()}`,
+      );
+    });
     first.child.kill();
     await until(() => stateNow() === 'offline', 15_000);
     return first.child.pid as number;

@@ -1,13 +1,17 @@
 // The update, as the desk's page reaches it (ipc.ts `wireUpdate`): the state main knows
-// (update-state.ts), what survives a restart (userData/update.json), the packed words of the version
-// that runs, and the few things the page may ask main to do. Electron-free, so it is tried as it is.
-import { readFileSync, writeFileSync } from 'node:fs';
+// (update-state.ts), what survives a restart (userData/update.json), the words packed with the app,
+// and the few things the page may ask main to do. Electron-free, so it is tried as it is.
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { UpdateDesk } from './ipc.ts';
-import { fetchNotes } from './notes-fetch.ts';
+import { fetchNotes, fetchVersions } from './notes-fetch.ts';
 import type { TerminalSync } from './terminal-sync.ts';
 import { readMemory, UpdateCenter, type UpdateView } from './update-state.ts';
-import { type Read, readNotes } from './whats-new.ts';
+import { packedVersions, type Read, readNotes } from './whats-new.ts';
+
+const RELEASES_PAGE = 'https://github.com/otea-dev/otea/releases';
+// How long the page has to say whether to restart now.
+const CONFIRM_MS = 5_000;
 
 export type UpdateDeskOptions = {
   current: string;
@@ -21,12 +25,16 @@ export type UpdateDeskOptions = {
   openExternal(url: string): void;
   // Restart and apply the update that is ready.
   restart(): void;
+  // Stop that restart while a newer one is being looked for or downloaded.
+  cancelRestart?(): void;
   // The version of the `otea` the terminal finds (terminal.ts), or undefined when not known.
   terminal: () => Promise<string | undefined>;
   // Brings that `otea` to the app's version when it is the global npm package (terminal-sync.ts).
   sync: TerminalSync;
   // For a test: the text of a newer version, instead of the network.
   notesOf?: (version: string) => Promise<Read>;
+  // For a test: the versions that have a release, instead of the network.
+  versionsOf?: () => Promise<string[] | undefined>;
   // Whether an earlier app left its files in the user data folder (see update-state.ts).
   earlierApp?: () => boolean;
 };
@@ -35,6 +43,8 @@ export function createUpdateDesk(o: UpdateDeskOptions): Omit<UpdateDesk, 'fromSe
   center: UpdateCenter;
   sync: TerminalSync;
   attachLook(run: () => Promise<void>): void;
+  // Asks the page whether to restart now (updateAnswerRestart); no answer in time is a no.
+  confirmRestart(ms?: number): Promise<boolean>;
 } {
   const file = join(o.userData, 'update.json');
   const center = new UpdateCenter({
@@ -59,6 +69,8 @@ export function createUpdateDesk(o: UpdateDeskOptions): Omit<UpdateDesk, 'fromSe
       }
     },
     fetchNotes: o.notesOf ?? ((version) => fetchNotes(o.fetch, version)),
+    fetchVersions: o.versionsOf ?? (() => fetchVersions(o.fetch)),
+    packedVersions: () => packedVersions(readdirSync, o.words),
     onChange: (view) => o.send(view),
   });
   center.setTerminal(o.sync.view(), true);
@@ -66,7 +78,24 @@ export function createUpdateDesk(o: UpdateDeskOptions): Omit<UpdateDesk, 'fromSe
   // The updater's look (updates.ts), once there is one: a development run has none, and then the
   // window offers no look.
   let look: (() => Promise<void>) | undefined;
+  // The question to the page that waits for its answer.
+  let answer: ((go: boolean) => void) | undefined;
   return {
+    confirmRestart: (ms = CONFIRM_MS) =>
+      new Promise<boolean>((done) => {
+        const mine = (go: boolean) => {
+          clearTimeout(timer);
+          if (answer === mine) {
+            answer = undefined;
+            center.setRestart(undefined);
+          }
+          done(go);
+        };
+        const timer = setTimeout(() => mine(false), ms);
+        answer = mine;
+        center.setRestart({ state: 'confirm' });
+      }),
+    updateAnswerRestart: (go) => answer?.(go),
     center,
     sync: o.sync,
     attachLook: (run: () => Promise<void>) => {
@@ -84,9 +113,11 @@ export function createUpdateDesk(o: UpdateDeskOptions): Omit<UpdateDesk, 'fromSe
       // Only an update that is downloaded can be applied; any other state does nothing.
       if (center.view().phase === 'ready') o.restart();
     },
+    updateCancelRestart: () => o.cancelRestart?.(),
     updateOpenRelease: (which) => {
-      // The release of the version that runs, or else of the new one (or the latest): an address
-      // main builds from a version it knows, never one the page gives.
+      // The release of the version that runs, or else of the new one (or the latest), or the list of
+      // them all: an address main builds from a version it knows, never one the page gives.
+      if (which === 'all') return o.openExternal(RELEASES_PAGE);
       const version = which === 'current' ? o.current : center.view().next;
       o.openExternal(
         version ? `https://github.com/otea-dev/otea/releases/tag/v${version}` : o.releasesUrl,

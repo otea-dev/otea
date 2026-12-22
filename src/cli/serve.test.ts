@@ -84,7 +84,11 @@ describe('serve', () => {
     const { out, err } = await otea('serve', '--port', '0');
     const [, origin = '', id = ''] = URL_LINE.exec(out) ?? [];
 
-    expect(opened).toEqual([signInFor(origin, token(), id)]);
+    // A link that works once: the key is not handed to the browser's program either.
+    expect(opened).toEqual([
+      expect.stringMatching(new RegExp(`^${origin}/auth\\?token=[A-Za-z0-9_-]{43}&next=`)),
+    ]);
+    expect(opened[0]).not.toContain(token());
     expect(out + err).not.toContain(token());
     const signIn = await fetch(opened[0] ?? '', { redirect: 'manual' });
     expect(signIn.status).toBe(302);
@@ -190,6 +194,7 @@ describe('serve', () => {
       port,
       pid: process.pid,
       links: true,
+      proves: true,
       version: OTEA_VERSION,
       owner: 'foreground',
     });
