@@ -220,6 +220,36 @@ describe('the review of a hand-in', () => {
     });
   });
 
+  it('dots only what is not seen yet, and says which size of a group is missing', async () => {
+    const shots = [file(21, 'home-movil.png'), file(22, 'home-escritorio.png')].map((f) => ({
+      ...f,
+      kind: 'image' as const,
+    }));
+    const all = [...files, ...shots];
+    const seen = { ...NO_MARK, seen: true, seenAt: 'x' };
+    sent = stubServer((path) => {
+      if (path.endsWith('/file')) return 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = all.map((f) => ({
+        ...item(f, f.id === 4 ? 'same' : 'changed'),
+        // «dos» and the desktop shot were already looked at.
+        ...(f.id === 2 || f.id === 22 ? { mark: seen } : {}),
+      }));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: all });
+    const row = (name: string) =>
+      [...review().querySelectorAll('.rv-row')].find((r) =>
+        r.querySelector('b')?.textContent?.startsWith(name),
+      ) as HTMLElement;
+    expect(row('tres.log').querySelector('[aria-label="sin ver"]')).not.toBeNull();
+    // What was seen carries no mark at all, and neither does what is not to be seen again.
+    expect(row('dos.log').querySelector('.rv-g')).toBeNull();
+    await press(review().querySelector('.rv-foldbtn'));
+    expect(row('igual.log').querySelector('.rv-g')).toBeNull();
+    expect(row('home').textContent).toContain('falta Móvil');
+  });
+
   it('never disables Aprobar for what was not seen: it says why, then a deliberate press approves', async () => {
     await open();
     expect(approve().disabled).toBe(false);
