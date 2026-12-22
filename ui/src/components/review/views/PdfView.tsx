@@ -230,8 +230,8 @@ export function PdfView({ item }: { item: ReviewItem }) {
     ? ''
     : compared
       ? [
-          rv('pdf.changedPages', { count: changedCount }),
-          total,
+          rv('pdf.pages', { count: total }),
+          mv('pdf.changedShort', { count: changedCount }),
           ...(uncompared ? [mv('pdf.uncomparedPages', { count: uncompared })] : []),
         ].join(' · ')
       : rv('pdf.pages', { count: total });

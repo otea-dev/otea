@@ -14,7 +14,7 @@ const es: Record<string, Entry> = {
   'video.ended': 'terminó',
   'video.box': 'Marcar una zona',
   'video.boxing': 'Arrastra sobre el video',
-  'video.failed': 'Este navegador no puede reproducir este video.',
+  'video.failed': 'No se pudo abrir este archivo.',
   'gif.tooBig':
     'Este GIF ocuparía {mb} MB al separar sus fotogramas: se reproduce tal cual, sin avanzar fotograma a fotograma.',
   'gif.tooBigPair':
@@ -39,6 +39,7 @@ const es: Record<string, Entry> = {
   'pdf.minimal': 'con cambios mínimos',
   'pdf.uncomparedPages': { one: '1 sin comparar', other: '{count} sin comparar' },
   'pdf.open': 'No se pudo abrir el PDF.',
+  'pdf.changedShort': { one: '1 cambió', other: '{count} cambiaron' },
   'pdf.list': 'Lista de páginas',
   'pdf.ins': 'agregado',
   'pdf.del': 'quitado',
@@ -96,7 +97,7 @@ const en: Record<string, Entry> = {
   'video.ended': 'ended',
   'video.box': 'Mark a zone',
   'video.boxing': 'Drag on the video',
-  'video.failed': 'This browser cannot play this video.',
+  'video.failed': 'This file could not be opened.',
   'gif.tooBig':
     'This GIF would take {mb} MB taken apart into its frames: it plays as it is, with no frame stepping.',
   'gif.tooBigPair':
@@ -120,6 +121,7 @@ const en: Record<string, Entry> = {
   'pdf.minimal': 'minimal changes',
   'pdf.uncomparedPages': { one: '1 not compared', other: '{count} not compared' },
   'pdf.open': 'The PDF could not be opened.',
+  'pdf.changedShort': { one: '1 changed', other: '{count} changed' },
   'pdf.list': 'List of pages',
   'pdf.ins': 'added',
   'pdf.del': 'removed',

@@ -250,6 +250,19 @@ describe('the review on a phone', () => {
     expect(shownFiles()).toEqual(['4']);
   });
 
+  it('walks the round, with the item’s other files listed apart and not walked into', async () => {
+    await open({ files: [...files, file(9, 'apuntes.log', 'z')] });
+    expect(root().querySelector('.rvp-at')?.textContent).toBe('1 de 3');
+    await press('Siguiente');
+    await press('Siguiente');
+    expect(shownFiles()).toEqual(['5']);
+    expect(button('Siguiente')?.disabled).toBe(true);
+    await act(async () => root().querySelector<HTMLButtonElement>('.rvp-pill')?.click());
+    const heads = [...root().querySelectorAll('.rvp-sheet h4')].map((h) => h.textContent);
+    expect(heads).toEqual([expect.stringMatching(/1/)]);
+    expect(root().querySelector('.rvp-sheet')?.textContent).toContain('apuntes.log');
+  });
+
   it('counts the files left, and keeps what was judged on the server', async () => {
     await open();
     await press('Está bien');

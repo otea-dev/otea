@@ -222,7 +222,6 @@ const es: Record<string, Entry> = {
   'video.seconds': 's',
   // pdf
   'pdf.pages': { one: '1 página', other: '{count} páginas' },
-  'pdf.changedPages': { one: '1 página cambió', other: '{count} páginas cambiaron' },
   'pdf.onlyChanged': 'Solo las que cambiaron',
   'pdf.page': 'Página {n}',
   'pdf.newPage': 'página nueva',
@@ -439,7 +438,6 @@ const en: Record<string, Entry> = {
   'video.round': 'Round {n}',
   'video.seconds': 's',
   'pdf.pages': { one: '1 page', other: '{count} pages' },
-  'pdf.changedPages': { one: '1 page changed', other: '{count} pages changed' },
   'pdf.onlyChanged': 'Only the ones that changed',
   'pdf.page': 'Page {n}',
   'pdf.newPage': 'new page',

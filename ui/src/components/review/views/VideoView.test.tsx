@@ -286,6 +286,24 @@ describe('a GIF in a review', () => {
     expect(frameWords()).toBe('fotograma 2 / 2');
   });
 
+  it('says a GIF could not be opened, never that it plays, when nothing of it arrives', async () => {
+    vi.stubGlobal('fetch', (url: string) =>
+      url.includes('hand-in')
+        ? Promise.resolve(new Response(JSON.stringify({ items: [] })))
+        : Promise.reject(new TypeError('offline')),
+    );
+    await open({ ...video(false), after: file(2, 'spin.gif') });
+    await vi.waitFor(() => expect(page?.root.querySelector('img.rv-canvas')).not.toBeNull());
+    await act(async () => {
+      page?.root.querySelector('img.rv-canvas')?.dispatchEvent(new Event('error'));
+    });
+    await settle();
+    expect(page?.root.querySelector('[role="alert"]')?.textContent).toBe(
+      'No se pudo abrir este archivo.',
+    );
+    expect(page?.root.textContent).not.toContain('se reproduce tal cual');
+  });
+
   it('plays as it is, and says so, when its frames would not fit in memory', async () => {
     // 4000 × 3000 px, ten frames: 458 MB decoded.
     const bytes = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0xa0, 0x0f, 0xb8, 0x0b, 0, 0, 0];

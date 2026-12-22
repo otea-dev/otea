@@ -144,7 +144,10 @@ function Body({
   const list = useMemo(() => [...review.changed, ...review.folded, ...review.others], [review]);
   const [currentFile, setCurrentFile] = useState(startFile);
   const current = itemOfFile(review, currentFile) ?? review.changed[0] ?? list[0];
-  const index = current ? list.indexOf(current) : -1;
+  // The thumb walks the round; the item's other files are walked only from one of them.
+  const round = [...review.changed, ...review.folded];
+  const walked = current && round.includes(current) ? round : list;
+  const index = current ? walked.indexOf(current) : -1;
   const roundFiles = useMemo(
     () => new Set([...review.changed, ...review.folded].flatMap((i) => i.files.map((f) => f.id))),
     [review],
@@ -633,7 +636,8 @@ function Body({
     ...(refused > 0
       ? [{ text: mv('phone.refusedNotes', { count: refused }), warn: true as const }]
       : []),
-    ...(data.failed ? [{ text: `${rv('progress.unread')}.`, warn: true as const }] : []),
+    // A later reading that fails (no connection) leaves the one on the screen standing.
+    ...(data.failed && !hand ? [{ text: `${rv('progress.unread')}.`, warn: true as const }] : []),
     ...(decide?.notices ?? []).map((text) => ({ text, rvn: true as const })),
     ...(decide?.extra ? [{ text: decide.extra }] : []),
     // The line of the question already counts the notes.
@@ -642,6 +646,33 @@ function Body({
     ...(ask ? [{ text: ask, warn: true as const }] : []),
     ...(refusal ? [{ text: refusal, warn: true as const }] : []),
   ];
+  const entry = (i: ReviewItem) => (
+    <li key={i.key}>
+      <button
+        type="button"
+        className="rvp-entry"
+        aria-current={i.key === current?.key ? 'true' : undefined}
+        onClick={() => go(i)}
+      >
+        {i.title}
+        <small>
+          {[
+            rv(`kind.${i.kind}`),
+            stateWord(review, i),
+            status(i).verdict === 'ok'
+              ? rv('ok.done')
+              : status(i).verdict === 'fix'
+                ? rv('fix.done')
+                : status(i).seen
+                  ? rv('seen')
+                  : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </small>
+      </button>
+    </li>
+  );
   const noteState = (n: ReviewNote) => {
     const capture = queuedOf(n.id);
     if (capture?.refused !== undefined) return 'refused';
@@ -777,7 +808,7 @@ function Body({
                 </p>
               </div>
               <span className="rvp-at">
-                {mv('phone.item', { n: index + 1, total: list.length })}
+                {mv('phone.item', { n: index + 1, total: walked.length })}
               </span>
             </div>
             <section
@@ -810,7 +841,7 @@ function Body({
               className="btn quiet rvp-step"
               aria-label={mv('phone.prev')}
               disabled={index <= 0}
-              onClick={() => go(list[index - 1])}
+              onClick={() => go(walked[index - 1])}
             >
               <Icon name="left" />
             </button>
@@ -844,8 +875,8 @@ function Body({
               type="button"
               className="btn quiet rvp-step"
               aria-label={mv('phone.next')}
-              disabled={index >= list.length - 1}
-              onClick={() => go(list[index + 1])}
+              disabled={index >= walked.length - 1}
+              onClick={() => go(walked[index + 1])}
             >
               <Icon name="right" />
             </button>
@@ -915,35 +946,13 @@ function Body({
             {sheet === 'list' ? (
               <>
                 <h3>{mv('phone.list')}</h3>
-                <ul>
-                  {list.map((i) => (
-                    <li key={i.key}>
-                      <button
-                        type="button"
-                        className="rvp-entry"
-                        aria-current={i.key === current?.key ? 'true' : undefined}
-                        onClick={() => go(i)}
-                      >
-                        {i.title}
-                        <small>
-                          {[
-                            rv(`kind.${i.kind}`),
-                            stateWord(review, i),
-                            status(i).verdict === 'ok'
-                              ? rv('ok.done')
-                              : status(i).verdict === 'fix'
-                                ? rv('fix.done')
-                                : status(i).seen
-                                  ? rv('seen')
-                                  : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <ul>{round.map(entry)}</ul>
+                {review.others.length > 0 ? (
+                  <>
+                    <h4>{rv('rail.others', { count: review.others.length })}</h4>
+                    <ul>{review.others.map(entry)}</ul>
+                  </>
+                ) : null}
               </>
             ) : sheet === 'to' ? (
               <>

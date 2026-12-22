@@ -421,6 +421,7 @@ export function VideoView({ item }: { item: ReviewItem }) {
               onLoad={(e) =>
                 resize(side, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
               }
+              onError={() => setMeta((was) => ({ ...was, [side]: { ...NO_META, failed: true } }))}
             />
           )}
           {boxes.map(({ id, n, box }) => (
@@ -459,7 +460,10 @@ export function VideoView({ item }: { item: ReviewItem }) {
     );
   };
 
-  const why = [...new Set([panes.before.asIs, panes.after.asIs])].filter(Boolean);
+  // Said only of a GIF that does play: one that could not be opened is said so instead.
+  const why = [
+    ...new Set(PANES.filter((side) => !panes[side].failed).map((side) => panes[side].asIs)),
+  ].filter(Boolean);
   const loading = panes.after.loading || panes.before.loading;
   const failed = panes.after.failed || panes.before.failed;
   // No rate to count with: said once, when the files have been read.
