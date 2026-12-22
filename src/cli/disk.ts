@@ -1,29 +1,52 @@
-import { diskView, finishFreeing, setFreeAfter } from '../app/disk.ts';
+import { diskView, finishFreeing, restoreFiles, setFreeAfter } from '../app/disk.ts';
 import { openProject, type Project } from '../app/project.ts';
-import { type DiskView, FREE_AFTER_DAYS, type FreeAfter, isFreeAfter } from '../core/disk.ts';
+import {
+  type DiskView,
+  FREE_AFTER_DAYS,
+  type FreeAfter,
+  isFreeAfter,
+  TRASH_DAYS,
+} from '../core/disk.ts';
 import { type Command, CommandFailure, type Input, UsageError } from './command.ts';
 import { personOnly } from './person-only.ts';
 import { size } from './projects-delete.ts';
 
-// otea space: what Otea's files take, and after how long closed items free their heavy ones
-// (app/disk.ts). The person's, never an agent's (person-only.ts).
+// otea space: what Otea's files take, after how long closed items free their heavy ones, and what
+// waits in the trash (app/disk.ts). The person's, never an agent's (person-only.ts).
 
-const ACT = 'frees files of closed items for good';
+const ACT = 'frees files of closed items';
 
 const STAYS =
   'What stays: every text, note, decision and history, and the name, size and date of every file. Each item says which files were freed and when.';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+const day = (at: string) => at.slice(0, 10);
+
 const chosenWords = (after: FreeAfter) =>
   after === 'never'
     ? 'never (nothing is freed unless you choose a time)'
     : `${after} days after an item closes`;
 
-const planWords = ({ items, files, bytes }: DiskView['plans'][30]) =>
-  files === 0
-    ? 'nothing now'
-    : `${size(bytes)}, ${plural(files, 'file')} of ${plural(items, 'closed item')}`;
+function planWords({ items, files, bytes, previews }: DiskView['plans'][30]): string {
+  const moved =
+    files === 0
+      ? 'nothing to the trash now'
+      : `${size(bytes)}, ${plural(files, 'file')} of ${plural(items, 'closed item')}, to the trash`;
+  return previews === 0 ? moved : `${moved}; previews of ${size(previews)} go at once`;
+}
+
+function trashLines({ trash }: DiskView): string[] {
+  if (trash.files === 0) return [];
+  return [
+    `In the trash: ${size(trash.bytes)} in ${plural(trash.files, 'file')}, still on the disk`,
+    ...trash.items.map(
+      ({ id, title, files, bytes, deletesAt }) =>
+        `  ${id} ${title}: ${plural(files, 'file')}, ${size(bytes)}, deleted on ${day(deletesAt)}`,
+    ),
+    'Bring an item’s files back with: otea space restore <item>',
+  ];
+}
 
 function viewText(name: string, view: DiskView): string {
   const sizes = `${name} takes ${size(view.bytes)} on this computer (all of Otea: ${size(view.total)})`;
@@ -33,15 +56,15 @@ function viewText(name: string, view: DiskView): string {
   return [
     sizes,
     `Freeing heavy files: ${chosenWords(view.after)}`,
-    'Choosing a time would free now:',
+    'Choosing a time would do this now:',
     ...FREE_AFTER_DAYS.map((days) => `  ${days} days: ${planWords(view.plans[days])}`),
+    `A freed file waits ${TRASH_DAYS} days in the trash before it is deleted.`,
     STAYS,
-    ...(view.freed.files === 0
-      ? []
-      : [`Freed so far: ${size(view.freed.bytes)} in ${plural(view.freed.files, 'file')}`]),
+    ...trashLines(view),
+    ...(view.freed.bytes === 0 ? [] : [`Really freed so far: ${size(view.freed.bytes)}`]),
     ...(view.finishing === 0
       ? []
-      : [`${plural(view.finishing, 'file')} still to delete: another program holds them`]),
+      : [`${plural(view.finishing, 'file')} still to move: another program holds them`]),
     'Change it with: otea space free-after <30|90|180|never>',
   ].join('\n');
 }
@@ -58,8 +81,7 @@ async function withPersons<T>(input: Input, use: (project: Project) => T | Promi
 
 export const space: Command = {
   name: 'space',
-  summary:
-    "Say what Otea's files take on this computer, and what freeing the heavy files of closed items would give back (otea space free-after). The person's, never an agent's",
+  summary: `Say what Otea's files take on this computer, what freeing the heavy files of closed items would do (otea space free-after) and what waits in the trash (otea space restore). The person's, never an agent's`,
   args: [],
   options: {},
   execute: (input) =>
@@ -70,10 +92,25 @@ export const space: Command = {
     }),
 };
 
+export const spaceRestore: Command = {
+  name: 'space restore',
+  summary: `Bring back the files of an item that wait in the trash (they stay there ${TRASH_DAYS} days): they are kept, and never freed again. The person's, never an agent's`,
+  args: ['item'],
+  options: {},
+  execute: (input) =>
+    withPersons(input, (project) => {
+      const [item = ''] = input.args;
+      const restored = restoreFiles(project, process.env, { item });
+      return {
+        data: { item, ...restored },
+        text: `Brought back ${size(restored.bytes)} in ${plural(restored.files, 'file')} of ${item}: kept, and not freed again`,
+      };
+    }),
+};
+
 export const spaceFreeAfter: Command = {
   name: 'space free-after',
-  summary:
-    "Choose after how long closed items free their heavy files (captures, videos, large files and their previews): 30, 90 or 180 days, or never (the default). What is freed cannot be brought back; texts, notes, decisions, history and each file's name, size and date stay. Says what it frees and asks first (--yes in a script). The person's, never an agent's",
+  summary: `Choose after how long closed items free their heavy files (captures, videos, large files and their previews): 30, 90 or 180 days, or never (the default). Freed files wait ${TRASH_DAYS} days in the trash before they are deleted; texts, notes, decisions, history and each file's name, size and date stay. Says what it does and asks first (--yes in a script). The person's, never an agent's`,
   args: ['days'],
   options: { yes: { flag: true } },
   execute: (input) =>
@@ -86,10 +123,10 @@ export const spaceFreeAfter: Command = {
       const view = diskView(project, process.env);
       if (after !== 'never' && view.available && !input.flag('yes')) {
         const said = [
-          `Freeing ${after} days after an item closes frees now: ${planWords(view.plans[after])}.`,
+          `Freeing ${after} days after an item closes does this now: ${planWords(view.plans[after])}.`,
           'From then on each closed item frees its heavy files when that time passes.',
+          `A freed file waits in the trash and is deleted ${TRASH_DAYS} days later; until then you can bring it back (otea space restore <item>).`,
           STAYS,
-          'What is freed cannot be undone.',
         ].join('\n');
         const answer = await input.ask(`${said}\nType yes to confirm: `);
         if (answer?.trim().toLowerCase() !== 'yes') {
@@ -100,13 +137,15 @@ export const spaceFreeAfter: Command = {
         }
       }
       const now = setFreeAfter(project, process.env, after);
-      const done =
-        now.files === 0
+      const done = [
+        now.trashed.files === 0
           ? 'Nothing was due to be freed now'
-          : `Freed ${size(now.bytes)} in ${plural(now.files, 'file')}`;
+          : `Moved ${size(now.trashed.bytes)} in ${plural(now.trashed.files, 'file')} to the trash: deleted in ${TRASH_DAYS} days`,
+        ...(now.back === 0 ? [] : [`${plural(now.back, 'file')} came back from the trash`]),
+      ];
       return {
         data: { after, ...now },
-        text: `Freeing heavy files: ${chosenWords(after)}\n${done}`,
+        text: [`Freeing heavy files: ${chosenWords(after)}`, ...done].join('\n'),
       };
     }),
 };

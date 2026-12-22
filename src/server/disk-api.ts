@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { diskView, setFreeAfter } from '../app/disk.ts';
+import { diskView, restoreFiles, setFreeAfter } from '../app/disk.ts';
 import type { Env, Project } from '../app/project.ts';
 import { FREE_AFTER_DAYS, type FreeAfter } from '../core/disk.ts';
 import { RejectedRequest } from './errors.ts';
@@ -14,6 +14,10 @@ import { assertConfigurable } from './writes.ts';
 export type DiskDoors = { auth: Session; env: Env; changed(): void };
 
 const Body = z.object({ after: z.union([z.literal('never'), z.literal([...FREE_AFTER_DAYS])]) });
+const Restore = z.union([
+  z.object({ item: z.string().min(1).max(100) }),
+  z.object({ evidence: z.number().int().positive() }),
+]);
 
 export function diskApi(project: Project, doors: DiskDoors): Hono<OteaEnv> {
   return new Hono<OteaEnv>()
@@ -34,5 +38,15 @@ export function diskApi(project: Project, doors: DiskDoors): Hono<OteaEnv> {
       const now = setFreeAfter(project, doors.env, parsed.data.after as FreeAfter);
       doors.changed();
       return c.json({ ...diskView(project, doors.env), now });
+    })
+    .post('/project/space/restore', async (c) => {
+      assertConfigurable(c, doors.auth);
+      const parsed = Restore.safeParse(await c.req.json().catch(() => undefined));
+      if (!parsed.success) {
+        throw new RejectedRequest(400, 'invalid_body', 'Expected {"item": id} or {"evidence": n}');
+      }
+      const restored = restoreFiles(project, doors.env, parsed.data);
+      doors.changed();
+      return c.json({ ...diskView(project, doors.env), restored });
     });
 }
