@@ -29,6 +29,7 @@ function machine(o: {
   locked?: 'busy' | 'failed';
   cut?: boolean;
   gate?: Promise<void>;
+  oldServer?: () => boolean;
 }) {
   const asked = [...(o.terminal ?? ['0.10.0'])];
   const installs = [...(o.installs ?? [{ ok: true } as InstallResult])];
@@ -65,6 +66,7 @@ function machine(o: {
       read: () => store.marker,
     },
     lock: () => (o.locked ? { kind: o.locked } : { kind: 'held', release: () => {} }),
+    serverOfOther: () => o.oldServer?.() ?? false,
     now: () => clock,
     later: (ms, fn) => {
       const timer = {
@@ -157,6 +159,23 @@ describe('the terminal otea follows the app', () => {
     await m.sync.run('start');
     expect(m.log).toEqual([]);
     expect(m.sync.view()).toMatchObject({ state: 'failed', reason: 'no-npm' });
+  });
+
+  // A server running from those files would serve the new pages with its old code.
+  it('does not replace the files under a running server of another version, and says so', async () => {
+    let running = true;
+    const h = rig({ terminal: ['0.11.0'], oldServer: () => running });
+
+    await h.sync.run('start');
+
+    expect(h.log).toEqual([]);
+    expect(h.sync.view()).toMatchObject({ state: 'busy', reason: 'server', version: '0.11.0' });
+
+    running = false;
+    h.timers[0]?.fn();
+    await h.sync.idle();
+
+    expect(h.log).toEqual(['install 0.11.0 into /p']);
   });
 
   it('runs one install at a time, here and across instances of the app', async () => {

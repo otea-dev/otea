@@ -10,15 +10,31 @@ import { dirname, join } from 'node:path';
 const SCRIPT = `const { createServer } = process.getBuiltinModule('node:http');
 const { writeFileSync } = process.getBuiltinModule('node:fs');
 const { join } = process.getBuiltinModule('node:path');
+// One of another version that can prove itself: it answers the challenge and says its version.
+const proving = process.env.OTHER_VERSION;
 const server = createServer((request, response) => {
-  const signIn = request.url.startsWith('/auth?');
+  const url = new URL(request.url, 'http://127.0.0.1');
+  if (proving && url.pathname === '/auth/proof') {
+    const { createHmac } = process.getBuiltinModule('node:crypto');
+    const key = process.getBuiltinModule('node:fs')
+      .readFileSync(join(process.env.OTEA_HOME, 'ui-token'), 'utf8').trim();
+    const said = 'otea-server:' + server.address().port + ':' + url.searchParams.get('nonce');
+    response.end(JSON.stringify({ proof: createHmac('sha256', key).update(said).digest('base64url') }));
+    return;
+  }
+  if (proving && url.pathname === '/api/version') {
+    response.end(JSON.stringify({ version: proving }));
+    return;
+  }
+  const signIn = url.pathname === '/auth';
   response.writeHead(signIn ? 302 : 404, signIn ? { location: '/' } : {});
   response.end();
 });
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address();
   writeFileSync(join(process.env.OTEA_HOME, 'serve.json'), JSON.stringify({
-    port, pid: process.pid, links: true, version: '0.23.0',
+    port, pid: process.pid, links: true, version: proving || '0.9.2',
+    ...(proving ? { proves: true } : {}),
     ...(process.env.OLDER_OWNER ? { owner: process.env.OLDER_OWNER } : {}),
   }));
   console.log(port);
@@ -47,6 +63,8 @@ export async function startOlderServer(
   owner: 'daemon' | 'desktop' | 'foreground' | undefined,
   // Run by a relative path, as from a checkout: nothing in the command line says which install.
   relative = false,
+  // A version it can prove and answers: a server of another version that is no older Otea.
+  version?: string,
 ): Promise<OlderServer> {
   const root = mkdtempSync(join(tmpdir(), 'otea-older-'));
   const entry = INSTALLS[install];
@@ -57,7 +75,11 @@ export async function startOlderServer(
   const flags = owner === 'desktop' ? ['--no-open', '--json', '--served-by', 'desktop'] : [];
   const child = spawn(process.execPath, [relative ? entry : script, 'serve', ...flags], {
     cwd: relative ? root : tmpdir(),
-    env: { ...process.env, ...(owner ? { OLDER_OWNER: owner } : {}) },
+    env: {
+      ...process.env,
+      ...(owner ? { OLDER_OWNER: owner } : {}),
+      ...(version ? { OTHER_VERSION: version } : {}),
+    },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {

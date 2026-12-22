@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { processAlive } from '../../src/app/presence.ts';
+import { OTEA_VERSION } from '../../src/cli/version.ts';
 import { type OlderServer, startOlderServer } from '../../test/older-server.ts';
-import { type Cli, type Connection, connect } from './server.ts';
+import { type AppServer, type Cli, type Connection, connect } from './server.ts';
 
-// The app opening a folder after an update, with the server of the version before still running.
-describe('the app with an older server of its home still running', () => {
+// The app opening a folder while a server of another version of its home is still running. It never
+// attaches to it: the new files under an old server draw blank pages.
+describe('the app with a server of another version running', () => {
   // The CLI as the app runs it, its person given: the test is not about who runs it.
   const cli: Cli = {
     command: process.execPath,
@@ -21,9 +23,19 @@ describe('the app with an older server of its home still running', () => {
   let dir: string;
   let older: OlderServer | undefined;
   let connection: Connection | undefined;
+  let asked: (string | undefined)[];
   const home = () => process.env.OTEA_HOME as string;
+  const app = (answer: boolean): AppServer => ({
+    version: OTEA_VERSION,
+    confirm: async (version) => {
+      asked.push(version);
+      return answer;
+    },
+    kept: (version) => `the ${version} server was kept: otea serve stop ends it`,
+  });
 
   beforeEach(() => {
+    asked = [];
     dir = mkdtempSync(join(tmpdir(), 'otea-desktop-older-'));
     mkdirSync(home(), { recursive: true });
     execFileSync(process.execPath, [...cli.args, 'init', '--local'], { cwd: dir });
@@ -43,26 +55,69 @@ describe('the app with an older server of its home still running', () => {
     rmSync(dir, { recursive: true, force: true, maxRetries: 20 });
   });
 
-  it('ends the older one the app itself started, and serves', async () => {
-    older = await startOlderServer('desktop', 'desktop');
-    const { pid } = older;
-
-    connection = await connect(cli, dir, 0);
-
+  // Its own server, started after the other ended, is this version's and proves itself.
+  const servesItself = async (pid: number) => {
     expect(processAlive(pid)).toBe(false);
-    expect(connection.child?.pid).toBeDefined();
-    expect((await fetch(`${new URL(connection.url).origin}/auth/proof?nonce=x`)).status).toBe(401);
-  }, 60_000);
+    expect(connection?.child?.pid).toBeDefined();
+    const origin = new URL(connection?.url ?? '').origin;
+    expect((await fetch(`${origin}/auth/proof?nonce=x`)).status).toBe(401);
+  };
 
-  it.each(['daemon', 'foreground'] as const)(
-    'leaves a %s one alone and says what to do',
-    async (owner) => {
-      older = await startOlderServer('npm', owner);
+  it.each([
+    ['its own', 'desktop', 'desktop', undefined],
+    ['a background one', 'npm', 'daemon', undefined],
+    ['a background one that proves itself', 'npm', 'daemon', '0.9.2'],
+  ] as const)(
+    'replaces %s by itself',
+    async (_what, install, owner, version) => {
+      older = await startOlderServer(install, owner, false, version);
+      const { pid } = older;
 
-      await expect(connect(cli, dir, 0)).rejects.toThrow('otea serve stop');
+      connection = await connect(cli, dir, 0, app(false));
+
+      expect(asked).toEqual([]);
+      await servesItself(pid);
+    },
+    60_000,
+  );
+
+  it.each([
+    ['of an older Otea', undefined, '0.9.2'],
+    ['that proves itself', '0.9.2', '0.9.2'],
+    ['newer than the app', '99.0.0', '99.0.0'],
+  ] as const)(
+    'asks before ending a terminal’s %s',
+    async (_what, proves, said) => {
+      older = await startOlderServer('npm', 'foreground', false, proves);
+      const { pid } = older;
+
+      connection = await connect(cli, dir, 0, app(true));
+
+      expect(asked).toEqual([said]);
+      await servesItself(pid);
+    },
+    60_000,
+  );
+
+  it.each([undefined, '0.9.2'])(
+    'keeps a terminal’s one the person keeps, and never attaches to it (proves %s)',
+    async (proves) => {
+      older = await startOlderServer('npm', 'foreground', false, proves);
+
+      await expect(connect(cli, dir, 0, app(false))).rejects.toThrow('otea serve stop');
 
       expect(processAlive(older.pid)).toBe(true);
     },
     60_000,
   );
+
+  it('attaches to a server of its own version', async () => {
+    older = await startOlderServer('npm', 'foreground', false, OTEA_VERSION);
+
+    connection = await connect(cli, dir, 0, app(false));
+
+    expect(asked).toEqual([]);
+    expect(connection.child).toBeUndefined();
+    expect(processAlive(older.pid)).toBe(true);
+  }, 60_000);
 });
