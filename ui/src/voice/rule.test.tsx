@@ -7,6 +7,8 @@ import { dictation, installDictation } from './controller.ts';
 import { installPanel, useDictation } from './Dictation.tsx';
 import { waitingWords } from './kept.ts';
 import { fakeDictation, securePage, type Wait } from './testing.ts';
+// Read ahead: what each test holds back is its own wait, not the first reading of the file.
+import './panel.tsx';
 
 // The one rule: dictation is starting or listening only while the box it speaks into is in the
 // page and in sight. Every way a box can go, at every state: a new screen cannot break it, since
@@ -251,6 +253,18 @@ describe('what was heard before the box went', () => {
     });
     await to({});
     expect(fake.micOpen()).toBe(true);
+  });
+
+  it('is not excused by wearing the bubble’s class: only its own element is', async () => {
+    page = mount(<Host />);
+    await tapMic();
+    expect(fake.micOpen()).toBe(true);
+    const screen = document.body.appendChild(document.createElement('div'));
+    screen.className = 'vc-bubble';
+    Object.assign(document, { elementFromPoint: () => screen });
+    await to({});
+    screen.remove();
+    expect(fake.micOpen()).toBe(false);
   });
 
   it('listens on while nothing happens to the box', async () => {
