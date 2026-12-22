@@ -2,7 +2,8 @@
 // sees it: the same Engine as the model in the page (engine.ts), which here takes the audio as it
 // comes. The audio goes in pieces and the words come back with each answer. Nothing heard is let go
 // until the computer has written it firm: a lost request is sent again, and a computer that lost the
-// dictation (restarted, or gave it up) is given that audio again. When the dictation is given up, that
+// dictation (restarted, or gave it up) is given that audio again. When the dictation is given up for
+// something a later try can get past (the computer away, busy, or taken by another window), that
 // audio stays for the page to ask again. Audio is held here only in memory, ten minutes of it at most.
 import type { ModelId } from './catalog.ts';
 import {
@@ -57,6 +58,8 @@ class Refused extends Error {
 }
 
 const NO_SESSION = 'voice_no_session';
+// The longest a computer that is there takes to say so.
+const ANSWER_MS = 2_000;
 
 const FAILURES: Partial<Record<string, EngineFailure>> = {
   voice_busy: 'busy',
@@ -140,6 +143,8 @@ export function remoteDictation(options: RemoteOptions): Remote {
     let before: Part[] = [];
     let parts: Part[] = [];
     let failure: EngineError | null = null;
+    // Whether what it failed for can be got past later: only then is the audio worth holding.
+    let passing = false;
     let over = false;
     let ending = false;
     // Audio that was never written firm was let go to make room for what came after it.
@@ -272,6 +277,8 @@ export function remoteDictation(options: RemoteOptions): Remote {
             error instanceof EngineError
               ? error
               : new EngineError(error instanceof Refused ? failureOf(error.code) : 'failed');
+          // Memory, a model that is stuck, missing or failed would be the same on the next try.
+          passing = later || failure.code === 'busy' || failure.code === 'taken';
           // A damaged model is downloaded again, and that dictation started over.
           if (failure.code === 'corrupt') chunks = [];
           if (session) drop(session.id);
@@ -313,7 +320,19 @@ export function remoteDictation(options: RemoteOptions): Remote {
         wake();
         if (session && !failure) drop(session.id);
       },
-      unheard: () => (failure && !over && unwritten() ? (cut ? 'cut' : 'all') : null),
+      unheard: () => (failure && passing && !over && unwritten() ? (cut ? 'cut' : 'all') : null),
+      // A request just failed, or nothing comes back when it is asked whether it is there. One that
+      // is only slow at the words answers that.
+      stalled: () =>
+        downSince !== null
+          ? Promise.resolve(true)
+          : Promise.race([
+              view().then(
+                () => false,
+                () => true,
+              ),
+              pause(ANSWER_MS).then(() => true),
+            ]),
       // Asked by the person, as a tap is: it takes the computer over from another window.
       again() {
         restart();

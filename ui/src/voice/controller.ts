@@ -69,7 +69,7 @@ export interface Deps {
   // Where the boxes are now (seats.ts).
   seats: {
     seated(id: object, box?: string): boolean;
-    mounted(id: object): boolean;
+    mounted(id: object, box?: string): boolean;
     watch(listener: () => void): () => void;
   };
   engine: Engine;
@@ -130,7 +130,11 @@ export function createDictation(deps: Deps) {
     if (state.kind === 'preparing' || state.kind === 'listening') {
       return owner.offerOnly === true || deps.seats.seated(owner.id, owner.box);
     }
-    return deps.seats.mounted(owner.id);
+    // Held audio is for the box it was said into: the same element drawing another one lets it go.
+    return deps.seats.mounted(
+      owner.id,
+      state.kind === 'error' && state.kept ? owner.box : undefined,
+    );
   };
   const enforce = () => {
     if (boxThere()) return;
@@ -342,7 +346,8 @@ export function createDictation(deps: Deps) {
     try {
       opened = await deps.mic(
         (samples) => {
-          if (!current() || state.kind !== 'listening') return;
+          // While it finishes, only the last samples the microphone held still come.
+          if (!current() || (state.kind !== 'listening' && state.kind !== 'finishing')) return;
           publishLevel(samples);
           live?.feed(samples);
         },
@@ -398,8 +403,15 @@ export function createDictation(deps: Deps) {
   const write = async (lost: boolean, { model, parts }: State & { kind: 'listening' }) => {
     const live = session;
     const mine = turn;
-    closeMic();
+    const stream = mic;
     set({ kind: 'finishing', model, parts });
+    // The last samples are still with the microphone: heard before it closes.
+    const last = stream?.flush?.();
+    if (last) {
+      await last;
+      if (mine !== turn) return;
+    }
+    closeMic();
     let words: string;
     try {
       words = (await live?.stop()) ?? '';
@@ -418,6 +430,14 @@ export function createDictation(deps: Deps) {
   };
 
   const stop = () => finish(false);
+
+  // Whether the last words being waited for cannot be expected: the transcriber does not answer.
+  const stalled = async (): Promise<boolean> => {
+    const mine = turn;
+    if (state.kind !== 'finishing' || !(await session?.stalled?.())) return false;
+    // They may have come, or failed, while it was asked.
+    return mine === turn && (state as State).kind === 'finishing';
+  };
 
   // The audio held is given to the computer again, and its words go where the others are.
   const again = (): Promise<void> => {
@@ -608,6 +628,7 @@ export function createDictation(deps: Deps) {
     press,
     accept,
     stop,
+    stalled,
     cancel,
     choose: (model: ModelId) => {
       if (busy()) return;

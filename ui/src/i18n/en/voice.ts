@@ -42,6 +42,7 @@ export const voice = {
   'voice.finishing': 'Writing the last words…',
   'voice.sending': 'Writing…',
   'voice.send.left': 'Nothing was sent: you left the box before the words were in.',
+  'voice.send.stalled': 'Nothing was sent: your computer is not answering. The box stays as it is.',
   'voice.ended': 'Dictation ended',
   'voice.stopDictating': 'Stop dictating',
   'voice.close': 'Close',

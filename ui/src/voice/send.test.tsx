@@ -497,17 +497,17 @@ describe('a send that stops waiting for the last words', () => {
   });
 });
 
-// The computer as computer.ts reaches it. `down`: nothing comes back, and a request gives up after
-// 15 s, as the browser's own time limit does. The last words are not written until the test says.
+// The computer as computer.ts reaches it. `down`: nothing comes back, and a request gives up at the
+// time limit the browser would hold it to. The last words are not written until the test says.
 function line() {
   const made = { down: false, end: undefined as undefined | { text: string; error: string } };
   const answer = (body: unknown) => new Response(JSON.stringify(body));
+  const silence = (ms: number) =>
+    new Promise<Response>((_, reject) => {
+      setTimeout(() => reject(new TypeError('timed out')), ms);
+    });
   const request = (path: string, init: RequestInit): Promise<Response> => {
-    if (made.down) {
-      return new Promise((_, reject) => {
-        setTimeout(() => reject(new TypeError('timed out')), 15_000);
-      });
-    }
+    if (made.down) return silence(15_000);
     if (path === '/api/voice/sessions') return Promise.resolve(answer({ session: 's' }));
     const at = /\/audio\?at=(\d+)/.exec(path)?.[1];
     if (at !== undefined) {
@@ -516,7 +516,7 @@ function line() {
       return Promise.resolve(answer({ received, from: 0, parts }));
     }
     if (path.endsWith('/end')) {
-      return made.end ? Promise.resolve(answer(made.end)) : new Promise(() => undefined);
+      return made.end ? Promise.resolve(answer(made.end)) : silence(120_000);
     }
     return Promise.resolve(answer({}));
   };
@@ -569,7 +569,7 @@ describe('a send that waits for a computer that stops answering', () => {
       expect(box()?.value).toBe('mundo');
       expect(seen.toasts.join(' ')).toContain('No se envió nada: tu equipo no responde');
       // Given up after the wait: the audio is still held for the box that is still there.
-      await pass(60_000);
+      await pass(180_000);
       expect(posted).toHaveLength(0);
       expect(strip()).toContain('Lo último que dijiste sigue aquí.');
     },

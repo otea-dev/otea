@@ -5,10 +5,21 @@ import { RATE } from './live.ts';
 
 const WORKLET = `
 class Tap extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }
+  constructor() {
+    super();
+    this.buf = new Float32Array(2048);
+    this.n = 0;
+    this.over = false;
+    // Asked as it stops: what does not fill a block goes too, and then it says that was all.
+    this.port.onmessage = () => {
+      this.over = true;
+      if (this.n) this.port.postMessage(this.buf.slice(0, this.n));
+      this.port.postMessage('all');
+    };
+  }
   process(inputs) {
     const ch = inputs[0] && inputs[0][0];
-    if (ch) {
+    if (ch && !this.over) {
       for (let i = 0; i < ch.length; i++) {
         this.buf[this.n++] = ch[i];
         if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice()); this.n = 0; }
@@ -52,12 +63,17 @@ function resampler(from: number): (chunk: Float32Array) => Float32Array {
 export interface Mic {
   // Stops the stream, at any time: also while it is still being set up.
   close(): void;
+  // Stops the stream and hands on the samples still held, then settles: soon, also with an audio
+  // that does not answer. close() is still to be called.
+  flush?(): Promise<void>;
   // Settles once the audio reaches the chunks. A browser may never settle it.
   ready: Promise<void>;
 }
 
 // How long the microphone may stay muted (another app, a phone call) before it counts as lost.
 export const MUTE_LIMIT_MS = 1500;
+// The longest the last samples are waited for.
+const FLUSH_LIMIT_MS = 200;
 
 // The open stream is handed back at once, with the way to close it: what is left to set up (the
 // worklet, a context the browser holds back) is in `ready`, so a stuck one never keeps the
@@ -73,13 +89,33 @@ export async function openMic(
   let context: AudioContext | null = null;
   let closed = false;
   let muted: ReturnType<typeof setTimeout> | undefined;
-  const close = () => {
+  let tap: MessagePort | null = null;
+  let flushed = () => {};
+  // Nothing more is heard from the device, or said to be lost.
+  const hangUp = () => {
     closed = true;
     clearTimeout(muted);
     for (const track of stream.getTracks()) track.stop();
+  };
+  const close = () => {
+    hangUp();
+    if (tap) tap.onmessage = null;
+    tap = null;
+    flushed();
     void context?.close();
     context = null;
   };
+  const flush = () =>
+    new Promise<void>((resolve) => {
+      hangUp();
+      if (!tap) return resolve();
+      const limit = setTimeout(resolve, FLUSH_LIMIT_MS);
+      flushed = () => {
+        clearTimeout(limit);
+        resolve();
+      };
+      tap.postMessage('end');
+    });
   const lost = () => {
     if (closed) return;
     closed = true;
@@ -119,7 +155,11 @@ export async function openMic(
     stillOpen();
     const resample = resampler(audio.sampleRate);
     const node = new AudioWorkletNode(audio, 'otea-tap');
-    node.port.onmessage = (event: MessageEvent<Float32Array>) => onChunk(resample(event.data));
+    tap = node.port;
+    node.port.onmessage = (event: MessageEvent<Float32Array | 'all'>) => {
+      if (event.data === 'all') flushed();
+      else onChunk(resample(event.data));
+    };
     audio.createMediaStreamSource(stream).connect(node);
     // Some browsers pull the worklet only along a path to the destination.
     const mute = audio.createGain();
@@ -141,5 +181,5 @@ export async function openMic(
   });
   // Nobody may be waiting for it when it fails: it was closed first.
   ready.catch(() => undefined);
-  return { close, ready };
+  return { close, flush, ready };
 }

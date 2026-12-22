@@ -347,29 +347,36 @@ export function useDictation({
       short.current = false;
       if (!listening) {
         // Sent with what was provisional: the words still to be written are only those after it.
-        if (owned && held) {
+        if (mine && held) {
           writer.current?.release();
           short.current = true;
         }
         return send.current?.();
       }
       setClosing(true);
-      const mine: NonNullable<typeof asked.current> = {
+      const waiting: NonNullable<typeof asked.current> = {
         box: key,
         writer: writer.current,
         done: () => {},
       };
-      asked.current = mine;
-      mine.done = watchSeats(() => {
-        if (asked.current === mine && !seated(id, mine.box)) leftUnsent();
+      asked.current = waiting;
+      waiting.done = watchSeats(() => {
+        if (asked.current === waiting && !seated(id, waiting.box)) leftUnsent();
       });
       const last = Promise.resolve(loaded?.dictation().stop()).then(() => false);
       const enough = new Promise<boolean>((resolve) =>
         setTimeout(() => resolve(true), SEND_WAIT_MS),
       );
-      void Promise.race([last, enough]).then((late) => {
-        if (asked.current !== mine) return;
-        mine.late = late;
+      void Promise.race([last, enough]).then(async (late) => {
+        // No answer from the computer: the words it has not written would be left behind.
+        const stalled = late && (await loaded?.dictation().stalled()) === true;
+        if (asked.current !== waiting) return;
+        if (stalled) {
+          unask();
+          toast({ msg: t('voice.send.stalled') });
+          return;
+        }
+        waiting.late = late;
         setClosing(false);
         setDue((n) => n + 1);
       });
@@ -382,9 +389,10 @@ export function useDictation({
     if (!due || !waiting) return;
     if (waiting.box !== here.current.key || !seated(id, waiting.box)) return leftUnsent();
     unask();
-    // The last words never came and are held: it would go without them. The strip says so.
-    const now = loaded?.dictation().state();
-    if (now?.kind === 'error' && now.kept) return;
+    // The last words could not be written: it would go without them. The strip says why. With no
+    // words at all, or the microphone gone, all that was heard is in the box.
+    const now = loaded?.dictation().owner() === id ? loaded.dictation().state() : undefined;
+    if (now?.kind === 'error' && now.code !== 'empty' && now.code !== 'lost') return;
     // It goes with what is seen: the words still to come are no part of it.
     short.current = waiting.late === true;
     if (short.current) waiting.writer?.release();
