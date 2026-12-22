@@ -1,13 +1,15 @@
-// The top edge of a message box, stretched up while dictation is at work there: one surface with the
-// box (its background, border, corners and focus ring), with the voice's mark, the word for what is
-// being done, the time and a way to stop; or what dictation has to say (the slot). The edge is the
-// lanes' cord: the middle leads, the sides follow, and it goes back the other way round. The room it
-// needs is given above the box, so the words, the caret and the buttons do not move. One at a time on
-// a page. Part of the app's first load: it shows from the tap.
+// A second box over a message box, while dictation is at work there: a copy of the box's top edge,
+// corners and all, peels off it and rises, its sides going down to where the lower corners of that
+// edge begin. The message box does not change: it is drawn over the new one, so the line between
+// them is its own top border, one line for both, and one soft halo goes round the two. In it: the
+// voice's mark, the word for what is being done, the time and a way to stop; or what dictation has to
+// say (the slot). The copy moves as the lanes' cord does: the middle leads, the sides follow. A field
+// with only a line under it has that line copied downwards instead, the one line it can share. One at
+// a time on a page. Part of the app's first load: it shows from the tap.
 import { t } from '../i18n/i18n.ts';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
-import { Cord, clamp, smooth } from '../views/hablar/sides-cord.ts';
+import { Cord, clamp, P } from '../views/hablar/sides-cord.ts';
 import { subscribeLevel } from './hearing.ts';
 
 export type StripKind = 'preparing' | 'loading' | 'listening' | 'finishing' | 'say';
@@ -33,16 +35,19 @@ const WORD = {
   finishing: 'voice.finishing',
 } as const;
 
-// The strip's height: a finger's target where a finger is the pointer.
-const DESK = 38;
-const TOUCH = 44;
-// How long after the middle of the edge its ends start, going up; and after the ends the middle,
-// coming down, which is quicker.
-const UP_LAG = 100;
-const DOWN_LAG = 60;
-// The contents come this long after the edge, and leave in this long.
-const BEHIND = 75;
-const LEAVE = 140;
+const HIGH = 40;
+// How long after the middle of the edge its ends start: going up, and coming down.
+const UP_LAG = 110;
+const DOWN_LAG = 70;
+// The cord's numbers are the lanes' and stay theirs; this short travel runs its clock faster, so its
+// ramp lasts 300 ms going up and 240 coming down.
+const UP_PACE = P.ramp / 300;
+const DOWN_PACE = P.ramp / 240;
+// The contents show once the edge is this far, and leave in this long.
+const SEEN = 0.72;
+const LEAVE = 90;
+// The halo round the two boxes.
+const HALO = 3;
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -54,27 +59,33 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string) => {
 
 const px = (value: string) => Number.parseFloat(value) || 0;
 
-// What the box is drawn with, read from the page as it is now (a focus ring included).
+// What the box is drawn with, read from the page as it is now.
 function looks(box: HTMLElement) {
   const style = getComputedStyle(box);
   // A box whose border is drawn as an inner shadow.
   const inner = /(.+?) 0px 0px 0px ([\d.]+)px inset/.exec(style.boxShadow);
-  const width = px(style.borderTopWidth);
-  const ring = /(?:^|, )([a-z]+\([^)]*\)) 0px 0px 0px ([\d.]+)px(?! inset)/.exec(style.boxShadow);
+  const top = px(style.borderTopWidth);
+  const under = px(style.borderBottomWidth);
+  // A field with only a line under it: that line is the edge to copy, downwards.
+  const below = !top && !inner && under > 0;
+  const width = below ? under : top || Number(inner?.[2] ?? 1);
   let fill = style.backgroundColor;
   for (let at = box.parentElement; at && /transparent|, 0\)$/.test(fill || 'transparent'); ) {
     fill = getComputedStyle(at).backgroundColor;
     at = at.parentElement;
   }
   return {
+    below,
     fill: fill || 'transparent',
-    line: width ? style.borderTopColor : (inner?.[1] ?? 'var(--rule)'),
-    width: width || Number(inner?.[2] ?? 1),
-    radius: px(style.borderTopLeftRadius),
-    ring: ring?.[1] ?? '',
-    ringWidth: Number(ring?.[2] ?? 0),
-    left: px(style.paddingLeft) + width,
-    right: px(style.paddingRight) + width,
+    line: below
+      ? style.borderBottomColor
+      : top
+        ? style.borderTopColor
+        : (inner?.[1] ?? 'var(--rule)'),
+    width,
+    radius: below ? 0 : px(style.borderTopLeftRadius),
+    left: Math.max(8, px(style.paddingLeft) + (below ? 0 : width)),
+    right: Math.max(8, px(style.paddingRight) + (below ? 0 : width)),
   };
 }
 
@@ -87,34 +98,41 @@ const scrollerOf = (el: Element): Element | null => {
   return document.scrollingElement;
 };
 
-// What stands before the box, which may move up when room is made: the blocks before it and before
-// what holds it, and the first thing inside each.
-function before(box: Element, own: Element): HTMLElement[] {
-  const found: HTMLElement[] = [];
+// What stands round the box, which may move when room is made: the blocks before it and before what
+// holds it (and after, for a box that grows downwards), and the first thing inside each.
+function around(box: HTMLElement, own: Element, below: boolean): HTMLElement[] {
+  const found: HTMLElement[] = below ? [box] : [];
+  const sides = below
+    ? (['previousElementSibling', 'nextElementSibling'] as const)
+    : (['previousElementSibling'] as const);
   for (let at: Element | null = box, up = 0; at && up < 4; at = at.parentElement, up++) {
-    for (let each = at.previousElementSibling; each; each = each.previousElementSibling) {
-      if (each === own || !(each instanceof HTMLElement)) continue;
-      found.push(each);
-      if (each.firstElementChild instanceof HTMLElement) found.push(each.firstElementChild);
+    for (const side of sides) {
+      for (let each = at[side]; each; each = each[side]) {
+        if (each === own || !(each instanceof HTMLElement)) continue;
+        found.push(each);
+        if (each.firstElementChild instanceof HTMLElement) found.push(each.firstElementChild);
+      }
     }
   }
   return found;
 }
 
-// Room for `height` above the box, the box itself staying where it is on screen: what was at the
-// foot above stays at the foot, and a page that scrolls goes on by as much. Where that cannot be,
-// no room is made and the strip stands over what is above. Returns what moved, and how far.
-function makeRoom(box: HTMLElement, own: Element, height: number) {
-  const were = before(box, own).map((el) => [el, el.getBoundingClientRect().top] as const);
-  const windows = were.map(([el]) => el).filter(scrolls);
+// Room for `height` over the box (or under a field that grows downwards). Over it, the box itself
+// stays where it is on screen: what was at the foot above stays at the foot, and a page that scrolls
+// goes on by as much. Where that cannot be, no room is made and the new box stands over what is
+// above. Returns what moved, and how far.
+function makeRoom(box: HTMLElement, own: Element, height: number, below: boolean) {
+  const were = around(box, own, below).map((el) => [el, el.getBoundingClientRect().top] as const);
+  const windows = were.map(([el]) => el).filter((el) => el !== box && scrolls(el));
   const feet = windows.filter(atFoot);
   const tall = windows.map((el) => [el, el.clientHeight] as const);
-  const margin = box.style.marginTop;
-  const base = px(getComputedStyle(box).marginTop);
+  const side = below ? 'marginBottom' : 'marginTop';
+  const margin = box.style[side];
+  const base = px(getComputedStyle(box)[side]);
   const top = box.getBoundingClientRect().top;
   const scroller = scrollerOf(box);
   const scrolled = scroller?.scrollTop ?? 0;
-  box.style.marginTop = `${base + height}px`;
+  box.style[side] = `${base + height}px`;
   // A thread that gave some of its height says how much: it follows its foot as if it still had it
   // (HablarView's footOf).
   for (const [el, was] of tall)
@@ -124,27 +142,29 @@ function makeRoom(box: HTMLElement, own: Element, height: number) {
   };
   for (const el of feet) el.scrollTop = el.scrollHeight;
   const moved = () => box.getBoundingClientRect().top - top;
-  if (scroller && moved() > 0.5) scroller.scrollTop = scrolled + moved();
-  if (Math.abs(moved()) > 0.5) {
-    box.style.marginTop = margin;
-    settle();
-    if (scroller) scroller.scrollTop = scrolled;
-    return null;
+  if (!below) {
+    if (scroller && moved() > 0.5) scroller.scrollTop = scrolled + moved();
+    if (Math.abs(moved()) > 0.5) {
+      box.style[side] = margin;
+      settle();
+      if (scroller) scroller.scrollTop = scrolled;
+      return null;
+    }
   }
   const up = new Map<HTMLElement, number>();
   for (const [el, was] of were) {
     const by = was - el.getBoundingClientRect().top;
-    if (by > 0.5 && !(el.parentElement && up.has(el.parentElement))) up.set(el, by);
+    if (Math.abs(by) > 0.5 && !(el.parentElement && up.has(el.parentElement))) up.set(el, by);
   }
   const give = () => {
     const kept = box.getBoundingClientRect().top;
     const from = scroller?.scrollTop ?? 0;
     const low = feet.filter(atFoot);
-    box.style.marginTop = margin;
+    box.style[side] = margin;
     settle();
     for (const el of low) el.scrollTop = el.scrollHeight;
     const by = box.getBoundingClientRect().top - kept;
-    if (scroller && by < -0.5) scroller.scrollTop = from + by;
+    if (!below && scroller && by < -0.5) scroller.scrollTop = from + by;
     for (const el of up.keys()) el.style.translate = '';
   };
   return { up, give };
@@ -170,7 +190,7 @@ export function openStrip(where: Where): Strip {
       return was;
     }
   }
-  // One at a time: another box's edge comes down.
+  // One at a time: another box's comes down.
   shown?.close();
   return build(where, box ?? document.body);
 }
@@ -183,7 +203,7 @@ function build(first: Where, box: HTMLElement): Strip {
   const edge = document.createElementNS(SVG, 'svg');
   edge.setAttribute('class', 'vc-edge');
   edge.setAttribute('aria-hidden', 'true');
-  const [fill, ring, line] = ['vc-fill', 'vc-halo-ring', 'vc-line'].map((name) => {
+  const [halo, fill, line] = ['vc-halo-ring', 'vc-fill', 'vc-line'].map((name) => {
     const path = document.createElementNS(SVG, 'path');
     path.setAttribute('class', name);
     edge.append(path);
@@ -211,20 +231,18 @@ function build(first: Where, box: HTMLElement): Strip {
   strip.addEventListener('mousedown', (event) => event.preventDefault());
   strip.addEventListener('pointerdown', (event) => event.stopPropagation());
 
-  // The strip hangs from a place of no height in the page's flow just before the box (before its
-  // label: never part of the box's name), so it scrolls and moves with the box in the same layout,
-  // and is never read as standing over it.
+  // It hangs from a place of no height in the page's flow just before the box (before its label:
+  // never part of the box's name), so it scrolls and moves with the box in the same layout. The box
+  // is drawn over it (voice.css, data-voiced), so it never stands over the box.
   let outer: Element = box;
   while (outer.parentElement?.tagName === 'LABEL') outer = outer.parentElement;
   const anchor = make('div', 'vc-strip-anchor');
   anchor.append(strip);
 
   const still = reduced();
-  const tall =
-    typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches === true
-      ? TOUCH
-      : DESK;
-  let height = tall;
+  const { below } = looks(box);
+  if (below) strip.setAttribute('data-below', '');
+  let height = HIGH;
   let room: ReturnType<typeof makeRoom> = null;
   let cord: Cord | null = null;
   let width = -1;
@@ -232,18 +250,19 @@ function build(first: Where, box: HTMLElement): Strip {
   let down = false;
   let downSince = 0;
   let gone = false;
+  let lit = false;
   let last = 0;
   let frame = 0;
   let drawn = '';
+  let shows = still ? 1 : 0;
   let at = { left: 0, top: 0 };
-  // Where the edge stood lately, for the contents to follow.
-  let trail: [number, number][] = [];
 
   const aim = (goal: 0 | 1) => {
     if (!cord || still) return;
     const half = width / 2 || 1;
     const off = (x: number) => (Math.abs(x - half) / half) ** 1.4;
-    cord.aim(goal, goal ? (x) => UP_LAG * off(x) : (x) => DOWN_LAG * (1 - off(x)));
+    const lag = goal ? UP_LAG * UP_PACE : DOWN_LAG * DOWN_PACE;
+    cord.aim(goal, (x) => lag * off(x));
     moving = true;
   };
 
@@ -259,11 +278,13 @@ function build(first: Where, box: HTMLElement): Strip {
       aim(down ? 0 : 1);
     }
     const q = (x: number) => (still || !cord ? 1 : cord.qAt(x));
+    const bw = look.width;
 
     const dpr = window.devicePixelRatio || 1;
     const snap = (v: number) => Math.round(v * dpr) / dpr;
     const stands = strip.getBoundingClientRect();
-    const by = { x: snap(rect.left) - stands.left, y: snap(rect.top - height) - stands.top };
+    const to = below ? rect.bottom - bw / 2 : rect.top - height;
+    const by = { x: snap(rect.left) - stands.left, y: snap(to) - stands.top };
     if (Math.abs(by.x) >= 0.5 / dpr || Math.abs(by.y) >= 0.5 / dpr) {
       at = { left: at.left + by.x, top: at.top + by.y };
       strip.style.left = `${at.left}px`;
@@ -271,19 +292,20 @@ function build(first: Where, box: HTMLElement): Strip {
     }
 
     const bend = cord ? Array.from(cord.q, (v) => v.toFixed(4)).join() : '';
-    const key = [w, height, bend, ...Object.values(look)].join('|');
+    const ringed = !below && (lit || box.matches(':focus, :focus-within'));
+    const key = [w, rect.height, height, bend, ringed, ...Object.values(look)].join('|');
     if (key !== drawn) {
       drawn = key;
       strip.style.width = `${w}px`;
-      strip.style.height = `${height + r}px`;
+      strip.style.height = `${height}px`;
       const n = (v: number) => +v.toFixed(2);
-      // The box's own top outline, `i` px inside it: its corners and its flat.
+      // The box's own top edge, `i` px inside it (outside for a negative one): corners and flat.
       const xs = (i: number) => {
         const rad = Math.max(0, r - i);
         const out = [i];
-        for (let k = 1; k <= 8; k++) out.push(r - rad * Math.cos((k / 8) * (Math.PI / 2)));
+        for (let k = 1; k <= 10; k++) out.push(r - rad * Math.cos((k / 10) * (Math.PI / 2)));
         for (let x = r + 14; x < w - r; x += 14) out.push(x);
-        for (let k = 0; k <= 8; k++) out.push(w - r + rad * Math.sin((k / 8) * (Math.PI / 2)));
+        for (let k = 0; k <= 10; k++) out.push(w - r + rad * Math.sin((k / 10) * (Math.PI / 2)));
         out.push(w - i);
         return out;
       };
@@ -292,54 +314,81 @@ function build(first: Where, box: HTMLElement): Strip {
         const dx = Math.min(rad, Math.max(0, r - x, x - (w - r)));
         return r - Math.sqrt(rad * rad - dx * dx);
       };
-      // The edge: that outline, raised by as much as the cord has gone there.
-      const outline = (i: number) =>
-        xs(i).map((x) => `${n(x)} ${n(corner(x, i) + height * (1 - q(x)))}`);
-      const up = (i: number) =>
-        `M${n(i)} ${n(height + r)}L${outline(i).join('L')}L${n(w - i)} ${n(height + r)}`;
-      const bw = look.width;
-      // The fill goes a pixel into the box and as far out as its ring, so nothing of the box's own
-      // corners shows through.
-      const under = xs(bw + 1)
-        .reverse()
-        .map((x) => `${n(x)} ${n(height + corner(x, bw + 1))}`);
-      fill.setAttribute(
-        'd',
-        `${up(-look.ringWidth)}L${n(w - bw - 1)} ${n(height + r)}L${under.join('L')}Z`,
-      );
-      line.setAttribute('d', up(bw / 2));
-      ring.setAttribute('d', look.ringWidth ? up(-look.ringWidth / 2) : '');
-      fill.style.fill = look.fill;
+      // The copy of that edge, raised by as much as the cord has gone there (lowered, for a line).
+      const copy = (i: number) =>
+        xs(i).map((x) => {
+          const y = below ? height * q(x) : corner(x, i) + height * (1 - q(x));
+          return `${n(x)} ${n(y)}`;
+        });
+      if (below) {
+        const path = `M${n(bw / 2)} 0L${copy(bw / 2).join('L')}L${n(w - bw / 2)} 0`;
+        line.setAttribute('d', path);
+        fill.setAttribute('d', `M0 0L${copy(0).join('L')}L${n(w)} 0Z`);
+        halo.setAttribute('d', '');
+      } else {
+        // Where the box's edge begins its lower turn, the new box's sides end.
+        const foot = height + r;
+        // Down to just under the box's own border, so nothing shows between the two.
+        const under = Math.max(0, bw - 0.5);
+        const own = xs(under)
+          .reverse()
+          .map((x) => `${n(x)} ${n(height + corner(x, under))}`);
+        fill.setAttribute(
+          'd',
+          `M0 ${n(foot)}L${copy(0).join('L')}L${n(w)} ${n(foot)}L${own.join('L')}Z`,
+        );
+        line.setAttribute(
+          'd',
+          `M${n(bw / 2)} ${n(foot)}L${copy(bw / 2).join('L')}L${n(w - bw / 2)} ${n(foot)}`,
+        );
+        const h = HALO / 2;
+        const low = height + rect.height;
+        const turn = n(r + h);
+        halo.setAttribute(
+          'd',
+          `M${copy(-h).join('L')}L${n(w + h)} ${n(low - r)}A${turn} ${turn} 0 0 1 ${n(w - r)} ${n(low + h)}L${n(r)} ${n(low + h)}A${turn} ${turn} 0 0 1 ${n(-h)} ${n(low - r)}Z`,
+        );
+      }
+      // A touch apart from the box's own ground.
+      fill.style.fill = `color-mix(in oklch, var(--you) 5%, ${look.fill})`;
       line.style.stroke = look.line;
       line.style.strokeWidth = `${bw}px`;
-      ring.style.stroke = look.ring;
-      ring.style.strokeWidth = `${look.ringWidth}px`;
-      // Lying on the box's own, two rings would read as a darker one.
-      ring.style.opacity = `${clamp(q(w / 2) * 4)}`;
+      halo.style.strokeWidth = `${HALO}px`;
+      halo.style.opacity = ringed ? '1' : '0';
       row.style.height = `${height}px`;
-      slot.style.minHeight = `${tall}px`;
+      slot.style.minHeight = `${HIGH}px`;
       strip.style.setProperty('--vc-left', `${look.left}px`);
       strip.style.setProperty('--vc-right', `${look.right}px`);
       for (const [el, far] of room?.up ?? [])
         el.style.translate = `0 ${n(far * (1 - clamp(q(w / 2), 0, 1.1)))}px`;
     }
 
-    // The contents: a little behind the edge, and never before there is room for them.
-    const risen = Math.min(q(24), q(w - 24));
-    trail.push([now, risen]);
-    while (trail.length > 1 && (trail[1]?.[0] ?? 0) <= now - BEHIND) trail.shift();
-    const then = still ? 1 : (trail[0]?.[0] ?? 0) <= now - BEHIND ? (trail[0]?.[1] ?? 0) : 0;
-    let shows = smooth((Math.min(then, risen) - 0.6) / 0.3);
-    if (down && !still) shows = Math.min(shows, clamp(1 - (now - downSince) / LEAVE));
+    // The contents: once there is room for them, and first to leave.
+    if (still) shows = 1;
+    else if (down) shows = Math.min(shows, clamp(1 - (now - downSince) / LEAVE));
+    else {
+      const least = cord ? Math.min(...cord.q) : 1;
+      shows = Math.max(shows, clamp((least - SEEN) / (1 - SEEN)));
+    }
+    const off = (below ? -5 : 5) * (1 - shows);
     for (const part of [row, slot]) {
       part.style.opacity = `${+shows.toFixed(3)}`;
-      part.style.translate = shows === 1 ? '' : `0 ${+((1 - shows) * 6).toFixed(2)}px`;
+      part.style.translate = shows === 1 ? '' : `0 ${+off.toFixed(2)}px`;
     }
   };
 
   const give = () => {
     room?.give();
     room = null;
+  };
+
+  // The box as it was, at once: its own ring comes back where the halo stood, with no fade.
+  const plain = () => {
+    const was = box.style.transition;
+    box.style.transition = 'none';
+    delete box.dataset.voiced;
+    void box.offsetWidth;
+    box.style.transition = was;
   };
 
   const remove = () => {
@@ -349,6 +398,7 @@ function build(first: Where, box: HTMLElement): Strip {
     clearInterval(ticking);
     deaf();
     give();
+    plain();
     anchor.remove();
     if (shown === self) shown = null;
     if (leaving === self) leaving = null;
@@ -382,19 +432,19 @@ function build(first: Where, box: HTMLElement): Strip {
     if (!box.isConnected) return remove();
     const now = performance.now();
     if (moving && cord) {
-      cord.step(Math.min(48, Math.max(0, now - last)));
-      if (down ? cord.q.every((v) => v < 0.012) : cord.settled()) {
+      cord.step(Math.min(48, Math.max(0, now - last)) * (down ? DOWN_PACE : UP_PACE));
+      if (down ? cord.q.every((v) => v < 0.008) : cord.settled()) {
         moving = false;
         if (down) return remove();
       }
     }
     last = now;
     // What it says may need more than one line's height.
-    const needs = strip.dataset.kind === 'say' ? Math.max(tall, slot.offsetHeight) : tall;
+    const needs = strip.dataset.kind === 'say' ? Math.max(HIGH, slot.offsetHeight) : HIGH;
     if (needs !== height && !down) {
       give();
       height = needs;
-      room = makeRoom(box, anchor, height);
+      room = makeRoom(box, anchor, height, below);
     }
     if (!still) hear();
     draw(now);
@@ -416,7 +466,8 @@ function build(first: Where, box: HTMLElement): Strip {
       const style = getComputedStyle(host);
       if (/flex|grid/.test(style.display)) anchor.style.marginBottom = `-${px(style.rowGap)}px`;
     } else document.body.append(anchor);
-    room = makeRoom(box, anchor, height);
+    box.dataset.voiced = '';
+    room = makeRoom(box, anchor, height, below);
     width = box.getBoundingClientRect().width;
     cord = still ? null : new Cord(0, width, 0);
     last = performance.now();
@@ -437,6 +488,9 @@ function build(first: Where, box: HTMLElement): Strip {
       if (kind !== 'say') word.textContent = t(WORD[kind]);
       clock.hidden = kind !== 'listening' && kind !== 'loading';
       stop.hidden = kind === 'finishing' || kind === 'say';
+      // While it listens both borders light together.
+      lit = kind === 'listening' || kind === 'loading' || kind === 'finishing';
+      box.dataset.voiced = lit ? 'lit' : '';
       tick();
     },
     // Tapped again while it was going: it goes up from where it is.
@@ -449,7 +503,6 @@ function build(first: Where, box: HTMLElement): Strip {
       for (const fade of strip.getAnimations?.() ?? []) fade.cancel();
       strip.removeAttribute('data-leaving');
       strip.removeAttribute('inert');
-      trail = [];
       aim(1);
     },
     close() {
@@ -459,6 +512,8 @@ function build(first: Where, box: HTMLElement): Strip {
       if (shown === self) shown = null;
       strip.setAttribute('data-leaving', '');
       strip.setAttribute('inert', '');
+      lit = false;
+      box.dataset.voiced = '';
       // Another one going out at the same time is taken away at once.
       leaving?.drop();
       leaving = self;

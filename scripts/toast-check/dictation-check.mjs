@@ -1,8 +1,8 @@
 // The whole tap of dictation in a real browser, on a narrow phone and on the desk: one tap starts
-// it and it goes on listening, the box's top edge stretches up above the box without moving what is
-// in it (the thread that stood at its foot stays there), the words land in the box, and a second tap
-// ends it and leaves the box as it was. Chrome's fake microphone speaks; the model is a stand-in
-// (`ear=fake`, main.tsx). Exit code 1 on the first thing that does not hold.
+// it and it goes on listening, a second box rises over the message box, which does not change (same
+// place, same size, drawn over the new one; a thread at its foot stays there), the words land in it,
+// and a second tap ends it and leaves nothing behind. Chrome's fake microphone speaks; the model is a
+// stand-in (`ear=fake`, main.tsx). Exit code 1 on the first thing that does not hold.
 //
 //   node scripts/toast-check/dictation-check.mjs
 //
@@ -25,14 +25,18 @@ function measure() {
   const chat = document.querySelector('.hb-chat');
   const row = rect(strip?.querySelector('.vc-strip-in'));
   const around = rect(box);
+  // Just under the box's top edge, where the second box's sides still go down.
+  const top = document.elementFromPoint(around.left + 2, around.top + around.height / 4);
   return {
     state: mic?.getAttribute('data-state') ?? null,
     strip: strip?.getAttribute('data-kind') ?? null,
     left: document.querySelectorAll('.vc-strip').length,
-    // Over the box's top border, its whole width: one surface.
+    // Over the box's top border, its whole width: the line between them is the box's own.
     joined:
       !!row && Math.abs(row.bottom - around.top) < 2 && Math.abs(row.width - around.width) < 1,
+    under: !!top && box.contains(top),
     mic: Math.round(rect(mic)?.top ?? 0),
+    box: [around.left, around.top, around.width, around.height].map(Math.round).join(),
     boxBottom: Math.round(around?.bottom ?? 0),
     foot: chat ? chat.scrollHeight - chat.scrollTop - chat.clientHeight : 0,
     value: field?.value ?? '',
@@ -74,11 +78,12 @@ try {
     const after = await page.evaluate(measure);
     const wrong = [
       grown.state !== 'listening' && `not listening once the box grew (${grown.state})`,
-      !grown.joined && 'the strip left the box as it grew',
+      !grown.joined && 'the second box left the box as it grew',
       during.state !== 'listening' && `not listening (${during.state})`,
-      !['listening', 'loading'].includes(during.strip) && `no strip (${during.strip})`,
-      !during.joined && 'the strip is not the top of the box',
-      during.boxBottom !== before.boxBottom && 'the box moved',
+      !['listening', 'loading'].includes(during.strip) && `no second box (${during.strip})`,
+      !during.joined && 'the second box is not on the box',
+      !during.under && 'the box is not drawn over the second one',
+      during.box !== before.box && `the box changed (${before.box} to ${during.box})`,
       before.foot < 2 && during.foot >= 2 && `the thread left its foot (${during.foot})`,
       !during.value.includes('mundo entero.') && `no words in the box (${during.value})`,
       after.state !== null && `still ${after.state} after the second tap`,

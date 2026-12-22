@@ -48,7 +48,8 @@
    same metrics, its own text unseen. */
 .vc-mirror {
   position: absolute;
-  z-index: var(--z-raised);
+  /* Over a box that is itself raised over the second one. */
+  z-index: 3;
   margin: 0;
   overflow: hidden;
   border-color: transparent;
@@ -65,8 +66,34 @@
   text-underline-offset: 3px;
 }
 
-/* The box's top edge, stretched up: one surface with the box, hung from a place of no height just
-   before it, and placed by strip.ts in the room it makes above it. */
+/* The second box, a copy of the message box's top edge risen over it: hung from a place of no height
+   just before the box, and placed by strip.ts in the room it makes above it. The message box is
+   drawn over it, unchanged: the line between the two is its own. */
+[data-voiced] {
+  position: relative;
+  z-index: 2;
+}
+/* While it listens both borders light together, and one halo goes round the two (the box's own ring
+   would go round one). */
+:root body [data-voiced="lit"] {
+  border-color: color-mix(in oklch, var(--you) 55%, var(--rule-2));
+}
+:root body .hb-composer[data-voiced] {
+  box-shadow: 0 10px 30px -16px var(--shadow);
+}
+:root body .bn-text[data-voiced] {
+  box-shadow: none;
+}
+/* A field's own ring would go round it alone too: the halo and the lit line are its ring here (the
+   transparent outline stays for forced colours). */
+:root body textarea[data-voiced]:focus {
+  border-color: color-mix(in oklch, var(--you) 55%, var(--rule-2));
+  outline-color: transparent;
+}
+.vc-halo-ring {
+  stroke: var(--tint);
+  transition: opacity 240ms var(--o-drift);
+}
 .vc-strip-anchor {
   position: relative;
   flex: none;
@@ -80,8 +107,8 @@
   z-index: var(--z-raised);
   pointer-events: none;
 }
-/* The box's background, border and focus ring, drawn as the edge goes (strip.ts gives their colours
-   as the box wears them). */
+/* Its ground, its border and the halo, drawn as the edge goes (strip.ts gives their colours as the
+   box wears them). */
 .vc-edge {
   position: absolute;
   inset: 0;
