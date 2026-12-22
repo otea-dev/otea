@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { unusedPresence } from './scripts/unused-presence.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'dist');
@@ -26,6 +27,7 @@ await build({
   external: ['electron', 'electron-updater'],
   // The face of the window that waits for the installer, which may load no file of the app's.
   loader: { '.woff2': 'dataurl' },
+  plugins: [unusedPresence],
 });
 await build({
   ...common,

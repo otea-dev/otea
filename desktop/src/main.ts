@@ -48,6 +48,7 @@ import {
   type LinkState,
 } from './command-link.ts';
 import { COPY, type Copy, type Lang, langOf } from './copy.ts';
+import { createCut, listRuns } from './cut.ts';
 import { electronPort } from './electron-port.ts';
 import { fakeSource } from './fake-updates.ts';
 import { showNotice, whenAsked } from './front.ts';
@@ -855,8 +856,8 @@ class Shell {
     } else if (update?.kind === 'restart') {
       if (this.restarting) return;
       this.restarting = true;
-      // The installer runs silently for several seconds with no window, which looked like a crash:
-      // say first that Otea is updating and reopens by itself.
+      // The app is gone for several seconds while it is replaced, which looked like a crash: say
+      // first that Otea is updating and reopens by itself.
       let notice: BrowserWindow | undefined;
       // The installer could not start: the app stays, so the notice goes and the window returns.
       const recover = () => {
@@ -865,10 +866,12 @@ class Shell {
         this.updateAsked = false;
         this.updates.sync.thaw();
         this.flow?.resume();
+        this.cut.forget();
         if (notice && !notice.isDestroyed()) notice.destroy();
         this.show();
       };
       void restartWithNotice({
+        before: () => this.cut.record(),
         show: () => {
           this.win.hide();
           notice = statusWindow(
@@ -891,7 +894,10 @@ class Shell {
             failed = error;
           };
           autoUpdater.once('error', onError);
-          autoUpdater.quitAndInstall(true, true);
+          // On Windows the person asked for this restart, so the installer runs where they can see
+          // it: its small window with a line stays up until it reopens Otea (build/installer.nsh).
+          // It asks nothing. A quit that installs on its own stays silent.
+          autoUpdater.quitAndInstall(!IS_WIN, true);
           autoUpdater.removeListener('error', onError);
           if (failed) throw failed;
         },
@@ -900,9 +906,33 @@ class Shell {
     }
   }
 
+  // The tray's item is a restart nobody has read the window for: with agents' processes to cut, the
+  // page is asked first, and lists them.
+  private async updateFromTray(): Promise<void> {
+    if (
+      this.update?.kind === 'restart' &&
+      this.updates.center.view().phase === 'ready' &&
+      this.fromServerPage(this.win.webContents.getURL()) &&
+      (await this.cut.before()).lines.length > 0
+    ) {
+      this.show();
+      if (!(await this.updates.confirmRestart())) return;
+    }
+    this.actOnUpdate();
+  }
+
+  // The agents' `otea wait` and `otea mcp` that run from this app's own files (cut.ts).
+  private readonly cut = createCut({
+    userData: app.getPath('userData'),
+    current: FAKE?.current() ?? app.getVersion(),
+    platform: process.platform,
+    list: () => listRuns({ script: CLI.args.at(-1) ?? '', windows: IS_WIN }),
+  });
+
   // The update as the desk's page reaches it (update-desk.ts): what main knows, what it keeps across
   // a restart, and the few things the page may ask.
   readonly updates = createUpdateDesk({
+    cut: this.cut,
     current: FAKE?.current() ?? app.getVersion(),
     releasesUrl: RELEASES_URL,
     userData: app.getPath('userData'),
@@ -1211,7 +1241,7 @@ class Shell {
           update.kind === 'restart'
             ? this.copy.menuRestart(update.version)
             : this.copy.menuDownload(update.version),
-        click: () => this.actOnUpdate(),
+        click: () => void this.updateFromTray(),
       });
     }
     if (this.commandMissing()) {

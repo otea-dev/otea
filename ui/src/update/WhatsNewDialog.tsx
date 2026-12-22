@@ -6,6 +6,7 @@ import { Icon } from '../kit/Icon.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
 import { workersOf } from '../listening.ts';
 import { agentCounts, agentRows } from '../shell/topbar-model.ts';
+import { CutList, sawCut, useCut, useStopped } from './Cut.tsx';
 import { RestartNewer } from './RestartNewer.tsx';
 import {
   closeWindow,
@@ -102,6 +103,15 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
   const named = !checking && !unsure;
   const said = named && words.state === 'ok' ? words.notes[language()] : undefined;
   const earlier = of === 'next' ? view.notesEarlier : view.nowEarlier;
+  const { cut, read: readCut } = useCut(ready && !npm);
+  const stopped = useStopped(of === 'now' && done);
+  // Restarts only over what is on the screen: a list that arrives after the press is shown first.
+  const restart = async () => {
+    const list = cut ?? (await readCut());
+    if (!cut && list.lines.length > 0) return;
+    sawCut(list.lines);
+    await bridge?.restart();
+  };
   return (
     <>
       <header className="wn-head" data-i="">
@@ -161,6 +171,10 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
         {of === 'next' && working > 0 ? (
           <p className="wn-warn">{t('update.agents', { count: working })}</p>
         ) : null}
+        {ready && cut ? (
+          <CutList title={t(cut.ends ? 'update.cut.ends' : 'update.cut.stays')} lines={cut.lines} />
+        ) : null}
+        <CutList title={t('update.cut.stopped')} lines={stopped} />
         {npm ? (
           <div className="wn-term">
             <p className="wn-warn">{t('update.npm.advice')}</p>
@@ -205,7 +219,7 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
                   variant="primary"
                   data-autofocus=""
                   disabled={view.restarting !== undefined}
-                  onClick={() => void bridge?.restart()}
+                  onClick={() => void restart()}
                 >
                   {t(
                     view.restarting === 'checking'

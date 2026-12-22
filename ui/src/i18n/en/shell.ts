@@ -205,6 +205,18 @@ export const shell = {
     other:
       '{count} agents are working. It is better to wait for them to finish: their terminals still use the earlier version.',
   },
+  'update.cut.ends': 'Updating closes these:',
+  'update.cut.stays': 'These stay open on the earlier version until you reopen them:',
+  'update.cut.stopped': 'Closed by the update and not open again:',
+  'update.cut.wait': {
+    one: '{who}: waiting in otea wait',
+    other: '{who}: waiting in otea wait ({count} sessions)',
+  },
+  'update.cut.mcp': {
+    one: '{who}: Otea’s MCP server',
+    other: '{who}: Otea’s MCP server ({count} sessions)',
+  },
+  'update.cut.agent': 'An agent',
   'update.reading': 'Reading what is new…',
   'update.missing': 'The text of what is new could not be read.',
   'update.release': 'See the release on GitHub',

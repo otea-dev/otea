@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
+import { askCut } from './Cut.tsx';
 import { checkedLabel } from './look.ts';
 import { RestartNewer } from './RestartNewer.tsx';
 import { lookForUpdates, openWindow, useLookError, useLooking, useUpdate } from './store.ts';
@@ -98,6 +99,13 @@ const restartLabel = (restarting: UpdateView['restarting']) =>
       ? 'update.finishing'
       : 'update.restart';
 
+// This line lists nothing: with agents' processes to cut, the window opens and lists them.
+async function restartFromLine(): Promise<void> {
+  const cut = await askCut();
+  if (cut && cut.lines.length > 0) openWindow({ of: 'next', done: false });
+  else await desktopUpdate()?.restart();
+}
+
 // A new version ready (or only to download): said once, with «Ver qué cambió» and the move.
 export function UpdateOffer() {
   const view = useUpdate();
@@ -128,7 +136,7 @@ export function UpdateOffer() {
         <Button
           variant="primary"
           disabled={view.restarting !== undefined}
-          onClick={() => void bridge?.restart()}
+          onClick={() => void restartFromLine()}
         >
           {t(restartLabel(view.restarting))}
         </Button>

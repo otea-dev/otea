@@ -28,6 +28,19 @@
   ${EndIf}
 !macroend
 
+; The one line of the small window an install shows when it is not silent: the person asked for the
+; update (main.ts), or ran the installer themselves. The template's own words are replaced by these
+; (NSIS warning 6030 is that replacement, and warnings are errors here). The window holds one line
+; of about 55 characters; its language is the system's, else English.
+!macro customHeader
+  !pragma warning push
+  !pragma warning disable 6030
+  LangString installing ${LANG_ENGLISH} "Installing Otea. It usually takes under a minute."
+  ; The template's one Spanish is SpanishInternational, for every Spanish Windows.
+  LangString installing ${LANG_SPANISHINTERNATIONAL} "Instalando Otea. Suele tardar menos de un minuto."
+  !pragma warning pop
+!macroend
+
 !macro customInit
   !insertmacro oteaInstallDir
   CreateDirectory "$APPDATA\Otea"

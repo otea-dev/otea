@@ -16,6 +16,10 @@ on:
       - "desktop/**"
       # What the app bundles from outside its folder (desktop/src/bundled-paths.test.ts keeps this exact).
       - "src/app/process-start.ts"
+      - "src/cli/git-ps.ts"
+      - "src/cli/listing.ts"
+      - "src/cli/owner.ts"
+      - "src/cli/started-by.ts"
       - "src/core/notes-fetch.ts"
       - "src/core/pending.ts"
       - "src/core/update-center.ts"

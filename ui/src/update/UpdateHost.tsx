@@ -4,6 +4,7 @@ import { t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { workersOf } from '../listening.ts';
 import { agentCounts, agentRows } from '../shell/topbar-model.ts';
+import { askCut, unseenCut } from './Cut.tsx';
 import { currentView, follow, holdCapsule, openWindow, setView, useUpdate } from './store.ts';
 import { desktopUpdate, isNamed, isNewReady, readUpdateView, shortVersion } from './view.ts';
 import { WhatsNewDialog } from './WhatsNewDialog.tsx';
@@ -64,8 +65,14 @@ export function UpdateHost() {
     const working = agentCounts(agentRows(workersOf(agents), all, now, feed)).holding;
     const idle = Array.isArray(agents) && working === 0;
     const go = document.visibilityState !== 'hidden' && idle && !somethingTyped();
-    void desktopUpdate()?.answerRestart?.(go);
-    if (!go) openWindow({ of: 'next', done: false });
+    const answer = (yes: boolean) => {
+      void desktopUpdate()?.answerRestart?.(yes);
+      if (!yes) openWindow({ of: 'next', done: false });
+    };
+    // Nor over agents' processes the person has not been shown: the window lists them.
+    const cut = go ? askCut() : undefined;
+    if (cut) void cut.then(({ lines }) => answer(!unseenCut(lines)));
+    else answer(go);
   }, [view]);
 
   useEffect(() => {

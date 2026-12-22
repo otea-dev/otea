@@ -53,9 +53,18 @@ let terminal: string | undefined;
 let push: (raw: unknown) => void;
 // What a look the person asks for answers: nothing set, the view as it was.
 let lookAnswer: (() => Promise<unknown>) | undefined;
+// The agents' processes an update cuts, when the app can tell (cut.ts): a restart's, and those not
+// running again after one.
+let cutting: unknown;
+let stopped: unknown;
 
 function bridge(first: unknown): UpdateBridge {
   return {
+    ...(cutting === undefined ? {} : { cut: async () => cutting }),
+    stopped: async () => stopped ?? [],
+    answerRestart: async (go) => {
+      calls.push(`answer ${go}`);
+    },
     state: async () => first,
     onChange: (listener) => {
       push = listener;
@@ -131,6 +140,8 @@ beforeEach(() => {
   calls = [];
   terminal = undefined;
   lookAnswer = undefined;
+  cutting = undefined;
+  stopped = undefined;
   holding = 0;
   setLanguage('en');
 });
@@ -594,6 +605,84 @@ describe('the terminal brought to the app', () => {
       terminal: { enabled: true, npm: true, state: 'failed', reason: '<b>x</b>', version: '<i>' },
     });
     expect(worse?.terminal).toEqual({ enabled: true, npm: false, state: 'idle' });
+  });
+});
+
+describe('the agents’ processes an update cuts', () => {
+  const lines = [
+    { kind: 'wait', who: 'worker-b', count: 1 },
+    { kind: 'mcp', who: 'Claude Code', count: 2 },
+  ];
+  const restartButton = () => buttonNamed(document.body, 'Restart and update');
+  const openWindowNow = async () => {
+    await press(document.querySelector('.ru-btn'));
+    await settle();
+    return document.querySelector('.whatsnew') as HTMLElement;
+  };
+
+  it('lists them before the restart, and the offer’s own button shows the list instead of restarting', async () => {
+    cutting = { ends: true, lines };
+    await desk(view({ told: true }));
+    await press(restartButton());
+    await settle();
+    const w = document.querySelector('.whatsnew') as HTMLElement;
+    expect(calls).toEqual([]);
+    expect(w.textContent).toContain('Updating closes these:');
+    expect(w.textContent).toContain('worker-b: waiting in otea wait');
+    expect(w.textContent).toContain('Claude Code: Otea’s MCP server (2 sessions)');
+    expect(w.textContent).not.toMatch(/nothing (is|will be) lost|safe|maybe|might/i);
+    await press(buttonNamed(w, 'Restart and update'));
+    await settle();
+    expect(calls).toEqual(['restart']);
+  });
+
+  it('says they stay on the earlier version where the installer ends nothing', async () => {
+    setLanguage('es');
+    cutting = { ends: false, lines: [{ kind: 'mcp', count: 1 }] };
+    await desk(view({ told: true }));
+    const w = await openWindowNow();
+    expect(w.textContent).toContain('siguen abiertos con la versión anterior');
+    expect(w.textContent).toContain('Un agente: el servidor MCP de Otea');
+  });
+
+  it('restarts from the offer at once with none to cut', async () => {
+    cutting = { ends: true, lines: [] };
+    await desk(view({ told: true }));
+    await press(restartButton());
+    await settle();
+    expect(calls).toEqual(['restart']);
+  });
+
+  // The tray's item, or a download that ended: nobody has the list on the screen.
+  it('answers no to a restart over processes the person has not been shown, and lists them', async () => {
+    cutting = { ends: true, lines: [{ kind: 'wait', who: 'worker-c', count: 1 }] };
+    await desk(view({ told: true }));
+    push(view({ told: true, restarting: 'confirm' }));
+    await settle();
+    await settle();
+    expect(calls).toEqual(['answer false']);
+    const w = document.querySelector('.whatsnew') as HTMLElement;
+    expect(w.textContent).toContain('worker-c: waiting in otea wait');
+    // Shown and pressed: the next question is a yes.
+    push(view({ told: true }));
+    await settle();
+    await press(buttonNamed(w, 'Restart and update'));
+    await settle();
+    push(view({ told: true, restarting: 'confirm' }));
+    await settle();
+    await settle();
+    expect(calls).toEqual(['answer false', 'restart', 'answer true']);
+  });
+
+  it('says after the update which were not running again, in the window that says it updated', async () => {
+    stopped = [{ kind: 'wait', who: 'worker-b', count: 1 }];
+    await desk(view({ phase: 'none', next: undefined, updated: { from: '0.10.0' } }));
+    await press(buttonNamed(document.body, 'What it brought'));
+    await settle();
+    await settle();
+    const w = document.querySelector('.whatsnew') as HTMLElement;
+    expect(w.textContent).toContain('Closed by the update and not open again:');
+    expect(w.textContent).toContain('worker-b: waiting in otea wait');
   });
 });
 

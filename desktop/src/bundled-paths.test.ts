@@ -3,6 +3,7 @@ import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
+import { unusedPresence } from '../scripts/unused-presence.mjs';
 
 // The desktop workflow runs on a pull request only for the paths it lists. The app bundles files from
 // outside its folder (the one reader of «what is new», the update state, the pending rules): a change to
@@ -22,8 +23,15 @@ describe('what the desktop workflow runs for', () => {
       external: ['electron', 'electron-updater'],
       loader: { '.woff2': 'dataurl' },
       logLevel: 'error',
+      plugins: [unusedPresence],
     });
-    const outside = Object.keys(result.metafile.inputs)
+    // Those with bytes in what ships, not every file read to find them.
+    const bundled = Object.values(result.metafile.outputs).flatMap((output) =>
+      Object.entries(output.inputs).flatMap(([file, input]) =>
+        input.bytesInOutput > 0 ? [file] : [],
+      ),
+    );
+    const outside = [...new Set(bundled)]
       .map((input) => relative(ROOT, resolve(ROOT, input)).replaceAll('\\', '/'))
       .filter((path) => !path.startsWith('desktop/') && !path.includes('node_modules'))
       .sort();
