@@ -64,14 +64,16 @@ export function UpdateHost() {
     const { agents, all, now, feed } = appNow.current;
     const working = agentCounts(agentRows(workersOf(agents), all, now, feed)).holding;
     const idle = Array.isArray(agents) && working === 0;
-    const go = document.visibilityState !== 'hidden' && idle && !somethingTyped();
+    const untouched = () => document.visibilityState !== 'hidden' && !somethingTyped();
+    const go = idle && untouched();
     const answer = (yes: boolean) => {
       void desktopUpdate()?.answerRestart?.(yes);
       if (!yes) openWindow({ of: 'next', done: false });
     };
-    // Nor over agents' processes the person has not been shown: the window lists them.
+    // Nor over agents' processes the person has not been shown: the window lists them. The list
+    // takes seconds, so the page is looked at again when it comes.
     const cut = go ? askCut() : undefined;
-    if (cut) void cut.then((list) => answer(!unseenCut(list)));
+    if (cut) void cut.then((list) => answer(untouched() && !unseenCut(list)));
     else answer(go);
   }, [view]);
 

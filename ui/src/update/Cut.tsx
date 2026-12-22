@@ -2,7 +2,7 @@
 // (desktop/src/cut.ts): which a restart into the update cuts, said before it, and which it ended
 // are not running again, said after. Only what main read from the system is said: before a restart a
 // list that did not arrive is said to be unknown, never taken for none; after it, it says nothing.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { desktopUpdate } from './view.ts';
 
@@ -89,6 +89,27 @@ export function useCut(
     if (ask) void read();
   }, [ask, again, read]);
   return { cut, read };
+}
+
+// A press that reads the list first takes seconds, and what was pressed may be gone by the answer:
+// `looking` stands meanwhile, and `look` answers nothing for a place that was left or a page out of
+// sight.
+export function useLook() {
+  const [looking, setLooking] = useState(false);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const look = useCallback(async <T,>(ask: () => T | Promise<T>) => {
+    setLooking(true);
+    const read = await ask();
+    setLooking(false);
+    return here.current && document.visibilityState !== 'hidden' ? { read } : undefined;
+  }, []);
+  return { looking, look };
 }
 
 // Those the update ended that are not running again: asked for the window that says Otea was

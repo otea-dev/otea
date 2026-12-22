@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
-import { askCut, hasCut } from './Cut.tsx';
+import { askCut, hasCut, useLook } from './Cut.tsx';
 import { checkedLabel } from './look.ts';
 import { RestartNewer } from './RestartNewer.tsx';
 import { lookForUpdates, openWindow, useLookError, useLooking, useUpdate } from './store.ts';
@@ -99,16 +99,17 @@ const restartLabel = (restarting: UpdateView['restarting']) =>
       ? 'update.finishing'
       : 'update.restart';
 
-// This line lists nothing: with agents' processes to cut, the window opens and lists them.
-async function restartFromLine(): Promise<void> {
-  const cut = await askCut();
-  if (cut && hasCut(cut)) openWindow({ of: 'next', done: false });
-  else await desktopUpdate()?.restart();
-}
-
 // A new version ready (or only to download): said once, with «Ver qué cambió» and the move.
 export function UpdateOffer() {
   const view = useUpdate();
+  const { looking, look } = useLook();
+  // This line lists nothing: with agents' processes to cut, the window opens and lists them.
+  const restart = async () => {
+    const asked = await look(askCut);
+    if (!asked) return;
+    if (asked.read && hasCut(asked.read)) openWindow({ of: 'next', done: false });
+    else await desktopUpdate()?.restart();
+  };
   if (!isOffered(view)) return null;
   const bridge = desktopUpdate();
   const ready = view.phase === 'ready';
@@ -135,10 +136,10 @@ export function UpdateOffer() {
       {view.npm ? null : ready ? (
         <Button
           variant="primary"
-          disabled={view.restarting !== undefined}
-          onClick={() => void restartFromLine()}
+          disabled={looking || view.restarting !== undefined}
+          onClick={() => void restart()}
         >
-          {t(restartLabel(view.restarting))}
+          {t(looking ? 'update.restart.reading' : restartLabel(view.restarting))}
         </Button>
       ) : (
         <Button variant="primary" onClick={() => void bridge?.openRelease()}>

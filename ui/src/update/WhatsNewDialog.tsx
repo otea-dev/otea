@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../app/context.tsx';
 import { language, t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
@@ -6,7 +6,7 @@ import { Icon } from '../kit/Icon.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
 import { workersOf } from '../listening.ts';
 import { agentCounts, agentRows } from '../shell/topbar-model.ts';
-import { CutList, sawCut, unseenCut, useCut, useStopped } from './Cut.tsx';
+import { CutList, sawCut, unseenCut, useCut, useLook, useStopped } from './Cut.tsx';
 import { RestartNewer } from './RestartNewer.tsx';
 import {
   closeWindow,
@@ -106,23 +106,12 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
   const { cut, read: readCut } = useCut(ready && !npm, view.restarting);
   const stopped = useStopped(of === 'now' && done);
   // Restarts only over what has been on the screen: the list is read again at the press, and one
-  // that holds an agent the person has not seen is shown first. Reading takes seconds: a window
-  // closed or a page out of sight meanwhile restarts nothing.
-  const [looking, setLooking] = useState(false);
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
+  // that holds an agent the person has not seen is shown first.
+  const { looking, look } = useLook();
   const restart = async () => {
     if (cut) sawCut(cut);
-    setLooking(true);
-    const now = await readCut();
-    setLooking(false);
-    if (!here.current || document.visibilityState === 'hidden' || unseenCut(now)) return;
-    await bridge?.restart();
+    const now = await look(readCut);
+    if (now && !unseenCut(now.read)) await bridge?.restart();
   };
   return (
     <>

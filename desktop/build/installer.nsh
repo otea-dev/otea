@@ -27,10 +27,19 @@ Var pid
   System::Call 'kernel32::GetCurrentProcessId() i .r0'
   StrCpy $1 "$INSTDIR\"
   System::Call 'kernel32::SetEnvironmentVariable(t "OTEA_ENDING", t r1)'
-  nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$left = @(Get-CimInstance -ClassName Win32_Process | ? { $$_.Path -and $$_.Path.StartsWith($$env:OTEA_ENDING, 'CurrentCultureIgnoreCase') -and $$_.ProcessId -ne $0 }); ${END}; if ($$left.Count -gt 0) { exit 0 } else { exit 1 }"`
+  nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$left = @(Get-CimInstance -ClassName Win32_Process | ? { $$_.Path -and $$_.Path.StartsWith($$env:OTEA_ENDING, 'OrdinalIgnoreCase') -and $$_.ProcessId -ne $0 }); ${END}; if ($$left.Count -gt 0) { exit 0 } else { exit 1 }"`
   Pop $R0
   Pop $1
   Pop $0
+!macroend
+
+; The installer gives up: its flag goes with it, or an Otea opened again within minutes would wait
+; on an install that was cancelled.
+!macro oteaQuit
+  !ifndef BUILD_UNINSTALLER
+    Delete "$APPDATA\Otea\installing"
+  !endif
+  Quit
 !macroend
 
 ; What the template's search does, in its own words and with its questions: ask where a person ran
@@ -43,8 +52,9 @@ Var pid
   !insertmacro oteaLeft ""
   ${If} $R0 == 0
     ${IfNot} ${isUpdated}
-      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK +2
-      Quit
+      ${If} ${Cmd} `MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDCANCEL`
+        !insertmacro oteaQuit
+      ${EndIf}
     ${EndIf}
     DetailPrint "$(appClosing)"
     StrCpy $R1 0
@@ -57,8 +67,9 @@ Var pid
         ${ExitDo}
       ${EndIf}
       ${If} $R1 >= 3
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY +2
-        Quit
+        ${If} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDCANCEL`
+          !insertmacro oteaQuit
+        ${EndIf}
       ${EndIf}
     ${Loop}
   ${EndIf}
