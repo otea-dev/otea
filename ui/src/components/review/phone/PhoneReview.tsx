@@ -1,14 +1,18 @@
 import {
   type CSSProperties,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { progressOf as filesProgress, type HandInItem } from '../../../../../src/core/hand-in.ts';
+import { viewportOf } from '../../../evidence.ts';
+import { useFileUrl } from '../../../evidence-files.ts';
 import { useEscape } from '../../../kit/escape.ts';
 import { Icon, type IconName } from '../../../kit/Icon.tsx';
 import { captureId } from '../../../offline/capture-queue.ts';
@@ -25,14 +29,16 @@ import { noteInput } from '../views/anchors.ts';
 import { useHandInFiles } from '../views/use-hand-in.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
-import { approveWarning } from './approve.ts';
+import { type Asked, approveWarning, press } from './approve.ts';
 import { leaveReviewNote } from './note-queue.ts';
+import { shownIn } from './shown.ts';
 import { filesOf, useMarks } from './use-marks.ts';
 
 // The review of a hand-in on a phone: one file at a time, its view filling the screen (pinch, pan and
-// double-tap), with the verdicts, the notes and the decision under the thumb. A note is left as it is
-// saved; with no connection it waits in the phone's queue and says so. Approving and sending back are
-// the page's own moves (`decide`), and are not offered with no connection, as the page does not.
+// double-tap), with the verdicts, the notes and the decision under the thumb. A file is seen once its
+// content has been on the screen. A note is left as it is saved; with no connection it waits in the
+// phone's queue and says so. Approving and sending back are the page's own moves (`decide`), and are
+// not offered with no connection, as the page does not.
 
 export type PhoneReviewProps = {
   open: boolean;
@@ -50,7 +56,8 @@ export type PhoneReviewProps = {
   offline?: boolean | undefined;
   // The project's identity, so a queued note goes where it was written.
   project?: string | undefined;
-  // A file of no kind the review draws.
+  // A file of no kind the review draws. While it loads it says so (`aria-busy`), and a failure is a
+  // `role="alert"`: neither counts as seen.
   renderFile: (file: Evidence) => ReactNode;
 };
 
@@ -65,8 +72,38 @@ const ICON: Record<Kind, IconName> = {
   other: 'attach',
 };
 
+// How often the view is looked at for what it shows; a file shown twice running has been seen.
+const LOOK_MS = 300;
+
 type Said = { id: string; state: 'sent' | 'queued' };
-type Composer = { item: ReviewItem; evidence: Evidence; anchor: Anchor };
+type Place = { item: ReviewItem; evidence: Evidence; anchor: Anchor };
+// The box a note is written in: where it goes, and the id it is sent under.
+type Composer = Place & { target: string; id: string };
+// What is written in a box and not sent yet; `tried` is what was last sent under its id.
+type Draft = Composer & { text: string; tried?: string };
+
+const targetOf = ({ item, evidence, anchor }: Place) =>
+  `${item.key}:${evidence.id}:${JSON.stringify(anchor)}`;
+
+// A sheet takes the focus as it opens and gives it back where it was.
+function useGivenFocus(take: RefObject<HTMLElement | null>) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on opening and closing only
+  useLayoutEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    take.current?.focus({ preventScroll: true });
+    return () => {
+      const back = opener?.isConnected ? opener : document.querySelector<HTMLElement>('.rvp');
+      back?.focus({ preventScroll: true });
+    };
+  }, []);
+}
+
+// Android's Back closes what is open on top, not the review under it.
+function useBack(on: boolean, onBack: () => void) {
+  const latest = useRef(onBack);
+  latest.current = onBack;
+  useEffect(() => (on ? holdBackOnPhone(() => latest.current()) : undefined), [on]);
+}
 
 export function PhoneReview(props: PhoneReviewProps) {
   if (!props.open) return null;
@@ -86,6 +123,7 @@ function Body({
   project,
   renderFile,
 }: PhoneReviewProps) {
+  const fileUrl = useFileUrl();
   const hand = useMemo(() => handInOf(files, roundOf), [files, roundOf]);
   const list = useMemo(() => [...hand.changed, ...hand.folded], [hand]);
   const task = files[0]?.itemId ?? '';
@@ -103,70 +141,95 @@ function Body({
   const index = current ? list.indexOf(current) : -1;
 
   const server = useHandInFiles(task, [hand.round]);
-  const { statusOf, mark } = useMarks(task, server, offline);
+  const { fileMark, statusOf, see, judge } = useMarks(task, server, offline, hand.round);
   const status = new Map<string, Status>(list.map((i) => [i.key, statusOf(i)]));
   // The one count of every surface (core/hand-in.ts), over the server's files with what is judged
   // here; before it is read, the review's own items.
   const counted = list.flatMap((i) =>
     filesOf(i).flatMap((id): HandInItem[] => {
       const file = server?.get(id);
-      const mine = status.get(i.key);
-      return file && mine
-        ? [{ ...file, mark: { ...file.mark, seen: mine.seen, verdict: mine.verdict } }]
-        : [];
+      return file ? [{ ...file, mark: { ...file.mark, ...fileMark(id) } }] : [];
     }),
   );
-  const local = progressOf(hand, status);
-  const count = counted.length
-    ? filesProgress(counted)
-    : { unseen: local.left, total: local.total, fix: local.flagged };
+  // Until every file is read from the server, the same count by file over the review's own items.
+  const all = list.flatMap(filesOf);
+  const count =
+    counted.length === all.length
+      ? filesProgress(counted)
+      : {
+          unseen: hand.changed.flatMap(filesOf).filter((id) => !fileMark(id).seen).length,
+          total: all.length,
+          fix: list.filter((i) => status.get(i.key)?.verdict === 'fix').length,
+        };
 
   const [notes, setNotes] = useState<ReviewNote[]>([]);
   // How each note written here went, by its id.
   const [went, setWent] = useState<ReadonlyMap<number, Said>>(new Map());
   const [composer, setComposer] = useState<Composer | null>(null);
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(new Map());
   const [sheet, setSheet] = useState<'list' | 'notes' | null>(null);
   const [sizes, setSizes] = useState<Record<string, string>>({});
   const [focus, setFocus] = useState<{ note: number } | null>(null);
-  const [warning, setWarning] = useState<string | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const held = useRef(false);
   const keyboard = useKeyboardInset(true);
   const { captures } = useQueue();
   const queuedOf = (noteId: number) => {
     const said = went.get(noteId);
     return said?.state === 'queued' ? captures.find((c) => c.id === said.id) : undefined;
   };
-  // What of this item still waits in the phone's queue, a reload between or not.
-  const inQueue = captures.filter((c) => c.review?.item === task);
+  // What of this item still waits in the phone's queue for this project, a reload between or not.
+  const inQueue = captures.filter((c) => c.review?.item === task && c.project === project);
   const waiting = inQueue.filter((c) => c.refused === undefined);
+  const refused = inQueue.length - waiting.length;
   // The ones written before this page was opened.
   const earlierQueued = inQueue.filter((c) => ![...went.values()].some((s) => s.id === c.id));
+  const unsent = [...drafts.values()].filter((d) => d.text.trim() !== '');
 
   const go = useCallback((to: ReviewItem | null | undefined) => {
     if (!to) return;
     setKey(to.key);
     setSheet(null);
-    setWarning(null);
     setRefusal(null);
   }, []);
 
-  // A file is seen once it has been on the screen a moment.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each file shown
   useEffect(() => {
-    if (!current) return;
-    onAt?.(files.indexOf(current.after));
-    const timer = window.setTimeout(() => mark(current, { seen: true }), 600);
-    return () => window.clearTimeout(timer);
+    if (current) onAt?.(files.indexOf(current.after));
   }, [current?.key]);
 
-  const close = useCallback(() => onClose(), [onClose]);
+  // A file is seen once its view has shown it, with nothing lying over it.
+  const view = useRef<HTMLElement>(null);
+  const shownNow = () =>
+    view.current && current ? shownIn(view.current, current, fileUrl) : ([] as number[]);
+  const look = useRef({ shownNow, see });
+  look.current = { shownNow, see };
+  const covered = !!composer || !!sheet;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: from the start on each file shown
+  useEffect(() => {
+    if (covered) return;
+    let last: number[] = [];
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      const now = look.current.shownNow();
+      look.current.see(now.filter((id) => last.includes(id)));
+      last = now;
+    }, LOOK_MS);
+    return () => window.clearInterval(timer);
+  }, [current?.key, covered]);
+
+  const close = useRef(onClose);
+  close.current = onClose;
+  useBack(true, () => close.current());
+  useBack(!!sheet, () => setSheet(null));
+  useBack(!!composer, () => setComposer(null));
   useEscape(true, 'dialog', () => {
     if (composer) setComposer(null);
     else if (sheet) setSheet(null);
-    else close();
+    else close.current();
   });
-  useEffect(() => holdBackOnPhone(close), [close]);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -174,29 +237,64 @@ function Body({
     return () => before?.focus?.({ preventScroll: true });
   }, []);
 
+  // ---- judging ----
+  // What a verdict is said of: the files shown or seen before; the first when none could be shown.
+  const judged = (item: ReviewItem) => {
+    const shown = shownNow();
+    const known = filesOf(item).filter((id) => shown.includes(id) || fileMark(id).seen);
+    return known.length ? known : [item.after.id];
+  };
   const ok = () => {
     if (!current) return;
-    const on = status.get(current.key)?.verdict === 'ok';
-    mark(current, { seen: true, verdict: on ? null : 'ok' });
-    if (on) return;
+    const mine = status.get(current.key);
+    if (mine?.verdict === 'ok') return judge(filesOf(current), null);
+    const ids = judged(current);
+    judge(ids, 'ok');
+    // With sizes still to see, it stays.
+    if (filesOf(current).some((id) => !ids.includes(id))) return;
     const after = new Map(status).set(current.key, { seen: true, verdict: 'ok' });
     const next = progressOf(hand, after).left > 0 ? walk(hand, after, current.key, 1) : null;
     if (next) window.setTimeout(() => go(next), 380);
   };
   const fix = () => {
     if (!current) return;
-    const on = status.get(current.key)?.verdict === 'fix';
-    mark(current, { seen: true, verdict: on ? null : 'fix' });
-    if (!on && !notes.some((n) => n.item === current.key)) {
-      api.pin(current, current.after, { t: 'item' });
+    if (status.get(current.key)?.verdict === 'fix') return judge(filesOf(current), null);
+    judge(judged(current), 'fix');
+    if (!notes.some((n) => n.item === current.key)) {
+      openNote({ item: current, evidence: current.after, anchor: { t: 'item' } });
     }
   };
 
   // ---- notes ----
+  const openNote = (place: Place) => {
+    if (!canNote) return setRefusal(mv('phone.cannotNote'));
+    const target = targetOf(place);
+    setSheet(null);
+    setComposer({ ...place, target, id: drafts.get(target)?.id ?? captureId() });
+  };
+  const keep = (box: Composer, text: string) =>
+    setDrafts((was) => {
+      const next = new Map(was);
+      if (text === '') next.delete(box.target);
+      else next.set(box.target, { ...was.get(box.target), ...box, text });
+      return next;
+    });
+  const drop = (target: string) =>
+    setDrafts((was) => {
+      const next = new Map(was);
+      next.delete(target);
+      return next;
+    });
+
   const save = async (text: string): Promise<string | null> => {
     if (!composer) return null;
-    const { item, evidence, anchor } = composer;
-    const id = captureId();
+    const { item, evidence, anchor, target } = composer;
+    // One id for a note however often it is sent; other words after a try are another note.
+    const draft = drafts.get(target);
+    const id = draft?.tried !== undefined && draft.tried !== text ? captureId() : composer.id;
+    const sending = { ...composer, id };
+    setComposer(sending);
+    setDrafts((was) => new Map(was).set(target, { ...sending, text, tried: text }));
     const left = await leaveReviewNote(
       {
         item: task,
@@ -218,17 +316,15 @@ function Body({
       { id: noteId, item: item.key, evidence: evidence.id, anchor, text },
     ]);
     setWent((was) => new Map(was).set(noteId, { id, state: left.kind }));
-    mark(item, { seen: true });
+    drop(target);
+    see([evidence.id]);
     setComposer(null);
     return null;
   };
 
   const api: ReviewApi = {
     phone: true,
-    pin: (item, evidence, anchor) => {
-      if (canNote) setComposer({ item, evidence, anchor });
-      else setRefusal(mv('phone.cannotNote'));
-    },
+    pin: (item, evidence, anchor) => openNote({ item, evidence, anchor }),
     notesOf: (item) => notes.filter((n) => n.item === item.key),
     draft: composer ? { item: composer.item.key, anchor: composer.anchor } : null,
     size: (item, label) =>
@@ -243,6 +339,23 @@ function Body({
   // The comments the send-back takes: the page's own count, or what was sent from here if it has
   // not read the item again yet.
   const comments = Math.max(decide?.back?.comments ?? 0, sentHere);
+  const pending =
+    note?.left?.filter(
+      (n) => (note.pending?.(n) ?? true) && !notes.some((here) => here.text === n.text),
+    ) ?? [];
+  const notesCount = notes.length + earlierQueued.length + pending.length + unsent.length;
+  // What the question is asked of: this item, this round, these files.
+  const askedOf = `${task}:${hand.round}:${files.map((f) => f.id).join(',')}`;
+  const line = approveWarning({
+    unseen: count.unseen,
+    total: count.total,
+    flagged: count.fix,
+    notes: notes.filter((n) => !queuedOf(n.id)).length + pending.length,
+    queued: waiting.length,
+    unsent: unsent.length + refused,
+  });
+  const warning = asked && asked.key === askedOf && asked.line === line ? line : null;
+
   const sendBack = async () => {
     const move = decide?.back;
     if (!move) return;
@@ -261,29 +374,26 @@ function Body({
       if (move.direct) {
         const no = await move.onClick(going);
         if (typeof no === 'string') setRefusal(no);
-        else close();
+        else onClose();
       } else {
-        close();
+        onClose();
         void move.onClick(going);
       }
     } finally {
       setBusy(false);
     }
   };
-  const approve = () => {
+  const approve = (detail: number) => {
     const move = decide?.approve;
     if (!move) return;
-    const said = approveWarning({
-      unseen: count.unseen,
-      total: count.total,
-      flagged: count.fix,
-      notes: notesCount,
-    });
-    if (said && warning !== said) return setWarning(said);
+    const how = { detail, held: held.current };
+    const result = press(asked, askedOf, line, how, Date.now());
+    setAsked(result.asked);
+    if (!result.go) return;
     // The page holds it for a second press of its own: its line shows here.
     if (move.hold?.()) return;
     move.onClick();
-    close();
+    onClose();
   };
 
   const stateWord = (i: ReviewItem) =>
@@ -294,23 +404,23 @@ function Body({
         : hand.prior !== undefined
           ? rv('state.new')
           : '';
-  const mine = current ? (status.get(current.key) ?? { seen: false, verdict: null }) : null;
+  const mine = current ? status.get(current.key) : undefined;
+  // The sizes of a capture not looked at yet, by name.
+  const toSee =
+    current?.pairs && current.pairs.length > 1
+      ? current.pairs.flatMap((p) => {
+          if (!p.after || fileMark(p.after.id).seen) return [];
+          const size = viewportOf(p.after.filename);
+          return [size ? rv(`vp.${size}`) : p.after.filename];
+        })
+      : [];
   const left = count.unseen
     ? mv('phone.left', { count: count.unseen, total: count.total })
     : mv('phone.seenAll');
-  const pending = note?.left?.filter(
-    (n) => (note.pending?.(n) ?? true) && !notes.some((here) => here.text === n.text),
-  );
-  const notesCount = notes.length + earlierQueued.length + (pending?.length ?? 0);
   const says: { text: string; warn?: true }[] = [
     ...(waiting.length > 0 ? [{ text: mv('phone.queuedNow', { count: waiting.length }) }] : []),
-    ...(inQueue.length > waiting.length
-      ? [
-          {
-            text: mv('phone.refusedNotes', { count: inQueue.length - waiting.length }),
-            warn: true as const,
-          },
-        ]
+    ...(refused > 0
+      ? [{ text: mv('phone.refusedNotes', { count: refused }), warn: true as const }]
       : []),
     ...(decide?.notices ?? []).map((text) => ({ text })),
     ...(decide?.notice ? [{ text: decide.notice }] : []),
@@ -337,7 +447,7 @@ function Body({
             type="button"
             className="rv-back"
             aria-label={rv('back.to', { task })}
-            onClick={close}
+            onClick={onClose}
           >
             <Icon name="left" />
             <b>{task}</b>
@@ -375,6 +485,11 @@ function Body({
                   <span>{rv(`kind.${current.kind}`)}</span>
                   {stateWord(current) ? <em>{stateWord(current)}</em> : null}
                   {sizes[current.key] ? <span>{sizes[current.key]}</span> : null}
+                  {toSee.length > 0 ? (
+                    <span className="rvp-tosee">
+                      {mv('phone.toSee', { sizes: toSee.join(', ') })}
+                    </span>
+                  ) : null}
                 </p>
               </div>
               <span className="rvp-at">
@@ -382,6 +497,7 @@ function Body({
               </span>
             </div>
             <section
+              ref={view}
               className="rvp-view"
               data-kind={current.kind}
               key={current.key}
@@ -394,9 +510,9 @@ function Body({
         <footer className="rvp-dock">
           {says.length > 0 ? (
             <ul className="rvp-says" aria-live="polite">
-              {says.map((line) => (
-                <li key={line.text} data-warn={line.warn ? 'true' : undefined}>
-                  {line.text}
+              {says.map((said) => (
+                <li key={said.text} data-warn={said.warn ? 'true' : undefined}>
+                  {said.text}
                 </li>
               ))}
             </ul>
@@ -465,7 +581,22 @@ function Body({
               </button>
             ) : null}
             {decide?.approve ? (
-              <button type="button" className="btn primary" disabled={offline} onClick={approve}>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={offline}
+                onClick={(e) => approve(e.detail)}
+                // A key held down repeats its click: never the second, deliberate one.
+                onKeyDown={(e) => {
+                  if (e.repeat) held.current = true;
+                }}
+                onKeyUp={() => {
+                  held.current = false;
+                }}
+                onBlur={() => {
+                  held.current = false;
+                }}
+              >
                 {warning ? mv('phone.approveAnyway') : decide.approve.label}
               </button>
             ) : null}
@@ -473,164 +604,169 @@ function Body({
         </footer>
 
         {sheet ? (
-          <>
-            <button
-              type="button"
-              className="rvp-scrim"
-              aria-label={rv('close')}
-              onClick={() => setSheet(null)}
-            />
-            <div
-              className="rvp-sheet"
-              role="dialog"
-              aria-label={sheet === 'list' ? mv('phone.list') : rv('notes')}
-            >
-              {sheet === 'list' ? (
-                <>
-                  <h3>{mv('phone.list')}</h3>
-                  <ul>
-                    {list.map((i) => (
-                      <li key={i.key}>
+          <Sheet
+            label={sheet === 'list' ? mv('phone.list') : rv('notes')}
+            onClose={() => setSheet(null)}
+          >
+            {sheet === 'list' ? (
+              <>
+                <h3>{mv('phone.list')}</h3>
+                <ul>
+                  {list.map((i) => (
+                    <li key={i.key}>
+                      <button
+                        type="button"
+                        className="rvp-entry"
+                        aria-current={i.key === current?.key ? 'true' : undefined}
+                        onClick={() => go(i)}
+                      >
+                        {i.title}
+                        <small>
+                          {[
+                            rv(`kind.${i.kind}`),
+                            stateWord(i),
+                            status.get(i.key)?.verdict === 'ok'
+                              ? rv('ok.done')
+                              : status.get(i.key)?.verdict === 'fix'
+                                ? rv('fix.done')
+                                : status.get(i.key)?.seen
+                                  ? rv('seen')
+                                  : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <>
+                <h3>{rv('notes')}</h3>
+                {notesCount === 0 ? <p className="rv-dim">{rv('notes.empty')}</p> : null}
+                <ul>
+                  {unsent.map((d) => (
+                    <li key={d.target}>
+                      <button type="button" className="rvp-entry" onClick={() => openNote(d)}>
+                        {d.text}
+                        <small>
+                          {d.item.title} · {anchorWord(d.anchor)}
+                        </small>
+                      </button>
+                      <span className="rvp-state">{mv('phone.unsent')}</span>
+                      <button type="button" className="btn quiet sm" onClick={() => drop(d.target)}>
+                        {mv('phone.discard')}
+                      </button>
+                    </li>
+                  ))}
+                  {notes.map((n) => {
+                    const capture = queuedOf(n.id);
+                    const state = !capture
+                      ? 'sent'
+                      : capture.refused === undefined
+                        ? 'queued'
+                        : 'refused';
+                    const on = list.find((i) => i.key === n.item);
+                    return (
+                      <li key={n.id}>
                         <button
                           type="button"
                           className="rvp-entry"
-                          aria-current={i.key === current?.key ? 'true' : undefined}
-                          onClick={() => go(i)}
+                          onClick={() => {
+                            go(on);
+                            setFocus({ note: n.id });
+                          }}
                         >
-                          {i.title}
+                          {n.text}
                           <small>
-                            {[
-                              rv(`kind.${i.kind}`),
-                              stateWord(i),
-                              status.get(i.key)?.verdict === 'ok'
-                                ? rv('ok.done')
-                                : status.get(i.key)?.verdict === 'fix'
-                                  ? rv('fix.done')
-                                  : status.get(i.key)?.seen
-                                    ? rv('seen')
-                                    : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
+                            {on?.title} · {anchorWord(n.anchor)}
                           </small>
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <>
-                  <h3>{rv('notes')}</h3>
-                  {notesCount === 0 ? <p className="rv-dim">{rv('notes.empty')}</p> : null}
-                  <ul>
-                    {notes.map((n) => {
-                      const capture = queuedOf(n.id);
-                      const state = !capture
-                        ? 'sent'
-                        : capture.refused === undefined
-                          ? 'queued'
-                          : 'refused';
-                      const on = list.find((i) => i.key === n.item);
-                      return (
-                        <li key={n.id}>
-                          <button
-                            type="button"
-                            className="rvp-entry"
-                            onClick={() => {
-                              go(on);
-                              setFocus({ note: n.id });
-                            }}
-                          >
-                            {n.text}
-                            <small>
-                              {on?.title} · {anchorWord(n.anchor)}
-                            </small>
-                          </button>
-                          <span className="rvp-state" data-state={state}>
-                            {state === 'refused'
-                              ? mv('phone.refused', { message: capture?.refused ?? '' })
-                              : mv(`phone.${state}`)}
-                          </span>
-                          {capture ? (
-                            <button
-                              type="button"
-                              className="btn quiet sm"
-                              onClick={() => {
-                                void discard(capture.id);
-                                setNotes((was) => was.filter((x) => x.id !== n.id));
-                              }}
-                            >
-                              {mv('phone.discard')}
-                            </button>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                    {earlierQueued.map((c) => (
-                      <li key={c.id}>
-                        <span className="rvp-entry">{c.review?.text}</span>
-                        <span
-                          className="rvp-state"
-                          data-state={c.refused === undefined ? 'queued' : 'refused'}
-                        >
-                          {c.refused === undefined
-                            ? mv('phone.queued')
-                            : mv('phone.refused', { message: c.refused })}
+                        <span className="rvp-state" data-state={state}>
+                          {state === 'refused'
+                            ? mv('phone.refused', { message: capture?.refused ?? '' })
+                            : mv(`phone.${state}`)}
                         </span>
-                        <button
-                          type="button"
-                          className="btn quiet sm"
-                          onClick={() => void discard(c.id)}
-                        >
-                          {mv('phone.discard')}
-                        </button>
-                      </li>
-                    ))}
-                    {pending?.map((n) => (
-                      <li key={`left${n.note}`}>
-                        <span className="rvp-entry">{n.text}</span>
-                        <span className="rvp-state">{mv('phone.sent')}</span>
-                        {note?.onWithdraw && !offline ? (
+                        {capture ? (
                           <button
                             type="button"
                             className="btn quiet sm"
-                            onClick={() => void note.onWithdraw?.(n.note)}
+                            onClick={() => {
+                              void discard(capture.id);
+                              setNotes((was) => was.filter((x) => x.id !== n.id));
+                            }}
                           >
-                            {mv('phone.withdraw')}
+                            {mv('phone.discard')}
                           </button>
                         ) : null}
                       </li>
-                    ))}
-                  </ul>
-                  {canNote && current ? (
-                    <button
-                      type="button"
-                      className="btn quiet"
-                      onClick={() => {
-                        setSheet(null);
-                        setComposer({
-                          item: current,
-                          evidence: current.after,
-                          anchor: { t: 'item' },
-                        });
-                      }}
-                    >
-                      <Icon name="plus" />
-                      {rv('other.whole')}
-                    </button>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </>
+                    );
+                  })}
+                  {earlierQueued.map((c) => (
+                    <li key={c.id}>
+                      <span className="rvp-entry">{c.review?.text}</span>
+                      <span
+                        className="rvp-state"
+                        data-state={c.refused === undefined ? 'queued' : 'refused'}
+                      >
+                        {c.refused === undefined
+                          ? mv('phone.queued')
+                          : mv('phone.refused', { message: c.refused })}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn quiet sm"
+                        onClick={() => void discard(c.id)}
+                      >
+                        {mv('phone.discard')}
+                      </button>
+                    </li>
+                  ))}
+                  {pending.map((n) => (
+                    <li key={`left${n.note}`}>
+                      <span className="rvp-entry">{n.text}</span>
+                      <span className="rvp-state">{mv('phone.sent')}</span>
+                      {note?.onWithdraw && !offline ? (
+                        <button
+                          type="button"
+                          className="btn quiet sm"
+                          onClick={() => void note.onWithdraw?.(n.note)}
+                        >
+                          {mv('phone.withdraw')}
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                {canNote && current ? (
+                  <button
+                    type="button"
+                    className="btn quiet"
+                    onClick={() =>
+                      openNote({ item: current, evidence: current.after, anchor: { t: 'item' } })
+                    }
+                  >
+                    <Icon name="plus" />
+                    {rv('other.whole')}
+                  </button>
+                ) : null}
+              </>
+            )}
+          </Sheet>
         ) : null}
         {composer ? (
           <NoteBox
-            key={`${composer.item.key}:${anchorWord(composer.anchor)}`}
+            key={composer.target}
             composer={composer}
+            initial={drafts.get(composer.target)?.text ?? ''}
             offline={offline}
+            onText={(text) => keep(composer, text)}
             onSave={save}
-            onCancel={() => setComposer(null)}
+            onCancel={() => {
+              drop(composer.target);
+              setComposer(null);
+            }}
           />
         ) : null}
       </div>
@@ -638,23 +774,48 @@ function Body({
   );
 }
 
+function Sheet({
+  label,
+  onClose,
+  children,
+}: {
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useGivenFocus(box);
+  return (
+    <>
+      <button type="button" className="rvp-scrim" aria-label={rv('close')} onClick={onClose} />
+      <div ref={box} className="rvp-sheet" role="dialog" aria-label={label} tabIndex={-1}>
+        {children}
+      </div>
+    </>
+  );
+}
+
 // The sheet a note is written in, standing on the keyboard.
 function NoteBox({
   composer,
+  initial,
   offline,
+  onText,
   onSave,
   onCancel,
 }: {
   composer: Composer;
+  initial: string;
   offline: boolean;
+  onText: (text: string) => void;
   onSave: (text: string) => Promise<string | null>;
   onCancel: () => void;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => area.current?.focus({ preventScroll: true }), []);
+  useGivenFocus(area);
   const quote =
     composer.anchor.t === 'lines' || composer.anchor.t === 'text'
       ? composer.anchor.quote
@@ -685,7 +846,10 @@ function NoteBox({
         value={text}
         aria-label={rv('note.placeholder')}
         placeholder={rv('note.placeholder')}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          onText(e.target.value);
+        }}
       />
       {offline ? <p role="status">{mv('phone.offlineNote')}</p> : null}
       {error ? <p role="alert">{error}</p> : null}

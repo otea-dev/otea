@@ -368,6 +368,9 @@
   font-style: normal;
   color: var(--you-ink);
 }
+.rvp-tosee {
+  color: var(--warn);
+}
 .rvp-at {
   font: 500 12px var(--mono);
   color: var(--ink-3);

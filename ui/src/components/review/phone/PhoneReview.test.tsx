@@ -1,25 +1,40 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import type { QueuedCapture } from '../../../offline/capture-queue.ts';
+import { discard } from '../../../offline/queue-store.ts';
 import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
 
-const queue = vi.hoisted(() => ({ captures: [] as unknown[] }));
-vi.mock('../../../offline/queue-store.ts', () => ({
-  queueAvailable: () => true,
-  useQueue: () => ({ captures: queue.captures }),
-  enqueue: async (capture: unknown) => {
-    queue.captures = [...queue.captures, capture];
-    return { ok: true };
-  },
-  flushQueue: async () => undefined,
-  discard: async (id: string) => {
-    queue.captures = queue.captures.filter((c) => (c as QueuedCapture).id !== id);
+// The phone's queue is the app's own; only where it is kept is faked.
+const kept = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('../../../offline/idb-queue.ts', () => ({
+  hasIndexedDb: () => true,
+  idbQueue: {
+    all: async () => [...kept.values()],
+    put: async (capture: { id: string }) => void kept.set(capture.id, capture),
+    remove: async (id: string) => void kept.delete(id),
   },
 }));
+vi.mock('../../../offline/register.ts', async (original) => ({
+  ...(await original<typeof import('../../../offline/register.ts')>()),
+  offlineCapable: () => true,
+  askBackgroundSync: async () => undefined,
+}));
+// Android's Back: what is held, the last one on top.
+const backs = vi.hoisted(() => [] as (() => void)[]);
+vi.mock('../../../phone/back.ts', () => ({
+  holdBackOnPhone: (onBack: () => void) => {
+    backs.push(onBack);
+    return () => void backs.splice(backs.indexOf(onBack), 1);
+  },
+}));
+const goBack = async () => {
+  await act(async () => backs.at(-1)?.());
+  await settle();
+};
 
 const file = (id: number, name: string, sha: string): Evidence => ({
   id,
@@ -52,63 +67,107 @@ const roundOf = new Map([
   [4, 2],
   [5, 2],
 ]);
+// Round 3 is in: the same shape, other files.
+const later = [
+  ...files,
+  file(6, 'build.log', 'f'),
+  file(7, 'e2e.log', 'g'),
+  file(8, 'smoke.log', 'h'),
+];
+const laterRounds = new Map([...roundOf, [6, 3], [7, 3], [8, 3]]);
 
+type Posted = { url: string; body: Record<string, unknown>; key: string | null };
 let page: Mounted | undefined;
-let posted: { url: string; body: unknown }[] = [];
+let posted: Posted[] = [];
+// What the server holds: the marks already judged, how it answers a note, how late the hand-in is.
+let marks: Record<number, { seen: boolean; verdict: 'ok' | 'fix' | null }> = {};
+let notesAnswer: 'ok' | 'down' | 'refused' = 'ok';
+let handInDelay = 0;
+let clock = 1_000_000;
 const approve = vi.fn();
 const back = vi.fn(async () => null);
 
-beforeEach(() => {
+beforeEach(async () => {
   setLanguage('es');
   posted = [];
-  queue.captures = [];
+  marks = {};
+  notesAnswer = 'ok';
+  handInDelay = 0;
+  clock = 1_000_000;
   approve.mockClear();
   back.mockClear();
+  backs.length = 0;
+  vi.spyOn(Date, 'now').mockImplementation(() => clock);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
-      posted.push({ url, body: JSON.parse(String(init.body)) });
+      if (url.endsWith('/notes') && notesAnswer === 'down') throw new TypeError('down');
+      const headers = (init.headers ?? {}) as Record<string, string>;
+      posted.push({
+        url,
+        body: JSON.parse(String(init.body)),
+        key: headers['idempotency-key'] ?? null,
+      });
+      if (url.endsWith('/notes') && notesAnswer === 'refused') {
+        return new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 });
+      }
       return new Response('{}');
     }
-    const round = url.includes('round=2') ? [3, 4, 5] : [1, 2];
+    if (handInDelay) await new Promise((ok) => setTimeout(ok, handInDelay));
+    const round = Number(new URL(url, 'http://x').searchParams.get('round'));
+    const ids = later.filter((f) => laterRounds.get(f.id) === round).map((f) => f.id);
     return new Response(
       JSON.stringify({
-        items: round.map((id) => ({
+        items: ids.map((id) => ({
           evidence: id,
-          sha256: files[id - 1]?.sha256,
+          sha256: later[id - 1]?.sha256,
           changed: true,
-          mark: { seen: false, seenAt: null, verdict: null },
+          mark: { seenAt: null, ...(marks[id] ?? { seen: false, verdict: null }) },
           facts: { state: 'ready' },
         })),
       }),
     );
   });
+  // The queue's view is the module's: emptied between tests.
+  kept.clear();
+  await discard('');
 });
 afterEach(() => {
   page?.unmount();
   page = undefined;
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   setLanguage('en');
 });
 
+const renderFile = (f: Evidence) => <p data-file={f.id}>{f.filename}</p>;
+const base: PhoneReviewProps = {
+  open: true,
+  onClose: () => undefined,
+  files,
+  roundOf,
+  at: 2,
+  canNote: true,
+  project: 'p1',
+  renderFile,
+  decide: {
+    seen: 0,
+    notices: ['El asistente: revisa el pie.'],
+    approve: { label: 'Aprobar', onClick: approve },
+    back: { label: 'Devolver', direct: true, onClick: back },
+  },
+};
+
+let change: (over: Partial<PhoneReviewProps>) => Promise<void>;
+function Host({ first }: { first: PhoneReviewProps }) {
+  const [props, set] = useState(first);
+  change = async (over) => {
+    await act(async () => set((was) => ({ ...was, ...over })));
+    await settle();
+  };
+  return <PhoneReview {...props} />;
+}
 async function open(over: Partial<PhoneReviewProps> = {}) {
-  page = mount(
-    <PhoneReview
-      open
-      onClose={() => undefined}
-      files={files}
-      roundOf={roundOf}
-      at={2}
-      canNote
-      renderFile={(f) => <p data-file={f.id}>{f.filename}</p>}
-      decide={{
-        seen: 0,
-        notices: ['El asistente: revisa el pie.'],
-        approve: { label: 'Aprobar', onClick: approve },
-        back: { label: 'Devolver', direct: true, onClick: back },
-      }}
-      {...over}
-    />,
-  );
+  page = mount(<Host first={{ ...base, ...over }} />);
   await settle();
 }
 const root = () => document.querySelector<HTMLElement>('.rvp') as HTMLElement;
@@ -117,21 +176,34 @@ const button = (text: string | RegExp) =>
     const said = b.getAttribute('aria-label') ?? b.textContent ?? '';
     return typeof text === 'string' ? said === text : text.test(said);
   });
-const press = async (text: string | RegExp) => {
-  await act(async () => button(text)?.click());
+const press = async (text: string | RegExp, detail = 1) => {
+  await act(async () => {
+    button(text)?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+  });
   await settle();
 };
 const shownFiles = () =>
   [...root().querySelectorAll('[data-file]')].map((p) => p.getAttribute('data-file'));
+const says = () => root().querySelector('.rvp-says')?.textContent ?? '';
+const pill = () => root().querySelector('.rvp-pill')?.textContent ?? '';
+const wait = (ms: number) => act(async () => new Promise((ok) => setTimeout(ok, ms)));
+const seenPosts = () => posted.filter((p) => p.url.endsWith('/review-marks'));
+const notePosts = () => posted.filter((p) => p.url.endsWith('/notes'));
+
 const NOTES = /^(Notas|\d+ notas?)$/;
 const inSheet = (text: string) =>
   [...root().querySelectorAll<HTMLButtonElement>('.rvp-sheet button')].find(
     (b) => b.textContent === text,
   );
-async function leaveNote(words: string) {
+const box = () => root().querySelector<HTMLTextAreaElement>('.rvp-note textarea');
+async function openBox() {
   await press(NOTES);
   await act(async () => inSheet('Anotar el archivo')?.click());
-  await typeInto(root().querySelector('textarea'), words);
+  await settle();
+}
+async function leaveNote(words: string) {
+  await openBox();
+  await typeInto(box(), words);
   await press('Guardar nota');
 }
 
@@ -147,76 +219,16 @@ describe('the review on a phone', () => {
   it('counts the files left, and keeps what was judged on the server', async () => {
     await open();
     await press('Está bien');
-    expect(root().querySelector('.rvp-pill')?.textContent).toContain('quedan 2 de 3 archivos');
-    expect(posted).toContainEqual({
-      url: '/api/items/CAM-3/review-marks',
-      body: { evidence: 3, seen: true, verdict: 'ok', round: 2 },
+    expect(pill()).toContain('quedan 2 de 3 archivos');
+    expect(seenPosts().map((p) => p.body)).toContainEqual({
+      evidence: 3,
+      seen: true,
+      verdict: 'ok',
+      round: 2,
     });
   });
 
-  it('says the advice beside Aprobar, and what was not looked at before a second press', async () => {
-    await open();
-    expect(root().querySelector('.rvp-says')?.textContent).toContain('El asistente');
-    await press('Aprobar');
-    expect(approve).not.toHaveBeenCalled();
-    expect(root().querySelector('.rvp-says')?.textContent).toContain('No revisaste');
-    expect(button('Aprobar igual')?.disabled).toBe(false);
-    await press('Aprobar igual');
-    expect(approve).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps a note written with no connection in the phone’s queue, and says so', async () => {
-    await open({ offline: true });
-    expect(button('Aprobar')?.disabled).toBe(true);
-    expect(button(/^Devolver/)?.disabled).toBe(true);
-    await leaveNote('El pie queda tapado');
-    expect(queue.captures).toMatchObject([
-      { review: { item: 'CAM-3', text: 'El pie queda tapado', anchor: { evidence: 3 } } },
-    ]);
-    expect(posted.filter((p) => p.url.endsWith('/notes'))).toEqual([]);
-    expect(root().textContent).toContain('en cola');
-  });
-
-  it('does not send back while a note still waits in the queue', async () => {
-    await open({ offline: true });
-    await leaveNote('Falta la cola');
-    page?.unmount();
-    await open({ offline: false });
-    // The same note, still waiting.
-    await press(/^Devolver/);
-    expect(back).not.toHaveBeenCalled();
-    expect(root().querySelector('.rvp-says')?.textContent).toContain('1 nota en cola');
-  });
-
-  it('sends a note at once with the computer there, and sends back with it', async () => {
-    await open();
-    await leaveNote('Falta la cola');
-    expect(posted.filter((p) => p.url.endsWith('/items/CAM-3/notes'))).toHaveLength(1);
-    await press(/^Devolver/);
-    expect(back).toHaveBeenCalledWith(1);
-  });
-
-  it('says on the card when a queued note was refused, without opening the notes', async () => {
-    queue.captures = [
-      { id: 'cap-old', review: { item: 'CAM-3', text: 'vieja' }, refused: 'the item is closed' },
-    ];
-    await open();
-    expect(root().querySelector('.rvp-says')?.textContent).toContain('1 nota no se envió');
-  });
-
-  it('says it when no note can be left from here, instead of doing nothing', async () => {
-    await open({ canNote: false });
-    await press(NOTES);
-    expect(inSheet('Anotar el archivo')).toBeUndefined();
-    await press('Cerrar');
-    await press('Hay que cambiarlo');
-    expect(root().querySelector('textarea')).toBeNull();
-    expect(root().querySelector('.rvp-says')?.textContent).toContain(
-      'Desde aquí no se pueden dejar notas',
-    );
-  });
-
-  it('keeps the note box above the keyboard', async () => {
+  it('keeps note box above the keyboard', async () => {
     const listeners = new Set<() => void>();
     const viewport = {
       height: 800,
@@ -233,5 +245,237 @@ describe('the review on a phone', () => {
     });
     expect(root().style.getPropertyValue('--kb')).toBe('340px');
     expect(root().dataset.keyboard).toBe('true');
+  });
+});
+
+describe('what is seen', () => {
+  it('leaves the desk’s «Hay que cambiarlo» standing when the file is opened here', async () => {
+    marks = { 3: { seen: true, verdict: 'fix' } };
+    await open();
+    await wait(900);
+    expect(button('Hay que cambiarlo')?.getAttribute('aria-pressed')).toBe('true');
+    expect(seenPosts().filter((p) => 'verdict' in p.body)).toEqual([]);
+  });
+
+  it('writes only «seen» when the server’s marks come late, never an empty verdict', async () => {
+    marks = { 3: { seen: false, verdict: 'fix' } };
+    handInDelay = 1200;
+    await open();
+    await wait(1500);
+    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
+    expect(button('Hay que cambiarlo')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('counts a file seen once its content is on the screen, and not one that did not open', async () => {
+    await open({
+      renderFile: (f) =>
+        f.id === 3 ? <p role="alert">No se pudo abrir</p> : <p>contenido de {f.filename}</p>,
+    });
+    await wait(1200);
+    expect(seenPosts()).toEqual([]);
+    await press('Siguiente');
+    await wait(1200);
+    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 4, seen: true, round: 2 }]);
+    expect(pill()).toContain('quedan 2 de 3 archivos');
+  });
+});
+
+describe('Aprobar', () => {
+  it('says the advice beside it, and what was not looked at before a second press', async () => {
+    await open();
+    expect(says()).toContain('El asistente');
+    await press('Aprobar');
+    expect(approve).not.toHaveBeenCalled();
+    expect(says()).toContain('No revisaste');
+    expect(button('Aprobar igual')?.disabled).toBe(false);
+    clock += 1000;
+    await press('Aprobar igual');
+    expect(approve).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not passed by a double tap or a key held down', async () => {
+    await open();
+    await press('Aprobar');
+    clock += 100;
+    await press('Aprobar igual');
+    clock += 1000;
+    await press('Aprobar igual', 2);
+    await act(async () => {
+      button('Aprobar igual')?.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', repeat: true }),
+      );
+    });
+    await press('Aprobar igual', 0);
+    expect(approve).not.toHaveBeenCalled();
+    await act(async () => {
+      button('Aprobar igual')?.dispatchEvent(
+        new KeyboardEvent('keyup', { bubbles: true, key: 'Enter' }),
+      );
+    });
+    await press('Aprobar igual', 0);
+    expect(approve).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again of a new round, though it counts the same', async () => {
+    await open();
+    await press('Aprobar');
+    const asked = says();
+    await change({ files: later, roundOf: laterRounds });
+    clock += 1000;
+    expect(says()).not.toContain('Toca otra vez');
+    await press('Aprobar');
+    expect(approve).not.toHaveBeenCalled();
+    expect(says()).toBe(asked);
+  });
+
+  it('says the notes that are still queued', async () => {
+    await open({ offline: true });
+    await leaveNote('El pie queda tapado');
+    await change({ offline: false });
+    await press('Aprobar');
+    expect(says()).toContain('1 nota sigue en cola, sin enviar.');
+  });
+});
+
+describe('notes on a phone', () => {
+  it('keeps a note written with no connection in the phone’s queue, and says so', async () => {
+    await open({ offline: true });
+    expect(button('Aprobar')?.disabled).toBe(true);
+    expect(button(/^Devolver/)?.disabled).toBe(true);
+    await leaveNote('El pie queda tapado');
+    expect([...kept.values()]).toMatchObject([
+      {
+        project: 'p1',
+        review: { item: 'CAM-3', text: 'El pie queda tapado', anchor: { evidence: 3 } },
+      },
+    ]);
+    expect(notePosts()).toEqual([]);
+    expect(says()).toContain('1 nota en cola');
+  });
+
+  it('sends the queued note before the send-back, so none is left behind', async () => {
+    await open({ offline: true });
+    await leaveNote('Falta la cola');
+    await change({ offline: false });
+    expect(notePosts()).toEqual([]);
+    await press(/^Devolver/);
+    expect(notePosts()).toHaveLength(1);
+    expect(kept.size).toBe(0);
+    expect(back).toHaveBeenCalledWith(1);
+  });
+
+  it('does not send back while the queued note cannot go', async () => {
+    await open({ offline: true });
+    await leaveNote('Falta la cola');
+    notesAnswer = 'down';
+    await change({ offline: false });
+    await press(/^Devolver/);
+    expect(back).not.toHaveBeenCalled();
+    expect(says()).toContain('sale cuando tu equipo responda');
+  });
+
+  it('keeps one id for a note through a send that failed, and a new one for other words', async () => {
+    notesAnswer = 'refused';
+    await open();
+    await leaveNote('Falta la cola');
+    await press('Guardar nota');
+    notesAnswer = 'ok';
+    await press('Guardar nota');
+    const keys = notePosts().map((p) => p.key);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+    notesAnswer = 'refused';
+    await leaveNote('Otra cosa');
+    await typeInto(box(), 'Otra cosa, corregida');
+    notesAnswer = 'ok';
+    await press('Guardar nota');
+    const after = notePosts().map((p) => p.key);
+    expect(after[3]).not.toBe(after[0]);
+    expect(after[4]).not.toBe(after[3]);
+  });
+
+  it('holds only this project’s queue of this item', async () => {
+    const queued = (id: string, project: string, item: string): QueuedCapture => ({
+      id,
+      at: 1,
+      project,
+      board: '',
+      type: '',
+      fields: {},
+      review: { item, text: 'vieja' },
+    });
+    kept.set('a', queued('a', 'other', 'CAM-3'));
+    kept.set('b', queued('b', 'p1', 'CAM-4'));
+    await discard('');
+    await open();
+    expect(says()).not.toContain('en cola');
+    await press(/^Devolver/);
+    expect(back).toHaveBeenCalledWith(0);
+  });
+
+  it('says on the card when a queued note was refused, without opening the notes', async () => {
+    kept.set('old', {
+      id: 'old',
+      at: 1,
+      project: 'p1',
+      board: '',
+      type: '',
+      fields: {},
+      review: { item: 'CAM-3', text: 'vieja' },
+      refused: 'the item is closed',
+    });
+    await discard('');
+    await open();
+    expect(says()).toContain('1 nota no se envió');
+  });
+
+  it('says it when no note can be left from here, instead of doing nothing', async () => {
+    await open({ canNote: false });
+    await press(NOTES);
+    expect(inSheet('Anotar el archivo')).toBeUndefined();
+    await press('Cerrar');
+    await press('Hay que cambiarlo');
+    expect(box()).toBeNull();
+    expect(says()).toContain('Desde aquí no se pueden dejar notas');
+  });
+
+  it('sends a note at once with the computer there, and sends back with it', async () => {
+    await open();
+    await leaveNote('Falta la cola');
+    expect(notePosts()).toHaveLength(1);
+    await press(/^Devolver/);
+    expect(back).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('the phone’s Back', () => {
+  it('closes the note box first and keeps what was typed', async () => {
+    const onClose = vi.fn();
+    await open({ onClose });
+    await openBox();
+    await typeInto(box(), 'A medio escribir');
+    await goBack();
+    expect(box()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await press('Aprobar');
+    expect(says()).toContain('1 nota sin enviar.');
+    await openBox();
+    expect(box()?.value).toBe('A medio escribir');
+    await goBack();
+    await goBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a sheet first, and the focus goes back to where it was', async () => {
+    const onClose = vi.fn();
+    await open({ onClose });
+    const opener = button(NOTES) as HTMLButtonElement;
+    opener.focus();
+    await press(NOTES);
+    expect(document.activeElement?.closest('.rvp-sheet')).not.toBeNull();
+    await goBack();
+    expect(root().querySelector('.rvp-sheet')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
