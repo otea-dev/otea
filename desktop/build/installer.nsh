@@ -58,7 +58,16 @@ Var pid
   !pragma warning pop
 !macroend
 
+; An app from before this window launches its «Restart and update» silently (/S), with --force-run:
+; the person asked, so the install is shown all the same. One a quit installs has no --force-run and
+; stays silent, as does a plain /S of a script. (NSIS takes SetSilent only in .onInit, where this
+; macro runs.)
 !macro customInit
+  ${If} ${Silent}
+  ${AndIf} ${isUpdated}
+  ${AndIf} ${isForceRun}
+    SetSilent normal
+  ${EndIf}
   !insertmacro oteaInstallDir
   CreateDirectory "$APPDATA\Otea"
   FileOpen $0 "$APPDATA\Otea\installing" w

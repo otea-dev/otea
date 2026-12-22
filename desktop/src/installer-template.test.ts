@@ -47,6 +47,11 @@ describe.skipIf(!existsSync(templates))('the installer’s hold on the template'
     expect(ours()).toEqual(expect.arrayContaining(left));
   });
 
+  it('runs customInit inside .onInit, the one place a silent install can be made shown', () => {
+    const script = lines(join(templates, 'installer.nsi'));
+    expect(between(script, 'Function .onInit', 'FunctionEnd')).toContain('!insertmacro customInit');
+  });
+
   it('is called right after the template shows its banner', () => {
     const section = lines(join(templates, 'installSection.nsh'));
     const oneClick = section.indexOf('!ifdef ONE_CLICK');
