@@ -7,9 +7,11 @@ import { diffSync } from '../../viewer/diff.ts';
 import { composing, placeAsked, type ReviewApi, ReviewContext, useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
 import type { ReviewNote, Side } from '../notes.ts';
+import { plainMarks } from '../redline.ts';
 import { fetchBytes } from '../use-text.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
+import { Unreadable } from './CantShow.tsx';
 import { PictureView, type Src } from './PictureView.tsx';
 import { listOrder, type PageChange, type PagePair, pageText, pairPages } from './pdf-compare.ts';
 import { useHidden } from './use-hidden.ts';
@@ -110,6 +112,7 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
   const fileUrl = useFileUrl();
   const [docs, setDocs] = useState<Docs | null>(null);
   const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [done, setDone] = useState(0);
   const [compared, setCompared] = useState<{
     pages: PagePair[];
@@ -124,6 +127,7 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
 
   const afterUrl = fileUrl(item.after);
   const beforeUrl = item.before ? fileUrl(item.before) : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` only asks again
   useEffect(() => {
     let live = true;
     const open: OpenPdf[] = [];
@@ -143,7 +147,7 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
       live = false;
       for (const d of open) d.close();
     };
-  }, [afterUrl, beforeUrl]);
+  }, [afterUrl, beforeUrl, tries]);
 
   // Which pages changed: each read and drawn small, one at a time, then matched.
   useEffect(() => {
@@ -384,9 +388,11 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
 
   if (failed)
     return (
-      <p className="rv-wait" data-failed="">
-        {mv('pdf.open')}
-      </p>
+      <Unreadable
+        file={item.after.id}
+        name={item.after.filename}
+        onRetry={() => setTries((n) => n + 1)}
+      />
     );
   if (!docs) return <p className="rv-wait">{rv('pdf.loading')}</p>;
   const shot = current ? shots.get(current.key) : undefined;
@@ -422,13 +428,9 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
           </em>
         ) : e.change === 'minimal' ? (
           <em className="rv-tag">{mv('pdf.minimal')}</em>
-        ) : e.change === 'changed' ? (
-          <>
-            {e.before !== e.after ? (
-              <small>{mv('pdf.was', { n: (e.before ?? 0) + 1 })}</small>
-            ) : null}
-            <i className="rv-dot" role="img" aria-label={rv('state.changed')} />
-          </>
+        ) : // Under «changed pages»: a dot here would read as «not seen».
+        e.change === 'changed' && e.before !== e.after ? (
+          <small>{mv('pdf.was', { n: (e.before ?? 0) + 1 })}</small>
         ) : null}
       </button>
     </li>
@@ -468,7 +470,7 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
           }
           return (
             <p key={key}>
-              {block.words.map((w, k) => {
+              {plainMarks(block.before, block.after).map((w, k) => {
                 const Mark = w.op === 'ins' ? 'ins' : w.op === 'del' ? 'del' : 'span';
                 // biome-ignore lint/suspicious/noArrayIndexKey: nor its words
                 return <Mark key={k}>{w.text}</Mark>;
@@ -566,10 +568,14 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
       <span aria-hidden="true">{total}</span>
     </button>
   ) : null;
-  // The pages as pictures, or their words with the changes.
+  // The pages as pictures, or their words with the changes: on the desk a part of the strip over
+  // them, on the phone in the pages' sheet.
   const ways =
     compared && readable ? (
-      <fieldset className="vw-mini rv-pdf-ways" aria-label={rv('mode.label')}>
+      <fieldset
+        className={review.phone ? 'vw-mini rv-pdf-ways' : 'vw-mini rv-seg'}
+        aria-label={rv('mode.label')}
+      >
         {(['pictures', 'redline'] as const).map((w) => (
           <button
             key={w}
@@ -595,15 +601,19 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
       >
         {review.phone ? ways : null}
         {item.before && compared ? (
-          <label className="rv-check">
-            <input
-              type="checkbox"
-              checked={onlyChanged && moved.length > 0}
-              disabled={moved.length === 0}
-              onChange={(e) => setOnlyChanged(e.target.checked)}
-            />
-            {rv('pdf.onlyChanged')}
-          </label>
+          <fieldset className="vw-mini rv-pdf-which" aria-label={rv('pdf.onlyChanged')}>
+            {([true, false] as const).map((only) => (
+              <button
+                key={String(only)}
+                type="button"
+                aria-pressed={(onlyChanged && moved.length > 0) === only}
+                disabled={only && moved.length === 0}
+                onClick={() => setOnlyChanged(only)}
+              >
+                {mv(only ? 'pdf.changedOnly' : 'pdf.allPages')}
+              </button>
+            ))}
+          </fieldset>
         ) : null}
         {item.before && !compared ? (
           <p className="rv-dim" role="status">
@@ -640,7 +650,11 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
         )}
       </nav>
       <div className="rv-pdf-page">
-        {review.phone ? null : ways}
+        {!review.phone && way === 'redline' && ways ? (
+          <div className="rv-bar rv-tools">
+            <div className="rv-tools-l">{ways}</div>
+          </div>
+        ) : null}
         <div className="rv-pdf-view">
           {way === 'redline' && compared && readable ? (
             <>
@@ -654,6 +668,7 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
                 item={item}
                 tools={pagesButton}
                 quiet
+                lead={review.phone ? undefined : ways}
                 variants={[
                   {
                     key: current.key,

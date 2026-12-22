@@ -75,7 +75,7 @@ export const guide = {
 
   'guide.review.title': 'Your first review',
   'guide.review.body':
-    'Approve it, or send it back with comments: you can comment on a line or an area.',
+    'Approve it, or send it back with notes: you can leave one on a line or an area.',
   'guide.review.tip':
     'Approving moves it to the next step, or closes it when there is none. Landing code is a step of its own, when your board has one.',
   'guide.review.points': 'the Approve and Send back buttons',

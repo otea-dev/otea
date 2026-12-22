@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { viewportOf } from '../../evidence.ts';
 import { Icon, type IconName } from '../../kit/Icon.tsx';
 import { useRoundWords } from '../evidence/item-evidence.ts';
 import type { Kind, Review, ReviewItem, Status } from './model.ts';
@@ -45,7 +46,23 @@ export function Glyph({ status }: { status: Status }) {
         !
       </span>
     );
-  return status.seen ? <span className="rv-g seen" role="img" aria-label={rv('seen')} /> : null;
+  // A blue dot is what is not seen yet, everywhere; a seen one stays quiet.
+  return status.unseen.length > 0 ? (
+    <span className="rv-g new" role="img" aria-label={rv('unseen')} />
+  ) : null;
+}
+
+// Of an item with several sizes, the ones still to be looked at, when some already were.
+function missingSizes(item: ReviewItem, unseen: readonly number[]): string {
+  const pairs = item.pairs ?? [];
+  const names = pairs.flatMap(({ after }) => {
+    if (!after || !unseen.includes(after.id)) return [];
+    const viewport = viewportOf(after.filename);
+    return [viewport ? rv(`vp.${viewport}`) : after.filename];
+  });
+  return names.length > 0 && names.length < pairs.length
+    ? rv('rail.missing', { sizes: names.join(', ') })
+    : '';
 }
 
 export function Rail({
@@ -75,7 +92,10 @@ export function Rail({
     const size = sizes[item.key];
     // One idea after the kind, in words; the whole line is in the tooltip.
     const several = item.pairs && item.pairs.length > 1;
-    const idea = size || (several ? `${item.pairs?.length} ${rv('sizes').toLowerCase()}` : word);
+    const idea =
+      missingSizes(item, status(item).unseen) ||
+      size ||
+      (several ? `${item.pairs?.length} ${rv('sizes').toLowerCase()}` : word);
     const older = olderRound(item);
     const line = [rv(`kind.${item.kind}`), older, idea].filter(Boolean).join(' · ');
     return (

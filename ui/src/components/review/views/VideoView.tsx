@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
-import { language } from '../../../i18n/i18n.ts';
+import { t as appWord, language } from '../../../i18n/i18n.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import type { Evidence } from '../../../types.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
@@ -10,6 +10,7 @@ import { Zoomable } from '../phone/Zoomable.tsx';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
 import { readTime, timeAnchor } from './anchors.ts';
+import { Unreadable } from './CantShow.tsx';
 import { type GifShare, type GifSource, useGif } from './use-gif.ts';
 import { type FilesOfHandIn, useHandInFiles } from './use-hand-in.ts';
 import { useHidden } from './use-hidden.ts';
@@ -117,8 +118,10 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
   const { after, before } = item;
   const both = !!before;
   const facts = useHandInFiles(after.itemId, [item.round, item.priorRound]);
+  const fileUrl = useFileUrl();
   const players = useRef<Record<Side, HTMLVideoElement | null>>({ before: null, after: null });
   const [meta, setMeta] = useState<Record<Side, Meta>>({ before: NO_META, after: NO_META });
+  const [tries, setTries] = useState(0);
   const hidden = useHidden();
   const [share] = useState<GifShare>(() => new Map());
   const panes: Record<Side, PaneData> = {
@@ -384,6 +387,8 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
         >
           {!isGif ? (
             <video
+              // Asked for again after it failed.
+              key={tries}
               ref={(el) => {
                 players.current[side] = el;
               }}
@@ -418,6 +423,7 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
             />
           ) : (
             <img
+              key={tries}
               className="rv-canvas"
               src={pane.url}
               alt={file.filename}
@@ -480,6 +486,11 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
     const at = readTime(n.anchor);
     return at ? [{ id: n.id, n: i + 1, at: at.seconds }] : [];
   });
+  // Each side by its round; by «before» and «now» only when both came in the same one.
+  const sideWord = (side: Side) =>
+    item.priorRound !== undefined && item.priorRound !== item.round
+      ? rv('video.round', { n: whole(side) })
+      : rv(side === 'before' ? 'before' : 'now');
   const flip = both ? (
     <fieldset className="vw-mini rv-vflip" aria-label={rv('flip')}>
       {PANES.map((side) => (
@@ -489,7 +500,7 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
           aria-pressed={showing === side}
           onClick={() => setShowing(side)}
         >
-          {side === 'before' ? rv('before') : rv('now')}
+          {sideWord(side)}
         </button>
       ))}
     </fieldset>
@@ -524,7 +535,48 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
         />
       </label>
     ) : null;
-  const noteButton = (
+  // The ways of looking and the note: on the desk the strip over the picture, on the phone a row
+  // under the player.
+  const looks = (
+    <>
+      {both ? (
+        <fieldset className="vw-mini rv-seg" aria-label={rv('mode.label')}>
+          {MODES.map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
+              {rv(`mode.${m}`)}
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+      {both && mode === 'one' ? (
+        <fieldset className="vw-mini rv-seg" aria-label={rv('flip')}>
+          {PANES.map((side) => (
+            <button
+              key={side}
+              type="button"
+              aria-pressed={showing === side}
+              onClick={() => setShowing(side)}
+            >
+              {sideWord(side)}
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+      {mode === 'overlay' ? (
+        <label className="rv-mixl">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={mix}
+            aria-label={rv('opacity')}
+            onChange={(e) => setMix(Number(e.target.value))}
+          />
+        </label>
+      ) : null}
+    </>
+  );
+  const noteTool = (
     <button
       type="button"
       className="btn quiet sm rv-mark-tool"
@@ -581,7 +633,7 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
             </>
           ) : (
             <>
-              {noteButton}
+              {noteTool}
               {leadTrack ? (
                 <button
                   type="button"
@@ -616,6 +668,12 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
       data-boxing={boxing ? 'true' : undefined}
     >
       {compact ? flip : null}
+      {phone ? null : (
+        <div className="rv-bar rv-tools">
+          <div className="rv-tools-l">{looks}</div>
+          <div className="rv-bar-r">{noteTool}</div>
+        </div>
+      )}
       {phone && !compact ? <Zoomable drawing={boxing}>{stage}</Zoomable> : stage}
       {why.map((text) => (
         <p key={text} className="rv-vnote" role="status">
@@ -627,7 +685,21 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
           {mv('gif.loading')}
         </p>
       ) : null}
-      {failed ? (
+      {panes.after.failed ? (
+        <Unreadable
+          file={after.id}
+          name={after.filename}
+          onRetry={() => {
+            setMeta({ before: NO_META, after: NO_META });
+            setTries((n) => n + 1);
+          }}
+          action={
+            <a className="btn quiet sm" href={fileUrl(after)} download={after.filename}>
+              {appWord('evidence.download')}
+            </a>
+          }
+        />
+      ) : failed ? (
         <p className="rv-vnote" role="alert">
           {mv('video.failed')}
         </p>
@@ -713,29 +785,21 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
               <span aria-hidden="true">+1</span>
             </button>
             {phone ? null : (
-              <select
-                className="rv-rate"
-                aria-label={rv('video.speed')}
-                value={rate}
-                onChange={(e) => setRate(Number(e.target.value))}
-              >
+              <fieldset className="vw-mini rv-rate" aria-label={rv('video.speed')}>
                 {[0.25, 0.5, 1, 2].map((r) => (
-                  <option key={r} value={r}>
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={rate === r}
+                    onClick={() => setRate(r)}
+                  >
                     {String(r).replace('.', decimal)}×
-                  </option>
+                  </button>
                 ))}
-              </select>
+              </fieldset>
             )}
           </div>
         ) : null}
-        {phone ? null : (
-          <div className="rv-vrow rv-vrow2">
-            {both ? modes : null}
-            {both && mode === 'one' ? flip : null}
-            {opacity}
-            {noteButton}
-          </div>
-        )}
       </div>
       {phone && !compact ? tools : null}
       {compact ? (

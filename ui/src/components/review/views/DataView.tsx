@@ -19,6 +19,7 @@ import { useTexts } from '../use-text.ts';
 import { useGrid, useRows } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
+import { Unreadable } from './CantShow.tsx';
 import { CodeView } from './CodeView.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { Said } from './Said.tsx';
@@ -835,12 +836,7 @@ export function DataReview({ item }: { item: ReviewItem }) {
     return (
       <>
         <FileNotes item={item} failed />
-        <p className="rv-wait" data-failed="">
-          {rv('failed')}{' '}
-          <button type="button" className="btn quiet sm" onClick={texts.retry}>
-            {rv('retry')}
-          </button>
-        </p>
+        <Unreadable file={item.after.id} name={item.after.filename} onRetry={texts.retry} />
       </>
     );
   if (!ready)

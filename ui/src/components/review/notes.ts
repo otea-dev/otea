@@ -211,8 +211,6 @@ export function momentWord(seconds: number, frame?: number): string {
   return frame === undefined ? shown : `${shown} · ${es() ? 'fotograma' : 'frame'} ${frame}`;
 }
 
-const pct = (n: number) => `${Math.round(n)} %`;
-
 // Where a note is, in words (the list of notes).
 export function anchorWord(a: Anchor): string {
   const spanish = es();
@@ -220,15 +218,20 @@ export function anchorWord(a: Anchor): string {
     case 'item':
       return spanish ? 'Todo el archivo' : 'The whole file';
     case 'zone': {
+      // The mark itself says where, on the picture; agents read the exact place in the CLI.
       const zone = a.w > 0 || a.h > 0;
-      const where = zone
-        ? `${pct(a.x)}, ${pct(a.y)} · ${pct(a.w)} × ${pct(a.h)}`
-        : `${pct(a.x)}, ${pct(a.y)}`;
       const page = a.page ? `${spanish ? 'página' : 'page'} ${a.page} · ` : '';
       const side = a.side
         ? `${a.side === 'before' ? (spanish ? 'antes' : 'before') : spanish ? 'ahora' : 'now'} · `
         : '';
-      return `${side}${page}${zone ? (spanish ? 'zona ' : 'zone ') : spanish ? 'punto ' : 'point '}${where}`;
+      const what = zone
+        ? spanish
+          ? 'zona marcada'
+          : 'marked area'
+        : spanish
+          ? 'punto marcado'
+          : 'marked point';
+      return `${side}${page}${what}`;
     }
     case 'lines': {
       const file = a.file ? `${a.file} · ` : '';
@@ -252,7 +255,7 @@ export function anchorWord(a: Anchor): string {
     case 'path':
       return a.path;
     case 'time': {
-      const box = a.box ? ` · ${spanish ? 'caja' : 'box'} ${pct(a.box.x)}, ${pct(a.box.y)}` : '';
+      const box = a.box ? ` · ${spanish ? 'zona marcada' : 'marked area'}` : '';
       const round =
         a.round === 'before' ? (spanish ? 'ronda anterior · ' : 'earlier round · ') : '';
       return `${round}${momentWord(a.seconds, a.frame)}${box}`;

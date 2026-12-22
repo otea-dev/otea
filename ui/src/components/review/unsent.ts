@@ -58,6 +58,7 @@ export function useDrafts<D extends Words>(
   const drafts = useSyncExternalStore(
     subscribe,
     () => draftsNow<D>(key),
+    // A card drawn to a string (no DOM to subscribe in) reads the same.
     () => draftsNow<D>(key),
   );
   const change = useCallback(

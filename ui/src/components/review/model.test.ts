@@ -192,8 +192,8 @@ describe('the review of a hand-in', () => {
     const [wide, narrow] = group.files;
     const seen = markedItems(hand, new Map([[wide?.sha256 ?? '', { seen: true }]]));
     expect(countOf(seen)).toMatchObject({ total: 7, unseen: 5, same: 1 });
-    // One size looked at is not the whole group.
-    expect(statusOf(group, seen)).toEqual(NONE);
+    // One size looked at is not the whole group: the other is what is missing.
+    expect(statusOf(group, seen)).toEqual({ ...NONE, unseen: [narrow?.id] });
     const both = markedItems(
       hand,
       new Map([
@@ -201,14 +201,14 @@ describe('the review of a hand-in', () => {
         [narrow?.sha256 ?? '', { verdict: 'fix' as const }],
       ]),
     );
-    expect(statusOf(group, both)).toEqual({ seen: true, verdict: 'fix' });
+    expect(statusOf(group, both)).toEqual({ seen: true, verdict: 'fix', unseen: [] });
   });
 
   it('walks only what is new or changed and not yet looked at', () => {
     const review = reviewOf(hand, files);
     const [a, b, c] = review.changed;
     const status = (i: ReviewItem) =>
-      i.key === b?.key ? { seen: true, verdict: 'ok' as const } : NONE;
+      i.key === b?.key ? { seen: true, verdict: 'ok' as const, unseen: [] } : NONE;
     expect(walk(review, status, a?.key, 1)?.key).toBe(c?.key);
     expect(walk(review, status, c?.key, -1)?.key).toBe(a?.key);
     expect(walk(review, () => NONE, review.folded[0]?.key, 1)?.key).toBe(a?.key);

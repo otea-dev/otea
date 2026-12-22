@@ -355,6 +355,25 @@ function mergeInline(a: MdNode, b: MdNode, words: Words): (MdNode | string)[] {
   );
 }
 
+// Two paragraphs of plain text (a PDF's), word by word as a document's are: signs apart from words,
+// so a comma that came marks no word, and what went kept apart from what came.
+export function plainMarks(
+  before: string,
+  after: string,
+): { op: 'same' | 'del' | 'ins'; text: string }[] {
+  const words: Words = { changed: 0, all: 0 };
+  const out: { op: 'same' | 'del' | 'ins'; text: string }[] = [];
+  for (const kid of mergeInline(node('p', [before]), node('p', [after]), words)) {
+    const op = typeof kid === 'string' ? 'same' : (kid.tag as 'del' | 'ins');
+    const text = typeof kid === 'string' ? kid : textOf(kid);
+    const last = out.at(-1);
+    if (op === 'ins' && last?.op === 'del' && !/\s$/.test(last.text) && !/^\s/.test(text))
+      out.push({ op: 'same', text: ' ' });
+    out.push({ op, text });
+  }
+  return out;
+}
+
 export function redline(before: string | undefined, after: string): Redline {
   const now = treeOf(after);
   if (before === undefined)

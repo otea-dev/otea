@@ -134,7 +134,7 @@ function Desk({ at = 0, notes = note }: { at?: number; notes?: ReaderNote }) {
       at={shown}
       onAt={setAt}
       note={notes}
-      decide={{ approve: { label: 'Aprobar', onClick: () => {} } }}
+      decide={{ approve: { label: 'Aprobar', confirm: () => {} } }}
     />
   );
 }

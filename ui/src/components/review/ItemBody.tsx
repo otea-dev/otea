@@ -1,10 +1,12 @@
 import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { viewportOf } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
-import { Freed, isFreed } from '../evidence/Freed.tsx';
+import type { Evidence } from '../../types.ts';
+import { freedWords, isFreed, Restore } from '../evidence/Freed.tsx';
 import { findPick, revealUpright } from '../evidence/reader-pick.ts';
 import { placeAsked, useReview } from './context.tsx';
 import type { ReviewItem } from './model.ts';
+import { CantShow } from './views/CantShow.tsx';
 import { CodeView } from './views/CodeView.tsx';
 import { DataReview } from './views/DataView.tsx';
 import { DiagramView } from './views/DiagramView.tsx';
@@ -50,6 +52,8 @@ function PictureItem({ item, compact }: { item: ReviewItem; compact: boolean }) 
 // What the product's own reader shows while it has not drawn the file: loading, failed, too large,
 // or only the file offered to download.
 const NOT_DRAWN = '.ev-code-state, .ev-offer, .ev-missing-note, [aria-busy="true"], [role="alert"]';
+// Of those, what will not be drawn however long it waits.
+const NOT_SHOWN = '.ev-offer, .ev-missing-note';
 
 const isDrawn = (box: HTMLElement): boolean =>
   box.childElementCount > 0 &&
@@ -83,8 +87,20 @@ function OtherView({ item }: { item: ReviewItem }) {
   const review = useReview();
   const box = useRef<HTMLDivElement>(null);
   const drawn = useDrawn(box);
-  const { showing } = review;
+  const { showing, cannot } = review;
   useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
+  // Only offered to download, or not readable: not seen, and the review counts it so.
+  useEffect(() => {
+    const node = box.current;
+    if (!node || !cannot) return;
+    const look = () => {
+      if (node.querySelector(NOT_SHOWN)) cannot(item.after.id);
+    };
+    look();
+    const watch = new MutationObserver(look);
+    watch.observe(node, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [cannot, item.after.id]);
   // A line or a phrase cited on the page is lit once the reader has drawn it.
   const asked = placeAsked(review.focus, review.notesOf(item));
   const line = asked?.t === 'lines' ? asked.line : undefined;
@@ -143,11 +159,31 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
   });
   const [first] = pairs;
   const { before: _before, pairs: _pairs, ...rest } = item;
+  // A notice names the round its file is of.
+  const roundOfFile = (file: Evidence) =>
+    sides.some((p) => p.after?.id === file.id) ? item.round : item.priorRound;
   return (
     <>
-      {gone.map((file) => (
-        <Freed key={file.id} evidence={file} />
-      ))}
+      {gone.map((file) => {
+        const round = roundOfFile(file);
+        return (
+          <CantShow
+            key={file.id}
+            file={file.id}
+            kind="freed"
+            icon="attach"
+            title={rv('cant.freed.title')}
+            why={[
+              `${file.filename}: ${freedWords(file)}.`,
+              round ? rv('cant.round', { n: round }) : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            action={<Restore evidence={file} />}
+            banner={!!first?.after}
+          />
+        );
+      })}
       {first?.after ? (
         <Drawn
           item={{

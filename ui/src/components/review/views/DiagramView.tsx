@@ -7,6 +7,7 @@ import type { ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
+import { CantShow, Unreadable } from './CantShow.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { PictureView, type Src } from './PictureView.tsx';
 
@@ -109,7 +110,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
             key: 'svg',
             label: item.title,
             ...(item.before ? { before: src(item.before, item.priorRound) as Src } : {}),
-            after: src(item.after, item.round) as Src,
+            after: src(item.after, item.priorRound ? item.round : undefined) as Src,
           },
         ]}
       />
@@ -120,19 +121,23 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     return (
       <>
         <FileNotes item={item} failed />
-        <p className="rv-wait" data-failed="">
-          {rv('failed')}
-        </p>
+        <Unreadable file={item.after.id} name={item.after.filename} onRetry={texts.retry} />
       </>
     );
   if (!drawn || 'error' in drawn || !urls)
     return (
       <>
         <FileNotes item={item} failed />
-        <div className="rv-wait">
-          <p>{rv('diagram.unreadable')}</p>
-          {drawn && 'error' in drawn ? <code>{drawn.error}</code> : null}
-        </div>
+        {!drawn ? (
+          <p className="rv-wait">{rv('opening')}</p>
+        ) : (
+          <CantShow
+            kind="other"
+            file={item.after.id}
+            title={rv('diagram.unreadable')}
+            why={'error' in drawn ? drawn.error : ''}
+          />
+        )}
       </>
     );
 
@@ -259,17 +264,20 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
             {
               key: 'mmd',
               label: item.title,
-              ...(item.before && urls.before ? { before: mk(item.before, urls.before, 0) } : {}),
-              after: mk(item.after, urls.after, 0),
+              // By its rounds; by «before» and «now» only when both came in the same one.
+              ...(item.before && urls.before
+                ? { before: mk(item.before, urls.before, item.priorRound ?? 0) }
+                : {}),
+              after: mk(item.after, urls.after, item.priorRound ? item.round : 0),
             },
           ]}
           anchorOf={anchorOf}
           anchorRect={anchorRect}
           quiet
+          marksOwn
           start="one"
           compact={compact}
           // What is new or gone is already drawn so on the diagram.
-          zones={false}
         />
       </div>
       {list}

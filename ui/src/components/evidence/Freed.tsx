@@ -31,7 +31,7 @@ export const freedWords = (entry: Pick<Evidence, 'freedAt' | 'trashDaysLeft'>): 
     : t('evidence.freedTrash', { date, count: left });
 };
 
-function Restore({ evidence }: { evidence: Evidence }) {
+export function Restore({ evidence }: { evidence: Evidence }) {
   const app = useAppIfAny();
   const [busy, setBusy] = useState(false);
   // What went wrong, or that another program holds the file (it comes back on its own).

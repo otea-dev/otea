@@ -52,6 +52,30 @@ export const itemV2 = {
     one: 'dejaste {count} nota sin enviar',
     other: 'dejaste {count} notas sin enviar',
   },
+  'iv2.reason.flagged': {
+    one: '{count} marcado para cambiar',
+    other: '{count} marcados para cambiar',
+  },
+  'iv2.again.flagged': {
+    one: 'Marcaste {count} para cambiar',
+    other: 'Marcaste {count} para cambiar',
+  },
+  'iv2.reason.drafts': {
+    one: '{count} nota sin guardar',
+    other: '{count} notas sin guardar',
+  },
+  'iv2.again.drafts': {
+    one: 'Escribiste {count} nota sin guardar',
+    other: 'Escribiste {count} notas sin guardar',
+  },
+  'iv2.reason.refused': {
+    one: '{count} nota no se envió',
+    other: '{count} notas no se enviaron',
+  },
+  'iv2.again.refused': {
+    one: 'Tu equipo no aceptó {count} nota',
+    other: 'Tu equipo no aceptó {count} notas',
+  },
   'iv2.ask.any': '¿{action} igual?',
   'iv2.again.required': {
     one: 'Falta {count} parte obligatoria',

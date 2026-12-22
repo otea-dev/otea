@@ -316,9 +316,10 @@ export function markedItems(
   });
 }
 
-export type Status = { seen: boolean; verdict: Verdict | null };
+// `unseen`: the files of the item still to be looked at, the ones the count of «not seen» holds.
+export type Status = { seen: boolean; verdict: Verdict | null; unseen: readonly number[] };
 
-export const NONE: Status = { seen: false, verdict: null };
+export const NONE: Status = { seen: false, verdict: null, unseen: [] };
 
 // Where an item stands: seen once every file it asks to look at was; flagged when any of its files
 // is; fine once all of them are said to be.
@@ -332,7 +333,11 @@ export function statusOf(item: ReviewItem, files: readonly HandInItem[]): Status
     : judged.every((h) => h.mark.verdict === 'ok')
       ? 'ok'
       : null;
-  return { seen: judged.every((h) => h.mark.seen), verdict };
+  return {
+    seen: judged.every((h) => h.mark.seen),
+    verdict,
+    unseen: asked.filter((h) => !h.mark.seen).map((h) => h.evidence),
+  };
 }
 
 // «N de M sin ver»: the files of the round, counted as the server and the command line count them.

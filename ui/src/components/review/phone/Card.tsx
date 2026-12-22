@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../../../kit/Icon.tsx';
 import type { ReviewItem, Status } from '../model.ts';
-import { ICON } from '../Rail.tsx';
+import { Glyph, ICON } from '../Rail.tsx';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
 import { Unshown, type Why } from './Unshown.tsx';
@@ -11,7 +11,7 @@ import { Unshown, type Why } from './Unshown.tsx';
 
 // What a view shows when it could not draw its file, and why that is.
 const FAILED =
-  '[data-failed], .rv-cant, .vw-wait[role="alert"], .rv-vnote[role="alert"], .ev-missing-note';
+  '[data-failed], .rv-cant[data-kind="failed"], .vw-wait[role="alert"], .rv-vnote[role="alert"], .ev-missing-note';
 const BROKEN = '.ev-offer';
 
 function failureIn(box: HTMLElement): { why: Why; link?: string } | undefined {
@@ -103,17 +103,8 @@ export function Card({
           <h2>{item.title}</h2>
           <p>{meta}</p>
         </div>
-        {status.verdict === 'ok' ? (
-          <span className="rvp-mark" data-mark="ok" role="img" aria-label={rv('ok.done')}>
-            <Icon name="check" />
-          </span>
-        ) : status.verdict === 'fix' ? (
-          <span className="rvp-mark" data-mark="fix" role="img" aria-label={rv('fix.done')}>
-            !
-          </span>
-        ) : status.seen ? (
-          <span className="rvp-mark" data-mark="seen" role="img" aria-label={rv('seen')} />
-        ) : null}
+        {/* The desk's own mark: a blue dot until it is seen, then its word or nothing. */}
+        <Glyph status={status} />
         {folded ? (
           <button type="button" className="btn quiet sm rvp-unfold" onClick={onUnfold}>
             {mv('phone.view')}

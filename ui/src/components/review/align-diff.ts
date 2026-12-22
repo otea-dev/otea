@@ -9,16 +9,16 @@ import { NOISE } from '../viewer/diff.ts';
 
 export type Band = { y: number; h: number };
 
+// A place that changed. `gone`: the newer capture shows nothing there, the older one did.
+export type ChangedZone = Rect & { gone?: true };
+
 export type AlignedDiff = {
-  // RGBA of the marks over the newer capture, same size as it: magenta for pixels that changed on
-  // rows that lined up, a blue wash on rows that were not in the older one.
-  marks: Uint8ClampedArray;
   changed: number;
   // Rows the newer capture has that the older did not, and rows the older had that are gone (at the
   // row of the newer capture where they were).
   inserted: Band[];
   removed: Band[];
-  zones: Rect[];
+  zones: ChangedZone[];
   // Row of the newer capture → row of the older, or -1.
   rows: Int32Array;
 };
@@ -27,8 +27,6 @@ const CELL = 16;
 const DUST = 3;
 // How tall the mark of the seam left by removed rows is.
 const SEAM = 4;
-const INSERT = [60, 120, 255] as const;
-const MARK = [255, 38, 120] as const;
 
 // One number for each row, the same for rows that look the same: its pixels with the low bits
 // dropped (so a hair of anti-aliasing is nothing), every second pixel.
@@ -153,6 +151,28 @@ function bandsOf(flags: (y: number) => boolean, n: number): Band[] {
   return out;
 }
 
+// Nothing is drawn in a rectangle of a capture `w` wide: every pixel of it is as its first. `rowOf`
+// says which row of this capture answers a row of the rectangle (-1: none).
+export function blankIn(
+  data: Uint8ClampedArray,
+  w: number,
+  rect: Rect,
+  rowOf: (y: number) => number = (y) => y,
+): boolean {
+  let first: number | undefined;
+  for (let y = rect.y; y < rect.y + rect.h; y++) {
+    const row = rowOf(y);
+    if (row < 0) continue;
+    for (let x = rect.x; x < rect.x + rect.w; x++) {
+      const i = (row * w + x) * 4;
+      first ??= i;
+      for (let c = 0; c < 3; c++)
+        if (Math.abs((data[i + c] ?? 0) - (data[first + c] ?? 0)) > NOISE) return false;
+    }
+  }
+  return true;
+}
+
 // Both captures as RGBA at one width (`w`), heights `hb` and `ha`.
 export function alignedDiff(
   before: Uint8ClampedArray,
@@ -163,7 +183,6 @@ export function alignedDiff(
 ): AlignedDiff {
   const rows = alignRows(rowHashes(before, w, hb), rowHashes(after, w, ha));
   fillGaps(rows, hb);
-  const marks = new Uint8ClampedArray(w * ha * 4);
   const cols = Math.ceil(w / CELL);
   const cellRows = Math.ceil(ha / CELL);
   const cells = new Uint16Array(cols * cellRows);
@@ -184,16 +203,7 @@ export function alignedDiff(
   if (hb - lastB - 1 > 0) removed.push({ y: ha, h: hb - lastB - 1 });
   for (let y = 0; y < ha; y++) {
     const row = y * w;
-    if (insertedRows[y]) {
-      for (let x = 0; x < w; x++) {
-        const o = (row + x) * 4;
-        marks[o] = INSERT[0];
-        marks[o + 1] = INSERT[1];
-        marks[o + 2] = INSERT[2];
-        marks[o + 3] = 70;
-      }
-      continue;
-    }
+    if (insertedRows[y]) continue;
     const b = rows[y] as number;
     for (let x = 0; x < w; x++) {
       const i = (b * w + x) * 4;
@@ -207,14 +217,10 @@ export function alignedDiff(
       changed++;
       const cell = Math.floor(y / CELL) * cols + Math.floor(x / CELL);
       cells[cell] = (cells[cell] ?? 0) + 1;
-      marks[o] = MARK[0];
-      marks[o + 1] = MARK[1];
-      marks[o + 2] = MARK[2];
-      marks[o + 3] = Math.min(255, 110 + d);
     }
   }
   // Zones: the bands, and the cells of changed pixels grown by one and joined.
-  const zones: Rect[] = inserted.map((b) => ({ x: 0, y: b.y, w, h: b.h }));
+  const zones: ChangedZone[] = inserted.map((b) => ({ x: 0, y: b.y, w, h: b.h }));
   const live = new Uint8Array(cols * cellRows);
   for (let r = 0; r < cellRows; r++)
     for (let c = 0; c < cols; c++) {
@@ -258,27 +264,21 @@ export function alignedDiff(
         }
       }
     }
-    if (real >= DUST)
-      zones.push({
-        x: c0 * CELL,
-        y: r0 * CELL,
-        w: Math.min(w, (c1 + 1) * CELL) - c0 * CELL,
-        h: Math.min(ha, (r1 + 1) * CELL) - r0 * CELL,
-      });
+    if (real < DUST) continue;
+    const zone = {
+      x: c0 * CELL,
+      y: r0 * CELL,
+      w: Math.min(w, (c1 + 1) * CELL) - c0 * CELL,
+      h: Math.min(ha, (r1 + 1) * CELL) - r0 * CELL,
+    };
+    const gone = blankIn(after, w, zone) && !blankIn(before, w, zone, (y) => rows[y] as number);
+    zones.push(gone ? { ...zone, gone: true } : zone);
   }
-  // What went is a zone too: the seam where it was, marked, so the walk over the zones reaches it.
-  for (const gone of removed) {
-    const top = Math.max(0, Math.min(ha - SEAM, gone.y - SEAM / 2));
-    zones.push({ x: 0, y: top, w, h: Math.min(SEAM, ha) });
-    for (let y = top; y < Math.min(ha, top + SEAM); y++)
-      for (let x = 0; x < w; x++) {
-        const o = (y * w + x) * 4;
-        marks[o] = MARK[0];
-        marks[o + 1] = MARK[1];
-        marks[o + 2] = MARK[2];
-        marks[o + 3] = 150;
-      }
+  // What went is a zone too: the seam where it was, so the walk over the zones reaches it.
+  for (const lost of removed) {
+    const top = Math.max(0, Math.min(ha - SEAM, lost.y - SEAM / 2));
+    zones.push({ x: 0, y: top, w, h: Math.min(SEAM, ha), gone: true });
   }
   zones.sort((p, q) => p.y - q.y || p.x - q.x);
-  return { marks, changed, inserted, removed, zones, rows };
+  return { changed, inserted, removed, zones, rows };
 }

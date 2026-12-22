@@ -44,6 +44,21 @@ export const itemV2 = {
   },
   'iv2.reason.required': { one: '{count} required missing', other: '{count} required missing' },
   'iv2.reason.notes': { one: '{count} note not sent', other: '{count} notes not sent' },
+  'iv2.reason.flagged': { one: '{count} marked to change', other: '{count} marked to change' },
+  'iv2.again.flagged': {
+    one: 'You marked {count} to change',
+    other: 'You marked {count} to change',
+  },
+  'iv2.reason.drafts': { one: '{count} note not saved', other: '{count} notes not saved' },
+  'iv2.again.drafts': {
+    one: 'You wrote {count} note that is not saved',
+    other: 'You wrote {count} notes that are not saved',
+  },
+  'iv2.reason.refused': { one: '{count} note was refused', other: '{count} notes were refused' },
+  'iv2.again.refused': {
+    one: 'Your computer did not take {count} note',
+    other: 'Your computer did not take {count} notes',
+  },
   'iv2.ask.any': '{action} anyway?',
   'iv2.again.required': {
     one: '{count} required part is missing',

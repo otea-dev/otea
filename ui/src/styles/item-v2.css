@@ -7,6 +7,8 @@
 .d-grid.iv2 {
   display: block;
   max-width: var(--col);
+  /* The assistant's floating button stands at the window's right edge: the cards end before it. */
+  padding-right: 26px;
   --iv2-gap: 34px;
 }
 /* The bar over the page ends where its column does (its own 40 px of padding reach past it on each

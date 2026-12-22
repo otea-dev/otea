@@ -1175,12 +1175,16 @@ function Body({
             </button>
           </p>
         ) : null}
-        <div ref={feed} className="rvp-feed" onScroll={() =>
+        <div
+          ref={feed}
+          className="rvp-feed"
+          onScroll={() =>
             window.requestAnimationFrame(() => {
               measure();
               stick();
             })
-          }>
+          }
+        >
           {notDone.length > 0 ? <h3 className="rvp-group">{rv('rail.flagged')}</h3> : null}
           {notDone.map(card)}
           {notDone.length > 0 ? <h3 className="rvp-group">{mv('phone.listRest')}</h3> : null}

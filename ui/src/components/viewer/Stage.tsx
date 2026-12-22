@@ -13,7 +13,7 @@ import type { Rect } from './camera-math.ts';
 import { isNotch, wheelFactor } from './camera-math.ts';
 
 // The stage: one or two panes of the same size that show the capture through one camera. Each pane
-// holds layers (a picture, the marks of a difference), every layer drawn in the capture's own pixels
+// holds layers (a picture, or two laid together), every layer drawn in the capture's own pixels
 // inside a «world» that the camera moves and scales by transform alone, so a wheel turn or a drag
 // costs the compositor a matrix and never lays the page out again. The hands live here too: the
 // wheel and the pinch of a trackpad zoom about the pointer, a mouse drags, fingers pan and pinch,
@@ -21,22 +21,20 @@ import { isNotch, wheelFactor } from './camera-math.ts';
 
 export type Layer = {
   key: string;
-  // A picture, or the marks of a difference (RGBA the size of `marks`).
   src?: string;
-  marks?: { data: Uint8ClampedArray; w: number; h: number };
   alt: string;
   // The size it is drawn at, in the capture's pixels.
   w: number;
   h: number;
   opacity?: number;
-  grey?: boolean;
   // The part of the pane, from its left, this layer shows, in percent: a slider's before side.
   clip?: number;
   // A picture that fades in when it arrives (a new capture), never before it is decoded.
   fade?: boolean;
 };
 
-export type Zone = { rect: Rect; on: boolean };
+// A place that changed: `gone` where something left, tinted when `wash`.
+export type Zone = { rect: Rect; on: boolean; tone: 'new' | 'gone'; wash: boolean };
 
 // A note on the picture, in the picture's pixels: a point (w = h = 0) or a zone, numbered as listed.
 export type { Pin };
@@ -77,27 +75,6 @@ type Pointer = { id: number; x: number; y: number };
 
 const TAP_MS = 320;
 const TAP_SLOP = 24;
-
-function MarksCanvas({ marks }: { marks: NonNullable<Layer['marks']> }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: drawn when the marks are
-  useLayoutEffect(() => {
-    const canvas = ref.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    const image = new ImageData(new Uint8ClampedArray(marks.data), marks.w, marks.h);
-    ctx.putImageData(image, 0, 0);
-  }, [marks.data]);
-  return (
-    <canvas
-      ref={ref}
-      width={marks.w}
-      height={marks.h}
-      className="vw-marks"
-      style={{ width: '100%', height: '100%' }}
-    />
-  );
-}
 
 export function Stage({
   camera,
@@ -388,42 +365,37 @@ export function Stage({
               <div
                 className="vw-world"
                 style={{ width: layer.w, height: layer.h }}
-                data-grey={layer.grey ? 'true' : undefined}
                 data-fade={layer.fade ? 'true' : undefined}
               >
-                {layer.marks ? (
-                  <MarksCanvas marks={layer.marks} />
-                ) : (
-                  <img
-                    className="vw-img"
-                    src={layer.src}
-                    alt={layer.alt}
-                    width={layer.w}
-                    height={layer.h}
-                    draggable={false}
-                    decoding="async"
-                  />
-                )}
-                {pane.zones && layer.marks
-                  ? pane.zones.map((zone) => (
-                      <i
-                        key={`${zone.rect.x}:${zone.rect.y}`}
-                        className="vw-zone"
-                        data-on={zone.on ? 'true' : undefined}
-                        style={{
-                          left: zone.rect.x,
-                          top: zone.rect.y,
-                          width: zone.rect.w,
-                          height: zone.rect.h,
-                        }}
-                      />
-                    ))
-                  : null}
+                <img
+                  className="vw-img"
+                  src={layer.src}
+                  alt={layer.alt}
+                  width={layer.w}
+                  height={layer.h}
+                  draggable={false}
+                  decoding="async"
+                />
               </div>
             </div>
           ))}
           <div className="vw-layer">
             <div className="vw-world vw-pinworld" style={{ width: content.w, height: content.h }}>
+              {pane.zones?.map((zone) => (
+                <i
+                  key={`${zone.rect.x}:${zone.rect.y}`}
+                  className="vw-zone"
+                  data-on={zone.on ? 'true' : undefined}
+                  data-tone={zone.tone}
+                  data-wash={zone.wash ? 'true' : undefined}
+                  style={{
+                    left: zone.rect.x,
+                    top: zone.rect.y,
+                    width: zone.rect.w,
+                    height: zone.rect.h,
+                  }}
+                />
+              ))}
               <Pins
                 pins={pane.pins ?? []}
                 draft={draft && draft.pane === i ? draft.rect : null}

@@ -21,6 +21,7 @@ import {
 import { READ_AT, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { noteAnchor } from '../../components/evidence/video-moment.ts';
 import { PhoneReview } from '../../components/review/phone/PhoneReview.tsx';
+import { useUnsentIn } from '../../components/review/unsent.ts';
 import { blindPartsOf, latestFirst } from '../../evidence.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { TypeIcon } from '../../icons/TypeIcon.tsx';
@@ -794,9 +795,18 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const unseen = approveChoice && deciding ? (counted ?? unopenedOf(reader.files, seen)) : null;
   const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
   const barRequired = live ? evidenceGaps(live, item).required.length : 0;
+  // What a review marked «needs a change», and what it holds that no send took, is held back here
+  // too, with the review closed.
+  const flagged = approveChoice && deciding ? (counted?.flagged ?? 0) : 0;
+  const unsent = useUnsentIn(app.project?.id, item.id);
   const askingLine =
-    v2Reason({ unseen: barUnseen, required: barRequired, notes: reviewComments.length }) ??
-    undefined;
+    v2Reason({
+      unseen: barUnseen,
+      flagged,
+      required: barRequired,
+      notes: reviewComments.length,
+      ...unsent,
+    }) ?? undefined;
   // Approving a delivery whose "at least N of" group is short asks once (a second press approves).
   // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
   // It also asks for what was not seen, a required part missing and the notes not sent, never as a
@@ -807,8 +817,10 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     return v2Caution({
       group,
       unseen: barUnseen,
+      flagged,
       required: barRequired,
       notes: reviewComments.length,
+      ...unsent,
       action: c.label,
     });
   };
@@ -851,13 +863,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           ? {
               label: approveChoice.label,
               ask: stepAsk(approveChoice) ?? undefined,
-              onClick: () => {
-                if (careful.press(approveChoice) === null) {
-                  // The page's own button, pressed for the reader, is this same press.
-                  careful.letThrough(approveChoice.move.to);
-                  pressMove(approveChoice.move.to);
-                }
-              },
               // The review asked, the page's question with its own: the page's button, pressed
               // for it, goes through.
               confirm: (handoff?: string) => {
@@ -881,7 +886,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const reviewDecide = heldBack
     ? {
         ...decide,
-        approve: { label: heldBack.label, blocked: heldBack.blocked, onClick: () => undefined },
+        // Its button is off: there is nothing to confirm.
+        approve: { label: heldBack.label, blocked: heldBack.blocked, confirm: () => undefined },
       }
     : decide;
   // What Aprobar says in one line, never holding it: files left unopened, and the review comments
