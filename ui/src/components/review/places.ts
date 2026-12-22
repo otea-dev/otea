@@ -236,7 +236,8 @@ function evenRuns(by: Uint8Array, box: Box, across: boolean, out: Uint8Array): v
 }
 
 // The rows each of a thing's rows lined up with, and the pixels of it that really differ there, with
-// those that differ and were left out; null when a row of it lined up with nothing. A difference on an
+// those that differ and were left out; null when a row of it lined up with nothing, or with a row that
+// does not follow the one before (a row taken out inside it leaves every other alike). A difference on an
 // edge that the pixels around it already hold is the same edge drawn again (another build of the
 // browser, a hair of anti-aliasing) and is left out, unless no smoothing does that (FULL, EVEN); on a
 // plain ground, however faint, it is a change.
@@ -266,7 +267,7 @@ function realIn(
   };
   for (let y = box.y; y < box.y + box.h; y++) {
     const b = rows[y] ?? -1;
-    if (b < 0) return null;
+    if (b < 0 || (y > box.y && b !== (rows[y - 1] ?? -1) + 1)) return null;
     for (let x = box.x; x < box.x + box.w; x++) {
       const i = (y * w + x) * 4;
       const j = (b * w + x) * 4;
@@ -303,6 +304,49 @@ function outside(left: Uint8Array, box: Box, parts: readonly Box[]): boolean {
     const y = box.y + Math.floor(k / box.w);
     return !parts.some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h);
   });
+}
+
+// Whether some pixel differs, under the noise level, outside every outline: nothing is drawn for it,
+// and it is said all the same. A pixel may answer to the row lined up with it, to its own place, or
+// to where the thing that holds it was found: the closest of those is how much it differs. On the
+// ground, what a thing that moved left behind is the move and not a difference.
+function underNoise(
+  now: Shot,
+  old: Shot,
+  rows: Int32Array,
+  zones: readonly Box[],
+  found: readonly { box: Box; y: number }[] = [],
+): boolean {
+  const { w } = now;
+  const off = (i: number, x: number, was: number): number => {
+    const j = (was * w + x) * 4;
+    return Math.max(
+      Math.abs((now.data[i] ?? 0) - (old.data[j] ?? 0)),
+      Math.abs((now.data[i + 1] ?? 0) - (old.data[j + 1] ?? 0)),
+      Math.abs((now.data[i + 2] ?? 0) - (old.data[j + 2] ?? 0)),
+    );
+  };
+  const shifted = found.filter((m) => m.y !== m.box.y);
+  const inRows = (y: number, from: number, h: number) => y >= from && y < from + h;
+  for (let y = 0; y < now.h; y++) {
+    const b = rows[y] ?? -1;
+    if (b < 0) continue;
+    const here = found.filter((m) => inRows(y, m.box.y, m.box.h));
+    const gone = shifted.filter((m) => inRows(y, m.y, m.box.h) || inRows(b, m.y, m.box.h));
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      let least = off(i, x, b);
+      if (least === 0) continue;
+      if (y < old.h) least = Math.min(least, off(i, x, y));
+      const thing = here.find((m) => x >= m.box.x && x < m.box.x + m.box.w);
+      if (thing) least = Math.min(least, off(i, x, thing.y + y - thing.box.y));
+      if (least === 0 || least > NOISE) continue;
+      if (!thing && gone.some(({ box }) => x >= box.x && x < box.x + box.w)) continue;
+      if (zones.some((z) => x >= z.x && x < z.x + z.w && inRows(y, z.y, z.h))) continue;
+      return true;
+    }
+  }
+  return false;
 }
 
 // The boxes that hold the marked pixels of a box, those that stand close as one.
@@ -404,10 +448,11 @@ export function changedPlaces(
     most: false,
     faint: false,
   };
-  // Every row is where it was, and alike.
-  if (rows.changed === 0 && rows.inserted.length === 0 && rows.removed.length === 0) return none;
   const old: Shot = { data: before, w, h: hb };
   const now: Shot = { data: after, w, h: ha };
+  // Every row is where it was, and alike.
+  if (rows.changed === 0 && rows.inserted.length === 0 && rows.removed.length === 0)
+    return { ...none, faint: underNoise(now, old, rows.rows, []) };
   const ground = groundOf(now);
   const big = (b: Box) => b.w * b.h > WHOLE * w * ha;
   // A page that changed its ground changed everywhere.
@@ -464,15 +509,16 @@ export function changedPlaces(
       unbounded: false,
       moved: false,
       most: false,
-      faint: false,
+      faint: underNoise(now, old, rows.rows, rows.zones, newer.found),
     };
   // «Only moved» needs something that did.
   const shifted =
     rows.inserted.length + rows.removed.length > 0 || newer.found.some((m) => m.y !== m.box.y);
   const moved = !unbounded && !redrawn && zones.length === 0 && shifted;
+  const outlines = mergeZones(zones);
   return {
     ...none,
-    zones: mergeZones(zones),
+    zones: outlines,
     unbounded,
     moved,
     most,
@@ -481,6 +527,7 @@ export function changedPlaces(
       older.faint ||
       judged.some((j) => j.faint) ||
       // Pixels differ and nothing above accounts for them.
-      (zones.length === 0 && !unbounded && !moved && rows.changed > 0),
+      (zones.length === 0 && !unbounded && !moved && rows.changed > 0) ||
+      underNoise(now, old, rows.rows, outlines, newer.found),
   };
 }

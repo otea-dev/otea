@@ -33,6 +33,8 @@ export function diffWords(found: Found): string {
     if (found.unbounded) return rv('diff.unbounded');
     if (found.sameBytes) return rv('diff.none');
     if (found.moved) return rv('diff.moved');
+    // The last guard: rows that came or went are a change, whatever was outlined.
+    if (found.inserted > 0 || found.removed > 0) return rv('diff.bands');
     return rv(found.faint ? 'diff.faint' : 'diff.nothingSeen');
   };
   const parts = [found.zones === 0 ? none() : rv('diff.zones', { count: found.zones })];

@@ -345,6 +345,7 @@ export function PictureView({
                   ...(blankIn(a, px.w, r) && !blankIn(b, px.w, r) ? { gone: true as const } : {}),
                 })),
               ),
+              faint: out.faint,
               inserted: [],
               removed: [],
               scale: f2,
@@ -804,7 +805,7 @@ export function PictureView({
           )}
         </div>
         {/* No line to draw, or not all of it outlined: it is said, as on the desk. */}
-        {tells && (unlike || (found && (found.zones === 0 || found.unbounded))) ? (
+        {tells && (unlike || (found && (found.zones === 0 || found.unbounded || found.faint))) ? (
           <p className="rv-card-said" role="status">
             {unlike ? alikeWords(unlike) : found ? diffWords(found) : null}
           </p>
