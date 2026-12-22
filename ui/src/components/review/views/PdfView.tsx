@@ -6,6 +6,7 @@ import { diffSync } from '../../viewer/diff.ts';
 import { composing, placeAsked, type ReviewApi, ReviewContext, useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
 import type { ReviewNote, Side } from '../notes.ts';
+import { plainMarks } from '../redline.ts';
 import { fetchBytes } from '../use-text.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
@@ -449,7 +450,7 @@ export function PdfView({ item }: { item: ReviewItem }) {
           }
           return (
             <p key={key}>
-              {block.words.map((w, k) => {
+              {plainMarks(block.before, block.after).map((w, k) => {
                 const Mark = w.op === 'ins' ? 'ins' : w.op === 'del' ? 'del' : 'span';
                 // biome-ignore lint/suspicious/noArrayIndexKey: nor its words
                 return <Mark key={k}>{w.text}</Mark>;
