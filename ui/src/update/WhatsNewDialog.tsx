@@ -7,7 +7,14 @@ import { Dialog } from '../kit/pop/Dialog.tsx';
 import { workersOf } from '../listening.ts';
 import { agentCounts, agentRows } from '../shell/topbar-model.ts';
 import { RestartNewer } from './RestartNewer.tsx';
-import { closeWindow, lookForUpdates, setView, useUpdate, useWindow } from './store.ts';
+import {
+  closeWindow,
+  dismissWindow,
+  lookForUpdates,
+  setView,
+  useUpdate,
+  useWindow,
+} from './store.ts';
 import {
   COMMANDS,
   desktopUpdate,
@@ -44,7 +51,7 @@ export function WhatsNewDialog() {
     <Dialog
       open={open}
       label={w?.done ? t('update.titleDone') : t('update.title')}
-      onClose={closeWindow}
+      onClose={dismissWindow}
       size="md"
       className="whatsnew"
     >
@@ -111,7 +118,7 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
           className="wn-x"
           aria-label={t('update.close')}
           data-tip={t('update.close')}
-          onClick={closeWindow}
+          onClick={dismissWindow}
         >
           <Icon name="close" />
         </button>
@@ -190,7 +197,7 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
             </>
           ) : (
             <>
-              <Button variant="text" onClick={closeWindow}>
+              <Button variant="text" onClick={dismissWindow}>
                 {t('update.later')}
               </Button>
               {ready ? (
