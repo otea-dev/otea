@@ -197,7 +197,7 @@ describe('the difference of two captures', () => {
 
 describe('what changed between two captures', () => {
   // A canvas where the newer capture has one black block the older one does not.
-  const canvas = (broken = false) => {
+  const canvas = (broken = false, inked = '/new') => {
     let drawn = '';
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
       () =>
@@ -209,7 +209,7 @@ describe('what changed between two captures', () => {
           getImageData: (_x: number, _y: number, w: number, h: number) => {
             if (broken) throw new Error('tainted');
             const data = new Uint8ClampedArray(w * h * 4).fill(255);
-            if (drawn.includes('/new'))
+            if (drawn.includes(inked))
               for (let y = 16; y < 32; y++)
                 for (let x = 16; x < 32; x++) data.fill(0, (y * w + x) * 4, (y * w + x) * 4 + 3);
             return { data };
@@ -270,6 +270,23 @@ describe('what changed between two captures', () => {
     expect(root.querySelectorAll('.vw-zone')).toHaveLength(0);
     expect(root.textContent).toContain('1 zona cambió');
     vi.restoreAllMocks();
+  });
+
+  it('keeps the newer at full strength, and marks what went apart from what came', async () => {
+    for (const [inked, tone, id] of [
+      ['/new', 'new', 970],
+      ['/old', 'gone', 980],
+    ] as const) {
+      canvas(false, inked);
+      const root = await open(id);
+      await press_(root, 'Diferencia');
+      expect(root.querySelector('[data-grey], canvas.vw-marks')).toBeNull();
+      const zones = [...root.querySelectorAll('.vw-zone')];
+      expect(zones.map((z) => z.getAttribute('data-tone'))).toEqual([tone]);
+      vi.restoreAllMocks();
+      page?.unmount();
+    }
+    page = undefined;
   });
 
   it('says it could not be worked out, and never that nothing changed', async () => {
