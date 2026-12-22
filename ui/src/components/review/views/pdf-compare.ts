@@ -40,7 +40,8 @@ export function pageText(items: readonly TextItem[]): string {
 }
 
 // `uncompared`: past what was compared, or next to it, where nothing can be said of it.
-export type PageChange = 'same' | 'changed' | 'new' | 'uncompared';
+// `minimal`: the same words, and a drawing that differs in very few pixels.
+export type PageChange = 'same' | 'changed' | 'minimal' | 'new' | 'uncompared';
 export type PagePair = { after: number; before: number | null; change: PageChange };
 // What a page is: its signature (equal signatures are equal pages) and its words.
 export type Page = { sign: string; text: string };
@@ -169,7 +170,7 @@ export function pairPages(
 // The changed and new pages first, then the ones not compared, then the rest, each in the document's
 // order.
 export const listOrder = (pages: readonly PagePair[]): PagePair[] => [
-  ...pages.filter((p) => p.change === 'changed' || p.change === 'new'),
+  ...pages.filter((p) => p.change !== 'same' && p.change !== 'uncompared'),
   ...pages.filter((p) => p.change === 'uncompared'),
   ...pages.filter((p) => p.change === 'same'),
 ];

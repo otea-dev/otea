@@ -21,6 +21,8 @@ const docs = vi.hoisted(() => ({
   size: { width: 100, height: 140 },
   drawn: [] as { page: number; scale: number }[],
   forgotten: 0,
+  // How many of a page's 10 000 pixels are inked, by page of the new round.
+  ink: {} as Record<number, number>,
 }));
 
 vi.mock('../../evidence/pdf-engine.ts', () => ({
@@ -28,8 +30,11 @@ vi.mock('../../evidence/pdf-engine.ts', () => ({
     const pages = new TextDecoder().decode(bytes) === 'after' ? docs.after : docs.before;
     return {
       pages: pages.map(() => ({ ...docs.size })),
-      draw: async (page: number, _canvas: unknown, scale: number) => {
+      draw: async (page: number, canvas: HTMLCanvasElement, scale: number) => {
         docs.drawn.push({ page, scale });
+        canvas.width = 100;
+        canvas.height = 100;
+        canvas.dataset.ink = String(pages === docs.after ? (docs.ink[page] ?? 0) : 0);
       },
       forget: async () => {
         docs.forgotten++;
@@ -152,6 +157,18 @@ beforeEach(() => {
     size: { width: 100, height: 140 },
     drawn: [],
     forgotten: 0,
+    ink: {},
+  });
+  // What a drawn page's pixels read as: white, with its ink.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    const getImageData = () => {
+      const data = new Uint8ClampedArray(this.width * this.height * 4).fill(255);
+      data.fill(0, 0, Number(this.dataset.ink ?? 0) * 4);
+      return { data };
+    };
+    return { getImageData } as never;
   });
   vi.stubGlobal('fetch', (url: string) =>
     Promise.resolve(new Response(url.includes('/2/') ? 'after' : 'before')),
@@ -243,6 +260,33 @@ describe('a PDF in a review', () => {
     await hidden('visible');
     await vi.waitFor(() => expect(live.size).toBeGreaterThan(0));
     expect(shown()).toBeDefined();
+  });
+
+  it('keeps a page whose drawing barely changed in the list, said as a minimal change', async () => {
+    docs.after = [...BEFORE];
+    // 5 of 10 000 pixels on page 2 (0.05 %), 500 on page 3; the words are the same.
+    docs.ink = { 1: 5, 2: 500 };
+    await open();
+    const rows = entries().map((b) => b.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r?.startsWith('Página 2'))).toContain('con cambios mínimos');
+    expect(rows.find((r) => r?.startsWith('Página 3'))).not.toContain('mínimos');
+  });
+
+  it('says a one-digit change by the words, however little of the page it is', async () => {
+    docs.after = BEFORE.map((text, i) => (i === 4 ? 'Page 6 of the manual' : text));
+    docs.ink = { 4: 1 };
+    await open();
+    const rows = entries().map((b) => b.textContent);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain('Página 5');
+    expect(rows[0]).not.toContain('mínimos');
+  });
+
+  it('counts a last page that was dropped as removed', async () => {
+    docs.after = BEFORE.slice(0, -1);
+    await open();
+    expect(entries().map((b) => b.textContent)).toEqual(['Página 40quitado']);
   });
 
   it('gives a note drawn on the earlier round that round’s page and file', async () => {

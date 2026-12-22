@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { diffText } from '../../../text-diff.ts';
 import type { OpenPdf } from '../../evidence/pdf-engine.ts';
+import { diffSync } from '../../viewer/diff.ts';
 import { composing, type ReviewApi, ReviewContext, useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
 import type { ReviewNote, Side } from '../notes.ts';
@@ -29,7 +30,9 @@ type Shots = { after?: string; before?: string };
 
 const SCALE = 1.4;
 // The scale a page is drawn at only to know whether it changed.
-const PROBE = 0.4;
+const PROBE = 0.5;
+// The share of a page's pixels at or under which its change is a minimal one.
+const TINY = 0.0008;
 export const COMPARE_LIMIT = 200;
 // How many pages on each side of the one shown keep their pictures.
 const NEAR = 1;
@@ -68,6 +71,28 @@ async function signature(doc: OpenPdf, page: number, canvas: HTMLCanvasElement) 
       : undefined;
   if (data) for (let i = 0; i < data.length; i++) hash = Math.imul(hash ^ (data[i] ?? 0), 16777619);
   return { text, sign: `${canvas.width}x${canvas.height}:${hash >>> 0}:${text}` };
+}
+
+// Whether two drawings of a page differ in so few pixels that a look would not find the change.
+async function barely(
+  before: OpenPdf,
+  was: number,
+  a: HTMLCanvasElement,
+  after: OpenPdf,
+  is: number,
+  b: HTMLCanvasElement,
+): Promise<boolean> {
+  await render(before, was, a, PROBE);
+  await before.forget(was);
+  await render(after, is, b, PROBE);
+  await after.forget(is);
+  if (a.width !== b.width || a.height !== b.height) return false;
+  const pixels = (c: HTMLCanvasElement) =>
+    c.width > 0 ? c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data : undefined;
+  const [old, now] = [pixels(a), pixels(b)];
+  if (!old || !now) return false;
+  const diff = diffSync({ a: old, b: now, w: a.width, h: a.height });
+  return diff.changed / diff.total <= TINY;
 }
 
 const pageOf = (entry: Entry, side: Side) => (side === 'before' ? entry.before : entry.after);
@@ -131,12 +156,23 @@ export function PdfView({ item }: { item: ReviewItem }) {
       setDone(0);
       const old = await read(before, Math.min(before.pages.length, COMPARE_LIMIT));
       const now = await read(after, Math.min(after.pages.length, COMPARE_LIMIT));
-      canvas.width = 0;
       if (!live) return;
       const paired = pairPages(old, now, {
         before: before.pages.length > COMPARE_LIMIT,
         after: after.pages.length > COMPARE_LIMIT,
       });
+      // The words the same and the drawing not: how little of the page differs is said of it.
+      const other = document.createElement('canvas');
+      for (const pair of paired.pages) {
+        if (pair.change !== 'changed' || pair.before === null) continue;
+        if (old[pair.before]?.text !== now[pair.after]?.text) continue;
+        if (await barely(before, pair.before, other, after, pair.after, canvas)) {
+          pair.change = 'minimal';
+        }
+        if (!live) return;
+      }
+      canvas.width = 0;
+      other.width = 0;
       setCompared({
         ...paired,
         texts: { before: old.map((p) => p.text), after: now.map((p) => p.text) },
@@ -177,7 +213,7 @@ export function PdfView({ item }: { item: ReviewItem }) {
       before: i,
       change: 'removed' as const,
     }));
-    const moved = pairs.filter((p) => p.change === 'changed' || p.change === 'new');
+    const moved = pairs.filter((p) => p.change !== 'same' && p.change !== 'uncompared');
     return [...moved, ...gone, ...pairs.filter((p) => !moved.includes(p))];
   }, [docs, compared]);
   const moved = entries.filter((e) => e.change !== 'same');
@@ -340,6 +376,8 @@ export function PdfView({ item }: { item: ReviewItem }) {
           <em className="rv-tag" data-k="del">
             {mv('pdf.del')}
           </em>
+        ) : e.change === 'minimal' ? (
+          <em className="rv-tag">{mv('pdf.minimal')}</em>
         ) : e.change === 'changed' ? (
           <>
             {e.before !== e.after ? (
@@ -371,7 +409,9 @@ export function PdfView({ item }: { item: ReviewItem }) {
     const { blocks } = diffText(was, now, 'words');
     return (
       <>
-        {current.change === 'changed' && blocks.every((b) => b.kind === 'same') ? (
+        {current.change !== 'new' &&
+        current.change !== 'same' &&
+        blocks.every((b) => b.kind === 'same') ? (
           <p className="rv-dim">{mv('pdf.sameText')}</p>
         ) : null}
         {blocks.map((block, i) => {
