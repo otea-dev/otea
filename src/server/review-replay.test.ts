@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
-import { pairDevice } from '../app/devices.ts';
 import { handInOf } from '../app/hand-in.ts';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
@@ -22,7 +21,6 @@ const person = { kind: 'human' as const, name: 'fede' };
 describe('what the phone sends late', () => {
   let project: Project;
   let server: OteaServer;
-  let cookie: string;
   let file: number;
 
   const post = (path: string, body: unknown, key?: string) =>
@@ -65,9 +63,30 @@ describe('what the phone sends late', () => {
     const hand = handInOf(project, 'CRI-1');
     return { round: hand.round, handoff: hand.handoff, phase: hand.notes };
   };
-  const handIn = () => handoffItem(project, { id: 'CRI-1', actor: kiln, channel: 'cli' });
+  let rounds = 0;
+  // A hand-in: a new piece, and a word on what changed once it was sent back.
+  const handIn = () => {
+    if (rounds++ > 0) piece(rounds);
+    handoffItem(project, { id: 'CRI-1', actor: kiln, channel: 'cli', note: 'Otra vuelta.' });
+  };
   const sendBack = () =>
     sendBackItem(project, { id: 'CRI-1', actor: person, channel: 'ui', reason: 'No.' });
+
+  const piece = (n: number) =>
+    insertEvidence(project.db, {
+      itemId: 'CRI-1',
+      role: 'after',
+      module: 'eart',
+      kind: 'image',
+      filename: 'pose.png',
+      contentType: 'image/png',
+      size: 1,
+      sha256: String(n).repeat(64),
+      caption: null,
+      createdAt: new Date().toISOString(),
+      actor: kiln,
+      channel: 'cli',
+    });
 
   beforeEach(() => {
     project = memoryProject();
@@ -88,28 +107,14 @@ describe('what the phone sends late', () => {
       harnessVersion: null,
       lastSeen: '2026-11-13T12:50:00.000Z',
     });
-    file = insertEvidence(project.db, {
-      itemId: 'CRI-1',
-      role: 'after',
-      module: 'eart',
-      kind: 'image',
-      filename: 'pose.png',
-      contentType: 'image/png',
-      size: 1,
-      sha256: 'a'.repeat(64),
-      caption: null,
-      createdAt: new Date().toISOString(),
-      actor: kiln,
-      channel: 'cli',
-    });
+    rounds = 0;
+    file = piece(1);
     server = createServer(project, { token: TOKEN, lan: { addresses: [DESK] } });
-    cookie = `otea_device_4400=${pairDevice(server.machine, 'Pixel · Chrome').token}`;
   });
 
   afterEach(() => {
     server.close();
     project.db.close();
-    void cookie;
   });
 
   it('says which of the two a note written now goes to: the work, or the review', () => {
