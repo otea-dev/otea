@@ -12,6 +12,7 @@ import { useAssistantWorking } from '../progress.ts';
 import type { Route } from '../selection.ts';
 import { navSheet, useNavSheet } from './nav.ts';
 import { useRise } from './rise.ts';
+import { useTabLine } from './tab-line.ts';
 
 // The phone's bottom bar: Te toca with what waits for you, the assistant's living mark raised in
 // the middle (it opens Hablar: it is Hablar), and Panel, which opens the nav sheet. Nuevo ítem is in
@@ -67,6 +68,7 @@ export type TabBarViewProps = {
 export function TabBarView(p: TabBarViewProps) {
   const cls = (tab: Tab) => (p.on === tab ? 'tab on' : 'tab');
   const current = (tab: Tab) => (p.on === tab ? ('page' as const) : undefined);
+  const line = useTabLine(p.on);
   return (
     <nav className="tabbar" aria-label={t('phone.tabs')} ref={p.ref}>
       <button
@@ -115,6 +117,7 @@ export function TabBarView(p: TabBarViewProps) {
         <Icon name="panel" />
         <span className="lb">{t('phone.nav')}</span>
       </button>
+      <i ref={line} className="tab-line" aria-hidden="true" />
     </nav>
   );
 }

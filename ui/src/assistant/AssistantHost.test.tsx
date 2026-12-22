@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { item, NOW } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { ToastHost, toast } from '../kit/pop/toast.tsx';
 import { testApp } from '../shell/test-app.ts';
+import { fakeAnimations } from '../test-animations.ts';
 import { type Mounted, mount, settle, stubServer } from '../test-dom.tsx';
 import { AssistantHost } from './AssistantHost.tsx';
 import { assistantPanel, isAssistantShortcut } from './panel.ts';
@@ -49,6 +50,28 @@ const key = async (init: KeyboardEventInit) =>
       new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
     );
   });
+
+describe('the panel opened again while it closes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it.each(['full', 'reduced'])(
+    'leaves neither the panel nor the veil held unseen (motion %s)',
+    async (motion) => {
+      localStorage.setItem('otea.motion', motion);
+      const animations = fakeAnimations();
+      await draw();
+      await key({ key: 'j', ctrlKey: true });
+      await key({ key: 'j', ctrlKey: true });
+      await key({ key: 'j', ctrlKey: true });
+      for (const part of ['.ap', '.ap-scrim', '.ap-head', '.ap-body'])
+        expect(animations.unseen(document.querySelector(part)), part).toBe(false);
+      animations.restore();
+    },
+  );
+});
 
 describe('the key', () => {
   it('is Ctrl+J or ⌘J, and nothing with another modifier or letter', () => {
