@@ -77,6 +77,11 @@ describe('the places that changed', () => {
     expect(mergeZones([at(100, 20), at(10, 30), at(45, 10)])).toEqual([at(10, 45), at(100, 20)]);
   });
 
+  it('stay apart when joining them would wrap much that did not change', () => {
+    const corner = (x: number, y: number) => ({ x, y, w: 10, h: 10 });
+    expect(mergeZones([corner(0, 0), corner(20, 20)])).toHaveLength(2);
+  });
+
   it('are said as gone only when nothing came there', () => {
     expect(mergeZones([at(10, 0, true), at(14, 0, true)])).toEqual([at(10, 4, true)]);
     expect(mergeZones([at(10, 0, true), at(12, 20)])).toEqual([at(10, 22)]);

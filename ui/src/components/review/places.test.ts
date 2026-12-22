@@ -1,0 +1,151 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setLanguage } from '../../i18n/i18n.ts';
+import { diffWords } from './diff-words.ts';
+import { changedPlaces } from './places.ts';
+
+// Where the outlines of what changed go, on the two captures of the end-to-end review's shop: the
+// second round brings a yellow strip under the header (which moves the page down) and, in the totals
+// card on the right, a row and a button of another colour.
+
+type Shot = { data: Uint8ClampedArray; w: number; h: number };
+
+// An 8-bit PNG, with alpha or without, not interlaced: what a browser's screenshot is.
+function png(name: string): Shot {
+  const file = readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)));
+  let at = 8;
+  let w = 0;
+  let h = 0;
+  let channels = 0;
+  const parts: Buffer[] = [];
+  while (at < file.length) {
+    const size = file.readUInt32BE(at);
+    const type = file.toString('latin1', at + 4, at + 8);
+    const body = file.subarray(at + 8, at + 8 + size);
+    if (type === 'IHDR') {
+      w = body.readUInt32BE(0);
+      h = body.readUInt32BE(4);
+      channels = body[9] === 6 ? 4 : 3;
+    }
+    if (type === 'IDAT') parts.push(body);
+    at += size + 12;
+  }
+  const raw = inflateSync(Buffer.concat(parts));
+  const stride = w * channels;
+  const flat = new Uint8Array(stride * h);
+  for (let y = 0; y < h; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const left = x >= channels ? (flat[y * stride + x - channels] as number) : 0;
+      const up = y > 0 ? (flat[(y - 1) * stride + x] as number) : 0;
+      const corner = y > 0 && x >= channels ? (flat[(y - 1) * stride + x - channels] as number) : 0;
+      const p = left + up - corner;
+      const [dl, du, dc] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - corner)];
+      const paeth = dl <= du && dl <= dc ? left : du <= dc ? up : corner;
+      const add = [0, left, up, (left + up) >> 1, paeth][filter as number] as number;
+      flat[y * stride + x] = ((raw[y * (stride + 1) + 1 + x] as number) + add) & 255;
+    }
+  }
+  const data = new Uint8ClampedArray(w * h * 4).fill(255);
+  for (let i = 0; i < w * h; i++)
+    for (let c = 0; c < channels; c++) data[i * 4 + c] = flat[i * channels + c] as number;
+  return { data, w, h };
+}
+
+const of = (before: Shot, after: Shot) =>
+  changedPlaces(before.data, before.h, after.data, after.h, after.w);
+
+type Box = { x: number; y: number; w: number; h: number };
+const meets = (a: Box, b: Box) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const holds = (zone: Box, thing: Box, slack = 3) =>
+  Math.abs(zone.x - thing.x) <= slack &&
+  Math.abs(zone.y - thing.y) <= slack &&
+  Math.abs(zone.x + zone.w - (thing.x + thing.w)) <= slack &&
+  Math.abs(zone.y + zone.h - (thing.y + thing.h)) <= slack;
+
+// What the browser says stands where, in the second round.
+const strip = { x: 0, y: 66, w: 1280, h: 65 };
+const totals = { x: 849, y: 159, w: 399, h: 170 };
+const products = [159, 232, 305].map((y) => ({ x: 32, y, w: 798, h: 59 }));
+
+// A copy of a capture with a rectangle of it standing `down` rows lower, and the page's own colour
+// where it stood.
+function moved(shot: Shot, box: Box, down: number): Shot {
+  const data = new Uint8ClampedArray(shot.data);
+  const ground = shot.data.slice((shot.h - 1) * shot.w * 4, (shot.h - 1) * shot.w * 4 + 4);
+  for (let y = box.y; y < box.y + box.h; y++)
+    for (let x = box.x; x < box.x + box.w; x++) data.set(ground, (y * shot.w + x) * 4);
+  for (let y = box.y; y < box.y + box.h; y++) {
+    const from = (y * shot.w + box.x) * 4;
+    data.set(shot.data.subarray(from, from + box.w * 4), ((y + down) * shot.w + box.x) * 4);
+  }
+  return { ...shot, data };
+}
+
+beforeEach(() => setLanguage('es'));
+afterEach(() => setLanguage('en'));
+
+describe('the places that changed between two captures', () => {
+  const r1 = png('shop-r1.png');
+
+  it('are the strip and the totals card, and nothing over what only moved down', () => {
+    const found = of(r1, png('shop-r2.png'));
+    expect(found.zones).toHaveLength(2);
+    const [first, second] = found.zones as [Box, Box];
+    expect(holds(first, strip)).toBe(true);
+    expect(holds(second, totals)).toBe(true);
+    for (const row of products) expect(found.zones.some((z) => meets(z, row))).toBe(false);
+  });
+
+  it.each([
+    ['the whole page under the header', { x: 0, y: 66, w: 1280, h: 700 }],
+    ['one column', { x: 840, y: 80, w: 440, h: 300 }],
+  ])('are none when %s only moved', (_, box) => {
+    const found = of(r1, moved(r1, box, 40));
+    expect(found.zones).toEqual([]);
+    expect(found.moved).toBe(true);
+    expect(
+      diffWords({
+        ...found,
+        zones: 0,
+        total: 1,
+        inserted: 0,
+        removed: 0,
+        scale: 1,
+        sameBytes: false,
+      }),
+    ).toBe('Solo cambió de lugar');
+  });
+
+  it('are not drawn where nothing parts one thing from another, and it is said', () => {
+    // A picture with no space of its own: a slope of colour, with a small change in it.
+    const slope = (mark: boolean): Shot => {
+      const data = new Uint8ClampedArray(64 * 64 * 4).fill(255);
+      for (let y = 0; y < 64; y++)
+        for (let x = 0; x < 64; x++)
+          data.fill(
+            (x + y) * 2 + (mark && x < 8 && y < 8 ? 90 : 0),
+            (y * 64 + x) * 4,
+            (y * 64 + x) * 4 + 3,
+          );
+      return { data, w: 64, h: 64 };
+    };
+    const found = of(slope(false), slope(true));
+    expect(found.zones).toEqual([]);
+    expect(found.unbounded).toBe(true);
+    expect(
+      diffWords({
+        ...found,
+        zones: 0,
+        total: 1,
+        inserted: 0,
+        removed: 0,
+        scale: 1,
+        sameBytes: false,
+      }),
+    ).toBe('Cambió; no pude marcar dónde');
+  });
+});
