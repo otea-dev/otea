@@ -169,7 +169,9 @@ const text = (el: Element | null | undefined) => el?.textContent ?? '';
 // What the delivery shows: its count, and each part with its files.
 async function delivery(item: ItemView, phone: boolean) {
   const root = await open(item, phone);
-  const cards = [...root.querySelectorAll('.iv2-part:not(.empty)')];
+  const cards = [...root.querySelectorAll('.iv2-part:not(.empty)')].filter(
+    (card) => !card.closest('.ev-earlier'),
+  );
   const count = phone
     ? text(root.querySelector('.p-card')?.closest('section.p-part')?.querySelector('.p-lab .x'))
     : text(root.querySelector('.iv2-delivery .iv2-summary'));
@@ -194,8 +196,75 @@ describe('what was delivered, on the desk and on the phone', () => {
     const phone = await delivery(twice, true);
     expect(desk.parts).toEqual([{ title: 'Arte conceptual', files: ['dos.png'] }]);
     expect(phone.parts).toEqual(desk.parts);
-    expect(desk.count).toBe('1 archivo en esta ronda · 3 en total');
+    // The item does not wait for the person: the round is named, never «this» one.
+    expect(desk.count).toBe('1 archivo en la ronda 2 · 3 en total');
     expect(phone.count).toContain(desk.count);
+  });
+
+  it('keeps every file that is not the newest round’s one tap away, and the counts add up', async () => {
+    const ref: Evidence = { ...file(7, 'eart', 'ref.png', 20), actor: you };
+    const item = { ...twice, evidence: [...twice.evidence, ref] };
+    const folds: string[] = [];
+    for (const phone of [false, true]) {
+      const shown = await delivery(item, phone);
+      // 1 in the round and 3 in the fold: the 4 the line says.
+      expect(shown.count).toContain('1 archivo en la ronda 2 · 4 en total');
+      const root = await open(item, phone);
+      const fold = root.querySelector('details.ev-earlier');
+      for (const name of ['uno.png', 'uno.log', 'ref.png']) expect(fold?.innerHTML).toContain(name);
+      expect(fold?.innerHTML).not.toContain('dos.png');
+      folds.push(text(fold?.querySelector('summary')));
+    }
+    expect(folds[1]).toBe(folds[0]);
+    expect(folds[0]).toContain('3 que no están en la ronda 2');
+  });
+
+  it('reads a closed item by the last step handed in, the same on both', async () => {
+    // Two rounds of the concept, approved, and closed from the next step with nothing handed in there.
+    const done = {
+      ...twice,
+      state: 'done',
+      turn: 'none',
+      expiredLease: null,
+      events: [
+        ...twice.events.filter(({ id }) => id < 6),
+        ev(6, 'transitioned', you, { from: 'sconcept__review', to: 'sanimate' }, 35),
+        ev(7, 'claimed', quill, { holder: 'quill' }, 36),
+        ev(8, 'transitioned', quill, { from: 'sanimate', to: 'done', note: 'Integrado' }, 40),
+      ],
+    } as ItemView;
+    const desk = await delivery(done, false);
+    const phone = await delivery(done, true);
+    expect(desk.parts).toEqual([{ title: 'Arte conceptual', files: ['dos.png'] }]);
+    expect(phone.parts).toEqual(desk.parts);
+    expect(phone.count).toContain(desk.count);
+  });
+
+  it('shows every file on a question where the agent attached more since the last round', async () => {
+    const asking = {
+      ...midway,
+      turn: 'human',
+      expiredLease: null,
+      asks: { question: 1, by: 'quill', text: '¿Cuál?', at: at(46), options: [] },
+    } as ItemView;
+    const desk = await delivery(asking, false);
+    const phone = await delivery(asking, true);
+    expect(desk.count).toBe('4 archivos');
+    expect(phone.count).toContain(desk.count);
+    expect(phone.parts).toEqual(desk.parts);
+  });
+
+  it('marks what is new only on a round that waits for the person', async () => {
+    for (const phone of [false, true]) {
+      const root = await open(twice, phone);
+      expect(root.querySelector('.ev-mk, .iv2-mark, .mk.new, .mk.changed')).toBeNull();
+    }
+  });
+
+  it('puts the guide’s light for a second round on the closed fold that holds the rounds', async () => {
+    const root = await open(twice, false);
+    const fold = root.querySelector('details[data-key="rounds"]');
+    expect(fold?.querySelector(':scope > summary')?.getAttribute('data-guide')).toBe('compare');
   });
 
   it('shows every file where the agent attached more since the last round, the same on both', async () => {
@@ -214,15 +283,21 @@ describe('what was delivered, on the desk and on the phone', () => {
   });
 
   it('says nothing twice on the phone’s cards, and keeps the mark off the picture', async () => {
-    const item = stuck(
-      [handed(3, 12), back(4, 15), handed(5, 30), back(6, 35)],
-      [
-        file(1, 'eart', 'antes.png', 10),
-        { ...file(3, 'eart', 'antes.png', 28), role: 'before' },
-        { ...file(4, 'eart', 'portada.png', 28), role: 'after' },
-        file(5, 'eswamp', 'build.log', 28),
-      ],
-    );
+    // A round that waits for the person: its files are marked.
+    const item = {
+      ...stuck(
+        [handed(3, 12), back(4, 15), handed(5, 30)],
+        [
+          file(1, 'eart', 'antes.png', 10),
+          { ...file(3, 'eart', 'antes.png', 28), role: 'before' },
+          { ...file(4, 'eart', 'portada.png', 28), role: 'after' },
+          file(5, 'eswamp', 'build.log', 28),
+        ],
+      ),
+      state: 'sconcept__review',
+      turn: 'human',
+      expiredLease: null,
+    } as ItemView;
     const root = await open(item, true);
     const captions = [...root.querySelectorAll('.p-shot .cap .nm')].map(text);
     // The file's name says «antes» already; the other one needs its side said.

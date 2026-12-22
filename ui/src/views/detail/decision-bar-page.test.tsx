@@ -5,7 +5,7 @@ import { creatures } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
-import { type Mounted, mount, press, settle, stubServer } from '../../test-dom.tsx';
+import { type Mounted, mount, press, settle, stubServer, typeInto } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView, RelatedItem } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
 import { ARM_GUARD_MS } from './caution.ts';
@@ -143,6 +143,7 @@ const app = (phone: boolean): App =>
     collections: [criaturas],
     phone,
     route: { view: 'toca', item: 'CRI-1' },
+    note: async () => undefined,
     move: async (_id, to) => {
       made.push(to);
       if (refuse) throw new Error('refused');
@@ -394,6 +395,27 @@ describe('the decision bar on the item page', () => {
       expect(made).toEqual([]);
       expect(approve()).not.toBeNull();
 
+      await click(approve());
+      await frames();
+      expect(made).toEqual(['sanimate']);
+    });
+  }
+
+  for (const phone of [false, true]) {
+    it(`counts a note typed in the ${phone ? 'phone' : 'desk'} reader before it approves`, async () => {
+      // One file, opened by the reader: nothing else is left to ask about.
+      const root = open(review([file(1, 'eart', 'a.png')]), phone);
+      await press(root.querySelector(phone ? '.p-shot' : '.iv2-review'));
+      const reader = () => document.querySelector<HTMLElement>('.ev-reader-decide');
+      const approve = () => reader()?.querySelector<HTMLButtonElement>('.btn.primary');
+      await typeInto(document.querySelector('.ev-reader-note textarea'), 'Falta el borde.');
+
+      await click(approve());
+      await frames();
+      expect(made).toEqual([]);
+      expect(reader()?.querySelector('[role="alert"]')?.textContent).toMatch(/nota/);
+
+      later(ARM_GUARD_MS + 100);
       await click(approve());
       await frames();
       expect(made).toEqual(['sanimate']);

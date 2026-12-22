@@ -5,6 +5,7 @@ import type { Advice } from '../../../../src/core/board/advice.ts';
 import { creatures, tareasDeRepo } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { TriCard } from '../../components/Triage.tsx';
+import { blockedBy } from '../../guide/calm.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, stubServer } from '../../test-dom.tsx';
@@ -664,6 +665,8 @@ describe('the count of notices in the decision bar', () => {
   const countIn = (root: ParentNode) => root.querySelector('.iv2-b-count')?.textContent;
   const opened = async (root: ParentNode) => {
     await press(root.querySelector('.iv2-b-count'));
+    // The open notices are no calm instant: the on-screen guide keeps quiet over them.
+    expect(blockedBy(document, Date.now(), null)).toBe('iv2-b-pop');
     return [...(root.querySelectorAll('.iv2-b-pop [data-notice]') ?? [])].map((n) => n.textContent);
   };
 
