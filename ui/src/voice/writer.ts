@@ -19,6 +19,8 @@ export interface Host {
 
 export interface Writer {
   hear(parts: Part[]): void;
+  // What is in the box is being sent: only the words that are not there yet are written after it.
+  release(): void;
   close(): void;
 }
 
@@ -270,6 +272,15 @@ export function openWriter(
     hear(parts) {
       latest = parts;
       flush();
+    },
+    release() {
+      if (closed) return;
+      read();
+      const at = el?.value.length ?? 0;
+      ink = { ...openInk(el?.value ?? '', at, at), done: ink.done + ink.shown.length };
+      latest = null;
+      soft = null;
+      unmirror();
     },
     close,
   };

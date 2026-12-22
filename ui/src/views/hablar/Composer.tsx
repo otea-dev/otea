@@ -393,7 +393,7 @@ export function Composer({
           // Only what was sent goes: words or files added while it was on its way stay, and are
           // the next send, under a key of their own.
           if (nowAt.current.place === sentPlace && nowAt.current.project === project) {
-            setText((now) => (now === sentText ? '' : now));
+            setText((now) => (now === sentText ? '' : voice.unsent(now, sentText)));
           } else if (readDraft(draftStore(), sentDraftAt) === sentText) {
             // Another place is open now: the draft of the one that sent goes, if it is still what was sent.
             keepDraft(draftStore(), sentDraftAt, '');

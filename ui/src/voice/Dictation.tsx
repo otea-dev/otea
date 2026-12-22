@@ -161,9 +161,14 @@ export function useDictation({
             : 'loading';
   const since = state.kind === 'listening' ? state.since : null;
 
-  // A send pressed while it listens, waiting for the last words: the box it was pressed in, and what
-  // ends the watch on it.
-  const asked = useRef<{ box: string; done: () => void } | null>(null);
+  // A send pressed while it listens, waiting for the last words: the box it was pressed in, what
+  // writes into it, what ends the watch on it, and whether it gave up waiting.
+  const asked = useRef<{
+    box: string;
+    writer: Writer | null;
+    done: () => void;
+    late?: boolean;
+  } | null>(null);
   const [closing, setClosing] = useState(false);
   const unask = () => {
     asked.current?.done();
@@ -324,21 +329,38 @@ export function useDictation({
   // moment for the last words, and then sends what is seen.
   const [due, setDue] = useState(0);
   const send = useRef<(() => void) | null>(null);
+  // The last send went without waiting for all its words.
+  const short = useRef(false);
+  // What a box that was not emptied yet holds beyond what it sent: after a send that did not wait,
+  // only the words that came since.
+  const unsent = (now: string, sent: string): string => {
+    const added = short.current && now.startsWith(sent) ? now.slice(sent.length) : null;
+    if (added === null || !(/^\s/.test(added) || /\s$/.test(sent))) return now;
+    return added.trimStart();
+  };
   const sends = (now: () => void) => {
     send.current = now;
     return () => {
       if (closing) return;
+      short.current = false;
       if (!listening) return send.current?.();
       setClosing(true);
-      const mine = { box: key, done: () => {} };
+      const mine: NonNullable<typeof asked.current> = {
+        box: key,
+        writer: writer.current,
+        done: () => {},
+      };
       asked.current = mine;
       mine.done = watchSeats(() => {
         if (asked.current === mine && !seated(id, mine.box)) leftUnsent();
       });
-      const last = loaded?.dictation().stop();
-      const enough = new Promise<void>((resolve) => setTimeout(resolve, SEND_WAIT_MS));
-      void Promise.race([last, enough]).then(() => {
+      const last = Promise.resolve(loaded?.dictation().stop()).then(() => false);
+      const enough = new Promise<boolean>((resolve) =>
+        setTimeout(() => resolve(true), SEND_WAIT_MS),
+      );
+      void Promise.race([last, enough]).then((late) => {
         if (asked.current !== mine) return;
+        mine.late = late;
         setClosing(false);
         setDue((n) => n + 1);
       });
@@ -351,6 +373,9 @@ export function useDictation({
     if (!due || !waiting) return;
     if (waiting.box !== here.current.key || !seated(id, waiting.box)) return leftUnsent();
     unask();
+    // It goes with what is seen: the words still to come are no part of it.
+    short.current = waiting.late === true;
+    if (short.current) waiting.writer?.release();
     send.current?.();
   }, [due]);
 
@@ -423,5 +448,5 @@ export function useDictation({
     </VoiceSeat>
   ) : null;
 
-  return { supported, listening, closing, button, box, cancel, sends };
+  return { supported, listening, closing, button, box, cancel, sends, unsent };
 }

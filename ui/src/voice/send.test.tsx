@@ -297,7 +297,7 @@ const BOXES: [string, Box][] = [
         const working = item({
           state: 'sconcept',
           turn: 'agent',
-          lease: { holder: 'quill', acquiredAt: ago(5), expiresAt: ago(-30) },
+          lease: { holder: 'quill', expiresAt: ago(-30) },
           events: [
             ev(1, 'created', quill, { state: 'sconcept' }, 60),
             ev(2, 'claimed', quill, { holder: 'quill' }, 5),
