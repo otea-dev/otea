@@ -1,14 +1,16 @@
 import { t } from '../../../i18n/i18n.ts';
 
-// Aprobar is never off for what was not seen. A press with files of the round not opened, parts the
-// step requires not attached, or notes left that go with no send-back, says so beside the button and a
-// second press approves anyway: the pattern a step's requirements already use (`shortGroupCaution`,
-// `useCaution`). Only a real block (a link that holds it back, a refusal of the server) turns the
-// button off, with its reason.
+// Aprobar is never off for what was not seen. A press with files of the round not opened or marked
+// «needs a change», parts the step requires not attached, or notes left that go with no send-back,
+// says so beside the button and a second press approves anyway: the pattern a step's requirements
+// already use (`shortGroupCaution`, `useCaution`). Only a real block (a link that holds it back, a
+// refusal of the server) turns the button off, with its reason.
 
 export type Left = {
   // Files of the round under review not opened in the reader, and how many there are.
   unseen?: { n: number; total: number } | undefined;
+  // Files of the round the person marked «needs a change».
+  flagged?: number | undefined;
   // Parts the step requires that nothing was attached to.
   required?: number | undefined;
   // Notes the person left while reviewing: if they approve, they stay as notes of the round.
@@ -25,6 +27,7 @@ export function v2Reason(o: Left): string | null {
     unseen
       ? t('iv2.reason.unseen', { n: unseen.n, total: unseen.total, count: unseen.total })
       : null,
+    o.flagged && o.flagged > 0 ? t('iv2.reason.flagged', { count: o.flagged }) : null,
     o.required && o.required > 0 ? t('iv2.reason.required', { count: o.required }) : null,
     o.notes && o.notes > 0 ? t('iv2.reason.notes', { count: o.notes }) : null,
   ].filter((piece): piece is string => piece !== null);
@@ -50,9 +53,12 @@ export function v2Caution(
         : notes > 0
           ? t('iv2.again.notes', { count: notes })
           : null;
+  const flagged = o.flagged && o.flagged > 0 ? t('iv2.again.flagged', { count: o.flagged }) : null;
   const required =
     o.required && o.required > 0 ? t('iv2.again.required', { count: o.required }) : null;
-  const text = [left, required].filter((piece): piece is string => piece !== null).join('. ');
+  const text = [left, flagged, required]
+    .filter((piece): piece is string => piece !== null)
+    .join('. ');
   if (text === '') return o.group;
   return o.group ? `${text}. ${o.group}` : t('iv2.again', { text, action: o.action });
 }

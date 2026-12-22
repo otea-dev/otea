@@ -794,9 +794,15 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const unseen = approveChoice && deciding ? (counted ?? unopenedOf(reader.files, seen)) : null;
   const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
   const barRequired = live ? evidenceGaps(live, item).required.length : 0;
+  // What the review marked «needs a change» and did not send back is held back here too.
+  const flagged = approveChoice && deciding ? (counted?.flagged ?? 0) : 0;
   const askingLine =
-    v2Reason({ unseen: barUnseen, required: barRequired, notes: reviewComments.length }) ??
-    undefined;
+    v2Reason({
+      unseen: barUnseen,
+      flagged,
+      required: barRequired,
+      notes: reviewComments.length,
+    }) ?? undefined;
   // Approving a delivery whose "at least N of" group is short asks once (a second press approves).
   // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
   // It also asks for what was not seen, a required part missing and the notes not sent, never as a
@@ -807,6 +813,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     return v2Caution({
       group,
       unseen: barUnseen,
+      flagged,
       required: barRequired,
       notes: reviewComments.length,
       action: c.label,

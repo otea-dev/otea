@@ -52,6 +52,14 @@ export const itemV2 = {
     one: 'dejaste {count} nota sin enviar',
     other: 'dejaste {count} notas sin enviar',
   },
+  'iv2.reason.flagged': {
+    one: '{count} marcado para cambiar',
+    other: '{count} marcados para cambiar',
+  },
+  'iv2.again.flagged': {
+    one: 'Marcaste {count} para cambiar',
+    other: 'Marcaste {count} para cambiar',
+  },
   'iv2.ask.any': '¿{action} igual?',
   'iv2.again.required': {
     one: 'Falta {count} parte obligatoria',

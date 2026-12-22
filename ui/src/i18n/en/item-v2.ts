@@ -44,6 +44,11 @@ export const itemV2 = {
   },
   'iv2.reason.required': { one: '{count} required missing', other: '{count} required missing' },
   'iv2.reason.notes': { one: '{count} note not sent', other: '{count} notes not sent' },
+  'iv2.reason.flagged': { one: '{count} marked to change', other: '{count} marked to change' },
+  'iv2.again.flagged': {
+    one: 'You marked {count} to change',
+    other: 'You marked {count} to change',
+  },
   'iv2.ask.any': '{action} anyway?',
   'iv2.again.required': {
     one: '{count} required part is missing',
