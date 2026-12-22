@@ -106,6 +106,7 @@ const box = () => $('textarea') as HTMLTextAreaElement;
 const strip = () => document.querySelector('.vc-strip:not([data-leaving])')?.textContent ?? '';
 
 let leave: () => void = () => undefined;
+let comeBack: () => void = () => undefined;
 let openTopic: (place: string) => void = () => undefined;
 // The box cannot send (its topic not read yet).
 let block: (is: boolean) => void = () => undefined;
@@ -114,6 +115,7 @@ function Talk() {
   const [place, go] = useState('t1');
   const [blocked, hold] = useState(false);
   leave = () => set(false);
+  comeBack = () => set(true);
   openTopic = go;
   block = hold;
   return there ? <Composer onSent={() => undefined} place={place} blocked={blocked} /> : null;
@@ -236,6 +238,23 @@ describe('with audio held', () => {
     computer.words = 'Hola qué tal estás.';
     await retry();
     expect(box().value).toBe('Hola qué tal estás.');
+  });
+
+  // Sent with what was provisional, the box left and opened again, something typed in it: the word
+  // still owed is added, though the box already reads it elsewhere.
+  it('adds a late word that the box happens to read already', async () => {
+    await droppedOut();
+    await press($('.hb-send'));
+    await turns();
+    await act(async () => leave());
+    await turns();
+    await act(async () => comeBack());
+    await turns();
+    await typeInto(box(), 'Dijo que sí.');
+    computer.words = 'Hola que tal sí.';
+    await press(buttonNamed($('.vc-shell') as HTMLElement, 'Reintentar'));
+    await turns();
+    expect(box().value).toBe('Dijo que sí. sí.');
   });
 
   it('takes its underline away when another topic is drawn there', async () => {
