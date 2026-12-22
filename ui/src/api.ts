@@ -854,6 +854,25 @@ export async function postGuideOn(on: boolean): Promise<GuideView> {
   return post<GuideView>('/api/guide/on', { on });
 }
 
+// The guide's page was opened: who opened it is not asked about the guides.
+export async function postGuideOpened(): Promise<GuideView> {
+  return post<GuideView>('/api/guide/opened', {});
+}
+
+// The one question to who used Otea before it had guides: `page` holds it while its box is up.
+export async function postGuideQuestionClaim(page: string): Promise<GuideClaim> {
+  return post<GuideClaim>('/api/guide/ask/claim', { page });
+}
+
+export async function postGuideQuestionRelease(page: string): Promise<GuideView> {
+  return post<GuideView>('/api/guide/ask/release', { page });
+}
+
+// Their answer: on or off, or nothing for a box they closed.
+export async function postGuideAnswer(on?: boolean): Promise<GuideView> {
+  return post<GuideView>('/api/guide/ask/answer', on === undefined ? {} : { on });
+}
+
 export async function postGuideRearm(): Promise<GuideView> {
   return post<GuideView>('/api/guide/rearm', {});
 }

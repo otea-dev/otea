@@ -12,7 +12,6 @@ import { catalogEntries } from './catalog.ts';
 import { ActivityDrawer } from './components/ActivityDrawer.tsx';
 import { BriefView } from './components/BriefView.tsx';
 import { ConnectDialog } from './components/ConnectDialog.tsx';
-import { LanguageNote } from './components/LanguageNote.tsx';
 import { LanPanel, pairingBack } from './components/LanPanel.tsx';
 import { ModelPerformance } from './components/ModelPerformance.tsx';
 import { CatalogOverview, ModuleIndex, ModulePanel } from './components/ModuleCatalog.tsx';
@@ -224,7 +223,6 @@ export function Shell() {
       <NavSheet />
       <CaptureSheet />
       <SearchSheet />
-      <LanguageNote />
       <ToastHost />
       <UpdateHost />
       <GuideHost />

@@ -43,6 +43,8 @@ export type Place = {
   quiet?: QuietPlace | undefined;
   // The project's name, for the one moment that names it (its gigabyte).
   name?: string | undefined;
+  // The browser's tag Otea took its language from, for the moment about the language.
+  tag?: string | undefined;
 };
 
 const ASKS: ReadonlySet<GuideId> = new Set([
@@ -70,26 +72,33 @@ const PARAMS: Partial<Record<GuideId, Record<string, string | number>>> = {
 };
 
 export function wordsOf(id: GuideId, place: Place): MomentWords {
-  const params = PARAMS[id];
+  const params = id === 'language' ? { tag: place.tag ?? '' } : PARAMS[id];
   const phoneSaid: PhoneSaid = place.phone ? 'none' : (place.phoneSaid ?? 'none');
   const body =
-    id === 'task'
-      ? key(id, phoneSaid === 'offer' ? 'body' : phoneSaid === 'paired' ? 'bodyPaired' : 'bodyHere')
-      : id === 'agents' && place.agents === 'here'
-        ? key(id, 'bodyHere')
-        : id === 'quiet' && place.quiet === 'gone'
-          ? key(id, 'bodyGone')
-          : id === 'round2' && !place.phone
-            ? key(id, 'bodyDesk')
-            : key(id, 'body');
+    id === 'language' && place.tag !== undefined
+      ? key(id, 'bodyAuto')
+      : id === 'task'
+        ? key(
+            id,
+            phoneSaid === 'offer' ? 'body' : phoneSaid === 'paired' ? 'bodyPaired' : 'bodyHere',
+          )
+        : id === 'agents' && place.agents === 'here'
+          ? key(id, 'bodyHere')
+          : id === 'quiet' && place.quiet === 'gone'
+            ? key(id, 'bodyGone')
+            : id === 'round2' && !place.phone
+              ? key(id, 'bodyDesk')
+              : key(id, 'body');
   const tip =
     id === 'agents' && place.agents === 'here'
       ? key(id, 'tipHere')
       : id === 'agents' && place.agents === 'board'
         ? key(id, 'tipBoard')
-        : key(id, 'tip');
+        : id === 'language' && place.phone
+          ? key(id, 'tipPhone')
+          : key(id, 'tip');
   const points =
-    id === 'review' && place.phone
+    (id === 'review' || id === 'language') && place.phone
       ? key(id, 'pointsPhone')
       : id === 'round2' && !place.phone
         ? key(id, 'pointsDesk')
