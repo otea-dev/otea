@@ -116,9 +116,13 @@ function Cite({ anchor, evidence }: { anchor: NoteAnchor; evidence: Evidence | u
           : t('notes.cite', { file: anchor.filename })
       }
       onClick={() => {
-        if (inside) {
+        // The typed place too: a cell or a path says where only there.
+        const cited =
+          anchor.place && !['item', 'time'].includes(anchor.place.kind) ? anchor.place : undefined;
+        if (inside || cited) {
+          const pick = { ...inside, ...(cited ? { cited } : {}) };
           window.dispatchEvent(
-            new CustomEvent(READ_AT, { detail: { evidence: anchor.evidence, pick: inside } }),
+            new CustomEvent(READ_AT, { detail: { evidence: anchor.evidence, pick } }),
           );
           return;
         }

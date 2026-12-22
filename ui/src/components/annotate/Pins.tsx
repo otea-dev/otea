@@ -39,10 +39,11 @@ export function Pins({
           data-zone={pin.rect.w > 0 || pin.rect.h > 0 ? 'true' : undefined}
           data-on={pin.on ? 'true' : undefined}
           style={at(pin.rect)}
-          aria-label={pin.label ? `${pin.n}. ${pin.label}` : `${pin.n}`}
+          // No number: a place cited from elsewhere, not one of the notes listed.
+          aria-label={pin.label ? (pin.n ? `${pin.n}. ${pin.label}` : pin.label) : `${pin.n}`}
           onClick={() => onPin?.(pin.id)}
         >
-          <i>{pin.n}</i>
+          {pin.n ? <i>{pin.n}</i> : null}
         </button>
       ))}
       {draft ? <i className="vw-draft" style={at(draft)} /> : null}

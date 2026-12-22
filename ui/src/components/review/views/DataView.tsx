@@ -1,6 +1,6 @@
 import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fileViewOf } from '../../evidence/file-view.ts';
-import { useReview } from '../context.tsx';
+import { placeAsked, useReview } from '../context.tsx';
 import {
   badJson,
   type Cell,
@@ -335,12 +335,11 @@ function TableView({
       },
     ];
   });
-  const asked = review.focus?.note;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
   useEffect(() => {
-    const note = notes.find((n) => n.id === asked);
-    if (note?.anchor.t === 'cell') setWanted({ row: note.anchor.row, col: note.anchor.col });
-  }, [asked]);
+    const asked = placeAsked(review.focus, notes);
+    if (asked?.t === 'cell') setWanted({ row: asked.row, col: asked.col });
+  }, [review.focus]);
 
   const noted = new Map<string, number>();
   for (const n of notes)
@@ -748,12 +747,11 @@ function JsonView({ item, json }: { item: ReviewItem; json: JsonDiff }) {
     return [{ note, where: a.path, stale, show: () => setWanted(path) }];
   });
   const noteOf = (path: string) => numbers.get(path);
-  const asked = review.focus?.note;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
   useEffect(() => {
-    const note = notes.find((n) => n.id === asked);
-    if (note?.anchor.t === 'path') setWanted(note.anchor.path);
-  }, [asked]);
+    const asked = placeAsked(review.focus, notes);
+    if (asked?.t === 'path') setWanted(asked.path);
+  }, [review.focus]);
 
   const change = json.changes.find((c) => c.path === picked?.path);
 

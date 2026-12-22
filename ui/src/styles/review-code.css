@@ -229,7 +229,13 @@ button.rv-num:hover {
 .rv-ln mark[data-op="del"] {
   background: var(--del-strong);
 }
-.rv-ln[data-sel="true"] {
+.rv-ln[data-sel="true"],
+.rv-ln[data-cited="true"] {
+  background: var(--tint);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+/* A line or a phrase cited on the page, in a file read by the product's own reader. */
+.rv-other-in [data-picked="true"] {
   background: var(--tint);
   box-shadow: inset 3px 0 0 var(--you);
 }

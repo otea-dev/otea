@@ -158,13 +158,14 @@ export function ProseView({ item }: { item: ReviewItem }) {
     );
     setTarget(spot);
   };
-  // A note asked for from the list is brought into sight.
-  const asked = review.focus?.note;
+  // A note asked for from the list, or a place cited on the page, is brought into sight.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
   useEffect(() => {
-    const found = placed.find((p) => p.note.id === asked);
-    if (found) show(found);
-  }, [asked, diff]);
+    const found = placed.find((p) => p.note.id === review.focus?.note);
+    if (found) return show(found);
+    const asked = review.focus?.anchor;
+    if (asked?.t === 'text' && diff) show(where(asked, false));
+  }, [review.focus, diff]);
   useEffect(() => {
     if (!target) return;
     const frame = requestAnimationFrame(() =>

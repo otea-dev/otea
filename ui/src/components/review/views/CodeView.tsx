@@ -20,7 +20,7 @@ import {
   readFile,
   splitRows,
 } from '../code-diff.ts';
-import { composing, useReview } from '../context.tsx';
+import { composing, placeAsked, useReview } from '../context.tsx';
 import { type DiffSource, type Loaded, openPaged, openText } from '../diff-pages.ts';
 import type { Span } from '../highlight.ts';
 import type { ReviewItem } from '../model.ts';
@@ -42,6 +42,8 @@ import { Said } from './Said.tsx';
 type Side = 'old' | 'new';
 type Sel = { path: string; side: Side; from: number; to: number };
 type LinesAnchor = Extract<Anchor, { t: 'lines' }>;
+// A line a note's cite or a proof chip names, to open the diff on.
+type Cited = { path: string; line: number; side: Side };
 // A note where it stands in this round.
 type Placed = {
   note: ReviewNote;
@@ -325,18 +327,20 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
   const drawn = !comparing && waiting.size === 0;
   useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
 
-  // A note asked for from the list: its file is opened and its line brought into sight.
-  const asked = review.focus?.note;
+  // A note asked for from the list, or a line cited on the page: its file is opened and its line
+  // brought into sight.
+  const [cited, setCited] = useState<Cited | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
   useEffect(() => {
-    if (asked === undefined) return;
-    const note = notes.find((n) => n.id === asked);
-    if (note?.anchor.t !== 'lines') return;
-    const path = note.anchor.file ?? entries[0]?.path ?? '';
+    const anchor = placeAsked(review.focus, notes);
+    if (anchor?.t !== 'lines') return;
+    const path = anchor.file ?? entries[0]?.path ?? '';
     setOnlyNew(false);
     setOpen((o) => ({ ...o, [path]: true }));
-    setTarget(asked);
-  }, [asked]);
+    const note = review.focus?.note;
+    if (note !== undefined) return setTarget(note);
+    setCited({ path, line: anchor.end ?? anchor.line, side: anchor.side });
+  }, [review.focus]);
   const reached = useCallback(() => setTarget(null), []);
 
   // Keys of this view: F goes to the next hunk that is new.
@@ -484,6 +488,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
                 placed={placed.filter((p) => p.path === entry.path)}
                 notes={notes}
                 target={entry.path === targetPath ? target : null}
+                cited={cited?.path === entry.path ? cited : null}
                 onReached={reached}
                 onWaiting={onWaiting}
               />
@@ -515,6 +520,8 @@ type FileProps = {
   placed: Placed[];
   notes: ReviewNote[];
   target: number | null;
+  // The line cited on the page, in this file.
+  cited: Cited | null;
   onReached: () => void;
   // The lines of this file are not on the screen yet, or could not be read.
   onWaiting: (path: string, waiting: boolean) => void;
@@ -709,6 +716,13 @@ function FileBody(props: FileProps & { onLong: () => void }) {
     return () => onWaiting(entry.path, false);
   }, [onWaiting, entry.path, pending]);
 
+  const { cited } = props;
+  const atCited = (line: CodeLine) =>
+    !!cited && numOf(line) === cited.line && sideOf(line) === cited.side;
+  useEffect(() => {
+    if (!cited || !file) return;
+    root.current?.querySelector('[data-cited]')?.scrollIntoView?.({ block: 'center' });
+  }, [cited, file]);
   useEffect(() => {
     if (target === null || !file) return;
     const el = root.current?.querySelector(`[data-note="${target}"]`);
@@ -890,6 +904,7 @@ function FileBody(props: FileProps & { onLong: () => void }) {
             data-kind={line.kind}
             data-moved={line.moved !== undefined ? 'true' : undefined}
             data-sel={chosen(line) ? 'true' : undefined}
+            data-cited={atCited(line) ? 'true' : undefined}
           >
             {number(line.kind === 'del' ? line : undefined, line.old, first)}
             {number(line.kind === 'del' ? undefined : line, line.new, first)}
@@ -915,6 +930,7 @@ function FileBody(props: FileProps & { onLong: () => void }) {
               data-kind={l?.kind ?? 'none'}
               data-moved={l?.moved !== undefined ? 'true' : undefined}
               data-sel={l && chosen(l) ? 'true' : undefined}
+              data-cited={l && atCited(l) ? 'true' : undefined}
             >
               {number(
                 side === 0 && l?.kind === 'ctx' ? undefined : l,
@@ -943,12 +959,16 @@ function FileBody(props: FileProps & { onLong: () => void }) {
   const chunks: Row[][] = [];
   for (let i = 0; i < rows.length; i += CHUNK) chunks.push(rows.slice(i, i + CHUNK));
   const firstPick = rows.find((r) => r.t === 'line' || r.t === 'pair');
+  // A part of a long file is drawn when it comes into sight, or at once when it holds the line
+  // asked for.
   const holdsTarget = (chunk: Row[]) =>
-    !!targetRow &&
     chunk.some((r) => {
       const lines = r.t === 'line' ? [r.line] : r.t === 'pair' ? [r.left, r.right] : [];
       return lines.some(
-        (l) => l && numOf(l) === targetRow.end && sideOf(l) === targetRow.anchor.side,
+        (l) =>
+          l &&
+          (atCited(l) ||
+            (!!targetRow && numOf(l) === targetRow.end && sideOf(l) === targetRow.anchor.side)),
       );
     });
 

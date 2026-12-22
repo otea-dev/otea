@@ -3,7 +3,7 @@ import { useFileUrl } from '../../../evidence-files.ts';
 import { language } from '../../../i18n/i18n.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import type { Evidence } from '../../../types.ts';
-import { composing, useReview } from '../context.tsx';
+import { composing, placeAsked, useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
 import { type Box, momentWord, type Side } from '../notes.ts';
 import { Zoomable } from '../phone/Zoomable.tsx';
@@ -270,11 +270,11 @@ export function VideoView({ item }: { item: ReviewItem }) {
     return () => document.removeEventListener('keydown', onKey, true);
   });
 
-  // A note chosen in the list brings its moment and its round into sight.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on the note asked for
+  // A note chosen in the list, or cited on the page, brings its moment and its round into sight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on the place asked for
   useEffect(() => {
-    const found = notes.find((n) => n.id === review.focus?.note);
-    const at = found && readTime(found.anchor);
+    const asked = placeAsked(review.focus, notes);
+    const at = asked && readTime(asked);
     if (!at) return;
     setPlaying(false);
     setShowing(at.pane);

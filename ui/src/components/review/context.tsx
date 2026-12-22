@@ -24,11 +24,18 @@ export type ReviewApi = {
   unseen?: (evidence: number) => boolean;
   // The files as the product reads them (a log, an audio): the reader it always had.
   renderFile: (file: Evidence) => React.ReactNode;
-  // Jumps to a note: the review opens its item and the view brings the place into sight.
-  focus: { note: number } | null;
+  // Where the review was asked to look, a note or a place cited on the page: it opens the item and
+  // the view brings the place into sight.
+  focus: Focus | null;
   // The file the review was opened on: a picture of several sizes starts on that one.
   startFile?: number | undefined;
 };
+
+export type Focus = { note?: number; anchor?: Anchor };
+
+// The place asked for: the cited one, or the note's.
+export const placeAsked = (focus: Focus | null, notes: readonly ReviewNote[]): Anchor | undefined =>
+  focus?.anchor ?? notes.find((n) => n.id === focus?.note)?.anchor;
 
 export const ReviewContext = createContext<ReviewApi | null>(null);
 

@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseDiff } from '../../../../src/core/diff.ts';
+import { entryOf } from '../../../../src/core/diff-index.ts';
 import { type HandInItem, NO_MARK, progressOf } from '../../../../src/core/hand-in.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { type Mounted, mount, settle, stubServer } from '../../test-dom.tsx';
@@ -87,7 +89,12 @@ beforeEach(() => {
   const served = globalThis.fetch;
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     const id = /evidence\/(\d+)\/file/.exec(String(url))?.[1];
-    return id ? Promise.resolve(new Response(BODY[Number(id)])) : served(url, init);
+    if (!id) return served(url, init);
+    const body = BODY[Number(id)] ?? '';
+    // A diff is asked for parsed, a page of its files at a time.
+    if (!String(url).includes('format=json')) return Promise.resolve(new Response(body));
+    const read = parseDiff(body).map((f) => ({ ...entryOf(f), patch: f.hunks }));
+    return Promise.resolve(new Response(JSON.stringify({ files: read, total: read.length })));
   });
 });
 afterEach(() => {
@@ -152,7 +159,7 @@ describe('a cite opens the review at its place', () => {
   });
 
   it('chooses the cell of a table', async () => {
-    await open(<Desk on={csv} start={{ place: { kind: 'cell', row: '2', col: 'precio' } }} />);
+    await open(<Desk on={csv} start={{ cited: { kind: 'cell', row: '2', col: 'precio' } }} />);
     await vi.waitFor(() =>
       expect(review().querySelector('td[data-picked="true"]')?.textContent).toContain('22'),
     );

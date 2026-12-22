@@ -22,7 +22,7 @@ import { NoteBox } from '../annotate/NoteBox.tsx';
 import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from './approve.ts';
-import { composing, type ReviewApi, ReviewContext } from './context.tsx';
+import { composing, type Focus, type ReviewApi, ReviewContext } from './context.tsx';
 import { ItemBody } from './ItemBody.tsx';
 import { itemOfFile, notesShown, type ReviewItem, roundsOf, statusOf, walk } from './model.ts';
 import {
@@ -37,7 +37,7 @@ import {
 } from './motion.ts';
 import {
   type Anchor,
-  anchorFrom,
+  anchorOfPick,
   anchorWord,
   noteAnchor,
   placeFrom,
@@ -172,10 +172,20 @@ function Shell({
   const current = itemOfFile(review, currentFile) ?? review.changed[0] ?? review.items[0];
   const status = useCallback((item: ReviewItem) => statusOf(item, marked), [marked]);
   const [railOpen, setRailOpen] = useState(false);
+  // Where the review was asked to look. A note asked for in the list is let go after a moment; a
+  // place cited on the page stands until the person goes to another file, since its view may still
+  // be reading it.
+  const [focus, setFocus] = useState<Focus | null>(null);
+  useEffect(() => {
+    if (focus?.note === undefined) return;
+    const timer = window.setTimeout(() => setFocus(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [focus]);
   const go = useCallback((item: ReviewItem | null | undefined) => {
     if (!item) return;
     setCurrentFile(item.after.id);
     setRailOpen(false);
+    setFocus(null);
   }, []);
   const step = useCallback(
     (dir: 1 | -1) => go(walk(review, status, current?.key, dir)),
@@ -274,12 +284,6 @@ function Shell({
   const [busy, setBusy] = useState(false);
   const [noteFailed, setNoteFailed] = useState(false);
   const [panel, setPanel] = useState<'none' | 'notes' | 'send'>('none');
-  const [focus, setFocus] = useState<{ note: number } | null>(null);
-  useEffect(() => {
-    if (!focus) return;
-    const timer = window.setTimeout(() => setFocus(null), 1500);
-    return () => window.clearTimeout(timer);
-  }, [focus]);
 
   // Where no round keeps a note, the review keeps it and sends it as the words of the send-back.
   const asReason = !!decide?.back?.asReason;
@@ -342,18 +346,17 @@ function Shell({
     setWriting({
       item: current.key,
       evidence: current.after.id,
-      anchor: anchorFrom(
-        start.node !== undefined
-          ? { kind: 'node', node: start.node }
-          : start.line !== undefined
-            ? { kind: 'lines', line: start.line, side: 'new', quote: start.quote ?? '' }
-            : start.quote !== undefined
-              ? { kind: 'text', quote: start.quote }
-              : { kind: 'item' },
-        { round: current.round },
-      ),
+      anchor: anchorOfPick(start, roundsOf(current)),
     });
   }, [write, start, note, current, review.loaded]);
+  // A note's cite or a proof chip on the page: the review opens at its place.
+  const cited = useRef(false);
+  useEffect(() => {
+    if (write || !start || cited.current || !current || !(review.loaded || data.failed)) return;
+    cited.current = true;
+    const anchor = anchorOfPick(start, roundsOf(current));
+    if (anchor.t !== 'item') setFocus({ anchor });
+  }, [write, start, current, review.loaded, data.failed]);
 
   // ---- judging ----
   // A verdict is on what was drawn: of a capture at several sizes, on those shown.

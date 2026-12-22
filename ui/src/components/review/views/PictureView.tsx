@@ -20,7 +20,7 @@ import { diffAsync } from '../../viewer/diff.ts';
 import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
 import { alignedDiff, type Band } from '../align-diff.ts';
-import { composing, useReview } from '../context.tsx';
+import { composing, placeAsked, useReview } from '../context.tsx';
 import { diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
@@ -332,6 +332,13 @@ export function PictureView({
       if (!found || !here || showsOn(found.side) !== which) return;
       out.push({ id: n.id, n: i + 1, rect: found.rect, label: n.text });
     });
+    // A place cited from the page with no note of this review on it is marked, with no number.
+    const cite = review.focus?.anchor;
+    if (cite && review.focus?.note === undefined) {
+      const found = rectOf(cite);
+      if (found && showsOn(found.side) === which)
+        out.push({ id: -2, n: 0, on: true, rect: found.rect, label: rv('cited') });
+    }
     const d = review.draft;
     if (d && d.item === item.key) {
       const found = rectOf(d.anchor);
@@ -388,20 +395,22 @@ export function PictureView({
   const middle = useRef(markMiddle);
   middle.current = markMiddle;
 
-  // A note chosen in the list brings its place into sight.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on the note asked for
+  // A note chosen in the list, or cited on the page, brings its place into sight: a zone or a point,
+  // or the node of a diagram.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on the place asked for, once drawn
   useEffect(() => {
-    const id = review.focus?.note;
-    const n = notes.find((x) => x.id === id);
-    if (!n || n.anchor.t !== 'zone') return;
-    const a = n.anchor;
-    if (ready)
-      camera.show({
-        x: (a.x / 100) * content.w,
-        y: (a.y / 100) * content.h,
-        w: Math.max(40, (a.w / 100) * content.w),
-        h: Math.max(40, (a.h / 100) * content.h),
-      });
+    const a = placeAsked(review.focus, notes);
+    if (!a || !ready) return;
+    const rect =
+      a.t === 'zone'
+        ? {
+            x: (a.x / 100) * content.w,
+            y: (a.y / 100) * content.h,
+            w: (a.w / 100) * content.w,
+            h: (a.h / 100) * content.h,
+          }
+        : anchorRect?.(a);
+    if (rect) camera.show({ ...rect, w: Math.max(40, rect.w), h: Math.max(40, rect.h) });
   }, [review.focus, ready]);
 
   // ---- keys of this view (the review keeps n, p, j, k, o, x) ----

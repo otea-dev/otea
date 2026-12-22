@@ -25,7 +25,7 @@ import type { Evidence } from '../../../types.ts';
 import type { ReaderDecide, ReaderNote } from '../../evidence/EvidenceViewer.tsx';
 import type { ReaderPick } from '../../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from '../approve.ts';
-import { type ReviewApi, ReviewContext } from '../context.tsx';
+import { type Focus, type ReviewApi, ReviewContext } from '../context.tsx';
 import { ItemBody } from '../ItemBody.tsx';
 import {
   countOf,
@@ -36,7 +36,7 @@ import {
   statusOf,
   walk,
 } from '../model.ts';
-import { type Anchor, anchorFrom, anchorWord, noteAnchor, type ReviewNote } from '../notes.ts';
+import { type Anchor, anchorOfPick, anchorWord, noteAnchor, type ReviewNote } from '../notes.ts';
 import { ICON, stateWord } from '../Rail.tsx';
 import { useHandIn } from '../use-hand-in.ts';
 import { rv } from '../words.ts';
@@ -237,7 +237,7 @@ function Body({
 
   const [sheet, setSheet] = useState<'list' | 'notes' | 'to' | null>(null);
   const [sizes, setSizes] = useState<Record<string, string>>({});
-  const [focus, setFocus] = useState<{ note: number } | null>(null);
+  const [focus, setFocus] = useState<Focus | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [stopped, setStopped] = useState<'newer' | 'unknown' | undefined>(undefined);
   const [notDrawn, setNotDrawn] = useState<string | undefined>(undefined);
@@ -249,6 +249,7 @@ function Body({
   const go = useCallback((to: ReviewItem | null | undefined) => {
     if (!to) return;
     setCurrentFile(to.after.id);
+    setFocus(null);
     setSheet(null);
     setRefusal(null);
     setNotDrawn(undefined);
@@ -408,18 +409,18 @@ function Body({
     openNote({
       item: current,
       evidence: current.after,
-      anchor: anchorFrom(
-        start.node !== undefined
-          ? { kind: 'node', node: start.node }
-          : start.line !== undefined
-            ? { kind: 'lines', line: start.line, side: 'new', quote: start.quote ?? '' }
-            : start.quote !== undefined
-              ? { kind: 'text', quote: start.quote }
-              : { kind: 'item' },
-        { round: current.round },
-      ),
+      anchor: anchorOfPick(start, roundsOf(current)),
     });
   }, [write, start, current?.key, review.loaded]);
+  // A note's cite or a proof chip on the page: the review opens at its place.
+  const cited = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the hand-in is read
+  useEffect(() => {
+    if (write || !start || cited.current || !current || !(review.loaded || data.failed)) return;
+    cited.current = true;
+    const anchor = anchorOfPick(start, roundsOf(current));
+    if (anchor.t !== 'item') setFocus({ anchor });
+  }, [write, start, current?.key, review.loaded, data.failed]);
 
   const api: ReviewApi = {
     phone: true,

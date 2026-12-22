@@ -2,7 +2,8 @@ import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from 'rea
 import { viewportOf } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import { Freed, isFreed } from '../evidence/Freed.tsx';
-import { useReview } from './context.tsx';
+import { findPick, revealUpright } from '../evidence/reader-pick.ts';
+import { placeAsked, useReview } from './context.tsx';
 import type { ReviewItem } from './model.ts';
 import { CodeView } from './views/CodeView.tsx';
 import { DataReview } from './views/DataView.tsx';
@@ -84,6 +85,28 @@ function OtherView({ item }: { item: ReviewItem }) {
   const drawn = useDrawn(box);
   const { showing } = review;
   useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
+  // A line or a phrase cited on the page is lit once the reader has drawn it.
+  const asked = placeAsked(review.focus, review.notesOf(item));
+  const line = asked?.t === 'lines' ? asked.line : undefined;
+  const quote = asked?.t === 'lines' || asked?.t === 'text' ? asked.quote : undefined;
+  useEffect(() => {
+    const node = box.current;
+    if (!node || !drawn || (line === undefined && !quote)) return;
+    let tries = 0;
+    let frame = 0;
+    const light = () => {
+      const el = findPick(node, {
+        ...(line === undefined ? {} : { line }),
+        ...(quote ? { quote } : {}),
+      });
+      if (el) {
+        el.setAttribute('data-picked', 'true');
+        revealUpright(el);
+      } else if (tries++ < 90) frame = requestAnimationFrame(light);
+    };
+    light();
+    return () => cancelAnimationFrame(frame);
+  }, [drawn, line, quote]);
   return (
     <div className="rv-other">
       <div className="rv-other-in" ref={box}>

@@ -2,6 +2,7 @@ import type { ItemNote } from '../../../../src/core/board/notes.ts';
 import { type Place, placeOf } from '../../../../src/core/note-place.ts';
 import type { NoteAnchorInput } from '../../api.ts';
 import { language } from '../../i18n/i18n.ts';
+import type { ReaderPick } from '../evidence/reader-pick.ts';
 
 // Where a note of the review is, as the views say it (`Anchor`) and as it is kept (the typed `Place`
 // of core/note-place.ts, the one every surface and the agent read). The two hold the same kinds; an
@@ -159,6 +160,12 @@ export function noteAnchor(evidence: number, anchor: Anchor, rounds: Rounds): No
     place: placeFrom(anchor, rounds),
     ...(earlier && rounds.priorRound ? { round: rounds.priorRound } : {}),
   };
+}
+
+// The place a note's cite or a proof chip on the page names, for the review to open on it.
+export function anchorOfPick(pick: ReaderPick, rounds: Rounds): Anchor {
+  const { cited, phrase: _phrase, ...legacy } = pick;
+  return anchorFrom(cited ?? placeOf(legacy), rounds);
 }
 
 // A note kept on the item, as the review draws it.

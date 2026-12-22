@@ -3,7 +3,7 @@ import { useFileUrl } from '../../../evidence-files.ts';
 import { diffText } from '../../../text-diff.ts';
 import type { OpenPdf } from '../../evidence/pdf-engine.ts';
 import { diffSync } from '../../viewer/diff.ts';
-import { composing, type ReviewApi, ReviewContext, useReview } from '../context.tsx';
+import { composing, placeAsked, type ReviewApi, ReviewContext, useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
 import type { ReviewNote, Side } from '../notes.ts';
 import { fetchBytes } from '../use-text.ts';
@@ -311,18 +311,18 @@ export function PdfView({ item }: { item: ReviewItem }) {
     return () => document.removeEventListener('keydown', onKey, true);
   });
 
-  // A note chosen in the list brings its page into sight.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on the note asked for
+  // A note chosen in the list, or cited on the page, brings its page into sight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on the place asked for, once read
   useEffect(() => {
-    const found = review.notesOf(item).find((n) => n.id === review.focus?.note);
-    if (found?.anchor.t !== 'zone' || !found.anchor.page) return;
-    const { page, side } = found.anchor;
+    const asked = placeAsked(review.focus, review.notesOf(item));
+    if (asked?.t !== 'zone' || !asked.page) return;
+    const { page, side } = asked;
     const entry = entries.find((e) => pageOf(e, side ?? 'after') === page - 1);
     if (!entry) return;
     setOnlyChanged(false);
     setWay('pictures');
     setAt(entry.key);
-  }, [review.focus]);
+  }, [review.focus, compared]);
 
   // Seen by the person: a page is drawn on the screen (its picture, or its words marked) and every
   // page could be compared. A cut document never counts.
