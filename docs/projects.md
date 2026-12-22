@@ -65,16 +65,21 @@ Deleting takes all of that project and nothing else: its data folder (database, 
 ## Disk space
 
 ```sh
-otea space                        # what the project takes, and what each time would free
+otea space                        # what the project takes, what each time would free and what waits in the trash
 otea space free-after 90          # free the heavy files of items closed 90 days ago, from now on
 otea space free-after never       # the default: nothing is freed
+otea space restore TASKS-12       # bring back that item's files from the trash
 ```
 
-Otea frees nothing on its own unless you choose a time: 30, 90 or 180 days after an item closes, in Settings, **Disk space** (the desk of this computer only), or with `otea space free-after`. Before anything goes it says how much, from how many items and what stays, and asks you to confirm (`--yes` in a script): **what is freed cannot be brought back**. From then on the desk server frees what comes due.
+Otea frees nothing on its own unless you choose a time: 30, 90 or 180 days after an item closes, in Settings, **Disk space** (the desk of this computer only), or with `otea space free-after`. Before anything moves it says how much, from how many items and what stays, and asks you to confirm (`--yes` in a script). From then on the desk server frees what comes due.
 
-What goes is the heavy files of items that are done or discarded: captures, videos and sound, any other file of 256 KB or more, their previews and the copies agents open. What stays is every text, note, decision and the whole history, and the name, size and date of every file. Links and item pages keep working, and where a file was, the page says it was freed and when.
+What goes is the heavy files of items that are done or discarded: captures, videos and sound, and any other file of 256 KB or more. What stays is every text, note, decision and the whole history, and the name, size and date of every file. Links and item pages keep working, and where a file was, the page says it was freed and when.
 
-A file is kept as its bytes are: while an open item, a closed one that is not due yet, the conversation or Notes also holds the same file, it stays. Nothing outside this project's folder in the Otea home is touched, no link is followed, and a project that keeps its data in `.otea/` inside its repository frees nothing. What is freed is written down before it is deleted, so a computer that stops half way finishes it the next time, and it is said only once it is gone. Once, when Otea's data on the computer passes 1 GB, the guide says so and leads to the setting. Only the person chooses: an agent is refused, and a paired phone has no way to it.
+**The trash.** A freed file waits 7 days in the project's own trash (`trash/` in its data folder) before it is really deleted. Meanwhile the item says when it will be deleted and offers **Bring it back**; Settings lists what waits, item by item; `otea space restore <item>` does the same. A file you bring back is kept and never freed again. It also comes back on its own when its item is opened again, when the same file is attached again, or when you choose **Never** or a longer time than the item has been closed. Space is said as freed only once it has left the disk; what waits in the trash is said apart. Previews are made from the file, so they go at once, with no trash, and are made again when somebody opens the file.
+
+**Days are counted as lived**, for how long an item has been closed and for the days in the trash, as for [a deleted project](#deleting-a-project): each look adds the time since the last one, at most one day and never more than the computer's uptime says, so a clock that jumps forward frees nothing early, and a computer that is mostly off takes longer. Everything is judged again just before a file moves and just before it is deleted.
+
+A file is kept as its bytes are: while an open item, a closed one that is not due yet, the conversation or Notes also holds the same file, it stays. Nothing outside this project's folder in the Otea home is touched, no link is followed, and a project that keeps its data in `.otea/` inside its repository frees nothing. Each step is written down, so a computer that stops half way finishes it the next time. Once for each project, when its data passes 1 GB, the guide says so and leads to its setting. Only the person chooses and brings back: an agent is refused, and a paired phone has no way to it.
 
 ## Moving a local project to common storage
 

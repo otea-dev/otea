@@ -40,6 +40,16 @@ describe('a freed file on the item page', () => {
     expect(html).not.toContain('ev-read');
   });
 
+  it('says until when the trash keeps it, and only the first once it is deleted', () => {
+    setLanguage('es');
+    const waiting = { ...freed, deletesAt: '2026-05-10T12:00:00Z' };
+    const html = renderToStaticMarkup(<EvidenceList evidence={[waiting]} canWrite />);
+    expect(html).toContain('Archivo liberado el 3 may 2026; se borra el 10 may 2026');
+    expect(html).toContain('en la papelera hasta entonces');
+    const gone = renderToStaticMarkup(<EvidenceList evidence={[freed]} canWrite />);
+    expect(gone).not.toContain('se borra');
+  });
+
   it('says it in the list of files, signed in or not', () => {
     for (const canWrite of [true, false]) {
       const html = renderToStaticMarkup(<EvidenceList evidence={[freed]} canWrite={canWrite} />);
