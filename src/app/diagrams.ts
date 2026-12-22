@@ -14,7 +14,7 @@ import {
 } from '../core/diagram.ts';
 import { decodeText } from '../core/diff.ts';
 import { OteaError } from '../core/errors.ts';
-import type { AnyPlace } from '../core/note-place.ts';
+import { type AnyPlace, proposedArrowId } from '../core/note-place.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { type EvidenceRecord, selectEvents, selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
@@ -173,6 +173,8 @@ export function placeOfNote(
   file: EvidenceRecord,
   place: AnyPlace,
   together: readonly NewBox[] = [],
+  // The note being changed, which takes no id from itself.
+  except?: number,
 ): { place: AnyPlace } | { error: string } {
   if (place.kind !== 'node' && place.kind !== 'edge' && place.kind !== 'proposal') return { place };
   const read = file.kind === 'diagram' ? docOfEvidence(project, file) : undefined;
@@ -181,14 +183,18 @@ export function placeOfNote(
     const why = read ? `Otea cannot read it (${read.why})` : 'it is no diagram';
     return { error: `${file.filename} has nothing to point at: ${why}` };
   }
-  const proposed = notesOf(selectEvents(project.db, file.itemId)).flatMap(({ anchor, answer }) => {
-    const said = anchor?.evidence === file.id ? anchor.place : undefined;
-    return said?.kind === 'proposal' && said.op === 'add-node' && said.id !== undefined
-      ? [{ id: said.id, label: said.label, open: !answer }]
-      : [];
+  const onIt = notesOf(selectEvents(project.db, file.itemId)).flatMap((note) => {
+    const said = note.anchor?.evidence === file.id ? note.anchor.place : undefined;
+    return note.note !== except && said?.kind === 'proposal' ? [{ said, open: !note.answer }] : [];
   });
+  const proposed = onIt.flatMap(({ said, open }) =>
+    said.op === 'add-node' && said.id !== undefined
+      ? [{ id: said.id, label: said.label, open }]
+      : [],
+  );
   return placeOnDiagram(place, read.doc, file.filename, {
     taken: proposed.filter(({ open }) => open).map(({ id }) => id),
     joinable: [...proposed, ...together.filter(({ evidence }) => evidence === file.id)],
+    arrows: onIt.flatMap(({ said }) => (said.op === 'add-edge' ? [proposedArrowId(said)] : [])),
   });
 }

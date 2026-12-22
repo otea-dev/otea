@@ -1183,6 +1183,7 @@ export function Triage() {
       left: threadOf(block, view.events),
       pending: (n) => n.review !== undefined && n.step === at.step,
       onWithdraw: (n) => app.withdrawNote(id, n).then(() => true, failed),
+      onChange: (n, proposal) => app.changeProposal(id, n, proposal).then(() => true, failed),
     };
   };
 

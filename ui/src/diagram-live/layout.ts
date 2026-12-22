@@ -14,6 +14,19 @@ export const ZONE_PAD = { x: 26, top: 50, bottom: 26 };
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Positions = Record<string, Point>;
 
+// An id is the agent's word and may be a name every object has (`constructor`, `__proto__`): a place
+// is read only when it is the record's own, and written as one.
+export const spotOf = (from: Readonly<Positions>, id: string): Point | undefined =>
+  Object.hasOwn(from, id) ? from[id] : undefined;
+export function setSpot(into: Positions, id: string, point: Point): void {
+  Object.defineProperty(into, id, {
+    value: point,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
 type Item = { id: string; w: number; h: number; zone: boolean };
 
 const COL_GAP = 96;
@@ -107,8 +120,8 @@ function columns(
 ): Positions {
   const down = flow(nodes, edges, zones, 'TB', 'TB').at;
   const order = (a: DrawnNode, b: DrawnNode) => {
-    const p = down[a.id] as Point;
-    const q = down[b.id] as Point;
+    const p = spotOf(down, a.id) as Point;
+    const q = spotOf(down, b.id) as Point;
     return p.y - q.y || p.x - q.x;
   };
   const groups = new Map<string, DrawnNode[]>();
@@ -123,7 +136,8 @@ function columns(
     list.forEach((n, i) => {
       // An odd last one stands in the middle.
       const alone = i === list.length - 1 && i % 2 === 0;
-      out[n.id] = { x: alone ? step.x / 2 : (i % 2) * step.x, y: y + Math.floor(i / 2) * step.y };
+      const x = alone ? step.x / 2 : (i % 2) * step.x;
+      setSpot(out, n.id, { x, y: y + Math.floor(i / 2) * step.y });
     });
     y += Math.ceil(list.length / 2) * step.y + ZONE_PAD.top + ZONE_PAD.bottom + 8;
   }
@@ -208,10 +222,13 @@ function flow(
     for (const i of items) {
       const p = at.get(i.id) as Point;
       const sub = inside.get(i.id);
-      if (!sub) out[i.id.slice(2)] = { x: p.x - minX, y: p.y - minY };
+      if (!sub) setSpot(out, i.id.slice(2), { x: p.x - minX, y: p.y - minY });
       else
         for (const [id, q] of Object.entries(sub.at))
-          out[id] = { x: p.x - minX + ZONE_PAD.x + q.x, y: p.y - minY + ZONE_PAD.top + q.y };
+          setSpot(out, id, {
+            x: p.x - minX + ZONE_PAD.x + q.x,
+            y: p.y - minY + ZONE_PAD.top + q.y,
+          });
     }
     return items.length ? { at: out, w: maxX - minX, h: maxY - minY } : { at: {}, w: 0, h: 0 };
   };
@@ -243,7 +260,7 @@ export function zoneRects(
     seen.add(z.id);
     const parts: Rect[] = [];
     for (const n of nodes) {
-      const p = at[n.id];
+      const p = spotOf(at, n.id);
       if (n.zone === z.id && p) parts.push({ ...p, w: BOX.w, h: BOX.h });
     }
     for (const child of zones) {
@@ -282,7 +299,7 @@ export function placeNew(
   for (const id of ids) delete out[id];
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const waiting = [...ids].filter((id) => byId.has(id));
-  const known = (id: string) => out[id];
+  const known = (id: string) => spotOf(out, id);
   waiting.sort((a, b) => neighbours(b) - neighbours(a));
   function neighbours(id: string): number {
     return edges.filter((e) => (e.from === id && known(e.to)) || (e.to === id && known(e.from)))
@@ -302,7 +319,7 @@ export function placeNew(
       if (up) wishes.push({ x: up.x + step, y: up.y });
       if (down) wishes.push({ x: down.x - step, y: down.y });
     }
-    const placed = nodes.filter((x) => out[x.id]);
+    const placed = nodes.filter((x) => known(x.id));
     const rects = zoneRects(placed, zones, out);
     const own = n.zone ? rects.get(n.zone) : undefined;
     const mean = (ps: Point[]) => ({
@@ -341,7 +358,7 @@ export function placeNew(
     };
     if (own)
       for (const x of placed) {
-        const r = { ...(out[x.id] as Point), w: BOX.w, h: BOX.h };
+        const r = { ...(known(x.id) as Point), w: BOX.w, h: BOX.h };
         if (!within(x.zone) && !overlaps(own, r, near)) foreign.push(r);
       }
     let best: { p: Point; cost: number } | undefined;
@@ -355,7 +372,7 @@ export function placeNew(
         const crowds = (x: DrawnNode) =>
           overlaps(
             box,
-            { ...(out[x.id] as Point), w: BOX.w, h: BOX.h },
+            { ...(known(x.id) as Point), w: BOX.w, h: BOX.h },
             joined.has(x.id) ? 64 : 24,
           );
         if (placed.some(crowds)) continue;
@@ -379,12 +396,15 @@ export function placeNew(
       }
     }
     // With no spot clear of the other zones, at least one that covers no box.
-    out[id] =
+    setSpot(
+      out,
+      id,
       best?.p ??
-      clearOf(
-        wish,
-        placed.map((x) => out[x.id] as Point),
-      );
+        clearOf(
+          wish,
+          placed.map((x) => known(x.id) as Point),
+        ),
+    );
   }
   return out;
 }
@@ -419,11 +439,47 @@ export function arrange(
   const fixed: Positions = {};
   const missing = new Set<string>();
   for (const n of view.nodes) {
-    const p = held[n.id];
-    if (p) fixed[n.id] = p;
+    const p = spotOf(held, n.id);
+    if (p) setSpot(fixed, n.id, p);
     else missing.add(n.id);
   }
   if (!missing.size) return fixed;
   if (!Object.keys(fixed).length) return autoLayout(view.nodes, view.edges, view.zones, aspect);
+  if (missing.size > MANY) return below(fixed, view, missing, aspect);
   return placeNew(fixed, view.nodes, view.edges, view.zones, missing);
+}
+
+// Past this many new boxes a spot is not searched for each: that froze the page for seconds and,
+// with no room left near their neighbours, stood them one on another.
+const MANY = 40;
+
+// The new boxes laid out among themselves, under all that is already placed.
+function below(
+  fixed: Positions,
+  view: Parameters<typeof arrange>[0],
+  missing: ReadonlySet<string>,
+  aspect: number,
+): Positions {
+  const fresh = view.nodes.filter((n) => missing.has(n.id));
+  const among = view.edges.filter((e) => missing.has(e.from) && missing.has(e.to));
+  const block = autoLayout(fresh, among, view.zones, aspect);
+  const held = view.nodes.filter((n) => !missing.has(n.id));
+  const under = union([
+    ...zoneRects(held, view.zones, fixed).values(),
+    ...held.map((n) => ({ ...(spotOf(fixed, n.id) as Point), w: BOX.w, h: BOX.h })),
+  ]) as Rect;
+  const top = union([...zoneRects(fresh, view.zones, block).values()]);
+  const spots = Object.values(block);
+  const x = under.x - Math.min(...spots.map((p) => p.x), top?.x ?? Number.POSITIVE_INFINITY);
+  const y =
+    under.y +
+    under.h +
+    ROW_GAP * 2 -
+    Math.min(...spots.map((p) => p.y), top?.y ?? Number.POSITIVE_INFINITY);
+  const out: Positions = { ...fixed };
+  for (const n of fresh) {
+    const p = spotOf(block, n.id) as Point;
+    setSpot(out, n.id, { x: Math.round(p.x + x), y: Math.round(p.y + y) });
+  }
+  return out;
 }

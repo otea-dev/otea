@@ -597,6 +597,15 @@ export type NoteAnchorRequest = {
 
 export type NoteRequest = { text: string; anchor?: NoteAnchorRequest };
 
+const PlaceBody = z.object({ place: z.unknown() });
+
+// A proposed change of a diagram as it should be now: the place, checked where it is kept.
+export async function placeRequest(c: Context): Promise<{ place: unknown }> {
+  const parsed = PlaceBody.safeParse(await c.req.json().catch(() => undefined));
+  if (!parsed.success) throw new RejectedRequest(400, 'invalid_body', 'Expected {"place": object}');
+  return { place: parsed.data.place };
+}
+
 const AnswerBody = z.object({ text: z.string() });
 
 // The person's answer to an agent's question: its text.
@@ -727,9 +736,16 @@ const LayoutBody = z.object({
   file: z.string().min(1).max(300),
   // A box of a Mermaid file is named as the file names it, however long: which ids are boxes is
   // asked of the diagram (app/diagram-layout.ts), and the body's own limit bounds them.
+  // Read as a list of pairs: a zod record passes over a box named `__proto__`.
   positions: z
-    .record(z.string(), z.object({ x: Coordinate, y: Coordinate }).nullable())
-    .refine((boxes) => Object.keys(boxes).length <= DIAGRAM_LIMITS.nodes),
+    .preprocess(
+      (value) =>
+        value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null,
+      z
+        .array(z.tuple([z.string(), z.object({ x: Coordinate, y: Coordinate }).nullable()]))
+        .max(DIAGRAM_LIMITS.nodes),
+    )
+    .transform((boxes) => Object.fromEntries(boxes)),
 });
 
 // Where the person put boxes of a diagram, by their ids; null takes one's place back.

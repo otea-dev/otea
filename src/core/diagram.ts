@@ -33,7 +33,14 @@ export type DiagramNode = {
   zone?: string;
 };
 
-export type DiagramEdge = { from: string; to: string; label?: string; dashed: boolean };
+// `headless`: written with no arrowhead (`---`, `-.-`).
+export type DiagramEdge = {
+  from: string;
+  to: string;
+  label?: string;
+  dashed: boolean;
+  headless?: true;
+};
 
 export type DocZone = { id: string; label: string; parent?: string; color?: Hue };
 
@@ -193,7 +200,11 @@ function parseMermaid(source: string): Parsed {
         return fail(index + 1, `expected an edge such as --> before "${rest}"`, 'edge', rest);
       const [arrow, kind = '', inline, piped] = edge;
       const text = oneLine(piped ?? inline ?? '');
-      pending = { dashed: kind.startsWith('-.'), ...(text ? { label: text } : {}) };
+      pending = {
+        dashed: kind.startsWith('-.'),
+        ...(text ? { label: text } : {}),
+        ...(kind === '---' || kind === '-.-' ? { headless: true as const } : {}),
+      };
       rest = rest.slice(arrow.length).trim();
       if (rest === '') return fail(index + 1, 'an edge needs a node after it', 'edgeEnd');
     }
@@ -252,8 +263,9 @@ export type DocNode = {
   status?: string;
   description?: string;
   files?: string[];
-  // How the agent asks it to look. The person's own choice on the canvas wins over these, and no
-  // change of them counts as a change between rounds.
+  // How the file asks it to look. The person's own choice on the canvas wins over these, and no
+  // change of them counts as a change between rounds; except the shape of a Mermaid node, which is
+  // part of what it draws (`( )` rounded, `{ }` a decision).
   shape?: BoxShape;
   color?: Hue;
   icon?: IconName;
@@ -267,6 +279,8 @@ export type DocEdge = {
   style?: EdgeStyle;
   color?: Hue;
   line?: Line;
+  // Mermaid's: a line with no arrowhead.
+  arrow?: 'none';
 };
 
 // `from`: read from Mermaid, whose arrows have no id of their own (see `docOfMermaid`).
@@ -486,13 +500,16 @@ export function docOfMermaid(diagram: Diagram): DiagramDoc {
     format: 1,
     from: 'mermaid',
     zones: diagram.zones ?? [],
-    nodes: diagram.nodes.map(({ id, title, sub, zone }) => ({
+    nodes: diagram.nodes.map(({ id, title, sub, zone, shape }) => ({
       id,
       label: title,
       ...optional('description', sub),
       ...optional('zone', zone),
+      ...(shape === 'box'
+        ? {}
+        : { shape: shape === 'round' ? ('rounded' as const) : ('diamond' as const) }),
     })),
-    edges: diagram.edges.map(({ from, to, label, dashed }) => {
+    edges: diagram.edges.map(({ from, to, label, dashed, headless }) => {
       const key = `${from}->${to}`;
       const nth = (between.get(key) ?? 0) + 1;
       between.set(key, nth);
@@ -502,6 +519,7 @@ export function docOfMermaid(diagram: Diagram): DiagramDoc {
         to,
         ...optional('label', label),
         ...(dashed ? { style: 'async' as const } : {}),
+        ...(headless ? { arrow: 'none' as const } : {}),
       };
     }),
   };
@@ -553,6 +571,11 @@ function drawnOf(doc: DiagramDoc): Diagram {
 
 const DESCRIPTION_SHOWN = 160;
 
+// A kind, a state or a path as it is when it is one plain word, else quoted: never read as more
+// of the line than it is.
+const bare = (text: string) =>
+  /^[\p{L}\p{N}_./\\@-]+$/u.test(text) ? text : quoteAgent(text, 300);
+
 // The looks a file asks for, as the file names them.
 const looksSaid = (of: {
   shape?: string;
@@ -572,12 +595,12 @@ export function diagramText(doc: DiagramDoc): string[] {
       `${id} ${quoteAgent(label)}${parent === undefined ? '' : ` in ${parent}`}${looksSaid({ ...(color ? { color } : {}) })}`,
   );
   const nodes = doc.nodes.map((node) => {
-    const kind = node.kind === undefined ? '' : ` [${node.kind}]`;
+    const kind = node.kind === undefined ? '' : ` [${bare(node.kind)}]`;
     const zone = node.zone === undefined ? '' : ` in ${node.zone}`;
     const about =
       node.description === undefined ? '' : `: ${quoteAgent(node.description, DESCRIPTION_SHOWN)}`;
-    const status = node.status === undefined ? '' : ` · status: ${node.status}`;
-    const files = node.files === undefined ? '' : ` · files: ${node.files.join(', ')}`;
+    const status = node.status === undefined ? '' : ` · status: ${bare(node.status)}`;
+    const files = node.files === undefined ? '' : ` · files: ${node.files.map(bare).join(', ')}`;
     return `  ${node.id} ${quoteAgent(node.label)}${kind}${zone}${about}${status}${files}${looksSaid(node)}`;
   });
   const ids = new Set(doc.edges.map(({ id }) => id));
@@ -725,6 +748,8 @@ const edgeName = (doc: DiagramDoc, { from, to, label }: DocEdge) =>
 export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramChange[] {
   const pairs = pairedEdges(before, after);
   const kept = new Set(pairs.values());
+  // A JSON file's `shape` is a look and changes nothing; a Mermaid one's is what it draws.
+  const drawn = before.from === 'mermaid' && after.from === 'mermaid';
   return [
     ...(before.title === after.title
       ? []
@@ -744,6 +769,7 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
       status: ({ status }) => status,
       description: ({ description }) => description,
       files: ({ files }) => files?.join(', '),
+      shape: ({ shape }) => (drawn ? (shape ?? 'box') : 'box'),
     }),
     ...after.edges
       .filter((edge) => !kept.has(edge))
@@ -767,6 +793,7 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
         to: ({ to }) => to,
         label: ({ label }) => label,
         style: ({ style }) => style ?? 'sync',
+        arrow: ({ arrow }) => arrow ?? 'end',
       });
       return fields.length === 0
         ? []
@@ -806,8 +833,13 @@ export function diagramChangeText(change: DiagramChange): string {
 export type ProposedBox = { id: string; label: string };
 
 // What the person has proposed on a file besides what it holds: the ids `taken` by new boxes still
-// open, and the boxes a new arrow may join (those, and the ones proposed in the same batch).
-export type Proposed = { taken: readonly string[]; joinable: readonly ProposedBox[] };
+// open, the boxes a new arrow may join (those, and the ones proposed in the same batch), and the
+// new arrows a note may be on.
+export type Proposed = {
+  taken: readonly string[];
+  joinable: readonly ProposedBox[];
+  arrows?: readonly string[];
+};
 
 // A place on this diagram, checked against what it holds, with the names it has for what the place
 // points at (names the caller sends are not taken); or why it points at nothing.
@@ -837,6 +869,8 @@ function resolved(place: AnyPlace, doc: DiagramDoc, file: string, proposed: Prop
   const ends = ({ from, to, label }: DocEdge) =>
     `${boxNamed(from, nodeName(from))} → ${boxNamed(to, nodeName(to))}${label === undefined ? '' : ` ${quoteAgent(label)}`}`;
   if (place.kind === 'edge') {
+    // One the person proposed is in the file only once the agent draws it.
+    if (proposed.arrows?.includes(place.edge)) return { kind: 'edge', edge: place.edge };
     return { kind: 'edge', edge: place.edge, name: ends(edge(place.edge)) };
   }
   if (place.kind === 'node') {

@@ -623,6 +623,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             !!reviewing && n.review !== undefined && n.step === reviewing.id && n.round === round,
           onEdit: (n, text) => app.editNote(item.id, n, text).then(() => true, notChanged),
           onWithdraw: (n) => app.withdrawNote(item.id, n).then(() => true, notChanged),
+          onChange: (n, proposal) =>
+            app.changeProposal(item.id, n, proposal).then(() => true, notChanged),
           ...(canNote ? { agent: { name: noteTo ?? null } } : {}),
         }
       : undefined;

@@ -38,6 +38,10 @@ export type Place =
 
 export type EdgeStyle = 'sync' | 'async' | 'secret';
 
+// A proposed arrow has no id in the format: a note on one names it by its two ends.
+export const proposedArrowId = (arrow: { from: string; to: string }): string =>
+  `new:${arrow.from}->${arrow.to}`;
+
 // What the person proposes for a diagram. The names (`name`, `fromName`, `zoneName`...) and what was
 // there (`was`, `fromZone`) are Otea's reading of the file when the note was left
 // (core/diagram.ts, `placeOnDiagram`); what the person wrote is in `label`, `to` and `nodeKind`.

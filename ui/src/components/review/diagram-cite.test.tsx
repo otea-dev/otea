@@ -2,14 +2,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ItemNote } from '../../../../src/core/board/notes.ts';
 import type { AnyPlace } from '../../../../src/core/note-place.ts';
-import { NOW } from '../../derive/fixtures.ts';
+import { NOW, officialType } from '../../derive/fixtures.ts';
 import { type Mounted, mount, press, settle } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
+import { historyOf } from '../../views/detail/history.ts';
 import { Thread } from '../../views/detail/NotesThread.tsx';
 import { READ_AT, type ReaderPick } from '../evidence/reader-pick.ts';
 import { type ReviewApi, ReviewContext } from './context.tsx';
 import type { ReviewItem } from './model.ts';
-import { anchorOfPick, type ReviewNote } from './notes.ts';
+import { anchorOfPick, noteFrom, type ReviewNote } from './notes.ts';
 import { DiagramView } from './views/DiagramView.tsx';
 
 // A note on an arrow, a box or a proposed change of a diagram, opened from its cite and read beside
@@ -69,6 +70,44 @@ describe('the cite of a note on a diagram', () => {
     expect(await cited({ kind: 'proposal', op: 'remove', node: 'b', name: 'Pay' })).toEqual([
       { t: 'node', node: 'b' },
     ]);
+  });
+});
+
+// A proposed change has no words of the person's: what it asks for stands where they would.
+describe('a proposed change, wherever a note is shown', () => {
+  const asked: ItemNote = {
+    ...noteOn({ kind: 'proposal', op: 'add-node', id: 'cache', label: 'Cache' }),
+    text: '',
+  };
+  const words = 'New box: Cache';
+
+  it('says itself in the item page’s notes', () => {
+    page = mount(<Thread notes={[asked]} evidence={[file(2)]} now={NOW} agent="quill" />);
+
+    expect(page.root.querySelector('.nt-q')?.textContent).toBe(words);
+  });
+
+  it('says itself in the item’s history', () => {
+    const [line] = historyOf(
+      [
+        {
+          id: 1,
+          type: 'note_left',
+          actor: { kind: 'human', name: 'human' },
+          at: asked.at,
+          data: { note: 1, text: '', anchor: asked.anchor },
+        },
+      ],
+      officialType('bug-triage'),
+      (s) => s,
+      NOW,
+    );
+
+    expect(line?.quote).toBe(words);
+  });
+
+  it('says itself in the review’s own notes, the phone’s included', () => {
+    expect(noteFrom(asked, () => undefined, true).text).toBe(words);
   });
 });
 

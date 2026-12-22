@@ -5,6 +5,7 @@
 import { memo, useRef } from 'react';
 import type { BoxShape, Hue, IconName } from '../../../src/core/diagram-look.ts';
 import { t } from '../i18n/i18n.ts';
+import { selectOnce } from './focus.ts';
 import { ICON_SET } from './icons.ts';
 import { kindWord } from './kinds.ts';
 import { outlineOf } from './looks.ts';
@@ -142,10 +143,7 @@ export const Box = memo(function Box({
           className="dl-rename"
           defaultValue={node.label}
           aria-label={t('live.boxName')}
-          ref={(el) => {
-            el?.focus();
-            el?.select();
-          }}
+          ref={selectOnce}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === 'Enter') onRenamed(e.currentTarget.value);

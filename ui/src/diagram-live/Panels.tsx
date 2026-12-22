@@ -178,7 +178,7 @@ export function ChangesPanel(props: ChangesProps) {
                   >
                     {proposalSay(m.proposal)}
                   </button>
-                  {m.sent ? null : (
+                  {m.sent || m.fixed ? null : (
                     <button type="button" onClick={() => props.onWithdraw(m.note)}>
                       {t('live.card.undo')}
                     </button>
@@ -202,6 +202,7 @@ export function ChangesPanel(props: ChangesProps) {
                 text={n.text}
                 earlier={n.earlier}
                 stale={!!n.stale}
+                there={n.there}
                 where={target ? targetName(drawn, target) : n.where}
                 onShow={target ? () => props.onGo(target) : undefined}
               />

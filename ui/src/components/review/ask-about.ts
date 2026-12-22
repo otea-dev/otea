@@ -16,7 +16,8 @@ export function askAbout({
   note,
   words,
   keep,
-}: Pick<AskAbout, 'words' | 'keep'> & {
+  unheard,
+}: Pick<AskAbout, 'words' | 'keep' | 'unheard'> & {
   // The item the review is of, by its id.
   item: string;
   note: ReaderNote | undefined;
@@ -25,6 +26,7 @@ export function askAbout({
   return {
     to: agent ? 'agent' : 'assistant',
     ...(agent?.name ? { agent: agent.name } : {}),
+    ...(!agent && unheard ? { unheard } : {}),
     words,
     keep,
     send: async (on, evidence, anchor, text, about) => {

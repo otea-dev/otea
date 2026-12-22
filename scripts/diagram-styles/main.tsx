@@ -105,7 +105,10 @@ function Canvas({ sample, phone }: { sample: Sample; phone: boolean }) {
           setMine((of) => [...of, { note: of.length + 1, proposal, sent: false }]);
           return true;
         }}
-        onWithdraw={async (note) => setMine((of) => of.filter((m) => m.note !== note))}
+        onWithdraw={async (note) => {
+          setMine((of) => of.filter((m) => m.note !== note));
+          return true;
+        }}
       />
     </div>
   );

@@ -15,8 +15,9 @@ import { kindWord } from './kinds.ts';
 import type { Dressed } from './looks.ts';
 import type { Drawn, DrawnEdge, DrawnNode, Target } from './model.ts';
 
-// A change the person proposed, and the note of the round that holds it.
-export type Mine = { note: number; proposal: Proposal; sent: boolean };
+// A change the person proposed, and the note of the round that holds it. `fixed`: it cannot be
+// taken back from here.
+export type Mine = { note: number; proposal: Proposal; sent: boolean; fixed?: boolean };
 
 // A note on the diagram, numbered as the review numbers it.
 export type Said = {
@@ -29,9 +30,12 @@ export type Said = {
   where?: string | undefined;
   // Still to go with this review.
   pending: boolean;
-  // Written on an earlier round, and whether its place changed since.
+  // Written on an earlier round, whether its place changed since, and whether what it asked to add
+  // is there now.
   earlier?: number;
   stale?: boolean;
+  there?: boolean;
+  fixed?: boolean;
 };
 
 export type Asking = {
@@ -52,6 +56,7 @@ export type CardActions = {
   restyle: (edge: string, style: EdgeStyle) => void;
   remove: (t: Target) => void;
   moveZone: (node: string, zone: string | undefined) => void;
+  connect: (from: string, to: string) => void;
   asked: () => void;
 };
 
@@ -293,7 +298,7 @@ export function Card({
         {mine.map((m) => (
           <p key={m.note} className="dl-mine">
             <span>{proposalSay(m.proposal)}</span>
-            {m.sent ? null : (
+            {m.sent || m.fixed ? null : (
               <button type="button" onClick={() => actions.withdraw(m.note)}>
                 {t('live.card.undo')}
               </button>
@@ -369,11 +374,11 @@ export function Card({
                   <p>{n.text}</p>
                   {n.earlier === undefined ? null : (
                     <p className="dl-hint">
-                      {n.stale ? `${cw('note.stale')} · ` : ''}
+                      {n.there ? `${t('live.there')} · ` : n.stale ? `${cw('note.stale')} · ` : ''}
                       {cw('note.earlier', { n: n.earlier })}
                     </p>
                   )}
-                  {n.pending ? (
+                  {n.pending && !n.fixed ? (
                     <button type="button" onClick={() => actions.withdraw(n.id)}>
                       {t('live.card.remove')}
                     </button>
@@ -422,6 +427,19 @@ export function Card({
                     {node ? t('live.card.rename') : t('live.card.relabel')}
                   </Button>
                 )}
+                {node && !removing ? (
+                  <Choose
+                    label={t('live.card.connect')}
+                    value={t('live.card.connect')}
+                    options={drawn.nodes
+                      .filter(
+                        (n) =>
+                          n.id !== node.id && n.mark !== 'removed' && !n.mine.includes('removed'),
+                      )
+                      .map((n) => ({ value: n.id, word: n.label }))}
+                    onPick={(v) => actions.connect(node.id, v)}
+                  />
+                ) : null}
                 {node && !removing ? (
                   <Choose
                     label={t('live.card.moveLabel')}

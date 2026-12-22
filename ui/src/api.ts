@@ -472,6 +472,11 @@ export async function withdrawNote(id: string, note: number): Promise<void> {
   await post(`/api/items/${encodeURIComponent(id)}/notes/${note}/withdraw`, {});
 }
 
+// A change proposed on a diagram and still to go, asked for differently: the same note.
+export async function changeProposal(id: string, note: number, place: unknown): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/notes/${note}/change`, { place });
+}
+
 // The files of an item the person opened in the reader, on any device, by evidence id.
 export async function fetchOpened(id: string, signal: AbortSignal): Promise<number[]> {
   const body = (await (

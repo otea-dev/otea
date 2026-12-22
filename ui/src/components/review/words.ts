@@ -238,6 +238,8 @@ const es: Record<string, Entry> = {
   },
   'diagram.node': 'Anotar este nodo',
   'diagram.unreadable': 'No se pudo dibujar este diagrama',
+  'diagram.noCanvas':
+    'No se pudo cargar el lienzo: este es el dibujo fijo. Recarga la página para intentar de nuevo.',
   // video
   'video.play': 'Reproducir',
   'video.pause': 'Pausar',
@@ -486,6 +488,8 @@ const en: Record<string, Entry> = {
   },
   'diagram.node': 'Note this node',
   'diagram.unreadable': 'This diagram could not be drawn',
+  'diagram.noCanvas':
+    'The canvas could not be loaded: this is the still drawing. Reload the page to try again.',
   'video.play': 'Play',
   'video.pause': 'Pause',
   'video.frame': 'frame',

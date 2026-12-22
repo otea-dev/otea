@@ -78,7 +78,14 @@ import { clockSignature, deskSignature, livenessSignature } from '../app/livenes
 import { memoryMachine } from '../app/machine.ts';
 import { mergeOnlyOf } from '../app/merge-only.ts';
 import { boardRoundOf, landWaitOf, liveBoardOf, liveBoards, rowFactsOf } from '../app/next.ts';
-import { editNote, leaveNote, notesSummary, notesView, withdrawNote } from '../app/notes.ts';
+import {
+  changeProposal,
+  editNote,
+  leaveNote,
+  notesSummary,
+  notesView,
+  withdrawNote,
+} from '../app/notes.ts';
 import { listTargets } from '../app/notify-targets.ts';
 import { markOpened, openedFiles } from '../app/opened.ts';
 import { overlapsOf, scanned } from '../app/overlap.ts';
@@ -261,6 +268,7 @@ import {
   orderRequest,
   pathRequest,
   pinRequest,
+  placeRequest,
   reassignRequest,
   relinkRequest,
   sendBackRequest,
@@ -1255,6 +1263,15 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         const id = c.req.param('id');
         const note = wholeNumber('note', c.req.param('note'), 1) ?? 0;
         editNote(project, { id, note, text, ...HUMAN_IN_UI });
+        feed.notify();
+        return c.json(notesView(project, id));
+      })
+      .post('/items/:id/notes/:note/change', async (c) => {
+        assertWritable(c, auth);
+        const { place } = await placeRequest(c);
+        const id = c.req.param('id');
+        const note = wholeNumber('note', c.req.param('note'), 1) ?? 0;
+        changeProposal(project, { id, note, place, ...HUMAN_IN_UI });
         feed.notify();
         return c.json(notesView(project, id));
       })

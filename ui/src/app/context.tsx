@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { PhoneOffer } from '../../../src/app/phone-offer.ts';
 import type { GuideView } from '../../../src/core/guide.ts';
+import type { Proposal } from '../../../src/core/note-place.ts';
 import type { FeedEvent } from '../activity.ts';
 import { answerUndoable } from '../answer-undo.ts';
 import {
@@ -25,6 +26,7 @@ import {
   postNote,
   editNote as postNoteEdit,
   withdrawNote as postNoteWithdraw,
+  changeProposal as postProposalChange,
   postSendBack,
   postUnanswer,
   postWaive,
@@ -147,6 +149,8 @@ export type AppActions = {
   // A review comment of the review still open, changed or taken back before it goes.
   editNote(id: string, note: number, text: string): Promise<void>;
   withdrawNote(id: string, note: number): Promise<void>;
+  // A change proposed on a diagram, asked for differently before it goes: the same note.
+  changeProposal(id: string, note: number, proposal: Proposal): Promise<void>;
   // Your answer to an agent's question (your words, one of its options, or the decision left to
   // it): the turn goes back to it, with no move to undo.
   answer(id: string, given: AnswerGiven, toast?: string): Promise<void>;
@@ -325,6 +329,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       async withdrawNote(id, note) {
         await Q.run(() => postNoteWithdraw(id, note));
+      },
+      async changeProposal(id, note, proposal) {
+        await Q.run(() => postProposalChange(id, note, { kind: 'proposal', ...proposal }));
       },
       async answer(id, given, message) {
         // A tap on a dropping option dropped the item as that answer: its Deshacer reopens the item

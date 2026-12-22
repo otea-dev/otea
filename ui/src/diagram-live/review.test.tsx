@@ -1,13 +1,20 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramChange, DiagramDoc } from '../../../src/core/diagram.ts';
+import type { Proposal } from '../../../src/core/note-place.ts';
 import { type ReviewApi, ReviewContext } from '../components/review/context.tsx';
 import type { ReviewItem } from '../components/review/model.ts';
 import { placeFrom, type ReviewNote } from '../components/review/notes.ts';
 import { DiagramView } from '../components/review/views/DiagramView.tsx';
-import { type Mounted, mount, press, settle } from '../test-dom.tsx';
+import { type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
 import type { Evidence } from '../types.ts';
+import { arrange } from './layout.ts';
+
+vi.mock('./layout.ts', async (original) => {
+  const real = await original<typeof import('./layout.ts')>();
+  return { ...real, arrange: vi.fn(real.arrange) };
+});
 
 // The canvas inside the review: what it shows as changed is the server's comparison, what the person
 // does on it goes the review's way, and every box and arrow can be reached without a pointer.
@@ -56,25 +63,38 @@ function itemOf(): ReviewItem {
   } as ReviewItem;
 }
 
-type Server = { changes: DiagramChange[]; was?: DiagramDoc };
+type Server = {
+  changes: DiagramChange[];
+  was?: DiagramDoc;
+  // The arrangement cannot be read; the comparison cannot be reached, or is of a newer version.
+  layout?: 'unreadable';
+  diagram?: 'offline' | 'newer';
+};
 
-async function open(server: Server, api: Partial<ReviewApi> = {}) {
+async function open(
+  { layout, diagram, ...server }: Server,
+  api: Partial<ReviewApi> = {},
+  file: DiagramDoc = doc,
+) {
   const item = itemOf();
   const placed: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/diagram-layout')) {
       if (init?.method === 'POST') placed.push(JSON.parse(String(init.body)).positions);
+      else if (layout === 'unreadable') return new Response('no', { status: 500 });
       return Response.json({ positions: {} });
     }
-    if (url.includes('/diagram?'))
+    if (url.includes('/diagram?')) {
+      if (diagram === 'offline') throw new TypeError('Failed to fetch');
       return Response.json({
         file: item.after.filename,
-        evidence: item.after.id,
+        evidence: item.after.id + (diagram === 'newer' ? 1000 : 0),
         since: item.after.id - 1,
         ...server,
       });
-    return new Response(JSON.stringify(doc));
+    }
+    return new Response(JSON.stringify(file));
   });
   const review: ReviewApi = {
     phone: false,
@@ -86,19 +106,61 @@ async function open(server: Server, api: Partial<ReviewApi> = {}) {
     renderFile: () => null,
     focus: null,
     propose: vi.fn(async () => true),
-    withdraw: vi.fn(async () => {}),
+    withdraw: vi.fn(async () => true),
+    change: vi.fn(async () => true),
     ...api,
   };
-  page = mount(
-    <ReviewContext.Provider value={review}>
-      <DiagramView item={item} />
-    </ReviewContext.Provider>,
-  );
+  const again = { draw: () => {} };
+  page = mount(<Around review={review} item={item} again={again} />);
   const root = page.root;
   for (let i = 0; i < 80 && !root.querySelector('.dl-box'); i++) await settle();
   await settle();
-  return { root, review, placed, item };
+  const drawAgain = async () => {
+    await act(async () => again.draw());
+    await settle();
+  };
+  return { root, review, placed, item, drawAgain };
 }
+
+// The review around draws again, as it does for each key typed in one of its boxes.
+function Around({
+  review,
+  item,
+  again,
+}: {
+  review: ReviewApi;
+  item: ReviewItem;
+  again: { draw: () => void };
+}) {
+  const [drawn, setDrawn] = useState(0);
+  again.draw = () => setDrawn((n) => n + 1);
+  const value = { ...review, notesOf: (i: ReviewItem) => [...review.notesOf(i)] };
+  return (
+    <ReviewContext.Provider value={value}>
+      <DiagramView item={item} />
+      <i hidden>{drawn}</i>
+    </ReviewContext.Provider>
+  );
+}
+
+const note = (id: number, evidence: number, proposal: Proposal, more: Partial<ReviewNote> = {}) =>
+  ({
+    id,
+    item: 'k',
+    evidence,
+    text: '',
+    pending: true,
+    anchor: { t: 'proposal', proposal },
+    ...more,
+  }) as ReviewNote;
+
+// The id the next file opened will have, for a note to be on it.
+const nextFile = () => ids + 2;
+
+const buttonIn = (el: ParentNode, label: string) =>
+  [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+
+const card = (root: HTMLElement) => root.querySelector('.dl-card') as HTMLElement;
 
 const box = (root: HTMLElement, id: string) =>
   root.querySelector<HTMLElement>(`.dl-box[data-id="${id}"]`) as HTMLElement;
@@ -284,6 +346,262 @@ describe('without a pointer', () => {
     expect(names.join('|')).toContain('API');
     expect(names.join('|')).toContain('Postgres');
     expect(names.join('|')).toMatch(/API → Postgres/);
+  });
+});
+
+describe('a name being typed', () => {
+  // A toast that goes, or the pointer over a box, draws the canvas again: the next key must not
+  // wipe what is written.
+  it.each(['a box', 'an arrow'])('stays as typed while the canvas draws again (%s)', async (of) => {
+    const { root, drawAgain } = await open({ changes: [] });
+
+    if (of === 'a box') {
+      await select(root, 'db');
+      await keydown(box(root, 'db'), 'F2');
+    } else {
+      const arrow = root.querySelector('.dl-edge[role="button"]') as Element;
+      await keydown(arrow, 'Enter');
+      await keydown(arrow, 'F2');
+    }
+    const field = root.querySelector<HTMLInputElement>('.dl-rename') as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    await typeInto(field, 'Po');
+    field.setSelectionRange(2, 2);
+
+    await act(async () => {
+      box(root, 'api').dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerId: 1 }),
+      );
+    });
+    await drawAgain();
+
+    const now = root.querySelector<HTMLInputElement>('.dl-rename') as HTMLInputElement;
+    expect([now.value, now.selectionStart, now.selectionEnd]).toEqual(['Po', 2, 2]);
+  });
+});
+
+describe('while an agent works on the item', () => {
+  const held = { atWork: true, propose: undefined, change: undefined };
+
+  it('moves boxes and offers nothing that would be sent at once', async () => {
+    const { root, review, placed } = await open({ changes: [] }, held);
+
+    expect(root.textContent).toContain('come back when this is handed in');
+    expect(buttonIn(root, 'Add a box')).toBeUndefined();
+    await select(root, 'db');
+    expect(buttonIn(card(root), 'Rename')).toBeUndefined();
+    expect(buttonIn(card(root), 'Remove')).toBeUndefined();
+    expect(card(root).textContent).not.toContain('Connect with…');
+    expect(buttonIn(card(root), 'Add a note')).toBeDefined();
+    await keydown(box(root, 'db'), 'Delete');
+    await keydown(box(root, 'db'), 'F2');
+    expect(root.querySelector('.dl-rename')).toBeNull();
+    expect(review.withdraw).not.toHaveBeenCalled();
+
+    await keydown(box(root, 'db'), 'ArrowRight');
+    expect(placed).toHaveLength(1);
+  });
+
+  it('says nothing of it when nothing is held back', async () => {
+    const { root } = await open({ changes: [] });
+
+    expect(root.textContent).not.toContain('come back when this is handed in');
+  });
+});
+
+describe('something new, changed or taken back', () => {
+  const added: Proposal = { op: 'add-node', id: 'new-x', label: 'Cache', nodeKind: 'service' };
+  const both = (of: number) => [
+    note(7, of, added),
+    note(8, of, { op: 'add-edge', from: 'api', to: 'new-x' }),
+  ];
+  const rename = async (root: HTMLElement, to: string) => {
+    await select(root, 'new-x');
+    await keydown(box(root, 'new-x'), 'F2');
+    const field = root.querySelector<HTMLInputElement>('.dl-rename') as HTMLInputElement;
+    await typeInto(field, to);
+    await keydown(field, 'Enter');
+  };
+
+  it('is renamed in its own note, never taken back and asked for again', async () => {
+    const notes = both(nextFile());
+    const { root, review } = await open({ changes: [] }, { notesOf: () => notes });
+
+    await rename(root, 'Store');
+
+    expect(review.change).toHaveBeenCalledExactlyOnceWith(7, { ...added, label: 'Store' });
+    expect(review.withdraw).not.toHaveBeenCalled();
+    expect(review.propose).not.toHaveBeenCalled();
+  });
+
+  it('asks for nothing more when the change did not take', async () => {
+    const notes = both(nextFile());
+    const { root, review } = await open(
+      { changes: [] },
+      { notesOf: () => notes, change: vi.fn(async () => false) },
+    );
+
+    await rename(root, 'Store');
+
+    expect(review.withdraw).not.toHaveBeenCalled();
+    expect(review.propose).not.toHaveBeenCalled();
+  });
+
+  // What hangs from it goes with it where the notes are kept, for every place it is taken back from.
+  it.each(['the key', 'its card', 'the list'])('is taken back once, from %s', async (from) => {
+    const notes = both(nextFile());
+    const { root, review } = await open({ changes: [] }, { notesOf: () => notes });
+
+    if (from === 'the list') {
+      if (!root.querySelector('.dl-panel')) await press(root.querySelector('.dl-panel-pill'));
+      const row = [...root.querySelectorAll('.dl-asked li')].find((li) =>
+        li.textContent?.includes('Cache'),
+      ) as HTMLElement;
+      await press(buttonIn(row, 'Undo'));
+    } else {
+      await select(root, 'new-x');
+      if (from === 'the key') await keydown(box(root, 'new-x'), 'Delete');
+      else await press(buttonIn(card(root), 'Undo'));
+    }
+
+    expect(review.withdraw).toHaveBeenCalledExactlyOnceWith(7);
+    expect(review.propose).not.toHaveBeenCalled();
+  });
+});
+
+describe('an addition asked for on an earlier round', () => {
+  const earlier = (proposal: Proposal) => [note(3, 1, proposal, { pending: false, round: 1 })];
+  const cases: [string, Proposal, boolean][] = [
+    ['a box now there', { op: 'add-node', id: 'db', label: 'Database' }, true],
+    ['a box now there under its name', { op: 'add-node', id: 'new-q', label: 'Postgres' }, true],
+    ['a box still missing', { op: 'add-node', id: 'new-q', label: 'Cache' }, false],
+    ['an arrow now there', { op: 'add-edge', from: 'api', to: 'db' }, true],
+    ['an arrow still missing', { op: 'add-edge', from: 'db', to: 'api' }, false],
+  ];
+
+  it.each(cases)('says %s is there or says nothing of it', async (_, proposal, there) => {
+    const notes = earlier(proposal);
+    const { root } = await open({ changes: [], was: doc }, { notesOf: () => notes });
+    if (!root.querySelector('.dl-panel')) await press(root.querySelector('.dl-panel-pill'));
+
+    const said = root.querySelector('.dl-panel')?.textContent ?? '';
+    expect(said).not.toContain('This place changed');
+    expect(said.includes('Already there')).toBe(there);
+  });
+});
+
+describe('a comparison that could not be read', () => {
+  it.each([
+    ['offline', 'No connection to Otea'],
+    ['newer', 'A newer version of this diagram was handed in'],
+  ] as const)('says it is %s', async (diagram, words) => {
+    const { root } = await open({ changes: [], diagram });
+
+    expect(root.textContent).toContain(words);
+    expect(root.textContent).not.toContain('could not be read');
+    expect(root.textContent).not.toContain('The structure did not change');
+  });
+});
+
+describe('an arrangement that could not be read', () => {
+  it('is never written over by a box moved', async () => {
+    const { root, placed } = await open({ changes: [], layout: 'unreadable' });
+
+    await select(root, 'api');
+    await keydown(box(root, 'api'), 'ArrowRight');
+
+    expect(placed).toEqual([]);
+  });
+});
+
+describe('joining two boxes without a pointer', () => {
+  it('is asked for from the card', async () => {
+    const { root, review } = await open({ changes: [] });
+
+    await select(root, 'db');
+    await press(buttonIn(card(root), 'Connect with…'));
+    const choice = [...document.querySelectorAll('[role^="menuitem"]')].find(
+      (b) => b.textContent === 'API',
+    );
+    await press(choice);
+    // A menu shows the choice a moment before it acts on it.
+    await act(async () => new Promise((done) => setTimeout(done, 200)));
+
+    expect(review.propose).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), {
+      op: 'add-edge',
+      from: 'db',
+      to: 'api',
+      style: 'sync',
+    });
+  });
+});
+
+describe('a question being typed', () => {
+  it('does not lay the diagram out again', async () => {
+    const ask = {
+      to: 'assistant' as const,
+      words: () => '',
+      keep: () => {},
+      send: async () => true,
+    };
+    const notes = [note(9, nextFile(), { op: 'remove', node: 'db' })];
+    const { root, drawAgain } = await open(
+      { changes: [], was: doc },
+      { ask, notesOf: () => notes },
+    );
+    await select(root, 'db');
+    await press(buttonIn(card(root), 'Ask about this'));
+    const before = vi.mocked(arrange).mock.calls.length;
+
+    await typeInto(card(root).querySelector('textarea'), 'why');
+    await drawAgain();
+
+    expect(vi.mocked(arrange).mock.calls.length).toBe(before);
+  });
+});
+
+describe('where a question goes, said on its card', () => {
+  it.each([
+    ['no assistant is connected', { to: 'assistant', unheard: true }, 'read when one connects'],
+    ['no agent holds the item', { to: 'agent' }, 'the one that takes it reads'],
+  ] as const)('says %s', async (_, to, words) => {
+    const ask = { ...to, words: () => '', keep: () => {}, send: async () => true };
+    const { root } = await open({ changes: [] }, { ask });
+
+    await select(root, 'db');
+    await press(buttonIn(card(root), 'Ask about this'));
+
+    expect(card(root).querySelector('.dl-hint')?.textContent).toContain(words);
+  });
+});
+
+describe('where nothing can be taken back', () => {
+  it.each([
+    ['the review cannot withdraw', { withdraw: undefined }],
+    ['this note cannot be', { canWithdraw: () => false }],
+  ])('offers no Undo and no Remove when %s', async (_, api) => {
+    const notes = [
+      note(9, nextFile(), { op: 'remove', node: 'db' }),
+      note(
+        10,
+        nextFile(),
+        { op: 'remove', node: 'db' },
+        {
+          anchor: { t: 'node', node: 'db' },
+          text: 'why',
+        },
+      ),
+    ];
+    const { root } = await open(
+      { changes: [] },
+      { phone: true, propose: undefined, notesOf: () => notes, ...api },
+    );
+
+    await select(root, 'db');
+
+    expect(card(root).textContent).toContain('why');
+    expect(buttonIn(card(root), 'Undo')).toBeUndefined();
+    expect(buttonIn(card(root), 'Remove')).toBeUndefined();
   });
 });
 
