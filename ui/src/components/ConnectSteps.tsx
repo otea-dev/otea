@@ -95,13 +95,10 @@ export function ConnectSteps({
   }, [textCopied, onCopied]);
   const steps = useRef<HTMLOListElement>(null);
   useConnected(steps, live);
-  // What the page can say was done: the path or the text copied here, and the assistant there.
-  const [pathOnce, setPathOnce] = useState(false);
-  useEffect(() => {
-    if (pathCopied) setPathOnce(true);
-  }, [pathCopied]);
   const copied = armed || copiedOnce;
-  const begun = copied || pathOnce || live;
+  // A step reads done only when something proves it: a copy does not say a session was opened or the
+  // text pasted; the assistant being there does (and that the text was pasted, when it was copied here).
+  const pasted = live && copied;
   const lead = first
     ? t('hablar.none.text')
     : [
@@ -116,8 +113,8 @@ export function ConnectSteps({
       {live && !first ? null : <p className="cs-lead">{lead}</p>}
       {app.phone ? <p className="cs-lead cs-phone">{t('connect.s.phone')}</p> : null}
       <ol ref={steps} className="cs-steps" data-guide={first ? 'start-steps' : undefined}>
-        <li data-done={begun || undefined}>
-          <i className="cs-line" aria-hidden="true" data-drawn={begun || undefined} />
+        <li data-done={live || undefined}>
+          <i className="cs-line" aria-hidden="true" data-drawn={live || undefined} />
           <span className="cs-do">{t('connect.s.1')}</span>
           {root ? (
             <span className="cs-path">
@@ -131,8 +128,8 @@ export function ConnectSteps({
             </span>
           ) : null}
         </li>
-        <li data-done={copied || live || undefined}>
-          <i className="cs-line" aria-hidden="true" data-drawn={copied || live || undefined} />
+        <li data-done={pasted || undefined}>
+          <i className="cs-line" aria-hidden="true" data-drawn={pasted || undefined} />
           <span className="cs-do">{t('connect.s.2')}</span>
           <Button
             variant="primary"
