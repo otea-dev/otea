@@ -8,9 +8,30 @@ import { hearing, subscribeHearing } from './hearing.ts';
 import { onWords, takeWords, type Waiting, waitingWords } from './kept.ts';
 import { inSight, watchSeats } from './seats.ts';
 
+const SCROLLS = /auto|scroll|hidden|clip/;
+
+// Some of it is in the window, and in every box it scrolls in.
+function inView(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) return true;
+  const view = window.visualViewport;
+  let top = view?.offsetTop ?? 0;
+  let bottom = top + (view?.height ?? window.innerHeight);
+  for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) {
+    const style = getComputedStyle(at);
+    if (!SCROLLS.test(`${style.overflow} ${style.overflowY}`)) continue;
+    const around = at.getBoundingClientRect();
+    top = Math.max(top, around.top);
+    bottom = Math.min(bottom, around.bottom);
+  }
+  return box.bottom > top && box.top < bottom;
+}
+
 // Read from the page, not from the seats: it holds even where they would be wrong.
 const boxInSight = () =>
-  [...document.querySelectorAll('.vc-strip:not([data-leaving])')].some(inSight);
+  [...document.querySelectorAll('.vc-strip:not([data-leaving])')].some(
+    (strip) => inSight(strip) && inView(strip),
+  );
 
 function Offer({ box, words }: Waiting) {
   const [copied, setCopied] = useState(false);
@@ -48,8 +69,23 @@ export function VoiceShell() {
     window.addEventListener('storage', again);
     return () => window.removeEventListener('storage', again);
   }, []);
-  // Only while there is something to say is the page watched.
-  useEffect(() => (open ? watchSeats(again) : undefined), [open]);
+  // Only while there is something to say is the page watched. Scrolling changes nothing in the page,
+  // so it is heard apart: the way to stop is there as soon as the box is gone from sight.
+  useEffect(() => {
+    if (!open) return;
+    const unwatch = watchSeats(again);
+    // A phone's keyboard shrinks what is seen without resizing the window.
+    const view = window.visualViewport;
+    window.addEventListener('scroll', again, true);
+    view?.addEventListener('scroll', again);
+    view?.addEventListener('resize', again);
+    return () => {
+      unwatch();
+      window.removeEventListener('scroll', again, true);
+      view?.removeEventListener('scroll', again);
+      view?.removeEventListener('resize', again);
+    };
+  }, [open]);
   const lost = open !== null && !boxInSight();
   if (!lost && waiting.length === 0) return null;
   return (
