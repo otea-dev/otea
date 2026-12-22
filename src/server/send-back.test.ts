@@ -113,6 +113,28 @@ describe('the send-back, the marks and the hand-in over the API', () => {
     expect(marksOf(project, 'CRI-1')).toMatchObject([{ verdict: 'fix' }]);
   });
 
+  it('goes to the way back the person picked, in the same one act', async () => {
+    const response = await sendBack({
+      round: 1,
+      to: 'sconcept',
+      notes: [note('Alinea', { kind: 'item' })],
+    });
+    expect(response.status).toBe(200);
+    expect(getItem(project, 'CRI-1').state).toBe('sconcept');
+    expect(notesView(project, 'CRI-1').notes).toHaveLength(1);
+  });
+
+  it('refuses a way that is no way back, and writes nothing', async () => {
+    const response = await sendBack({
+      round: 1,
+      to: 'sanimate',
+      notes: [note('Alinea', { kind: 'item' })],
+    });
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(getItem(project, 'CRI-1').turn).toBe('human');
+    expect(notesView(project, 'CRI-1').notes).toHaveLength(0);
+  });
+
   it('writes nothing when one note is refused: no note, no verdict, no move', async () => {
     const response = await sendBack({
       round: 1,

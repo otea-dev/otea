@@ -224,6 +224,15 @@ describe('Devolver inside the reader', () => {
     stubServer((path) => (path.endsWith('/hand-in') ? hand : undefined));
   });
 
+  it('marks no file as opened before it is drawn, whatever the review opens on', async () => {
+    const sent = stubServer((path) => (path.endsWith('/hand-in') ? hand : undefined));
+    const root = open(review(0));
+    await openReader(root);
+    // The picture never loads here, so nothing of it was seen.
+    await frames(10);
+    expect(sent.filter((s) => s.url.endsWith('/opened'))).toEqual([]);
+  });
+
   it('sends the item back with the comments already left, without asking again', async () => {
     const root = open(review(1));
     const reader = await openReader(root);

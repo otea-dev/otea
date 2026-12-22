@@ -327,6 +327,12 @@ describe('the review of a hand-in', () => {
     await settle();
     expect(review().querySelector('.rv-new-round')?.textContent).toContain('La ronda 3 está lista');
     expect(review().querySelector('.rv-name')?.textContent).toBe('Revisión de la ronda 2');
+    // Aprobar does not approve what was not looked at: it leads to the new round.
+    await click(1);
+    later(1000);
+    await click(1);
+    expect(approved).toBe(0);
+    expect(alerts().join(' ')).toContain('La ronda 3 está lista');
     await press(buttonNamed(review(), 'Ver la ronda 3'));
     expect(review().querySelector('.rv-name')?.textContent).toBe('Revisión de la ronda 3');
   });

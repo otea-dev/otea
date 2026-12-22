@@ -1,0 +1,169 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../../../i18n/i18n.ts';
+import { type Mounted, mount, settle } from '../../../test-dom.tsx';
+import type { Evidence } from '../../../types.ts';
+import { alignedDiff } from '../align-diff.ts';
+import { type ReviewApi, ReviewContext } from '../context.tsx';
+import { diffWords } from '../diff-words.ts';
+import type { ReviewItem } from '../model.ts';
+import { DiagramView } from './DiagramView.tsx';
+import { PictureView } from './PictureView.tsx';
+
+// What a view says of the difference between two rounds is true.
+
+let page: Mounted | undefined;
+beforeEach(() => setLanguage('es'));
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  vi.unstubAllGlobals();
+  setLanguage('en');
+});
+
+const W = 64;
+const rows = (values: number[]): Uint8ClampedArray => {
+  const out = new Uint8ClampedArray(W * values.length * 4);
+  values.forEach((v, y) => {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      out[i] = out[i + 1] = out[i + 2] = (v + (x % 7) * 3) & 255;
+      out[i + 3] = 255;
+    }
+  });
+  return out;
+};
+const base = Array.from({ length: 80 }, (_, i) => 20 + ((i * 11) % 200));
+
+describe('what was removed', () => {
+  const gone = (after: number[]) =>
+    alignedDiff(rows(base), base.length, rows(after), after.length, W);
+
+  it('counts at the top, at the bottom and when it is thin, each with a zone to go to', () => {
+    for (const [after, at] of [
+      [base.slice(12), 0],
+      [base.slice(0, 68), 68],
+      [[...base.slice(0, 40), ...base.slice(43)], 40],
+    ] as const) {
+      const found = gone([...after]);
+      expect(found.removed).toHaveLength(1);
+      expect(Math.abs((found.removed[0]?.y ?? -9) - at)).toBeLessThanOrEqual(1);
+      expect(found.zones.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+const said = {
+  changed: 0,
+  total: 1000,
+  zones: 0,
+  inserted: 0,
+  removed: 0,
+  scale: 1,
+  sameBytes: false,
+};
+
+describe('the words of the difference', () => {
+  it('never says «Sin diferencias» of two files whose bytes differ', () => {
+    expect(diffWords(said, ',')).toBe('No encontré diferencias a la vista');
+    expect(diffWords({ ...said, sameBytes: true }, ',')).toBe('Sin diferencias');
+  });
+
+  it('says what was removed, and that a large capture was compared smaller', () => {
+    const words = diffWords({ ...said, zones: 1, removed: 4, scale: 0.5 }, ',');
+    expect(words).toContain('se quitó una franja de 4 px');
+    expect(words).toContain('reducida al 50 %');
+  });
+});
+
+const file = (id: number, filename: string, kind: Evidence['kind']): Evidence => ({
+  id,
+  itemId: 'CAM-4',
+  role: 'single',
+  module: null,
+  kind,
+  filename,
+  contentType: 'text/plain',
+  size: 10,
+  sha256: `sha-${id}`,
+  caption: null,
+  createdAt: '2026-12-01T00:00:00Z',
+  actor: { kind: 'agent', name: 'kit' },
+  channel: 'cli',
+});
+
+const api: ReviewApi = {
+  phone: false,
+  pin: () => undefined,
+  notesOf: () => [],
+  draft: null,
+  size: () => undefined,
+  showing: () => () => undefined,
+  renderFile: () => null,
+  focus: null,
+};
+
+const item = (after: Evidence, before: Evidence): ReviewItem => ({
+  key: 'k',
+  kind: 'diagram',
+  title: after.filename,
+  after,
+  before,
+  change: 'changed',
+  round: 2,
+  priorRound: 1,
+  files: [],
+});
+
+describe('a diagram whose earlier round cannot be read', () => {
+  it('says so, and never that the structure did not change', async () => {
+    const after = file(901, 'flujo.mmd', 'diagram');
+    const before = file(900, 'flujo.mmd', 'diagram');
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) =>
+      String(input).includes('900')
+        ? new Response('sequenceDiagram\n  A->>B: hola\n')
+        : new Response('flowchart LR\n  a[Uno] --> b[Dos]\n'),
+    );
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <DiagramView item={item(after, before)} />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+    await settle();
+    const text = page.root.textContent ?? '';
+    expect(text).toContain('Otea no pudo leer el diagrama anterior');
+    expect(text).not.toContain('Sin cambios en la estructura');
+  });
+});
+
+describe('Space on a focused button', () => {
+  it('presses the button: the view does not take the key', async () => {
+    const after = file(911, 'a.png', 'image');
+    const before = file(910, 'a.png', 'image');
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, phone: true }}>
+        <button type="button">Aprobar</button>
+        <PictureView
+          item={item(after, before)}
+          variants={[
+            {
+              key: 'v',
+              label: 'a',
+              before: { src: '/a', name: 'a.png', evidence: before },
+              after: { src: '/b', name: 'a.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+    const button = page.root.querySelector('button') as HTMLButtonElement;
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    await act(async () => {
+      button.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(false);
+  });
+});

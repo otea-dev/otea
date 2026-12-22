@@ -46,6 +46,38 @@ describe('where the review comes from', () => {
   });
 });
 
+describe('left while it is still coming', () => {
+  it('keeps the closing’s own animation when the opening’s promise settles', async () => {
+    const made: { kind: string; cancel: ReturnType<typeof vi.fn> }[] = [];
+    let phase = 'in';
+    vi.spyOn(Element.prototype, 'animate').mockImplementation(() => {
+      const animation = { kind: phase, cancel: vi.fn(), finished: new Promise(() => undefined) };
+      made.push(animation);
+      return animation as unknown as Animation;
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      top: 10,
+      right: 200,
+      bottom: 100,
+    } as DOMRect);
+    page();
+    const root = document.createElement('div');
+    root.innerHTML = '<div class="rv-top"></div><div class="rv-rail"></div>';
+    document.body.append(root);
+    document.querySelector<HTMLElement>('.fig-open')?.click();
+    const origin = takeOrigin();
+    enter(root, origin);
+    phase = 'out';
+    leave(root, origin, 'back');
+    await new Promise((done) => setTimeout(done, 0));
+    const closing = made.filter((a) => a.kind === 'out');
+    expect(closing.length).toBeGreaterThan(0);
+    expect(closing.filter((a) => a.cancel.mock.calls.length > 0)).toEqual([]);
+    vi.restoreAllMocks();
+  });
+});
+
 describe('with nowhere to come from or go to', () => {
   it('fades in and out, and can be brought back', async () => {
     const root = document.createElement('div');
