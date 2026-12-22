@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { diffSync } from '../viewer/diff.ts';
-import { alignedDiff, alignRows, rowHashes } from './align-diff.ts';
+import { alignedDiff, alignRows, joinZones, rowHashes } from './align-diff.ts';
 
 const W = 64;
 
@@ -83,5 +83,21 @@ describe('a difference that lines the rows up first', () => {
     expect(aligned.changed).toBe(0);
     expect(aligned.zones).toEqual([]);
     expect(aligned.inserted).toEqual([]);
+  });
+});
+
+describe('the places outlined', () => {
+  it('joins what overlaps or stands near, and says gone only of a place where all went', () => {
+    const zones = [
+      { x: 0, y: 0, w: 10, h: 10 },
+      { x: 100, y: 100, w: 5, h: 5, gone: true as const },
+      { x: 30, y: 0, w: 10, h: 10, gone: true as const },
+      // Near the two only once they are joined to it: one place of the three.
+      { x: 8, y: 14, w: 20, h: 10, gone: true as const },
+    ];
+    expect(joinZones(zones, 6)).toEqual([
+      { x: 0, y: 0, w: 40, h: 24 },
+      { x: 100, y: 100, w: 5, h: 5, gone: true },
+    ]);
   });
 });
