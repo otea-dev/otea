@@ -580,6 +580,32 @@ describe('words typed in a note’s box', () => {
     await press(review().querySelector('.rv-send'));
     expect(sends()[0]?.body).toMatchObject({ notes: [{ text: 'Falta el final' }] });
   });
+
+  it('say they were written on an earlier hand-in before they go with this one', async () => {
+    await open(decide(), note);
+    await press(buttonNamed(review(), 'Anotar el archivo'));
+    await typeInto(review().querySelector('textarea'), 'Falta el final');
+    await key('Escape');
+    expect(review().textContent).not.toContain('entrega anterior');
+
+    // The review closed, and the agent handed in again.
+    page?.unmount();
+    handoff = 'sconcept:9';
+    round = 3;
+    await open(decide(), note);
+
+    expect(review().querySelector('.rv-say')?.textContent).toContain(
+      '1 nota sin enviar es de una entrega anterior.',
+    );
+    await press(review().querySelector('.rv-sendback'));
+    expect(review().querySelector('li[data-draft]')?.textContent).toContain(
+      'sin enviar, de una entrega anterior',
+    );
+    await press(review().querySelector('li[data-draft] button'));
+    expect(review().querySelector('.rv-writing')?.textContent).toContain(
+      'La escribiste sobre una entrega anterior.',
+    );
+  });
 });
 
 describe('what counts as seen', () => {
