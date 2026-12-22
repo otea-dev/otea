@@ -138,6 +138,8 @@ function Desk({ at = 0, notes = note }: { at?: number; notes?: ReaderNote }) {
     />
   );
 }
+// The phone calls `confirm` alone; kept apart so it fits the page's type with or without `onClick`.
+const phoneApproval = { label: 'Aprobar', confirm: () => {}, onClick: () => {} };
 const phone = (at = 0) => (
   <PhoneReview
     open
@@ -146,7 +148,7 @@ const phone = (at = 0) => (
     at={at}
     canNote
     note={note}
-    decide={{ approve: { label: 'Aprobar', onClick: () => {}, confirm: () => {} } }}
+    decide={{ approve: phoneApproval }}
     renderFile={(f) => <p>{f.filename}</p>}
   />
 );

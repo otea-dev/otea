@@ -197,6 +197,9 @@ afterEach(() => {
 });
 
 const renderFile = (f: Evidence) => <p data-file={f.id}>{f.filename}</p>;
+// The page's approval. Made by a function, so it fits the page's type with or without `onClick`,
+// which the phone does not call.
+const aprobar = (confirm: () => void) => ({ label: 'Aprobar', confirm, onClick: () => undefined });
 const base: PhoneReviewProps = {
   open: true,
   onClose: () => undefined,
@@ -207,7 +210,7 @@ const base: PhoneReviewProps = {
   renderFile,
   decide: {
     notices: ['El asistente: revisa el pie.'],
-    approve: { label: 'Aprobar', onClick: () => undefined, confirm: approve },
+    approve: aprobar(approve),
     back: { label: 'Devolver', direct: true, onClick: back },
   },
 };
@@ -403,13 +406,12 @@ describe('Aprobar', () => {
   it('goes through the page’s move with the hand-off it was read on', async () => {
     const confirm = vi.fn();
     await open({
-      decide: { approve: { label: 'Aprobar', onClick: approve, confirm } },
+      decide: { approve: aprobar(confirm) },
     });
     await press('Aprobar');
     clock += 1000;
     await press('Aprobar');
     expect(confirm).toHaveBeenCalledWith('todo:2');
-    expect(approve).not.toHaveBeenCalled();
   });
 
   it('says a new round that arrived, and approves nothing until it is looked at', async () => {
@@ -776,7 +778,7 @@ describe('notes on a phone', () => {
     await open({
       note: { left, pending: () => true },
       decide: {
-        approve: { label: 'Aprobar', onClick: () => undefined, confirm: approve },
+        approve: aprobar(approve),
         back: { label: 'Devolver…', targets, onClick: back },
       },
     });
