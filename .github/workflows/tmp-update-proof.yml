@@ -1,0 +1,50 @@
+name: Temporary update proof
+
+# TEMPORARY, removed before this branch lands: installs the previous published version on a
+# throwaway Windows runner, runs this branch's installer over it as the app's updater does, and
+# keeps screenshots and timings.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    if: github.head_ref == 'feat/update-calm'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build the installer, as a later version
+        shell: bash
+        run: |
+          npm version 0.26.0 --no-git-tag-version --allow-same-version
+          npm --prefix desktop version 0.26.0 --no-git-tag-version --allow-same-version
+          npm ci
+          npm run build:ui
+          cd desktop
+          npm ci
+          node build.mjs
+          node scripts/stage-cli.mjs
+          npx electron-builder --win nsis --publish never
+      - name: Fetch the previous published installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.24.0 --repo $env:GITHUB_REPOSITORY --pattern 'Otea-Setup-*.exe' --dir "$env:RUNNER_TEMP\previous"
+      - name: Install, update and watch the desktop
+        shell: pwsh
+        run: |
+          $previous = (Get-ChildItem "$env:RUNNER_TEMP\previous\Otea-Setup-*.exe").FullName
+          $next = (Get-ChildItem 'desktop\release\Otea-Setup-*.exe').FullName
+          .github/scripts/tmp-update-proof.ps1 -Previous $previous -Next $next -Out "$env:RUNNER_TEMP\proof"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: update-proof
+          retention-days: 7
+          path: ${{ runner.temp }}/proof
