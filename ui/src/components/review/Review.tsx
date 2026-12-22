@@ -759,7 +759,7 @@ function Shell({
     : noRound
       ? rv('progress.none')
       : count.unseen === 0
-        ? rv('progress.done')
+        ? rv(decide ? 'progress.decide' : 'progress.done')
         : [
             cant < count.unseen
               ? rv('progress.unseen', { n: count.unseen, total: count.total })
@@ -771,6 +771,10 @@ function Shell({
   const title = data.hand && !noRound ? rv('round.review', { n: review.round }) : rv('title');
   const order = [...review.changed, ...review.folded, ...review.others];
   const place = order.findIndex((i) => i.key === current?.key) + 1;
+  // With all seen there is nothing left to walk to; nor with no change but the one shown.
+  const walks = count.unseen > 0 && review.changed.some((i) => i.key !== current?.key);
+  // What the list of notes holds of this round: the number on its button, and on «Devolver».
+  const listed = present.length + unsaved.length + bare.length;
   const editing = writing?.id === undefined ? undefined : notes.find((n) => n.id === writing.id);
 
   const noteBox = writing ? (
@@ -1067,15 +1071,18 @@ function Shell({
           </button>
           <b className="rv-name">{title}</b>
           <div className="rv-walk">
-            <button
-              type="button"
-              className="btn quiet icon sm"
-              aria-label={rv('prev')}
-              title={`${rv('prev')} (P)`}
-              onClick={() => step(-1)}
-            >
-              <Icon name="up" />
-            </button>
+            {walks ? (
+              <button
+                type="button"
+                className="btn quiet sm"
+                aria-label={rv('prev')}
+                title={`${rv('prev')} (P)`}
+                onClick={() => step(-1)}
+              >
+                <Icon name="up" />
+                {rv('prev.short')}
+              </button>
+            ) : null}
             <button
               type="button"
               className="rv-pill"
@@ -1091,14 +1098,18 @@ function Shell({
                 />
               </span>
             </button>
-            <button
-              type="button"
-              className="btn quiet sm"
-              title={`${rv('next')} (N)`}
-              onClick={() => step(1)}
-            >
-              {rv('next')} <kbd>N</kbd>
-            </button>
+            {walks ? (
+              <button
+                type="button"
+                className="btn quiet sm"
+                aria-label={rv('next')}
+                title={`${rv('next')} (N)`}
+                onClick={() => step(1)}
+              >
+                {rv('next.short')}
+                <Icon name="down" />
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn quiet sm rv-notes-btn"
@@ -1106,7 +1117,7 @@ function Shell({
               aria-expanded={panel === 'notes'}
             >
               {rv('notes')}
-              {present.length > 0 ? <span className="rv-count">{present.length}</span> : null}
+              {listed > 0 ? <span className="rv-count">{listed}</span> : null}
             </button>
             <button
               type="button"
@@ -1122,87 +1133,90 @@ function Shell({
           {decision}
         </header>
         <div className="rv-say">
-          {newer ? (
-            <p className="rv-new-round" role="status">
-              {nextRound ? rv('round.ready', { n: newer.round }) : rv('round.other')}{' '}
-              <button
-                ref={seeNewer}
-                type="button"
-                className="btn quiet sm"
-                onClick={() => {
-                  setWriting(null);
-                  setAsked(null);
-                  setStopped(undefined);
-                  setCurrentFile(undefined);
-                  data.see();
-                }}
-              >
-                {nextRound ? rv('round.see', { n: newer.round }) : rv('round.other.see')}
-              </button>
-            </p>
-          ) : null}
-          {stopped === 'newer' && newer ? (
-            <p className="rv-ask" role="alert">
-              {nextRound ? rv('round.first', { n: newer.round }) : rv('round.other.first')}
-            </p>
-          ) : null}
-          {stopped === 'unknown' ? (
-            <p className="rv-ask" role="alert">
-              {rv('round.unchecked')}
-            </p>
-          ) : null}
-          {current && notDrawn === current.key && !current.files.some((f) => stood.has(f.id)) ? (
-            <p className="rv-ask" role="alert">
-              {rv('ok.notDrawn')}
-            </p>
-          ) : null}
           {approval?.blocked ? (
             <p className="rv-blocked" id="rv-why">
               <Icon name="lock" />
               {approval.blocked}
             </p>
           ) : null}
-          {said ? (
-            <p className="rv-ask" role="alert" id="rv-why">
-              {said}
-            </p>
-          ) : null}
-          {warn ? (
-            <p className="rv-ask" role="alert">
-              {warn}
-            </p>
-          ) : null}
-          {olderWords > 0 ? (
-            <p className="rv-ask" role="status">
-              {mv('phone.warn.older', { count: olderWords })}
-            </p>
-          ) : null}
-          {refusal ? (
-            <p className="rv-refused" role="alert">
-              {refusal}
-            </p>
-          ) : null}
           {decide?.extra ? <p className="rv-advice">{decide.extra}</p> : null}
-          {data.unsaved ? (
-            <p className="rv-refused" role="alert">
-              {rv('marks.failed')}
-            </p>
-          ) : null}
-          {data.failed ? (
-            <p className="rv-refused" role="alert">
-              {rv('progress.unread')}{' '}
-              <button type="button" className="btn quiet sm" onClick={data.retry}>
-                {rv('retry')}
-              </button>
-            </p>
-          ) : null}
-          {/* The line of the question already counts the notes. */}
-          {decide?.notice && !said ? <p className="rv-advice">{decide.notice}</p> : null}
           {notices.map((line) => (
             <p key={line} className="rv-advice" data-rvn="">
               {line}
             </p>
           ))}
+          {/* Its place is kept while there is a decision: what is said later moves nothing. */}
+          <div className="rv-live" data-held={approval || decide?.back ? 'true' : undefined}>
+            {newer ? (
+              <p className="rv-new-round" role="status">
+                {nextRound ? rv('round.ready', { n: newer.round }) : rv('round.other')}{' '}
+                <button
+                  ref={seeNewer}
+                  type="button"
+                  className="btn quiet sm"
+                  onClick={() => {
+                    setWriting(null);
+                    setAsked(null);
+                    setStopped(undefined);
+                    setCurrentFile(undefined);
+                    data.see();
+                  }}
+                >
+                  {nextRound ? rv('round.see', { n: newer.round }) : rv('round.other.see')}
+                </button>
+              </p>
+            ) : null}
+            {stopped === 'newer' && newer ? (
+              <p className="rv-ask" role="alert">
+                {nextRound ? rv('round.first', { n: newer.round }) : rv('round.other.first')}
+              </p>
+            ) : null}
+            {stopped === 'unknown' ? (
+              <p className="rv-ask" role="alert">
+                {rv('round.unchecked')}
+              </p>
+            ) : null}
+            {current && notDrawn === current.key && !current.files.some((f) => stood.has(f.id)) ? (
+              <p className="rv-ask" role="alert">
+                {rv('ok.notDrawn')}
+              </p>
+            ) : null}
+            {said ? (
+              <p className="rv-ask" role="alert" id="rv-why">
+                {said}
+              </p>
+            ) : null}
+            {warn ? (
+              <p className="rv-ask" role="alert">
+                {warn}
+              </p>
+            ) : null}
+            {olderWords > 0 ? (
+              <p className="rv-ask" role="status">
+                {mv('phone.warn.older', { count: olderWords })}
+              </p>
+            ) : null}
+            {refusal ? (
+              <p className="rv-refused" role="alert">
+                {refusal}
+              </p>
+            ) : null}
+            {data.unsaved ? (
+              <p className="rv-refused" role="alert">
+                {rv('marks.failed')}
+              </p>
+            ) : null}
+            {data.failed ? (
+              <p className="rv-refused" role="alert">
+                {rv('progress.unread')}{' '}
+                <button type="button" className="btn quiet sm" onClick={data.retry}>
+                  {rv('retry')}
+                </button>
+              </p>
+            ) : null}
+            {/* The line of the question already counts the notes. */}
+            {decide?.notice && !said ? <p className="rv-advice">{decide.notice}</p> : null}
+          </div>
         </div>
         {keys ? (
           <section className="rv-keys" aria-label={rv('keys.title')}>
