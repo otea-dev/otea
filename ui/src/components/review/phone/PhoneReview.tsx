@@ -60,6 +60,9 @@ export type PhoneReviewProps = {
   onAt?: ((at: number) => void) | undefined;
   // The page's own decision.
   decide?: ReaderDecide | undefined;
+  // The round waits for the person's word on its files, though no move can be made from here (with
+  // no connection): what is judged is kept on the phone and goes when the computer answers.
+  judges?: boolean | undefined;
   // The person's notes already left, and how one of the review still open is taken back.
   note?: Pick<ReaderNote, 'left' | 'pending' | 'onWithdraw'> | undefined;
   // Whether a note can be left (when offline, into the queue).
@@ -127,6 +130,7 @@ function Body({
   at,
   onAt,
   decide,
+  judges,
   note,
   canNote,
   offline = false,
@@ -158,7 +162,7 @@ function Body({
     () => (hand ? new Map(hand.items.map((i) => [i.evidence, i])) : null),
     [hand],
   );
-  const marks = useMarks(task, server, offline, hand?.round);
+  const marks = useMarks({ project, itemId: task, files: server, offline, round: hand?.round });
   const { fileMark, see, judge } = marks;
   const marked = useMemo(
     () => (hand?.items ?? []).map((i) => ({ ...i, mark: { ...i.mark, ...fileMark(i.evidence) } })),
@@ -296,7 +300,7 @@ function Body({
   }, []);
 
   // ---- judging ----
-  const judging = !!decide;
+  const judging = !!decide || !!judges;
   // What a verdict is said of: the files drawn now or seen before. What was never on the screen
   // cannot be called good.
   const lookedAt = (item: ReviewItem) =>
@@ -637,6 +641,14 @@ function Body({
       : []),
     // A later reading that fails (no connection) leaves the one on the screen standing.
     ...(data.failed && !hand ? [{ text: `${rv('progress.unread')}.`, warn: true as const }] : []),
+    ...(marks.notKept
+      ? [
+          {
+            text: marks.notKept === 'retry' ? mv('phone.marksRetry') : rv('marks.failed'),
+            warn: true as const,
+          },
+        ]
+      : []),
     ...(decide?.notices ?? []).map((text) => ({ text, rvn: true as const })),
     ...(decide?.extra ? [{ text: decide.extra }] : []),
     // The line of the question already counts the notes.

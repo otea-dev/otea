@@ -431,13 +431,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const canNote = !!agentStep && app.session.canWrite && !item.asks;
   // Whether this step takes notes at all, whatever the connection: the phone's review keeps one
   // written offline in its queue.
-  const noteStep =
+  const reviewStep =
     !item.asks &&
-    (!!agentStep ||
-      (!!roundsStep &&
-        !isClosed(position) &&
-        position.phase === 'review' &&
-        roundsStep.reviewer === 'you'));
+    !!roundsStep &&
+    !isClosed(position) &&
+    position.phase === 'review' &&
+    roundsStep.reviewer === 'you';
+  const noteStep = !item.asks && (!!agentStep || reviewStep);
   const mode = actsModeOf({
     look,
     canWrite: app.session.canWrite,
@@ -1311,6 +1311,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 at={readAt?.at ?? 0}
                 onAt={(at) => setReading({ item: item.id, at, open: true })}
                 decide={reviewDecide}
+                judges={app.sync?.offline === true && reviewStep}
                 note={readerNote}
                 canNote={app.canCapture && noteStep}
                 offline={app.sync?.offline === true}

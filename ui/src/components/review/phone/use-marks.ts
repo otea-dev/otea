@@ -6,27 +6,70 @@ import type { FilesOfHandIn } from '../views/use-hand-in.ts';
 
 // What the person judged of each file, on the phone: the server's marks (shared with the desk) with
 // what was done here laid over them, field by field. Only what was done here is written back, so a
-// verdict given on the desk is never undone by a file being looked at. A write not heard goes when
-// the computer answers again. Which items are seen or to change is the desk's rule (model.ts).
+// verdict given on the desk is never undone by a file being looked at. A write the computer has not
+// taken is kept on the phone, through a closed review or a reload, and goes when it answers; one it
+// refuses is taken back. Which items are seen or to change is the desk's rule (model.ts).
 
 type Verdict = 'ok' | 'fix';
-// What was done here to a file; a field not touched is the server's.
-type Patch = { seen?: true; verdict?: Verdict | null };
+// What was done here to a file, of the round it was done on; a field not touched is the server's.
+type Patch = { seen?: true; verdict?: Verdict | null; round: number };
 export type FileMark = { seen: boolean; verdict: Verdict | null };
+// Why a mark is not on the computer yet: it is tried again, or it was refused.
+export type NotKept = 'retry' | 'refused';
 
-export function useMarks(
-  itemId: string,
-  files: FilesOfHandIn | null,
-  offline: boolean,
-  // The round of the hand-in on the screen; none until it is read, and nothing is written then.
-  round: number | undefined,
-) {
-  const [patches, setPatches] = useState<ReadonlyMap<number, Patch>>(new Map());
+const RETRY_MS = 3000;
+
+const keyOf = (project: string | undefined, item: string) => `otea.marks.${project ?? ''}.${item}`;
+
+// The writes not taken yet, what was done to each file of an item.
+function readWaiting(key: string): Map<number, Patch> {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(key) ?? '{}') as Record<string, Patch>;
+    return new Map(Object.entries(kept).map(([id, patch]) => [Number(id), patch]));
+  } catch {
+    return new Map();
+  }
+}
+
+function keepWaiting(key: string, waiting: ReadonlyMap<number, Patch>): void {
+  try {
+    if (waiting.size === 0) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(Object.fromEntries(waiting)));
+  } catch {
+    // No storage: they are kept while the page lives.
+  }
+}
+
+export function useMarks({
+  project,
+  itemId,
+  files,
+  offline,
+  round,
+}: {
+  project: string | undefined;
+  itemId: string;
+  files: FilesOfHandIn | null;
+  offline: boolean;
+  // The round of the hand-in on the screen; none until it is read, and nothing is judged then.
+  round: number | undefined;
+}) {
+  const key = keyOf(project, itemId);
+  const waiting = useRef<Map<number, Patch> | null>(null);
+  waiting.current ??= readWaiting(key);
+  const [patches, setPatches] = useState<ReadonlyMap<number, Patch>>(
+    () => new Map(waiting.current ?? []),
+  );
   const patchesRef = useRef(patches);
-  // The writes not heard yet, what was done to each file.
-  const waiting = useRef(new Map<number, Patch>());
+  const [notKept, setNotKept] = useState<NotKept | undefined>(undefined);
+  const [failures, setFailures] = useState(0);
   // The writes go one at a time.
   const writes = useRef<Promise<unknown>>(Promise.resolve());
+
+  const lay = useCallback((next: ReadonlyMap<number, Patch>) => {
+    patchesRef.current = next;
+    setPatches(next);
+  }, []);
 
   const fileMark = useCallback(
     (id: number): FileMark => {
@@ -39,45 +82,66 @@ export function useMarks(
   );
 
   const write = useCallback(
-    (evidence: number, patch: Patch) => {
+    (evidence: number) => {
       writes.current = writes.current.then(async () => {
+        const patch = waiting.current?.get(evidence);
+        if (!patch) return;
+        let status: number;
         try {
           const response = await fetch(
             apiUrl(`/api/items/${encodeURIComponent(itemId)}/review-marks`),
             {
               method: 'POST',
               headers: { 'content-type': 'application/json', [SURFACE_HEADER]: '1' },
-              body: JSON.stringify({ evidence, ...patch, round }),
+              body: JSON.stringify({ evidence, ...patch }),
             },
           );
-          // Heard, taken or refused: it does not go again (one done since waits for its own write).
-          if (response.status < 500 && waiting.current.get(evidence) === patch) {
-            waiting.current.delete(evidence);
-          }
-          // What else counts what is left to see reads it again (the item's bar).
-          if (response.ok) window.dispatchEvent(new Event(REVIEW_MARKED));
+          status = response.status;
         } catch {
-          // Kept for when the computer answers.
+          status = 0;
         }
+        // Not heard: it stays, and is tried again.
+        if (status === 0 || status >= 500) {
+          setNotKept('retry');
+          setFailures((n) => n + 1);
+          return;
+        }
+        // Taken or refused, it does not go again (one done since waits for its own write).
+        if (waiting.current?.get(evidence) === patch) {
+          waiting.current.delete(evidence);
+          keepWaiting(key, waiting.current);
+          if (status >= 400) {
+            const next = new Map(patchesRef.current);
+            next.delete(evidence);
+            lay(next);
+          }
+        }
+        if (status >= 400) return setNotKept('refused');
+        setNotKept((was) => (waiting.current?.size ? was : undefined));
+        // What else counts what is left to see reads it again (the item's bar).
+        window.dispatchEvent(new Event(REVIEW_MARKED));
       });
     },
-    [itemId, round],
+    [itemId, key, lay],
   );
 
+  const flush = useCallback(() => {
+    for (const evidence of waiting.current?.keys() ?? []) write(evidence);
+  }, [write]);
+
   const change = useCallback(
-    (ids: readonly number[], patch: Patch) => {
-      if (round === undefined) return;
+    (ids: readonly number[], patch: Omit<Patch, 'round'>) => {
+      if (round === undefined || !waiting.current) return;
       const next = new Map(patchesRef.current);
       for (const id of ids) {
-        next.set(id, { ...next.get(id), ...patch });
-        const out = { ...waiting.current.get(id), ...patch };
-        waiting.current.set(id, out);
-        if (!offline) write(id, out);
+        next.set(id, { ...next.get(id), ...patch, round });
+        waiting.current.set(id, { ...waiting.current.get(id), ...patch, round });
       }
-      patchesRef.current = next;
-      setPatches(next);
+      keepWaiting(key, waiting.current);
+      lay(next);
+      if (!offline) for (const id of ids) write(id);
     },
-    [offline, write, round],
+    [offline, write, round, key, lay],
   );
 
   // The files looked at, the ones not seen yet.
@@ -102,10 +166,16 @@ export function useMarks(
   // Every mark sent has been answered.
   const settled = useCallback(() => writes.current.then(() => undefined), []);
 
+  // What was left to send goes as the review opens, and again when the computer is back.
   useEffect(() => {
-    if (offline) return;
-    for (const [evidence, patch] of waiting.current) write(evidence, patch);
-  }, [offline, write]);
+    if (!offline) flush();
+  }, [offline, flush]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each failure sets the next try
+  useEffect(() => {
+    if (offline || notKept !== 'retry') return;
+    const timer = window.setTimeout(flush, RETRY_MS);
+    return () => window.clearTimeout(timer);
+  }, [offline, notKept, failures, flush]);
 
-  return { fileMark, see, judge, settled };
+  return { fileMark, see, judge, settled, notKept: offline ? undefined : notKept };
 }

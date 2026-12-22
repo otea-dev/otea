@@ -84,6 +84,7 @@ const es: Record<string, Entry> = {
   },
   'phone.warn.unsent': { one: '1 nota sin enviar', other: '{count} notas sin enviar' },
   'phone.unsent': 'sin enviar',
+  'phone.marksRetry': 'Otea aún no guardó lo que marcaste: lo intenta otra vez.',
   'phone.toSee': 'Falta ver: {sizes}',
   'phone.queuedIn': 'Nota en {id}',
 };
@@ -162,6 +163,7 @@ const en: Record<string, Entry> = {
   },
   'phone.warn.unsent': { one: '1 note not sent', other: '{count} notes not sent' },
   'phone.unsent': 'not sent',
+  'phone.marksRetry': 'Otea has not kept what you marked yet: it tries again.',
   'phone.toSee': 'Still to see: {sizes}',
   'phone.queuedIn': 'Note on {id}',
 };
