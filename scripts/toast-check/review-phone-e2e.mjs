@@ -233,21 +233,73 @@ const says = async (page) =>
     ? (await rvp(page).locator('.rvp-says').innerText()).trim()
     : '';
 const button = (page, name) => rvp(page).getByRole('button', { name, exact: true });
+// The card of a file in the column.
+const card = (page, name) =>
+  rvp(page)
+    .locator('.rvp-card', { has: page.locator('h2', { hasText: name }) })
+    .first();
 const onFile = async (page, name) => {
   await rvp(page).locator('.rvp-pill').tap();
   await rvp(page).locator('.rvp-entry', { hasText: name }).first().tap();
-  await sleep(300);
+  await sleep(900);
 };
 const DRAWN = {
-  'carrito.png': '.vw-img',
+  'carrito.png': '.rv-card-img img',
+  'transicion.mp4': '.rv-vpane:not([data-hidden]) video',
+  'cargando.gif': '.rv-vpane:not([data-hidden]) .rv-canvas',
+  'manual.pdf': '.rv-pdfcard img',
+};
+// The same on the desk's own views.
+const DESK = {
   'transicion.mp4': '.rv-time i',
   'cargando.gif': '.rv-time i',
   'manual.pdf': '.rv-pdf .vw-img',
 };
 const drawn = async (page, name) => {
-  await rvp(page).locator(DRAWN[name]).first().waitFor({ timeout: 30000 });
+  await card(page, name).locator(DRAWN[name]).first().waitFor({ timeout: 30000 });
   // Seen: it stays there for a moment.
-  await sleep(1200);
+  await sleep(1400);
+};
+// The whole of a card passes the screen: a tall one is seen no other way.
+const through = async (page, name) => {
+  for (let step = 0; step < 40; step++) {
+    const more = await card(page, name).evaluate((el) => {
+      const feed = el.closest('.rvp-feed');
+      const left = el.getBoundingClientRect().bottom - feed.getBoundingClientRect().bottom;
+      if (left <= 1) return false;
+      feed.scrollTop += Math.min(left, feed.clientHeight / 3);
+      return true;
+    });
+    await sleep(800);
+    if (!more) return;
+  }
+};
+// The part of the screen's height the content holds: in a card, what is between the column's top or
+// the card's head and the card's actions; over the whole screen, between its head and the tools.
+const share = (page, name) =>
+  card(page, name).evaluate((el) => {
+    const feed = el.closest('.rvp-feed').getBoundingClientRect();
+    const body = el.querySelector('[data-body]').getBoundingClientRect();
+    const foot = el.querySelector(':scope > footer')?.getBoundingClientRect();
+    const bottom = Math.min(body.bottom, feed.bottom, foot ? foot.top : Infinity);
+    return Math.round(((bottom - Math.max(body.top, feed.top)) / innerHeight) * 100);
+  });
+const fullShare = (page) =>
+  rvp(page)
+    .locator('.rvp-full-body')
+    .evaluate((el) => {
+      const body = el.getBoundingClientRect();
+      const tools = el.querySelector('.rvp-tools, .rv-vbar, .rv-bar');
+      const bottom = tools ? Math.min(body.bottom, tools.getBoundingClientRect().top) : body.bottom;
+      return Math.round(((bottom - body.top) / innerHeight) * 100);
+    });
+const openFull = async (page, name) => {
+  await card(page, name).locator('.rv-card-open').tap();
+  await rvp(page).locator('.rvp-full').waitFor();
+};
+const closeFull = async (page) => {
+  await rvp(page).locator('.rvp-full .rvp-x').tap();
+  await rvp(page).locator('.rvp-full').waitFor({ state: 'detached' });
 };
 
 // Every button of the review is at least 44 px where a thumb lands.
@@ -268,8 +320,8 @@ const tall = async (page) => {
 };
 
 // The words of the two verdicts keep off the borders of their buttons.
-const roomy = async (page) => {
-  const room = await rvp(page)
+const roomy = async (page, name) => {
+  const room = await card(page, name)
     .locator('.rvp-row .btn[aria-pressed]')
     .evaluateAll((all) =>
       all.map((b) => {
@@ -303,6 +355,7 @@ async function walk(page, prefix) {
   await onFile(page, 'carrito.png');
   await drawn(page, 'carrito.png');
   await shot(page, `${prefix}-captura`);
+  await through(page, 'carrito.png');
   for (const [name, label] of [
     ['transicion.mp4', 'video'],
     ['cargando.gif', 'gif'],
@@ -312,7 +365,20 @@ async function walk(page, prefix) {
     await drawn(page, name);
     await tall(page);
     await shot(page, `${prefix}-${label}`);
+    await through(page, name);
   }
+}
+
+// The text of a PDF's changed pages, in the whole view.
+async function pdfText(page, name) {
+  await onFile(page, 'manual.pdf');
+  await openFull(page, 'manual.pdf');
+  await rvp(page).locator('.rvp-full .vw-img').first().waitFor({ timeout: 30000 });
+  const full = rvp(page).locator('.rvp-full');
+  await full.getByRole('button', { name: /^\d+ páginas$/ }).tap();
+  await full.getByRole('button', { name: 'Texto con cambios' }).tap();
+  await shot(page, name);
+  await closeFull(page);
 }
 
 async function main() {
@@ -384,7 +450,17 @@ async function main() {
     await openReview(page);
     await drawn(page, 'carrito.png');
     console.log(`phone review open: ${await pill(page)}`);
-    await roomy(page);
+    await roomy(page, 'carrito.png');
+    const held = { card: await share(page, 'carrito.png') };
+    await openFull(page, 'carrito.png');
+    await rvp(page).locator('.rvp-full .vw-img').first().waitFor();
+    await sleep(600);
+    held.full = await fullShare(page);
+    await shot(page, 'telefono-comparar-light');
+    await closeFull(page);
+    console.log(`content holds ${held.card} % in a card, ${held.full} % over the whole screen`);
+    assert.ok(held.card >= 55, `the card's content holds ${held.card} % of the screen`);
+    assert.ok(held.full >= 70, `the whole view's content holds ${held.full} % of the screen`);
 
     // Aprobar with files unseen asks, and nothing moves.
     await button(page, 'Aprobar').tap();
@@ -397,9 +473,7 @@ async function main() {
 
     // See each file, the recording frame by frame, the PDF's words.
     await walk(page, 'telefono-light');
-    await onFile(page, 'manual.pdf');
-    await button(page, 'Texto con cambios').tap();
-    await shot(page, 'telefono-light-pdf-texto');
+    await pdfText(page, 'telefono-light-pdf-texto');
     console.log(`after walking: ${await pill(page)}`);
     assert.match(await pill(page), /todo visto/);
     assert.match(await otea(['show', item]), /all the changed files seen/);
@@ -407,11 +481,13 @@ async function main() {
     // Judge: one is good, one needs a change, with its note.
     await onFile(page, 'carrito.png');
     await drawn(page, 'carrito.png');
-    await button(page, 'Está bien').tap();
+    await card(page, 'carrito.png').getByRole('button', { name: 'Está bien', exact: true }).tap();
     await sleep(900);
     await onFile(page, 'transicion.mp4');
     await drawn(page, 'transicion.mp4');
-    await button(page, 'Hay que cambiarlo').tap();
+    await card(page, 'transicion.mp4')
+      .getByRole('button', { name: 'Hay que cambiarlo', exact: true })
+      .tap();
     const box = rvp(page).locator('.rvp-note textarea');
     await box.waitFor();
     await box.fill('El color del segundo fotograma no es el de la marca.');
@@ -438,13 +514,10 @@ async function main() {
     const queued = await says(page);
     console.log(`offline: ${queued.replace(/\n/g, ' | ')}`);
     assert.match(queued, /1 nota en cola/);
-    // As the item page does: offline, neither way is offered.
-    assert.equal(
-      await rvp(page)
-        .getByRole('button', { name: /^(Aprobar|Devolver)/ })
-        .count(),
-      0,
-    );
+    // As the item page does: offline, neither way can be taken. The dock keeps their places.
+    for (const way of ['Aprobar', 'Devolver']) {
+      assert.ok(await button(page, way).isDisabled(), `${way} can be pressed with no computer`);
+    }
     await shot(page, 'telefono-sin-conexion-light');
     await rvp(page).locator('.rvp-notes').tap();
     await shot(page, 'telefono-notas-en-cola-light');
@@ -551,11 +624,11 @@ async function main() {
       await button(dark.page, 'Aprobar').tap();
       await shot(dark.page, 'telefono-aprobar-pregunta-dark');
       await walk(dark.page, 'telefono-dark');
-      await onFile(dark.page, 'manual.pdf');
-      await button(dark.page, 'Texto con cambios').tap();
-      await shot(dark.page, 'telefono-dark-pdf-texto');
+      await pdfText(dark.page, 'telefono-dark-pdf-texto');
       await onFile(dark.page, 'transicion.mp4');
-      await button(dark.page, 'Hay que cambiarlo').tap();
+      await card(dark.page, 'transicion.mp4')
+        .getByRole('button', { name: 'Hay que cambiarlo', exact: true })
+        .tap();
       await rvp(dark.page).locator('.rvp-note textarea').fill('El color no es el de la marca.');
       await shot(dark.page, 'telefono-nota-dark');
       await button(dark.page, 'Guardar nota').tap();
@@ -579,7 +652,7 @@ async function main() {
           ['manual.pdf', 'pdf'],
         ]) {
           await other.page.locator('.rv .rv-row', { hasText: name }).first().click();
-          await other.page.locator(`.rv ${DRAWN[name]}`).first().waitFor({ timeout: 30000 });
+          await other.page.locator(`.rv ${DESK[name]}`).first().waitFor({ timeout: 30000 });
           await sleep(1200);
           await shot(other.page, `escritorio-1366-${scheme}-${label}`);
         }
