@@ -52,6 +52,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@dagrejs/dagre": "3.1.5",
     "@fontsource-variable/newsreader": "5.3.1",
     "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "@fontsource/dm-mono": "5.3.1",

@@ -1,0 +1,385 @@
+// Where the boxes go. dagre lays out each zone's own contents, then the zones as blocks, so nested
+// zones never need a second library; with many zones the blocks are packed in rows. What the
+// person (or a round before) already placed stays; only what is new finds a free spot beside its
+// neighbours.
+
+import dagre from '@dagrejs/dagre';
+import type { DiagramZone } from './format.ts';
+import { type DrawnEdge, type DrawnNode, type Point, placeKey } from './model.ts';
+
+export const BOX = { w: 216, h: 64 };
+export const ZONE_PAD = { x: 26, top: 50, bottom: 26 };
+
+export type Rect = { x: number; y: number; w: number; h: number };
+export type Positions = Record<string, Point>;
+
+type Item = { id: string; w: number; h: number; zone: boolean };
+
+const COL_GAP = 96;
+const ROW_GAP = 28;
+
+type Dir = 'LR' | 'TB';
+
+function dag(items: Item[], edges: [string, string][], dir: Dir): Map<string, Point> {
+  const g = new dagre.graphlib.Graph();
+  g.setGraph({
+    rankdir: dir,
+    nodesep: dir === 'LR' ? ROW_GAP : 36,
+    ranksep: dir === 'LR' ? COL_GAP : 54,
+    edgesep: 12,
+  });
+  g.setDefaultEdgeLabel(() => ({}));
+  for (const i of items) g.setNode(i.id, { width: i.w, height: i.h });
+  for (const [a, b] of edges) g.setEdge(a, b);
+  dagre.layout(g);
+  const out = new Map<string, Point>();
+  for (const i of items) {
+    const p = g.node(i.id) as { x: number; y: number };
+    out.set(i.id, { x: p.x - i.w / 2, y: p.y - i.h / 2 });
+  }
+  return out;
+}
+
+// Blocks in rows of about the same width, in the order given: a big diagram stays near a screen's
+// shape instead of one long strip.
+function pack(items: Item[]): Map<string, Point> {
+  const gap = 72;
+  const area = items.reduce((s, i) => s + (i.w + gap) * (i.h + gap), 0);
+  const limit = Math.max(Math.sqrt(area * 1.7), ...items.map((i) => i.w));
+  const out = new Map<string, Point>();
+  let x = 0;
+  let y = 0;
+  let tall = 0;
+  for (const i of items) {
+    if (x > 0 && x + i.w > limit) {
+      x = 0;
+      y += tall + gap;
+      tall = 0;
+    }
+    out.set(i.id, { x, y });
+    x += i.w + gap;
+    tall = Math.max(tall, i.h);
+  }
+  return out;
+}
+
+// Which way the zones flow and which way their insides do. A small diagram tries the four and keeps
+// the one that can be read largest in a window of the shape given (`aspect`, wide over tall).
+export function autoLayout(
+  nodes: readonly DrawnNode[],
+  edges: readonly DrawnEdge[],
+  zones: readonly DiagramZone[],
+  aspect = 1.8,
+): Positions {
+  if (aspect < 1) return columns(nodes, edges, zones);
+  if (nodes.length > 60) return flow(nodes, edges, zones, 'LR', 'LR').at;
+  const ways: [Dir, Dir][] = [
+    ['LR', 'LR'],
+    ['LR', 'TB'],
+    ['TB', 'LR'],
+    ['TB', 'TB'],
+  ];
+  let best: { at: Positions; fits: number } | undefined;
+  for (const [outer, inner] of ways) {
+    const { at, w, h } = flow(nodes, edges, zones, outer, inner);
+    // Left to right reads as a flow: another way has to be clearly larger to win.
+    const fits = Math.min(aspect / (w + 80), 1 / (h + 80)) * (outer === 'LR' ? 1.08 : 1);
+    if (!best || fits > best.fits) best = { at, fits };
+  }
+  return best?.at ?? {};
+}
+
+// A tall, narrow window (a phone): each zone two boxes wide, the zones one under another, both in
+// the order the flow from top to bottom gives them, so it is read by scrolling down.
+function columns(
+  nodes: readonly DrawnNode[],
+  edges: readonly DrawnEdge[],
+  zones: readonly DiagramZone[],
+): Positions {
+  const down = flow(nodes, edges, zones, 'TB', 'TB').at;
+  const order = (a: DrawnNode, b: DrawnNode) => {
+    const p = down[a.id] as Point;
+    const q = down[b.id] as Point;
+    return p.y - q.y || p.x - q.x;
+  };
+  const groups = new Map<string, DrawnNode[]>();
+  for (const n of [...nodes].sort(order)) {
+    const zone = zones.some((z) => z.id === n.zone) ? (n.zone as string) : '';
+    groups.set(zone, [...(groups.get(zone) ?? []), n]);
+  }
+  const out: Positions = {};
+  const step = { x: BOX.w + 40, y: BOX.h + 40 };
+  let y = 0;
+  for (const list of groups.values()) {
+    list.forEach((n, i) => {
+      // An odd last one stands in the middle.
+      const alone = i === list.length - 1 && i % 2 === 0;
+      out[n.id] = { x: alone ? step.x / 2 : (i % 2) * step.x, y: y + Math.floor(i / 2) * step.y };
+    });
+    y += Math.ceil(list.length / 2) * step.y + ZONE_PAD.top + ZONE_PAD.bottom + 8;
+  }
+  return out;
+}
+
+function flow(
+  nodes: readonly DrawnNode[],
+  edges: readonly DrawnEdge[],
+  zones: readonly DiagramZone[],
+  outer: Dir,
+  inner: Dir,
+): { at: Positions; w: number; h: number } {
+  const zoneIds = new Set(zones.map((z) => z.id));
+  const parentOfZone = new Map(zones.map((z) => [z.id, z.parent]));
+  const zoneOf = (n: DrawnNode) => (n.zone && zoneIds.has(n.zone) ? n.zone : undefined);
+  // The chain from a box up to the root: itself, its zone, that zone's parent…
+  const chain = new Map<string, string[]>();
+  for (const n of nodes) {
+    const up = [`n:${n.id}`];
+    let z = zoneOf(n);
+    while (z && !up.includes(`z:${z}`)) {
+      up.push(`z:${z}`);
+      z = parentOfZone.get(z);
+    }
+    chain.set(n.id, up);
+  }
+  const solve = (container: string | undefined): { at: Positions; w: number; h: number } => {
+    const inside = new Map<string, { at: Positions; w: number; h: number }>();
+    const items: Item[] = [];
+    for (const z of zones) {
+      if (z.parent !== container) continue;
+      const r = solve(z.id);
+      if (!Object.keys(r.at).length) continue;
+      inside.set(`z:${z.id}`, r);
+      items.push({
+        id: `z:${z.id}`,
+        w: r.w + 2 * ZONE_PAD.x,
+        h: r.h + ZONE_PAD.top + ZONE_PAD.bottom,
+        zone: true,
+      });
+    }
+    for (const n of nodes)
+      if (zoneOf(n) === container) items.push({ id: `n:${n.id}`, w: BOX.w, h: BOX.h, zone: false });
+    const own = new Set(items.map((i) => i.id));
+    const links = new Map<string, [string, string]>();
+    for (const e of edges) {
+      const a = chain.get(e.from)?.find((k) => own.has(k));
+      const b = chain.get(e.to)?.find((k) => own.has(k));
+      if (a && b && a !== b) links.set(`${a}>${b}`, [a, b]);
+    }
+    const at =
+      items.length > 4 && items.every((i) => i.zone)
+        ? pack(items)
+        : dag(items, [...links.values()], container === undefined ? outer : inner);
+    const out: Positions = {};
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = 0;
+    let maxY = 0;
+    for (const i of items) {
+      const p = at.get(i.id) as Point;
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x + i.w);
+      maxY = Math.max(maxY, p.y + i.h);
+    }
+    for (const i of items) {
+      const p = at.get(i.id) as Point;
+      const sub = inside.get(i.id);
+      if (!sub) out[i.id.slice(2)] = { x: p.x - minX, y: p.y - minY };
+      else
+        for (const [id, q] of Object.entries(sub.at))
+          out[id] = { x: p.x - minX + ZONE_PAD.x + q.x, y: p.y - minY + ZONE_PAD.top + q.y };
+    }
+    return items.length ? { at: out, w: maxX - minX, h: maxY - minY } : { at: {}, w: 0, h: 0 };
+  };
+  return solve(undefined);
+}
+
+export const union = (rects: readonly Rect[]): Rect | undefined => {
+  if (!rects.length) return undefined;
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  return {
+    x,
+    y,
+    w: Math.max(...rects.map((r) => r.x + r.w)) - x,
+    h: Math.max(...rects.map((r) => r.y + r.h)) - y,
+  };
+};
+
+// Each zone around what it holds, inner zones first.
+export function zoneRects(
+  nodes: readonly { id: string; zone?: string }[],
+  zones: readonly DiagramZone[],
+  at: Positions,
+): Map<string, Rect> {
+  const out = new Map<string, Rect>();
+  const visit = (z: DiagramZone, seen: Set<string>): Rect | undefined => {
+    if (out.has(z.id)) return out.get(z.id);
+    if (seen.has(z.id)) return undefined;
+    seen.add(z.id);
+    const parts: Rect[] = [];
+    for (const n of nodes) {
+      const p = at[n.id];
+      if (n.zone === z.id && p) parts.push({ ...p, w: BOX.w, h: BOX.h });
+    }
+    for (const child of zones) {
+      if (child.parent !== z.id) continue;
+      const r = visit(child, seen);
+      if (r) parts.push(r);
+    }
+    const u = union(parts);
+    if (!u) return undefined;
+    const r = {
+      x: u.x - ZONE_PAD.x,
+      y: u.y - ZONE_PAD.top,
+      w: u.w + 2 * ZONE_PAD.x,
+      h: u.h + ZONE_PAD.top + ZONE_PAD.bottom,
+    };
+    out.set(z.id, r);
+    return r;
+  };
+  for (const z of zones) visit(z, new Set());
+  return out;
+}
+
+const overlaps = (a: Rect, b: Rect, gap: number) =>
+  a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+
+// A free spot for each box of `ids`, near the boxes it talks to and inside its zone, moving
+// nothing else.
+export function placeNew(
+  base: Positions,
+  nodes: readonly DrawnNode[],
+  edges: readonly DrawnEdge[],
+  zones: readonly DiagramZone[],
+  ids: ReadonlySet<string>,
+): Positions {
+  const out: Positions = { ...base };
+  for (const id of ids) delete out[id];
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const waiting = [...ids].filter((id) => byId.has(id));
+  const known = (id: string) => out[id];
+  waiting.sort((a, b) => neighbours(b) - neighbours(a));
+  function neighbours(id: string): number {
+    return edges.filter((e) => (e.from === id && known(e.to)) || (e.to === id && known(e.from)))
+      .length;
+  }
+  for (const id of waiting) {
+    const n = byId.get(id) as DrawnNode;
+    const wishes: Point[] = [];
+    for (const e of edges) {
+      const step = BOX.w + COL_GAP;
+      const up = e.to === id ? known(e.from) : undefined;
+      const down = e.from === id ? known(e.to) : undefined;
+      if (up) wishes.push({ x: up.x + step, y: up.y });
+      if (down) wishes.push({ x: down.x - step, y: down.y });
+    }
+    const placed = nodes.filter((x) => out[x.id]);
+    const rects = zoneRects(placed, zones, out);
+    const own = n.zone ? rects.get(n.zone) : undefined;
+    const mean = (ps: Point[]) => ({
+      x: ps.reduce((s, p) => s + p.x, 0) / ps.length,
+      y: ps.reduce((s, p) => s + p.y, 0) / ps.length,
+    });
+    let wish: Point = wishes.length ? mean(wishes) : { x: 0, y: 0 };
+    // Its zone comes first: from the neighbours' place pulled into it.
+    if (own) {
+      wish = {
+        x: Math.min(Math.max(wish.x, own.x + ZONE_PAD.x), own.x + own.w - ZONE_PAD.x - BOX.w),
+        y: Math.min(
+          Math.max(wish.y, own.y + ZONE_PAD.top),
+          own.y + own.h - ZONE_PAD.bottom - BOX.h,
+        ),
+      };
+    }
+    const ancestors = new Set<string>();
+    let z = n.zone;
+    while (z && !ancestors.has(z)) {
+      ancestors.add(z);
+      z = zones.find((q) => q.id === z)?.parent;
+    }
+    // Zones the person's own moves already made touch are not held against a new box.
+    const near = own ? 16 : ZONE_PAD.x + 4;
+    const foreign = [...rects]
+      .filter(([k, r]) => !ancestors.has(k) && !(own && overlaps(own, r, near)))
+      .map(([, r]) => r);
+    let best: { p: Point; cost: number } | undefined;
+    for (let dx = -960; dx <= 960; dx += 24) {
+      for (let dy = -720; dy <= 720; dy += 22) {
+        const p = { x: Math.round(wish.x + dx), y: Math.round(wish.y + dy) };
+        const box = { ...p, w: BOX.w, h: BOX.h };
+        // Cheap bound first: a farther spot cannot beat a near one already found.
+        let cost = Math.abs(dx) + Math.abs(dy) * 1.2;
+        if (best && cost >= best.cost) continue;
+        if (placed.some((x) => overlaps(box, { ...(out[x.id] as Point), w: BOX.w, h: BOX.h }, 24)))
+          continue;
+        // What its zone would be with it in: grown as little as can be, and over no other.
+        let grown: Rect = box;
+        if (own) {
+          grown = union([
+            own,
+            {
+              x: box.x - ZONE_PAD.x,
+              y: box.y - ZONE_PAD.top,
+              w: box.w + 2 * ZONE_PAD.x,
+              h: box.h + ZONE_PAD.top + ZONE_PAD.bottom,
+            },
+          ]) as Rect;
+          cost += (grown.w - own.w + (grown.h - own.h)) * 3;
+          if (best && cost >= best.cost) continue;
+        }
+        if (foreign.some((r) => overlaps(grown, r, near))) continue;
+        best = { p, cost };
+      }
+    }
+    // With no spot clear of the other zones, at least one that covers no box.
+    out[id] =
+      best?.p ??
+      clearOf(
+        wish,
+        placed.map((x) => out[x.id] as Point),
+      );
+  }
+  return out;
+}
+
+// The places of a round: what the person's layout already holds stays, the rest is laid out around
+// it (all of it by dagre when nothing is held yet).
+// The nearest spot to `p` where a box covers none of the others.
+export function clearOf(p: Point, others: readonly Point[]): Point {
+  const free = (q: Point) =>
+    !others.some((o) => overlaps({ ...q, w: BOX.w, h: BOX.h }, { ...o, w: BOX.w, h: BOX.h }, 12));
+  if (free(p)) return p;
+  let best: { q: Point; far: number } | undefined;
+  for (let dx = -720; dx <= 720; dx += 24)
+    for (let dy = -440; dy <= 440; dy += 22) {
+      // Sideways before up or down: a row stays a row.
+      const far = Math.hypot(dx, dy * 2.5);
+      const q = { x: p.x + dx, y: p.y + dy };
+      if ((!best || far < best.far) && free(q)) best = { q, far };
+    }
+  return best?.q ?? p;
+}
+
+export function arrange(
+  view: {
+    nodes: readonly DrawnNode[];
+    edges: readonly DrawnEdge[];
+    zones: readonly DiagramZone[];
+  },
+  held: Readonly<Record<string, Point>>,
+  keyFor: (n: DrawnNode) => string = placeKey,
+  aspect = 1.8,
+): Positions {
+  const fixed: Positions = {};
+  const missing = new Set<string>();
+  for (const n of view.nodes) {
+    const p = held[keyFor(n)];
+    if (p) fixed[n.id] = p;
+    else missing.add(n.id);
+  }
+  if (!missing.size) return fixed;
+  if (!Object.keys(fixed).length) return autoLayout(view.nodes, view.edges, view.zones, aspect);
+  return placeNew(fixed, view.nodes, view.edges, view.zones, missing);
+}

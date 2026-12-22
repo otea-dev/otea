@@ -1,0 +1,41 @@
+/* The three faces, latin only, packed into the page: it opens from disk with nothing to fetch. */
+@font-face {
+  font-family: "Newsreader Variable";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: block;
+  src: url("../../../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2")
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Newsreader Variable";
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: block;
+  src: url("../../../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-opsz-italic.woff2")
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Schibsted Grotesk Variable";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: block;
+  src: url("../../../../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2")
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../../../../node_modules/@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url("../../../../node_modules/@fontsource/dm-mono/files/dm-mono-latin-500-normal.woff2")
+    format("woff2");
+}

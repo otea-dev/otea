@@ -1,0 +1,151 @@
+/* The review's head as the prototype shows it, and its switch. */
+.pr {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+}
+.pr-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--sheet);
+}
+.pr-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+}
+.pr-back:hover {
+  background: var(--hov);
+}
+.pr-back b {
+  font: 500 13px var(--mono);
+  letter-spacing: 0.02em;
+}
+.pr-title {
+  min-width: 0;
+}
+.pr-title h1 {
+  overflow: hidden;
+  font: 440 21px / 1.15 var(--serif);
+  font-variation-settings: "opsz" 40;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pr-title p {
+  overflow: hidden;
+  font: 400 11.5px / 1.4 var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+}
+.pr-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 12px;
+  border: 1px dashed var(--rule-2);
+  border-radius: 999px;
+}
+.pr-tag {
+  font: 600 9.5px / 1 var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.pr-switch .seg2 {
+  font-size: 12.5px;
+}
+.pr-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+.pr-icon:hover {
+  background: var(--hov);
+}
+.pr-reset {
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.pr-reset:hover {
+  color: var(--ink);
+}
+.pr-main {
+  min-height: 0;
+}
+.pr-note {
+  position: fixed;
+  right: 14px;
+  top: 62px;
+  z-index: 20;
+  max-width: min(360px, calc(100% - 28px));
+  padding: 9px 14px;
+  border: 1px solid var(--rule-2);
+  border-radius: 14px;
+  background: var(--sheet);
+  box-shadow: 0 16px 36px -24px var(--shadow);
+  font-size: 13px;
+}
+
+@media (max-width: 1280px) {
+  .pr-tag {
+    display: none;
+  }
+  .pr-switch {
+    padding-left: 4px;
+  }
+}
+
+.pr[data-phone] .pr-head {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 6px;
+  padding: 6px 8px;
+  padding-top: calc(6px + env(safe-area-inset-top));
+}
+.pr[data-phone] .pr-back {
+  min-height: 44px;
+  padding: 0 6px;
+}
+.pr[data-phone] .pr-title h1 {
+  font-size: 15.5px;
+}
+.pr[data-phone] .pr-back b {
+  font-size: 12px;
+}
+.pr[data-phone] .pr-more {
+  width: 44px;
+  height: 44px;
+}
+.pr[data-phone] .pr-switch {
+  position: fixed;
+  top: 62px;
+  right: 8px;
+  left: 8px;
+  z-index: 30;
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--sheet);
+  box-shadow: 0 18px 40px -22px var(--shadow);
+}
+.pr[data-phone] .pr-switch[data-open] {
+  display: flex;
+}
+.pr[data-phone] .pr-decide .btn {
+  height: 44px;
+  padding: 0 14px;
+}
