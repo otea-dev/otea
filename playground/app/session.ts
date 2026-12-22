@@ -2,9 +2,9 @@
 // browser. Pure but for the storage handed to it.
 
 import { type Diagram, readDiagram, writeDiagram } from '../format/diagram.ts';
-import { applyText, openMermaid } from '../format/mermaid-apply.ts';
-import { META, type Problem } from '../format/mermaid-read.ts';
-import { stripMeta, syncMermaid, writeMermaid } from '../format/mermaid-write.ts';
+import { applyFull, applyText, openMermaid, WHOLE } from '../format/mermaid-apply.ts';
+import type { Problem } from '../format/mermaid-read.ts';
+import { fullText, stripMeta, syncMermaid, writeMermaid } from '../format/mermaid-write.ts';
 import { dress, placed } from './view.ts';
 
 export type Now = {
@@ -15,6 +15,10 @@ export type Now = {
   text: string;
   good: string;
   problems: Problem[];
+  // The panel with its positions in sight: what was last typed there, and the last of it that could
+  // be read. `live` while it is what was typed; once the drawing changes by hand it is written again,
+  // each line that still holds where the person left it.
+  notes?: { text: string; live: boolean; read: string };
 };
 
 export type Session = Now & {
@@ -42,13 +46,21 @@ export function sessionOf(doc: Diagram, text?: string): Session {
   };
 }
 
-const nowOf = ({ doc, sheet, text, good, problems }: Session): Now => ({
+const nowOf = ({ doc, sheet, text, good, problems, notes }: Session): Now => ({
   doc,
   sheet,
   text,
   good,
   problems,
+  ...(notes ? { notes } : {}),
 });
+
+// What the panel shows with the positions in sight.
+export const withNotes = ({ notes, text, doc }: Now): string =>
+  notes?.live ? notes.text : fullText(notes?.text ?? '', text, doc, dress);
+
+// The lines kept from the panel stop being what was typed.
+const settled = (notes: Now['notes']) => (notes ? { notes: { ...notes, live: false } } : {});
 
 function push(s: Session, next: Now, kind: string | undefined, at: number): Session {
   const same = !!kind && s.last?.kind === kind && at - s.last.at < TOGETHER;
@@ -68,22 +80,54 @@ export function changed(s: Session, doc: Diagram, kind?: string, at = Date.now()
   const good = syncMermaid(s.good, drawn, dress);
   // A line being written that does not read yet is left as it is.
   const text = s.text === s.good ? good : syncMermaid(s.text, drawn, dress);
-  return push(s, { doc: drawn, sheet: s.sheet, text, good, problems: s.problems }, kind, at);
+  const next = { doc: drawn, sheet: s.sheet, text, good, problems: s.problems };
+  return push(s, { ...next, ...settled(s.notes) }, kind, at);
 }
 
-// What is typed in the code panel.
-export function typed(s: Session, text: string, at = Date.now()): Session {
-  const applied = applyText(s.doc, s.good, text, dress);
-  if (!applied.ok) return { ...s, text, problems: applied.problems };
-  // Pasted with its `%% otea` lines: they are read, and not shown.
-  const shown = text.split('\n').some((l) => META.test(l)) ? stripMeta(text) : text;
+// What is typed in the code panel, with the positions in sight (`full`) or without.
+export function typed(s: Session, text: string, full = false, at = Date.now()): Session {
+  const read = s.notes?.live ? s.notes.read : withNotes(s);
+  const applied = full
+    ? applyFull(s.doc, read, text, dress)
+    : applyText(s.doc, s.good, text, dress);
+  // Pasted with its `%% otea` lines while they are out of sight: they are read, and not shown.
+  const said = full || WHOLE.test(text) ? stripMeta(text) : text;
+  const notes = full
+    ? { notes: { text, live: true, read: applied.ok ? text : read } }
+    : settled(s.notes);
+  if (!applied.ok) return { ...s, text: said, problems: applied.problems, ...notes };
   const doc = placed(applied.diagram);
-  return push(s, { doc, sheet: s.sheet, text: shown, good: shown, problems: [] }, 'type', at);
+  const next = { doc, sheet: s.sheet, text: said, good: said, problems: [], ...notes };
+  return push(s, next, 'type', at);
+}
+
+// A text that says nothing of places, pasted: the boxes already there, by the same name, stay where
+// they were, and so do the shapes of the arrows between them.
+function keeping(doc: Diagram, had: Diagram): Diagram {
+  const before = new Map(had.nodes.map((n) => [n.id, n.label]));
+  const same = new Set(doc.nodes.filter((n) => before.get(n.id) === n.label).map((n) => n.id));
+  const positions = { ...doc.positions };
+  for (const id of same) {
+    const p = had.positions[id];
+    if (p) positions[id] = p;
+  }
+  const paths = { ...doc.paths };
+  for (const e of doc.edges) {
+    if (!same.has(e.from) || !same.has(e.to)) continue;
+    const old = had.edges.find((q) => q.from === e.from && q.to === e.to);
+    const hand = old && had.paths[old.id];
+    if (hand) paths[e.id] = hand;
+  }
+  return { ...doc, positions, paths };
 }
 
 // Another diagram altogether; Undo brings the one before back.
 export function opened(s: Session, doc: Diagram, source?: string, at = Date.now()): Session {
-  const fresh = sessionOf(doc, source === undefined ? undefined : stripMeta(source));
+  const bare = source !== undefined && !/^\s*%%\s*otea\.pos\s/m.test(source);
+  const fresh = sessionOf(
+    bare ? keeping(doc, s.doc) : doc,
+    source === undefined ? undefined : stripMeta(source),
+  );
   const highest = Math.max(s.sheet, ...[...s.past, ...s.future].map((n) => n.sheet));
   return push(s, { ...nowOf(fresh), sheet: highest + 1 }, undefined, at);
 }

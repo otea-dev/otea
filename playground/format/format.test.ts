@@ -3,8 +3,8 @@ import { dress, placed } from '../app/view.ts';
 import { EXAMPLES } from '../examples.ts';
 import { type Diagram, diagramOf, LIMITS, readDiagram, writeDiagram } from './diagram.ts';
 import { embedInPng, svgMetadata, textOfPng } from './embed.ts';
-import { applyText, openMermaid } from './mermaid-apply.ts';
-import { fullMermaid, syncMermaid, writeMermaid } from './mermaid-write.ts';
+import { applyFull, applyText, openMermaid } from './mermaid-apply.ts';
+import { fullMermaid, fullText, syncMermaid, writeMermaid } from './mermaid-write.ts';
 import { openBytes, openText } from './open.ts';
 
 // Arrows have no name in Mermaid and boxes are written zone by zone: neither is part of the drawing.
@@ -71,7 +71,7 @@ describe('the file', () => {
 
   it('refuses what it cannot read and keeps only what it knows', () => {
     expect(readDiagram('{')).toMatchObject({ ok: false });
-    expect(diagramOf({ format: 'otea-diagram', version: 2, nodes: [] })).toMatchObject({
+    expect(diagramOf({ format: 'otea-diagram', version: 3, nodes: [] })).toMatchObject({
       ok: false,
       why: expect.stringContaining('versión más nueva'),
     });
@@ -172,6 +172,155 @@ describe('Mermaid', () => {
     if (!applied.ok) throw new Error('not applied');
     expect(applied.diagram.positions.z).toEqual({ x: 5, y: 7 });
     expect(applied.diagram.routes[0]?.steps).toEqual([{ box: 'z' }]);
+  });
+});
+
+// The same diagram with two arrows shaped by hand.
+function shaped(): Diagram {
+  const doc = rich();
+  const [x, y] = doc.edges;
+  if (!x || !y) throw new Error('no arrows');
+  return {
+    ...doc,
+    paths: {
+      [x.id]: {
+        path: { from: { side: 'r', at: 0 }, to: { side: 'l', at: -4.5 }, via: [262.25] },
+        label: 0.25,
+      },
+      [y.id]: { path: { from: { side: 'b', at: 12 }, to: { side: 'b', at: 0 }, via: [210] } },
+    },
+  };
+}
+
+// The hand paths by the boxes they join, since arrows have no name in Mermaid.
+const handed = (d: Diagram) =>
+  Object.entries(d.paths).map(([id, hand]) => {
+    const e = d.edges.find((q) => q.id === id);
+    return [e?.from, e?.to, hand];
+  });
+
+describe('arrows shaped by hand', () => {
+  it('come back from the file, and a file of the version before still opens', () => {
+    const doc = shaped();
+    expect(JSON.parse(writeDiagram(doc)).version).toBe(2);
+    expect(readDiagram(writeDiagram(doc))).toEqual({ ok: true, diagram: doc });
+    const old = { format: 'otea-diagram', version: 1, nodes: [{ id: 'a', label: 'a' }] };
+    expect(diagramOf(old)).toMatchObject({ ok: true, diagram: { paths: {} } });
+  });
+
+  it('come back from the Mermaid comments with the same shape', () => {
+    const doc = shaped();
+    const text = fullMermaid(writeMermaid(doc, dress), doc, dress);
+    expect(handed(opened(text))).toEqual(handed(doc));
+  });
+
+  it('are left out when their points make no sense, and the rest still opens', () => {
+    const port = { side: 'r', at: 0 };
+    const good = { from: port, to: { side: 'l', at: 0 }, via: [100] };
+    const read = (path: unknown, label?: unknown) => {
+      const got = diagramOf({
+        format: 'otea-diagram',
+        version: 2,
+        nodes: [{ id: 'a' }, { id: 'b' }],
+        edges: [{ id: 'e', from: 'a', to: 'b' }],
+        positions: { a: { x: 0, y: 0 }, b: { x: 400, y: 0 } },
+        paths: { e: { path, label }, ghost: { path: good } },
+      });
+      if (!got.ok) throw new Error(got.why);
+      return got.diagram.paths;
+    };
+    expect(read(good, 0.5)).toEqual({ e: { path: good, label: 0.5 } });
+    for (const path of [
+      { ...good, via: [1e12] },
+      { ...good, via: ['100'] },
+      { ...good, via: [null] },
+      { ...good, via: [100, 100] },
+      { ...good, via: Array.from({ length: 5001 }, () => 100) },
+      { ...good, from: { side: 'x', at: 0 } },
+      { ...good, to: { side: 'l', at: 1e9 } },
+      'right then up',
+    ])
+      expect(read(path)).toEqual({});
+    expect(read(good, 7)).toEqual({ e: { path: good } });
+  });
+
+  it('stay through a change of the text, and go with their arrow', () => {
+    const prev = 'flowchart LR\n  a[Uno] --> b[Dos]\n  b --> c\n';
+    const start = placed(opened(prev));
+    const [first, second] = start.edges;
+    if (!first || !second) throw new Error('no arrows');
+    const hand = { label: 0.2 };
+    const doc = { ...start, paths: { [first.id]: hand, [second.id]: hand } };
+    const applied = (next: string) => {
+      const got = applyText(doc, prev, next, dress);
+      if (!got.ok) throw new Error('not applied');
+      return handed(got.diagram);
+    };
+    expect(applied(prev.replace('b --> c', 'b -->|dice| c'))).toEqual(handed(doc));
+    expect(applied('flowchart LR\n  a[Uno] --> b[Dos]\n')).toEqual([['a', 'b', hand]]);
+    expect(applied(prev.replace('a[Uno]', 'z[Uno]'))).toEqual([
+      ['z', 'b', hand],
+      ['b', 'c', hand],
+    ]);
+  });
+});
+
+describe('the text with its positions shown', () => {
+  const start = () => {
+    const doc = shaped();
+    return { doc, text: fullText('', writeMermaid(doc, dress), doc, dress) };
+  };
+  const changedLines = (a: string, b: string) => {
+    const now = b.split('\n');
+    return a.split('\n').filter((line) => !now.includes(line));
+  };
+
+  it('changes only the line of a box that moves', () => {
+    const { doc, text } = start();
+    const moved = { ...doc, positions: { ...doc.positions, c: { x: 700, y: 80 } } };
+    const after = fullText(text, writeMermaid(doc, dress), moved, dress);
+    expect(changedLines(text, after)).toEqual(['%% otea.pos ["c",600,60]']);
+    expect(after).toContain('%% otea.pos ["c",700,80]');
+  });
+
+  it('moves the box, the arrow and the route as its lines are edited', () => {
+    const { doc, text } = start();
+    const next = text
+      .replace('["c",600,60]', '["c",640,90]')
+      .replace('["via",[262.25]]', '["via",[280]]')
+      .replace('"El \\u007bpedido\\u007d"', '"La vuelta"');
+    const got = applyFull(doc, text, next, dress);
+    if (!got.ok) throw new Error(JSON.stringify(got.problems));
+    expect(got.diagram.positions.c).toEqual({ x: 640, y: 90 });
+    expect(got.diagram.routes[0]?.name).toBe('La vuelta');
+    // The arrows keep their names, so what was chosen stays chosen.
+    const [x] = doc.edges;
+    expect(got.diagram.paths[x?.id ?? '']?.path?.via).toEqual([280]);
+    expect(got.diagram.edges.map((e) => e.id)).toEqual(doc.edges.map((e) => e.id));
+  });
+
+  it('points at a line of positions it cannot read and keeps the drawing', () => {
+    const { doc, text } = start();
+    const next = text.replace('["c",600,60]', '["c",600,');
+    const line = next.split('\n').findIndex((l) => l.endsWith('["c",600,')) + 1;
+    expect(applyFull(doc, text, next, dress)).toMatchObject({ ok: false, problems: [{ line }] });
+  });
+
+  it('draws a pasted text exactly, and keeps the places of boxes when it brings none', () => {
+    const { doc, text } = start();
+    const other = shaped();
+    const full = fullText(
+      '',
+      writeMermaid(other, dress),
+      { ...other, positions: { ...other.positions, a: { x: 1, y: 2 } } },
+      dress,
+    ).replace('c ', 'c  ');
+    const exact = applyFull(doc, text, full, dress);
+    expect(exact.ok && exact.diagram.positions.a).toEqual({ x: 1, y: 2 });
+    const bare = applyFull(doc, text, 'flowchart LR\n  a --> b\n  b --> nueva\n', dress);
+    if (!bare.ok) throw new Error(JSON.stringify(bare.problems));
+    expect(bare.diagram.positions.a).toEqual(doc.positions.a);
+    expect(bare.diagram.positions.b).toEqual(doc.positions.b);
   });
 });
 

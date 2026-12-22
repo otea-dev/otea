@@ -2,6 +2,7 @@
 // the change is the diagram.
 
 import type { IconName } from '../../src/core/diagram-look.ts';
+import { type Hand, reversed } from '../../ui/src/diagram-live/hand.ts';
 import type { ArrowLook, BoxLook } from '../../ui/src/diagram-live/looks.ts';
 import {
   type Box,
@@ -17,10 +18,56 @@ import { extend, hop } from '../play/route.ts';
 
 const whole = (p: Point): Point => ({ x: Math.round(p.x), y: Math.round(p.y) });
 
-export function move(doc: Diagram, moves: Record<string, Point>): Diagram {
+// `carried` are the arrows shaped by hand that went along whole with their two boxes.
+export function move(
+  doc: Diagram,
+  moves: Record<string, Point>,
+  carried?: Readonly<Record<string, Hand>>,
+): Diagram {
   const positions = { ...doc.positions };
   for (const [id, p] of Object.entries(moves)) positions[id] = whole(p);
-  return { ...doc, positions };
+  return { ...doc, positions, ...(carried ? { paths: { ...doc.paths, ...carried } } : {}) };
+}
+
+const only = (paths: Diagram['paths'], edge: string): Diagram['paths'] => {
+  const { [edge]: _, ...rest } = paths;
+  return rest;
+};
+
+// What a person sets on an arrow by hand: its path, where its words sit, or neither.
+export function setPath(doc: Diagram, edge: string, hand: Hand | undefined): Diagram {
+  const kept: Hand = {
+    ...(hand?.path ? { path: hand.path } : {}),
+    // As the file keeps it.
+    ...(hand?.label === undefined ? {} : { label: Math.round(hand.label * 100) / 100 }),
+  };
+  const rest = only(doc.paths, edge);
+  const nothing = !kept.path && kept.label === undefined;
+  return { ...doc, paths: nothing ? rest : { ...rest, [edge]: kept } };
+}
+
+// An arrow's end taken to another box. Its path was for the other box and goes; its words stay.
+export function reconnect(
+  doc: Diagram,
+  edge: string,
+  end: 'from' | 'to',
+  box: string,
+): { doc: Diagram; why?: string } {
+  const now = doc.edges.find((e) => e.id === edge);
+  if (!now || now[end] === box) return { doc };
+  const next = { ...now, [end]: box };
+  if (next.from === next.to)
+    return { doc, why: 'Una flecha no puede empezar y terminar en la misma caja.' };
+  if (doc.edges.some((e) => e.id !== edge && e.from === next.from && e.to === next.to))
+    return { doc, why: 'Esas dos cajas ya están unidas así.' };
+  const label = doc.paths[edge]?.label;
+  return {
+    doc: setPath(
+      { ...doc, edges: doc.edges.map((e) => (e.id === edge ? next : e)) },
+      edge,
+      label === undefined ? undefined : { label },
+    ),
+  };
 }
 
 export function intoZone(doc: Diagram, box: string, zone: string, at: Point): Diagram {
@@ -80,9 +127,11 @@ export function setKind(doc: Diagram, box: string, kind: string): Diagram {
 }
 
 export function reverse(doc: Diagram, edge: string): Diagram {
+  const hand = doc.paths[edge];
   return {
     ...doc,
     edges: doc.edges.map((e) => (e.id === edge ? { ...e, from: e.to, to: e.from } : e)),
+    ...(hand ? { paths: { ...doc.paths, [edge]: reversed(hand) } } : {}),
   };
 }
 
@@ -95,11 +144,16 @@ export function remove(
   const positions = Object.fromEntries(
     Object.entries(doc.positions).filter(([id]) => !boxes.has(id)),
   );
+  const left = doc.edges.filter((e) => !edges.has(e.id) && !boxes.has(e.from) && !boxes.has(e.to));
+  const paths = Object.fromEntries(
+    left.flatMap((e) => (doc.paths[e.id] ? [[e.id, doc.paths[e.id] as Hand]] : [])),
+  );
   return {
     ...doc,
     positions,
+    paths,
     nodes: doc.nodes.filter((n) => !boxes.has(n.id)),
-    edges: doc.edges.filter((e) => !edges.has(e.id) && !boxes.has(e.from) && !boxes.has(e.to)),
+    edges: left,
     routes: doc.routes.map((r) => ({ ...r, steps: r.steps.filter((s) => !boxes.has(s.box)) })),
   };
 }

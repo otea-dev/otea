@@ -127,7 +127,7 @@ export function pictureOf(doc: Diagram): Picture {
     boxes.set(n.id, { ...p, ...BOX, edge: outline.edge, bleed: outline.bleed });
   }
   const zones = zoneRects(drawn.nodes, drawn.zones, doc.positions);
-  const routes = routeAll(boxes, drawn.edges);
+  const routes = routeAll(boxes, drawn.edges, undefined, new Map(Object.entries(doc.paths)));
   const words = new Map(drawn.edges.flatMap((e) => (e.label ? [[e.id, e.label]] : [])));
   const written: Rect[] = [...boxes.values()].map(groundOf);
   for (const z of drawn.zones) {

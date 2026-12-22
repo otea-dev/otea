@@ -32,9 +32,11 @@ import {
   connect,
   intoZone,
   move,
+  reconnect,
   relabel,
   remove,
   rename,
+  setPath,
 } from './commands.ts';
 import { DownloadPanel } from './DownloadPanel.tsx';
 import { OpenDialog, openFile } from './OpenDialog.tsx';
@@ -52,6 +54,7 @@ import {
   sessionOf,
   typed,
   undo,
+  withNotes,
 } from './session.ts';
 import { BOX, dress, pictureOf } from './view.ts';
 
@@ -71,6 +74,8 @@ function App() {
   const { doc } = s;
   const [side, setSide] = useState<Side>();
   const [code, setCode] = useState(false);
+  // The panel's lines of positions, looks and routes: out of sight until asked for.
+  const [full, setFull] = useState(false);
   const [opening, setOpening] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
@@ -386,8 +391,17 @@ function App() {
         renaming={renaming}
         inset={inset}
         map={!phone && !code}
+        fitRoom
+        hands={doc.paths}
+        onHand={(edge, hand) => commit(setPath(doc, edge, hand))}
+        onReconnect={(edge, end, box) => {
+          const made = reconnect(doc, edge, end, box);
+          if (made.why) setSaid(made.why);
+          else commit(made.doc);
+        }}
+        onRefused={setSaid}
         onSelect={select}
-        onMove={(moves) => commit(move(doc, moves))}
+        onMove={(moves, carried) => commit(move(doc, moves, carried))}
         onDropZone={(node, zone, at) => commit(intoZone(doc, node, zone, at))}
         onConnect={(from, to) => commit(connect(doc, from, to))}
         onRename={setRenaming}
@@ -492,9 +506,11 @@ function App() {
 
       {code && !phone ? (
         <CodePanel
-          text={s.text}
+          text={full ? withNotes(s) : s.text}
           problems={s.problems}
-          onText={(text) => setS((now) => typed(now, text))}
+          full={full}
+          onFull={setFull}
+          onText={(text) => setS((now) => typed(now, text, full))}
           onCopy={async () =>
             setSaid(
               (await copy(fullMermaid(s.good, doc, dress)))

@@ -1,6 +1,7 @@
 // The diagram as this page keeps it and as its file holds it. No import of the app, the server or
-// any state: only the closed lists of looks, which are the format's vocabulary. Every file is
-// hostile: what is read is checked, cut to limits and rebuilt field by field, never trusted whole.
+// any state: only the closed lists of looks and the shape of a path, which are the format's
+// vocabulary. Every file is hostile: what is read is checked, cut to limits and rebuilt field by
+// field, never trusted whole.
 
 import {
   type BoxShape,
@@ -12,9 +13,13 @@ import {
   type Line,
   SHAPES,
 } from '../../src/core/diagram-look.ts';
+import { type Hand, MAX_VIA, type Port } from '../../ui/src/diagram-live/hand.ts';
 
 export const FORMAT = 'otea-diagram';
-export const VERSION = 1;
+// 2 adds `paths`: arrows shaped by hand. A file of version 1 opens as it is.
+export const VERSION = 2;
+// How far past the outermost box a stretch shaped by hand may run.
+const AWAY = 20_000;
 
 export const LIMITS = {
   // A file's text; a picture that carries one may weigh more (IMAGE_BYTES).
@@ -75,6 +80,8 @@ export type Diagram = {
   edges: Link[];
   zones: Zone[];
   positions: Record<string, Point>;
+  // Arrows shaped by hand, by arrow id. Layout, like the positions.
+  paths: Record<string, Hand>;
   style: Style;
   routes: Route[];
 };
@@ -87,6 +94,7 @@ export const emptyDiagram = (): Diagram => ({
   edges: [],
   zones: [],
   positions: {},
+  paths: {},
   style: { ...DEFAULT_STYLE },
   routes: [],
 });
@@ -158,6 +166,43 @@ export const finite = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v)
     ? Math.round(Math.max(-100000, Math.min(100000, v)))
     : undefined;
+
+const SIDES = ['l', 'r', 't', 'b'] as const;
+
+// A number as a path keeps it, to the hundredth, when it is one and within `most` of `near`.
+const decimal = (v: unknown, near: number, most: number): number | undefined =>
+  typeof v === 'number' && Math.abs(v - near) <= most ? Math.round(v * 100) / 100 : undefined;
+
+function portOf(v: unknown): Port | undefined {
+  if (!isEntry(v)) return undefined;
+  const side = oneOf(v.side, SIDES);
+  const at = decimal(v.at, 0, 1000);
+  return side && at !== undefined ? { side, at } : undefined;
+}
+
+// A hand on an arrow, or what of it makes sense. A path with one point that does not is left out
+// whole: its arrow is drawn on its own again. `span` is where the boxes stand.
+function handOf(v: unknown, span: Record<'x' | 'y', [number, number]>): Hand | undefined {
+  if (!isEntry(v)) return undefined;
+  const hand: Hand = {};
+  const label = decimal(v.label, 0.5, 0.5);
+  if (label !== undefined) hand.label = label;
+  const path = v.path;
+  if (isEntry(path) && Array.isArray(path.via) && path.via.length <= MAX_VIA) {
+    const from = portOf(path.from);
+    const to = portOf(path.to);
+    const level = (side: string) => side === 'l' || side === 'r';
+    if (from && to && path.via.length % 2 === (level(from.side) === level(to.side) ? 1 : 0)) {
+      // Each stretch is an x or a y in turn, starting with the axis the arrow leaves by.
+      const via = path.via.map((value, i) => {
+        const [lo, hi] = span[level(from.side) === !(i % 2) ? 'x' : 'y'];
+        return decimal(value, (lo + hi) / 2, (hi - lo) / 2 + AWAY);
+      });
+      if (via.every((value) => value !== undefined)) hand.path = { from, to, via: via as number[] };
+    }
+  }
+  return hand.path || hand.label !== undefined ? hand : undefined;
+}
 
 export type Read = { ok: true; diagram: Diagram } | { ok: false; why: string };
 
@@ -236,11 +281,14 @@ export function diagramOf(raw: unknown): Read {
   if (!doc.nodes.length) return { ok: false, why: 'El diagrama no tiene ninguna caja.' };
 
   const edgeId = idMaker();
+  const edgeNames = new Map<string, Link>();
   for (const e of list(raw.edges, LIMITS.edges)) {
     const from = nodeNames.get(clean(e.from, LIMITS.id));
     const to = nodeNames.get(clean(e.to, LIMITS.id));
     if (!from || !to) continue;
-    const link: Link = { id: edgeId(clean(e.id, LIMITS.id) || undefined, 'f'), from, to };
+    const said = clean(e.id, LIMITS.id);
+    const link: Link = { id: edgeId(said || undefined, 'f'), from, to };
+    if (said && !edgeNames.has(said)) edgeNames.set(said, link);
     set(link, 'label', clean(e.label, LIMITS.label) || undefined);
     set(link, 'style', oneOf(e.style, ['sync', 'async', 'secret'] as const));
     set(link, 'color', oneOf(e.color, HUE_OR_NONE));
@@ -258,6 +306,23 @@ export function diagramOf(raw: unknown): Read {
       const x = finite(p.x);
       const y = finite(p.y);
       if (x !== undefined && y !== undefined) doc.positions[id] = { x, y };
+    }
+  }
+
+  const places = Object.values(doc.positions);
+  if (isEntry(raw.paths) && places.length) {
+    const xs = places.map((p) => p.x);
+    const ys = places.map((p) => p.y);
+    const span = {
+      x: [Math.min(...xs), Math.max(...xs)] as [number, number],
+      y: [Math.min(...ys), Math.max(...ys)] as [number, number],
+    };
+    for (const [said, link] of edgeNames) {
+      // Without both its boxes placed, a path says nothing.
+      if (!Object.hasOwn(raw.paths, said) || !doc.positions[link.from] || !doc.positions[link.to])
+        continue;
+      const hand = handOf(raw.paths[said], span);
+      if (hand) doc.paths[link.id] = hand;
     }
   }
 

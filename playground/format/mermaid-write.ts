@@ -254,6 +254,20 @@ export function metaLines(doc: Diagram, dress: Dress): string[] {
       ['width', e.width],
     ]);
     if (more.length && said.edges[i]) add('edge', [e.from, e.to, n, ...more]);
+    const hand = Object.hasOwn(doc.paths, e.id) ? doc.paths[e.id] : undefined;
+    if (!hand) continue;
+    const { path, label } = hand;
+    add('path', [
+      e.from,
+      e.to,
+      n,
+      ...pairs([
+        ['from', path && [path.from.side, path.from.at]],
+        ['to', path && [path.to.side, path.to.at]],
+        ['via', path?.via],
+        ['label', label],
+      ]),
+    ]);
   }
   for (const z of doc.zones) if (z.color) add('zone', [z.id, ['color', z.color]]);
   const s = doc.style;
@@ -270,6 +284,61 @@ export const stripMeta = (text: string): string =>
     .split('\n')
     .filter((l) => !META.test(l))
     .join('\n');
+
+// What a `%% otea` line is about, and what it says of it: two with the same subject stand for the
+// same thing, however each is spaced. A route and its steps are one subject.
+function subject(line: string): { about: string; says: string } {
+  const found = /^\s*%%\s*otea\.([a-z]+)\s+(\[.*\])\s*$/.exec(line);
+  if (!found) return { about: line.trim().replace(/\s+/g, ' '), says: '' };
+  const [, name = '', text = ''] = found;
+  let value: unknown[];
+  try {
+    value = JSON.parse(text) as unknown[];
+  } catch {
+    return { about: line.trim(), says: '' };
+  }
+  const about =
+    name === 'title' || name === 'style'
+      ? name
+      : name === 'edge' || name === 'path'
+        ? `${name} ${value[0]}>${value[1]}#${value[2]}`
+        : `${name === 'step' ? 'route' : name} ${value[0]}`;
+  return { about, says: `${name} ${JSON.stringify(value)}` };
+}
+
+type Subject = { lines: string[]; says: string };
+
+function subjects(lines: readonly string[]): Map<string, Subject> {
+  const out = new Map<string, Subject>();
+  for (const line of lines) {
+    const { about, says } = subject(line);
+    const at = out.get(about) ?? { lines: [], says: '' };
+    out.set(about, { lines: [...at.lines, line], says: `${at.says}\n${says}` });
+  }
+  return out;
+}
+
+// The `%% otea` lines a person has in front of them, made to say what the drawing says now: a line
+// that still holds stays as they left it, where they left it.
+function syncMeta(kept: readonly string[], want: readonly string[]): string[] {
+  const now = subjects(want);
+  const before = subjects(kept);
+  const out: string[] = [];
+  for (const [about, had] of before) {
+    const next = now.get(about);
+    if (next) out.push(...(next.says === had.says ? had.lines : next.lines));
+  }
+  for (const [about, next] of now) if (!before.has(about)) out.push(...next.lines);
+  return out;
+}
+
+// The text with its `%% otea` lines in sight, under the diagram's own. `shown` is what was in front
+// of the person, `text` the diagram's lines now.
+export function fullText(shown: string, text: string, doc: Diagram, dress: Dress): string {
+  const kept = shown.split('\n').filter((l) => META.test(l));
+  const lines = syncMeta(kept, metaLines(doc, dress));
+  return `${stripMeta(text).trimEnd()}\n${lines.join('\n')}\n`;
+}
 
 // What is copied to paste elsewhere: the text, and under it what only this page reads.
 export const fullMermaid = (text: string, doc: Diagram, dress: Dress): string =>

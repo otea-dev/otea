@@ -15,7 +15,14 @@ import {
   validId,
 } from './diagram.ts';
 import { META, type Problem, readMermaid, type TextNode } from './mermaid-read.ts';
-import { bracketOf, type Dress, kindOfLink, matchEdges, SHAPE_OF } from './mermaid-write.ts';
+import {
+  bracketOf,
+  type Dress,
+  kindOfLink,
+  matchEdges,
+  SHAPE_OF,
+  stripMeta,
+} from './mermaid-write.ts';
 
 export type Applied = { ok: true; diagram: Diagram } | { ok: false; problems: Problem[] };
 
@@ -27,6 +34,7 @@ function metaOf(text: string) {
   const nodes = new Map<string, Entry>();
   const positions: Entry = Object.create(null) as Entry;
   const edges = new Map<string, Entry>();
+  const paths = new Map<string, Entry>();
   const zones = new Map<string, Entry>();
   const routes = new Map<string, Entry & { steps: Entry[] }>();
   let title: string | undefined;
@@ -55,14 +63,25 @@ function metaOf(text: string) {
     else if (found[1] === 'pos') positions[id] = { x: finite(rest[0]), y: finite(rest[1]) };
     else if (found[1] === 'box') nodes.set(id, fields(rest));
     else if (found[1] === 'edge') edges.set(`${id}>${rest[0]}#${rest[1]}`, fields(rest.slice(2)));
+    else if (found[1] === 'path') paths.set(`${id}>${rest[0]}#${rest[1]}`, fields(rest.slice(2)));
     else if (found[1] === 'zone') zones.set(id, fields(rest));
     else if (found[1] === 'style') style = { colour: value[0], kinds: value[1], icons: value[2] };
     else if (found[1] === 'route')
       routes.set(id, { id, name: rest[0], icon: rest[1], mode: rest[2], steps: [] });
     else if (found[1] === 'step') routes.get(id)?.steps.push({ box: rest[0], text: rest[1] });
   }
-  return { nodes, positions, edges, zones, routes, title, style, any: lines.length > 0 };
+  return { nodes, positions, edges, paths, zones, routes, title, style };
 }
+
+// A path line as a diagram file has it: what does not read there is judged with the rest.
+function handSaid(said: Entry): Entry {
+  const port = (v: unknown) => (Array.isArray(v) ? { side: v[0], at: v[1] } : undefined);
+  const { from, to, via, label } = said;
+  return { path: via ? { from: port(from), to: port(to), via } : undefined, label };
+}
+
+// A text pasted whole from here, comments and all: the first of them names the format.
+export const WHOLE = /^\s*%%\s*otea\s+\d/m;
 
 // A Mermaid text as a diagram of its own: what was opened or pasted.
 export function openMermaid(text: string): Applied {
@@ -71,6 +90,7 @@ export function openMermaid(text: string): Applied {
   if (!p.nodes.size) return { ok: false, problems: [{ line: 1, text: 'no tiene ninguna caja' }] };
   const meta = metaOf(text);
   const nth = new Map<string, number>();
+  const hands: Entry = {};
   const raw = {
     format: FORMAT,
     version: VERSION,
@@ -91,11 +111,14 @@ export function openMermaid(text: string): Applied {
         zone: n.zone,
       };
     }),
-    edges: p.edges.map((e) => {
+    edges: p.edges.map((e, i) => {
       const key = `${e.from}>${e.to}`;
       const n = (nth.get(key) ?? 0) + 1;
       nth.set(key, n);
       const more = meta.edges.get(`${key}#${n}`) ?? {};
+      const id = `f${i + 1}`;
+      const hand = meta.paths.get(`${key}#${n}`);
+      if (hand) hands[id] = handSaid(hand);
       // What the comments already draw is not said twice.
       const known = kindOfLink(more as Link);
       return {
@@ -103,12 +126,14 @@ export function openMermaid(text: string): Applied {
         ...(e.kind.thick && !known.thick ? { width: 'thick' } : {}),
         ...(e.kind.headless ? { headless: true } : {}),
         ...more,
+        id,
         from: e.from,
         to: e.to,
         label: e.label,
       };
     }),
     positions: meta.positions,
+    paths: hands,
     ...(meta.style ? { style: meta.style } : {}),
     routes: [...meta.routes.values()],
   };
@@ -143,8 +168,7 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
   }
   const a = readMermaid(prev);
   // A whole file pasted over, with its own comments, is that file.
-  const pasted = metaOf(next);
-  if (pasted.any) return openMermaid(next);
+  if (WHOLE.test(next)) return openMermaid(next);
 
   const has = new Map(doc.nodes.map((n) => [n.id, n]));
   const nodes: Box[] = [];
@@ -174,6 +198,17 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
     nodes.push(box);
   }
 
+  // One box gone and one new with its name on it: its id was rewritten.
+  const gone = doc.nodes.filter((n) => !b.nodes.has(n.id));
+  const fresh = nodes.filter((n) => !has.has(n.id));
+  const [old] = gone;
+  const [young] = fresh;
+  const renamed =
+    gone.length === 1 && fresh.length === 1 && old && young && old.label === young.label
+      ? { old, young }
+      : undefined;
+  const now_ = (id: string) => (renamed && id === renamed.old.id ? renamed.young.id : id);
+
   const drawn = (e: Link) => ({
     from: e.from,
     to: e.to,
@@ -182,7 +217,10 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
   });
   const before = matchEdges(a.edges, doc.edges.map(drawn));
   // The arrows of the new text against those of the old one, then each to its arrow of the drawing.
-  const same = matchEdges(b.edges, a.edges);
+  const same = matchEdges(
+    b.edges,
+    a.edges.map((e) => ({ ...e, from: now_(e.from), to: now_(e.to) })),
+  );
   const newId = idMaker(doc.edges.map((e) => e.id));
   const edges: Link[] = b.edges.map((now, i) => {
     const old = same[i];
@@ -190,7 +228,7 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
     const at = old === undefined ? undefined : before[old];
     const kept = at === undefined ? undefined : doc.edges[at];
     const link: Link = kept
-      ? { ...kept }
+      ? { ...kept, from: now.from, to: now.to }
       : { id: newId(undefined, 'f'), from: now.from, to: now.to };
     if (!kept || then?.label !== now.label) {
       if (now.label) link.label = now.label;
@@ -214,12 +252,9 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
 
   const positions = { ...doc.positions };
   let routes = doc.routes;
-  // One box gone and one new with its name on it: its id was rewritten, and it keeps its place.
-  const gone = doc.nodes.filter((n) => !b.nodes.has(n.id));
-  const fresh = nodes.filter((n) => !has.has(n.id));
-  const [old] = gone;
-  const [young] = fresh;
-  if (gone.length === 1 && fresh.length === 1 && old && young && old.label === young.label) {
+  // A box whose id was rewritten keeps its look, its place and its steps.
+  if (renamed) {
+    const { old, young } = renamed;
     const at = nodes.indexOf(young);
     nodes[at] = { ...old, id: young.id, ...(young.zone ? { zone: young.zone } : {}) };
     if (!young.zone) delete nodes[at]?.zone;
@@ -247,7 +282,86 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
       edges,
       zones,
       positions,
+      paths: pathsOf(doc.paths, edges),
       routes,
     },
+  };
+}
+
+// The paths of the arrows that are still there.
+const pathsOf = (paths: Diagram['paths'], edges: readonly Link[]): Diagram['paths'] =>
+  Object.fromEntries(
+    edges.flatMap((e) => {
+      const hand = Object.hasOwn(paths, e.id) ? paths[e.id] : undefined;
+      return hand ? [[e.id, hand]] : [];
+    }),
+  );
+
+// The first `%% otea` line that says nothing that can be read.
+function unread(text: string): Problem | undefined {
+  for (const [i, line] of text.split('\n').entries()) {
+    if (!META.test(line) || /^\s*%%\s*otea\s+\d+\s*$/.test(line)) continue;
+    const said = /^\s*%%\s*otea\.[a-z]+\s+(\[.*\])\s*$/.exec(line)?.[1];
+    try {
+      if (said !== undefined && Array.isArray(JSON.parse(said))) continue;
+    } catch {
+      // Said below.
+    }
+    return { line: i + 1, text: 'esa línea de posiciones no se entiende' };
+  }
+  return undefined;
+}
+
+// Arrows have no name in the text: those read again take the names they had.
+function sameNames(read: Diagram, doc: Diagram): Diagram {
+  const drawn = (e: Link) => ({
+    from: e.from,
+    to: e.to,
+    label: e.label ?? '',
+    kind: kindOfLink(e),
+  });
+  const match = matchEdges(read.edges.map(drawn), doc.edges.map(drawn));
+  const newId = idMaker(doc.edges.map((e) => e.id));
+  const paths: Diagram['paths'] = {};
+  const edges = read.edges.map((e, i) => {
+    const had = match[i] === undefined ? undefined : doc.edges[match[i]];
+    const id = had?.id ?? newId(undefined, 'f');
+    const hand = read.paths[e.id];
+    if (hand) paths[id] = hand;
+    return { ...e, id };
+  });
+  return { ...read, edges, paths };
+}
+
+const headOf = (text: string) => stripMeta(text).trimEnd();
+const notesOf = (text: string) =>
+  text
+    .split('\n')
+    .filter((l) => META.test(l))
+    .join('\n');
+
+// The text with its `%% otea` lines in sight went from `prev` to `next`. What changed says how it
+// is read: the diagram's own lines as ever, the others as what they say of the drawing, and both at
+// once as a text pasted over.
+export function applyFull(doc: Diagram, prev: string, next: string, dress: Dress): Applied {
+  const bad = unread(next);
+  if (bad) return { ok: false, problems: [bad] };
+  const head = headOf(next);
+  const notes = notesOf(next);
+  const sameHead = head === headOf(prev);
+  // A text that brings no line of its own keeps the boxes where they are.
+  if (!notes || notes === notesOf(prev)) return applyText(doc, headOf(prev), head, dress);
+  const read = openMermaid(next);
+  if (!read.ok) return read;
+  const diagram = sameNames(read.diagram, doc);
+  if (!sameHead) return { ok: true, diagram };
+  // Only a line of positions was touched: what it does not mention stays where it was.
+  const kept = diagram.nodes.flatMap((n) => {
+    const p = doc.positions[n.id];
+    return p ? [[n.id, p] as const] : [];
+  });
+  return {
+    ok: true,
+    diagram: { ...diagram, positions: { ...Object.fromEntries(kept), ...diagram.positions } },
   };
 }
