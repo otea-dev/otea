@@ -319,7 +319,9 @@ describe('what runs and what it cannot do', () => {
     if (out.kind === 'failed') expect(out.text).toContain('did not finish');
     expect(Date.now() - started).toBeLessThan(20_000);
     const pid = Number(readFileSync(join(tree, 'child.pid'), 'utf8'));
-    await new Promise((done) => setTimeout(done, 1_500));
+    // The system takes its time to end a tree on a loaded machine: it is asked until it is gone.
+    const limit = Date.now() + 12_000;
+    while (alive(pid) && Date.now() < limit) await new Promise((done) => setTimeout(done, 100));
     expect(alive(pid)).toBe(false);
   }, 40_000);
 

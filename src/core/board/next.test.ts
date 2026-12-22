@@ -270,6 +270,46 @@ describe('nextText', () => {
     );
   });
 
+  // A part asked only on a condition the item's own value rules out is read at every turn that
+  // follows: its line says when it would be asked, and its hint waits until it is.
+  it('gives the hint of a conditional part only while the item may be asked for it', () => {
+    const board = creatures();
+    const mud = board.parts.eswamp;
+    if (mud) mud.hint = 'una foto del barro';
+    const at = (fbiome: string) =>
+      nextText(board, {
+        ...base,
+        fields: { ...base.fields, fbiome },
+        position: { step: 'sconcept', phase: 'doing' },
+        missing: [],
+      });
+    const asked = '  · Barro: required when Bioma is Pantano';
+    for (const open of ['cswamp', '']) expect(at(open)).toContain('una foto del barro');
+    expect(at('cwood')).toContain(asked);
+    expect(at('cwood')).not.toContain('una foto del barro');
+    // A step that hands in the field it depends on may still change it: the hint stays.
+    const step = board.steps.find(({ id }) => id === 'sconcept');
+    if (step) step.hand = [...(step.hand ?? []), { ref: 'fbiome', req: 'always', fresh: false }];
+    expect(at('cwood')).toContain('una foto del barro');
+  });
+
+  // The estimate was a call of its own before the hand-in: the one command takes it.
+  it('asks for the estimates in the one command, and in a call of its own only without it', () => {
+    const board = creatures();
+    board.parts.fsev = { id: 'fsev', name: 'Esfuerzo', kind: 'level', hint: '', options: [] };
+    board.analysis = { ...board.analysis, effort: 'fsev' };
+    const input: NextInput = {
+      ...base,
+      position: { step: 'sanimate', phase: 'doing' },
+      missing: [],
+    };
+    const one = nextText(board, { ...input, oneCommand: true });
+    expect(one).toContain('  otea handoff CRI-12 --field "Esfuerzo=<…>"');
+    expect(one).toContain('The person weighs items by Esfuerzo: estimate them in the hand-in');
+    expect(one).not.toContain('otea update CRI-12');
+    expect(nextText(board, input)).toContain('otea update CRI-12 --field "Esfuerzo=…"');
+  });
+
   // P1-F7: «required, new this round (not new this round)» said the same words twice, one of them
   // denying the other. The part says it asks for a new file each round; what lacks says the file
   // there is is the one from the round before.
@@ -496,13 +536,26 @@ describe('nextText, what the item starts with', () => {
     );
   });
 
-  it('points to otea show for a value too long to give whole', () => {
-    const long = `${'Musgo verde. '.repeat(60)}FIN`;
-    const text = nextText(def, { ...doing, fields: { ...base.fields, fdesc: long } });
-    const line = text.split('\n').find((each) => each.startsWith('  Descripción: ')) ?? '';
-    expect(line).not.toContain('FIN');
-    expect(line.endsWith('… (the whole of it: otea show CRI-12)')).toBe(true);
-    expect(line.length).toBeLessThan(560);
+  // A request cut in two cost a second command that printed the whole item and this text again, so
+  // the one who takes it reads it whole; only --brief and a very long value are cut.
+  it('gives the request whole, and points to otea show in brief or when it is very long', () => {
+    const line = (words: number, brief?: true) => {
+      const long = `${'Musgo verde. '.repeat(words)}FIN`;
+      const text = nextText(def, {
+        ...doing,
+        fields: { ...base.fields, fdesc: long },
+        ...(brief ? { brief } : {}),
+      });
+      return text.split('\n').find((each) => each.startsWith('  Descripción: ')) ?? '';
+    };
+    expect(line(120).endsWith('FIN')).toBe(true);
+    for (const [cut, most] of [
+      [line(120, true), 560],
+      [line(300), 2060],
+    ] as const) {
+      expect(cut.endsWith('… (the whole of it: otea show CRI-12)')).toBe(true);
+      expect(cut.length).toBeLessThan(most);
+    }
   });
 });
 
@@ -691,7 +744,7 @@ describe('boardText', () => {
       [
         '',
         'The Matrix',
-        '  The person weighs this board’s items on the Matrix, Esfuerzo × Impacto, and fixes the order you take them in: otea next offers them in that order. Estimate Esfuerzo and Impacto on every item you create (otea create … --field "Esfuerzo=…"), the person’s own included, and on every item you take that lacks them (otea update <id> --field "Esfuerzo=…"); the person corrects you.',
+        '  The person weighs this board’s items on the Matrix, Esfuerzo × Impacto, and fixes the order you take them in: otea next offers them in that order. Estimate Esfuerzo and Impacto on every item you create (otea create … --field "Esfuerzo=…"), the person’s own included, and on every item you take that lacks them (with the hand-in, or otea update <id> --field "Esfuerzo=…"); the person corrects you.',
       ].join('\n'),
     );
     // P4-R3-4: the person's own to-dos were never estimated, since no agent takes them; the

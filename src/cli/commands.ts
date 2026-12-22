@@ -187,6 +187,7 @@ import {
   createdTextOf,
   dropItem,
   handoffItem,
+  itemNextText,
   type Look,
   laterLine,
   liveBoardOf,
@@ -2364,9 +2365,24 @@ const next: Command = {
       return { data: { ...(answered.data as object), text }, text };
     }
     if (!copying || typeof taken !== 'string') return answered;
-    const copy = await withProjectWhile(input.cwd, (project) => copyForItem(project, taken));
-    // Where the copy was made, the step's «make the branch and work only there» is already so.
-    const said = copy.made ? copyMadeWords(answered.text) : answered.text;
+    const { copy, said } = await withProjectWhile(input.cwd, async (project) => {
+      const step = () =>
+        itemNextText(project, getItem(project, taken), actor.name, undefined, {
+          ...(brief ? { brief: true as const } : {}),
+          ...(input.fieldsAsJson ? { startsAs: 'json' as const } : {}),
+        });
+      const before = step();
+      const copy = await copyForItem(project, taken);
+      // Where the copy was made, the step is written again: its Branch is Otea's now, and «make
+      // the branch and work only there» is already so.
+      if (!copy.made) return { copy, said: answered.text };
+      const after = step();
+      const now =
+        before === undefined || after === undefined
+          ? answered.text
+          : answered.text.replace(before, () => after);
+      return { copy, said: copyMadeWords(now) };
+    });
     const text = [said, copy.lines.join('\n')].filter((part) => part !== '').join('\n\n');
     return { data: { ...(answered.data as object), text, copy }, text };
   },
@@ -3294,8 +3310,15 @@ const handoffCommand: Command = {
           const rest = (await withAgentWhile(input, (project) => doPaperwork(project, doing, who)))
             .lines;
           // What the first half already said (the commit, or that there was nothing new to commit) is
-          // said once.
-          paperwork = [...before, ...rest.filter((line) => !before.includes(line))];
+          // said once: after it committed, the second finds nothing new and has nothing to add.
+          const made = before.some((line) => line.startsWith('Committed '));
+          paperwork = [
+            ...before,
+            ...rest.filter(
+              (line) =>
+                !before.includes(line) && !(made && line.startsWith('Nothing new to commit')),
+            ),
+          ];
         }
       } catch (error) {
         if (error instanceof OteaError && !error.message.includes('same command again'))
