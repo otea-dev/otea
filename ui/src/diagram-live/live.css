@@ -1427,8 +1427,10 @@
 .dl-root[data-panel] .dl-held {
   left: 328px;
 }
+/* beside a card the small map stands where the line would: the line goes above it */
 .dl-root[data-card] .dl-held {
   right: 372px;
+  bottom: 176px;
 }
 .dl-held span {
   padding: 5px 12px;

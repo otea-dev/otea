@@ -662,6 +662,30 @@ async function roundTrip(browser, server, scenario, phone, first_) {
   await sleep(900);
   await shot(page, `${prefix}3-desk-proposed`);
 
+  // A name half typed stays while the message of the proposal goes and the pointer crosses a box.
+  if (first_) {
+    const renamed = boxOf(page, scenario.move);
+    const was = await renamed.locator('.dl-title').textContent();
+    await renamed.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('F2');
+    const field = renamed.locator('input.dl-rename');
+    await field.waitFor();
+    const message = page.locator('.dl-said-toast[data-on]');
+    assert.equal(await message.count(), 1, 'no message to go while typing');
+    await page.keyboard.type('Pasarela ');
+    const over = await boxOf(page, scenario.note).boundingBox();
+    await page.mouse.move(over.x + over.width / 2, over.y + over.height / 2, { steps: 8 });
+    await message.waitFor({ state: 'detached', timeout: 10000 });
+    await page.mouse.move(over.x - 30, over.y - 30, { steps: 8 });
+    await page.keyboard.type('nueva');
+    assert.equal(await field.inputValue(), 'Pasarela nueva', 'the name being typed was lost');
+    console.log('typing a name: kept as the message went and the pointer crossed a box');
+    await page.keyboard.press('Escape');
+    await field.waitFor({ state: 'detached' });
+    assert.equal(await renamed.locator('.dl-title').textContent(), was, 'a name given up was kept');
+  }
+
   // A question on an arrow, without a pointer.
   await page.locator(`.dl-edge[role="button"][data-id="${scenario.arrow}"]`).focus();
   await page.keyboard.press('Enter');
@@ -702,6 +726,26 @@ async function roundTrip(browser, server, scenario, phone, first_) {
   // ---- round 2 ----
   await otea(['next', '--claim'], 'quill');
   await otea(['attach', item, write(file, scenario.next)], 'quill');
+  // While the agent is at work on it, no change is offered, and one line says when it is.
+  if (first_) {
+    const busy = await desk(browser, server.link, {});
+    await busy.page.getByText(title).first().click();
+    await sleep(900);
+    await shot(busy.page, `${prefix}5a-desk-item-at-work`);
+    await busy.page.getByText(file).filter({ visible: true }).first().click();
+    await canvas(busy.page)
+      .waitFor({ timeout: 15000 })
+      .catch(async (error) => {
+        await shot(busy.page, 'failed');
+        throw error;
+      });
+    await sleep(1400);
+    await shot(busy.page, `${prefix}5a-desk-at-work`);
+    await busy.page.locator('.dl-held').waitFor();
+    assert.equal(await busy.page.getByRole('button', { name: 'Caja', exact: true }).count(), 0);
+    console.log(`at work: ${await busy.page.locator('.dl-held').innerText()}`);
+    await busy.context.close();
+  }
   for (const note of ['1', '2']) await otea(['reply', item, 'Hecho.', '--note', note], 'quill');
   await otea(['update', item, '--field', 'What I did=Puse una cola.'], 'quill');
   await otea(['handoff', item, '--note', 'Ahora pasa por una cola.'], 'quill');
