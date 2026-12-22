@@ -401,6 +401,7 @@ describe('the review on a phone', () => {
       seen: true,
       verdict: 'ok',
       round: 2,
+      handoff: 'todo:2',
       knownAt: null,
     });
   });
@@ -441,7 +442,9 @@ describe('what is seen', () => {
     expect(seenPosts()).toEqual([]);
     await wait(600);
     await wait(900);
-    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, seen: true, round: 2, handoff: 'todo:2' },
+    ]);
   });
 
   it('counts a file seen once its content is on the screen, and not one that did not open', async () => {
@@ -466,7 +469,9 @@ describe('what is seen', () => {
     await goBack();
     await goTo(1);
     await wait(700);
-    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 4, seen: true, round: 2 }]);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 4, seen: true, round: 2, handoff: 'todo:2' },
+    ]);
     expect(pill()).toContain('quedan 2 de 3');
   });
 
@@ -494,7 +499,9 @@ describe('what is seen', () => {
     await wait(900);
     expect(seenPosts()).toEqual([]);
     await scrollTo(50);
-    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, seen: true, round: 2, handoff: 'todo:2' },
+    ]);
   });
 
   it('counts a tall card seen only once all of it has passed the screen', async () => {
@@ -505,7 +512,9 @@ describe('what is seen', () => {
     await scrollTo(600);
     expect(seenPosts()).toEqual([]);
     await scrollTo(1200);
-    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, seen: true, round: 2, handoff: 'todo:2' },
+    ]);
   });
 });
 
@@ -586,7 +595,7 @@ describe('a verdict that could not be sent', () => {
     posted = [];
     await open();
     expect(verdicts().map((p) => p.body)).toEqual([
-      { evidence: 3, seen: true, verdict: 'ok', round: 2, knownAt: null },
+      { evidence: 3, seen: true, verdict: 'ok', round: 2, handoff: 'todo:2', knownAt: null },
     ]);
   });
 

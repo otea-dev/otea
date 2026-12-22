@@ -18,6 +18,7 @@ import { focusFirst, onDialogTab, returnFocus } from '../../kit/pop/focus.ts';
 import { toast } from '../../kit/pop/toast.tsx';
 import { reduced } from '../../motion/reduced.ts';
 import { captureId } from '../../offline/capture-queue.ts';
+import { takeLost } from '../../offline/marks-queue.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import type { Evidence } from '../../types.ts';
 import { NoteBox } from '../annotate/NoteBox.tsx';
@@ -58,7 +59,7 @@ import {
   type ReviewNote,
 } from './notes.ts';
 import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
-import { forgetDrafts, useDrafts } from './unsent.ts';
+import { forgetDrafts, useDrafts, useUnsentIn } from './unsent.ts';
 import { useHandIn } from './use-hand-in.ts';
 import { rv } from './words.ts';
 import { mv } from './words-media.ts';
@@ -311,6 +312,14 @@ function Shell({
     ? (writing.key ?? targetOf(writing.item, writing.evidence, writing.anchor))
     : '';
   const [drafts, keepDrafts] = useDrafts<Draft>(app?.project?.id, itemId);
+  // What this device still holds of the item: its queued notes, and verdicts that did not arrive.
+  const held = useUnsentIn(app?.project?.id, itemId);
+  const [lost, setLost] = useState(0);
+  const projectId = app?.project?.id;
+  useEffect(() => {
+    const gone = takeLost(projectId, itemId);
+    if (gone > 0) setLost((n) => n + gone);
+  }, [projectId, itemId]);
   const forget = (key: string) => keepDrafts((all_) => all_.delete(key));
   // Written before the hand-off on the screen arrived.
   const older = (d: Draft | undefined) =>
@@ -459,7 +468,8 @@ function Shell({
     unseen: count.unseen,
     total: count.total,
     flagged: flagged.length,
-    notes: pending.length + unsaved.length,
+    notes: pending.length + unsaved.length + held.waiting + held.refused,
+    verdicts: held.verdicts,
     ...(data.hand ? {} : { unread: true }),
   };
   const approval = decide?.approve;
@@ -483,7 +493,7 @@ function Shell({
   // biome-ignore lint/correctness/useExhaustiveDependencies: each of them unsettles the question
   useEffect(
     () => setAsked(null),
-    [what.flagged, what.notes, newer?.handoff, data.hand?.handoff, decide?.warn],
+    [what.flagged, what.notes, what.verdicts, newer?.handoff, data.hand?.handoff, decide?.warn],
   );
   useEffect(() => {
     if (!asked) return;
@@ -1189,6 +1199,11 @@ function Shell({
             {warn ? (
               <p className="rv-ask" role="alert">
                 {warn}
+              </p>
+            ) : null}
+            {lost > 0 ? (
+              <p className="rv-ask" role="status">
+                {mv('phone.lostVerdicts', { count: lost })}
               </p>
             ) : null}
             {olderWords > 0 ? (

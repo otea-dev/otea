@@ -18,6 +18,7 @@ import {
 import { currentProjectId } from '../base.ts';
 import type { AssistantView } from '../conversation.ts';
 import { type Connection, useBeat, useLive, useRemote, useThrottled } from '../hooks.ts';
+import { flushMarks } from '../offline/marks-queue.ts';
 import { flushQueue, queueAvailable } from '../offline/queue-store.ts';
 import { type SyncState, useSync } from '../offline/sync-state.ts';
 import type { Pending } from '../pending.ts';
@@ -239,7 +240,10 @@ export function useAppData(): LoadedData {
   const studioChanged = useCallback(() => setStudioWrites((n) => n + 1), []);
   // The PC is back (the live stream reconnected): what was captured without it goes now.
   useEffect(() => {
-    if (connection === 'live') void flushQueue();
+    if (connection === 'live') {
+      void flushQueue();
+      void flushMarks();
+    }
   }, [connection]);
   const s = ready(session);
   const sync = useSync();

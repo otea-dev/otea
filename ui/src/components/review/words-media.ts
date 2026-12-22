@@ -119,6 +119,10 @@ const es: Record<string, Entry> = {
   'phone.older': 'La escribiste sobre una entrega anterior.',
   'phone.marksRetry': 'Otea aún no guardó lo que marcaste: lo intenta otra vez.',
   'phone.overruled': 'Se marcó «Hay que cambiarlo» después en el escritorio: se muestra eso.',
+  'phone.lostVerdicts': {
+    one: '1 veredicto que diste sobre una entrega anterior no se guardó.',
+    other: '{count} veredictos que diste sobre una entrega anterior no se guardaron.',
+  },
   'phone.flaggedSince':
     'En el equipo hay un archivo marcado «Hay que cambiarlo». Míralo antes de aprobar.',
   'phone.toSee': 'Falta ver: {sizes}',
@@ -236,6 +240,10 @@ const en: Record<string, Entry> = {
   'phone.older': 'You wrote it on an earlier hand-in.',
   'phone.marksRetry': 'Otea has not kept what you marked yet: it tries again.',
   'phone.overruled': '«Needs a change» was marked later on the desk: that is what you see.',
+  'phone.lostVerdicts': {
+    one: '1 verdict you gave on an earlier delivery was not saved.',
+    other: '{count} verdicts you gave on an earlier delivery were not saved.',
+  },
   'phone.flaggedSince':
     'A file is marked «Needs a change» on the computer. Look at it before approving.',
   'phone.toSee': 'Still to see: {sizes}',

@@ -59,6 +59,16 @@ export const itemV2 = {
     one: 'Your computer did not take {count} note',
     other: 'Your computer did not take {count} notes',
   },
+  'iv2.reason.waiting': { one: '{count} note still queued', other: '{count} notes still queued' },
+  'iv2.again.waiting': {
+    one: '{count} note has not reached your computer yet',
+    other: '{count} notes have not reached your computer yet',
+  },
+  'iv2.reason.verdicts': { one: '{count} verdict not saved', other: '{count} verdicts not saved' },
+  'iv2.again.verdicts': {
+    one: '{count} verdict you gave did not reach your computer',
+    other: '{count} verdicts you gave did not reach your computer',
+  },
   'iv2.ask.any': '{action} anyway?',
   'iv2.again.required': {
     one: '{count} required part is missing',

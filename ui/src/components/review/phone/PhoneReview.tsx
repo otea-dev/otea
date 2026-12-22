@@ -198,6 +198,7 @@ function Body({
     files: server,
     offline,
     round: hand?.round,
+    handoff: hand?.handoff,
     onOverruled: data.retry,
   });
   const { fileMark, see, judge } = marks;
@@ -274,7 +275,7 @@ function Body({
     if (late > 0) reread();
   }, [late, reread]);
   // Refused by the computer: read as the item page reads them.
-  const { refused } = useUnsentIn(project, task);
+  const { refused, verdicts } = useUnsentIn(project, task);
   // Those no note written here stands for: written before this page was opened, or changed after it
   // had gone.
   const standing = new Set(local.filter((l) => !readBack.has(l.id)).map((l) => went.get(l.id)?.id));
@@ -676,6 +677,7 @@ function Body({
     total: count.total,
     flagged: flagged.length,
     notes: comments + waiting.length + unsent.length + refused,
+    verdicts,
     ...(hand ? {} : { unread: true }),
   };
   const ask = asked && approval ? askLine(what, approval.ask, approval.label) : null;
@@ -683,7 +685,7 @@ function Body({
   // biome-ignore lint/correctness/useExhaustiveDependencies: each of them unsettles the question
   useEffect(
     () => setAsked(null),
-    [what.flagged, what.notes, newer?.handoff, hand?.handoff, decide?.warn],
+    [what.flagged, what.notes, what.verdicts, newer?.handoff, hand?.handoff, decide?.warn],
   );
   useEffect(() => {
     if (!asked) return;
@@ -905,6 +907,9 @@ function Body({
     // A later reading that fails (no connection) leaves the one on the screen standing.
     ...(data.failed && !hand ? [{ text: `${rv('progress.unread')}.`, warn: true as const }] : []),
     ...(marks.overruled.size > 0 ? [{ text: mv('phone.overruled'), warn: true as const }] : []),
+    ...(marks.lost > 0
+      ? [{ text: mv('phone.lostVerdicts', { count: marks.lost }), warn: true as const }]
+      : []),
     ...(marks.notKept
       ? [
           {
