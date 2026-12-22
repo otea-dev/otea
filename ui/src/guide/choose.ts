@@ -5,7 +5,7 @@ import { type GuideFacts, MOMENTS } from './moments.ts';
 // allow. A pure judgement of what the desk knows; the host adds what only the page can say (whether
 // the thing is on the screen, whether the instant is calm) through `onScreen`.
 //
-// - Off: none.
+// - Off: none. And none while the person is still to be asked whether they want them (GuideAsk).
 // - Seen (told, or known from the person's history): never again.
 // - A moment of the computer only is never told on a phone.
 // - Never right after another: GUIDE_GAP_MS between two moments, whichever page told the first (the
@@ -33,7 +33,7 @@ export function choose({
   toldThisVisit,
   onScreen,
 }: Choosing): GuideId | undefined {
-  if (!guide.on) return undefined;
+  if (!guide.on || guide.ask) return undefined;
   if (guide.lastToldAt !== null && now - Date.parse(guide.lastToldAt) < GUIDE_GAP_MS)
     return undefined;
   if (guide.updated && toldThisVisit) return undefined;
@@ -51,7 +51,7 @@ export function choose({
 // Whether any moment is due and unseen (its thing in play), on screen or not: the host only keeps
 // looking at the page while there is one.
 export function waiting({ guide, facts }: Pick<Choosing, 'guide' | 'facts'>): boolean {
-  if (!guide.on) return false;
+  if (!guide.on || guide.ask) return false;
   const seen = new Set(guide.seen.map(({ id }) => id));
   return MOMENTS.some((m) => !seen.has(m.id) && !(facts.phone && m.desk) && m.due(facts));
 }

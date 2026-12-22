@@ -261,15 +261,6 @@ export const shell = {
   'update.copy': 'Copiar',
   'update.copied': 'Copiado',
 
-  // La nota de la primera vez, cuando el navegador eligió un idioma que no es el inglés
-  'languageNote.label': 'Idioma',
-  'languageNote.heading': 'Otea está en español, como pide tu navegador ({tag}).',
-  'languageNote.body':
-    'Solo se traduce la interfaz. Cada tablero conserva el idioma en que se hizo (sus pasos, campos y opciones), igual que los ítems y lo que escriben los agentes.',
-  'languageNote.where': 'Puedes cambiarlo cuando quieras en Preferencias, aquí abajo.',
-  'languageNote.wherePanel': 'Puedes cambiarlo cuando quieras en Preferencias, al pie del panel.',
-  'languageNote.ok': 'Entendido',
-
   // Palabras que otras áreas todavía leen
   'rail.all': 'Todo el trabajo',
   'rail.waiting': 'te toca',

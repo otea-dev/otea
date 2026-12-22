@@ -37,6 +37,11 @@ function server(seen: string[] = []) {
   const writes: Sent[] = [];
   const released: string[] = [];
   let held: string | null = null;
+  const asked = {
+    holder: null as string | null,
+    answers: [] as Record<string, unknown>[],
+    released: 0,
+  };
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input instanceof Request ? input.url : input);
     const body =
@@ -63,10 +68,27 @@ function server(seen: string[] = []) {
       if (held === body.id) held = null;
       return reply({});
     }
+    // The question about the guides: one page holds it, and it is answered once.
+    if (url.endsWith('/api/guide/ask/claim')) {
+      if (asked.holder !== null && asked.holder !== body.page)
+        return reply({ claimed: false, why: 'busy' });
+      asked.holder = String(body.page);
+      return reply({ claimed: true });
+    }
+    if (url.endsWith('/api/guide/ask/release')) {
+      if (asked.holder === body.page) asked.holder = null;
+      asked.released += 1;
+      return reply({});
+    }
+    if (url.endsWith('/api/guide/ask/answer')) {
+      asked.answers.push(body);
+      asked.holder = null;
+      return reply({});
+    }
     writes.push({ url, body });
     return reply({});
   });
-  return { seen, claims, writes, released };
+  return { seen, claims, writes, released, asked };
 }
 
 const guideOf = (seen: string[], o: Partial<GuideView> = {}): GuideView => ({
@@ -799,6 +821,138 @@ describe('the on-screen guide', () => {
       expect(box()).toBeNull();
       expect(seen).toEqual([...others, 'editor-route']);
       expect(claims.map((c) => c.body.id)).toEqual(['editor-route']);
+    });
+  });
+
+  // The one question to who used Otea before it had guides (the server says who: `ask`).
+  describe('the question about the guides', () => {
+    const asking = (over: Partial<GuideView> = {}) =>
+      reviewApp(guideOf([], { ask: true, updated: true, ...over }));
+    const updateWindow = () => {
+      const el = document.createElement('div');
+      el.setAttribute('role', 'dialog');
+      el.textContent = 'Qué hay de nuevo';
+      document.body.append(el);
+      return el;
+    };
+    const answer = (name: string) => tap(buttonNamed(document.body, name));
+
+    it('waits for the update’s window to close, and comes before any moment', async () => {
+      const { claims } = server();
+      put('prefs');
+      put('review-acts');
+      const window_ = updateWindow();
+      open(asking());
+      await wait(5000);
+      expect(box()).toBeNull();
+
+      window_.remove();
+      await wait(2000);
+      expect(box()?.textContent).toContain('Otea ahora tiene guías');
+      expect(box()?.textContent).toContain('Siempre están en Preferencias › Guía.');
+      expect(claims).toEqual([]);
+      // Neither answer is the one a key would press: the focus is on the box.
+      expect(document.activeElement).toBe(box());
+    });
+
+    it.each([
+      ['Dejarlas activas', { on: true }],
+      ['Apagarlas', { on: false }],
+    ])('says «%s» to the server, and is gone', async (name, body) => {
+      const { asked } = server();
+      put('prefs');
+      open(asking());
+      await wait(2000);
+      await answer(name);
+      expect(asked.answers).toEqual([body]);
+      await wait(5000);
+      expect(box()).toBeNull();
+    });
+
+    it.each(['Escape', 'the cross', 'a tap outside'])(
+      'closed by %s, answers with nothing',
+      async (how) => {
+        const { asked } = server();
+        put('prefs');
+        open(asking());
+        await wait(2000);
+        // Past the moment a press that opened it is ignored.
+        await wait(100);
+        const cross = document.querySelector('.gd-box .gd-x');
+        await act(async () => {
+          if (how === 'Escape')
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          else if (how === 'the cross') (cross as HTMLElement).click();
+          else document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+          await vi.advanceTimersByTimeAsync(1300);
+        });
+        expect(asked.answers).toEqual([{}]);
+        expect(box()).toBeNull();
+      },
+    );
+
+    it('is up on one page of two, and given back unanswered when something opens over it', async () => {
+      const { asked } = server();
+      put('prefs');
+      open(asking());
+      open(asking());
+      await wait(3000);
+      expect(document.querySelectorAll('.gd-box')).toHaveLength(1);
+
+      const window_ = updateWindow();
+      await wait(200);
+      expect(box()).toBeNull();
+      expect(asked.released).toBe(1);
+      expect(asked.answers).toEqual([]);
+      window_.remove();
+      await wait(12_000);
+      expect(box()).not.toBeNull();
+    });
+
+    it('is not put over Preferences, where the switch is, nor on a page that cannot write', async () => {
+      const { asked } = server();
+      put('prefs');
+      open(reviewApp(guideOf([], { ask: true }), { route: { view: 'preferences' } }));
+      await wait(4000);
+      expect(box()).toBeNull();
+      expect(asked.holder).toBeNull();
+    });
+  });
+
+  describe('the language', () => {
+    const browserAsks = (tag: string) => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue([tag]);
+      setLanguage('es');
+      window.localStorage.clear();
+    };
+    const knowsIt = (writes: { url: string; body: Record<string, unknown> }[]) =>
+      writes.filter((w) => w.body.id === 'language' && w.body.known === true);
+
+    it('tells it with one tap to the other one', async () => {
+      const { seen } = server();
+      browserAsks('es-AR');
+      put('prefs');
+      open(reviewApp(guideOf(['start']), { route: { view: 'toca' }, pending: undefined }));
+      await wait(2000);
+      expect(box()?.textContent).toContain('El idioma de Otea');
+      expect(box()?.textContent).toContain('es-AR');
+
+      await tap(buttonNamed(document.body, 'Switch to English'));
+      expect(document.documentElement.lang).toBe('en');
+      expect(window.localStorage.getItem('otea.language')).toBe('en');
+      expect(seen).toContain('language');
+    });
+
+    it('tells the computer a device already knows, and never from a phone', async () => {
+      const { writes } = server();
+      browserAsks('es-AR');
+      window.localStorage.setItem('otea.languageNote', 'seen');
+      open(reviewApp(guideOf([]), { phone: true }));
+      await wait(1000);
+      expect(knowsIt(writes)).toEqual([]);
+      open(reviewApp(guideOf([])));
+      await wait(1000);
+      expect(knowsIt(writes)).toHaveLength(1);
     });
   });
 });

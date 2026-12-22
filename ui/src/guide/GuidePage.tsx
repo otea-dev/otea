@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GUIDE_MOMENTS, type GuideGroup, type GuideId } from '../../../src/core/guide.ts';
-import { postGuideRearm } from '../api.ts';
+import { postGuideOpened, postGuideRearm } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
 import { t } from '../i18n/i18n.ts';
@@ -48,6 +48,12 @@ export function GuidePage() {
   const seen = new Map((guide?.seen ?? []).map((s) => [s.id, s]));
   const shown = listed(phone);
   const hasDeskOnly = GUIDE_MOMENTS.some((m) => 'desk' in m);
+  const canSay = guide !== undefined && app.session.canWrite;
+
+  // Who opened this page knows of the guides: they are not asked whether to keep them.
+  useEffect(() => {
+    if (canSay) void postGuideOpened().catch(() => undefined);
+  }, [canSay]);
 
   // Back from seeing a moment: the page is where it was, and its node answers once.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page opens
@@ -84,6 +90,7 @@ export function GuidePage() {
             : 'none',
       agents: facts.agentsHere ? 'here' : facts.ownBoards ? 'board' : 'none',
       name: app.project?.name,
+      tag: facts.languageTag,
     });
     const place = m.where(facts) !== null;
     const done = seen.get(id);

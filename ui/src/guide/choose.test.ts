@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GUIDE_GAP_MS, type GuideId, type GuideView } from '../../../src/core/guide.ts';
-import { choose } from './choose.ts';
+import { choose, waiting } from './choose.ts';
 import type { GuideFacts } from './moments.ts';
 
 const NOW = Date.parse('2026-12-20T10:00:00Z');
@@ -38,6 +38,8 @@ const quiet: GuideFacts = {
   desktopApp: false,
   lanesNews: false,
   dataBig: false,
+  languageTag: undefined,
+  startDone: false,
 };
 
 const guide = (o: Partial<GuideView> = {}): GuideView => ({
@@ -118,5 +120,21 @@ describe('which moment the guide tells', () => {
 
   it('the first of the list wins when two are in play', () => {
     expect(pick({ assistantHere: true, reviewHere: true, route: { view: 'hablar' } })).toBe('talk');
+  });
+
+  it('tells nothing while the person is still to be asked whether they want the guides', () => {
+    expect(pick({ reviewHere: true }, guide({ ask: true }))).toBeUndefined();
+    expect(waiting({ guide: guide({ ask: true }), facts: { ...quiet, reviewHere: true } })).toBe(
+      false,
+    );
+  });
+
+  it('tells the language only after the start, and only when Otea took it by itself', () => {
+    expect(pick({ languageTag: 'es-AR' })).toBeUndefined();
+    expect(pick({ languageTag: 'es-AR', startDone: true })).toBe('language');
+    expect(pick({ startDone: true })).toBeUndefined();
+    expect(
+      pick({ languageTag: 'es', startDone: true }, guide({ seen: seen('language') })),
+    ).toBeUndefined();
   });
 });
