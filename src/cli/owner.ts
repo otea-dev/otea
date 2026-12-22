@@ -166,9 +166,11 @@ const SYSTEM_PROGRAMS = new Set(
 );
 
 // Never noted as an agent's session, nor believed if one was: it would refuse the person for as
-// long as it runs.
-export const isSystemProcess = (row: { pid: number; name: string }) =>
-  row.pid <= 1 || SYSTEM_PROGRAMS.has(programOf(row.name));
+// long as it runs. A harness known by name is the session even as process 1 (a container).
+export function isSystemProcess(row: { pid: number; name: string; command?: string }): boolean {
+  if (SYSTEM_PROGRAMS.has(programOf(row.name))) return true;
+  return row.pid <= 1 && !runsKnownHarness(row);
+}
 
 // The harness session a command started by `start` runs under: the first process above it that is
 // no shell and no wrapper, and so lasts as long as the session does. Undefined when the table does
@@ -262,11 +264,14 @@ function commandRunsHarness(command: string): boolean {
   return harnessWord(program) || (script !== undefined && scriptIsHarness(script));
 }
 
-export function isKnownHarness(rows: readonly ProcessRow[], pid: number): boolean {
-  const row = rows.find((each) => each.pid === pid);
-  if (!row) return false;
+function runsKnownHarness(row: { name: string; command?: string }): boolean {
   if (KNOWN_HARNESS.test(programOf(row.name))) return true;
   return row.command !== undefined && commandRunsHarness(row.command);
+}
+
+export function isKnownHarness(rows: readonly ProcessRow[], pid: number): boolean {
+  const row = rows.find((each) => each.pid === pid);
+  return row !== undefined && runsKnownHarness(row);
 }
 
 // The programs that run a script: what such a process is, only its command line says. Linux names

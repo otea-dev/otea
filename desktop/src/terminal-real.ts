@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { processStartAsync } from '../../src/app/process-start.ts';
+import { identityOf, processStartAsync } from '../../src/app/process-start.ts';
 import { readServeFile, running } from './server.ts';
 import { findOtea, realRun, terminalVersionNow } from './terminal.ts';
 import { runNpm } from './terminal-install.ts';
@@ -171,8 +171,7 @@ export function realSyncPort(o: {
       // one that ended without removing it.
       const started = await processStartAsync(record.pid);
       try {
-        const written = statSync(join(home, 'serve.json')).mtimeMs;
-        return started === undefined || started <= written + 2000;
+        return identityOf(started, statSync(join(home, 'serve.json')).mtimeMs) !== 'another';
       } catch {
         return false;
       }
