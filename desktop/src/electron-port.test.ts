@@ -102,6 +102,29 @@ function rig(platform: 'win32' | 'darwin') {
   return { ...s, phases, next };
 }
 
+// electron-updater hands the same promise to every look until it settles, and after a sleep or a
+// change of network its request may never do.
+it('a look that never answered does not hold the next one', async () => {
+  const { auto } = stub('win32');
+  let held: Promise<never> | null = null;
+  let requests = 0;
+  const real = auto as AutoUpdater & { checkForUpdatesPromise?: Promise<never> | null };
+  real.checkForUpdates = () => {
+    if (real.checkForUpdatesPromise) return real.checkForUpdatesPromise;
+    requests++;
+    if (requests === 1) {
+      held = new Promise<never>(() => {});
+      real.checkForUpdatesPromise = held;
+      return held;
+    }
+    return Promise.resolve({ isUpdateAvailable: false, updateInfo: { version: '0.19.0' } });
+  };
+  const port = electronPort(real, 'win32', token);
+  void port.check();
+  expect(await port.check()).toBeUndefined();
+  expect(requests).toBe(2);
+});
+
 describe.each(['win32', 'darwin'] as const)('on %s', (platform) => {
   // A Mac installs nothing by itself at a quit: main.ts hands the ready file over (electron-port.ts).
   const ready = (version: string) => (platform === 'darwin' ? undefined : version);
