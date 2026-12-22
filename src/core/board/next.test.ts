@@ -287,6 +287,10 @@ describe('nextText', () => {
     for (const open of ['cswamp', '']) expect(at(open)).toContain('una foto del barro');
     expect(at('cwood')).toContain(asked);
     expect(at('cwood')).not.toContain('una foto del barro');
+    // A step that hands in the field it depends on may still change it: the hint stays.
+    const step = board.steps.find(({ id }) => id === 'sconcept');
+    if (step) step.hand = [...(step.hand ?? []), { ref: 'fbiome', req: 'always', fresh: false }];
+    expect(at('cwood')).toContain('una foto del barro');
   });
 
   // The estimate was a call of its own before the hand-in: the one command takes it.
@@ -740,7 +744,7 @@ describe('boardText', () => {
       [
         '',
         'The Matrix',
-        '  The person weighs this board’s items on the Matrix, Esfuerzo × Impacto, and fixes the order you take them in: otea next offers them in that order. Estimate Esfuerzo and Impacto on every item you create (otea create … --field "Esfuerzo=…"), the person’s own included, and on every item you take that lacks them (otea update <id> --field "Esfuerzo=…"); the person corrects you.',
+        '  The person weighs this board’s items on the Matrix, Esfuerzo × Impacto, and fixes the order you take them in: otea next offers them in that order. Estimate Esfuerzo and Impacto on every item you create (otea create … --field "Esfuerzo=…"), the person’s own included, and on every item you take that lacks them (with the hand-in, or otea update <id> --field "Esfuerzo=…"); the person corrects you.',
       ].join('\n'),
     );
     // P4-R3-4: the person's own to-dos were never estimated, since no agent takes them; the
