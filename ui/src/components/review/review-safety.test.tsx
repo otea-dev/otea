@@ -132,6 +132,8 @@ beforeEach(() => {
       if (!reachable) throw new TypeError('network');
       return json(hand());
     }
+    if (url.includes('/diagram-layout')) return json({ positions: {} });
+    if (url.includes('/diagram?')) return json({ changes: [] });
     return content();
   });
 });
@@ -579,6 +581,55 @@ describe('words typed in a note’s box', () => {
     await press(review().querySelector('.rv-sendback'));
     await press(review().querySelector('.rv-send'));
     expect(sends()[0]?.body).toMatchObject({ notes: [{ text: 'Falta el final' }] });
+  });
+});
+
+describe('a question typed and not sent', () => {
+  const doc = {
+    format: 1,
+    nodes: [
+      { id: 'api', label: 'API', kind: 'service' },
+      { id: 'db', label: 'Postgres', kind: 'store' },
+    ],
+    edges: [{ id: 'e1', from: 'api', to: 'db' }],
+  };
+  const box = () => review().querySelector<HTMLElement>('.dl-box[data-id="db"]');
+  const openBox = async () => {
+    await act(async () => {
+      box()?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+    });
+    await settle();
+  };
+
+  it('is no note of the send-back, is named before it and Aprobar, and stays in its card', async () => {
+    files = [{ ...file(base + 1, 'orders.diagram.json'), kind: 'diagram' }];
+    content = async () => new Response(JSON.stringify(doc));
+    await open(decide(), note);
+    for (let i = 0; i < 80 && !box(); i++) await settle();
+    await openBox();
+    await press(buttonNamed(review(), 'Preguntar sobre esto'));
+    await typeInto(review().querySelector('.dl-card textarea'), '¿Por qué no una cola?');
+    await key('Escape');
+
+    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver');
+    expect(review().querySelector('.rv-say')?.textContent).toContain('1 pregunta sin enviar.');
+
+    await click();
+    expect(confirms).toBe(0);
+    expect(alerts()).toContain('1 pregunta sin enviar.');
+
+    // Found again in the card it was typed on.
+    await press(review().querySelector('.dl-x'));
+    await openBox();
+    expect(review().querySelector<HTMLTextAreaElement>('.dl-card textarea')?.value).toBe(
+      '¿Por qué no una cola?',
+    );
+    await click();
+    await rest(100);
+    expect(confirms).toBe(1);
+    expect(JSON.stringify(posts.map((p) => p.body))).not.toContain('cola');
   });
 });
 

@@ -14,6 +14,8 @@ export type Left = {
   flagged: number;
   // Notes left in this review that have not gone with a send-back.
   notes: number;
+  // Questions written and not sent: no send-back takes them.
+  questions?: number;
   // Otea does not know yet what is left to see.
   unread?: boolean;
 };
@@ -34,6 +36,7 @@ export function leftLine(left: Left): string | null {
     );
   else if (left.flagged > 0) parts.push(rv('left.flagged', { count: left.flagged }));
   else if (left.notes > 0) parts.push(rv('left.notes', { count: left.notes }));
+  if (left.questions) parts.push(rv('left.questions', { count: left.questions }));
   return parts.length > 0 ? parts.map((part) => `${part}.`).join(' ') : null;
 }
 
@@ -55,7 +58,10 @@ export const tooSoon = (at: number, how: PressHow, now: number): boolean =>
   now - at < ARM_GUARD_MS || (how.detail ?? 0) > 1 || !!how.held;
 
 const worse = (now: Left, then: Left): boolean =>
-  now.unseen > then.unseen || now.flagged > then.flagged || now.notes > then.notes;
+  now.unseen > then.unseen ||
+  now.flagged > then.flagged ||
+  now.notes > then.notes ||
+  (now.questions ?? 0) > (then.questions ?? 0);
 
 // What a press on Aprobar does: 'ask' says the line (the first press, or something more is left
 // than was said), 'wait' ignores a press that is no answer to it, 'go' approves.

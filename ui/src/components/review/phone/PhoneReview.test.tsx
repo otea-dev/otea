@@ -831,6 +831,31 @@ describe('notes on a phone', () => {
   });
 });
 
+describe('a question typed and not sent', () => {
+  it('is no note: not sent back, named beside the buttons, and kept', async () => {
+    changeDrafts('p1', 'CAM-3', (all) => {
+      const question = { evidence: files[2], anchor: { t: 'item' }, ask: true, text: '¿Por qué?' };
+      all.set('ask:build.log', {
+        ...question,
+        item: {},
+        target: 'ask:build.log',
+        id: 'q',
+      } as never);
+    });
+    await open();
+    expect(button(/^Devolver/)?.textContent).toBe('Devolver');
+    expect(says()).toContain('1 pregunta sin enviar.');
+
+    await openBox();
+    await typeInto(box(), 'Falta el final');
+    await goBack();
+    await press('Devolver (1)');
+    expect(sendBacks()[0]?.body).toMatchObject({ notes: [{ text: 'Falta el final' }] });
+    expect(JSON.stringify(sendBacks()[0]?.body)).not.toContain('¿Por qué?');
+    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 1, refused: 0 });
+  });
+});
+
 describe('the phone’s Back', () => {
   it('closes the note box first and keeps what was typed', async () => {
     const onClose = vi.fn();

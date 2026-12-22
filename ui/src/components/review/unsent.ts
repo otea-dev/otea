@@ -37,9 +37,11 @@ export function changeDrafts<D extends Words>(
   changed();
 }
 
-// The words went with what was sent.
+// The words of the notes went with what was sent; a question is no part of it and stays.
 export function forgetDrafts(project: string | undefined, item: string): void {
-  if (kept.delete(keyOf(project, item))) changed();
+  changeDrafts<Words & { ask?: true }>(project, item, (all) => {
+    for (const [key, d] of all) if (!d.ask) all.delete(key);
+  });
 }
 
 export const forgetDraftsForTests = (): void => {

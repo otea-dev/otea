@@ -1,7 +1,7 @@
 // The card of a box or of an arrow: what it is, what it is joined to, what the person has said on
 // it, and what they can ask or propose.
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { proposalSay } from '../components/review/diagram-say.ts';
 import { cw } from '../components/review/words-code.ts';
 import { t } from '../i18n/i18n.ts';
@@ -70,15 +70,23 @@ type Props = {
 function Question({
   target,
   ask,
+  focus,
   onDone,
 }: {
   target: Target;
   ask: Asking;
+  // Not for a question found written: opening a card moves no keyboard.
+  focus: boolean;
   onDone: (sent: boolean) => void;
 }) {
   const [text, setText] = useState(() => ask.words(target));
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on opening only
+  useEffect(() => {
+    if (focus) field.current?.focus({ preventScroll: true });
+  }, []);
   const send = async () => {
     if (!text.trim() || sending) return;
     setSending(true);
@@ -101,7 +109,7 @@ function Question({
         placeholder={t('live.ask.placeholder')}
         rows={3}
         value={text}
-        ref={(el) => el?.focus({ preventScroll: true })}
+        ref={field}
         onChange={(e) => {
           setText(e.target.value);
           ask.keep(target, e.target.value);
@@ -119,7 +127,15 @@ function Question({
         {failed ? t('live.ask.failed') : ask.hint}
       </p>
       <div className="dl-row">
-        <Button size="sm" variant="text" onClick={() => onDone(false)}>
+        {/* Cancel throws the words away; Escape only closes, and they stay. */}
+        <Button
+          size="sm"
+          variant="text"
+          onClick={() => {
+            ask.keep(target, '');
+            onDone(false);
+          }}
+        >
           {t('live.ask.cancel')}
         </Button>
         <Button size="sm" variant="primary" type="submit" disabled={!text.trim() || sending}>
@@ -181,7 +197,9 @@ function Choose({
 const STYLES = ['sync', 'async', 'secret'] as const;
 
 export function Card({ target, drawn, zones, mine, notes, editable, phone, ask, actions }: Props) {
-  const [asking, setAsking] = useState(false);
+  // A question written and not sent is found open in its card.
+  const [asking, setAsking] = useState(() => !!ask?.words(target));
+  const pressed = useRef(false);
   // The composer's focus goes back to the button that opened it, never to the page.
   const back = useRef(false);
   const askButton = useCallback((el: HTMLButtonElement | null) => {
@@ -355,6 +373,7 @@ export function Card({ target, drawn, zones, mine, notes, editable, phone, ask, 
           <Question
             target={target}
             ask={ask}
+            focus={pressed.current}
             onDone={(sent) => {
               back.current = true;
               setAsking(false);
@@ -365,7 +384,13 @@ export function Card({ target, drawn, zones, mine, notes, editable, phone, ask, 
           <>
             <div className="dl-row">
               {ask ? (
-                <Button ref={askButton} onClick={() => setAsking(true)}>
+                <Button
+                  ref={askButton}
+                  onClick={() => {
+                    pressed.current = true;
+                    setAsking(true);
+                  }}
+                >
                   {t('live.card.ask')}
                 </Button>
               ) : null}

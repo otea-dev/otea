@@ -126,11 +126,14 @@ type Writing = { item: string; evidence: number; anchor: Anchor; id?: number };
 
 // Words typed for a place and not saved: kept for that place while the page lives, through Escape,
 // another place and a review closed and opened again.
-type Draft = { evidence: number; anchor: Anchor; id?: number; text: string };
+// `ask` is the file a question was typed on: a question is no note, so no send-back takes it.
+type Draft = { evidence: number; anchor: Anchor; id?: number; ask?: string; text: string };
 const kept = new Map<string, ReadonlyMap<string, Draft>>();
 
 const placeKey = (evidence: number, anchor: Anchor) =>
   `${evidence}:${JSON.stringify(placeFrom(anchor, { round: 2, priorRound: 1 }))}`;
+// By the file's name and the place, so the next round's card still shows it.
+const askKey = (name: string, anchor: Anchor) => `ask:${name}:${JSON.stringify(anchor)}`;
 
 // How long a question beside Aprobar stands before it settles.
 const ASK_MS = 6000;
@@ -414,8 +417,12 @@ function Shell({
   const flagged = [...review.changed, ...review.folded].filter((i) => status(i).verdict === 'fix');
   // Words typed for a place and not saved yet go with a send-back too.
   const unsaved = [...drafts.values()].filter(
-    (d) => d.id === undefined && d.text.trim() && evidence.some((e) => e.id === d.evidence),
+    (d) =>
+      !d.ask && d.id === undefined && d.text.trim() && evidence.some((e) => e.id === d.evidence),
   );
+  const questions = [...drafts.values()].filter(
+    (d) => d.ask && review.items.some((i) => i.after.filename === d.ask),
+  ).length;
   const draftItem = (d: Draft) => itemOfFile(review, d.evidence);
   const bare = flagged.filter(
     (i) =>
@@ -427,6 +434,7 @@ function Shell({
     total: count.total,
     flagged: flagged.length,
     notes: pending.length + unsaved.length,
+    questions,
     ...(data.hand ? {} : { unread: true }),
   };
   const approval = decide?.approve;
@@ -450,7 +458,7 @@ function Shell({
   // biome-ignore lint/correctness/useExhaustiveDependencies: each of them unsettles the question
   useEffect(
     () => setAsked(null),
-    [what.flagged, what.notes, newer?.handoff, data.hand?.handoff, decide?.warn],
+    [what.flagged, what.notes, questions, newer?.handoff, data.hand?.handoff, decide?.warn],
   );
   useEffect(() => {
     if (!asked) return;
@@ -489,7 +497,7 @@ function Shell({
     for (const [key, d] of drafts) {
       const text = d.text.trim();
       const was = pending.find((n) => n.id === d.id);
-      if (!text || !note) continue;
+      if (d.ask || !text || !note) continue;
       if (d.id === undefined) {
         if (!evidence.some((e) => e.id === d.evidence)) continue;
         const anchor = noteAnchor(d.evidence, d.anchor, roundsOf(draftItem(d)));
@@ -607,7 +615,10 @@ function Shell({
       followRoute('sendback');
       if (app) await app.sendBack(itemId, body, sendKey.current.key, rv('send.done', { title }));
       else await postSendBack(itemId, body, sendKey.current.key);
-      kept.delete(itemId);
+      // The notes' words went with it; a question not sent stays.
+      const asks = [...drafts].filter(([, d]) => d.ask);
+      if (asks.length > 0) kept.set(itemId, new Map(asks));
+      else kept.delete(itemId);
       sendingNow.current = false;
       onClose();
     } catch (error) {
@@ -709,11 +720,11 @@ function Shell({
       ask: askAbout({
         item: itemId,
         note,
-        words: (_, file, anchor) => drafts.get(placeKey(file.id, anchor))?.text ?? '',
+        words: (_, file, anchor) => drafts.get(askKey(file.filename, anchor))?.text ?? '',
         keep: (_, file, anchor, text) =>
           keepDrafts((all_) => {
-            const key = placeKey(file.id, anchor);
-            if (text.trim()) all_.set(key, { evidence: file.id, anchor, text });
+            const key = askKey(file.filename, anchor);
+            if (text.trim()) all_.set(key, { evidence: file.id, anchor, ask: file.filename, text });
             else all_.delete(key);
           }),
       }),
@@ -1162,6 +1173,10 @@ function Shell({
           ) : null}
           {/* The line of the question already counts the notes. */}
           {decide?.notice && !said ? <p className="rv-advice">{decide.notice}</p> : null}
+          {/* Before Devolver or Aprobar: a question goes with neither. */}
+          {questions > 0 && !said ? (
+            <p className="rv-advice">{rv('left.questions', { count: questions })}.</p>
+          ) : null}
           {notices.map((line) => (
             <p key={line} className="rv-advice" data-rvn="">
               {line}

@@ -110,10 +110,13 @@ type Composer = Place & {
 };
 // What is written in a box and not sent yet; `tried` is what was last sent under its id, and
 // `wrote` the hand-off it was written on.
-type Draft = Composer & { text: string; tried?: string; wrote?: string | undefined };
+// `ask` is a question not sent: no note, so no send-back takes it.
+type Draft = Composer & { text: string; tried?: string; wrote?: string | undefined; ask?: true };
 
 const targetOf = ({ item, evidence, anchor }: Place) =>
   `${item.key}:${evidence.id}:${JSON.stringify(anchor)}`;
+// By the file's name and the place, so the next round's card still shows it.
+const askKey = (file: Evidence, anchor: Anchor) => `ask:${file.filename}:${JSON.stringify(anchor)}`;
 
 // A sheet takes the focus as it opens and gives it back where it was.
 function useGivenFocus(take: RefObject<HTMLElement | null>) {
@@ -258,7 +261,10 @@ function Body({
   // The ones written before this page was opened.
   const earlierQueued = inQueue.filter((c) => ![...went.values()].some((s) => s.id === c.id));
   // Words that would be a note: the desk's change of one already left, kept with them, is not.
-  const unsent = [...drafts.values()].filter((d) => !d.edit && d.text.trim() !== '');
+  const unsent = [...drafts.values()].filter((d) => !d.edit && !d.ask && d.text.trim() !== '');
+  const questions = [...drafts.values()].filter(
+    (d) => d.ask && review.items.some((i) => i.after.filename === d.evidence.filename),
+  ).length;
   const present = notes.filter((n) => !n.earlier);
   const notesCount = present.length + earlierQueued.length + unsent.length;
 
@@ -485,13 +491,14 @@ function Body({
     ask: askAbout({
       item: task,
       note: note?.onSend && !offline ? (note as ReaderNote) : undefined,
-      words: (item, evidence, anchor) =>
-        drafts.get(targetOf({ item, evidence, anchor }))?.text ?? '',
+      words: (_, evidence, anchor) => drafts.get(askKey(evidence, anchor))?.text ?? '',
       keep: (item, evidence, anchor, text) =>
-        keep(
-          { item, evidence, anchor, target: targetOf({ item, evidence, anchor }), id: captureId() },
-          text,
-        ),
+        setDrafts((all) => {
+          const target = askKey(evidence, anchor);
+          if (text.trim()) {
+            all.set(target, { item, evidence, anchor, target, id: target, ask: true, text });
+          } else all.delete(target);
+        }),
     }),
     draft: composer ? { item: composer.item.key, anchor: composer.anchor } : null,
     size: (item, label) =>
@@ -523,6 +530,7 @@ function Body({
     total: count.total,
     flagged: flagged.length,
     notes: comments + waiting.length + unsent.length + refused,
+    questions,
     ...(hand ? {} : { unread: true }),
   };
   const ask = asked && approval ? askLine(what, approval.ask, approval.label) : null;
@@ -530,7 +538,7 @@ function Body({
   // biome-ignore lint/correctness/useExhaustiveDependencies: each of them unsettles the question
   useEffect(
     () => setAsked(null),
-    [what.flagged, what.notes, newer?.handoff, hand?.handoff, decide?.warn],
+    [what.flagged, what.notes, questions, newer?.handoff, hand?.handoff, decide?.warn],
   );
   useEffect(() => {
     if (!asked) return;
@@ -722,6 +730,8 @@ function Body({
     ...(unsent.length > 0
       ? [{ text: `${mv('phone.warn.unsent', { count: unsent.length })}.` }]
       : []),
+    // The line of the question already counts them.
+    ...(questions > 0 && !ask ? [{ text: `${rv('left.questions', { count: questions })}.` }] : []),
     ...(unsent.some(older)
       ? [
           {
