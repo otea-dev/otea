@@ -4,9 +4,9 @@
 // or held with an offer on screen, or said as lost, or let go by the person. And one for a send: it
 // does not go without words the person has not let go of.
 import { act, useReducer, useRef, useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../i18n/i18n.ts';
-import { type Mounted, mount, press, settle } from '../test-dom.tsx';
+import { type Mounted, mount } from '../test-dom.tsx';
 import { installDictation } from './controller.ts';
 import { useDictation } from './Dictation.tsx';
 import { EngineError, type ListeningEvents } from './engine.ts';
@@ -18,6 +18,21 @@ vi.mock('../kit/index.ts', async (actual) => ({
   ...(await actual<typeof import('../kit/index.ts')>()),
   toast: ({ msg }: { msg: string }) => toasts.push(msg),
 }));
+
+// Nothing here waits on the real clock: the page's timers are the test's, no frame is drawn (the
+// strip and the underline only move), and a turn is the loop's next round. Hundreds of cases run.
+const turns = async () => {
+  await act(async () => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      vi.advanceTimersByTime(1);
+    }
+  });
+};
+const press = async (el: HTMLElement) => {
+  await act(async () => el.click());
+  await turns();
+};
 
 // What is said into the first box, as the computer writes it whole.
 const WHOLE = 'alfa beta gamma.';
@@ -78,7 +93,7 @@ function computer() {
           { text: 'beta', firm: false },
         ]),
       );
-      await settle();
+      await turns();
     },
     words: async () => {
       const session = sessions[0];
@@ -89,7 +104,7 @@ function computer() {
           { text: 'gamma.', firm: false },
         ]),
       );
-      await settle();
+      await turns();
     },
     answer: async () => {
       const session = waiting();
@@ -98,7 +113,7 @@ function computer() {
       session.ask = null;
       session.over = true;
       await act(async () => ask.resolve(session.heard ? WHOLE : ''));
-      await settle();
+      await turns();
     },
     // A failure the next try can get past, or one it cannot.
     fail: async (kind: 'passing' | 'lasting') => {
@@ -110,7 +125,7 @@ function computer() {
       if (kind === 'lasting') session.over = true;
       const error = new EngineError(kind === 'passing' ? 'unreachable' : 'memory');
       await act(async () => (ask ? ask.reject(error) : session.events.onError(error)));
-      await settle();
+      await turns();
     },
   };
 }
@@ -210,10 +225,18 @@ let fake: ReturnType<typeof fakeDictation>;
 let remote: ReturnType<typeof computer>;
 let openMic: () => void;
 
+// The panel's own chunk comes once, not in the middle of a case.
+beforeAll(async () => {
+  await import('./panel.tsx');
+});
 beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+  });
   setLanguage('es');
   globalThis.localStorage?.clear();
   securePage(vi, true);
+  vi.stubGlobal('requestAnimationFrame', () => 0);
   fake = fakeDictation();
   remote = computer();
   installDictation({
@@ -234,14 +257,12 @@ afterEach(() => {
   setLanguage('en');
   installDictation(null);
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
-// One turn of the page after what `press` or `act` already let settle: the table has hundreds of
-// cases.
-const turns = () => settle();
 const until = async (check: () => unknown) => {
-  for (let i = 0; i < 100 && !check(); i++) await settle();
+  for (let i = 0; i < 100 && !check(); i++) await turns();
 };
 const where = async (to: Partial<Where>) => {
   await act(async () => change(to));
@@ -393,7 +414,7 @@ describe.each(CASES)(
   ({ state, event, after, stays }) => {
     it('what was heard ends once, and no send goes without it', { timeout: 20_000 }, async () => {
       page = mount(<Page stays={stays} />);
-      await settle();
+      await turns();
       await STATES[state as keyof typeof STATES]();
       await EVENTS[event as keyof typeof EVENTS]();
       await settleDown(after);
