@@ -250,6 +250,42 @@ describe('the review of a hand-in', () => {
     expect(row('home').textContent).toContain('falta Móvil');
   });
 
+  it('says what cannot be shown in one way, and counts it apart from what was seen', async () => {
+    const all = [
+      file(1, 'uno.log'),
+      { ...file(2, 'dos.log'), freedAt: '2026-12-20T00:00:00Z' },
+      { ...file(31, 'roto.md'), kind: 'file' as const },
+    ];
+    sent = stubServer((path) => {
+      // «roto.md» cannot be read.
+      if (path.endsWith('/file')) return path.includes('/31/') ? undefined : 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = all.map((f) => item(f, 'changed'));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: all });
+    const pill = () => review().querySelector('.rv-pill [role="status"]')?.textContent;
+    const rowNamed = (name: string) =>
+      [...review().querySelectorAll('.rv-row')].find(
+        (r) => r.querySelector('b')?.textContent === name,
+      ) as HTMLElement;
+    // A freed file is known before it is looked at.
+    expect(pill()).toContain('1 no se puede ver');
+    await press(rowNamed('dos.log'));
+    const shown = () => review().querySelector('.rv-body')?.textContent;
+    expect(shown()).toContain('Archivo liberado');
+    expect(shown()).toContain('De la ronda 2');
+    await press(rowNamed('roto.md'));
+    await wait();
+    expect(shown()).toContain('No se pudo abrir');
+    expect(shown()).toContain('Reintentar');
+    expect(pill()).toContain('2 no se pueden ver');
+    expect(rowNamed('roto.md').querySelector('[aria-label="sin ver"]')).not.toBeNull();
+    // As strict as before: the first press only asks.
+    await click(1);
+    expect(approved).toBe(0);
+  });
+
   it('never disables Aprobar for what was not seen: it says why, then a deliberate press approves', async () => {
     await open();
     expect(approve().disabled).toBe(false);
