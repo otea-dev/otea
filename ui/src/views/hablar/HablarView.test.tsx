@@ -1015,6 +1015,22 @@ describe('the assistant thinking', () => {
     const { root } = await open(conversation({ messages: read, assistant: working }));
     expect(text(q(root, '.hb-thinking'))).toBe('leído · pensando…');
     expect(q(root, '.nd.assistant[data-busy]')).not.toBeNull();
+    // the outline of the answer to come is drawn under it
+    expect(q(root, '.hb-hollow')).not.toBeNull();
+  });
+
+  it('turns the outline it drew into the edge of the answer that arrives', async () => {
+    const view = conversation({ messages: [...read], assistant: working });
+    server(view);
+    const ctl = mountLive({ assistant: assistantOf(view) });
+    await settle();
+    const root = page?.root as HTMLElement;
+    expect(q(root, '.hb-landed')).toBeNull();
+    view.messages.push(say({ id: 2, author: 'assistant', replyTo: 1, root: 1, text: 'El relay.' }));
+    await pastTheWindow();
+    await change(ctl);
+    expect(q(root, '.hb-hollow')).toBeNull();
+    expect(text(q(root, '.hb-landed'))).toContain('El relay.');
   });
 
   // U6 (field study 4): «escuchando» and «leído · pensando…» for twenty minutes. An assistant in its
@@ -1036,7 +1052,7 @@ describe('the assistant thinking', () => {
         assistant: listening,
       }),
     );
-    expect(q(root, '.hb-thinking .bar')).toBeNull();
+    expect(q(root, '.hb-hollow')).toBeNull();
     expect(text(q(root, '.hb-silent'))).toContain('Tu asistente no ha respondido aún.');
   });
 
@@ -1070,7 +1086,7 @@ describe('the assistant thinking', () => {
 
     expect(text(q(root, '.hb-silent'))).toContain('Tu asistente no ha respondido aún.');
     expect(text(q(root, '.hb-silent'))).toContain('Tu mensaje se guarda');
-    expect(q(root, '.hb-thinking .bar')).toBeNull();
+    expect(q(root, '.hb-hollow')).toBeNull();
   });
 
   it('does not while it is away: the banner says so instead', async () => {
