@@ -71,8 +71,23 @@ function pngFacts(bytes: Buffer): PictureFacts | undefined {
   return { width, height, ...(density ? { density } : {}) };
 }
 
+// Whether a JPEG's EXIF block (the body of its APP1) says the picture is drawn lying on its side:
+// orientations 5 to 8 of IFD0's tag 0x0112. A browser draws it so, with its width and height swapped.
+function sideways(body: Buffer): boolean {
+  if (body.length < 14 || ascii(body, 0, 4) !== 'Exif') return false;
+  const tiff = body.subarray(6);
+  const big = ascii(tiff, 0, 2) === 'MM';
+  const u16 = (at: number) => (big ? tiff.readUInt16BE(at) : tiff.readUInt16LE(at));
+  const first = big ? tiff.readUInt32BE(4) : tiff.readUInt32LE(4);
+  if (first + 2 > tiff.length) return false;
+  for (let at = first + 2, n = u16(first); n > 0 && at + 12 <= tiff.length; at += 12, n--)
+    if (u16(at) === 0x0112) return u16(at + 8) >= 5 && u16(at + 8) <= 8;
+  return false;
+}
+
 function jpegFacts(bytes: Buffer): PictureFacts | undefined {
   let density: Density | undefined;
+  let turned = false;
   let at = 2;
   while (at + 4 <= bytes.length) {
     if (bytes[at] !== 0xff) {
@@ -90,6 +105,7 @@ function jpegFacts(bytes: Buffer): PictureFacts | undefined {
       continue;
     }
     const length = bytes.readUInt16BE(at + 2);
+    if (marker === 0xe1) turned ||= sideways(bytes.subarray(at + 4, at + 2 + length));
     // JFIF: units (1 dots per inch, 2 per cm), then the two densities.
     if (marker === 0xe0 && ascii(bytes, at + 4, 4) === 'JFIF' && length >= 16) {
       const unit = bytes[at + 11];
@@ -104,7 +120,10 @@ function jpegFacts(bytes: Buffer): PictureFacts | undefined {
       const height = bytes.readUInt16BE(at + 5);
       const width = bytes.readUInt16BE(at + 7);
       if (width === 0 || height === 0) return undefined;
-      return { width, height, ...(density ? { density } : {}) };
+      // The size the person sees, and the density along the same sides.
+      const size = turned ? { width: height, height: width } : { width, height };
+      const dots = density && turned ? { x: density.y, y: density.x } : density;
+      return { ...size, ...(dots ? { density: dots } : {}) };
     }
     if (marker === 0xda || marker === 0xd9) return undefined;
     at += 2 + length;

@@ -55,7 +55,7 @@ describe('the captures of a second round', () => {
     ok('attach', id, shot(name, width, height, 2), '--module', 'Imágenes', ...more);
   // Attached to the part judged blind («A y B»).
   const blind = (name: string, width: number, round: number) =>
-    ok('attach', id, shot(name, width, 800, round), '--module', 'A y B');
+    ok('attach', id, shot(name, width, 800, round), '--module', 'A y B', '--role', 'after');
   const sendBack = () => {
     const project = openProject(repo.dir);
     try {
@@ -136,8 +136,11 @@ describe('the captures of a second round', () => {
       id,
       '--note',
       'la segunda',
+      '--shot',
+      `after=${shot('ciego-tres.png', 1600, 800, 2)}`,
+      // The part the hand-off asks for, taken as before.
       '--attach',
-      `A y B=${shot('ciego-tres.png', 1600, 800, 2)}`,
+      image('carrito-390.png', 390, 844, 2),
     );
     for (const said of [attached, handed]) {
       expect(said).not.toContain('ciego-uno');

@@ -3313,7 +3313,12 @@ const handoffCommand: Command = {
           }
           const doing = one;
           const done = await withAgentWhile(input, (project) => doPaperwork(project, doing, who));
-          unlike = withAgent(input, (project) => shotAdvice(project, id, done.files ?? []));
+          // The files are attached: opening the project to read them again never fails the command.
+          try {
+            unlike = withAgent(input, (project) => shotAdvice(project, id, done.files ?? []));
+          } catch {
+            unlike = [];
+          }
           const rest = done.lines;
           // What the first half already said (the commit, or that there was nothing new to commit) is
           // said once: after it committed, the second finds nothing new and has nothing to add.

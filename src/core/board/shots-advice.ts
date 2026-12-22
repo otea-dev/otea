@@ -18,8 +18,8 @@ export const SHOTS_LOADED = {
 // the first round `otea next` asks for what makes that possible; after a send-back it names the
 // earlier captures; and the hand-in says at once when a new one cannot be set beside the one before.
 export const FIRST_SHOTS = {
-  en: 'Name each capture by page and width (cart-390.png) and keep the command that takes it in its caption: if this comes back, you take them again.',
-  es: 'Nombra cada captura por página y ancho (carrito-390.png) y deja en su pie el comando que la toma: si te la devuelven, las tomas igual.',
+  en: 'Name each capture by page and width (cart-390.png), PNG, not JPEG (false marks), and keep the command that takes it in its caption: if this comes back, you take them again.',
+  es: 'Nombra cada captura por página y ancho (carrito-390.png), en PNG, no JPEG (marca de más), y deja en su pie el comando que la toma: si te la devuelven, las tomas igual.',
 } as const;
 
 // Whether a part takes pictures of a page: a before and after, or one that says screenshots. A part
@@ -34,9 +34,19 @@ export type Sized = { filename: string; width?: number | undefined; height?: num
 const sizeOf = ({ width, height }: Sized): string | undefined =>
   width && height ? `${width}×${height}` : undefined;
 
+// A file's name as these lines write it. It is the agent's or the person's: with no control or
+// direction characters, which would add a line or turn the text around, and no longer than LONG,
+// its end kept (the width and the extension are there).
+const LONG = 80;
+const nameOf = ({ filename }: Sized): string => {
+  const plain = [...filename.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')];
+  if (plain.length <= LONG) return plain.join('');
+  return `${plain.slice(0, LONG - 25).join('')}…${plain.slice(-24).join('')}`;
+};
+
 const sized = (file: Sized): string => {
   const size = sizeOf(file);
-  return size ? `${file.filename} (${size})` : file.filename;
+  return size ? `${nameOf(file)} (${size})` : nameOf(file);
 };
 
 // How many files one line names before it says how many more.
@@ -49,13 +59,17 @@ function listed(files: readonly Sized[], lang: Lang): string {
   return `${names} ${lang === 'es' ? `y ${more} más` : `and ${more} more`}`;
 }
 
-const RETAKE = {
-  en: 'Take these again exactly as before, same name, window size, page, scroll and data, so the person sees only what changed:',
-  es: 'Vuelve a tomarlas igual que antes, con el mismo nombre, tamaño de ventana, página, scroll y datos, para que la persona vea solo lo que cambió:',
-} as const;
+// Which hand-in the captures are of: after a send-back to an earlier step they are not the ones the
+// person saw last, and the step's next review compares with these.
+export type HandedIn = { round: number; step: string };
 
-export const retakeLine = (lang: Lang, earlier: readonly Sized[]): string =>
-  `${RETAKE[lang]} ${listed(earlier, lang)}`;
+export const retakeLine = (lang: Lang, earlier: readonly Sized[], of: HandedIn): string => {
+  const ask =
+    lang === 'es'
+      ? `Vuelve a tomar las de la ronda ${of.round} de «${of.step}» igual que antes, con el mismo nombre, tamaño de ventana, página, scroll y datos, en PNG, no JPEG (marca de más), para que la persona vea solo lo que cambió:`
+      : `Take those of round ${of.round} of «${of.step}» again exactly as before, same name, window size, page, scroll and data, PNG, not JPEG (false marks), so the person sees only what changed:`;
+  return `${ask} ${listed(earlier, lang)}`;
+};
 
 export type Shot = PairFile &
   Sized & { kind: 'image'; role: 'before' | 'after' | 'single'; module: string | null };
@@ -138,12 +152,13 @@ export function shotLines(
     const off = `take this one off: otea detach ${id} ${file.id}`;
     if (found.why === 'width') {
       const { was } = found;
+      // The width may be the very change (a wider dialog, a drawing): both ways out are said.
       const again = `take it again ${was.width} wide, with the same window size, device scale, page, scroll and data`;
       const todo = handed
-        ? `It is handed in as it is; if it is sent back, ${again}.`
-        : `T${again.slice(1)}, attach it, and ${off}.`;
+        ? `It is handed in as it is. If it is sent back and the width is not what changed, ${again}.`
+        : `If the width is what changed, keep it and say so in its caption. If not, ${again}, attach it, and ${off}.`;
       const of = found.round === 'last' ? 'of the last round' : 'of this round';
-      return `Not taken alike: ${file.filename} is ${sizeOf(file) ?? `${file.width} wide`}, and ${was.filename} ${of}, which the person compares it with, is ${sizeOf(was) ?? `${was.width} wide`}, so no change is marked between them. ${todo}`;
+      return `Different widths: ${nameOf(file)} is ${sizeOf(file) ?? `${file.width} wide`}, and ${nameOf(was)} ${of}, which the person compares it with, is ${sizeOf(was) ?? `${was.width} wide`}, so no change is marked between them. ${todo}`;
     }
     const without = `${listed(found.left, 'en')} ${found.left.length === 1 ? 'has' : 'have'} no new take`;
     const todo = handed
@@ -153,7 +168,7 @@ export function shotLines(
   });
   const more = findings.length - TOLD;
   if (more <= 0) return lines;
-  const rest = findings.slice(TOLD).map(({ file }) => file.filename);
+  const rest = findings.slice(TOLD).map(({ file }) => nameOf(file));
   return [...lines, `The same goes for ${more} more: ${rest.join(', ')}.`];
 }
 

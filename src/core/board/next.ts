@@ -49,6 +49,7 @@ import { answersBlock, type ItemQuestion, waitingAnswerText } from './questions.
 import { langOf } from './reading.ts';
 import {
   FIRST_SHOTS,
+  type HandedIn,
   picturesOfPage,
   retakeLine,
   SHOTS_LOADED,
@@ -158,9 +159,9 @@ export type NextInput = {
   chosen?: ItemChoice;
   // The files the person waived this round: its handoff does not lack them.
   waived?: readonly { part: string; by: string; reason?: string }[];
-  // The captures of the round the person sent back, by part, with their sizes: what to take again
-  // the same way (core/board/shots-advice.ts).
-  earlier?: Readonly<Record<string, readonly Sized[]>>;
+  // The captures of the step's last round handed in, by part, with their sizes, after a send-back:
+  // what to take again the same way (core/board/shots-advice.ts).
+  earlier?: HandedIn & { parts: Readonly<Record<string, readonly Sized[]>> };
   // Its place in the person's order (app/priority.ts): put on top (pin), or in the order they
   // fixed on the Matrix (rank); why next offers it before others.
   order?: { pin?: number; rank?: number };
@@ -754,8 +755,9 @@ function shotsAsked(
 ): string[] {
   const doing = !isClosed(input.position) && input.position.phase === 'doing';
   if (!doing || part.kind !== 'images' || part.show === 'ab') return [];
-  const earlier = input.earlier?.[part.id] ?? [];
-  if (earlier.length > 0) return [`      ${retakeLine(langOf(def), earlier)}`];
+  const before = input.earlier?.parts[part.id] ?? [];
+  if (input.earlier && before.length > 0)
+    return [`      ${retakeLine(langOf(def), before, input.earlier)}`];
   const asked =
     hand.req !== 'no' || (step.groups ?? []).some(({ parts }) => parts.includes(hand.ref));
   const first = input.round <= 1 && input.sentBack === undefined;
