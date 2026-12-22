@@ -1,4 +1,4 @@
-<!-- otea-es source=ce73e6a0e91c sections=d25f05,760cfb,0db87e -->
+<!-- otea-es source=18d59f8bd6cd sections=d25f05,760cfb,f44513 -->
 # Varios proyectos y un teléfono
 
 ## Varios proyectos
@@ -106,11 +106,11 @@ La app instalada se actualiza sola. Cuando este equipo ejecuta una versión nuev
 
 ### Revisar en el teléfono
 
-Un toque en una imagen o en un archivo de una tarea abre la revisión de su entrega, un archivo a la vez, a pantalla completa. Pellizca, arrastra y toca dos veces para mirar de cerca. Una grabación o un GIF avanza fotograma a fotograma, y las dos rondas se pueden ver lado a lado o una sobre la otra; un PDF muestra primero las páginas que cambiaron. Bajo el pulgar están **Está bien**, **Hay que cambiarlo**, las notas y la decisión, igual que en el equipo: lo que marcas en uno queda marcado en el otro, y un archivo cuenta como visto cuando se dibujó en la pantalla.
+Un toque en una imagen o en un archivo de una tarea abre la revisión de su entrega: una tarjeta por cada archivo, una debajo de otra, con lo que cambió marcado en la imagen. **Abrir y comparar** muestra uno a pantalla completa, donde pellizcas, arrastras y tocas dos veces para mirar de cerca. Una grabación o un GIF avanza fotograma a fotograma, y las dos rondas se pueden ver lado a lado o una sobre la otra; un PDF muestra primero las páginas que cambiaron. Cada tarjeta termina con **Está bien** y **Hay que cambiarlo**, y la decisión queda abajo, igual que en el equipo: lo que marcas en uno queda marcado en el otro, y un archivo cuenta como visto cuando su contenido pasó por la pantalla. Un archivo que no se puede mostrar dice por qué, y no se puede dar por bueno.
 
 **Devolver** se lleva las notas que dejaste, en un solo acto. **Aprobar** nunca se desactiva por lo que no viste: el primer toque dice qué falta (archivos sin ver, archivos marcados para cambiar, notas), y solo un segundo toque, aparte, aprueba. Cuando llega una ronda nueva con la revisión abierta, lo dice y no aprueba nada hasta que la mires.
 
-Sin conexión puedes mirar lo que el teléfono ya tiene y dejar notas: cada una espera en la cola del teléfono, se dice **en cola** hasta que sale, y sale sola. Aprobar y devolver necesitan tu equipo, y una devolución espera a que salgan las notas en cola.
+Sin conexión puedes mirar lo que ya se cargó y dejar notas (los archivos no se guardan en el teléfono, y el que no se cargó lo dice): cada una espera en la cola del teléfono, se dice **en cola** hasta que sale, y sale sola. Aprobar y devolver necesitan tu equipo, y una devolución espera a que salgan las notas en cola.
 
 ### La conversación en el teléfono
 
