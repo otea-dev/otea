@@ -74,8 +74,6 @@ export type CaptureBodyProps = {
   error?: string | undefined;
   titleRef?: Ref<HTMLInputElement>;
   photoRef?: Ref<HTMLInputElement>;
-  // The sheet is up: closing it ends a dictation into the note.
-  open?: boolean;
   onPick: () => void;
   onChoose: (name: string) => void;
   onTitle: (v: string) => void;
@@ -151,7 +149,6 @@ export function CaptureBody(p: CaptureBodyProps) {
   const voice = useDictation({
     field: note,
     box: 'capture-note',
-    enabled: p.open !== false && !picking,
     // As a change of what is there then, never of what was there at the tap.
     onText: p.onNote,
   });
@@ -561,7 +558,6 @@ export function CaptureSheet() {
         <div ref={noteBox} hidden={mode !== 'note'}>
           <NoteCapture
             key={cap.seq}
-            open={cap.open && mode === 'note'}
             onSent={(how, ref) => {
               toast({
                 msg: t(how === 'queued' ? 'bandeja.queued' : 'bandeja.saved'),
@@ -597,7 +593,6 @@ export function CaptureSheet() {
           queues={app.sync.offline && queueAvailable()}
           error={error}
           titleRef={titleRef}
-          open={cap.open}
           onPick={() => setPicking((v) => !v)}
           onChoose={(name) => {
             // Back to the title in the same press, so the keyboard stays.

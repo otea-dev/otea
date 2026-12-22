@@ -17,6 +17,7 @@ import { Composer } from '../views/hablar/Composer.tsx';
 import { bytesOf, MODELS } from './catalog.ts';
 import { type Deps, installDictation } from './controller.ts';
 import { RATE } from './live.ts';
+import { mounted, seated, watchSeats } from './seats.ts';
 
 // The person's audio stays on the device and nothing is sent by itself: what is dictated goes into
 // the box as words, and leaves only when the person presses Send, as words.
@@ -28,6 +29,7 @@ let micOpen = false;
 const downloads: string[] = [];
 
 const deps: Deps = {
+  seats: { seated, mounted, watch: watchSeats },
   engine: {
     load: async () => undefined,
     transcribe: async () => 'mundo entero.',
@@ -40,6 +42,7 @@ const deps: Deps = {
       close: () => {
         micOpen = false;
       },
+      ready: Promise.resolve(),
     };
   },
   held: async (id) => ({

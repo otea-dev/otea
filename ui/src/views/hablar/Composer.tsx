@@ -32,6 +32,7 @@ import { cleared, toast } from '../../kit/pop/toast.tsx';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import { endsWithHash, noteWords } from '../../topics.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
+import { boxKey, moveWords } from '../../voice/kept.ts';
 import { draftStore, keepDraft, readDraft, talkDraftKeyOf } from '../detail/note-draft.ts';
 
 // Where you write to your assistant: the words, files to attach (picked, pasted or dropped, the
@@ -210,6 +211,8 @@ export function Composer({
         [theirs, mine].filter((words) => words.trim() !== '').join('\n\n'),
       );
       keepDraft(draftStore(), keyOf(from), '');
+      // And what was dictated into it and waits, or is still being written.
+      moveWords(boxKey(`talk:${from}`), boxKey(`talk:${to}`));
       if (nowAt.current.place === from) setText('');
       setByPlace((was) => ({
         ...was,

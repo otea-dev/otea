@@ -42,9 +42,10 @@ afterEach(() => {
 function Box({ id, name, open }: { id: string; name: string; open: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
-  const voice = useDictation({ field, onText: setText, box: name, enabled: open });
+  const voice = useDictation({ field, onText: setText, box: name });
   return (
-    <div id={id}>
+    // A closed sheet: its box is out of sight, and nothing says so to dictation.
+    <div id={id} hidden={!open}>
       <textarea ref={field} value={text} onChange={(e) => setText(e.target.value)} />
       {voice.box}
       {voice.button}

@@ -270,7 +270,9 @@ export function Acts({
   // On a phone the answer can be spoken into its box (the desk's sheet has the system's dictation).
   const voice = useDictation({
     field: freeBox,
-    box: `answer:${item.id}`,
+    // Named by the question asked (or the step, where it is a move's words): another one is
+    // another box.
+    box: `answer:${item.id}:${item.asks?.question ?? item.state}`,
     disabled: !app.phone,
     onText: (change) =>
       setFreeText((was) => {

@@ -6,6 +6,7 @@ import { Button } from '../kit/Button.tsx';
 import { Seg } from '../kit/Seg.tsx';
 import { bytesOf, MODELS, type ModelId, megabytes } from './catalog.ts';
 import { useDictationState } from './controller.ts';
+import { VoiceSeat } from './Dictation.tsx';
 import { Licence, VoiceSteps } from './panel.tsx';
 import type { Held } from './store.ts';
 import { voiceSupported } from './supported.ts';
@@ -18,13 +19,6 @@ function Settings() {
   const [held, setHeld] = useState<Partial<Record<ModelId, Held>>>({});
   const stored = at.stored();
   const chosen = at.chosen();
-  // What was asked for here ends when the person leaves: a download keeps what arrived.
-  useEffect(
-    () => () => {
-      if (at.owner() === id && at.state().kind !== 'idle') at.cancel();
-    },
-    [at, id],
-  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the device changes
   useEffect(() => {
     let on = true;
@@ -92,11 +86,14 @@ function Settings() {
           </li>
         ))}
       </ul>
-      {owner === id && state.kind !== 'idle' ? (
-        <div className="vc-box" data-kind={state.kind}>
-          <VoiceSteps at={at} state={state} />
-        </div>
-      ) : null}
+      {/* What is asked for here ends when the person leaves: its seat goes with the page. */}
+      <VoiceSeat id={id} box="settings">
+        {owner === id && state.kind !== 'idle' ? (
+          <div className="vc-box" data-kind={state.kind}>
+            <VoiceSteps at={at} state={state} />
+          </div>
+        ) : null}
+      </VoiceSeat>
     </div>
   );
 }

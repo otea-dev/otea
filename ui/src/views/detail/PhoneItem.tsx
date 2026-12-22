@@ -905,17 +905,16 @@ export function PhoneItem(p: PhoneItemProps) {
   const noteBtn = useRef<HTMLButtonElement>(null);
   const noteArea = useRef<HTMLTextAreaElement>(null);
   // Speaking the note, or the answer of a send back, into its box.
+  // Each named by what it is for: the note to the agent of this round, the reason of this move.
   const noteVoice = useDictation({
     field: noteArea,
-    box: `note:${item.id}`,
+    box: `note:${item.id}:${leave?.step ?? ''}:${leave?.round ?? ''}`,
     onText: setNoteText,
-    enabled: noting,
   });
   const voice = useDictation({
     field: area,
-    box: `back:${item.id}`,
+    box: `back:${item.id}:${asking ? `${asking.choice.kind}:${asking.choice.move.to}` : ''}`,
     onText: setText,
-    enabled: !!asking?.open,
   });
   const inset = useKeyboardInset(!!asking?.open || noting || pickIn !== null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each opening only

@@ -174,16 +174,16 @@ function Sheet({ open }: { open: boolean }) {
     setWas(open);
     if (open) setText('');
   }
-  const voice = useDictation({ field, onText: setText, box: 'sheet:A-1', enabled: open });
+  const voice = useDictation({ field, onText: setText, box: 'sheet:A-1' });
   return (
-    <>
+    <div hidden={!open}>
       <textarea ref={field} value={text} onChange={(e) => setText(e.target.value)} />
       {voice.box}
       {voice.button}
       <button type="button" className="host-cancel" onClick={voice.cancel}>
         x
       </button>
-    </>
+    </div>
   );
 }
 
@@ -283,6 +283,8 @@ describe('dictation asked for in Preferences', () => {
     expect(fake.downloading()?.aborted).toBe(false);
     page.unmount();
     page = undefined;
+    // At once: in the same turn, once the page has settled what it drew.
+    await settle();
     expect(fake.downloading()?.aborted).toBe(true);
   });
 });

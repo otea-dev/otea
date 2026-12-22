@@ -216,7 +216,6 @@ export function AskBody({
     field: freeBox,
     box: askAt,
     disabled: !app.phone,
-    enabled: free !== null,
     onText: (change) => setFree((was) => change(was ?? '')),
   });
   // The options that need your words: the ones marked, and any that promises them (a label that

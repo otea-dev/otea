@@ -4,9 +4,11 @@
 import { useSyncExternalStore } from 'react';
 import { bytesOf, DEFAULT_MODEL, isModel, LIGHT_MODEL, MODELS, type ModelId } from './catalog.ts';
 import { type Engine, EngineError, workerEngine } from './engine.ts';
+import { publishHearing } from './hearing.ts';
 import { LiveSession, type Part } from './live.ts';
 import { dropPress, type Press, settlePress, startPress, subscribePress } from './press.ts';
 import { type Mic, openMic } from './recorder.ts';
+import { mounted, seated, watchSeats } from './seats.ts';
 import { DownloadError, download, type Held, held, remove } from './store.ts';
 
 export type Failure =
@@ -36,6 +38,8 @@ export type State =
 
 export interface Owner {
   id: object;
+  // Which box it is (its item, topic or question included), as its seat says it.
+  box?: string;
   lang: 'es' | 'en';
   // Asks for a model, never for the microphone (the settings, where there is no box to write in).
   offerOnly?: boolean;
@@ -45,6 +49,12 @@ export interface Owner {
 }
 
 export interface Deps {
+  // Where the boxes are now (seats.ts).
+  seats: {
+    seated(id: object, box?: string): boolean;
+    mounted(id: object): boolean;
+    watch(listener: () => void): () => void;
+  };
   engine: Engine;
   // `wanted` turns false when the tap that asked is over: a stream that arrives then is stopped.
   mic(
@@ -93,8 +103,43 @@ export function createDictation(deps: Deps) {
   // Changes on the device (a download, a removal): what the settings read again.
   let stored = 0;
 
+  // THE RULE: it is preparing or listening only while the box it is for is in the page and in
+  // sight. No screen has to say its box went: the page is read. What it shows otherwise (a consent,
+  // a download, an error) lasts only while its owner still has a box in the page.
+  const boxThere = (): boolean => {
+    if (!owner || state.kind === 'idle' || state.kind === 'finishing') return true;
+    if (state.kind === 'preparing' || state.kind === 'listening') {
+      return owner.offerOnly === true || deps.seats.seated(owner.id, owner.box);
+    }
+    return deps.seats.mounted(owner.id);
+  };
+  const enforce = () => {
+    if (boxThere()) return;
+    if (state.kind === 'preparing') abandon();
+    // What was heard goes to the box all the same, which keeps it for when it is back.
+    else if (state.kind === 'listening') void finish(false);
+    else cancel();
+  };
+  let unwatch: (() => void) | null = null;
+
+  // For the app's shell, which can stop it whatever happens to the box.
+  const stopping = {
+    stop: () => {
+      if (state.kind === 'listening') void finish(false);
+      else cancel();
+    },
+  };
+
   const set = (next: State) => {
     state = next;
+    if (next.kind === 'idle' || next.kind === 'finishing') {
+      unwatch?.();
+      unwatch = null;
+    } else {
+      unwatch ??= deps.seats.watch(enforce);
+    }
+    const open = next.kind === 'listening' || next.kind === 'preparing';
+    publishHearing(open && !owner?.offerOnly ? stopping : null);
     for (const listener of listeners) listener();
   };
 
@@ -119,6 +164,14 @@ export function createDictation(deps: Deps) {
   const closeMic = () => {
     mic?.close();
     mic = null;
+  };
+
+  // Gives up what is being prepared: whatever it was waiting for finds its turn passed.
+  const abandon = () => {
+    turn++;
+    closeMic();
+    set({ kind: 'idle' });
+    releaseAfter(IDLE_RELEASE_MS);
   };
 
   const page = `otea-voice-page-${Math.random().toString(36).slice(2)}`;
@@ -208,6 +261,11 @@ export function createDictation(deps: Deps) {
   // Opens the microphone for the tap whose turn is `mine`; the state says listening once it is.
   const listen = async (model: ModelId, lang: 'es' | 'en', mine: number) => {
     const current = () => mine === turn;
+    // Asked after each wait, the box looked at again.
+    const wanted = () => {
+      if (current()) enforce();
+      return current();
+    };
     const live = new LiveSession({
       transcribe: async (audio) => {
         await load(model);
@@ -222,22 +280,9 @@ export function createDictation(deps: Deps) {
         if (current()) broke(error, model);
       },
     });
-    let lostAtOnce = false;
-    let opened: Mic;
-    try {
-      opened = await deps.mic(
-        (samples) => {
-          if (current() && state.kind === 'listening') live.feed(samples);
-        },
-        () => {
-          if (!current()) return;
-          if (state.kind === 'listening') void finish(true);
-          else lostAtOnce = true;
-        },
-        current,
-      );
-    } catch (error) {
-      if (!current()) return;
+    const refused = (error: unknown) => {
+      if (!wanted()) return;
+      closeMic();
       const name = error instanceof DOMException ? error.name : '';
       fail(
         name === 'NotAllowedError' || name === 'SecurityError'
@@ -247,14 +292,36 @@ export function createDictation(deps: Deps) {
             : 'failed',
         model,
       );
-      return;
+    };
+    let opened: Mic;
+    try {
+      opened = await deps.mic(
+        (samples) => {
+          if (current() && state.kind === 'listening') live.feed(samples);
+        },
+        () => {
+          if (!current()) return;
+          if (state.kind === 'listening') return void finish(true);
+          // Lost while the audio was still being set up: nothing was heard.
+          turn++;
+          closeMic();
+          fail('lost', model);
+        },
+        wanted,
+      );
+    } catch (error) {
+      return refused(error);
     }
-    if (!current()) return opened.close();
-    if (lostAtOnce) {
-      opened.close();
-      return fail('lost', model);
-    }
+    if (!wanted()) return opened.close();
+    // Held from now: a cancel, the rule or another tap closes the stream at once, even if the rest
+    // of its setup never ends.
     mic = opened;
+    try {
+      await opened.ready;
+    } catch (error) {
+      return refused(error);
+    }
+    if (!wanted()) return;
     session = live;
     owner?.begin?.();
     set({ kind: 'listening', model, parts: [], loaded: false, since: Date.now() });
@@ -346,16 +413,19 @@ export function createDictation(deps: Deps) {
     }
     if (busy()) return settlePress(tap);
     const mine = ++turn;
-    const stale = () => mine !== turn;
+    // Asked after each wait, the box looked at again (the rule).
+    const stale = () => {
+      if (mine === turn) enforce();
+      return mine !== turn;
+    };
     clearTimeout(release);
+    // The stream of a tap this one replaces.
+    closeMic();
     owner = by;
     set({ kind: 'preparing', model });
     // The tap ends while it waits (its box, the page, another tap): said at once.
     const unsubscribe = subscribePress(() => {
-      if (tap.alive() || stale()) return;
-      turn++;
-      set({ kind: 'idle' });
-      releaseAfter(IDLE_RELEASE_MS);
+      if (!tap.alive() && mine === turn) abandon();
     });
     try {
       await before?.();
@@ -477,7 +547,7 @@ export function createDictation(deps: Deps) {
     },
     // The page went out of sight: the microphone closes, and soon the model's memory is given back.
     pageHidden: async () => {
-      if (state.kind === 'preparing') cancel();
+      // A tap still preparing is ended by its own token (press.ts).
       if (state.kind === 'listening') await stop();
       if (!busy()) releaseAfter(HIDDEN_RELEASE_MS);
     },
@@ -517,6 +587,7 @@ const safeStorage: Deps['storage'] = {
 
 function browserDeps(): Deps {
   return {
+    seats: { seated, mounted, watch: watchSeats },
     engine: workerEngine(
       () =>
         new Worker(new URL('./dictation.worker.ts', import.meta.url), {

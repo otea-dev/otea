@@ -39,10 +39,7 @@ export function NoteCapture({
   onSent,
   autoFocus = false,
   hint,
-  open = true,
 }: {
-  // The box is on screen: a sheet that closes, or turns to the board's form, ends a dictation.
-  open?: boolean;
   // It landed in the Bandeja (under `ref`, B-3), or waits on this device for the PC to answer
   // (queued: no entry yet).
   onSent: (how: 'sent' | 'queued', ref?: string) => void;
@@ -113,7 +110,6 @@ export function NoteCapture({
     field,
     box: 'note-capture',
     onText: setText,
-    enabled: open,
     disabled: !app.phone || !canWrite,
   });
   const words = text.trim();

@@ -36,15 +36,20 @@ function resample(input: Float32Array, from: number): Float32Array {
 }
 
 export interface Mic {
+  // Stops the stream, at any time: also while it is still being set up.
   close(): void;
+  // Settles once the audio reaches the chunks. A browser may never settle it.
+  ready: Promise<void>;
 }
 
 // How long the microphone may stay muted (another app, a phone call) before it counts as lost.
 export const MUTE_LIMIT_MS = 1500;
 
-// `onLost`: the microphone went away while open (unplugged, permission taken back, or taken by
-// something else). Said once, and never after close(). `wanted`: asked after each wait; a stream
-// that arrives when nobody wants it any more is stopped at once.
+// The open stream is handed back at once, with the way to close it: what is left to set up (the
+// worklet, a context the browser holds back) is in `ready`, so a stuck one never keeps the
+// microphone open. `onLost`: the microphone went away while open (unplugged, permission taken back,
+// or taken by something else). Said once, and never after close(). `wanted`: asked after each wait;
+// a stream that arrives when nobody wants it any more is stopped at once.
 export async function openMic(
   onChunk: (samples: Float32Array) => void,
   onLost: () => void,
@@ -83,37 +88,45 @@ export async function openMic(
     track.addEventListener('mute', hush);
     track.addEventListener('unmute', back);
   }
-  try {
-    context = new AudioContext();
+  // Closed meanwhile: nothing more is built on it.
+  const stillOpen = () => {
+    stillWanted();
+    if (closed) throw new DOMException('the microphone was closed', 'AbortError');
+  };
+  const setUp = async () => {
+    const audio = new AudioContext();
+    context = audio;
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     try {
-      await context.audioWorklet.addModule(url);
+      await audio.audioWorklet.addModule(url);
     } finally {
       URL.revokeObjectURL(url);
     }
-    stillWanted();
-    const rate = context.sampleRate;
-    const node = new AudioWorkletNode(context, 'otea-tap');
+    stillOpen();
+    const rate = audio.sampleRate;
+    const node = new AudioWorkletNode(audio, 'otea-tap');
     node.port.onmessage = (event: MessageEvent<Float32Array>) =>
       onChunk(resample(event.data, rate));
-    context.createMediaStreamSource(stream).connect(node);
+    audio.createMediaStreamSource(stream).connect(node);
     // Some browsers pull the worklet only along a path to the destination.
-    const mute = context.createGain();
+    const mute = audio.createGain();
     mute.gain.value = 0;
-    node.connect(mute).connect(context.destination);
-    if (context.state === 'suspended') await context.resume();
-    stillWanted();
+    node.connect(mute).connect(audio.destination);
+    if (audio.state === 'suspended') await audio.resume();
+    stillOpen();
     // A call or the system can stop the audio itself ('interrupted', 'suspended').
-    const running = context;
-    running.addEventListener('statechange', () => {
+    audio.addEventListener('statechange', () => {
       if (closed) return;
-      if (running.state === 'running') return back();
+      if (audio.state === 'running') return back();
       hush();
-      void running.resume().catch(() => undefined);
+      void audio.resume().catch(() => undefined);
     });
-    return { close };
-  } catch (error) {
+  };
+  const ready = setUp().catch((error: unknown) => {
     close();
     throw error;
-  }
+  });
+  // Nobody may be waiting for it when it fails: it was closed first.
+  ready.catch(() => undefined);
+  return { close, ready };
 }
