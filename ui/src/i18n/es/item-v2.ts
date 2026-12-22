@@ -81,7 +81,7 @@ export const itemV2 = {
   'iv2.blockedParts': 'Espera a sus partes',
   'iv2.moreInfo': 'Más información',
   'iv2.f.integration': 'Rama e integración',
-  'iv2.f.integrationNotices': { one: '{count} aviso', other: '{count} avisos' },
+  'iv2.f.integrationNotices': { one: '{count} sobre la rama', other: '{count} sobre la rama' },
   'iv2.f.data': 'Datos',
   'iv2.f.rounds': 'Rondas y notas',
   'iv2.f.links': 'Enlaces y partes',

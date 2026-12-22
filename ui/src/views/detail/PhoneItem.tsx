@@ -713,7 +713,11 @@ function RoundView({
       {/* One fold for the branch and what Otea says of it, and the fields the step handed off (the
           branch, the commit): «Rama e integración», its notices counted on its summary. */}
       {technical || plain.length > 0 ? (
-        <TechDetails notices={technicalNotices} title={t('iv2.f.integration')}>
+        <TechDetails
+          notices={technicalNotices}
+          title={t('iv2.f.integration')}
+          said={(count) => t('iv2.f.integrationNotices', { count })}
+        >
           {technical}
           {plain.length > 0 ? <HandedList fields={plain} agent={r.by} /> : null}
         </TechDetails>

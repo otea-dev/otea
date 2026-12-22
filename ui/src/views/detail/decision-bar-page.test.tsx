@@ -370,6 +370,30 @@ describe('the decision bar on the item page', () => {
     });
   }
 
+  it('counts the branch’s own lines in other words than the bar’s notices', () => {
+    def.parts.ebranch = {
+      id: 'ebranch',
+      name: 'Rama',
+      kind: 'branch',
+      hint: '',
+      options: [],
+      guard: { base: 'main' },
+    } as never;
+    concept.hand = [...concept.hand, { ref: 'ebranch', req: 'no', fresh: false }];
+    try {
+      const root = open({
+        ...review(two),
+        fields: { title: 'Tortuga', ebranch: 'cambio/tortuga' },
+        landsAfter: { first: 'CRI-9', overlap: false },
+      } as ItemView);
+      const summary = root.querySelector('details[data-key="integration"] .iv2-fold-s');
+      expect(summary?.textContent).toBe('cambio/tortuga · 1 sobre la rama');
+    } finally {
+      delete def.parts.ebranch;
+      concept.hand = concept.hand.slice(0, -1);
+    }
+  });
+
   it('a link that holds the item is a real block: Aprobar is off and the band says why', async () => {
     concept.waits = ['blockers'];
     try {

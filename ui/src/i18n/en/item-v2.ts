@@ -73,7 +73,10 @@ export const itemV2 = {
   'iv2.blockedParts': 'Waits for its parts',
   'iv2.moreInfo': 'More information',
   'iv2.f.integration': 'Branch and integration',
-  'iv2.f.integrationNotices': { one: '{count} notice', other: '{count} notices' },
+  'iv2.f.integrationNotices': {
+    one: '{count} about the branch',
+    other: '{count} about the branch',
+  },
   'iv2.f.data': 'Details',
   'iv2.f.rounds': 'Rounds and notes',
   'iv2.f.links': 'Links and parts',
