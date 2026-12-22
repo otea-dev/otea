@@ -716,6 +716,7 @@ function Entry({
                   },
                 })}
             optionText={message.optionText}
+            pictured={message.asks === 'diagram_style'}
             retract={() => onRetract(message)}
             {...(card === null ? {} : { reverts: () => revertOf(card, items) })}
             send={(given) => onAnswer(message, given)}

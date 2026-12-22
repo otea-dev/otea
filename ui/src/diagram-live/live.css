@@ -130,14 +130,14 @@
 .dl-box[data-hue] {
   --kind-ink: var(--hue-ink);
   --kind-glyph: var(--hue-ink);
-  --edge: color-mix(in oklab, var(--hue-edge) 55%, var(--rule-2));
+  --edge: color-mix(in oklab, var(--hue-edge) var(--hue-edge-mix), var(--rule-2));
   --face: var(--hue-fill);
 }
 /* With something changed or proposed on screen the colours step back: the marks lead. */
 .dl-view[data-changes] .dl-box[data-hue]:not([data-mark], [data-mine]) {
   --kind-ink: color-mix(in oklab, var(--hue-ink) 45%, var(--ink-3));
   --kind-glyph: var(--kind-ink);
-  --edge: color-mix(in oklab, var(--hue-edge) 25%, var(--rule-2));
+  --edge: color-mix(in oklab, var(--hue-edge) 25%, var(--hue-edge-quiet));
   --face: color-mix(in oklab, var(--hue-fill) 55%, var(--sheet));
 }
 

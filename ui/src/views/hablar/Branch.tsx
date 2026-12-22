@@ -1,6 +1,8 @@
 import {
   type CSSProperties,
+  lazy,
   type RefObject,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -27,6 +29,9 @@ import {
   keepDraft,
   readAskDraft,
 } from '../detail/note-draft.ts';
+
+// The pictures of the diagram-style question, loaded only when it is on screen.
+const StyleOptionPicture = lazy(() => import('../../diagram-live/StyleOptionPicture.tsx'));
 
 // What a request produced, hanging from the assistant's reply: a branch of chips, each an item
 // with its node as it looks now (working, queued, waiting for you, done), and the questions of
@@ -163,6 +168,7 @@ export function AskBody({
   drops = [],
   later = [],
   joined = false,
+  pictured = false,
   retract,
   reverts,
   send,
@@ -191,6 +197,8 @@ export function AskBody({
   // The answer to an option that needs words goes as one text (the option, a dash, your words): an
   // item's question and a note's have no field for what you add to an option.
   joined?: boolean;
+  // The question of how the person likes their diagrams: each answer is shown drawn.
+  pictured?: boolean;
   // Takes the answer back (Deshacer), while the assistant has not heard it: the question asks again.
   retract?: () => Promise<void>;
   // What a tap that moves the item does (the first option of a card, an option that drops) can be
@@ -319,7 +327,7 @@ export function AskBody({
             </blockquote>
           ) : null}
           {options.length > 0 && !(action && free !== null) && picked === null ? (
-            <div className="hb-opts">
+            <div className="hb-opts" data-pictures={pictured ? '' : undefined}>
               {options.map((text, index) => (
                 <button
                   key={text}
@@ -338,6 +346,11 @@ export function AskBody({
                     answer({ option: index + 1 }, t('hablar.ask.answered', { text }));
                   }}
                 >
+                  {pictured ? (
+                    <Suspense fallback={null}>
+                      <StyleOptionPicture index={index} />
+                    </Suspense>
+                  ) : null}
                   <span>
                     <Ticked text={text} />
                   </span>
