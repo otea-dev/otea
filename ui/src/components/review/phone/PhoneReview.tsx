@@ -223,19 +223,32 @@ function Body({
     () => notesShown(review, files, left, isPending, !!decide),
     [review, files, left, isPending, decide],
   );
-  // What was written here, until the page reads it back.
-  const notes = useMemo(
-    () => [
-      ...kept,
-      ...local.filter((l) => !kept.some((k) => k.text === l.text && k.evidence === l.evidence)),
-    ],
-    [kept, local],
-  );
   const { captures } = useQueue();
   const queuedOf = (noteId: number) => {
     const said = went.get(noteId);
     return said?.state === 'queued' ? captures.find((c) => c.id === said.id) : undefined;
   };
+  // What was written here, until the page reads it back: then the page's note is the only one, so a
+  // change or a taking back of it leaves no copy. Each note read answers for one written here.
+  const claimed = useRef(new Set<number>());
+  const readBack = new Map<number, number>();
+  for (const l of local) {
+    if (queuedOf(l.id)) continue;
+    const same = kept.findLast(
+      (k) =>
+        !claimed.current.has(k.id) &&
+        ![...readBack.values()].includes(k.id) &&
+        k.evidence === l.evidence &&
+        k.text.trim() === l.text.trim(),
+    );
+    if (same) readBack.set(l.id, same.id);
+  }
+  useLayoutEffect(() => {
+    if (readBack.size === 0) return;
+    for (const id of readBack.values()) claimed.current.add(id);
+    setLocal((was) => was.filter((n) => !readBack.has(n.id)));
+  });
+  const notes = [...kept, ...local.filter((l) => !readBack.has(l.id))];
   // What of this item still waits in the phone's queue for this project, a reload between or not.
   const inQueue = captures.filter((c) => c.review?.item === task && c.project === project);
   const waiting = inQueue.filter((c) => c.refused === undefined);
