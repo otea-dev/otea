@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -19,6 +19,18 @@ describe('openDatabase', () => {
 
   // U3 (field study 4): an agent in a sandbox that cannot write Otea's folder read one bare line,
   // and could not tell what to do, nor escalate (escalate needs the same database).
+  // A damaged file left open would keep a running server holding it, and on Windows its project
+  // could then not be deleted.
+  it('keeps no hold on a file it could not open', () => {
+    const path = join(tmpdir(), `otea-damaged-${randomUUID()}.db`);
+    writeFileSync(path, 'not a database, whatever its name says');
+    cleanups.push(() => rmSync(path, { force: true }));
+
+    expect(() => openDatabase(path)).toThrow('not a database');
+
+    expect(() => rmSync(path)).not.toThrow();
+  });
+
   it('says in plain words what a database that cannot be opened needs', () => {
     const path = join(tmpdir(), `otea-missing-${randomUUID()}`, 'otea.db');
     let message = '';
