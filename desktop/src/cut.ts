@@ -166,26 +166,38 @@ export function notBack(before: readonly Run[], now: Runs): Run[] {
 
 const isBash = (row: ProcessRow) => /^(ba)?sh(\.exe)?$/i.test(row.name);
 
-// The Git Bash shell to ask about a run whose program the table does not reach: Windows names as
-// parent a process whose own parent is gone (a stub of the shell, its `timeout`), and only a Git
-// Bash's ps still links it. The shell above the run, else any that runs: its ps lists them all.
-function lostShell(
+const lostRuns = (rows: readonly ProcessRow[], app: { script: string; windows: boolean }) =>
+  appRuns(rows, app).filter((run) => !run.starter);
+
+// How many shells are asked, and for how long more are: each asking lists the processes again.
+const SHELLS_ASKED = 3;
+const REPAIR_MS = 2_500;
+
+// The shells to ask about a run whose program the table does not reach: Windows names as parent a
+// process whose own parent is gone (a stub of the shell, its `timeout`), and only a Git Bash's ps
+// still links it. Which shell is Git Bash the table does not say (WSL's is a bash.exe too): those
+// above a lost run first, then one of each program that started shells, then any other.
+function lostShells(
   rows: readonly ProcessRow[],
   app: { script: string; windows: boolean },
-): number | undefined {
-  const lost = appRuns(rows, app).filter((run) => !run.starter);
-  if (lost.length === 0) return undefined;
+): number[] {
+  const lost = lostRuns(rows, app);
+  if (lost.length === 0) return [];
   const byPid = new Map(rows.map((row) => [row.pid, row]));
+  const above: number[] = [];
   for (const run of lost) {
     const seen = new Set<number>();
-    let above = byPid.get(byPid.get(run.pid)?.parent ?? -1);
-    while (above && !seen.has(above.pid)) {
-      if (isBash(above)) return above.pid;
-      seen.add(above.pid);
-      above = parentOf(byPid, above);
+    let row = byPid.get(byPid.get(run.pid)?.parent ?? -1);
+    while (row && !seen.has(row.pid)) {
+      if (isBash(row)) above.push(row.pid);
+      seen.add(row.pid);
+      row = parentOf(byPid, row);
     }
   }
-  return rows.find(isBash)?.pid;
+  const shells = rows.filter(isBash);
+  const byParent = new Map(shells.toReversed().map((row) => [row.parent, row.pid]));
+  const all = [...above, ...[...byParent.values()].toReversed(), ...shells.map((row) => row.pid)];
+  return [...new Set(all)].slice(0, SHELLS_ASKED);
 }
 
 // The system's listing (owner.ts), asked from the process `start`: it names the program files of that
@@ -201,8 +213,14 @@ export async function listRuns(
   const table = await list(signal);
   if (!table) return undefined;
   let { rows } = table;
-  const shell = app.windows ? lostShell(rows, app) : undefined;
-  if (shell !== undefined) rows = (await list(signal, shell))?.rows ?? rows;
+  const from = Date.now();
+  let left = Number.POSITIVE_INFINITY;
+  for (const shell of app.windows ? lostShells(rows, app) : []) {
+    const linked = (await list(signal, shell))?.rows;
+    const lost = linked ? lostRuns(linked, app).length : left;
+    if (linked && lost < left) [rows, left] = [linked, lost];
+    if (left === 0 || Date.now() - from > REPAIR_MS) break;
+  }
   return { runs: appRuns(rows, app), rows };
 }
 
