@@ -109,7 +109,7 @@ export function VoiceShell() {
         </div>
       ) : null}
       {unwritten ? (
-        <section className="vc-left" aria-label={t('voice.left')}>
+        <section className="vc-left vc-held" aria-label={t('voice.left')}>
           <b>{t('voice.left')}</b>
           <p>{t('voice.held')}</p>
           <div className="vc-acts">

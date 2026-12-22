@@ -529,6 +529,11 @@
   /* room for the cards' shadow, which a scrolling box would cut */
   padding: 8px;
 }
+/* Audio held for a box in a sheet opened again: over that sheet (60, its scrim 55), where its
+   buttons can be pressed. */
+.vc-shell:has(.vc-held) {
+  z-index: 61;
+}
 .vc-fallback,
 .vc-left {
   display: flex;
