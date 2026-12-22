@@ -7,6 +7,7 @@ import dagre from '@dagrejs/dagre';
 import type { DiagramZone } from './format.ts';
 import { BOX } from './kinds.ts';
 import type { DrawnEdge, DrawnNode, Point } from './model.ts';
+import { wordsWidth } from './route.ts';
 
 export { BOX };
 export const ZONE_PAD = { x: 26, top: 50, bottom: 26 };
@@ -131,15 +132,31 @@ function columns(
   }
   const out: Positions = {};
   const step = { x: BOX.w + 40, y: BOX.h + 40 };
+  // The words of an arrow between two boxes side by side lie in the ground between them: two whose
+  // words do not fit there stand one under the other.
+  const apart = (a: DrawnNode, b: DrawnNode) =>
+    edges.some(
+      (e) =>
+        ((e.from === a.id && e.to === b.id) || (e.from === b.id && e.to === a.id)) &&
+        !!e.label &&
+        wordsWidth(e.label) > step.x - BOX.w,
+    );
   let y = 0;
   for (const list of groups.values()) {
-    list.forEach((n, i) => {
-      // An odd last one stands in the middle.
-      const alone = i === list.length - 1 && i % 2 === 0;
-      const x = alone ? step.x / 2 : (i % 2) * step.x;
-      setSpot(out, n.id, { x, y: y + Math.floor(i / 2) * step.y });
+    const rows: DrawnNode[][] = [];
+    for (const n of list) {
+      const open = rows[rows.length - 1];
+      if (open?.length === 1 && !apart(open[0] as DrawnNode, n)) open.push(n);
+      else rows.push([n]);
+    }
+    rows.forEach((row, r) => {
+      row.forEach((n, i) => {
+        // One alone in its row stands in the middle.
+        const x = row.length === 1 ? step.x / 2 : i * step.x;
+        setSpot(out, n.id, { x, y: y + r * step.y });
+      });
     });
-    y += Math.ceil(list.length / 2) * step.y + ZONE_PAD.top + ZONE_PAD.bottom + 8;
+    y += rows.length * step.y + ZONE_PAD.top + ZONE_PAD.bottom + 8;
   }
   return out;
 }

@@ -319,6 +319,7 @@
   margin: 0;
 }
 .dl-box[data-shape="diamond"] :is(.dl-title, .dl-rename) {
+  align-self: center;
   max-width: 140px;
   font-size: 14.5px;
   text-align: center;

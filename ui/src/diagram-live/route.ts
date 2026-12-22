@@ -400,6 +400,10 @@ const covered = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
+// The ground an arrow's words take across: the letters and what is painted around them (4px a side),
+// which closes the line behind them.
+export const wordsWidth = (text: string): number => text.length * 5.6 + 12;
+
 // Words take a place of their own: over no box, no other words and no other arrow's line. With no
 // such place, the one that covers least.
 export function spreadLabels(
@@ -429,8 +433,7 @@ export function spreadLabels(
     const text = words.get(id) ?? '';
     const pins = pinned.get(id) ?? 0;
     if (!text && !pins) continue;
-    // With the ground painted around the letters (4px a side), which closes the line behind them.
-    const w = text ? text.length * 5.6 + 12 : 0;
+    const w = text ? wordsWidth(text) : 0;
     // The first number is centred over the words, the rest to its right.
     const around = (p: Point) => {
       if (!pins) return { x: p.x - w / 2, y: p.y - 8, w, h: 15 };

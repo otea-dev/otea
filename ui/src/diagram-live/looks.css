@@ -268,6 +268,12 @@
   border: 0;
   margin: 0;
 }
+/* a box with nothing to say before its first heading: the look's rule is the one between them */
+.dl-card-body > .dl-card-look + h3 {
+  margin-top: 0;
+  padding-top: 4px;
+  border-top: 0;
+}
 /* several chosen: the same panel on its own sheet */
 .dl-many-look {
   top: 60px;
@@ -347,12 +353,14 @@
   display: flex;
   justify-self: stretch;
 }
+/* each takes the room its own words need and they share what is left, so neither runs over the edge */
 .dl-style-rows .seg2 button {
   display: inline-flex;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 5px;
+  padding: 0 8px;
   white-space: nowrap;
 }
 .dl-shape-pair {
@@ -360,7 +368,7 @@
   gap: 2px;
 }
 .dl-shape-pair .dl-shape-mark {
-  width: 17px;
+  width: 14px;
   height: 9px;
 }
 .dl-style > .dl-hint {
