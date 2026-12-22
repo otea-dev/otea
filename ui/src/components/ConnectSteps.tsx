@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchProjectSettings, fetchRolePrompt } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { waitingWords } from '../assistant-waiting.ts';
@@ -9,6 +9,7 @@ import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/index.ts';
 import { useCopy } from './AgentPrompt.tsx';
 import { CopyCommand, CopyGlyph } from './CopyCommand.tsx';
+import { useConnected } from './connect-motion.ts';
 
 // How a person brings the assistant in: three steps, one place, one set of words. Used wherever the
 // project has no assistant (the empty project, Asistente, the panel, «Conectar un agente») and where
@@ -92,6 +93,15 @@ export function ConnectSteps({
     setCopiedOnce(true);
     onCopied?.();
   }, [textCopied, onCopied]);
+  const steps = useRef<HTMLOListElement>(null);
+  useConnected(steps, live);
+  // What the page can say was done: the path or the text copied here, and the assistant there.
+  const [pathOnce, setPathOnce] = useState(false);
+  useEffect(() => {
+    if (pathCopied) setPathOnce(true);
+  }, [pathCopied]);
+  const copied = armed || copiedOnce;
+  const begun = copied || pathOnce || live;
   const lead = first
     ? t('hablar.none.text')
     : [
@@ -104,8 +114,9 @@ export function ConnectSteps({
     <div className="cs" data-mode={mode}>
       <p className="cs-lead">{lead}</p>
       {app.phone ? <p className="cs-lead cs-phone">{t('connect.s.phone')}</p> : null}
-      <ol className="cs-steps" data-guide={first ? 'start-steps' : undefined}>
-        <li>
+      <ol ref={steps} className="cs-steps" data-guide={first ? 'start-steps' : undefined}>
+        <li data-done={begun || undefined}>
+          <i className="cs-line" aria-hidden="true" data-drawn={begun || undefined} />
           <span className="cs-do">{t('connect.s.1')}</span>
           {root ? (
             <span className="cs-path">
@@ -119,7 +130,8 @@ export function ConnectSteps({
             </span>
           ) : null}
         </li>
-        <li>
+        <li data-done={copied || live || undefined}>
+          <i className="cs-line" aria-hidden="true" data-drawn={copied || live || undefined} />
           <span className="cs-do">{t('connect.s.2')}</span>
           <Button
             variant="primary"
@@ -133,9 +145,9 @@ export function ConnectSteps({
           </Button>
           {first ? null : <span className="cs-note">{t('connect.s.2.old')}</span>}
         </li>
-        <li>
+        <li data-done={live || undefined}>
           <span className="cs-do">{t('connect.s.3')}</span>
-          {armed || copiedOnce ? (
+          {copied ? (
             <span className="cs-wait" data-state={live ? 'on' : 'wait'} role="status">
               <i aria-hidden="true" />
               {live && app.assistant

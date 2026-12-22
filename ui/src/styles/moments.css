@@ -32,6 +32,11 @@
   transform: translate(-50%, -50%);
   opacity: 0;
 }
+/* a mark that answers: it holds the ring only while the ring is there */
+.orb:has(> .o-ring) {
+  position: relative;
+}
+
 /* the edge that uncovers a panel (motion/edge.ts): the line and its soft light, only while it moves */
 .o-edge {
   top: 0;
