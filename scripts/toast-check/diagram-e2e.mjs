@@ -443,7 +443,11 @@ const overlaps = (page) =>
       one.forEach((a, i) => {
         two.forEach((b, j) => {
           if (same && j <= i) return;
-          if (cross(a.r, b.r)) found.push(`${a.name} / ${b.name}`);
+          if (cross(a.r, b.r)) {
+            const w = Math.round(Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left));
+            const h = Math.round(Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top));
+            found.push(`${a.name} / ${b.name} ${w}x${h}px`);
+          }
         });
       });
       return found;
@@ -451,10 +455,10 @@ const overlaps = (page) =>
     const boxes = rects('.dl-view .dl-box');
     const words = rects('.dl-view .dl-label');
     const names = rects('.dl-view .dl-zone-name');
-    const grounds = [...document.querySelectorAll('.dl-view .dl-under .dl-zone')].map((el) => ({
-      name: el.getAttribute('data-zone'),
-      r: el.getBoundingClientRect(),
-    }));
+    // The grounds alone: a zone's name is in a group of its own, checked against the boxes.
+    const grounds = [...document.querySelectorAll('.dl-view .dl-under .dl-zone > rect')].map(
+      (el) => ({ name: el.parentElement.getAttribute('data-zone'), r: el.getBoundingClientRect() }),
+    );
     const zonesCrossed = [];
     grounds.forEach((a, i) => {
       grounds.forEach((b, j) => {
@@ -470,12 +474,17 @@ const overlaps = (page) =>
       'zone names over boxes': between(names, boxes),
     };
   });
-const counts = (found) =>
-  Object.entries(found)
+// Says what lies over what, and fails if anything does.
+async function nothingOver(page, where) {
+  const found = await overlaps(page);
+  const said = Object.entries(found)
     .map(([what, list]) =>
       list.length ? `${what} ${list.length} (${list.slice(0, 4).join('; ')})` : `${what} 0`,
     )
     .join(', ');
+  console.log(`${where} over: ${said}`);
+  assert.deepEqual(Object.values(found).flat(), [], `${where}: something lies over something`);
+}
 
 // Ground out of every zone, box and control, where a box can be dropped as layout only.
 const emptyGround = (page) =>
@@ -570,13 +579,11 @@ async function roundTrip(browser, server, scenario, phone, first_) {
   console.log(
     `desk: open ${took} ms, ${await page.locator('.dl-box').count()} boxes, names ${size}px`,
   );
-  console.log(`desk over: ${counts(await overlaps(page))}`);
+  await nothingOver(page, 'desk');
   await page.getByRole('button', { name: 'Encajar' }).click();
   await sleep(900);
   await shot(page, `${prefix}1-desk-all`);
-  const all = await overlaps(page);
-  console.log(`desk, all in sight, over: ${counts(all)}`);
-  assert.deepEqual(all.boxes, [], 'boxes over boxes');
+  await nothingOver(page, 'desk, all in sight,');
 
   // Move a box by dragging it.
   const before = await at(boxOf(page, scenario.move));
@@ -673,7 +680,7 @@ async function roundTrip(browser, server, scenario, phone, first_) {
     await shot(again.page, `${prefix}6-desk-round2-${scheme}`);
     if (scheme === 'light') {
       console.log(`desk round 2: open ${later} ms, names ${big_}px, ${count} cambios`);
-      console.log(`desk round 2 over: ${counts(await overlaps(again.page))}`);
+      await nothingOver(again.page, 'desk round 2');
       await again.page.getByRole('button', { name: 'Encajar' }).click();
       await sleep(900);
       await shot(again.page, `${prefix}6-desk-round2-all`);
@@ -686,35 +693,55 @@ async function roundTrip(browser, server, scenario, phone, first_) {
   }
 
   await phone.page.goto(server.home);
+  // A tap on a row still arriving is lost: once the list has settled.
+  await phone.page.getByText(title).first().waitFor();
+  await sleep(1500);
   await phone.page.getByText(title).first().tap();
   await sleep(1500);
   if (first_) await shot(phone.page, `${prefix}8-phone-item`);
-  // Its row under what was handed in opens the phone's full screen.
-  phone.open = phone.page.locator('.p-files').getByText(file).first();
+  // Its row under what was handed in opens the review at its card: the still drawing, and the same
+  // count as the canvas. «Abrir y comparar» is the canvas, over the whole screen.
+  await phone.page
+    .locator('.p-files')
+    .getByText(file)
+    .first()
+    .tap()
+    .catch(async (error) => {
+      await shot(phone.page, 'failed');
+      throw error;
+    });
+  const card = phone.page.locator('.rvp-card', { hasText: file });
+  await card.getByText(`${count} cambios`).first().waitFor();
+  await card.locator('img').first().waitFor();
+  await sleep(1200);
+  await shot(phone.page, `${prefix}8-phone-card-still`);
+  assert.equal(await card.locator('.rv-diag-changes li[data-status]').count(), count);
+  phone.open = card.getByRole('button', { name: 'Abrir y comparar' }).last();
   const onPhone = await openCanvas(phone, scenario.boxes + 1);
   const read = await nameSize(phone.page);
   assert.ok(read >= 10.8, `names open at ${read}px on the phone`);
   await shot(phone.page, `${prefix}8-phone-round2`);
   const gap = await phone.page.evaluate(
     () =>
-      document.querySelector('.rvp-view').getBoundingClientRect().bottom -
+      document.querySelector('.rvp-full-body').getBoundingClientRect().bottom -
       document.querySelector('.dl-view').getBoundingClientRect().bottom,
   );
-  assert.ok(Math.abs(gap) < 2, `${gap}px between the canvas and the dock`);
+  assert.ok(Math.abs(gap) < 2, `${gap}px under the canvas`);
   console.log(`phone: open ${onPhone} ms, names ${read}px, under the canvas ${gap}px`);
-  console.log(`phone over: ${counts(await overlaps(phone.page))}`);
+  await nothingOver(phone.page, 'phone');
   // What does not fit opens readable, at what changed; «Fit» shows all of it.
   await phone.page.getByRole('button', { name: 'Encajar' }).tap();
   await sleep(900);
   await shot(phone.page, `${prefix}8-phone-all`);
-  const onAll = await overlaps(phone.page);
-  assert.deepEqual(onAll.boxes, [], 'boxes over boxes on the phone');
+  await nothingOver(phone.page, 'phone, all in sight,');
   await boxOf(phone.page, scenario.added).focus();
   await phone.page.keyboard.press('Enter');
   await phone.page.locator('.dl-card').waitFor();
   await sleep(900);
   await shot(phone.page, `${prefix}9-phone-card`);
   assert.equal(await phone.page.getByRole('button', { name: 'Quitar' }).count(), 0);
+  // Out of the card, the full screen and the review, for the next scenario.
+  await phone.page.goto('about:blank');
 }
 
 async function main() {

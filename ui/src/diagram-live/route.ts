@@ -414,7 +414,8 @@ export function spreadLabels(
     const text = words.get(id) ?? '';
     const pins = pinned.get(id) ?? 0;
     if (!text && !pins) continue;
-    const w = text ? text.length * 5.6 + 4 : 0;
+    // With the ground painted around the letters (4px a side), which closes the line behind them.
+    const w = text ? text.length * 5.6 + 12 : 0;
     // The first number is centred over the words, the rest to its right.
     const around = (p: Point) => {
       if (!pins) return { x: p.x - w / 2, y: p.y - 8, w, h: 15 };
@@ -427,7 +428,11 @@ export function spreadLabels(
     for (const q of seats(route.points, w)) {
       const box = around(q);
       let cost = 0;
-      for (const t of taken.near(box)) cost += covered(box, t);
+      // Over anything written, by however little, is worse than over a line or two.
+      for (const t of taken.near(box)) {
+        const over = covered(box, t);
+        if (over > 0) cost += 1000 + over;
+      }
       // Another arrow under the words reads as theirs, or as struck through.
       for (const l of lines.near(box)) if (l.id !== id && covered(box, l.r) > 0) cost += 400;
       if (cost >= least) continue;
