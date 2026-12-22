@@ -168,6 +168,25 @@ describe.each(WAITS)('a tap still waiting for %s', (wait) => {
   });
 });
 
+describe('the box over the message box', () => {
+  it('stands outside it, and leaves it as it was once it goes', async () => {
+    page = mount(<Host />);
+    const field = $('#first textarea') as HTMLTextAreaElement;
+    await press($('#first .vc-mic'));
+    await turns();
+    // Before the box in the page, never around it or inside it; the box lights with it (voice.css).
+    const strip = bubble() as HTMLElement;
+    expect(strip.contains(field)).toBe(false);
+    expect(strip.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(field.dataset.voiced).toBe('lit');
+    await press($('#first .host-cancel'));
+    await turns();
+    expect(document.querySelector('.vc-strip')).toBeNull();
+    expect(field.dataset.voiced).toBeUndefined();
+    expect(field.getAttribute('style') ?? '').not.toMatch(/margin/);
+  });
+});
+
 describe('Escape', () => {
   it('during an input method composition is the composition’s, not a cancel', async () => {
     page = mount(<Host />);
