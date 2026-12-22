@@ -290,7 +290,9 @@ export function placeText(place: Place, crop?: string): string {
       return `${file}${lines}${side}${place.quote === '' ? '' : `: ${said(place.quote)}`}`;
     }
     case 'text': {
-      const block = place.block === undefined ? '' : `block ${place.block}, `;
+      // Kept from 0; said from 1, as the review says «paragraph 5».
+      const at = typeof place.block === 'number' ? place.block + 1 : place.block;
+      const block = at === undefined ? '' : `block ${at}, `;
       return `${block}${place.whole ? 'the whole paragraph' : 'the phrase'} ${said(place.quote)}`;
     }
     case 'cell': {

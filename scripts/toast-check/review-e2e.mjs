@@ -558,7 +558,7 @@ async function main() {
       /detalle\.png[^\n]*zone x [^\n]*La franja amarilla/,
       /carrito\.diff[^\n]*src\/carrito\.js, line 25[^\n]*Redondea el IVA/,
       /precios\.csv[^\n]*cell row 2, column precio \("22"\)[^\n]*Ese precio/,
-      /guia\.md[^\n]*the phrase "Devoluciones durante treinta días"[^\n]*Confirma el plazo/,
+      /guia\.md[^\n]*block 5, the phrase "Devoluciones durante treinta días"[^\n]*Confirma el plazo/,
     ])
       assert.match(shown, place);
 
