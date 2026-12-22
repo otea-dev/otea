@@ -902,7 +902,7 @@ export function PhoneItem(p: PhoneItemProps) {
   // The one reading of what was delivered, the desk's too: where the newest round stands apart from
   // the rest, and the order of the parts' cards.
   const split = deliveredOf(rounds, item.evidence, item.turn);
-  const branchNotices = shown === newest ? (p.technicalNotices ?? 0) : 0;
+  const branchNotices = p.technicalNotices ?? 0;
   const cardOrder = deliveryOf({ item, type: p.type }).parts.map(({ entry }) => entry.id);
 
   // The files the person has opened in the reader, for Aprobar to say what is left unseen.
@@ -1335,7 +1335,7 @@ export function PhoneItem(p: PhoneItemProps) {
         {/* One fold for the branch: what Otea says of it, the branch and commit the step handed in
           and the board's branch fields, its notices counted on its summary. A native one, so what
           it holds is found on the page while closed. */}
-        {(shown === newest && (p.technical || plain.length > 0)) || branchWork.length ? (
+        {p.technical || plain.length > 0 || branchWork.length ? (
           <details className="p-fold-sec p-branch" data-c>
             <summary className="p-more">
               <span className="l">{t('iv2.f.integration')}</span>
@@ -1352,9 +1352,9 @@ export function PhoneItem(p: PhoneItemProps) {
               <Icon name="chevron" />
             </summary>
             <div className="p-fold-body">
-              {shown === newest ? p.technical : null}
-              {shown === newest && plain.length > 0 && newest ? (
-                <HandedList fields={plain} agent={newest.by} />
+              {p.technical}
+              {plain.length > 0 ? (
+                <HandedList fields={plain} agent={newest?.by ?? facts.agent ?? ''} />
               ) : null}
               {branchWork.length ? <Body id={item.id} sections={branchWork} /> : null}
             </div>
