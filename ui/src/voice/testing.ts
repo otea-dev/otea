@@ -21,6 +21,8 @@ export function securePage(
   });
 }
 
+export type Wait = 'held' | 'alive' | 'mic';
+
 // A device with a model already downloaded once asked for, whose words are always the same.
 export function fakeDictation() {
   let chunk: (samples: Float32Array) => void = () => undefined;
@@ -32,6 +34,9 @@ export function fakeDictation() {
   let signal: AbortSignal | undefined;
   let have = true;
   const kept = new Map<string, string>();
+  // The waits a test can hold open: the device answers only when it lets go.
+  const gates = new Map<Wait, Promise<void>>();
+  const at = (wait: Wait) => gates.get(wait) ?? Promise.resolve();
   const deps: Deps = {
     engine: {
       load: async () => {
@@ -41,6 +46,7 @@ export function fakeDictation() {
       release: () => undefined,
     },
     mic: async (onChunk) => {
+      await at('mic');
       if (refusals-- > 0) throw new DOMException('no', 'NotAllowedError');
       chunk = onChunk;
       open = true;
@@ -51,11 +57,10 @@ export function fakeDictation() {
         },
       };
     },
-    held: async (id) => ({
-      bytes: have ? bytesOf(MODELS[id]) : 0,
-      total: bytesOf(MODELS[id]),
-      complete: have,
-    }),
+    held: async (id) => {
+      await at('held');
+      return { bytes: have ? bytesOf(MODELS[id]) : 0, total: bytesOf(MODELS[id]), complete: have };
+    },
     download: (_id, options) => {
       signal = options.signal;
       if (hang) return new Promise(() => undefined);
@@ -70,10 +75,31 @@ export function fakeDictation() {
       removeItem: (key) => void kept.delete(key),
     },
     hold: async () => undefined,
-    alive: async () => new Set(),
+    alive: async () => {
+      await at('alive');
+      return new Set(['otea-voice-page-other']);
+    },
   };
   return {
     deps,
+    // Holds that wait open until the function returned is called.
+    wait: (name: Wait) => {
+      let go: () => void = () => undefined;
+      gates.set(
+        name,
+        new Promise<void>((resolve) => {
+          go = resolve;
+        }),
+      );
+      return () => {
+        gates.delete(name);
+        go();
+      };
+    },
+    // Another tab is loading the model: the controller asks which pages are alive.
+    otherTabLoading: () => {
+      kept.set('otea.voice.loading', JSON.stringify({ 'otea-voice-page-other': 'parakeet' }));
+    },
     speak: () => chunk(new Float32Array(RATE).fill(0.2)),
     micOpen: () => open,
     micOpened: () => opened,

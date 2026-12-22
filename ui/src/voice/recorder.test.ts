@@ -13,6 +13,7 @@ function microphone() {
     addEventListener: (name: string, fn: () => void) => void listeners.set(name, fn),
   };
   let broken = false;
+  let graphs = 0;
   vi.stubGlobal('navigator', {
     mediaDevices: {
       getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }),
@@ -30,6 +31,9 @@ function microphone() {
           if (broken) throw new Error('no worklet');
         },
       };
+      constructor() {
+        graphs++;
+      }
       createMediaStreamSource = () => ({ connect: () => undefined });
       createGain = () => ({ gain: { value: 1 }, connect: () => undefined });
       addEventListener = () => undefined;
@@ -46,6 +50,7 @@ function microphone() {
   );
   return {
     track,
+    graphs: () => graphs,
     fire: (name: string) => listeners.get(name)?.(),
     break: () => {
       broken = true;
@@ -78,6 +83,19 @@ describe('the microphone', () => {
       ),
     ).rejects.toThrow('no worklet');
     expect(second.track.stopped).toBe(true);
+  });
+
+  it('is stopped at once when it arrives for a tap that is over', async () => {
+    const late = microphone();
+    await expect(
+      openMic(
+        () => undefined,
+        () => undefined,
+        () => false,
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(late.track.stopped).toBe(true);
+    expect(late.graphs()).toBe(0);
   });
 
   it('says once that it was unplugged or taken away, and not after it was closed', async () => {

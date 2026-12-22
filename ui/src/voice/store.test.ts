@@ -70,6 +70,21 @@ describe('the model download', () => {
     expect(new TextDecoder().decode(read['encoder.onnx'])).toBe('abcdefghij');
   });
 
+  it('writes nothing once it was stopped, not even a part that had already arrived', async () => {
+    const { caches, stores } = memoryCaches();
+    const stop = new AbortController();
+    await expect(
+      download(model, {
+        fetch: source(bytes).fetch,
+        caches,
+        signal: stop.signal,
+        // Stopped with the part in hand, before it is kept.
+        onProgress: () => stop.abort(),
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(stores.get('otea-voice-models')?.size ?? 0).toBe(0);
+  });
+
   it('says a full disk as that', async () => {
     const { fetch } = source(bytes);
     const full = {

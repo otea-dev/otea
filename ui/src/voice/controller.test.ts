@@ -3,7 +3,8 @@ import type { ModelId } from './catalog.ts';
 import { createDictation, type Deps, IDLE_RELEASE_MS, type Owner } from './controller.ts';
 import { EngineError } from './engine.ts';
 import { RATE } from './live.ts';
-import { DownloadError } from './store.ts';
+import { DownloadError, download, remove } from './store.ts';
+import { memoryCaches, smallModel, source } from './testing.ts';
 
 function world(
   over: Partial<Deps> = {},
@@ -289,6 +290,93 @@ describe('dictation', () => {
     await settle();
     expect(w.calls).not.toContain('download parakeet');
     expect(w.dictation.state()).toMatchObject({ kind: 'error', code: 'corrupt' });
+  });
+
+  it.each([
+    ['cancelled', (w: ReturnType<typeof world>) => w.dictation.cancel()],
+    ['deleted', (w: ReturnType<typeof world>) => void w.dictation.remove('parakeet')],
+  ])('stops the download of a damaged part when the model is %s', async (_name, stale) => {
+    // Hashing a part is real work outside the fake clock.
+    vi.useRealTimers();
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
+    const { model, bytes } = smallModel({ 'encoder.onnx': 'abcdefghij' });
+    const { caches, stores } = memoryCaches();
+    // What is on the device: the damaged part already thrown away.
+    let answer: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let loads = 0;
+    const w = world({
+      // A source that answers late and pays no attention to being stopped.
+      download: (_id, { signal }) =>
+        download(model, {
+          caches,
+          ...(signal ? { signal } : {}),
+          fetch: (async (input: string, init?: RequestInit) => {
+            await slow;
+            return source(bytes).fetch(input, init);
+          }) as typeof fetch,
+        }),
+      remove: () => remove(model, caches),
+    });
+    w.have.add('parakeet');
+    w.deps.engine.load = async () => {
+      if (loads++ === 0) throw new EngineError('corrupt');
+    };
+    await w.dictation.press(w.owner);
+    await settled();
+    stale(w);
+    await settled();
+    answer();
+    await settled();
+    expect([...(stores.get('otea-voice-models')?.keys() ?? [])]).toEqual([]);
+    expect(loads).toBe(1);
+    expect(w.mic.open).toBe(false);
+  });
+
+  it('deletes after a download in flight has ended, so that nothing is left', async () => {
+    const order: string[] = [];
+    let finish: () => void = () => undefined;
+    const w = world({
+      download: () =>
+        new Promise<void>((resolve) => {
+          finish = () => {
+            order.push('download ended');
+            resolve();
+          };
+        }),
+      remove: async () => {
+        order.push('removed');
+      },
+    });
+    await w.dictation.press(w.owner);
+    void w.dictation.accept();
+    await settle();
+    const removing = w.dictation.remove('parakeet');
+    await settle();
+    expect(order).toEqual([]);
+    finish();
+    await removing;
+    expect(order).toEqual(['download ended', 'removed']);
+  });
+
+  it('a retry that was cancelled while it waited opens nothing', async () => {
+    const w = world();
+    w.have.add('parakeet');
+    w.kept.set('otea.voice.loading', JSON.stringify({ 'otea-voice-page-gone': 'parakeet' }));
+    await w.dictation.press(w.owner);
+    let answer: () => void = () => undefined;
+    w.deps.alive = () =>
+      new Promise((resolve) => {
+        answer = () => resolve(new Set());
+      });
+    const retrying = w.dictation.retry();
+    w.dictation.cancel();
+    answer();
+    await retrying;
+    expect(w.mic.opened).toBe(0);
+    expect(w.dictation.state()).toEqual({ kind: 'idle' });
   });
 
   it('a box that only asks for the model never opens the microphone', async () => {
