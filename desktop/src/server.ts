@@ -6,6 +6,8 @@ import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { processStartAsync } from '../../src/app/process-start.ts';
+import type { Copy } from './copy.ts';
 import type { Probe } from './pick.ts';
 import { olderThan, VERSION } from './whats-new.ts';
 
@@ -135,11 +137,39 @@ export type AppServer = {
   version: string;
   // The server this app started itself and has running, when it does.
   ownPid?: number | undefined;
-  // Asked before a server run in a terminal is ended.
-  confirm: (version: string | undefined) => Promise<boolean>;
+  // Asked before a server run in a terminal is ended. `background`: it was started with `otea serve
+  // start`, and the app's own takes its place only while the app runs.
+  confirm: (version: string | undefined, background: boolean) => Promise<boolean>;
   // What to say when the person keeps it.
   kept: (version: string | undefined) => string;
+  // Another program has the port of the server replaced (`from`): the app's is on `to`.
+  moved?: (from: number, to: number) => void;
 };
+
+// The question before a server of another version is ended. Nothing is ended unless the person
+// picks it: the button a key press takes is Cancel.
+export function otherServerQuestion(copy: Copy, version: string | undefined, background: boolean) {
+  const detail = copy.otherServerDetail(version);
+  return {
+    type: 'question' as const,
+    message: copy.otherServer,
+    detail: background ? `${detail} ${copy.otherServerBackground}` : detail,
+    buttons: [copy.otherServerEnd, copy.cancel],
+    defaultId: 1,
+    cancelId: 1,
+  };
+}
+
+// Asked again while an answer is awaited, the one question answers both.
+export function oneAtATime<A extends unknown[], R>(ask: (...args: A) => Promise<R>) {
+  let waiting: Promise<R> | undefined;
+  return (...args: A): Promise<R> => {
+    waiting ??= ask(...args).finally(() => {
+      waiting = undefined;
+    });
+    return waiting;
+  };
+}
 
 // Which Otea answers at `origin`, as it says; undefined when it does not.
 async function versionAt(origin: string, cookie: string): Promise<string | undefined> {
@@ -157,19 +187,50 @@ async function versionAt(origin: string, cookie: string): Promise<string | undef
 
 // Ends the server of another version the home records, so one of the app's can start. An older one
 // in the background (the app's own, or `serve start`'s) by itself; one in a terminal, one that does
-// not say where it runs and one newer than the app only on the person's yes.
+// not say where it runs and one newer than the app only on the person's yes. Only that very server:
+// by the time of the answer another may be recorded, the app's own among them. Returns the port it
+// was on.
 async function endOther(
   cli: Cli,
   cwd: string,
   home: string,
   version: string | undefined,
   app: AppServer,
-): Promise<void> {
-  const owner = readServeFile(home)?.owner;
+): Promise<number | undefined> {
+  const asked = readServeFile(home);
+  if (!asked) return undefined;
+  const began = await processStartAsync(asked.pid);
   const newer = version !== undefined && VERSION.test(version) && olderThan(app.version, version);
-  const itself = !newer && (owner === 'desktop' || owner === 'daemon');
-  if (!itself && !(await app.confirm(version))) throw new Error(app.kept(version));
-  await runJson(cli, cwd, ['serve', 'stop', '--force']);
+  const itself = !newer && (asked.owner === 'desktop' || asked.owner === 'daemon');
+  if (!itself && !(await app.confirm(version, asked.owner === 'daemon'))) {
+    throw new Error(app.kept(version));
+  }
+  const now = readServeFile(home);
+  const same =
+    now?.pid === asked.pid &&
+    now.version === asked.version &&
+    (began === undefined || (await processStartAsync(now.pid)) === began);
+  if (same) await runJson(cli, cwd, ['serve', 'stop', '--force']);
+  return asked.port;
+}
+
+// Starts on the port the replaced server was on, which paired phones and bookmarks point at; when
+// another program has it, as `otherwise` starts, and the person is told.
+export async function startWhereItWas<T extends { url: string }>(
+  start: (port: number) => Promise<T>,
+  was: number,
+  otherwise: () => Promise<T>,
+  moved: (from: number, to: number) => void,
+): Promise<T> {
+  try {
+    return await start(was);
+  } catch (error) {
+    if (!portTaken(error)) throw error;
+  }
+  const served = await otherwise();
+  const to = Number(new URL(served.url).port);
+  if (to !== was) moved(was, to);
+  return served;
 }
 
 export const running = (pid: number): boolean => {
@@ -303,19 +364,28 @@ export async function connect(
     const version = (await versionAt(origin, sessionCookie(origin, token))) ?? record?.version;
     return version === app.version ? undefined : { version };
   };
+  // Ends the other one and starts the app's in its place. A port the person gave the app wins.
+  const replace = async (version: string | undefined) => {
+    const was = await endOther(cli, cwd, project.home, version, app);
+    if (was === undefined || port !== undefined) return serve();
+    return startWhereItWas(
+      (free) => startServe(cli, cwd, free),
+      was,
+      serve,
+      (from, to) => app.moved?.(from, to),
+    );
+  };
   let served = await serve().catch(async (error: unknown) => {
     // The command line would not start over a record it cannot confirm: one of another version, or
     // one that proves nothing, is ended as above. Anything else is said as it is.
     const record = readServeFile(project.home);
     const other = record && (record.proves !== true || record.version !== app.version);
     if (!other || !running(record.pid)) throw error;
-    await endOther(cli, cwd, project.home, record.version, app);
-    return serve();
+    return replace(record.version);
   });
   const found = await otherThan(served);
   if (found) {
-    await endOther(cli, cwd, project.home, found.version, app);
-    served = await serve();
+    served = await replace(found.version);
     const still = await otherThan(served);
     if (still) throw new Error(app.kept(still.version));
   }
