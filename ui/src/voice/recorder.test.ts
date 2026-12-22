@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MUTE_LIMIT_MS, openMic } from './recorder.ts';
 
 // The browser's microphone: a stream of one track that can end or be muted, and the audio graph.
-function microphone() {
+function microphone(rate = 16000) {
   const listeners = new Map<string, () => void>();
   const track = {
     stopped: false,
@@ -21,11 +21,12 @@ function microphone() {
       getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }),
     },
   });
-  const node = { port: {}, connect: () => ({ connect: () => undefined }) };
+  const port: { onmessage?: (event: { data: Float32Array }) => void } = {};
+  const node = { port, connect: () => ({ connect: () => undefined }) };
   vi.stubGlobal(
     'AudioContext',
     class {
-      sampleRate = 16000;
+      sampleRate = rate;
       state = stuck === 'resume' ? 'suspended' : 'running';
       destination = {};
       audioWorklet = {
@@ -55,6 +56,8 @@ function microphone() {
   );
   return {
     track,
+    // A chunk from the worklet, at the device's rate.
+    send: (samples: Float32Array) => port.onmessage?.({ data: samples }),
     graphs: () => graphs,
     fire: (name: string) => listeners.get(name)?.(),
     break: () => {
@@ -91,6 +94,32 @@ describe('the microphone', () => {
     await expect(failing.ready).rejects.toThrow('no worklet');
     expect(second.track.stopped).toBe(true);
   });
+
+  // 2048 is no multiple of 3: a chunk resampled on its own leaves its last samples out.
+  it.each([48000, 44100])(
+    'loses and repeats no sample between the chunks of a %i Hz device',
+    async (rate) => {
+      const device = microphone(rate);
+      const heard: number[] = [];
+      const mic = await openMic(
+        (samples) => heard.push(...samples),
+        () => undefined,
+      );
+      await mic.ready;
+      // A ramp: each sample says where it was.
+      const total = 40 * 2048;
+      for (let at = 0; at < total; at += 2048) {
+        device.send(Float32Array.from({ length: 2048 }, (_, i) => at + i));
+      }
+      const ratio = rate / 16000;
+      expect(heard).toHaveLength(Math.floor(total / ratio));
+      // Each sample heard is the mean of the next run of the device's: none left out, none twice.
+      expect(heard).toEqual(
+        heard.map((_, k) => (Math.floor(k * ratio) + Math.floor((k + 1) * ratio) - 1) / 2),
+      );
+      mic.close();
+    },
+  );
 
   it.each(['addModule', 'resume'] as const)(
     'gives the way to close it as soon as it is open, though %s never ends',
