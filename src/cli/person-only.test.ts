@@ -89,6 +89,38 @@ describe('a sign-in link is the person’s, never an agent’s', () => {
     expect(serveStart?.code).toBe(7);
   }, 120_000);
 
+  // A worker ran otea serve from its session on a new home and got the link: a script of its own
+  // stood between its harness and otea, and no session was noted yet to stand under. Later commands
+  // it ran directly were refused.
+  it('refuses a command a script of the agent runs, on a first run too', async () => {
+    const aside = mkdtempSync(join(tmpdir(), 'otea-between-'));
+    const script = join(aside, 'run.js');
+    writeFileSync(
+      script,
+      [
+        "const { spawnSync } = require('node:child_process');",
+        'const [main, cwd, ...argv] = process.argv.slice(2);',
+        "const ran = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...argv], {",
+        "  cwd, encoding: 'utf8', env: process.env,",
+        '});',
+        // Both to stderr, which is what the harness keeps of a command.
+        'process.stderr.write(ran.stdout + ran.stderr); process.exit(ran.status);',
+      ].join('\n'),
+    );
+    const words = [process.execPath, script, MAIN, repo.dir, 'open', '--no-open'];
+    const harness = startHarness(repo.dir, [words.map((word) => `"${word}"`).join(' ')]);
+    harnesses.push(harness);
+    try {
+      await until(() => harness.result(0) !== undefined, 90_000);
+
+      const ran = harness.result(0);
+      expect(ran?.err).not.toMatch(LINK);
+      expect(ran?.code).toBe(7);
+    } finally {
+      rmSync(aside, { recursive: true, force: true, maxRetries: 10 });
+    }
+  }, 120_000);
+
   // D-sign-in (rc11, u8): a process detached from its agent's harness (its parent ended: a double
   // fork, nohup, start /b) is under no harness at all, so the check above found none to refuse, and
   // it printed the link. A person's terminal has a live chain above it; a command whose parent is

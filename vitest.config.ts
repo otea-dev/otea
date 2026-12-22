@@ -4,6 +4,10 @@ import { SPAWNS_PROCESSES } from './vitest.processes.ts';
 // The suites that start other processes (the list is in vitest.processes.ts) get a project of
 // their own: see `processes` below. Nothing outside it may start one (src/test-no-spawn.ts).
 
+// GitHub's Intel Mac runner, where CI checks macOS, is slow: a different unit test ran past the
+// default 5 s on each run. There the unit project has more time; nowhere else.
+const SLOW_RUNNER = !!process.env.CI && process.platform === 'darwin' && process.arch === 'x64';
+
 export default defineConfig({
   test: {
     execArgv: ['--disable-warning=ExperimentalWarning'],
@@ -15,6 +19,7 @@ export default defineConfig({
         // Windows runner starved them until a beforeEach that only opens a database took 10s.
         test: {
           name: 'unit',
+          ...(SLOW_RUNNER ? { testTimeout: 30_000, hookTimeout: 30_000 } : {}),
           // .claude/worktrees holds agents' full checkouts of this repo: without this a run in the
           // main checkout collects every copy's tests too, and takes hours instead of minutes.
           // site/ is the public website: its own package, its tests run with node --test.

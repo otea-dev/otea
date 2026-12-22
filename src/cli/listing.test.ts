@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropEarly, startEarly, takeEarly } from './listing.ts';
+import { dropEarly, MIN_READ_MS, startEarly, takeEarly } from './listing.ts';
 import { listProcesses } from './owner.ts';
 import { STARTED_BY } from './started-by.ts';
 
@@ -76,6 +76,16 @@ describe('the listing a command starts with the process', () => {
     expect(table?.rows.some((row) => row.pid === process.pid)).toBe(true);
     expect(takeEarly(live())).toBeUndefined();
   });
+
+  it('keeps what the system answered while the commands loaded, however long they took', async () => {
+    startEarly(['conversation', '--as', 'sol'], {});
+    // Loading blocks the event loop past the shortest wait a command gives the table.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, MIN_READ_MS + 1000);
+
+    const table = await takeEarly(AbortSignal.timeout(60_000));
+
+    expect(table?.out).toContain(String(process.pid));
+  }, 90_000);
 
   it('is never taken by another reading of the table (the owner watch, the person-only check)', async () => {
     startEarly(['conversation', '--as', 'sol'], {});

@@ -116,10 +116,11 @@ describe('the shape of data', () => {
 
 // Hostile files: each parser answers in a bounded time and a bounded memory, whatever the bytes are.
 describe('hostile input', () => {
-  const quick = async <T>(work: () => T | Promise<T>, ms = 200): Promise<T> => {
+  const quick = async <T>(work: () => T | Promise<T>, ms = 2000): Promise<T> => {
     const started = performance.now();
     const result = await work();
-    // The room a parser has: far under what a catastrophic one would take.
+    // The room a parser has: far under what a catastrophic one would take (minutes on these sizes),
+    // and far over a loaded runner's pauses (a Windows one took 221 ms where 200 was the room).
     expect(performance.now() - started).toBeLessThan(ms);
     return result;
   };
@@ -205,11 +206,11 @@ describe('hostile input', () => {
   });
 
   it('walks a JSON a million levels deep and one of unbalanced closers without keeping a stack', async () => {
-    expect(await quick(() => jsonFacts('['.repeat(1_000_000)), 500)).toMatchObject({
+    expect(await quick(() => jsonFacts('['.repeat(1_000_000)))).toMatchObject({
       type: 'array',
       depth: 1_000_000,
     });
-    expect(await quick(() => jsonFacts(`[${'}'.repeat(1_000_000)}`), 500)).toMatchObject({
+    expect(await quick(() => jsonFacts(`[${'}'.repeat(1_000_000)}`))).toMatchObject({
       type: 'array',
     });
   });

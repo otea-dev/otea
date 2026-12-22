@@ -23,10 +23,16 @@ export function openDatabase(path: string): DatabaseSync {
   } catch (error) {
     throw unopenable(path, error);
   }
-  // The timeout goes first: switching to WAL needs a lock, and another process may hold it.
-  db.exec('PRAGMA busy_timeout = 5000');
-  db.exec('PRAGMA journal_mode = WAL');
-  db.exec('PRAGMA foreign_keys = ON');
+  // A file that is no database fails here: it is closed, so nothing keeps hold of it.
+  try {
+    // The timeout goes first: switching to WAL needs a lock, and another process may hold it.
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.exec('PRAGMA journal_mode = WAL');
+    db.exec('PRAGMA foreign_keys = ON');
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return db;
 }
 

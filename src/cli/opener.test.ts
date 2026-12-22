@@ -15,21 +15,35 @@ function fakeSpawn(outcome: 'spawn' | 'error') {
 }
 
 describe('opener', () => {
+  // The url carries a sign-in: the program that gets it is the system's own, by its whole path. A
+  // name would be looked for on the PATH, and on Windows in the folder the command runs in first.
   it.each([
-    ['win32', 'rundll32', ['url.dll,FileProtocolHandler', URL]],
-    ['darwin', 'open', [URL]],
-    ['linux', 'xdg-open', [URL]],
-    ['freebsd', 'xdg-open', [URL]],
-  ] as const)('opens the url on %s with %s, without a shell', (platform, command, args) => {
-    expect(openCommand(platform, URL)).toEqual({ command, args });
-  });
+    ['win32', /^[A-Z]:\\.*\\System32\\rundll32\.exe$/i, ['url.dll,FileProtocolHandler', URL]],
+    ['darwin', /^\/usr\/bin\/open$/, [URL]],
+    ['linux', /^\/usr\/bin\/xdg-open$/, [URL]],
+    ['freebsd', /^\/usr\/local\/bin\/xdg-open$/, [URL]],
+  ] as const)(
+    'opens the url on %s with the system’s program, without a shell',
+    (platform, command, args) => {
+      const there = (path: string) =>
+        path === (platform === 'freebsd' ? '/usr/local/bin/xdg-open' : '/usr/bin/xdg-open');
+
+      const found = openCommand(platform, URL, there);
+
+      expect(found.command).toMatch(command);
+      expect(found.args).toEqual(args);
+    },
+  );
 
   it('spawns the command detached and lets the process exit without it', async () => {
     const { spawn, unref } = fakeSpawn('spawn');
 
     await systemOpener('linux', spawn)(URL);
 
-    expect(spawn).toHaveBeenCalledWith('xdg-open', [URL], { detached: true, stdio: 'ignore' });
+    expect(spawn).toHaveBeenCalledWith(expect.stringMatching(/^\/.*\/xdg-open$/), [URL], {
+      detached: true,
+      stdio: 'ignore',
+    });
     expect(unref).toHaveBeenCalled();
   });
 

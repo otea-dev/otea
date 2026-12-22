@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Probe } from './pick.ts';
+import { olderThan, VERSION } from './whats-new.ts';
 
 // `env` is added to the environment the CLI runs in.
 export type Cli = {
@@ -112,7 +113,15 @@ export async function createProject(cli: Cli, cwd: string, here = false): Promis
   await runJson(cli, cwd, here ? ['init', '--here'] : ['init']);
 }
 
-export function readServeFile(home: string): { port: number; pid: number } | undefined {
+type ServeRecord = {
+  port: number;
+  pid: number;
+  owner?: string;
+  proves?: boolean;
+  version?: string;
+};
+
+export function readServeFile(home: string): ServeRecord | undefined {
   try {
     const info = JSON.parse(readFileSync(join(home, 'serve.json'), 'utf8'));
     return Number.isInteger(info.port) && Number.isInteger(info.pid) ? info : undefined;
@@ -120,6 +129,57 @@ export function readServeFile(home: string): { port: number; pid: number } | und
     return undefined;
   }
 }
+
+// What the app is to a server it finds: its own version, the only one it attaches to.
+export type AppServer = {
+  version: string;
+  // The server this app started itself and has running, when it does.
+  ownPid?: number | undefined;
+  // Asked before a server run in a terminal is ended.
+  confirm: (version: string | undefined) => Promise<boolean>;
+  // What to say when the person keeps it.
+  kept: (version: string | undefined) => string;
+};
+
+// Which Otea answers at `origin`, as it says; undefined when it does not.
+async function versionAt(origin: string, cookie: string): Promise<string | undefined> {
+  try {
+    const response = await fetch(`${origin}/api/version`, {
+      headers: { cookie },
+      signal: AbortSignal.timeout(5000),
+    });
+    const { version } = (await response.json()) as { version?: unknown };
+    return typeof version === 'string' ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Ends the server of another version the home records, so one of the app's can start. An older one
+// in the background (the app's own, or `serve start`'s) by itself; one in a terminal, one that does
+// not say where it runs and one newer than the app only on the person's yes.
+async function endOther(
+  cli: Cli,
+  cwd: string,
+  home: string,
+  version: string | undefined,
+  app: AppServer,
+): Promise<void> {
+  const owner = readServeFile(home)?.owner;
+  const newer = version !== undefined && VERSION.test(version) && olderThan(app.version, version);
+  const itself = !newer && (owner === 'desktop' || owner === 'daemon');
+  if (!itself && !(await app.confirm(version))) throw new Error(app.kept(version));
+  await runJson(cli, cwd, ['serve', 'stop', '--force']);
+}
+
+export const running = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
 
 export function readUiToken(home: string): string | undefined {
   try {
@@ -223,13 +283,43 @@ export async function startOnFreePort<T>(
 }
 
 // Opens the project on this computer's one server: otea serve points at it when it runs (from a
-// terminal, or started by this app before), and starts it otherwise, the app then owning it.
-export async function connect(cli: Cli, cwd: string, port?: number): Promise<Connection> {
+// terminal, or started by this app before), and starts it otherwise, the app then owning it. It
+// never attaches to a server of another version: the pages an old server reads are no longer its.
+export async function connect(
+  cli: Cli,
+  cwd: string,
+  port: number | undefined,
+  app: AppServer,
+): Promise<Connection> {
   const project = await currentProject(cli, cwd);
-  const { url, child, attached } = await startOnFreePort(
-    (free) => startServe(cli, cwd, free),
-    port,
-  );
+  const serve = () => startOnFreePort((free) => startServe(cli, cwd, free), port);
+  // The server attached to, when it says it is of another version than the app's.
+  const otherThan = async ({ url, attached }: { url: string; attached: boolean }) => {
+    const record = readServeFile(project.home);
+    if (!attached || (record && record.pid === app.ownPid)) return undefined;
+    const token = readUiToken(project.home);
+    if (!token) return undefined;
+    const { origin } = new URL(url);
+    const version = (await versionAt(origin, sessionCookie(origin, token))) ?? record?.version;
+    return version === app.version ? undefined : { version };
+  };
+  let served = await serve().catch(async (error: unknown) => {
+    // The command line would not start over a record it cannot confirm: one of another version, or
+    // one that proves nothing, is ended as above. Anything else is said as it is.
+    const record = readServeFile(project.home);
+    const other = record && (record.proves !== true || record.version !== app.version);
+    if (!other || !running(record.pid)) throw error;
+    await endOther(cli, cwd, project.home, record.version, app);
+    return serve();
+  });
+  const found = await otherThan(served);
+  if (found) {
+    await endOther(cli, cwd, project.home, found.version, app);
+    served = await serve();
+    const still = await otherThan(served);
+    if (still) throw new Error(app.kept(still.version));
+  }
+  const { url, child, attached } = served;
   const token = readUiToken(project.home);
   if (!token) {
     if (!attached) child.kill();

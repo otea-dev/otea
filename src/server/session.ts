@@ -1,7 +1,9 @@
 import type { Context, Hono } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import type { Device } from '../app/devices.ts';
-import { sameToken } from './token.ts';
+import { sameToken, serverProof } from './token.ts';
+
+const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
 
 export type Port = () => number;
 
@@ -82,6 +84,16 @@ export function mountAuth(
   port: Port,
   redeem: (given: string) => boolean = () => false,
 ): void {
+  // The command line asks here whether this is its home's server (cli/probe.ts). It gives nothing
+  // that signs anyone in.
+  app.get('/auth/proof', (c) => {
+    c.header('cache-control', 'no-store');
+    const nonce = c.req.query('nonce') ?? '';
+    if (clientOf(c).kind !== 'local' || token === undefined || !NONCE.test(nonce)) {
+      return c.json({}, 401);
+    }
+    return c.json({ proof: serverProof(token, port(), nonce) });
+  });
   app.get('/auth', (c) => {
     c.header('referrer-policy', 'no-referrer');
     c.header('cache-control', 'no-store');

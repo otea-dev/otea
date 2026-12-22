@@ -1065,7 +1065,9 @@ describe('migrate', () => {
         expect(old.prepare('SELECT name FROM agents').all()).toEqual([{ name: 'otea-agent' }]);
         old.close();
       }
-    });
+      // Every earlier version is migrated twice over: it grows with each migration, and passed the
+      // default 5 s on a macOS Intel runner.
+    }, 30_000);
   });
 
   // Why a landing stopped is a key with its facts, each surface saying it in its language: a row an
