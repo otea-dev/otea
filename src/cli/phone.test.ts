@@ -2,7 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withMachine } from '../app/machine.ts';
 import { type FakeTailscale, fakeTailscale, TAILNET_HOST } from '../app/tailscale-testing.ts';
+import { selectBrowserSessions } from '../store/machine.ts';
 import { type Cli, cliAt, removeOnceReleased, tempGitRepo } from './testing.ts';
 
 // otea phone, with the fake tailscale CLI: no test runs `tailscale up` or `tailscale serve`.
@@ -167,6 +169,8 @@ describe('otea phone', () => {
         `The otea serve on port ${new URL(served.url).port} is open to it now`,
       );
       expect(JSON.parse((await otea('phone', 'status', '--json')).out).lanOpen).toBe(true);
+      // The command signed in with a session of its own, and closed it when done.
+      expect(withMachine(process.env, selectBrowserSessions)).toEqual([]);
     });
 
     it('refuses --open together with --close', async () => {

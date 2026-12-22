@@ -268,6 +268,20 @@ export type Session = { canWrite: boolean; canManageDevices?: boolean; canConfig
 // The Otea a server runs (its package's version) and the system it runs on (Node's process.platform).
 export type ServerVersion = { version: string; platform: string };
 
+// A browser signed in on this computer (src/app/browser-sessions.ts); `current` is this one.
+export type BrowserSession = {
+  id: string;
+  browser: 'app' | 'command' | 'chrome' | 'edge' | 'firefox' | 'safari' | 'other';
+  os: 'windows' | 'mac' | 'linux' | 'other';
+  createdAt: string;
+  lastSeenAt: string;
+  current: boolean;
+};
+
+// What closing the other browsers did; `earlier` when it also ended the sign-in from before
+// sessions, which is in no list.
+export type ClosedOthers = { closed: number; earlier: boolean };
+
 // A phone or tablet paired over the LAN; hint is the end of its token's hash.
 export type Device = {
   id: string;

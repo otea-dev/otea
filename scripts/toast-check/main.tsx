@@ -61,6 +61,7 @@ import '../../ui/src/styles/moments.css';
 import '../../ui/src/styles/guide.css';
 import '../../ui/src/styles/item-v2.css';
 import '../../ui/src/styles/item-v2-bar.css';
+import '../../ui/src/styles/voice.css';
 import { useSyncExternalStore } from 'react';
 import { Shell } from '../../ui/src/App.tsx';
 import { AppTestProvider } from '../../ui/src/app/context.tsx';
@@ -72,6 +73,9 @@ import { keepFocus } from '../../ui/src/kit/pop/keep-focus.ts';
 import { toast } from '../../ui/src/kit/pop/toast.tsx';
 import { applyMotionPref } from '../../ui/src/motion/reduced.ts';
 import { applyChoice, loadChoice } from '../../ui/src/theme-dom.ts';
+import { installDictation } from '../../ui/src/voice/controller.ts';
+import { openMic } from '../../ui/src/voice/recorder.ts';
+import { mounted, seated, watchSeats } from '../../ui/src/voice/seats.ts';
 import { harnessApp } from './app.ts';
 import {
   appOf,
@@ -94,6 +98,25 @@ keepFocus();
 trackModality();
 
 const params = new URLSearchParams(window.location.search);
+// `ear=fake` (dictation-check.mjs): dictation with a model that is there and always hears the same,
+// over the real microphone and the real on-screen rule.
+if (params.get('ear') === 'fake')
+  installDictation({
+    seats: { seated, mounted, watch: watchSeats },
+    engine: {
+      load: async () => undefined,
+      transcribe: async () => 'mundo entero.',
+      release: () => undefined,
+    },
+    mic: openMic,
+    hold: async () => undefined,
+    alive: async () => null,
+    held: async () => ({ bytes: 1, total: 1, complete: true }),
+    download: async () => undefined,
+    remove: async () => undefined,
+    online: () => true,
+    storage: localStorage,
+  });
 const name = params.get('scene') ?? 'hablar';
 const phone = params.get('phone') === '1';
 scene(name, phone, Number(params.get('n')) || 0);

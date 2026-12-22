@@ -136,6 +136,8 @@ describe('the doors that are the person’s', () => {
     ['phone', 'lan'],
     ['phone', 'tailscale'],
     ['devices', 'revoke', 'dev-1'],
+    ['devices', 'revoke', 'b0123456789ab'],
+    ['devices', 'browsers'],
   ])('refuses an agent: %s %s %s', async (...argv) => {
     const { code, out, err } = await agent(...argv.filter(Boolean));
 

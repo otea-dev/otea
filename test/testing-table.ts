@@ -15,6 +15,21 @@ const above =
     ],
     complete: true,
   });
+// The processes as ending one reads them, for a test to change while it waits: who is under an id and
+// when it started. What it was asked to end is noted in `signals` and ends nothing.
+export function processesOf(...rows: ProcessRow[]) {
+  const table = new Map(rows.map((row) => [row.pid, row]));
+  const signals: string[] = [];
+  return {
+    table,
+    signals,
+    alive: (pid: number) => table.has(pid),
+    startOf: async (pid: number) => table.get(pid)?.started,
+    signal: (pid: number, signal?: NodeJS.Signals) => {
+      signals.push(`${signal ?? 'SIGTERM'} ${pid}`);
+    },
+  };
+}
 // Ids no real process has here, so they never meet this process's or its parent's.
 const INIT = { pid: 1, parent: 0, name: 'launchd' };
 export const personsTerminal = above(INIT, { pid: 2_000_000_001, parent: 1, name: 'Terminal' });

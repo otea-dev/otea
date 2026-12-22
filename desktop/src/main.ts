@@ -4,6 +4,7 @@
 // state itself from /api/items and the live stream (Desk-Pick: "owner"), with the page's own
 // attentionOf, so the tray keeps working while the window is closed to it.
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   accessSync,
   constants,
@@ -74,12 +75,14 @@ import {
 import { type DeskNotice, type Snapshot, type Watch, watchItems, watchNotices } from './live.ts';
 import { FRAME_MS } from './marks.ts';
 import { externalUrl, navigationVerdict } from './navigation.ts';
+import { permissionCheck, permissionRequest } from './permissions.ts';
 import { type Answer, pickProject, type Question, samePath } from './pick.ts';
 import type { PickerState } from './picker.ts';
 import { quitDecision, waitForSync } from './quit-wait.ts';
 import { firstProject, forget, parseRecents, type Recent, remember } from './recent.ts';
 import {
   type AppServer,
+  appSession,
   bundledCli,
   type Cli,
   type Connection,
@@ -89,6 +92,7 @@ import {
   oneAtATime,
   otherServerQuestion,
   probeProject,
+  provesItself,
   sourceCli,
 } from './server.ts';
 import { fromServer, parseSettings, type Settings } from './settings.ts';
@@ -120,6 +124,7 @@ import {
   stillWanted,
 } from './update-restart.ts';
 import { type Notice, type Restart, startUpdates, type UpdateFlow, updateMode } from './updates.ts';
+import { windowSession } from './window-session.ts';
 import { stepZoom, wheelPace, type ZoomMove, zoomKey } from './zoom.ts';
 
 const { values: options } = parseArgs({
@@ -349,6 +354,17 @@ class Shell {
   private appliedKey = '';
   private snapshot: Snapshot = { items: [], collections: [] };
   private connected = false;
+  // What the window may send the server shown, and the app's session on it taken again.
+  private readonly session = windowSession<Connection>({
+    shown: () => this.connection,
+    prove: (origin, home) => provesItself(origin, home),
+    signIn: ({ url, cookie, project }) =>
+      appSession(new URL(url).origin, project.home, this.asServer(), cookie),
+    adopt: async (connection) => {
+      await this.holdSession(connection);
+      this.attach(connection);
+    },
+  });
   private quitting = false;
   // «Restart» was pressed: the notice is up and the update goes on, whatever is pressed next.
   private restarting = false;
@@ -407,6 +423,14 @@ class Shell {
         preload: join(import.meta.dirname, 'preload.cjs'),
       },
     });
+    // The microphone (dictation, which runs in the page) goes to the desk's own page only.
+    const session = this.win.webContents.session;
+    session.setPermissionRequestHandler((_contents, permission, answer, details) => {
+      answer(permissionRequest(permission, details, this.connection?.url));
+    });
+    session.setPermissionCheckHandler((_contents, permission, origin, details) =>
+      permissionCheck(permission, origin, details, this.connection?.url),
+    );
     // The switcher opens another project in this window: the tray and the notices follow it.
     this.win.webContents.on('did-navigate', (_event, url) => this.follow(url));
     this.win.webContents.setWindowOpenHandler(({ url }) => {
@@ -421,6 +445,9 @@ class Shell {
     this.win.webContents.on('will-redirect', (event) => {
       // A redirect is not the person's click: it is held, and never opens the browser by itself.
       if (event.isMainFrame) this.keepInside(event, false);
+    });
+    this.win.webContents.session.webRequest.onBeforeRequest((details, answer) => {
+      void this.session.held(details.url).then((cancel) => answer({ cancel }));
     });
     this.wireZoom(this.win.webContents);
     this.closing = keepInTray(this.win, {
@@ -518,6 +545,7 @@ class Shell {
     this.notices?.close();
     this.notices = undefined;
     this.connection = undefined;
+    this.session.reached(true);
   }
 
   // What this app is to a server already running: its version, and how it asks to end another.
@@ -525,7 +553,13 @@ class Shell {
     const { copy } = this;
     return {
       version: app.getVersion(),
+      // Its data folder tells one build of the app on this computer from another.
+      instance: createHash('sha256').update(app.getPath('userData')).digest('hex').slice(0, 16),
       ownPid: this.server?.pid,
+      signedIn: this.connection && {
+        home: this.connection.project.home,
+        cookie: this.connection.cookie,
+      },
       confirm: (version, background, about) => this.askToEnd(about, version, background),
       kept: (version) => copy.otherServerKept(version),
       moved: (from, to) => {
@@ -562,7 +596,12 @@ class Shell {
       if (!existsSync(dir)) throw new Error(this.copy.folderMissing(dir));
       const found = await connect(CLI, dir, port, this.asServer());
       if (found.child) this.server = found.child;
-      if (this.connection?.project.id !== found.project.id) this.attach(found);
+      const { connection: shown } = this;
+      if (shown?.project.id !== found.project.id || shown.cookie !== found.cookie) {
+        this.attach(found);
+      }
+      // The connect just had the server show it is this computer's.
+      this.session.reached(true);
       const connection = this.connection ?? found;
       const { project } = connection;
       this.recents = remember(this.recents, {
@@ -572,7 +611,8 @@ class Shell {
       });
       writeRecents(this.recents);
       this.opening = undefined;
-      await this.win.loadURL(connection.signInUrl);
+      await this.holdSession(connection);
+      await this.win.loadURL(`${connection.url}/`);
       this.buildMenu();
       if (SMOKE) {
         console.log(`OTEA_DESKTOP_SMOKE ok ${project.name} ${connection.url}`);
@@ -599,19 +639,48 @@ class Shell {
     this.detach();
     this.connection = connection;
     this.snapshot = { items: [], collections: [] };
-    this.watch = watchItems(connection.url, connection.cookie, {
-      onSnapshot: (snapshot) => {
-        this.snapshot = snapshot;
-        this.derive();
+    // After the connection is lost, the server shows it is this computer's before it gets the
+    // session again.
+    const prove = () => provesItself(new URL(connection.url).origin, connection.project.home);
+    this.watch = watchItems(
+      connection.url,
+      connection.cookie,
+      {
+        onSnapshot: (snapshot) => {
+          this.snapshot = snapshot;
+          this.derive();
+        },
+        onConnection: (connected) => {
+          this.connected = connected;
+          this.session.reached(connected);
+          this.derive();
+        },
+        // Its session ended, by a new key or a long time unused (the app's is closed neither in
+        // Settings nor with `otea devices revoke`): the app, on this computer, signs in again.
+        onRefused: () => void this.session.signInAgain(),
       },
-      onConnection: (connected) => {
-        this.connected = connected;
-        this.derive();
-      },
-    });
-    this.notices = watchNotices(connection.url, connection.cookie, this.lang, (notice) =>
-      this.notify(notice),
+      prove,
     );
+    this.notices = watchNotices(
+      connection.url,
+      connection.cookie,
+      this.lang,
+      (notice) => this.notify(notice),
+      prove,
+    );
+  }
+
+  // The window reads as the app does: with the app's session, set before the page loads.
+  private async holdSession({ url, cookie }: Connection): Promise<void> {
+    const at = cookie.indexOf('=');
+    await this.win.webContents.session.cookies.set({
+      url: new URL(url).origin,
+      name: cookie.slice(0, at),
+      value: cookie.slice(at + 1),
+      path: '/',
+      httpOnly: true,
+      sameSite: 'strict',
+    });
   }
 
   // Preferencias › Avisos in the desktop app: the server's notices as the system's notifications;
