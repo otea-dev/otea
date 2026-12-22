@@ -10,6 +10,7 @@ import { layerEl } from '../kit/pop/Pop.tsx';
 import { Resizer } from '../kit/Resizer.tsx';
 import { panelBounds } from '../kit/resize.ts';
 import { C } from '../motion/curves.ts';
+import { type EdgeSweep, edgeSweep } from '../motion/edge.ts';
 import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { mustSee } from '../orb/orb-place.ts';
@@ -161,49 +162,67 @@ function AssistantPanel() {
   const back = useRef<HTMLElement | null>(null);
   if (open && !mounted) setMounted(true);
 
-  // It slides in from the right (settle) with its scrim; the close is the mirror. Reduced motion:
-  // a short crossfade in place.
+  // Its left edge is the lanes' cord: it sweeps down and uncovers the panel, what is in it follows,
+  // and the close is the same way back, shorter. Reduced motion: a short crossfade in place.
+  const edge = useRef<EdgeSweep | null>(null);
+  const parts = useRef<Animation[]>([]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on open, close and mount
   useLayoutEffect(() => {
     const node = el.current;
     const veil = scrim.current;
     if (!node || !veil) return;
     const R = reduced();
+    edge.current ??= edgeSweep(node);
+    for (const running of parts.current) running.cancel();
+    const inside = R ? [] : [...node.querySelectorAll<HTMLElement>(':scope > .ap-head, .ap-body')];
     if (open) {
       back.current = document.activeElement as HTMLElement | null;
-      for (const running of node.getAnimations()) running.cancel();
-      node.animate(
-        R
-          ? [{ opacity: 0 }, { opacity: 1 }]
-          : [{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }],
-        { duration: R ? 160 : 460, easing: R ? C.drift : C.settle },
+      node.removeAttribute('inert');
+      veil.style.pointerEvents = '';
+      edge.current.open();
+      parts.current = inside.map((part, i) =>
+        part.animate(
+          [
+            { opacity: 0, transform: 'translateX(14px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 360, delay: 150 + 45 * i, easing: C.settle, fill: 'backwards' },
+        ),
       );
-      veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: R ? 160 : 360, easing: C.drift });
+      veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: R ? 160 : 280, easing: C.drift });
       // The box, where the words go next.
       const field = node.querySelector<HTMLElement>('.hb-composer textarea');
       if (field && !field.hasAttribute('disabled')) field.focus({ preventScroll: true });
       else focusFirst(node);
       return;
     }
-    const going = node.animate(
-      R
-        ? [{ opacity: 1 }, { opacity: 0 }]
-        : [{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }],
-      { duration: R ? 160 : 340, easing: R ? C.drift : C.settle, fill: 'forwards' },
+    // Gone for the hand and the keys at once; only its picture takes a moment to leave.
+    node.setAttribute('inert', '');
+    veil.style.pointerEvents = 'none';
+    returnFocus(back.current);
+    parts.current = inside.map((part) =>
+      part.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 140,
+        easing: C.drift,
+        fill: 'forwards',
+      }),
     );
     veil.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: R ? 160 : 300,
+      duration: R ? 160 : 220,
       easing: C.drift,
       fill: 'forwards',
     });
-    going.finished.then(
-      () => {
-        setMounted(false);
-        returnFocus(back.current);
-      },
-      () => undefined,
-    );
+    edge.current.close().then((gone) => {
+      if (gone) setMounted(false);
+    });
   }, [open, mounted]);
+  useEffect(() => {
+    if (!mounted) return;
+    return () => {
+      edge.current?.dispose();
+      edge.current = null;
+    };
+  }, [mounted]);
 
   useEscape(open, 'drawer', assistantPanel.close);
   // While it stands, the toast keeps to the room left of it (pops.css).
