@@ -33,8 +33,14 @@ export type Layer = {
   fade?: boolean;
 };
 
-// A place that changed: `gone` where something left, tinted when `wash`.
-export type Zone = { rect: Rect; on: boolean; tone: 'new' | 'gone'; wash: boolean };
+// A place that changed: `gone` where something left, tinted when `wash`, with no line when `loose`.
+export type Zone = {
+  rect: Rect;
+  on: boolean;
+  tone: 'new' | 'gone';
+  wash: boolean;
+  loose?: boolean;
+};
 
 // A note on the picture, in the picture's pixels: a point (w = h = 0) or a zone, numbered as listed.
 export type { Pin };
@@ -388,6 +394,7 @@ export function Stage({
                   data-on={zone.on ? 'true' : undefined}
                   data-tone={zone.tone}
                   data-wash={zone.wash ? 'true' : undefined}
+                  data-loose={zone.loose ? 'true' : undefined}
                   style={{
                     left: zone.rect.x,
                     top: zone.rect.y,

@@ -28,8 +28,10 @@ const DUST = 3;
 // How tall the mark of the seam left by removed rows is.
 const SEAM = 4;
 
-// Places closer than this, in the picture's pixels, are one to a person looking.
+// Places closer than this, in the picture's pixels, are one to a person looking, when one box around
+// them holds little that is neither.
 const NEAR = 12;
+const SPARE = 1.2;
 
 // The places that changed as a person counts them: those that overlap or stand close are one. It is
 // said as gone only when nothing came anywhere in it.
@@ -40,6 +42,8 @@ export function mergeZones(zones: readonly ChangedZone[], near = NEAR): ChangedZ
     b.x <= a.x + a.w + near &&
     a.y <= b.y + b.h + near &&
     b.y <= a.y + a.h + near;
+  // A flat place counts as the seam it is drawn as.
+  const area = (r: Rect) => r.w * Math.max(r.h, SEAM);
   for (let i = 0; i < out.length; i++) {
     for (let j = i + 1; j < out.length; j++) {
       const a = out[i] as ChangedZone;
@@ -47,13 +51,14 @@ export function mergeZones(zones: readonly ChangedZone[], near = NEAR): ChangedZ
       if (!close(a, b)) continue;
       const x = Math.min(a.x, b.x);
       const y = Math.min(a.y, b.y);
-      out[i] = {
+      const joined = {
         x,
         y,
         w: Math.max(a.x + a.w, b.x + b.w) - x,
         h: Math.max(a.y + a.h, b.y + b.h) - y,
-        ...(a.gone && b.gone ? { gone: true as const } : {}),
       };
+      if (area(joined) > SPARE * (area(a) + area(b))) continue;
+      out[i] = { ...joined, ...(a.gone && b.gone ? { gone: true as const } : {}) };
       out.splice(j, 1);
       // Grown, it may now reach one passed over.
       j = i;

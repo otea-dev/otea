@@ -126,6 +126,10 @@
 .vw-zone[data-tone="gone"] {
   --tone: var(--minus);
 }
+.vw-zone[data-loose] {
+  outline: 0;
+  box-shadow: none;
+}
 .vw-zone[data-wash] {
   background: color-mix(in oklab, var(--tone) 16%, transparent);
 }
