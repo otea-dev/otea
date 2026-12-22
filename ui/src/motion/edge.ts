@@ -59,11 +59,16 @@ export function edgeSweep(node: HTMLElement): EdgeSweep {
     for (const path of paths) path.setAttribute('d', d);
   };
 
+  // Read once per gesture: the panel has a handle and the window can change while it stands.
   const measure = () => {
-    if (run) return run;
     w = node.offsetWidth;
-    h = node.offsetHeight;
-    run = cordRun(new Cord(0, h, 0), draw);
+    const height = node.offsetHeight;
+    if (!run || height !== h) {
+      const at = run?.cord.q[0] ?? 0;
+      run?.stop();
+      h = height;
+      run = cordRun(new Cord(0, h, at), draw);
+    }
     return run;
   };
 
