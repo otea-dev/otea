@@ -30,6 +30,7 @@ export const SPAWNS_PROCESSES = [
   // Found by src/test-no-spawn.ts: each of these starts git, Node, a shell or npm, in its own
   // body or through the code it tests (a project made with initProject, a copy, a worktree).
   'desktop/src/bundled-paths.test.ts',
+  'desktop/src/older-server.test.ts',
   'desktop/src/path-script.test.ts',
   'desktop/src/terminal-flow.test.ts',
   'desktop/src/terminal-install.test.ts',
@@ -55,6 +56,7 @@ export const SPAWNS_PROCESSES = [
   'src/app/upgrade.test.ts',
   'src/app/worker-there.test.ts',
   'src/package-contents.test.ts',
+  'src/shipped-files.test.ts',
   'src/server/base-drift.test.ts',
   'src/server/local-behind.test.ts',
   'src/server/newer-database.test.ts',

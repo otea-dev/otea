@@ -27,6 +27,7 @@ import { EXIT_CODES } from './exit-codes.ts';
 import { type ForgeCli, NO_FORGE } from './forge.ts';
 import { commandHelp, generalHelp, groupHelp, HELP_ALL, HELP_HINT, shortHelp } from './help.ts';
 import type { Opener } from './opener.ts';
+import type { ProcessLister } from './owner.ts';
 import { startUpdateCheck, updateLine } from './update-notice.ts';
 import { OTEA_VERSION } from './version.ts';
 
@@ -42,6 +43,8 @@ export type Io = {
   stderr: Writer;
   signal: AbortSignal;
   openUrl: Opener;
+  // The process table of the person-only check, only in tests (command.ts Input.listing).
+  listing?: ProcessLister;
   // The real tailscale CLI and network probe only where otea runs for a person (main.ts); none
   // elsewhere, so no test ever reaches this computer's network.
   tailscale?: TailscaleCli;
@@ -261,6 +264,7 @@ function inputFor(command: Command, values: Values, args: string[], io: Io, json
     harness: CLI_HARNESS,
     signal: io.signal,
     openUrl: io.openUrl,
+    ...(io.listing ? { listing: io.listing } : {}),
     tailscale: io.tailscale ?? NO_TAILSCALE,
     probe: io.probe ?? (async () => false),
     ...(io.gh === undefined ? {} : { gh: io.gh }),

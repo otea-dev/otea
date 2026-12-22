@@ -1,6 +1,11 @@
-// 'slow': something holds the port but did not answer in time (or answered with a server error), so
-// it may still be a busy Otea server; 'down': nothing answers there, or something else does.
-export type Probe = 'ours' | 'other' | 'down' | 'slow';
+import { randomBytes } from 'node:crypto';
+import { sameToken, serverProof } from '../server/token.ts';
+
+// 'ours': the server there holds this home's key; 'other': it holds another one (another home's);
+// 'unproven': something answers that shows no proof (another program, or an older Otea); 'slow':
+// something holds the port but did not answer in time (or answered with a server error), so it may
+// still be a busy Otea server; 'down': nothing answers there.
+export type Probe = 'ours' | 'other' | 'unproven' | 'down' | 'slow';
 
 // How long a probe waits for an answer. OTEA_PROBE_TIMEOUT_MS may shorten it (a test that probes a
 // server that never answers need not wait the whole of it each time), never lengthen it. A shorter
@@ -16,19 +21,28 @@ export function probeTimeoutOf(
     : PROBE_TIMEOUT_MS;
 }
 
-// Whether the server at a sign-in link is this Otea home's: it takes the token and sends the browser
-// on to a page of its own (a project's, or `/`); another home's server refuses the token.
-export async function probeSignIn(signInUrl: string): Promise<Probe> {
+// Whether the server on `port` is this Otea home's. The key is never sent: the server is asked to
+// show it holds it, over a nonce of this call's own.
+export async function probeServer(port: number, token: string): Promise<Probe> {
+  const nonce = randomBytes(32).toString('base64url');
   try {
-    const response = await fetch(signInUrl, {
+    const response = await fetch(`http://127.0.0.1:${port}/auth/proof?nonce=${nonce}`, {
       redirect: 'manual',
       signal: AbortSignal.timeout(probeTimeoutOf()),
     });
-    await response.body?.cancel();
-    const location = response.headers.get('location') ?? '';
-    if (response.status === 302 && location.startsWith('/')) return 'ours';
-    if (response.status >= 500) return 'slow';
-    return response.status === 401 ? 'other' : 'down';
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      return response.status >= 500 ? 'slow' : 'unproven';
+    }
+    const said = await response.text();
+    let proof: unknown;
+    try {
+      proof = (JSON.parse(said) as { proof?: unknown } | null)?.proof;
+    } catch {
+      return 'unproven';
+    }
+    if (typeof proof !== 'string') return 'unproven';
+    return sameToken(proof, serverProof(token, port, nonce)) ? 'ours' : 'other';
   } catch (error) {
     // A refused connection is a definite no; a timeout or a reset is not.
     const code = (error as { cause?: { code?: string } }).cause?.code;

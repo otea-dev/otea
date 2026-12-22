@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { restrictToOwner } from '../app/owner-only.ts';
@@ -35,6 +35,13 @@ export function ensureUiToken(
   }
   restrict(path);
   return token;
+}
+
+// What the server on `port` answers to show it holds this home's key, without either side sending
+// it: the key's own HMAC over the asker's nonce. The port is in it, so the answer of the server on
+// one port says nothing for another.
+export function serverProof(token: string, port: number, nonce: string): string {
+  return createHmac('sha256', token).update(`otea-server:${port}:${nonce}`).digest('base64url');
 }
 
 const digest = (value: string) => createHash('sha256').update(value).digest();

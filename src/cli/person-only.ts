@@ -1,9 +1,8 @@
-import { openProject } from '../app/project.ts';
 import { OteaError } from '../core/errors.ts';
-import { selectListenerProcesses } from '../store/queries.ts';
 import type { Input } from './command.ts';
-import { ancestorsOf, detachedFrom } from './owner.ts';
-import { callerIn, readTable, type Unread, unreadHint } from './session-guard.ts';
+import { agentSessionAmong } from './noted-sessions.ts';
+import { ancestorsOf, type Who, whoRuns } from './owner.ts';
+import { readTable, type Unread, unreadHint } from './session-guard.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // A sign-in link or a pairing code signs a browser or a phone in AS THE PERSON, with every power the
@@ -11,31 +10,31 @@ import { STARTED_BY } from './started-by.ts';
 // place (field study rc10, U8: `OTEA_AGENT=intruso otea open --no-open` printed one). So the
 // commands that make one are the person's act, and Otea refuses them to:
 //   - a name: --as, or OTEA_AGENT in the environment (whatever the name is);
-//   - a command that runs under an agent's harness without giving a name: the nearest harness above
-//     its shells is one Otea knows by name (Claude Code, Codex, ...), or it is the session noted for
-//     an agent of this project, however far up (a `node -e` that runs otea still stands below it);
-//   - a command whose parent ended (a double fork, nohup, `start /b`): it stands under no harness,
-//     so nothing above it can be named, and Otea cannot tell whose it is (detachedFrom, owner.ts).
-// What is left: a process an agent starts from outside its tree under a parent that lasts (WMI,
-// Task Scheduler, cron, an ssh back to this computer) has a live chain like a terminal's.
+//   - a command that runs under an agent's harness without giving a name: any process above it is a
+//     harness Otea knows by name (Claude Code, Codex, ...), a script or a tool of the agent's own
+//     between them or not, or is the session noted for an agent of any project on this computer;
+//   - a command whose starter the programs above it do not show (whoRuns, owner.ts).
 // A process table that cannot be read (after a second reading) refuses the command: it says nothing
-// of who runs it, and the caller can make the listing fail at will.
+// of who runs it. So does a runtime above it whose command line did not come, and a project's data
+// that cannot be read to see its sessions.
 //
-// What this stops is a process that asks Otea for the link. An agent that runs as the same user can
-// still read the Otea home, or write the database: docs/security.md says so.
+// This is a guard against an agent signing in through Otea's own commands, not a wall: it tells who
+// started a command by the programs above it, and a process of the same user can read that user's
+// files (docs/security.md).
 export function agentRefusal(what: string, act?: string): string {
   if (act !== undefined)
     return `${what} ${act}: it is the person's, and an agent never does it. Ask the person to run it in a terminal of their own, or to do it from the desk`;
   return `${what} signs a browser in as the person, which is the person's: an agent never gets it from Otea. Ask the person to run it in a terminal of their own (otea open), or to open the desk from the Otea desktop app`;
 }
 
-// What a command is told whose parent ended: it was left running, started in the background or run
-// through a wrapper that replaced itself, so Otea cannot tell a person's terminal from an agent's
-// leftover. It says the person's, as the refusal above, and how to run it.
+// What a command is told when Otea cannot place it. It says the person's, as the refusal above,
+// and what to do.
 export function detachedRefusal(what: string, act?: string): string {
+  const lost =
+    "Otea cannot tell whose this command is (it may have been left running, started in the background or by a scheduled job), so it is not taken as the person's";
   if (act !== undefined)
-    return `${what} ${act}: this command's parent process has ended (it runs detached), so Otea cannot tell whose it is. Run it directly in a terminal of your own`;
-  return `${what} signs a browser in as the person, which is the person's: this command's parent process has ended (it runs detached: left running, started in the background, or through a wrapper script that replaced itself), so Otea cannot tell whose it is and an agent never gets it from Otea. Run it directly in a terminal of your own (otea open), or open the desk from the Otea desktop app`;
+    return `${what} ${act}: ${lost}. Run it yourself in a terminal window, or in your system's own terminal`;
+  return `${what} signs a browser in as the person, which is the person's. ${lost}. Run it yourself in a terminal window or in your system's own terminal, or open the desk from the Otea desktop app`;
 }
 
 // What a command is told when the processes could not be read: Otea cannot tell a person's terminal
@@ -45,38 +44,38 @@ export function unreadableRefusal(what: string, act: string | undefined, why: Un
   return `${what} ${doing}, which is the person's, and Otea could not read the process table to tell whether an agent runs this command, so it did not do it. ${unreadHint(why)}`;
 }
 
-export async function personOnly(input: Input, what: string, act?: string): Promise<void> {
-  if (input.agent !== undefined || input.channel === 'mcp') {
-    throw new OteaError('forbidden', agentRefusal(what, act));
-  }
+// Whose the command is: `unreadable` when the processes could not be read (`why` says how).
+// `without`: the project data the command goes on without when it cannot be read
+// (noted-sessions.ts).
+export async function whoAsks(
+  input: Input,
+  without?: (path: string) => boolean,
+): Promise<{ who: Who | 'unreadable'; why?: Unread }> {
+  if (input.agent !== undefined || input.channel === 'mcp') return { who: 'agent' };
   // Read twice, and refused when it stays unreadable: the caller sets its own environment, so it can
   // make the listing fail at will, and a table that was not read says nothing about who runs this.
-  const { table, why } = await readTable(false);
-  if (table === undefined) throw new OteaError('forbidden', unreadableRefusal(what, act, why));
-  if (callerIn(table.rows, STARTED_BY, table.complete).known)
-    throw new OteaError('forbidden', agentRefusal(what, act));
-  // A command whose parent ended stands under no harness at all, so the checks below find nothing
-  // to refuse: it is the way round them, and Otea cannot tell whose it is (docs/working-with-agents.md).
-  if (detachedFrom(table.rows, STARTED_BY))
-    throw new OteaError('forbidden', detachedRefusal(what, act));
+  const { table, why } = await readTable(false, input.listing, true);
+  if (table === undefined) return { who: 'unreadable', ...(why ? { why } : {}) };
+  const who = whoRuns(table.rows, STARTED_BY);
+  if (who !== 'person') return { who };
   const above = new Set([STARTED_BY, ...ancestorsOf(table.rows, STARTED_BY)]);
-  if (await sessionAmong(input.cwd, above))
-    throw new OteaError('forbidden', agentRefusal(what, act));
+  const rows = table.rows.filter((row) => above.has(row.pid));
+  return { who: agentSessionAmong(input.cwd, rows, without) ? 'agent' : 'person' };
 }
 
-// Whether one of the processes is the harness noted for an agent of the project here.
-async function sessionAmong(cwd: string, processes: ReadonlySet<number>): Promise<boolean> {
-  try {
-    const project = openProject(cwd);
-    try {
-      for (const { harness } of selectListenerProcesses(project.db).values()) {
-        if (harness !== null && processes.has(harness)) return true;
-      }
-    } finally {
-      project.db.close();
-    }
-  } catch {
-    // No project here: no session is noted to stand under.
-  }
-  return false;
+export async function personOnly(
+  input: Input,
+  what: string,
+  act?: string,
+  without?: (path: string) => boolean,
+): Promise<void> {
+  const { who, why } = await whoAsks(input, without);
+  if (who === 'person') return;
+  const refusal =
+    who === 'agent'
+      ? agentRefusal(what, act)
+      : who === 'detached'
+        ? detachedRefusal(what, act)
+        : unreadableRefusal(what, act, why);
+  throw new OteaError('forbidden', refusal);
 }

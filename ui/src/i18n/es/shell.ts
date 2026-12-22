@@ -244,6 +244,10 @@ export const shell = {
     'Otra copia de Otea está actualizando ahora el otea de tu terminal. Otea volverá a mirar a las {time}.',
   'update.terminal.elsewhereLater':
     'Otra copia de Otea está actualizando ahora el otea de tu terminal. Otea volverá a mirar la próxima vez que se abra.',
+  'update.terminal.server':
+    'Hay un servidor de Otea de una versión anterior corriendo, así que no se reemplazó el otea de tu terminal por debajo de él. Ciérralo con otea serve stop; Otea volverá a mirar a las {time}.',
+  'update.terminal.serverLater':
+    'Hay un servidor de Otea de una versión anterior corriendo, así que no se reemplazó el otea de tu terminal por debajo de él. Ciérralo con otea serve stop; Otea volverá a mirar la próxima vez que se abra.',
   'update.terminal.why.lock':
     'Otea no pudo asegurarse de que ninguna otra copia estuviera actualizando tu terminal, así que no hizo nada.',
   'update.terminal.busyLater':

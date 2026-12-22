@@ -78,6 +78,7 @@ import type { PickerState } from './picker.ts';
 import { quitDecision, waitForSync } from './quit-wait.ts';
 import { firstProject, forget, parseRecents, type Recent, remember } from './recent.ts';
 import {
+  type AppServer,
   bundledCli,
   type Cli,
   type Connection,
@@ -504,6 +505,28 @@ class Shell {
     this.connection = undefined;
   }
 
+  // What this app is to a server already running: its version, and how it asks to end another.
+  private asServer(): AppServer {
+    const { copy } = this;
+    return {
+      version: app.getVersion(),
+      ownPid: this.server?.pid,
+      confirm: async (version) => {
+        if (SMOKE) return false;
+        const { response } = await dialog.showMessageBox(this.win, {
+          type: 'question',
+          message: copy.otherServer,
+          detail: copy.otherServerDetail(version),
+          buttons: [copy.otherServerEnd, copy.cancel],
+          defaultId: 0,
+          cancelId: 1,
+        });
+        return response === 0;
+      },
+      kept: (version) => copy.otherServerKept(version),
+    };
+  }
+
   // Opens the project of the folder: attaches to its otea serve or starts one, and shows its UI.
   // Every project opens on the one server: --port, when given, is that server's port for every
   // open (the picker's, a recent one's, a second launch's), never only the first (P4-14).
@@ -517,7 +540,7 @@ class Shell {
     try {
       // Without the folder the CLI cannot even start there (Node says "spawn … ENOENT").
       if (!existsSync(dir)) throw new Error(this.copy.folderMissing(dir));
-      const found = await connect(CLI, dir, port);
+      const found = await connect(CLI, dir, port, this.asServer());
       if (found.child) this.server = found.child;
       if (this.connection?.project.id !== found.project.id) this.attach(found);
       const connection = this.connection ?? found;

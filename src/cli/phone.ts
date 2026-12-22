@@ -13,14 +13,17 @@ import {
   setLanOpen,
   switchToTailscale,
 } from '../app/phone.ts';
+import { processAlive } from '../app/presence.ts';
 import type { TailscaleCheck } from '../app/tailscale.ts';
 import { firewallText } from '../core/firewall.ts';
 import { lanAddresses, localName } from '../server/lan.ts';
 import { sessionCookie } from '../server/session.ts';
 import { readUiToken } from '../server/token.ts';
 import { type Command, CommandFailure, UsageError } from './command.ts';
+import { personOnly } from './person-only.ts';
 import { portToOpen } from './ports.ts';
-import { readServeFile } from './serve-file.ts';
+import { probeServer } from './probe.ts';
+import { readServeFile, type ServeInfo } from './serve-file.ts';
 
 // otea phone: how a phone reaches the desk. The local network is the default; Tailscale is set up
 // here; the Otea relay is a seam for later. See app/phone.ts.
@@ -128,12 +131,27 @@ const phoneStatusCommand: Command = {
     }),
 };
 
-// Opens or closes the local network on the otea serve running on `port`, as Settings › Phone
-// does: from this computer, signed in with the server's key. It keeps the choice itself. Says
-// 'down' when nothing answers there (a serve file left behind), so the choice is kept here instead.
-async function tellRunning(port: number, open: boolean): Promise<'done' | 'down'> {
+// Opens or closes the local network on the otea serve its record names, as Settings › Phone does:
+// from this computer, signed in with the server's key. It keeps the choice itself. Says 'down' when
+// this home's server is not there (a serve file left behind), so the choice is kept here instead.
+// The key goes only to a server that runs and has shown it holds it (probe.ts).
+async function tellRunning(running: ServeInfo, open: boolean): Promise<'done' | 'down'> {
   const token = readUiToken(oteaHome());
-  if (!token) return 'down';
+  if (!token || !processAlive(running.pid)) return 'down';
+  const { port } = running;
+  const failed = (why: string) =>
+    new CommandFailure(
+      'transport_unavailable',
+      `The otea serve on port ${port} could not ${open ? 'open' : 'close'} the local network: ${why}`,
+    );
+  const probe = await probeServer(port, token);
+  if (probe === 'slow') throw failed('it did not answer in time; try again');
+  if (probe === 'unproven' && !running.proves) {
+    throw failed(
+      `it is from an older Otea, or is another program. End an older one with otea serve stop${running.owner === 'desktop' ? ' --force' : ''}, then start Otea again`,
+    );
+  }
+  if (probe !== 'ours') return 'down';
   const base = `http://127.0.0.1:${port}`;
   let response: Response;
   try {
@@ -157,20 +175,17 @@ async function tellRunning(port: number, open: boolean): Promise<'done' | 'down'
   const body = (await response.json().catch(() => undefined)) as
     | { error?: { message?: string } }
     | undefined;
-  throw new CommandFailure(
-    'transport_unavailable',
-    `The otea serve on port ${port} could not ${open ? 'open' : 'close'} the local network: ${body?.error?.message ?? `HTTP ${response.status}`}`,
-  );
+  throw failed(body?.error?.message ?? `HTTP ${response.status}`);
 }
 
 // Keeps the choice, on the running otea serve when there is one; says where it stands.
 async function keepLan(machine: DatabaseSync, open: boolean): Promise<string> {
-  const running = readServeFile(oteaHome())?.port;
+  const running = readServeFile(oteaHome());
   const told = running === undefined ? 'down' : await tellRunning(running, open);
   if (told === 'done') {
     return open
-      ? `The otea serve on port ${running} is open to it now, for every project it serves, and it starts open from now on.`
-      : `The otea serve on port ${running} stopped listening on the network.`;
+      ? `The otea serve on port ${running?.port} is open to it now, for every project it serves, and it starts open from now on.`
+      : `The otea serve on port ${running?.port} stopped listening on the network.`;
   }
   setLanOpen(machine, open);
   return open
@@ -190,8 +205,11 @@ const phoneLan: Command = {
     'Pair phones over the local network (the default): plain HTTP to this computer; --open opens it to phones now and for every otea serve after (the same as Settings > Phone), --close closes it again',
   args: [],
   options: { open: { flag: true }, close: { flag: true } },
-  execute: ({ flag }) =>
-    withMachine(async (machine) => {
+  execute: async (input) => {
+    const { flag } = input;
+    // Who may reach this computer's Otea is the person's to choose (person-only.ts).
+    await personOnly(input, 'otea phone lan', 'changes how phones reach this computer');
+    return withMachine(async (machine) => {
       if (flag('open') && flag('close')) {
         throw new UsageError('--open cannot be combined with --close');
       }
@@ -224,7 +242,8 @@ const phoneLan: Command = {
           : []),
       ];
       return { data: { ...settings, lanOpen: open }, text: lines.join('\n') };
-    }),
+    });
+  },
 };
 
 const phoneTailscale: Command = {
@@ -233,8 +252,10 @@ const phoneTailscale: Command = {
     'Pair phones through Tailscale: checks the tailscale CLI, its login, MagicDNS and HTTPS certificates, then runs tailscale serve so https://<machine>.<tailnet>.ts.net reaches Otea from your own devices anywhere; installs nothing, --login runs tailscale up',
   args: [],
   options: { port: {}, login: { flag: true } },
-  execute: ({ option, flag, tailscale }) =>
-    withMachine(async (machine) => {
+  execute: async (input) => {
+    const { option, flag, tailscale } = input;
+    await personOnly(input, 'otea phone tailscale', 'opens Otea to your Tailscale network');
+    return withMachine(async (machine) => {
       const port = portToOpen(option('port'));
       const check = await switchToTailscale(machine, tailscale, port, { login: flag('login') });
       if (check.state !== 'ready') {
@@ -249,7 +270,8 @@ const phoneTailscale: Command = {
         LEDGER_NOTE,
       ];
       return { data: { transport: 'tailscale', url: check.url, port }, text: lines.join('\n') };
-    }),
+    });
+  },
 };
 
 const phoneRelay: Command = {
