@@ -434,10 +434,9 @@ function Body({
   // ---- the decision ----
   const approval = decide?.approve;
   const back = decide?.back;
-  const sentHere = [...went.values()].filter((n) => n.state === 'sent').length;
-  // The comments the send-back takes: the page's own count, or what was sent from here if it has
-  // not read the item again yet.
-  const comments = Math.max(back?.comments ?? 0, sentHere);
+  // The comments the send-back takes, counted as the desk counts them: those on the item still to go
+  // with it, and those sent from here not read back yet. What waits in the queue is counted apart.
+  const comments = present.filter((n) => n.pending && queuedOf(n.id) === undefined).length;
   const flagged = [...review.changed, ...review.folded].filter((i) => status(i).verdict === 'fix');
   const bare = flagged.filter(
     (i) =>
