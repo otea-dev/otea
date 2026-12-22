@@ -49,7 +49,11 @@ describe.skipIf(!existsSync(templates))('the installer’s hold on the template'
   const once = () => lines(join(templates, 'include', 'allowOnlyOneInstallerInstance.nsh'));
   const ours = () => lines(join(desktop, 'build', 'installer.nsh'));
 
-  it('does all the template does when it is not replaced', () => {
+  // With PowerShell the template's search and kill are replaced by our own (installer-ending.test):
+  // theirs misses a single process («.Count», Windows PowerShell 5.1), takes a sibling folder's
+  // programs (Programs\OteaBeta) and ends the uninstaller run from the install folder. Without it
+  // theirs stands, which goes by the program's name. All measured on a CI runner.
+  it('searches its own way with PowerShell, and the template’s way without it', () => {
     const replaced = between(once(), '!ifmacrodef customCheckAppRunning', '!macroend');
     const theirs = replaced.slice(replaced.indexOf('!else') + 1, replaced.indexOf('!endif'));
     expect(theirs).toEqual([
@@ -57,35 +61,23 @@ describe.skipIf(!existsSync(templates))('the installer’s hold on the template'
       '!insertmacro _CHECK_APP_RUNNING',
     ]);
     const macro = between(ours(), '!macro customCheckAppRunning', '!macroend');
-    const at = macro.indexOf(theirs[0] as string);
-    expect(macro.slice(at, at + theirs.length)).toEqual(theirs);
-  });
-
-  // The template asks «(...).Count -gt 0», which Windows PowerShell 5.1 answers with no for a single
-  // process (measured on a CI runner): one `otea wait` or `otea mcp` alone outlived the update.
-  // What is left is ended by our own command, not the template's kill: that one ends the
-  // uninstaller too when the template runs it from the install folder.
-  it('ends a lone process, which the template’s search does not find', () => {
-    const macro = between(ours(), '!macro customCheckAppRunning', '!macroend');
-    expect(macro.slice(macro.indexOf('!insertmacro _CHECK_APP_RUNNING') + 1)).toEqual([
-      'Pop $INSTDIR',
+    expect(macro.slice(macro.indexOf(theirs[0] as string))).toEqual([
+      '!insertmacro IS_POWERSHELL_AVAILABLE',
       `\${If} $IsPowerShellAvailable == 0`,
-      '!insertmacro oteaEndLeft',
+      '!insertmacro oteaEndRunning',
+      `\${Else}`,
+      '!insertmacro _CHECK_APP_RUNNING',
       `\${EndIf}`,
     ]);
-    expect(ours().filter((line) => line.includes('KILL_PROCESS'))).toEqual([]);
-  });
-
-  // The template's search and kill take every program whose path starts with $INSTDIR, so a sibling
-  // folder's too (Programs\OteaBeta): they are given the folder with its backslash.
-  it('gives the template’s search the install folder with its backslash', () => {
-    const macro = between(ours(), '!macro customCheckAppRunning', '!macroend');
-    const before = macro.slice(0, macro.indexOf('!insertmacro IS_POWERSHELL_AVAILABLE'));
-    expect(before.slice(-2)).toEqual(['Push $INSTDIR', 'StrCpy $INSTDIR "$INSTDIR\\"']);
-    for (const name of ['FIND_PROCESS _FILE _RETURN', 'KILL_PROCESS _FILE _FORCE']) {
-      const body = between(once(), `!macro ${name}`, '!macroend');
-      expect(body.some((line) => line.includes("StartsWith('$INSTDIR'"))).toBe(true);
-    }
+    // What theirs does, and so what ours stands in for: search, ask, end. Nothing more to lose.
+    const check = between(once(), '!macro _CHECK_APP_RUNNING', '!macroend');
+    expect(
+      new Set(
+        check
+          .filter((line) => line.startsWith('!insertmacro'))
+          .map((line) => line.split(' ')[1]),
+      ),
+    ).toEqual(new Set(['FIND_PROCESS', 'KILL_PROCESS']));
   });
 
   it('brings in what the template leaves out when the macro is defined', () => {
