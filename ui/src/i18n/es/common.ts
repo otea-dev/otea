@@ -128,6 +128,13 @@ export const common = {
   // El agente para quien es la respuesta no está (otros sí).
   'listen.left':
     '{agent} no está atento ahora. Tu respuesta queda en el ítem: la lee quien lo tome.',
+  // No se sabe quién la tiene: no se nombra a nadie.
+  'listen.anyone': 'Tu respuesta queda en el ítem: la lee quien lo tome.',
+  // Quien tiene la respuesta tiene el ítem y lleva un rato sin dar señales: no se fue.
+  'listen.holds': '{agent} tiene este ítem; lo verá cuando vuelva.',
+  // Lo mismo, cuando Otea puede liberar el ítem si no vuelve: no se promete que lo verá.
+  'listen.mayFree':
+    '{agent} tiene este ítem. Si no vuelve, Otea lo libera y tu respuesta la lee quien lo tome.',
   'severity.bars': 'Gravedad {level} de 4',
   'severity.named': 'Gravedad {value}, {level} de 4',
 

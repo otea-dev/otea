@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -162,14 +162,33 @@ describe('the app with a server of another version running', () => {
     expect(await port.serverOfOther('0.9.2')).toBe(false);
   }, 60_000);
 
-  it('is not misled by a record whose process id another program has now', async () => {
-    older = await startOlderServer('npm', 'foreground');
-    // The record is from long before the process under its id started.
-    const before = new Date(Date.now() - 3_600_000);
-    utimesSync(join(home(), 'serve.json'), before, before);
+  // The boot time kept on Linux was read while the clock was an hour fast.
+  it.runIf(process.platform === 'linux')(
+    'knows that server on Linux, however the clock stood when the boot time was kept',
+    async () => {
+      older = await startOlderServer('npm', 'foreground');
+      const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+      const btime = Number(/^btime (\d+)/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1]);
+      writeFileSync(join(home(), 'boot.json'), JSON.stringify({ boot, at: (btime + 3600) * 1000 }));
 
-    expect(await syncPort().serverOfOther(OTEA_VERSION)).toBe(false);
-  }, 60_000);
+      expect(await syncPort().serverOfOther(OTEA_VERSION)).toBe(true);
+    },
+    60_000,
+  );
+
+  // Not on Linux, where a running recorded id is taken for the server (terminal-real.ts).
+  it.skipIf(process.platform === 'linux')(
+    'is not misled by a record whose process id another program has now',
+    async () => {
+      older = await startOlderServer('npm', 'foreground');
+      // The record is from long before the process under its id started.
+      const before = new Date(Date.now() - 3_600_000);
+      utimesSync(join(home(), 'serve.json'), before, before);
+
+      expect(await syncPort().serverOfOther(OTEA_VERSION)).toBe(false);
+    },
+    60_000,
+  );
 
   it('attaches to a server of its own version', async () => {
     older = await startOlderServer('npm', 'foreground', false, OTEA_VERSION, true);

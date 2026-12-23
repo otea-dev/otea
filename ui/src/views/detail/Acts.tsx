@@ -624,6 +624,9 @@ export function Acts({
         : Promise.reject(new Error('no way to answer'));
       sent.then(() => dropDraft(draftStore(), answerKey), refusedBy);
     };
+    // Who goes on with the answer is whoever Otea knows to have it (`item.answerFor`), not the
+    // holder: where it knows none, none is promised (B19).
+    const goesOn = item.asks ? item.answerFor : (agent ?? '—');
     const sendAnswer = voice.sends(give);
     // Beside a microphone the answer's button stands last, the microphone before it.
     const delegate =
@@ -635,7 +638,7 @@ export function Acts({
     body = (
       <section className="qa" data-key="qa" ref={qaBlock}>
         <div className="margin-label">
-          {t('sheet.qa.asks', { agent: agent ?? '—' })}
+          {t('sheet.qa.asks', { agent: item.asks?.by ?? agent ?? '—' })}
           <span>{ago}</span>
         </div>
         <div>
@@ -726,8 +729,8 @@ export function Acts({
               {voice.closing ? t('voice.sending') : t('sheet.qa.send')}
             </Button>
             {voice.button ? null : delegate}
-            {offline ? null : (
-              <span className="closeas">{t('sheet.qa.goesOn', { agent: agent ?? '—' })}</span>
+            {offline || !goesOn ? null : (
+              <span className="closeas">{t('sheet.qa.goesOn', { agent: goesOn })}</span>
             )}
           </div>
           {voice.box}
