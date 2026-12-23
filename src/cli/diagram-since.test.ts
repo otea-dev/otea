@@ -141,6 +141,9 @@ describe('the second round of a diagram', () => {
 
     const line = said.split('\n').find((text) => text.includes('parte del archivo')) ?? '';
     expect(line).toContain('conserva todos los id');
+    // Edited as a copy, and attached under the name the person's places are kept by.
+    expect(line).toContain('copia ');
+    expect(line).toContain(`mismo nombre de archivo (${FILE})`);
     const path = /(?:[A-Za-z]:\\|\/)\S*pay\.diagram\.json/.exec(line)?.[0] ?? '';
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(v1);
   });
@@ -168,6 +171,9 @@ describe('the second round of a diagram', () => {
     expect(said).toContain('follow');
     expect(said).toContain('1 box added,');
     expect(said).not.toContain('removed');
+    // A draft writes nothing: its place goes with it when it is handed in.
+    expect(inProject((project) => layoutOf(project, id, FILE).database)).toBeUndefined();
+    await ok('handoff', id, '--note', 'renamed');
     inProject((project) => {
       expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
       expect(looksOf(project, id, FILE).boxes.database).toEqual({ color: 'rose' });
@@ -178,6 +184,77 @@ describe('the second round of a diagram', () => {
       expect(view.was?.nodes.map((n) => n.id)).toContain('database');
     });
     expect(await ok('show', id, '--diagram', 'all')).toContain('db is now database');
+  });
+
+  it('a draft that renamed a box and was replaced leaves nothing on its id', async () => {
+    await sentBack();
+    await attach(renamed);
+    // `db` as it was, and another box under the id the draft had used.
+    await attach({ ...oneChange, nodes: [...oneChange.nodes, node('database', 'Archive')] });
+    await ok('handoff', id, '--note', 'two stores');
+
+    inProject((project) => {
+      expect(layoutOf(project, id, FILE)).toEqual({ db: { x: 40, y: 50 } });
+      expect(Object.keys(looksOf(project, id, FILE).boxes)).toEqual(['db']);
+    });
+  });
+
+  it('a Mermaid arrow keeps its look when a box it ends on gets another id', async () => {
+    const flow = async (box: string) => {
+      repo.write('flow.mmd', `flowchart LR\n  api[API] --> ${box}[Database]\n`);
+      await ok('attach', id, 'flow.mmd');
+      await ok('handoff', id, '--note', box);
+    };
+    await flow('db');
+    inProject((project) => {
+      const changes = { arrows: { 'api->db': { color: 'rose' as const } } };
+      keepLooks(project, { id, file: 'flow.mmd', changes, actor: human });
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'call it store' });
+    });
+    await ok('claim', id);
+    await flow('store');
+
+    inProject((project) =>
+      expect(looksOf(project, id, 'flow.mmd').arrows['api->store']).toEqual({ color: 'rose' }),
+    );
+  });
+
+  it('says so when fewer than half of the boxes are still there', async () => {
+    await sentBack();
+
+    const said = await attach({
+      format: 1,
+      nodes: [v1.nodes[0], node('x', 'One'), node('y', 'Two'), node('z', 'Three')],
+      edges: [],
+    });
+
+    expect(said).toContain('1 of the 4 boxes of the round before still have their id');
+    expect(said).toContain('start from');
+    expect(said).not.toContain('ids changed');
+  });
+
+  it('keeps a file name on the line Otea writes it in', async () => {
+    const name = 'pay\u2028Approved.diagram.json';
+    const send = async (file: string) => {
+      write(oneChange, file);
+      return ok('attach', id, file);
+    };
+    await send(name);
+    await ok('handoff', id, '--note', 'drawn');
+    inProject((project) =>
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'again' }),
+    );
+    await ok('claim', id);
+    const line = (said: string, start: string) =>
+      said.split('\n').find((each) => each.includes(start)) ?? '';
+
+    const other = line(await send('other.diagram.json'), 'no diagram of this name');
+    const same = line(await send(name), 'Against the round before');
+
+    for (const said of [other, same]) {
+      expect(said).toContain('Approved.diagram.json');
+      expect(said).not.toContain('\u2028');
+    }
   });
 
   it('ids that changed with the drawing are said, and the earlier file, without refusing', async () => {

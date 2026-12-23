@@ -68,6 +68,20 @@ describe('a box under another id', () => {
     expect(pairs(facts.changedIds)).toEqual(['db>store']);
   });
 
+  // Every box renamed and none told apart by its words: each is weighed against each.
+  it('answers at once for the largest diagram', () => {
+    const boxes = (id: string) => Array.from({ length: 200 }, (_, at) => `${id}${at}:Box`);
+    const arrows = (id: string) =>
+      Array.from({ length: 400 }, (_, at) => `${id}${at % 200}>${id}${(at * 7 + 1) % 200}`);
+    const before = doc(boxes('a'), arrows('a'));
+    const after = doc(boxes('b'), arrows('b'));
+    const started = performance.now();
+
+    sinceFacts(before, after);
+
+    expect(performance.now() - started).toBeLessThan(700);
+  });
+
   it('names a Mermaid arrow again with the box it follows', () => {
     const mermaid = (text: string) => {
       const read = readDiagramDoc(`flowchart LR\n${text}`, 'a.mmd');

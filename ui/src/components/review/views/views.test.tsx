@@ -695,6 +695,18 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
     expect(sized).toBe('1 change');
   });
 
+  it('counts on a card a box that only got another id as the same box', async () => {
+    serve(
+      'flowchart LR\n  a[API] --> db[Database]\n',
+      'flowchart LR\n  a[API] --> store[Database]\n  a --> q[Queue]\n',
+    );
+    const root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} compact />);
+    await until(() => root.querySelectorAll('.rv-diag-changes li').length > 0);
+    // The queue and its arrow; the database is neither removed nor added.
+    expect(sized).toBe('2 changes');
+    expect(root.querySelector('.rv-diag-changes')?.textContent).not.toContain('Database');
+  });
+
   it('says on a card what a proposal asks for, and marks no untouched box as changed', async () => {
     serve(flow, flow);
     const proposal = { op: 'remove', node: 'b', name: 'Pay' } as const;
