@@ -26,6 +26,7 @@ import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
 import { anim } from '../motion/anim.ts';
 import { Choreo, part } from '../motion/choreo.ts';
 import { reduced } from '../motion/reduced.ts';
+import { useStanding } from '../motion/standing.ts';
 import { keepRevealed } from '../phone/reveal.ts';
 import { stateWord, valueWord } from '../preset-words.ts';
 import { approvalWaitWords } from '../refusals.ts';
@@ -340,6 +341,7 @@ export function Notes({
   const [text, setText] = useState('');
   const el = useRef<HTMLDivElement>(null);
   const ch = useRef<Choreo | null>(null);
+  const standing = useStanding();
   if (open && !mounted) setMounted(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on open, close and mount
   useLayoutEffect(() => {
@@ -370,7 +372,7 @@ export function Notes({
     } else if (ch.current) {
       const c = ch.current;
       c.go(0).then((latest) => {
-        if (latest && c.dir === 0) {
+        if (standing.current && latest && c.dir === 0) {
           ch.current = null;
           setMounted(false);
         }
@@ -1024,6 +1026,7 @@ export function Triage() {
   const root = useRef<HTMLDivElement>(null);
   // The card flying onto its pile now: its place on the pile is made as it leaves.
   const [landing, setLanding] = useState<PileEntry | undefined>(undefined);
+  const standing = useStanding();
 
   const s = pass ?? triStart([]);
   const cur = triCurrent(s);
@@ -1303,6 +1306,7 @@ export function Triage() {
         });
     }
     (out?.done ?? Promise.resolve()).then(() => {
+      if (!standing.current) return;
       flying.current = null;
       flight.current = null;
       frozen.current.delete(id);

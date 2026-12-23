@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Choreo, part } from '../../motion/choreo.ts';
+import { useStanding } from '../../motion/standing.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import { useEscape } from '../escape.ts';
 import { focusFirst, onDialogTab, returnFocus } from './focus.ts';
@@ -26,6 +27,7 @@ export function Dialog({ open, label, onClose, size = 'sm', className, children 
   const scrim = useRef<HTMLDivElement>(null);
   const choreo = useRef<Choreo | null>(null);
   const focusBack = useRef<HTMLElement | null>(null);
+  const standing = useStanding();
   if (open && !mounted) setMounted(true);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on open, close and mount
@@ -93,7 +95,7 @@ export function Dialog({ open, label, onClose, size = 'sm', className, children 
     } else if (choreo.current) {
       const ch = choreo.current;
       ch.go(0).then((latest) => {
-        if (latest && ch.dir === 0) {
+        if (standing.current && latest && ch.dir === 0) {
           choreo.current = null;
           setMounted(false);
           returnFocus(focusBack.current);

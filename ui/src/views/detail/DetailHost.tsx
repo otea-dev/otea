@@ -15,6 +15,7 @@ import { C, F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { relayoutList } from '../../motion/relayout.ts';
+import { useStanding } from '../../motion/standing.ts';
 import { T, Tt } from '../../motion/time.ts';
 import { syncNow } from '../../offline/sync-state.ts';
 import { DotBar } from '../../scrollbar/DotBar.tsx';
@@ -197,6 +198,7 @@ export function DetailHost() {
   const sheetRef = useRef<HTMLElement>(null);
   const dividerRef = useRef<HTMLDivElement>(null);
   const linkRef = useRef<SVGSVGElement>(null);
+  const standing = useStanding();
   const S = useRef({
     phase: null as null | 'open' | 'closing',
     frame: null as Choreo | null,
@@ -309,7 +311,7 @@ export function DetailHost() {
     const frame = st.frame;
     void st.inner?.go(0);
     void frame?.go(0).then((latest) => {
-      if (latest && st.phase === 'closing' && st.frame === frame) finish();
+      if (standing.current && latest && st.phase === 'closing' && st.frame === frame) finish();
     });
     if (!frame) finish();
   };
@@ -351,7 +353,7 @@ export function DetailHost() {
         fill: 'forwards',
       }).finished.then(
         () => {
-          if (--left === 0 && st.phase === 'closing') finish();
+          if (standing.current && --left === 0 && st.phase === 'closing') finish();
         },
         () => undefined,
       );

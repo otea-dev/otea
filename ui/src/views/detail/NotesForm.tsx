@@ -4,6 +4,7 @@ import { Button, useEscape } from '../../kit/index.ts';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../../kit/send-keys.ts';
 import { Choreo } from '../../motion/choreo.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { useStanding } from '../../motion/standing.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
 import { draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import { notesParts } from './notes-parts.ts';
@@ -69,6 +70,7 @@ export function NotesForm({
   };
   const gone = useRef(onGone);
   gone.current = onGone;
+  const standing = useStanding();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on open and close
   useLayoutEffect(() => {
@@ -90,7 +92,7 @@ export function NotesForm({
       const c = ch.current;
       button?.focus({ preventScroll: true });
       void c.go(0).then((latest) => {
-        if (latest && c.dir === 0) {
+        if (standing.current && latest && c.dir === 0) {
           c.cancel();
           ch.current = null;
           gone.current();

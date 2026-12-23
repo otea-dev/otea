@@ -10,6 +10,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Choreo, type Part, part } from '../../motion/choreo.ts';
 import { clamp } from '../../motion/curves.ts';
+import { useStanding } from '../../motion/standing.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import { useEscape } from '../escape.ts';
 import { type Place, placer } from './anchors.ts';
@@ -115,6 +116,7 @@ export function Pop({
   // Its trigger, kept past a close that clears it (a menu whose anchor is its open state).
   const trigger = useRef(anchor);
   if (anchor) trigger.current = anchor;
+  const standing = useStanding();
   if (open && !mounted) setMounted(true);
 
   // Open: place it, lead the line from the trigger's centre, run the gesture. Close: the mirror,
@@ -149,7 +151,7 @@ export function Pop({
       if (active === document.body || node.contains(active)) returnFocus(trigger.current);
       const ch = choreo.current;
       ch.go(0).then((latest) => {
-        if (latest && ch.dir === 0) {
+        if (standing.current && latest && ch.dir === 0) {
           choreo.current = null;
           setMounted(false);
         }

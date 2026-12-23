@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } fro
 import { drawIn, retract } from '../lanes/draw-in.ts';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
+import { useStanding } from '../motion/standing.ts';
 import { DotBar } from '../scrollbar/DotBar.tsx';
 import { revive } from './view-revive.ts';
 import { useWorkspace } from './workspace.ts';
@@ -70,6 +71,7 @@ export function ViewHost({ viewKey, kind, children }: ViewHostProps) {
   const [leaving, setLeaving] = useState<(Entry & { kind: string })[]>([]);
   const current = useRef<Entry & { kind: string }>({ key: viewKey, node: children, kind });
   const els = useRef(new Map<string, HTMLDivElement>());
+  const standing = useStanding();
   const changed = current.current.key !== viewKey;
   if (changed) {
     const was = current.current;
@@ -95,9 +97,11 @@ export function ViewHost({ viewKey, kind, children }: ViewHostProps) {
       const el = els.current.get(e.key);
       if (!el || el.dataset.leavingStarted) continue;
       el.dataset.leavingStarted = '1';
-      leave(el).then(() => setLeaving((l) => l.filter((x) => x.key !== e.key)));
+      leave(el).then(() => {
+        if (standing.current) setLeaving((l) => l.filter((x) => x.key !== e.key));
+      });
     }
-  }, [leaving]);
+  }, [leaving, standing]);
 
   const shown = [
     ...leaving.filter((e) => e.key !== viewKey).map((e) => ({ ...e, gone: true })),
