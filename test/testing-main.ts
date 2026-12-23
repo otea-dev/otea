@@ -5,8 +5,10 @@
 import '../src/cli/started-by.ts';
 import '../src/cli/quiet-warnings.ts';
 import { run } from '../src/cli/run.ts';
+import { assertOwnHome } from './own-home.ts';
 import { personsTerminal } from './testing-table.ts';
 
+assertOwnHome();
 const interrupt = new AbortController();
 process.once('SIGINT', () => interrupt.abort());
 
