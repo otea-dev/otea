@@ -93,7 +93,10 @@ export async function until(ready: () => boolean, ms = 30_000): Promise<boolean>
 
 // Everything `pid` started, and what those did, as the system lists it now.
 function descendants(pid: number): number[] {
-  const rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })
+  const rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], {
+    encoding: 'utf8',
+    windowsHide: true,
+  })
     .trim()
     .split('\n')
     .map((row) => row.trim().split(/\s+/).map(Number));
