@@ -21,6 +21,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
+import { watchFailedViews } from './failed-views.mjs';
 import { toastOverReview } from './over-review.mjs';
 
 const exec = promisify(execFile);
@@ -171,8 +172,9 @@ async function startDesk(port) {
   };
 }
 
+// What a page threw, and every view it showed as failed, at any step.
 const errors = [];
-const watch = (page) => page.on('pageerror', (error) => errors.push(error.message));
+const watch = (page) => watchFailedViews(page, errors);
 const dismiss = async (page) => {
   for (const name of ['Entendido', 'Ahora no']) {
     const button = page.getByRole('button', { name, exact: true }).first();
@@ -187,7 +189,7 @@ async function deskPage(browser, server, scheme) {
     locale: 'es-AR',
   });
   const page = await context.newPage();
-  watch(page);
+  await watch(page);
   await page.goto(server.link);
   await page.locator('.app').waitFor();
   return { context, page };
@@ -211,7 +213,7 @@ async function pairPhone(browser, server, port, desk, scheme) {
     locale: 'es-AR',
   });
   const page = await context.newPage();
-  watch(page);
+  await watch(page);
   await page.goto(`http://${LAN}:${port}/pair#code=${code}`);
   await page.getByRole('button', { name: 'Emparejar este teléfono' }).tap();
   await page.getByRole('button', { name: 'Abrir Otea' }).tap();
@@ -261,12 +263,17 @@ const drawn = async (page, name) => {
   // Seen: it stays there for a moment.
   await sleep(1400);
 };
-// The whole of a card passes the screen: a tall one is seen no other way.
+// The whole of a card passes the screen: a tall one is seen no other way. It goes on until the
+// card's end stands over the column's foot padding: the stuck actions rest that far up, and until
+// then they cover the last lines of the content, which are not counted as seen.
 const through = async (page, name) => {
   for (let step = 0; step < 40; step++) {
     const more = await card(page, name).evaluate((el) => {
       const feed = el.closest('.rvp-feed');
-      const left = el.getBoundingClientRect().bottom - feed.getBoundingClientRect().bottom;
+      const foot =
+        feed.getBoundingClientRect().bottom -
+        Number.parseFloat(getComputedStyle(feed).paddingBottom);
+      const left = el.getBoundingClientRect().bottom - foot;
       if (left <= 1) return false;
       feed.scrollTop += Math.min(left, feed.clientHeight / 3);
       return true;
@@ -474,6 +481,8 @@ async function main() {
 
     // See each file, the recording frame by frame, the PDF's words.
     await walk(page, 'telefono-light');
+    // Walking the column is enough: the whole view, opened next, is not what counts a file.
+    assert.match(await pill(page), /todo visto/);
     await pdfText(page, 'telefono-light-pdf-texto');
     console.log(`after walking: ${await pill(page)}`);
     assert.match(await pill(page), /todo visto/);
@@ -668,9 +677,13 @@ async function main() {
       }
     }
 
-    assert.deepEqual(errors, [], 'a page threw');
+    assert.deepEqual(errors, [], 'a page threw or showed a failed view');
     await desk.context.close();
     console.log('phone review e2e ok');
+  } catch (error) {
+    // A view that failed is why a later step finds nothing: said with the step that failed.
+    if (errors.length) console.error(`a page failed: ${errors.join(' | ')}`);
+    throw error;
   } finally {
     await browser.close();
     server?.stop();
