@@ -1,0 +1,86 @@
+# Temporary: watches the unit halves on a macOS runner, with and without job control. Removed before
+# this branch lands.
+name: macOS probe
+on:
+  push:
+    branches: [ci/macos-processes]
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { try: u1-job, shard: 1, control: job }
+          - { try: u1-plain, shard: 1, control: plain }
+          - { try: u2-job, shard: 2, control: job }
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: A unit half, watched
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TRY: ${{ matrix.try }}
+          SHARD: ${{ matrix.shard }}
+          CONTROL: ${{ matrix.control }}
+        run: |
+          log="$RUNNER_TEMP/tests.log"
+          : > "$log"
+          npx vitest list --filesOnly --project unit --shard="$SHARD/2" | sed 's/^\[unit\] //' | grep -E '\.test\.' | sed "s|^$PWD/||" | sort > "$RUNNER_TEMP/files.txt"
+          cat > "$RUNNER_TEMP/probe.sh" <<'PROBE'
+          start=$(date +%s)
+          n=0
+          say() { gh api "repos/$GH_REPO/statuses/$GITHUB_SHA" -f state=success -f context="probe $TRY $1" -f description="$(echo "$2" | cut -c1-140)" --silent || true; }
+          while true; do
+            t=$(( $(date +%s) - start ))
+            load=$(sysctl -n vm.loadavg | tr -d '{}' | awk '{print $1"/"$2"/"$3}')
+            mem=$(vm_stat | awk '
+              /page size of/ {size=$8}
+              /Pages free/ {free=$3} /Pages speculative/ {spec=$3} /occupied by compressor/ {comp=$5}
+              END {m=size/1048576; printf "free=%d compressed=%d", (free+spec)*m, comp*m}')
+            swap=$(sysctl -n vm.swapusage | awk '{print $6}')
+            ps -Ao pid=,ppid=,pgid=,state=,pcpu=,rss=,etime=,command= > "$RUNNER_TEMP/ps.txt"
+            procs=$(wc -l < "$RUNNER_TEMP/ps.txt" | tr -d ' ')
+            sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/tests.log" | grep -aoE '(src|ui/src|desktop/src|test|scripts|\.github)/[A-Za-z0-9_./-]+\.test\.[a-z]+' | sort -u > "$RUNNER_TEMP/seen.txt"
+            missing=$(comm -23 "$RUNNER_TEMP/files.txt" "$RUNNER_TEMP/seen.txt" | wc -l | tr -d ' ')
+            line="t=${t}s load=$load $mem swap=$swap procs=$procs missing=$missing"
+            echo "PROBE $line"
+            sort -k6 -rn "$RUNNER_TEMP/ps.txt" | head -4 | cut -c1-200 | sed 's/^/PROBE   rss /'
+            if [ $(( n % 4 )) -eq 0 ]; then
+              say now "$line"
+              say top "$(sort -k6 -rn "$RUNNER_TEMP/ps.txt" | head -3 | awk '{printf "%s:%dMB:%s:%s%% ", $1, $6/1024, $7, $5}')"
+              if [ "$missing" -le 12 ]; then
+                say left "$(comm -23 "$RUNNER_TEMP/files.txt" "$RUNNER_TEMP/seen.txt" | sed 's|.*/||; s|\.test\..*||' | tr '\n' ' ')"
+              fi
+            fi
+            n=$(( n + 1 ))
+            sleep 15
+          done
+          PROBE
+          bash "$RUNNER_TEMP/probe.sh" &
+          watcher=$!
+          code=0
+          if [ "$CONTROL" = job ]; then
+            set -m
+            npx vitest run --project unit --shard="$SHARD/2" --reporter=verbose > >(tee "$log") 2>&1 &
+            tests=$!
+            trap 'kill -TERM -- -"$tests" 2>/dev/null' INT TERM
+            wait "$tests" || code=$?
+          else
+            npx vitest run --project unit --shard="$SHARD/2" --reporter=verbose > >(tee "$log") 2>&1 || code=$?
+          fi
+          echo "PROBE vitest ended with $code"
+          kill -KILL "$watcher" 2>/dev/null || true
+          exit "$code"
