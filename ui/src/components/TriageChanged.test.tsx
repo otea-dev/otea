@@ -9,7 +9,7 @@ afterEach(() => setLanguage('en'));
 const changed = (id: number, kind: Evidence['kind'], filename: string): Evidence => ({
   id,
   itemId: 'PIE-3',
-  role: null,
+  role: 'single',
   module: null,
   kind,
   filename,
