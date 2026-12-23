@@ -205,16 +205,92 @@ const under = (box: Rect, names: readonly Rect[]) =>
     (n) => cx(box) > n.x - 7 && cx(box) < n.x + n.w + 7 && n.y < box.y && box.y - (n.y + n.h) < OUT,
   );
 
-// Every link's route. The ports of one side are spread along it in the order of where they go, so
-// two arrows out of a box do not cross at its edge. `names` are the zones' names, which no arrow
-// runs through.
+// One arrow at a side of a box: its start or its end, and where the box at the other end lies.
+type End = { id: string; end: 0 | 1; other: number };
+// The arrows of each side, in the order their ports stand along it.
+type Order = ReadonlyMap<string, readonly End[]>;
+
+const sideOf = (key: string) => key.slice(-1) as Side;
+
+// Which way an arrow goes once out of its port (or before it comes into it), toward the start of
+// the side (-1), straight (0) or toward its end (1), and how far from the box it turns there.
+function turn(points: readonly Point[], end: 0 | 1, side: Side) {
+  const [along, out] = horizontal(side) ? (['y', 'x'] as const) : (['x', 'y'] as const);
+  const walk = end === 0 ? points : [...points].reverse();
+  const port = walk[0] as Point;
+  const i = walk.findIndex((p) => Math.abs(p[along] - port[along]) > 0.5);
+  if (i < 0) return { way: 0, depth: 0 };
+  return {
+    way: Math.sign((walk[i] as Point)[along] - port[along]),
+    depth: Math.abs((walk[i - 1] as Point)[out] - port[out]),
+  };
+}
+
+// The order the routes ask for: those that turn toward the start of a side come first, the nearest
+// turn outermost, and the same at its end. None where every side already stands so.
+function reordered(order: Order, paths: ReadonlyMap<string, Path>): Order | undefined {
+  const next = new Map(order);
+  let changed = false;
+  for (const [key, list] of order) {
+    if (list.length < 2 || !list.every((e) => paths.has(e.id))) continue;
+    const at = new Map(
+      list.map((e) => [e, turn((paths.get(e.id) as Path).points, e.end, sideOf(key))]),
+    );
+    const sorted = [...list].sort((p, q) => {
+      const a = at.get(p) as { way: number; depth: number };
+      const b = at.get(q) as { way: number; depth: number };
+      return a.way - b.way || (a.depth - b.depth) * -a.way;
+    });
+    if (sorted.every((e, i) => e === list[i])) continue;
+    next.set(key, sorted);
+    changed = true;
+  }
+  return changed ? next : undefined;
+}
+
+// Whether a level run of one path passes through an upright run of the other.
+function crosses(a: readonly Point[], b: readonly Point[]): boolean {
+  for (let i = 1; i < a.length; i++)
+    for (let j = 1; j < b.length; j++) {
+      const [p, q, r, s] = [a[i - 1], a[i], b[j - 1], b[j]] as [Point, Point, Point, Point];
+      const level = Math.abs(q.y - p.y) < 0.5;
+      if (level === Math.abs(s.y - r.y) < 0.5) continue;
+      const [h1, h2, v1, v2] = level ? [p, q, r, s] : [r, s, p, q];
+      if (
+        v1.x > Math.min(h1.x, h2.x) &&
+        v1.x < Math.max(h1.x, h2.x) &&
+        h1.y > Math.min(v1.y, v2.y) &&
+        h1.y < Math.max(v1.y, v2.y)
+      )
+        return true;
+    }
+  return false;
+}
+
+// How many pairs of arrows that share a side of a box cross.
+function tangles(order: Order, paths: ReadonlyMap<string, Path>): number {
+  let count = 0;
+  for (const list of order.values())
+    list.forEach((e, i) => {
+      for (const o of list.slice(i + 1)) {
+        const a = paths.get(e.id);
+        const b = paths.get(o.id);
+        if (a && b && crosses(a.points, b.points)) count++;
+      }
+    });
+  return count;
+}
+
+// Every link's route. The ports of one side are spread along it in the order of where the arrows go
+// once routed, so two of them do not cross on their way out of a box or into it. `names` are the
+// zones' names, which no arrow runs through.
 export function routeAll(
   boxes: ReadonlyMap<string, Shaped>,
   links: readonly Link[],
   only?: ReadonlySet<string>,
   names: readonly Rect[] = [],
 ): Map<string, Route> {
-  const ends = new Map<string, { id: string; end: 0 | 1; other: number }[]>();
+  const ends = new Map<string, End[]>();
   const chosen = new Map<string, [Side, Side]>();
   for (const l of links) {
     const a = boxes.get(l.from);
@@ -233,40 +309,60 @@ export function routeAll(
     put(l.from, s[0], 0, b);
     put(l.to, s[1], 1, a);
   }
-  const ports = new Map<string, { p: Point; slot: number }>();
-  for (const [key, list] of ends) {
-    const [node, side] = [key.slice(0, key.lastIndexOf('|')), key.slice(-1) as Side];
-    const r = boxes.get(node) as Shaped;
+  for (const list of ends.values())
     list.sort((p, q) => p.other - q.other || p.id.localeCompare(q.id));
-    const span = horizontal(side) ? r.h : r.w;
-    const step = Math.min(horizontal(side) ? 13 : 28, (span - 16) / Math.max(1, list.length - 1));
-    list.forEach((e, i) => {
-      // On the outline of its shape, not on the box around it.
-      const at = (r.edge ?? flush)(side, (i - (list.length - 1) / 2) * step);
-      const p =
-        side === 'l'
-          ? { x: r.x + at.in, y: cy(r) + at.off }
-          : side === 'r'
-            ? { x: r.x + r.w - at.in, y: cy(r) + at.off }
-            : side === 't'
-              ? { x: cx(r) + at.off, y: r.y + at.in }
-              : { x: cx(r) + at.off, y: r.y + r.h - at.in };
-      ports.set(`${e.id}|${e.end}`, { p, slot: i - (list.length - 1) / 2 });
-    });
-  }
   const all = [...boxes];
-  const paths: Path[] = [];
-  for (const l of links) {
-    if (only && !only.has(l.id)) continue;
-    const s = chosen.get(l.id);
-    const a = ports.get(`${l.id}|0`);
-    const b = ports.get(`${l.id}|1`);
-    if (!s || !a || !b) continue;
-    const obstacles: Rect[] = [...names];
-    for (const [id, r] of all) if (id !== l.from && id !== l.to) obstacles.push(groundOf(r));
-    const points = between(a.p, s[0], b.p, s[1], obstacles, (a.slot + b.slot) * 7);
-    paths.push({ id: l.id, points, obstacles });
+  const draw = (order: Order, wanted: ReadonlySet<string> | undefined) => {
+    const ports = new Map<string, { p: Point; slot: number }>();
+    for (const [key, list] of order) {
+      const side = sideOf(key);
+      const r = boxes.get(key.slice(0, key.lastIndexOf('|'))) as Shaped;
+      const span = horizontal(side) ? r.h : r.w;
+      const step = Math.min(horizontal(side) ? 13 : 28, (span - 16) / Math.max(1, list.length - 1));
+      list.forEach((e, i) => {
+        // On the outline of its shape, not on the box around it.
+        const at = (r.edge ?? flush)(side, (i - (list.length - 1) / 2) * step);
+        const p =
+          side === 'l'
+            ? { x: r.x + at.in, y: cy(r) + at.off }
+            : side === 'r'
+              ? { x: r.x + r.w - at.in, y: cy(r) + at.off }
+              : side === 't'
+                ? { x: cx(r) + at.off, y: r.y + at.in }
+                : { x: cx(r) + at.off, y: r.y + r.h - at.in };
+        ports.set(`${e.id}|${e.end}`, { p, slot: i - (list.length - 1) / 2 });
+      });
+    }
+    const drawn = new Map<string, Path>();
+    for (const l of links) {
+      if (wanted && !wanted.has(l.id)) continue;
+      const s = chosen.get(l.id);
+      const a = ports.get(`${l.id}|0`);
+      const b = ports.get(`${l.id}|1`);
+      if (!s || !a || !b) continue;
+      const obstacles: Rect[] = [...names];
+      for (const [id, r] of all) if (id !== l.from && id !== l.to) obstacles.push(groundOf(r));
+      const points = between(a.p, s[0], b.p, s[1], obstacles, (a.slot + b.slot) * 7);
+      drawn.set(l.id, { id: l.id, points, obstacles });
+    }
+    return drawn;
+  };
+  // While a box is held, the arrows that share a side with its own are routed too: they say the
+  // order of that side.
+  const wanted =
+    only &&
+    new Set(
+      [...ends.values()]
+        .filter((list) => list.some((e) => only.has(e.id)))
+        .flatMap((list) => list.map((e) => e.id)),
+    );
+  let drawn = draw(ends, wanted);
+  const better = reordered(ends, drawn);
+  if (better) {
+    const again = draw(better, wanted);
+    if (tangles(better, again) < tangles(ends, drawn)) drawn = again;
   }
+  const paths = [...drawn.values()].filter((p) => !only || only.has(p.id));
   // While a box is held only its arrows are drawn again: apart from the rest, they stay as found.
   if (!only) separate(paths);
   const out = new Map<string, Route>();
