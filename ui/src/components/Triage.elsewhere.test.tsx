@@ -5,7 +5,15 @@ import { type App, AppTestProvider } from '../app/context.tsx';
 import { ago, item, moved, you } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
-import { buttonNamed, type Mounted, mount, press, settle, stubServer } from '../test-dom.tsx';
+import {
+  buttonNamed,
+  type Mounted,
+  mount,
+  nothingLeft,
+  press,
+  settle,
+  stubServer,
+} from '../test-dom.tsx';
 import type { ItemView, Move } from '../types.ts';
 import { Triage } from './Triage.tsx';
 
@@ -47,7 +55,7 @@ beforeEach(() => {
   localStorage.setItem('otea.motion', 'reduced');
   stubServer((path) => {
     const id = path.split('/').pop();
-    return [a, b, c].filter((it) => it.id === id).map(view)[0];
+    return nothingLeft(path) ?? [a, b, c].filter((it) => it.id === id).map(view)[0];
   });
 });
 

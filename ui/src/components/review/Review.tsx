@@ -14,10 +14,12 @@ import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import { useEscape } from '../../kit/escape.ts';
 import { Icon } from '../../kit/Icon.tsx';
-import { focusFirst, onDialogTab, returnFocus } from '../../kit/pop/focus.ts';
+import { focusFirst, holdTab, returnFocus } from '../../kit/pop/focus.ts';
 import { toast } from '../../kit/pop/toast.tsx';
 import { reduced } from '../../motion/reduced.ts';
 import { captureId } from '../../offline/capture-queue.ts';
+import { takeLost } from '../../offline/marks-queue.ts';
+import { useQueue } from '../../offline/queue-store.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import type { Evidence } from '../../types.ts';
 import { NoteBox } from '../annotate/NoteBox.tsx';
@@ -60,7 +62,7 @@ import {
 } from './notes.ts';
 import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
 import { useAskBeforeTakingBack } from './take-back.tsx';
-import { askKey, forgetDrafts, settleDrafts, useDrafts } from './unsent.ts';
+import { askKey, forgetDrafts, settleDrafts, useDrafts, useUnsentIn } from './unsent.ts';
 import { useHandIn } from './use-hand-in.ts';
 import { rv } from './words.ts';
 import { mv } from './words-media.ts';
@@ -319,14 +321,23 @@ function Shell({
     ? (writing.key ?? targetOf(writing.item, writing.evidence, writing.anchor))
     : '';
   const [drafts, keepDrafts] = useDrafts<Draft>(app?.project?.id, itemId);
+  // What this device still holds of the item: its queued notes, and verdicts that did not arrive.
+  const held = useUnsentIn(app?.project?.id, itemId);
+  const [lost, setLost] = useState(0);
+  const projectId = app?.project?.id;
+  useEffect(() => {
+    const gone = takeLost(projectId, itemId);
+    if (gone > 0) setLost((n) => n + gone);
+  }, [projectId, itemId]);
   const forget = (key: string) => keepDrafts((all_) => all_.delete(key));
-  // What was kept is judged against the notes the item has now.
+  // What was kept is judged against the notes the item has now, and what still waits in the queue.
+  const queue = useQueue();
   useEffect(() => {
     if (left && isPending)
       settleDrafts(app?.project?.id, itemId, {
         thread: left,
         pending: isPending,
-        queued: () => true,
+        queued: (id) => !queue.read || queue.captures.some((c) => c.id === id),
       });
   });
   // Written before the hand-off on the screen arrived.
@@ -479,8 +490,9 @@ function Shell({
     unseen: count.unseen,
     total: count.total,
     flagged: flagged.length,
-    notes: pending.length + unsaved.length,
+    notes: pending.length + unsaved.length + held.waiting + held.refused,
     questions,
+    verdicts: held.verdicts,
     ...(data.hand ? {} : { unread: true }),
   };
   const approval = decide?.approve;
@@ -504,7 +516,15 @@ function Shell({
   // biome-ignore lint/correctness/useExhaustiveDependencies: each of them unsettles the question
   useEffect(
     () => setAsked(null),
-    [what.flagged, what.notes, questions, newer?.handoff, data.hand?.handoff, decide?.warn],
+    [
+      what.flagged,
+      what.notes,
+      questions,
+      what.verdicts,
+      newer?.handoff,
+      data.hand?.handoff,
+      decide?.warn,
+    ],
   );
   useEffect(() => {
     if (!asked) return;
@@ -708,6 +728,7 @@ function Shell({
     if (node && !node.contains(document.activeElement)) focusFirst(node);
     return () => returnFocus(was);
   }, []);
+  useEffect(() => holdTab(() => root.current), []);
   // What the keyboard was on may be gone with the item: it stays inside the review.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each item shown
   useEffect(() => {
@@ -1134,7 +1155,6 @@ function Shell({
         aria-label={`${rv('title')} · ${itemId}`}
         tabIndex={-1}
         data-notes={writes ? 'on' : 'off'}
-        onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
       >
         <header className="rv-top">
           {/* The way back names the task the review is of; a cross would only close it. */}
@@ -1268,6 +1288,11 @@ function Shell({
             {warn ? (
               <p className="rv-ask" role="alert">
                 {warn}
+              </p>
+            ) : null}
+            {lost > 0 ? (
+              <p className="rv-ask" role="status">
+                {mv('phone.lostVerdicts', { count: lost })}
               </p>
             ) : null}
             {olderWords > 0 ? (

@@ -15,6 +15,7 @@ import { sizeLabel } from '../projects.ts';
 import type { RepoSettings, ProjectSettings as Settings } from '../types.ts';
 import { TechDetails } from './AgentPrompt.tsx';
 import { AssistantAgentsSetting } from './AssistantAgentsSetting.tsx';
+import { BrowsersSetting } from './BrowsersSetting.tsx';
 import { ChecksSetting } from './ChecksSetting.tsx';
 import { CopyGlyph } from './CopyCommand.tsx';
 import { DiskSpaceSetting } from './DiskSpaceSetting.tsx';
@@ -413,6 +414,7 @@ export function ProjectSettings({ version, connection, canWrite }: ProjectSettin
         onPreferences={() => app.go({ view: 'preferences' })}
         about={<VersionLine />}
         checks={<ChecksSetting canWrite={canWrite} version={version} connection={connection} />}
+        browsers={canWrite ? <BrowsersSetting version={version} connection={connection} /> : null}
         // Only the signed-in desk reads it (src/server/disk-api.ts).
         space={canWrite ? <DiskSpaceSetting version={version} connection={connection} /> : null}
         phone={
@@ -436,6 +438,7 @@ export function SettingsBody({
   onPreferences,
   phone,
   checks,
+  browsers,
   space,
   about,
 }: {
@@ -446,6 +449,8 @@ export function SettingsBody({
   phone: ReactNode;
   // What Otea runs when an agent hands in: a live panel that reads the server itself.
   checks?: ReactNode;
+  // The browsers signed in: a live panel, the signed-in desk's alone.
+  browsers?: ReactNode;
   // Disk space: a live panel that reads the server itself.
   space?: ReactNode;
   // The version line, last and quiet: not a section of its own.
@@ -530,6 +535,11 @@ export function SettingsBody({
       >
         {phone}
       </Section>
+      {browsers ? (
+        <Section name={t('browsers.section')} sub={t('browsers.sectionSub')}>
+          {browsers}
+        </Section>
+      ) : null}
       {space ? (
         <Section
           name={t('space.section')}

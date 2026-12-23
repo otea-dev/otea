@@ -814,6 +814,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   );
   const unseen = approveChoice && deciding ? (counted ?? unopenedOf(reader.files, seen)) : null;
   const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
+  // An approval asks while it does not know: not read, and nothing not opened here to ask about.
+  const unread = !!(approveChoice && deciding) && counted === undefined && !unseen?.unopened;
   const barRequired = live ? evidenceGaps(live, item).required.length : 0;
   // What a review marked «needs a change», and what it holds that no send took, is held back here
   // too, with the review closed.
@@ -822,6 +824,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const askingLine =
     v2Reason({
       unseen: barUnseen,
+      unread,
       flagged,
       required: barRequired,
       notes: reviewComments.length,
@@ -837,6 +840,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     return v2Caution({
       group,
       unseen: barUnseen,
+      unread,
       flagged,
       required: barRequired,
       notes: reviewComments.length,

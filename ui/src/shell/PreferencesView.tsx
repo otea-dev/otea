@@ -18,6 +18,10 @@ import { prefsScope } from './prefs-model.ts';
 const StylePreference = lazy(() =>
   import('../diagram-live/StylePreference.tsx').then((m) => ({ default: m.StylePreference })),
 );
+// Dictation's section comes with dictation's own chunk, not with the app's first load.
+const VoiceSettings = lazy(() =>
+  import('../voice/VoiceSettings.tsx').then((m) => ({ default: m.VoiceSettings })),
+);
 
 // The Preferences page (`#/preferences`): what is yours on this browser, as against the project's
 // Settings. The pop at the rail's foot holds the quick three and leads here for the rest. Sections,
@@ -92,6 +96,11 @@ export function PreferencesView({
           </button>
         </PageSection>
         <NotifyGroup />
+        <PageSection name={t('voice.section')} stack>
+          <Suspense fallback={null}>
+            <VoiceSettings />
+          </Suspense>
+        </PageSection>
         {wantsInstallLine(app.phone) ? (
           <PageSection name={t('prefs.sec.app')} stack>
             <InstallHint />

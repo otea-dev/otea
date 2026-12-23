@@ -206,7 +206,11 @@ describe('sendWith', () => {
     const send = sendWith(
       answer(422, { error: { code: 'invalid_fields', message: 'Needs a title' } }),
     );
-    expect(await send(capture('a', 1))).toEqual({ kind: 'refused', message: 'Needs a title' });
+    expect(await send(capture('a', 1))).toEqual({
+      kind: 'refused',
+      message: 'Needs a title',
+      code: 'invalid_fields',
+    });
   });
 });
 
@@ -350,6 +354,8 @@ describe('a review note in the queue', () => {
     expect(JSON.parse(String(init.body))).toEqual({
       text: review.review?.text,
       anchor: review.review?.anchor,
+      // Which writing of the note this is: a later one changes it (src/server/note-once.ts).
+      rev: 1,
     });
     expect(titleOf(review)).toBe('El botón queda tapado');
   });

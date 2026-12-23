@@ -31,7 +31,9 @@ import {
   homeFirst,
   networkFirst,
   newLink,
+  RUNTIME_CACHE,
   rememberProject,
+  renewRuntime,
   SHELL_CACHE,
   shellCache,
   shellNames,
@@ -42,6 +44,7 @@ import {
 
 declare const __OTEA_VERSION__: string;
 declare const __OTEA_PRECACHE__: string[];
+declare const __OTEA_RUNTIME__: string[];
 
 // The few service-worker calls this file makes: the DOM's types do not describe a worker's scope.
 type ExtendableEvent = Event & { waitUntil(promise: Promise<unknown>): void };
@@ -77,6 +80,7 @@ const sw = self as unknown as Scope;
 const VERSION = __OTEA_VERSION__;
 const PRECACHE = __OTEA_PRECACHE__;
 const PRECACHED = new Set(PRECACHE);
+const RUNTIME = new Set(__OTEA_RUNTIME__);
 const origin = sw.location.origin;
 
 const opened = (name: string): Promise<CacheLike> =>
@@ -164,6 +168,7 @@ sw.addEventListener('activate', (event) => {
         await Promise.all(older.map((name) => caches.delete(name)));
       }
       await sw.clients.claim();
+      await renewRuntime(__OTEA_RUNTIME__, await opened(RUNTIME_CACHE), net).catch(() => undefined);
     })(),
   );
 });
@@ -178,7 +183,14 @@ sw.addEventListener('message', (event) => {
 
 sw.addEventListener('fetch', (event) => {
   const { request } = event;
-  const route = swRoute(request, origin, PRECACHED);
+  const route = swRoute(request, origin, PRECACHED, RUNTIME);
+  if (route === 'runtime') {
+    const path = new URL(request.url).pathname;
+    event.respondWith(
+      opened(RUNTIME_CACHE).then((cache) => cacheFirst(path, request, { net, cache })),
+    );
+    return;
+  }
   if (route === 'network') {
     // A built file this version does not list, asked by a page still open on the version before:
     // what was carried from it, else the network.

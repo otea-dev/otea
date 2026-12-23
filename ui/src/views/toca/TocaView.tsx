@@ -23,9 +23,10 @@ import {
   waitingForAnAgent,
 } from '../../listening.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { isWithdrawing } from '../../offline/capture-queue.ts';
 import { InstallBanner } from '../../offline/InstallBanner.tsx';
 import { QueuedCaptures } from '../../offline/QueuedCaptures.tsx';
-import { discard, useQueue } from '../../offline/queue-store.ts';
+import { discardQueued, useQueue } from '../../offline/queue-store.ts';
 import {
   entryRoute,
   offItemCount,
@@ -244,7 +245,10 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
           {app.phone ? <InstallBanner /> : null}
         </header>
         {atasco ? null : (
-          <QueuedCaptures captures={queue.captures} onDiscard={(id) => void discard(id)} />
+          <QueuedCaptures
+            captures={queue.captures.filter((c) => !isWithdrawing(c))}
+            onDiscard={(capture) => void discardQueued(capture)}
+          />
         )}
         {/* What a project made now does, said once as a card of the page, also where it is still empty:
             first, covering nothing, and the guide waits for it (ui/src/guide/calm.ts). */}

@@ -5,7 +5,7 @@ import type { ItemNote } from '../../../../../src/core/board/notes.ts';
 import { type HandInItem, progressOf } from '../../../../../src/core/hand-in.ts';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import type { QueuedCapture } from '../../../offline/capture-queue.ts';
-import { discard } from '../../../offline/queue-store.ts';
+import { discard, flushQueue } from '../../../offline/queue-store.ts';
 import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { changeDrafts, forgetDraftsForTests, unsentIn } from '../unsent.ts';
@@ -128,7 +128,7 @@ let newest = 2;
 type ServerMark = { seen: boolean; verdict: 'ok' | 'fix' | null; verdictAt?: string | null };
 let marks: Record<number, ServerMark> = {};
 let written = 0;
-let notesAnswer: 'ok' | 'down' | 'refused' = 'ok';
+let notesAnswer: 'ok' | 'down' | 'refused' | 'moved' = 'ok';
 // How the next writes of a mark are answered; 200 once these are used up.
 let markAnswers: number[] = [];
 let handInDelay = 0;
@@ -173,6 +173,7 @@ function handIn() {
   return {
     item: 'CAM-3',
     handoff: `todo:${newest}`,
+    notes: 'review' as const,
     round: newest,
     earlier: newest - 1,
     rounds: [1, newest],
@@ -211,6 +212,13 @@ beforeEach(async () => {
       });
       if (url.endsWith('/notes') && notesAnswer === 'refused') {
         return new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 });
+      }
+      if (url.endsWith('/notes') && notesAnswer === 'moved') {
+        const on = (JSON.parse(String(init.body)) as { on?: { round: number } }).on;
+        if (on?.round !== newest)
+          return new Response(JSON.stringify({ error: { code: 'hand_in_moved' } }), {
+            status: 409,
+          });
       }
       if (url.endsWith('/review-marks')) {
         const status = markAnswers.shift() ?? 200;
@@ -393,6 +401,7 @@ describe('the review on a phone', () => {
       seen: true,
       verdict: 'ok',
       round: 2,
+      handoff: 'todo:2',
       knownAt: null,
     });
   });
@@ -433,7 +442,9 @@ describe('what is seen', () => {
     expect(seenPosts()).toEqual([]);
     await wait(600);
     await wait(900);
-    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, seen: true, round: 2, handoff: 'todo:2' },
+    ]);
   });
 
   it('counts a file seen once its content is on the screen, and not one that did not open', async () => {
@@ -458,8 +469,24 @@ describe('what is seen', () => {
     await goBack();
     await goTo(1);
     await wait(700);
-    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 4, seen: true, round: 2 }]);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 4, seen: true, round: 2, handoff: 'todo:2' },
+    ]);
     expect(pill()).toContain('quedan 2 de 3');
+  });
+
+  it('never counts seen what its card hides, though the view says it drew it', async () => {
+    await open({
+      renderFile: (f) =>
+        f.id === 3 ? <p data-failed="">No se pudo abrir</p> : <p>contenido de {f.filename}</p>,
+    });
+    await wait(1200);
+    expect(cards()[0]?.querySelector('.rvp-content')?.hasAttribute('hidden')).toBe(true);
+    expect(seenPosts()).toEqual([]);
+    // Nor by writing a note about it.
+    await leaveNote('No abre');
+    await wait(700);
+    expect(seenPosts()).toEqual([]);
   });
 
   it('sticks a card’s verdict to the foot only while its content is what is read', async () => {
@@ -486,7 +513,9 @@ describe('what is seen', () => {
     await wait(900);
     expect(seenPosts()).toEqual([]);
     await scrollTo(50);
-    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, seen: true, round: 2, handoff: 'todo:2' },
+    ]);
   });
 
   it('counts a tall card seen only once all of it has passed the screen', async () => {
@@ -497,7 +526,9 @@ describe('what is seen', () => {
     await scrollTo(600);
     expect(seenPosts()).toEqual([]);
     await scrollTo(1200);
-    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, seen: true, round: 2, handoff: 'todo:2' },
+    ]);
   });
 });
 
@@ -578,7 +609,7 @@ describe('a verdict that could not be sent', () => {
     posted = [];
     await open();
     expect(verdicts().map((p) => p.body)).toEqual([
-      { evidence: 3, seen: true, verdict: 'ok', round: 2, knownAt: null },
+      { evidence: 3, seen: true, verdict: 'ok', round: 2, handoff: 'todo:2', knownAt: null },
     ]);
   });
 
@@ -677,6 +708,47 @@ describe('notes on a phone', () => {
     expect(says()).toContain('1 nota en cola');
   });
 
+  it('queues a note with the round and the hand-off it was written on', async () => {
+    await open({ offline: true });
+    await leaveNote('El pie queda tapado');
+    expect([...kept.values()]).toMatchObject([
+      { review: { on: { round: 2, handoff: 'todo:2', phase: 'review' } } },
+    ]);
+  });
+
+  it('keeps a note that came too late, says why, and puts it in this round when asked', async () => {
+    await open({ offline: true });
+    await leaveNote('Falta la cola');
+    newest = 3;
+    notesAnswer = 'moved';
+    await act(async () => void (await flushQueue()));
+    await change({ offline: false });
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await settle();
+    await press('Ver la ronda 3');
+    await press(NOTES);
+    expect(root().querySelector('.rvp-sheet')?.textContent).toContain(
+      'no se envió: no se escribió sobre la entrega que hay ahora',
+    );
+    await press('Ponerla en esta ronda');
+    expect(notePosts().at(-1)?.body).toMatchObject({
+      text: 'Falta la cola',
+      on: { round: 3, handoff: 'todo:3', phase: 'review' },
+    });
+    expect(kept.size).toBe(0);
+  });
+
+  it('sends nothing, not even a queued note, once the round on the screen moved', async () => {
+    await open({ offline: true });
+    await leaveNote('Falta la cola');
+    await change({ offline: false });
+    newest = 3;
+    await press(/^Devolver/);
+    expect(notePosts()).toEqual([]);
+    expect(sendBacks()).toEqual([]);
+    expect(kept.size).toBe(1);
+  });
+
   it('keeps the two ways in their places with no computer, and neither can be pressed', async () => {
     await open({ offline: true, decide: undefined, judges: true });
     expect(button('Aprobar')?.disabled).toBe(true);
@@ -736,7 +808,7 @@ describe('notes on a phone', () => {
     await openBox();
     await typeInto(box(), 'A medio escribir');
     page?.unmount();
-    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 1, refused: 0 });
+    expect(unsentIn('p1', 'CAM-3')).toMatchObject({ drafts: 1, refused: 0 });
   });
 
   it('sends what a reload left typed: a note not saved, and one changed and not saved', async () => {
@@ -760,7 +832,7 @@ describe('notes on a phone', () => {
     expect(sendBacks()[0]?.body.notes).toMatchObject([
       { id: 'a', text: 'Falta la cola', anchor: { evidence: 3 } },
     ]);
-    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 0, refused: 0 });
+    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 0, refused: 0, waiting: 0, verdicts: 0 });
   });
 
   it('lists a change to a note that has gone as words not sent, to send or discard', async () => {
@@ -1033,7 +1105,8 @@ describe('a question typed and not sent', () => {
     expect(sendBacks()[0]?.body).toMatchObject({ notes: [{ text: 'Falta el final' }] });
     expect(JSON.stringify(sendBacks()[0]?.body)).not.toContain('¿Por qué?');
     // Kept, and told apart from a note not saved.
-    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 0, refused: 0, questions: 1 });
+    const kept = { drafts: 0, refused: 0, waiting: 0, verdicts: 0, questions: 1 };
+    expect(unsentIn('p1', 'CAM-3')).toEqual(kept);
   });
 });
 

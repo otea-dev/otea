@@ -342,6 +342,7 @@ export const common = {
     'No se propuso nada en {item}: ya no está en tu revisión (quizá un agente ya trabaja en él). Proponlo cuando lo entregue.',
   'refusal.note.went':
     'No se cambió la nota en {item}: ya se envió con la revisión en la que la dejaste.',
+  'refusal.note.moved': 'No se dejó la nota en {item}: se escribió sobre una entrega anterior.',
   'refusal.note.anchor': 'No se dejó la nota en {item}: esa pieza ya no es de esta ronda.',
   'refusal.unexpected': 'Algo falló en el servidor. Vuelve a intentarlo.',
   'refusal.badRequest': 'Otea no entendió la petición. Recarga la página y vuelve a intentarlo.',

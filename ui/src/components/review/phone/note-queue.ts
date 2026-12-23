@@ -19,7 +19,7 @@ export type NoteDoors = {
 export type NoteLeft =
   | { kind: 'sent' }
   | { kind: 'queued' }
-  | { kind: 'refused'; message: string }
+  | { kind: 'refused'; message: string; code?: string }
   // Not sent and not kept: the words stay in the box.
   | { kind: 'failed'; why: 'unheard' | 'full' };
 
@@ -43,15 +43,24 @@ export async function leaveReviewNote(
     fields: {},
     review,
   };
-  const keep = async (): Promise<NoteLeft> => {
+  // `tried`: a send of it was started, so the computer may have it.
+  const keep = async (tried?: true): Promise<NoteLeft> => {
     if (!doors.available()) return { kind: 'failed', why: 'unheard' };
-    const kept = await doors.enqueue(capture);
+    const kept = await doors.enqueue(tried ? { ...capture, tried } : capture);
     if (kept.ok) return { kind: 'queued' };
     return { kind: 'failed', why: kept.reason === 'full' ? 'full' : 'unheard' };
   };
   if (at.offline && doors.available()) return keep();
-  const sent = await doors.send(capture);
+  // Sent at once without the hand-in read: the computer puts it where it stands now, as the person
+  // sees it. Kept for later it says it could not tell, and lands nowhere unasked.
+  const { on, ...unread } = review;
+  const sent = await doors.send(on === null ? { ...capture, review: unread } : capture);
   if (sent.kind === 'made') return { kind: 'sent' };
-  if (sent.kind === 'refused') return { kind: 'refused', message: sent.message };
-  return keep();
+  if (sent.kind === 'refused')
+    return {
+      kind: 'refused',
+      message: sent.message,
+      ...(sent.code === undefined ? {} : { code: sent.code }),
+    };
+  return keep(true);
 }

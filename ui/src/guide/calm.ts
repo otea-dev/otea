@@ -1,7 +1,7 @@
 // When the guide may speak (G1): only in a calm instant. Never over a dialog, an open menu or panel, an
 // error, an Undo, the reader of a file, or over what the person is doing: writing (a text field with
 // something in it, or typed in the last few seconds), a composition (an input method mid-word), a
-// drag or a press held. It reads the page itself, so whatever opens later on is covered with no list to
+// drag or a press held, a dictation (the strip over its box, voice/). It reads the page itself, so whatever opens later on is covered with no list to
 // keep: any `role="dialog"`, menu or alert, any pop (the toast is one), the reader. The first note of a
 // project made now (`.paperwork-card`, a card of the page) is said first: the guide shows one thing at a
 // time and waits while it stands.
@@ -19,7 +19,7 @@ export const hands: Hands = { typedAt: 0, composing: false, pressed: false };
 export const TYPED_QUIET_MS = 4000;
 
 const OPEN =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="alert"], .pop, .rd-dialog, .rvp,.iv2-b-pop, .prj-gone, [data-dragging], .dragging, .action-error, .paperwork-card';
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="alert"], .pop, .rd-dialog, .rvp, .iv2-b-pop, .prj-gone, [data-dragging], .dragging, .action-error, .paperwork-card, .vc-box, .vc-strip';
 
 const isField = (el: Element | null): el is HTMLElement =>
   el instanceof HTMLElement &&

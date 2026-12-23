@@ -4,8 +4,8 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseNotice, readSnapshot, sseEvents, sseMessages } from './live.ts';
-import { readServeFile, readUiToken, sessionCookie, signInUrl } from './server.ts';
+import { parseNotice, readSnapshot, sseEvents, sseMessages, watchItems } from './live.ts';
+import { readServeFile, readUiToken } from './server.ts';
 
 describe('sseEvents', () => {
   it('reads the event names of complete messages and keeps the unfinished rest', () => {
@@ -73,22 +73,19 @@ describe('the serve files', () => {
   });
 
   // The server answers its API to a signed-in browser only, so the tray and the notices read with
-  // the session cookie the sign-in sets: a stand-in server that checks it, as the real one does.
+  // the app's session cookie: a stand-in server that checks it, as the real one does.
   it('reads the items with the session cookie the server expects', async () => {
-    const token = 'a'.repeat(43);
-    let port = 0;
+    const cookie = 'otea_session_4486=b0123456789ab.secret';
     const server = createServer((request, response) => {
-      const signedIn = request.headers.cookie === `otea_session_${port}=${token}`;
+      const signedIn = request.headers.cookie === cookie;
       response.writeHead(signedIn ? 200 : 401, { 'content-type': 'application/json' });
       response.end(signedIn ? '[]' : '{"error":{"code":"unauthorized"}}');
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    port = (server.address() as AddressInfo).port;
-    const origin = `http://127.0.0.1:${port}`;
-    const base = `${origin}/p/web-k3x7qa`;
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/p/web-k3x7qa`;
     try {
       const signal = new AbortController().signal;
-      await expect(readSnapshot(base, sessionCookie(origin, token), signal)).resolves.toEqual({
+      await expect(readSnapshot(base, cookie, signal)).resolves.toEqual({
         items: [],
         collections: [],
       });
@@ -97,10 +94,59 @@ describe('the serve files', () => {
       server.close();
     }
   });
+});
 
-  it("builds the sign-in link that lands on the project's page, as otea open does", () => {
-    expect(signInUrl('http://127.0.0.1:4486', 'a+b', 'web-k3x7qa')).toBe(
-      'http://127.0.0.1:4486/auth?token=a%2Bb&next=%2Fp%2Fweb-k3x7qa%2F',
+// Another program can have the server's port once the server is gone.
+describe('the watch after the connection is lost', () => {
+  const stand = async (status: number) => {
+    let asked = 0;
+    const server = createServer((_request, response) => {
+      asked++;
+      response.writeHead(status, { 'content-type': 'text/event-stream' });
+      response.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return { base, asked: () => asked, close: () => server.close() };
+  };
+
+  it('sends nothing again until the server has shown it is this computer’s', async () => {
+    const server = await stand(200);
+    let ours = false;
+    let tried = 0;
+    const watch = watchItems(
+      server.base,
+      'otea_session_1=b0123456789ab.secret',
+      { onSnapshot: () => {}, onConnection: () => {} },
+      async () => {
+        tried++;
+        return ours;
+      },
     );
+    try {
+      await expect.poll(() => tried, { timeout: 5000 }).toBeGreaterThan(1);
+      expect(server.asked()).toBe(1);
+      ours = true;
+      await expect.poll(() => server.asked(), { timeout: 10_000 }).toBeGreaterThan(1);
+    } finally {
+      watch.close();
+      server.close();
+    }
+  });
+
+  it('says when the server no longer takes the session', async () => {
+    const server = await stand(401);
+    let refused = 0;
+    const watch = watchItems(server.base, 'otea_session_1=b0123456789ab.secret', {
+      onSnapshot: () => {},
+      onConnection: () => {},
+      onRefused: () => refused++,
+    });
+    try {
+      await expect.poll(() => refused, { timeout: 5000 }).toBeGreaterThan(0);
+    } finally {
+      watch.close();
+      server.close();
+    }
   });
 });

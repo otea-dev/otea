@@ -29,6 +29,7 @@ import {
 } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { type Files, type NewBox, placeOfNote } from './diagrams.ts';
+import { handInIdOf, newestRound } from './hand-in-rounds.ts';
 import { requireItem, requireWritableItem, systemClock } from './items.ts';
 import { assertMayWriteItem } from './lease-take.ts';
 import { itemOnBoard, type LiveBoard, liveBoardOf, type Worker, workerOf } from './next.ts';
@@ -40,7 +41,14 @@ import { liftSetAside } from './set-aside.ts';
 // they ask the person goes through otea ask (questions.ts), which changes the turn.
 
 type Why =
-  'not_person' | 'not_agent' | 'empty' | 'not_working' | 'not_reviewing' | 'went' | 'anchor';
+  | 'not_person'
+  | 'not_agent'
+  | 'empty'
+  | 'not_working'
+  | 'not_reviewing'
+  | 'went'
+  | 'anchor'
+  | 'moved';
 
 function refuse(
   code: 'forbidden' | 'reason_required' | 'invalid_transition' | 'invalid_fields',
@@ -81,15 +89,49 @@ export type LeaveNoteInput = {
   // The id the device that wrote it gave it: a note already left under it, with the same words, is
   // answered back and no second one is left (a phone closed in the middle of a send).
   client?: string;
+  // What a note kept on a phone was written on; refused on any other. Absent for a note written
+  // on the page it goes from.
+  on?: NoteOn;
 };
+
+// The hand-in a note was written on, and whether it was a review comment or a note to the agent at
+// work: null when the phone had not read it. A round's number starts again on each step, and a
+// send-back keeps the hand-off's id until the next hand-in: all three are needed.
+export type NoteStage = { round: number; handoff: string; phase: 'review' | 'work' };
+export type NoteOn = NoteStage | null;
+
+// What a note written on the item now would be written on; undefined where none goes.
+export function noteStage(ctx: Context, item: ItemRecord): NoteStage | undefined {
+  const at = noteTarget(ctx, item);
+  return at
+    ? {
+        round: newestRound(ctx, item),
+        handoff: handInIdOf(ctx, item),
+        phase: at.review ? 'review' : 'work',
+      }
+    : undefined;
+}
+
+function assertWrittenOn(ctx: Context, item: ItemRecord, on: NoteOn): void {
+  const now = noteStage(ctx, item);
+  if (on && now && on.round === now.round && on.handoff === now.handoff && on.phase === now.phase)
+    return;
+  throw new OteaError(
+    'hand_in_moved',
+    `No note left on ${item.id}: it was written on another hand-in than the one on it now`,
+    { kind: 'note', item: item.id, why: 'moved' },
+  );
+}
 
 // The board and the step a note goes to, or the refusal of a note on the item: the step an agent
 // is doing; or the step the person reviews, where the note is a review comment for the round a
 // send-back would start (`review`).
-function workedOn(
+function noteTarget(
   ctx: Context,
   item: ItemRecord,
-): { board: LiveBoard; step: string; review?: { for: { step: string; round: number } } } {
+):
+  | { board: LiveBoard; step: string; review?: { for: { step: string; round: number } } }
+  | undefined {
   const board = liveBoardOf(ctx, item.collection);
   const at = positionOf(item.state);
   const position = isClosed(at) ? undefined : at;
@@ -105,11 +147,18 @@ function workedOn(
       review: { for: { step: back, round: (rounds.rounds[back] ?? 0) + 1 } },
     };
   }
-  return refuse(
-    'invalid_transition',
-    item.id,
-    'not_working',
-    `No note left on ${item.id}: notes go to an agent while it does a step, or with your review of one, and neither is happening on it`,
+  return undefined;
+}
+
+function workedOn(ctx: Context, item: ItemRecord): NonNullable<ReturnType<typeof noteTarget>> {
+  return (
+    noteTarget(ctx, item) ??
+    refuse(
+      'invalid_transition',
+      item.id,
+      'not_working',
+      `No note left on ${item.id}: notes go to an agent while it does a step, or with your review of one, and neither is happening on it`,
+    )
   );
 }
 
@@ -250,6 +299,7 @@ export function leaveNote(
       input.client === undefined ? undefined : leftAs(ctx, item.id, input.client, text);
     if (before) return before;
     const at = now();
+    if (input.on !== undefined) assertWrittenOn(ctx, item, input.on);
     const { board, step, review } = workedOn(ctx, item);
     // A change goes with a send-back: to an agent at work it would go at once, with no way back.
     if (proposes && !review)
@@ -416,7 +466,7 @@ export function editNote(ctx: Context, input: EditNoteInput, now = systemClock):
       'empty',
       `Note ${input.note} on ${input.id} unchanged: it has no text`,
     );
-  return transaction(ctx.db, () => {
+  return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, input.id);
     pendingComment(ctx, item, input.note, input.actor);
     appendEvent(ctx.db, {
@@ -489,7 +539,7 @@ export function changeProposal(
 // The person takes back a review comment while the review is open: it never reaches the agent, and
 // neither does what only made sense with it.
 export function withdrawNote(ctx: Context, input: WithdrawNoteInput, now = systemClock): void {
-  transaction(ctx.db, () => {
+  joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, input.id);
     const note = pendingComment(ctx, item, input.note, input.actor);
     const thread = notesOf(selectEvents(ctx.db, item.id));

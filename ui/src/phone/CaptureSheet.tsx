@@ -21,6 +21,8 @@ import { toast } from '../kit/pop/toast.tsx';
 import { Seg } from '../kit/Seg.tsx';
 import { captureId, QUEUE_MAX_MB, type QueuedCapture } from '../offline/capture-queue.ts';
 import { enqueue, queueAvailable } from '../offline/queue-store.ts';
+import { useDictation } from '../voice/Dictation.tsx';
+import { insertAt } from '../voice/words.ts';
 import { BottomSheet } from './BottomSheet.tsx';
 import {
   type BoardPick,
@@ -75,7 +77,8 @@ export type CaptureBodyProps = {
   onPick: () => void;
   onChoose: (name: string) => void;
   onTitle: (v: string) => void;
-  onNote: (v: string) => void;
+  // The note's words, or a change of them.
+  onNote: (v: string | ((was: string) => string)) => void;
   onPhoto: (file: File | null) => void;
   onSave: () => void;
 };
@@ -143,14 +146,29 @@ export function CaptureBody(p: CaptureBodyProps) {
   const type = board?.type;
   const hint = hintOf(p);
   const note = useRef<HTMLTextAreaElement>(null);
+  const voice = useDictation({
+    field: note,
+    box: 'capture-note',
+    // As a change of what is there then, never of what was there at the tap.
+    onText: p.onNote,
+  });
   const noteMissing = board?.noteNeeded !== undefined && p.note.trim() === '';
   const ready =
-    !!type && p.title.trim() !== '' && !noteMissing && !p.posting && !p.photo?.tooLarge && !picking;
+    !!type &&
+    p.title.trim() !== '' &&
+    // While it listens the note's words are on their way: saving waits for them.
+    (!noteMissing || voice.listening) &&
+    !p.posting &&
+    !p.photo?.tooLarge &&
+    !picking;
   // The keyboard's done key: saves, or goes on to the note the board asks for.
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const save = voice.sends(() => {
     if (ready) p.onSave();
     else if (noteMissing && p.title.trim() !== '') note.current?.focus();
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save();
   };
   const pickPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     p.onPhoto(e.target.files?.[0] ?? null);
@@ -279,10 +297,17 @@ export function CaptureBody(p: CaptureBodyProps) {
                   })
                 : null}
           </span>
-          <button type="submit" className="btn primary" disabled={!ready} aria-busy={p.posting}>
-            {t('phone.capture.save')}
+          {type && noteField(type) !== undefined ? voice.button : null}
+          <button
+            type="submit"
+            className="btn primary"
+            disabled={!ready || voice.closing}
+            aria-busy={p.posting}
+          >
+            {voice.closing ? t('voice.sending') : t('phone.capture.save')}
           </button>
         </div>
+        {voice.box}
         {p.error ? (
           <p className="cap-err" role="alert">
             {p.error}
@@ -384,7 +409,13 @@ export function CaptureSheet() {
     const left = readDraft(project);
     if (!left) return;
     setTitle(left.title);
-    setNote(left.note);
+    // Words dictated as the sheet closed may be in the note already (its own effect ran first):
+    // the saved ones go before them.
+    setNote((heard) =>
+      heard.startsWith(left.note)
+        ? heard
+        : insertAt(left.note, left.note.length, left.note.length, heard).value,
+    );
   }, [cap.open, cap.seq]);
 
   const pick = pickBoard(boards, { here: cap.o.board, last: lastBoard(project) });

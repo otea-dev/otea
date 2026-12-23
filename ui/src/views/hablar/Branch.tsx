@@ -21,6 +21,7 @@ import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import type { Item } from '../../types.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
 import { shortSaid } from '../detail/frame.ts';
 import {
   askDraftKeyOf,
@@ -217,6 +218,14 @@ export function AskBody({
   // Writing an answer of your own on a phone: its box stands over the keyboard, as the one at the foot.
   const own = useRef<HTMLDivElement>(null);
   useAboveKeyboard(own, app.phone && free !== null, true);
+  // On a phone the answer can be spoken into its box.
+  const freeBox = useRef<HTMLTextAreaElement>(null);
+  const voice = useDictation({
+    field: freeBox,
+    box: askAt,
+    disabled: !app.phone,
+    onText: (change) => setFree((was) => change(was ?? '')),
+  });
   // The options that need your words: the ones marked, and any that promises them (a label that
   // says «te escribo…» is never sent as it reads).
   // The first option of a card that acts does what it says: its note has a box of its own.
@@ -284,6 +293,40 @@ export function AskBody({
       },
     );
   };
+  // What your own words are sent as.
+  const give = () => {
+    const mine = free?.trim() ?? '';
+    if (blocked || mine === '') return;
+    if (picked !== null)
+      return answer(
+        // The assistant's question takes the option and what you add apart; an item's or a note's
+        // takes them as one text.
+        joined
+          ? { text: `${options[picked - 1] ?? ''} — ${mine}` }
+          : { option: picked, explain: mine },
+        t('hablar.ask.answered', { text: `${options[picked - 1] ?? ''} — ${mine}` }),
+      );
+    if (action)
+      return answer(
+        { option: 1, note: mine },
+        t('hablar.ask.answered', { text: options[0] ?? '' }),
+      );
+    return answer({ text: mine }, t('hablar.ask.answered', { text: mine }));
+  };
+  const sendOwn = voice.sends(give);
+  // Beside a microphone the send stands last, the microphone before it.
+  const cancelOwn = (
+    <button
+      type="button"
+      onClick={() => {
+        voice.cancel();
+        setFree(null);
+        setPicked(null);
+      }}
+    >
+      {t('common.cancel')}
+    </button>
+  );
   return (
     // A fieldset is a group: its accessible name is the question the buttons answer, by its first
     // sentence (the whole of a long one is read in the page, not at every focus), and what it is
@@ -396,6 +439,7 @@ export function AskBody({
                 </p>
               )}
               <textarea
+                ref={freeBox}
                 rows={2}
                 value={free}
                 aria-label={action ? t('hablar.act.note') : t('hablar.ask.other')}
@@ -403,49 +447,25 @@ export function AskBody({
                 onChange={(event) => setFree(event.target.value)}
               />
               <div className="hb-foot">
+                {voice.button ? cancelOwn : null}
+                {voice.button}
                 <Button
                   variant="primary"
                   size="sm"
-                  disabled={blocked || free.trim() === ''}
-                  onClick={() =>
-                    picked !== null
-                      ? answer(
-                          // The assistant's question takes the option and what you add apart; an
-                          // item's or a note's takes them as one text.
-                          joined
-                            ? { text: `${options[picked - 1] ?? ''} — ${free.trim()}` }
-                            : { option: picked, explain: free.trim() },
-                          t('hablar.ask.answered', {
-                            text: `${options[picked - 1] ?? ''} — ${free.trim()}`,
-                          }),
-                        )
-                      : action
-                        ? answer(
-                            { option: 1, note: free.trim() },
-                            t('hablar.ask.answered', { text: options[0] ?? '' }),
-                          )
-                        : answer(
-                            { text: free.trim() },
-                            t('hablar.ask.answered', { text: free.trim() }),
-                          )
-                  }
+                  disabled={blocked || (free.trim() === '' && !voice.listening) || voice.closing}
+                  onClick={sendOwn}
                 >
-                  {action
-                    ? t(action.kind === 'drop' ? 'hablar.act.send.drop' : 'hablar.act.send', {
-                        item: action.item,
-                      })
-                    : t('sheet.qa.send')}
+                  {voice.closing
+                    ? t('voice.sending')
+                    : action
+                      ? t(action.kind === 'drop' ? 'hablar.act.send.drop' : 'hablar.act.send', {
+                          item: action.item,
+                        })
+                      : t('sheet.qa.send')}
                 </Button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFree(null);
-                    setPicked(null);
-                  }}
-                >
-                  {t('common.cancel')}
-                </button>
+                {voice.button ? null : cancelOwn}
               </div>
+              {voice.box}
             </div>
           )}
         </>

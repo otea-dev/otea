@@ -474,7 +474,6 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
     ...new Set(PANES.filter((side) => !panes[side].failed).map((side) => panes[side].asIs)),
   ].filter(Boolean);
   const loading = panes.after.loading || panes.before.loading;
-  const failed = panes.after.failed || panes.before.failed;
   // No rate to count with: said once, when the files have been read.
   const noRate =
     !isGif &&
@@ -699,9 +698,10 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
             </a>
           }
         />
-      ) : failed ? (
-        <p className="rv-vnote" role="alert">
-          {mv('video.failed')}
+      ) : panes.before.failed ? (
+        // The old one's trouble is no failure of this file: its card stands.
+        <p className="rv-vnote" role="status">
+          {mv('video.earlierFailed')}
         </p>
       ) : null}
       {noRate ? <p className="rv-vnote">{mv('video.noRate')}</p> : null}

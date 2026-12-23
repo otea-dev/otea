@@ -16,8 +16,9 @@ import {
 import { processAlive } from '../app/presence.ts';
 import type { TailscaleCheck } from '../app/tailscale.ts';
 import { firewallText } from '../core/firewall.ts';
+import { COMMAND_AGENT } from '../core/sign-in-agents.ts';
 import { lanAddresses, localName } from '../server/lan.ts';
-import { sessionCookie } from '../server/session.ts';
+import { endProgramSession, SignInRefused, signInByLink } from '../server/signin-links.ts';
 import { readUiToken } from '../server/token.ts';
 import { type Command, CommandFailure, UsageError } from './command.ts';
 import { personOnly } from './person-only.ts';
@@ -132,9 +133,10 @@ const phoneStatusCommand: Command = {
 };
 
 // Opens or closes the local network on the otea serve its record names, as Settings › Phone does:
-// from this computer, signed in with the server's key. It keeps the choice itself. Says 'down' when
-// this home's server is not there (a serve file left behind), so the choice is kept here instead.
-// The key goes only to a server that runs and has shown it holds it (probe.ts).
+// from this computer, signed in with a session of its own that it closes when done. It keeps the
+// choice itself. Says 'down' when this home's server is not there (a serve file left behind), so the
+// choice is kept here instead. It signs in only to a server that runs and has shown it holds this
+// home's key (probe.ts).
 async function tellRunning(running: ServeInfo, open: boolean): Promise<'done' | 'down'> {
   const token = readUiToken(oteaHome());
   if (!token || !processAlive(running.pid)) return 'down';
@@ -153,29 +155,30 @@ async function tellRunning(running: ServeInfo, open: boolean): Promise<'done' | 
   }
   if (probe !== 'ours') return 'down';
   const base = `http://127.0.0.1:${port}`;
-  let response: Response;
+  let cookie: string | undefined;
   try {
-    response = await fetch(`${base}/api/lan/${open ? 'open' : 'close'}`, {
+    cookie = await signInByLink(base, oteaHome(), COMMAND_AGENT, { as: 'command' });
+    const response = await fetch(`${base}/api/lan/${open ? 'open' : 'close'}`, {
       method: 'POST',
-      headers: {
-        cookie: `${sessionCookie(port)}=${token}`,
-        origin: base,
-        'content-type': 'application/json',
-      },
+      headers: { cookie, origin: base, 'content-type': 'application/json' },
       body: '{}',
       signal: AbortSignal.timeout(10_000),
     });
-  } catch {
+    if (response.ok) {
+      await response.body?.cancel();
+      return 'done';
+    }
+    const body = (await response.json().catch(() => undefined)) as
+      | { error?: { message?: string } }
+      | undefined;
+    throw failed(body?.error?.message ?? `HTTP ${response.status}`);
+  } catch (error) {
+    if (error instanceof CommandFailure) throw error;
+    if (error instanceof SignInRefused) throw failed(error.message);
     return 'down';
+  } finally {
+    if (cookie !== undefined) await endProgramSession(base, cookie);
   }
-  if (response.ok) {
-    await response.body?.cancel();
-    return 'done';
-  }
-  const body = (await response.json().catch(() => undefined)) as
-    | { error?: { message?: string } }
-    | undefined;
-  throw failed(body?.error?.message ?? `HTTP ${response.status}`);
 }
 
 // Keeps the choice, on the running otea serve when there is one; says where it stands.

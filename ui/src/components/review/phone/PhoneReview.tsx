@@ -16,9 +16,22 @@ import { viewportOf } from '../../../evidence.ts';
 import { t } from '../../../i18n/i18n.ts';
 import { useEscape } from '../../../kit/escape.ts';
 import { Icon } from '../../../kit/Icon.tsx';
+import { holdTab } from '../../../kit/pop/focus.ts';
 import { reduced } from '../../../motion/reduced.ts';
-import { captureId, type QueuedCapture } from '../../../offline/capture-queue.ts';
-import { discard, flushQueue, useQueue } from '../../../offline/queue-store.ts';
+import {
+  captureId,
+  isWithdrawing,
+  type NoteStamp,
+  type QueuedCapture,
+} from '../../../offline/capture-queue.ts';
+import {
+  discardQueued,
+  flushQueue,
+  moveQueuedNote,
+  queueNow,
+  rewriteQueuedNote,
+  useQueue,
+} from '../../../offline/queue-store.ts';
 import { holdBackOnPhone } from '../../../phone/back.ts';
 import { useKeyboardInset } from '../../../phone/CaptureSheet.tsx';
 import type { Evidence } from '../../../types.ts';
@@ -118,15 +131,17 @@ type Place = { item: ReviewItem; evidence: Evidence; anchor: Anchor };
 type Composer = Place & {
   target: string;
   id: string;
-  edit?: { text: string; note?: number; capture?: string };
+  edit?: { text: string; note?: number; capture?: QueuedCapture };
 };
 // What is written in a box and not sent yet; `tried` is what was last sent under its id, and
-// `wrote` the hand-off it was written on.
+// `on` the hand-in it was written on.
 // `ask` is a question not sent: no note, so no send-back takes it.
-type Draft = Composer & { text: string; tried?: string; wrote?: string | undefined; ask?: true };
+type Draft = Composer & { text: string; tried?: string; on?: NoteStamp | null; ask?: true };
 
 const targetOf = ({ item, evidence, anchor }: Place) =>
   `${item.key}:${evidence.id}:${JSON.stringify(anchor)}`;
+
+const queuedAgain = (said: Said): Said => ({ ...said, state: 'queued' });
 
 // Android's Back closes what is open on top, not the review under it.
 function useBack(on: boolean, onBack: () => void) {
@@ -162,6 +177,11 @@ function Body({
   const [startFile] = useState(() => files[at]?.id);
   const data = useHandIn({ itemId: task, evidence: files, wanted: startFile });
   const { review, hand, newer } = data;
+  // What a note saved now is written on; null before the hand-in is read, or where none goes.
+  const stamp: NoteStamp | null =
+    hand?.notes && hand.handoff !== undefined
+      ? { round: hand.round, handoff: hand.handoff, phase: hand.notes }
+      : null;
   const olderRound = useOlderRound(review);
   const list = useMemo(() => [...review.changed, ...review.folded, ...review.others], [review]);
   const [currentFile, setCurrentFile] = useState(startFile);
@@ -183,6 +203,7 @@ function Body({
     files: server,
     offline,
     round: hand?.round,
+    handoff: hand?.handoff,
     onOverruled: data.retry,
   });
   const { fileMark, see, judge } = marks;
@@ -259,11 +280,20 @@ function Body({
   const notes = [...kept, ...local.filter((l) => !readBack.has(l.id))];
   // What of this item still waits in the phone's queue for this project, a reload between or not.
   const inQueue = captures.filter((c) => c.review?.item === task && c.project === project);
-  const waiting = inQueue.filter((c) => c.refused === undefined);
+  const shownQueued = inQueue.filter((c) => !isWithdrawing(c));
+  const waiting = shownQueued.filter((c) => c.refused === undefined);
+  // A note that came too late says the screen may be old: the hand-in is read again.
+  const late = inQueue.filter((c) => c.why === 'hand_in_moved').length;
+  const reread = data.retry;
+  useEffect(() => {
+    if (late > 0) reread();
+  }, [late, reread]);
   // Refused by the computer: read as the item page reads them.
-  const { refused } = useUnsentIn(project, task);
-  // The ones written before this page was opened.
-  const earlierQueued = inQueue.filter((c) => ![...went.values()].some((s) => s.id === c.id));
+  const { refused, verdicts } = useUnsentIn(project, task);
+  // Those no note written here stands for: written before this page was opened, or changed after it
+  // had gone.
+  const standing = new Set(local.filter((l) => !readBack.has(l.id)).map((l) => went.get(l.id)?.id));
+  const earlierQueued = shownQueued.filter((c) => !standing.has(c.id));
   // Words that would be a note: the desk's change of one already left, kept with them, is not.
   // One kept through a reload names its item and its file, and takes the rest from what is read.
   const unsent = [...drafts.values()]
@@ -409,7 +439,9 @@ function Body({
       if (shown > most.shown) most = { key, shown };
       if (key === current?.key) shownOfCurrent = shown;
       const ids = item.files.map((f) => f.id).filter((id) => drawn.current.has(id));
-      if (ids.length === 0 || body.dataset.pending !== undefined) {
+      // What the card hides (it could not show its file) is never seen, whatever was drawn.
+      const hidden = body.querySelector(':scope > .rvp-content[hidden]') !== null;
+      if (ids.length === 0 || hidden || body.dataset.pending !== undefined) {
         traces.current.delete(key);
         continue;
       }
@@ -458,6 +490,7 @@ function Body({
     root.current?.focus({ preventScroll: true });
     return () => before?.focus?.({ preventScroll: true });
   }, []);
+  useEffect(() => holdTab(() => root.current), []);
 
   // ---- judging ----
   const judging = !!decide || !!judges;
@@ -522,21 +555,25 @@ function Body({
       if (text === '' || text === box.edit?.text) all.delete(box.target);
       else {
         const was = all.get(box.target);
-        all.set(box.target, { ...was, ...box, text, wrote: was?.wrote ?? hand?.handoff });
+        all.set(box.target, { ...was, ...box, text, on: was?.on ?? stamp });
       }
     });
   };
-  // Written before the hand-off on the screen arrived.
+  // Written on another hand-in than the one on the screen.
   const older = (d: Draft | undefined) =>
-    d?.wrote !== undefined && hand?.handoff !== undefined && d.wrote !== hand.handoff;
+    !!d?.on &&
+    !!hand &&
+    (d.on.handoff !== hand.handoff || d.on.round !== hand.round || d.on.phase !== hand.notes);
   const drop = (target: string) => setDrafts((all) => void all.delete(target));
 
-  const leave = (box: Composer, text: string, id: string) =>
+  // Left on what is on the screen as it is saved, where the person has been told it is another.
+  const leave = (box: Composer, text: string, id: string, on: NoteStamp | null) =>
     leaveReviewNote(
       {
         item: task,
         text,
         anchor: noteAnchor(box.evidence.id, box.anchor, roundsOf(box.item)),
+        on,
       },
       { id, project, offline },
     );
@@ -569,38 +606,41 @@ function Body({
       setComposer(null);
       return null;
     }
-    // A note in the queue changed: the one kept there goes, and this one is left in its place, as a
-    // note of its own from here on: kept and listed like any other if it does not go.
-    let box = composer;
+    // A note in the queue changed: the same note, with these words.
     if (edit?.capture !== undefined) {
-      const old = edit.capture;
-      await discard(old);
-      const gone = [...went].filter(([, s]) => s.id === old).map(([noteId]) => noteId);
-      setLocal((was) => was.filter((n) => !gone.includes(n.id)));
-      const { edit: _, ...plain } = composer;
-      box = plain;
+      const { id } = edit.capture;
+      if (!(await rewriteQueuedNote(edit.capture, text))) return mv('phone.noQueue');
+      const mine = new Set([...went].filter(([, s]) => s.id === id).map(([noteId]) => noteId));
+      setLocal((was) => was.map((n) => (mine.has(n.id) ? { ...n, text } : n)));
+      setWent((was) => new Map([...was].map(([n, s]) => [n, mine.has(n) ? queuedAgain(s) : s])));
       drop(target);
-    }
-    if (asReason) {
-      keep(box, text);
       setComposer(null);
       return null;
     }
-    const id = idFor(drafts.get(target), text, box.id);
-    const sending = { ...box, id };
+    if (asReason) {
+      keep(composer, text);
+      setComposer(null);
+      return null;
+    }
+    const id = idFor(drafts.get(target), text, composer.id);
+    const sending = { ...composer, id };
     setComposer(sending);
+    const on = stamp ?? drafts.get(target)?.on ?? null;
     setDrafts((all) => {
-      const wrote = all.get(target)?.wrote ?? hand?.handoff;
-      all.set(target, { ...sending, text, tried: text, wrote });
+      all.set(target, { ...sending, text, tried: text, on: all.get(target)?.on ?? on });
     });
-    const left = await leave(sending, text, id);
-    if (left.kind === 'refused') return mv('phone.refused', { message: left.message });
+    const left = await leave(sending, text, id, on);
+    if (left.kind === 'refused')
+      return left.code === 'hand_in_moved'
+        ? mv('phone.moved')
+        : mv('phone.refused', { message: left.message });
     if (left.kind === 'failed') {
       return mv(left.why === 'full' ? 'phone.queueFull' : 'phone.noQueue');
     }
     said(sending, text, { id, state: left.kind });
     drop(target);
-    see([sending.evidence.id].filter((e) => roundFiles.has(e)));
+    // A note on a file its card cannot show does not make it seen.
+    if (!cant.has(sending.item.key)) see([sending.evidence.id].filter((e) => roundFiles.has(e)));
     setComposer(null);
     return null;
   };
@@ -638,7 +678,7 @@ function Body({
         sent.push(id);
         continue;
       }
-      void discard(capture.id);
+      void discardQueued(capture);
       setLocal((was) => was.filter((x) => x.id !== id));
     }
     return sent.length === 0 || !!(await note?.onTakeBack?.(sent));
@@ -701,6 +741,7 @@ function Body({
     flagged: flagged.length,
     notes: comments + waiting.length + unsent.length + refused,
     questions,
+    verdicts,
     ...(hand ? {} : { unread: true }),
   };
   const ask = asked && approval ? askLine(what, approval.ask, approval.label) : null;
@@ -708,7 +749,15 @@ function Body({
   // biome-ignore lint/correctness/useExhaustiveDependencies: each of them unsettles the question
   useEffect(
     () => setAsked(null),
-    [what.flagged, what.notes, questions, newer?.handoff, hand?.handoff, decide?.warn],
+    [
+      what.flagged,
+      what.notes,
+      questions,
+      what.verdicts,
+      newer?.handoff,
+      hand?.handoff,
+      decide?.warn,
+    ],
   );
   useEffect(() => {
     if (!asked) return;
@@ -721,12 +770,28 @@ function Body({
     newer.round > hand.round &&
     newer.handoff.split(':')[0] === hand.handoff?.split(':')[0];
 
-  // What waited in the queue goes before the word is given: how many could not.
+  // What waited in the queue goes before the word is given, what was discarded too: how many could
+  // not.
   const stuckInQueue = async (): Promise<number> => {
-    if (waiting.length === 0) return 0;
-    const out = await flushQueue()?.catch(() => undefined);
-    const gone = new Set(out?.made.map((m) => m.capture.id));
-    return waiting.filter((c) => !gone.has(c.id)).length;
+    const toGo = inQueue.filter((c) => c.refused === undefined);
+    if (toGo.length === 0) return 0;
+    await flushQueue()?.catch(() => undefined);
+    const left = new Set(queueNow().captures.map((c) => c.id));
+    return toGo.filter((c) => left.has(c.id)).length;
+  };
+  // Whether what is on the screen is still what waits, asked before anything is sent on it.
+  const stillOnScreen = async (): Promise<boolean> => {
+    const still = await data.stillNewest();
+    if (still !== 'same') {
+      setStopped(still);
+      return false;
+    }
+    const latest = data.latestRead();
+    if (latest && hand && (latest.round !== hand.round || latest.notes !== hand.notes)) {
+      setRefusal(mv('phone.movedSince'));
+      return false;
+    }
+    return true;
   };
 
   // A note changed and not saved goes as it was changed; false when one could not be saved.
@@ -750,7 +815,7 @@ function Body({
     for (const d of unsent) {
       const text = d.text.trim();
       const id = idFor(d, text, d.id);
-      const left = await leave(d, text, id);
+      const left = await leave(d, text, id, stamp);
       if (left.kind === 'refused' || left.kind === 'failed') return undefined;
       if (left.kind === 'queued') queued += 1;
       said(d, text, { id, state: left.kind });
@@ -770,10 +835,8 @@ function Body({
       // What is approved is what was looked at: the marks go first, then the hand-off is asked for
       // once more.
       await marks.settled();
-      const still = await data.stillNewest();
-      if (still !== 'same') {
+      if (!(await stillOnScreen())) {
         setAsked(null);
-        setStopped(still);
         return;
       }
       // Marked to change since this screen was drawn, on the desk: nothing is approved over it.
@@ -828,11 +891,12 @@ function Body({
     setRefusal(null);
     setSheet(null);
     try {
+      if (!hand) return setRefusal(rv('progress.unread'));
+      await marks.settled();
+      if (!(await stillOnScreen())) return;
       // A send-back would leave behind a note still in the queue: it goes first, or nothing does.
       const stuck = await stuckInQueue();
       if (stuck > 0) return setRefusal(mv('phone.waitQueue', { count: stuck }));
-      await marks.settled();
-      if (!hand) return setRefusal(rv('progress.unread'));
       if (!(await keepChanged())) return setRefusal(rv('notes.failed'));
       const body = {
         round: hand.round,
@@ -932,6 +996,9 @@ function Body({
     // A later reading that fails (no connection) leaves the one on the screen standing.
     ...(data.failed && !hand ? [{ text: `${rv('progress.unread')}.`, warn: true as const }] : []),
     ...(marks.overruled.size > 0 ? [{ text: mv('phone.overruled'), warn: true as const }] : []),
+    ...(marks.lost > 0
+      ? [{ text: mv('phone.lostVerdicts', { count: marks.lost }), warn: true as const }]
+      : []),
     ...(marks.notKept
       ? [
           {
@@ -983,6 +1050,48 @@ function Body({
     if (capture?.refused !== undefined) return 'refused';
     return capture ? 'queued' : 'sent';
   };
+  // Why a queued note did not go, or could not be taken back.
+  const whyNot = (c: QueuedCapture | undefined) => {
+    if (c?.review?.withdraw) return mv('phone.notTakenBack');
+    if (c?.why === 'hand_in_moved') return mv('phone.moved');
+    return mv('phone.refused', { message: c?.refused ?? '' });
+  };
+  // Came too late, and the screen already shows another hand-in than the one it was written on.
+  const movable = (c: QueuedCapture) => {
+    const on = c.review?.on;
+    if (c.why !== 'hand_in_moved' || c.review?.withdraw || !stamp) return false;
+    return (
+      !on || on.round !== stamp.round || on.handoff !== stamp.handoff || on.phase !== stamp.phase
+    );
+  };
+  // What can be done with a queued note but change its words: take it back, or, one that came too
+  // late, put it in the round on the screen.
+  const queuedActs = (capture: QueuedCapture, after?: () => void) => (
+    <>
+      {movable(capture) && stamp ? (
+        <button
+          type="button"
+          className="btn quiet sm"
+          onClick={() => {
+            void moveQueuedNote(capture, stamp);
+            after?.();
+          }}
+        >
+          {mv('phone.moveHere')}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="btn quiet sm"
+        onClick={() => {
+          void discardQueued(capture);
+          after?.();
+        }}
+      >
+        {mv(capture.review?.withdraw ? 'phone.understood' : 'phone.discard')}
+      </button>
+    </>
+  );
   // A note written before this page was opened, still in the queue: its words can be changed.
   const editQueued = (capture: QueuedCapture) => {
     const queued = capture.review;
@@ -996,7 +1105,7 @@ function Body({
         type="button"
         className="btn quiet sm"
         onClick={() =>
-          openEdit({ item: on, evidence: file, anchor }, { text: queued.text, capture: capture.id })
+          openEdit({ item: on, evidence: file, anchor }, { text: queued.text, capture })
         }
       >
         {rv('notes.edit')}
@@ -1019,14 +1128,10 @@ function Body({
           <small>{on ? `${on.title} · ${anchorWord(n.anchor)}` : rv('notes.noFile')}</small>
         </button>
         <span className="rvp-state" data-state={state}>
-          {state === 'refused'
-            ? mv('phone.refused', { message: capture?.refused ?? '' })
-            : mv(`phone.${state}`)}
+          {state === 'refused' ? whyNot(capture) : mv(`phone.${state}`)}
         </span>
         {capture ? (
-          <button type="button" className="btn quiet sm" onClick={() => void takeBack(n.id)}>
-            {mv('phone.discard')}
-          </button>
+          queuedActs(capture, () => setLocal((was) => was.filter((x) => x.id !== n.id)))
         ) : n.id > 0 && n.pending && note?.onWithdraw && !offline ? (
           <button
             type="button"
@@ -1049,7 +1154,7 @@ function Body({
               const file = files.find((f) => f.id === n.evidence) ?? on.after;
               openEdit(
                 { item: on, evidence: file, anchor: n.anchor },
-                { text: n.text, ...(capture ? { capture: capture.id } : { note: n.id }) },
+                { text: n.text, ...(capture ? { capture } : { note: n.id }) },
               );
             }}
           >
@@ -1420,17 +1525,9 @@ function Body({
                         className="rvp-state"
                         data-state={c.refused === undefined ? 'queued' : 'refused'}
                       >
-                        {c.refused === undefined
-                          ? mv('phone.queued')
-                          : mv('phone.refused', { message: c.refused })}
+                        {c.refused === undefined ? mv('phone.queued') : whyNot(c)}
                       </span>
-                      <button
-                        type="button"
-                        className="btn quiet sm"
-                        onClick={() => void discard(c.id)}
-                      >
-                        {mv('phone.discard')}
-                      </button>
+                      {queuedActs(c)}
                       {editQueued(c)}
                     </li>
                   ))}

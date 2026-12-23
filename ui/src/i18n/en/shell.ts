@@ -180,6 +180,7 @@ export const shell = {
   'update.finishing': 'Finishing your terminal’s update…',
   'update.download': 'Download',
   'update.restart.checking': 'Looking for a newer one…',
+  'update.restart.reading': 'Looking at the open agents…',
   'update.restart.newer': 'There is a newer one, {version}: downloading it, then restarting.',
   'update.restart.progress': 'Downloading version {version}',
   'update.restart.cancel': 'Cancel',
@@ -206,6 +207,19 @@ export const shell = {
     other:
       '{count} agents are working. It is better to wait for them to finish: their terminals still use the earlier version.',
   },
+  'update.cut.unknown': 'Otea could not tell which agents are open.',
+  'update.cut.ends': 'Updating closes these:',
+  'update.cut.stays': 'These stay open on the earlier version until you reopen them:',
+  'update.cut.stopped': 'Closed by the update and not open again:',
+  'update.cut.wait': {
+    one: '{who}: waiting in otea wait',
+    other: '{who}: waiting in otea wait ({count} sessions)',
+  },
+  'update.cut.mcp': {
+    one: '{who}: Otea’s MCP server',
+    other: '{who}: Otea’s MCP server ({count} sessions)',
+  },
+  'update.cut.agent': 'An agent',
   'update.reading': 'Reading what is new…',
   'update.missing': 'The text of what is new could not be read.',
   'update.release': 'See the release on GitHub',
@@ -260,15 +274,6 @@ export const shell = {
     'Run this in a terminal. After it, close Otea and open it again, and reopen the sessions of your agents.',
   'update.copy': 'Copy',
   'update.copied': 'Copied',
-
-  // The note of the first run, when the browser picked a language other than English
-  'languageNote.label': 'Language',
-  'languageNote.heading': 'Otea is in English, as your browser asks ({tag}).',
-  'languageNote.body':
-    'Only the interface is translated. Each board keeps the language it was made in (its steps, fields and choices), as do the items and what agents write.',
-  'languageNote.where': 'Change it any time in Preferences, below.',
-  'languageNote.wherePanel': 'Change it any time in Preferences, at the foot of the panel.',
-  'languageNote.ok': 'Got it',
 
   // Words other areas still read
   'rail.all': 'All work',

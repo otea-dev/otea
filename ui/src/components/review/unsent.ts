@@ -1,15 +1,22 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import type { ItemNote } from '../../../../src/core/board/notes.ts';
 import type { QueuedCapture } from '../../offline/capture-queue.ts';
+import { subscribeMarks, verdictsIn } from '../../offline/marks-queue.ts';
 import { queueNow, useQueue } from '../../offline/queue-store.ts';
 
-// What a review of an item holds that no send took: words typed and not saved, and notes the
-// computer refused from the phone's queue. A review keeps its drafts here, while the page lives, so
+// What a review of an item holds that no send took: words typed and not saved, notes and verdicts
+// still waiting on the phone, and notes the computer refused from the phone's queue. A review keeps its drafts here, while the page lives, so
 // that the page reads them with the review closed. `item` is the item's id, `project` the project's
 // identity (the one a queued note carries).
 
 // `questions` (typed and not sent) are no note: told apart, and said only when there is one.
-export type Unsent = { drafts: number; refused: number; questions?: number };
+export type Unsent = {
+  drafts: number;
+  refused: number;
+  waiting: number;
+  verdicts: number;
+  questions?: number;
+};
 
 type Words = { text: string; ask?: true };
 type Drafts = ReadonlyMap<string, Words>;
@@ -167,7 +174,7 @@ export function forgetClosed(
 
 type Heard = Words & {
   id?: string;
-  edit?: { note?: number; capture?: string; text: string };
+  edit?: { note?: number; capture?: QueuedCapture; text: string };
 };
 
 // What the computer has since heard of the words kept: a note it took (a send whose answer never
@@ -193,7 +200,7 @@ export function settleDrafts(
       continue;
     }
     const { edit, ...words } = d;
-    const { capture } = edit;
+    const capture = edit.capture?.id;
     if (capture !== undefined && heard.queued(capture)) continue;
     // The note it changes: by its number, or the one the queued note became.
     const note = heard.thread.find((n) =>
@@ -244,25 +251,36 @@ const read = (
   captures: readonly QueuedCapture[],
   project: string | undefined,
   item: string,
+  verdicts: number,
 ): Unsent => {
   const written = [...drafts.values()].filter((d) => d.text.trim() !== '');
   const questions = written.filter((d) => d.ask).length;
+  // A note taken back is none of the person's; one the computer would not take back is there.
+  const notes = captures.filter(
+    (c) => c.review?.item === item && c.project === project && !c.review.withdraw,
+  );
   return {
     drafts: written.length - questions,
-    refused: captures.filter(
-      (c) => c.review?.item === item && c.project === project && c.refused !== undefined,
-    ).length,
+    refused: notes.filter((c) => c.refused !== undefined).length,
+    waiting: notes.filter((c) => c.refused === undefined).length,
+    verdicts,
     ...(questions > 0 ? { questions } : {}),
   };
 };
 
 export function unsentIn(project: string | undefined, item: string): Unsent {
-  return read(draftsNow(keyOf(project, item)), queueNow().captures, project, item);
+  const verdicts = verdictsIn(project, item);
+  return read(draftsNow(keyOf(project, item)), queueNow().captures, project, item, verdicts);
 }
 
 // The same, for a component that has to hear of a change.
 export function useUnsentIn(project: string | undefined, item: string): Unsent {
   const [drafts] = useDrafts(project, item);
   const { captures } = useQueue();
-  return read(drafts, captures, project, item);
+  const verdicts = useSyncExternalStore(
+    subscribeMarks,
+    () => verdictsIn(project, item),
+    () => verdictsIn(project, item),
+  );
+  return read(drafts, captures, project, item, verdicts);
 }

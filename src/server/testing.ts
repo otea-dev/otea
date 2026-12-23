@@ -27,6 +27,8 @@ export const LOCAL_HOST = '127.0.0.1:4400';
 
 export const TOKEN = 'test-token-0123456789abcdefghijklmnopqrstuv';
 
+// The cookie a browser signed in before each had a session holds, which a server takes for a month
+// after its first run (session.ts).
 export const SESSION_COOKIE = `otea_session_4400=${TOKEN}`;
 
 // A read as this computer's signed-in browser: a server answers it when it was made with `token:

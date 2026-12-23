@@ -88,6 +88,31 @@ describe('restartWithNotice', () => {
     expect(calls).toEqual(['show', `sleep ${NOTICE_MS}`, 'install']);
   });
 
+  it('has noted what the installer will end before it runs, and never waits on that for ever', async () => {
+    const noted = parts();
+    await restartWithNotice({
+      ...noted.o,
+      // Slower than the notice.
+      before: async () => {
+        await new Promise((done) => setTimeout(done, 5));
+        noted.calls.push('noted');
+      },
+      sleep: (ms) => (ms === NOTICE_MS ? Promise.resolve() : new Promise(() => {})),
+    });
+    expect(noted.calls.filter((c) => c === 'noted' || c === 'install')).toEqual([
+      'noted',
+      'install',
+    ]);
+    for (const before of [
+      () => new Promise<void>(() => {}),
+      () => Promise.reject(new Error('no list')),
+    ]) {
+      const { calls, o } = parts();
+      await restartWithNotice({ ...o, before });
+      expect(calls.at(-1)).toBe('install');
+    }
+  });
+
   it('installs even when the notice cannot be drawn', async () => {
     const { calls, o } = parts({
       show: () => {

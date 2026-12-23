@@ -108,6 +108,82 @@ export const MACHINE_MIGRATIONS = [
 
 export function migrateMachine(db: DatabaseSync): void {
   applyMigrations(db, MACHINE_MIGRATIONS);
+  db.exec(BROWSER_SESSIONS);
+}
+
+// The browsers signed in on this computer (app/browser-sessions.ts), outside the numbered
+// migrations: a higher version would make an older `otea` still on the PATH refuse the whole file,
+// and nothing it does touches this table.
+const BROWSER_SESSIONS = `
+  CREATE TABLE IF NOT EXISTS browser_sessions (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    browser TEXT NOT NULL,
+    os TEXT NOT NULL,
+    instance TEXT,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+  );
+`;
+
+export type BrowserSessionRow = {
+  id: string;
+  token_hash: string;
+  browser: string;
+  os: string;
+  // Which build of the desktop app, on its session; null on every other.
+  instance: string | null;
+  created_at: string;
+  last_seen_at: string;
+};
+
+export function selectBrowserSession(db: DatabaseSync, id: string): BrowserSessionRow | undefined {
+  return db.prepare('SELECT * FROM browser_sessions WHERE id = ?').get(id) as
+    | BrowserSessionRow
+    | undefined;
+}
+
+export function selectBrowserSessions(db: DatabaseSync): BrowserSessionRow[] {
+  return db
+    .prepare('SELECT * FROM browser_sessions ORDER BY last_seen_at DESC, rowid DESC')
+    .all() as BrowserSessionRow[];
+}
+
+export function insertBrowserSession(db: DatabaseSync, row: BrowserSessionRow): void {
+  db.prepare(
+    'INSERT INTO browser_sessions (id, token_hash, browser, os, instance, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(
+    row.id,
+    row.token_hash,
+    row.browser,
+    row.os,
+    row.instance,
+    row.created_at,
+    row.last_seen_at,
+  );
+}
+
+export function updateBrowserTimes(
+  db: DatabaseSync,
+  id: string,
+  createdAt: string,
+  lastSeenAt: string,
+): void {
+  db.prepare('UPDATE browser_sessions SET created_at = ?, last_seen_at = ? WHERE id = ?').run(
+    createdAt,
+    lastSeenAt,
+    id,
+  );
+}
+
+export function deleteBrowserSession(db: DatabaseSync, id: string): boolean {
+  return db.prepare('DELETE FROM browser_sessions WHERE id = ?').run(id).changes > 0;
+}
+
+// Returns a preference, first writing `value` where there is none.
+export function keptPreference(db: DatabaseSync, key: string, value: string): string {
+  db.prepare('INSERT OR IGNORE INTO preferences (key, value) VALUES (?, ?)').run(key, value);
+  return selectPreference(db, key) ?? value;
 }
 
 export function selectPreference(db: DatabaseSync, key: string): string | undefined {

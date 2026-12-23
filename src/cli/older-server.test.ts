@@ -74,7 +74,8 @@ describe('a server of an older Otea still running', () => {
 
     expect(stopped.code, stopped.err).toBe(0);
     expect(stopped.out).toContain(`Stopped otea serve (pid ${pid}`);
-    await until(() => !processAlive(pid), 10_000);
+    const stoppedOne = older;
+    await until(() => !stoppedOne.running(), 10_000);
   });
 
   it('that ends just as it is stopped counts as stopped', async () => {

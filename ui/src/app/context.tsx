@@ -133,6 +133,8 @@ export type AppActions = {
     reason?: string,
     toast?: string,
     choice?: MoveChoiceInput,
+    // The hand-off the approval or the send-back was pressed on: the server refuses another.
+    handIn?: string,
   ): Promise<void>;
   // Fills fields of an item as the person, keyed by part id.
   update(id: string, fields: Record<string, string>): Promise<void>;
@@ -287,9 +289,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const { item: _open, ...view } = ref.current.route;
         go(view as ViewRoute);
       },
-      async move(id, to, reason = '', message, choice) {
+      async move(id, to, reason = '', message, choice, handIn) {
         const before = ref.current.data.all.find((each) => each.id === id);
-        await Q.run(() => moveItem(id, to, reason, choice));
+        await Q.run(() => moveItem(id, to, reason, choice, handIn));
         // The same move tried again went through: the failure it left stands no more.
         cleared(`move:${id}`);
         if (message === undefined) return;

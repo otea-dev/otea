@@ -6,6 +6,7 @@ import { Icon } from '../kit/Icon.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
 import { workersOf } from '../listening.ts';
 import { agentCounts, agentRows } from '../shell/topbar-model.ts';
+import { CutList, sawCut, unseenCut, useCut, useLook, useStopped } from './Cut.tsx';
 import { RestartNewer } from './RestartNewer.tsx';
 import {
   closeWindow,
@@ -102,6 +103,16 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
   const named = !checking && !unsure;
   const said = named && words.state === 'ok' ? words.notes[language()] : undefined;
   const earlier = of === 'next' ? view.notesEarlier : view.nowEarlier;
+  const { cut, read: readCut } = useCut(ready && !npm, view.restarting);
+  const stopped = useStopped(of === 'now' && done);
+  // Restarts only over what has been on the screen: the list is read again at the press, and one
+  // that holds an agent the person has not seen is shown first.
+  const { looking, look } = useLook();
+  const restart = async () => {
+    if (cut) sawCut(cut);
+    const now = await look(readCut);
+    if (now && !unseenCut(now.read)) await bridge?.restart();
+  };
   return (
     <>
       <header className="wn-head" data-i="">
@@ -161,6 +172,15 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
         {of === 'next' && working > 0 ? (
           <p className="wn-warn">{t('update.agents', { count: working })}</p>
         ) : null}
+        {ready && cut ? (
+          <CutList title={t(cut.ends ? 'update.cut.ends' : 'update.cut.stays')} lines={cut.lines} />
+        ) : null}
+        {ready && cut?.unknown ? (
+          <p className="wn-warn" role="status">
+            {t('update.cut.unknown')}
+          </p>
+        ) : null}
+        <CutList title={t('update.cut.stopped')} lines={stopped} />
         {npm ? (
           <div className="wn-term">
             <p className="wn-warn">{t('update.npm.advice')}</p>
@@ -204,15 +224,17 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
                 <Button
                   variant="primary"
                   data-autofocus=""
-                  disabled={view.restarting !== undefined}
-                  onClick={() => void bridge?.restart()}
+                  disabled={looking || view.restarting !== undefined}
+                  onClick={() => void restart()}
                 >
                   {t(
-                    view.restarting === 'checking'
-                      ? 'update.restart.checking'
-                      : view.restarting === 'waiting'
-                        ? 'update.finishing'
-                        : 'update.restart',
+                    looking
+                      ? 'update.restart.reading'
+                      : view.restarting === 'checking'
+                        ? 'update.restart.checking'
+                        : view.restarting === 'waiting'
+                          ? 'update.finishing'
+                          : 'update.restart',
                   )}
                 </Button>
               ) : null}
