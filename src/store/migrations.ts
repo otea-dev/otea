@@ -1234,9 +1234,10 @@ export const MIGRATIONS = [
   ALTER TABLE conversation_messages ADD COLUMN asks TEXT;
   `,
   // How the person shaped arrows of a diagram by hand (app/diagram-layout.ts), beside the places of
-  // its boxes: by the file's name and the arrow's id, with the two boxes it was made between. A
-  // table of its own: a row of diagram_layout is a box (its key and its two coordinates), and an
-  // older Otea would read a row of an arrow there as one, or forget it. Only adds.
+  // its boxes: by the file's name and the arrow's id, with what it was made for (the two boxes, the
+  // zone each stood in and the arrow's words). A table of its own: a row of diagram_layout is a box
+  // (its key and its two coordinates), and an older Otea would read a row of an arrow there as one,
+  // or forget it. Only adds.
   `
   CREATE TABLE diagram_path (
     item_id TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
@@ -1244,6 +1245,9 @@ export const MIGRATIONS = [
     edge_id TEXT NOT NULL,
     from_node TEXT NOT NULL,
     to_node TEXT NOT NULL,
+    from_zone TEXT,
+    to_zone TEXT,
+    words TEXT NOT NULL,
     hand TEXT NOT NULL,
     at TEXT NOT NULL,
     surface TEXT,

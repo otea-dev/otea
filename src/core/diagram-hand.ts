@@ -8,8 +8,16 @@ export type Port = { side: 'l' | 'r' | 't' | 'b'; at: number };
 export type HandPath = { from: Port; to: Port; via: number[] };
 // An arrow's path, and where its words sit along it (0 to 1).
 export type Hand = { path?: HandPath | undefined; label?: number | undefined };
-// As kept: with the two boxes it was made between. An arrow with other ends does not take it.
-export type KeptHand = Hand & { ends: [string, string] };
+// What a shape was made for: the arrow's two boxes, the zone each stood in and the arrow's words.
+// Kept with it, and it is drawn only while they are these; a shape that does not fit stays kept.
+export type MadeFor = {
+  ends: [string, string];
+  zones: [string | null, string | null];
+  words: string;
+};
+export type KeptHand = Hand & MadeFor;
 
 // The most stretches a path is kept with.
 export const MAX_VIA = 40;
+// The most arrows shaped by hand on one diagram.
+export const KEPT_SHAPES = 1000;

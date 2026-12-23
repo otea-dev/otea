@@ -1128,8 +1128,10 @@
     opacity var(--t-fade) var(--o-drift),
     visibility var(--t-fade);
 }
-/* Nothing out of sight: nothing for a small map to tell. */
-.dl-view[data-whole] .dl-map {
+/* Nothing out of sight: nothing for a small map to tell. And while an arrow has its handles the map
+   stands aside: it would be drawn over them and over the way back to the automatic path. */
+.dl-view[data-whole] .dl-map,
+.dl-view[data-handles] .dl-map {
   visibility: hidden;
   opacity: 0;
 }

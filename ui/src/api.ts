@@ -8,7 +8,7 @@ import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
 import type { DiagramChange, DiagramDoc } from '../../src/core/diagram.ts';
-import type { Hand, KeptHand } from '../../src/core/diagram-hand.ts';
+import type { KeptHand } from '../../src/core/diagram-hand.ts';
 import type { LookChanges, Looks, Style } from '../../src/core/diagram-look.ts';
 import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
@@ -441,7 +441,7 @@ export async function postDiagramLayout(
   id: string,
   file: string,
   positions: Record<string, { x: number; y: number } | null>,
-  paths?: Record<string, Hand | null>,
+  paths?: Record<string, KeptHand | null>,
 ): Promise<void> {
   await post(`/api/items/${encodeURIComponent(id)}/diagram-layout`, {
     file,

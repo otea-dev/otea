@@ -475,6 +475,20 @@ export function routeAll(
   return out;
 }
 
+// One arrow under the pointer, with the shape it is being given: drawn from what it stood as, so no
+// other arrow is looked at. What `routeAll` draws of the same shape.
+export function reshapedRoute(route: Route, hand: Hand, a: Shaped, b: Shaped): Route {
+  const points = hand.path ? handPoints(hand.path, a, b).points : route.points;
+  const along = hand.label;
+  return {
+    ...route,
+    ...(hand.path
+      ? { points, d: rounded(points), head: arrowhead(points), hand: true as const }
+      : {}),
+    label: along === undefined ? labelAt(points) : { ...pointAt(points, along), fixed: true },
+  };
+}
+
 type Path = { id: string; points: Point[]; obstacles: readonly Obstacle[]; hand?: true };
 // One straight run: at `c` across, from `lo` to `hi` along.
 type Run = { id: string; c: number; lo: number; hi: number };

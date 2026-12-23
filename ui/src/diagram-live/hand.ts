@@ -8,7 +8,13 @@
 // does not save the path (a loop back), the arrow is drawn around the two the short way until it
 // fits again. Nothing of the person's shape is forgotten by being drawn around.
 
-import { type Hand, type HandPath, MAX_VIA, type Port } from '../../../src/core/diagram-hand.ts';
+import {
+  type Hand,
+  type HandPath,
+  MAX_VIA,
+  type MadeFor,
+  type Port,
+} from '../../../src/core/diagram-hand.ts';
 import type { Rect } from './layout.ts';
 import type { Point } from './model.ts';
 import type { Shaped } from './route.ts';
@@ -429,6 +435,30 @@ export function carried(
   }
   return out;
 }
+
+// What a shape of this arrow would be made for, as the diagram stands.
+export function madeFor(
+  arrow: { from: string; to: string; label?: string | undefined },
+  zoneOf: ReadonlyMap<string, string | undefined>,
+): MadeFor {
+  return {
+    ends: [arrow.from, arrow.to],
+    zones: [zoneOf.get(arrow.from) ?? null, zoneOf.get(arrow.to) ?? null],
+    words: arrow.label ?? '',
+  };
+}
+
+// The same arrow a shape was made for: between the same boxes and, where its id only says which one
+// of those it is (a Mermaid file's `a->b`, `a->b#2`), with the same words.
+export function sameArrow(id: string, made: MadeFor, now: MadeFor): boolean {
+  const [from, to] = now.ends;
+  if (made.ends[0] !== from || made.ends[1] !== to) return false;
+  const counted = id === `${from}->${to}` || id.startsWith(`${from}->${to}#`);
+  return !counted || made.words === now.words;
+}
+
+export const sameZones = (a: MadeFor, b: MadeFor): boolean =>
+  a.zones[0] === b.zones[0] && a.zones[1] === b.zones[1];
 
 // Both its boxes carried together: the whole shape goes with them.
 export function shifted(hand: Hand, dx: number, dy: number): Hand {

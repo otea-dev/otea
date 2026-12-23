@@ -229,7 +229,7 @@ describe('a diagram’s layout, over the API', () => {
     await shape({ e1: hand });
     attach('orders.diagram.json', 'not a diagram');
 
-    expect((await shape({ e1: words(0.9) })).status).toBe(400);
+    expect((await shape({ e1: words(0.9) })).status).toBe(422);
 
     expect((await read()).paths).toEqual({ e1: hand });
   });
@@ -254,7 +254,7 @@ describe('a diagram’s layout, over the API', () => {
     );
     for (let i = 0; i < 1000; i++) put.run(`old${i}`);
 
-    expect((await shape({ e1: hand })).status).toBe(400);
+    expect((await shape({ e1: hand })).status).toBe(422);
     expect(Object.keys((await read()).paths)).toHaveLength(1000);
 
     // All of them can be given back at once.
@@ -302,10 +302,10 @@ describe('a diagram’s layout, over the API', () => {
       { label: 'middle' },
       { colour: 'red' },
       { ends: ['api'] },
-      { ends: ['api', 'x'.repeat(300)] },
+      { ends: ['api', 'x'.repeat(3000)] },
       { zones: ['back'] },
       { zones: [1, 2] },
-      { words: 'x'.repeat(300) },
+      { words: 'x'.repeat(3000) },
       7,
     ];
 

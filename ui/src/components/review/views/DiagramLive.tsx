@@ -66,7 +66,8 @@ const anchorOfTarget = (target: Target): Anchor =>
 
 export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: DiagramDoc }) {
   const review = useReview();
-  const project = useAppAround()?.project?.id;
+  const app = useAppAround();
+  const project = app?.project?.id;
   const file = item.after.filename;
   const id = item.after.itemId;
   const { view, saved, looks } = useServer(id, file, item.after.id);
@@ -202,6 +203,8 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         phone={review.phone}
         // An arrangement that could not be read is never written over.
         onPlace={saved === 'unread' ? undefined : onPlace}
+        // As the server judges it: a paired device moves boxes and shapes no arrow.
+        mayShape={app?.session.canConfigure === true}
         savedLooks={looks === 'unread' ? undefined : looks}
         onLooks={looks === 'unread' ? undefined : onLooks}
         atWork={review.atWork}

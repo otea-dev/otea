@@ -831,7 +831,7 @@ describe('an arrow shaped by hand', () => {
     await keydown(grip(root, 'end:from'), 'ArrowDown');
 
     expect(shaped).toEqual([
-      { e1: { path: expect.objectContaining({ from: { side: 'r', at: 1 } }) } },
+      { e1: { ...made, path: expect.objectContaining({ from: { side: 'r', at: 1 } }) } },
     ]);
     expect(placed).toEqual([places]);
 
@@ -884,7 +884,7 @@ describe('an arrow shaped by hand', () => {
 
     const again = await open({ ...same, saved: places, shapes: elsewhere });
     expect(line(again.root)).not.toContain('Q260 ');
-    expect(said(again.root)).toBeUndefined();
+    expect(said(again.root)).toBe('');
   });
 
   it('is shaped anew from the line as drawn once set aside; undo brings the old one back, still aside', async () => {

@@ -70,6 +70,7 @@ import { settlePins } from './pins.ts';
 import {
   groundOf,
   type Route,
+  reshapedRoute,
   rounded,
   routeAll,
   type Shaped,
@@ -273,6 +274,8 @@ export function DiagramCanvas({
     onHand && movable && chosenEdge !== undefined && shapeable?.has(chosenEdge)
       ? chosenEdge
       : undefined;
+  // Shapes go along with boxes only for who may keep them.
+  const carries = !!onHand;
   const shapingNow = useRef(shaping);
   shapingNow.current = shaping;
   // The handles keep their size on screen: the zoom the camera rests at.
@@ -280,10 +283,19 @@ export function DiagramCanvas({
   useEffect(() => {
     if (shaping) setRested(view.current.k);
   }, [shaping]);
-  const routes = useMemo(
-    () => (wired ? routeAll(boxes, edges, undefined, names, undefined, handed) : UNWIRED),
-    [wired, boxes, edges, names, handed],
+  const standingRoutes = useMemo(
+    () => (wired ? routeAll(boxes, edges, undefined, names, undefined, hands) : UNWIRED),
+    [wired, boxes, edges, names, hands],
   );
+  // While an arrow is held only it is drawn again.
+  const routes = useMemo(() => {
+    const edge = draft && edges.find((e) => e.id === draft.id);
+    const route = edge && standingRoutes.get(edge.id);
+    const a = edge && boxes.get(edge.from);
+    const b = edge && boxes.get(edge.to);
+    if (!draft || !route || !a || !b) return standingRoutes;
+    return new Map(standingRoutes).set(draft.id, reshapedRoute(route, draft.hand, a, b));
+  }, [standingRoutes, draft, edges, boxes]);
   const words = useMemo(() => {
     const m = new Map<string, string>();
     for (const e of edges) if (e.label) m.set(e.id, signOf(e) + e.label);
@@ -484,13 +496,15 @@ export function DiagramCanvas({
       // All of them: setting overlapping runs apart looks at every arrow.
       const rects = new Map<string, Shaped>();
       for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)));
-      const going = new Map([...handed, ...carried(edges, handed, movedBy(positions, moves))]);
+      const going = carries
+        ? new Map([...handed, ...carried(edges, handed, movedBy(positions, moves))])
+        : handed;
       for (const [id, r] of routeAll(rects, edges, undefined, names, undefined, going)) {
         const was = s.edges.get(id);
         if (was) s.edges.set(id, { ...was, d: r.d });
       }
     },
-    [edges, boxes, names, handed, positions],
+    [edges, boxes, names, handed, positions, carries],
   );
 
   useImperativeHandle(
@@ -705,13 +719,14 @@ export function DiagramCanvas({
       const attached = new Set(
         edges.filter((e) => held.has(e.from) || held.has(e.to)).map((e) => e.id),
       );
-      const going = handed.size
-        ? new Map([...handed, ...carried(edges, handed, movedBy(positions, at))])
-        : handed;
+      const going =
+        carries && handed.size
+          ? new Map([...handed, ...carried(edges, handed, movedBy(positions, at))])
+          : handed;
       for (const [id, r] of routeAll(moved, edges, attached, names, routes, going))
         write(el, id, r);
     },
-    [boxes, edges, names, routes, handed, positions],
+    [boxes, edges, names, routes, handed, positions, carries],
   );
 
   // ---- shaping an arrow ----
@@ -824,7 +839,8 @@ export function DiagramCanvas({
     pointers.current.set(e.pointerId, at);
     root.current?.setPointerCapture(e.pointerId);
     if (pointers.current.size > 1) {
-      gesture.current = null;
+      // Two fingers move the view: what one had begun is given up.
+      giveUp();
       return;
     }
     const port = target.closest('[data-port]');
@@ -973,8 +989,8 @@ export function DiagramCanvas({
         ?.setAttribute(attribute, '');
   }
 
-  function end(cancelled: boolean, pointer: number) {
-    pointers.current.delete(pointer);
+  // The gesture is over: what it drew of its own is wiped.
+  function release(): Gesture | null {
     const g = gesture.current;
     gesture.current = null;
     root.current?.removeAttribute('data-doing');
@@ -982,12 +998,36 @@ export function DiagramCanvas({
     mark('.dl-box', 'data-id', undefined, 'data-target');
     over.current?.setAttribute('d', '');
     marquee.current?.setAttribute('width', '0');
+    return g;
+  }
+
+  // Cut short: what it carried goes back where it was, and nothing of it is kept.
+  function giveUp() {
+    const g = release();
+    if (g?.t === 'drag') paint(g.ids, g.from);
+    if (g?.t === 'shape') setDraft(undefined);
+  }
+  const giveUpNow = useRef(giveUp);
+  giveUpNow.current = giveUp;
+
+  // Escape while a box or an arrow is held puts it back, and is nothing else's.
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      const g = gesture.current;
+      if (e.key !== 'Escape' || !g?.moved || (g.t !== 'shape' && g.t !== 'drag')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      giveUpNow.current();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, []);
+
+  function end(cancelled: boolean, pointer: number) {
+    pointers.current.delete(pointer);
+    if (cancelled) return giveUp();
+    const g = release();
     if (!g) return;
-    if (cancelled) {
-      if (g.t === 'drag') paint(g.ids, g.from);
-      if (g.t === 'shape') setDraft(undefined);
-      return;
-    }
     if (g.t === 'shape' && g.moved) {
       setDraft(undefined);
       if (g.next) onHand?.(g.id, g.next);
@@ -1120,6 +1160,7 @@ export function DiagramCanvas({
       data-changes={changed || undefined}
       data-editable={editable || undefined}
       data-shaping={movable && onHand ? '' : undefined}
+      data-handles={shaping ? '' : undefined}
       data-focus={focus.on || undefined}
       data-dim={dimSame || undefined}
       tabIndex={-1}
