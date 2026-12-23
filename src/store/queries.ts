@@ -589,6 +589,7 @@ export type EvidenceRecord = {
   // A diagram's boxes, where a reading added them (app/diagrams.ts `withBoxes`), for the pairing of
   // rounds (core/pairing.ts).
   boxes?: string[];
+  links?: string[];
 };
 
 type EvidenceRow = {

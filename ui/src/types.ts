@@ -213,6 +213,7 @@ export type Evidence = {
   trashDaysLeft?: number;
   // A diagram's boxes, as the pairing of rounds reads them (src/core/pairing.ts).
   boxes?: string[];
+  links?: string[];
 };
 
 // A relation as the detail lists it: how it reads from the item, and where the other item stands.

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 import { notesOf } from '../core/board/notes.ts';
 import {
   DIAGRAM_LIMITS,
@@ -42,17 +43,47 @@ export function docOfEvidence(project: Files, file: EvidenceRecord): DocRead {
     project.dataDir === undefined ? undefined : evidenceFile(project.dataDir, file.sha256);
   if (path === undefined || !existsSync(path))
     return { ok: false, why: 'the file was freed to save disk space, so it cannot be read' };
-  return readDiagramDoc(decodeText(readFileSync(path)), file.filename);
+  let text: string;
+  try {
+    text = decodeText(readFileSync(path));
+  } catch (error) {
+    // Held by another program, or not readable: this file's own trouble, never the page's.
+    const code = (error as NodeJS.ErrnoException).code ?? 'unreadable';
+    return { ok: false, why: `the stored file could not be opened (${code})` };
+  }
+  return readDiagramDoc(text, file.filename);
 }
 
-// Each diagram among the files with its boxes, for the pairing of rounds to tell one under another
-// name (core/pairing.ts).
+type Shape = { boxes: string[]; links: string[] };
+
+// A stored file never changes (it is named by its content), so what was read of one is kept: an
+// item's page asks for every version of every diagram, and reading fifty files cost it 60 to 110 ms.
+const SHAPES_KEPT = 500;
+const shapes = new Map<string, Shape>();
+
+function shapeOf(project: Files, file: EvidenceRecord): Shape | undefined {
+  // The extension says how it is read; a failed read is tried again the next time.
+  const key = `${project.dataDir}\n${file.sha256}\n${extname(file.filename).toLowerCase()}`;
+  const kept = shapes.get(key);
+  if (kept) return kept;
+  const read = docOfEvidence(project, file);
+  if (!read.ok) return undefined;
+  const shape = {
+    boxes: read.doc.nodes.map(({ id, label }) => `${id}\t${label}`),
+    links: read.doc.edges.map(({ from, to }) => `${from}\t${to}`),
+  };
+  shapes.set(key, shape);
+  // The oldest goes first: a Map keeps the order it was filled in.
+  if (shapes.size > SHAPES_KEPT) shapes.delete(shapes.keys().next().value as string);
+  return shape;
+}
+
+// Each diagram among the files with its boxes and arrows, for the pairing of rounds to tell one
+// under another name (core/pairing.ts).
 export function withBoxes(project: Files, files: readonly EvidenceRecord[]): EvidenceRecord[] {
   return files.map((file) => {
-    const read = file.kind === 'diagram' ? docOfEvidence(project, file) : undefined;
-    return read?.ok
-      ? { ...file, boxes: read.doc.nodes.map(({ id, label }) => `${id}\t${label}`) }
-      : file;
+    const shape = file.kind === 'diagram' ? shapeOf(project, file) : undefined;
+    return shape ? { ...file, ...shape } : file;
   });
 }
 
@@ -67,7 +98,8 @@ export function diagramChains(
   const since = rounds.at(-1)?.endedAt ?? '';
   const groups = [
     ...rounds.map(({ evidence }) => evidence.filter(({ kind }) => kind === 'diagram')),
-    all.filter(({ createdAt }) => createdAt > since),
+    // As a round takes them: what the person attached is theirs, never a version handed in.
+    all.filter(({ createdAt, actor }) => createdAt > since && actor.kind !== 'human'),
   ].filter((group) => group.length > 0);
   const chainOf = new Map<string, string>();
   const chain = (name: string) => chainOf.get(name) ?? name;

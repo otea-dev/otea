@@ -3411,13 +3411,18 @@ const handoffCommand: Command = {
           said = handed.said;
           // A round that only merges main into the approved work: asked of the remote once, here.
           const merge = handed.tip ? mergeRoundOf(project, move.id, handed.tip) : undefined;
-          const done = handoffItem(project, {
-            ...move,
-            ...(nothing ? { landsNothing: true as const } : {}),
-            ...(handed.tip ? { tip: handed.tip } : {}),
-            ...(merge ? { merge } : {}),
-            ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),
-            ...(handed.carried ? { carried: handed.carried } : {}),
+          // One write: what the person did to a box followed to a new id moves as it is handed in.
+          const done = transaction(project.db, () => {
+            const made = handoffItem(project, {
+              ...move,
+              ...(nothing ? { landsNothing: true as const } : {}),
+              ...(handed.tip ? { tip: handed.tip } : {}),
+              ...(merge ? { merge } : {}),
+              ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),
+              ...(handed.carried ? { carried: handed.carried } : {}),
+            });
+            carryToHanded(project, move.id);
+            return made;
           });
           // A round that only merges main into the approved work is reviewed as that merge alone.
           const only = mergeOnlyOf(project, move.id);
@@ -3431,12 +3436,6 @@ const handoffCommand: Command = {
     // recorded, kept as Otea's file of the item beside what the agent attached (D-492953). Never
     // a reason to fail a handoff that was made.
     if (tipped) await keepBranchDiff(input.cwd, input.args[0] ?? '');
-    // What the person did to a box followed to a new id goes with it now that it is handed in.
-    try {
-      withAgent(input, (project) => carryToHanded(project, input.args[0] ?? ''));
-    } catch {
-      // Never a reason to fail a handoff that was made.
-    }
     // An agent goes on to the next item, and waits when there is none: the reply ends with the
     // exact commands, so it neither stops after one nor says it waits with no wait running
     // (P3C-R3-9).

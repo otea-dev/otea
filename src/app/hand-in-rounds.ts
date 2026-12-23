@@ -13,10 +13,16 @@ import { liveBoardOf } from './next.ts';
 // The rounds of an item as the desk reads them (core/rounds.ts), over what the store holds: the one
 // reading the hand-in and the marks of a review share. On a board they are the rounds of the step
 // the item is on, or of the last one handed off once it is closed.
-export function roundsOfItem(ctx: Context, item: ItemRecord): Round<EvidenceRecord>[] {
+export function roundsOfItem(
+  ctx: Context,
+  item: ItemRecord,
+  // `last`: the rounds of the last step handed off, also when the item has moved past it.
+  of: 'current' | 'last' = 'current',
+): Round<EvidenceRecord>[] {
   const live = liveBoardOf(ctx, item.collection);
   const at = positionOf(item.state);
-  const board = live ? { def: live.def, ...(isClosed(at) ? {} : { step: at.step }) } : undefined;
+  const step = isClosed(at) || of === 'last' ? {} : { step: at.step };
+  const board = live ? { def: live.def, ...step } : undefined;
   return roundsOf(
     selectEvents(ctx.db, item.id),
     selectEvidence(ctx.db, item.id),

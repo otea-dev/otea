@@ -14,8 +14,8 @@ import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { joinTransaction } from '../store/database.ts';
 import type { Context } from './context.ts';
-import { requireDiagram } from './diagram-layout.ts';
-import { docOfEvidence, type Files } from './diagrams.ts';
+import { idsInPlay, requireDiagram } from './diagram-layout.ts';
+import type { Files } from './diagrams.ts';
 import { systemClock } from './items.ts';
 
 // What the person chose for the boxes and arrows of a diagram, and for the diagram as a whole: by
@@ -89,20 +89,14 @@ export type KeepLooksInput = {
 };
 
 // An id that is no box or arrow of the diagram is passed over, and the looks of the ones that left
-// it are dropped.
+// it, in the newest version and in the one handed in, are dropped.
 export function keepLooks(ctx: Files, input: KeepLooksInput, now = systemClock): Looks {
   if (input.actor.kind !== 'human')
     throw new OteaError('forbidden', 'Only the person says how their diagram looks');
-  // Read before the write begins: the file is parsed with no lock held.
-  const read = docOfEvidence(ctx, requireDiagram(ctx, input.id, input.file));
-  const there = read.ok
-    ? {
-        box: new Set(read.doc.nodes.map(({ id }) => id)),
-        arrow: new Set(read.doc.edges.map(({ id }) => id)),
-      }
-    : undefined;
-  const gone = (part: Part, target: string) =>
-    part !== 'style' && there !== undefined && !there[part].has(target);
+  // Read before the write begins: the files are parsed with no lock held.
+  const { there, held } = idsInPlay(ctx, input.id, input.file);
+  const lacks = (ids: typeof there, part: Part, target: string) =>
+    part !== 'style' && ids !== undefined && !ids[part].has(target);
   return joinTransaction(ctx.db, () => {
     const { itemId } = requireDiagram(ctx, input.id, input.file);
     const at = now();
@@ -118,11 +112,11 @@ export function keepLooks(ctx: Files, input: KeepLooksInput, now = systemClock):
     const set = (part: Part, target: string, look: object | null) => {
       if (look === null || Object.keys(look).length === 0)
         drop.run(itemId, input.file, part, target);
-      else if (!gone(part, target))
+      else if (!lacks(there, part, target))
         put.run(itemId, input.file, part, target, JSON.stringify(look), at, input.surface ?? null);
     };
     for (const { part, target } of rowsOf(ctx, itemId, input.file))
-      if (gone(part, target)) drop.run(itemId, input.file, part, target);
+      if (lacks(held, part, target)) drop.run(itemId, input.file, part, target);
     for (const [target, look] of Object.entries(input.changes.boxes ?? {}))
       set('box', target, look);
     for (const [target, look] of Object.entries(input.changes.arrows ?? {}))

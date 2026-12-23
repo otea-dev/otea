@@ -16,8 +16,10 @@ export type PairFile = {
   kind: string;
   role?: 'before' | 'after' | 'single';
   module?: string | null;
-  // A diagram's boxes, each as its id and words, when whoever asks has read it.
+  // A diagram's boxes, each as its id and words, and its arrows, each as the two ids it joins, when
+  // whoever asks has read it.
   boxes?: readonly string[];
+  links?: readonly string[];
 };
 
 // How a pair was made: the same bytes, the same name, the same case under another round mark, words
@@ -124,6 +126,15 @@ const sharedBoxes = (a: PairFile, b: PairFile): number => {
 const alike = (a: PairFile, b: PairFile): number =>
   sharedBoxes(a, b) / Math.max(a.boxes?.length ?? 0, b.boxes?.length ?? 0, 1);
 
+// Two views of one system draw the same boxes and join them another way. Where both have arrows,
+// at least half of the larger set join the same two ids.
+function joinedAlike(a: PairFile, b: PairFile): boolean {
+  const [left, right] = [new Set(a.links), new Set(b.links)];
+  if (left.size === 0 || right.size === 0) return true;
+  const both = [...left].filter((link) => right.has(link)).length;
+  return both / Math.max(left.size, right.size) >= NEAR;
+}
+
 // Of the diagrams nothing paired: one new name in its part, and one earlier name near it. Two that
 // are near each other, on either side, pair nothing.
 function pairByBoxes<F extends PairFile>(
@@ -143,7 +154,7 @@ function pairByBoxes<F extends PairFile>(
     const b = newest(
       before.filter((each) => !taken.has(each) && !rejected(each, a) && alike(each, a) >= NEAR),
     );
-    if (!b || alike(b, a) < SAME_BOXES || sharedBoxes(b, a) < FEW) continue;
+    if (!b || alike(b, a) < SAME_BOXES || sharedBoxes(b, a) < FEW || !joinedAlike(b, a)) continue;
     taken.add(b);
     made.set(a, { before: b, how: 'boxes' });
   }
@@ -157,9 +168,13 @@ function pairKind<F extends PairFile>(
   // Diagrams that were read are told by what they hold: never by words of their names, nor by being
   // the only one.
   const read = [...before, ...after].some((e) => e.kind === 'diagram' && e.boxes !== undefined);
+  // An earlier diagram whose name is still handed in is that name's and no other's: the person's
+  // places are kept by name.
+  const handedAgain = new Set(after.map(({ filename }) => filename));
+  const free = (b: F, a: F) => !read || b.filename === a.filename || !handedAgain.has(b.filename);
   const candidates = after
     .flatMap((a, i) => before.map((b, j) => ({ a, b, i, j, ...scoreOf(b, a) })))
-    .filter(({ how }) => !read || how === 'bytes' || how === 'name');
+    .filter(({ a, b, how }) => (!read || how === 'bytes' || how === 'name') && free(b, a));
   candidates.sort((x, y) => y.score - x.score || x.i - y.i || x.j - y.j);
   const taken = new Set<F>();
   const made = new Map<F, { before: F; how: PairHow }>();
@@ -188,10 +203,16 @@ function pairKind<F extends PairFile>(
   // before held goes with them, whoever took them first.
   for (const a of after) {
     if (made.has(a)) continue;
-    const same = before.find((b) => sameBytes(b, a));
+    const same = before.find((b) => sameBytes(b, a) && free(b, a));
     if (same) made.set(a, { before: same, how: 'bytes' });
   }
-  if (read) pairByBoxes(before, after, made, taken);
+  if (read)
+    pairByBoxes(
+      before.filter(({ filename }) => !handedAgain.has(filename)),
+      after,
+      made,
+      taken,
+    );
   return made;
 }
 

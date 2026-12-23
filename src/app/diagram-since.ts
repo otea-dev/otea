@@ -1,7 +1,7 @@
 import { type DiagramChange, type DiagramDoc, pairedEdges } from '../core/diagram.ts';
 import { type IdChange, sinceFacts } from '../core/diagram-since.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
-import { transaction } from '../store/database.ts';
+import { joinTransaction } from '../store/database.ts';
 import { type EvidenceRecord, type ItemRecord, selectEvidence } from '../store/queries.ts';
 import { diagramChains, docOfEvidence, type Files, versionBefore } from './diagrams.ts';
 import { evidenceReadPath } from './evidence.ts';
@@ -84,38 +84,67 @@ const drawing = (project: Project, entry: EvidenceRecord): DiagramDoc | undefine
   return read.ok ? read.doc : undefined;
 };
 
+type Part = 'box' | 'arrow' | 'style';
+
+type Placed = { x: number; y: number; at: string; surface: string | null };
+type Dressed = { look: string; at: string; surface: string | null };
+
 // What the person did to a box is kept by its id: a box followed to another takes its place and its
 // looks, and an arrow named after it its own. The earlier rows stay, for the earlier versions; one
-// the person made on the new id since is kept.
+// the person made on the new drawing is kept.
 function carry(
   project: Project,
   itemId: string,
   // The name in the round before and the name now.
   [was, file]: readonly [string, string],
-  moves: readonly { part: 'box' | 'arrow' | 'style'; from: string; to: string }[],
+  moves: readonly { part: Part; from: string; to: string }[],
+  // The ids of the earlier version, and when the version handed in was attached.
+  { had, drawn }: { had: ReadonlySet<string>; drawn: string },
 ): void {
-  if (moves.length === 0) return;
-  transaction(project.db, () => {
+  const due = moves.filter(({ from, to }) => was !== file || from !== to);
+  if (due.length === 0) return;
+  // Under one name, a row made since the new drawing is on it already: no earlier one to take.
+  const until = was === file ? drawn : '9999';
+  joinTransaction(project.db, () => {
+    const placed = project.db.prepare(
+      'SELECT x, y, at, surface FROM diagram_layout WHERE item_id = ? AND file = ? AND node_id = ? AND at <= ?',
+    );
+    const dressed = project.db.prepare(
+      'SELECT look, at, surface FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
+    );
+    // Every row is read before any is written: two arrows that swapped their lines swap their looks.
+    const rows = due.map(({ part, from, to }) => ({
+      part,
+      to,
+      place:
+        part === 'box' ? (placed.get(itemId, was, from, until) as Placed | undefined) : undefined,
+      look: dressed.get(itemId, was, part, from, until) as Dressed | undefined,
+    }));
+    // An id that was another's in the earlier version loses what was that one's.
+    const vacate = project.db.prepare(
+      'DELETE FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
+    );
+    for (const { part, to } of rows)
+      if (was === file && had.has(`${part} ${to}`)) vacate.run(itemId, file, part, to, drawn);
     const place = project.db.prepare(
       `INSERT INTO diagram_layout (item_id, file, node_id, x, y, at, surface)
-       SELECT item_id, ?, ?, x, y, at, surface FROM diagram_layout
-       WHERE item_id = ? AND file = ? AND node_id = ?
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (item_id, file, node_id)
        DO UPDATE SET x = excluded.x, y = excluded.y, at = excluded.at, surface = excluded.surface
        WHERE excluded.at > diagram_layout.at`,
     );
     const look = project.db.prepare(
       `INSERT INTO diagram_look (item_id, file, part, target, look, at, surface)
-       SELECT item_id, ?, part, ?, look, at, surface FROM diagram_look
-       WHERE item_id = ? AND file = ? AND part = ? AND target = ?
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (item_id, file, part, target)
        DO UPDATE SET look = excluded.look, at = excluded.at, surface = excluded.surface
        WHERE excluded.at > diagram_look.at`,
     );
-    for (const { part, from, to } of moves) {
-      if (was === file && from === to) continue;
-      if (part === 'box') place.run(file, to, itemId, was, from);
-      look.run(file, to, itemId, was, part, from);
+    for (const row of rows) {
+      const { part, to } = row;
+      if (row.place)
+        place.run(itemId, file, to, row.place.x, row.place.y, row.place.at, row.place.surface);
+      if (row.look) look.run(itemId, file, part, to, row.look.look, row.look.at, row.look.surface);
     }
   });
 }
@@ -201,7 +230,9 @@ export function diagramsSince(
 }
 
 // The person's places and looks go to the boxes followed to a new id in the versions just handed
-// in, from those of the round before.
+// in, from those of the round before. It is called in the write that hands them in, so a process
+// that ends leaves both or neither; run again it could not tell a look the person took off since
+// from one never moved.
 export function carryToHanded(project: Project, itemId: string): void {
   try {
     const item = requireItem(project.db, itemId);
@@ -235,6 +266,13 @@ export function carryToHanded(project: Project, itemId: string): void {
           // How the whole diagram looks.
           { part: 'style' as const, from: '', to: '' },
         ],
+        {
+          had: new Set([
+            ...was.nodes.map(({ id }) => `box ${id}`),
+            ...was.edges.map(({ id }) => `arrow ${id}`),
+          ]),
+          drawn: newest.createdAt,
+        },
       );
     }
   } catch {
@@ -263,7 +301,7 @@ function linesOf(since: DiagramSince): string[] {
   const instead = since.instead?.map((name) => plainLine(name));
   if (instead)
     return [
-      `${file}: no diagram of this name was handed in the round before (${instead.join(', ')} was), so nothing is compared and the person's places do not follow: they are kept by file name and box id. Attach it under the earlier name to keep them.`,
+      `${file}: no diagram of this name was handed in the round before (${instead.join(', ')} was), so nothing is compared and the person's places do not follow: they are kept by file name and box id. Only if this is that diagram drawn again, attach it under the earlier name to keep them; a different diagram keeps its own name.`,
     ];
   const words = [
     ['box', 'boxes', since.boxes],
