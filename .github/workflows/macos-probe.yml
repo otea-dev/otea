@@ -1,5 +1,5 @@
-# Temporary: measures what the second half of the processes suites does to a macOS runner. Removed
-# before this branch lands.
+# Temporary: proves on a macOS runner what job control does to a test step. Removed before this
+# branch lands.
 name: macOS probe
 on:
   push:
@@ -7,86 +7,40 @@ on:
 
 permissions:
   contents: read
-  statuses: write
 
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { try: a, workers: 4 }
-          - { try: b, workers: 4 }
-          - { try: c, workers: 3 }
+  group:
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - name: The machine
+      - name: A signal to the group stays with the tests
         run: |
-          sysctl -n hw.ncpu hw.memsize kern.maxproc kern.maxprocperuid
-          ulimit -u
-          echo "step shell $$"
-          ps -Ao pid,ppid,pgid,user,command | grep -E 'PGID|Runner|bash|node' | grep -v grep | cut -c1-200
-      - name: Part 2 of the processes suites, watched
-        timeout-minutes: 45
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TRY: ${{ matrix.try }}
-          WORKERS: ${{ matrix.workers }}
-        run: |
-          cat > "$RUNNER_TEMP/probe.sh" <<'PROBE'
-          start=$(date +%s)
-          n=0
-          trap 'echo "PROBE the watcher got SIGTERM"' TERM
-          trap 'echo "PROBE the watcher got SIGHUP"' HUP
-          while true; do
-            t=$(( $(date +%s) - start ))
-            load=$(sysctl -n vm.loadavg | tr -d '{}' | awk '{print $1"/"$2"/"$3}')
-            mem=$(vm_stat | awk '
-              /page size of/ {size=$8}
-              /Pages free/ {free=$3} /Pages inactive/ {inactive=$3} /Pages speculative/ {spec=$3}
-              /Pages wired down/ {wired=$4} /occupied by compressor/ {comp=$5}
-              END {m=size/1048576; printf "free=%d inactive=%d wired=%d compressed=%d", (free+spec)*m, inactive*m, wired*m, comp*m}')
-            swap=$(sysctl -n vm.swapusage | awk '{print $6}')
-            ps -Ao pid=,ppid=,pgid=,state=,pcpu=,rss=,etime=,command= > "$RUNNER_TEMP/ps.txt"
-            procs=$(wc -l < "$RUNNER_TEMP/ps.txt" | tr -d ' ')
-            nodes=$(awk '$8 ~ /node$/' "$RUNNER_TEMP/ps.txt" | wc -l | tr -d ' ')
-            gits=$(awk '$8 ~ /git$/' "$RUNNER_TEMP/ps.txt" | wc -l | tr -d ' ')
-            zombies=$(awk '$4 ~ /Z/' "$RUNNER_TEMP/ps.txt" | wc -l | tr -d ' ')
-            tmp=$(ls "$TMPDIR" | wc -l | tr -d ' ')
-            line="t=${t}s load=$load $mem swap=$swap procs=$procs node=$nodes git=$gits zombie=$zombies tmp=$tmp"
-            echo "PROBE $line"
-            sort -k5 -rn "$RUNNER_TEMP/ps.txt" | head -5 | cut -c1-220 | sed 's/^/PROBE   cpu /'
-            sort -k6 -rn "$RUNNER_TEMP/ps.txt" | head -5 | cut -c1-220 | sed 's/^/PROBE   rss /'
-            # Kept outside the machine too: the log is lost with it.
-            if [ $(( n % 4 )) -eq 0 ]; then
-              last=$(grep -aE '✓|×' "$RUNNER_TEMP/tests.log" | tail -n 1 | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-130)
-              gh api "repos/$GH_REPO/statuses/$GITHUB_SHA" -f state=success -f context="probe $TRY" -f description="$(echo "$line" | cut -c1-140)" --silent || true
-              gh api "repos/$GH_REPO/statuses/$GITHUB_SHA" -f state=success -f context="probe $TRY last" -f description="${last:-none}" --silent || true
-            fi
-            n=$(( n + 1 ))
-            sleep 15
-          done
-          PROBE
-          : > "$RUNNER_TEMP/tests.log"
-          bash "$RUNNER_TEMP/probe.sh" &
-          watcher=$!
+          set -m
+          runner=$(ps -o pgid= -p "$PPID" | tr -d ' ')
+          echo "runner group $runner, step shell group $(ps -o pgid= -p $$ | tr -d ' ')"
           code=0
-          npx vitest run --project processes --shard=2/2 --maxWorkers="$WORKERS" --reporter=verbose 2>&1 | tee "$RUNNER_TEMP/tests.log" || code=$?
-          kill -KILL "$watcher"
-          exit "$code"
-      - name: What was left
-        if: always()
+          RUNNER_GROUP="$runner" node -e '
+            const { execFileSync, spawn } = require("node:child_process");
+            const group = (pid) => execFileSync("ps", ["-o", "pgid=", "-p", String(pid)]).toString().trim();
+            const child = spawn("sleep", ["60"], { stdio: "ignore" });
+            console.log("test group", group(process.pid), "its child", group(child.pid));
+            if (group(process.pid) === process.env.RUNNER_GROUP) process.exit(3);
+            process.kill(0, "SIGKILL");
+          ' || code=$?
+          echo "the tests ended with $code"
+          ps -Ao pid,ppid,pgid,command | grep -E 'Runner\.|sleep 60' | grep -v grep | cut -c1-150 || true
+          test "$code" = 137
+      - name: A step's limit still cuts it
+        id: cut
+        continue-on-error: true
+        timeout-minutes: 1
         run: |
-          ps -Ao pid,ppid,pgid,pcpu,rss,etime,command | grep -E 'PID|node|git|sleep|otea| sh ' | grep -vE 'grep|Runner' | cut -c1-250 || true
-          echo "temp folders by name:"
-          ls "$TMPDIR" | sed -E 's/-[^-]*$//' | sort | uniq -c | sort -rn | head -25
-          du -sh "$TMPDIR" 2>/dev/null || true
-          df -h /
+          set -m
+          node -e '
+            require("node:child_process").spawn("sleep", ["300"], { stdio: "inherit" });
+            console.log("waiting");
+          '
+      - name: What the cut left
+        run: |
+          echo "the limited step: ${{ steps.cut.outcome }}"
+          ps -Ao pid,ppid,pgid,command | grep -E 'sleep 300|node -e' | grep -v grep | cut -c1-150 || echo "nothing left"
