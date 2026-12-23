@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { OteaError } from '../core/errors.ts';
 import { cropPng, imageSize, pixelRect, type Zone, zoneOf } from '../core/image-crop.ts';
 import { findEvidence } from '../store/queries.ts';
-import { evidenceFile } from './evidence.ts';
+import { evidenceFile, evidenceReadPath, isChanged } from './evidence.ts';
 import { notesView } from './notes.ts';
 import type { Project } from './project.ts';
 
@@ -47,13 +47,17 @@ export function cropNote(project: Project, input: CropInput): CropResult {
   const where = `x ${pct(zone.x)}–${pct(zone.x + zone.w)}%, y ${pct(zone.y)}–${pct(zone.y + zone.h)}%`;
   const evidence = findEvidence(project.db, anchor.evidence);
   const source = evidence ? evidenceFile(project.dataDir, evidence.sha256) : undefined;
-  const bytes = source && existsSync(source) ? readFileSync(source) : undefined;
+  // What is not the file handed in is never cut.
+  const changed = evidence !== undefined && isChanged(project.dataDir, evidence);
+  const bytes = !changed && source && existsSync(source) ? readFileSync(source) : undefined;
   const size = bytes ? imageSize(bytes) : null;
   const base = { id, note, filename: anchor.filename, zone };
-  if (!bytes || !size) {
+  if (!evidence || !bytes || !size) {
     const why = evidence?.freedAt
       ? `the file was freed on ${evidence.freedAt.slice(0, 10)} to save disk space`
-      : 'Otea cannot read its size';
+      : changed
+        ? 'what Otea stored is no longer the file handed in'
+        : 'Otea cannot read its size';
     return { ...base, text: `The zone of note ${note} is ${where} of ${anchor.filename}; ${why}.` };
   }
   const rect = pixelRect(zone, size);
@@ -64,7 +68,8 @@ export function cropNote(project: Project, input: CropInput): CropResult {
     return {
       ...base,
       pixels,
-      text: `The zone of note ${note} is ${where} of ${anchor.filename} (${box}); Otea cuts PNG images only. The image: ${source}`,
+      // A copy to read, never the stored file (app/stored-file.ts).
+      text: `The zone of note ${note} is ${where} of ${anchor.filename} (${box}); Otea cuts PNG images only. The image: ${evidenceReadPath(project.dataDir, evidence) ?? 'no copy of it could be made'}`,
     };
   const file = resolve(input.out ?? join(tmpdir(), `otea-${id}-note-${note}.png`));
   writeFileSync(file, cut);
