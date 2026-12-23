@@ -26,6 +26,35 @@ describe('the facts of a picture', () => {
     expect(pictureFacts(jpegHeader(640, 480))).toMatchObject({ width: 640, height: 480 });
   });
 
+  // A browser draws a JPEG turned as its EXIF says: the size kept is the one the person sees.
+  it.each(['MM', 'II'] as const)('reads a turned JPEG as it is drawn (%s)', (order) => {
+    const turned = (orientation: number) => {
+      const big = order === 'MM';
+      const tiff = Buffer.alloc(26);
+      tiff.write(order, 0, 'latin1');
+      const u16 = (value: number, at: number) =>
+        big ? tiff.writeUInt16BE(value, at) : tiff.writeUInt16LE(value, at);
+      const u32 = (value: number, at: number) =>
+        big ? tiff.writeUInt32BE(value, at) : tiff.writeUInt32LE(value, at);
+      u16(42, 2);
+      u32(8, 4);
+      u16(1, 8);
+      u16(0x0112, 10);
+      u16(3, 12);
+      u32(1, 14);
+      u16(orientation, 18);
+      const body = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff]);
+      const head = Buffer.from([0xff, 0xe1, 0, 0]);
+      head.writeUInt16BE(body.length + 2, 2);
+      const plain = jpegHeader(800, 600);
+      return Buffer.concat([plain.subarray(0, 2), head, body, plain.subarray(2)]);
+    };
+    for (const sideways of [5, 6, 7, 8])
+      expect(pictureFacts(turned(sideways))).toMatchObject({ width: 600, height: 800 });
+    for (const upright of [1, 2, 3, 4])
+      expect(pictureFacts(turned(upright))).toMatchObject({ width: 800, height: 600 });
+  });
+
   it('says what the bytes are, never what the name says, and nothing of bytes that are no picture', () => {
     expect(pictureFormat(pngBytes(2, 2))).toBe('png');
     expect(pictureFormat(Buffer.from('png-before'))).toBeUndefined();

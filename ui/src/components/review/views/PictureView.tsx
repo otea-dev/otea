@@ -20,8 +20,9 @@ import { diffAsync } from '../../viewer/diff.ts';
 import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
 import { type Band, blankIn, type ChangedZone, mergeZones } from '../align-diff.ts';
+import { alikeOf } from '../alike.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
-import { diffDetail, diffWords } from '../diff-words.ts';
+import { alikeWords, diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
 import { changedPlaces } from '../places.ts';
@@ -60,6 +61,10 @@ type Result = {
   loose?: ChangedZone[];
   unbounded?: boolean;
   moved?: boolean;
+  // Almost nothing of either capture is in the other.
+  most?: boolean;
+  // Some pixels differ that were judged too small to mark.
+  faint?: boolean;
   inserted: Band[];
   removed: Band[];
   // How much of its size the capture was compared at.
@@ -161,7 +166,7 @@ export function PictureView({
   const [modePick, setMode] = useState<Mode | null>(start ?? null);
   const changed = !!before && !!after && before.evidence.sha256 !== after.evidence.sha256;
   const auto: Mode = !phone && both && changed ? 'side' : 'one';
-  const mode: Mode = both ? (modePick ?? auto) : 'one';
+  const picked: Mode = both ? (modePick ?? auto) : 'one';
   const [showing, setShowing] = useState<'after' | 'before'>('after');
   const [peek, setPeek] = useState(false);
   const side = both
@@ -202,6 +207,16 @@ export function PictureView({
   const Bs = B ? { ...B, w: B.w * k, h: B.h * k } : null;
   const first = A ?? Bs;
   const content = first ? { w: first.w, h: Math.max(A?.h ?? 0, Bs?.h ?? 0) } : { w: 1, h: 1 };
+  // Captures of two widths were not taken alike: nothing to work out, nothing to mark and no height
+  // to compare. A diagram and the pages of a PDF are drawn at whatever width they need, so only
+  // captures are judged.
+  const captures = item.kind === 'picture' && changed && !!A && !!B;
+  const widths = captures ? alikeOf(B.w, A.w) : undefined;
+  // Between two widths the difference would be a plain picture: that way is shut.
+  const noDiff = !!widths;
+  const mode: Mode = noDiff && picked === 'diff' ? auto : picked;
+  const shut = (m: Mode) =>
+    noDiff && m === 'diff' ? { disabled: true, title: rv('diff.unlikeWidthWay') } : {};
 
   // The size of the change, for the rail: how many of the sizes changed, or the capture's size and
   // how much taller or shorter it came (a banner more is 159 px, said at once).
@@ -218,7 +233,7 @@ export function PictureView({
             total: variants.length,
           });
     if (!A) return '';
-    const dh = Bs ? Math.round(A.h - Bs.h) : 0;
+    const dh = Bs && !widths ? Math.round(A.h - Bs.h) : 0;
     return `${A.w}×${A.h}${dh === 0 ? '' : ` · ${dh > 0 ? '+' : '−'}${Math.abs(dh)} px`}`;
   })();
   // biome-ignore lint/correctness/useExhaustiveDependencies: said when the size is known
@@ -259,7 +274,7 @@ export function PictureView({
   const [results, setResults] = useState<Record<string, Result | 'failed'>>({});
   const align = mode !== 'diff' || aligned;
   const diffKey = both ? `${key}|${align ? 'a' : 'p'}` : '';
-  const wanting = (mode === 'diff' || tells) && !!diffKey && !!A && !!Bs;
+  const wanting = !widths && (mode === 'diff' || tells) && !!diffKey && !!A && !!Bs;
   const result = diffKey ? results[diffKey] : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: worked out once for each pair and way
   useEffect(() => {
@@ -296,6 +311,8 @@ export function PictureView({
               loose: d.loose.map(back),
               unbounded: d.unbounded,
               moved: d.moved,
+              most: d.most,
+              faint: d.faint,
               inserted: bands(d.inserted),
               removed: bands(d.removed),
               scale: f,
@@ -330,6 +347,7 @@ export function PictureView({
                   ...(blankIn(a, px.w, r) && !blankIn(b, px.w, r) ? { gone: true as const } : {}),
                 })),
               ),
+              faint: out.faint,
               inserted: [],
               removed: [],
               scale: f2,
@@ -347,26 +365,27 @@ export function PictureView({
     };
   }, [wanting, diffKey]);
   const done = result && result !== 'failed' ? result : null;
+  const unlike = widths ?? (captures ? alikeOf(B.w, A.w, done?.most) : undefined);
   const [zoneAt, setZoneAt] = useState(-1);
   const [outlined, setOutlined] = useState(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: back to the first with another pair
   useEffect(() => setZoneAt(-1), [diffKey]);
   const stepZone = useCallback(
     (dir: 1 | -1) => {
-      if (!done || done.zones.length === 0) return;
+      if (!done || unlike || done.zones.length === 0) return;
       const n = (zoneAt + dir + done.zones.length) % done.zones.length;
       setZoneAt(n);
       setOutlined(true);
       const zone = done.zones[n];
       if (zone) camera.show(zone);
     },
-    [done, zoneAt, camera],
+    [done, unlike, zoneAt, camera],
   );
   // The outlines over the newer capture. A difference asked for by position, or one that could not
   // be bounded, is tinted only: a line would run through what it shows.
   const loose = mode === 'diff' && !!done && (!aligned || (!!done.unbounded && !done.zones.length));
   const zones =
-    (tells || mode === 'diff') && outlined
+    (tells || mode === 'diff') && outlined && !unlike
       ? ((loose ? (done?.loose ?? done?.zones) : done?.zones) ?? []).map((rect, i) => ({
           rect,
           on: i === zoneAt,
@@ -513,7 +532,9 @@ export function PictureView({
       else if (key === 'c' || key === 'C') setMarking((m) => !m);
       else if (key === 'Enter' && marking && !t.closest('button, a')) middle.current();
       else if (key === 'm' || key === 'M') {
-        if (both) setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length] ?? 'one');
+        // «Diferencia» is the last way: where it is shut, the turn starts again.
+        const next = MODES[(MODES.indexOf(mode) + 1) % MODES.length] ?? 'one';
+        if (both) setMode(noDiff && next === 'diff' ? 'one' : next);
       } else if (key === ' ' && mode === 'one' && both && !pressable(t)) {
         if (!e.repeat) {
           (window as unknown as { __rvSpace?: number }).__rvSpace = performance.now();
@@ -537,7 +558,7 @@ export function PictureView({
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('keyup', onUp, true);
     };
-  }, [compact, camera, both, tells, mode, stepZone, variants.length, marking]);
+  }, [compact, camera, both, tells, mode, noDiff, stepZone, variants.length, marking]);
 
   // ---- the panes ----
   const round = (s: Src | undefined) => (s?.round ? rv('round', { n: s.round }) : '');
@@ -622,6 +643,7 @@ export function PictureView({
           sameBytes: !changed,
           unbounded: !!done.unbounded,
           moved: !!done.moved,
+          faint: !!done.faint,
         };
   const zoneButton = (dir: 1 | -1) => (
     <button
@@ -640,9 +662,12 @@ export function PictureView({
       <div
         className="vw-ui vw-diff"
         role="status"
-        data-working={!done && result !== 'failed' ? 'true' : undefined}
+        data-working={!unlike && !done && result !== 'failed' ? 'true' : undefined}
+        data-unlike={unlike ? unlike.why : undefined}
       >
-        {result === 'failed' ? (
+        {unlike ? (
+          <span>{alikeWords(unlike)}</span>
+        ) : result === 'failed' ? (
           <span>{rv('diff.failed')}</span>
         ) : !found ? (
           <span>{rv('diff.working')}</span>
@@ -733,7 +758,7 @@ export function PictureView({
           }
         : {};
     // Where the earlier picture is shown, the outlines of the new one would lie.
-    const changes = side === 'after' ? (done?.zones ?? []) : [];
+    const changes = side === 'after' && !unlike ? (done?.zones ?? []) : [];
     return (
       <div className="rv-card-pic">
         {both ? (
@@ -793,9 +818,9 @@ export function PictureView({
           )}
         </div>
         {/* No line to draw, or not all of it outlined: it is said, as on the desk. */}
-        {tells && found && (found.zones === 0 || found.unbounded) ? (
+        {tells && (unlike || (found && (found.zones === 0 || found.unbounded || found.faint))) ? (
           <p className="rv-card-said" role="status">
-            {diffWords(found)}
+            {unlike ? alikeWords(unlike) : found ? diffWords(found) : null}
           </p>
         ) : null}
         <div className="rv-card-float">
@@ -860,6 +885,7 @@ export function PictureView({
           data-m={m}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setMode(m)}
+          {...shut(m)}
         >
           {rv(`mode.${m}`)}
         </button>
@@ -1030,6 +1056,7 @@ export function PictureView({
                         setMode(m);
                         setWays(false);
                       }}
+                      {...shut(m)}
                     >
                       {rv(`mode.${m}`)}
                     </button>
