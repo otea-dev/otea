@@ -1438,9 +1438,9 @@ export const detail = {
   'live.hand.needed': 'That turn cannot be removed: the arrow needs it to get there.',
   'live.hand.notKept': 'The arrow’s path was not saved.',
   'live.hand.aside': {
-    one: 'An arrow you shaped has other boxes or words now, so it is drawn automatically.',
+    one: 'An arrow you shaped, or the zone of its boxes, has changed: it is drawn automatically.',
     other:
-      '{count} arrows you shaped have other boxes or words now, so they are drawn automatically.',
+      '{count} arrows you shaped, or the zones of their boxes, have changed: they are drawn automatically.',
   },
   'live.map': 'Map: press to go there',
   'live.card.box': 'Box',

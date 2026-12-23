@@ -873,7 +873,7 @@ describe('an arrow shaped by hand', () => {
   it('is set aside once a box stands in another zone, after a move too, and says so once', async () => {
     const first = await open({ ...same, saved: places, shapes: elsewhere });
     expect(line(first.root)).not.toContain('Q260 ');
-    expect(said(first.root)).toContain('other boxes or words');
+    expect(said(first.root)).toContain('An arrow you shaped');
 
     await keydown(box(first.root, 'api'), 'a', { ctrlKey: true });
     await keydown(box(first.root, 'api'), 'ArrowRight');

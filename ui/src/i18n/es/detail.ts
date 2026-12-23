@@ -1441,9 +1441,9 @@ export const detail = {
   'live.hand.needed': 'Ese giro no se puede quitar: la flecha lo necesita para llegar.',
   'live.hand.notKept': 'No se guardó el recorrido de la flecha.',
   'live.hand.aside': {
-    one: 'Una flecha que moldeaste tiene ahora otras cajas u otro texto: va por el recorrido automático.',
+    one: 'Cambió una flecha que moldeaste, o la zona de sus cajas: va por el recorrido automático.',
     other:
-      '{count} flechas que moldeaste tienen ahora otras cajas u otro texto: van por el recorrido automático.',
+      'Cambiaron {count} flechas que moldeaste, o las zonas de sus cajas: van por el recorrido automático.',
   },
   'live.map': 'Mapa: toca para ir a esa parte',
   'live.card.box': 'Caja',
