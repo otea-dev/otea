@@ -717,7 +717,9 @@ export function EvidenceReader({
         }
       >
         {compared && pair ? (
-          <ImageCompare evidence={[pair.before, pair.after]} blind={blind} />
+          <ViewBoundary key={shown.id} after={[pair.after]} before={pair.before}>
+            <ImageCompare evidence={[pair.before, pair.after]} blind={blind} />
+          </ViewBoundary>
         ) : (
           <EvidenceViewer key={shown.id} evidence={shown} {...(phone ? { phone } : {})} />
         )}

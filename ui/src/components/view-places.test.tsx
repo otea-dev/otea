@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { officialType } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
-import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
+import { type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
 import type { Evidence, ItemEvent, ItemView, LayoutEntry } from '../types.ts';
 import { EvidenceModule } from './evidence/EvidenceModule.tsx';
 import { EvidenceReader } from './evidence/EvidenceViewer.tsx';
@@ -212,8 +211,7 @@ describe('a view that throws, wherever a file is drawn', () => {
       ),
     );
     await typeInto(document.querySelector('textarea'), 'el borde');
-    await act(async () => buttonNamed(document.body, 'Comparar')?.click());
-    await settle();
+    await press(document.querySelector<HTMLButtonElement>('.ev-compare-btn'));
     contained('a.png', 'b.png');
     expect(document.querySelector('textarea')?.value).toBe('el borde');
   });

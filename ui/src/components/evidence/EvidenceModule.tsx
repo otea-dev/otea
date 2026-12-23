@@ -11,6 +11,7 @@ import { t } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/index.ts';
 import type { Evidence, LayoutEntry } from '../../types.ts';
 import { EvidenceList } from '../EvidenceList.tsx';
+import { ViewBoundary } from '../review/views/ViewBoundary.tsx';
 import { DiagramView } from './DiagramView.tsx';
 import { BlindPick } from './EvidenceViewer.tsx';
 import { FileView } from './FileViews.tsx';
@@ -148,15 +149,16 @@ function OneOf({
         </fieldset>
       ) : null}
       {compared ? (
-        <ImageCompare
-          key={`${other.id}-${latest.id}`}
-          evidence={[
-            { ...other, role: 'before' },
-            { ...latest, role: 'after' },
-          ]}
-          names={{ before: tag(other), after: tag(latest) }}
-          initial="side"
-        />
+        <ViewBoundary key={`${other.id}-${latest.id}`} after={[latest]} before={other}>
+          <ImageCompare
+            evidence={[
+              { ...other, role: 'before' },
+              { ...latest, role: 'after' },
+            ]}
+            names={{ before: tag(other), after: tag(latest) }}
+            initial="side"
+          />
+        </ViewBoundary>
       ) : (
         <>
           {diffOrigin(shown, evidence) === 'agent' ? (
@@ -164,7 +166,10 @@ function OneOf({
               {t('evidence.agentFileNote')}
             </p>
           ) : null}
-          {children(shown)}
+          {/* Each file on its own: with one that cannot be shown, the others stay a press away. */}
+          <ViewBoundary key={shown.id} after={[shown]}>
+            {children(shown)}
+          </ViewBoundary>
         </>
       )}
     </div>
@@ -309,7 +314,11 @@ export function EvidenceModule({
           {latestFirst(held.filter(isFreed)).map((file) => (
             <Freed key={file.id} evidence={file} />
           ))}
-          {live.length ? <Body entry={entry} held={live} title={title} /> : null}
+          {live.length ? (
+            <ViewBoundary key={live.map(({ id }) => id).join(' ')} after={live}>
+              <Body entry={entry} held={live} title={title} />
+            </ViewBoundary>
+          ) : null}
         </OpenFile.Provider>
       ) : (
         <EvidenceList evidence={held} canWrite={false} />
