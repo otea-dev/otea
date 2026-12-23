@@ -58,6 +58,7 @@ export function MarkEditor({
   onAt,
   onMarks,
   onClose,
+  note,
 }: {
   drafts: readonly FileDraft[];
   // The draft being marked; null: closed.
@@ -65,6 +66,8 @@ export function MarkEditor({
   onAt: (key: string) => void;
   onMarks: (key: string, marking: Marking) => void;
   onClose: () => void;
+  // Something the person has to know about the marks shown.
+  note?: string | undefined;
 }) {
   const images = drafts.filter((draft) => canMark(draft.file.name) && !tooLarge(draft.file));
   // The last one shown stays drawn while the dialog leaves.
@@ -73,11 +76,12 @@ export function MarkEditor({
   const index = images.findIndex((draft) => draft.key === last.current);
   const current = images[index];
   const open = at !== null && current !== undefined;
-  const finish = useRef<() => void>(() => undefined);
-  const close = () => {
-    finish.current();
-    onClose();
-  };
+  // Every way out goes through the open note box, which saves what it holds, the words still to
+  // come with it, and only then runs what was asked.
+  const finish = useRef<(then: () => void) => void>((then) => then());
+  const close = () => finish.current(onClose);
+  // The button of the picture's walk that was pressed, to stand on in the picture it leads to.
+  const walked = useRef<-1 | 1 | null>(null);
   const name = current ? shownFileName(current.file.name, current.file.lastModified) : '';
   // What holds the editor (a sheet that keeps Tab in itself, pictures the arrows step through) gets
   // none of its keys, though React hands them to it from the dialog drawn apart.
@@ -108,6 +112,8 @@ export function MarkEditor({
               index={index}
               images={images}
               finish={finish}
+              walked={walked}
+              note={note}
               onAt={onAt}
               onMarks={onMarks}
               onDone={close}
@@ -151,6 +157,8 @@ function Board({
   index,
   images,
   finish,
+  walked,
+  note,
   onAt,
   onMarks,
   onDone,
@@ -160,7 +168,9 @@ function Board({
   before: number;
   index: number;
   images: readonly FileDraft[];
-  finish: { current: () => void };
+  finish: { current: (then: () => void) => void };
+  walked: { current: -1 | 1 | null };
+  note?: string | undefined;
   onAt: (key: string) => void;
   onMarks: (key: string, marking: Marking) => void;
   onDone: () => void;
@@ -178,7 +188,6 @@ function Board({
   const marks = marksOf(draft);
   const [marking, setMarking] = useState(true);
   const [writing, setWriting] = useState<Writing | null>(null);
-  const typed = useRef('');
   const [dragging, setDragging] = useState<{ id: number; spot: Spot } | null>(null);
   const dragged = useRef(false);
   const [said, setSaid] = useState('');
@@ -196,22 +205,25 @@ function Board({
     return before + (i < 0 ? marks.length : i) + 1;
   };
 
-  // What the open box holds is kept: a new mark with words is saved, one without is dropped.
-  const settle = () => {
-    if (!writing) return;
-    const text = typed.current.trim();
-    if (text !== '') {
-      if (writing.id === null) change([...marks, { id: newId(), spot: writing.spot, text }]);
-      else if (marks.some((mark) => mark.id === writing.id && mark.text !== text))
-        change(marks.map((mark) => (mark.id === writing.id ? { ...mark, text } : mark)));
-    }
-    setWriting(null);
+  // What the open box holds is kept: a new mark with words is saved, one without is dropped. The
+  // box does it (`leaveBox`), so words still being dictated are waited for.
+  const leaveBox = useRef<((then: () => void) => void) | null>(null);
+  const settle = (then: () => void) => {
+    if (writing && leaveBox.current) leaveBox.current(then);
+    else then();
   };
   finish.current = settle;
 
-  const write = (next: { id: number | null; spot: Spot }, text: string) => {
-    typed.current = text;
+  const write = (next: { id: number | null; spot: Spot }) =>
     setWriting({ ...next, serial: newId() });
+  // The words of the open box, on the picture: a new mark, or the mark it is about. Its id.
+  const keepNote = (text: string): number => {
+    const id = writing?.id ?? newId();
+    if (!writing || text === '') return id;
+    if (writing.id === null) change([...marks, { id, spot: writing.spot, text }]);
+    else if (marks.some((mark) => mark.id === id && mark.text !== text))
+      change(marks.map((mark) => (mark.id === id ? { ...mark, text } : mark)));
+    return id;
   };
   const focusPin = (id: number) =>
     requestAnimationFrame(() =>
@@ -228,8 +240,7 @@ function Board({
       size,
     );
     // With words written the open note is saved; a new mark with none gives way to this one.
-    settle();
-    write({ id: null, spot }, '');
+    settle(() => write({ id: null, spot }));
   };
 
   // A zone in the middle of what is in sight: for the keyboard, and for a finger that would rather
@@ -268,6 +279,9 @@ function Board({
     setWriting(null);
     keep(was);
     setSaid(t('markup.undone'));
+    // With nothing left to undo its button goes off, and would take the focus out of the editor.
+    if (history.length === 0 && document.activeElement?.classList.contains('zm-undo'))
+      root.current?.querySelector<HTMLElement>('.zm-mark')?.focus();
   };
   const openNote = (id: number) => {
     if (id === NEW) {
@@ -275,9 +289,8 @@ function Board({
       return;
     }
     if (writing?.id === id) return;
-    settle();
     const mark = marks.find((each) => each.id === id);
-    if (mark) write({ id, spot: mark.spot }, mark.text);
+    if (mark) settle(() => write({ id, spot: mark.spot }));
   };
 
   const onGrab = (id: number, grip: Grip, event: PointerEvent<HTMLButtonElement>) => {
@@ -399,9 +412,22 @@ function Board({
   const step = (by: -1 | 1) => {
     const next = images[index + by];
     if (!next) return;
-    settle();
-    onAt(next.key);
+    settle(() => {
+      walked.current = by;
+      onAt(next.key);
+    });
   };
+  // The picture the walk leads to is drawn anew: the focus goes on to its button of the walk, or,
+  // at an end of it, to the tool.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the picture comes
+  useLayoutEffect(() => {
+    const by = walked.current;
+    if (by === null) return;
+    walked.current = null;
+    const button = root.current?.querySelector<HTMLButtonElement>(`.zm-nav [data-by="${by}"]`);
+    const stand = button && !button.disabled ? button : root.current?.querySelector('.zm-mark');
+    (stand as HTMLElement | null | undefined)?.focus();
+  }, []);
   const n = writing ? numberOf(writing.id) : 0;
   const editing = writing?.id === null ? undefined : marks.find((mark) => mark.id === writing?.id);
   // The box stands away from the mark it is about: decided before it is painted, so it never
@@ -455,6 +481,7 @@ function Board({
               type="button"
               className="btn quiet icon sm"
               aria-label={t('markup.prev')}
+              data-by="-1"
               disabled={index <= 0}
               onClick={() => step(-1)}
             >
@@ -465,6 +492,7 @@ function Board({
               type="button"
               className="btn quiet icon sm"
               aria-label={t('markup.next')}
+              data-by="1"
               disabled={index >= images.length - 1}
               onClick={() => step(1)}
             >
@@ -485,6 +513,11 @@ function Board({
           {t('markup.done')}
         </button>
       </header>
+      {note ? (
+        <p className="zm-notice" role="status">
+          {note}
+        </p>
+      ) : null}
       <div className="zm-body">
         <div className="zm-work">
           <div className="zm-room">
@@ -537,15 +570,14 @@ function Board({
                   existing={editing?.text}
                   name={`mark:${draft.key}:${writing.id ?? 'new'}`}
                   maxLength={MAX_MARK_CHARS}
-                  onDraft={(text) => {
-                    typed.current = text;
+                  leaveRef={leaveBox}
+                  onKeep={(text) => {
+                    keepNote(text);
+                    setWriting(null);
                   }}
                   onSave={(text) => {
-                    const id = writing.id ?? newId();
-                    if (writing.id === null) change([...marks, { id, spot: writing.spot, text }]);
-                    else change(marks.map((mark) => (mark.id === id ? { ...mark, text } : mark)));
+                    focusPin(keepNote(text));
                     setWriting(null);
-                    focusPin(id);
                   }}
                   onCancel={() => {
                     setWriting(null);

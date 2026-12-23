@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PictureMarks } from '../../../../src/core/marks.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { FileDraft } from '../../intake-files.ts';
+import { ToastHost } from '../../kit/pop/toast.tsx';
 import { type Mounted, mount, press, settle } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
 import { AttachFile } from '../../views/detail/Body.tsx';
@@ -11,6 +12,7 @@ import { EvidenceList } from '../EvidenceList.tsx';
 import { ImageGallery, ImageSingle, OpenFile } from '../evidence/ImageViews.tsx';
 import { READ_AT } from '../evidence/reader-pick.ts';
 import type { Marking } from './marks.ts';
+import { StoredMarkHost } from './StoredMarkHost.tsx';
 
 // A picture the person attached to an item is stored at once and carries the pencil afterwards.
 // The editor itself needs a real page (scripts and captures): here it is two buttons, one that
@@ -30,17 +32,20 @@ const STORED: PictureMarks = {
 };
 
 let opened: FileDraft | undefined;
+let noted: string | undefined;
 
 vi.mock('./MarkEditor.tsx', () => ({
   MarkEditor: (props: {
     drafts: readonly FileDraft[];
     at: string | null;
+    note?: string | undefined;
     onMarks: (key: string, marking: Marking) => void;
     onClose: () => void;
   }) => {
     const draft = props.drafts.find(({ key }) => key === props.at);
     if (!draft) return null;
     opened = draft;
+    noted = props.note;
     return (
       <div role="dialog">
         <button type="button" className="do-mark" onClick={() => props.onMarks(draft.key, MARKING)}>
@@ -83,8 +88,11 @@ let posted: { url: string; body: unknown }[] = [];
 
 beforeEach(() => {
   setLanguage('en');
+  localStorage.clear();
   posted = [];
   opened = undefined;
+  noted = undefined;
+  served = {};
   vi.stubGlobal('createImageBitmap', async () => ({ width: 1000, height: 500, close() {} }));
   const ink = new Proxy({}, { get: () => () => undefined, set: () => true });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ink as never);
@@ -92,13 +100,28 @@ beforeEach(() => {
     done(new Blob(['drawn'], { type: 'image/png' })),
   );
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    if (init.method === 'POST') posted.push({ url: String(url), body: init.body });
-    return new Response(JSON.stringify(picture()), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
+    if (init.method === 'POST') {
+      posted.push({ url: String(url), body: init.body });
+      if (served.save) return served.save();
+    } else if (String(url).includes('/file') && served.file) return served.file();
+    else if (String(url).includes('/api/items/T-1?') && served.item)
+      return json(200, served.item());
+    return json(200, picture());
   });
 });
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+// What the server answers where a test needs other than «done».
+let served: {
+  save?: (() => Response | Promise<Response>) | undefined;
+  file?: () => Response;
+  item?: () => unknown;
+} = {};
+const refusal = (status: number, kind: string) =>
+  json(status, { error: { code: kind, message: 'refused', details: { kind, item: 'T-1' } } });
 afterEach(() => {
   page?.unmount();
   page = undefined;
@@ -116,6 +139,15 @@ const tap = async (selector: string) => {
   await later();
 };
 const bodyOf = (at: number) => JSON.parse(String(posted[at]?.body));
+// The editor of a stored picture stands outside the thumbnails, with the page's notices.
+const show = (node: ReactNode) =>
+  mount(
+    <>
+      {node}
+      <StoredMarkHost />
+      <ToastHost />
+    </>,
+  );
 
 describe('a picture the person attached', () => {
   it('goes at once from «Attach», with nothing between picking it and storing it', async () => {
@@ -133,7 +165,7 @@ describe('a picture the person attached', () => {
   });
 
   it('has the pencil, and «Done» keeps what was marked', async () => {
-    page = mount(<ImageSingle evidence={picture({ markable: true })} />);
+    page = show(<ImageSingle evidence={picture({ markable: true })} />);
     await tap('button[aria-label="Mark shot.png"]');
     await tap('.do-mark');
     expect(posted).toEqual([]);
@@ -141,11 +173,11 @@ describe('a picture the person attached', () => {
 
     expect(posted).toHaveLength(1);
     expect(posted[0]?.url).toContain('/items/T-1/evidence/7/marks');
-    expect(bodyOf(0)).toEqual({ marks: SENT });
+    expect(bodyOf(0)).toEqual({ marks: SENT, version: 0 });
   });
 
   it('opens with what is marked on it, sends nothing unchanged, and can take it all off', async () => {
-    page = mount(<ImageSingle evidence={picture({ markable: true, marks: STORED })} />);
+    page = show(<ImageSingle evidence={picture({ markable: true, marks: STORED })} />);
     await tap('button.zm-stored');
     expect(opened?.marking?.marks.map(({ spot, text }) => ({ spot, text }))).toEqual(
       MARKING.marks.map(({ spot, text }) => ({ spot, text })),
@@ -156,7 +188,7 @@ describe('a picture the person attached', () => {
     await tap('button.zm-stored');
     await tap('.do-clear');
     await tap('.do-done');
-    expect(bodyOf(0)).toEqual({ marks: null });
+    expect(bodyOf(0)).toEqual({ marks: null, version: 0 });
   });
 
   it('has none when the server does not offer it', async () => {
@@ -187,6 +219,128 @@ describe('a picture the person attached', () => {
     );
     expect(await said({ state: 'waits' })).toBe('Whoever takes this item reads your marks.');
     expect(await said({ state: 'unread' })).toBe('No agent read your marks.');
+  });
+});
+
+const OTHER: PictureMarks = {
+  w: 1000,
+  h: 500,
+  over: true,
+  marks: [{ n: 1, x: 600, y: 50, w: 100, h: 100, text: 'from the phone' }],
+};
+
+// The item's page as the server says it, which can change while the editor is open.
+let page_: (evidence: Evidence | null) => void = () => undefined;
+function Thumbnail({ first }: { first: Evidence }) {
+  const [evidence, setEvidence] = useState<Evidence | null>(first);
+  page_ = (next) => setEvidence(next);
+  return evidence ? <ImageSingle evidence={evidence} /> : null;
+}
+const serverSays = (evidence: Evidence | null) => act(async () => page_(evidence));
+
+const words = () => opened?.marking?.marks.map(({ text }) => text);
+
+describe('what the person wrote on a stored picture is not lost', () => {
+  it('sends nothing for an editor closed untouched, though the marks changed elsewhere', async () => {
+    page = show(<Thumbnail first={picture({ id: 20, markable: true, marks: STORED })} />);
+    await tap('button.zm-stored');
+    await serverSays(picture({ id: 20, markable: true, marks: OTHER, marksVersion: 4 }));
+    await tap('.do-done');
+
+    expect(posted).toEqual([]);
+  });
+
+  it('says the version it opened with, and keeps both sets when the marks changed elsewhere', async () => {
+    const theirs = picture({ id: 21, markable: true, marks: OTHER, marksVersion: 5 });
+    served.save = () => refusal(409, 'marks_moved');
+    served.item = () => ({ id: 'T-1', evidence: [theirs], events: [] });
+    page = show(<ImageSingle evidence={picture({ id: 21, markable: true, marksVersion: 3 })} />);
+    await tap('button.zm-stored');
+    await tap('.do-mark');
+    await tap('.do-done');
+
+    expect(bodyOf(0)).toMatchObject({ version: 3 });
+    expect(words()).toEqual(['from the phone', 'cut here']);
+    expect(noted).toContain('changed on another device');
+
+    served.save = undefined;
+    await tap('.do-done');
+    expect(bodyOf(1)).toMatchObject({ version: 5 });
+    expect(bodyOf(1).marks.marks.map(({ text }: { text: string }) => text)).toEqual([
+      'from the phone',
+      'cut here',
+    ]);
+  });
+
+  it('keeps the editor open when the thumbnail goes, and saves what was marked', async () => {
+    page = show(<Thumbnail first={picture({ id: 22, markable: true })} />);
+    await tap('button.zm-stored');
+    await tap('.do-mark');
+    await serverSays(null);
+    await tap('.do-done');
+
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.url).toContain('/evidence/22/marks');
+  });
+
+  it('keeps a refused save on the device, for the pencil to bring back', async () => {
+    served.save = () => json(500, { error: { code: 'unexpected', message: 'Disk full' } });
+    page = show(<ImageSingle evidence={picture({ id: 23, markable: true })} />);
+    await tap('button.zm-stored');
+    await tap('.do-mark');
+    await tap('.do-done');
+    expect(document.body.textContent).toContain('Marks not saved');
+    page.unmount();
+    opened = undefined;
+
+    served.save = undefined;
+    page = show(<ImageSingle evidence={picture({ id: 23, markable: true })} />);
+    await tap('button.zm-stored');
+    expect(words()).toEqual(['cut here']);
+    await tap('.do-done');
+    expect(bodyOf(1).marks).toEqual(SENT);
+    // Saved: nothing is kept on the device any more.
+    expect(JSON.stringify({ ...localStorage })).not.toContain('cut here');
+  });
+
+  it('says the item closed meanwhile, with the words still there to copy', async () => {
+    served.save = () => refusal(409, 'closed');
+    page = show(<Thumbnail first={picture({ id: 24, markable: true })} />);
+    await tap('button.zm-stored');
+    await tap('.do-mark');
+    await serverSays(picture({ id: 24 }));
+    await tap('.do-done');
+
+    const kept = one<HTMLTextAreaElement>('textarea[readonly]');
+    expect(kept?.value).toContain('cut here');
+    expect(document.body.textContent).toContain('closed');
+  });
+
+  it('opens with what was just sent while it is still being saved', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    served.save = () => new Promise((done) => (answer = done));
+    page = show(<ImageSingle evidence={picture({ id: 25, markable: true })} />);
+    await tap('button.zm-stored');
+    await tap('.do-mark');
+    await tap('.do-done');
+    opened = undefined;
+    await tap('button.zm-stored');
+    expect(opened).toBeUndefined();
+    await act(async () => answer(json(200, picture({ id: 25, marks: STORED, marksVersion: 1 }))));
+    await later();
+
+    expect(words()).toEqual(['cut here']);
+    await tap('.do-done');
+    expect(posted).toHaveLength(1);
+  });
+
+  it('has its own words for a picture that cannot be opened', async () => {
+    served.file = () => json(404, {});
+    page = show(<ImageSingle evidence={picture({ id: 26, markable: true })} />);
+    await tap('button.zm-stored');
+
+    expect(document.body.textContent).toContain('This picture could not be opened: shot.png');
+    expect(document.body.textContent).not.toContain('Marks not saved');
   });
 });
 

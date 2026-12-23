@@ -223,6 +223,8 @@ export type Evidence = {
   // On the item's page: the person may mark this picture now (they attached it, and it was stored
   // with no marks drawn on it).
   markable?: true;
+  // Which of the marks they put on it after it was stored are these; 0: none yet.
+  marksVersion?: number;
   // Who has the marks they put on it after it was stored.
   marksSeen?: { state: 'given' | 'next' | 'done'; agent: string } | { state: 'waits' | 'unread' };
   // What is stored is no longer the file handed in: said in its place, never drawn.

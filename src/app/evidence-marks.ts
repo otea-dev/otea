@@ -50,14 +50,27 @@ export function mayMark(entry: EvidenceRecord, turn: Turn): boolean {
   );
 }
 
-export type MarkStoredInput = { id: string; evidence: number; marks: unknown } & Performer;
+// `version`: which marks of the file the person was looking at (0: none since it was stored); they
+// are refused over newer ones.
+export type MarkStoredInput = {
+  id: string;
+  evidence: number;
+  marks: unknown;
+  version?: number;
+} & Performer;
+
+// The marks of a file now are version `marksVersion`.
+export type Versioned = EvidenceRecord & { marksVersion: number };
+
+const versionOf = (ctx: Context, evidence: number): number =>
+  selectLatestMarks(ctx.db).find((each) => each.evidence === evidence)?.version ?? 0;
 
 // `marks` as the desk sends them for one picture, or null to take them all off.
 export function markStored(
   project: Project,
   input: MarkStoredInput,
   now: Clock = systemClock,
-): EvidenceRecord {
+): Versioned {
   return transaction(project.db, () => {
     const item = requireWritableItem(project.db, input.id);
     const entry = selectEvidence(project.db, item.id).find(({ id }) => id === input.evidence);
@@ -66,7 +79,10 @@ export function markStored(
     }
     const turn = turnOf(typeOfItem(project, item).workflow, item.state);
     if (turn === 'none') {
-      throw new OteaError('item_closed', `${item.id} is closed: its files take no more marks`);
+      throw new OteaError('item_closed', `${item.id} is closed: its files take no more marks`, {
+        kind: 'closed',
+        item: item.id,
+      });
     }
     if (input.actor.kind !== 'human' || !mayMark(entry, turn)) {
       throw new OteaError(
@@ -81,8 +97,17 @@ export function markStored(
       const [checked] = checkMarks([{ filename: entry.filename, bytes, marks: input.marks }]);
       marks = checked && { ...checked, over: true };
     }
+    const on = versionOf(project, entry.id);
     // The same again is no new version: nobody is told twice.
-    if (JSON.stringify(marks) === JSON.stringify(entry.marks)) return entry;
+    if (JSON.stringify(marks) === JSON.stringify(entry.marks)) {
+      return { ...entry, marksVersion: on };
+    }
+    if (input.version !== undefined && input.version !== on) {
+      throw new OteaError('marks_moved', `The marks of #${entry.id} changed meanwhile`, {
+        kind: 'marks_moved',
+        item: item.id,
+      });
+    }
     insertEvidenceMarks(project.db, {
       evidence: entry.id,
       marks,
@@ -90,7 +115,8 @@ export function markStored(
       channel: input.channel,
       at: now(),
     });
-    return findEvidence(project.db, entry.id) ?? entry;
+    const kept = findEvidence(project.db, entry.id) ?? entry;
+    return { ...kept, marksVersion: versionOf(project, entry.id) };
   });
 }
 
@@ -198,11 +224,10 @@ export function presentMarks(
   item: { id: string; turn: Turn },
   evidence: readonly EvidenceRecord[],
   now: Clock = systemClock,
-): (EvidenceRecord & { markable?: true; marksSeen?: MarksSeen })[] {
+): (EvidenceRecord & { markable?: true; marksVersion?: number; marksSeen?: MarksSeen })[] {
+  const versions = selectLatestMarks(ctx.db).filter((version) => version.item === item.id);
   const latest = new Map(
-    selectLatestMarks(ctx.db)
-      .filter((version) => version.item === item.id && version.marks)
-      .map((version) => [version.evidence, version.version]),
+    versions.filter(({ marks }) => marks).map(({ evidence, version }) => [evidence, version]),
   );
   const reader = latest.size > 0 ? readersOf(ctx, now())(item.id) : {};
   // A holder whose session ended has no next command, as Stuck judges it (app/items.ts).
@@ -213,9 +238,11 @@ export function presentMarks(
       version === undefined
         ? undefined
         : whoHas(selectMarksTold(ctx.db, version), reader, item.turn, gone);
+    const marksVersion = versions.find(({ evidence }) => evidence === entry.id)?.version;
     return {
       ...entry,
       ...(mayMark(entry, item.turn) ? { markable: true as const } : {}),
+      ...(marksVersion ? { marksVersion } : {}),
       ...(marksSeen ? { marksSeen } : {}),
     };
   });

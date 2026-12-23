@@ -404,4 +404,13 @@ export const common = {
     '{agent} already handed this in: it receives your marks if it runs another command, and so does whoever takes the item next.',
   'markup.seen.waits': 'Whoever takes this item reads your marks.',
   'markup.seen.unread': 'No agent read your marks.',
+  'markup.elsewhere':
+    'These marks changed on another device. Both sets are here: check them, then Done.',
+  'markup.closed.title': 'Marks not saved',
+  'markup.closed.why': 'The item closed, so your marks on {name} were not saved.',
+  'markup.closed.words': 'Your notes',
+  'markup.closed.copy': 'Copy the notes',
+  'markup.closed.copied': 'Copied',
+  'markup.closed.discard': 'Discard',
+  'markup.unsaved': 'Marks not saved on {name}',
 } as const;

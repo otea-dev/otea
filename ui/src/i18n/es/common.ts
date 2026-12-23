@@ -411,4 +411,13 @@ export const common = {
     '{agent} ya entregó: recibe tus marcas si ejecuta otro comando, igual que quien tome el ítem después.',
   'markup.seen.waits': 'Quien tome el ítem lee tus marcas.',
   'markup.seen.unread': 'Ningún agente leyó tus marcas.',
+  'markup.elsewhere':
+    'Estas marcas cambiaron en otro dispositivo. Están los dos juegos: revísalos y toca Listo.',
+  'markup.closed.title': 'Marcas sin guardar',
+  'markup.closed.why': 'El ítem se cerró, así que tus marcas en {name} no se guardaron.',
+  'markup.closed.words': 'Tus notas',
+  'markup.closed.copy': 'Copiar las notas',
+  'markup.closed.copied': 'Copiadas',
+  'markup.closed.discard': 'Descartar',
+  'markup.unsaved': 'Marcas sin guardar en {name}',
 } satisfies Partial<Catalog>;

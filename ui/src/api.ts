@@ -714,13 +714,16 @@ export async function attachFiles(id: string, files: readonly File[]): Promise<v
   await post(`/api/items/${encodeURIComponent(id)}/evidence`, form);
 }
 
-// What the person marks now on a picture they had attached, or null to take it all off.
+// What the person marks now on a picture they had attached, or null to take it all off, over the
+// `version` of its marks they saw: refused when another came in between.
 export async function markStored(
   id: string,
   evidence: number,
   marks: MarksInput | null,
+  version: number,
 ): Promise<Evidence> {
-  return await post(`/api/items/${encodeURIComponent(id)}/evidence/${evidence}/marks`, { marks });
+  const path = `/api/items/${encodeURIComponent(id)}/evidence/${evidence}/marks`;
+  return await post(path, { marks, version });
 }
 
 export async function linkItems({ id, kind, other }: LinkRequest): Promise<void> {

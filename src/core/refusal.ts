@@ -59,6 +59,8 @@ export type RefusalDetails =
   | { kind: 'card_moved'; item: string }
   // A move made on a hand-in (or on none yet) after something else was handed in.
   | { kind: 'handed_again'; item: string }
+  // Marks on a stored picture made over older ones than there are.
+  | { kind: 'marks_moved'; item: string }
   // The same, where the item stands at another step than the hand-in read.
   | { kind: 'moved_since'; item: string }
   // An approval of files that are no longer the ones handed in, by a page that did not name them.

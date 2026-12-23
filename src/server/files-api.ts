@@ -42,11 +42,11 @@ export function itemFilesApi(project: Project, doors: FilesDoors): Hono<OteaEnv>
         bodyLimit({ maxSize: 2 * MAX_MARKS_BYTES, onError: doors.tooLarge }),
         async (c) => {
           assertWritable(c, doors.auth);
-          const { marks } = await storedMarksRequest(c);
+          const sent = await storedMarksRequest(c);
           const entry = markStored(project, {
             id: c.req.param('id'),
             evidence: Number(c.req.param('evidence')),
-            marks,
+            ...sent,
             ...HUMAN_IN_UI,
           });
           doors.notify();

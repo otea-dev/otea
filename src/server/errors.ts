@@ -52,6 +52,7 @@ export const HTTP_STATUS: Readonly<Record<ErrorCode, ContentfulStatusCode>> = {
   invalid_board: 422,
   board_conflict: 409,
   mark_moved_on: 409,
+  marks_moved: 409,
   hand_in_moved: 409,
   transport_unavailable: 409,
   board_archived: 409,

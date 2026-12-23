@@ -650,16 +650,21 @@ export async function placeRequest(c: Context): Promise<{ place: unknown }> {
 
 const StoredMarksBody = z.object({
   marks: z.union([z.null(), z.record(z.string(), z.unknown())]),
+  version: z.number().int().nonnegative(),
 });
 
 // What is marked now on a picture already stored, or null to take it all off; what the marks hold
 // is checked against the picture where they are kept (core/marks-check.ts).
-export async function storedMarksRequest(c: Context): Promise<{ marks: unknown }> {
+export async function storedMarksRequest(c: Context): Promise<{ marks: unknown; version: number }> {
   const parsed = StoredMarksBody.safeParse(await c.req.json().catch(() => undefined));
   if (!parsed.success) {
-    throw new RejectedRequest(400, 'invalid_body', 'Expected {"marks": object or null}');
+    throw new RejectedRequest(
+      400,
+      'invalid_body',
+      'Expected {"marks": object or null, "version": number}',
+    );
   }
-  return { marks: parsed.data.marks };
+  return { marks: parsed.data.marks, version: parsed.data.version };
 }
 
 // A phone's note: what it was written on, and, sent again under the same key, which writing of it

@@ -133,6 +133,32 @@
   inset: 40% 24px auto;
   text-align: center;
 }
+.zm-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rule);
+  font: 500 13px / 1.4 var(--sans);
+  color: var(--ink);
+}
+.zm-kept {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+.zm-kept h2,
+.zm-kept p {
+  margin: 0;
+}
+.zm-kept textarea {
+  width: 100%;
+  resize: vertical;
+}
+.zm-kept-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .zm-tools {
   display: flex;
   flex-wrap: wrap;
