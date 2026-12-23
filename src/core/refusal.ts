@@ -61,6 +61,8 @@ export type RefusalDetails =
   | { kind: 'handed_again'; item: string }
   // The same, where the item stands at another step than the hand-in read.
   | { kind: 'moved_since'; item: string }
+  // An approval of files that are no longer the ones handed in, by a page that did not name them.
+  | { kind: 'changed_file'; item: string; files: string[] }
   // An item that has ended takes no update.
   | { kind: 'closed'; item: string }
   // A Pedido closed as done while the board it drafts still waits as a draft: publishing the board

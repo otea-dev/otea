@@ -2,6 +2,7 @@
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ItemNote } from '../../../../src/core/board/notes.ts';
+import { pageOfDiff, parsedDiff } from '../../../../src/core/diff-index.ts';
 import { type HandInItem, NO_MARK, progressOf } from '../../../../src/core/hand-in.ts';
 import type { HandInView } from '../../api.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
@@ -115,10 +116,12 @@ function Open({
   decision,
   note,
   evidence = files,
+  onSeen,
 }: {
   decision?: ReaderDecide | undefined;
   note?: ReaderNote | undefined;
   evidence?: Evidence[];
+  onSeen?: (evidence: number) => void;
 }) {
   const [at, setAt] = useState(0);
   return (
@@ -130,6 +133,7 @@ function Open({
       onAt={setAt}
       decide={decision}
       note={note}
+      onSeen={onSeen}
     />
   );
 }
@@ -287,6 +291,109 @@ describe('the review of a hand-in', () => {
     // As strict as before: the first press only asks.
     await click(1);
     expect(approved).toBe(0);
+  });
+
+  it('does not count a file seen for asking a change of one that was never drawn', async () => {
+    // Its own number: what another case read of a file is kept by its address.
+    const all = [file(77, 'rota.log'), file(2, 'dos.log')];
+    sent = stubServer((path) => {
+      // «rota.log» cannot be read.
+      if (path.endsWith('/file')) return path.includes('/77/') ? undefined : 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = all.map((f) => item(f, 'changed'));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), note: flaggable, evidence: all });
+    const pill = () => review().querySelector('.rv-pill [role="status"]')?.textContent;
+    const marked = () => sent.filter((one) => one.url.endsWith('/review-marks')).map((o) => o.body);
+    await key('x');
+    expect(marked()).toEqual([{ evidence: 77, round: 2, verdict: 'fix' }]);
+    expect(pill()).toContain('2 de 2 sin ver');
+  });
+
+  it('does not say all was seen over a file too large to show, and approves at one press', async () => {
+    sent = stubServer((path) => {
+      if (path.endsWith('/file')) return 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = files.map((f) => ({
+        ...item(f, 'changed'),
+        mark: { ...NO_MARK, seen: true, seenAt: 'x' },
+        ...(f.id === 1 ? { unshown: 1 } : {}),
+      }));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open();
+    const pill = () => review().querySelector('.rv-pill [role="status"]')?.textContent;
+    expect(pill()).toBe('1 archivo demasiado grande, sin mostrar');
+    await click(1);
+    await wait();
+    expect(approved).toBe(1);
+  });
+
+  it('counts a diff downloaded from its card as had', async () => {
+    const big = { ...file(88, 'cambios.diff'), kind: 'diff' as const, size: 3 * 1024 * 1024 };
+    sent = stubServer((path) => {
+      if (path.includes('/evidence/88/')) {
+        const one = { path: 'src/big.js', size: 3 * 1024 * 1024, status: 'modified' };
+        const counts = { additions: 1, deletions: 1, hunks: 0, generated: false };
+        return { files: [{ ...one, ...counts, patch: [] }], total: 1 };
+      }
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = [item(big, 'changed')];
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: [big] });
+    await wait();
+    const link = review().querySelector<HTMLAnchorElement>('.ev-offer a[download]');
+    link?.addEventListener('click', (e) => e.preventDefault());
+    await press(link);
+    await settle();
+    expect(sent.filter((one) => one.url.endsWith('/opened')).map((one) => one.body)).toEqual([
+      { evidence: 88 },
+    ]);
+  });
+
+  // What changed is drawn and seen; the diff was not had, or its huge file would be too.
+  it('does not record as opened a diff drawn with a huge unchanged file folded away', async () => {
+    const of = (small: string) =>
+      ['src/a.js', 'src/big.js']
+        .map(
+          (path) =>
+            `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1,2 @@\n keep\n+${path === 'src/a.js' ? small : 'big'}\n`,
+        )
+        .join('');
+    const was = { ...file(87, 'was.diff'), kind: 'diff' as const, size: 3 * 1024 * 1024 };
+    const big = { ...file(88, 'now.diff'), kind: 'diff' as const, size: 3 * 1024 * 1024 };
+    sent = stubServer((path) => {
+      const asked = /evidence\/(87|88)\//.exec(path)?.[1];
+      if (asked) {
+        const read = pageOfDiff(parsedDiff(of(asked === '87' ? 'one' : 'two')), undefined, {
+          from: 0,
+          limit: 20,
+          hunks: true,
+        });
+        return {
+          ...read,
+          files: read.files.map((f) =>
+            f.path === 'src/big.js' ? { ...f, size: 3 * 1024 * 1024 } : f,
+          ),
+        };
+      }
+      if (!path.endsWith('/hand-in')) return undefined;
+      const { filename, sha256, size } = was;
+      const counterpart = { evidence: 87, filename, round: 1, sha256, size };
+      const items = [{ ...item(big, 'changed'), counterpart, unshown: 1 }];
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    const had: number[] = [];
+    await open({ decision: decide(), evidence: [big, was], onSeen: (id) => had.push(id) });
+    await wait();
+    await wait();
+    expect(review().textContent).toContain('no se mostró');
+    expect(sent.filter((one) => one.url.endsWith('/review-marks')).map((one) => one.body)).toEqual([
+      { evidence: 88, round: 2, seen: true },
+    ]);
+    expect(had).toEqual([]);
   });
 
   it('does not say a file was never seen when it was, and only now cannot be read', async () => {

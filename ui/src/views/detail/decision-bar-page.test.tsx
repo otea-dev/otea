@@ -264,6 +264,22 @@ describe('the decision bar on the item page', () => {
     }
   });
 
+  it('does not say all was seen over a file too large to show, and asks nothing', async () => {
+    for (const phone of [false, true]) {
+      made = [];
+      serveHandIn(two, { total: 2, seen: 2, unseen: 0, same: 0, ok: 0, fix: 0, unshown: 1 });
+      open(review(two), phone);
+      await frames();
+      const said = document.querySelector('.iv2-b-text')?.textContent;
+      expect(said).toBe('1 archivo demasiado grande, sin mostrar');
+      expect(document.body.textContent).not.toContain('Todo visto');
+      await click(document.querySelector('[data-move="sanimate"]'));
+      await frames();
+      expect(made).toEqual(['sanimate']);
+      page?.unmount();
+    }
+  });
+
   it('asks before approving a delivery with a file marked to change, on the desk and the phone', async () => {
     for (const phone of [false, true]) {
       made = [];

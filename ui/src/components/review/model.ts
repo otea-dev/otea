@@ -315,7 +315,7 @@ export function markedItems(
       ...item,
       mark: {
         ...item.mark,
-        seen: item.mark.seen || said.seen === true || verdict !== null,
+        seen: item.mark.seen || said.seen === true || verdict === 'ok',
         verdict,
       },
     };

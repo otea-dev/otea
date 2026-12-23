@@ -382,6 +382,11 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // The dialog closes itself once this answers; a refusal keeps it open (DropDialog).
   const drop = (choice: DropChoice, reason: string) =>
     app.move(item.id, choice.to, reason, t('bi.drop.done'), undefined, droppingOn.current);
+  // Out of the dialog to what is new: the page from its head.
+  const seeNew = () =>
+    requestAnimationFrame(() =>
+      (root.current ?? phoneRoot.current)?.firstElementChild?.scrollIntoView?.({ block: 'start' }),
+    );
   const refuse = (c: MoveChoice) =>
     c.kind === 'approve'
       ? approvalRefusal(item.id, waits)
@@ -831,7 +836,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     `${item.updatedAt}:${item.evidence.map((e) => e.id).join(',')}:${seen.size}:${!!readAt?.open}`,
   );
   const unseen = weighs ? (counted ?? unopenedOf(reader.files, seen)) : null;
-  const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
+  const barUnseen = unseen
+    ? {
+        n: unseen.unopened,
+        total: unseen.total,
+        ...(counted?.unshown ? { unshown: counted.unshown } : {}),
+      }
+    : undefined;
   // An approval asks while it does not know: not read, and nothing not opened here to ask about.
   const unread = weighs && counted === undefined && !unseen?.unopened;
   const barRequired = live ? evidenceGaps(live, item).required.length : 0;
@@ -1316,6 +1327,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 branch={strip?.value || undefined}
                 onClose={() => setDropping(false)}
                 onDrop={drop}
+                onSeeNew={seeNew}
               />
             ) : null}
             {readable.length > 0 ? (
@@ -1492,6 +1504,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       branch={strip?.value || undefined}
       onClose={() => setDropping(false)}
       onDrop={drop}
+      onSeeNew={seeNew}
     />
   ) : null;
   const grid = (

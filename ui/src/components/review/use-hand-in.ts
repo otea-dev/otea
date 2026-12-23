@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { markKey } from '../../../../src/core/hand-in.ts';
-import { fetchHandIn, type HandInView, postReviewMark } from '../../api.ts';
+import {
+  fetchHandIn,
+  type HandInView,
+  postOpened,
+  postReviewMark,
+  REVIEW_MARKED,
+} from '../../api.ts';
 import { useAppAround } from '../../app/context.tsx';
 import type { Evidence } from '../../types.ts';
 import { countOf, type ItemFile, type Mark, markedItems, reviewOf } from './model.ts';
@@ -141,6 +147,20 @@ export function useHandIn({
     [itemId, round, take, again],
   );
 
+  // A file of a diff too large to draw, downloaded: the person has it, as one opened in the reader.
+  const got = useCallback(
+    (id: number) => {
+      void postOpened(itemId, id).then(
+        () => {
+          window.dispatchEvent(new Event(REVIEW_MARKED));
+          again();
+        },
+        () => undefined,
+      );
+    },
+    [itemId, again],
+  );
+
   // Every mark sent has been answered.
   const settled = useCallback(() => writes.current.then(() => undefined), []);
 
@@ -177,6 +197,7 @@ export function useHandIn({
     marked,
     count,
     mark,
+    got,
     settled,
     stillNewest,
     latestRead,

@@ -213,3 +213,11 @@ export function diffTotals(
     generated: page.generated,
   };
 }
+
+// The most of a text file the review draws. Past it the page stops for seconds at a time (20 MB of
+// Markdown held a desk for two and a half minutes, and four such files closed a phone's tab), so it
+// is not asked for: the view says so and offers the whole file. JSON, prose and a diagram are worked
+// out whole before anything shows, and bear less than a table or a source file.
+const WHOLE = /\.(json|md|markdown|mmd|mermaid)$/i;
+export const drawLimit = (filename: string): number =>
+  WHOLE.test(filename) ? 512 * 1024 : 2 * 1024 * 1024;
