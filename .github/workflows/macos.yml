@@ -60,7 +60,7 @@ jobs:
   # and jobs were left 15 minutes with no machine and then cancelled (rerun-unacquired.yml runs
   # those again). The app's arm64 build is made and tried by the `package` job below.
   #
-  # Three parallel jobs, as two on Windows in ci.yml, but cut differently: the suites that spawn
+  # Three parallel jobs, as ci.yml runs parts side by side, but cut differently: the suites that spawn
   # processes (vitest's `processes` project) take about three times as long here as the unit
   # project. The first part runs the unit project, lint, types, the builds and the packed package,
   # and the second and third half of the `processes` project each (--shard). Together they run
