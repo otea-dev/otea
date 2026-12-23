@@ -134,15 +134,44 @@ export class Sanitizer {
   }
 }
 
+type Kill = (pid: number, signal: NodeJS.Signals) => void;
+const systemKill: Kill = (pid, signal) => process.kill(pid, signal);
+
 // Ends `child` and everything it started.
-export function endTree(child: Pick<ChildProcess, 'pid' | 'kill'>): void {
+export function endTree(
+  child: Pick<ChildProcess, 'pid' | 'kill'>,
+  kill: Kill = systemKill,
+  platform: NodeJS.Platform = process.platform,
+): void {
   const { pid } = child;
   if (pid === undefined) return;
-  endTreeOf(pid, () => child.kill());
+  endTreeOf(pid, () => child.kill(), kill, platform);
 }
 
-function endTreeOf(pid: number, fallback: () => void): void {
-  if (process.platform === 'win32') {
+// How often, and for how long at most, a group just ended is signalled again on macOS.
+const AGAIN_MS = 5;
+const AGAIN_FOR_MS = 500;
+
+// macOS can miss a process that is being started while the signals go out, so the group is signalled
+// again until none of it is left (the desktop app's endTree does the same, desktop/src/terminal.ts).
+// Here it waits in place: it also runs as this process exits, when no timer would. Only macOS: there
+// a group of processes already ended takes no signal, elsewhere it does until they are waited for,
+// which cannot happen while this waits.
+function endStragglers(pid: number, kill: Kill): void {
+  const still = new Int32Array(new SharedArrayBuffer(4));
+  const until = Date.now() + AGAIN_FOR_MS;
+  while (Date.now() < until) {
+    Atomics.wait(still, 0, 0, AGAIN_MS);
+    try {
+      kill(-pid, 'SIGKILL');
+    } catch {
+      return;
+    }
+  }
+}
+
+function endTreeOf(pid: number, fallback: () => void, kill: Kill, platform: NodeJS.Platform): void {
+  if (platform === 'win32') {
     try {
       // Synchronous: it is also what ends the tree of a process that is about to exit.
       spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
@@ -156,14 +185,16 @@ function endTreeOf(pid: number, fallback: () => void): void {
     return;
   }
   try {
-    process.kill(-pid, 'SIGKILL');
+    kill(-pid, 'SIGKILL');
   } catch {
     try {
-      process.kill(pid, 'SIGKILL');
+      kill(pid, 'SIGKILL');
     } catch {
       fallback();
     }
+    return;
   }
+  if (platform === 'darwin') endStragglers(pid, kill);
 }
 
 // What stands between a project's command and the process that started it: it runs the command, and
@@ -182,7 +213,12 @@ const endAll = () => {
   try {
     // The command's tree, not this one: taskkill is this process' child and would end itself half way.
     if (win) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-    else process.kill(-process.pid, 'SIGKILL');
+    else {
+      // This signal ends the watchdog too, so on macOS, which can miss a process being started,
+      // a shell outside the group signals it again until none is left (see endStragglers).
+      if (process.platform === 'darwin') spawn('/bin/sh', ['-c', 'i=0; while [ "$i" -lt 50 ]; do sleep 0.01; kill -9 -- -' + process.pid + ' 2>/dev/null || exit 0; i=$((i+1)); done'], { detached: true, stdio: 'ignore' }).unref();
+      process.kill(-process.pid, 'SIGKILL');
+    }
   } catch {}
   process.exit(1);
 };
