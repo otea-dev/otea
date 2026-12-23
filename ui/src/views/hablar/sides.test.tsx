@@ -239,11 +239,30 @@ describe('what the press does not touch', () => {
 });
 
 describe('the panel', () => {
-  it('keeps the lanes together, whatever the device chose', async () => {
+  it('takes the look the device chose', async () => {
     talk();
     localStorage.setItem(LANES_KEY, 'apart');
     const root = await open(true);
-    expect(hb(root)?.dataset.sides).toBe('together');
-    expect(lanes(root)?.dataset.sides).toBe('together');
+    expect(hb(root)?.dataset.sides).toBe('apart');
+    expect(lanes(root)?.dataset.sides).toBe('apart');
+  });
+
+  it('follows at once a press made in the Assistant view', async () => {
+    talk();
+    const panel = await open(true);
+    const view = mount(
+      <AppTestProvider value={testApp({ now: NOW, assistant: listening })}>
+        <HablarView />
+      </AppTestProvider>,
+    );
+    await settle();
+    await settle();
+    expect(hb(panel)?.dataset.sides).toBe('together');
+    await press(button(view.root));
+    expect(hb(panel)?.dataset.sides).toBe('apart');
+    expect(lanes(panel)?.dataset.sides).toBe('apart');
+    await press(button(view.root));
+    expect(hb(panel)?.dataset.sides).toBe('together');
+    view.unmount();
   });
 });
