@@ -222,7 +222,7 @@ import { agentNotes, noteWaiting, replyNote, roundNotesOf } from '../app/notes.t
 import { sortOlder } from '../app/older.ts';
 import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
 import { copyForItem } from '../app/own-copy.ts';
-import { PAPERWORK_TOLD, paperworkOf } from '../app/paperwork.ts';
+import { PAPERWORK_TOLD, type Paperwork, paperworkOf } from '../app/paperwork.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
 import { performanceOf } from '../app/performance.ts';
 import { lanOpen, type Probe, type TransportKind } from '../app/phone.ts';
@@ -1235,8 +1235,13 @@ function mcpEntryFor(input: Pick<Input, 'oteaOnPath' | 'home'>, id: string) {
 
 // What an agent's harness must let it run for Otea's flow, said the same for every harness: Otea
 // writes no harness config, and the docs give an example per harness.
-const HARNESS_PERMISSIONS =
-  "Have your harness allow, for this project: otea (its commands and its MCP tools); and, only for boards that work on branches or push, git worktree add and git push (Otea's pre-push hook still checks each push) (docs/working-with-agents.md, «What your harness must allow», has examples).";
+function harnessPermissions(paperwork: Paperwork): string {
+  const git =
+    paperwork === 'otea'
+      ? ". That is enough: Otea makes each agent's copy and lands what the person approves"
+      : "; and, only for boards that work on branches or push, git worktree add and git push (Otea's pre-push hook still checks each push)";
+  return `Have your harness allow, for this project: otea (its commands and its MCP tools)${git} (docs/working-with-agents.md, «What your harness must allow», has examples).`;
+}
 
 // An outdated pre-push hook that is exactly one an Otea wrote is updated by whichever command sees
 // it first, so the warning does not come back on every command and push (P10-F2): the rule is the
@@ -1339,7 +1344,7 @@ const connect: Command = {
     const model = option('model');
     const effort = option('effort');
     const cliOnly = flag('cli') || flag('no-mcp');
-    const { root, id } = withProject(cwd, (project) => {
+    const { root, id, paperwork } = withProject(cwd, (project) => {
       if (name !== undefined) {
         // Connecting declares the agent here: refused when it works in another project.
         holdAgentHome(project, name);
@@ -1360,7 +1365,7 @@ const connect: Command = {
         // The one assistant of the project: refused while another is connected.
         if (role !== undefined) declareAssistant(project.db, name);
       }
-      return { root: project.root, id: project.identity.id };
+      return { root: project.root, id: project.identity.id, paperwork: paperworkOf(project) };
     });
     // AGENTS.md goes in the checkout the agent works in: a linked worktree's own, so its agents
     // read it there.
@@ -1375,7 +1380,7 @@ const connect: Command = {
         data: { agentsMd, ...(name === undefined ? {} : { agent: name }) },
         text: [
           agentsLine,
-          HARNESS_PERMISSIONS,
+          harnessPermissions(paperwork),
           `You work from the command line, with no MCP server. Start with otea board, then otea next --as ${as}; run otea connect without --cli for the MCP server entry instead.`,
         ].join('\n'),
       };
@@ -1392,7 +1397,7 @@ const connect: Command = {
             `${agentsMd.path} is the only file otea connect writes in your repo: the block between <!-- otea:begin --> and <!-- otea:end -->, which only points to otea board. otea uninstall takes it out.`,
           ]),
       // A harness's permission mode blocked git push and git worktree add mid-flow (p6).
-      HARNESS_PERMISSIONS,
+      harnessPermissions(paperwork),
       ...(usePath
         ? []
         : [
