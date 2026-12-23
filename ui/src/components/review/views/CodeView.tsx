@@ -29,7 +29,7 @@ import type { Span } from '../highlight.ts';
 import type { ReviewItem } from '../model.ts';
 import type { Anchor, ReviewNote } from '../notes.ts';
 import { linesPlace, placeAmong, textLines } from '../stale.ts';
-import { useTexts } from '../use-text.ts';
+import { drawLimit, useTexts } from '../use-text.ts';
 import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
@@ -203,6 +203,17 @@ function PagedCode({ item }: { item: ReviewItem }) {
           retry={() => setTries((n) => n + 1)}
           whole={item.after}
         />
+      </>
+    );
+  // Many files are read and drawn one at a time, whatever the diff weighs; one file past the limit
+  // of a source file holds the page as that file would (5 MB stopped a desk 2 s, 20 MB 16 s).
+  const earlier = item.before?.kind === 'diff' ? item.before : undefined;
+  const large = [item.after, earlier].some((e) => e && e.size > drawLimit(e.filename));
+  if (large && state.entries.length === 1)
+    return (
+      <>
+        <FileNotes item={item} failed />
+        <TooLarge after={item.after} before={earlier} />
       </>
     );
   return <Diff item={item} source={state} />;

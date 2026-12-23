@@ -111,7 +111,7 @@ describe('a file too large to draw in the review', () => {
     );
     vi.stubGlobal('fetch', asked);
     const after = file(52, 'big.diff', size, 'diff');
-    const review = { ...item(after, after, 'code'), before: undefined };
+    const { before: _none, ...review } = item(after, after, 'code');
     page = mount(
       <ReviewContext.Provider value={api}>
         <CodeView item={review} />
