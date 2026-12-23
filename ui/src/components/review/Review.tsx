@@ -17,7 +17,6 @@ import { Icon } from '../../kit/Icon.tsx';
 import { focusFirst, holdTab, returnFocus } from '../../kit/pop/focus.ts';
 import { toast } from '../../kit/pop/toast.tsx';
 import { reduced } from '../../motion/reduced.ts';
-import { useStanding } from '../../motion/standing.ts';
 import { captureId } from '../../offline/capture-queue.ts';
 import { takeLost } from '../../offline/marks-queue.ts';
 import { useQueue } from '../../offline/queue-store.ts';
@@ -549,16 +548,23 @@ function Shell({
   const goingBack = useRef(false);
   const sendingNow = useRef(false);
   const approving = useRef(false);
-  const standing = useStanding();
+  // The parent still to be told that the person closed it, and it is told once: as the leave ends, or
+  // as the review is taken off the page before that, or it would open again when it is put back.
+  const owed = useRef<(() => void) | null>(null);
+  const tell = useCallback(() => {
+    const close = owed.current;
+    owed.current = null;
+    close?.();
+  }, []);
+  useLayoutEffect(() => tell, [tell]);
   const back = useCallback(() => {
     // Nothing is left half done: a send or an approval on its way is waited for.
     if (goingBack.current || sendingNow.current) return;
     goingBack.current = true;
+    owed.current = onClose;
     const going = begin('back');
-    void (going?.done ?? Promise.resolve()).then(() => {
-      if (standing.current) onClose();
-    });
-  }, [begin, onClose, standing]);
+    void (going?.done ?? Promise.resolve()).then(tell);
+  }, [begin, onClose, tell]);
 
   const stay = () => {
     handle.leaving?.revert();

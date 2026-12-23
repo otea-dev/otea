@@ -1,10 +1,9 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Button, useEscape } from '../../kit/index.ts';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../../kit/send-keys.ts';
 import { Choreo } from '../../motion/choreo.ts';
 import { reduced } from '../../motion/reduced.ts';
-import { useStanding } from '../../motion/standing.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
 import { draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import { notesParts } from './notes-parts.ts';
@@ -70,13 +69,22 @@ export function NotesForm({
   };
   const gone = useRef(onGone);
   gone.current = onGone;
-  const standing = useStanding();
+  // A close under way, its parent still to be told the form is gone: once, as the move ends, or as the
+  // form is taken off the page before that.
+  const owed = useRef(false);
+  const tell = useCallback(() => {
+    if (!owed.current) return;
+    owed.current = false;
+    gone.current();
+  }, []);
+  useLayoutEffect(() => tell, [tell]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on open and close
   useLayoutEffect(() => {
     const node = el.current;
     if (!node) return;
     if (open) {
+      owed.current = false;
       if (!ch.current) {
         ch.current = new Choreo(notesParts(node, button, belowTop));
         window.setTimeout(() => {
@@ -91,11 +99,12 @@ export function NotesForm({
     } else if (ch.current) {
       const c = ch.current;
       button?.focus({ preventScroll: true });
+      owed.current = true;
       void c.go(0).then((latest) => {
-        if (standing.current && latest && c.dir === 0) {
+        if (owed.current && latest && c.dir === 0) {
           c.cancel();
           ch.current = null;
-          gone.current();
+          tell();
         }
       });
     }
