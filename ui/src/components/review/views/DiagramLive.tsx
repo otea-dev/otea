@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DiagramDoc } from '../../../../../src/core/diagram.ts';
 import {
-  type DiagramPositions,
+  type DiagramLayout,
   type DiagramView,
   fetchDiagram,
   fetchDiagramLayout,
@@ -31,12 +31,12 @@ import { FileNotes } from './Notes.tsx';
 // file, or it could not read one of the two.
 type NoView = 'offline' | 'newer' | 'failed';
 
-const NOWHERE: DiagramPositions = {};
+const NOWHERE: DiagramLayout = { positions: {}, paths: {} };
 
 // What the server says of this file and the person's arrangement of it.
 function useServer(item: string, file: string, evidence: number) {
   const [view, setView] = useState<DiagramView | NoView>();
-  const [saved, setSaved] = useState<DiagramPositions | 'unread'>();
+  const [saved, setSaved] = useState<DiagramLayout | 'unread'>();
   const [looks, setLooks] = useState<Looks | 'unread'>();
   useEffect(() => {
     const stop = new AbortController();
@@ -53,7 +53,7 @@ function useServer(item: string, file: string, evidence: number) {
       (why) => !stop.signal.aborted && setView(why instanceof TypeError ? 'offline' : 'failed'),
     );
     fetchDiagramLayout(item, file, stop.signal).then(
-      (positions) => !stop.signal.aborted && setSaved(positions ?? {}),
+      (layout) => !stop.signal.aborted && setSaved(layout),
       () => !stop.signal.aborted && setSaved('unread'),
     );
     return () => stop.abort();
@@ -115,29 +115,28 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
     );
   }, [changes, item, review]);
 
-  const onPlace = useCallback(
-    (moves: Parameters<typeof postDiagramLayout>[2]) =>
-      postDiagramLayout(id, file, moves).then(
+  // One after the other, so a later choice or move is never overtaken by an earlier one.
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const send = useCallback((write: () => Promise<void>) => {
+    const sent = sending.current.then(() =>
+      write().then(
         () => true,
         () => false,
       ),
-    [id, file],
+    );
+    sending.current = sent;
+    return sent;
+  }, []);
+  const onPlace = useCallback(
+    (
+      moves: Parameters<typeof postDiagramLayout>[2],
+      paths?: Parameters<typeof postDiagramLayout>[3],
+    ) => send(() => postDiagramLayout(id, file, moves, paths)),
+    [id, file, send],
   );
-
-  // One after the other, so a later choice is never overtaken by an earlier one.
-  const sending = useRef<Promise<unknown>>(Promise.resolve());
   const onLooks = useCallback(
-    (changes: LookChanges) => {
-      const sent = sending.current.then(() =>
-        postDiagramLooks(id, file, changes).then(
-          () => true,
-          () => false,
-        ),
-      );
-      sending.current = sent;
-      return sent;
-    },
-    [id, file],
+    (changes: LookChanges) => send(() => postDiagramLooks(id, file, changes)),
+    [id, file, send],
   );
 
   const asking = review.ask;
@@ -198,7 +197,8 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         lost={lost}
         mine={mine}
         notes={notes}
-        saved={saved === 'unread' ? NOWHERE : saved}
+        saved={saved === 'unread' ? NOWHERE.positions : saved.positions}
+        savedPaths={saved === 'unread' ? NOWHERE.paths : saved.paths}
         phone={review.phone}
         // An arrangement that could not be read is never written over.
         onPlace={saved === 'unread' ? undefined : onPlace}

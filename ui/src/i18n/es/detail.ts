@@ -1429,6 +1429,17 @@ export const detail = {
   'live.was': 'antes: {what}',
   'live.boxName': 'Nombre de la caja',
   'live.edgeWords': 'Texto de la conexión',
+  'live.hand.from': 'Salida de la flecha, en {name}. Muévela con las flechas del teclado.',
+  'live.hand.to': 'Llegada de la flecha, en {name}. Muévela con las flechas del teclado.',
+  'live.hand.run': 'Tramo {at} de {of}. Muévelo con las flechas del teclado.',
+  'live.hand.break':
+    'Nuevo giro en el tramo {at} de {of}. Arrástralo o usa las flechas del teclado.',
+  'live.hand.turn':
+    'Giro {at} de {of}. Muévelo con las flechas del teclado o quítalo con Suprimir.',
+  'live.hand.label': 'Texto de la flecha. Deslízalo con las flechas del teclado.',
+  'live.hand.auto': 'Volver al recorrido automático',
+  'live.hand.needed': 'Ese giro no se puede quitar: la flecha lo necesita para llegar.',
+  'live.hand.notKept': 'No se guardó el recorrido de la flecha.',
   'live.map': 'Mapa: toca para ir a esa parte',
   'live.card.box': 'Caja',
   'live.card.edge': 'Conexión',

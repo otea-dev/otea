@@ -604,6 +604,149 @@
   pointer-events: stroke;
   cursor: pointer;
 }
+/* a line that can be shaped is wide enough for the hand, and the chosen one says it moves */
+.dl-view[data-shaping] .dl-hit {
+  stroke-width: 20px;
+}
+.dl-view[data-shaping] .dl-edge[data-sel] .dl-hit {
+  cursor: move;
+}
+
+/* ---- the handles of the one arrow chosen ---- */
+.dl-grips {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+}
+.dl-view[data-doing="shape"] {
+  cursor: grabbing;
+}
+/* a target the size of a finger around a small mark, the same size on screen at any distance */
+.dl-grip {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  transform: translate(-50%, -50%) scale(var(--ik, 1));
+}
+.dl-grip::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink-2);
+  border-radius: 5px;
+  background: var(--sheet);
+}
+.dl-grip[data-kind="run"][data-lie="level"] {
+  cursor: ns-resize;
+}
+.dl-grip[data-kind="run"][data-lie="upright"] {
+  cursor: ew-resize;
+}
+.dl-grip[data-kind="run"]::before {
+  width: 8px;
+  height: 16px;
+}
+.dl-grip[data-kind="run"][data-lie="level"]::before {
+  width: 16px;
+  height: 8px;
+}
+/* under the words: there for the keyboard, and the words take the hand */
+.dl-grip[data-under]:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+.dl-grip[data-kind="turn"] {
+  cursor: move;
+  z-index: 1;
+}
+.dl-grip[data-kind="turn"]::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+/* the place for a new turn is the quieter mark */
+.dl-grip[data-kind="break"]::before {
+  width: 7px;
+  height: 7px;
+  border-width: 1px;
+  border-color: var(--ink-3);
+  opacity: 0.75;
+}
+.dl-grip[data-kind="end"] {
+  z-index: 2;
+}
+.dl-grip[data-kind="end"]::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border-color: var(--you);
+  background: var(--you);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+/* the words are their own handle: only their frame shows */
+.dl-grip[data-kind="label"] {
+  height: 20px;
+  border-radius: 4px;
+  transform: translate(-50%, -50%);
+}
+.dl-grip[data-kind="label"]::before {
+  width: 100%;
+  height: 100%;
+  border: 1px dashed var(--rule-2);
+  background: transparent;
+}
+.dl-grip:hover::before {
+  border-color: var(--you);
+  opacity: 1;
+}
+.dl-grip:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 1px;
+}
+.dl-grip-auto {
+  position: absolute;
+  z-index: 3;
+  padding: 3px 9px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--ink-2);
+  font: 500 11.5px / 1.4 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transform-origin: 0 0;
+  transform: scale(var(--ik, 1)) translate(-50%, 16px);
+}
+.dl-grip-auto:hover {
+  border-color: var(--you);
+  color: var(--ink);
+}
+.dl-grip-auto:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+/* boxes on the move take their arrows without them; a stretch in the hand needs no way back */
+.dl-view[data-doing="drag"] .dl-grips,
+.dl-view[data-doing="shape"] .dl-grip-auto {
+  visibility: hidden;
+}
+@media (forced-colors: active) {
+  .dl-grip::before {
+    border-color: ButtonText;
+    background: ButtonFace;
+    forced-color-adjust: none;
+  }
+}
 .dl-edge[data-line="dashed"] .dl-line {
   stroke-dasharray: 7 5;
 }
