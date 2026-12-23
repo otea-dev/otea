@@ -91,7 +91,25 @@ export async function until(ready: () => boolean, ms = 30_000): Promise<boolean>
   return ready();
 }
 
-// Ends a process and everything it started (a hook, a check, git).
+// Everything `pid` started, and what those did, as the system lists it now.
+function descendants(pid: number): number[] {
+  const rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], {
+    encoding: 'utf8',
+    windowsHide: true,
+  })
+    .trim()
+    .split('\n')
+    .map((row) => row.trim().split(/\s+/).map(Number));
+  const found = [pid];
+  for (const parent of found)
+    for (const [child, of] of rows) if (of === parent && child !== undefined) found.push(child);
+  return found.slice(1);
+}
+
+// Ends a process and everything it started (a hook, a check, git). Elsewhere than Windows git is the
+// leader of a group of its own (app/run-tree.ts), which a signal to the process's group does not
+// reach: left alive, a merge stopped in its hook woke two minutes later in the folders of a later
+// case and left its MERGE_HEAD there. So its descendants are listed before it ends, and ended too.
 export function killTree(pid: number): void {
   try {
     if (process.platform === 'win32')
@@ -99,7 +117,19 @@ export function killTree(pid: number): void {
         stdio: 'ignore',
         windowsHide: true,
       });
-    else process.kill(-pid, 'SIGKILL');
+    else {
+      const under = descendants(pid);
+      process.kill(-pid, 'SIGKILL');
+      for (const each of under) {
+        for (const target of [-each, each]) {
+          try {
+            process.kill(target, 'SIGKILL');
+          } catch {
+            // Ended with its group already, or leads none.
+          }
+        }
+      }
+    }
   } catch {
     // Already gone.
   }

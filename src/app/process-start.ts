@@ -1,6 +1,7 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
-import { win32 } from 'node:path';
+import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve, win32 } from 'node:path';
 import { promisify } from 'node:util';
 
 // The system's own programs that tell what runs, by their own path and never through the caller's
@@ -71,7 +72,88 @@ export const neutralDates = (): NodeJS.ProcessEnv => psEnv({ LC_ALL: 'C' });
 const SHORT_READ_MS = process.platform === 'win32' ? 5000 : 2000;
 const SURE_READ_MS = process.platform === 'win32' ? 20_000 : 10_000;
 
+// What Linux itself says, for a start that does not move with the clock.
+export type Proc = {
+  stat: (pid: number) => string | undefined;
+  // The id of this boot.
+  boot: () => string | undefined;
+  // When the system booted (epoch s): the clock as it is now, less the time since the boot.
+  btime: () => number | undefined;
+};
+
+const read = (path: string): string | undefined => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
+};
+
+const PROC: Proc = {
+  stat: (pid) => read(`/proc/${pid}/stat`),
+  boot: () => read('/proc/sys/kernel/random/boot_id')?.trim(),
+  btime: () => {
+    const at = /^btime (\d+)/m.exec(read('/proc/stat') ?? '')?.[1];
+    return at === undefined ? undefined : Number(at);
+  },
+};
+
+// Kept in the Otea home (app/home.ts says where), so every process of it reads one boot time.
+const bootFile = (): string =>
+  join(
+    process.env.OTEA_HOME ? resolve(process.env.OTEA_HOME) : join(homedir(), '.otea'),
+    'boot.json',
+  );
+
+// The boot time (epoch ms) as first read in this boot.
+function bootedAt(boot: string, proc: Proc, file: string): number | undefined {
+  try {
+    const kept = JSON.parse(readFileSync(file, 'utf8')) as { boot?: unknown; at?: unknown };
+    if (kept.boot === boot && typeof kept.at === 'number') return kept.at;
+  } catch {
+    // None kept yet.
+  }
+  const btime = proc.btime();
+  if (btime === undefined) return undefined;
+  const at = btime * 1000;
+  try {
+    const temp = `${file}.${process.pid}`;
+    writeFileSync(temp, JSON.stringify({ boot, at }), { mode: 0o600 });
+    renameSync(temp, file);
+  } catch {
+    // No Otea home yet, or one that cannot be written: this read's boot time.
+  }
+  return at;
+}
+
+// When a process started (epoch ms, to the second, as `ps lstart` says it, which is how older rows
+// were noted): field 22 of its stat after the boot time of this boot, whatever the clock did since.
+export function startFromProc(pid: number, proc: Proc, file: string): number | undefined {
+  const line = proc.stat(pid);
+  const since = line === undefined ? undefined : statStart(line);
+  const boot = proc.boot();
+  if (since === undefined || !boot) return undefined;
+  const at = bootedAt(boot, proc, file);
+  return at === undefined ? undefined : Math.floor((at + since) / 1000) * 1000;
+}
+
+const linuxStart = (pid: number): number | undefined =>
+  process.platform === 'linux' ? startFromProc(pid, PROC, bootFile()) : undefined;
+
+// The starts of the processes a `ps` table names (its first column), as lines `withStarts` reads
+// (cli/owner.ts); undefined where /proc says none.
+export function linuxStarts(table: string): string | undefined {
+  const lines = table.split('\n').flatMap((row) => {
+    const pid = Number(/^\s*(\d+)/.exec(row)?.[1]);
+    const at = pid > 0 ? linuxStart(pid) : undefined;
+    return at === undefined ? [] : [`${pid} ${new Date(at).toISOString()}`];
+  });
+  return lines.length > 0 ? lines.join('\n') : undefined;
+}
+
 function readStart(pid: number, timeoutMs: number = SHORT_READ_MS): number | undefined {
+  const own = linuxStart(pid);
+  if (own !== undefined) return own;
   try {
     if (process.platform === 'win32') {
       const out = execFileSync(
@@ -196,6 +278,8 @@ export function statStart(line: string): number | undefined {
 // The same reading without stopping the caller: the app's main process must not freeze its window
 // for the seconds PowerShell can take. `sure`: with the time a busy machine needs.
 export async function processStartAsync(pid: number, sure = false): Promise<number | undefined> {
+  const own = linuxStart(pid);
+  if (own !== undefined) return own;
   try {
     const run = promisify(execFile);
     if (process.platform === 'win32') {

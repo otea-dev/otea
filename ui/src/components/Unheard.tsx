@@ -1,5 +1,15 @@
 import { t, tx } from '../i18n/i18n.ts';
-import { type AssistantHere, assistantWord, type Hearing, unheardWords } from '../listening.ts';
+import {
+  type AssistantHere,
+  answerWords,
+  assistantWord,
+  type Hearing,
+  markNames,
+  noAgents,
+  unheardWords,
+} from '../listening.ts';
+import type { Agent } from '../presence.ts';
+import type { Item } from '../types.ts';
 import { WorkerCopy } from './WorkerCopy.tsx';
 
 // The command an agent runs to keep hearing the desk.
@@ -38,10 +48,10 @@ export function Unheard({
         {t('listen.connected', { count: hearing.agents.length, agent: hearing.agents[0] ?? '' })}
       </p>
     );
-  if (hearing.kind === 'left')
+  if (hearing.kind === 'left' || hearing.kind === 'anyone' || hearing.kind === 'holds')
     return (
       <p className={className} role="status" data-unheard="calm">
-        {t('listen.left', { agent: hearing.agents[0] ?? '' })}
+        {answerWords(hearing)}
       </p>
     );
   if (hearing.kind === 'working')
@@ -85,6 +95,33 @@ export function UnheardMark({
       <span className="sep">·</span>
       <span className={calm ? 'calm' : 'warn'}>{text}</span>
     </span>
+  );
+}
+
+// The mark of an item's row, in Te toca and on a board: who it may name is one judgement
+// (`markNames`), and with a question's answer it may leave nothing to say. `working`: the agents
+// at work the row would speak of.
+export function RowUnheard({
+  item,
+  agents,
+  working,
+  assistant,
+}: {
+  item: Item;
+  agents: readonly Agent[] | null | undefined;
+  working: readonly string[];
+  assistant?: AssistantHere | undefined;
+}) {
+  const named = markNames(agents, working, item);
+  if (!named) return null;
+  return (
+    <UnheardMark
+      busy={named.busy}
+      nobody={noAgents(agents)}
+      connected={named.connected}
+      assistant={assistant}
+      board={item.collection}
+    />
   );
 }
 

@@ -126,10 +126,14 @@ export type Item = {
   // Held by an agent whose own question waits for your answer on another item (P7-R3-9): that
   // agent and the item; the desk says it waits there, not that it is on this one.
   holderAsks?: { by: string; item: string };
-  // Whom a question's answer is for: the agent it waits for, or the one that has yet to act on the
-  // answer you gave (src/app/answer-unread.ts `answersFor`). What the desk says of who will see it
-  // names that agent only.
+  // Who has your answer to a question on it, waiting or given (src/app/answer-unread.ts
+  // `answersFor`): `answerFor`, the one agent known to, and what the desk says of who will see it
+  // names that one only; `answerOpen`, none is known, so the desk names no agent for it (`asked`:
+  // the one that asked and is not promised it). `answerHeld`: the one in `answerFor` holds the item
+  // and Otea will not take it from it for this answer.
   answerFor?: string;
+  answerHeld?: true;
+  answerOpen?: { asked?: string };
   // Approved and waiting for another item to land in its base first (src/app/land-order.ts): that
   // item, and the line that says why (the same files, what the other waits for, the way out).
   landsAfter?: { first: string; text: string; overlap?: true };
