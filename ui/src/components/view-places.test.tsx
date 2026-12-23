@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type App, AppTestProvider } from '../app/context.tsx';
 import { ago, NOW, officialType } from '../derive/fixtures.ts';
@@ -13,6 +14,7 @@ import { RoundsModule } from './RoundsModule.tsx';
 import { Blind } from './review/Blind.tsx';
 import { type ReviewApi, ReviewContext } from './review/context.tsx';
 import type { ReviewItem } from './review/model.ts';
+import { ViewBoundary } from './review/views/ViewBoundary.tsx';
 import { Delivered } from './Triage.tsx';
 
 // Every place that draws a file on its own: a view that throws there takes down only that place.
@@ -40,7 +42,15 @@ vi.mock('./evidence/TextViews.tsx', async (original) => ({
       <p className="diff-drawn">{evidence.filename}</p>
     ),
 }));
-vi.mock('./CompareRounds.tsx', () => ({ CompareRounds: () => broke() }));
+// The pair two rounds lay side by side: what each of its sides asks first, broken for one file.
+vi.mock('./evidence/Freed.tsx', async (original) => {
+  const real = await original<typeof import('./evidence/Freed.tsx')>();
+  return {
+    ...real,
+    isFreed: (entry: Evidence) =>
+      entry.filename === 'stage-broken.mp4' ? broke() : real.isFreed(entry),
+  };
+});
 vi.mock('../views/detail/PhoneDiff.tsx', async (original) => ({
   ...(await original<typeof import('../views/detail/PhoneDiff.tsx')>()),
   PhoneDiffFiles: () => broke(),
@@ -106,6 +116,26 @@ const beside = (element: React.ReactElement) => (
     <p className="rest">the rest of the page</p>
   </>
 );
+
+// What is drawn, and then what it is drawn with after a change, at a press.
+function Growing<T>({ first, then, draw }: { first: T; then: T; draw: (of: T) => ReactNode }) {
+  const [of, setOf] = useState(first);
+  return (
+    <>
+      <button type="button" className="change" onClick={() => setOf(then)}>
+        change
+      </button>
+      {draw(of)}
+    </>
+  );
+}
+// How many times a view was made anew.
+let made = 0;
+function Counted() {
+  useState(() => made++);
+  return <p>counted</p>;
+}
+const Bad = () => broke();
 
 describe('a view that throws, wherever a file is drawn', () => {
   it('the two sides of a blind compare, in the review', async () => {
@@ -205,10 +235,66 @@ describe('a view that throws, wherever a file is drawn', () => {
     ];
     const files = [
       file(920, 'clip.mp4', { module: 'clip' }),
-      file(921, 'clip2.mp4', { module: 'clip', createdAt: '2026-11-12T20:35:00.000Z' }),
+      file(921, 'stage-broken.mp4', { module: 'clip', createdAt: '2026-11-12T20:35:00.000Z' }),
     ];
     await open(beside(rounds(events, files)));
-    contained('clip2.mp4');
+    // The two files of the pair, the earlier one too; the rounds can still be picked.
+    contained('clip.mp4', 'stage-broken.mp4');
+    expect(document.querySelector('.cr-pins')).not.toBeNull();
+  });
+
+  it('a module keeps the older file that was opened when another is attached', async () => {
+    const entry = { id: 'diff', module: 'diff' } as LayoutEntry;
+    const at = (hour: number) => ({
+      module: 'diff',
+      createdAt: `2026-11-12T${hour}:00:00.000Z`,
+    });
+    const held = [file(902, 'sound.diff', at(20)), file(904, 'newer.diff', at(21))];
+    await open(
+      <Growing
+        first={held}
+        then={[...held, file(905, 'late.diff', at(22))]}
+        draw={(files) => <EvidenceModule entry={entry} evidence={files} canWrite />}
+      />,
+    );
+    const older = [...document.querySelectorAll<HTMLButtonElement>('.ev-pick')].find((b) =>
+      b.textContent?.includes('sound.diff'),
+    );
+    await press(older);
+    await press(document.querySelector<HTMLButtonElement>('.change'));
+    expect(document.querySelector('.diff-drawn')?.textContent).toBe('sound.diff');
+  });
+
+  it('a failure is cleared when its files change, and a view that draws is not made anew', async () => {
+    made = 0;
+    await open(
+      <Growing
+        first={1}
+        then={2}
+        draw={(n) => (
+          <>
+            <ViewBoundary after={[file(950 + n, `f${n}.diff`)]}>
+              <Counted />
+            </ViewBoundary>
+            <ViewBoundary after={[file(960 + n, `g${n}.diff`)]}>
+              {n === 1 ? <Bad /> : <p className="again">drawn again</p>}
+            </ViewBoundary>
+          </>
+        )}
+      />,
+    );
+    await press(document.querySelector<HTMLButtonElement>('.change'));
+    expect(document.querySelector('.again')).not.toBeNull();
+    expect(made).toBe(1);
+  });
+
+  it('says that it could not be shown also with no file to name', async () => {
+    await open(
+      <ViewBoundary after={[]}>
+        <Bad />
+      </ViewBoundary>,
+    );
+    expect(text()).toContain('Otea no pudo mostrar');
   });
 
   const own = (id: number) =>
