@@ -147,8 +147,9 @@ export type Hearing =
   | { kind: 'left'; agents: string[] }
   // None is known to have the answer: no agent is named for it.
   | { kind: 'anyone' }
-  // The agent the answer is for holds the item and gave no sign for a while.
-  | { kind: 'holds'; agents: string[] };
+  // The agent the answer is for holds the item and gave no sign for a while. `held`: Otea will
+  // not take it from it (`item.answerHeld`); else it frees it if the agent does not come back.
+  | { kind: 'holds'; agents: string[]; held: boolean };
 
 // A question's answer is for one agent (`item.answerFor`, the server's judgement): what the desk
 // says of who will see it is said of that one alone, never of another at work.
@@ -186,7 +187,7 @@ function namesOne(agents: readonly Agent[]): boolean {
   return connectedAgents(agents).length > 0 || takers(agents).some((a) => isWorking(a));
 }
 
-type Answered = Pick<Item, 'id' | 'answerFor' | 'answerOpen'>;
+type Answered = Pick<Item, 'id' | 'answerFor' | 'answerHeld' | 'answerOpen'>;
 
 // The agent the answer is for while it holds the item and gave no sign. Quiet is not gone: a long
 // step makes no call, and nobody else takes the item meanwhile.
@@ -200,14 +201,16 @@ function quietHolder(
 }
 
 // What to say of a question's answer in place of a sentence that names the agents here: that its
-// quiet holder has the item; that the one it is for, or that asked it, is not here; or, where none
+// quiet holder has the item, promising it the answer only where Otea will not free the item; that
+// the one it is for, or that asked it, is not here; or, where none
 // is known to have it (`item.answerOpen`), only that whoever takes the item reads it.
 export function answerSaid(
   agents: readonly Agent[] | null | undefined,
   about: Answered,
 ): Extract<Hearing, { kind: 'holds' | 'left' | 'anyone' }> | undefined {
   const holder = quietHolder(agents, about);
-  if (holder !== undefined) return { kind: 'holds', agents: [holder] };
+  if (holder !== undefined)
+    return { kind: 'holds', agents: [holder], held: about.answerHeld === true };
   if (!agents || !namesOne(agents)) return undefined;
   const { answerFor, answerOpen } = about;
   const to = answerFor ?? answerOpen?.asked;
@@ -218,7 +221,9 @@ export function answerSaid(
 // The words of it, the same on the item's header and beside its moves.
 export function answerWords(said: NonNullable<ReturnType<typeof answerSaid>>): string {
   if (said.kind === 'anyone') return t('listen.anyone');
-  return t(said.kind === 'left' ? 'listen.left' : 'listen.holds', { agent: said.agents[0] ?? '' });
+  const agent = said.agents[0] ?? '';
+  if (said.kind === 'left') return t('listen.left', { agent });
+  return t(said.held ? 'listen.holds' : 'listen.mayFree', { agent });
 }
 
 // What a row's mark may name of an item nobody hears (`working`: the agents at work it would speak
@@ -274,7 +279,7 @@ export function hearing(
   assistant?: AssistantHere,
   // The item the sentence stands on: where its answer is for one agent, it speaks of that one, and
   // where none is known to have it, of none.
-  about?: Pick<Item, 'id' | 'answerFor' | 'answerOpen'>,
+  about?: Answered,
 ): Hearing | null {
   const to = about?.answerFor;
   const from = speakingOf(agents, to);

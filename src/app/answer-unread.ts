@@ -102,16 +102,20 @@ function answerFor(roles: ReadonlyMap<string, string>, question: ItemQuestion): 
 
 // Who has the person's answer on an item, as the desk says it: `for`, the one agent known to (the
 // one it is for, or the one that took the item since); `open`, none is known, so whoever takes the
-// item reads it (`asked`: the agent that asked and is not promised it).
-export type AnswerReader = { for: string } | { open: true; asked?: string };
+// item reads it (`asked`: the agent that asked and is not promised it). `held`: the one it is for
+// holds the item and Otea will not take it from it for this answer.
+export type AnswerReader = { for: string; held?: true } | { open: true; asked?: string };
 
-// The fields an item is served with for it (`item.answerFor`, `item.answerOpen`).
+// The fields an item is served with for it (`item.answerFor`, `item.answerHeld`,
+// `item.answerOpen`).
 export function answerFields(reader: AnswerReader | undefined): {
   answerFor?: string;
+  answerHeld?: true;
   answerOpen?: { asked?: string };
 } {
   if (reader === undefined) return {};
-  if ('for' in reader) return { answerFor: reader.for };
+  if ('for' in reader)
+    return { answerFor: reader.for, ...(reader.held ? { answerHeld: true as const } : {}) };
   return { answerOpen: reader.asked === undefined ? {} : { asked: reader.asked } };
 }
 
@@ -155,6 +159,22 @@ function holdsLive(ctx: Context, item: ItemRecord, agent: string, at: string): b
   );
 }
 
+// That `agent` has the answer. The look that frees an item for an unread answer (`planFor`) takes
+// it only from the agent that asked (or was asked for), and never while the long step it announced
+// holds it (`noticeHolds`): any other holder keeps it.
+function readerFor(
+  ctx: Context,
+  item: ItemRecord,
+  agent: string,
+  asker: string | undefined,
+  at: string,
+): AnswerReader {
+  const held =
+    item.lease?.holder === agent &&
+    (agent !== asker || noticeHolds(ctx, item, agent, at, processAlive));
+  return held ? { for: agent, held: true } : { for: agent };
+}
+
 // While the question waits: the agent it would be given to if the person answered now.
 function readerOfOpen(
   ctx: Context,
@@ -166,12 +186,12 @@ function readerOfOpen(
   const holder = item.lease?.holder;
   // Another agent has the item: the question and the answer are there for it.
   if (holder !== undefined && holder !== asker && holdsLive(ctx, item, holder, at))
-    return { for: holder };
+    return readerFor(ctx, item, holder, asker, at);
   if (asker === undefined) return { open: true };
   // A holder asked for that let the item go leaves the answer to nobody (answeredTo).
   if (question.for !== undefined && holder !== asker) return { open: true };
   return holdsLive(ctx, item, asker, at) || thereToRead(ctx, asker, at)
-    ? { for: asker }
+    ? readerFor(ctx, item, asker, asker, at)
     : { open: true, asked: asker };
 }
 
@@ -187,10 +207,11 @@ function readerOfAnswered(
   const answered = answeredTo(ctx, item, on);
   if (answered) {
     // Another agent took the item: it has the question and the answer.
-    if (holder !== undefined && holder !== answered.asker) return { for: holder };
+    if (holder !== undefined && holder !== answered.asker)
+      return readerFor(ctx, item, holder, answered.asker, at);
     return holdsLive(ctx, item, answered.asker, at) ||
       answeredFor(ctx, item, on, at) === answered.asker
-      ? { for: answered.asker }
+      ? readerFor(ctx, item, answered.asker, answered.asker, at)
       : { open: true, asked: answered.asker };
   }
   // Nobody's answer (the assistant's question, or a holder that let the item go), until someone

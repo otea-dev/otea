@@ -127,6 +127,9 @@ export const common = {
   'listen.anyone': 'Your answer stays on the item: whoever takes it reads it.',
   // Whom the answer is for holds the item and gave no sign for a while: it has not left.
   'listen.holds': '{agent} has this item; it will see it when it is back.',
+  // The same, where Otea may free the item if it does not come back: no promise that it sees it.
+  'listen.mayFree':
+    '{agent} has this item. If it does not come back, Otea frees it and whoever takes it reads your answer.',
   'severity.bars': 'Severity {level} of 4',
   'severity.named': 'Severity {value}, {level} of 4',
 
