@@ -3,7 +3,7 @@
 // electron-builder's templates are not its public interface: an upgrade that changes what the macro
 // stands in for, or when it is called, must fail here, not ship an installer that skips the search
 // or keeps an unfinished window. Only where the desktop package is installed (CI's desktop job).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -94,9 +94,21 @@ describe.skipIf(!existsSync(templates))('the installer’s hold on the template'
     expect(lines(join(templates, 'common.nsh'))).toContain(
       `!define UNINSTALL_FILENAME "Uninstall \${PRODUCT_FILENAME}.exe"`,
     );
-    // Nothing else the uninstaller is built from reads the name: the other readers write the file.
-    const reads = removal.filter((line) => line.includes('UNINSTALL_FILENAME'));
-    expect(reads).toHaveLength(1);
+    // Every use in the templates, so a new one in an upgrade fails here: the define, the installer
+    // writing the file and its uninstall strings (no part of the uninstaller), and the comparison.
+    const uses = readdirSync(templates, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.ns[hi]$/.test(file))
+      .flatMap((file) =>
+        lines(join(templates, file))
+          .filter((line) => line.includes('UNINSTALL_FILENAME'))
+          .map((line) => `${file.replaceAll('\\', '/')}: ${line}`),
+      );
+    expect(uses.sort()).toEqual([
+      `common.nsh: !define UNINSTALL_FILENAME "Uninstall \${PRODUCT_FILENAME}.exe"`,
+      `include/installer.nsh: File "/oname=\${UNINSTALL_FILENAME}" "\${UNINSTALLER_OUT_FILE}"`,
+      `include/installer.nsh: StrCpy $2 "$INSTDIR\\\${UNINSTALL_FILENAME}"`,
+      `uninstaller.nsh: StrCmp "$R0\\$R2" "\${UNINSTALL_FILENAME}" 0 +2`,
+    ]);
     // Ours comes after the template's define and before the code that compares.
     const script = lines(join(templates, 'installer.nsi'));
     const header = script.indexOf('!insertmacro customHeader');
