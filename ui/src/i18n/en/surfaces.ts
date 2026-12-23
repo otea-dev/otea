@@ -320,7 +320,7 @@ export const surfaces = {
   'space.confirm.now': 'Moves to the trash now: {size} in {files}, from {items}.',
   'space.confirm.nothing': 'Nothing is due to be freed now.',
   'space.confirm.previews':
-    'Previews ({size}) go at once; they are made again when somebody opens the file.',
+    'Previews and copies made to read the files ({size}) go at once; they are made again when needed.',
   'space.confirm.later':
     'From then on, each closed item frees its heavy files when that time passes.',
   'space.confirm.trash':

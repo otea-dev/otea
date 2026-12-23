@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { evidenceFile } from '../app/evidence.ts';
+import { evidenceFile, isChanged } from '../app/evidence.ts';
 import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import type { Project } from '../app/project.ts';
@@ -294,7 +294,8 @@ export async function diffFilesOff(project: Project, id: string): Promise<DiffFi
   const attached = selectEvidence(project.db, item.id)
     .filter((each) => each.kind === 'diff' && !isOteaDiff(each))
     .at(-1);
-  if (!attached) return null;
+  // A changed stored file is not the agent's diff: nothing is said from it.
+  if (!attached || isChanged(project.dataDir, attached)) return null;
   let text: string;
   try {
     text = decodeText(await readFile(evidenceFile(project.dataDir, attached.sha256)));

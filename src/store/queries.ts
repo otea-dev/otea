@@ -586,6 +586,8 @@ export type EvidenceRecord = {
   freedAt?: string;
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
+  // What is stored is no longer the file handed in (app/evidence.ts `markChanged`): not drawn.
+  changed?: true;
 };
 
 type EvidenceRow = {

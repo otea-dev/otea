@@ -34,7 +34,8 @@ export const trashDaysLeft = (lived: number): number =>
 export const moreDays = (days: number): string => `${days} more day${days === 1 ? '' : 's'} of use`;
 
 // What a time would do now: the files that would go to the trash (their items and size), and the
-// size of the previews that would go at once (they are made again when needed).
+// size of what would go at once, the previews and the copies made to read the files (`previews`;
+// both are made again when needed).
 export type FreePlan = { items: number; files: number; bytes: number; previews: number };
 
 // What waits in the trash for one item, and the days of use the first of it has left.

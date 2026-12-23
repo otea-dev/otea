@@ -40,7 +40,7 @@ import {
   saveDraft,
 } from './boards.ts';
 import { BOARD_JSON_SCHEMA, DRAFT_FILENAME, draftTitle } from './draft-request.ts';
-import { evidenceFile, placeFile, recordEvidence } from './evidence.ts';
+import { evidenceFile, placeFile, recordEvidence, refuseChanged } from './evidence.ts';
 import { type Clock, insertNewItem, requireItem, systemClock } from './items.ts';
 import { liveBoardOf } from './next.ts';
 import type { Project } from './project.ts';
@@ -630,6 +630,8 @@ export function mergeAgentDraft(
       'not_found',
       `Evidence ${evidenceId} is not a draft handed in for this board`,
     );
+  // What is merged may be published: never from a stored file changed since it was handed in.
+  refuseChanged(project.dataDir, evidence.sha256, evidence.filename);
   let text: string;
   try {
     text = readFileSync(evidenceFile(project.dataDir, evidence.sha256), 'utf8');

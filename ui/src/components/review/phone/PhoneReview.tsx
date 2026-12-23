@@ -1217,7 +1217,7 @@ function Body({
         }
         status={said}
         meta={meta(item)}
-        gone={isFreed(item.after) ? 'freed' : undefined}
+        gone={item.after.changed ? 'changed' : isFreed(item.after) ? 'freed' : undefined}
         round={item.round}
         offline={offline}
         onUnfold={() => {

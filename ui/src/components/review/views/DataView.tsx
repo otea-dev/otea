@@ -12,7 +12,7 @@ import {
   separatorOf,
   type Table,
 } from '../data-diff.ts';
-import type { ReviewItem } from '../model.ts';
+import { earlierKey, type ReviewItem } from '../model.ts';
 import type { Anchor, ReviewNote } from '../notes.ts';
 import { cellPlace, pathPlace } from '../stale.ts';
 import { useTexts } from '../use-text.ts';
@@ -822,7 +822,7 @@ export function DataReview({ item }: { item: ReviewItem }) {
   else if (json)
     label = json.hasBefore
       ? rv('data.values', { count: json.changes.length })
-      : rv(item.beforeFreed ? 'earlier.freed' : 'state.new');
+      : rv(earlierKey(item));
   useEffect(() => {
     if (label !== undefined) review.size(item, label);
   }, [label, item, review]);

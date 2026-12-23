@@ -44,7 +44,7 @@ import {
   setQuickFacts,
   takeFacts,
 } from '../store/facts.ts';
-import { evidenceFile } from './evidence.ts';
+import { evidenceFile, isChanged } from './evidence.ts';
 import { findTools, runTool, stopTools, type Tools } from './facts-tools.ts';
 import { oteaHome } from './home.ts';
 import { systemClock } from './items.ts';
@@ -216,6 +216,10 @@ async function make(project: Project, row: FactsRow, tools: Tools): Promise<Outc
   );
   if (!entry || !existsSync(file)) {
     return { state: 'failed', facts: row.facts, why: 'the stored file is gone' };
+  }
+  // Nothing is made from bytes nobody handed in: they would outlive the file being put right.
+  if (isChanged(project.dataDir, row)) {
+    return { state: 'failed', facts: row.facts, why: 'the stored file was changed afterwards' };
   }
   const bytes = readFileSync(file);
   const kind = row.kind;

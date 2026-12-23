@@ -39,6 +39,7 @@ const es: Record<string, Entry> = {
   'cant.reload': 'Recargar',
   'cant.reload.held': 'Guarda o envía antes lo que escribiste: al recargar se perdería.',
   'cant.freed.title': 'Archivo liberado',
+  'cant.changed.title': 'No es el archivo entregado',
   'cant.round': 'De la ronda {n}.',
   'cant.count': { one: '1 no se puede ver', other: '{count} no se pueden ver' },
   'rail.same': {
@@ -235,6 +236,7 @@ const es: Record<string, Entry> = {
   'data.changed': { one: '1 fila cambió', other: '{count} filas cambiaron' },
   'data.values': { one: '1 valor cambió', other: '{count} valores cambiaron' },
   'earlier.freed': 'la versión anterior se liberó',
+  'earlier.changed': 'la versión anterior no es la que se entregó',
   'rail.flagged': 'Pediste cambiarlo y volvió igual',
   'prose.little': 'cambió menos del 1 %',
   'group.all': 'cambió en {total} tamaños',
@@ -316,6 +318,7 @@ const en: Record<string, Entry> = {
   'cant.reload': 'Reload',
   'cant.reload.held': 'Save or send what you typed first: reloading would lose it.',
   'cant.freed.title': 'File freed',
+  'cant.changed.title': 'Not the file handed in',
   'cant.round': 'From round {n}.',
   'cant.count': { one: '1 cannot be shown', other: '{count} cannot be shown' },
   'rail.same': {
@@ -506,6 +509,7 @@ const en: Record<string, Entry> = {
   'data.changed': { one: '1 row changed', other: '{count} rows changed' },
   'data.values': { one: '1 value changed', other: '{count} values changed' },
   'earlier.freed': 'the earlier version was freed',
+  'earlier.changed': 'the earlier version is not the one handed in',
   'rail.flagged': 'You asked for a change and it came back the same',
   'prose.little': 'under 1% changed',
   'group.all': 'changed in {total} sizes',

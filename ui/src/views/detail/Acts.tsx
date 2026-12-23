@@ -502,6 +502,13 @@ export function Acts({
                     if (warning && !e.currentTarget.contains(e.relatedTarget as Node)) settle?.();
                   }}
                 >
+                  {/* A changed file is named where Aprobar is pinned, as in the phone's dock: the
+                      page's own notice can be a screen away. */}
+                  <ReviewNotices
+                    item={`${item.id}~pinned`}
+                    notices={(notices ?? []).filter((n) => n.key === 'altered')}
+                    className="iv2-b-changed"
+                  />
                   <BarStatus
                     item={item.id}
                     notes={barNotes}
@@ -789,6 +796,11 @@ export function Acts({
             </p>
           ) : null}
           {heard && !offline ? <Unheard hearing={heard} /> : null}
+          {/* Aprobar says the same beside a question as anywhere else; a changed file it does
+              not name is one the server refuses to approve. */}
+          {!offline && plan.primary ? (
+            <ReviewNotices item={item.id} notices={notices ?? []} />
+          ) : null}
           {!offline && (plan.primary || closeAs) ? (
             <div className="actions more">
               {plan.primary ? btn(plan.primary, 'text') : null}
