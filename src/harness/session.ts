@@ -19,7 +19,7 @@ export type Session = ReturnType<typeof session>;
 
 export function session(input: ConnectionInput) {
   const quietMs = input.quietMs ?? QUIET_MS;
-  const startMs = input.quietMs ?? START_MS;
+  const startMs = input.startMs ?? START_MS;
   let program: LineProcess | undefined;
   let gone: HarnessError | undefined;
   let closed = false;

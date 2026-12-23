@@ -95,6 +95,8 @@ export type ConnectionInput = {
   onLine?: (way: 'in' | 'out', line: unknown) => void;
   // How long a turn may go with no sign, with no tool running and nothing asked (90 s).
   quietMs?: number;
+  // How long it may take to answer as it starts, which a busy computer makes slow (60 s).
+  startMs?: number;
 };
 
 export type Connect = (input: ConnectionInput) => HarnessConnection;

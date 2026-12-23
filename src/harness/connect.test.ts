@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,8 @@ const CONNECT = { claude, codex, acp };
 type Kind = keyof typeof CONNECT;
 const KINDS = Object.keys(CONNECT) as Kind[];
 
-const folder = mkdtempSync(join(tmpdir(), 'otea-harness-test-'));
+// By its own name, which is the one a request says (macOS's temporary folder is a link).
+const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-harness-test-')));
 // At the end and not after each test: the tests run side by side.
 const open: HarnessConnection[] = [];
 afterAll(async () => {
@@ -208,7 +209,7 @@ describe.concurrent.each(KINDS)('the %s connector', (kind) => {
     ...(kind === 'claude' ? [] : ([['unknown-protocol', 'protocol']] as const)),
     ['signed-out', 'signed-out'],
   ] as const)('fails to start when it %s', async (broken, expected) => {
-    const it = harness(kind, broken, { quietMs: 4_000 });
+    const it = harness(kind, broken, broken === 'silent-at-start' ? { startMs: 2_000 } : {});
     await expect(it.connection.start()).rejects.toMatchObject({ kind: expected });
     expect(it.events).toEqual([]);
   });
