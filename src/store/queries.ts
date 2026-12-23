@@ -587,13 +587,16 @@ export type EvidenceRecord = {
   freedAt?: string;
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
-  // What the person marked on the picture (core/marks.ts); a freed file keeps them.
+  // What the person marked on the picture (core/marks.ts), with the file or after (the newest of
+  // those, app/evidence-marks.ts); a freed file keeps them.
   marks?: PictureMarks;
   // What is stored is no longer the file handed in (app/evidence.ts `markChanged`): not drawn.
   changed?: true;
 };
 
 type EvidenceRow = {
+  later: number | null;
+  later_marks: string | null;
   freed_at: string | null;
   trash_lived: number | null;
   id: number;
@@ -614,7 +617,7 @@ type EvidenceRow = {
 };
 
 function toEvidence(row: EvidenceRow): EvidenceRecord {
-  const marks = readMarks(row.marks);
+  const marks = readMarks(row.later === null ? row.marks : row.later_marks);
   return {
     id: row.id,
     itemId: row.item_id,
@@ -642,7 +645,11 @@ const EVIDENCE = `SELECT evidence.*, (
   ) AS freed_at, (
     SELECT lived FROM freed_files
     WHERE freed_files.sha256 = evidence.sha256 AND done_at IS NOT NULL AND purged_at IS NULL
-  ) AS trash_lived FROM evidence`;
+  ) AS trash_lived, (
+    SELECT max(id) FROM evidence_marks WHERE evidence_id = evidence.id
+  ) AS later, (
+    SELECT marks FROM evidence_marks WHERE evidence_id = evidence.id ORDER BY id DESC LIMIT 1
+  ) AS later_marks FROM evidence`;
 
 export function insertEvidence(db: DatabaseSync, evidence: Omit<EvidenceRecord, 'id'>): number {
   const sql = `INSERT INTO evidence (item_id, role, module, kind, filename, content_type, size,

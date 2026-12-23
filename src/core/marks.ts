@@ -15,7 +15,15 @@ export type PictureMark = { n: number; x: number; y: number; w: number; h: numbe
 // Where marks copied to another file were made.
 export type MarksSource = { message: number } | { note: number } | { item: string };
 
-export type PictureMarks = { w: number; h: number; marks: PictureMark[]; from?: MarksSource };
+// `over`: put on the file after it was stored, so its numbers are not drawn on the picture itself:
+// whoever shows it draws them over it.
+export type PictureMarks = {
+  w: number;
+  h: number;
+  marks: PictureMark[];
+  from?: MarksSource;
+  over?: true;
+};
 
 // What the desk and the phone send for one picture; Otea numbers the marks, in the order of the
 // files, which is the order the numbers are drawn in.
@@ -45,8 +53,10 @@ export const sourceWords = (from: MarksSource): string =>
 // The marks as an agent reads them, under the line of their file.
 export function markLines(marks: PictureMarks, indent: string): string[] {
   const from = marks.from === undefined ? '' : `, in ${sourceWords(marks.from)}`;
+  // Said only of numbers that are on the file the agent opens.
+  const drawn = marks.over ? '' : ', numbers as drawn on it';
   return [
-    `${indent}marked by the person${from} (${marks.w} × ${marks.h} px, numbers as drawn on it):`,
+    `${indent}marked by the person${from} (${marks.w} × ${marks.h} px${drawn}):`,
     ...marks.marks.map(({ n, x, y, w, h, text }) => {
       const where = w === 0 ? `point at x ${x}, y ${y}` : `zone at x ${x}, y ${y}, ${w} × ${h}`;
       const lead = `${indent}  ${n}. ${where} px: `;

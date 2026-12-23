@@ -93,6 +93,9 @@ export type Output = {
   data: unknown;
   text: string;
   failure?: FailureCode;
+  // The person's words in a sentence Otea added to the answer (their marks, told at the next
+  // command): the MCP server leaves them as typed, as it does those the data holds.
+  theirs?: readonly string[];
   // What marks the output as taken (a message the assistant read, an item it read the state of): run
   // once the words are written out (the command line: flushed to stdout; MCP: the result handed back),
   // never before, and never when they were not. A failure of it only means the next look gives the

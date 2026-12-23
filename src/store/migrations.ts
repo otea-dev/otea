@@ -1233,12 +1233,32 @@ export const MIGRATIONS = [
   );
   ALTER TABLE conversation_messages ADD COLUMN asks TEXT;
   `,
-  // The marks the person put on a picture they attached (core/marks.ts), as JSON, written once with
-  // the row and gone with it; NULL for a file without any. No row is rewritten.
+  // The marks the person put on a picture they attached (core/marks.ts), as JSON. Those that came
+  // with the file are drawn on it and written once with its row (NULL for none). Those put on a file
+  // already stored never touch its row: each change is a new row here (NULL: taken off), the newest
+  // is what stands, and which agent was given which is kept, to tell each once
+  // (app/evidence-marks.ts). They go with their file's row (a deleted archived board).
   `
   ALTER TABLE conversation_attachments ADD COLUMN marks TEXT;
   ALTER TABLE bandeja_attachments ADD COLUMN marks TEXT;
   ALTER TABLE evidence ADD COLUMN marks TEXT;
+  CREATE TABLE evidence_marks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    evidence_id INTEGER NOT NULL REFERENCES evidence (id) ON DELETE CASCADE,
+    marks TEXT,
+    created_at TEXT NOT NULL,
+    actor_name TEXT NOT NULL,
+    channel TEXT NOT NULL
+  );
+  CREATE INDEX evidence_marks_file ON evidence_marks (evidence_id, id);
+  CREATE TRIGGER evidence_marks_no_update BEFORE UPDATE ON evidence_marks
+  BEGIN SELECT RAISE(ABORT, 'marks are append-only'); END;
+  CREATE TABLE evidence_marks_told (
+    marks_id INTEGER NOT NULL REFERENCES evidence_marks (id) ON DELETE CASCADE,
+    agent TEXT NOT NULL,
+    told_at TEXT NOT NULL,
+    PRIMARY KEY (marks_id, agent)
+  );
   `,
 ];
 

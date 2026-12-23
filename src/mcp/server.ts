@@ -224,9 +224,12 @@ async function callCommand(
       }
       return result;
     };
+    const theirs = output?.theirs ?? [];
     if (context.json) {
       const data =
-        output === undefined ? records.map(({ data }) => data) : inMcpWords(output.data, commands);
+        output === undefined
+          ? records.map(({ data }) => data)
+          : inMcpWords(output.data, commands, theirs);
       return handed(reply(JSON.stringify(data), false));
     }
     const text = output === undefined ? records.map(({ text }) => text).join('\n') : output.text;
@@ -235,11 +238,14 @@ async function callCommand(
       return handed(reply(JSON.stringify(output === undefined ? [] : output.data), false));
     // The person's words and the agents' (a title with --since) reach the agent as they were
     // written: only Otea's own sentences are put in the tools' words (D-c14364).
-    const kept = wordsToKeep(
-      output === undefined ? records.map(({ data }) => data) : output.data,
-      commands,
-      OTEA_SAYS,
-    );
+    const kept = [
+      ...wordsToKeep(
+        output === undefined ? records.map(({ data }) => data) : output.data,
+        commands,
+        OTEA_SAYS,
+      ),
+      ...wordsToKeep(theirs, commands, []),
+    ].sort((a, b) => b.length - a.length);
     return handed(reply(mcpWords(text, commands, kept), false));
   } catch (error) {
     // A first call that failed starts no session: the next call is its first again (P2S-R2-3).
@@ -276,10 +282,17 @@ const SAID = ['text', 'hint', 'notice'] as const;
 // words, which stand as they are).
 const OTEA_SAYS = [...SAID, 'next'] as const;
 
-function inMcpWords(data: unknown, commands: readonly Command[]): unknown {
+function inMcpWords(
+  data: unknown,
+  commands: readonly Command[],
+  theirs: readonly string[],
+): unknown {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) return data;
   const said = data as Record<string, unknown>;
-  const kept = wordsToKeep(data, commands, OTEA_SAYS);
+  const kept = [
+    ...wordsToKeep(data, commands, OTEA_SAYS),
+    ...wordsToKeep(theirs, commands, []),
+  ].sort((a, b) => b.length - a.length);
   const words = SAID.flatMap((key) => {
     const value = said[key];
     return typeof value === 'string' ? [[key, mcpWords(value, commands, kept)]] : [];
