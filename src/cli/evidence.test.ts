@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, truncateSync } from 'node:fs';
+import { readFileSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openProject } from '../app/project.ts';
@@ -61,6 +61,22 @@ describe('attach', () => {
 
     expect(code).toBe(0);
     expect(out).toBe('#1  before  image  before.png  10 B  Blank page after save\n');
+  });
+
+  it('gives show a copy to read: editing it changes nothing handed in', async () => {
+    await otea('attach', 'TASKS-1', 'test.log');
+    const shown = async () => (await json('show', 'TASKS-1')).evidence[0];
+    const first = await shown();
+    writeFileSync(first.path, 'FAIL rewritten\n');
+
+    expect(readFileSync((await shown()).path, 'utf8')).toBe('PASS 12 tests\n');
+
+    // What is stored was changed some other way: show says so and gives no path to it.
+    writeFileSync(join(repo.dir, '.otea', 'evidence', first.sha256), 'FAIL rewritten\n');
+    writeFileSync(first.path, 'FAIL rewritten\n');
+    expect(await shown()).toMatchObject({ changed: true });
+    expect((await shown()).path).toBeUndefined();
+    expect((await otea('show', 'TASKS-1')).out).toContain('(not the file handed in)');
   });
 
   it('says when a diagram is outside the Mermaid flowchart Otea draws, and keeps it', async () => {
