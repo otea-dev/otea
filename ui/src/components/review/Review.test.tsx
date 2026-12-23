@@ -185,10 +185,16 @@ const click = async (detail: number) => {
 };
 
 describe('the review of a hand-in', () => {
-  it('shows the person’s notes under a file they marked', async () => {
-    const marks = { w: 100, h: 100, marks: [{ n: 1, x: 1, y: 1, w: 9, h: 9, text: 'El pie' }] };
+  it('shows the person’s notes under a picture they marked', async () => {
     const [first, ...rest] = files as [Evidence, ...Evidence[]];
-    await open({ decision: decide(), evidence: [{ ...first, marks }, ...rest] });
+    const marked: Evidence = {
+      ...first,
+      kind: 'screenshot',
+      filename: 'foto.png',
+      contentType: 'image/png',
+      marks: { w: 100, h: 100, marks: [{ n: 1, x: 1, y: 1, w: 9, h: 9, text: 'El pie' }] },
+    };
+    await open({ decision: decide(), evidence: [marked, ...rest] });
     expect(review().querySelector('.rv-content .zm-t')?.textContent).toBe('El pie');
   });
 
