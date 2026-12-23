@@ -206,6 +206,22 @@ svg.ic {
   stroke-width: 34px;
   paint-order: stroke;
 }
+/* the way back to «Diagramas», beside the mark */
+.pg-section {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font: 500 12.5px var(--sans);
+  text-decoration: none;
+}
+.pg-section:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
 .pg-name input {
   min-width: 0;
   max-width: 34vw;
@@ -932,6 +948,28 @@ svg.ic {
   .pg-caption {
     bottom: 134px;
     font-size: 16px;
+  }
+  .pg-ways {
+    position: absolute;
+    top: max(64px, calc(env(safe-area-inset-top) + 54px));
+    left: 10px;
+    z-index: 3;
+    display: flex;
+    gap: 6px;
+  }
+  .pg-ways .dl-float {
+    position: static;
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    color: var(--ink);
+    font: 500 13px var(--sans);
+    text-decoration: none;
+  }
+  .pg-toast {
+    z-index: 7;
   }
   .pg-phone-routes {
     position: absolute;

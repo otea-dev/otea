@@ -1,7 +1,16 @@
-// What ties the page to Otea's site: the way back to the landing and the mark that leads there.
+// What ties the page to Otea's site: the ways back to the landing and to «Diagramas», and the guide
+// for agents that both offer.
+import ENGLISH from '../guide/guide.en.md?raw';
+import SPANISH from '../guide/guide.es.md?raw';
 
-// In the site this is '/'. In the prototype it is the mock of the landing, beside this file.
-export const HOME = 'ver.html';
+// The page is in Spanish; reached from the English site it leads back there and copies its guide.
+const english = new URLSearchParams(location.search).get('lang') === 'en';
+
+// In the site these are '/' and its «Diagramas» page. In the prototype they are the mocks beside
+// this file.
+export const HOME = english ? 'ver.en.html' : 'ver.html';
+export const SECTION = english ? 'diagrams.en.html' : 'diagramas.html';
+export const GUIDE = (english ? ENGLISH : SPANISH).replace(/\r\n?/g, '\n');
 
 // Otea's mark as the site's header draws it (site/src/components/Brand.astro, ui/src/styles/shell.css).
 // In the site this is that component.

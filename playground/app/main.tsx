@@ -56,7 +56,7 @@ import {
   undo,
   withNotes,
 } from './session.ts';
-import { Brand } from './site.tsx';
+import { Brand, GUIDE, SECTION } from './site.tsx';
 import { BOX, dress, pictureOf } from './view.ts';
 
 type Side = 'route' | 'download' | 'style' | undefined;
@@ -99,6 +99,8 @@ function PhoneTitle({ title }: { title: string }) {
 
 function App() {
   const phone = useMedia('(max-width: 720px)');
+  // Where the bar has no room for the guide's whole name.
+  const narrow = useMedia('(max-width: 1180px)');
   const [theme, toggleTheme] = useTheme();
   const [s, setS] = useState(first);
   const { doc } = s;
@@ -323,6 +325,13 @@ function App() {
     setRenaming({ node: made.id });
   };
 
+  const copyGuide = async () =>
+    setSaid(
+      (await copy(GUIDE))
+        ? 'Guía copiada. Pégala en tu agente y dile qué dibujar.'
+        : 'No se pudo copiar. Léela en la página de Diagramas.',
+    );
+
   const openSide = (next: Side) => {
     setSide(side === next ? undefined : next);
     setSelection(new Set());
@@ -415,8 +424,8 @@ function App() {
   const card = !phone && (side || chosen);
   const inset = phone
     ? {
-        // The phone's route names stand in a second row.
-        top: routing && doc.routes.length > 1 ? 112 : 66,
+        // A second row on the phone: the ways back to the site, or the route names.
+        top: !routing || doc.routes.length > 1 ? 112 : 66,
         right: 12,
         bottom: routing ? 190 : 56,
         left: 12,
@@ -483,6 +492,11 @@ function App() {
       <header className="pg-top">
         <div className="pg-name dl-float">
           <Brand />
+          {phone ? null : (
+            <a className="pg-section" href={SECTION}>
+              Diagramas
+            </a>
+          )}
           {phone ? (
             <PhoneTitle title={doc.title || 'Sin título'} />
           ) : (
@@ -546,6 +560,11 @@ function App() {
           </button>
         </div>
         <nav className="pg-actions" aria-label="Acciones">
+          {phone ? null : (
+            <Button title="Copiar la guía para que tu agente haga diagramas" onClick={copyGuide}>
+              {narrow ? 'Guía' : 'Guía para tu agente'}
+            </Button>
+          )}
           <Button aria-pressed={routing} onClick={() => openSide('route')}>
             <Icon name="route" />
             <span className="pg-word">Recorrido</span>
@@ -566,6 +585,16 @@ function App() {
           </Button>
         </nav>
       </header>
+      {phone && !routing ? (
+        <nav className="pg-ways" aria-label="Diagramas">
+          <a className="dl-float" href={SECTION}>
+            Diagramas
+          </a>
+          <button type="button" className="dl-float" onClick={copyGuide}>
+            Copiar la guía para tu agente
+          </button>
+        </nav>
+      ) : null}
 
       {code && !phone ? (
         <CodePanel
