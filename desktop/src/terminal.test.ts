@@ -1,8 +1,8 @@
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { findOtea, realRun, terminalVersionNow } from './terminal.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { endTree, findOtea, realRun, terminalVersionNow } from './terminal.ts';
 
 const WIN = process.platform === 'win32';
 const temp = (name: string) => mkdtempSync(join(tmpdir(), `otea-term-${name}-`));
@@ -47,6 +47,49 @@ const envWith = (path: string): NodeJS.ProcessEnv => {
   delete env.NoDefaultCurrentDirectoryInExePath;
   return env;
 };
+
+// macOS can miss a process that is being started while the group is signalled: the group here is a
+// stand-in that loses one member at each signal, as such a system would.
+describe('ending a process group', () => {
+  const group = (members: number) => {
+    const left = { members, signals: 0 };
+    return {
+      left,
+      kill: (pid: number) => {
+        expect(pid).toBe(-123);
+        if (left.members === 0) throw new Error('ESRCH');
+        left.signals++;
+        left.members--;
+      },
+    };
+  };
+
+  it('goes on until none of it is left, and then stops', () => {
+    vi.useFakeTimers();
+    try {
+      const { left, kill } = group(3);
+      endTree(123, kill, 'darwin');
+      vi.advanceTimersByTime(1_000);
+      expect(left).toEqual({ members: 0, signals: 3 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives up after a while on a group that never empties', () => {
+    vi.useFakeTimers();
+    try {
+      const { left, kill } = group(Number.POSITIVE_INFINITY);
+      endTree(123, kill, 'darwin');
+      vi.advanceTimersByTime(60_000);
+      expect(left.signals).toBeGreaterThan(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("the terminal's otea, asked for its version", () => {
   it('knows the working folder by another of its names', () => {
