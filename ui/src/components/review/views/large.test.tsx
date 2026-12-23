@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pageOfDiff, parsedDiff } from '../../../../../src/core/diff-index.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { type ReviewApi, ReviewContext } from '../context.tsx';
@@ -186,5 +187,54 @@ describe('a file too large to draw in the review', () => {
     // What was not drawn is never seen: the diff is said apart, not counted.
     expect(cannot).toHaveBeenCalledWith(52);
     expect(onScreen).toEqual([]);
+  });
+
+  // With «only new» a huge file that did not change is folded away with the rest: nothing asks for
+  // it, and the review says it was not shown.
+  it('says that a huge file unchanged since the last round was not shown', async () => {
+    const of = (path: string, line: string) =>
+      `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1,2 @@\n keep\n+${line}\n`;
+    const texts: Record<string, string> = {
+      '51': of('src/a.js', 'one') + of('src/big.js', 'big'),
+      '52': of('src/a.js', 'two') + of('src/big.js', 'big'),
+    };
+    vi.stubGlobal('fetch', async (url: string) => {
+      const [path = '', query] = url.split('?');
+      const q = new URLSearchParams(query);
+      const read = pageOfDiff(
+        parsedDiff(texts[/evidence\/(\d+)/.exec(path)?.[1] ?? ''] ?? ''),
+        undefined,
+        {
+          from: Number(q.get('from') ?? 0),
+          limit: Number(q.get('limit') ?? 20),
+          hunks: q.get('hunks') !== '0',
+        },
+      );
+      return Response.json({
+        ...read,
+        files: read.files.map((f) => (f.path === 'src/big.js' ? { ...f, size: 5 * MB } : f)),
+      });
+    });
+    const cannot = vi.fn();
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, cannot }}>
+        <CodeView
+          item={item(
+            file(52, 'now.diff', 6 * MB, 'diff'),
+            file(51, 'was.diff', 6 * MB, 'diff'),
+            'code',
+          )}
+        />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+    await settle();
+
+    expect(page.root.querySelector('.rv-file[aria-label="src/big.js"]')).toBeNull();
+    expect(page.root.textContent).toContain('src/big.js');
+    expect(page.root.textContent).toContain('not shown');
+    // What changed was on the screen: the diff counts, with no question asked about the rest.
+    expect(cannot).not.toHaveBeenCalled();
+    expect(onScreen).toEqual([52]);
   });
 });

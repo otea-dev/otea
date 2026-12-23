@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useState } from 'react';
+import { act, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ItemNote } from '../../../../../src/core/board/notes.ts';
 import { type HandInItem, progressOf } from '../../../../../src/core/hand-in.ts';
@@ -10,6 +10,7 @@ import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { installDictation } from '../../../voice/controller.ts';
 import { fakeDictation, securePage } from '../../../voice/testing.ts';
+import { useReview } from '../context.tsx';
 import { changeDrafts, forgetDraftsForTests, unsentIn } from '../unsent.ts';
 import { rv } from '../words.ts';
 import { PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
@@ -487,6 +488,23 @@ describe('what is seen', () => {
     expect(seenPosts()).toEqual([]);
     // Nor by writing a note about it.
     await leaveNote('No abre');
+    await wait(700);
+    expect(seenPosts()).toEqual([]);
+  });
+
+  // A diff with one file past the limit says so to the review and is never drawn whole.
+  it('does not count seen, by a note on it, a file its view could not show whole', async () => {
+    function Partly() {
+      const { cannot } = useReview();
+      useEffect(() => cannot?.(3), [cannot]);
+      return <div className="ev-code-state">demasiado grande para dibujarlo</div>;
+    }
+    await open({
+      renderFile: (f) => (f.id === 3 ? <Partly /> : <p>contenido de {f.filename}</p>),
+    });
+    await wait(1200);
+    expect(seenPosts()).toEqual([]);
+    await leaveNote('El archivo pequeño está mal');
     await wait(700);
     expect(seenPosts()).toEqual([]);
   });
