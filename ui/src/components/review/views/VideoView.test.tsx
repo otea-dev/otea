@@ -291,8 +291,8 @@ describe('what a recording keeps in memory', () => {
     for (let i = 0; i < frames; i++) bytes.push(0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 1, 0, 0);
     bytes.push(0x3b);
     // The last frame of the first opening and the server's reading of the file, both held back.
-    let lastFrame = () => undefined as void;
-    let reading = () => undefined as void;
+    let lastFrame: () => void = () => undefined;
+    let reading: () => void = () => undefined;
     const read = new Promise<Response>((resolve) => {
       reading = () =>
         resolve(
