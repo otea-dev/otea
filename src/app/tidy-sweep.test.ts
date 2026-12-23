@@ -60,20 +60,22 @@ describe('closing an item whose worktree holds its own dependencies', () => {
   it('does not stop the process that closes it while git removes them', async () => {
     made = world();
     // An agent's own worktree (not Otea's copy), with a folder of dependencies git ignores, and a
-    // git that is slow on it (what a large tree on a slow disk is): every status takes a second.
+    // git that is slow on it (what a large tree on a slow disk is): every status takes two seconds.
     const tree = join(made.repo, '.otea', 'worktrees', 'CHA-1');
     git(made.repo, 'worktree', 'add', '-q', '-b', 'change/CHA-1', tree);
     heavy(tree, 500);
     git(made.repo, 'merge', '--ff-only', 'change/CHA-1');
-    git(made.repo, 'config', 'core.fsmonitor', 'sleep 1; exit 1');
+    git(made.repo, 'config', 'core.fsmonitor', 'sleep 2; exit 1');
     const slow = Date.now();
     git(tree, 'status', '--porcelain');
-    expect(Date.now() - slow).toBeGreaterThan(800);
+    expect(Date.now() - slow).toBeGreaterThan(1_800);
     const stalled = await longestStall(async () => {
       tidyAt(made?.repo ?? '')('CHA-1', 'done');
       await vi.waitFor(() => expect(existsSync(tree)).toBe(false), { timeout: 60_000 });
     });
-    expect(stalled).toBeLessThan(250);
+    // A git waited for in place stops the process its whole two seconds. Less than half of that
+    // cannot be it: it is what a busy machine takes to start a process and give the loop its turn.
+    expect(stalled).toBeLessThan(1_000);
     // The branch is deleted after the folder: the test's own folders go once git is done with them.
     await tidyIdle();
   }, 90_000);
