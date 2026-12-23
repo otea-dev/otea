@@ -161,11 +161,12 @@ export function Grips({
   const runs = points.length - 1;
   const first = points[0] as Point;
   const last = points[points.length - 1] as Point;
-  // Under the whole arrow, so the way back to the automatic path covers none of it.
+  // Under the whole arrow and its two boxes, so the way back to the automatic path covers none.
   const xs = points.map((p) => p.x);
+  const { a, b } = trace;
   const chip = {
     x: (Math.min(...xs) + Math.max(...xs)) / 2,
-    y: Math.max(...points.map((p) => p.y)),
+    y: Math.max(...points.map((p) => p.y), a.y + a.h, b.y + b.h),
   };
   // No handle stands on the words.
   const written = (p: Point) =>
