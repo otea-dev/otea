@@ -79,6 +79,8 @@ describe('a box under another id', () => {
 
     sinceFacts(before, after);
 
+    // Room for a busy runner: what it catches is every arrow walked again for every pair of boxes,
+    // tens of millions of visits.
     expect(performance.now() - started).toBeLessThan(700);
   });
 
