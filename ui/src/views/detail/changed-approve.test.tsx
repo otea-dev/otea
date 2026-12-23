@@ -254,9 +254,11 @@ describe.each([
   { where: 'the desk', phone: false, bar: '.iv2-approve' },
   { where: 'the phone', phone: true, bar: '.p-dock .iv2-approve' },
 ])('Aprobar with a changed file on $where', ({ phone, bar }) => {
-  it('in a review: names the file, and says it was named', async () => {
+  it('in a review: names the file beside the button, and says it was named', async () => {
     await open(review, phone);
-    expect(notice()).toContain('prueba-2.png');
+    // Where Aprobar is pinned: the rest of the page may be scrolled away from it.
+    const pinned = document.querySelector(phone ? '.p-dock' : '.iv2-bar');
+    expect(pinned?.querySelector('[data-notice="altered"]')?.textContent).toContain('prueba-2.png');
     await click(bar);
     expect(told()).toEqual([[2]]);
   });
