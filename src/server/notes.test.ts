@@ -102,6 +102,35 @@ describe('notes from the person over the API', () => {
     });
   });
 
+  it('leaves one note however often it is sent under the same key, as a phone’s queue may', async () => {
+    const send = () =>
+      Promise.resolve(
+        server.app.request(
+          '/p/memory-aaaaaa/api/items/CRI-1/notes',
+          {
+            method: 'POST',
+            headers: {
+              host: LOCAL_HOST,
+              origin: `http://${LOCAL_HOST}`,
+              cookie: SESSION_COOKIE,
+              'content-type': 'application/json',
+              'idempotency-key': 'cap-1234',
+            },
+            body: JSON.stringify({ text: 'La cola' }),
+          },
+          { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
+        ),
+      );
+
+    expect((await send()).status).toBe(201);
+    const again = await send();
+
+    expect(again.status).toBe(200);
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+    const thread = (await (await call('/items/CRI-1/notes')).json()) as { notes: unknown[] };
+    expect(thread.notes).toHaveLength(1);
+  });
+
   it('anchors a note to a piece of evidence, at a moment of a recording', async () => {
     const evidence = insertEvidence(project.db, {
       itemId: 'CRI-1',

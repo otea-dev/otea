@@ -16,13 +16,9 @@ import { evidenceFileUrl, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
-import {
-  EvidenceReader,
-  type Picked,
-  type ReaderDecide,
-  type ReaderNote,
-} from '../../components/evidence/EvidenceViewer.tsx';
+import { EvidenceReader } from '../../components/evidence/EvidenceViewer.tsx';
 import { freedWords, isFreed } from '../../components/evidence/Freed.tsx';
+import { Thumb } from '../../components/evidence/Pic.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
@@ -50,13 +46,12 @@ import { Acts, type ActsMode } from './Acts.tsx';
 import { Body, type Sec } from './Body.tsx';
 import { evidenceGaps, type EvidenceGaps as Gaps } from './board-item.ts';
 import { CardFiles } from './card-files.ts';
-import { cautionKeyOf, type PressHow, useCaution } from './caution.ts';
+import type { Caution, PressHow } from './caution.ts';
 import type { Facts } from './facts.ts';
 import { resumedToastOf, toastOf } from './frame.ts';
 import { type MoveChoice, type MovePlan, moveSaysOf, otherMoves } from './moves.ts';
 import { AnchorPicker, countWords, Thread } from './NotesThread.tsx';
 import type { ItemNote } from './notes.ts';
-import { useOpened } from './opened.ts';
 import { PhoneDiffFiles } from './PhoneDiff.tsx';
 import { PickForm, type PickMade } from './PickForm.tsx';
 import {
@@ -127,8 +122,8 @@ type PhoneItemProps = {
   // The redesigned page (harness only): what holds it back stands under the route, before anything
   // else is read, and what was asked comes before what was delivered, folded to its first words.
   blocked?: ReactNode;
-  // The files opened in the reader, kept by the sheet so its caution and this page agree.
-  opened?: readonly [ReadonlySet<number>, (id: number) => void] | undefined;
+  // Opens the review on a file of the item.
+  onRead: (id: number) => void;
   // What the decision bar counts, read once by the sheet for the desk's bar and this dock (one number
   // for each fact): the files not opened, the required parts missing, the notes left that go with no
   // send-back, what its status says while Aprobar asks, and a round that only merges main in.
@@ -144,7 +139,8 @@ type PhoneItemProps = {
   // On a board: one «Descartar…» opens the motives dialog, drawn by the sheet.
   onDrop?: (() => void) | undefined;
   refuse?: ((choice: MoveChoice) => string | null) | undefined;
-  caution?: ((choice: MoveChoice, typed?: number) => string | null) | undefined;
+  // The sheet's one question of Aprobar, shared with the review: a press there is this dock's.
+  careful: Caution;
   back?: ((state: string) => { agent: string | null; round: number }) | undefined;
   onClose: () => void;
   notes?: PhoneNotes | undefined;
@@ -157,13 +153,9 @@ type PhoneItemProps = {
 // thread and «Dejar una nota» docked, its sheet with the pieces as a strip; when reviewing, each
 // round's notes folded under what was delivered.
 export type PhoneNotes = {
-  // While you review the step: a comment left from the reader, on a file, a line or a node, and
-  // the line the reader says of it (it goes with a send-back, or stays a note if you approve).
+  // While you review the step: the comments left on its files go with a send-back, or stay notes if
+  // you approve.
   review?: {
-    says: string;
-    // The reader's note: its send, and the comments already left, which can be changed or taken
-    // back while the review is open (P5-3).
-    reader: ReaderNote;
     // Whether the review holds comments: a send-back then needs no words of its own (P4-7).
     commented: boolean;
     // How many comments the review holds: the send-back says it takes them along.
@@ -241,17 +233,14 @@ const MARK_WORD: Record<Mark, () => string> = {
 };
 
 // The round's files: images as thumbnails, the rest as rows with their kind, each marked against
-// the round before. A tap opens it in the reader, the desk's viewer for its kind, from where the
-// others are a step away ("2 de 7"); nothing opens as a raw file.
+// the round before. A tap opens it in the review, from where the others are a step away; nothing
+// opens as a raw file.
 function Files({
   evidence,
   noted,
   marks,
   parts,
-  decide,
-  comment,
-  onSeen,
-  seen,
+  onRead,
   inCard = false,
   order: cardsIn = [],
   past,
@@ -261,18 +250,12 @@ function Files({
   // The board's parts in the order their cards stand (the desk's); files of no part go after.
   order?: readonly (string | undefined)[];
   evidence: readonly Evidence[];
-  // While you review: a comment left from the reader (it goes with a send-back).
-  comment?: ReaderNote | undefined;
   // The board part each file went to, by module id; a file without one reads by its kind.
   parts?: ReadonlyMap<string, string> | undefined;
-  // Aprobar and Devolver from inside the reader, on the round that waits for your verdict.
-  decide?: ReaderDecide | undefined;
   noted?: ReadonlyMap<number, number> | undefined;
   marks?: ReadonlyMap<number, Mark> | undefined;
-  // A file shown in the reader, opened or stepped to.
-  onSeen?: ((id: number) => void) | undefined;
-  // The files opened in the reader: the lane draws them as discs.
-  seen?: ReadonlySet<number> | undefined;
+  // Opens the review on a file.
+  onRead: (id: number) => void;
   // This round's files are the Responsive card's (it is the newest round, and the card is current).
   inCard?: boolean;
 }) {
@@ -285,60 +268,6 @@ function Files({
   };
   const { images, files } = splitEvidence(evidence);
   const order = [...images, ...files];
-  const [at, setAt] = useState<number | null>(null);
-  // The note begun in the reader, and what it is on, kept while the sheet is closed and opened
-  // again (DR2-10, DR3-16).
-  const [draft, setDraft] = useState('');
-  const [draftPick, setDraftPick] = useState<Picked | null>(null);
-  const inset = useKeyboardInset(at !== null);
-  const seenId = at === null ? null : (order[at]?.id ?? null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file shown
-  useEffect(() => {
-    if (seenId !== null) onSeen?.(seenId);
-  }, [seenId]);
-  const opened = useRef<HTMLElement | null>(null);
-  const open = (e: Evidence, from: HTMLElement) => {
-    opened.current = from;
-    setAt(order.indexOf(e));
-  };
-  // A move from inside the reader: the sheet leaves first, then the move is made as from the dock,
-  // so its note sheet or refusal shows where it always does.
-  const after = (go: () => void) => () => {
-    setAt(null);
-    let tries = 0;
-    const wait = () => {
-      if (document.querySelector('.p-read') && tries++ < 90) requestAnimationFrame(wait);
-      else go();
-    };
-    requestAnimationFrame(wait);
-  };
-  const deciding = decide
-    ? {
-        // Counted over the files this reader holds, the ones it says «of» (a round's files read
-        // in two groups, the pictures and the folded logs, said «Seen 2 of 1», rc16 D-b8cafe).
-        seen: order.filter((e) => seen?.has(e.id)).length,
-        notice: decide.notice,
-        warn: decide.warn,
-        // What the page says beside Aprobar goes with the Aprobar the reader holds (D-f80a72).
-        notices: decide.notices,
-        // A send-back that does itself in the reader stays in it to say why it did not go.
-        back: !decide.back
-          ? undefined
-          : decide.back.direct
-            ? decide.back
-            : { ...decide.back, onClick: after(() => void decide.back?.onClick(0)) },
-        // A move held for a second press leaves the reader open, its line shown in it.
-        approve: decide.approve
-          ? {
-              ...decide.approve,
-              onClick: (how?: PressHow) => {
-                if (decide.approve?.hold?.(how)) return;
-                after(() => decide.approve?.onClick(how))();
-              },
-            }
-          : undefined,
-      }
-    : undefined;
   const mark = (e: Evidence) => {
     const m = marks?.get(e.id);
     return m ? <span className={`mk ${m}`}>{MARK_WORD[m]()}</span> : null;
@@ -376,7 +305,7 @@ function Files({
         type="button"
         className="p-file"
         data-ev-ids={e.id}
-        onClick={(ev) => open(e, ev.currentTarget)}
+        onClick={() => onRead(e.id)}
       >
         <span className="fn">{e.filename}</span>
         {adds.length ? <span className="kd">{adds.join(' · ')}</span> : null}
@@ -435,12 +364,12 @@ function Files({
                       className="p-shot"
                       data-ev-ids={e.id}
                       aria-label={t('phone.r.read', { file: e.filename })}
-                      onClick={(ev) => open(e, ev.currentTarget)}
+                      onClick={() => onRead(e.id)}
                     >
                       {isFreed(e) ? (
                         <span className="ev-freed-thumb">{freedWords(e)}</span>
                       ) : (
-                        <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
+                        <Thumb src={evidenceFileUrl(e.id)} name={e.filename} />
                       )}
                       <span className="cap">
                         <span className="nm">
@@ -475,10 +404,7 @@ function Files({
                       evidence={e}
                       extra={mark(e)}
                       fallback={<div className="p-files">{fileRow(e)}</div>}
-                      onOpen={() => {
-                        opened.current = null;
-                        setAt(order.indexOf(e));
-                      }}
+                      onOpen={() => onRead(e.id)}
                     />
                   ),
                 )}
@@ -495,33 +421,6 @@ function Files({
               : t('iv2.round.empty', { n: past })}
         </p>
       ) : null}
-      <BottomSheet
-        open={at !== null}
-        label={t('phone.r.reader')}
-        title={t('phone.r.reader')}
-        className="p-sb p-read"
-        style={{ '--kb': `${inset}px` } as CSSProperties}
-        from={() => opened.current}
-        onClose={() => setAt(null)}
-      >
-        {at !== null ? (
-          <div data-i="">
-            <EvidenceReader
-              evidence={order}
-              at={at}
-              onAt={setAt}
-              phone
-              seen={seen}
-              decide={deciding}
-              note={comment}
-              draft={draft}
-              onDraft={setDraft}
-              draftPick={draftPick}
-              onDraftPick={setDraftPick}
-            />
-          </div>
-        ) : null}
-      </BottomSheet>
     </>
   );
 }
@@ -644,10 +543,7 @@ function RoundView({
   now,
   notes,
   parts,
-  decide,
-  comment,
-  onSeen,
-  seen,
+  onRead,
   handed,
   blind,
   gaps,
@@ -660,15 +556,12 @@ function RoundView({
   // The fields the step handed off (Commit en main), on the newest round only: their values today.
   handed?: readonly HandedField[] | undefined;
   parts?: ReadonlyMap<string, string> | undefined;
-  decide?: ReaderDecide | undefined;
-  comment?: ReaderNote | undefined;
+  onRead: (id: number) => void;
   // The round before it, to mark its files against.
   prior: PhoneRound | undefined;
   newest: boolean;
   now: number;
   notes?: PhoneNotes | undefined;
-  onSeen?: ((id: number) => void) | undefined;
-  seen?: ReadonlySet<number> | undefined;
   // The newest round apart from the rest, the desk's reading (deliveredOf), and every file there is.
   split: ReturnType<typeof deliveredOf>;
   all: readonly Evidence[];
@@ -747,10 +640,7 @@ function RoundView({
           }
           order={order}
           parts={parts}
-          decide={decide}
-          comment={comment}
-          onSeen={onSeen}
-          seen={seen}
+          onRead={onRead}
           inCard={inCard}
           past={past}
         />
@@ -766,8 +656,7 @@ function RoundView({
                 noted={notes?.noted}
                 order={order}
                 parts={parts}
-                onSeen={onSeen}
-                seen={seen}
+                onRead={onRead}
               />
             </div>
           </details>
@@ -786,13 +675,18 @@ function RoundView({
 // Comparar, on the phone: one column, the two rounds' notes in order and the files marked by what
 // changed; never two side by side.
 // The pictures of two rounds side by side, the older on the left, each under its round (P5-5).
-// A tap on a picture opens it in the reader, the others of the comparison a step away (P5-R3-17).
-export function ComparePictures({ older, newer }: { older: PhoneRound; newer: PhoneRound }) {
+// A tap on a picture opens it in the review, the others a step away (P5-R3-17).
+export function ComparePictures({
+  older,
+  newer,
+  onRead,
+}: {
+  older: PhoneRound;
+  newer: PhoneRound;
+  onRead: (id: number) => void;
+}) {
   const images = (files: readonly Evidence[]) => files.filter((e) => e.kind === 'image');
   const pairs = pairRounds(images(older.evidence), images(newer.evidence));
-  const order = pairs.flatMap((p) => [p.before, p.after]).filter((e): e is Evidence => !!e);
-  const [at, setAt] = useState<number | null>(null);
-  const opened = useRef<HTMLElement | null>(null);
   if (pairs.length === 0) return null;
   const side = (e: Evidence | undefined, n: number) => (
     <figure>
@@ -803,12 +697,9 @@ export function ComparePictures({ older, newer }: { older: PhoneRound; newer: Ph
           type="button"
           className="p-cmp-open"
           aria-label={`${t('phone.r.read', { file: e.filename })} · ${t('bi.rounds.round', { n })}`}
-          onClick={(ev) => {
-            opened.current = ev.currentTarget;
-            setAt(order.indexOf(e));
-          }}
+          onClick={() => onRead(e.id)}
         >
-          <img src={evidenceFileUrl(e.id)} alt={e.filename} loading="lazy" />
+          <Thumb src={evidenceFileUrl(e.id)} name={e.filename} alt={e.filename} />
         </button>
       ) : (
         <span className="none">{t('phone.r.noPicture')}</span>
@@ -828,25 +719,19 @@ export function ComparePictures({ older, newer }: { older: PhoneRound; newer: Ph
           {side(p.after, newer.n)}
         </div>
       ))}
-      <BottomSheet
-        open={at !== null}
-        label={t('phone.r.reader')}
-        title={t('phone.r.reader')}
-        className="p-sb p-read"
-        from={() => opened.current}
-        onClose={() => setAt(null)}
-      >
-        {at !== null ? (
-          <div data-i="">
-            <EvidenceReader evidence={order} at={at} onAt={setAt} phone />
-          </div>
-        ) : null}
-      </BottomSheet>
     </section>
   );
 }
 
-function CompareView({ older, newer }: { older: PhoneRound; newer: PhoneRound }) {
+function CompareView({
+  older,
+  newer,
+  onRead,
+}: {
+  older: PhoneRound;
+  newer: PhoneRound;
+  onRead: (id: number) => void;
+}) {
   const changes = compareFiles(older.evidence, newer.evidence);
   // The comparison ends at the newest round: its files are the card's while the card is current.
   const cardFiles = useContext(CardFiles);
@@ -870,7 +755,7 @@ function CompareView({ older, newer }: { older: PhoneRound; newer: PhoneRound })
           {note(newer)}
         </div>
       </section>
-      <ComparePictures older={older} newer={newer} />
+      <ComparePictures older={older} newer={newer} onRead={onRead} />
       <section className="p-part" data-c>
         <Lab x={t('phone.r.changed', { a: older.n, b: newer.n })}>{t('sheet.evidence')}</Lab>
         {changes.length ? (
@@ -968,11 +853,7 @@ export function PhoneItem(p: PhoneItemProps) {
   const branchNotices = p.technicalNotices ?? 0;
   const cardOrder = deliveryOf({ item, type: p.type }).parts.map(({ entry }) => entry.id);
 
-  // The files the person has opened in the reader, for Aprobar to say what is left unseen.
-  const own = useOpened(item.id, app.session.canWrite);
-  // The sheet reads the files opened from one place, and counts what is left unseen once: the desk's bar
-  // and this dock say the same «N de M».
-  const [seen, markSeen] = p.opened ?? own;
+  // The sheet counts what is left unseen once: the desk's bar and this dock say the same «N de M».
   const unseen = { unopened: p.bar?.unseen?.n ?? 0, total: p.bar?.unseen?.total ?? 0 };
 
   const [details, setDetails] = useState(false);
@@ -984,7 +865,6 @@ export function PhoneItem(p: PhoneItemProps) {
   // ---- the moves: Aprobar and Devolver docked; a note asked for in a sheet from below ----
   const dock = (p.mode === 'moves' || p.mode === 'pick') && app.session.canWrite;
   const sendback = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
-  const severalBacks = plan.quiet.filter((c) => c.kind === 'sendback' && !c.blocked).length > 1;
   const primary = plan.primary && !plan.primary.blocked ? plan.primary : null;
   const picking = p.mode === 'pick' ? p.pick : undefined;
   // The other ways on, under Aprobar and Devolver as on the desk: a move to another step, such as
@@ -1019,9 +899,9 @@ export function PhoneItem(p: PhoneItemProps) {
   const docked = (dock && (primary || sendback || picking || held)) || !!leave;
   const [asking, setAsking] = useState<Asking | null>(null);
   const [refusal, setRefused] = useState('');
-  // Aprobar with a group short is asked once, here and in the reader (useCaution); its line shows
-  // where a refusal does.
-  const careful = useCaution(cautionKeyOf(item), p.caution);
+  // Aprobar with a group short is asked once, here and in the review (the sheet's caution); its line
+  // shows where a refusal does.
+  const { careful } = p;
   const refused = refusal || careful.line;
   // The question in Aprobar's label settles back after a few seconds (and when the focus leaves).
   // biome-ignore lint/correctness/useExhaustiveDependencies: one timer for each question asked
@@ -1100,24 +980,6 @@ export function PhoneItem(p: PhoneItemProps) {
       .then(() => p.onClose())
       .catch((error: unknown) => setRefused(refusalOf(error, t('sheet.refused'))));
   };
-  // Devolver from inside the reader does what it says, there: the item goes back with the comments
-  // already left, and the page closes once it went. What it cannot do it says in the reader.
-  const sendBackFromReader = async (c: MoveChoice, left: number): Promise<string | null> => {
-    if ((p.notes?.review?.count ?? 0) + left === 0) return t('notes.back.needs');
-    try {
-      await app.move(
-        item.id,
-        c.move.to,
-        '',
-        toastOf('sendback', item.title, word(c.move.to)),
-        undefined,
-      );
-    } catch (error) {
-      return refusalOf(error, t('sheet.refused'));
-    }
-    p.onClose();
-    return null;
-  };
   const ask = (c: MoveChoice) => {
     setText('');
     setAsking({ choice: c, open: true });
@@ -1136,40 +998,6 @@ export function PhoneItem(p: PhoneItemProps) {
     if (c.move.reasonRequired || c.kind === 'sendback') ask(c);
     else make(c);
   };
-  // Aprobar and Devolver from inside the reader, as the dock has them: the newest round only.
-  const readerDecide: ReaderDecide | undefined =
-    docked && dock && (primary || sendback) && newest
-      ? {
-          seen: newest.evidence.filter((e) => seen.has(e.id)).length,
-          notice: p.notes?.review?.says,
-          back: !sendback
-            ? undefined
-            : severalBacks
-              ? { label: sendback.label, onClick: () => choose(sendback) }
-              : {
-                  label: t('notes.back.sendPlain'),
-                  comments: p.notes?.review?.count ?? 0,
-                  direct: true as const,
-                  labelWith: (count: number) => t('notes.back.send', { count }),
-                  onClick: (left: number) => sendBackFromReader(sendback, left),
-                },
-          approve: primary
-            ? {
-                label: primary.label,
-                onClick: () => choose(primary),
-                // Judged here, with the reader open; a press that passes is let through, as on the
-                // desk: the move that follows the closing reader is this same press.
-                hold: (how?: PressHow) => {
-                  if (careful.press(primary, how) !== null) return true;
-                  careful.letThrough(primary.move.to);
-                  return false;
-                },
-              }
-            : undefined,
-          warn: careful.line || undefined,
-          notices: (p.notices ?? []).map(({ text }) => text),
-        }
-      : undefined;
   // A send-back with your review's comments goes with them: words of its own are optional (P4-7).
   const bare = asking?.choice.kind === 'sendback' && !!p.notes?.review?.commented;
   const commentCount = p.notes?.review?.count ?? 0;
@@ -1367,7 +1195,7 @@ export function PhoneItem(p: PhoneItemProps) {
           </fieldset>
         ) : null}
         {pick === 'compare' && newest && before ? (
-          <CompareView older={before} newer={newest} />
+          <CompareView older={before} newer={newest} onRead={p.onRead} />
         ) : shown ? (
           <RoundView
             r={shown}
@@ -1376,10 +1204,7 @@ export function PhoneItem(p: PhoneItemProps) {
             now={now}
             notes={leave ? undefined : p.notes}
             parts={parts}
-            decide={shown === newest ? readerDecide : undefined}
-            comment={shown === newest ? p.notes?.review?.reader : undefined}
-            onSeen={markSeen}
-            seen={seen}
+            onRead={p.onRead}
             handed={shown === newest ? handed : undefined}
             gaps={shown === newest ? gaps : undefined}
             blind={blind}
@@ -1394,13 +1219,7 @@ export function PhoneItem(p: PhoneItemProps) {
             <Lab x={t('sheet.files', { count: distinctFiles(item.evidence) })}>
               {t('sheet.evidence')}
             </Lab>
-            <Files
-              evidence={item.evidence}
-              parts={parts}
-              order={cardOrder}
-              onSeen={markSeen}
-              seen={seen}
-            />
+            <Files evidence={item.evidence} parts={parts} order={cardOrder} onRead={p.onRead} />
           </section>
         ) : null}
 
@@ -1548,6 +1367,7 @@ export function PhoneItem(p: PhoneItemProps) {
                     ref={backBtn}
                     type="button"
                     className="btn quiet"
+                    data-move={sendback.move.to}
                     aria-haspopup="dialog"
                     aria-expanded={!!asking?.open && asking.choice === sendback}
                     onClick={() => choose(sendback)}
@@ -1562,6 +1382,7 @@ export function PhoneItem(p: PhoneItemProps) {
                       careful.line ? t('iv2.ask.any', { action: primary.label }) : primary.label
                     }
                     asking={!!careful.line}
+                    data-move={primary.move.to}
                     onClick={(e) => choose(primary, how(e))}
                     {...keys.props}
                   />
@@ -1705,6 +1526,7 @@ export function PhoneItem(p: PhoneItemProps) {
           >
             {pickIn !== null ? (
               <div data-i="">
+                {/* A note to the agent at work, put on a line or a node of a piece. */}
                 <EvidenceReader
                   evidence={leave.pieces}
                   at={pickIn}

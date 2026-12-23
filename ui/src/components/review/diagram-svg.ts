@@ -1,0 +1,119 @@
+import { type Diagram, type Drawing, layoutDiagram, parseDiagram } from '../../diagram.ts';
+
+// A Mermaid flowchart drawn to an SVG of its own, so it can be looked at as any capture is: zoomed,
+// laid beside the round before, slid over it, marked. The parser and the layout are the product's
+// (src/core/diagram.ts, ui/src/diagram.ts): nothing is run, and nothing the file says reaches the
+// page but as text.
+
+export type Read = { diagram: Diagram; drawing: Drawing } | { error: string };
+
+export function readDiagram(source: string): Read {
+  const parsed = parseDiagram(source);
+  if (!parsed.ok) return { error: parsed.message };
+  return { diagram: parsed.diagram, drawing: layoutDiagram(parsed.diagram) };
+}
+
+export type DiagramChanges = {
+  nodesAdded: string[];
+  nodesRemoved: string[];
+  nodesRenamed: { from: string; to: string }[];
+  edgesAdded: string[];
+  edgesRemoved: string[];
+};
+
+const edgeWord = (d: Diagram, from: string, to: string, label?: string) => {
+  const name = (id: string) => d.nodes.find((n) => n.id === id)?.title ?? id;
+  return `${name(from)} → ${name(to)}${label ? ` (${label})` : ''}`;
+};
+
+export function changesOf(before: Diagram | undefined, after: Diagram): DiagramChanges {
+  const none: DiagramChanges = {
+    nodesAdded: [],
+    nodesRemoved: [],
+    nodesRenamed: [],
+    edgesAdded: [],
+    edgesRemoved: [],
+  };
+  if (!before) return none;
+  const was = new Map(before.nodes.map((n) => [n.id, n]));
+  const now = new Map(after.nodes.map((n) => [n.id, n]));
+  const key = (e: { from: string; to: string; label?: string | undefined }) =>
+    `${e.from}->${e.to}|${e.label ?? ''}`;
+  const edgesWas = new Map(before.edges.map((e) => [key(e), e]));
+  const edgesNow = new Map(after.edges.map((e) => [key(e), e]));
+  return {
+    nodesAdded: [...now.values()].filter((n) => !was.has(n.id)).map((n) => n.title),
+    nodesRemoved: [...was.values()].filter((n) => !now.has(n.id)).map((n) => n.title),
+    nodesRenamed: [...now.values()]
+      .filter((n) => was.has(n.id) && was.get(n.id)?.title !== n.title)
+      .map((n) => ({ from: was.get(n.id)?.title ?? '', to: n.title })),
+    edgesAdded: [...edgesNow.entries()]
+      .filter(([k]) => !edgesWas.has(k))
+      .map(([, e]) => edgeWord(after, e.from, e.to, e.label)),
+    edgesRemoved: [...edgesWas.entries()]
+      .filter(([k]) => !edgesNow.has(k))
+      .map(([, e]) => edgeWord(before, e.from, e.to, e.label)),
+  };
+}
+
+const esc = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// The drawing as SVG text. `added`: node ids (and edge keys) to light as new, `gone`: those that
+// are drawn only because the round before had them.
+export function svgOf(
+  drawing: Drawing,
+  mark: {
+    added?: ReadonlySet<string>;
+    gone?: ReadonlySet<string>;
+    edgesAdded?: ReadonlySet<string>;
+    edgesGone?: ReadonlySet<string>;
+  } = {},
+): string {
+  const { width, height } = drawing;
+  const parts: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width)}" height="${Math.ceil(height)}" viewBox="0 0 ${width} ${height}" font-family="Georgia, 'Times New Roman', serif">`,
+    '<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>',
+    `<rect width="${width}" height="${height}" fill="#faf6ee"/>`,
+  ];
+  for (const e of drawing.edges) {
+    const k = `${e.from}->${e.to}`;
+    const added = mark.edgesAdded?.has(k);
+    const gone = mark.edgesGone?.has(k);
+    const stroke = added ? '#1f8a4c' : gone ? '#c0392b' : '#2a2622';
+    parts.push(
+      `<path d="${esc(e.d)}" fill="none" stroke="${stroke}" stroke-width="${added || gone ? 2.4 : 1.6}"${e.dashed || gone ? ' stroke-dasharray="6 5"' : ''} marker-end="url(#a)"/>`,
+    );
+    if (e.label)
+      parts.push(
+        `<text x="${e.lx}" y="${e.ly}" text-anchor="middle" font-size="12" fill="#5c544b" stroke="#faf6ee" stroke-width="4" paint-order="stroke">${esc(e.label)}</text>`,
+      );
+  }
+  for (const n of drawing.nodes) {
+    const added = mark.added?.has(n.id);
+    const gone = mark.gone?.has(n.id);
+    const stroke = added ? '#1f8a4c' : gone ? '#c0392b' : '#2a2622';
+    const fill = added ? '#e6f4ea' : gone ? '#fbeaea' : '#ffffff';
+    const sw = added || gone ? 2.6 : 1.5;
+    const dash = gone ? ' stroke-dasharray="6 5"' : '';
+    const cx = n.x + n.w / 2;
+    const cy = n.y + n.h / 2;
+    parts.push(
+      n.shape === 'diamond'
+        ? `<path d="M${cx} ${n.y} L${n.x + n.w} ${cy} L${cx} ${n.y + n.h} L${n.x} ${cy} Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`
+        : `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="${n.shape === 'round' ? n.h / 2 : 10}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`,
+    );
+    parts.push(
+      `<text x="${cx}" y="${n.sub ? cy - 4 : cy + 5}" text-anchor="middle" font-size="16" fill="#2a2622">${esc(n.title)}</text>`,
+    );
+    if (n.sub)
+      parts.push(
+        `<text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="12.5" fill="#5c544b">${esc(n.sub)}</text>`,
+      );
+  }
+  parts.push('</svg>');
+  return parts.join('');
+}
+
+export const blobOf = (svg: string): string =>
+  URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));

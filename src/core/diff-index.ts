@@ -19,6 +19,14 @@ export type DiffEntry = {
   hunks: number;
   generated: boolean;
   why?: GeneratedWhy;
+  // It has no lines to show: git says only that its bytes differ.
+  binary?: true;
+  // git's blob ids of each side (`index old..new`, all zeros where there is no file) and its modes,
+  // when the diff says them.
+  oldBlob?: string;
+  newBlob?: string;
+  oldMode?: string;
+  newMode?: string;
 };
 
 export type DiffFileJson = DiffEntry & { patch: DiffHunk[] };
@@ -75,11 +83,46 @@ function statusOf(file: DiffFile): { status: DiffStatus; oldPath?: string } {
   const meta = file.meta.join('\n');
   const renamed = /^rename from (.+)$/m.exec(meta)?.[1];
   if (renamed !== undefined) return { status: 'renamed', oldPath: renamed };
-  if (/^(Binary files .* differ|GIT binary patch)/m.test(meta) && file.hunks.length === 0)
-    return { status: 'binary' };
+  // A binary file that came or left is said to have, and `binary` says it besides.
   if (/^new file mode/m.test(meta)) return { status: 'added' };
   if (/^deleted file mode/m.test(meta)) return { status: 'deleted' };
+  if (isBinary(file)) return { status: 'binary' };
   return { status: 'modified' };
+}
+
+const isBinary = (file: DiffFile): boolean =>
+  file.hunks.length === 0 &&
+  file.meta.some((line) => /^(Binary files .* differ|GIT binary patch)/.test(line));
+
+// git's lines between `diff --git` and the patch. What follows a patch is kept with the file too (a
+// mail's signature, the next patch's words), so they are read only up to the first that is none.
+const EXTENDED =
+  /^(?:old mode|new mode|deleted file mode|new file mode|copy from|copy to|rename from|rename to|similarity index|dissimilarity index|index) /;
+
+type Sides = Pick<DiffEntry, 'oldBlob' | 'newBlob' | 'oldMode' | 'newMode'>;
+
+// A combined diff has an id for each parent, and gives none here.
+function sidesOf(file: DiffFile): Sides {
+  const out: Sides = {};
+  for (const line of file.meta) {
+    if (!EXTENDED.test(line)) break;
+    const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)(?: ([0-7]{6}))?\s*$/.exec(line);
+    if (index) {
+      out.oldBlob = index[1] as string;
+      out.newBlob = index[2] as string;
+      // The mode after the ids is the one both sides have.
+      if (index[3]) {
+        if (!/^0+$/.test(out.oldBlob)) out.oldMode ??= index[3];
+        if (!/^0+$/.test(out.newBlob)) out.newMode ??= index[3];
+      }
+      continue;
+    }
+    const mode = /^(old|new|deleted file|new file) mode ([0-7]{6})\s*$/.exec(line);
+    if (!mode) continue;
+    if (mode[1] === 'old' || mode[1] === 'deleted file') out.oldMode = mode[2] as string;
+    else out.newMode = mode[2] as string;
+  }
+  return out;
 }
 
 export function entryOf(file: DiffFile, attributes?: Attributes): DiffEntry {
@@ -96,6 +139,8 @@ export function entryOf(file: DiffFile, attributes?: Attributes): DiffEntry {
     hunks: file.hunks.length,
     generated: why !== undefined,
     ...(why === undefined ? {} : { why }),
+    ...(isBinary(file) ? { binary: true as const } : {}),
+    ...sidesOf(file),
   };
 }
 
@@ -112,9 +157,26 @@ export type DiffPage = {
   files: (DiffEntry | DiffFileJson)[];
 };
 
-export type Parsed = { files: DiffFile[] };
+type Index = Pick<DiffPage, 'additions' | 'deletions' | 'generated' | 'partial'> & {
+  entries: DiffEntry[];
+};
+
+// A parsed diff and, from the first page asked of it, what was decided of each of its files: a caller
+// that keeps it for the next page keeps it with the same attributes.
+export type Parsed = { files: DiffFile[]; index?: Index };
 
 export const parsedDiff = (text: string): Parsed => ({ files: parseDiff(text) });
+
+function indexOf(parsed: Parsed, attributes: Attributes | undefined): Index {
+  const entries = parsed.files.map((file) => entryOf(file, attributes));
+  return {
+    entries,
+    additions: entries.reduce((sum, entry) => sum + entry.additions, 0),
+    deletions: entries.reduce((sum, entry) => sum + entry.deletions, 0),
+    generated: entries.filter((entry) => entry.generated).length,
+    ...(attributes?.exhausted() ? { partial: true as const } : {}),
+  };
+}
 
 // The files from `from`, `limit` of them, each with its hunks unless `hunks` is false (the index of the
 // whole diff is one page of entries).
@@ -123,21 +185,13 @@ export function pageOfDiff(
   attributes: Attributes | undefined,
   { from, limit, hunks }: { from: number; limit: number; hunks: boolean },
 ): DiffPage {
-  const entries = parsed.files.map((file) => entryOf(file, attributes));
+  parsed.index ??= indexOf(parsed, attributes);
+  const { entries, ...totals } = parsed.index;
   const files = parsed.files.slice(from, from + limit).map((file, at) => {
     const entry = entries[from + at] as DiffEntry;
     return hunks ? { ...entry, patch: file.hunks } : entry;
   });
-  return {
-    total: entries.length,
-    additions: entries.reduce((sum, entry) => sum + entry.additions, 0),
-    deletions: entries.reduce((sum, entry) => sum + entry.deletions, 0),
-    generated: entries.filter((entry) => entry.generated).length,
-    ...(attributes?.exhausted() ? { partial: true as const } : {}),
-    from,
-    limit,
-    files,
-  };
+  return { total: entries.length, ...totals, from, limit, files };
 }
 
 // The totals of a diff for its facts.

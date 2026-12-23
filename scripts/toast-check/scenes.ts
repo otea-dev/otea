@@ -2313,6 +2313,9 @@ export function installFetch(): void {
     if (path.endsWith('/boards') || path.endsWith('/boards/archived')) return json({ boards: [] });
     if (path.endsWith('/templates')) return json({ templates: [] });
     if (path.endsWith('/opened')) return json({ evidence: [] });
+    // Nothing left to see, as the server says it: unread, Aprobar would ask before it went.
+    if (path.endsWith('/hand-in'))
+      return json({ progress: { total: 0, seen: 0, unseen: 0, same: 0, ok: 0, fix: 0 } });
     if (path.endsWith('/bandeja')) return json({ entries: state.notes });
     const m = path.match(/\/items\/([^/]+)$/);
     if (m) return json(view(m[1] ?? '') ?? {}, view(m[1] ?? '') ? 200 : 404);

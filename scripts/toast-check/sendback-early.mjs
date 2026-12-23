@@ -96,7 +96,7 @@ for (const [name, selector, acted] of BUTTONS) {
         asking: await page.locator('.iv2-approve[data-asking]').count(),
         notes: await page.locator('.notes textarea').count(),
         sheet: await page.locator('.p-sb-area').count(),
-        reader: await page.locator('.rd-dialog, .p-read').count(),
+        reader: await page.locator('.rd-dialog, .rvp').count(),
         dialog: await page.locator('[role="dialog"]:not(.rd-dialog), dialog').count(),
       };
       const did = acted(seen);

@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creatures } from '../../../../src/core/board/testing.ts';
+import { moveItem } from '../../api.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
@@ -9,6 +10,7 @@ import { type Mounted, mount, press, settle, stubServer, typeInto } from '../../
 import type { CollectionView, Evidence, ItemEvent, ItemView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
+import type { MergeOnly } from './merge-only.ts';
 
 // A report from the field (Flor, 0.19): she left a comment on an image in the reader, pressed
 // Devolver and the item stayed where it was; the reader's Devolver took her back to the item's page to
@@ -17,7 +19,14 @@ import { ItemSheet } from './ItemSheet.tsx';
 // it is pressed. Pressed through the real ItemSheet; what is asserted is what was made and what stands
 // on the screen, never the whole sentences.
 
-const seen = vi.hoisted(() => ({ board: null as StudioBoard | null }));
+const seen = vi.hoisted(() => ({
+  board: null as StudioBoard | null,
+  merge: null as MergeOnly | null,
+}));
+vi.mock('./merge-only.ts', async (actual) => ({
+  ...(await actual<typeof import('./merge-only.ts')>()),
+  useMergeOnly: () => seen.merge,
+}));
 vi.mock('../board/studio-board.tsx', async (actual) => ({
   ...(await actual<typeof import('../board/studio-board.tsx')>()),
   useStudioBoard: () => seen.board,
@@ -118,6 +127,7 @@ const review = (comments: number): ItemView =>
   }) as unknown as ItemView;
 
 let page: Mounted | undefined;
+let sentBack: unknown[];
 let made: { to: string; reason: string }[];
 let left: string[];
 let refuseWith: Error | null;
@@ -125,6 +135,7 @@ let refuseWith: Error | null;
 beforeEach(() => {
   setLanguage('es');
   made = [];
+  sentBack = [];
   left = [];
   refuseWith = null;
   stubServer();
@@ -150,11 +161,15 @@ const app = (phone: boolean): App =>
     note: async (_id, text) => {
       left.push(text);
     },
+    sendBack: async (_id, body) => {
+      if (refuseWith) throw refuseWith;
+      sentBack.push(body);
+    },
   });
 
-function open(item: ItemView, phone = false) {
+function open(item: ItemView, phone = false, move?: App['move']) {
   page = mount(
-    <AppTestProvider value={app(phone)}>
+    <AppTestProvider value={{ ...app(phone), ...(move ? { move } : {}) }}>
       <ItemSheet
         item={item}
         full={false}
@@ -184,23 +199,87 @@ async function openReader(root: HTMLElement) {
   expect(dialog()).not.toBeNull();
   return dialog() as HTMLElement;
 }
+// The desk's review: «Devolver (N)» lists what goes and «Enviar devolución» sends it as one
+// request (the notes and the move, or nothing).
 const readerBack = (reader: HTMLElement) =>
-  reader.querySelector<HTMLButtonElement>('.ev-reader-decide button.quiet') ?? undefined;
+  reader.querySelector<HTMLButtonElement>('.rv-sendback') ?? undefined;
+const sendIt = (reader: HTMLElement) =>
+  reader.querySelector<HTMLButtonElement>('.rv-send') ?? undefined;
+const hand = {
+  item: 'CRI-1',
+  round: 1,
+  rounds: [1],
+  items: [
+    {
+      evidence: 1,
+      filename: 'a.png',
+      kind: 'image',
+      module: 'eart',
+      role: 'single',
+      sha256: 'sha-1',
+      size: 12,
+      change: 'new',
+      changed: true,
+      how: 'none',
+      delta: { bytes: 0 },
+      mark: { seen: false, seenAt: null, verdict: null },
+      facts: {},
+    },
+  ],
+};
 
 describe('Devolver inside the reader', () => {
-  it('sends the item back with the comments already left, in one step', async () => {
+  beforeEach(() => {
+    stubServer((path) => (path.endsWith('/hand-in') ? hand : undefined));
+  });
+
+  it('says beside Aprobar that the round only merges main in, as the page does', async () => {
+    seen.merge = {
+      branch: 'main',
+      since: 'abcdef1234',
+      tip: '1234567abc',
+      joined: 'c7d8e9f',
+      files: [],
+      diff: '',
+    };
+    const root = open(review(0));
+    const reader = await openReader(root);
+    expect(reader.querySelector('.rv-say')?.textContent).toContain('abcdef1');
+    seen.merge = null;
+  });
+
+  it('marks no file as opened before it is drawn, whatever the review opens on', async () => {
+    // A picture of its own: one already decoded for another test is kept and would be drawn.
+    const late = { ...picture, id: 77, filename: 'late.png', sha256: 'sha-77' };
+    const sent = stubServer((path) =>
+      path.endsWith('/hand-in')
+        ? { ...hand, items: [{ ...hand.items[0], evidence: 77, sha256: 'sha-77' }] }
+        : undefined,
+    );
+    // The picture never arrives, so nothing of it is seen.
+    const never = vi
+      .spyOn(HTMLImageElement.prototype, 'decode')
+      .mockImplementation(() => new Promise<void>(() => undefined));
+    const root = open({ ...review(0), evidence: [late] });
+    await openReader(root);
+    await frames(40);
+    expect(sent.filter((s) => s.url.endsWith('/opened'))).toEqual([]);
+    never.mockRestore();
+  });
+
+  it('sends the item back with the comments already left, without asking again', async () => {
     const root = open(review(1));
     const reader = await openReader(root);
     // It says what it does: the comment goes with it.
-    expect(readerBack(reader)?.textContent).toMatch(/1 comentario/);
+    expect(readerBack(reader)?.textContent).toBe('Devolver (1)');
 
     await press(readerBack(reader));
+    expect(reader.querySelector('.rv-panel')?.textContent).toContain('cambia esto 1');
+    await press(sendIt(reader));
     await frames();
-    expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
+    expect(sentBack).toMatchObject([{ round: 1, notes: [] }]);
     // The reader goes, and no box of notes was opened on the page behind it to press Devolver again.
-    // Its going takes real time, which a fast machine has not spent in those frames.
-    for (let i = 0; i < 200 && dialog() !== null; i++) await frames(1);
-    expect(dialog()).toBeNull();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(root.querySelector('.notes textarea')).toBeNull();
   });
 
@@ -209,21 +288,44 @@ describe('Devolver inside the reader', () => {
     const reader = await openReader(root);
     await press(readerBack(reader));
     await frames(10);
-    expect(made).toEqual([]);
+    expect(sendIt(reader)?.disabled).toBe(true);
     expect(dialog()).not.toBeNull();
     expect(dialog()?.querySelector('[role="alert"]')).not.toBeNull();
+    expect(sentBack).toEqual([]);
+    expect(made).toEqual([]);
   });
 
   it('takes the words typed in its box along, as a comment, and sends', async () => {
     const root = open(review(0));
     const reader = await openReader(root);
-    await typeInto(reader.querySelector('.ev-reader-note textarea'), 'falta el título');
+    // «Hay que cambiarlo» opens the box of a note on the file.
+    await press(named(reader, /^Hay que cambiarlo/));
+    await typeInto(reader.querySelector('.rv-composer textarea'), 'falta el título');
     // The words count: the button says one comment goes with it.
-    expect(readerBack(reader)?.textContent).toMatch(/1 comentario/);
+    expect(readerBack(reader)?.textContent).toBe('Devolver (1)');
     await press(readerBack(reader));
+    await press(sendIt(reader));
     await frames();
-    expect(left).toEqual(['falta el título']);
-    expect(made.map((m) => m.to)).toEqual(['sconcept']);
+    expect(sentBack).toMatchObject([{ notes: [{ text: 'falta el título' }] }]);
+  });
+
+  it('on your own step takes the words written in it, to the step it goes back to', async () => {
+    const root = open({
+      ...review(0),
+      state: 'spolish',
+      transitions: [{ to: 'sanimate', by: 'human', reasonRequired: true, turn: 'agent' }],
+    } as ItemView);
+    const reader = await openReader(root);
+    await press(named(reader, /^Hay que cambiarlo/));
+    await typeInto(reader.querySelector('.rv-composer textarea'), 'el bucle salta');
+    await press(named(reader.querySelector('.rv-composer') as HTMLElement, /^Guardar/));
+    // Kept, though no round of review is open to keep a comment in.
+    expect(readerBack(reader)?.textContent).toBe('Devolver (1)');
+    await press(readerBack(reader));
+    await press(sendIt(reader));
+    await frames();
+    expect(sentBack).toMatchObject([{ to: 'sanimate', notes: [{ text: 'el bucle salta' }] }]);
+    expect(left).toEqual([]);
   });
 
   it('says it where the person is when Otea refuses, and the reader stays', async () => {
@@ -231,8 +333,9 @@ describe('Devolver inside the reader', () => {
     const root = open(review(1));
     const reader = await openReader(root);
     await press(readerBack(reader));
+    await press(sendIt(reader));
     await frames(10);
-    expect(made).toEqual([]);
+    expect(sentBack).toEqual([]);
     expect(dialog()).not.toBeNull();
     expect(dialog()?.querySelector('[role="alert"]')?.textContent?.trim()).toBeTruthy();
   });
@@ -246,9 +349,9 @@ describe('Devolver on the item page', () => {
     const root = open(review(2));
     await press(back(root));
     const box = root.querySelector('.notes') as HTMLElement;
-    expect(box.textContent).toMatch(/2 comentarios/);
+    expect(box.textContent).toMatch(/2 notas/);
     expect(box.textContent).toMatch(/opcional/i);
-    expect(send(root)?.textContent).toMatch(/Devolver con 2 comentarios/);
+    expect(send(root)?.textContent).toMatch(/Devolver con 2 notas/);
     expect(named(box, /^Enviar$/)).toBeUndefined();
 
     await press(send(root));
@@ -279,32 +382,96 @@ describe('Devolver on the item page', () => {
   });
 });
 
+// The server refuses a move made of an older hand-in only if the move says which one it saw.
+describe('the page’s own Aprobar and Devolver', () => {
+  const real = async (id: string, to: string, reason = '') => moveItem(id, to, reason);
+  const seen = { ...review(0), evidence: [], handIn: 'sconcept:3' } as ItemView;
+  const movesOf = (sent: { url: string; body: unknown }[]) =>
+    sent.filter((s) => s.url.endsWith('/move')).map((s) => s.body);
+
+  for (const phone of [false, true]) {
+    it(`say which hand-in the page shows, on the ${phone ? 'phone' : 'desk'}`, async () => {
+      const sent = stubServer();
+      const root = open(seen, phone, real);
+      const approve = () =>
+        [...root.querySelectorAll<HTMLButtonElement>('button.primary')].find((b) =>
+          /aprobar/i.test(b.textContent ?? ''),
+        );
+      // It asks first (a required part is missing): the second press, a moment later, approves.
+      await press(approve());
+      await act(() => new Promise<void>((done) => setTimeout(done, 500)));
+      await press(approve());
+      await frames(5);
+      expect(movesOf(sent)).toEqual([{ handoff: 'sconcept:3', to: 'sanimate' }]);
+    });
+  }
+
+  it('say nothing of a page that was left', async () => {
+    const sent = stubServer();
+    open(seen, false, real);
+    page?.unmount();
+    page = undefined;
+    await real('CRI-1', 'sanimate');
+    expect(movesOf(sent)).toEqual([{ to: 'sanimate' }]);
+  });
+});
+
 describe('Devolver on the phone', () => {
   const dock = (root: ParentNode) => named(root.querySelector('.p-dock') ?? root, /^Devolver…?$/);
 
+  // What the server reads of the hand-in the phone's review opens on.
+  const serveHandIn = () =>
+    stubServer((path) =>
+      path.endsWith('/hand-in')
+        ? {
+            item: 'CRI-1',
+            round: 1,
+            handoff: 'sconcept:3',
+            rounds: [1],
+            items: [
+              {
+                evidence: 1,
+                filename: picture.filename,
+                kind: picture.kind,
+                module: picture.module,
+                role: 'single',
+                sha256: picture.sha256,
+                size: picture.size,
+                change: 'new',
+                changed: true,
+                how: 'none',
+                delta: { bytes: 0 },
+                mark: { seen: false, seenAt: null, verdict: null },
+                facts: {},
+              },
+            ],
+          }
+        : undefined,
+    );
+  const inReview = () =>
+    named(document.querySelector('.rvp') as HTMLElement, /^Devolver/) as HTMLElement;
+
   it('from the reader sends the item back with the comments left, in one step', async () => {
+    serveHandIn();
     const root = open(review(1), true);
     await press(root.querySelector('.p-shot'));
-    const reader = document.querySelector('.p-read') as HTMLElement;
-    expect(reader).not.toBeNull();
-    const back = reader.querySelector<HTMLButtonElement>('.ev-reader-decide button.quiet');
-    expect(back?.textContent).toMatch(/1 comentario/);
-    await press(back);
+    expect(inReview().textContent).toMatch(/1/);
+    await press(inReview());
     await frames(10);
-    expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
+    expect(sentBack).toEqual([{ round: 1, notes: [], verdicts: [], handoff: 'sconcept:3' }]);
     // No sheet of notes opened after it, to press Devolver again.
     expect(root.querySelector('.p-sb-area')).toBeNull();
   });
 
   it('from the reader with nothing to send says so there, and the reader stays', async () => {
+    serveHandIn();
     const root = open(review(0), true);
     await press(root.querySelector('.p-shot'));
-    const reader = document.querySelector('.p-read') as HTMLElement;
-    await press(reader.querySelector('.ev-reader-decide button.quiet'));
+    await press(inReview());
     await frames(10);
     expect(made).toEqual([]);
-    expect(document.querySelector('.p-read')).not.toBeNull();
-    expect(document.querySelector('.p-read [role="alert"]')?.textContent?.trim()).toBeTruthy();
+    expect(sentBack).toEqual([]);
+    expect(document.querySelector('.rvp-says [data-warn]')?.textContent?.trim()).toBeTruthy();
   });
 
   it('its sheet says how many comments go with it and the button says Devolver con ellos', async () => {
@@ -312,9 +479,9 @@ describe('Devolver on the phone', () => {
     await press(dock(root));
     await frames(5);
     const sheet = document.querySelector('.p-sb') as HTMLElement;
-    expect(sheet.textContent).toMatch(/2 comentarios/);
+    expect(sheet.textContent).toMatch(/2 notas/);
     expect(named(sheet, /^Enviar$/)).toBeUndefined();
-    await press(named(sheet, /^Devolver con 2 comentarios$/));
+    await press(named(sheet, /^Devolver con 2 notas$/));
     await frames(5);
     expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
   });

@@ -119,35 +119,6 @@ describe('EvidenceReader', () => {
     expect(html(plain)).toContain('Click a line');
   });
 
-  it('keeps the line a note begun was on, after the reader closed and opened again (DR3-16)', () => {
-    const note = { onSend: async () => true };
-    const diff = files[1] as Evidence;
-    const html = renderToStaticMarkup(
-      <EvidenceReader
-        evidence={files}
-        at={1}
-        onAt={() => {}}
-        phone
-        note={note}
-        draft="Esto no"
-        draftPick={{ id: diff.id, pick: { line: 3 } }}
-      />,
-    );
-    expect(html).toContain('Note on line 3');
-    // On another file it is a note on that file as a whole.
-    const other = renderToStaticMarkup(
-      <EvidenceReader
-        evidence={files}
-        at={2}
-        onAt={() => {}}
-        phone
-        note={note}
-        draftPick={{ id: diff.id, pick: { line: 3 } }}
-      />,
-    );
-    expect(other).toContain('Note on the whole file');
-  });
-
   it('shows the notes left on the file, where they are, and lets the open review change them (P5-3)', () => {
     const image = files[0] as Evidence;
     const left = (note: number, text: string, extra: object = {}) => ({
@@ -185,20 +156,37 @@ describe('EvidenceReader', () => {
     expect(html.match(/>Remove</g)?.length).toBe(1);
   });
 
-  it('on the phone stacks the note above the moves in one foot, never one over the other (DR2-10)', () => {
+  it('on the phone holds the note in the sheet’s foot (DR2-10)', () => {
     const note = { onSend: async () => true };
-    const decide = { seen: 1, approve: { label: 'Approve', onClick: () => {} } };
     const phone = renderToStaticMarkup(
-      <EvidenceReader evidence={files} at={1} onAt={() => {}} phone note={note} decide={decide} />,
+      <EvidenceReader evidence={files} at={1} onAt={() => {}} phone note={note} />,
     );
     const foot = phone.slice(phone.indexOf('class="ev-reader-foot"'));
     expect(phone).toContain('class="ev-reader-foot"');
     expect(foot.indexOf('ev-reader-note')).toBeGreaterThan(0);
-    expect(foot.indexOf('ev-reader-decide')).toBeGreaterThan(foot.indexOf('ev-reader-note'));
     const desk = renderToStaticMarkup(
-      <EvidenceReader evidence={files} at={1} onAt={() => {}} note={note} decide={decide} />,
+      <EvidenceReader evidence={files} at={1} onAt={() => {}} note={note} />,
     );
     expect(desk).not.toContain('ev-reader-foot');
+  });
+
+  // R2 (field study 4): the files hang on a lane of nodes under the bar, a node a tap to its file.
+  it('draws the phone’s lane of files, the one shown marked, and none for one file', () => {
+    const phone = renderToStaticMarkup(
+      <EvidenceReader evidence={files} at={1} onAt={() => {}} phone />,
+    );
+    const nodes = [...phone.matchAll(/<button[^>]*class="ev-node"[^>]*>/g)].map((m) => m[0]);
+    expect(nodes).toHaveLength(files.length);
+    expect(nodes[1]).toContain('aria-current="true"');
+    expect(nodes[0]).not.toContain('aria-current');
+    expect(
+      renderToStaticMarkup(
+        <EvidenceReader evidence={files.slice(0, 1)} at={0} onAt={() => {}} phone />,
+      ),
+    ).not.toContain('ev-lane');
+    expect(
+      renderToStaticMarkup(<EvidenceReader evidence={files} at={0} onAt={() => {}} />),
+    ).not.toContain('ev-lane');
   });
 
   // P5-R3-7: on a 412 x 784 phone the note box and the moves took 45% of the sheet, and a picture

@@ -1,10 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import {
+  discardNote,
   type Flushed,
   fits,
   flush,
+  moveNote,
+  type NoteStamp,
   type QueuedCapture,
   type QueueStore,
+  rewriteNote,
   sendWith,
   serialFlush,
 } from './capture-queue.ts';
@@ -71,6 +75,29 @@ export async function discard(id: string): Promise<void> {
   await reload();
 }
 
+// A change to a queued review note is kept first and sent at once: false when it could not be kept.
+async function changeNote(change: () => Promise<void>): Promise<boolean> {
+  try {
+    await change();
+  } catch {
+    return false;
+  }
+  await reload();
+  void askBackgroundSync();
+  void flushQueue();
+  return true;
+}
+
+export const rewriteQueuedNote = (capture: QueuedCapture, text: string) =>
+  changeNote(() => rewriteNote(store, capture, text));
+
+// What Descartar does on anything queued.
+export const discardQueued = (capture: QueuedCapture) =>
+  capture.review ? changeNote(() => discardNote(store, capture)) : discard(capture.id);
+
+export const moveQueuedNote = (capture: QueuedCapture, on: NoteStamp) =>
+  changeNote(() => moveNote(store, capture, on));
+
 // Starts watching for the moments to send: once, as the app starts. `flushed` hears what went.
 export function startQueue(flushed: (out: Flushed) => void): void {
   onFlushed = flushed;
@@ -95,6 +122,9 @@ const subscribe = (fn: () => void) => {
   return () => listeners.delete(fn);
 };
 const snapshot = () => view;
+
+// What waits as last read, for a reading that is no component's.
+export const queueNow = (): QueueView => view;
 
 export function useQueue(): QueueView {
   return useSyncExternalStore(subscribe, snapshot, snapshot);

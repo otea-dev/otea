@@ -52,6 +52,45 @@ export const itemV2 = {
     one: 'dejaste {count} nota sin enviar',
     other: 'dejaste {count} notas sin enviar',
   },
+  'iv2.reason.flagged': {
+    one: '{count} marcado para cambiar',
+    other: '{count} marcados para cambiar',
+  },
+  'iv2.again.flagged': {
+    one: 'Marcaste {count} para cambiar',
+    other: 'Marcaste {count} para cambiar',
+  },
+  'iv2.reason.drafts': {
+    one: '{count} nota sin guardar',
+    other: '{count} notas sin guardar',
+  },
+  'iv2.again.drafts': {
+    one: 'Escribiste {count} nota sin guardar',
+    other: 'Escribiste {count} notas sin guardar',
+  },
+  'iv2.reason.refused': {
+    one: '{count} nota no se envió',
+    other: '{count} notas no se enviaron',
+  },
+  'iv2.again.refused': {
+    one: 'Tu equipo no aceptó {count} nota',
+    other: 'Tu equipo no aceptó {count} notas',
+  },
+  'iv2.reason.waiting': { one: '{count} nota en cola', other: '{count} notas en cola' },
+  'iv2.again.waiting': {
+    one: '{count} nota todavía no llegó a tu equipo',
+    other: '{count} notas todavía no llegaron a tu equipo',
+  },
+  'iv2.reason.verdicts': {
+    one: '{count} veredicto sin guardar',
+    other: '{count} veredictos sin guardar',
+  },
+  'iv2.again.verdicts': {
+    one: '{count} veredicto que diste no llegó a tu equipo',
+    other: '{count} veredictos que diste no llegaron a tu equipo',
+  },
+  'iv2.reason.unread': 'Falta leer qué queda por ver',
+  'iv2.again.unread': 'Otea no ha leído todavía qué falta por ver',
   'iv2.ask.any': '¿{action} igual?',
   'iv2.again.required': {
     one: 'Falta {count} parte obligatoria',

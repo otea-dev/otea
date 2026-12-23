@@ -11,7 +11,7 @@ import { isClosed, positionOf } from '../../../src/core/board/engine.ts';
 import type { BoardDefinition } from '../../../src/core/board/model.ts';
 import { waitsOf } from '../actions.ts';
 import { evidenceFileUrl, fetchItem } from '../api.ts';
-import { typeOfItem, useApp } from '../app/context.tsx';
+import { typeOfItem, useApp, useAppAround } from '../app/context.tsx';
 import { setTriageCard } from '../assistant/triage-card.ts';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
 import { blindPartsOf, diffOrigin, sideWord } from '../evidence.ts';
@@ -26,10 +26,10 @@ import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
 import { anim } from '../motion/anim.ts';
 import { Choreo, part } from '../motion/choreo.ts';
 import { reduced } from '../motion/reduced.ts';
-import { BottomSheet } from '../phone/BottomSheet.tsx';
 import { keepRevealed } from '../phone/reveal.ts';
 import { stateWord, valueWord } from '../preset-words.ts';
 import { approvalWaitWords } from '../refusals.ts';
+import { roundOf } from '../rounds.ts';
 import {
   approvalGate,
   cardFigures,
@@ -71,7 +71,7 @@ import {
   type ItemBoardBlock,
   shortGroupCaution,
 } from '../views/detail/board-item.ts';
-import { shortTitle, toastOf } from '../views/detail/frame.ts';
+import { toastOf } from '../views/detail/frame.ts';
 import { draftWaitsOf } from '../views/detail/moves.ts';
 import { draftKeyOf, draftStore, keepDraft } from '../views/detail/note-draft.ts';
 import { threadOf } from '../views/detail/notes.ts';
@@ -79,11 +79,15 @@ import { diffSummary } from '../views/detail/PhoneDiff.tsx';
 import { askPick } from '../views/detail/pick-intent.ts';
 import { ReviewNotices } from '../views/detail/ReviewNotices.tsx';
 import { noticeIdOf, useReviewNotices } from '../views/detail/review-notices.ts';
+import { useUnseen } from '../views/detail/use-unseen.ts';
+import { v2Caution } from '../views/detail/v2/caution.ts';
 import { DeskReader } from './evidence/DeskReader.tsx';
-import { BlindPick, EvidenceReader, type ReaderNote } from './evidence/EvidenceViewer.tsx';
+import { BlindPick, EvidenceViewer, type ReaderNote } from './evidence/EvidenceViewer.tsx';
 import { Pic } from './evidence/Pic.tsx';
 import { DiffView, useEvidenceText } from './evidence/TextViews.tsx';
 import { NoteText } from './NoteText.tsx';
+import { PhoneReview } from './review/phone/PhoneReview.tsx';
+import { useUnsentIn } from './review/unsent.ts';
 import {
   arriveUnder,
   dropFace,
@@ -133,10 +137,10 @@ function useViews(ids: readonly string[], version: number): ReadonlyMap<string, 
 }
 
 const NO_BLIND: ReadonlySet<string> = new Set();
-const NONE_OPENED: ReadonlySet<number> = new Set();
+const fileView = (file: Evidence) => <EvidenceViewer evidence={file} phone />;
 
-// The card's pictures read larger, from a tap: the phone's reader (a sheet from below) or the
-// desk's, over the card, with the same viewer the item's page opens (zoom, before against after).
+// The card's pictures read larger, from a tap: the phone's review or the desk's, over the card, the
+// same the item's page opens (zoom, before against after), with no decision of its own.
 // Only the card's own pictures are in it: the item's other files are a tap on «abrir el ítem» away
 // (D-2bef05: on the phone they were 75 px wide and nothing enlarged them).
 function FigureReader({
@@ -152,22 +156,18 @@ function FigureReader({
 }) {
   const phone = usePhone();
   if (!phone) {
-    return (
-      <DeskReader open onClose={onClose} evidence={files} at={at} onAt={onAt} seen={NONE_OPENED} />
-    );
+    return <DeskReader open onClose={onClose} evidence={files} at={at} onAt={onAt} />;
   }
   return (
-    <BottomSheet
+    <PhoneReview
       open
-      label={t('phone.r.reader')}
-      title={t('phone.r.reader')}
-      className="p-sb p-read"
       onClose={onClose}
-    >
-      <div data-i="">
-        <EvidenceReader evidence={files} at={at} onAt={onAt} phone />
-      </div>
-    </BottomSheet>
+      files={files}
+      at={at}
+      onAt={onAt}
+      canNote={false}
+      renderFile={fileView}
+    />
   );
 }
 
@@ -514,6 +514,33 @@ function planOf(view: ItemView | undefined, round: RoundShown): TriagePlan | und
   });
 }
 
+// What Aprobar says on a card, the same as the item's page says (v2Caution): the server's count of
+// what was not seen and marked to change, the notes of the review that go with no send-back, what a
+// closed review holds that no send took, and what the step requires. Null when there is nothing to
+// say.
+function useCardCaution(item: Item, view: ItemView | undefined, group: string | null) {
+  const counted = useUnseen(item.id, true, item.updatedAt);
+  const unsent = useUnsentIn(useAppAround()?.project?.id, item.id);
+  const block = (view as (ItemView & { board?: ItemBoardBlock }) | undefined)?.board;
+  const at = view ? positionOf(view.state) : null;
+  // The review's notes of the round under review, as the card's own reader holds them pending.
+  const notes =
+    view && at && !isClosed(at)
+      ? threadOf(block, view.events).filter(
+          (n) => n.review !== undefined && n.step === at.step && n.round === roundOf(item, []),
+        ).length
+      : 0;
+  return v2Caution({
+    group,
+    unseen: counted ? { n: counted.unopened, total: counted.total } : undefined,
+    unread: !counted,
+    flagged: counted?.flagged,
+    notes,
+    ...unsent,
+    action: t('triage.approve'),
+  });
+}
+
 export function TriCard({
   item,
   under,
@@ -544,20 +571,22 @@ export function TriCard({
   // The card under the top one waits complete (inert): it is the same card, brought forward.
   const ready = !!plan;
 
-  // Aprobar with a group short asks once: the first approval says the line and is held, the next
-  // one for the same line goes through. Anything that changes the line asks again.
+  // Aprobar with a group short, or with what the review holds back (files not seen or marked to
+  // change, notes that go with no send-back), asks once: the first approval says the line and is
+  // held, the next one for the same line goes through. Anything that changes the line asks again.
   const [warned, setWarned] = useState<string | null>(null);
-  const line = round.caution ?? null;
+  const line = useCardCaution(item, view, round.caution ?? null);
   // Once nothing is short, what was asked is forgotten: a group that falls short again asks again.
   useEffect(() => {
     if (line === null) setWarned(null);
   }, [line]);
-  const askFirst = (): boolean => {
-    if (line === null || warned === line) return false;
+  // The second click of a double-click or a double-tap is no answer to what was asked.
+  const askFirst = (how?: { detail: number }): boolean => {
+    if (line === null || (warned === line && (how?.detail ?? 0) <= 1)) return false;
     setWarned(line);
     return true;
   };
-  const approve = () => {
+  const approve = (how?: { detail: number }) => {
     if (pick) {
       askPick(item.id);
       onOpen();
@@ -565,7 +594,7 @@ export function TriCard({
     }
     if (!forward) return;
     setNoteFor(null);
-    if (askFirst()) return;
+    if (askFirst(how)) return;
     if (forward.reasonRequired) setNotes(true);
     else onDecide('approve');
   };
@@ -737,6 +766,10 @@ export function TriCard({
           disabled={!ready || !(forward || pick) || settling}
           data-settling={settling ? '' : undefined}
           onClick={approve}
+          // A key held down clicks again and again: only the first press counts.
+          onKeyDown={(e) => {
+            if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+          }}
           aria-describedby={
             blocked
               ? waitId
@@ -1217,7 +1250,7 @@ export function Triage() {
         : kind === 'approve'
           ? t('triage.toastApprove', { state })
           : t('triage.toastSend');
-      app.move(id, move.to, reason, msg).catch((error: unknown) => {
+      app.move(id, move.to, reason, msg, undefined, shown?.view?.handIn).catch((error: unknown) => {
         toast({
           msg: error instanceof Error ? error.message : t('common.failed'),
           id,

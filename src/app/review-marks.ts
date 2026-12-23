@@ -4,7 +4,7 @@ import type { Actor } from '../core/item.ts';
 import { joinTransaction } from '../store/database.ts';
 import { findEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
-import { newestRound } from './hand-in-rounds.ts';
+import { handInIdOf, newestRound } from './hand-in-rounds.ts';
 import { requireItem, systemClock } from './items.ts';
 
 // What the person judged of each file of a hand-in (seen, ok, has to change), on the desk or the
@@ -41,6 +41,11 @@ export type MarkInput = {
   seen?: boolean;
   // ok or fix; null takes it back.
   verdict?: Verdict | null;
+  // Said by a phone, which may have written it long before it arrives: when the verdict it had read
+  // was given (null for none). A «needs a change» given since is not replaced.
+  knownAt?: string | null;
+  // The hand-off a phone said it on, for one it sends late: refused, with its round, on any other.
+  handoff?: string;
   actor: Actor;
   surface?: string;
 };
@@ -51,6 +56,14 @@ export function setReviewMark(ctx: Context, input: MarkInput, now = systemClock)
   joinTransaction(ctx.db, () => {
     const item = requireItem(ctx.db, input.id);
     const round = input.round ?? newestRound(ctx, item);
+    if (
+      input.handoff !== undefined &&
+      (input.handoff !== handInIdOf(ctx, item) || round !== newestRound(ctx, item))
+    )
+      throw new OteaError(
+        'hand_in_moved',
+        `${item.id}: evidence #${input.evidence} was judged on another hand-in than the one on it now`,
+      );
     const file = findEvidence(ctx.db, input.evidence);
     if (!file || file.itemId !== item.id)
       throw new OteaError('not_found', `${item.id} has no evidence #${input.evidence}`);
@@ -61,6 +74,12 @@ export function setReviewMark(ctx: Context, input: MarkInput, now = systemClock)
       .sort((a, b) => b.round - a.round)[0];
     const seenAt = was?.seenAt ?? null;
     const verdict = input.verdict === undefined ? (was?.verdict ?? null) : input.verdict;
+    const replaces = was?.verdict === 'fix' && verdict !== 'fix';
+    if (replaces && input.knownAt !== undefined && was.verdictAt !== input.knownAt)
+      throw new OteaError(
+        'mark_moved_on',
+        `${item.id}: evidence #${input.evidence} was marked «needs a change» since it was read`,
+      );
     // A verdict says the file was looked at.
     const looked = input.seen === true || verdict !== null || seenAt !== null;
     const next = {

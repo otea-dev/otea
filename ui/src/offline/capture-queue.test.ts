@@ -206,7 +206,11 @@ describe('sendWith', () => {
     const send = sendWith(
       answer(422, { error: { code: 'invalid_fields', message: 'Needs a title' } }),
     );
-    expect(await send(capture('a', 1))).toEqual({ kind: 'refused', message: 'Needs a title' });
+    expect(await send(capture('a', 1))).toEqual({
+      kind: 'refused',
+      message: 'Needs a title',
+      code: 'invalid_fields',
+    });
   });
 });
 
@@ -324,5 +328,40 @@ describe('captureId', () => {
     const id = captureId((b) => b.fill(171));
     expect(id).toBe(`cap-${'ab'.repeat(16)}`);
     expect(captureId()).not.toBe(captureId());
+  });
+});
+
+describe('a review note in the queue', () => {
+  const review = capture('cap-9', 1, {
+    board: '',
+    type: '',
+    fields: {},
+    project: 'p2-abc',
+    review: {
+      item: 'CAM-3',
+      text: 'El botón queda tapado\nen el segundo fotograma',
+      anchor: { evidence: 7, place: { kind: 'time', seconds: 1.4, frame: 35 } },
+    },
+  });
+
+  it('is sent as a note on its item, under its id, so a resend leaves one note', () => {
+    const { url, init } = captureRequest(review);
+    expect(url).toBe('/p/p2-abc/api/items/CAM-3/notes');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['idempotency-key']).toBe('cap-9');
+    expect(headers['x-otea-project']).toBe('p2-abc');
+    expect(headers['x-otea-ui']).toBe('1');
+    expect(JSON.parse(String(init.body))).toEqual({
+      text: review.review?.text,
+      anchor: review.review?.anchor,
+      // Which writing of the note this is: a later one changes it (src/server/note-once.ts).
+      rev: 1,
+    });
+    expect(titleOf(review)).toBe('El botón queda tapado');
+  });
+
+  it('reads the thread the server answers with as sent', async () => {
+    const send = sendWith(async () => new Response(JSON.stringify({ item: 'CAM-3', notes: [] })));
+    expect(await send(review)).toEqual({ kind: 'made', item: 'CAM-3' });
   });
 });

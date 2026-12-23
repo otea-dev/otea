@@ -319,13 +319,11 @@ export const detail = {
   'evidence.prevFile': 'Archivo anterior',
   'evidence.nextFile': 'Archivo siguiente',
   'evidence.ofFiles': '{n} de {total}',
-  'evidence.seenOf': 'Visto {n} de {total}',
   'evidence.reader.title': 'Lector',
   'evidence.reader.open': 'Leer uno a uno',
   'evidence.reader.openAt': 'Leer {file} en el lector',
   'evidence.reader.close': 'Cerrar',
   'evidence.reader.files': 'Archivos',
-  'evidence.reader.opened': 'abierto',
   'evidence.reader.side': 'Lado «{side}» de un antes y después.',
   'evidence.reader.compare': 'Comparar antes y después',
   'evidence.reader.unopened': {
@@ -359,15 +357,14 @@ export const detail = {
   'notes.pick.hintFile': 'Este tipo de archivo se comenta entero, sin marcar una parte.',
   'notes.pick.inLine': 'En una línea…',
   'notes.pick.inNode': 'En un nodo…',
-  'notes.review.waiting': 'Comentario de tu revisión.',
+  'notes.review.waiting': 'Nota de tu revisión.',
   'notes.review.phone':
-    'Un comentario que dejes va con la devolución; si apruebas, queda como nota de esta ronda.',
+    'Una nota que dejes va con la devolución; si apruebas, queda como nota de esta ronda.',
   'notes.review.goes': 'Va con la devolución; si apruebas, queda como nota de esta ronda.',
-  'notes.review.saved': 'Comentario guardado en «{title}»: va con la devolución.',
+  'notes.review.saved': 'Nota guardada en «{title}»: va con la devolución.',
   'notes.review.notice': {
-    one: '{count} comentario va con la devolución; si apruebas, queda como nota de esta ronda.',
-    other:
-      '{count} comentarios van con la devolución; si apruebas, quedan como notas de esta ronda.',
+    one: '{count} nota va con la devolución; si apruebas, queda como nota de esta ronda.',
+    other: '{count} notas van con la devolución; si apruebas, quedan como notas de esta ronda.',
   },
   'notes.pick.pageZone': 'una zona de la página {n}',
   'notes.pick.pagePoint': 'un punto de la página {n}',
@@ -397,19 +394,15 @@ export const detail = {
   // The box of a send-back, and the reader's Devolver: the comments already left go with it, more
   // words are optional, and the button says what it does.
   'notes.back.lead': {
-    one: 'Tu comentario ya va con la devolución. Si quieres, escribe algo más: es opcional.',
-    other:
-      'Tus {count} comentarios ya van con la devolución. Si quieres, escribe algo más: es opcional.',
+    one: 'Tu nota ya va con la devolución. Si quieres, escribe algo más: es opcional.',
+    other: 'Tus {count} notas ya van con la devolución. Si quieres, escribe algo más: es opcional.',
   },
-  'notes.back.leadNone':
-    'Todavía no dejaste comentarios en los archivos: escribe qué hay que cambiar.',
+  'notes.back.leadNone': 'Todavía no dejaste notas en los archivos: escribe qué hay que cambiar.',
   'notes.back.send': {
-    one: 'Devolver con {count} comentario',
-    other: 'Devolver con {count} comentarios',
+    one: 'Devolver con {count} nota',
+    other: 'Devolver con {count} notas',
   },
   'notes.back.sendPlain': 'Devolver',
-  'notes.back.needs':
-    'No se devolvió: deja un comentario en un archivo o escribe qué hay que cambiar.',
   'notes.left.edit': 'Editar',
   'notes.left.remove': 'Quitar',
   'notes.left.save': 'Guardar',
@@ -652,14 +645,14 @@ export const detail = {
   'pick.recommended': 'recomendada',
   'pick.drops': 'lo descarta',
   'pick.later': 'lo deja aparte',
-  'pick.comment': 'Un comentario para el agente (opcional)',
+  'pick.comment': 'Una nota para el agente (opcional)',
   'pick.placeholder': 'Por qué esta, qué tener en cuenta…',
   'pick.none': 'Elige una opción para seguir.',
   'pick.to': 'Elegir → {step}',
   'pick.close': 'Elegir y cerrar',
   'pick.verb': 'Eliges {option}',
   'pick.open': 'Elegir una opción…',
-  'pick.yourComment': 'Tu comentario',
+  'pick.yourComment': 'Tu nota',
   'sheet.ago': 'hace {time}',
   'sheet.d.title': 'Detalles',
   'sheet.d.doer': 'Quién lo hace',
@@ -1165,8 +1158,8 @@ export const detail = {
   'notes.hand': 'Que conteste tus notas',
   'notes.round.live': { one: '{count} nota en el hilo', other: '{count} notas en el hilo' },
   'notes.round.review': {
-    one: '{count} comentario de tu revisión',
-    other: '{count} comentarios de tu revisión',
+    one: '{count} nota de tu revisión',
+    other: '{count} notas de tu revisión',
   },
   'notes.review.withBack': {
     one: 'va con la devolución',

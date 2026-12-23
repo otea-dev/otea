@@ -77,11 +77,11 @@ describe('the box of Devolver… on a Triage card', () => {
     const { root, onDecide } = open(2);
     await press(buttonNamed(root, 'Devolver…'));
     const box = root.querySelector('.tri-notes') as HTMLElement;
-    expect(box.textContent).toMatch(/2 comentarios/);
+    expect(box.textContent).toMatch(/2 notas/);
     expect(box.textContent).toMatch(/opcional/i);
     expect(buttonNamed(box, 'Enviar')).toBeUndefined();
 
-    await press(buttonNamed(box, 'Devolver con 2 comentarios'));
+    await press(buttonNamed(box, 'Devolver con 2 notas'));
     expect(onDecide).toHaveBeenCalledWith('send', '');
   });
 

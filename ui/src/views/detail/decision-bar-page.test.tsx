@@ -3,6 +3,7 @@ import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creatures } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
+import { changeDrafts, forgetDraftsForTests } from '../../components/review/unsent.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, settle, stubServer, typeInto } from '../../test-dom.tsx';
@@ -79,6 +80,35 @@ const file = (id: number, module: string, filename: string): Evidence => ({
 });
 
 const two = [file(1, 'eart', 'a.png'), file(2, 'eswamp', 'b.png')];
+// The server's reading of the round: the desk's review approves only what it can tell it shows.
+const serveHandIn = (files: Evidence[], progress?: Record<string, number>) =>
+  stubServer((path) =>
+    path.endsWith('/hand-in')
+      ? {
+          ...(progress ? { progress } : {}),
+          item: 'CRI-1',
+          round: 1,
+          handoff: 'sconcept:3',
+          rounds: [1],
+          items: files.map((f) => ({
+            evidence: f.id,
+            filename: f.filename,
+            kind: f.kind,
+            module: f.module,
+            role: 'single',
+            sha256: f.sha256,
+            size: f.size,
+            change: 'new',
+            changed: true,
+            how: 'none',
+            delta: { bytes: 0 },
+            mark: { seen: false, seenAt: null, verdict: null },
+            facts: {},
+          })),
+        }
+      : undefined,
+  );
+
 const review = (evidence: Evidence[], relations: RelatedItem[] = []): ItemView =>
   ({
     id: 'CRI-1',
@@ -111,6 +141,7 @@ const review = (evidence: Evidence[], relations: RelatedItem[] = []): ItemView =
 let page: Mounted | undefined;
 // Every move asked of the server, and whether it refuses the next one.
 let made: string[];
+let noted: string[];
 let refuse: boolean;
 let now: number;
 let swap: (item: ItemView) => void = () => undefined;
@@ -118,6 +149,7 @@ let swap: (item: ItemView) => void = () => undefined;
 beforeEach(() => {
   setLanguage('es');
   made = [];
+  noted = [];
   refuse = false;
   // Only the clock is faked: a second press is judged by how long after the question it came.
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -143,7 +175,9 @@ const app = (phone: boolean): App =>
     collections: [criaturas],
     phone,
     route: { view: 'toca', item: 'CRI-1' },
-    note: async () => undefined,
+    note: async (_id, text) => {
+      noted.push(text);
+    },
     move: async (_id, to) => {
       made.push(to);
       if (refuse) throw new Error('refused');
@@ -217,6 +251,49 @@ describe('the decision bar on the item page', () => {
     expect(statusIn(root)).toBe('2 de 2 sin ver');
   });
 
+  it('asks before approving a delivery with a file marked to change, on the desk and the phone', async () => {
+    for (const phone of [false, true]) {
+      made = [];
+      serveHandIn(two, { total: 2, seen: 2, unseen: 0, same: 0, ok: 0, fix: 1 });
+      open(review(two), phone);
+      await settle();
+      const approve = () => document.querySelector<HTMLButtonElement>('[data-move="sanimate"]');
+      await click(approve());
+      await frames();
+      expect(made).toEqual([]);
+      expect(document.body.textContent).toContain('1 marcado para cambiar');
+      later(ARM_GUARD_MS + 50);
+      await click(approve());
+      await frames();
+      expect(made).toEqual(['sanimate']);
+      page?.unmount();
+    }
+  });
+
+  it('asks before approving over words a closed review holds and no send took', async () => {
+    for (const phone of [false, true]) {
+      made = [];
+      forgetDraftsForTests();
+      serveHandIn(two, { total: 2, seen: 2, unseen: 0, same: 0, ok: 0, fix: 0 });
+      changeDrafts(app(phone).project?.id, 'CRI-1', (drafts) =>
+        drafts.set('1:x', { text: 'Sube el título' }),
+      );
+      open(review(two), phone);
+      await settle();
+      const approve = () => document.querySelector<HTMLButtonElement>('[data-move="sanimate"]');
+      await click(approve());
+      await frames();
+      expect(made).toEqual([]);
+      expect(document.body.textContent).toContain('1 nota sin guardar');
+      later(ARM_GUARD_MS + 50);
+      await click(approve());
+      await frames();
+      expect(made).toEqual(['sanimate']);
+      page?.unmount();
+    }
+    forgetDraftsForTests();
+  });
+
   it('is the page’s one decision row: Aprobar and Devolver stand nowhere else on the desk', () => {
     const root = open(review(two));
     for (const to of ['sanimate', 'sconcept']) {
@@ -224,6 +301,14 @@ describe('the decision bar on the item page', () => {
       expect(found).toHaveLength(1);
       expect(found[0]?.closest('.d-decide')).not.toBeNull();
     }
+  });
+
+  it('says a thumbnail that did not load, never the browser’s broken picture', async () => {
+    const root = open(review(two));
+    await act(async () => {
+      root.querySelector('.iv2-th img')?.dispatchEvent(new Event('error'));
+    });
+    expect(root.querySelector('.iv2-th .ev-freed-thumb')?.textContent).toContain('a.png');
   });
 
   it('counts the files of the round once each: two files are «2 de 2» and «2 archivos»', () => {
@@ -381,10 +466,11 @@ describe('the decision bar on the item page', () => {
 
   for (const phone of [false, true]) {
     it(`takes no slow double-click and no held Enter for the second press in the ${phone ? 'phone' : 'desk'} reader`, async () => {
+      serveHandIn(two);
       const root = open(review(two), phone);
       await press(root.querySelector(phone ? '.p-shot' : '.iv2-review'));
       const approve = () =>
-        document.querySelector<HTMLButtonElement>('.ev-reader-decide .btn.primary');
+        document.querySelector<HTMLButtonElement>(phone ? '.rvp .btn.primary' : '.rv-approve');
 
       await click(approve());
       later(ARM_GUARD_MS + 100);
@@ -401,26 +487,58 @@ describe('the decision bar on the item page', () => {
     });
   }
 
-  for (const phone of [false, true]) {
-    it(`counts a note typed in the ${phone ? 'phone' : 'desk'} reader before it approves`, async () => {
-      // One file, opened by the reader: nothing else is left to ask about.
-      const root = open(review([file(1, 'eart', 'a.png')]), phone);
-      await press(root.querySelector(phone ? '.p-shot' : '.iv2-review'));
-      const reader = () => document.querySelector<HTMLElement>('.ev-reader-decide');
-      const approve = () => reader()?.querySelector<HTMLButtonElement>('.btn.primary');
-      await typeInto(document.querySelector('.ev-reader-note textarea'), 'Falta el borde.');
+  it('counts a note typed in the phone reader before it approves', async () => {
+    // One file, opened by the review: nothing else is left to ask about.
+    const files = [file(1, 'eart', 'a.png')];
+    serveHandIn(files);
+    const root = open(review(files), true);
+    await press(root.querySelector('.p-shot'));
+    const inReview = (text: RegExp) =>
+      [...document.querySelectorAll<HTMLButtonElement>('.rvp button')].find((b) =>
+        text.test(b.getAttribute('aria-label') ?? b.textContent ?? ''),
+      );
+    const approve = () => document.querySelector<HTMLButtonElement>('.rvp .btn.primary');
+    await press(inReview(/^Notas$/));
+    await press(inReview(/Anotar el archivo/));
+    await typeInto(document.querySelector('.rvp-note textarea'), 'Falta el borde.');
+    await press(inReview(/Guardar nota/));
 
-      await click(approve());
-      await frames();
-      expect(made).toEqual([]);
-      expect(reader()?.querySelector('[role="alert"]')?.textContent).toMatch(/nota/);
+    await click(approve());
+    await frames();
+    expect(made).toEqual([]);
+    expect(document.querySelector('.rvp-says [data-warn]')?.textContent).toMatch(/nota/);
 
-      later(ARM_GUARD_MS + 100);
-      await click(approve());
-      await frames();
-      expect(made).toEqual(['sanimate']);
+    later(ARM_GUARD_MS + 100);
+    await click(approve());
+    await frames();
+    expect(made).toEqual(['sanimate']);
+  });
+
+  it('counts a note typed in the desk review before it approves, and keeps it as a note', async () => {
+    const files = [file(1, 'eart', 'a.png')];
+    serveHandIn(files);
+    const root = open(review(files));
+    await press(root.querySelector('.iv2-review'));
+    const dialog = () => document.querySelector<HTMLElement>('.rv');
+    const approve = () => dialog()?.querySelector<HTMLButtonElement>('.rv-approve');
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true }));
     });
-  }
+    await settle();
+    await typeInto(dialog()?.querySelector('.rv-composer textarea'), 'Falta el borde.');
+
+    await click(approve());
+    await frames();
+    expect(made).toEqual([]);
+    expect(dialog()?.querySelector('.rv-say')?.textContent).toMatch(/nota/);
+
+    later(ARM_GUARD_MS + 100);
+    await click(approve());
+    await frames();
+    expect(made).toEqual(['sanimate']);
+    // Typed and never saved: it stays on the item as a note of the round, never lost.
+    expect(noted).toEqual(['Falta el borde.']);
+  });
 
   it('counts the branch’s own lines in other words than the bar’s notices', () => {
     def.parts.ebranch = {

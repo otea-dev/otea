@@ -34,12 +34,15 @@ const MoveBody = z.object({
   to: z.string().min(1),
   reason: z.string().optional(),
   choice: z.object({ option: z.string().min(1), comment: z.string().optional() }).optional(),
+  // The hand-off a review's approval looked at.
+  handoff: z.string().optional(),
 });
 
 export type MoveRequest = {
   to: string;
   reason?: string;
   choice?: { option: string; comment?: string };
+  handoff?: string;
 };
 
 const UndoBody = z.union([
@@ -116,9 +119,10 @@ export async function moveRequest(c: Context): Promise<MoveRequest> {
       'Expected {"to": string, "reason"?: string, "choice"?: {"option": string, "comment"?: string}}',
     );
   }
-  const { to, reason, choice } = parsed.data;
+  const { to, reason, choice, handoff } = parsed.data;
   return {
     to,
+    ...(handoff === undefined ? {} : { handoff }),
     ...(reason === undefined ? {} : { reason }),
     ...(choice === undefined
       ? {}
@@ -597,6 +601,27 @@ export type NoteAnchorRequest = {
 
 export type NoteRequest = { text: string; anchor?: NoteAnchorRequest };
 
+// A phone's note: what it was written on, and, sent again under the same key, which writing of it
+// this is (1 the first) or that it was taken back (server/note-once.ts).
+const PhoneNoteBody = NoteBody.extend({
+  on: z
+    .object({
+      round: z.number().int().positive(),
+      handoff: z.string(),
+      phase: z.enum(['review', 'work']),
+    })
+    .nullable()
+    .optional(),
+  rev: z.number().int().positive().optional(),
+  withdraw: z.boolean().optional(),
+});
+
+export type PhoneNoteRequest = NoteRequest & {
+  on?: { round: number; handoff: string; phase: 'review' | 'work' } | null;
+  rev?: number;
+  withdraw?: boolean;
+};
+
 const AnswerBody = z.object({ text: z.string() });
 
 // The person's answer to an agent's question: its text.
@@ -677,18 +702,23 @@ export async function waiveRequest(c: Context): Promise<{ part: string; reason?:
 }
 
 // A note from the person to the agent at work: its text, and the evidence it is on, if any.
-export async function noteRequest(c: Context): Promise<NoteRequest> {
+export async function noteRequest(c: Context): Promise<PhoneNoteRequest> {
   const raw: unknown = await c.req.json().catch(() => undefined);
-  const parsed = NoteBody.safeParse(raw);
+  const parsed = PhoneNoteBody.safeParse(raw);
   if (!parsed.success)
     throw new RejectedRequest(
       400,
       'invalid_body',
       'Expected {"text": string, "anchor"?: {"evidence": number, "seconds"?: number, "line"?: number, "quote"?: string, "whole"?: boolean, "node"?: string, "x"?: number, "y"?: number, "w"?: number, "h"?: number, "place"?: {"kind": "zone" | "lines" | "text" | "cell" | "path" | "time" | "node" | "item", ...}, "round"?: number}}',
     );
-  const { text, anchor } = parsed.data;
-  if (anchor === undefined) return { text };
-  return { text, anchor: anchorOf(anchor) };
+  const { text, anchor, on, rev, withdraw } = parsed.data;
+  return {
+    text,
+    ...(anchor === undefined ? {} : { anchor: anchorOf(anchor) }),
+    ...(on === undefined ? {} : { on }),
+    ...(rev === undefined ? {} : { rev }),
+    ...(withdraw === undefined ? {} : { withdraw }),
+  };
 }
 
 // A note's anchor as the app takes it: what the request holds of it, nothing else.
@@ -756,6 +786,8 @@ const MarkBody = z.object({
   // null takes the verdict back.
   verdict: VerdictBody.nullable().optional(),
   round: z.number().int().positive().optional(),
+  // The hand-off a phone said it on, for one it sends late.
+  handoff: z.string().max(200).optional(),
 });
 
 export type MarkRequest = {
@@ -763,20 +795,26 @@ export type MarkRequest = {
   seen?: boolean;
   verdict?: 'ok' | 'fix' | null;
   round?: number;
+  knownAt?: string | null;
+  handoff?: string;
 };
+
+const SaidMarkBody = MarkBody.extend({ knownAt: z.string().max(64).nullable().optional() });
 
 // A file of a hand-in the person looked at, or judged: seen, ok or has to change.
 export async function markRequest(c: Context): Promise<MarkRequest> {
   const raw: unknown = await c.req.json().catch(() => undefined);
-  const parsed = MarkBody.safeParse(raw);
+  const parsed = SaidMarkBody.safeParse(raw);
   if (!parsed.success)
     throw new RejectedRequest(
       400,
       'invalid_body',
       'Expected {"evidence": number, "seen"?: boolean, "verdict"?: "ok" | "fix" | null, "round"?: number}',
     );
-  const { evidence, seen, verdict, round } = parsed.data;
+  const { evidence, seen, verdict, round, knownAt, handoff } = parsed.data;
   return {
+    ...(handoff === undefined ? {} : { handoff }),
+    ...(knownAt === undefined ? {} : { knownAt }),
     evidence,
     ...(seen === undefined ? {} : { seen }),
     ...(verdict === undefined ? {} : { verdict }),
@@ -789,10 +827,14 @@ const SendBackBody = z.object({
   round: z.number().int().positive(),
   notes: z.array(NoteBody).max(200),
   verdicts: z
-    .array(MarkBody.omit({ round: true }))
+    .array(MarkBody.omit({ round: true, handoff: true }))
     .max(1000)
     .optional(),
   reason: z.string().optional(),
+  // The way back picked, where the page offers several.
+  to: z.string().optional(),
+  // The hand-off the review read.
+  handoff: z.string().optional(),
 });
 
 export type SendBackRequest = {
@@ -800,6 +842,8 @@ export type SendBackRequest = {
   notes: { text: string; anchor?: NoteAnchorRequest }[];
   verdicts: { evidence: number; seen?: boolean; verdict?: 'ok' | 'fix' | null }[];
   reason?: string;
+  to?: string;
+  handoff?: string;
 };
 
 // The person's send-back of a review as one request: all its notes, the verdicts given, and why.
@@ -812,9 +856,11 @@ export async function sendBackRequest(c: Context): Promise<SendBackRequest> {
       'invalid_body',
       'Expected {"round": number, "notes": [{"text": string, "anchor"?: {…as a note}}], "verdicts"?: [{"evidence": number, "verdict"?: "ok" | "fix" | null, "seen"?: boolean}], "reason"?: string}',
     );
-  const { round, notes, verdicts, reason } = parsed.data;
+  const { round, notes, verdicts, reason, to, handoff } = parsed.data;
   return {
     round,
+    ...(to === undefined ? {} : { to }),
+    ...(handoff === undefined ? {} : { handoff }),
     notes: notes.map(({ text, anchor }) => ({
       text,
       ...(anchor === undefined ? {} : { anchor: anchorOf(anchor) }),

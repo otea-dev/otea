@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { moment, type NoteAnchor } from '../../../../src/core/board/notes.ts';
 import { isFreed } from '../../components/evidence/Freed.tsx';
 import { notePick, pickWords, READ_AT } from '../../components/evidence/reader-pick.ts';
@@ -63,12 +63,20 @@ export function Thumb({
   filename: string;
 }) {
   const url = useFileUrl();
-  // A freed file is drawn as the lines of text of any file, never a broken picture.
+  // A freed file, or a picture that did not load (files are not kept for offline), is drawn as the
+  // lines of text of any file, never a broken picture.
   const kept = evidence && !isFreed(evidence) ? evidence : undefined;
-  if (kept?.kind === 'image')
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!failed) return undefined;
+    const again = () => setFailed(false);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [failed]);
+  if (kept?.kind === 'image' && !failed)
     return (
       <span className="nt-tb">
-        <img src={url(kept)} alt="" loading="lazy" />
+        <img src={url(kept)} alt="" loading="lazy" onError={() => setFailed(true)} />
       </span>
     );
   if (kept?.kind === 'video')
@@ -116,9 +124,13 @@ function Cite({ anchor, evidence }: { anchor: NoteAnchor; evidence: Evidence | u
           : t('notes.cite', { file: anchor.filename })
       }
       onClick={() => {
-        if (inside) {
+        // The typed place too: a cell or a path says where only there.
+        const cited =
+          anchor.place && !['item', 'time'].includes(anchor.place.kind) ? anchor.place : undefined;
+        if (inside || cited) {
+          const pick = { ...inside, ...(cited ? { cited } : {}) };
           window.dispatchEvent(
-            new CustomEvent(READ_AT, { detail: { evidence: anchor.evidence, pick: inside } }),
+            new CustomEvent(READ_AT, { detail: { evidence: anchor.evidence, pick } }),
           );
           return;
         }

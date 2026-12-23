@@ -4,8 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ago, item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
-import { stubServer } from '../test-dom.tsx';
+import { nothingLeft, settle, stubServer } from '../test-dom.tsx';
 import type { ItemView, Move } from '../types.ts';
+import { changeDrafts, forgetDraftsForTests } from './review/unsent.ts';
 import { TriCard } from './Triage.tsx';
 
 // P5-F1: approving from the phone's Triage did not ask when an "at least N of" group of the
@@ -66,9 +67,9 @@ function draw(caution: string | null) {
 const approve = (el: HTMLElement) =>
   [...el.querySelectorAll('button')].find((b) => b.textContent === 'Aprobar');
 
-// The card asks the PC about the attached diff: answered as a server with nothing to say.
+// The card asks the PC what is left to see: answered with nothing left.
 beforeEach(() => {
-  stubServer();
+  stubServer(nothingLeft);
 });
 
 afterEach(() => {
@@ -80,9 +81,10 @@ afterEach(() => {
 });
 
 describe('Aprobar on a Triage card with a group short', () => {
-  it('asks once with the line, and the second press approves', () => {
+  it('asks once with the line, and the second press approves', async () => {
     setLanguage('es');
     const { into } = draw(LINE);
+    await settle();
     act(() => approve(into)?.click());
     expect(decisions).toEqual([]);
     expect(into.querySelector('.tc-caution')?.textContent).toContain(LINE);
@@ -90,25 +92,74 @@ describe('Aprobar on a Triage card with a group short', () => {
     expect(decisions).toEqual(['approve']);
   });
 
-  it('asks again when what was short changed meanwhile', () => {
+  it('asks again when what was short changed meanwhile', async () => {
     setLanguage('es');
     const { into, render } = draw(LINE);
+    await settle();
     act(() => approve(into)?.click());
     render('Pruebas tiene 1 de 2');
     act(() => approve(into)?.click());
     expect(decisions).toEqual([]);
   });
 
-  it('approves at once when nothing is short', () => {
+  it('asks before approving while what is left to see is not read', async () => {
     setLanguage('es');
+    stubServer((path) => (path.endsWith('/hand-in') ? {} : undefined));
     const { into } = draw(null);
+    await settle();
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual([]);
+    expect(into.querySelector('.tc-caution')?.textContent).toContain(
+      'Otea no ha leído todavía qué falta por ver',
+    );
     act(() => approve(into)?.click());
     expect(decisions).toEqual(['approve']);
   });
 
-  it('forgets what it asked once the group is met, and asks again if it falls short again', () => {
+  it('approves at once when nothing is short', async () => {
+    setLanguage('es');
+    const { into } = draw(null);
+    await settle();
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual(['approve']);
+  });
+
+  it('holds a card whose review marked a file to change, and says so before approving', async () => {
+    setLanguage('es');
+    stubServer((path) =>
+      path.endsWith('/hand-in')
+        ? { progress: { total: 2, seen: 2, unseen: 0, same: 0, ok: 0, fix: 1 } }
+        : undefined,
+    );
+    const { into } = draw(null);
+    await settle();
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual([]);
+    expect(into.querySelector('.tc-caution')?.textContent).toContain('Marcaste 1 para cambiar');
+    // The second click of a double-click is no answer to it.
+    act(() => {
+      approve(into)?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    });
+    expect(decisions).toEqual([]);
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual(['approve']);
+  });
+
+  it('holds a card over words a closed review holds and no send took', async () => {
+    setLanguage('es');
+    changeDrafts(undefined, 'IDE-2', (drafts) => drafts.set('1:x', { text: 'Falta el índice' }));
+    const { into } = draw(null);
+    await settle();
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual([]);
+    expect(into.querySelector('.tc-caution')?.textContent).toContain('1 nota sin guardar');
+    forgetDraftsForTests();
+  });
+
+  it('forgets what it asked once the group is met, and asks again if it falls short again', async () => {
     setLanguage('es');
     const { into, render } = draw(LINE);
+    await settle();
     act(() => approve(into)?.click());
     expect(into.querySelector('.tc-caution')).not.toBeNull();
     render(null);
@@ -152,9 +203,10 @@ describe('a swipe to approve on a Triage card with a group short', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('holds the first swipe and says the line, and the second swipe approves', () => {
+  it('holds the first swipe and says the line, and the second swipe approves', async () => {
     setLanguage('es');
     const { into } = draw(LINE);
+    await settle();
     swipe(cardOf(into), 220);
     expect(decisions).toEqual([]);
     expect(into.querySelector('.tc-caution')?.textContent).toContain(LINE);
@@ -162,9 +214,10 @@ describe('a swipe to approve on a Triage card with a group short', () => {
     expect(decisions).toEqual(['approve']);
   });
 
-  it('swipes out at once when nothing is short', () => {
+  it('swipes out at once when nothing is short', async () => {
     setLanguage('es');
     const { into } = draw(null);
+    await settle();
     swipe(cardOf(into), 220);
     expect(decisions).toEqual(['approve']);
   });
@@ -172,9 +225,10 @@ describe('a swipe to approve on a Triage card with a group short', () => {
   // D-a4bb3f (rc10, U8): dragging the mouse over the delivery's text, to select it, approved the
   // change twice with the diff unopened. A mouse or a trackpad drags no card: it selects. Approving
   // takes the button, or a finger's deliberate swipe, which has its Deshacer.
-  it('is never made by a mouse drag, which selects text instead', () => {
+  it('is never made by a mouse drag, which selects text instead', async () => {
     setLanguage('es');
     const { into } = draw(null);
+    await settle();
     swipe(cardOf(into), 220, 'mouse');
     swipe(cardOf(into), -220, 'mouse');
     expect(decisions).toEqual([]);

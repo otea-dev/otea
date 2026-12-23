@@ -75,6 +75,10 @@ export const EXIT_CODES: Readonly<Record<'ok' | FailureCode, number>> = {
   // The project's assistant is another agent that is connected now.
   assistant_taken: 12,
   board_conflict: 4,
+  // The person's review marks alone: no command of an agent writes one.
+  mark_moved_on: 4,
+  // What a phone sends late: no command of an agent writes it.
+  hand_in_moved: 4,
   // A phone transport that cannot carry a phone yet: Tailscale not ready, the Otea relay.
   transport_unavailable: 20,
   // An item of an archived board: it is read-only until the person restores the board in Studio.
