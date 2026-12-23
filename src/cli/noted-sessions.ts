@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { withRegistry } from '../app/home.ts';
+import { oteaHome, withRegistry } from '../app/home.ts';
 import { localProjects, machineDir, withMachine } from '../app/machine.ts';
 import { identityOf } from '../app/process-start.ts';
 import { databasePath, oteaDir } from '../app/project.ts';
@@ -40,18 +40,50 @@ function localDatabases(start: string): string[] {
   }
 }
 
-function databases(cwd: string): string[] {
+// Whether a read failed because another process holds the file (SQLITE_BUSY, SQLITE_LOCKED): it may
+// well be read a moment later, so no command goes on without it.
+function isBusy(error: unknown): boolean {
+  const { errcode } = error as { errcode?: number };
+  return errcode !== undefined && [5, 6].includes(errcode & 0xff);
+}
+
+// The projects one of this computer's two lists names. A list that cannot be read stops the command
+// as a project's data does, unless the command goes on without that file and it is not just busy.
+function listed(file: string, read: () => string[], without: (path: string) => boolean): string[] {
+  try {
+    return read();
+  } catch (error) {
+    if (!isBusy(error) && without(file)) return [];
+    throw new OteaError(
+      'forbidden',
+      `Otea could not read ${file} to see whether an agent's session runs this command, so it did not do it: ${(error as Error).message}. Run it again; if that file is damaged, restore it from a copy`,
+    );
+  }
+}
+
+function databases(cwd: string, without: (path: string) => boolean): string[] {
   const env = process.env;
-  const registered = withRegistry(env, (registry) =>
-    selectRegisteredProjects(registry).map(({ dataDir }) => databasePath(dataDir)),
+  const registered = listed(
+    join(oteaHome(env), 'registry.db'),
+    () =>
+      withRegistry(env, (registry) =>
+        selectRegisteredProjects(registry).map(({ dataDir }) => databasePath(dataDir)),
+      ) ?? [],
+    without,
   );
-  const served = existsSync(join(machineDir(env), 'machine.db'))
-    ? withMachine(env, localProjects).map(({ root }) => databasePath(oteaDir(root)))
-    : [];
+  const machine = join(machineDir(env), 'machine.db');
+  const served = listed(
+    machine,
+    () =>
+      existsSync(machine)
+        ? withMachine(env, localProjects).map(({ root }) => databasePath(oteaDir(root)))
+        : [],
+    without,
+  );
   const here = [cwd, mainCheckout(cwd), env.OTEA_PROJECT && resolve(cwd, env.OTEA_PROJECT)];
   return [
     ...new Set([
-      ...(registered ?? []),
+      ...registered,
       ...served,
       ...here.flatMap((each) => (each ? localDatabases(each) : [])),
     ]),
@@ -60,11 +92,16 @@ function databases(cwd: string): string[] {
 
 // What to do about a data file that cannot be read.
 function remedy(path: string): string {
-  const id = withRegistry(process.env, (registry) =>
-    selectRegisteredProjects(registry).find(({ dataDir }) => databasePath(dataDir) === path),
-  )?.id;
+  let id: string | undefined;
+  try {
+    id = withRegistry(process.env, (registry) =>
+      selectRegisteredProjects(registry).find(({ dataDir }) => databasePath(dataDir) === path),
+    )?.id;
+  } catch {
+    // The registry cannot be read either: nothing says which project it is.
+  }
   return id === undefined
-    ? 'restore that file from a copy, or move its folder away'
+    ? 'restore that file from a copy'
     : `restore that file from a copy, or delete its project with otea projects delete ${id}`;
 }
 
@@ -83,12 +120,13 @@ function readHarnesses(path: string) {
   }
 }
 
+// False only for a file that cannot be read, never for one that is busy.
 export function canBeRead(path: string): boolean {
   try {
     readHarnesses(path);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return isBusy(error);
   }
 }
 
@@ -98,8 +136,8 @@ export function canBeRead(path: string): boolean {
 function harnessesIn(path: string, without: (path: string) => boolean) {
   try {
     return readHarnesses(path);
-  } catch {
-    if (without(path)) return [];
+  } catch (error) {
+    if (!isBusy(error) && without(path)) return [];
     throw new OteaError(
       'forbidden',
       `Otea could not read a project's data (${path}) to see whether an agent's session runs this command, so it did not do it. Run it again; if that file is damaged, ${remedy(path)}`,
@@ -116,7 +154,7 @@ export function agentSessionAmong(
   without: (path: string) => boolean = () => false,
 ): boolean {
   const byPid = new Map(above.map((row) => [row.pid, row]));
-  return databases(cwd).some((path) =>
+  return databases(cwd, without).some((path) =>
     harnessesIn(path, without).some(({ harness, harnessStarted }) => {
       const row = harness === null ? undefined : byPid.get(harness);
       if (row === undefined || isSystemProcess(row) || isTerminalProgram(row.name)) return false;

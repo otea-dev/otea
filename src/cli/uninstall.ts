@@ -1,18 +1,22 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, parse, resolve } from 'node:path';
+import { basename, dirname, join, parse, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { removeAgentsMd } from '../app/agents.ts';
 import { listProjects } from '../app/home.ts';
-import { databasePath, gitCommonDir, oteaDir } from '../app/project.ts';
+import { databasePath, type Env, gitCommonDir, oteaDir } from '../app/project.ts';
+import { agentsAtWork } from '../app/removal.ts';
 import { reposInside } from '../app/repos.ts';
 import { contains, pathKey } from '../core/path-key.ts';
+import type { RegisteredProject } from '../store/registry.ts';
 import { CommandFailure } from './command.ts';
 import { goneText, inspectServer, stopServer, unresponsiveText } from './daemon.ts';
 import { checkoutRoot } from './gitrepo.ts';
 import { foreignGitHookRunsOtea, removeClaudeHook, removeGitHook } from './hooks.ts';
+import { canBeRead } from './noted-sessions.ts';
+import { readServeFile, SERVE_FILE } from './serve-file.ts';
 
 // What `otea uninstall` did to one thing Otea put on the machine, or would do under --dry-run.
 export type Step = {
@@ -24,6 +28,8 @@ export type Step = {
   kept?: true;
   // Something that went wrong and was reported; the rest of the work went on.
   failed?: true;
+  // The server's file could not be read: whether one runs is not known.
+  unread?: true;
   text: string;
 };
 
@@ -304,6 +310,18 @@ export function uninstallRepos(
 // the step.
 export async function uninstallServer(home: string, main: string, dryRun: boolean): Promise<Step> {
   const none: Step = { what: 'server', changed: false, text: 'No otea serve is running' };
+  const record = join(home, SERVE_FILE);
+  // A file that is there and cannot be read may be a live server's: never «none is running».
+  if (readServeFile(home) === undefined && existsSync(record)) {
+    return {
+      what: 'server',
+      changed: false,
+      unread: true,
+      ...(dryRun ? {} : { failed: true as const }),
+      // A server writes that file in place, so a second run may well read it.
+      text: `Could not read ${record}, so Otea cannot tell whether a server of this home is running. Run this again; if it says the same, quit the Otea app and stop every otea serve (restarting this computer does both), delete that file, which only notes the running server, and run this again`,
+    };
+  }
   try {
     if (dryRun) {
       const state = await inspectServer(home);
@@ -413,7 +431,7 @@ export function dataTargets(
     if (projects === undefined) {
       throw new CommandFailure(
         'forbidden',
-        `${folder} holds a registry.db that cannot be read, so Otea cannot tell what is registered in it: nothing was deleted; delete the folder yourself if it is Otea's home`,
+        `${folder} holds a registry.db that cannot be read, so Otea cannot tell what is registered in it: nothing was deleted. If it is Otea's home, quit Otea first, check that the folder holds nothing else of yours, and delete the folder yourself`,
       );
     }
     const registered = projects.flatMap(({ paths }) => paths.map(({ path }) => path));
@@ -433,6 +451,50 @@ export function dataTargets(
     }
   }
   return targets;
+}
+
+// What the person is told goes with `targets`, beside their records: who is at work in the
+// projects deleted, the projects whose agents could not be read (`unsure`: those among them whose
+// data can be read, so agents may well be at work), and the folders of a local project that hold its
+// items' copies of the code, committed or not.
+export function atRisk(targets: readonly string[]): {
+  agents: string[];
+  unread: string[];
+  unsure: string[];
+  worktrees: string[];
+} {
+  const agents: string[] = [];
+  const unread: string[] = [];
+  const unsure: string[] = [];
+  const worktrees: string[] = [];
+  const look = (env: Env, project: RegisteredProject, root: string) => {
+    const held = agentsAtWork(env, project, root);
+    if (held === null) {
+      unread.push(project.name);
+      if (canBeRead(databasePath(project.dataDir))) unsure.push(project.name);
+    }
+    for (const { name, holding } of held ?? []) {
+      agents.push(`${name} (${holding} ${holding === 1 ? 'item' : 'items'}) in ${project.name}`);
+    }
+  };
+  for (const target of targets) {
+    if (existsSync(join(target, REGISTRY_FILE))) {
+      const env = { ...process.env, OTEA_HOME: target };
+      for (const project of readRegistry(target) ?? []) {
+        // A project whose data is elsewhere is not deleted with this folder.
+        const data = pathKey(real(project.dataDir), process.platform);
+        if (!contains(pathKey(target, process.platform), data)) continue;
+        look(env, project, project.paths.find(({ missing }) => !missing)?.path ?? project.dataDir);
+      }
+    } else {
+      const root = dirname(target);
+      const name = basename(root);
+      look(process.env, { id: name, name, storage: 'local', dataDir: target }, root);
+      const copies = join(target, 'worktrees');
+      if (existsSync(copies) && readdirSync(copies).length > 0) worktrees.push(copies);
+    }
+  }
+  return { agents, unread, unsure, worktrees };
 }
 
 // Deletes what dataTargets named; one that cannot be (in use: EBUSY, EPERM) is reported and the
