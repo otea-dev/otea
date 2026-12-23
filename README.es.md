@@ -44,15 +44,16 @@ otea start
 
 ## Tu primer asistente
 
-1. En el escritorio, entra en **Asistente** (un proyecto sin tableros propios y sin asistente abre ahí) y haz clic en **Copiar el texto** (desde otra vista, **Conectar asistente** abre los mismos pasos; en una terminal, `otea prompt --role assistant` lo imprime).
-2. Abre una sesión nueva de tu agente de programación (Claude Code, Codex, OpenCode o cualquier otro con terminal) en esa misma carpeta del proyecto, pega el texto y envíalo. Si pide permiso, concédele `otea`. En un proyecto nuevo, [Otea prepara la copia de cada agente e integra lo que apruebas](docs/working-with-agents.es.md#cuando-otea-prepara-prueba-e-integra), así que para eso basta `otea`. Concede `git worktree add` y `git push` solo donde los agentes hacen ese trabajo ellos mismos (un proyecto que ya tenías, hasta que lo cambies en Configuración), en tableros que trabajan con ramas o suben código (**Cambios** y **Bugs** lo hacen), o el agente se detiene a mitad de camino, y déjalos fuera si [el git lo manejas tú](docs/working-with-agents.es.md#si-el-git-lo-manejas-tú).
-3. Dale uno o dos minutos, porque lee el proyecto antes de responder por primera vez. Si aún no hay tableros, después te pregunta cómo trabajas y los arma contigo, para que los publiques. Desde ahí pides las cosas en **Asistente** y decides en **Te toca**.
+1. En el escritorio, entra en **Asistente** (un proyecto sin tableros propios y sin asistente abre ahí; desde otra vista, **Conectar asistente** te lleva), elige tu agente de programación (Claude Code, Codex, Antigravity, OpenCode o cualquier otro que hable ACP) y haz clic en **Conectar**. Otea inicia el que tienes instalado, con tu propia cuenta y tu plan, y le escribes ahí mismo.
+2. Escríbele. Lee el proyecto antes de responder por primera vez; si aún no hay tableros, te pregunta cómo trabajas y los arma contigo, para que los publiques. Desde ahí pides las cosas en **Asistente** y decides en **Te toca**.
+
+¿Prefieres abrir el agente tú, o el tuyo no está en la lista? Conéctalo **a mano**: haz clic en **Copiar el texto** (en una terminal, `otea prompt --role assistant` lo imprime) y pégalo en una sesión de tu agente en esa misma carpeta. Puedes pasar de una forma a la otra en **Configuración**, y la conversación sigue ([las dos formas](docs/working-with-agents.es.md#cómo-se-conecta-el-asistente)).
 
 **Los tableros se amoldan a tu forma de trabajar, no al revés.** Las plantillas son un punto de partida. Cuéntale al asistente cómo trabajas y arma los tableros para eso: qué pasos hay, qué necesitas ver antes de aprobar, si usa ramas, quién hace los commits y los push, y qué no debe pasar nunca sin ti. Cuanto más detalle le des, más cerca queda el primer borrador. Nada se usa hasta que lo publicas, y puedes cambiar un tablero después. Para que el asistente diseñe el primero contigo, elige `3` (ningún tablero por ahora) cuando `otea start` pregunte; si ya tienes un tablero, pídele otro al asistente.
 
 **Otea sirve también para planificar, no solo para las tareas que ya tienes.** Para definir un proyecto (una idea, o un plan escrito en otro sitio), díselo a tu asistente: [Para definir un proyecto](docs/getting-started.es.md#para-definir-un-proyecto).
 
-Otea no arranca agentes: el asistente y los agentes que él pida son sesiones de tu propio agente.
+Todo funciona con el agente que ya tienes, con tu cuenta: Otea inicia tu asistente solo después de que lo conectas, y el asistente lanza los agentes de trabajo que necesita, hasta el límite que pongas.
 
 ## Para quién es
 

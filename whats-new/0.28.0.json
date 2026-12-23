@@ -1,0 +1,48 @@
+{
+  "version": "0.28.0",
+  "date": "2026-12-23",
+  "en": {
+    "title": "Your assistant answers right here",
+    "news": [
+      {
+        "title": "Connect it with one press",
+        "text": "Otea opens the agent you already have (Claude Code, Codex, OpenCode, Antigravity or another that speaks ACP), with your own account and plan. No terminal and no text to paste."
+      },
+      {
+        "title": "Its answer, as it writes it",
+        "text": "You read it word by word, with tables, code and diagrams. You can stop it at any moment, and what it had written stays in the conversation."
+      },
+      {
+        "title": "Model, effort and permissions, by your message",
+        "text": "Change them in the message box. When it asks for permission, you answer from the computer or the phone. And if your agent says how much of your plan is left, you see it over Preferences."
+      },
+      {
+        "title": "By hand, just as before",
+        "text": "Projects that already have an assistant stay as they are until you change them in Settings. You can go back whenever you want, with the same conversation."
+      }
+    ],
+    "fixes": []
+  },
+  "es": {
+    "title": "Tu asistente te responde aquí mismo",
+    "news": [
+      {
+        "title": "Conéctalo con un clic",
+        "text": "Otea abre el agente que ya tienes (Claude Code, Codex, OpenCode, Antigravity u otro que hable ACP), con tu propia cuenta y tu plan. Sin terminal y sin pegar ningún texto."
+      },
+      {
+        "title": "Su respuesta, mientras la escribe",
+        "text": "La lees palabra por palabra, con tablas, código y diagramas. Puedes detenerlo en cualquier momento, y lo que llevaba escrito queda en la conversación."
+      },
+      {
+        "title": "Modelo, esfuerzo y permisos, junto a tu mensaje",
+        "text": "Los cambias en la caja de mensajes. Cuando pide permiso, respondes desde el equipo o el teléfono. Y si tu agente dice cuánto queda de tu plan, lo ves encima de Preferencias."
+      },
+      {
+        "title": "A mano, igual que antes",
+        "text": "Los proyectos que ya tienen asistente siguen como están hasta que los cambies en Configuración. Puedes volver cuando quieras, con la misma conversación."
+      }
+    ],
+    "fixes": []
+  }
+}

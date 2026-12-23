@@ -235,16 +235,18 @@ describe('the first steps', () => {
 
   it('of the getting-started pages end with the assistant, in the project folder, in both languages', () => {
     const english = section('docs/getting-started.md', '## Start in 2 minutes');
+    expect(english).toContain('click **Connect**');
+    expect(english).toContain('**Or by hand**');
     expect(english).toContain('otea prompt --role assistant');
     expect(english).toContain('**in that same project folder**');
     expect(english).toContain('`git worktree add` and `git push`');
-    expect(english).toContain('1-2 minutes');
 
     const spanish = section('docs/getting-started.es.md', '## Empieza en 2 minutos');
+    expect(spanish).toContain('haz clic en **Conectar**');
+    expect(spanish).toContain('**O a mano**');
     expect(spanish).toContain('otea prompt --role assistant');
     expect(spanish).toContain('**en esa misma carpeta del proyecto**');
     expect(spanish).toContain('`git worktree add` y `git push`');
-    expect(spanish).toContain('1-2 minutos');
   });
 
   // D-2a14ae (field study s-real): a person who does not code gave up at «npm i -g». The first page
@@ -280,22 +282,25 @@ describe('the first steps', () => {
   });
 
   // The README is where most people land: what it says must be enough to get to a first assistant,
-  // the two ways to install, the macOS command, the permissions, and the one place to go for the rest.
+  // the two ways to install, the macOS command, the two ways to connect it, and the one place to go for
+  // the rest (what to allow an agent opened by hand is there).
   it('of each README are enough to start, and send the rest to the docs', () => {
     const needs: Record<string, string[]> = {
       'README.md': [
         'npm i -g @otea/cli',
         'otea start',
+        '**Connect**',
         'otea prompt --role assistant',
-        'git worktree add',
+        'working-with-agents.md#how-the-assistant-is-connected',
         '**Install the otea command**',
         'https://github.com/otea-dev/otea/releases/latest',
       ],
       'README.es.md': [
         'npm i -g @otea/cli',
         'otea start',
+        '**Conectar**',
         'otea prompt --role assistant',
-        'git worktree add',
+        'working-with-agents.es.md#cómo-se-conecta-el-asistente',
         '**Instalar el comando otea**',
         'https://github.com/otea-dev/otea/releases/latest',
       ],

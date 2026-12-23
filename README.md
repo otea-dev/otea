@@ -44,15 +44,16 @@ otea start
 
 ## Your first assistant
 
-1. On the desk, open **Assistant** (a project with no boards of its own and no assistant opens on it) and click **Copy the text** (from another view, **Connect assistant** opens the same steps; in a terminal, `otea prompt --role assistant` prints it).
-2. Open a new session of your coding agent (Claude Code, Codex, OpenCode or any other with a shell) in that same project folder, paste the text and send it. If it asks for permission, allow `otea`. In a new project [Otea prepares each agent's copy and lands what you approve](docs/working-with-agents.md#when-otea-prepares-checks-and-lands), so `otea` is enough for that. Allow `git worktree add` and `git push` only where the agents do that work themselves (a project you already had, until you switch it in Settings) on boards that work on branches or push (**Changes** and **Bugs** do), or the agent stops halfway, and leave them out if you [handle git yourself](docs/working-with-agents.md#if-you-handle-git-yourself).
-3. Give it a minute or two, because it reads the project before it first answers. With no boards yet, it then asks how you work and drafts them with you, for you to publish. From then on you ask for things in **Assistant** and decide in **Your turn**.
+1. On the desk, open **Assistant** (a project with no boards of its own and no assistant opens on it; from another view, **Connect assistant** takes you there), choose your coding agent (Claude Code, Codex, Antigravity, OpenCode or any other that speaks ACP) and click **Connect**. Otea starts the one you have installed, with your own account and plan, and you write to it right there.
+2. Write to it. It reads the project before it first answers; with no boards yet, it asks how you work and drafts them with you, for you to publish. From then on you ask for things in **Assistant** and decide in **Your turn**.
+
+Would you rather open the agent yourself, or is yours not on the list? Connect it **by hand**: click **Copy the text** (in a terminal, `otea prompt --role assistant` prints it) and paste it into a session of your agent in that same folder. You can change from one way to the other in **Settings**, and the conversation goes on ([the two ways](docs/working-with-agents.md#how-the-assistant-is-connected)).
 
 **The boards fit how you work, not the other way round.** Templates are a starting point. Tell the assistant how you work and it drafts boards for that: which steps there are, what you need to see before you approve, whether it uses branches, who commits and pushes, and what must never happen without you. The more detail you give it, the closer the first draft is. Nothing is in use until you publish it, and you can change a board later. To have the assistant design the first one with you, choose `3` (no board now) when `otea start` asks; if you already have a board, ask the assistant for another.
 
 **Otea is for planning too, not only for tasks you already have.** To define a project (an idea, or a plan written somewhere else), tell your assistant: [To define a project](docs/getting-started.md#to-define-a-project).
 
-Otea does not start agents: the assistant and the workers it asks for are sessions of your own agent.
+Everything runs on the agent you already have, with your account: Otea starts your assistant only after you connect it, and the assistant starts the workers it needs, up to the limit you set.
 
 ## Who it is for
 

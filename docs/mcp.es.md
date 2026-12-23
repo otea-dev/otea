@@ -1,4 +1,4 @@
-<!-- otea-es source=14bda77f85c3 sections=689cc7,c2045d -->
+<!-- otea-es source=afd4e77d07b5 sections=689cc7,505a2a -->
 # Trabajar desde un cliente MCP
 
 `otea mcp` sirve los comandos de agente como herramientas de un servidor del [Model Context Protocol](https://modelcontextprotocol.io) por la entrada y la salida estándar, para que un agente pueda trabajar con Otea sin ejecutar comandos en una terminal. Otea funciona igual con cualquier harness, así que no escribe la configuración de ninguno: el agente agrega el servidor a la suya, a partir de una instrucción que imprime `otea connect`.
@@ -116,4 +116,4 @@ Los seis ejemplos de abajo muestran `command` y `args` como `<command>` y `["<ma
   }
   ```
 
-Un asistente necesita un shell además del servidor: ejecuta `otea prompt` para los textos que da a los agentes de trabajo y al refinador (`prompt` no tiene herramienta), y mantiene `otea wait --assistant` escuchando en segundo plano, algo que una llamada a una herramienta que termina no puede hacer. Un agente de trabajo o un agente único puede trabajar solo con MCP: no necesita terminal.
+Un asistente necesita un shell además del servidor: ejecuta `otea prompt` para los textos que da a los agentes de trabajo y al refinador (`prompt` no tiene herramienta) y, conectado a mano, mantiene `otea wait --assistant` escuchando en segundo plano, algo que una llamada a una herramienta que termina no puede hacer. Un agente de trabajo o un agente único puede trabajar solo con MCP: no necesita terminal.
