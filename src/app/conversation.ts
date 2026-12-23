@@ -80,7 +80,7 @@ import {
   readEvidence,
   recordEvidence,
   refuseChanged,
-  storeFile,
+  storeAttached,
 } from './evidence.ts';
 import { type Clock, requireItem, requireWritableItem, systemClock } from './items.ts';
 import { viewingText } from './message-context.ts';
@@ -159,7 +159,7 @@ function checkedFiles(files: readonly MessageFileInput[]): MessageFileInput[] {
 function keepFiles(project: Project, messageId: number, files: readonly MessageFileInput[]): void {
   for (const { filename, bytes } of files) {
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    storeFile(project.dataDir, sha256, bytes);
+    storeAttached(project, sha256, bytes);
     unfree(project.db, sha256);
     const { kind, contentType } = evidenceTypeOf(filename);
     const file: NewFile = { name: filename, contentType, kind, size: bytes.length, sha256 };

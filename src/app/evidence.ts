@@ -254,7 +254,7 @@ export function readEvidence(path: string): Buffer {
 
 // Written aside and renamed into place, so a reader never sees a partial file. One already there
 // that no longer has these bytes is written again.
-export function storeFile(dataDir: string, sha256: string, bytes: Buffer): boolean {
+function storeFile(dataDir: string, sha256: string, bytes: Buffer): boolean {
   const target = evidenceFile(dataDir, sha256);
   const changed = storedChanged(target, sha256);
   if (existsSync(target) && !changed) return false;
@@ -272,7 +272,7 @@ export function storeFile(dataDir: string, sha256: string, bytes: Buffer): boole
 
 // Stores an attached file, and where it puts a changed one right, what Otea makes from it (its
 // facts and previews) is made again.
-function storeAttached(project: Project, sha256: string, bytes: Buffer): void {
+export function storeAttached(project: Project, sha256: string, bytes: Buffer): void {
   if (storeFile(project.dataDir, sha256, bytes)) {
     remakeFacts(project.db, sha256, systemClock());
   }

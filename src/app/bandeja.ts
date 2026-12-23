@@ -56,7 +56,13 @@ import {
   RETRACT_ANSWER_MS,
   traceAnswer,
 } from './conversation.ts';
-import { COPY_PROBLEM, evidenceFile, namedReadCopy, refuseChanged, storeFile } from './evidence.ts';
+import {
+  COPY_PROBLEM,
+  evidenceFile,
+  namedReadCopy,
+  refuseChanged,
+  storeAttached,
+} from './evidence.ts';
 import { type Clock, requireItem, systemClock } from './items.ts';
 import { listAgents, sessionEnded } from './presence.ts';
 import type { Project } from './project.ts';
@@ -152,7 +158,7 @@ export function captureToBandeja(
     const made = insertEntry(project.db, { name: input.by ?? 'human', text, at, client });
     for (const { filename, bytes } of files) {
       const sha256 = createHash('sha256').update(bytes).digest('hex');
-      storeFile(project.dataDir, sha256, bytes);
+      storeAttached(project, sha256, bytes);
       unfree(project.db, sha256);
       const { kind, contentType } = evidenceTypeOf(filename);
       insertEntryFile(project.db, made, {
