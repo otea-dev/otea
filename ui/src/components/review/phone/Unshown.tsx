@@ -4,7 +4,7 @@ import { mv } from '../words-media.ts';
 // A file that cannot be shown: why, what can be done and, where trying again may help, the button.
 // It is never counted as seen.
 
-export type Why = 'freed' | 'offline' | 'failed' | 'large';
+export type Why = 'freed' | 'changed' | 'offline' | 'failed' | 'large';
 
 export function Unshown({
   why,

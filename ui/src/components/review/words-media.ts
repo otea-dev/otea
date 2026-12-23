@@ -61,6 +61,9 @@ const es: Record<string, Entry> = {
   'unshown.freed': 'El archivo se quitó para liberar espacio.',
   'unshown.freed.round': 'El archivo de la ronda {n} se quitó para liberar espacio.',
   'unshown.freed.then': 'Mientras siga en la papelera, puedes recuperarlo desde el escritorio.',
+  'unshown.changed': 'Este no es el archivo que se entregó.',
+  'unshown.changed.then':
+    'Lo que Otea guardaba cambió después. Devuélvelo y pide el archivo otra vez.',
   'unshown.offline': 'Sin conexión: este archivo no está en el teléfono.',
   'unshown.offline.then': 'Vuelve a probar cuando tu equipo responda.',
   'unshown.failed': 'No se pudo abrir este archivo.',
@@ -183,6 +186,9 @@ const en: Record<string, Entry> = {
   'unshown.freed': 'The file was removed to free space.',
   'unshown.freed.round': 'The file from round {n} was removed to free space.',
   'unshown.freed.then': 'While it is in the trash, you can bring it back from the desk.',
+  'unshown.changed': 'This is not the file that was handed in.',
+  'unshown.changed.then':
+    'What Otea stored was changed afterwards. Send it back and ask for the file again.',
   'unshown.offline': 'No connection: this file is not on the phone.',
   'unshown.offline.then': 'Try again when your computer answers.',
   'unshown.failed': 'This file could not be opened.',

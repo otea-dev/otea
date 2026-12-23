@@ -73,11 +73,13 @@ import { addAssistantSource, requireAssistant } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
 import type { Context } from './context.ts';
 import {
+  COPY_PROBLEM,
   evidenceFile,
-  namedReadPath,
+  namedReadCopy,
   placeFile,
   readEvidence,
   recordEvidence,
+  refuseChanged,
   storeFile,
 } from './evidence.ts';
 import { type Clock, requireItem, requireWritableItem, systemClock } from './items.ts';
@@ -502,8 +504,10 @@ function carryFiles(
     );
     if (fresh.length === 0) continue;
     try {
-      const placed = fresh.map((file) =>
-        placeFile(
+      const placed = fresh.map((file) => {
+        // Changed bytes are never put on an item as the file the person sent.
+        refuseChanged(project.dataDir, file.sha256, file.name);
+        return placeFile(
           project,
           requireWritableItem(project.db, item.id),
           {
@@ -512,8 +516,8 @@ function carryFiles(
           },
           PERSON.actor,
           at,
-        ),
-      );
+        );
+      });
       for (const file of placed) recordEvidence(project, item.id, file, PERSON, at);
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
@@ -1511,11 +1515,12 @@ export function attachmentToServe(
   if (!row || !path || !existsSync(path)) {
     throw new OteaError('not_found', `Attachment "${id}" not found`);
   }
+  refuseChanged(project.dataDir, row.sha256, row.name);
   return { file: row, path };
 }
 
-// A path an agent can open for each attachment of a message: the stored file under the name it came
-// with, in files/m<its number>/.
+// A path an agent can open for each attachment of a message: a copy of the stored file under the
+// name it came with, in files/m<its number>/.
 // A file that cannot be made available (the stored copy is gone, the disk refuses) is a problem noted
 // for it, never an error that stops the rest.
 export function openablePaths(
@@ -1527,12 +1532,12 @@ export function openablePaths(
   for (const message of messages) {
     for (const file of message.attachments) {
       try {
-        const path = namedReadPath(project.dataDir, `m${file.id}`, {
+        const copy = namedReadCopy(project.dataDir, `m${file.id}`, {
           sha256: file.sha256,
           filename: file.name,
         });
-        if (path === undefined) problems.set(file.id, 'the stored file is missing');
-        else paths.set(file.id, path);
+        if ('problem' in copy) problems.set(file.id, COPY_PROBLEM[copy.problem]);
+        else paths.set(file.id, copy.path);
       } catch (error) {
         problems.set(file.id, error instanceof Error ? error.message : String(error));
       }

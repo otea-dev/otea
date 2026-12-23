@@ -17,7 +17,7 @@ Everything is under the Otea home: `$OTEA_HOME`, which defaults to `~/.otea` (on
 | What | Where | Notes |
 | --- | --- | --- |
 | Each project's items, notes, events, boards and agents | `<home>/data/<project id>/otea.db` (SQLite) | One database per project. A project made with `otea init --local` keeps it in `.otea/otea.db` at the repository root instead. |
-| Evidence files (screenshots, logs, anything attached to an item) | `<home>/data/<project id>/evidence/<sha256>` | Stored once by content hash. A copy under the attached name is linked at `files/<number>/<name>` beside it, for agents to open. Each file is capped at 50 MB. |
+| Evidence files (screenshots, logs, anything attached to an item) | `<home>/data/<project id>/evidence/<sha256>` | Stored once by content hash. Agents open a copy under the attached name, at `files/<number>/<name>` beside it, so editing it never changes what was handed in. A stored file that no longer matches its hash is not shown as the one handed in. Each file is capped at 50 MB. |
 | Which folders belong to which project | `<home>/registry.db` | |
 | Paired devices, the browsers signed in, phone settings, notification targets, the local projects the server serves | `<home>/machine.db` | A device's token and a browser session's secret are stored only as a hash. |
 | The sign-in key | `<home>/ui-token` | 32 random bytes, base64url. Created on the first `otea serve` and reused. |

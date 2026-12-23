@@ -295,6 +295,9 @@ export const detail = {
   'evidence.restore': 'Bring it back',
   'evidence.freedMeta': '{size} · attached {date}',
   'evidence.freedImage': '{file}: this image was freed to save disk space.',
+  'evidence.changed':
+    'This is not the file that was handed in: what Otea stored was changed afterwards, so it is not shown',
+  'evidence.changedImage': '{file}: this is not the image that was handed in, so it is not shown.',
   'evidence.md.noImage':
     '{path}: this image is not attached. Attach it under that name to see it here.',
   'evidence.divider': 'Divider between before and after',

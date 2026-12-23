@@ -1,4 +1,4 @@
-<!-- otea-es source=6f2b85d325f2 sections=bcdf86,895ee3,fde480,9fa199,e27a82,073ba8,ae7e49,14b9c3,4628d0,493f52,fce0e1 -->
+<!-- otea-es source=bc63c48bc75f sections=bcdf86,895ee3,ba0100,9fa199,e27a82,073ba8,ae7e49,14b9c3,4628d0,493f52,fce0e1 -->
 # Seguridad y datos
 
 Qué guarda Otea en tu equipo, en qué escucha, qué envía, qué escribe en tus repositorios y cómo quitarlo. Todo lo que dice esta página se leyó del código; si encuentras una línea que ya no coincide con lo que hace Otea, es un error que vale la pena reportar (mira [SECURITY.md](../SECURITY.md)).
@@ -18,7 +18,7 @@ Todo está bajo la carpeta de Otea: `$OTEA_HOME`, que por defecto es `~/.otea` (
 | Qué | Dónde | Notas |
 | --- | --- | --- |
 | Los ítems, notas, eventos, tableros y agentes de cada proyecto | `<home>/data/<project id>/otea.db` (SQLite) | Una base de datos por proyecto. Un proyecto hecho con `otea init --local` la guarda en cambio en `.otea/otea.db`, en la raíz del repositorio. |
-| Archivos de evidencia (capturas, logs, cualquier cosa adjunta a un ítem) | `<home>/data/<project id>/evidence/<sha256>` | Se guarda una vez por hash de contenido. Una copia con el nombre con que se adjuntó queda enlazada en `files/<number>/<name>` a su lado, para que los agentes la abran. Cada archivo tiene un tope de 50 MB. |
+| Archivos de evidencia (capturas, logs, cualquier cosa adjunta a un ítem) | `<home>/data/<project id>/evidence/<sha256>` | Se guarda una vez por hash de contenido. Los agentes abren una copia con el nombre con que se adjuntó, en `files/<number>/<name>` a su lado, así que editarla nunca cambia lo que se entregó. Un archivo guardado que ya no coincide con su hash no se muestra como el entregado. Cada archivo tiene un tope de 50 MB. |
 | Qué carpetas pertenecen a qué proyecto | `<home>/registry.db` | |
 | Dispositivos emparejados, los navegadores con tu sesión, ajustes del teléfono, destinos de los avisos, los proyectos locales que sirve el servidor | `<home>/machine.db` | El token de un dispositivo y el secreto de una sesión de navegador se guardan solo como un hash. |
 | La clave de inicio de sesión | `<home>/ui-token` | 32 bytes aleatorios, en base64url. Se crea en el primer `otea serve` y se reutiliza. |

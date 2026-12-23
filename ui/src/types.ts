@@ -215,6 +215,8 @@ export type Evidence = {
   freedAt?: string;
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
+  // What is stored is no longer the file handed in: said in its place, never drawn.
+  changed?: true;
 };
 
 // A relation as the detail lists it: how it reads from the item, and where the other item stands.

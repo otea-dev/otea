@@ -121,8 +121,8 @@ function freeable(project: Project, env: Env): boolean {
   return true;
 }
 
-// What is made from a stored file and can be made again: its previews, and the copies agents open
-// under its name (files/<entry>/).
+// What is made from a stored file and can be made again: its previews, and the copies agents read
+// under its name (files/<entry>/), which take room of their own.
 const madeFrom = (
   project: Project,
   sha256: string,
@@ -246,8 +246,13 @@ function toTrash(project: Project, found: readonly Closed[], days: number): Clos
   );
 }
 
-const previewBytes = (project: Project, sha256: string): number =>
-  sizeOf(join(project.dataDir, 'previews', sha256)).bytes;
+// What clearing what was made from a file would take off the disk. A link of the file itself (an
+// older version's copy) counts as the file.
+function madeBytes(project: Project, sha256: string, entries: readonly EntryFile[]): number {
+  const { previews, copies } = madeFrom(project, sha256, entries);
+  const blob = evidenceFile(project.dataDir, sha256);
+  return sizeOf([blob, previews, ...copies]).bytes - sizeOf(blob).bytes;
+}
 
 function planOf(project: Project, found: readonly Closed[], days: number): FreePlan {
   const files = toTrash(project, found, days);
@@ -260,7 +265,7 @@ function planOf(project: Project, found: readonly Closed[], days: number): FreeP
     ),
     previews: found
       .filter(({ lived }) => lived >= days * DAY_MS)
-      .reduce((sum, { sha256 }) => sum + previewBytes(project, sha256), 0),
+      .reduce((sum, { sha256, entries }) => sum + madeBytes(project, sha256, entries), 0),
   };
 }
 
@@ -386,18 +391,18 @@ function clearMade(
   return left.length === 0;
 }
 
-// The previews of files whose items have all been closed past the chosen time: they are made again
-// from the file when somebody opens it (app/facts.ts `remakePreviews`), so they need no trash.
+// The previews and read copies of files whose items have all been closed past the chosen time: they
+// are made again from the file when somebody opens it (app/facts.ts `remakePreviews`,
+// app/stored-file.ts), so they need no trash.
 function clearDuePreviews(project: Project, at: string, freed: FreedNow): void {
   transaction(project.db, () => {
     const days = selectFreeAfter(project.db);
     if (days === 'never') return;
-    for (const { sha256, lived } of closedFiles(project)) {
+    for (const { sha256, lived, entries } of closedFiles(project)) {
       // Made again since (somebody opened the file): cleared again, as any that are there.
       if (lived < days * DAY_MS) continue;
-      const previews = join(project.dataDir, 'previews', sha256);
-      if (!there(previews)) continue;
-      clearMade(project, sha256, [], undefined, at, freed);
+      const blob = evidenceFile(project.dataDir, sha256);
+      clearMade(project, sha256, entries, there(blob) ? blob : undefined, at, freed);
     }
   });
 }

@@ -136,18 +136,24 @@ describe('what is freed', () => {
     const { id, picture, note, big } = closedItem();
     const preview = previewOf(picture.sha256, 'image');
     const named = evidenceReadPath(project.dataDir, picture) as string;
-    expect(view().plans[90]).toEqual({ items: 1, files: 2, bytes: HEAVY, previews: PREVIEW });
+    // A read copy takes room of its own, the one of a small file too.
+    const small = evidenceReadPath(project.dataDir, note) as string;
+    const made = PREVIEW + picture.size + note.size;
+    expect(view().plans[90]).toEqual({ items: 1, files: 2, bytes: HEAVY, previews: made });
     const before = sizeOf(project.dataDir).bytes;
 
-    expect(free(90)).toMatchObject({ trashed: { files: 2, bytes: HEAVY }, gone: PREVIEW });
+    const done = free(90);
+    expect(done).toMatchObject({ trashed: { files: 2, bytes: HEAVY }, gone: made });
 
-    // Only the previews have left the disk: the files wait in the trash, and are said apart.
-    expect(before - sizeOf(project.dataDir).bytes).toBe(PREVIEW);
+    // Only the previews and copies have left the disk: the files wait in the trash, and are said
+    // apart.
+    expect(before - sizeOf(project.dataDir).bytes).toBe(made);
+    expect(existsSync(small)).toBe(false);
     expect(stored(picture.sha256) || stored(big.sha256)).toBe(false);
     expect(trashed(picture.sha256) && trashed(big.sha256)).toBe(true);
     expect(existsSync(preview)).toBe(false);
     expect(existsSync(named)).toBe(false);
-    expect(view().freed).toEqual({ files: 0, bytes: PREVIEW, at: NOW() });
+    expect(view().freed).toEqual({ files: 0, bytes: made, at: NOW() });
     const daysLeft = TRASH_DAYS;
     expect(view().trash).toEqual({
       files: 2,
@@ -465,6 +471,14 @@ describe('the trash', () => {
     deleteBoardForever(project, 'berr', { confirm: 'Errores' });
     expect(trashed(picture.sha256) || stored(picture.sha256)).toBe(false);
     expect(view().trash.files).toBe(0);
+  });
+
+  it('takes the read copies with a board deleted for good', () => {
+    const { picture } = closedItem();
+    const copy = evidenceReadPath(project.dataDir, picture) as string;
+    archiveBoard(project, 'berr', { by: you }, at(200));
+    deleteBoardForever(project, 'berr', { confirm: 'Errores' });
+    expect(existsSync(copy)).toBe(false);
   });
 });
 

@@ -123,6 +123,7 @@ import {
   attachEvidence,
   detachEvidence,
   evidenceReadPath,
+  isChanged,
   recordBranchDiff,
 } from '../app/evidence.ts';
 import { firewallKept, firewallLook } from '../app/firewall.ts';
@@ -1768,7 +1769,9 @@ const show: Command = {
         // Each file with a path an agent can open, under its own name (P5-R2-4).
         evidence: shown.evidence.map((entry) => {
           const path = evidenceReadPath(project.dataDir, entry);
-          return path === undefined ? entry : { ...entry, path };
+          if (path !== undefined) return { ...entry, path };
+          // No path to what is not the file handed in: it says so instead.
+          return isChanged(project.dataDir, entry) ? { ...entry, changed: true as const } : entry;
         }),
         events: shown.events.map(({ profile: _profile, ...event }) => event),
         hint: hintFor(project, shown, actor.name, look),

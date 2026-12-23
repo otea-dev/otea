@@ -3,6 +3,7 @@ import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
 import type { ReaderNote } from './EvidenceViewer.tsx';
+import { isFreed } from './Freed.tsx';
 
 // Every file the open item holds, over all its rounds: a viewer reads the earlier version of the
 // file it shows from here (a test report against the run before). Empty outside an item.
@@ -42,8 +43,8 @@ export function earlierOf(all: readonly Evidence[], evidence: Evidence): Evidenc
     .filter(
       (e) =>
         e.id !== evidence.id &&
-        // A freed file has nothing left to compare against.
-        e.freedAt === undefined &&
+        // A freed or changed file has nothing left to compare against.
+        !isFreed(e) &&
         e.filename === evidence.filename &&
         e.createdAt < evidence.createdAt,
     )
@@ -63,16 +64,20 @@ export function useDocImages(): (name: string) => string | undefined {
       .sort((a, b) =>
         a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : b.id - a.id,
       )[0];
-    return found ? fileUrl(found) : undefined;
+    // A changed one is not stood in for by an older file of the name.
+    return found && !found.changed ? fileUrl(found) : undefined;
   };
 }
 
-// What a document says for an image it names that was freed: freed, never «not attached».
+// What a document says for an image it names that was freed or changed: that, never «not
+// attached».
 export function useNoImageWords(): (path: string) => string {
   const all = useContext(ItemEvidence);
   return (path) => {
-    const freed = all.find((e) => e.freedAt !== undefined && e.filename === path.split('/').at(-1));
-    return freed ? t('evidence.freedImage', { file: freed.filename }) : noImageWords(path);
+    const away = all.find((e) => isFreed(e) && e.filename === path.split('/').at(-1));
+    if (!away) return noImageWords(path);
+    const words = away.changed ? 'evidence.changedImage' : 'evidence.freedImage';
+    return t(words, { file: away.filename });
   };
 }
 

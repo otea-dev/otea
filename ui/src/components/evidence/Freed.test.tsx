@@ -50,6 +50,19 @@ describe('a freed file on the item page', () => {
     expect(gone).not.toContain('se borra');
   });
 
+  it('says a file that is not the one handed in the same way, never drawing it', () => {
+    setLanguage('es');
+    const changed: Evidence = { ...freed, changed: true };
+    delete changed.freedAt;
+    const entry = { id: 'shots', module: 'images', variant: 'gallery' } as LayoutEntry;
+    const html = renderToStaticMarkup(
+      <EvidenceModule entry={entry} evidence={[changed]} canWrite onRead={() => undefined} />,
+    );
+    expect(html).toContain('Este no es el archivo que se entregó');
+    expect(html).not.toContain('liberado');
+    expect(html).not.toContain('<img');
+  });
+
   it('says it in the list of files, signed in or not', () => {
     for (const canWrite of [true, false]) {
       const html = renderToStaticMarkup(<EvidenceList evidence={[freed]} canWrite={canWrite} />);

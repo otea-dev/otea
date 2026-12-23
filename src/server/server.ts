@@ -57,6 +57,7 @@ import { diagramForView } from '../app/diagrams.ts';
 import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
+import { markChanged } from '../app/evidence.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
@@ -1323,6 +1324,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         // The Bandeja entry it was refined from, the same way.
         const fromBandeja = bandejaOfItem(project, item.id);
         if (fromBandeja) item = { ...item, fromBandeja };
+        // The page draws no file that is not the one handed in: it says so (read once per file,
+        // again only when it changes).
+        item = { ...item, evidence: markChanged(project.dataDir, item.evidence) };
         if (!item.archived) return c.json(item);
         // An archived board's collection is in no list: the page reads the item's words from here.
         const collection = listCollectionViews(project, { archived: true }).find(
