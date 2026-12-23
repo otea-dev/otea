@@ -51,6 +51,7 @@ import type { Facts } from './facts.ts';
 import { resumedToastOf, toastOf } from './frame.ts';
 import { type MoveChoice, type MovePlan, moveSaysOf, otherMoves } from './moves.ts';
 import { AnchorPicker, countWords, Thread } from './NotesThread.tsx';
+import { draftKeyOf, draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import type { ItemNote } from './notes.ts';
 import { PhoneDiffFiles } from './PhoneDiff.tsx';
 import { PickForm, type PickMade } from './PickForm.tsx';
@@ -968,12 +969,17 @@ export function PhoneItem(p: PhoneItemProps) {
   const roundNotes = leave ? (p.notes?.of(leave.round) ?? []) : [];
   const noteWords = countWords(roundNotes);
 
-  const make = (c: MoveChoice, reason = '', made?: PickMade, on?: string) => {
+  // A move on its way: its box stands until the server answers, and takes no second send.
+  const [sending, setSending] = useState(false);
+  // Whether it went.
+  const make = (c: MoveChoice, reason = '', made?: PickMade, on?: string): Promise<boolean> => {
     const kind = c.deliver ? 'deliver' : c.move.closes === 'done' ? 'close' : c.kind;
     const choice = made
       ? { option: made.option, ...(made.comment ? { comment: made.comment } : {}) }
       : undefined;
-    app
+    setRefused('');
+    setSending(true);
+    return app
       .move(
         item.id,
         c.move.to,
@@ -982,11 +988,22 @@ export function PhoneItem(p: PhoneItemProps) {
         choice,
         made ? made.on : on,
       )
-      .then(() => p.onClose())
-      .catch((error: unknown) => setRefused(refusalOf(error, t('sheet.refused'))));
+      .then(
+        () => {
+          p.onClose();
+          return true;
+        },
+        (error: unknown) => {
+          setRefused(refusalOf(error, t('sheet.refused')));
+          return false;
+        },
+      )
+      .finally(() => setSending(false));
   };
   const ask = (c: MoveChoice) => {
-    setText('');
+    // Words a refusal kept come back.
+    setText(readDraft(draftStore(), draftKeyOf(item.id, c.move.to)));
+    setRefused('');
     setAsking({ choice: c, open: true, on: item.handIn });
   };
   // Keys held down and the clicks of a double-tap are no second press of a held move.
@@ -1007,9 +1024,12 @@ export function PhoneItem(p: PhoneItemProps) {
   const bare = asking?.choice.kind === 'sendback' && !!p.notes?.review?.commented;
   const commentCount = p.notes?.review?.count ?? 0;
   const send = () => {
-    if (!asking?.open || (!text.trim() && !bare)) return;
-    setAsking({ ...asking, open: false });
-    make(asking.choice, text.trim(), undefined, asking.on);
+    if (!asking?.open || sending || (!text.trim() && !bare)) return;
+    const key = draftKeyOf(item.id, asking.choice.move.to);
+    void make(asking.choice, text.trim(), undefined, asking.on).then((went) => {
+      if (went) dropDraft(draftStore(), key);
+      else keepDraft(draftStore(), key, text);
+    });
   };
   const submit = voice.sends(send);
   const submitNote = noteVoice.sends(sendNote);
@@ -1400,7 +1420,10 @@ export function PhoneItem(p: PhoneItemProps) {
                     className="btn primary"
                     aria-haspopup="dialog"
                     aria-expanded={pickOpen}
-                    onClick={() => setPickOpen(true)}
+                    onClick={() => {
+                      setRefused('');
+                      setPickOpen(true);
+                    }}
                   >
                     {t('pick.open')}
                   </button>
@@ -1557,10 +1580,10 @@ export function PhoneItem(p: PhoneItemProps) {
                 ways={picking.ways}
                 handIn={item.handIn}
                 onChoose={(way, made) => {
-                  setPickOpen(false);
+                  if (sending) return;
                   const no = p.refuse?.(way);
                   if (no) setRefused(no);
-                  else make(way, '', made);
+                  else void make(way, '', made);
                 }}
                 says={(way, option) => {
                   const s = moveSaysOf(way, {
@@ -1575,7 +1598,13 @@ export function PhoneItem(p: PhoneItemProps) {
                     </p>
                   );
                 }}
-              />
+              >
+                {refused ? (
+                  <p className="said warn" role="alert">
+                    {refused}
+                  </p>
+                ) : null}
+              </PickForm>
             </div>
           </BottomSheet>
         ) : null}
@@ -1615,6 +1644,11 @@ export function PhoneItem(p: PhoneItemProps) {
             onKeyDown={(e) => sendsOnCtrlEnter(e, submit)}
           />
           {voice.box}
+          {refusal ? (
+            <p className="said warn" role="alert">
+              {refusal}
+            </p>
+          ) : null}
           <div className="p-sb-acts" data-i="">
             <Button
               variant="quiet"
@@ -1628,7 +1662,7 @@ export function PhoneItem(p: PhoneItemProps) {
             {voice.button}
             <Button
               variant="primary"
-              disabled={(!text.trim() && !bare && !voice.listening) || voice.closing}
+              disabled={(!text.trim() && !bare && !voice.listening) || voice.closing || sending}
               onClick={submit}
             >
               {voice.closing

@@ -356,6 +356,17 @@ describe('the tray closing', () => {
 
 describe('a bulk send-back the server refuses', () => {
   it('keeps the reason typed for the next try', async () => {
+    // The receipt stands a while before the moves are offered again.
+    vi.useFakeTimers({
+      toFake: [
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'performance',
+        'setTimeout',
+        'clearTimeout',
+      ],
+      shouldAdvanceTime: true,
+    });
     const read = globalThis.fetch;
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
       init?.method === 'POST'
@@ -370,6 +381,9 @@ describe('a bulk send-back the server refuses', () => {
     await typeInto(root.querySelector('.tnote input'), 'Faltan las pruebas');
     await press(buttonNamed(root, 'Enviar'));
     await runThrough(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
     await press(buttonNamed(root, 'Devolver…'));
 
     expect(root.querySelector<HTMLInputElement>('.tnote input')?.value).toBe('Faltan las pruebas');

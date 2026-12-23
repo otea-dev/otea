@@ -378,12 +378,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   };
   // Where the decision is kept at the foot of the sheet (see `d-decide`).
   const [dock, setDock] = useState<HTMLElement | null>(null);
-  const drop = (choice: DropChoice, reason: string) => {
-    setDropping(false);
-    void app
-      .move(item.id, choice.to, reason, t('bi.drop.done'), undefined, droppingOn.current)
-      .catch(() => undefined);
-  };
+  // The dialog closes itself once this answers; a refusal keeps it open (DropDialog).
+  const drop = (choice: DropChoice, reason: string) =>
+    app.move(item.id, choice.to, reason, t('bi.drop.done'), undefined, droppingOn.current);
   const refuse = (c: MoveChoice) =>
     c.kind === 'approve'
       ? approvalRefusal(item.id, waits)

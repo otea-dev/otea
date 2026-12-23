@@ -178,6 +178,8 @@ export function Tray({
     setWhyOpen(false);
   }
   const [reason, setReason] = useState('');
+  // The reason of a move some item did not take, and which: typed once, offered again for them.
+  const unsent = useRef<{ why: string; ids: readonly string[] }>({ why: '', ids: [] });
   const word = (s: string) => stateWordIn(collection.types, s);
 
   if (want && !present) setPresent(true);
@@ -295,6 +297,10 @@ export function Tray({
       setPhase({ kind: 'run', state, total: order.length, done: i + 1 });
     }
     const count = moved.length;
+    if (why) {
+      const stayed = order.filter((o) => !moved.some((m) => m.id === o.id)).map((o) => o.id);
+      unsent.current = { why: stayed.length ? why : '', ids: stayed };
+    }
     // The receipt stands as long as the notice beside it, never less: it said 6 s while the toast
     // with Deshacer stood 15 (D-1a3b09).
     const stands = noticeDwell(count > 0 ? { undo: () => undefined } : {});
@@ -346,7 +352,8 @@ export function Tray({
 
   const press = (b: TrayButton) => {
     if (b.reason) {
-      setReason('');
+      const again = items.some((it) => unsent.current.ids.includes(it.id));
+      setReason(again ? unsent.current.why : '');
       setPhase({ kind: 'reason', button: b });
     } else run(b, '');
   };
