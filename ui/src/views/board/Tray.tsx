@@ -46,9 +46,10 @@ type Phase =
   | { kind: 'receipt'; text: string; seconds: number };
 
 // The moves each ticked item can take where it stands, read from the server as the detail reads
-// them; keyed by id and state, so a move reads them again.
+// them; keyed by id, state and hand-in, so a move reads them again, and so does a new hand-in,
+// whose files are others.
 type Moves = ReadonlyMap<string, { moves: Move[]; blockers: number; altered: boolean }>;
-const at = (it: Item) => `${it.id}@${it.state}`;
+const at = (it: Item) => `${it.id}@${it.state}@${it.handIn ?? ''}`;
 
 function useMoves(items: readonly Item[]): Moves {
   const [got, setGot] = useState<Moves>(new Map());
@@ -67,7 +68,7 @@ function useMoves(items: readonly Item[]): Moves {
             blockers: openBlockers(view.relations),
             altered: view.altered !== undefined,
           };
-          setGot((m) => new Map(m).set(`${view.id}@${view.state}`, one));
+          setGot((m) => new Map(m).set(at({ ...it, state: view.state }), one));
         },
         () => undefined,
       );
