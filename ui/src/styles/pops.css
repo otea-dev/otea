@@ -131,8 +131,8 @@
 }
 /* The toast has one place per layout. Desk: the middle of the top bar, where only the mark stands
    (the mark gives way while it does, shell.css); a line fits the bar, two lines or the text opened
-   whole grow downward. It is centred on the mark and never reaches a pill nor the assistant's
-   panel: ToastHost measures the room they leave, the same on both sides of the mark
+   whole grow downward. It is centred on the mark and never reaches a pill (while the assistant's
+   panel is open it stands inside it instead): ToastHost measures the room they leave, the same on both sides of the mark
    (--toast-l and --toast-r on the toast, 260 px each side until it has), so it narrows with the
    window; where that is under 320 px (a narrow window, zoom, a long agents pill) it stands just
    under the bar, centred (data-place="under"), as on the phone, and the mark stays. The phone's
@@ -148,6 +148,10 @@
 }
 .toast[data-place="under"] {
   top: 68px;
+}
+/* inside the assistant's panel, under its header (ToastHost measures it) */
+.toast[data-place="panel"] {
+  top: var(--toast-top, 68px);
 }
 /* It hangs from the body, at the layer's height. A review is the whole window and stands over that
    layer (review.css): the toast goes over the review, and on the desk under the review's own bar, so

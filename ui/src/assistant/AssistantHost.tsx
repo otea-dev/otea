@@ -227,13 +227,14 @@ function AssistantPanel() {
   }, [mounted]);
 
   useEscape(open, 'drawer', assistantPanel.close);
-  // While it stands, the toast keeps to the room left of it (pops.css).
+  // While it is open the toast stands inside it (kit/pop/toast.tsx); it goes back to the top bar as
+  // the close starts, not once the panel has gone.
   useEffect(() => {
-    if (!mounted) return;
+    if (!open || !mounted) return;
     const root = document.documentElement;
     root.setAttribute('data-panel', '');
     return () => root.removeAttribute('data-panel');
-  }, [mounted]);
+  }, [open, mounted]);
   if (!mounted) return null;
   const panel = (
     <>
