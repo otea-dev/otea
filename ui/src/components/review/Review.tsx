@@ -744,7 +744,7 @@ function Shell({
         target.closest?.(
           'input, textarea, select, [contenteditable], [role="slider"], .take-back',
         ) ||
-        target.closest?.('.rv-composer, .vc-pop, .vc-sheet, .vc-strip') ||
+        target.closest?.('.rv-composer, .dl-composer, .vc-pop, .vc-sheet, .vc-strip') ||
         composing() ||
         e.metaKey ||
         e.ctrlKey ||
