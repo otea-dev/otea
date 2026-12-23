@@ -280,6 +280,8 @@ describe('uninstall', () => {
       expect((await otea('init', '--template', 'none')).code).toBe(0);
       expect(existsSync(join(home, 'registry.db'))).toBe(true);
       asked = [];
+      // Deleting the data is the person's: here they run it, with no agent's name.
+      otea = cliAt(repo.dir);
     });
 
     afterEach(() => {
