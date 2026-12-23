@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -308,6 +316,35 @@ describe('uninstall', () => {
         expect(refused.err).toContain('an agent never does it');
       }
       expect(existsSync(join(home, 'registry.db'))).toBe(true);
+    });
+
+    it('deletes the data where the machine file is damaged', async () => {
+      writeFileSync(join(home, 'machine.db'), 'not a database');
+
+      const result = await otea('uninstall', '--only', 'machine', '--purge-data', '--yes');
+
+      expect(result.code, result.err).toBe(0);
+      expect(existsSync(join(home, 'registry.db'))).toBe(false);
+    });
+
+    it('says what to do where the registry is damaged, and deletes nothing', async () => {
+      for (const file of ['registry.db-wal', 'registry.db-shm']) {
+        rmSync(join(home, file), { force: true });
+      }
+      writeFileSync(join(home, 'registry.db'), 'not a database');
+
+      const result = await otea('uninstall', '--only', 'machine', '--purge-data', '--yes');
+
+      expect(result.code).toBe(7);
+      expect(result.err).toContain('delete the folder yourself');
+      expect(existsSync(join(home, 'registry.db'))).toBe(true);
+    });
+
+    it('offers an agent no way through the desk, which has none', async () => {
+      const refused = await cliAt(repo.dir, { OTEA_AGENT: 'claude' })('uninstall', '--purge-data');
+
+      expect(refused.err).toContain('in a terminal of their own');
+      expect(refused.err).not.toContain('desk');
     });
 
     it('keeps the data unless asked, and a no at the prompt keeps it too', async () => {
