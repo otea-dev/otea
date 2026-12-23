@@ -1579,11 +1579,13 @@ export function PhoneItem(p: PhoneItemProps) {
                 pick={picking.pick}
                 ways={picking.ways}
                 handIn={item.handIn}
-                onChoose={(way, made) => {
-                  if (sending) return;
+                onChoose={(way, made, by) => {
+                  if (sending) return false;
                   const no = p.refuse?.(way);
                   if (no) setRefused(no);
+                  else if (careful.press(way, by)) return false;
                   else void make(way, '', made);
+                  return undefined;
                 }}
                 says={(way, option) => {
                   const s = moveSaysOf(way, {

@@ -81,7 +81,12 @@ let sent: Sent[];
 beforeEach(() => {
   setLanguage('es');
   seen.board = { id: 'b-dec', version: 1, live } as unknown as StudioBoard;
-  sent = stubServer();
+  // Nothing of the hand-in is left to see, so a pick goes at the first press.
+  sent = stubServer((path) =>
+    path.endsWith('/hand-in')
+      ? { items: [], progress: { total: 0, seen: 0, unseen: 0, same: 0, ok: 0, fix: 0 } }
+      : undefined,
+  );
 });
 afterEach(() => {
   page?.unmount();

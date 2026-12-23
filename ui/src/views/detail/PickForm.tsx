@@ -1,8 +1,10 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/index.ts';
+import type { PressHow } from './caution.ts';
 import type { MoveChoice } from './moves.ts';
 import type { Pick } from './pick.ts';
+import { useHeldKey } from './v2/DecisionBar.tsx';
 
 // The options as buttons, a comment for the agent, and the ways on named for the pick («Elegir →
 // Planificar», «Elegir y cerrar»), each of the same weight: the desk's moves and the phone's sheet
@@ -23,7 +25,8 @@ export function PickForm({
   ways: readonly MoveChoice[];
   // The hand-in the page shows now.
   handIn: string | undefined;
-  onChoose: (way: MoveChoice, made: PickMade) => void;
+  // False when the press is held to be asked about: nothing went, and what was begun stands.
+  onChoose: (way: MoveChoice, made: PickMade, how: PressHow) => boolean | undefined;
   // The line that says what the way hovered or focused does (the first until one is).
   says: (way: MoveChoice, option: string | null) => ReactNode;
   // Under the line: the send-back and the closes, a refusal.
@@ -33,6 +36,7 @@ export function PickForm({
   const [comment, setComment] = useState('');
   const [pointed, setPointed] = useState<MoveChoice | null>(null);
   const shown = pointed ?? ways[0];
+  const keys = useHeldKey();
   // What the person started deciding on, however long the comment takes: one press of a way
   // spends it, so after a refusal the next is made on what is shown then.
   const begun = useRef<{ on: string | undefined } | null>(null);
@@ -83,12 +87,14 @@ export function PickForm({
               data-move={way.move.to}
               onMouseEnter={() => setPointed(way)}
               onFocus={() => setPointed(way)}
-              onClick={() => {
+              onClick={(e) => {
                 if (!option) return;
                 const on = begun.current ? begun.current.on : handIn;
-                begun.current = null;
-                onChoose(way, { option, comment: comment.trim(), on });
+                const made = { option, comment: comment.trim(), on };
+                if (onChoose(way, made, { detail: e.detail, held: keys.held() }) !== false)
+                  begun.current = null;
               }}
+              {...keys.props}
             >
               {way.label}
             </Button>

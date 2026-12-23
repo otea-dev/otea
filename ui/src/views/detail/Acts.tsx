@@ -560,10 +560,12 @@ export function Acts({
         pick={pick.pick}
         ways={pick.ways}
         handIn={item.handIn}
-        onChoose={(way, made) => {
+        onChoose={(way, made, by) => {
           const no = refuse?.(way);
           if (no) setRefused({ k: refusalKey, text: no });
+          else if (ask?.(way, by)) return false;
           else make(way, '', made);
+          return undefined;
         }}
         says={(way, option) => {
           const line = says(way);
@@ -579,6 +581,13 @@ export function Acts({
           </div>
         ) : null}
         <ReviewNotices item={item.id} notices={notices ?? []} />
+        {/* No decision bar here: what was not seen is said once, in the bar's words, and the
+            question asked on a press takes its place. */}
+        {unseen && unseen.n > 0 && !refusedNow ? (
+          <p className="said">
+            {t('iv2.short.unseen', { n: unseen.n, total: unseen.total, count: unseen.total })}
+          </p>
+        ) : null}
         {staying && !refusedNow ? <p className="said">{staying}</p> : null}
         {refusedNow ? (
           <p className="said warn" role="alert">

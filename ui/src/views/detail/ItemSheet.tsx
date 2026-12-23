@@ -820,20 +820,22 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // What the decision bar counts, once, for the desk's bar and the phone's: the files of the round not
   // seen, as the server reads the hand-in (the review and `otea show` say the same count), the parts
   // the step requires that nothing was attached to, and the notes left that go with no send-back.
-  // Only where the hand-in cannot be read, the files not opened here.
+  // Only where the hand-in cannot be read, the files not opened here. A pick approves too: each of
+  // its ways is weighed as Aprobar is.
+  const weighs = (!!approveChoice && deciding) || (!!picking && app.session.canWrite);
   const counted = useUnseen(
     item.id,
-    !!(approveChoice && deciding),
+    weighs,
     `${item.updatedAt}:${item.evidence.map((e) => e.id).join(',')}:${seen.size}:${!!readAt?.open}`,
   );
-  const unseen = approveChoice && deciding ? (counted ?? unopenedOf(reader.files, seen)) : null;
+  const unseen = weighs ? (counted ?? unopenedOf(reader.files, seen)) : null;
   const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
   // An approval asks while it does not know: not read, and nothing not opened here to ask about.
-  const unread = !!(approveChoice && deciding) && counted === undefined && !unseen?.unopened;
+  const unread = weighs && counted === undefined && !unseen?.unopened;
   const barRequired = live ? evidenceGaps(live, item).required.length : 0;
   // What a review marked «needs a change», and what it holds that no send took, is held back here
   // too, with the review closed.
-  const flagged = approveChoice && deciding ? (counted?.flagged ?? 0) : 0;
+  const flagged = weighs ? (counted?.flagged ?? 0) : 0;
   const unsent = useUnsentIn(app.project?.id, item.id);
   const askingLine =
     v2Reason({
