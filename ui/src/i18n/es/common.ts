@@ -390,7 +390,8 @@ export const common = {
   'markup.keys':
     'Las flechas mueven la marca, Alt y las flechas cambian su tamaño, Suprimir la borra, Enter edita su nota.',
   'markup.cannotDraw': 'No se pudo abrir esta imagen: {name}',
-  'markup.words.head': 'Marcas en {name} ({w} × {h} px), con los números dibujados en la imagen:',
-  'markup.words.zone': '{n}. Zona en x {x}, y {y}, de {w} × {h} px: {text}',
-  'markup.words.point': '{n}. Punto en x {x}, y {y}: {text}',
+  'markup.notes.label': 'Notas marcadas en {name}',
+  'markup.from.message': 'Marcado en tu mensaje',
+  'markup.from.note': 'Marcado en tu nota {ref}',
+  'markup.from.item': 'Marcado en {ref}',
 } satisfies Partial<Catalog>;

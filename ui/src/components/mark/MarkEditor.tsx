@@ -11,6 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { MAX_MARK_CHARS } from '../../../../src/core/marks.ts';
 import { t } from '../../i18n/i18n.ts';
 import type { FileDraft } from '../../intake-files.ts';
 import { shownFileName, tooLarge } from '../../intake-files.ts';
@@ -527,6 +528,7 @@ function Board({
                   where={<b>{t('markup.note', { n })}</b>}
                   existing={editing?.text}
                   voice={`mark:${draft.key}:${writing.id ?? 'new'}`}
+                  maxLength={MAX_MARK_CHARS}
                   onDraft={(text) => {
                     typed.current = text;
                   }}

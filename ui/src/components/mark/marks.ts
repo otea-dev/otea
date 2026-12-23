@@ -1,9 +1,10 @@
 // The marks a person puts on a picture they attach (V6): numbered points and zones, a note on each.
-// What is sent is the picture with its marks drawn on it, which any agent can look at, and the notes
-// in words with where each one is, in the pixels of the picture that goes. The numbers run across
-// the pictures of one send, so «3» is one place whatever the files are called.
-// (Prototype: the marking is all in the browser; the server takes a picture and words as before.)
+// What is sent is the picture with its marks drawn on it, which any agent can look at, and with it
+// the notes and where each one is, in the pixels of the picture that goes (src/core/marks.ts keeps
+// them with the file; the person's words go as they typed them). The numbers run across the
+// pictures of one send, so «3» is one place whatever the files are called.
 
+import type { MarksInput } from '../../../../src/core/marks.ts';
 import { t } from '../../i18n/i18n.ts';
 import type { FileDraft } from '../../intake-files.ts';
 import type { Spot } from '../annotate/spot.ts';
@@ -28,8 +29,8 @@ export function numberBefore(drafts: readonly FileDraft[], key: string): number 
   return before;
 }
 
-// A browser draws no canvas past these: a very long capture is sent smaller, and the words give the
-// places in the pixels of what is sent.
+// A browser draws no canvas past these: a very long capture is sent smaller, and the places are
+// given in the pixels of what is sent.
 const MAX_SIDE = 16_000;
 const MAX_AREA = 16_000_000;
 
@@ -40,30 +41,23 @@ export function sentSize(w: number, h: number): { w: number; h: number } {
 
 export type Named = { name: string; marking: Marking; before: number };
 
-// The notes in words: one block for each marked picture.
-export function marksWords(pictures: readonly Named[]): string {
-  return pictures
-    .map(({ name, marking, before }) => {
-      const size = sentSize(marking.w, marking.h);
-      const lines = marking.marks.map((mark, i) => {
-        const px = (percent: number, of: number) => Math.round((percent / 100) * of);
-        const at = {
-          n: before + i + 1,
-          x: px(mark.spot.x, size.w),
-          y: px(mark.spot.y, size.h),
-          text: mark.text.split('\n').join('\n   '),
-        };
-        return mark.spot.w > 0
-          ? t('markup.words.zone', {
-              ...at,
-              w: px(mark.spot.w, size.w),
-              h: px(mark.spot.h, size.h),
-            })
-          : t('markup.words.point', at);
-      });
-      return [t('markup.words.head', { name, w: size.w, h: size.h }), ...lines].join('\n');
-    })
-    .join('\n\n');
+// The notes and their places in the pixels of the picture that goes, as the server takes them: a
+// zone stays inside the picture and is at least a pixel each way, a point has no size.
+export function sentMarks(marking: Marking): MarksInput {
+  const size = sentSize(marking.w, marking.h);
+  const px = (percent: number, of: number) =>
+    Math.min(of, Math.max(0, Math.round((percent / 100) * of)));
+  return {
+    ...size,
+    marks: marking.marks.map(({ spot, text }) => {
+      if (spot.w <= 0) return { x: px(spot.x, size.w), y: px(spot.y, size.h), w: 0, h: 0, text };
+      const x = Math.min(size.w - 1, px(spot.x, size.w));
+      const y = Math.min(size.h - 1, px(spot.y, size.h));
+      const w = Math.min(size.w - x, Math.max(1, px(spot.w, size.w)));
+      const h = Math.min(size.h - y, Math.max(1, px(spot.h, size.h)));
+      return { x, y, w, h, text };
+    }),
+  };
 }
 
 // The colour of what is the person's (tokens.css --you, its light value: the picture is looked at by
@@ -136,33 +130,30 @@ export function sentName(name: string, taken: ReadonlySet<string>): string {
   return made;
 }
 
-export type Sent = { files: File[]; words: string };
+// The files of one send, and the marks of each, in the same order (null for a file with none).
+export type Sent = { files: File[]; marks: (MarksInput | null)[] };
 
-// What goes for these drafts: each marked picture drawn over, the others as they are, and the notes
-// in words. With no marks it is the files themselves and no words.
+// What goes for these drafts: each marked picture drawn over and its notes, the others as they are.
 export async function withMarks(drafts: readonly FileDraft[]): Promise<Sent> {
   const taken = new Set(
     drafts.filter((draft) => marksOf(draft).length === 0).map(({ file }) => file.name),
   );
   const files: File[] = [];
-  const named: Named[] = [];
+  const marks: (MarksInput | null)[] = [];
   for (const draft of drafts) {
     if (!draft.marking || draft.marking.marks.length === 0) {
       files.push(draft.file);
+      marks.push(null);
       continue;
     }
     const name = sentName(draft.file.name, taken);
     taken.add(name);
     const marked = { name, marking: draft.marking, before: numberBefore(drafts, draft.key) };
-    named.push(marked);
     files.push(await burned(draft.file, name, marked));
+    marks.push(sentMarks(draft.marking));
   }
-  return { files, words: marksWords(named) };
+  return { files, marks };
 }
-
-// The person's words, then what they noted on the pictures.
-export const wordsWith = (text: string, marks: string): string =>
-  [text, marks].filter((part) => part !== '').join('\n\n');
 
 // What makes a send another one: its files and what is marked on them.
 export const sendSignature = (drafts: readonly FileDraft[]): unknown[] =>

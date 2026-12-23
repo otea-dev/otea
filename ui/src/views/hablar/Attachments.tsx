@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { attachmentUrl } from '../../api.ts';
 import { fileViewOf } from '../../components/evidence/file-view.ts';
+import { MarkNotes } from '../../components/mark/MarkNotes.tsx';
 import { isPicture, type MessageFile } from '../../conversation.ts';
 import { t } from '../../i18n/i18n.ts';
 import { extensionOf, shownFileName, sizeLabel } from '../../intake-files.ts';
@@ -84,8 +85,17 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
   const reading = shown !== null && isMarkdown(shown);
   return (
     <div className="hb-files">
-      {files.map((file) =>
-        isPicture(file) ? (
+      {files.map((file) => {
+        if (!isPicture(file)) {
+          return (
+            <Chip
+              key={file.id}
+              file={file}
+              {...(isMarkdown(file) ? { onOpen: () => show(file) } : {})}
+            />
+          );
+        }
+        const picture = (
           <button
             key={file.id}
             type="button"
@@ -95,14 +105,17 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
           >
             <img src={attachmentUrl(file.id)} alt={file.name} loading="lazy" />
           </button>
+        );
+        // What the person marked on it is read beneath it.
+        return file.marks ? (
+          <div key={file.id} className="hb-marked">
+            {picture}
+            <MarkNotes marks={file.marks} name={file.name} />
+          </div>
         ) : (
-          <Chip
-            key={file.id}
-            file={file}
-            {...(isMarkdown(file) ? { onOpen: () => show(file) } : {})}
-          />
-        ),
-      )}
+          picture
+        );
+      })}
       <Dialog
         open={open !== null}
         label={shown?.name ?? t('hablar.picture', { name: '' })}
@@ -111,6 +124,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
         onClose={() => setOpen(null)}
       >
         {shown && !reading ? <img src={attachmentUrl(shown.id)} alt={shown.name} data-i /> : null}
+        {shown?.marks && !reading ? <MarkNotes marks={shown.marks} name={shown.name} /> : null}
         {shown && reading ? (
           text === 'loading' || text === 'failed' ? (
             <p className="t-cap" aria-busy={text === 'loading'}>

@@ -397,3 +397,66 @@
     display: none;
   }
 }
+
+/* ---- the notes of a marked picture, to read, under it ---- */
+.zm-notes {
+  text-align: start;
+}
+.zm-notes ol {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.zm-notes li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.zm-n {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--you);
+  color: var(--on-you);
+  font: 600 11px / 1 var(--mono);
+}
+/* Their words as they typed them, lines and all; a long one without a space still wraps. */
+.zm-t {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.zm-from {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* A marked picture and its notes take their own row among the files of a message or a note. */
+.hb-marked,
+.bn-files li:has(.zm-notes) {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.bn-files a:has(img) {
+  width: max-content;
+}
+.dialog.hb-big:has(.zm-notes) img {
+  max-height: calc(100dvh - 320px);
+}
+.dialog.hb-big .zm-notes {
+  max-height: 130px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}

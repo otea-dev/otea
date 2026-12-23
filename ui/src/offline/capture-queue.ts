@@ -7,6 +7,7 @@
 // (idb-queue.ts, sendCapture), maps and fakes in the tests. Nothing in here is ever dropped but by
 // a send the PC took, or by the person (Descartar).
 
+import type { MarksInput } from '../../../src/core/marks.ts';
 import { SURFACE_HEADER } from '../../../src/core/surface.ts';
 import type { NoteAnchorInput } from '../api.ts';
 import { apiUrl } from '../base.ts';
@@ -19,10 +20,11 @@ export type QueuedPhoto = {
   role: string;
   // The part it goes to, when the board has several that take a photo.
   module?: string;
+  marks?: MarksInput;
 };
 
-// A file that came with a quick note.
-export type QueuedFile = { name: string; type: string; bytes: ArrayBuffer };
+// A file that came with a quick note, with what was marked on it.
+export type QueuedFile = { name: string; type: string; bytes: ArrayBuffer; marks?: MarksInput };
 
 // A quick note (Nuevo ítem · Nota rápida): free text and files, sent to the Bandeja instead of
 // being created on a board. Its board, type and fields are empty.
@@ -279,8 +281,11 @@ export function captureRequest(capture: QueuedCapture): { init: RequestInit; url
     };
   }
   const form = new FormData();
-  const place =
-    photo.module === undefined ? { role: photo.role } : { role: photo.role, module: photo.module };
+  const place = {
+    role: photo.role,
+    ...(photo.module === undefined ? {} : { module: photo.module }),
+    ...(photo.marks ? { marks: photo.marks } : {}),
+  };
   form.append('item', JSON.stringify({ ...payload, evidence: [place] }));
   form.append('file', new Blob([photo.bytes], { type: photo.type }), photo.name);
   return { url, init: { method: 'POST', headers, body: form } };
@@ -335,7 +340,11 @@ function noteRequest(capture: QueuedCapture, note: QueuedNote): { init: RequestI
     };
   }
   const form = new FormData();
-  form.append('message', JSON.stringify({ text: note.text }));
+  const marks = note.files.map((file) => file.marks ?? null);
+  form.append(
+    'message',
+    JSON.stringify({ text: note.text, ...(marks.some(Boolean) ? { marks } : {}) }),
+  );
   for (const file of note.files)
     form.append('file', new Blob([file.bytes], { type: file.type }), file.name);
   return { url, init: { method: 'POST', headers, body: form } };

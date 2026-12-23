@@ -13,6 +13,7 @@ import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
 import type { HandInItem, Progress, Verdict } from '../../src/core/hand-in.ts';
 import type { Reason } from '../../src/core/landing-reason.ts';
+import type { MarksInput } from '../../src/core/marks.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import { SURFACE_HEADER } from '../../src/core/surface.ts';
 import type { NoteCode } from '../../src/core/topics.ts';
@@ -628,7 +629,17 @@ export async function undoRelease(id: string): Promise<void> {
 }
 
 // module: the part (evidence module) it goes to, when the type has several that take it.
-export type NewFile = { file: File; role: EvidenceRole; module?: string };
+// marks: what the person marked on a picture (src/core/marks.ts).
+export type NewFile = {
+  file: File;
+  role: EvidenceRole;
+  module?: string;
+  marks?: MarksInput | null;
+};
+
+// The marks of a send, one for each file in order, only when some file has them.
+const marksPart = (marks: readonly (MarksInput | null)[] = []) =>
+  marks.some(Boolean) ? { marks } : {};
 
 // parent: the item the new one is created under, as its child. files: attached as evidence in the
 // same write, sent as a form (the item's JSON in its "item" part, each file in a "file" part).
@@ -650,9 +661,11 @@ export function createItem(
     'item',
     JSON.stringify({
       ...payload,
-      evidence: files.map(({ role, module }) =>
-        module === undefined ? { role } : { role, module },
-      ),
+      evidence: files.map(({ role, module, marks }) => ({
+        role,
+        ...(module === undefined ? {} : { module }),
+        ...(marks ? { marks } : {}),
+      })),
     }),
   );
   for (const { file } of files) form.append('file', file, file.name);
@@ -1048,6 +1061,7 @@ export function postMessage(
   input: {
     text: string;
     files?: readonly File[];
+    marks?: readonly (MarksInput | null)[];
     replyTo?: number;
     // What the person was looking at (the panel beside a view): the view, exact ids, never prose.
     context?: MessageContext;
@@ -1068,7 +1082,7 @@ export function postMessage(
   const files = input.files ?? [];
   if (files.length === 0) return post<Message>('/api/conversation/messages', body, key);
   const form = new FormData();
-  form.append('message', JSON.stringify(body));
+  form.append('message', JSON.stringify({ ...body, ...marksPart(input.marks) }));
   for (const file of files) form.append('file', file, file.name);
   return post<Message>('/api/conversation/messages', form, key);
 }
@@ -1177,14 +1191,14 @@ export async function fetchBandeja(signal: AbortSignal): Promise<BandejaView> {
 // What the person captures: free text and files, no board form. The Idempotency-Key makes a
 // capture that is sent again (a phone that never heard back) one entry.
 export function postCapture(
-  input: { text: string; files?: readonly File[] },
+  input: { text: string; files?: readonly File[]; marks?: readonly (MarksInput | null)[] },
   clientKey: string,
 ): Promise<BandejaEntry> {
   const key = { 'idempotency-key': clientKey };
   const files = input.files ?? [];
   if (files.length === 0) return post<BandejaEntry>('/api/bandeja', { text: input.text }, key);
   const form = new FormData();
-  form.append('message', JSON.stringify({ text: input.text }));
+  form.append('message', JSON.stringify({ text: input.text, ...marksPart(input.marks) }));
   for (const file of files) form.append('file', file, file.name);
   return post<BandejaEntry>('/api/bandeja', form, key);
 }

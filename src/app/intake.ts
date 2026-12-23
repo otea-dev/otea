@@ -1,5 +1,5 @@
 import type { Performer } from '../core/authority.ts';
-import { checkMarks } from '../core/marks.ts';
+import { checkMarks } from '../core/marks-check.ts';
 import { transaction } from '../store/database.ts';
 import type { EvidenceRecord } from '../store/queries.ts';
 import { type EvidenceFile, placeFile, recordEvidence } from './evidence.ts';

@@ -23,6 +23,7 @@ export function NoteBox({
   onRemove,
   onDraft,
   voice: voiceBox,
+  maxLength,
 }: {
   words: NoteBoxWords;
   where: ReactNode;
@@ -37,6 +38,7 @@ export function NoteBox({
   onDraft?: ((text: string) => void) | undefined;
   // The box can be dictated into: the name dictation keeps its words under.
   voice?: string | undefined;
+  maxLength?: number | undefined;
 }) {
   const [text, setText] = useState(existing ?? '');
   const area = useRef<HTMLTextAreaElement>(null);
@@ -81,6 +83,7 @@ export function NoteBox({
         value={text}
         aria-label={words.label}
         placeholder={words.placeholder}
+        maxLength={maxLength}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

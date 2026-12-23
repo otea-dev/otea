@@ -8,6 +8,7 @@ import {
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { type BandejaEntry, isDone, ordered, stateKey } from '../../bandeja.ts';
+import { MarkNotes } from '../../components/mark/MarkNotes.tsx';
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { isImage } from '../../intake-files.ts';
@@ -35,7 +36,7 @@ export function useBandeja(): { entries: BandejaEntry[] | undefined; reload: () 
   };
 }
 
-function Files({ entry }: { entry: BandejaEntry }) {
+export function Files({ entry }: { entry: BandejaEntry }) {
   if (entry.attachments.length === 0) return null;
   return (
     <ul className="bn-files" aria-label={t('bandeja.files', { count: entry.attachments.length })}>
@@ -48,6 +49,7 @@ function Files({ entry }: { entry: BandejaEntry }) {
               <span className="bn-fname">{file.name}</span>
             )}
           </a>
+          {file.marks ? <MarkNotes marks={file.marks} name={file.name} /> : null}
         </li>
       ))}
     </ul>

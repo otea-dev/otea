@@ -11,13 +11,7 @@ import {
 import { postMessage } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { MarkThumb } from '../../components/mark/MarkThumb.tsx';
-import {
-  type Marking,
-  marksOf,
-  sendSignature,
-  withMarks,
-  wordsWith,
-} from '../../components/mark/marks.ts';
+import { type Marking, marksOf, sendSignature, withMarks } from '../../components/mark/marks.ts';
 import type { MessageContext } from '../../conversation.ts';
 import { SUGGESTIONS } from '../../conversation.ts';
 import { dictationOf } from '../../dictation.ts';
@@ -385,12 +379,13 @@ export function Composer({
     unreadableOf(files)
       .then(async (name) => {
         if (name !== null) throw new Error(t('hablar.unreadable', { name }));
-        // Marked pictures go drawn over, their notes after the words.
+        // Marked pictures go drawn over, with their notes; the words go as typed.
         const marked = await withMarks(drafts);
         return postMessage(
           {
-            text: wordsWith(words, marked.words),
+            text: words,
             files: marked.files,
+            marks: marked.marks,
             ...(context ? { context } : {}),
             ...(topic ? { topic: topic.id } : {}),
             ...(cite ? { cites: cite.id } : {}),

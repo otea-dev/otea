@@ -11,6 +11,7 @@ import type { MergeRound } from '../../src/core/board/merge-round.ts';
 import type { RequestChanged } from '../../src/core/board/request-changed.ts';
 import type { FromMessage } from '../../src/core/conversation.ts';
 import type { FirewallView } from '../../src/core/firewall.ts';
+import type { PictureMarks } from '../../src/core/marks.ts';
 import type { Layout } from '../../src/core/modules.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import type { PendingEntry } from '../../src/core/pending.ts';
@@ -215,6 +216,8 @@ export type Evidence = {
   freedAt?: string;
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
+  // What the person marked on the picture, their notes as typed.
+  marks?: PictureMarks;
 };
 
 // A relation as the detail lists it: how it reads from the item, and where the other item stands.

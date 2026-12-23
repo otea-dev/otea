@@ -14,7 +14,7 @@ import { createItem, Unheard } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
 import { MarkThumb } from '../components/mark/MarkThumb.tsx';
-import { type Marking, withMarks, wordsWith } from '../components/mark/marks.ts';
+import { type Marking, withMarks } from '../components/mark/marks.ts';
 import { NoteCapture } from '../components/NoteCapture.tsx';
 import { t } from '../i18n/i18n.ts';
 import { type FileDraft, MAX_FILE_MB, sizeLabel, tooLarge } from '../intake-files.ts';
@@ -478,13 +478,14 @@ export function CaptureSheet() {
       setError(message);
     };
     if (file.current && !(await readable(file.current))) return fail(t('phone.capture.unreadable'));
-    // A marked photo goes drawn over, its notes after the note's words.
+    // A marked photo goes drawn over, with its notes; the note's words as typed.
     const marked = draft ? await withMarks([draft]) : undefined;
     const { fields, files } = capturePayload(type, {
       title,
-      note: marked ? wordsWith(note, marked.words) : note,
+      note,
       photo: marked?.files[0] ?? file.current,
       place: photoPlace,
+      marks: marked?.marks[0],
     });
     // The PC does not answer: the capture waits on the phone and goes when it does.
     const keep = async () => {
@@ -504,6 +505,7 @@ export function CaptureSheet() {
                 bytes: await photo.file.arrayBuffer(),
                 role: photo.role,
                 ...(photo.module === undefined ? {} : { module: photo.module }),
+                ...(photo.marks ? { marks: photo.marks } : {}),
               },
             }
           : {}),

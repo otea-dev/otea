@@ -18,7 +18,7 @@ import { QUEUE_MAX_MB } from '../offline/capture-queue.ts';
 import { enqueue, type Queued, queueAvailable } from '../offline/queue-store.ts';
 import { useDictation } from '../voice/Dictation.tsx';
 import { MarkThumb } from './mark/MarkThumb.tsx';
-import { type Marking, marksOf, sendSignature, withMarks, wordsWith } from './mark/marks.ts';
+import { type Marking, marksOf, sendSignature, withMarks } from './mark/marks.ts';
 
 // The quick capture, free text (Nuevo ítem, «Nota rápida»): what you want written down, and files
 // (pictures, screenshots, documents) with the limits an item's files have. No board, no form: it
@@ -88,19 +88,24 @@ export function NoteCapture({
     void readNoteFiles(project).then((files) => {
       if (!current) return;
       filesRead.current = true;
-      if (files.length > 0)
-        setDrafts((was) => (was.length > 0 ? was : withFiles([], files, 'single', draftKey)));
+      if (files.length === 0) return;
+      const back = withFiles(
+        [],
+        files.map(({ file }) => file),
+        'single',
+        draftKey,
+      ).map((draft, i) => {
+        const marking = files[i]?.marking;
+        return marking ? { ...draft, marking } : draft;
+      });
+      setDrafts((was) => (was.length > 0 ? was : back));
     });
     return () => {
       current = false;
     };
   }, [project]);
   useEffect(() => {
-    if (filesRead.current)
-      void keepNoteFiles(
-        project,
-        drafts.map(({ file }) => file),
-      );
+    if (filesRead.current) void keepNoteFiles(project, drafts);
   }, [drafts, project]);
 
   // Online as the session allows; while the computer does not answer the session reads read-only,
@@ -155,16 +160,14 @@ export function NoteCapture({
       setBusy(false);
       setError(message);
     };
-    // What goes: the marked pictures drawn over, and their notes after the words.
-    let files: File[];
-    let body: string;
+    // What goes: the marked pictures drawn over, with their notes; the words as typed.
+    let marked: Awaited<ReturnType<typeof withMarks>>;
     try {
-      const marked = await withMarks(drafts);
-      files = marked.files;
-      body = wordsWith(words, marked.words);
+      marked = await withMarks(drafts);
     } catch (failure) {
       return fail(failure instanceof Error ? failure.message : String(failure));
     }
+    const { files, marks } = marked;
     // The PC does not answer: the note waits on the phone, files included, and goes when it does.
     const keep = async () => {
       let kept: Queued;
@@ -177,13 +180,17 @@ export function NoteCapture({
           type: '',
           fields: {},
           note: {
-            text: body,
+            text: words,
             files: await Promise.all(
-              files.map(async (file) => ({
-                name: file.name,
-                type: file.type,
-                bytes: await file.arrayBuffer(),
-              })),
+              files.map(async (file, i) => {
+                const mine = marks[i];
+                return {
+                  name: file.name,
+                  type: file.type,
+                  bytes: await file.arrayBuffer(),
+                  ...(mine ? { marks: mine } : {}),
+                };
+              }),
             ),
           },
         });
@@ -199,7 +206,7 @@ export function NoteCapture({
     };
     try {
       if (app.sync.offline && queueAvailable()) return await keep();
-      const entry = await postCapture({ text: body, files }, key);
+      const entry = await postCapture({ text: words, files, marks }, key);
       done('sent', entry.ref);
     } catch (failure) {
       if (failure instanceof Unheard && queueAvailable()) return keep();
@@ -228,10 +235,7 @@ export function NoteCapture({
         if (!alive.current) {
           // The sheet was closed meanwhile: the note waits in the box's keeping for the next time.
           keepNoteDraft(project, was.text);
-          void keepNoteFiles(
-            project,
-            was.drafts.map(({ file }) => file),
-          );
+          void keepNoteFiles(project, was.drafts);
           return;
         }
         setText(was.text);

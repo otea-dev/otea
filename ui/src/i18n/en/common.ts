@@ -383,7 +383,8 @@ export const common = {
   'markup.keys':
     'Arrows move the mark, Alt and arrows resize it, Delete removes it, Enter edits its note.',
   'markup.cannotDraw': 'This picture could not be opened: {name}',
-  'markup.words.head': 'Marks on {name} ({w} × {h} px), numbered as drawn on it:',
-  'markup.words.zone': '{n}. Zone at x {x}, y {y}, {w} × {h} px: {text}',
-  'markup.words.point': '{n}. Point at x {x}, y {y}: {text}',
+  'markup.notes.label': 'Notes marked on {name}',
+  'markup.from.message': 'Marked in your message',
+  'markup.from.note': 'Marked in your note {ref}',
+  'markup.from.item': 'Marked on {ref}',
 } as const;

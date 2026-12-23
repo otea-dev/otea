@@ -31,7 +31,7 @@ import { FieldControl } from './FieldControl.tsx';
 import { IntakeFiles } from './IntakeFiles.tsx';
 import { landNewRow } from './intake-flight.ts';
 import { LandsAs } from './LandsAs.tsx';
-import { withMarks, wordsWith } from './mark/marks.ts';
+import { withMarks } from './mark/marks.ts';
 import { NoteCapture } from './NoteCapture.tsx';
 
 // Nuevo ítem (SPEC §10.5, mock:672-688, 3899-3993): the board as chips, the type when there are
@@ -195,22 +195,19 @@ export function IntakeForm({
     setPosting(true);
     setError(undefined);
     const row = preview.current?.querySelector('.row');
-    // What was marked on the pictures goes drawn on them, and in words under the description (or
-    // the first field that takes a text).
+    // What was marked on the pictures goes drawn on them, with its notes; the fields as typed.
     const create = async () => {
       const marked = await withMarks(files);
-      const fields = payloadOf(values);
-      const long =
-        type.fields.find((field) => field.name === 'description') ??
-        type.fields.find((field) => field.name !== 'title' && !field.values);
-      if (marked.words !== '' && long)
-        fields[long.name] = wordsWith(fields[long.name] ?? '', marked.words);
       return createItem(
         collection.name,
         type.name,
-        fields,
+        payloadOf(values),
         parent?.id,
-        files.map((draft, i) => ({ ...draft, file: marked.files[i] as File })),
+        files.map((draft, i) => ({
+          ...draft,
+          file: marked.files[i] as File,
+          marks: marked.marks[i] ?? null,
+        })),
       );
     };
     create().then(
