@@ -93,6 +93,53 @@ describe('a file too large to draw in the review', () => {
       expect(onScreen).toEqual([]);
     });
 
+  // A `.diff` is read a file at a time, so its size alone holds nothing up: one file of it does.
+  const diffOf = async (paths: string[], size: number) => {
+    const files = paths.map((path) => ({
+      path,
+      status: 'modified',
+      additions: 1,
+      deletions: 1,
+      hunks: 0,
+      generated: false,
+    }));
+    const asked = vi.fn(async (url: string) =>
+      Response.json({
+        files: url.includes('hunks=0') ? files : files.map((f) => ({ ...f, patch: [] })),
+        total: files.length,
+      }),
+    );
+    vi.stubGlobal('fetch', asked);
+    const after = file(52, 'big.diff', size, 'diff');
+    const review = { ...item(after, after, 'code'), before: undefined };
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <CodeView item={review} />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+    return asked;
+  };
+
+  it('offers whole a diff of one file past the limit, asking for none of its lines', async () => {
+    const asked = await diffOf(['src/a.js'], 5 * MB);
+
+    expect(page?.root.querySelector('.ev-offer')?.textContent).toContain('too large');
+    expect(asked.mock.calls.filter(([url]) => !url.includes('hunks=0'))).toEqual([]);
+    expect(onScreen).toEqual([]);
+  });
+
+  it('draws a diff of one file within the limit, and a large one of several files', async () => {
+    await diffOf(['src/a.js'], MB);
+    expect(page?.root.querySelector('.ev-offer')).toBeNull();
+    expect(page?.root.querySelector('.rv-file')).not.toBeNull();
+    page?.unmount();
+
+    await diffOf(['src/a.js', 'src/b.js'], 5 * MB);
+    expect(page?.root.querySelector('.ev-offer')).toBeNull();
+    expect(page?.root.querySelector('.rv-file')).not.toBeNull();
+  });
+
   it('draws a table of a couple of megabytes, which the page bears', async () => {
     await draw(<DataReview item={item(file(42, 'r.csv', MB), file(41, 'r.csv', MB), 'data')} />);
     await settle();
