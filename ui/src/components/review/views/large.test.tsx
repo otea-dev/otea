@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pageOfDiff, parsedDiff } from '../../../../../src/core/diff-index.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { type ReviewApi, ReviewContext } from '../context.tsx';
@@ -93,9 +94,147 @@ describe('a file too large to draw in the review', () => {
       expect(onScreen).toEqual([]);
     });
 
+  // A `.diff` is read a file at a time, so its size alone holds nothing up: one file of it does.
+  const diffOf = async (paths: string[], size: number) => {
+    const files = paths.map((path) => ({
+      path,
+      status: 'modified',
+      additions: 1,
+      deletions: 1,
+      hunks: 0,
+      generated: false,
+    }));
+    const asked = vi.fn(async (url: string) =>
+      Response.json({
+        files: url.includes('hunks=0') ? files : files.map((f) => ({ ...f, patch: [] })),
+        total: files.length,
+      }),
+    );
+    vi.stubGlobal('fetch', asked);
+    const after = file(52, 'big.diff', size, 'diff');
+    const { before: _none, ...review } = item(after, after, 'code');
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <CodeView item={review} />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+    return asked;
+  };
+
+  it('offers whole a diff of one file past the limit, asking for none of its lines', async () => {
+    const asked = await diffOf(['src/a.js'], 5 * MB);
+
+    expect(page?.root.querySelector('.ev-offer')?.textContent).toContain('too large');
+    expect(asked.mock.calls.filter(([url]) => !url.includes('hunks=0'))).toEqual([]);
+    expect(onScreen).toEqual([]);
+  });
+
+  it('draws a diff of one file within the limit, and a large one of several files', async () => {
+    await diffOf(['src/a.js'], MB);
+    expect(page?.root.querySelector('.ev-offer')).toBeNull();
+    expect(page?.root.querySelector('.rv-file')).not.toBeNull();
+    page?.unmount();
+
+    await diffOf(['src/a.js', 'src/b.js'], 5 * MB);
+    expect(page?.root.querySelector('.ev-offer')).toBeNull();
+    expect(page?.root.querySelector('.rv-file')).not.toBeNull();
+  });
+
   it('draws a table of a couple of megabytes, which the page bears', async () => {
     await draw(<DataReview item={item(file(42, 'r.csv', MB), file(41, 'r.csv', MB), 'data')} />);
     await settle();
     expect(page?.root.querySelector('.ev-offer')).toBeNull();
+  });
+
+  // One huge file among others: each file's size is in the diff's index.
+  it('offers whole the one file past the limit among several, and draws the others', async () => {
+    const files = [
+      ['src/a.js', 100],
+      ['src/big.js', 5 * MB],
+    ].map(([path, size]) => ({
+      path,
+      size,
+      status: 'modified',
+      additions: 1,
+      deletions: 1,
+      hunks: 0,
+      generated: false,
+    }));
+    vi.stubGlobal('fetch', async (url: string) =>
+      Response.json({
+        files: url.includes('hunks=0') ? files : files.map((f) => ({ ...f, patch: [] })),
+        total: files.length,
+      }),
+    );
+    const cannot = vi.fn();
+    const after = file(52, 'big.diff', 5 * MB, 'diff');
+    const { before: _none, ...alone } = item(after, after, 'code');
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, cannot }}>
+        <CodeView item={alone} />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+
+    const section = (path: string) => page?.root.querySelector(`.rv-file[aria-label="${path}"]`);
+    expect(section('src/a.js')?.querySelector('.rv-filebody')).not.toBeNull();
+    expect(section('src/big.js')?.querySelector('.rv-filebody')).toBeNull();
+    expect(section('src/big.js')?.textContent).toContain('too large to draw');
+    expect(section('src/big.js')?.querySelector('a[download]')?.getAttribute('href')).toMatch(
+      /evidence\/52/,
+    );
+    // What was not drawn is never seen: the diff is said apart, not counted.
+    expect(cannot).toHaveBeenCalledWith(52);
+    expect(onScreen).toEqual([]);
+  });
+
+  // With «only new» a huge file that did not change is folded away with the rest: nothing asks for
+  // it, and the review says it was not shown.
+  it('says that a huge file unchanged since the last round was not shown', async () => {
+    const of = (path: string, line: string) =>
+      `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1,2 @@\n keep\n+${line}\n`;
+    const texts: Record<string, string> = {
+      '51': of('src/a.js', 'one') + of('src/big.js', 'big'),
+      '52': of('src/a.js', 'two') + of('src/big.js', 'big'),
+    };
+    vi.stubGlobal('fetch', async (url: string) => {
+      const [path = '', query] = url.split('?');
+      const q = new URLSearchParams(query);
+      const read = pageOfDiff(
+        parsedDiff(texts[/evidence\/(\d+)/.exec(path)?.[1] ?? ''] ?? ''),
+        undefined,
+        {
+          from: Number(q.get('from') ?? 0),
+          limit: Number(q.get('limit') ?? 20),
+          hunks: q.get('hunks') !== '0',
+        },
+      );
+      return Response.json({
+        ...read,
+        files: read.files.map((f) => (f.path === 'src/big.js' ? { ...f, size: 5 * MB } : f)),
+      });
+    });
+    const cannot = vi.fn();
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, cannot }}>
+        <CodeView
+          item={item(
+            file(52, 'now.diff', 6 * MB, 'diff'),
+            file(51, 'was.diff', 6 * MB, 'diff'),
+            'code',
+          )}
+        />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+    await settle();
+
+    expect(page.root.querySelector('.rv-file[aria-label="src/big.js"]')).toBeNull();
+    expect(page.root.textContent).toContain('src/big.js');
+    expect(page.root.textContent).toContain('not shown');
+    // What changed was on the screen: the diff counts, with no question asked about the rest.
+    expect(cannot).not.toHaveBeenCalled();
+    expect(onScreen).toEqual([52]);
   });
 });
