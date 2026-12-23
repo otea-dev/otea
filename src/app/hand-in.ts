@@ -15,7 +15,7 @@ import { changeOf, type Pairing, pairRounds } from '../core/pairing.ts';
 import { blindModulesOf } from '../core/placement.ts';
 import { type EvidenceRecord, selectEvidence } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
-import { evidenceFile } from './evidence.ts';
+import { evidenceFile, isChanged } from './evidence.ts';
 import { factsOf } from './facts.ts';
 import { handInId, newestRound, roundsOfItem } from './hand-in-rounds.ts';
 import { type ItemView, requireItem } from './items.ts';
@@ -54,7 +54,8 @@ const COUNT_LIMIT = 2 * 1024 * 1024;
 
 // The lines a diff adds and removes, counted without parsing it.
 function diffLines(dataDir: string, sha256: string, size: number) {
-  if (size > COUNT_LIMIT) return {};
+  // Nothing is counted of what is no longer the file handed in.
+  if (size > COUNT_LIMIT || isChanged(dataDir, { sha256 })) return {};
   try {
     const text = readFileSync(evidenceFile(dataDir, sha256), 'utf8');
     let plus = 0;
