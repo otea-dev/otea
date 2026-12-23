@@ -89,6 +89,14 @@ body {
   display: block;
   width: 100%;
 }
+.px .hb.px-card {
+  display: block;
+  padding: 14px;
+}
+.px .px-words {
+  color: var(--ink);
+  white-space: pre-wrap;
+}
 .px-phone {
   display: block;
   width: min(390px, 100%);

@@ -74,7 +74,9 @@ import '../../src/styles/project-switch.css';
 import '../../src/styles/voice.css';
 import '../../src/styles/mark.css';
 import './harness.css';
+import { type MarksInput, markLines, type PictureMarks } from '../../../src/core/marks.ts';
 import { AppTestProvider } from '../../src/app/context.tsx';
+import { MarkNotes } from '../../src/components/mark/MarkNotes.tsx';
 import { NoteCapture } from '../../src/components/NoteCapture.tsx';
 import { language, setLanguage, useLanguage } from '../../src/i18n/i18n.ts';
 import { trackModality } from '../../src/kit/input-modality.ts';
@@ -102,7 +104,8 @@ const PAGE = {
     talk: 'Conversación',
     note: 'Nota rápida',
     got: 'Lo que recibe el asistente',
-    none: 'Envía el mensaje o la nota y aquí aparece exactamente lo que llega: el texto y cada imagen con sus marcas dibujadas.',
+    none: 'Envía el mensaje o la nota y aquí aparece exactamente lo que llega: tus palabras como las escribiste y, bajo cada imagen, sus marcas.',
+    yours: 'Cómo queda tu mensaje',
     open: 'Ver la imagen más grande',
     real: 'Un envío real, leído por el asistente',
     realLead: 'La salida de «otea conversation» en un escritorio de prueba, con sus imágenes.',
@@ -122,7 +125,8 @@ const PAGE = {
     talk: 'Conversation',
     note: 'Quick note',
     got: 'What the assistant receives',
-    none: 'Send the message or the note and exactly what arrives shows here: the text and each picture with its marks drawn on it.',
+    none: 'Send the message or the note and exactly what arrives shows here: your words as you typed them and, under each picture, its marks.',
+    yours: 'Your message as it stays',
     open: 'See the picture larger',
     real: 'A real send, as the assistant read it',
     realLead: 'What “otea conversation” printed on a throwaway desk, with its pictures.',
@@ -138,7 +142,10 @@ const PAGE = {
 } as const;
 
 // ---- the server's stand-in: it keeps what was sent ----
-type Got = { text: string; files: { name: string; kb: number; url: string }[] };
+type Got = {
+  text: string;
+  files: { name: string; kb: number; url: string; marks?: PictureMarks }[];
+};
 let got: Got | null = null;
 const watchers = new Set<() => void>();
 const watch = (listener: () => void) => {
@@ -152,15 +159,24 @@ window.fetch = async (input, init) => {
   let answer: unknown = {};
   if (init?.method === 'POST' && /api\/(conversation\/messages|bandeja)$/.test(url)) {
     const form = body instanceof FormData ? body : null;
-    const sent = JSON.parse(String(form ? form.get('message') : body)) as { text: string };
+    const sent = JSON.parse(String(form ? form.get('message') : body)) as {
+      text: string;
+      marks?: (MarksInput | null)[];
+    };
     const files = (form?.getAll('file') ?? []) as File[];
+    // Numbered as the server numbers them: across the files, in their order.
+    let n = 0;
     got = {
       text: sent.text,
-      files: files.map((file) => ({
-        name: file.name,
-        kb: Math.max(1, Math.round(file.size / 1024)),
-        url: URL.createObjectURL(file),
-      })),
+      files: files.map((file, at) => {
+        const own = sent.marks?.[at];
+        return {
+          name: file.name,
+          kb: Math.max(1, Math.round(file.size / 1024)),
+          url: URL.createObjectURL(file),
+          ...(own ? { marks: { ...own, marks: own.marks.map((m) => ({ ...m, n: ++n })) } } : {}),
+        };
+      }),
     };
     sends += 1;
     for (const listener of watchers) listener();
@@ -222,12 +238,30 @@ function Received({ words }: { words: (typeof PAGE)[Lang] }) {
   if (!now) return <p>{words.none}</p>;
   const text = [
     ...now.text.split('\n').map((line) => `  ${line}`),
-    ...now.files.map(
-      (file) =>
-        `  attached: ${file.name} (image, ${file.kb} KB): <otea>/data/<project>/files/${file.name}`,
-    ),
+    ...now.files.flatMap((file) => [
+      `  attached: ${file.name} (image, ${file.kb} KB): <otea>/data/<project>/files/${file.name}`,
+      ...(file.marks ? markLines(file.marks, '    ') : []),
+    ]),
   ].join('\n');
-  return <Sent text={text} images={now.files.map((file) => file.url)} words={words} />;
+  return (
+    <>
+      <Sent text={text} images={now.files.map((file) => file.url)} words={words} />
+      <h2>{words.yours}</h2>
+      <div className="hb px-card">
+        <p className="px-words">{now.text}</p>
+        <div className="hb-files">
+          {now.files.map((file) => (
+            <div key={file.url} className="hb-marked">
+              <button type="button" className="hb-pic" aria-label={file.name}>
+                <img src={file.url} alt="" />
+              </button>
+              {file.marks ? <MarkNotes marks={file.marks} name={file.name} /> : null}
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
 }
 
 function Sent({
