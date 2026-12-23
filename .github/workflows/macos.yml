@@ -58,7 +58,7 @@ jobs:
   # The same check as on Linux and Windows (ci.yml), on GitHub's Intel runners (the same macOS as
   # macos-latest, standard and free for a public repository): the arm64 ones are short of capacity,
   # and jobs were left 15 minutes with no machine and then cancelled (rerun-unacquired.yml runs
-  # those again). The app's arm64 build is made and tried by the `package` job below.
+  # those again). The `package` job below runs on them too.
   #
   # Four parallel jobs: the unit project and the suites that spawn processes (vitest's `processes`
   # project), two halves each (--shard; vitest cuts by file, not by time). Lint, types and the
@@ -102,11 +102,15 @@ jobs:
           node scripts/try-package.mjs "$RUNNER_TEMP/pack"
 
   # The desktop app on macOS, as desktop.yml builds it on a tag but with no signing secrets: the
-  # build is ad-hoc signed, and kept as the run's artifact for a week.
+  # build is ad-hoc signed, and kept as the run's artifact for a week. It runs on Intel, so that
+  # this button does not wait for an arm64 runner. The installers are universal: here they are
+  # built whole and their Intel half is opened and tried; the arm64 half is built, not run.
+  # desktop.yml builds them again on an arm64 runner for the tag and tries that half there, while
+  # the release is still a draft.
   package:
     needs: started
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
