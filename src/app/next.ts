@@ -1054,14 +1054,18 @@ export function answeredFor(
   // The assistant never works an item: its question keeps the item for no one (D-ee190c, D-94439a).
   // It acted since, or the person freed the item for any agent (Retomar, Reasignar): answeredTo.
   const answered = answeredTo(ctx, item, on);
-  if (!answered || !sessionAlive(ctx.db, answered.asker, () => now)) return undefined;
-  // A call it made seconds before its harness ended says it is alive; the one judgement of who is
-  // there (`leftAt`, the one that lists it «away» and lets another claim its lease) says it is not,
-  // and nobody reads the answer there: the queue invites an agent the claim would refuse otherwise.
-  if (leftAt(ctx.db, answered.asker, () => now) !== null) return undefined;
+  if (!answered || !thereToRead(ctx, answered.asker, now)) return undefined;
   // Nobody read it in the minute it was given: the item is any agent's (answer-unread.ts).
   if (answerUnread(ctx, answered, now)) return undefined;
   return answered.asker;
+}
+
+// Whether the agent is there to be given an answer: its session is alive and it has not left. A
+// call it made seconds before its harness ended says it is alive; the one judgement of who is
+// there (`leftAt`, the one that lists it «away» and lets another claim its lease) says it is not,
+// and nobody reads the answer there: the queue invites an agent the claim would refuse otherwise.
+export function thereToRead(ctx: Context, agent: string, now: string): boolean {
+  return sessionAlive(ctx.db, agent, () => now) && leftAt(ctx.db, agent, () => now) === null;
 }
 
 // Whether the item is the agent's to take now (mayTakeNow), and, on a land step, its turn to land

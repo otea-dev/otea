@@ -142,9 +142,11 @@ export type Hearing =
   | { kind: 'nobody'; assistant?: AssistantHere; board?: string }
   | { kind: 'working'; agents: string[] }
   | { kind: 'connected'; agents: string[] }
-  // The agent a question's answer is for is not here, while others are: none of them is named as
-  // who will see it (B19).
-  | { kind: 'left'; agents: string[] };
+  // The agent a question's answer is for, or that asked it, is not here, while others are: none of
+  // them is named as who will see it (B19).
+  | { kind: 'left'; agents: string[] }
+  // None is known to have the answer: no agent is named for it.
+  | { kind: 'anyone' };
 
 // A question's answer is for one agent (`item.answerFor`, the server's judgement): what the desk
 // says of who will see it is said of that one alone, never of another at work.
@@ -177,14 +179,31 @@ export function spokenNames(
   return from ? names.filter((name) => from.some((a) => a.name === name)) : names;
 }
 
+// Whether an agent is here that a calm sentence would name.
+function namesOne(agents: readonly Agent[]): boolean {
+  return connectedAgents(agents).length > 0 || takers(agents).some((a) => isWorking(a));
+}
+
 // Its name when it left while others are here: the sentence then says that of it.
 export function answererLeft(
   agents: readonly Agent[] | null | undefined,
   to: string | undefined,
 ): string | undefined {
   if (to === undefined || !agents || answererHere(agents, to)) return undefined;
-  const others = connectedAgents(agents).length > 0 || takers(agents).some((a) => isWorking(a));
-  return others ? to : undefined;
+  return namesOne(agents) ? to : undefined;
+}
+
+// Where no agent is known to have the answer (`item.answerOpen`), in place of a sentence that would
+// name one: that the asker is not here, or else only that whoever takes the item reads it.
+export function openAnswer(
+  agents: readonly Agent[] | null | undefined,
+  open: Item['answerOpen'],
+): Extract<Hearing, { kind: 'left' | 'anyone' }> | undefined {
+  if (!open || !agents || !namesOne(agents)) return undefined;
+  const { asked } = open;
+  return asked !== undefined && !answererHere(agents, asked)
+    ? { kind: 'left', agents: [asked] }
+    : { kind: 'anyone' };
 }
 
 // Where the assistant stands for a sentence about the workers: there (listening or connected) or
@@ -220,12 +239,16 @@ export function hearing(
   now: number,
   board?: string,
   assistant?: AssistantHere,
-  // The item the sentence stands on: where its answer is for one agent, it speaks of that one.
-  about?: Pick<Item, 'id' | 'answerFor'>,
+  // The item the sentence stands on: where its answer is for one agent, it speaks of that one, and
+  // where none is known to have it, of none.
+  about?: Pick<Item, 'id' | 'answerFor' | 'answerOpen'>,
 ): Hearing | null {
   const to = about?.answerFor;
   const from = speakingOf(agents, to);
-  if (anyoneWaits(from, board, to === undefined ? undefined : about?.id)) return null;
+  const answers = to !== undefined || about?.answerOpen !== undefined;
+  if (anyoneWaits(from, board, answers ? about?.id : undefined)) return null;
+  const open = openAnswer(agents, about?.answerOpen);
+  if (open) return open;
   const left = answererLeft(agents, to);
   if (left !== undefined) return { kind: 'left', agents: [left] };
   const working = workingAgents(from, items, now, board);

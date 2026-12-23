@@ -128,6 +128,8 @@ export const common = {
   // El agente para quien es la respuesta no está (otros sí).
   'listen.left':
     '{agent} no está atento ahora. Tu respuesta queda en el ítem: la lee quien lo tome.',
+  // No se sabe quién la tiene: no se nombra a nadie.
+  'listen.anyone': 'Tu respuesta queda en el ítem: la lee quien lo tome.',
   'severity.bars': 'Gravedad {level} de 4',
   'severity.named': 'Gravedad {value}, {level} de 4',
 

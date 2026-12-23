@@ -123,6 +123,8 @@ export const common = {
   // The agent the answer is for is not here (others are).
   'listen.left':
     '{agent} is not listening now. Your answer stays on the item: whoever takes it reads it.',
+  // Nobody is known to have it: no agent is named.
+  'listen.anyone': 'Your answer stays on the item: whoever takes it reads it.',
   'severity.bars': 'Severity {level} of 4',
   'severity.named': 'Severity {value}, {level} of 4',
 
