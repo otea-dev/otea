@@ -806,24 +806,43 @@ svg.ic {
     left: 10px;
     gap: 6px;
   }
-  /* The mark, the diagram's name in what is left, and the theme; «Recorrido» keeps its icon. */
+  /* The mark, the diagram's name in what is left, and the theme; the actions keep their icons. */
   .pg-name.dl-float {
     flex: 1;
   }
   .pg-brand {
+    margin-right: 0;
+    padding: 0 8px 0 4px;
     line-height: 40px;
-  }
-  .pg-name input {
-    display: block;
-    flex: 1;
-    width: 0;
-    max-width: none;
-    padding: 0 6px;
-    font-size: 16px;
   }
   .pg-name button {
     min-width: 40px;
     height: 40px;
+  }
+  .pg-name .pg-title {
+    flex: 1;
+    justify-content: flex-start;
+    min-width: 0;
+    padding: 0 6px;
+    color: var(--ink);
+    font: 460 16px / 1.2 var(--serif);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .pg-title span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .pg-whole.dl-float {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    width: max-content;
+    max-width: calc(100vw - 20px);
+    padding: 9px 14px;
+    border-radius: 14px;
+    font: 460 16px / 1.35 var(--serif);
+    overflow-wrap: anywhere;
   }
   .pg-actions {
     gap: 6px;
@@ -831,11 +850,11 @@ svg.ic {
   .btn {
     height: 44px;
   }
-  .pg-actions .btn:has(.pg-route-word) {
+  .pg-actions .btn:has(.pg-word) {
     width: 44px;
     padding: 0;
   }
-  .pg-route-word {
+  .pg-word {
     position: absolute;
     width: 1px;
     height: 1px;

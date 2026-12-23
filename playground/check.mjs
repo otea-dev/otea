@@ -1152,10 +1152,42 @@ for (const width of [1440, 1024, 390]) {
     await page.screenshot({ path: join(site, `diagramas-${width}-${word}.png`) });
     const pill = await boxed(page, '.pg-name');
     const actions = await boxed(page, '.pg-actions');
-    const name = await boxed(page, '.pg-name input');
+    const name = await boxed(page, phone ? '.pg-title' : '.pg-name input');
     assert.ok(pill.right <= actions.left, `the top edge collides at ${width}`);
     assert.ok(actions.right <= width);
     assert.ok(name.width >= 60, `the diagram's name shows at ${width}: ${name.width}`);
+    if (phone) {
+      // The actions are their icons, still named, and the example's name is whole.
+      for (const action of ['Recorrido', 'Descargar']) {
+        const box = await button(page, action).boundingBox();
+        assert.ok(box.width <= 46, `${action} is its icon: ${box.width}`);
+      }
+      const cut = () =>
+        page.evaluate(() => {
+          const words = document.querySelector('.pg-title span');
+          return words.scrollWidth > words.clientWidth;
+        });
+      assert.equal(await cut(), false, "the example's name is whole");
+      // A long name is cut, and a tap shows all of it; a tap elsewhere puts it away.
+      const long = 'Cobro de un pedido con devoluciones, reintentos y aviso al almacén';
+      await page.evaluate((long) => {
+        const data = new DataTransfer();
+        data.setData('text', `---\ntitle: ${long}\n---\nflowchart LR\n  a[Uno] --> b[Dos]\n`);
+        document.body.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true }),
+        );
+      }, long);
+      await wait(page);
+      assert.equal(await cut(), true);
+      await page.locator('.pg-title').tap();
+      assert.equal(await page.locator('.pg-whole').textContent(), long);
+      const shown = await boxed(page, '.pg-whole');
+      assert.ok(shown.left >= 0 && shown.right <= width);
+      await wait(page, 700);
+      await page.screenshot({ path: join(site, `diagramas-390-nombre-${word}.png`) });
+      await page.touchscreen.tap(195, 500);
+      assert.equal(await page.locator('.pg-whole').count(), 0);
+    }
     await context.close();
   }
 }

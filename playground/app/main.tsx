@@ -71,6 +71,32 @@ const first = (): Session => {
   return (store && kept(store)) ?? sessionOf(EXAMPLES[0] as Diagram);
 };
 
+// The diagram's name on a phone, where it is not written: cut to its room, and whole on a tap.
+function PhoneTitle({ title }: { title: string }) {
+  const [whole, setWhole] = useState(false);
+  useEffect(() => {
+    if (!whole) return;
+    const away = (e: Event) => {
+      if (!(e.target as Element).closest('.pg-title')) setWhole(false);
+    };
+    window.addEventListener('pointerdown', away, true);
+    return () => window.removeEventListener('pointerdown', away, true);
+  }, [whole]);
+  return (
+    <>
+      <button
+        type="button"
+        className="pg-title"
+        aria-expanded={whole}
+        onClick={() => setWhole(!whole)}
+      >
+        <span>{title}</span>
+      </button>
+      {whole ? <p className="pg-whole dl-float">{title}</p> : null}
+    </>
+  );
+}
+
 function App() {
   const phone = useMedia('(max-width: 720px)');
   const [theme, toggleTheme] = useTheme();
@@ -457,15 +483,18 @@ function App() {
       <header className="pg-top">
         <div className="pg-name dl-float">
           <Brand />
-          <input
-            value={doc.title}
-            placeholder="Sin título"
-            aria-label="Título del diagrama"
-            maxLength={LIMITS.label}
-            readOnly={phone}
-            size={Math.max(10, doc.title.length)}
-            onChange={(e) => commit({ ...doc, title: e.target.value }, 'title')}
-          />
+          {phone ? (
+            <PhoneTitle title={doc.title || 'Sin título'} />
+          ) : (
+            <input
+              value={doc.title}
+              placeholder="Sin título"
+              aria-label="Título del diagrama"
+              maxLength={LIMITS.label}
+              size={Math.max(10, doc.title.length)}
+              onChange={(e) => commit({ ...doc, title: e.target.value }, 'title')}
+            />
+          )}
           {phone ? null : (
             <>
               <button
@@ -519,7 +548,7 @@ function App() {
         <nav className="pg-actions" aria-label="Acciones">
           <Button aria-pressed={routing} onClick={() => openSide('route')}>
             <Icon name="route" />
-            <span className="pg-route-word">Recorrido</span>
+            <span className="pg-word">Recorrido</span>
           </Button>
           {phone ? null : (
             <Button aria-pressed={code} onClick={() => setCode(!code)}>
@@ -533,7 +562,7 @@ function App() {
             onClick={() => openSide('download')}
           >
             <Icon name="download" />
-            Descargar
+            <span className="pg-word">Descargar</span>
           </Button>
         </nav>
       </header>
