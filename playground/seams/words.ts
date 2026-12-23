@@ -1,4 +1,5 @@
-// Stands where the canvas asks Otea's i18n for its words: the same ones, in Spanish only.
+// Stands where the canvas asks Otea's i18n for its words: the same ones, in Spanish (in English too
+// for those the site's figure shows).
 
 const WORDS: Record<string, string> = {
   'live.newBox': 'Caja nueva',
@@ -87,8 +88,21 @@ const WORDS: Record<string, string> = {
   'style.hint': 'Elige una caja para cambiar solo esa.',
 };
 
+// What the drawing of the English page shows: the playground itself is in Spanish only.
+const ENGLISH: Record<string, string> = {
+  'live.mark.added': 'new',
+  'live.mark.changed': 'changed',
+  'live.kind.client': 'Client',
+  'live.kind.person': 'Person',
+  'live.kind.service': 'Service',
+  'live.kind.queue': 'Queue',
+  'live.kind.external': 'External',
+};
+const english = typeof document !== 'undefined' && document.documentElement.lang === 'en';
+
 export function t(key: string, values: Record<string, string | number> = {}): string {
-  const said = Object.hasOwn(WORDS, key) ? (WORDS[key] as string) : key;
+  const table = english && Object.hasOwn(ENGLISH, key) ? ENGLISH : WORDS;
+  const said = Object.hasOwn(table, key) ? (table[key] as string) : key;
   return said.replace(/\{(\w+)\}/g, (all, name: string) => String(values[name] ?? all));
 }
 
