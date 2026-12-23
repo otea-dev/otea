@@ -157,7 +157,9 @@ describe('a sign-in link is the person’s, never an agent’s', () => {
         spawn(process.execPath, words.slice(1), { stdio: 'ignore' }).unref();
       }
       const printed = () => (existsSync(out) ? readFileSync(out, 'utf8') : '');
-      await until(() => /auth\?token=|never gets it|cannot tell/.test(printed()), 90_000);
+      // A link, or any refusal: one on a slow machine says it could not read the processes.
+      const answered = /auth\?token=|never gets it|cannot tell|could not read the process table/;
+      await until(() => answered.test(printed()), 90_000);
       return printed();
     }
 
