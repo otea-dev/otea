@@ -10,6 +10,8 @@ import { DiagramView } from '../components/review/views/DiagramView.tsx';
 import { type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
 import type { Evidence } from '../types.ts';
 import { arrange } from './layout.ts';
+import type { Looks } from './looks.ts';
+import { heardStyle } from './style-pref.ts';
 
 vi.mock('./layout.ts', async (original) => {
   const real = await original<typeof import('./layout.ts')>();
@@ -71,17 +73,29 @@ type Server = {
   // The arrangement cannot be read; the comparison cannot be reached, or is of a newer version.
   layout?: 'unreadable';
   diagram?: 'offline' | 'newer';
+  // What was chosen for this diagram, and whether the usual style can be kept.
+  looks?: Looks;
+  usual?: 'refused';
 };
 
 async function open(
-  { layout, diagram, saved = {}, ...server }: Server,
+  { layout, diagram, saved = {}, looks, usual, ...server }: Server,
   api: Partial<ReviewApi> = {},
   file: DiagramDoc = doc,
 ) {
   const item = itemOf();
   const placed: Record<string, unknown>[] = [];
+  const dressed: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url.includes('/diagram-looks')) {
+      if (init?.method === 'POST') dressed.push(JSON.parse(String(init.body)));
+      return Response.json({ looks: looks ?? { boxes: {}, arrows: {} } });
+    }
+    if (url.includes('/diagram-style'))
+      return usual === 'refused'
+        ? new Response('no', { status: 500 })
+        : Response.json({ style: null });
     if (url.includes('/diagram-layout')) {
       if (init?.method === 'POST') placed.push(JSON.parse(String(init.body)).positions);
       else if (layout === 'unreadable') return new Response('no', { status: 500 });
@@ -121,7 +135,7 @@ async function open(
     await act(async () => again.draw());
     await settle();
   };
-  return { root, review, placed, item, drawAgain };
+  return { root, review, placed, dressed, item, drawAgain };
 }
 
 // The review around draws again, as it does for each key typed in one of its boxes.
@@ -678,6 +692,52 @@ describe('where nothing can be taken back', () => {
     expect(card(root).textContent).toContain('why');
     expect(buttonIn(card(root), 'Undo')).toBeUndefined();
     expect(buttonIn(card(root), 'Remove')).toBeUndefined();
+  });
+});
+
+describe('how the diagram looks', () => {
+  afterEach(() => heardStyle(undefined));
+
+  const plain = { colour: false, kinds: true, icons: true };
+  const always = async (usual?: 'refused') => {
+    const opened = await open({
+      changes: [],
+      looks: { boxes: {}, arrows: {}, style: plain },
+      ...(usual ? { usual } : {}),
+    });
+    await press(opened.root.querySelector('.dl-style-open'));
+    await press(buttonIn(opened.root, 'Always use this'));
+    await settle();
+    return opened;
+  };
+
+  it('keeps the diagram’s own style when the usual one could not be kept', async () => {
+    const { root, dressed } = await always('refused');
+
+    expect(dressed).toEqual([]);
+    expect(root.textContent).toContain('The look was not saved');
+    expect(root.textContent).not.toContain('Saved. Your diagrams will open like this.');
+  });
+
+  it('lets the diagram follow the usual style once it was kept', async () => {
+    const { root, dressed } = await always();
+
+    expect(dressed).toEqual([expect.objectContaining({ style: null })]);
+    expect(root.textContent).toContain('Saved. Your diagrams will open like this.');
+  });
+
+  it('offers no look for a box that is not in the file, whose choice nothing would keep', async () => {
+    const { root } = await open({
+      changes: [{ change: 'removed', what: 'box', id: 'mq', name: 'Queue' }],
+      was: { ...doc, nodes: [...doc.nodes, { id: 'mq', label: 'Queue', kind: 'queue' }] },
+    });
+
+    await select(root, 'db');
+    expect(card(root).querySelector('.dl-card-look')).not.toBeNull();
+
+    await select(root, 'mq');
+    expect(card(root).textContent).toContain('Queue');
+    expect(card(root).querySelector('.dl-card-look')).toBeNull();
   });
 });
 

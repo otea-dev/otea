@@ -132,6 +132,9 @@ describe('the catalogs', () => {
     'checks.lensName',
     // Holes alone: the words of each come in already translated.
     'space.trash.item',
+    // The diagram's look: Spanish says «color» and «No» as English does.
+    'look.colour',
+    'style.withoutIcons',
     // The button that changes the language says it in the one it leads to.
     'guide.language.toEn',
     'guide.language.toEs',

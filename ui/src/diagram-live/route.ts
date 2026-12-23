@@ -1,13 +1,28 @@
 // Arrows drawn as the lanes are: straight runs and small elbows, out of one side of a box and
 // into one side of another, passing around the boxes in between.
 
-import { edgeAt, type Side } from './kinds.ts';
 import type { Rect } from './layout.ts';
 import type { Point } from './model.ts';
+import type { EdgeFn, Side } from './shapes.ts';
 
 type Link = { id: string; from: string; to: string };
-// A box, and its kind for the shape of its outline.
-export type Shaped = Rect & { kind?: string | undefined };
+// A box, where its outline is on each side, and how far its shape passes the box.
+export type Shaped = Rect & {
+  edge?: EdgeFn | undefined;
+  bleed?: { x: number; y: number } | undefined;
+};
+
+const flush: EdgeFn = (_side, off) => ({ off, in: 0 });
+// The ground a box's shape takes: what arrows and words go around.
+export const groundOf = (r: Shaped): Rect =>
+  r.bleed
+    ? {
+        x: r.x - r.bleed.x,
+        y: r.y - r.bleed.y,
+        w: r.w + 2 * r.bleed.x,
+        h: r.h + 2 * r.bleed.y,
+      }
+    : r;
 
 export type Route = {
   points: Point[];
@@ -15,7 +30,12 @@ export type Route = {
   // The arrowhead's strokes, at the far end.
   head: string;
   label: Point & { vertical: boolean };
+  // Where it leaves and where it comes in.
+  ports: readonly [Port, Port];
 };
+
+// A side of a box, and the arrow's turn among those along it.
+type Port = { side: Side; rank: number };
 
 const OUT = 22;
 const R = 9;
@@ -53,31 +73,44 @@ function hits(p: Point, q: Point, r: Rect): boolean {
   );
 }
 
-function score(points: Point[], obstacles: readonly Rect[]): number {
-  let crossings = 0;
-  let length = 0;
+// What an arrow goes around, and what running through it costs: a box far more than a zone's name,
+// so that no name is ever kept clear by going through a box.
+type Obstacle = Rect & { cost: number };
+const NAME_COST = 10_000;
+const BOX_COST = 100_000;
+
+// What a way costs; given up as soon as it is no better than `enough`, so most are never looked at
+// against every box.
+function score(points: Point[], obstacles: readonly Obstacle[], enough = Number.POSITIVE_INFINITY) {
+  let cost = points.length * 24;
   for (let i = 1; i < points.length; i++) {
     const p = points[i - 1] as Point;
     const q = points[i] as Point;
-    length += Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
-    for (const r of obstacles) if (hits(p, q, r)) crossings++;
+    cost += Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
   }
-  return crossings * 100_000 + length + points.length * 24;
+  for (let i = 1; i < points.length && cost < enough; i++) {
+    const p = points[i - 1] as Point;
+    const q = points[i] as Point;
+    for (const r of obstacles) if (hits(p, q, r)) cost += r.cost;
+  }
+  return cost;
 }
 
-// The path between two ports. `lane` sets apart runs that would lie on each other.
+// The path between two ports. `lane` sets apart runs that would lie on each other. `quick`, for an
+// arrow that is being dragged, looks only at what stands close by.
 function between(
   a: Point,
   as: Side,
   b: Point,
   bs: Side,
-  obstacles: readonly Rect[],
+  obstacles: readonly Obstacle[],
   lane: number,
+  quick = false,
 ): Point[] {
   const h = horizontal(as);
   // In the frame where the run leaves along `u`: horizontal sides as they are, vertical mirrored.
   const to = (p: Point) => (h ? p : { x: p.y, y: p.x });
-  const boxes = h ? obstacles : obstacles.map((r) => ({ x: r.y, y: r.x, w: r.h, h: r.w }));
+  const boxes = h ? obstacles : obstacles.map((r) => ({ ...r, x: r.y, y: r.x, w: r.h, h: r.w }));
   const s = to(a);
   const t = to(b);
   const ds = away(as);
@@ -94,7 +127,7 @@ function between(
   let best: Point[] | undefined;
   let least = Number.POSITIVE_INFINITY;
   const offer = (pts: Point[], extra = 0) => {
-    const v = score(pts, near) + extra;
+    const v = score(pts, quick ? near : boxes, least - extra) + extra;
     if (v < least) {
       least = v;
       best = pts;
@@ -107,20 +140,27 @@ function between(
       if ((x - s.x) * ds < 8 || (t.x - x) * ds < 8) continue;
       offer([s, { x, y: s.y }, { x, y: t.y }, t], Math.abs(x - mid) * 0.2);
     }
-  } else {
-    const x = ds > 0 ? Math.max(x1, x2) : Math.min(x1, x2);
-    offer([s, { x, y: s.y }, { x, y: t.y }, t]);
   }
-  // Something is in the way: go around it, by a free run above or below.
-  if (least >= 100_000) {
+  const corner = ds > 0 ? Math.max(x1, x2) : Math.min(x1, x2);
+  if (ds === dt) offer([s, { x: corner, y: s.y }, { x: corner, y: t.y }, t]);
+  // Something is in the way: go around it, by ways past the boxes close by and, where all of those
+  // are taken, past any box.
+  for (const past of quick ? [near] : [near, boxes]) {
+    if (least < NAME_COST) break;
+    if (ds === dt)
+      for (const r of past) {
+        const x = ds > 0 ? r.x + r.w + 16 : r.x - 16;
+        if ((x - corner) * ds > 0) offer([s, { x, y: s.y }, { x, y: t.y }, t]);
+      }
+    // A free run above or below.
     const ys = new Set<number>([(s.y + t.y) / 2]);
-    for (const r of near) {
+    for (const r of past) {
       ys.add(r.y - 16 + lane * 0.4);
       ys.add(r.y + r.h + 16 + lane * 0.4);
     }
     // With boxes close together the turn is taken nearer the port, so it stays in the gap.
     for (const reach of [OUT, 10]) {
-      if (least < 100_000) break;
+      if (least < NAME_COST) break;
       const out1 = s.x + ds * reach;
       const out2 = t.x + dt * reach;
       for (const y of ys)
@@ -184,73 +224,235 @@ function labelAt(points: readonly Point[]): Point & { vertical: boolean } {
   return best;
 }
 
-// Every link's route. The ports of one side are spread along it in the order of where they go, so
-// two arrows out of a box do not cross at its edge.
+// Whether a zone's name lies over the middle of a box's top, where an arrow would come through it.
+const under = (box: Rect, names: readonly Rect[]) =>
+  names.some(
+    (n) => cx(box) > n.x - 7 && cx(box) < n.x + n.w + 7 && n.y < box.y && box.y - (n.y + n.h) < OUT,
+  );
+
+// A port on a side, `off` along it from its middle: on the outline of the box's shape, not on the box
+// around it.
+function portAt(r: Shaped, side: Side, off: number): Point {
+  const at = (r.edge ?? flush)(side, off);
+  if (side === 'l') return { x: r.x + at.in, y: cy(r) + at.off };
+  if (side === 'r') return { x: r.x + r.w - at.in, y: cy(r) + at.off };
+  if (side === 't') return { x: cx(r) + at.off, y: r.y + at.in };
+  return { x: cx(r) + at.off, y: r.y + r.h - at.in };
+}
+
+// Both ends on the right, or else on the left, for a box whose top a name covers: the better of the
+// two ways that run through no box, or neither.
+function beside(a: Shaped, b: Shaped, obstacles: readonly Obstacle[]): [Side, Side] | undefined {
+  let best: [Side, Side] | undefined;
+  let least = Number.POSITIVE_INFINITY;
+  for (const side of ['r', 'l'] as const) {
+    const points = between(portAt(a, side, 0), side, portAt(b, side, 0), side, obstacles, 0);
+    const through = obstacles.some(
+      (o) => o.cost === BOX_COST && points.slice(1).some((q, i) => hits(points[i] as Point, q, o)),
+    );
+    const v = score(points, obstacles);
+    if (through || v >= least) continue;
+    best = [side, side];
+    least = v;
+  }
+  return best;
+}
+
+// One arrow at a side of a box: its start or its end, and where the box at the other end lies.
+type End = { id: string; end: 0 | 1; other: number; rank?: number | undefined };
+// The arrows of each side, in the order their ports stand along it.
+type Order = ReadonlyMap<string, readonly End[]>;
+
+const sideOf = (key: string) => key.slice(-1) as Side;
+
+// Which way an arrow goes once out of its port (or before it comes into it), toward the start of
+// the side (-1), straight (0) or toward its end (1), and how far from the box it turns there.
+function turn(points: readonly Point[], end: 0 | 1, side: Side) {
+  const [along, out] = horizontal(side) ? (['y', 'x'] as const) : (['x', 'y'] as const);
+  const walk = end === 0 ? points : [...points].reverse();
+  const port = walk[0] as Point;
+  const i = walk.findIndex((p) => Math.abs(p[along] - port[along]) > 0.5);
+  if (i < 0) return { way: 0, depth: 0 };
+  return {
+    way: Math.sign((walk[i] as Point)[along] - port[along]),
+    depth: Math.abs((walk[i - 1] as Point)[out] - port[out]),
+  };
+}
+
+// The order the routes ask for: those that turn toward the start of a side come first, the nearest
+// turn outermost, and the same at its end. None where every side already stands so.
+function reordered(order: Order, paths: ReadonlyMap<string, Path>): Order | undefined {
+  const next = new Map(order);
+  let changed = false;
+  for (const [key, list] of order) {
+    if (list.length < 2 || !list.every((e) => paths.has(e.id))) continue;
+    const at = new Map(
+      list.map((e) => [e, turn((paths.get(e.id) as Path).points, e.end, sideOf(key))]),
+    );
+    const sorted = [...list].sort((p, q) => {
+      const a = at.get(p) as { way: number; depth: number };
+      const b = at.get(q) as { way: number; depth: number };
+      return a.way - b.way || (a.depth - b.depth) * -a.way;
+    });
+    if (sorted.every((e, i) => e === list[i])) continue;
+    next.set(key, sorted);
+    changed = true;
+  }
+  return changed ? next : undefined;
+}
+
+// Whether a level run of one path passes through an upright run of the other.
+function crosses(a: readonly Point[], b: readonly Point[]): boolean {
+  for (let i = 1; i < a.length; i++)
+    for (let j = 1; j < b.length; j++) {
+      const [p, q, r, s] = [a[i - 1], a[i], b[j - 1], b[j]] as [Point, Point, Point, Point];
+      const level = Math.abs(q.y - p.y) < 0.5;
+      if (level === Math.abs(s.y - r.y) < 0.5) continue;
+      const [h1, h2, v1, v2] = level ? [p, q, r, s] : [r, s, p, q];
+      if (
+        v1.x > Math.min(h1.x, h2.x) &&
+        v1.x < Math.max(h1.x, h2.x) &&
+        h1.y > Math.min(v1.y, v2.y) &&
+        h1.y < Math.max(v1.y, v2.y)
+      )
+        return true;
+    }
+  return false;
+}
+
+// How many pairs of arrows that share a side of a box cross.
+function tangles(order: Order, paths: ReadonlyMap<string, Path>): number {
+  let count = 0;
+  for (const list of order.values())
+    list.forEach((e, i) => {
+      for (const o of list.slice(i + 1)) {
+        const a = paths.get(e.id);
+        const b = paths.get(o.id);
+        if (a && b && crosses(a.points, b.points)) count++;
+      }
+    });
+  return count;
+}
+
+// Every link's route. The ports of one side are spread along it in the order of where the arrows go
+// once routed, so two of them do not cross on their way out of a box or into it. `names` are the
+// zones' names, which no arrow runs through. While a box is held only its own arrows (`only`) are
+// routed, so that a move costs what they cost: each keeps the place it had in `before`, and the
+// order is looked at again when the box is let go.
 export function routeAll(
   boxes: ReadonlyMap<string, Shaped>,
   links: readonly Link[],
   only?: ReadonlySet<string>,
+  names: readonly Rect[] = [],
+  before?: ReadonlyMap<string, Route>,
 ): Map<string, Route> {
-  const ends = new Map<string, { id: string; end: 0 | 1; other: number }[]>();
+  const ends = new Map<string, End[]>();
   const chosen = new Map<string, [Side, Side]>();
+  const all = [...boxes];
+  const inTheWay = (l: Link): Obstacle[] => [
+    ...names.map((n) => ({ ...n, cost: NAME_COST })),
+    ...all
+      .filter(([id]) => id !== l.from && id !== l.to)
+      .map(([, r]) => ({ ...groundOf(r), cost: BOX_COST })),
+  ];
   for (const l of links) {
     const a = boxes.get(l.from);
     const b = boxes.get(l.to);
     if (!a || !b) continue;
-    const s = sides(a, b);
+    const was = only && before?.get(l.id);
+    let s: [Side, Side];
+    // What is not held stands where it was found.
+    if (was && !only.has(l.id)) s = [was.ports[0].side, was.ports[1].side];
+    else {
+      s = sides(a, b);
+      // The name stands at a frame's top left: the box under it is joined at a side, unless that
+      // way runs through a box, which is worse than through a name.
+      // While it is held it keeps the way it had there, not searched for again at every move.
+      if ((s[0] === 't' && under(a, names)) || (s[1] === 't' && under(b, names)))
+        s = was ? [was.ports[0].side, was.ports[1].side] : (beside(a, b, inTheWay(l)) ?? s);
+    }
     chosen.set(l.id, s);
     const put = (node: string, side: Side, end: 0 | 1, other: Rect) => {
       const key = `${node}|${side}`;
       const list = ends.get(key) ?? [];
-      list.push({ id: l.id, end, other: horizontal(side) ? cy(other) : cx(other) });
+      const rank = was && was.ports[end].side === side ? was.ports[end].rank : undefined;
+      list.push({ id: l.id, end, other: horizontal(side) ? cy(other) : cx(other), rank });
       ends.set(key, list);
     };
     put(l.from, s[0], 0, b);
     put(l.to, s[1], 1, a);
   }
-  const ports = new Map<string, { p: Point; slot: number }>();
-  for (const [key, list] of ends) {
-    const [node, side] = [key.slice(0, key.lastIndexOf('|')), key.slice(-1) as Side];
-    const r = boxes.get(node) as Shaped;
-    list.sort((p, q) => p.other - q.other || p.id.localeCompare(q.id));
-    const span = horizontal(side) ? r.h : r.w;
-    const step = Math.min(horizontal(side) ? 13 : 28, (span - 16) / Math.max(1, list.length - 1));
-    list.forEach((e, i) => {
-      // On the outline of its shape, not on the box around it.
-      const at = edgeAt(r.kind, side, (i - (list.length - 1) / 2) * step);
-      const p =
-        side === 'l'
-          ? { x: r.x + at.in, y: cy(r) + at.off }
-          : side === 'r'
-            ? { x: r.x + r.w - at.in, y: cy(r) + at.off }
-            : side === 't'
-              ? { x: cx(r) + at.off, y: r.y + at.in }
-              : { x: cx(r) + at.off, y: r.y + r.h - at.in };
-      ports.set(`${e.id}|${e.end}`, { p, slot: i - (list.length - 1) / 2 });
-    });
+  for (const list of ends.values()) {
+    // One new to the side takes its turn by where its other end lies.
+    const standing = list.filter((e) => e.rank !== undefined);
+    for (const e of list) e.rank ??= standing.filter((o) => o.other < e.other).length - 0.5;
+    list.sort(
+      (p, q) =>
+        (p.rank as number) - (q.rank as number) || p.other - q.other || p.id.localeCompare(q.id),
+    );
   }
-  const all = [...boxes];
-  const paths: Path[] = [];
-  for (const l of links) {
-    if (only && !only.has(l.id)) continue;
-    const s = chosen.get(l.id);
-    const a = ports.get(`${l.id}|0`);
-    const b = ports.get(`${l.id}|1`);
-    if (!s || !a || !b) continue;
-    const obstacles: Rect[] = [];
-    for (const [id, r] of all) if (id !== l.from && id !== l.to) obstacles.push(r);
-    const points = between(a.p, s[0], b.p, s[1], obstacles, (a.slot + b.slot) * 7);
-    paths.push({ id: l.id, points, obstacles });
+  const draw = (order: Order, wanted: ReadonlySet<string> | undefined) => {
+    const ports = new Map<string, { p: Point; slot: number }>();
+    for (const [key, list] of order) {
+      const side = sideOf(key);
+      const r = boxes.get(key.slice(0, key.lastIndexOf('|'))) as Shaped;
+      const span = horizontal(side) ? r.h : r.w;
+      const step = Math.min(horizontal(side) ? 13 : 28, (span - 16) / Math.max(1, list.length - 1));
+      list.forEach((e, i) => {
+        const slot = i - (list.length - 1) / 2;
+        ports.set(`${e.id}|${e.end}`, { p: portAt(r, side, slot * step), slot });
+      });
+    }
+    const drawn = new Map<string, Path>();
+    for (const l of links) {
+      if (wanted && !wanted.has(l.id)) continue;
+      const s = chosen.get(l.id);
+      const a = ports.get(`${l.id}|0`);
+      const b = ports.get(`${l.id}|1`);
+      if (!s || !a || !b) continue;
+      const obstacles = inTheWay(l);
+      const lane = (a.slot + b.slot) * 7;
+      const points = between(a.p, s[0], b.p, s[1], obstacles, lane, !!only);
+      drawn.set(l.id, { id: l.id, points, obstacles });
+    }
+    return drawn;
+  };
+  let order: Order = ends;
+  let drawn = draw(order, only);
+  const better = only ? undefined : reordered(order, drawn);
+  if (better) {
+    // Only the arrows of a side that changed are drawn again.
+    const moved = new Set(
+      [...better]
+        .filter(([key, list]) => list !== order.get(key))
+        .flatMap(([, list]) => list.map((e) => e.id)),
+    );
+    const again = new Map([...drawn, ...draw(better, moved)]);
+    if (tangles(better, again) < tangles(order, drawn)) {
+      order = better;
+      drawn = again;
+    }
   }
+  const paths = [...drawn.values()];
   // While a box is held only its arrows are drawn again: apart from the rest, they stay as found.
   if (!only) separate(paths);
+  const ports = new Map<string, Port>();
+  for (const [key, list] of order)
+    for (const [rank, e] of list.entries())
+      ports.set(`${e.id}|${e.end}`, { side: sideOf(key), rank });
   const out = new Map<string, Route>();
   for (const { id, points } of paths)
-    out.set(id, { points, d: rounded(points), head: arrowhead(points), label: labelAt(points) });
+    out.set(id, {
+      points,
+      d: rounded(points),
+      head: arrowhead(points),
+      label: labelAt(points),
+      ports: [ports.get(`${id}|0`) as Port, ports.get(`${id}|1`) as Port],
+    });
   return out;
 }
 
-type Path = { id: string; points: Point[]; obstacles: readonly Rect[] };
+type Path = { id: string; points: Point[]; obstacles: readonly Obstacle[] };
 // One straight run: at `c` across, from `lo` to `hi` along.
 type Run = { id: string; c: number; lo: number; hi: number };
 
@@ -385,6 +587,10 @@ const covered = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
+// The ground an arrow's words take across: the letters and what is painted around them (4px a side),
+// which closes the line behind them.
+export const wordsWidth = (text: string): number => text.length * 5.6 + 12;
+
 // Words take a place of their own: over no box, no other words and no other arrow's line. With no
 // such place, the one that covers least.
 export function spreadLabels(
@@ -414,8 +620,7 @@ export function spreadLabels(
     const text = words.get(id) ?? '';
     const pins = pinned.get(id) ?? 0;
     if (!text && !pins) continue;
-    // With the ground painted around the letters (4px a side), which closes the line behind them.
-    const w = text ? text.length * 5.6 + 12 : 0;
+    const w = text ? wordsWidth(text) : 0;
     // The first number is centred over the words, the rest to its right.
     const around = (p: Point) => {
       if (!pins) return { x: p.x - w / 2, y: p.y - 8, w, h: 15 };

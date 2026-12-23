@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { declareAssistant } from '../app/assistant.ts';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
+import { seeAgent } from '../app/presence.ts';
 import type { Project } from '../app/project.ts';
 import { answerQuestion, askQuestion } from '../app/questions.ts';
 import { publishAs } from '../app/testing.ts';
@@ -23,11 +24,12 @@ describe('whom the answer to a question is for, on the desk', () => {
 
   const get = async (path: string) =>
     (await server.app.request(`/p/memory-aaaaaa/api/${path}`, { headers: HEADERS })).json();
-  const both = async (id: string) => [
-    ((await get('items')) as { id: string; answerFor?: string }[]).find((it) => it.id === id)
-      ?.answerFor,
-    ((await get(`items/${id}`)) as { answerFor?: string }).answerFor,
+  type Told = { id: string; answerFor?: string; answerOpen?: { asked?: string } };
+  const served = async (id: string) => [
+    ((await get('items')) as Told[]).find((it) => it.id === id),
+    (await get(`items/${id}`)) as Told,
   ];
+  const both = async (id: string) => (await served(id)).map((it) => it?.answerFor);
 
   beforeEach(() => {
     project = memoryProject();
@@ -39,6 +41,8 @@ describe('whom the answer to a question is for, on the desk', () => {
       actor: you,
     });
     claimItem(project, { id: item.id, actor: codex });
+    // As every command does: without a sign of it, Otea keeps no answer for an agent.
+    seeAgent(project.db, { agent: 'codex', channel: 'cli', call: true });
     server = createServer(project, { token: TOKEN });
   });
 
@@ -68,5 +72,26 @@ describe('whom the answer to a question is for, on the desk', () => {
     });
 
     expect(await both('CRI-1')).toEqual(['codex', 'codex']);
+  });
+
+  it('says it is for nobody in particular when the assistant asked on an item nobody holds', async () => {
+    declareAssistant(project.db, 'desk');
+    createItem(project, {
+      collection: 'Criaturas',
+      title: 'Liebre',
+      fields: { fdesc: 'Rápida' },
+      actor: you,
+    });
+    askQuestion(project, {
+      id: 'CRI-2',
+      text: '¿Con musgo?',
+      actor: { kind: 'agent', name: 'desk' },
+      channel: 'cli',
+    });
+
+    for (const told of await served('CRI-2')) {
+      expect(told?.answerFor).toBeUndefined();
+      expect(told?.answerOpen).toEqual({});
+    }
   });
 });

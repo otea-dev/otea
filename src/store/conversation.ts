@@ -4,6 +4,7 @@ import type {
   KindBy,
   Message,
   MessageAction,
+  MessageAsks,
   MessageAuthor,
   MessageChoice,
   MessageContext,
@@ -40,10 +41,11 @@ type MessageRow = {
   closed_why: string | null;
   context: string | null;
   cites: number | null;
+  asks: MessageAsks | null;
 };
 
 const COLUMNS =
-  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why, m.context, m.cites';
+  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why, m.context, m.cites, m.asks';
 
 export type NewMessage = {
   author: MessageAuthor;
@@ -60,6 +62,8 @@ export type NewMessage = {
   recommended?: number | undefined;
   // What the first option does when the person taps it.
   action?: MessageAction | undefined;
+  // What a question of Otea's own answers asks (its pictures and what a tap keeps).
+  asks?: MessageAsks | undefined;
   // The assistant's message that Otea could not tie to the session noted for it.
   unverified?: boolean | undefined;
   // ...because the check timed out, not because it found another session (kept as 2 in the same
@@ -88,9 +92,9 @@ export function insertMessage(db: DatabaseSync, message: NewMessage): number {
         )?.root;
   const sql = `INSERT INTO conversation_messages
     (author, author_name, text, at, reply_to, root, read_at, client_scope, client_key, client_digest,
-     options, recommended, choice, choice_option, about, asked, action, unverified, option_text, context, cites)
+     options, recommended, choice, choice_option, about, asked, action, unverified, option_text, context, cites, asks)
     VALUES (:author, :name, :text, :at, :replyTo, :root, :readAt, :scope, :key, :digest,
-     :options, :recommended, :choice, :choiceOption, :about, :asked, :action, :unverified, :optionText, :context, :cites)`;
+     :options, :recommended, :choice, :choiceOption, :about, :asked, :action, :unverified, :optionText, :context, :cites, :asks)`;
   const result = db.prepare(sql).run({
     author: message.author,
     name: message.name,
@@ -119,6 +123,7 @@ export function insertMessage(db: DatabaseSync, message: NewMessage): number {
     asked: message.choice?.asked ?? null,
     context: message.context === undefined ? null : JSON.stringify(message.context),
     cites: message.cites ?? null,
+    asks: message.asks ?? null,
   });
   const id = Number(result.lastInsertRowid);
   if (above === undefined) {
@@ -397,7 +402,7 @@ export function deleteMessage(db: DatabaseSync, id: number): void {
 // that question alone.
 export function closeQuestions(
   db: DatabaseSync,
-  where: { item?: string; root?: number; id?: number },
+  where: { item?: string; root?: number; id?: number; asks?: MessageAsks },
   at: string,
   why: string,
 ): number {
@@ -419,6 +424,10 @@ export function closeQuestions(
   if (where.id !== undefined) {
     picks.push('m.id = :id');
     params.id = where.id;
+  }
+  if (where.asks !== undefined) {
+    picks.push('m.asks = :asks');
+    params.asks = where.asks;
   }
   if (picks.length === 0) return 0;
   const result = db
@@ -550,6 +559,7 @@ function hydrate(db: DatabaseSync, rows: readonly MessageRow[]): Message[] {
       topics: (topics.get(row.root) ?? []).map(topicRef),
       cites: row.cites,
       citesGone: row.cites !== null && !there.has(row.cites),
+      ...(row.asks === null ? {} : { asks: row.asks }),
     };
   });
 }

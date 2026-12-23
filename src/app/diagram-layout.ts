@@ -17,7 +17,7 @@ export type Positions = Record<string, { x: number; y: number }>;
 const KEPT_MAX = 1000;
 
 // The newest version of the diagram of that name on the item.
-function requireDiagram(ctx: Context, id: string, file: string): EvidenceRecord {
+export function requireDiagram(ctx: Context, id: string, file: string): EvidenceRecord {
   const item = requireItem(ctx.db, id);
   const newest = selectEvidence(ctx.db, item.id).findLast(
     ({ kind, filename }) => kind === 'diagram' && filename === file,

@@ -326,6 +326,37 @@ describe('a row’s call to act', () => {
     expect(out).not.toContain('data-aside');
   });
 
+  // B19: the row's mark names who the server says has a question's answer, never another agent at
+  // work, and never an asker it is not kept for.
+  it('names on a row only who is known to have the answer of its question', () => {
+    setLanguage('es');
+    const queued = item({ id: 'Q', turn: 'agent', state: 'accepted' });
+    const agent = (name: string, status: 'connected' | 'working') => ({
+      name,
+      harness: null,
+      holding: status === 'working' ? ['Z'] : [],
+      lastSeen: ago(1),
+      live: status === 'connected',
+      waiting: false,
+      status,
+    });
+    const row = (it: Item, ...agents: ReturnType<typeof agent>[]) =>
+      html(rows(tocaBlocks({ ...app([it]), agents }, false))[0]);
+
+    const kept = row(
+      { ...queued, answerFor: 'codex' },
+      agent('claude', 'working'),
+      agent('bea', 'connected'),
+      agent('codex', 'connected'),
+    );
+    expect(kept).toContain('codex');
+    expect(kept).not.toContain('claude');
+    expect(kept).not.toContain('bea');
+
+    const open = { ...queued, answerOpen: { asked: 'codex' } };
+    expect(row(open, agent('codex', 'connected'))).not.toContain('codex');
+  });
+
   // D-2e8543 (real-n2): what the person asked someone else shows apart, with who and since when.
   it('lists what you marked as waiting on someone else under Waiting on others, not as yours', () => {
     const asked = item({
