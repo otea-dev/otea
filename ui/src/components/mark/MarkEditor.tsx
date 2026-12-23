@@ -403,10 +403,13 @@ function Board({
       : []),
   ];
 
+  // Escape closes the open note, keeping what it holds; «Cancel» is the way to drop it.
   useEscape(writing !== null, 'dialog', () => {
     const id = writing?.id;
-    setWriting(null);
-    if (typeof id === 'number') focusPin(id);
+    settle(() => {
+      if (typeof id === 'number') focusPin(id);
+      else root.current?.querySelector<HTMLElement>('.zm-mark')?.focus();
+    });
   });
 
   const step = (by: -1 | 1) => {
