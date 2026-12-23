@@ -3620,8 +3620,12 @@ const search: Command = {
     if (words === '') throw new UsageError('Give the words to search for: otea search "<words>"');
     return withReader(input, (project) => {
       // The conversation is the person's with the assistant: otea conversation refuses every other
-      // agent, and the session guard (session-guard.ts) refuses another session under its name.
-      const assistant = input.agent !== undefined && assistantName(project.db) === input.agent;
+      // agent, and the session guard (session-guard.ts) refuses another session under its name, or
+      // takes it for a stranger, which searches the items alone.
+      const assistant =
+        input.agent !== undefined &&
+        assistantName(project.db) === input.agent &&
+        !isFromAnotherSession(project.db, input);
       const here = searchProject(project, words, { conversation: assistant });
       if (!input.flag('all-projects'))
         return { data: here, text: searchText([{ found: here }], words) };

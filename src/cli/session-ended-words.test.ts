@@ -66,7 +66,9 @@ describe('the words for a command whose session ended and whose starter is gone'
     expect(err).toContain('cannot tell whose this command is');
     // Nothing is said of what started it: Otea does not know that it ended.
     expect(err).not.toContain('started this command');
-    expect(err).toContain('Run otea directly');
+    // What to do is said for who reads it where no harness stands above, too.
+    expect(err).toContain('Open a new session or terminal and run otea there');
+    expect(err).toContain('use another name (--as)');
     expect(err).not.toContain('role');
   });
 
@@ -77,14 +79,16 @@ describe('the words for a command whose session ended and whose starter is gone'
 
     expect(code, err).toBe(7);
     expect(err).toContain('cannot tell whose this command is');
-    expect(err).toContain('declares the role again');
+    expect(err).toContain('Open a new session or terminal and run otea there');
+    expect(err).toContain('declaring the role again');
+    expect(err).not.toContain('another name');
   });
 
   // The words for processes that could not be read.
   it('names the role to the assistant alone where the processes are not read', async () => {
     const { sessionEndedUnread } = await import('./session-guard.ts');
 
-    expect(sessionEndedUnread('ana', false)).not.toContain('role');
-    expect(sessionEndedUnread('sol', true)).toContain('declares the role again');
+    expect(sessionEndedUnread('ana', false, 'cannot')).not.toContain('role');
+    expect(sessionEndedUnread('sol', true, 'slow')).toContain('declares the role again');
   });
 });

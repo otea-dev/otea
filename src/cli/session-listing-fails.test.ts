@@ -3,13 +3,18 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { holdPost } from '../app/assistant.ts';
+import { recordDirectChoice } from '../app/assistant-consent.ts';
+import { changeLink } from '../app/assistant-link.ts';
 import { postPersonMessage } from '../app/conversation.ts';
+import { withMachine } from '../app/machine.ts';
+import { beatProcess, noteHeldProgram } from '../app/presence.ts';
 import { databasePath, openProject, oteaDir } from '../app/project.ts';
 import { advicesAfterHandoff } from '../core/board/advice.ts';
 import { insertSignal, selectOpenSignals } from '../store/assistant.ts';
 import { selectOwed, selectRootKind } from '../store/conversation.ts';
 import { MIGRATIONS } from '../store/migrations.ts';
-import { findAgent, selectEvents } from '../store/queries.ts';
+import { findAgent, findItem, selectEvents } from '../store/queries.ts';
 import type { ProcessRow, ProcessTable } from './owner.ts';
 import { declareProfiles, presetCollection, type TempRepo, tempGitRepo } from './testing.ts';
 
@@ -190,9 +195,9 @@ describe('a process listing that did not answer is never read as «this is the s
     await repo.remove();
   });
 
-  // An impostor sets its own environment (a PATH without `ps` or PowerShell) and so can make the
-  // listing fail whenever it likes: what it cannot be tied to is then not let through, except words
-  // marked as unchecked (session-unchecked.test.ts), which carry no card, no trust and no sign of life.
+  // A listing that did not answer ties the command to no session: it is not let through, except
+  // words marked as unchecked (session-unchecked.test.ts), which carry no card, no trust and no sign
+  // of life.
   it('refuses the assistant’s acts that carry no mark, and does nothing', async () => {
     const read = await (await cli())('conversation', '--as', 'sol');
     const made = await (await cli())(
@@ -320,17 +325,61 @@ describe('a process listing that did not answer is never read as «this is the s
     expect(claimed.err).not.toContain('Try again');
   }, 120_000);
 
-  // A worker's command the check does not refuse is its own, whatever the check could read.
-  it('counts a worker’s wait as listening when the check could not read the project', async () => {
-    opening.failures = 2;
+  // A worker's wait, next and heartbeat are checked like any other act: unread, they are not done.
+  it('does not do a worker’s wait, next or heartbeat when the project could not be read to check it', async () => {
+    const worker = await cli({ OTEA_AGENT: 'quill' });
 
-    await (await cli({ OTEA_AGENT: 'quill' }))('wait', '--turn', 'human', '--timeout', '1s');
+    for (const act of [
+      ['wait', '--turn', 'human', '--timeout', '1s'],
+      ['next', '--claim', '--collection', 'tasks'],
+      ['heartbeat', 'TASKS-1'],
+    ]) {
+      opening.failures = 2;
+      const ran = await worker(...act);
+      expect({ act: act[0], code: ran.code }).toEqual({ act: act[0], code: 7 });
+      expect(ran.err).toContain('this command was not done. Try again');
+    }
+    expect(agentRow((db) => findItem(db, 'TASKS-1')?.lease)).toBeFalsy();
+  }, 120_000);
 
-    expect(
+  // A worker's read of a held project is still the worker's: it counts as seen.
+  it('counts a worker’s read as a sign of it when the project could not be read', async () => {
+    const long = '2020-01-01T00:00:00.000Z';
+
+    for (const read of [['list'], ['show', 'TASKS-1']]) {
       agentRow((db) =>
-        db.prepare("SELECT waiting_at AS at FROM agents WHERE name = 'quill'").get(),
-      ),
-    ).not.toEqual({ at: null });
+        db.prepare("UPDATE agents SET last_seen = :at WHERE name = 'quill'").run({ at: long }),
+      );
+      opening.failures = 2;
+      const ran = await (await cli())(...read, '--as', 'quill');
+
+      expect(ran.code, ran.err).toBe(0);
+      expect(agentRow((db) => findAgent(db, 'quill')?.lastSeen)).not.toBe(long);
+    }
+  }, 120_000);
+
+  // The person's words in the conversation, which a search for the item's title finds too.
+  const WORDS = 'Zanahoria';
+  const personSays = () => {
+    const project = openProject(repo.dir);
+    try {
+      postPersonMessage(project, { text: `First, the ${WORDS}.` });
+    } finally {
+      project.db.close();
+    }
+  };
+
+  it('gives the noted session’s search the items and the conversation', async () => {
+    const pid = liveProcess();
+    noteSession('sol', pid);
+    listing.answers = [underHarness(pid)];
+    personSays();
+
+    const found = await (await cli())('search', 'First', '--as', 'sol');
+
+    expect(found.code, found.err).toBe(0);
+    expect(found.out).toContain('TASKS-1');
+    expect(found.out).toContain(WORDS);
   }, 120_000);
 
   it('does not take a read under the assistant’s name for a sign of it when unread', async () => {
@@ -454,6 +503,334 @@ describe('a process listing that did not answer is never read as «this is the s
     expect(whole.code, whole.err).toBe(0);
   }, 120_000);
 
+  // Once the noted session ended, only a command with a live harness above it starts another one,
+  // whether or not the table vouches for its parents (on Windows outside Git Bash it does not).
+  describe('after the noted session ended', () => {
+    let gone = 0;
+    beforeEach(async () => {
+      const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', windowsHide: true });
+      await once(child, 'exit');
+      gone = child.pid as number;
+      noteSession('sol', gone);
+    });
+
+    // A command run by a shell whose parent is `parent`, with `rows` also listed.
+    const shellUnder =
+      (complete: boolean, parent: number, ...rows: ProcessRow[]) =>
+      (started: number): ProcessTable => ({
+        rows: [
+          ...rows,
+          { pid: started, parent, name: 'bash' },
+          { pid: process.pid, parent: started, name: 'node' },
+        ],
+        complete,
+      });
+    const actedAt = () => agentRow((db) => findAgent(db, 'sol')?.actedAt);
+
+    it.each([
+      ['its parent is not listed, in a table that does not vouch', shellUnder(false, 5555)],
+      ['its parent id is 0', shellUnder(true, 0)],
+      [
+        'a process of the system that is not the first has it',
+        shellUnder(true, 900, { pid: 900, parent: 1, name: 'systemd' }),
+      ],
+    ])(
+      'takes nothing from a command with no harness above it: %s',
+      async (_how, table) => {
+        listing.answers = [table];
+        const before = actedAt();
+
+        const read = await (await cli())('conversation', '--as', 'sol');
+        const looked = await (await cli())('pending', '--as', 'sol');
+
+        expect(read.code, read.out).toBe(7);
+        expect(read.err).toContain('has ended');
+        expect(looked.code, looked.err).toBe(0);
+        expect(notedHarness('sol')).toBe(gone);
+        expect(actedAt()).toBe(before);
+      },
+      120_000,
+    );
+
+    it('keeps the words of such a command, marked as not checked, and starts no session', async () => {
+      listing.answers = [shellUnder(false, 5555)];
+      const before = actedAt();
+
+      const said = await (await cli())('say', 'News.', '--as', 'sol');
+
+      expect(said.code, said.err).toBe(0);
+      const marks = agentRow((db) =>
+        db.prepare(`SELECT unverified FROM conversation_messages WHERE author = 'assistant'`).all(),
+      );
+      expect(marks).toEqual([{ unverified: 2 }]);
+      expect(notedHarness('sol')).toBe(gone);
+      expect(actedAt()).toBe(before);
+    }, 120_000);
+
+    // Windows keeps the dead parent's id (D-46af8a): the command is shown to be the ended session's.
+    it('refuses even words from a shell that names the ended harness as its parent', async () => {
+      listing.answers = [shellUnder(false, gone)];
+
+      const said = await (await cli())('say', 'News.', '--as', 'sol');
+
+      expect(said.code, said.out).toBe(7);
+      expect(said.err).toContain('has ended');
+      expect(notedHarness('sol')).toBe(gone);
+    }, 120_000);
+
+    // What an ended session left running does nothing under its name, the assistant's or a worker's.
+    it.each(['sol', 'quill'])(
+      'does none of the acts of %s for a command with no harness above it',
+      async (name) => {
+        noteSession(name, gone);
+        listing.answers = [shellUnder(false, 5555)];
+        const otea = await cli();
+
+        for (const act of [
+          ['claim', 'TASKS-1'],
+          ['next', '--claim', '--collection', 'tasks'],
+          ['handoff', 'TASKS-1', '--note', 'Done'],
+          ['move', 'TASKS-1', 'done'],
+          ['release', 'TASKS-1'],
+          ['drop', 'TASKS-1', '--reason', 'No'],
+          ['attach', 'TASKS-1', 'proof.txt'],
+          ['detach', 'TASKS-1', '1'],
+          ['heartbeat', 'TASKS-1'],
+          ['wait', '--turn', 'human', '--timeout', '1s'],
+          ['escalate', 'TASKS-1', 'Help.'],
+        ]) {
+          const ran = await otea(...act, '--as', name);
+          expect({ act: act[0], code: ran.code }).toEqual({ act: act[0], code: 7 });
+          expect(ran.err).toContain('has ended');
+        }
+        expect(agentRow((db) => findItem(db, 'TASKS-1')?.lease)).toBeFalsy();
+        expect(notedHarness(name)).toBe(gone);
+      },
+      120_000,
+    );
+
+    // Everything the project holds, table by table.
+    const contents = () =>
+      agentRow((db) =>
+        (
+          db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as {
+            name: string;
+          }[]
+        ).map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}"`).all()]),
+      );
+
+    // Every command listed as one that only reads is run, so one added to the list is run too:
+    // none of them gives the conversation or writes a thing. (`mcp` starts a server, whose calls are
+    // each checked.)
+    it.each(['sol', 'quill'])(
+      'answers what %s only reads, with nothing of the conversation and nothing written',
+      async (name) => {
+        noteSession(name, gone);
+        listing.answers = [shellUnder(false, 5555)];
+        personSays();
+        const otea = await cli();
+        const { READS } = await import('./session-guard.ts');
+        // What a command needs to be asked for; the others take nothing.
+        const args: Record<string, string[]> = {
+          show: ['TASKS-1'],
+          board: ['tasks'],
+          brief: ['TASKS-1'],
+          prompt: ['--role', 'assistant'],
+          search: ['First'],
+          check: ['--gate', 'push'],
+        };
+        // Each answers: exit 0, but `serve status`, which says with 11 that no server runs.
+        const exits: Record<string, number> = { 'serve status': 11 };
+        const before = contents();
+
+        for (const read of READS) {
+          if (read === 'mcp') continue;
+          const ran = await otea(...read.split(' '), ...(args[read] ?? []), '--as', name);
+          expect({ read, code: ran.code, err: ran.err }).toMatchObject({
+            read,
+            code: exits[read] ?? 0,
+          });
+          expect(ran.out + ran.err, read).not.toContain(WORDS);
+        }
+
+        expect(contents()).toEqual(before);
+      },
+      120_000,
+    );
+
+    it.each([
+      ['a command with no harness above it', () => shellUnder(false, 5555)],
+      ['a shell that names the ended harness', () => shellUnder(false, gone)],
+      ['processes that cannot be read', () => unreadable],
+    ])(
+      'gives a search of %s the items and none of the conversation',
+      async (_what, table) => {
+        personSays();
+        listing.answers = [table()];
+
+        const found = await (await cli())('search', 'First', '--as', 'sol');
+
+        expect(found.code, found.err).toBe(0);
+        expect(found.out).toContain('TASKS-1');
+        expect(found.out).not.toContain(WORDS);
+      },
+      120_000,
+    );
+
+    // A live harness above the command: the next session of the name, which takes its work at once.
+    const process_ = (pid: number, parent: number, name: string) => ({ pid, parent, name });
+    it('takes no work for a script the ended session left running, and says the way back', async () => {
+      noteSession('quill', gone);
+      listing.answers = [shellUnder(true, 4242, process_(4242, gone, 'node.exe'))];
+      const worker = await cli({ OTEA_AGENT: 'quill' });
+
+      const next = await worker('next', '--claim', '--collection', 'tasks');
+
+      expect(next.code, next.out).toBe(7);
+      expect(next.err).toContain('Open a new session or terminal');
+      expect(agentRow((db) => findItem(db, 'TASKS-1')?.lease)).toBeFalsy();
+      expect(notedHarness('quill')).toBe(gone);
+    }, 120_000);
+
+    // The ended session started a harness Otea knows, which still runs: a session of its own.
+    it('lets a known harness the ended one started take the work', async () => {
+      noteSession('quill', gone);
+      listing.answers = [shellUnder(true, 4242, process_(4242, gone, 'claude.exe'))];
+      const worker = await cli({ OTEA_AGENT: 'quill' });
+
+      const next = await worker('next', '--claim', '--collection', 'tasks');
+
+      expect(next.code, next.err).toBe(0);
+      expect(agentRow((db) => findItem(db, 'TASKS-1')?.lease?.holder)).toBe('quill');
+    }, 120_000);
+
+    it('takes the role for an agent that is process 1', async () => {
+      listing.answers = [shellUnder(false, 1, process_(1, 0, 'claude'))];
+
+      const declared = await (await cli())('profile', '--role', 'assistant', '--as', 'sol');
+
+      expect(declared.code, declared.err).toBe(0);
+      expect(notedHarness('sol')).toBe(1);
+    }, 120_000);
+
+    it('says why the processes were not read', async () => {
+      listing.answers = [slow, slow];
+
+      const read = await (await cli())('conversation', '--as', 'sol');
+
+      expect(read.code, read.out).toBe(7);
+      expect(read.err).toContain('has ended');
+      expect(read.err).toContain('OTEA_SESSION_READ_MS');
+    }, 120_000);
+
+    // Connected directly, the program Otea holds is the assistant: what it runs is judged as its
+    // own, also where the session that started Otea's server has ended.
+    it.each(['claude.exe', 'acp-agent.exe'])(
+      'lets what an assistant Otea holds (%s) runs speak, search and take work',
+      async (program) => {
+        const pid = liveProcess();
+        const project = openProject(repo.dir);
+        try {
+          withMachine(process.env, (machine) =>
+            recordDirectChoice(
+              machine,
+              { identity: project.identity, dataDir: project.dataDir },
+              { harness: 'claude', command: null, permission: null, on: true },
+            ),
+          );
+          beatProcess(project.db, process.pid);
+          changeLink(project.db, {
+            mode: 'direct',
+            harness: 'claude',
+            state: 'ready',
+            server: process.pid,
+            program: { pid, started: null },
+          });
+          holdPost(project.db);
+          noteHeldProgram(project.db, 'sol', { pid, started: undefined, resumed: false });
+        } finally {
+          project.db.close();
+        }
+        noteSession('quill', gone);
+        personSays();
+        listing.answers = [
+          shellUnder(true, pid, process_(pid, 7000, program), process_(7000, gone, 'node.exe')),
+        ];
+        const otea = await cli();
+
+        const read = await otea('conversation', '--as', 'sol');
+        const said = await otea('say', 'News.', '--as', 'sol');
+        const found = await otea('search', 'First', '--as', 'sol');
+        const next = await otea('next', '--claim', '--collection', 'tasks', '--as', 'quill');
+
+        expect(read.code, read.err).toBe(0);
+        expect(said.code, said.err).toBe(0);
+        expect(found.out).toContain(WORDS);
+        expect(next.code, next.err).toBe(0);
+        expect(agentRow((db) => findItem(db, 'TASKS-1')?.lease?.holder)).toBe('quill');
+      },
+      120_000,
+    );
+
+    it.each([
+      ['an agent that is the entry point of a container', 1, [process_(1, 0, 'claude')]],
+      ['a new session under a harness Otea knows', 4242, [process_(4242, 5555, 'claude.exe')]],
+      ['a harness Otea does not know by name', 4242, [process_(4242, 5555, 'my-agent.exe')]],
+      [
+        'a subagent of a live harness, shells between',
+        4300,
+        [process_(4300, 4242, 'bash.exe'), process_(4242, 1, 'claude.exe')],
+      ],
+      [
+        'the person in a Windows terminal',
+        4242,
+        [process_(4242, 4300, 'powershell.exe'), process_(4300, 5555, 'WindowsTerminal.exe')],
+      ],
+      [
+        'the person in a macOS terminal',
+        4242,
+        [process_(4242, 4300, 'login'), process_(4300, 1, 'Terminal'), process_(1, 0, 'launchd')],
+      ],
+    ])(
+      'lets %s take the work at once',
+      async (_who, parent, rows) => {
+        noteSession('quill', gone);
+        listing.answers = [shellUnder(false, parent, ...rows)];
+
+        const next = await (await cli())(
+          'next',
+          '--claim',
+          '--collection',
+          'tasks',
+          '--as',
+          'quill',
+        );
+
+        expect(next.code, next.err).toBe(0);
+        expect(agentRow((db) => findItem(db, 'TASKS-1')?.lease?.holder)).toBe('quill');
+        expect(notedHarness('quill')).not.toBe(gone);
+      },
+      120_000,
+    );
+
+    it.each([
+      ['a harness Otea knows by name', 'claude.exe'],
+      ['a program Otea does not know by name', 'my-agent.exe'],
+      ['a terminal', 'WindowsTerminal.exe'],
+    ])(
+      'takes a command under %s, whose own parent has ended, for a new session',
+      async (_what, name) => {
+        listing.answers = [shellUnder(false, 4242, { pid: 4242, parent: 5555, name })];
+
+        const read = await (await cli())('conversation', '--as', 'sol');
+
+        expect(read.code, read.err).toBe(0);
+        expect(notedHarness('sol')).not.toBe(gone);
+      },
+      120_000,
+    );
+  });
+
   // A listing that failed at once (WMI under load, a program that did not start) is read again before
   // it is given up, as a git that did not answer is: the next one tells the impostor from the session.
   it('reads the listing again when it did not answer, and refuses what that one shows', async () => {
@@ -546,7 +923,7 @@ describe('a process listing that did not answer is never read as «this is the s
     };
 
     // It only adds its words, marked: it answers nothing, classifies nothing and links nothing, and
-    // it is no sign of the session's life. The caller can make the listing fail at will.
+    // it is no sign of the session's life.
     it('answers no message, classifies and links nothing, and says so', async () => {
       const asked = personAsks();
 

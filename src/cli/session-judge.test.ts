@@ -205,10 +205,46 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller(cli, callerIn(gone, 999))).toEqual({ verdict: 'other', orphan: true });
   });
 
-  // The first process is never what started a command, whatever it is called.
-  it.each(['init', 'claude'])('takes a command started by process 1 (%s) for nothing', (name) => {
+  // The first process is nobody's session when it is an init or a program Otea does not know.
+  it.each(['init', 'node'])('takes a command started by process 1 (%s) for nothing', (name) => {
     const rows: ProcessRow[] = [{ pid: 1, parent: 0, name }];
     expect(judgeCaller(cli, callerIn(rows, 1)).verdict).toBe('other');
+  });
+
+  // A harness known by name is the session also as process 1 (an agent as a container's entry point),
+  // whether it runs the command itself or through a shell.
+  it('takes a command of a known harness that is process 1 for a session of its own', () => {
+    const entry: ProcessRow = { pid: 1, parent: 0, name: 'claude' };
+    const fresh = { verdict: 'gone', harness: 100 };
+
+    expect(judgeCaller(cli, callerIn([entry], 1))).toEqual(fresh);
+    expect(judgeCaller(cli, callerIn([entry, { pid: 150, parent: 1, name: 'bash' }], 150))).toEqual(
+      fresh,
+    );
+  });
+
+  // The ended harness (100) is not listed; `starter` is what started the program above the command.
+  const left = { verdict: 'other', orphan: true };
+  const fresh = { verdict: 'gone', harness: 100 };
+  it.each([
+    ['a script the ended session left running', 'node', '', 100, left],
+    ['a script of its named after a harness', 'node', 'node /x/claude-notify.js', 100, left],
+    ['a known harness the ended session started', 'claude', '', 100, fresh],
+    [
+      'that harness run by node',
+      'node',
+      'node /x/node_modules/@anthropic-ai/claude-code/cli.js',
+      100,
+      fresh,
+    ],
+    ['an unknown harness started elsewhere', 'my-agent', '', 5, fresh],
+  ])('judges a command under %s', (_what, name, command, starter, verdict) => {
+    const rows: ProcessRow[] = [
+      { pid: 700, parent: starter, name, ...(command ? { command } : {}) },
+      { pid: 750, parent: 700, name: 'bash' },
+    ];
+
+    expect(judgeCaller(cli, callerIn(rows, 750))).toEqual(verdict);
   });
 
   // D-46af8a: what the killed harness left running (its shells, the rest of their command lines) is
@@ -286,8 +322,8 @@ describe('a parent id that was handed out again', () => {
   });
 });
 
-// The caller sets its own environment: an impostor that could shorten the wait for the process
-// listing would make every listing time out, which reads as unverified and lets its act through.
+// The environment may raise the wait for the process listing, never shorten it: a listing that runs
+// out of time checks nothing.
 describe('how long the guard waits for the process listing', () => {
   it('may be raised by the environment, never lowered below 3 s, and is capped', () => {
     expect(readMsOf({})).toBe(3000);

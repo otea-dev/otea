@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,13 +8,17 @@ import { assistantStatus } from '../app/assistant.ts';
 import { postPersonMessage } from '../app/conversation.ts';
 import { listAgents, processAlive } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
-import { forgetHarness, selectListenerProcesses } from '../store/queries.ts';
+import { findItem, forgetHarness, selectListenerProcesses } from '../store/queries.ts';
 import {
   type Cli,
   cliAt,
   declareProfiles,
   endTree,
+  type Harness,
+  oteaLine,
+  presetCollection,
   removeOnceReleased,
+  startHarness,
   type TempRepo,
   tempGitRepo,
   until,
@@ -41,6 +45,23 @@ const noted = (printed: string): number => {
 };
 const endProcess = (pid: number): void =>
   endTree(pid, basename(process.execPath), notedAt.get(pid) ?? 0);
+
+// Inside a starter: runs `line` in a shell that goes on after the starter is killed. Not detached on
+// Windows: such a shell has no console, and what it runs opens one in sight of whoever runs the
+// tests. A child that is not detached ends there with its parent, but what that child started does
+// not: the outer shell brings a hidden console, and the inner one keeps it and goes on.
+//
+// So on Windows the shell that goes on does not name the starter as its parent: it names the outer
+// shell, gone with it. That other shape (a shell that runs on and names the ended harness) is held
+// there with a listed table instead: owner.test.ts («stops once the harness above the shells ended»)
+// for the wait, session-listing-fails.test.ts («a shell that names the ended harness as its parent»)
+// for what the shell runs next.
+const SHELL_LEFT_RUNNING = [
+  "const win = process.platform === 'win32';",
+  `const c = win
+    ? spawn('cmd.exe', ['/d', '/s', '/c', '"cmd.exe /d /s /c "' + line + '""'], { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true })
+    : spawn('sh', ['-c', line], { detached: true, stdio: 'ignore', windowsHide: true });`,
+].join('\n');
 
 // F2 (field study 3): the person's desk told «conectado» for minutes after the assistant's process
 // was killed. These tests run the assistant as a real process, as a harness does, and end it the
@@ -229,8 +250,7 @@ describe('the assistant seen offline once its process is gone', () => {
     const starter = [
       "const { spawn } = require('node:child_process');",
       'const line = JSON.parse(process.argv[2]);',
-      "const win = process.platform === 'win32';",
-      "const c = spawn(win ? 'cmd.exe' : 'sh', win ? ['/d', '/s', '/c', '\"' + line + '\"'] : ['-c', line], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: win });",
+      SHELL_LEFT_RUNNING,
       'console.log(c.pid);',
       'setTimeout(() => {}, 120_000);',
     ].join('\n');
@@ -277,8 +297,7 @@ describe('the assistant seen offline once its process is gone', () => {
     const starter = [
       "const { spawn } = require('node:child_process');",
       'const line = JSON.parse(process.argv[2]);',
-      "const win = process.platform === 'win32';",
-      "const c = spawn(win ? 'cmd.exe' : 'sh', win ? ['/d', '/s', '/c', '\"' + line + '\"'] : ['-c', line], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: win });",
+      SHELL_LEFT_RUNNING,
       'console.log(c.pid);',
       'setTimeout(() => {}, 120_000);',
     ].join('\n');
@@ -416,4 +435,105 @@ describe('the assistant seen offline once its process is gone', () => {
     },
     120_000,
   );
+});
+
+// The same for a worker: what its killed harness's shells go on to run takes no work.
+describe('a worker whose harness was killed', () => {
+  let repo: TempRepo;
+  const children: ChildProcess[] = [];
+  const harnesses: Harness[] = [];
+
+  afterEach(async () => {
+    for (const child of children.splice(0)) child.kill();
+    for (const harness of harnesses.splice(0)) harness.remove();
+    await removeOnceReleased(repo.dir);
+  }, 30_000);
+
+  const lookAt = <T>(read: (project: Project) => T): T | undefined => {
+    try {
+      const project = openProject(repo.dir);
+      try {
+        return read(project);
+      } finally {
+        project.db.close();
+      }
+    } catch {
+      return undefined;
+    }
+  };
+  const holder = () => lookAt((project) => findItem(project.db, 'TASKS-1')?.lease?.holder);
+  const harnessNoted = () =>
+    lookAt((project) => selectListenerProcesses(project.db).get('w')?.harness);
+
+  it('takes no work with the command line its wait was in, and a new session of its name does', async () => {
+    repo = tempGitRepo();
+    const person = cliAt(repo.dir, { OTEA_AGENT: 'claude' });
+    await person('init');
+    declareProfiles(repo.dir, 'w');
+    presetCollection(repo.dir, 'tasks');
+    const made = await person(
+      'create',
+      '--collection',
+      'tasks',
+      '--title',
+      'First',
+      '--description',
+      'D',
+    );
+    expect(made.code, made.err).toBe(0);
+    const dir = mkdtempSync(join(tmpdir(), 'otea-harness-'));
+    const script = join(dir, 'claude-code.js');
+    writeFileSync(
+      script,
+      [
+        "const { spawn } = require('node:child_process');",
+        'const line = JSON.parse(process.argv[2]);',
+        SHELL_LEFT_RUNNING,
+        'console.log(c.pid);',
+        'setTimeout(() => {}, 120_000);',
+      ].join('\n'),
+    );
+    const marker = join(dir, 'ran-after');
+    const said = join(dir, 'next.out');
+    const win = process.platform === 'win32';
+    // A wait for the person's turn, where nothing is, then the claim of the item an agent may take.
+    const line = [
+      oteaLine('wait', '--turn', 'human', '--as', 'w', '--timeout', '10m'),
+      `${oteaLine('next', '--claim', '--collection', 'tasks', '--as', 'w')} > "${said}" 2>&1`,
+      win ? `echo done> "${marker}"` : `echo done > "${marker}"`,
+    ].join(win ? ' & ' : '; ');
+    const harness = spawn(process.execPath, [script, JSON.stringify(line)], {
+      cwd: repo.dir,
+      env: SESSION_ENV,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    children.push(harness);
+    const pids: number[] = [];
+    harness.stdout.setEncoding('utf8').on('data', (text: string) => {
+      for (const each of text.split('\n')) if (each.trim() !== '') pids.push(noted(each));
+    });
+    try {
+      await until(() => harnessNoted() === harness.pid, 90_000);
+
+      harness.kill();
+      await until(() => existsSync(marker), 90_000);
+
+      expect(readFileSync(said, 'utf8')).toContain('has ended');
+      expect(holder()).toBeUndefined();
+      expect(harnessNoted()).toBe(harness.pid);
+
+      // The same name from a new session, at once and with no other step.
+      const next = startHarness(repo.dir, [
+        oteaLine('next', '--claim', '--collection', 'tasks', '--as', 'w'),
+      ]);
+      harnesses.push(next);
+      await until(() => next.result(0) !== undefined, 90_000);
+      expect(next.result(0)).toMatchObject({ code: 0 });
+      expect(holder()).toBe('w');
+      expect(harnessNoted()).not.toBe(harness.pid);
+    } finally {
+      for (const pid of pids) endProcess(pid);
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+    }
+  }, 240_000);
 });

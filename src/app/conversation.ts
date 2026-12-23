@@ -594,7 +594,7 @@ export function refuseUnverifiedCard(
 
 // What Otea could not check only adds its words (marked, no card): it answers no message of the
 // person's, classifies and links nothing and places in no topic, since those are acts of the
-// assistant's own session and the caller may have made the check fail at will.
+// assistant's own session and nothing says this one is it.
 function asNews(input: SayInput): { news: SayInput; dropped: boolean } {
   const { replyTo, kind, links, topics, newTopics, name, ...rest } = input;
   const dropped =

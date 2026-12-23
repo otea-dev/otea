@@ -51,8 +51,7 @@ const underAHarness = (started: number): ProcessTable => ({
 });
 
 // A sign-in link or a pairing code signs a browser in AS THE PERSON. A table that could not be read
-// says nothing about who runs the command, and the caller sets its own environment, so it can make
-// the listing fail at will: that is no pass.
+// says nothing about who runs the command: that is no pass.
 describe('a person-only command when the process listing did not answer', () => {
   let repo: TempRepo;
 
