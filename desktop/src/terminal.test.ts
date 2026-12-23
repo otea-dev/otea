@@ -51,29 +51,65 @@ const envWith = (path: string): NodeJS.ProcessEnv => {
   return env;
 };
 
-// macOS can miss a process that is being started while the group is signalled: the group here is a
-// stand-in that loses one member at each signal, as such a system would.
 // taskkill says it failed, or could not be run, only to who asks: a PATH without it makes it so.
 describe.runIf(WIN)('a tree whose end taskkill does not do', () => {
-  it('still ends the process that was started', async () => {
-    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
+  const sleeper = () =>
+    spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
       stdio: 'ignore',
       windowsHide: true,
     });
-    const gone = new Promise((done) => child.once('exit', done));
+  const exit = (child: ReturnType<typeof sleeper>) =>
+    new Promise<string>((done) => child.once('exit', () => done('ended by its id')));
+  const withoutTaskkill = (run: () => void) => {
     const kept = process.env.PATH;
+    process.env.PATH = '';
     try {
-      process.env.PATH = '';
-      endTree(child.pid);
-      process.env.PATH = kept;
-      await gone;
+      run();
     } finally {
       process.env.PATH = kept;
+    }
+  };
+
+  it('still ends the process that was started', async () => {
+    const child = sleeper();
+    try {
+      const gone = exit(child);
+      withoutTaskkill(() => endTree(child));
+      await gone;
+    } finally {
       child.kill();
+    }
+  }, 30_000);
+
+  // The program may have ended, and its id be another's, by the time taskkill has failed.
+  it('ends nothing by an id another process has by then', async () => {
+    const ended = sleeper();
+    const over = exit(ended);
+    ended.kill();
+    await over;
+    const other = sleeper();
+    try {
+      const gone = exit(other);
+      let asked = () => {};
+      const byHandle = new Promise<string>((done) => {
+        asked = () => done('by its handle');
+      });
+      const kill = () => {
+        asked();
+        return ended.kill();
+      };
+      withoutTaskkill(() => endTree({ pid: other.pid, kill }));
+      expect(await Promise.race([byHandle, gone])).toBe('by its handle');
+      const runs = new Promise((done) => setTimeout(done, 1_000, 'runs'));
+      expect(await Promise.race([gone, runs])).toBe('runs');
+    } finally {
+      other.kill();
     }
   }, 30_000);
 });
 
+// macOS can miss a process that is being started while the group is signalled: the group here is a
+// stand-in that loses one member at each signal, as such a system would.
 describe('ending a process group', () => {
   const group = (members: number) => {
     const left = { members, signals: 0 };
@@ -92,7 +128,7 @@ describe('ending a process group', () => {
     vi.useFakeTimers();
     try {
       const { left, kill } = group(3);
-      endTree(123, kill, 'darwin');
+      endTree({ pid: 123, kill: () => true }, kill, 'darwin');
       vi.advanceTimersByTime(1_000);
       expect(left).toEqual({ members: 0, signals: 3 });
       expect(vi.getTimerCount()).toBe(0);
@@ -105,7 +141,7 @@ describe('ending a process group', () => {
     vi.useFakeTimers();
     try {
       const { left, kill } = group(Number.POSITIVE_INFINITY);
-      endTree(123, kill, 'darwin');
+      endTree({ pid: 123, kill: () => true }, kill, 'darwin');
       vi.advanceTimersByTime(2_100);
       expect(left.signals).toBeGreaterThan(1);
       expect(vi.getTimerCount()).toBe(0);
