@@ -86,27 +86,19 @@ export function roomInBar(o: {
   return { l: BAR_GAP, r: BAR_GAP, under: true };
 }
 
-// With the assistant's panel open the toast is born inside it, under its header, with the phone's
-// 12 px at each side. It stands below whatever over the thread has a control of its own (the strip of
-// what waits, the assistant's absence), so it covers none of the panel's and moves nothing.
+// With the assistant's panel open the toast is born inside it, with the phone's 12 px at each side,
+// at the top of its thread: under the header and whatever else stands over the thread (the strip of
+// what waits, the lanes' names), so it covers none of the panel's controls and moves nothing.
 const PANEL_SIDE = 12;
 const PANEL_UNDER = 8;
-function roomInPanel(panel: HTMLElement): { l: number; r: number; top: number } {
+function roomInPanel(thread: Element): { l: number; r: number; top: number } {
   const asked = getComputedStyle(document.documentElement).getPropertyValue('--ap-w');
-  // Its width as it stands once open (it slides in, so its box is not the place yet).
+  // The panel's width as it stands once open (it slides in, so its box is not the place yet).
   const width = Math.min(Number.parseFloat(asked) || 520, window.innerWidth);
-  const clear = [
-    panel.querySelector('.ap-head'),
-    ...[...panel.querySelectorAll('.hb-top > *')].filter((n) =>
-      n.querySelector('button, a[href], summary'),
-    ),
-  ];
   return {
     l: Math.round(window.innerWidth - width + PANEL_SIDE),
     r: PANEL_SIDE,
-    top: Math.round(
-      Math.max(0, ...clear.map((n) => n?.getBoundingClientRect().bottom ?? 0)) + PANEL_UNDER,
-    ),
+    top: Math.round(thread.getBoundingClientRect().top + PANEL_UNDER),
   };
 }
 
@@ -679,19 +671,19 @@ export function ToastHost() {
         stage.current?.setMode('under');
         return;
       }
-      const panel = root.hasAttribute('data-panel')
-        ? document.querySelector<HTMLElement>('.ap')
+      const thread = root.hasAttribute('data-panel')
+        ? document.querySelector('.ap .hb-chat')
         : null;
-      if (panel) {
-        const room = roomInPanel(panel);
+      if (thread) {
+        const room = roomInPanel(thread);
         node.style.setProperty('--toast-l', `${room.l}px`);
         node.style.setProperty('--toast-r', `${room.r}px`);
         node.style.setProperty('--toast-top', `${room.top}px`);
         node.setAttribute('data-place', 'panel');
         tell('panel');
         stage.current?.setMode('under');
-        // What stands over the thread takes its height from the thread's.
-        for (const n of panel.querySelectorAll('.ap-head, .hb-chat')) seen?.observe(n);
+        // What comes to stand over the thread takes its height from the thread's.
+        seen?.observe(thread);
         return;
       }
       node.style.removeProperty('--toast-top');

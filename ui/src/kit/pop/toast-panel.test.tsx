@@ -15,19 +15,20 @@ const send = (o: ToastOptions) =>
     toast(o);
   });
 
-function desk(over = '') {
+// Where the panel's thread begins: under its header, unless something stands between.
+let thread = 72;
+
+function desk() {
   document.body.innerHTML =
     '<header class="topbar"><div class="tb-start"><span></span></div><div class="tb-mid">' +
     '<a class="brand" href="#/"><svg class="brand-o"></svg><span class="brand-tea">tea</span></a></div>' +
     '<div class="tb-end"><span></span></div></header>' +
-    '<aside class="ap"><header class="ap-head"></header><div class="ap-body"><div class="hb">' +
-    `<div class="hb-top">${over}</div><div class="hb-chat"></div></div></div></aside>`;
+    '<aside class="ap"><header class="ap-head"></header><div class="hb-chat"></div></aside>';
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this.matches('.tb-start > *')) return new DOMRect(0, 0, 200, 60);
     if (this.matches('.tb-end > *')) return new DOMRect(824, 0, 200, 60);
     if (this.matches('.brand')) return new DOMRect(472, 0, 80, 60);
-    if (this.matches('.ap-head')) return new DOMRect(504, 0, 520, 72);
-    if (this.matches('.strip, .words')) return new DOMRect(520, 82, 488, 48);
+    if (this.matches('.hb-chat')) return new DOMRect(504, thread, 520, 500);
     return new DOMRect(0, 0, 0, 0);
   });
 }
@@ -39,6 +40,7 @@ const openPanel = (open: boolean) =>
 
 beforeEach(() => {
   localStorage.clear();
+  thread = 72;
   desk();
 });
 afterEach(() => {
@@ -72,20 +74,15 @@ describe('a notice with the assistant’s panel open', () => {
     page.unmount();
   });
 
-  it('stands below what has a control of its own over the thread, not below mere words', async () => {
-    desk('<div class="words"></div>');
+  it('stands at the top of the thread, below whatever stands over it', async () => {
+    // a strip of what waits, or the lanes' names, between the header and the thread
+    thread = 130;
     const page = mount(<ToastHost />);
     await openPanel(true);
     await send({ msg: 'Respondiste' });
     await settle();
-    expect(at('--toast-top')).toBe('80px');
-    page.unmount();
-    desk('<div class="strip"><button type="button">Copiar</button></div>');
-    const again = mount(<ToastHost />);
-    await send({ msg: 'Otra vez' });
-    await settle();
     expect(at('--toast-top')).toBe('138px');
-    again.unmount();
+    page.unmount();
   });
 
   it('goes back to the top bar when the panel closes, and in again when it opens', async () => {
