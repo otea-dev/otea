@@ -189,7 +189,7 @@ function drawn(filename: string, boxes: string, sha = filename, arrows = ''): Pa
   return {
     ...file(filename, sha, 'diagram'),
     module: 'emap',
-    links: arrows === '' ? [] : arrows.split(' ').map((arrow) => arrow.replace('>', '\t')),
+    links: arrows === '' ? [] : arrows.split(' ').map((arrow) => arrow.replaceAll('>', '\t')),
     boxes: boxes.split(' ').map((said) => {
       const [id, words = id] = said.split(':');
       return `${id}\t${words}`;
