@@ -145,4 +145,45 @@ describe('a file too large to draw in the review', () => {
     await settle();
     expect(page?.root.querySelector('.ev-offer')).toBeNull();
   });
+
+  // One huge file among others: each file's size is in the diff's index.
+  it('offers whole the one file past the limit among several, and draws the others', async () => {
+    const files = [
+      ['src/a.js', 100],
+      ['src/big.js', 5 * MB],
+    ].map(([path, size]) => ({
+      path,
+      size,
+      status: 'modified',
+      additions: 1,
+      deletions: 1,
+      hunks: 0,
+      generated: false,
+    }));
+    vi.stubGlobal('fetch', async (url: string) =>
+      Response.json({
+        files: url.includes('hunks=0') ? files : files.map((f) => ({ ...f, patch: [] })),
+        total: files.length,
+      }),
+    );
+    const cannot = vi.fn();
+    const after = file(52, 'big.diff', 5 * MB, 'diff');
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, cannot }}>
+        <CodeView item={{ ...item(after, after, 'code'), before: undefined }} />
+      </ReviewContext.Provider>,
+    );
+    await settle();
+
+    const section = (path: string) => page?.root.querySelector(`.rv-file[aria-label="${path}"]`);
+    expect(section('src/a.js')?.querySelector('.rv-filebody')).not.toBeNull();
+    expect(section('src/big.js')?.querySelector('.rv-filebody')).toBeNull();
+    expect(section('src/big.js')?.textContent).toContain('too large to draw');
+    expect(section('src/big.js')?.querySelector('a[download]')?.getAttribute('href')).toMatch(
+      /evidence\/52/,
+    );
+    // What was not drawn is never seen: the diff is said apart, not counted.
+    expect(cannot).toHaveBeenCalledWith(52);
+    expect(onScreen).toEqual([]);
+  });
 });
