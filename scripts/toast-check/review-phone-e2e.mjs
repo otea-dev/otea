@@ -671,6 +671,10 @@ async function main() {
     assert.deepEqual(errors, [], 'a page threw');
     await desk.context.close();
     console.log('phone review e2e ok');
+  } catch (error) {
+    // A page that threw is why a later step finds nothing: said with the step that failed.
+    if (errors.length) console.error(`a page threw: ${errors.join(' | ')}`);
+    throw error;
   } finally {
     await browser.close();
     server?.stop();
