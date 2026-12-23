@@ -148,8 +148,17 @@ describe('a diagram’s layout, over the API', () => {
       nodes: ['api', 'db', 'cache'].map((id) => ({ id, label: id })),
       edges: edges.map(([id, from, to]) => ({ id, from, to })),
     });
-  // What a shape was made for, as the page sends it: the boxes, their zones and the arrow's words.
-  const made = (from: string, to: string) => ({ ends: [from, to], zones: [null, null], words: '' });
+  // What a shape was made for, as the page sends it: the two boxes and where they stood, the
+  // arrow's words and how many arrows went from the one to the other.
+  const made = (from: string, to: string) => ({
+    ends: [from, to],
+    words: '',
+    among: 1,
+    places: [
+      { x: 0, y: 0 },
+      { x: 400.5, y: -20 },
+    ],
+  });
   const hand = {
     path: { from: { side: 'r', at: 0 }, to: { side: 'l', at: 12.5 }, via: [300] },
     label: 0.25,
@@ -167,7 +176,7 @@ describe('a diagram’s layout, over the API', () => {
   it('keeps an arrow’s shape by its id, with what it was made for, and no event', async () => {
     attach('orders.diagram.json', drawing(['e1', 'api', 'db']));
     const before = selectEvents(project.db, 'CRI-1').length;
-    const sent = { ...hand, zones: ['back', null], words: 'writes' };
+    const sent = { ...hand, words: 'writes', among: 2 };
 
     expect((await shape({ e1: sent })).status).toBe(200);
 
@@ -209,29 +218,34 @@ describe('a diagram’s layout, over the API', () => {
     expect((await read()).paths).toEqual({ e1: hand, e2: words(0.7) });
   });
 
-  it('answers an error, and stores nothing, for the shape of an arrow the newest version lacks', async () => {
+  // A write of places and shapes, and what it answers.
+  const write = async (paths: unknown) => {
+    const sent = await call('/items/CRI-1/diagram-layout', {
+      method: 'POST',
+      body: { file: 'orders.diagram.json', positions: { api: { x: 1, y: 1 } }, paths },
+    });
+    return { status: sent.status, ...((await sent.json()) as { refused?: string[] }) };
+  };
+
+  it('saves the places that come with a shape it refuses, and says which arrow it was', async () => {
     attach('orders.diagram.json', drawing(['e1', 'api', 'db']));
-    const write = (paths: unknown) =>
-      call('/items/CRI-1/diagram-layout', {
-        method: 'POST',
-        body: { file: 'orders.diagram.json', positions: { api: { x: 1, y: 1 } }, paths },
-      });
 
-    for (const id of ['e9', 'new:1', 'was:e9'])
-      expect((await write({ e1: hand, [id]: hand })).status).toBe(404);
+    const answer = await write({ e1: hand, e9: hand, 'new:1': hand });
 
-    expect((await read()).paths).toEqual({});
-    expect(await positions()).toEqual({});
+    expect(answer).toMatchObject({ status: 200, refused: ['e9', 'new:1'] });
+    expect((await read()).paths).toEqual({ e1: hand });
+    expect(await positions()).toEqual({ api: { x: 1, y: 1 } });
   });
 
-  it('answers an error for a shape while the newest version cannot be read', async () => {
+  it('refuses every shape while the newest version cannot be read, and saves the places', async () => {
     attach('orders.diagram.json', drawing(['e1', 'api', 'db']));
     await shape({ e1: hand });
     attach('orders.diagram.json', 'not a diagram');
 
-    expect((await shape({ e1: words(0.9) })).status).toBe(422);
+    expect(await write({ e1: words(0.9) })).toMatchObject({ status: 200, refused: ['e1'] });
 
     expect((await read()).paths).toEqual({ e1: hand });
+    expect(await positions()).toEqual({ api: { x: 1, y: 1 } });
   });
 
   it('takes a shape away on null, also of an arrow that is gone or in a file that cannot be read', async () => {
@@ -248,17 +262,22 @@ describe('a diagram’s layout, over the API', () => {
   it('holds at most 1000 shapes for one file', async () => {
     attach('orders.diagram.json', drawing(['e1', 'api', 'db']));
     const put = project.db.prepare(
-      `INSERT INTO diagram_path
-         (item_id, file, edge_id, from_node, to_node, from_zone, to_zone, words, hand, at)
-       VALUES ('CRI-1', 'orders.diagram.json', ?, 'a', 'b', NULL, NULL, '', '{"label":0.5}', 't')`,
+      `INSERT INTO diagram_path (item_id, file, edge_id, from_node, to_node, words, among,
+         from_x, from_y, to_x, to_y, hand, at)
+       VALUES ('CRI-1', 'orders.diagram.json', ?, 'a', 'b', '', 1, 0, 0, 0, 0, '{"label":0.5}', 't')`,
     );
-    for (let i = 0; i < 1000; i++) put.run(`old${i}`);
+    for (let i = 0; i < 999; i++) put.run(`old${i}`);
+    put.run('e1');
+    attach('orders.diagram.json', drawing(['e1', 'api', 'db'], ['e2', 'db', 'cache']));
 
-    expect((await shape({ e1: hand })).status).toBe(422);
+    // One kept already is still written; a new one is not, and the places are saved.
+    expect(await write({ e1: hand, e2: hand })).toMatchObject({ status: 200, refused: ['e2'] });
     expect(Object.keys((await read()).paths)).toHaveLength(1000);
+    expect((await read()).paths).toMatchObject({ e1: hand });
+    expect(await positions()).toEqual({ api: { x: 1, y: 1 } });
 
     // All of them can be given back at once.
-    const all = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`old${i}`, null]));
+    const all = Object.fromEntries(Array.from({ length: 999 }, (_, i) => [`old${i}`, null]));
     expect((await shape({ ...all, e1: null })).status).toBe(200);
     expect((await read()).paths).toEqual({});
   });
@@ -303,9 +322,16 @@ describe('a diagram’s layout, over the API', () => {
       { colour: 'red' },
       { ends: ['api'] },
       { ends: ['api', 'x'.repeat(3000)] },
-      { zones: ['back'] },
-      { zones: [1, 2] },
       { words: 'x'.repeat(3000) },
+      { among: 0 },
+      { among: 1.5 },
+      { places: [{ x: 0, y: 0 }] },
+      {
+        places: [
+          { x: 1e9, y: 0 },
+          { x: 0, y: 0 },
+        ],
+      },
       7,
     ];
 

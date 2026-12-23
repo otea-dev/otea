@@ -93,10 +93,23 @@ type Server = {
   usual?: 'refused';
   // Whether this session may set the project up: a paired device may not.
   may?: boolean;
+  // The arrows the server does not keep a shape of.
+  refuse?: readonly string[];
 };
 
 async function open(
-  { layout, diagram, saved = {}, shapes = {}, keep, looks, usual, may = true, ...server }: Server,
+  {
+    layout,
+    diagram,
+    saved = {},
+    shapes = {},
+    keep,
+    looks,
+    usual,
+    may = true,
+    refuse = [],
+    ...server
+  }: Server,
   api: Partial<ReviewApi> = {},
   file: DiagramDoc = doc,
 ) {
@@ -120,7 +133,10 @@ async function open(
         placed.push(sent.positions);
         if (sent.paths) shaped.push(sent.paths);
         if (keep === 'refused') return new Response('no', { status: 500 });
-      } else if (layout === 'unreadable') return new Response('no', { status: 500 });
+        const refused = refuse.filter((id) => sent.paths?.[id]);
+        return Response.json({ positions: saved, paths: shapes, refused });
+      }
+      if (layout === 'unreadable') return new Response('no', { status: 500 });
       return Response.json({ positions: saved, paths: shapes });
     }
     if (url.includes('/diagram?')) {
@@ -774,15 +790,31 @@ describe('an arrow shaped by hand', () => {
   const places = { api: { x: 0, y: 0 }, db: { x: 500, y: 200 } };
   // Down at x = 260, where the automatic path turns further on.
   const path = { from: { side: 'r', at: 0 }, to: { side: 'l', at: 0 }, via: [260] };
-  const made = { ends: ['api', 'db'], zones: ['back', 'back'], words: 'writes' };
+  const made = { ends: ['api', 'db'], words: 'writes', among: 1, places: [places.api, places.db] };
   const kept = { e1: { ...made, path } };
-  // The same shape, made while «API» stood in another zone.
-  const elsewhere = { e1: { ...made, zones: ['front', 'back'], path, label: 0.25 } };
+  // The same shape, made while «API» stood 80 px higher.
+  const elsewhere = { e1: { ...made, places: [{ x: 0, y: -80 }, places.db], path, label: 0.25 } };
+  // A third box, that no shape is about.
+  const trio: DiagramDoc = {
+    ...doc,
+    nodes: [...doc.nodes, { id: 'cache', label: 'Redis', kind: 'store', zone: 'back' }],
+  };
   const same = { changes: [] };
   const sent = (shaped: Record<string, unknown>[]) =>
-    shaped.at(-1)?.e1 as
-      | { label?: number; path: { via: number[] }; zones: unknown; words: string }
-      | undefined;
+    shaped.at(-1)?.e1 as { label?: number; path: { via: number[] }; words: string } | undefined;
+  // The line of the arrow once `box_` is moved by a key, with the shapes given.
+  const movedLine = async (
+    saved: Record<string, { x: number; y: number }>,
+    shapes: Record<string, unknown>,
+    box_: string,
+  ) => {
+    const { root, shaped } = await open({ ...same, saved, shapes }, {}, trio);
+    await select(root, box_);
+    await keydown(box(root, box_), 'ArrowRight');
+    const drawnLine = line(root);
+    page?.unmount();
+    return { drawnLine, shaped };
+  };
   const said = (root: HTMLElement) => root.querySelector('.dl-said-toast')?.textContent;
   const hold = async (el: Element, type: string, x: number, pointerId = 1) => {
     await act(async () => {
@@ -867,6 +899,8 @@ describe('an arrow shaped by hand', () => {
 
     await keydown(box(root, 'api'), 'a', { ctrlKey: true });
     await keydown(box(root, 'api'), 'ArrowRight');
+    // Both boxes carried together: the shape is drawn carried with them, and not sent.
+    expect(line(root)).toContain('Q268 ');
     await press(buttonIn(root, 'Rearrange'));
     await settle();
 
@@ -874,7 +908,127 @@ describe('an arrow shaped by hand', () => {
     expect(shaped).toEqual([]);
   });
 
-  it('is set aside once a box stands in another zone, after a move too, and says so once', async () => {
+  it('is not drawn for places Otea worked out, after a move of another box', async () => {
+    // As a «Rearrange» elsewhere leaves it, and as a draft without «Postgres» leaves it.
+    for (const saved of [{}, { api: places.api, cache: { x: 0, y: 300 } }]) {
+      const plain = await movedLine(saved, {}, 'cache');
+      const kept_ = await movedLine(saved, kept, 'cache');
+
+      expect(kept_.drawnLine).toBe(plain.drawnLine);
+      expect(kept_.shaped).toEqual([]);
+    }
+  });
+
+  it('is saved again with the places when the desk moves one of its boxes', async () => {
+    const { root, shaped } = await open({ ...same, saved: places, shapes: kept });
+    await select(root, 'api');
+
+    await keydown(box(root, 'api'), 'ArrowDown');
+
+    expect(shaped).toEqual([{ e1: { ...made, places: [{ x: 0, y: 8 }, places.db], path } }]);
+    expect(line(root)).toContain('Q260 ');
+  });
+
+  it('set aside by a paired device that moved one of its boxes, is drawn again once the box is back', async () => {
+    const { root, shaped } = await open({ ...same, saved: places, shapes: kept, may: false });
+    await select(root, 'api');
+
+    await keydown(box(root, 'api'), 'ArrowDown');
+    expect(line(root)).not.toContain('Q260 ');
+    await keydown(box(root, 'api'), 'z', { ctrlKey: true });
+
+    expect(line(root)).toContain('Q260 ');
+    expect(shaped).toEqual([]);
+  });
+
+  it('keeps where its boxes stood when none had ever been moved, through a round that adds one', async () => {
+    const first = await open({ ...same });
+    await arrow(first.root);
+    await keydown(grip(first.root, 'end:from'), 'ArrowDown');
+    const boxes = first.placed.at(-1) as typeof places;
+    const shapes = first.shaped.at(-1) as Record<string, unknown>;
+    const drawnLine = line(first.root);
+    expect(sent(first.shaped)).toMatchObject({ places: [boxes.api, boxes.db] });
+    page?.unmount();
+
+    const next = await open({ ...same, saved: boxes, shapes }, {}, trio);
+
+    expect(line(next.root)).toBe(drawnLine);
+  });
+
+  it('goes with its boxes when both stand the same distance from where it was made', async () => {
+    const saved = { api: { x: 40, y: 24 }, db: { x: 540, y: 224 } };
+    const { root } = await open({ ...same, saved, shapes: kept });
+
+    expect(line(root)).toContain('Q300 ');
+    expect(said(root)).toBe('');
+  });
+
+  it('is not set aside by a tenth of a pixel', async () => {
+    const saved = { api: { x: 0.1, y: 0 }, db: { x: 499.9, y: 200.1 } };
+    const { root } = await open({ ...same, saved, shapes: kept });
+
+    expect(line(root)).toContain('Q260');
+    expect(said(root)).toBe('');
+  });
+
+  it('made while a zone change is proposed, still fits once the proposal is gone', async () => {
+    const zoned: DiagramDoc = {
+      ...trio,
+      zones: [...trio.zones, { id: 'front', label: 'Front' }],
+      nodes: trio.nodes.map((n) => (n.id === 'cache' ? { ...n, zone: 'front' } : n)),
+    };
+    const saved = { ...places, cache: { x: 0, y: 400 } };
+    const file = nextFile();
+    const proposal: Proposal = { op: 'move-zone', node: 'api', zone: 'front' };
+    const during = await open(
+      { ...same, saved },
+      { notesOf: () => [note(1, file, proposal)] },
+      zoned,
+    );
+    await arrow(during.root);
+    await keydown(grip(during.root, 'end:from'), 'ArrowDown');
+    const drawnLine = line(during.root);
+    const shapes = during.shaped.at(-1) as Record<string, unknown>;
+    page?.unmount();
+
+    const after = await open({ ...same, saved, shapes }, {}, zoned);
+
+    expect(line(after.root)).toBe(drawnLine);
+  });
+
+  it('refused by the server, is said, no longer drawn and never sent again', async () => {
+    const { root, shaped, placed } = await open({ ...same, saved: places, refuse: ['e1'] });
+    const automatic = line(root);
+    await arrow(root);
+
+    await keydown(grip(root, 'end:from'), 'ArrowDown');
+
+    expect(said(root)).toBe('The path of API → Postgres was not saved.');
+    expect(line(root)).toBe(automatic);
+    expect(root.querySelector('.dl-grips')).toBeNull();
+    await keydown(box(root, 'api'), 'a', { ctrlKey: true });
+    await keydown(box(root, 'api'), 'ArrowRight');
+    expect(placed).toHaveLength(2);
+    expect(shaped).toHaveLength(1);
+  });
+
+  it('of a Mermaid arrow is set aside when one of the arrows between its boxes left', async () => {
+    const id = 'api->db';
+    const mermaid: DiagramDoc = { ...doc, edges: [{ id, from: 'api', to: 'db', label: 'writes' }] };
+    const d = (root: HTMLElement) =>
+      root.querySelector(`.dl-edge[data-id="${id}"] .dl-line`)?.getAttribute('d');
+    const plain = await open({ ...same, saved: places }, {}, mermaid);
+    const automatic = d(plain.root);
+    page?.unmount();
+
+    const shapes = { [id]: { ...made, among: 2, path, label: 0.25 } };
+    const gone = await open({ ...same, saved: places, shapes }, {}, mermaid);
+
+    expect(d(gone.root)).toBe(automatic);
+  });
+
+  it('is set aside once its boxes stand otherwise, after a move too, and says so once', async () => {
     const first = await open({ ...same, saved: places, shapes: elsewhere });
     expect(line(first.root)).not.toContain('Q260 ');
     expect(said(first.root)).toContain('An arrow you shaped');
@@ -899,7 +1053,7 @@ describe('an arrow shaped by hand', () => {
 
     // Its turn is the automatic one, and the words stay where the person put them.
     expect(sent(shaped)?.path.via).not.toEqual([260]);
-    expect(sent(shaped)).toMatchObject({ label: 0.25, zones: ['back', 'back'], words: 'writes' });
+    expect(sent(shaped)).toMatchObject({ label: 0.25, places: [places.api, places.db] });
 
     await keydown(grip(root, 'end:from'), 'z', { ctrlKey: true });
 
