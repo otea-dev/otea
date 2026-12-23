@@ -14,7 +14,7 @@ cd ~/code/web && otea open       # the same, without trying to start anything
 - **One phone pairing for all.** Opening the local network, choosing Tailscale and pairing a phone are the computer's, not a project's: a paired phone and its home-screen shortcut open every project, and the shortcut opens the project you had open last. A paired device is yours: it sees all your projects, and revoking it (Settings › Phone, `otea devices revoke`) is what protects them.
 - **Ids repeat across projects**: each project numbers its own items, so `PED-1` exists in each. Views that span projects (All projects) show the project's name next to each id.
 - **Agents are unchanged**: the CLI and the MCP server find the project from the folder they run in, with or without the server. The MCP server `otea connect` prints is pinned to the project (`otea mcp --project <id>`): an agent's MCP server that finds itself in another project's folder refuses to write there (exit 7, `forbidden`) and says which project it is pinned to.
-- The server keeps its own state in the Otea home: `ui-token` (the sign-in key), `machine.db` (paired devices, the phone transport, whether the local network is open, notification targets, the local projects it serves), `push-keys.json` and, while it runs, `serve.json`. Agents in a separate Otea home (`OTEA_HOME=…`) get a server of their own; give it another port (`otea serve --port 4401`).
+- The server keeps its own state in the Otea home: `ui-token` (the sign-in key), `machine.db` (paired devices, the browsers signed in, the phone transport, whether the local network is open, notification targets, the local projects it serves), `push-keys.json` and, while it runs, `serve.json`. Agents in a separate Otea home (`OTEA_HOME=…`) get a server of their own; give it another port (`otea serve --port 4401`).
 
 ## A phone: on the same network, or through Tailscale
 
@@ -105,11 +105,11 @@ The installed app updates itself. When this computer runs a new version, the pho
 
 ### Reviewing on the phone
 
-A tap on a picture or a file of a task opens the review of its hand-in: one card for each file, down one screen, with what changed outlined on a picture. **Open and compare** shows one over the whole screen, where you pinch, drag and double-tap to look closer. A recording or a GIF moves frame by frame, and the two rounds can be seen side by side or one over the other; a PDF lists the pages that changed first. Each card ends with **Looks good** and **Needs a change**, and the decision stays at the foot, the same as on the computer: what you mark on one is marked on the other, and a file counts as seen once its content has been on the screen. A file that cannot be shown says why, and cannot be called good.
+A tap on a picture or a file of a task opens the review of its hand-in: one card for each file, down one screen, with what changed outlined on a picture. **Open and compare** shows one over the whole screen, where you pinch, drag and double-tap to look closer. A recording or a GIF moves frame by frame, and the two rounds can be seen side by side or one over the other; a PDF lists the pages that changed first. Each card ends with **Looks good** and **Needs a change**, and the decision stays at the foot, the same as on the computer: what you mark on one is marked on the other, and a file counts as seen once its content has been on the screen. A file that cannot be shown says why, and cannot be called good. A very large text file (over 2 MB for code, a table or a log; over 512 KB for JSON, a document or a diagram) is not drawn, on the phone or the computer: it says so, offers the file to download, and does not count as seen.
 
-**Send back** takes the notes left with it, in one act. **Approve** is never off for what you have not seen: the first press says what is left (files not seen, files marked to change, notes), and only a second, separate press approves. When a new round arrives while the review is open, it says so and approves nothing until you look at it.
+**Send back** takes the notes left with it, in one act. **Approve** is never off for what you have not seen: the first press says what is left (files not seen, files marked to change, notes and marks not sent yet), and only a second, separate press approves. When a new round arrives while the review is open, it says so and approves nothing until you look at it.
 
-With no connection you can still look at what was already loaded and leave notes (the files themselves are not kept on the phone, and one that was not loaded says so): each waits in the phone's queue, is said **queued** until it went, and goes on its own. Approving and sending back need your computer, and a send-back waits until the queued notes have gone.
+With no connection you can still look at what was already loaded, mark files and leave notes (the files themselves are not kept on the phone, and one that was not loaded says so): each note waits in the phone's queue, is said **queued** until it went, and goes on its own, and so does each mark. Approving and sending back need your computer, and a send-back waits until the queued notes have gone. A note or a mark lands only on the delivery you wrote it on: if the task has moved on by the time it can be sent, the note stays on the phone and says why, and you can put it in the current round or discard it, and a mark that can no longer go is said.
 
 ### The conversation on the phone
 
@@ -125,6 +125,10 @@ A phone's browser leaves a page of 560 to 730 px under its own bars (an installe
 - With the keyboard up the bottom bar and the top bar go, and one line stays over the thread: what the assistant is doing and how many things wait, one tap from the rows.
 
 With less motion the block fades in place instead of travelling. A taller page is as it was. Your turn, a board and Review one by one have a closer head on a short page.
+
+### Dictating on the phone
+
+Over Tailscale the message box, the quick note and the other boxes have a microphone, and your computer turns what you say into text: the phone sends it the audio as you speak and the words come back. The model is downloaded to the computer, from the phone too, after it says how large it is. Otea never writes the audio, and with the computer out of reach dictation says so. Over the home network (plain HTTP) browsers give no microphone. See [Dictation](dictation.md).
 
 ### Notifications
 

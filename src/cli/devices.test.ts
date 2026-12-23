@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { lanAddresses } from '../server/lan.ts';
+import { signInByLink } from '../server/signin-links.ts';
 import { type Cli, cliAt, removeOnceReleased, tempGitRepo } from './testing.ts';
 
 describe('devices', () => {
@@ -29,6 +30,54 @@ describe('devices', () => {
 
     expect(code).toBe(3);
     expect(err).toContain('No paired device abcd1234');
+  });
+
+  it('lists the browsers signed in and closes one, while otea serve runs', async () => {
+    const served = await otea('serve', '--port', '0', '--no-open', '--json');
+    const page = new URL(JSON.parse(served.out).url);
+    const cookie = await signInByLink(
+      page.origin,
+      process.env.OTEA_HOME as string,
+      'Mozilla/5.0 (Windows NT 10.0) Chrome/130.0',
+    );
+    const signedIn = async () => {
+      const response = await fetch(`${page.origin}/api/session`, { headers: { cookie } });
+      return ((await response.json()) as { canConfigure: boolean }).canConfigure;
+    };
+    const [session] = JSON.parse((await otea('devices', 'browsers', '--json')).out);
+
+    expect(await signedIn()).toBe(true);
+    expect((await otea('devices', 'browsers')).out).toMatch(
+      new RegExp(`^${session.id} {2}Chrome · Windows {2}signed in \\d{4}-\\d\\d-\\d\\d `),
+    );
+
+    const closed = await otea('devices', 'revoke', session.id);
+
+    expect(closed.out).toBe(`Closed ${session.id}: that browser is signed out\n`);
+    expect(await signedIn()).toBe(false);
+    expect((await otea('devices', 'browsers')).out).toBe('No browser is signed in\n');
+    expect((await otea('devices', 'revoke', session.id)).code).toBe(3);
+  });
+
+  it("closes nothing when asked to revoke the desktop app's session", async () => {
+    const served = await otea('serve', '--port', '0', '--no-open', '--json');
+    const cookie = await signInByLink(
+      new URL(JSON.parse(served.out).url).origin,
+      process.env.OTEA_HOME as string,
+      'OteaApp/1.0.0 (win32)',
+      { as: 'app', instance: 'this-build' },
+    );
+    const listed = JSON.parse((await otea('devices', 'browsers', '--json')).out);
+    const app = listed.find((one: { browser: string }) => one.browser === 'app');
+
+    const asked = await otea('devices', 'revoke', app.id);
+
+    expect(asked.code).not.toBe(0);
+    expect(asked.err).toContain(
+      'while it is in use here, or until 30 days unused; nothing was closed',
+    );
+    expect((await otea('devices', 'browsers')).out).toContain('Desktop app');
+    expect(cookie).toContain(app.id);
   });
 
   const lan = lanAddresses()[0];

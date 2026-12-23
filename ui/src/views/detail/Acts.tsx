@@ -19,6 +19,7 @@ import { OrbBand } from '../../orb/OrbBand.tsx';
 import { keepInView } from '../../phone/keep-in-view.ts';
 import { statusWord } from '../../presence.ts';
 import type { ItemView, TypeView } from '../../types.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
 import type { PressHow } from './caution.ts';
 import { closerOf, type Facts } from './facts.ts';
 import { reopenedToastOf, resumedToastOf, stuckToastOf, toastOf } from './frame.ts';
@@ -288,6 +289,20 @@ export function Acts({
     };
   }, []);
   useEffect(() => () => following.current?.(), []);
+  // On a phone the answer can be spoken into its box (the desk's sheet has the system's dictation).
+  const voice = useDictation({
+    field: freeBox,
+    // Named by the question asked (or the step, where it is a move's words): another one is
+    // another box.
+    box: `answer:${item.id}:${item.asks?.question ?? item.state}`,
+    disabled: !app.phone,
+    onText: (change) =>
+      setFreeText((was) => {
+        const next = change(was);
+        keepDraft(draftStore(), answerKey, next);
+        return next;
+      }),
+  });
   const agent = facts.agent;
   const says = (c: MoveChoice | null) =>
     c ? moveSaysOf(c, { agent, round: facts.round, word, back }) : null;
@@ -598,6 +613,25 @@ export function Acts({
         .answer(item.id, { ...given, question: item.asks.question }, message)
         .then(() => dropDraft(draftStore(), answerKey), refusedBy);
     };
+    const give = () => {
+      if (!answer || offline) return;
+      // An agent's question (otea ask) takes the answer with no move; an old handoff that asked is
+      // answered by sending it back with it.
+      if (item.asks) return answerWith({ text: answer });
+      if (back) holdDecision(item, qa.current, {});
+      const sent = back
+        ? app.move(item.id, back.move.to, answer, toastOf('answer', item.title, '', answer))
+        : Promise.reject(new Error('no way to answer'));
+      sent.then(() => dropDraft(draftStore(), answerKey), refusedBy);
+    };
+    const sendAnswer = voice.sends(give);
+    // Beside a microphone the answer's button stands last, the microphone before it.
+    const delegate =
+      item.asks && !offline ? (
+        <Button variant="quiet" onClick={() => answerWith({ delegate: true })}>
+          {t('sheet.qa.delegate')}
+        </Button>
+      ) : null;
     body = (
       <section className="qa" data-key="qa" ref={qaBlock}>
         <div className="margin-label">
@@ -682,36 +716,21 @@ export function Acts({
             />
           </label>
           <div className="actions" ref={sendRow}>
+            {voice.button ? delegate : null}
+            {voice.button}
             <Button
               variant="primary"
-              disabled={!answer || offline}
-              onClick={() => {
-                // An agent's question (otea ask) takes the answer with no move; an old handoff
-                // that asked is answered by sending it back with it.
-                if (item.asks) return answerWith({ text: answer });
-                if (back) holdDecision(item, qa.current, {});
-                const sent = back
-                  ? app.move(
-                      item.id,
-                      back.move.to,
-                      answer,
-                      toastOf('answer', item.title, '', answer),
-                    )
-                  : Promise.reject(new Error('no way to answer'));
-                sent.then(() => dropDraft(draftStore(), answerKey), refusedBy);
-              }}
+              disabled={(!answer && !voice.listening) || offline || voice.closing}
+              onClick={sendAnswer}
             >
-              {t('sheet.qa.send')}
+              {voice.closing ? t('voice.sending') : t('sheet.qa.send')}
             </Button>
-            {item.asks && !offline ? (
-              <Button variant="quiet" onClick={() => answerWith({ delegate: true })}>
-                {t('sheet.qa.delegate')}
-              </Button>
-            ) : null}
+            {voice.button ? null : delegate}
             {offline ? null : (
               <span className="closeas">{t('sheet.qa.goesOn', { agent: agent ?? '—' })}</span>
             )}
           </div>
+          {voice.box}
           {refusedNow ? (
             <p className="said warn" role="alert">
               {refusedNow}

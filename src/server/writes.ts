@@ -68,16 +68,21 @@ export function assertSignedIn(c: Context, auth: Session, purpose = 'act from th
   }
 }
 
-// A write comes from a page this server served, as JSON: no other site can forge one. Creating an
-// item may also come as a form, to carry the files it is filed with (withFiles); the origin check
-// covers both. A phone on Tailscale opens the UI over HTTPS, so its pages' origin is https://.
-export function assertSameOrigin(c: Context, withFiles = false): void {
+// The page's own origin alone, for a write whose body is not JSON (dictation's audio).
+export function assertOrigin(c: Context): void {
   const origin = c.req.header('origin');
   const client = clientOf(c);
   const scheme = client.kind !== 'local' && client.secure ? 'https' : 'http';
   if (origin !== `${scheme}://${c.req.header('host')}`) {
     throw new RejectedRequest(403, 'forbidden_origin', `Origin "${origin ?? ''}" is not allowed`);
   }
+}
+
+// A write comes from a page this server served, as JSON: no other site can forge one. Creating an
+// item may also come as a form, to carry the files it is filed with (withFiles); the origin check
+// covers both. A phone on Tailscale opens the UI over HTTPS, so its pages' origin is https://.
+export function assertSameOrigin(c: Context, withFiles = false): void {
+  assertOrigin(c);
   const media = mediaOf(c.req.header('content-type'));
   if (media === JSON_TYPE || (withFiles && media === FORM_TYPE)) return;
   const expected = withFiles ? `${JSON_TYPE} or ${FORM_TYPE}` : JSON_TYPE;
@@ -606,6 +611,27 @@ export async function placeRequest(c: Context): Promise<{ place: unknown }> {
   return { place: parsed.data.place };
 }
 
+// A phone's note: what it was written on, and, sent again under the same key, which writing of it
+// this is (1 the first) or that it was taken back (server/note-once.ts).
+const PhoneNoteBody = NoteBody.extend({
+  on: z
+    .object({
+      round: z.number().int().positive(),
+      handoff: z.string(),
+      phase: z.enum(['review', 'work']),
+    })
+    .nullable()
+    .optional(),
+  rev: z.number().int().positive().optional(),
+  withdraw: z.boolean().optional(),
+});
+
+export type PhoneNoteRequest = NoteRequest & {
+  on?: { round: number; handoff: string; phase: 'review' | 'work' } | null;
+  rev?: number;
+  withdraw?: boolean;
+};
+
 const AnswerBody = z.object({ text: z.string() });
 
 // The person's answer to an agent's question: its text.
@@ -686,18 +712,23 @@ export async function waiveRequest(c: Context): Promise<{ part: string; reason?:
 }
 
 // A note from the person to the agent at work: its text, and the evidence it is on, if any.
-export async function noteRequest(c: Context): Promise<NoteRequest> {
+export async function noteRequest(c: Context): Promise<PhoneNoteRequest> {
   const raw: unknown = await c.req.json().catch(() => undefined);
-  const parsed = NoteBody.safeParse(raw);
+  const parsed = PhoneNoteBody.safeParse(raw);
   if (!parsed.success)
     throw new RejectedRequest(
       400,
       'invalid_body',
       'Expected {"text": string, "anchor"?: {"evidence": number, "seconds"?: number, "line"?: number, "quote"?: string, "whole"?: boolean, "node"?: string, "x"?: number, "y"?: number, "w"?: number, "h"?: number, "place"?: {"kind": "zone" | "lines" | "text" | "cell" | "path" | "time" | "node" | "edge" | "proposal" | "item", ...}, "round"?: number}}',
     );
-  const { text, anchor } = parsed.data;
-  if (anchor === undefined) return { text };
-  return { text, anchor: anchorOf(anchor) };
+  const { text, anchor, on, rev, withdraw } = parsed.data;
+  return {
+    text,
+    ...(anchor === undefined ? {} : { anchor: anchorOf(anchor) }),
+    ...(on === undefined ? {} : { on }),
+    ...(rev === undefined ? {} : { rev }),
+    ...(withdraw === undefined ? {} : { withdraw }),
+  };
 }
 
 // A note's anchor as the app takes it: what the request holds of it, nothing else.
@@ -795,6 +826,8 @@ const MarkBody = z.object({
   // null takes the verdict back.
   verdict: VerdictBody.nullable().optional(),
   round: z.number().int().positive().optional(),
+  // The hand-off a phone said it on, for one it sends late.
+  handoff: z.string().max(200).optional(),
 });
 
 export type MarkRequest = {
@@ -803,6 +836,7 @@ export type MarkRequest = {
   verdict?: 'ok' | 'fix' | null;
   round?: number;
   knownAt?: string | null;
+  handoff?: string;
 };
 
 const SaidMarkBody = MarkBody.extend({ knownAt: z.string().max(64).nullable().optional() });
@@ -817,8 +851,9 @@ export async function markRequest(c: Context): Promise<MarkRequest> {
       'invalid_body',
       'Expected {"evidence": number, "seen"?: boolean, "verdict"?: "ok" | "fix" | null, "round"?: number}',
     );
-  const { evidence, seen, verdict, round, knownAt } = parsed.data;
+  const { evidence, seen, verdict, round, knownAt, handoff } = parsed.data;
   return {
+    ...(handoff === undefined ? {} : { handoff }),
     ...(knownAt === undefined ? {} : { knownAt }),
     evidence,
     ...(seen === undefined ? {} : { seen }),
@@ -833,7 +868,7 @@ const SendBackBody = z.object({
   // Each with the id the device gave it, where it has one: the same id and words are one note.
   notes: z.array(NoteBody.extend({ id: z.string().regex(CLIENT_KEY).optional() })).max(200),
   verdicts: z
-    .array(MarkBody.omit({ round: true }))
+    .array(MarkBody.omit({ round: true, handoff: true }))
     .max(1000)
     .optional(),
   reason: z.string().optional(),

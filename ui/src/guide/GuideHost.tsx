@@ -5,7 +5,7 @@ import { type App, useApp } from '../app/context.tsx';
 import { assistantPanel } from '../assistant/panel.ts';
 import { boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
 import { focusSettings } from '../components/settings-focus.ts';
-import { t } from '../i18n/i18n.ts';
+import { chooseLanguageSetting, keepLanguageTold, t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { assistantHere } from '../listening.ts';
 import { usePhoneNoteAway } from '../phone-offer.ts';
@@ -13,7 +13,8 @@ import { writeQuestion } from './ask.ts';
 import { guideBus, guideReturn } from './bus.ts';
 import { blockedBy, watchHands } from './calm.ts';
 import { choose, waiting } from './choose.ts';
-import { type Closing, GuideLayer } from './GuideLayer.tsx';
+import { GuideAsk } from './GuideAsk.tsx';
+import { type Closing, GuideLayer, otherLanguage } from './GuideLayer.tsx';
 import { canBeDue, factsOf, type GuideFacts, type Moment, momentOf } from './moments.ts';
 import { TrayPicture } from './TrayPicture.tsx';
 import { useWindowFacts } from './window.ts';
@@ -45,7 +46,7 @@ const visible = (el: HTMLElement): boolean => {
 
 // What a moment lights, found on the page by the names it gives: every one must be there, and every
 // element of that name in sight is lit (the steps of a board are several headings).
-export function litOf(m: Moment, phone: boolean): HTMLElement[] | null {
+export function litOf(m: Pick<Moment, 'lights'>, phone: boolean): HTMLElement[] | null {
   const out: HTMLElement[] = [];
   for (const name of phone ? m.lights.phone : m.lights.desk) {
     const found = [...document.querySelectorAll<HTMLElement>(`[data-guide="${name}"]`)]
@@ -56,6 +57,9 @@ export function litOf(m: Moment, phone: boolean): HTMLElement[] | null {
   }
   return out;
 }
+
+// The question about the guides lights Preferences, where the switch is.
+const ASK_LIGHTS: Pick<Moment, 'lights'> = { lights: { desk: ['prefs'], phone: ['prefs'] } };
 
 // Whether what a moment lights is there to light. A moment the guide draws itself (the tray) has
 // nothing on the page to look for: its drawing comes with its box and goes with it.
@@ -80,6 +84,8 @@ type Shown = {
   facts: GuideFacts;
   canAsk: boolean;
   phoneSaid: PhoneSaid;
+  // Whether this visit had a box before this one: one that goes away unseen was none.
+  toldBefore: boolean;
 };
 
 export function GuideHost() {
@@ -131,12 +137,14 @@ export function GuideHost() {
         void postGuideRelease(id).catch(() => undefined);
         return;
       }
+      const toldBefore = visitTold.current;
       visitTold.current = true;
       const f = facts(appRef.current);
       keyed.current += 1;
       setShown({
         key: keyed.current,
         id,
+        toldBefore,
         fromPage: how.asked === true,
         facts: f,
         canAsk: m.asks && assistantHere(appRef.current.assistant) !== undefined,
@@ -262,6 +270,7 @@ export function GuideHost() {
   const read = (was: Shown) => {
     if (readKey.current === was.key) return;
     readKey.current = was.key;
+    if (was.id === 'language') keepLanguageTold();
     readSent.current = postGuideSeen(was.id, was.fromPage ? 'asked' : 'told').catch(
       () => undefined,
     );
@@ -277,7 +286,10 @@ export function GuideHost() {
     if (!was) return;
     // Gone by itself before it was seen: given back, it comes again; and no gap is owed.
     if (why === 'gone') {
-      if (readKey.current !== was.key) void postGuideRelease(was.id).catch(() => undefined);
+      if (readKey.current !== was.key) {
+        visitTold.current = was.toldBefore;
+        void postGuideRelease(was.id).catch(() => undefined);
+      }
       return;
     }
     read(was);
@@ -294,7 +306,8 @@ export function GuideHost() {
         if (a.phone) a.go({ view: 'hablar' });
         else assistantPanel.open();
       }
-    } else if (why === 'pair') a.go({ view: 'lan' });
+    } else if (why === 'swap') chooseLanguageSetting(otherLanguage());
+    else if (why === 'pair') a.go({ view: 'lan' });
     else if (why === 'space') {
       focusSettings('disk');
       a.go({ view: 'settings' });
@@ -307,7 +320,20 @@ export function GuideHost() {
   // to be shown it) and goes with it, never alone in a corner.
   const picture = shown?.id === 'tray' || askedTray ? <TrayPicture /> : null;
 
-  if (!shown) return picture;
+  if (!shown)
+    return (
+      <>
+        {picture}
+        <GuideAsk
+          els={() => litOf(ASK_LIGHTS, appRef.current.phone)}
+          quiet={quietPage}
+          // The question was a box of this visit: a computer that had projects in use shows one.
+          onAnswered={() => {
+            visitTold.current = true;
+          }}
+        />
+      </>
+    );
   const m = momentOf(shown.id);
   const pairs = shown.id === 'task' && shown.phoneSaid === 'offer' && shown.facts.canPair;
   return (
@@ -322,6 +348,7 @@ export function GuideHost() {
           agents: agentsOf(shown.facts),
           quiet: shown.facts.quietGone ? 'gone' : 'unknown',
           name: app.project?.name,
+          tag: shown.facts.languageTag,
         })}
         phone={app.phone}
         fromPage={shown.fromPage}

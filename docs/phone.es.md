@@ -1,4 +1,4 @@
-<!-- otea-es source=18d59f8bd6cd sections=d25f05,760cfb,f44513 -->
+<!-- otea-es source=ddc28cd8b392 sections=d25f05,dbfeaa,d1cf7e -->
 # Varios proyectos y un teléfono
 
 ## Varios proyectos
@@ -15,7 +15,7 @@ cd ~/code/web && otea open       # lo mismo, sin intentar iniciar nada
 - **Un solo emparejamiento de teléfono para todos.** Abrir la red local, elegir Tailscale y emparejar un teléfono son cosas del equipo, no de un proyecto: un teléfono emparejado y su acceso directo en la pantalla de inicio abren todos los proyectos, y el acceso directo abre el último proyecto que tenías abierto. Un dispositivo emparejado es tuyo: ve todos tus proyectos, y revocarlo (Configuración › Teléfono, `otea devices revoke`) es lo que los protege.
 - **Los ids se repiten entre proyectos**: cada proyecto numera sus propios ítems, así que `PED-1` existe en cada uno. Las vistas que abarcan varios proyectos (Todos los proyectos) muestran el nombre del proyecto junto a cada id.
 - **Los agentes no cambian**: la CLI y el servidor MCP encuentran el proyecto por la carpeta desde la que corren, con servidor o sin él. El servidor MCP que imprime `otea connect` está fijado al proyecto (`otea mcp --project <id>`): el servidor MCP de un agente que se encuentra en la carpeta de otro proyecto se niega a escribir allí (salida 7, `forbidden`) y dice a qué proyecto está fijado.
-- El servidor guarda su propio estado en la carpeta de Otea: `ui-token` (la clave de inicio de sesión), `machine.db` (dispositivos emparejados, la conexión del teléfono, si la red local está abierta, los destinos de los avisos y los proyectos locales que sirve), `push-keys.json` y, mientras corre, `serve.json`. Los agentes que usan otra carpeta de Otea (`OTEA_HOME=…`) tienen su propio servidor; dale otro puerto (`otea serve --port 4401`).
+- El servidor guarda su propio estado en la carpeta de Otea: `ui-token` (la clave de inicio de sesión), `machine.db` (dispositivos emparejados, los navegadores con tu sesión, la conexión del teléfono, si la red local está abierta, los destinos de los avisos y los proyectos locales que sirve), `push-keys.json` y, mientras corre, `serve.json`. Los agentes que usan otra carpeta de Otea (`OTEA_HOME=…`) tienen su propio servidor; dale otro puerto (`otea serve --port 4401`).
 
 ## Un teléfono: en la misma red, o con Tailscale
 
@@ -106,11 +106,11 @@ La app instalada se actualiza sola. Cuando este equipo ejecuta una versión nuev
 
 ### Revisar en el teléfono
 
-Un toque en una imagen o en un archivo de una tarea abre la revisión de su entrega: una tarjeta por cada archivo, una debajo de otra, con lo que cambió marcado en la imagen. **Abrir y comparar** muestra uno a pantalla completa, donde pellizcas, arrastras y tocas dos veces para mirar de cerca. Una grabación o un GIF avanza fotograma a fotograma, y las dos rondas se pueden ver lado a lado o una sobre la otra; un PDF muestra primero las páginas que cambiaron. Cada tarjeta termina con **Está bien** y **Hay que cambiarlo**, y la decisión queda abajo, igual que en el equipo: lo que marcas en uno queda marcado en el otro, y un archivo cuenta como visto cuando su contenido pasó por la pantalla. Un archivo que no se puede mostrar dice por qué, y no se puede dar por bueno.
+Un toque en una imagen o en un archivo de una tarea abre la revisión de su entrega: una tarjeta por cada archivo, una debajo de otra, con lo que cambió marcado en la imagen. **Abrir y comparar** muestra uno a pantalla completa, donde pellizcas, arrastras y tocas dos veces para mirar de cerca. Una grabación o un GIF avanza fotograma a fotograma, y las dos rondas se pueden ver lado a lado o una sobre la otra; un PDF muestra primero las páginas que cambiaron. Cada tarjeta termina con **Está bien** y **Hay que cambiarlo**, y la decisión queda abajo, igual que en el equipo: lo que marcas en uno queda marcado en el otro, y un archivo cuenta como visto cuando su contenido pasó por la pantalla. Un archivo que no se puede mostrar dice por qué, y no se puede dar por bueno. Un archivo de texto muy grande (más de 2 MB en código, una tabla o un log; más de 512 KB en JSON, un documento o un diagrama) no se dibuja, ni en el teléfono ni en el equipo: lo dice, ofrece descargar el archivo y no cuenta como visto.
 
-**Devolver** se lleva las notas que dejaste, en un solo acto. **Aprobar** nunca se desactiva por lo que no viste: el primer toque dice qué falta (archivos sin ver, archivos marcados para cambiar, notas), y solo un segundo toque, aparte, aprueba. Cuando llega una ronda nueva con la revisión abierta, lo dice y no aprueba nada hasta que la mires.
+**Devolver** se lleva las notas que dejaste, en un solo acto. **Aprobar** nunca se desactiva por lo que no viste: el primer toque dice qué falta (archivos sin ver, archivos marcados para cambiar, notas y marcas que todavía no salieron), y solo un segundo toque, aparte, aprueba. Cuando llega una ronda nueva con la revisión abierta, lo dice y no aprueba nada hasta que la mires.
 
-Sin conexión puedes mirar lo que ya se cargó y dejar notas (los archivos no se guardan en el teléfono, y el que no se cargó lo dice): cada una espera en la cola del teléfono, se dice **en cola** hasta que sale, y sale sola. Aprobar y devolver necesitan tu equipo, y una devolución espera a que salgan las notas en cola.
+Sin conexión puedes mirar lo que ya se cargó, marcar archivos y dejar notas (los archivos no se guardan en el teléfono, y el que no se cargó lo dice): cada nota espera en la cola del teléfono, se dice **en cola** hasta que sale, y sale sola, igual que cada marca. Aprobar y devolver necesitan tu equipo, y una devolución espera a que salgan las notas en cola. Una nota o una marca solo llega a la entrega sobre la que la escribiste: si la tarea ya avanzó cuando puede salir, la nota se queda en el teléfono y dice por qué, y puedes ponerla en la ronda actual o descartarla, y una marca que ya no puede salir se avisa.
 
 ### La conversación en el teléfono
 
@@ -126,6 +126,10 @@ El navegador de un teléfono deja una página de 560 a 730 px bajo sus propias b
 - Con el teclado abierto se van la barra de abajo y la de arriba, y sobre el hilo queda una línea: lo que hace el asistente y cuántas cosas esperan, a un toque de las filas.
 
 Con menos movimiento el bloque se desvanece en su sitio en lugar de desplazarse. Una página más alta queda como estaba. Te toca, un tablero y Revisar de a uno tienen un encabezado más cercano en una página corta.
+
+### Dictar en el teléfono
+
+Con Tailscale, la caja de mensajes, la nota rápida y las demás cajas tienen micrófono, y tu equipo convierte en texto lo que dices: el teléfono le manda el audio mientras hablas y vuelven las palabras. El modelo se descarga en el equipo, también desde el teléfono, después de decir cuánto pesa. Otea no escribe el audio en ningún momento, y con el equipo fuera de alcance el dictado lo dice. Por la red de casa (HTTP sin cifrar) los navegadores no dan micrófono. Mira [Dictado](dictation.md).
 
 ### Avisos
 

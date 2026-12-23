@@ -130,6 +130,7 @@ const NOTE_WHY = {
   not_reviewing: 'refusal.note.notReviewing',
   went: 'refusal.note.went',
   anchor: 'refusal.note.anchor',
+  moved: 'refusal.note.moved',
 } as const;
 
 const MOVE_WHY = {

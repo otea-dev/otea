@@ -48,9 +48,9 @@ jobs:
 
   # Of the jobs below, the app's run unless `changes` says a change touched only site/ (`app` is
   # `false`; an empty answer runs them). The required names `check (ubuntu-latest)` and
-  # `check (windows-latest)` must still report then: a matrix job skipped as a whole never reports
-  # its expanded names, so this one stays and skips its steps (green and empty), and the Windows
-  # gate below accepts a skipped check-windows. A job skipped by `if` is how the others stay out.
+  # `check (windows-latest)` are gate jobs below and must still report then: the Linux parts run and
+  # skip their steps (green and empty), and the Windows gate accepts a skipped check-windows. A job
+  # skipped by `if` is how the others stay out.
   #
   # A change that touched only site/, docs/, whats-new/ and the Markdown files at the root (`full`
   # is `false`) runs the Linux check alone: the tests that read the docs (readme-links, `otea help`
@@ -101,21 +101,29 @@ jobs:
           grep -qvE '^(site/|docs/|whats-new/|[^/]+\.md$)' changed.txt \
             && echo "full=true" >> "$GITHUB_OUTPUT" || echo "full=false" >> "$GITHUB_OUTPUT"
 
-  check:
+  # The check on Linux, in two parallel jobs. Here the unit project is the long one of the two vitest
+  # projects, so the first part runs it with one quarter of the `processes` project (--shard=1/4),
+  # and the second the other three quarters, lint, types, the builds and the packed package. Together
+  # they run exactly what `npm run check` and the try of the package run. They also run for a change
+  # to texts alone (the tests that read the docs), and one that touched only site/ leaves them empty
+  # and green.
+  check-ubuntu:
     needs: [changes, release-text]
-    # A matrix of one, and run when the release's text is missing, to fail saying so: skipped as a
-    # whole it would never report `check (ubuntu-latest)`, which reads as waiting, not as failed.
-    # macOS has its own job below, Windows its own after it.
+    # Run when the release's text is missing, to fail saying so.
     if: ${{ !cancelled() && needs.changes.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    # A run takes 5 minutes on Linux; a hang should fail long before the 6-hour default.
-    timeout-minutes: 25
+        part: [part 1 of 2, part 2 of 2]
+    runs-on: ubuntu-latest
+    # A part takes some 10 minutes; with the preview tools to fetch it may wait more. A hang fails
+    # long before the 6-hour default.
+    timeout-minutes: 40
     env:
       APP: ${{ needs.changes.outputs.app != 'false' }}
+      PART: ${{ endsWith(matrix.part, '1 of 2') && '1' || '2' }}
+      # The quarters of the `processes` project this part runs.
+      QUARTERS: ${{ endsWith(matrix.part, '1 of 2') && '1' || '2 3 4' }}
     steps:
       - name: The release waits for the text of its version
         if: needs.release-text.result != 'success'
@@ -136,41 +144,154 @@ jobs:
           node .github/scripts/check-whats-new.mjs --take
       - if: env.APP == 'true'
         run: npm ci
-      # The tests of previews run the real tools where they are (ffmpeg, a PDF renderer); on Linux they are
-      # installed, so those tests run and do not skip. The Microsoft source is dropped first, as below,
-      # since its key breaks `apt-get update` on some runners.
-      - name: Tools whose previews the tests make (ffmpeg, poppler)
-        if: env.APP == 'true' && runner.os == 'Linux'
+      # The tests of previews run the real tools where they are (ffmpeg, a PDF renderer), and on Linux
+      # they must run: the last step of part 1 runs their files and fails if one was skipped. Their
+      # packages come from the cache, by the runner's image; the install is held to a few minutes,
+      # and when the cache has none (or the install did not come through) part 1 fetches them beside
+      # its tests, for that step. A slow mirror neither cuts the run nor leaves them unrun
+      # (.github/scripts/preview-tools.sh). A cache cannot
+      # be written over, so what was fetched is saved under a new key only when the packages differ
+      # from those restored, and the newest of an image is restored.
+      - id: image
+        if: env.APP == 'true'
+        run: echo "name=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - id: debs
+        if: env.APP == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/preview-debs
+          key: preview-debs-${{ steps.image.outputs.name }}-${{ github.run_id }}
+          restore-keys: preview-debs-${{ steps.image.outputs.name }}-
+      - name: The tools for previews, from the cache
+        id: tools
+        if: env.APP == 'true'
         run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg poppler-utils
-      - if: env.APP == 'true'
-        run: npm run check
+          echo "restored=$(bash .github/scripts/preview-tools.sh list | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ steps.debs.outputs.cache-matched-key }}" ] \
+            && timeout 330 bash .github/scripts/preview-tools.sh install; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          if [ "$PART" != "1" ]; then
+            echo "::notice::No preview tools in this part: part 1 runs their tests."
+            exit 0
+          fi
+          echo "::notice::The preview tools are fetched beside the tests; their tests run after."
+          rm -rf "$HOME/preview-debs"
+          nohup bash -c 'timeout 1500 bash .github/scripts/preview-tools.sh fetch; echo $? > "$RUNNER_TEMP/tools.status"' \
+            > "$RUNNER_TEMP/tools.log" 2>&1 &
+      - if: env.APP == 'true' && env.PART == '2'
+        run: npm run lint
+      - if: env.APP == 'true' && env.PART == '2'
+        run: npm run typecheck
+      # The unit project first and on its own, as in vitest.config.ts.
+      - if: env.APP == 'true' && env.PART == '1'
+        run: npx vitest run --project unit
+      - name: The suites that spawn processes
+        if: env.APP == 'true'
+        run: |
+          for quarter in $QUARTERS; do
+            npx vitest run --project processes --shard=$quarter/4
+          done
+      - if: env.APP == 'true' && env.PART == '2'
+        run: npm run build:ui
+      - if: env.APP == 'true' && env.PART == '2'
+        run: npm run build
       # What npm would publish, installed into an empty folder and tried: the bundle must find its
       # presets, schemas and UI on disk and run init, the MCP server and the desk server's command.
       - name: Try the packed package
-        if: env.APP == 'true'
+        if: env.APP == 'true' && env.PART == '2'
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/pack"
           npm pack --pack-destination "$RUNNER_TEMP/pack"
           node scripts/try-package.mjs "$RUNNER_TEMP/pack"
+      # Only when the tools were not there for the tests above, which then skipped theirs.
+      - name: The preview tools, fetched beside the tests
+        id: fetched
+        if: ${{ !cancelled() && env.PART == '1' && steps.tools.outputs.ready == 'false' }}
+        run: |
+          until [ -f "$RUNNER_TEMP/tools.status" ]; do sleep 10; done
+          cat "$RUNNER_TEMP/tools.log"
+          if [ "$(cat "$RUNNER_TEMP/tools.status")" != "0" ]; then
+            echo "::error title=The preview tools did not download::Their tests did not run. Run this job again."
+            exit 1
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+          now="$(bash .github/scripts/preview-tools.sh list | sha256sum | cut -d' ' -f1)"
+          if [ "$now" != "${{ steps.tools.outputs.restored }}" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - if: ${{ !cancelled() && steps.fetched.outputs.changed == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/preview-debs
+          key: preview-debs-${{ steps.image.outputs.name }}-${{ github.run_id }}
+      # They skip themselves without the tools, and a skip is green: here, in part 1, the three
+      # files are run again with the tools there, and the step fails if any test of theirs was
+      # skipped or fewer files were found.
+      - name: The tests of previews ran, none skipped
+        if: ${{ !cancelled() && env.PART == '1' && (steps.tools.outputs.ready == 'true' || steps.fetched.outputs.ok == 'true') }}
+        run: |
+          if [ "${{ steps.tools.outputs.ready }}" != "true" ]; then
+            timeout 330 bash .github/scripts/preview-tools.sh install
+          fi
+          npx vitest run $(grep -rlE "real\.(ffmpeg|pdftoppm)" src --include='*.test.ts') \
+            --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/previews.json"
+          node .github/scripts/check-none-skipped.mjs "$RUNNER_TEMP/previews.json" 3
+
+  # The required check is named `check (ubuntu-latest)`: this job keeps that name and is green only
+  # when both parts are. Do not rename it (the repository ruleset requires the name).
+  check-ubuntu-gate:
+    name: check (ubuntu-latest)
+    needs: [changes, release-text, check-ubuntu]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CHANGES: ${{ needs.changes.result }}
+      TEXT: ${{ needs.release-text.result }}
+      RESULT: ${{ needs.check-ubuntu.result }}
+    steps:
+      - run: |
+          echo "changes: $CHANGES, release text: $TEXT, check-ubuntu: $RESULT"
+          if [ "$TEXT" != "success" ]; then
+            echo "::error title=Not checked: the release has no text::The job «release text» failed: see what whats-new/<version>.json lacks there."
+            exit 1
+          fi
+          test "$CHANGES" = "success"
+          test "$RESULT" = "success"
 
   # The same check on macOS, for a change that is more than a text. It runs on GitHub's Intel
   # runners (the same macOS as macos-latest, standard and free for a public repository): the arm64
   # ones are short of capacity, and jobs were left 15 minutes with no machine and then cancelled
   # (rerun-unacquired.yml runs those again). The app's arm64 build is made and tried by desktop.yml.
-  # On main a newer push takes the place of one still waiting; one already running ends.
+  #
+  # Three parallel jobs, as two on Windows below, but cut differently: the suites that spawn
+  # processes (vitest's `processes` project) take about three times as long here as the unit
+  # project. The first part runs the unit project, lint, types, the builds and the packed package,
+  # and the second and third half of the `processes` project each (--shard). Together they run
+  # exactly what `npm run check` and the try of the package run. A part takes 15 to 20 minutes, the
+  # runners differing that much; in two parts the slower one took up to 30. vitest cuts the shards
+  # by file, not by time.
+  #
+  # Each part has its own concurrency group (a group holds one waiting job: sharing one, the
+  # parts of a run would cancel one another). On main a newer push takes the place of a part still
+  # waiting; one already running ends. A superseded part leaves that commit's `check (macos)` red.
+  # No `name:`, for the reason said at check-windows.
   check-macos:
-    name: check (macos)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [part 1 of 3, part 2 of 3, part 3 of 3]
     needs: [changes, release-text]
     if: needs.changes.outputs.full != 'false'
     concurrency:
-      group: ci-macos-${{ github.ref }}
+      group: ci-macos-${{ github.ref }}-${{ matrix.part }}
       cancel-in-progress: false
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 35
+    env:
+      PART: ${{ endsWith(matrix.part, '1 of 3') && '1' || endsWith(matrix.part, '2 of 3') && '2' || '3' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -183,12 +304,47 @@ jobs:
           git fetch --depth=1 origin +main:refs/remotes/origin/main
           node .github/scripts/check-whats-new.mjs --take
       - run: npm ci
-      - run: npm run check
+      - if: env.PART == '1'
+        run: npm run lint
+      - if: env.PART == '1'
+        run: npm run typecheck
+      - if: env.PART == '1'
+        run: npx vitest run --project unit
+      - if: env.PART != '1'
+        run: npx vitest run --project processes --shard=$((PART - 1))/2
+      - if: env.PART == '1'
+        run: npm run build:ui
+      - if: env.PART == '1'
+        run: npm run build
       - name: Try the packed package
+        if: env.PART == '1'
         run: |
           mkdir -p "$RUNNER_TEMP/pack"
           npm pack --pack-destination "$RUNNER_TEMP/pack"
           node scripts/try-package.mjs "$RUNNER_TEMP/pack"
+
+  # `check (macos)` is the one name for the parts above: green only when all are, or when they were
+  # skipped because only texts changed, as `check (windows-latest)` below.
+  check-macos-gate:
+    name: check (macos)
+    needs: [changes, release-text, check-macos]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CHANGES: ${{ needs.changes.result }}
+      TEXT: ${{ needs.release-text.result }}
+      FULL: ${{ needs.changes.outputs.full }}
+      RESULT: ${{ needs.check-macos.result }}
+    steps:
+      - run: |
+          echo "changes: $CHANGES (full: $FULL), release text: $TEXT, check-macos: $RESULT"
+          if [ "$TEXT" != "success" ]; then
+            echo "::error title=Not checked: the release has no text::The job «release text» failed: see what whats-new/<version>.json lacks there."
+            exit 1
+          fi
+          test "$CHANGES" = "success"
+          test "$RESULT" = "success" || { test "$RESULT" = "skipped" && test "$FULL" = "false"; }
 
   # The same check on Windows, in two parallel jobs: the suites that spawn processes (vitest's
   # `processes` project, most of the run) are split in halves with --shard, and what runs once
@@ -277,13 +433,20 @@ jobs:
           test "$RESULT" = "success" || { test "$RESULT" = "skipped" && test "$FULL" = "false"; }
 
   # package.json engines says node >=22.18, so the oldest supported Node runs on every pull request
-  # too. Ubuntu only, to keep the cost low. Not a required check.
-  node-22:
-    name: check (node 22)
+  # too. Ubuntu only, to keep the cost low, in the same two parts as the Linux check above. Not a
+  # required check.
+  check-node-22:
     needs: [changes, release-text]
     if: needs.changes.outputs.full != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [part 1 of 2, part 2 of 2]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    env:
+      PART: ${{ endsWith(matrix.part, '1 of 2') && '1' || '2' }}
+      QUARTERS: ${{ endsWith(matrix.part, '1 of 2') && '1' || '2 3 4' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -296,12 +459,50 @@ jobs:
           git fetch --depth=1 origin +main:refs/remotes/origin/main
           node .github/scripts/check-whats-new.mjs --take
       - run: npm ci
-      - run: npm run check
+      - if: env.PART == '2'
+        run: npm run lint
+      - if: env.PART == '2'
+        run: npm run typecheck
+      - if: env.PART == '1'
+        run: npx vitest run --project unit
+      - name: The suites that spawn processes
+        run: |
+          for quarter in $QUARTERS; do
+            npx vitest run --project processes --shard=$quarter/4
+          done
+      - if: env.PART == '2'
+        run: npm run build:ui
+      - if: env.PART == '2'
+        run: npm run build
       - name: Try the packed package
+        if: env.PART == '2'
         run: |
           mkdir -p "$RUNNER_TEMP/pack"
           npm pack --pack-destination "$RUNNER_TEMP/pack"
           node scripts/try-package.mjs "$RUNNER_TEMP/pack"
+
+  # `check (node 22)` is the one name for the two parts above: green only when both are, or when
+  # they were skipped because only texts changed.
+  check-node-22-gate:
+    name: check (node 22)
+    needs: [changes, release-text, check-node-22]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CHANGES: ${{ needs.changes.result }}
+      TEXT: ${{ needs.release-text.result }}
+      FULL: ${{ needs.changes.outputs.full }}
+      RESULT: ${{ needs.check-node-22.result }}
+    steps:
+      - run: |
+          echo "changes: $CHANGES (full: $FULL), release text: $TEXT, check-node-22: $RESULT"
+          if [ "$TEXT" != "success" ]; then
+            echo "::error title=Not checked: the release has no text::The job «release text» failed: see what whats-new/<version>.json lacks there."
+            exit 1
+          fi
+          test "$CHANGES" = "success"
+          test "$RESULT" = "success" || { test "$RESULT" = "skipped" && test "$FULL" = "false"; }
 
   # The desktop app is its own package. Here its types are checked and its bundle built: the
   # Electron binary is not downloaded, and its pure parts already run in the check job's tests. The
@@ -331,8 +532,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
-      # The names inside electron-updater that the app wraps: only here is that package installed.
-      - run: npx vitest run desktop/src/electron-updater-methods.test.ts
+      # The names inside electron-updater that the app wraps, and the parts of electron-builder's
+      # installer template ours stands in for: only here are those packages installed.
+      - run: npx vitest run desktop/src/electron-updater-methods.test.ts desktop/src/installer-template.test.ts
         working-directory: .
 
   # The public website (site/) is its own package: it takes only the app's tokens.css and favicon

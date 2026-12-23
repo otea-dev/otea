@@ -12,7 +12,6 @@ import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { useEscape } from '../escape.ts';
 import { Icon } from '../Icon.tsx';
-import { layerEl } from './Pop.tsx';
 import { type Place, Stage } from './toast-stage.ts';
 
 // Toasts (MOTION §3.3): one capsule in one place per layout (pops.css, phone.css), born from the
@@ -649,6 +648,16 @@ export function ToastHost() {
       };
     }
     const place = () => {
+      // A review covers the whole window, bar included: the toast stands under the review's own bar
+      // (pops.css), never over its buttons.
+      if (document.querySelector('.rv:not(.rv-phone)')) {
+        node.style.removeProperty('--toast-l');
+        node.style.removeProperty('--toast-r');
+        node.setAttribute('data-place', 'under');
+        tell('under');
+        stage.current?.setMode('under');
+        return;
+      }
       const edge = (side: 'start' | 'end') => {
         const rects = [...document.querySelectorAll<HTMLElement>(`.topbar .tb-${side} > *`)].map(
           (n) => n.getBoundingClientRect(),
@@ -687,7 +696,11 @@ export function ToastHost() {
     // The panel opening or closing while the toast stands.
     const panelSeen = typeof MutationObserver === 'undefined' ? null : new MutationObserver(place);
     panelSeen?.observe(root, { attributes: true, attributeFilter: ['data-panel'] });
+    // A review opening or closing: it is put at the end of the body and taken from it.
+    const reviewSeen = typeof MutationObserver === 'undefined' ? null : new MutationObserver(place);
+    reviewSeen?.observe(document.body, { childList: true });
     return () => {
+      reviewSeen?.disconnect();
       window.removeEventListener('resize', place);
       seen?.disconnect();
       panelSeen?.disconnect();
@@ -991,11 +1004,12 @@ export function ToastHost() {
       </div>
     </div>
   );
-  const layer = layerEl();
+  // On the body, not in the layer of pops and dialogs: a review stands over that whole layer, and
+  // what a toast says (a failed save, an Undo) must be seen over the review too (pops.css).
   return (
     <>
       {announcer}
-      {layer ? createPortal(surface, layer) : surface}
+      {createPortal(surface, document.body)}
     </>
   );
 }

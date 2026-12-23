@@ -19,7 +19,7 @@ import { useTexts } from '../use-text.ts';
 import { useGrid, useRows } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
-import { Unreadable } from './CantShow.tsx';
+import { TooLarge, Unreadable } from './CantShow.tsx';
 import { CodeView } from './CodeView.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { Said } from './Said.tsx';
@@ -832,6 +832,13 @@ export function DataReview({ item }: { item: ReviewItem }) {
   const drawn = texts.status === 'ready' && (!!table || !!json);
   useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
 
+  if (texts.status === 'large')
+    return (
+      <>
+        <FileNotes item={item} failed />
+        <TooLarge after={item.after} before={item.before} />
+      </>
+    );
   if (texts.status === 'failed')
     return (
       <>

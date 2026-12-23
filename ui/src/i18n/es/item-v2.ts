@@ -84,6 +84,21 @@ export const itemV2 = {
     one: 'Tu equipo no aceptó {count} nota',
     other: 'Tu equipo no aceptó {count} notas',
   },
+  'iv2.reason.waiting': { one: '{count} nota en cola', other: '{count} notas en cola' },
+  'iv2.again.waiting': {
+    one: '{count} nota todavía no llegó a tu equipo',
+    other: '{count} notas todavía no llegaron a tu equipo',
+  },
+  'iv2.reason.verdicts': {
+    one: '{count} veredicto sin guardar',
+    other: '{count} veredictos sin guardar',
+  },
+  'iv2.again.verdicts': {
+    one: '{count} veredicto que diste no llegó a tu equipo',
+    other: '{count} veredictos que diste no llegaron a tu equipo',
+  },
+  'iv2.reason.unread': 'Falta leer qué queda por ver',
+  'iv2.again.unread': 'Otea no ha leído todavía qué falta por ver',
   'iv2.ask.any': '¿{action} igual?',
   'iv2.again.required': {
     one: 'Falta {count} parte obligatoria',

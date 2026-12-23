@@ -15,6 +15,7 @@ import { keepFocus } from './kit/pop/keep-focus.ts';
 import { applyMotionPref } from './motion/reduced.ts';
 import { startPushCheck } from './notify/push-client.ts';
 import { announceFlushed, announceUpdated } from './offline/announce.ts';
+import { startMarks } from './offline/marks-queue.ts';
 import { reloadOnPreloadError } from './offline/preload-error.ts';
 import { startQueue } from './offline/queue-store.ts';
 import { startShell } from './offline/register.ts';
@@ -33,7 +34,6 @@ import './styles/update.css';
 import './styles/shell.css';
 import './styles/rail.css';
 import './styles/prefs.css';
-import './styles/language.css';
 import './styles/toca.css';
 import './styles/agents.css';
 import './styles/board.css';
@@ -84,6 +84,7 @@ import './styles/item-v2.css';
 import './styles/item-v2-bar.css';
 import './styles/moments.css';
 import './styles/project-switch.css';
+import './styles/voice.css';
 import { watchProjectSwitch } from './projects/switch-cord.ts';
 import { applyChoice, loadChoice } from './theme-dom.ts';
 
@@ -127,6 +128,7 @@ if (!pairing && import.meta.env.PROD) {
     if (updater) watchServerVersion(updater);
   });
   startQueue(announceFlushed);
+  startMarks();
   // A subscription this browser lost (Android's block, then allow) is told to the PC (TS-3).
   startPushCheck();
 }

@@ -19,6 +19,7 @@ import { currentProjectId } from '../base.ts';
 import { forgetClosed } from '../components/review/unsent.ts';
 import type { AssistantView } from '../conversation.ts';
 import { type Connection, useBeat, useLive, useRemote, useThrottled } from '../hooks.ts';
+import { flushMarks } from '../offline/marks-queue.ts';
 import { flushQueue, queueAvailable } from '../offline/queue-store.ts';
 import { type SyncState, useSync } from '../offline/sync-state.ts';
 import type { Pending } from '../pending.ts';
@@ -196,11 +197,14 @@ export const PROJECTS_READ_MS = 5_000;
 export const PENDING_READ_MS = 1_500;
 
 export function useAppData(): LoadedData {
-  const { connection, version, presence, retry } = useLive();
+  const { connection, version, presence, opened, retry } = useLive();
   const beat = useBeat(30_000);
   const now = useNow(beat);
   const items = useRemote(fetchItems, version, connection);
-  const session = useRemote(fetchSession, 0, connection);
+  // Asked again each time the stream is back and once a day: it keeps this browser signed in for a
+  // month more, and a session taken meanwhile (the desktop app's) shows as signed in.
+  const day = useBeat(24 * 3_600_000);
+  const session = useRemote(fetchSession, opened + day, connection);
   const [studioWrites, setStudioWrites] = useState(0);
   const [rereads, setRereads] = useState(0);
   const looked = useRef('');
@@ -244,7 +248,10 @@ export function useAppData(): LoadedData {
   const studioChanged = useCallback(() => setStudioWrites((n) => n + 1), []);
   // The PC is back (the live stream reconnected): what was captured without it goes now.
   useEffect(() => {
-    if (connection === 'live') void flushQueue();
+    if (connection === 'live') {
+      void flushQueue();
+      void flushMarks();
+    }
   }, [connection]);
   const s = ready(session);
   const sync = useSync();

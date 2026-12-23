@@ -47,6 +47,8 @@ export type ErrorCode =
   | 'board_conflict'
   // A review mark said without having seen the «needs a change» it would replace.
   | 'mark_moved_on'
+  // A note or a verdict written on a hand-in that is no longer the one on the item.
+  | 'hand_in_moved'
   | 'not_publishable'
   | 'invalid_gate'
   | 'invalid_profile'

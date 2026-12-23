@@ -93,7 +93,10 @@ describe('words kept that the computer has since heard of', () => {
     unsent.changeDrafts<Kept>('p1', 'CAM-3', (all) => {
       all.set('edit:7', change(7, 'of a note that went'));
       all.set('edit:8', change(8, 'of a note still to go'));
-      all.set('edit:q', { text: 'of a queued one', edit: { capture: 'cap-q', text: 'old' } });
+      all.set('edit:q', {
+        text: 'of a queued one',
+        edit: { capture: { id: 'cap-q' }, text: 'old' },
+      });
       all.set('sent', { id: 'cap-a', text: 'heard after all' });
       all.set('typed on', { id: 'cap-b', text: 'heard, and typed on since' });
     });

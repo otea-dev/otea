@@ -130,8 +130,9 @@ export function footOf(box: HTMLElement): number {
   const end = box.scrollHeight;
   const turns = [...box.querySelectorAll<HTMLElement>('.hb-lanes > .hb-turn')];
   const last = turns.at(-1);
-  // What of the box can be read: under the block over it there is nothing to read.
-  const seen = box.clientHeight - coverOf(box);
+  // What of the box can be read: under the block over it there is nothing to read. Height lent for a
+  // while to the composer's edge (voice/strip.ts) does not change which foot the person finds.
+  const seen = box.clientHeight + Number(box.dataset.lent ?? 0) - coverOf(box);
   if (!last || last.offsetHeight + 16 <= seen) return end;
   const topOf = (el: HTMLElement) =>
     el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;

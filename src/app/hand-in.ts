@@ -20,6 +20,7 @@ import { factsOf } from './facts.ts';
 import { handInId, newestRound, roundsOfItem } from './hand-in-rounds.ts';
 import { type ItemView, requireItem } from './items.ts';
 import { liveBoardOf } from './next.ts';
+import { noteStage } from './notes.ts';
 import { openedFiles } from './opened.ts';
 import type { Project } from './project.ts';
 import { responsiveFileIds, responsiveOf } from './responsive.ts';
@@ -40,6 +41,9 @@ export type HandIn = {
   earlier?: number;
   rounds: number[];
   items: HandInItem[];
+  // What a note written now would be: a review comment or a note to the agent at work; absent where
+  // no note goes. A phone that keeps a note says it, so it lands on no other (app/notes.ts).
+  notes?: 'review' | 'work';
   // Files of the round before that nothing of this round answers.
   gone: { evidence: number; filename: string; kind: string }[];
   progress: Progress;
@@ -141,8 +145,10 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   const gone = pairs.flatMap(({ before: was, after }) =>
     !after && was ? [{ evidence: was.id, filename: was.filename, kind: was.kind }] : [],
   );
+  const stage = noteStage(ctx, item);
   return {
     item: item.id,
+    ...(stage ? { notes: stage.phase } : {}),
     handoff: handInId(read),
     round,
     ...(before ? { earlier: before.n } : {}),

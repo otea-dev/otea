@@ -184,16 +184,25 @@ export const differentProcess = (pid: number, started: number | null): boolean =
 // When the process under `pid` started, as the system says it (undefined when it cannot be read).
 export const processStart = (pid: number): number | undefined => startOf(pid);
 
+// When a process started, from its line in Linux's /proc/<pid>/stat: field 22, in clock ticks since
+// the boot (100 a second), as milliseconds since the boot. No date: it is only to be compared with
+// another reading of the same kind. The name (field 2) may hold spaces and parentheses.
+export function statStart(line: string): number | undefined {
+  const after = line.lastIndexOf(')');
+  const ticks = Number(line.slice(after + 2).split(' ')[19]);
+  return after >= 0 && Number.isFinite(ticks) && ticks > 0 ? ticks * 10 : undefined;
+}
+
 // The same reading without stopping the caller: the app's main process must not freeze its window
-// for the seconds PowerShell can take.
-export async function processStartAsync(pid: number): Promise<number | undefined> {
+// for the seconds PowerShell can take. `sure`: with the time a busy machine needs.
+export async function processStartAsync(pid: number, sure = false): Promise<number | undefined> {
   try {
     const run = promisify(execFile);
     if (process.platform === 'win32') {
       const { stdout } = await run(
         powershellProgram(),
         ['-NoProfile', '-NonInteractive', '-Command', windowsStart(pid)],
-        { encoding: 'utf8', timeout: 5000, windowsHide: true },
+        { encoding: 'utf8', timeout: sure ? SURE_READ_MS : SHORT_READ_MS, windowsHide: true },
       );
       const at = Number(stdout.trim());
       return Number.isFinite(at) && at > 0 ? at : undefined;
@@ -203,7 +212,7 @@ export async function processStartAsync(pid: number): Promise<number | undefined
     const { stdout } = await run(ps, ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
       env: neutralDates(),
-      timeout: 2000,
+      timeout: sure ? SURE_READ_MS : SHORT_READ_MS,
       windowsHide: true,
     });
     const at = Date.parse(stdout.trim());

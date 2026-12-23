@@ -3,6 +3,9 @@ import type { Project } from '../app/project.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, memoryProject, request, SESSION_COOKIE, TOKEN } from './testing.ts';
 
+const OWN_SESSION =
+  /^otea_session_4400=b[0-9a-f]{12}\.[A-Za-z0-9_-]{43}; Max-Age=2592000; Path=\/; HttpOnly; SameSite=Strict$/;
+
 describe('auth', () => {
   let project: Project;
   let server: OteaServer;
@@ -30,9 +33,9 @@ describe('auth', () => {
 
       expect(response.status).toBe(302);
       expect(response.headers.get('location')).toBe('/');
-      expect(response.headers.get('set-cookie')).toBe(
-        `otea_session_4400=${TOKEN}; Path=/; HttpOnly; SameSite=Strict`,
-      );
+      // A session of the browser's own, never the key.
+      expect(response.headers.get('set-cookie')).toMatch(OWN_SESSION);
+      expect(response.headers.get('set-cookie')).not.toContain(TOKEN);
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     });
 

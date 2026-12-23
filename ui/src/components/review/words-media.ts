@@ -14,7 +14,7 @@ const es: Record<string, Entry> = {
   'video.ended': 'terminó',
   'video.box': 'Marcar una zona',
   'video.boxing': 'Arrastra sobre el video',
-  'video.failed': 'No se pudo abrir este archivo.',
+  'video.earlierFailed': 'No se pudo abrir la versión anterior.',
   'gif.tooBig':
     'Este GIF ocuparía {mb} MB al separar sus fotogramas: se reproduce tal cual, sin avanzar fotograma a fotograma.',
   'gif.tooBigPair':
@@ -66,7 +66,7 @@ const es: Record<string, Entry> = {
   'unshown.failed': 'No se pudo abrir este archivo.',
   'unshown.failed.then': 'Prueba otra vez, o míralo en el escritorio.',
   'unshown.large': 'Es demasiado grande para verlo aquí.',
-  'unshown.large.then': 'Míralo en el equipo.',
+  'unshown.large.then': 'Descárgalo para verlo entero.',
   'unshown.retry': 'Reintentar',
   'unshown.download': 'Descargar',
   'phone.notes': { one: '1 nota', other: '{count} notas' },
@@ -91,6 +91,12 @@ const es: Record<string, Entry> = {
   'phone.sending': 'enviando…',
   'phone.refused': 'no se envió: {message}',
   'phone.discard': 'Descartar',
+  'phone.moved': 'no se envió: no se escribió sobre la entrega que hay ahora',
+  'phone.moveHere': 'Ponerla en esta ronda',
+  'phone.notTakenBack': 'ya había llegado y no se pudo retirar',
+  'phone.understood': 'Entendido',
+  'phone.movedSince':
+    'El ítem cambió desde que abriste esta revisión: no se envió nada. Vuelve a mirarlo.',
   'phone.withdraw': 'Retirar',
   'phone.waitQueue': {
     one: 'Hay 1 nota en cola: sale cuando tu equipo responda. Devuelve cuando haya salido.',
@@ -113,6 +119,10 @@ const es: Record<string, Entry> = {
   'phone.older': 'La escribiste sobre una entrega anterior.',
   'phone.marksRetry': 'Otea aún no guardó lo que marcaste: lo intenta otra vez.',
   'phone.overruled': 'Se marcó «Hay que cambiarlo» después en el escritorio: se muestra eso.',
+  'phone.lostVerdicts': {
+    one: '1 veredicto que diste sobre una entrega anterior no se guardó.',
+    other: '{count} veredictos que diste sobre una entrega anterior no se guardaron.',
+  },
   'phone.flaggedSince':
     'En el equipo hay un archivo marcado «Hay que cambiarlo». Míralo antes de aprobar.',
   'phone.toSee': 'Falta ver: {sizes}',
@@ -128,7 +138,7 @@ const en: Record<string, Entry> = {
   'video.ended': 'ended',
   'video.box': 'Mark a zone',
   'video.boxing': 'Drag on the video',
-  'video.failed': 'This file could not be opened.',
+  'video.earlierFailed': 'The earlier version could not be opened.',
   'gif.tooBig':
     'This GIF would take {mb} MB taken apart into its frames: it plays as it is, with no frame stepping.',
   'gif.tooBigPair':
@@ -178,7 +188,7 @@ const en: Record<string, Entry> = {
   'unshown.failed': 'This file could not be opened.',
   'unshown.failed.then': 'Try again, or look at it on the desk.',
   'unshown.large': 'It is too large to be shown here.',
-  'unshown.large.then': 'Look at it on the computer.',
+  'unshown.large.then': 'Download it to see it whole.',
   'unshown.retry': 'Retry',
   'unshown.download': 'Download',
   'phone.notes': { one: '1 note', other: '{count} notes' },
@@ -203,6 +213,12 @@ const en: Record<string, Entry> = {
   'phone.sending': 'sending…',
   'phone.refused': 'not sent: {message}',
   'phone.discard': 'Discard',
+  'phone.moved': 'not sent: it was not written on the delivery that is there now',
+  'phone.moveHere': 'Put it in this round',
+  'phone.notTakenBack': 'it had already arrived and could not be taken back',
+  'phone.understood': 'OK',
+  'phone.movedSince':
+    'The item changed since you opened this review: nothing was sent. Look again.',
   'phone.withdraw': 'Withdraw',
   'phone.waitQueue': {
     one: '1 note is queued: it goes when your computer answers. Send back once it has gone.',
@@ -224,6 +240,10 @@ const en: Record<string, Entry> = {
   'phone.older': 'You wrote it on an earlier hand-in.',
   'phone.marksRetry': 'Otea has not kept what you marked yet: it tries again.',
   'phone.overruled': '«Needs a change» was marked later on the desk: that is what you see.',
+  'phone.lostVerdicts': {
+    one: '1 verdict you gave on an earlier delivery was not saved.',
+    other: '{count} verdicts you gave on an earlier delivery were not saved.',
+  },
   'phone.flaggedSince':
     'A file is marked «Needs a change» on the computer. Look at it before approving.',
   'phone.toSee': 'Still to see: {sizes}',

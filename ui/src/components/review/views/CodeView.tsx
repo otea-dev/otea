@@ -33,7 +33,7 @@ import { useTexts } from '../use-text.ts';
 import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
-import { Unreadable } from './CantShow.tsx';
+import { TooLarge, Unreadable } from './CantShow.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { Said } from './Said.tsx';
 
@@ -240,6 +240,13 @@ function WholeCode({ item }: { item: ReviewItem }) {
         : undefined,
     [ready, lines, noted, item.after.filename],
   );
+  if (texts.status === 'large')
+    return (
+      <>
+        <FileNotes item={item} failed />
+        <TooLarge after={item.after} before={item.before} />
+      </>
+    );
   if (!source)
     return (
       <>

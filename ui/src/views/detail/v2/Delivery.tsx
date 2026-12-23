@@ -4,6 +4,7 @@ import { EvidenceGaps } from '../../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceModule } from '../../../components/evidence/EvidenceModule.tsx';
 import { Freed, freedWords, isFreed } from '../../../components/evidence/Freed.tsx';
 import { ItemReview } from '../../../components/evidence/item-evidence.ts';
+import { Thumb as SmallPicture } from '../../../components/evidence/Pic.tsx';
 import { latestFirst } from '../../../evidence.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { t } from '../../../i18n/i18n.ts';
@@ -88,7 +89,9 @@ function Thumb({
   onOpen?: (() => void) | undefined;
 }) {
   const url = useFileUrl();
-  const picture = <img src={url(file)} alt={file.caption ?? file.filename} loading="lazy" />;
+  const picture = (
+    <SmallPicture src={url(file)} name={file.filename} alt={file.caption ?? file.filename} />
+  );
   return (
     <figure className="iv2-th" data-ev-ids={file.id}>
       {onOpen ? (

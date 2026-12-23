@@ -17,6 +17,7 @@ type Body = {
   why?: string;
   on?: boolean;
   updated?: boolean;
+  ask?: boolean;
   seen: { id: string; how: string }[];
 };
 
@@ -137,6 +138,51 @@ describe('the guide on the server', () => {
     expect((await desk('/api/guide/rearm', {})).body.seen).toEqual([]);
   });
 
+  // Someone who used Otea before it had guides (src/app/guide-ask.test.ts): the desk or the phone
+  // puts the question up, one at a time, and their answer is every page's.
+  const usedBefore = () =>
+    project.db
+      .prepare(
+        `INSERT INTO conversation_messages (author, author_name, text, at)
+         VALUES ('person', 'tú', 'Hola', '2026-12-01T10:00:00Z')`,
+      )
+      .run();
+
+  it('asks who used Otea before the guide on one page, and the answer reaches the others', async () => {
+    usedBefore();
+    expect((await desk('/api/guide')).body.ask).toBe(true);
+    expect((await desk('/api/guide/claim', { id: 'board' })).body).toMatchObject({
+      claimed: false,
+      why: 'ask',
+    });
+    expect((await phone('/api/guide/ask/claim', { page: 'phone' })).body.claimed).toBe(true);
+    expect((await desk('/api/guide/ask/claim', { page: 'tab' })).body).toMatchObject({
+      claimed: false,
+      why: 'busy',
+    });
+    await phone('/api/guide/ask/release', { page: 'phone' });
+    expect((await desk('/api/guide/ask/claim', { page: 'tab' })).body.claimed).toBe(true);
+    const stream = await server.app.request('/p/memory-aaaaaa/api/stream', {
+      headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
+    });
+    const reader = stream.body?.getReader() as Reader;
+    await readUntil(reader, 'event: ready');
+    expect((await desk('/api/guide/ask/answer', { on: false })).body.on).toBe(false);
+    await readUntil(reader, 'event: change');
+    await reader.cancel();
+    const after = (await phone('/api/guide')).body;
+    expect(after.on).toBe(false);
+    expect(after.ask).toBeUndefined();
+  });
+
+  it('does not ask who opened the guide page, and takes an answer with nothing as «closed»', async () => {
+    usedBefore();
+    expect((await desk('/api/guide')).body.ask).toBe(true);
+    expect((await desk('/api/guide/opened', {})).body.ask).toBeUndefined();
+    expect((await desk('/api/guide/ask/answer', {})).body.on).toBe(true);
+    expect((await desk('/api/guide')).body.ask).toBeUndefined();
+  });
+
   it('tells every open page the moment it is told, so none shows it twice', async () => {
     const stream = await server.app.request('/p/memory-aaaaaa/api/stream', {
       headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
@@ -153,6 +199,9 @@ describe('the guide on the server', () => {
     expect((await desk('/api/guide/claim', { id: 'start', after: 'nope' })).status).toBe(400);
     expect((await desk('/api/guide/claim', {})).status).toBe(400);
     expect((await desk('/api/guide/on', { on: 'yes' })).status).toBe(400);
+    expect((await desk('/api/guide/ask/claim', {})).status).toBe(400);
+    expect((await desk('/api/guide/ask/claim', { page: 'x'.repeat(65) })).status).toBe(400);
+    expect((await desk('/api/guide/ask/answer', { on: 'no' })).status).toBe(400);
     expect(guideView(machine).seen).toEqual([]);
   });
 
@@ -176,6 +225,10 @@ describe('the guide on the server', () => {
     expect((await asAgent('/api/guide/release', { id: 'start' })).status).toBe(401);
     expect((await asAgent('/api/guide/on', { on: false })).status).toBe(401);
     expect((await asAgent('/api/guide/rearm', {})).status).toBe(401);
+    expect((await asAgent('/api/guide/opened', {})).status).toBe(401);
+    expect((await asAgent('/api/guide/ask/claim', { page: 'a' })).status).toBe(401);
+    expect((await asAgent('/api/guide/ask/release', { page: 'a' })).status).toBe(401);
+    expect((await asAgent('/api/guide/ask/answer', { on: false })).status).toBe(401);
     const foreign = await server.app.request('/api/guide/on', {
       method: 'POST',
       headers: {

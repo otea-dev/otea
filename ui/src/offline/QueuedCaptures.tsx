@@ -9,7 +9,14 @@ import { type QueuedCapture, titleOf } from './capture-queue.ts';
 
 export type QueuedCapturesProps = {
   captures: readonly QueuedCapture[];
-  onDiscard: (id: string) => void;
+  onDiscard: (capture: QueuedCapture) => void;
+};
+
+// A review note says why in the review's words.
+const whyNot = (c: QueuedCapture, message: string) => {
+  if (c.review?.withdraw) return mv('phone.notTakenBack');
+  if (c.why === 'hand_in_moved') return mv('phone.moved');
+  return t('offline.queue.refused', { message });
 };
 
 export function QueuedCaptures({ captures, onDiscard }: QueuedCapturesProps) {
@@ -34,12 +41,12 @@ export function QueuedCaptures({ captures, onDiscard }: QueuedCapturesProps) {
               {c.refused === undefined ? (
                 <span className="q-tag">{t('offline.queue.waiting')}</span>
               ) : (
-                <span className="q-err">{t('offline.queue.refused', { message: c.refused })}</span>
+                <span className="q-err">{whyNot(c, c.refused)}</span>
               )}
             </span>
             {c.refused === undefined ? null : (
-              <Button size="sm" variant="quiet" onClick={() => onDiscard(c.id)}>
-                {t('offline.queue.discard')}
+              <Button size="sm" variant="quiet" onClick={() => onDiscard(c)}>
+                {c.review?.withdraw ? mv('phone.understood') : t('offline.queue.discard')}
               </Button>
             )}
           </li>
