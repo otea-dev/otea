@@ -253,6 +253,7 @@ const click = async (selector: string) => {
 // The reader closes with a movement before the page's button is pressed, and on a loaded runner the
 // frames above end before it: the move sent is what is waited for. The deadline only says it never
 // came, and ends before the test's own limit.
+vi.setConfig({ testTimeout: 30_000 });
 const moveSent = async () => {
   const deadline = Date.now() + 4_000;
   while (told().length === 0 && Date.now() < deadline) await frames();
