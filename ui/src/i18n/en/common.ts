@@ -387,4 +387,8 @@ export const common = {
   'markup.from.message': 'Marked in your message',
   'markup.from.note': 'Marked in your note {ref}',
   'markup.from.item': 'Marked on {ref}',
+  'markup.part': 'Part',
+  'markup.partOf': 'Showing part of a longer picture.',
+  'markup.goNote': 'Go to note {n}',
+  'markup.goMark': 'Show mark {n} in the picture',
 } as const;

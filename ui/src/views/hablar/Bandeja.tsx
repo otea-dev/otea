@@ -9,6 +9,8 @@ import {
 import { useApp } from '../../app/context.tsx';
 import { type BandejaEntry, isDone, ordered, stateKey } from '../../bandeja.ts';
 import { MarkNotes } from '../../components/mark/MarkNotes.tsx';
+import { PartSign } from '../../components/mark/PartSign.tsx';
+import { partOf } from '../../components/mark/part.ts';
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { isImage } from '../../intake-files.ts';
@@ -21,6 +23,9 @@ import { AskBody } from './Branch.tsx';
 // waiting for the assistant, being refined by an agent, asking you something (with its options to
 // tap, there), or filed as the item it became (a link to it). You look for what came out of what
 // you said here, so it lives here and not in a list of its own; a question to you shows first.
+
+// The shape of a file's thumbnail, its height over its width (bandeja.css).
+const THUMB = 48 / 64;
 
 // How many filed entries show before the rest are asked for.
 const FILED_SHOWN = 3;
@@ -40,18 +45,33 @@ export function Files({ entry }: { entry: BandejaEntry }) {
   if (entry.attachments.length === 0) return null;
   return (
     <ul className="bn-files" aria-label={t('bandeja.files', { count: entry.attachments.length })}>
-      {entry.attachments.map((file) => (
-        <li key={file.id}>
-          <a href={bandejaFileUrl(file.id)} target="_blank" rel="noreferrer">
-            {isImage(file.name) ? (
-              <img src={bandejaFileUrl(file.id)} alt={file.name} loading="lazy" />
-            ) : (
-              <span className="bn-fname">{file.name}</span>
-            )}
-          </a>
-          {file.marks ? <MarkNotes marks={file.marks} name={file.name} /> : null}
-        </li>
-      ))}
+      {entry.attachments.map((file) => {
+        // Of a very long marked picture, the part with its marks.
+        const part = file.marks && isImage(file.name) ? partOf(file.marks, THUMB) : null;
+        return (
+          <li key={file.id}>
+            <a
+              href={bandejaFileUrl(file.id)}
+              target="_blank"
+              rel="noreferrer"
+              data-part={part ? '' : undefined}
+            >
+              {isImage(file.name) ? (
+                <img
+                  src={bandejaFileUrl(file.id)}
+                  alt={part ? `${file.name}. ${t('markup.partOf')}` : file.name}
+                  loading="lazy"
+                  style={part ? { objectPosition: `50% ${part.position}%` } : undefined}
+                />
+              ) : (
+                <span className="bn-fname">{file.name}</span>
+              )}
+              {part ? <PartSign part={part} /> : null}
+            </a>
+            {file.marks ? <MarkNotes marks={file.marks} name={file.name} /> : null}
+          </li>
+        );
+      })}
     </ul>
   );
 }

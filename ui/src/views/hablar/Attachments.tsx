@@ -2,11 +2,16 @@ import { useEffect, useState } from 'react';
 import { attachmentUrl } from '../../api.ts';
 import { fileViewOf } from '../../components/evidence/file-view.ts';
 import { MarkNotes } from '../../components/mark/MarkNotes.tsx';
+import { PartSign } from '../../components/mark/PartSign.tsx';
+import { partOf } from '../../components/mark/part.ts';
 import { isPicture, type MessageFile } from '../../conversation.ts';
 import { t } from '../../i18n/i18n.ts';
 import { extensionOf, shownFileName, sizeLabel } from '../../intake-files.ts';
 import { Dialog } from '../../kit/pop/Dialog.tsx';
 import { renderMarkdown } from '../../markdown.ts';
+
+// The shape of a long picture's thumbnail, its height over its width (mark.css).
+const THUMB = 150 / 96;
 
 // A text file is read whole only up to this size; a larger one is only downloaded.
 const MAX_READ_BYTES = 512 * 1024;
@@ -95,15 +100,25 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
             />
           );
         }
+        // Of a very long marked picture, the part with its marks.
+        const part = file.marks ? partOf(file.marks, THUMB) : null;
+        const label = t('hablar.picture', { name: file.name });
         const picture = (
           <button
             key={file.id}
             type="button"
             className="hb-pic"
-            aria-label={t('hablar.picture', { name: file.name })}
+            data-part={part ? '' : undefined}
+            aria-label={part ? `${label}. ${t('markup.partOf')}` : label}
             onClick={() => show(file)}
           >
-            <img src={attachmentUrl(file.id)} alt={file.name} loading="lazy" />
+            <img
+              src={attachmentUrl(file.id)}
+              alt={file.name}
+              loading="lazy"
+              style={part ? { objectPosition: `50% ${part.position}%` } : undefined}
+            />
+            {part ? <PartSign part={part} /> : null}
           </button>
         );
         // What the person marked on it is read beneath it.

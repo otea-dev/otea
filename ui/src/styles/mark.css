@@ -470,11 +470,39 @@
 .bn-files a:has(img) {
   width: max-content;
 }
-/* A very long capture is not shrunk to a sliver: its top stands for it, and opened it scrolls. */
-.hb-marked .hb-pic img {
-  min-width: 96px;
+/* A very long capture is not shrunk to a sliver: the part with its marks stands for it (part.ts),
+   said to be a part, and opened it scrolls. */
+.hb-pic[data-part],
+.bn-files a[data-part] {
+  position: relative;
+}
+.hb-pic[data-part] img {
+  width: 96px;
+  height: 150px;
+  max-width: none;
   object-fit: cover;
-  object-position: top;
+}
+.zm-part {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 3px;
+  font: 600 11px / 1.2 var(--sans);
+  color: var(--sheet);
+  text-shadow:
+    0 0 3px var(--ink),
+    0 0 3px var(--ink),
+    0 0 6px var(--ink);
+  pointer-events: none;
+}
+/* The side the picture goes on past: a torn line. */
+.zm-part[data-above] {
+  border-top: 3px dashed var(--ink-3);
+}
+.zm-part[data-below] {
+  border-bottom: 3px dashed var(--ink-3);
 }
 .dialog.hb-big:has(.zm-notes) img {
   max-height: calc(100dvh - 320px);

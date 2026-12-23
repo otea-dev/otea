@@ -394,4 +394,8 @@ export const common = {
   'markup.from.message': 'Marcado en tu mensaje',
   'markup.from.note': 'Marcado en tu nota {ref}',
   'markup.from.item': 'Marcado en {ref}',
+  'markup.part': 'Parte',
+  'markup.partOf': 'Se ve una parte de una imagen más larga.',
+  'markup.goNote': 'Ir a la nota {n}',
+  'markup.goMark': 'Ver la marca {n} en la imagen',
 } satisfies Partial<Catalog>;
