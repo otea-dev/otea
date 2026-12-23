@@ -80,6 +80,58 @@ describe('a row an agent set aside for later', () => {
     expect(row({ ...queued, setAside: { by: 'kiln', at: ago(5) } })).toContain('set aside by kiln');
   });
 
+  // B19: the mark names who the server says has the answer, and never an asker it is not kept for.
+  describe('the mark of a row with a question’s answer', () => {
+    const agent = (name: string, status: string, holding: string[] = []) => ({
+      ...idle,
+      name,
+      holding,
+      live: status !== 'silent' && status !== 'working',
+      waiting: false,
+      status: status as 'connected' | 'silent' | 'working',
+    });
+    const mark = (it: Item, agents: ReturnType<typeof agent>[]) => {
+      setLanguage('es');
+      const busy = agents.filter(({ status }) => status === 'working').map(({ name }) => name);
+      const [block] = listaBlocks(
+        [{ kind: 'row', item: it, sec: 's', child: false, kids: 0, folded: false, hidden: false }],
+        { ...ctx, agents, busy },
+      );
+      return block?.kind === 'row'
+        ? textOf(renderToStaticMarkup(createElement(Fragment, null, block.content)))
+        : '';
+    };
+    const claude = agent('claude', 'working', ['ERR-9']);
+
+    it('names that agent alone', () => {
+      const said = mark({ ...queued, answerFor: 'codex' }, [
+        claude,
+        agent('bea', 'connected'),
+        agent('codex', 'connected'),
+      ]);
+      expect(said).toContain('codex');
+      expect(said).not.toContain('claude');
+      expect(said).not.toContain('bea');
+    });
+
+    it('never names the asker when none is known to have it', () => {
+      const open = { ...queued, answerOpen: { asked: 'codex' } };
+      expect(mark(open, [agent('codex', 'connected')])).not.toContain('codex');
+      const beside = mark(open, [claude, agent('codex', 'connected')]);
+      expect(beside).toContain('claude');
+      expect(beside).not.toContain('codex');
+    });
+
+    it('promises no other agent an item whose quiet holder has the answer', () => {
+      const lease = { holder: 'codex', expiresAt: new Date(NOW + 600_000).toISOString() };
+      const said = mark({ ...queued, lease, answerFor: 'codex' }, [
+        claude,
+        agent('codex', 'silent', ['ERR-1']),
+      ]);
+      expect(said).not.toContain('claude');
+    });
+  });
+
   // Truth audit (n7, n4, D-d4d0e3): beside an item's panel the line under the title, «CAM-1 · Fixing ·
   // left at 04:32 · no agent is connected», shrank its parts to «F…» and «lef…»; the age column of the
   // same row already said «left at 04:32», so the line says it once, there.

@@ -141,6 +141,18 @@ describe('the line about who will see the answer', () => {
     if (status === 'connected') expect(said).not.toContain('codex no está atento');
   });
 
+  // Quiet is not gone: it holds the item (a long step makes no call).
+  it.each([
+    ['the question', question],
+    ['after the answer', answered],
+  ])('says a quiet holder has the item, never that it left (%s)', (_, item) => {
+    const said = text(item, [claude, agent('codex', 'silent', ['ERR-214'])]);
+    expect(said).toContain('codex tiene este ítem; lo verá cuando vuelva.');
+    expect(said).not.toContain('codex no está atento');
+    expect(said).not.toContain('la lee quien lo tome');
+    expect(said).not.toContain('claude está');
+  });
+
   it('says the assistant asked, not the holder it asked for, and that the holder goes on', () => {
     const item: ItemView = {
       ...unheld,
