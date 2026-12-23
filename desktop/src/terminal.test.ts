@@ -84,7 +84,7 @@ describe('ending a process group', () => {
     try {
       const { left, kill } = group(Number.POSITIVE_INFINITY);
       endTree(123, kill, 'darwin');
-      vi.advanceTimersByTime(60_000);
+      vi.advanceTimersByTime(2_100);
       expect(left.signals).toBeGreaterThan(1);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
