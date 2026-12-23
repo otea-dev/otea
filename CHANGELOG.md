@@ -15,6 +15,27 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.27.0](https://github.com/otea-dev/otea/compare/v0.26.0...v0.27.0) (2026-12-23)
+
+
+### Features
+
+* **diagram:** a second round changes what was asked, not the whole drawing ([39404c5](https://github.com/otea-dev/otea/commit/39404c51720b681e5883eb3a868984a3fe42b184))
+* **review:** shape an arrow of the live diagram by hand ([b5a9f9a](https://github.com/otea-dev/otea/commit/b5a9f9ac1d690178bd7f383f8eaea1cb22f29b50))
+* **ui:** review a board draft from the bar, «New item» at the right, a quieter dictation strip ([24cb18b](https://github.com/otea-dev/otea/commit/24cb18b5abcf6b5f2ee49ae8d07872401ccda3e5))
+
+
+### Bug fixes
+
+* **cli:** otea connect asks a harness only for what the project needs ([1f54b70](https://github.com/otea-dev/otea/commit/1f54b705d3e7921f699a68a4d17aa1b989ed582d))
+* **cli:** the purge past damaged files, and what a refusal says ([94c7db3](https://github.com/otea-dev/otea/commit/94c7db36616802d388d43a4d8c6ff0817d0e4cb6))
+* **desktop:** carry semver 7.8.6, past the range-parsing advisory ([be5bedc](https://github.com/otea-dev/otea/commit/be5bedc52df73923bc4fdb48962debcdd5a2f943))
+* **desktop:** ending a process group leaves none of it behind ([b0e60b2](https://github.com/otea-dev/otea/commit/b0e60b252a7913fcad886bf4e6e1ed34217e9a45))
+* **desktop:** finish an update whose uninstaller runs from the install folder ([d09677a](https://github.com/otea-dev/otea/commit/d09677aea0897197ccf92394f93c588f5dea46a1))
+* ending a project command's process group leaves none of it behind ([beaa4d2](https://github.com/otea-dev/otea/commit/beaa4d267871ea0a45c5e68c11650f224da77faa))
+* **test:** helpers and scripts refuse the person's own Otea folder ([3d7a7b1](https://github.com/otea-dev/otea/commit/3d7a7b1d6dcfbe08f30d6369d92a28fefceff8e1))
+* **ui:** the side panel keeps your lanes and holds its notices, centred ([b80df4d](https://github.com/otea-dev/otea/commit/b80df4d9eeba5238e7889328fa65381b49e522d6))
+
 ## [0.26.0](https://github.com/otea-dev/otea/compare/v0.25.0...v0.26.0) (2026-12-23)
 
 
