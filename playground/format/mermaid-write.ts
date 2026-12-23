@@ -344,6 +344,23 @@ export function fullText(shown: string, text: string, doc: Diagram, dress: Dress
 export const fullMermaid = (text: string, doc: Diagram, dress: Dress): string =>
   `${stripMeta(syncMermaid(text, doc, dress)).trimEnd()}\n${metaLines(doc, dress).join('\n')}\n`;
 
+// What is copied to ask an agent for a change: the rules that keep the rest as it is, then the
+// code, then the place for the change. In the page's language: the person reads what they paste.
+export const forAgent = (code: string): string =>
+  [
+    'Este es un diagrama en Mermaid. Haz solo el cambio que te pido al final.',
+    '- Cambia únicamente las líneas que el cambio necesite.',
+    '- Conserva todos los ids tal como están.',
+    '- Las líneas que empiezan con %% otea guardan posiciones y recorridos: no las modifiques ni agregues otras.',
+    '- Devuelve el texto completo, en un solo bloque mermaid.',
+    '',
+    '```mermaid',
+    code.trimEnd(),
+    '```',
+    '',
+    'Cambio: ',
+  ].join('\n');
+
 // ---- only the lines a change needs ----
 
 type Edit = { replace?: string[]; after?: string[] };

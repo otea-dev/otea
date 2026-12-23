@@ -176,6 +176,36 @@ svg.ic {
   padding: 3px 4px 3px 6px;
   border-radius: 999px;
 }
+/* Otea's mark, the way back to the site, and a rule between it and the diagram's name. */
+.pg-brand {
+  flex: none;
+  margin-right: 4px;
+  padding: 0 10px 0 7px;
+  border-right: 1px solid var(--rule-2);
+  color: var(--ink);
+  font: 700 18px / 30px var(--sans);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pg-brand svg {
+  width: 0.611em;
+  height: 0.64em;
+  margin-right: -0.02em;
+  overflow: visible;
+  vertical-align: -0.04em;
+}
+.pg-brand .ring {
+  fill: none;
+  stroke: var(--ink);
+}
+/* the dot is cut out of the ring by a hairline of the pill it sits on */
+.pg-brand .dot {
+  fill: var(--mark-you);
+  stroke: var(--sheet);
+  stroke-width: 34px;
+  paint-order: stroke;
+}
 .pg-name input {
   min-width: 0;
   max-width: 34vw;
@@ -330,6 +360,13 @@ svg.ic {
   color: var(--you-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.pg-otea {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule-2);
+  font: 400 12.5px / 1.5 var(--sans);
+  color: var(--ink-2);
 }
 
 .pg-routes {
@@ -596,6 +633,11 @@ svg.ic {
   font: 400 11.5px / 1.35 var(--sans);
   color: var(--ink-3);
 }
+.pg-copies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .pg-problem {
   flex-basis: 100%;
   font: italic 400 13px / 1.35 var(--serif);
@@ -696,6 +738,22 @@ svg.ic {
   color: var(--ink-3);
   pointer-events: none;
 }
+/* What the page is, on the first visit: in the margin under the mark, over no part of the drawing's
+   room. */
+.pg-about {
+  position: absolute;
+  top: 58px;
+  left: 22px;
+  z-index: 1;
+  font: italic 400 13px / 1.35 var(--serif);
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.pg-about b {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--ink);
+}
 .pg-toast {
   position: absolute;
   top: 68px;
@@ -748,8 +806,20 @@ svg.ic {
     left: 10px;
     gap: 6px;
   }
+  /* The mark, the diagram's name in what is left, and the theme; «Recorrido» keeps its icon. */
+  .pg-name.dl-float {
+    flex: 1;
+  }
+  .pg-brand {
+    line-height: 40px;
+  }
   .pg-name input {
-    display: none;
+    display: block;
+    flex: 1;
+    width: 0;
+    max-width: none;
+    padding: 0 6px;
+    font-size: 16px;
   }
   .pg-name button {
     min-width: 40px;
@@ -760,6 +830,27 @@ svg.ic {
   }
   .btn {
     height: 44px;
+  }
+  .pg-actions .btn:has(.pg-route-word) {
+    width: 44px;
+    padding: 0;
+  }
+  .pg-route-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .pg-about {
+    top: auto;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    left: 0;
+    width: 100%;
+    padding: 0 16px;
+    font-size: 12px;
+    text-align: center;
+    text-wrap: balance;
   }
   .btn.sm {
     height: 40px;
@@ -790,12 +881,17 @@ svg.ic {
     text-align: center;
     font-size: 12px;
   }
-  .routing .pg-private {
+  .routing .pg-private,
+  .pg-about ~ .pg-private {
     display: none;
   }
   /* Above the line about privacy, which crosses the foot of the screen. */
   .dl-root.pg[data-phone] .dl-zoom {
     bottom: calc(32px + env(safe-area-inset-bottom));
+  }
+  /* The first visit's line takes two rows there. */
+  .dl-root.pg[data-phone]:has(.pg-about) .dl-zoom {
+    bottom: calc(46px + env(safe-area-inset-bottom));
   }
   .pg-play.dl-float {
     right: 8px;

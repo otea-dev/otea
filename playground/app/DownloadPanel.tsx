@@ -24,6 +24,7 @@ import { onRoute } from '../play/on-route.ts';
 import { Button, Icon, Seg } from '../seams/controls.tsx';
 import { copy, save, slug } from './browser.ts';
 import { RouteChooser, type Speed } from './RoutePanel.tsx';
+import { HOME } from './site.tsx';
 import { dress, type Picture } from './view.ts';
 
 // The widest side of a film of a route.
@@ -247,6 +248,14 @@ export function DownloadPanel(props: Props) {
             Mermaid (.mmd)
           </Button>
         </div>
+
+        {/* The one place the page says what Otea is, to somebody who came for the diagram. */}
+        <p className="pg-otea">
+          En Otea, tus agentes te entregan diagramas como este y los revisas antes de aprobar.{' '}
+          <a className="pg-link" href={HOME}>
+            Ver qué es Otea
+          </a>
+        </p>
       </div>
       {progress ? (
         <footer className="pg-progress">

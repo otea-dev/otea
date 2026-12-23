@@ -117,7 +117,7 @@ const html = `<!doctype html>
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>Diagramas</title>
+<title>Diagramas · Otea</title>
 <style>${css}</style>
 </head>
 <body>

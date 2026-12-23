@@ -78,15 +78,28 @@ export function useMedia(query: string): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
 }
 
-const THEME = 'otea-diagram-theme';
+// The site's own key (the landing and the docs), so the person chooses once for all of them.
+const THEME = 'starlight-theme';
+
+const chosenTheme = (): Theme | undefined => {
+  const said = storage()?.getItem(THEME);
+  return said === 'light' || said === 'dark' ? said : undefined;
+};
 
 // The system's, until the person chooses.
 export function useTheme(): [Theme, () => void] {
   const dark = useMedia('(prefers-color-scheme: dark)');
-  const [chosen, setChosen] = useState<Theme | undefined>(() => {
-    const said = storage()?.getItem(THEME);
-    return said === 'light' || said === 'dark' ? said : undefined;
-  });
+  const [chosen, setChosen] = useState(chosenTheme);
+  // Chosen meanwhile on another page of the site: read again on the way back, or from another tab.
+  useEffect(() => {
+    const again = () => setChosen(chosenTheme());
+    window.addEventListener('pageshow', again);
+    window.addEventListener('storage', again);
+    return () => {
+      window.removeEventListener('pageshow', again);
+      window.removeEventListener('storage', again);
+    };
+  }, []);
   const theme = chosen ?? (dark ? 'dark' : 'light');
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

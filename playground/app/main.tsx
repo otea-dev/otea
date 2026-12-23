@@ -16,7 +16,7 @@ import { EXAMPLES } from '../examples.ts';
 import { fontsReady } from '../export/measure.tsx';
 import { type Diagram, LIMITS } from '../format/diagram.ts';
 import { looksLikeMermaid } from '../format/mermaid-read.ts';
-import { fullMermaid } from '../format/mermaid-write.ts';
+import { forAgent, fullMermaid } from '../format/mermaid-write.ts';
 import type { Opened } from '../format/open.ts';
 import { openText } from '../format/open.ts';
 import { onRoute, planOf } from '../play/on-route.ts';
@@ -56,9 +56,13 @@ import {
   undo,
   withNotes,
 } from './session.ts';
+import { Brand } from './site.tsx';
 import { BOX, dress, pictureOf } from './view.ts';
 
 type Side = 'route' | 'download' | 'style' | undefined;
+
+// Kept once the page has been seen: what it is, is said on the first visit only.
+const SEEN = 'otea-diagram-seen';
 
 const NONE: ReadonlyMap<string, Pin[]> = new Map();
 
@@ -92,14 +96,38 @@ function App() {
 
   useEffect(() => onReduced(() => setStill(reduced())), []);
 
+  // Saved after a pause; left before the pause ends, saved on the way out. Only what is pending:
+  // a tab left idle never writes over what another one did since.
+  const pending = useRef<Session | undefined>(undefined);
   useEffect(() => {
     const store = storage();
     if (!store) return;
+    pending.current = s;
     const timer = setTimeout(() => {
+      pending.current = undefined;
       if (!keep(store, s)) setSaid('El navegador no pudo guardar el cambio. Descarga el archivo.');
     }, 250);
     return () => clearTimeout(timer);
   }, [s]);
+  useEffect(() => {
+    const leave = () => {
+      const store = storage();
+      if (store && pending.current) keep(store, pending.current);
+    };
+    window.addEventListener('pagehide', leave);
+    return () => window.removeEventListener('pagehide', leave);
+  }, []);
+
+  // The line that says what the page is: on the first visit, until the drawing is touched.
+  const [newcomer] = useState(() => !storage()?.getItem(SEEN));
+  useEffect(() => {
+    try {
+      storage()?.setItem(SEEN, '1');
+    } catch {
+      // A full or closed storage says the line again next time.
+    }
+  }, []);
+  const about = newcomer && !s.past.length && !code && side !== 'route';
 
   useEffect(() => {
     if (!said) return;
@@ -320,7 +348,12 @@ function App() {
         return;
       }
       const text = e.clipboardData?.getData('text') ?? '';
-      if (looksLikeMermaid(text) || text.trimStart().startsWith('{'))
+      // An agent answers with its code in a fence: taken whole or with it.
+      if (
+        looksLikeMermaid(text) ||
+        /^[ \t]*(```|~~~)[ \t]*mermaid/m.test(text) ||
+        text.trimStart().startsWith('{')
+      )
         takeRef.current(openText(text));
     };
     // A file let go anywhere on the page is opened; the browser never navigates to it.
@@ -423,6 +456,7 @@ function App() {
 
       <header className="pg-top">
         <div className="pg-name dl-float">
+          <Brand />
           <input
             value={doc.title}
             placeholder="Sin título"
@@ -485,7 +519,7 @@ function App() {
         <nav className="pg-actions" aria-label="Acciones">
           <Button aria-pressed={routing} onClick={() => openSide('route')}>
             <Icon name="route" />
-            Recorrido
+            <span className="pg-route-word">Recorrido</span>
           </Button>
           {phone ? null : (
             <Button aria-pressed={code} onClick={() => setCode(!code)}>
@@ -515,6 +549,13 @@ function App() {
             setSaid(
               (await copy(fullMermaid(s.good, doc, dress)))
                 ? 'Mermaid copiado.'
+                : 'No se pudo copiar.',
+            )
+          }
+          onCopyForAgent={async () =>
+            setSaid(
+              (await copy(forAgent(fullMermaid(s.good, doc, dress))))
+                ? 'Copiado. Pégalo en tu agente y escribe el cambio al final.'
                 : 'No se pudo copiar.',
             )
           }
@@ -605,6 +646,11 @@ function App() {
           </button>
         </div>
       )}
+      {about ? (
+        <p className="pg-about">
+          <b>Diagramas</b> de Otea: cajas y flechas que te llevas como imagen, GIF o Mermaid.
+        </p>
+      ) : null}
       <p className="pg-private">Nada se sube: queda en este navegador.</p>
       {said ? (
         <p className="pg-toast" role="status">

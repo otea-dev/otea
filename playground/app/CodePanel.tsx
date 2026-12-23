@@ -15,10 +15,12 @@ type Props = {
   onFull: (full: boolean) => void;
   onText: (text: string) => void;
   onCopy: () => void;
+  onCopyForAgent: () => void;
   onClose: () => void;
 };
 
-export function CodePanel({ text, problems, full, onFull, onText, onCopy, onClose }: Props) {
+export function CodePanel(props: Props) {
+  const { text, problems, full, onFull, onText, onCopy, onCopyForAgent, onClose } = props;
   const lines = text.split('\n');
   const first = problems[0];
   // Said after a pause: a line half written is not a mistake yet.
@@ -81,9 +83,14 @@ export function CodePanel({ text, problems, full, onFull, onText, onCopy, onClos
             Al copiar o descargar van también las posiciones, estilos y recorridos
           </p>
         )}
-        <Button size="sm" onClick={onCopy}>
-          Copiar para GitHub
-        </Button>
+        <div className="pg-copies">
+          <Button size="sm" onClick={onCopy}>
+            Copiar para GitHub
+          </Button>
+          <Button size="sm" onClick={onCopyForAgent}>
+            Copiar para un agente
+          </Button>
+        </div>
       </footer>
     </section>
   );
