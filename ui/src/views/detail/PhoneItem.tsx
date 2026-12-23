@@ -84,6 +84,9 @@ import { deliveryOf } from './v2/parts.ts';
 // it came. An item that is not on your turn is read only: the stuck one keeps Retomar and
 // Reasignar, one an agent set aside keeps Retomar, nothing closes or discards it here.
 
+// The notices that stand in the dock, with Aprobar; the rest stand in the page above it.
+const inDock = (n: ReviewNotice) => n.key === 'advice' || n.key === 'altered';
+
 // A part of the item an agent filled in, by the board's part id.
 export type WorkedSec = Sec & { ref: string };
 
@@ -1315,7 +1318,7 @@ export function PhoneItem(p: PhoneItemProps) {
             {primary || picking ? (
               <ReviewNotices
                 item={item.id}
-                notices={(p.notices ?? []).filter((n) => n.key !== 'advice')}
+                notices={(p.notices ?? []).filter((n) => !inDock(n))}
                 className="p-rvn"
               />
             ) : null}
@@ -1343,7 +1346,7 @@ export function PhoneItem(p: PhoneItemProps) {
               {primary || picking ? (
                 <ReviewNotices
                   item={item.id}
-                  notices={(p.notices ?? []).filter((n) => n.key === 'advice')}
+                  notices={(p.notices ?? []).filter(inDock)}
                   className="p-rvn p-rvn-dock"
                   holds
                 />

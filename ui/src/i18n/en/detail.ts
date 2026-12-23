@@ -964,6 +964,9 @@ export const detail = {
   // read code, the technical sentences above one tap away.
   'rvn.diff':
     'What is attached to this review may not be what goes in. Approving approves the work the agent handed in, not the attached file. Before you approve, look at what the agent delivered, or ask the assistant.',
+  // A file of this round that is no longer the one handed in: said before any approval.
+  'rvn.altered':
+    '{files}: what Otea stored was changed after it was handed in, so it is not shown. Send it back and ask for the file again; if you approve, you approve it without having seen it.',
   // A delivery that changes no code, with the reason its handoff gave (otea handoff --no-changes).
   'rvn.noChange':
     'No code change. Otea checked that the branch has no changes; {agent} says: {why}',

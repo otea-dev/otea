@@ -273,6 +273,16 @@ export function showsHandIn(id: string, handoff: string | undefined): () => void
   };
 }
 
+// The changed files each notice on screen names (views/detail/ReviewNotices.tsx).
+const told = new Set<{ id: string; files: readonly number[] }>();
+export function showsChanged(id: string, files: readonly number[]): () => void {
+  const one = { id, files };
+  told.add(one);
+  return () => {
+    told.delete(one);
+  };
+}
+
 export async function moveItem(
   id: string,
   to: string,
@@ -285,8 +295,10 @@ export async function moveItem(
   const mine = seen && seen.to === to ? seen : undefined;
   if (mine) looked.delete(id);
   const handoff = shown ?? (mine && Date.now() < mine.until ? mine.handoff : onScreen.get(id));
+  const changed = [...told].filter((each) => each.id === id).flatMap((each) => each.files);
   await post(`/api/items/${encodeURIComponent(id)}/move`, {
     ...(handoff === undefined ? {} : { handoff }),
+    ...(changed.length === 0 ? {} : { shownChanged: [...new Set(changed)] }),
     to,
     ...(reason === '' ? {} : { reason }),
     ...(choice ? { choice } : {}),

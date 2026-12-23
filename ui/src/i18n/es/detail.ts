@@ -963,6 +963,9 @@ export const detail = {
   // con las frases técnicas de arriba a un toque.
   'rvn.diff':
     'Lo que está adjunto a esta revisión puede no ser lo que entra. Aprobar aprueba el trabajo que entregó el agente, no el archivo adjunto. Antes de aprobar, mira lo que entregó el agente o pregúntale a tu asistente.',
+  // Un archivo de esta ronda que ya no es el entregado: se dice antes de aprobar nada.
+  'rvn.altered':
+    '{files}: lo que Otea guardaba cambió después de entregarse, así que no se muestra. Devuélvelo y pide el archivo otra vez; si apruebas, lo apruebas sin haberlo visto.',
   // Una entrega que no cambia código, con la razón que dio su entrega (otea handoff --no-changes).
   'rvn.noChange':
     'Sin cambios en el código. Otea comprobó que la rama no tiene cambios; {agent} dice: {why}',

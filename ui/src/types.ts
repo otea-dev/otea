@@ -256,6 +256,9 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   carried?: Carried[];
   // While it waits for the person: which hand-in this is, for the page's moves to carry.
   handIn?: string;
+  // While it waits for the person: files of the round under review that are no longer the ones
+  // handed in.
+  altered?: { id: number; filename: string }[];
   // While it waits for the person: the delivery changes no code, and why, as its handoff said.
   noChange?: { why: string; by: string };
   // Otea's own run of the project's checks on the commit handed in (src/app/checks-run.ts).

@@ -721,6 +721,7 @@ export function TriCard({
     {
       id: item.id,
       updatedAt: view?.updatedAt ?? item.updatedAt,
+      altered: view?.altered,
       advice: view?.advice,
       carried: view?.carried,
       noChange: view?.noChange,
