@@ -844,6 +844,9 @@ const LooksBody = z.strictObject({
       color: Colour.exactOptional(),
       line: z.enum(LINES).exactOptional(),
       width: z.enum(ARROW_WIDTHS).exactOptional(),
+      // The arrow it is chosen for, where its id only counts it.
+      words: Named.exactOptional(),
+      among: z.number().int().min(1).max(DIAGRAM_LIMITS.edges).exactOptional(),
     }),
     DIAGRAM_LIMITS.edges,
   ).optional(),

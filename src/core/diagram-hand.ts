@@ -51,6 +51,21 @@ export function sameArrow(id: string, made: Made, now: Made): boolean {
   return !countedArrow(id, now.ends) || (made.words === now.words && made.among === now.among);
 }
 
+// Whether a look kept under an id is this arrow's: judged as a shape is, by the words kept with it.
+// One kept with none (before they were) is taken as it is.
+export function lookFits(
+  id: string,
+  { words, among }: { words?: string | undefined; among?: number | undefined },
+  now: Made,
+): boolean {
+  if (words === undefined || among === undefined) return true;
+  return sameArrow(id, { ends: now.ends, words, among }, now);
+}
+
+// What a look of that arrow keeps of it: nothing where its id is its own.
+export const lookWords = (id: string, { ends, words, among }: Made) =>
+  countedArrow(id, ends) ? { words, among } : {};
+
 // The most stretches a path is kept with.
 export const MAX_VIA = 40;
 // The most arrows shaped by hand on one diagram.

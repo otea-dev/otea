@@ -222,7 +222,11 @@ describe('the second round of a diagram', () => {
     await flow('store');
 
     inProject((project) =>
-      expect(looksOf(project, id, 'flow.mmd').arrows['api->store']).toEqual({ color: 'rose' }),
+      expect(looksOf(project, id, 'flow.mmd').arrows['api->store']).toEqual({
+        color: 'rose',
+        words: '',
+        among: 1,
+      }),
     );
   });
 

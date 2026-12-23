@@ -35,6 +35,7 @@ import {
   DEFAULT_STYLE,
   dressArrow,
   dressBox,
+  fittingLooks,
   hasLooks,
   type LookChanges,
   type Looks,
@@ -44,6 +45,7 @@ import {
   type Style,
   sameStyle,
   withLook,
+  withWords,
 } from './looks.ts';
 import {
   drawn,
@@ -463,9 +465,11 @@ export default function LiveDiagram({
     () => new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style)])),
     [view.nodes, looks.boxes, style],
   );
+  // The looks chosen for the arrows the file has at those ids.
+  const worn = useMemo(() => fittingLooks(looks.arrows, madeNow), [looks.arrows, madeNow]);
   const arrowLooks = useMemo(
-    () => new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(looks.arrows, e.id), style)])),
-    [view.edges, looks.arrows, style],
+    () => new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style)])),
+    [view.edges, worn, style],
   );
   const zoneHues = useMemo(
     () =>
@@ -493,12 +497,16 @@ export default function LiveDiagram({
     // One that is not in the file (proposed, removed) is offered no look: nothing would keep it.
     const inFile = 'edge' in p && doc.edges.some((e) => e.id === p.edge);
     const d = 'edge' in p && inFile ? arrowLooks.get(p.edge) : undefined;
-    return d && 'edge' in p
-      ? [{ id: p.edge, dressed: d, own: !!lookOn(looks.arrows, p.edge) }]
-      : [];
+    return d && 'edge' in p ? [{ id: p.edge, dressed: d, own: !!lookOn(worn, p.edge) }] : [];
   });
   const boxIds = chosenBoxes.map((b) => b.id);
   const arrowIds = chosenArrows.map((a) => a.id);
+  // The chosen arrows with one more choice, never built on a look kept for another arrow.
+  const dressArrows = (change: { [K in keyof ArrowLook]?: ArrowLook[K] | undefined }) => {
+    const base = { ...looks.arrows };
+    for (const id of arrowIds) if (!lookOn(worn, id)) delete base[id];
+    return withWords(withLook<ArrowLook>(base, arrowIds, change), arrowIds, madeNow);
+  };
   const lookPanel =
     !phone && (boxIds.length || arrowIds.length) ? (
       <LookPanel
@@ -507,14 +515,12 @@ export default function LiveDiagram({
         onBoxes={(change) =>
           changeLooks({ ...looks, boxes: withLook<BoxLook>(looks.boxes, boxIds, change) })
         }
-        onArrows={(change) =>
-          changeLooks({ ...looks, arrows: withLook<ArrowLook>(looks.arrows, arrowIds, change) })
-        }
+        onArrows={(change) => changeLooks({ ...looks, arrows: dressArrows(change) })}
         onColour={(color) =>
           changeLooks({
             ...looks,
             boxes: withLook<BoxLook>(looks.boxes, boxIds, { color }),
-            arrows: withLook<ArrowLook>(looks.arrows, arrowIds, { color }),
+            arrows: dressArrows({ color }),
           })
         }
         onOriginal={() => {
@@ -903,7 +909,7 @@ export default function LiveDiagram({
   // ---- the frame ----
   const cardOpen = (!!single && singleThere) || (!phone && selection.size > 1);
   // Arrows the person drew otherwise no longer tell what the file meant by their line.
-  const asWritten = view.edges.filter((e) => !lookOn(looks.arrows, e.id)?.line && !e.line);
+  const asWritten = view.edges.filter((e) => !lookOn(worn, e.id)?.line && !e.line);
   const inset: Inset = phone
     ? {
         top: 64,

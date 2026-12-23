@@ -1,5 +1,5 @@
-import { type DiagramChange, type DiagramDoc, pairedEdges } from '../core/diagram.ts';
-import { type Made, madeFor, sameArrow } from '../core/diagram-hand.ts';
+import type { DiagramChange, DiagramDoc } from '../core/diagram.ts';
+import { countedArrow, lookWords, type Made, madeFor, sameArrow } from '../core/diagram-hand.ts';
 import { type IdChange, sameArrows, sinceFacts } from '../core/diagram-since.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
 import { type EvidenceRecord, type ItemRecord, selectEvidence } from '../store/queries.ts';
@@ -89,6 +89,45 @@ type Part = 'box' | 'arrow' | 'style';
 type Placed = { x: number; y: number; at: string; surface: string | null };
 type Dressed = { look: string; at: string; surface: string | null };
 
+type Words = { words?: string; among?: number };
+// `made` and `makes`: the words kept with a look of the arrow, in the earlier version and the new.
+type Move = { part: Part; from: string; to: string; made?: Words; makes?: Words };
+
+// An arrow's look under its new id, with the words of the arrow there; none where the row was kept
+// for another arrow than the one moving.
+function relooked(row: Dressed, { made, makes }: Move): Dressed | undefined {
+  const { words, among, ...look } = JSON.parse(row.look) as Words & Record<string, unknown>;
+  if (words !== undefined && made?.words !== undefined)
+    if (words !== made.words || among !== made.among) return undefined;
+  return { ...row, look: JSON.stringify({ ...look, ...makes }) };
+}
+
+// A look kept before looks had their arrow's words takes those of the arrow it was on in the version
+// handed in, so it is given to no other.
+function stampLooks(
+  project: Project,
+  itemId: string,
+  file: string,
+  doc: DiagramDoc,
+  until: string,
+): void {
+  const rows = project.db
+    .prepare(
+      "SELECT target, look FROM diagram_look WHERE item_id = ? AND file = ? AND part = 'arrow' AND at <= ?",
+    )
+    .all(itemId, file, until) as unknown as { target: string; look: string }[];
+  const made = madeFor(doc.edges);
+  const write = project.db.prepare(
+    "UPDATE diagram_look SET look = ? WHERE item_id = ? AND file = ? AND part = 'arrow' AND target = ?",
+  );
+  for (const { target, look } of rows) {
+    const arrow = made.get(target);
+    const stored = JSON.parse(look) as Words;
+    if (!arrow || stored.words !== undefined || !countedArrow(target, arrow.ends)) continue;
+    write.run(JSON.stringify({ ...stored, ...lookWords(target, arrow) }), itemId, file, target);
+  }
+}
+
 // What the person did to a box is kept by its id: a box followed to another takes its place and its
 // looks, and an arrow named after it its own. Under one file name the earlier rows stay, for the
 // earlier versions; under a new name they move to it, so the old name used again starts clean. What
@@ -98,11 +137,14 @@ function carry(
   itemId: string,
   // The name in the round before and the name now.
   [was, file]: readonly [string, string],
-  moves: readonly { part: Part; from: string; to: string }[],
+  moves: readonly Move[],
   // The ids of the earlier version, and when the version handed in was attached.
   { had, drawn }: { had: ReadonlySet<string>; drawn: string },
 ): void {
-  const due = moves.filter(({ from, to }) => was !== file || from !== to);
+  const due = moves.filter(
+    ({ from, to, made, makes }) =>
+      was !== file || from !== to || made?.words !== makes?.words || made?.among !== makes?.among,
+  );
   if (due.length === 0) return;
   // Under one name, a row made since the new drawing is on it already: no earlier one to take.
   const until = was === file ? drawn : '9999';
@@ -113,13 +155,17 @@ function carry(
     'SELECT look, at, surface FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
   );
   // Every row is read before any is written: two arrows that swapped their lines swap their looks.
-  const rows = due.map(({ part, from, to }) => ({
-    part,
-    to,
-    place:
-      part === 'box' ? (placed.get(itemId, was, from, until) as Placed | undefined) : undefined,
-    look: dressed.get(itemId, was, part, from, until) as Dressed | undefined,
-  }));
+  const rows = due.map((move) => {
+    const { part, from, to } = move;
+    const look = dressed.get(itemId, was, part, from, until) as Dressed | undefined;
+    return {
+      part,
+      to,
+      place:
+        part === 'box' ? (placed.get(itemId, was, from, until) as Placed | undefined) : undefined,
+      look: look && part === 'arrow' ? relooked(look, move) : look,
+    };
+  });
   // An id that was another's in the earlier version loses what was that one's.
   const vacate = project.db.prepare(
     'DELETE FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
@@ -364,7 +410,15 @@ export function carryToHanded(project: Project, itemId: string): void {
       const facts = sinceFacts(was, now);
       const followed = new Map(facts.followed.map(({ from, to }) => [from, to]));
       // A Mermaid arrow's id is made of its ends, and another format names its arrows its own way.
-      const arrows = pairedEdges(facts.was, now);
+      const arrows = sameArrows(facts.was, now);
+      const [made, makes] = [madeFor(was.edges), madeFor(now.edges)];
+      stampLooks(
+        project,
+        item.id,
+        earlier.filename,
+        was,
+        earlier.filename === newest.filename ? newest.createdAt : '9999',
+      );
       carry(
         project,
         item.id,
@@ -375,10 +429,21 @@ export function carryToHanded(project: Project, itemId: string): void {
             from: id,
             to: followed.get(id) ?? id,
           })),
-          ...was.edges.flatMap(({ id }, at) => {
+          ...was.edges.flatMap(({ id }, at): Move[] => {
             const renamed = facts.was.edges[at];
             const to = renamed && arrows.get(renamed)?.id;
-            return to === undefined ? [] : [{ part: 'arrow' as const, from: id, to }];
+            const [before, after] = [made.get(id), to === undefined ? undefined : makes.get(to)];
+            return to === undefined || !before || !after
+              ? []
+              : [
+                  {
+                    part: 'arrow',
+                    from: id,
+                    to,
+                    made: lookWords(id, before),
+                    makes: lookWords(to, after),
+                  },
+                ];
           }),
           // How the whole diagram looks.
           { part: 'style' as const, from: '', to: '' },

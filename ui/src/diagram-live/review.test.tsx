@@ -785,11 +785,11 @@ describe('how the diagram looks', () => {
   };
 
   it('gives an arrow’s look to no other arrow that now has its id', async () => {
-    for (const other of [
+    for (const [words, among] of [
       ['reads', 2],
       ['writes', 2],
     ] as const) {
-      const { drawn } = await dressedWith(...other);
+      const { drawn } = await dressedWith(words, among);
       expect(drawn.getAttribute('data-hue')).toBeNull();
       expect(drawn.getAttribute('data-line')).toBe('solid');
       page?.unmount();
