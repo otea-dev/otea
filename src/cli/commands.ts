@@ -754,6 +754,26 @@ function telling(input: Input, actor: Actor, when: 'before' | 'after', read: () 
   return <T>(result: T): T => (result instanceof Promise ? result.then(give) : give(result)) as T;
 }
 
+// An answer made from another one (a wait that goes on from a handoff, a question said shorter):
+// what that one still does once it is out, and the person's words in it, go with it.
+function carrying(from: Output, to: Output): Output {
+  const theirs = [...(from.theirs ?? []), ...(to.theirs ?? [])];
+  const first = from.after;
+  const then = to.after;
+  return {
+    ...to,
+    ...(theirs.length > 0 ? { theirs } : {}),
+    ...(first
+      ? {
+          after: async () => {
+            await first();
+            await then?.();
+          },
+        }
+      : {}),
+  };
+}
+
 // The item a command gives an agent with the marks on its pictures (show, next): they are not listed
 // again in its notice, and count as told with it.
 const marksShown = new WeakMap<Input, string>();
@@ -2462,7 +2482,7 @@ const next: Command = {
       });
       if (!turnedOff) return answered;
       const text = `${answered.text}\n\nOtea makes no copy for you in this project now (the agent does that): make your own worktree for the item's branch, as the instructions above say, and commit and push yourself.`;
-      return { data: { ...(answered.data as object), text }, text };
+      return { ...answered, data: { ...(answered.data as object), text }, text };
     }
     if (!copying || typeof taken !== 'string') return answered;
     const { copy, said } = await withProjectWhile(input.cwd, async (project) => {
@@ -2484,7 +2504,7 @@ const next: Command = {
       return { copy, said: copyMadeWords(now) };
     });
     const text = [said, copy.lines.join('\n')].filter((part) => part !== '').join('\n\n');
-    return { data: { ...(answered.data as object), text, copy }, text };
+    return { ...answered, data: { ...(answered.data as object), text, copy }, text };
   },
 };
 
@@ -3513,7 +3533,7 @@ const handoffCommand: Command = {
     // --wait: the same command goes on to wait for the person, when the item now waits for their
     // review; the lines after it are what happened, never the «wait again» of a handoff.
     if (input.flag('wait') && (await inReview(input, input.args[0] ?? ''))) {
-      return waitForItem(input, input.args[0] ?? '', {
+      const waited = await waitForItem(input, input.args[0] ?? '', {
         data: {
           ...(moved.data as object),
           ...(warning ? { warning } : {}),
@@ -3528,8 +3548,10 @@ const handoffCommand: Command = {
           ...(landedLine ? [landedLine] : []),
         ],
       });
+      return carrying(moved, waited);
     }
     return {
+      ...moved,
       data: {
         ...(moved.data as object),
         next,
@@ -5300,17 +5322,16 @@ const ask: Command = {
       return { data: asked, text: asked.text };
     });
     // --wait: the same command goes on to wait for the answer, and the question's own line says only
-    // what the agent needs while it waits.
+    // what the agent needs while it waits, with what it is told at this command.
+    const { notice } = asked.data as { notice?: string };
+    const lines = [askedWaitText(id), ...(notice ? [notice] : [])];
     if (!waits) {
       // The question is asked and read; its wait is the next command, for this item.
       if (!(await waitsForIt(input, id, true))) return asked;
       const next = waitForItLine(actor.name, channel, id);
-      return { data: { ...asked.data, next }, text: [askedWaitText(id), next].join('\n') };
+      return { ...asked, data: { ...asked.data, next }, text: [...lines, next].join('\n') };
     }
-    return waitForItem(input, id, {
-      data: asked.data as object,
-      lines: [askedWaitText(id)],
-    });
+    return carrying(asked, await waitForItem(input, id, { data: asked.data as object, lines }));
   },
 };
 
