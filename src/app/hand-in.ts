@@ -17,11 +17,13 @@ import { type EvidenceRecord, selectEvidence } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import { evidenceFile } from './evidence.ts';
 import { factsOf } from './facts.ts';
-import { newestRound, roundsOfItem } from './hand-in-rounds.ts';
+import { handInId, newestRound, roundsOfItem } from './hand-in-rounds.ts';
 import { type ItemView, requireItem } from './items.ts';
 import { liveBoardOf } from './next.ts';
+import { noteStage } from './notes.ts';
 import { openedFiles } from './opened.ts';
 import type { Project } from './project.ts';
+import { responsiveFileIds, responsiveOf } from './responsive.ts';
 import { marksOf } from './review-marks.ts';
 
 // The hand-in of a round, as one reading (GET /api/items/:id/hand-in): what the agent delivered in it,
@@ -31,11 +33,17 @@ import { marksOf } from './review-marks.ts';
 
 export type HandIn = {
   item: string;
+  // The hand-off read, told from every other (app/hand-in-rounds.ts): what an approval or a
+  // send-back of this reading is of.
+  handoff: string;
   // The round read, the one before it (none in the first), and every round handed in.
   round: number;
   earlier?: number;
   rounds: number[];
   items: HandInItem[];
+  // What a note written now would be: a review comment or a note to the agent at work; absent where
+  // no note goes. A phone that keeps a note says it, so it lands on no other (app/notes.ts).
+  notes?: 'review' | 'work';
   // Files of the round before that nothing of this round answers.
   gone: { evidence: number; filename: string; kind: string }[];
   progress: Progress;
@@ -68,13 +76,18 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   const at = rounds.findIndex(({ n }) => n === round);
   const read = rounds[at];
   const before = at > 0 ? rounds[at - 1] : undefined;
-  const files = read?.evidence ?? [];
+  // A Width Lens report's files are the Responsive card's, not the item's (showItem): counted here
+  // they would stay «not seen» for good, since the review has no file to draw them from.
+  const card =
+    responsiveOf(ctx, item.id) === undefined ? new Set<number>() : responsiveFileIds(ctx, item.id);
+  const ofItem = (list: readonly EvidenceRecord[]) => list.filter(({ id: f }) => !card.has(f));
+  const files = ofItem(read?.evidence ?? []);
   // The files of a part judged blind are paired with nothing: the old side must not show.
   const blind = blindModulesOf(typeOfItem(ctx, item).layout);
   const shut = (file: { module: string | null }) => file.module !== null && blind.has(file.module);
   const pairs: Pairing<EvidenceRecord>[] = [
     ...pairRounds(
-      (before?.evidence ?? []).filter((file) => !shut(file)),
+      ofItem(before?.evidence ?? []).filter((file) => !shut(file)),
       files.filter((file) => !shut(file)),
     ),
     ...files.filter(shut).map((after) => ({ after, how: 'none' as const })),
@@ -132,8 +145,11 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   const gone = pairs.flatMap(({ before: was, after }) =>
     !after && was ? [{ evidence: was.id, filename: was.filename, kind: was.kind }] : [],
   );
+  const stage = noteStage(ctx, item);
   return {
     item: item.id,
+    ...(stage ? { notes: stage.phase } : {}),
+    handoff: handInId(read),
     round,
     ...(before ? { earlier: before.n } : {}),
     rounds: rounds.map(({ n }) => n),

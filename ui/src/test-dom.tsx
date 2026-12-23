@@ -118,6 +118,12 @@ const QUIET: Readonly<Record<string, unknown>> = {
   boards: { boards: [] },
 };
 
+// A hand-in read with nothing left to see: what a surface that asks while it does not know needs.
+export const nothingLeft = (path: string): unknown =>
+  path.endsWith('/hand-in')
+    ? { progress: { total: 0, seen: 0, unseen: 0, same: 0, ok: 0, fix: 0 } }
+    : undefined;
+
 // The server as the page reaches it: every write recorded as sent, each read answered by `read`
 // (a JSON value for its path, or undefined), then as a quiet server, else with a 404.
 export function stubServer(read: (path: string) => unknown = () => undefined): Sent[] {

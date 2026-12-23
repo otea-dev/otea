@@ -1,3 +1,4 @@
+import { mv } from '../components/review/words-media.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/index.ts';
 import { type QueuedCapture, titleOf } from './capture-queue.ts';
@@ -8,7 +9,14 @@ import { type QueuedCapture, titleOf } from './capture-queue.ts';
 
 export type QueuedCapturesProps = {
   captures: readonly QueuedCapture[];
-  onDiscard: (id: string) => void;
+  onDiscard: (capture: QueuedCapture) => void;
+};
+
+// A review note says why in the review's words.
+const whyNot = (c: QueuedCapture, message: string) => {
+  if (c.review?.withdraw) return mv('phone.notTakenBack');
+  if (c.why === 'hand_in_moved') return mv('phone.moved');
+  return t('offline.queue.refused', { message });
 };
 
 export function QueuedCaptures({ captures, onDiscard }: QueuedCapturesProps) {
@@ -24,16 +32,21 @@ export function QueuedCaptures({ captures, onDiscard }: QueuedCapturesProps) {
           <li key={c.id} className="q-row" data-refused={c.refused === undefined ? undefined : ''}>
             <span className="q-title">{titleOf(c)}</span>
             <span className="q-meta">
-              {c.note ? t('bandeja.title') : c.board} ·{' '}
+              {c.review
+                ? mv('phone.queuedIn', { id: c.review.item })
+                : c.note
+                  ? t('bandeja.title')
+                  : c.board}{' '}
+              ·{' '}
               {c.refused === undefined ? (
                 <span className="q-tag">{t('offline.queue.waiting')}</span>
               ) : (
-                <span className="q-err">{t('offline.queue.refused', { message: c.refused })}</span>
+                <span className="q-err">{whyNot(c, c.refused)}</span>
               )}
             </span>
             {c.refused === undefined ? null : (
-              <Button size="sm" variant="quiet" onClick={() => onDiscard(c.id)}>
-                {t('offline.queue.discard')}
+              <Button size="sm" variant="quiet" onClick={() => onDiscard(c)}>
+                {c.review?.withdraw ? mv('phone.understood') : t('offline.queue.discard')}
               </Button>
             )}
           </li>

@@ -21,8 +21,9 @@ export type Place =
     }
   // One line or a range of a diff or a text, on its old or new side, with the line as seen.
   | { kind: 'lines'; file?: string; line: number; end?: number; side: 'old' | 'new'; quote: string }
-  // A block of a document (its place in the document, from 0) and the phrase, or the whole block.
-  | { kind: 'text'; block?: number | string; quote: string; whole?: true }
+  // A block of a document (its place in the document, from 0) and the phrase, or the whole block;
+  // `removed` when it is a paragraph that round took out, which the document no longer holds.
+  | { kind: 'text'; block?: number | string; quote: string; whole?: true; removed?: true }
   | { kind: 'cell'; row: string | number; col: string | number; value?: string }
   | { kind: 'path'; path: string; value?: string }
   // A moment of a recording or a GIF, and the frame, and a box drawn on it (round: the one it is of).
@@ -140,6 +141,7 @@ export function parsePlace(raw: unknown): { place: Place } | { error: string } {
             : { block: typeof block === 'number' ? block : (clip(block, 120) as string) }),
           quote,
           ...(raw.whole === true ? { whole: true as const } : {}),
+          ...(raw.removed === true ? { removed: true as const } : {}),
         },
       };
     }
@@ -285,11 +287,20 @@ export function placeText(place: Place, crop?: string): string {
       const lines =
         place.end === undefined ? `line ${place.line}` : `lines ${place.line}–${place.end}`;
       const side = place.side === 'old' ? ' (old side)' : '';
-      return `${lines}${side}${place.quote === '' ? '' : `: ${said(place.quote)}`}`;
+      // The file of a diff the line is in: a diff holds many, each with a line 25 of its own.
+      const file = place.file === undefined ? '' : `${place.file}, `;
+      return `${file}${lines}${side}${place.quote === '' ? '' : `: ${said(place.quote)}`}`;
     }
     case 'text': {
-      const block = place.block === undefined ? '' : `block ${place.block}, `;
-      return `${block}${place.whole ? 'the whole paragraph' : 'the phrase'} ${said(place.quote)}`;
+      // Kept from 0; said from 1, as the review says «paragraph 5».
+      const at = typeof place.block === 'number' ? place.block + 1 : place.block;
+      const block = at === undefined ? '' : `block ${at}, `;
+      const what = place.removed
+        ? 'in a paragraph that was removed:'
+        : place.whole
+          ? 'the whole paragraph'
+          : 'the phrase';
+      return `${block}${what} ${said(place.quote)}`;
     }
     case 'cell': {
       const value = place.value === undefined ? '' : ` (${said(place.value)})`;
@@ -324,7 +335,13 @@ export type NoteOn = PlacedAnchor & {
 export function noteWhere(anchor: NoteOn, options: { crop?: string } = {}): string {
   const part = anchor.partName ? ` (${anchor.partName})` : '';
   const round = anchor.round === undefined ? '' : `, drawn on round ${anchor.round}`;
-  return `${anchor.filename}${part} · ${placeText(placeOf(anchor), options.crop)}${round}`;
+  // A source file handed in whole is its own file: it is not named a second time.
+  let place = placeOf(anchor);
+  if (place.kind === 'lines' && place.file === anchor.filename) {
+    const { file: _itself, ...rest } = place;
+    place = rest;
+  }
+  return `${anchor.filename}${part} · ${placeText(place, options.crop)}${round}`;
 }
 
 // The one line a note is read as: «file · place · text», or just the text when it is on no file.

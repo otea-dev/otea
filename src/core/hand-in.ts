@@ -9,7 +9,13 @@ import type { Change, PairHow } from './pairing.ts';
 export type Verdict = 'ok' | 'fix';
 
 // What the person said of a file: seen, and a verdict.
-export type Mark = { seen: boolean; seenAt: string | null; verdict: Verdict | null };
+export type Mark = {
+  seen: boolean;
+  seenAt: string | null;
+  verdict: Verdict | null;
+  // When the verdict was given; absent with none.
+  verdictAt?: string;
+};
 
 export const NO_MARK: Mark = { seen: false, seenAt: null, verdict: null };
 
@@ -39,6 +45,7 @@ export function markIn(rows: readonly MarkRow[], key: string, round: number): Ma
     seen: found.seenAt !== null || found.verdict !== null,
     seenAt: found.seenAt,
     verdict: found.verdict,
+    ...(found.verdictAt ? { verdictAt: found.verdictAt } : {}),
   };
 }
 

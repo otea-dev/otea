@@ -1,3 +1,4 @@
+import type { Place } from '../../../../src/core/note-place.ts';
 import { t } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
 import { fileViewOf } from './file-view.ts';
@@ -19,6 +20,9 @@ export type ReaderPick = {
   // The phrase is a whole paragraph, clicked rather than selected: said so, never «la frase»
   // (P5-R2-8). Sent with the note, so every list of notes names it so once it is saved.
   whole?: true;
+  // The typed place a note's cite names (a cell, a path, a page), for the review to open there;
+  // never sent.
+  cited?: Place;
   x?: number;
   y?: number;
   w?: number;

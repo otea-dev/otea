@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppTestProvider } from '../../app/context.tsx';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
@@ -43,20 +43,19 @@ afterEach(() => {
 });
 
 describe('the pictures of Comparar on the phone', () => {
-  it('opens a tapped picture in the reader, the other a step away', async () => {
+  it('opens the review on the tapped picture', async () => {
     setLanguage('es');
+    const read = vi.fn();
     shown = mount(
       <AppTestProvider value={testApp({ phone: true })}>
         <ComparePictures
           older={round(1, [picture(1, 'hoja.png')])}
           newer={round(2, [picture(2, 'hoja.png')])}
+          onRead={read}
         />
       </AppTestProvider>,
     );
-    expect(document.querySelector('.p-read')).toBeNull();
     await press(shown.root.querySelector('button[aria-label="Ver hoja.png · Ronda 2"]'));
-    const reader = document.querySelector('.p-read');
-    expect(reader).not.toBeNull();
-    expect(reader?.textContent).toContain('2 de 2');
+    expect(read).toHaveBeenCalledWith(2);
   });
 });

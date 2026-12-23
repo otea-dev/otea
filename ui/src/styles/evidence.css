@@ -1305,35 +1305,11 @@
 .ev-compare-btn .ic {
   display: none;
 }
-.ev-reader-decide {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--rule);
-}
-.ev-reader-seen {
-  margin-right: auto;
-  display: grid;
-  gap: 2px;
-  font: 400 12.5px var(--sans);
-  color: var(--ink-2);
-}
-
-.ev-reader-notice {
-  font: 400 12px / 1.35 var(--sans);
-  color: var(--ink-3);
-}
-.ev-reader-notice.warn {
-  color: var(--warn);
-}
-
-/* The desk reader (review mock, desk): the round's files on the left, the one picked on the right. */
+/* The reader in a dialog on the desk (the Responsive card's captures). */
 .dialog.rd-dialog {
   --dlg-w: 1400px;
 }
-/* The reader takes the screen's height under the top bar: the list and the file scroll inside it,
-   and the note box and the moves stay at its foot, never below the fold. */
+/* It takes the screen's height under the top bar: the file scrolls inside it. */
 @media (min-width: 721px) {
   .dialog.rd-dialog {
     --dlg-top: 76px;
@@ -1356,126 +1332,7 @@
   gap: 12px;
   margin-bottom: 12px;
 }
-.rd-title {
-  font: 600 14px var(--sans);
-  color: var(--ink);
-}
-.rd-pane {
-  display: grid;
-  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
-  gap: 20px;
-  height: 100%;
-  min-height: 0;
-}
-.rd-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 0;
-  overflow: auto;
-}
-.rd-file {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 8px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-.rd-file:hover {
-  background: var(--you-wash);
-}
-.rd-file[aria-current="true"] {
-  background: var(--you-wash);
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--you) 40%, transparent);
-}
-.rd-fn {
-  overflow-wrap: anywhere;
-  font: 400 12.5px / 1.35 var(--mono);
-}
-.rd-kd {
-  grid-column: 1;
-  font: 400 12px var(--sans);
-  color: var(--ink-3);
-}
-/* A file that holds the person's notes says how many, after its part (DR3-14). */
-.rd-notes {
-  color: var(--you);
-  white-space: nowrap;
-}
-.rd-notes::before {
-  content: " · ";
-  color: var(--ink-3);
-}
-.rd-file .mk {
-  grid-column: 2;
-  grid-row: 1;
-  /* The word whole: not the kit's 22 px agent mark. */
-  width: auto;
-  height: auto;
-  background: none;
-  white-space: nowrap;
-  font: 500 11.5px var(--sans);
-  color: var(--ink-3);
-}
-.rd-file .mk.new {
-  color: var(--plus);
-}
-.rd-file .mk.changed {
-  color: var(--you);
-}
-.rd-seen {
-  grid-column: 2;
-  grid-row: 2;
-  justify-self: end;
-  align-self: center;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ink-3);
-}
-.rd-main {
-  min-width: 0;
-  min-height: 0;
-}
-.rd-main .ev-reader {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  height: 100%;
-}
-.rd-main .ev-reader > * {
-  flex: none;
-}
-.rd-main .ev-reader > .ev-reader-view {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  /* Its height is what the screen leaves it: a recording or a picture fits in it whole. */
-  container-type: size;
-}
-/* A recording keeps its controls and its caption (6 px gap, a 16 px line, its 18 px of inset) in sight, instead of the
-   560 px a page gives it, which runs past the reader's foot on a 900 px screen. The height is the
-   one the file opened with (--fit-h): the list of notes left under it never shrinks it (P5-R3-15). */
-.rd-main .ev-reader-view .ev-media,
-.rd-main .ev-reader-view .ev-img {
-  max-height: max(160px, calc(var(--fit-h, 100cqh) - 48px));
-}
-/* A whole-page capture (taller than three times its width) fits the width and the view scrolls down
-   it: fitted to the height it was a sliver nobody could read (field study 4). */
-.rd-main .ev-reader-view .ev-img[data-tall] {
-  max-height: none;
-}
-
-/* The desk reader in Otea's own look (field study 4: a plain modal with a list of file names). The
-   title and the file's name are set in the serif, the files hang on a lane of nodes (ring: not
-   opened, grey disc: opened, blue disc: the one shown), the file lies on the dotted ground, and
-   what is empty says so in italics. */
+/* The title set in the serif. */
 .rd-head {
   align-items: baseline;
   padding-bottom: 12px;
@@ -1485,127 +1342,8 @@
   font: 500 26px / 1.1 var(--serif);
   font-variation-settings: "opsz" 36;
   letter-spacing: -0.01em;
-}
-.rd-list {
-  position: relative;
-  gap: 4px;
-  padding-block: 4px;
-}
-/* the lane the files hang on: it runs the whole list, scrolling with it */
-.rd-list {
-  background: linear-gradient(var(--lane), var(--lane)) no-repeat 15px 0 / 1px 100%;
-  background-attachment: local;
-}
-.rd-file {
-  position: relative;
-  padding-left: 34px;
-  z-index: 1;
-}
-.rd-file::before {
-  content: "";
-  position: absolute;
-  left: 11px;
-  top: 13px;
-  width: 9px;
-  height: 9px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 1.3px solid var(--ink-3);
-  background: var(--sheet);
-  box-shadow: 0 0 0 4px var(--sheet);
-}
-.rd-file[data-seen="true"]::before {
-  border-color: var(--closed);
-  background: var(--closed);
-}
-.rd-file[aria-current="true"]::before {
-  border-color: var(--you);
-  background: var(--you);
-  box-shadow:
-    0 0 0 4px var(--sheet),
-    0 0 9px 1px color-mix(in oklch, var(--you) 55%, transparent);
-}
-/* the dot that said «opened» is the node now; its words stay for a reader of the page */
-.rd-seen {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.rd-fn {
-  font-size: 12px;
-}
-.rd-main .ev-reader-where b {
-  font: 400 11.5px / 1.3 var(--mono);
-  color: var(--ink-3);
-}
-.rd-main .ev-reader-name {
-  font: 500 18px / 1.25 var(--serif);
-  font-variation-settings: "opsz" 20;
   color: var(--ink);
 }
-.rd-main .ev-reader > .ev-reader-view {
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background-color: var(--ground);
-  background-image: radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.15px);
-  background-size: 22px 22px;
-}
-/* The text under and around the framed file keeps the modal's own inset: the caption sits inside the
-   frame (it was glued to its edge and its foot), and the notes and the moves under it are inset by
-   the same amount, so none of them reads as stuck to a border. */
-.rd-main .ev-reader-view .ev-meta {
-  padding: 8px 14px 10px;
-}
-.rd-main .ev-reader-decide,
-.rd-main .ev-reader-note {
-  padding-inline: 14px;
-}
-/* A short window (1262 x 566 left the diff 0 to 3 lines, under the notes and the warnings, with Aprobar
-   one tap away: D-00e6a5): the file keeps room for about eight lines, the reader scrolls as a whole
-   for the rest, and the moves stay at its foot. */
-@media (min-width: 721px) and (max-height: 720px) {
-  .rd-main {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .rd-main .ev-reader {
-    height: auto;
-    min-height: 100%;
-  }
-  .rd-main .ev-reader > .ev-reader-view {
-    flex: 1 0 auto;
-    min-height: 220px;
-  }
-  .rd-main .ev-reader-decide {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    padding-bottom: 4px;
-    background: var(--sheet);
-  }
-}
-.rd-main .ev-left-head,
-.rd-main .ev-reader-on b {
-  font: 500 15px / 1.3 var(--serif);
-  font-variation-settings: "opsz" 18;
-  letter-spacing: 0;
-}
-.rd-main .ev-left-none p {
-  font: 400 italic 14.5px / 1.4 var(--serif);
-  color: var(--ink-3);
-}
-@media (max-width: 760px) {
-  .rd-pane {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .rd-list {
-    max-height: 160px;
-  }
-}
-
 /* The diff on the item's page while it is reviewed: a click on a line opens the reader on it,
    picked for a note (P3C-R3-7). */
 .ev-notable[data-picking="true"] .ev-line:not([data-kind="hunk"]) {
@@ -1957,8 +1695,7 @@
   overflow: auto;
   max-height: min(75vh, 900px);
 }
-.ev-reader-view[data-zoomed] .ev-stage .ev-img,
-.rd-main .ev-reader-view[data-zoomed] .ev-img {
+.ev-reader-view[data-zoomed] .ev-stage .ev-img {
   width: calc(var(--zoom, 1) * 100%);
   max-width: none;
   max-height: none;
@@ -1998,16 +1735,6 @@
   gap: 6px;
   padding-top: 10px;
   border-top: 1px solid var(--rule);
-}
-/* In the desk reader the list keeps one height from its first note on, and scrolls: the picture
-   above it shrank with each note listed (400 → 364 → 322 px) and the next click landed off the
-   spot (P5-R2-9). */
-.rd-main .ev-reader-left {
-  height: 112px;
-  padding-inline: 14px;
-  align-content: start;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .ev-left-head {
   font: 600 12.5px var(--sans);
@@ -2166,10 +1893,6 @@
     border-color 240ms var(--o-drift),
     box-shadow 240ms var(--o-drift);
 }
-.p-read .ev-node[data-seen="true"]::before {
-  border-color: var(--closed);
-  background: var(--closed);
-}
 .p-read .ev-node[aria-current="true"]::before {
   border-color: var(--you);
   background: var(--you);
@@ -2211,10 +1934,7 @@
   color: var(--ink-3);
 }
 
-/* A laptop's screen (1366x768) left the figure a strip about 160 px tall: the chrome around it (a
-   list of notes that keeps 112 px even when empty, rows apart by 12 px, a tall note box) took the
-   rest (D-ff3ad5). On a short screen the figure is what the reader is for, so the chrome gives way:
-   the notes list keeps a smaller height (still one height, still scrolling), the rows sit closer.
+/* A laptop's screen (1366x768) leaves the figure a strip: the dialog's chrome gives way (D-ff3ad5).
    After the rules it overrides. */
 @media (min-width: 721px) and (max-height: 820px) {
   .dialog.rd-dialog {
@@ -2223,23 +1943,5 @@
   .rd-head {
     margin-bottom: 6px;
     padding-bottom: 6px;
-  }
-  .rd-main .ev-reader {
-    gap: 6px;
-  }
-  .rd-main .ev-reader-left {
-    height: 56px;
-    padding-top: 6px;
-  }
-  .rd-main .ev-reader-note {
-    padding-top: 6px;
-  }
-  .rd-main .ev-reader-note textarea {
-    height: 38px;
-    min-height: 34px;
-    padding: 5px 10px;
-  }
-  .rd-main .ev-reader-decide {
-    padding-top: 6px;
   }
 }

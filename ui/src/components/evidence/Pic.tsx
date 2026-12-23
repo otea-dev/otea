@@ -65,3 +65,21 @@ export function Pic({
     </a>
   );
 }
+
+// A small picture inside a control of its own (a tile that opens the file): where it did not load it
+// says so in words, never the browser's broken picture, and asks again when the connection returns.
+// On a phone this happens offline: the files are not kept for it.
+export function Thumb({ src, name, alt = '' }: { src: string; name: string; alt?: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!failed) return undefined;
+    const again = () => setFailed(false);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [failed]);
+  return failed ? (
+    <span className="ev-freed-thumb">{t('evidence.broken', { file: name })}</span>
+  ) : (
+    <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+  );
+}

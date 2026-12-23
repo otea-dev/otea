@@ -3,7 +3,7 @@ import { isClosed, NOTE_REF, positionOf } from '../../../../src/core/board/engin
 import { DONE, SAME, stepById } from '../../../../src/core/board/model.ts';
 import { waitsOf } from '../../actions.ts';
 import { clockOf } from '../../activity.ts';
-import { type NoteAnchorInput, refusalOf } from '../../api.ts';
+import { expectHandIn, type NoteAnchorInput, refusalOf, showsHandIn } from '../../api.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../../board-studio/home/boards-store.ts';
 import { boardSpeech } from '../../board-words.ts';
@@ -11,7 +11,7 @@ import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { DeskReader } from '../../components/evidence/DeskReader.tsx';
 import { EvidenceModule } from '../../components/evidence/EvidenceModule.tsx';
-import { EvidenceReader, type ReaderNote } from '../../components/evidence/EvidenceViewer.tsx';
+import { EvidenceViewer, type ReaderNote } from '../../components/evidence/EvidenceViewer.tsx';
 import {
   type FileMark,
   ItemEvidence,
@@ -20,6 +20,8 @@ import {
 } from '../../components/evidence/item-evidence.ts';
 import { READ_AT, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { noteAnchor } from '../../components/evidence/video-moment.ts';
+import { PhoneReview } from '../../components/review/phone/PhoneReview.tsx';
+import { useUnsentIn } from '../../components/review/unsent.ts';
 import { blindPartsOf, latestFirst } from '../../evidence.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { TypeIcon } from '../../icons/TypeIcon.tsx';
@@ -38,12 +40,11 @@ import {
   workingAgents,
 } from '../../listening.ts';
 import { hushLine, noticeLine, withSession } from '../../notice.ts';
-import { BottomSheet } from '../../phone/BottomSheet.tsx';
 import { ItemTypeScope, stateWord, stateWordIn, typeWord } from '../../preset-words.ts';
 import { usePlainReview } from '../../review-detail.ts';
 import { roundsOf } from '../../rounds.ts';
 import { studioHash } from '../../selection.ts';
-import type { ItemView, RelatedItem } from '../../types.ts';
+import type { Evidence, ItemView, RelatedItem } from '../../types.ts';
 import { useStudioBoard } from '../board/studio-board.tsx';
 import { FromBandeja } from '../hablar/FromBandeja.tsx';
 import { FromTurns } from '../hablar/FromTurns.tsx';
@@ -87,7 +88,7 @@ import {
   waitBlock,
   waitRows,
 } from './board-item.ts';
-import { cautionKeyOf, type PressHow, useCaution } from './caution.ts';
+import { cautionKeyOf, useCaution } from './caution.ts';
 import { Details, detailCells, Value } from './Details.tsx';
 import { useDrift } from './drift.ts';
 import { boardFactsOf, factsOf, standAgentOf, standOf } from './facts.ts';
@@ -118,7 +119,6 @@ import { ProofChecklist } from './ProofChecklist.tsx';
 import {
   deliveredOf,
   distinctFiles,
-  partNames,
   phoneRounds,
   readerOf,
   requestLine,
@@ -130,6 +130,7 @@ import { Route } from './Route.tsx';
 import { useReviewNotices } from './review-notices.ts';
 import { useRoundSame } from './round-same.ts';
 import { routeIndex, routeSteps } from './route.ts';
+import { useUnseen } from './use-unseen.ts';
 import { v2Caution, v2Reason } from './v2/caution.ts';
 import { DeliverySection } from './v2/Delivery.tsx';
 import { BlockedBand, Clamp, type Fold, ItemDesk } from './v2/Desk.tsx';
@@ -141,6 +142,9 @@ import { deliveryOf } from './v2/parts.ts';
 export type SheetNav = { prev: boolean; next: boolean };
 
 const NO_MARKS: ReadonlyMap<number, FileMark> = new Map();
+
+// A file of no kind the phone's review draws, read as everywhere on the phone.
+const renderPhoneFile = (file: Evidence) => <EvidenceViewer evidence={file} phone />;
 
 type ItemSheetProps = {
   item: ItemView;
@@ -435,6 +439,15 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const noted = useMemo(() => notedOn(thread), [thread]);
   // While the agent's question waits for you, you answer it rather than leave a note.
   const canNote = !!agentStep && app.session.canWrite && !item.asks;
+  // Whether this step takes notes at all, whatever the connection: the phone's review keeps one
+  // written offline in its queue.
+  const reviewStep =
+    !item.asks &&
+    !!roundsStep &&
+    !isClosed(position) &&
+    position.phase === 'review' &&
+    roundsStep.reviewer === 'you';
+  const noteStep = !item.asks && (!!agentStep || reviewStep);
   const mode = actsModeOf({
     look,
     canWrite: app.session.canWrite,
@@ -721,17 +734,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     const held = new Set(reader.files.map(({ id }) => id));
     return [...reader.files, ...latestFirst(item.evidence.filter(({ id }) => !held.has(id)))];
   }, [reader.files, item.evidence]);
-  const parts = useMemo(() => (type ? partNames(type.layout) : undefined), [type]);
   const review = { note: reviewing ? readerNote : undefined, roundOf };
   const [reading, setReading] = useState<{ item: string; at: number; open: boolean } | null>(null);
   // The files opened in the reader, on this device or another (opened.ts).
   const [seen, markSeen] = useOpened(item.id, app.session.canWrite);
   const readAt = reading?.item === item.id ? reading : null;
-  const shownId = readAt?.open ? readable[readAt.at]?.id : undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file shown
-  useEffect(() => {
-    if (shownId !== undefined) markSeen(shownId);
-  }, [shownId, item.id]);
+  // What this page shows: a move made from it says which hand-off it was looked at.
+  useEffect(() => showsHandIn(item.id, item.handIn), [item.id, item.handIn]);
   const [start, setStart] = useState<ReaderPick | undefined>(undefined);
   // Opened to write a note on `start` (a line of the inline diff), not to read it.
   const [write, setWrite] = useState(false);
@@ -764,101 +773,143 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     closeReader();
     let tries = 0;
     const press = () => {
-      if (document.querySelector('.rd-dialog') && tries++ < 90) {
+      if (document.querySelector('.rd-dialog, .rvp') && tries++ < 90) {
         requestAnimationFrame(press);
         return;
       }
-      // The decision stands once, in the bar at the pane's foot (the page's own row where it has none).
+      // The decision stands once, in the bar at the pane's foot (the page's own row where it has
+      // none; the phone's dock).
       const find = (from: ParentNode | null | undefined) =>
         from?.querySelector<HTMLButtonElement>(`[data-move="${CSS.escape(to)}"]`);
-      const button = find(dock) ?? find(root.current);
+      const button =
+        find(dock) ??
+        find(root.current) ??
+        (app.phone ? find(document.querySelector('.p-dock')) : null);
       if (button) pressInView(button);
       // The button the page was to press is not there: said, never a press that did nothing.
       else toast({ msg: t('sheet.refused'), id: item.id, fail: `move:${item.id}` });
     };
     requestAnimationFrame(press);
   };
-  // Devolver from inside the reader does what it says, there: the item goes back with the comments
-  // already left (and the words typed in the reader's box, which `left` counts, left as one more
-  // before this runs), and the reader closes once it went. What it cannot do it says in the reader,
-  // which stays open. `left`: comments the reader has just left, which this page has not read yet.
-  const sendBackFromReader = async (c: MoveChoice, left: number): Promise<string | null> => {
-    if (reviewComments.length + left === 0) return t('notes.back.needs');
-    try {
-      await app.move(item.id, c.move.to, '', toastOf('sendback', item.title, word(c.move.to)));
-    } catch (error) {
-      return refusalOf(error, t('sheet.refused'));
-    }
-    closeReader();
-    return null;
-  };
   const choices = plan.primary ? [plan.primary, ...plan.quiet] : plan.quiet;
   const approveChoice = choices.find((c) => c.kind === 'approve' && !c.blocked);
   // Aprobar stands on the page, held or not: a question or a stuck item offers none.
   const approving = mode === 'moves' && choices.some((c) => c.kind === 'approve');
   const backChoice = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
-  const severalBacks = plan.quiet.filter((c) => c.kind === 'sendback' && !c.blocked).length > 1;
+  const backs = plan.quiet.filter((c) => c.kind === 'sendback' && !c.blocked);
+  const severalBacks = backs.length > 1;
   const deciding = mode === 'moves' && app.session.canWrite && !!(approveChoice || backChoice);
   // What the decision bar counts, once, for the desk's bar and the phone's: the files of the round not
-  // opened (`unopenedOf`: the same bytes once, as the delivery counts them), the parts the step
-  // requires that nothing was attached to, and the notes left that go with no send-back.
-  const unseen = approveChoice && deciding ? unopenedOf(reader.files, seen) : null;
+  // seen, as the server reads the hand-in (the review and `otea show` say the same count), the parts
+  // the step requires that nothing was attached to, and the notes left that go with no send-back.
+  // Only where the hand-in cannot be read, the files not opened here.
+  const counted = useUnseen(
+    item.id,
+    !!(approveChoice && deciding),
+    `${item.updatedAt}:${item.evidence.map((e) => e.id).join(',')}:${seen.size}:${!!readAt?.open}`,
+  );
+  const unseen = approveChoice && deciding ? (counted ?? unopenedOf(reader.files, seen)) : null;
   const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
+  // An approval asks while it does not know: not read, and nothing not opened here to ask about.
+  const unread = !!(approveChoice && deciding) && counted === undefined && !unseen?.unopened;
   const barRequired = live ? evidenceGaps(live, item).required.length : 0;
+  // What a review marked «needs a change», and what it holds that no send took, is held back here
+  // too, with the review closed.
+  const flagged = approveChoice && deciding ? (counted?.flagged ?? 0) : 0;
+  const unsent = useUnsentIn(app.project?.id, item.id);
   const askingLine =
-    v2Reason({ unseen: barUnseen, required: barRequired, notes: reviewComments.length }) ??
-    undefined;
+    v2Reason({
+      unseen: barUnseen,
+      unread,
+      flagged,
+      required: barRequired,
+      notes: reviewComments.length,
+      ...unsent,
+    }) ?? undefined;
   // Approving a delivery whose "at least N of" group is short asks once (a second press approves).
   // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
   // It also asks for what was not seen, a required part missing and the notes not sent, never as a
   // block (v2Caution).
-  const cautionOf = (c: MoveChoice, typed = 0) => {
+  const cautionOf = (c: MoveChoice) => {
     if (!live || c.kind !== 'approve') return null;
     const group = shortGroupCaution(evidenceGaps(live, item).groups, c.label);
     return v2Caution({
       group,
       unseen: barUnseen,
+      unread,
+      flagged,
       required: barRequired,
-      notes: reviewComments.length + typed,
+      notes: reviewComments.length,
+      ...unsent,
       action: c.label,
     });
   };
   const careful = useCaution(cautionKeyOf(item), cautionOf);
+  // What the review cannot tell by itself, of the page's question: the step's own requirements. The
+  // files not seen, what is flagged and the notes it counts and says itself.
+  const stepAsk = (c: MoveChoice) =>
+    live
+      ? v2Caution({
+          group: shortGroupCaution(evidenceGaps(live, item).groups, c.label),
+          required: barRequired,
+          action: c.label,
+        })
+      : null;
   const decide = deciding
     ? {
-        seen: readable.filter((e) => seen.has(e.id)).length,
         notice: reviewComments.length
           ? t('notes.review.notice', { count: reviewComments.length })
           : undefined,
         back: !backChoice
           ? undefined
-          : severalBacks
-            ? // Which step it goes back to is the person's choice, made on the page.
-              { label: backChoice.label, onClick: () => pressMove(backChoice.move.to) }
-            : {
-                label: t('notes.back.sendPlain'),
-                comments: reviewComments.length,
-                direct: true as const,
-                labelWith: (count: number) => t('notes.back.send', { count }),
-                onClick: (left: number) => sendBackFromReader(backChoice, left),
-              },
+          : {
+              // Where no round of review is open, the desk's review sends the words written in it
+              // as the reason of the move (your own step), with the step it goes back to.
+              ...(readerNote ? {} : { asReason: true as const }),
+              ...(reviewing ? {} : { to: backChoice.move.to }),
+              ...(severalBacks
+                ? // Which step it goes back to is the person's choice: on the page, or in the
+                  // desk's review among its targets.
+                  {
+                    label: backChoice.label,
+                    onClick: () => pressMove(backChoice.move.to),
+                    targets: backs.map((c) => ({ to: c.move.to, label: c.label })),
+                  }
+                : // Sent from the review itself, with the comments already left.
+                  { label: t('notes.back.sendPlain'), direct: true as const }),
+            },
         // A group short asks once, here, with the reader open; the second press closes it and goes.
         approve: approveChoice
           ? {
               label: approveChoice.label,
-              onClick: (how?: PressHow) => {
-                if (careful.press(approveChoice, how) === null) {
-                  // The page's own button, pressed for the reader, is this same press.
-                  careful.letThrough(approveChoice.move.to);
-                  pressMove(approveChoice.move.to);
-                }
+              ask: stepAsk(approveChoice) ?? undefined,
+              // The review asked, the page's question with its own: the page's button, pressed
+              // for it, goes through.
+              confirm: (handoff?: string) => {
+                careful.letThrough(approveChoice.move.to, handoff !== undefined);
+                // The move says which hand-off was looked at, and is refused if it is another.
+                if (handoff !== undefined) expectHandIn(item.id, approveChoice.move.to, handoff);
+                pressMove(approveChoice.move.to);
               },
             }
           : undefined,
         warn: careful.line || undefined,
         notices: notices.map(({ text }) => text),
+        extra: merge ? mergeOnlyText(merge) : undefined,
       }
     : undefined;
+  // What holds Aprobar back (a link, a part still open) is said in the review too, its button off.
+  const heldBack =
+    mode === 'moves' && app.session.canWrite && !approveChoice
+      ? choices.find((c) => c.kind === 'approve' && c.blocked)
+      : undefined;
+  const reviewDecide = heldBack
+    ? {
+        ...decide,
+        // Its button is off: there is nothing to confirm.
+        approve: { label: heldBack.label, blocked: heldBack.blocked, confirm: () => undefined },
+      }
+    : decide;
   // What Aprobar says in one line, never holding it: files left unopened, and the review comments
   // that would stay as notes of this round.
   const unopenedLine =
@@ -1174,7 +1225,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               request={request.length ? <Body id={item.id} sections={request} /> : null}
               requestSummary={firstField ? requestLine(String(item.fields[firstField] ?? '')) : ''}
               blocked={live ? <BlockedBand rows={waits} now={now} approving={approving} /> : null}
-              opened={[seen, markSeen]}
+              onRead={onRead}
               bar={{
                 unseen: barUnseen,
                 required: barRequired,
@@ -1206,7 +1257,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               }
               onDrop={live && dropChoices.length ? () => setDropping(true) : undefined}
               refuse={live ? refuse : undefined}
-              caution={live ? cautionOf : undefined}
+              careful={careful}
               back={live ? (to: string) => backOf(live, item, to) : undefined}
               onClose={onClose}
               notes={
@@ -1234,13 +1285,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                           }
                         : reviewing
                           ? {
-                              // While you review: a comment from the reader goes with a send-back,
-                              // or stays a note of this round if you approve (the desk's rule).
+                              // While you review: a comment on a file goes with a send-back, or
+                              // stays a note of this round if you approve (the desk's rule).
                               review: {
-                                says: reviewComments.length
-                                  ? t('notes.review.notice', { count: reviewComments.length })
-                                  : t('notes.review.phone'),
-                                reader: readerNote ?? { onSend: (text, on) => postNote(text, on) },
                                 commented: reviewComments.length > 0,
                                 count: reviewComments.length,
                               },
@@ -1260,28 +1307,27 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 onDrop={drop}
               />
             ) : null}
-            {canRead ? (
-              // A proof chip, or a note's cite on a line, opens the round's files here at that file:
-              // the phone's own reader, as the desk opens its reader.
-              <BottomSheet
+            {readable.length > 0 ? (
+              // The page's files open here: the phone's review, over the same files, decision and
+              // notes as the desk's.
+              <PhoneReview
+                key={item.id}
                 open={!!readAt?.open}
-                label={t('phone.r.reader')}
-                title={t('phone.r.reader')}
-                className="p-sb p-read"
                 onClose={closeReader}
-              >
-                {readAt?.open ? (
-                  <div data-i="">
-                    <EvidenceReader
-                      evidence={readable}
-                      at={readAt.at}
-                      onAt={(at) => setReading({ item: item.id, at, open: true })}
-                      phone
-                      start={start}
-                    />
-                  </div>
-                ) : null}
-              </BottomSheet>
+                files={readable}
+                at={readAt?.at ?? 0}
+                onAt={(at) => setReading({ item: item.id, at, open: true })}
+                decide={reviewDecide}
+                judges={app.sync?.offline === true && reviewStep}
+                note={readerNote}
+                canNote={app.canCapture && noteStep}
+                offline={app.sync?.offline === true}
+                project={app.project?.id}
+                renderFile={renderPhoneFile}
+                onSeen={markSeen}
+                start={start}
+                write={write}
+              />
             ) : null}
           </ItemReview.Provider>
         </ItemEvidence.Provider>
@@ -1326,12 +1372,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       evidence={readable}
       at={readAt?.at ?? 0}
       onAt={(at) => setReading({ item: item.id, at, open: true })}
-      parts={parts}
-      // What is new is marked only on a round that waits for the person.
-      marks={item.turn === 'human' && !facts.question ? reader.marks : NO_MARKS}
-      noted={noted}
-      seen={seen}
-      decide={decide}
+      decide={reviewDecide}
+      onSeen={markSeen}
       start={start}
       write={write}
       note={readerNote}

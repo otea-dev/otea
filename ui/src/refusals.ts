@@ -128,6 +128,7 @@ const NOTE_WHY = {
   empty: 'refusal.note.empty',
   not_working: 'refusal.note.notWorking',
   anchor: 'refusal.note.anchor',
+  moved: 'refusal.note.moved',
 } as const;
 
 const MOVE_WHY = {

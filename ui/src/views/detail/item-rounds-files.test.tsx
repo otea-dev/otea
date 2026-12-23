@@ -219,7 +219,7 @@ describe('a file that folded', () => {
       );
     });
     await settle();
-    const current = document.body.querySelector('.rd-file[aria-current="true"] .rd-fn');
+    const current = document.body.querySelector('.rv-row[aria-current="true"] b');
     expect(current?.textContent).toBe('step1-shot.png');
     m.unmount();
   });

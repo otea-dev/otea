@@ -85,4 +85,27 @@ describe('where a note is', () => {
     ).toBe('cambios.diff · lines 4–9 (old side): "a" · Sobra');
     expect(noteLine({ text: 'Sin lugar' })).toBe('Sin lugar');
   });
+
+  it('counts the blocks of a document from 1, as the person reads them', () => {
+    const phrase = { kind: 'text' as const, block: 4, quote: 'hola' };
+    expect(noteWhere({ filename: 'guia.md', place: phrase })).toBe(
+      'guia.md · block 5, the phrase "hola"',
+    );
+  });
+
+  it('says which file of a diff a line is in, and never a file twice', () => {
+    const line = (file: string) => ({
+      kind: 'lines' as const,
+      file,
+      line: 25,
+      side: 'new' as const,
+      quote: 'a',
+    });
+    expect(noteWhere({ filename: 'cambios.diff', place: line('src/carrito.js') })).toBe(
+      'cambios.diff · src/carrito.js, line 25: "a"',
+    );
+    expect(noteWhere({ filename: 'carrito.js', place: line('carrito.js') })).toBe(
+      'carrito.js · line 25: "a"',
+    );
+  });
 });

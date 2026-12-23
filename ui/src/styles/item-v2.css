@@ -7,6 +7,8 @@
 .d-grid.iv2 {
   display: block;
   max-width: var(--col);
+  /* The assistant's floating button stands at the window's right edge: the cards end before it. */
+  padding-right: 26px;
   --iv2-gap: 34px;
 }
 /* The bar over the page ends where its column does (its own 40 px of padding reach past it on each
@@ -520,6 +522,14 @@
 }
 .iv2-delivery .ev-gaps {
   margin-top: 12px;
+}
+/* What was written and the Responsive card stand apart from the parts above them. */
+.iv2-delivery .iv2-parts + div:not([class]) {
+  margin-top: 18px;
+}
+/* A question's buttons never touch the box for one's own words. */
+.iv2 .qa .free + .actions {
+  margin-top: 8px;
 }
 
 /* ───────── the decision ───────── */

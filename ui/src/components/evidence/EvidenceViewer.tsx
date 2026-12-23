@@ -14,10 +14,8 @@ import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/index.ts';
 import { useBlind, useSideWord } from '../../preset-words.ts';
 import type { Evidence } from '../../types.ts';
-import type { PressHow } from '../../views/detail/caution.ts';
 import type { ItemNote } from '../../views/detail/notes.ts';
-import { useHeldKey } from '../../views/detail/v2/DecisionBar.tsx';
-import { keepDraftThen, sendThenClear } from '../note-send.ts';
+import { sendThenClear } from '../note-send.ts';
 import { readerStep } from './arrows.ts';
 import { pickNoteText, pickOf } from './blind-pick.ts';
 import { DiagramView } from './DiagramView.tsx';
@@ -164,38 +162,43 @@ export function EvidenceViewer({
   }
 }
 
-// Deciding from inside the reader, when the item waits for your verdict: how many of its files you
-// opened, and the moves themselves. Approve never waits for the files left unopened.
+// Deciding from inside the review (desk and phone), when the item waits for your verdict: the page's
+// own moves. Approve never waits for the files left unseen.
 export type ReaderDecide = {
-  seen: number;
   // A line that never holds the moves: review comments that go with a send-back.
   notice?: string | undefined;
-  // `onClick` gets how many comments the reader has just left for it (the words typed in its box go
-  // first, as one), and may answer with why it did not go (said in the reader, which stays open),
-  // or null once it did. With `comments` and `labelWith`, the button says how many go with it.
   back?:
     | {
         label: string;
-        onClick: (left: number) => void | Promise<string | null>;
-        comments?: number;
-        labelWith?: (count: number) => string;
-        // It does the send-back itself, where it is: a host that closes the reader first for a move
-        // (the phone's) leaves it open for this one.
+        // The page's own box or move, for when the review has nothing of its own to send.
+        onClick?: () => void;
+        // The review sends it itself, where it is, with what it holds.
         direct?: true;
+        // Where there is more than one way back: the desk's review offers them and sends to the
+        // one picked, with its notes, as one act.
+        targets?: readonly { to: string; label: string }[];
+        // Where it goes back to, for the desk's review to send with its notes.
+        to?: string;
+        // No round is under review to keep a note for (the person's own step, a step that lands):
+        // the review keeps its notes with itself and sends them as the words of the send-back.
+        asReason?: true;
       }
     | undefined;
-  // `hold`: true when the move waits for a second press (its line shows here in `warn`), so a
-  // host that closes the reader first leaves it open instead. Both get how the press came: a
-  // double-click or a held key is no second press.
+  // `ask`, what the page would ask of its own before this approval; `confirm`, approve now, the
+  // question answered (called once, on the review's own second press); `blocked`, why it cannot.
   approve?:
     | {
         label: string;
-        onClick: (how?: PressHow) => void;
-        hold?: (how?: PressHow) => boolean;
+        ask?: string | undefined;
+        // `handoff`: the hand-off the review looked at, for the server to hold the move to it.
+        confirm: (handoff?: string) => void;
+        blocked?: string | undefined;
       }
     | undefined;
   // What waits for the second press, said where the person is: a refusal-weight line, never a hold.
   warn?: string | undefined;
+  // A note that stands with the notices beside Aprobar (a round that only merges main in).
+  extra?: string | undefined;
   // What the person should know before Aprobar (the attached diff is not what lands, what the
   // assistant advised), the same lines the page says beside the button: advice, never a hold.
   notices?: readonly string[] | undefined;
@@ -213,46 +216,27 @@ export type ReaderNote = {
   onWithdraw?: ((note: number) => Promise<boolean>) | undefined;
 };
 
-// A line, node or spot picked in a file, by the file's evidence id.
-export type Picked = { id: number; pick: ReaderPick };
-
-// The files of a round read one at a time, the same viewer as the desk's: where you are among them
-// ("2 of 7") and a step to the one before or after. `start` lights a line or node on opening, as a
-// note's cite asks.
+// Files read one at a time, where a note to the agent at work is put on one, and the Responsive
+// card's captures: where you are among them ("2 of 7") and a step to the one before or after. A
+// hand-in is reviewed elsewhere (components/review).
 export function EvidenceReader({
   evidence,
   at,
   onAt,
   phone,
-  decide,
   note,
-  start,
-  write = false,
   draft = '',
   onDraft,
-  draftPick = null,
-  onDraftPick,
-  seen,
 }: {
   evidence: readonly Evidence[];
   at: number;
   onAt: (at: number) => void;
   phone?: boolean;
-  // The files opened in the reader, by evidence id: their nodes on the phone's lane are discs.
-  seen?: ReadonlySet<number> | undefined;
-  decide?: ReaderDecide | undefined;
   note?: ReaderNote | undefined;
-  start?: ReaderPick | undefined;
-  // Opened to write a note on `start` (from a line of the inline diff): the dialog's focus starts
-  // in the note's box. Never on a note's cite, which opens the reader to read.
-  write?: boolean;
   // The note already begun elsewhere (the phone's note sheet), carried into the reader's.
   draft?: string;
   // The note as it is typed, kept by the caller: closing the reader never loses it (DR2-10).
   onDraft?: ((text: string) => void) | undefined;
-  // The line, node or spot that note is on, kept by the caller too (DR3-16).
-  draftPick?: Picked | null;
-  onDraftPick?: ((pick: Picked | null) => void) | undefined;
 }) {
   const shown = evidence[at];
   const view = useRef<HTMLDivElement>(null);
@@ -265,11 +249,8 @@ export function EvidenceReader({
     if (!strip || !node) return;
     strip.scrollLeft = node.offsetLeft - (strip.clientWidth - node.offsetWidth) / 2;
   }, [at]);
-  const [pick, setPickHere] = useState<Picked | null>(draftPick);
-  const setPick = (value: Picked | null) => {
-    setPickHere(value);
-    onDraftPick?.(value);
-  };
+  // A line, node or spot picked in the file, by its evidence id.
+  const [pick, setPick] = useState<{ id: number; pick: ReaderPick } | null>(null);
   const [text, setTextHere] = useState(draft);
   const setText = (value: string) => {
     setTextHere(value);
@@ -292,10 +273,6 @@ export function EvidenceReader({
   const roundWord = useRoundWords(evidence);
   const blindOf = useBlind();
   const blind = !!pair && !!shown && blindOf(shown);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per cite that opens the reader
-  useEffect(() => {
-    if (start && shownId !== undefined) setPick({ id: shownId, pick: start });
-  }, [start]);
   const picked = pick && pick.id === shownId ? pick.pick : null;
   // On the phone, Comparar brings the two pictures up under the reader's bar: below its buttons and
   // the side's words they started a hand's width from the moves (P5-R3-7).
@@ -362,31 +339,6 @@ export function EvidenceReader({
   // A compared before and after zooms too, both sides together (D-afcaf7: a small difference could
   // not be seen at the size the pair is drawn).
   const zoomable = compared || (!!shown && viewOf(shown) === 'image');
-  // A diff shown is drawn once its lines (or what says it cannot be read) are in the view: Aprobar
-  // inside the reader waits for that, so no decision is made over a page that showed no line
-  // (D-00e6a5). It never waits for good: a diff that does not come opens after a few seconds.
-  const diffShown = !!shown && viewOf(shown) === 'diff';
-  const [drawn, setDrawn] = useState<number | null>(null);
-  useEffect(() => {
-    const root = view.current;
-    if (!root || !diffShown) return;
-    const settled = () =>
-      root.querySelector('.ev-line, .ev-code-state:not([aria-busy="true"])') !== null;
-    if (settled()) {
-      setDrawn(shownId ?? null);
-      return;
-    }
-    const seen = new MutationObserver(() => {
-      if (settled()) setDrawn(shownId ?? null);
-    });
-    seen.observe(root, { childList: true, subtree: true, attributes: true });
-    const giveUp = window.setTimeout(() => setDrawn(shownId ?? null), 4000);
-    return () => {
-      seen.disconnect();
-      window.clearTimeout(giveUp);
-    };
-  }, [shownId, diffShown]);
-  const waitsForDiff = diffShown && drawn !== (shownId ?? null);
   // The notes already left on the file shown, numbered as listed; the points and zones among them
   // are drawn over the image, or on their page of a PDF, beside the one being picked (P5-3).
   const leftHere = (note?.left ?? []).filter((n) => n.anchor?.evidence === shownId);
@@ -501,43 +453,6 @@ export function EvidenceReader({
     light();
     return () => cancelAnimationFrame(frame);
   }, [picked, shownId]);
-  // A move from inside the reader takes the note still in its box with it, first (P7-3).
-  const withDraft = (move: (left: number) => void) => () => {
-    const typed = text.trim() !== '' ? 1 : 0;
-    if (!note || !shown) return move(0);
-    setSending(true);
-    void keepDraftThen(
-      text,
-      (words) =>
-        note.onSend(words, pickAnchor(shown.id, picked)).then((went) => {
-          if (went) {
-            setText('');
-            setPick(null);
-          }
-          return went;
-        }),
-      () => move(typed),
-    ).finally(() => setSending(false));
-  };
-  // Devolver from here: what it answers, said where the person is, never a press that did nothing.
-  const [backSays, setBackSays] = useState<string | null>(null);
-  // Aprobar from here is told how it was pressed, as the decision bar's is.
-  const keys = useHeldKey();
-  const goBack = (back: NonNullable<ReaderDecide['back']>) =>
-    withDraft((left) => {
-      setBackSays(null);
-      setSending(true);
-      void Promise.resolve(back.onClick(left))
-        .then((why) => {
-          if (why) {
-            setBackSays(why);
-            // The words it needs go in the box that is here.
-            noteArea.current?.focus();
-          }
-        })
-        .catch(() => setBackSays(t('sheet.refused')))
-        .finally(() => setSending(false));
-    });
   if (!shown) return null;
   // On the phone a note box nobody touched folds to one line (phone.css): beside the moves it took
   // the sheet a picture needs (P5-R3-7). Typing in it, or a pick, opens it.
@@ -552,7 +467,6 @@ export function EvidenceReader({
       </div>
       <textarea
         ref={noteArea}
-        data-autofocus={write ? '' : undefined}
         rows={2}
         value={text}
         placeholder={t('notes.pick.placeholder')}
@@ -576,58 +490,6 @@ export function EvidenceReader({
       >
         {t('notes.pick.send')}
       </button>
-    </div>
-  ) : null;
-  const decideBar = decide ? (
-    <div className="ev-reader-decide">
-      <span className="ev-reader-seen">
-        {t('evidence.seenOf', { n: decide.seen, total: evidence.length })}
-        {decide.notice ? <small className="ev-reader-notice">{decide.notice}</small> : null}
-        {(decide.notices ?? []).map((line) => (
-          <small key={line} className="ev-reader-notice" data-rvn="">
-            {line}
-          </small>
-        ))}
-        {decide.warn ? (
-          <small className="ev-reader-notice warn" role="alert">
-            {decide.warn}
-          </small>
-        ) : null}
-        {backSays ? (
-          <small className="ev-reader-notice warn" role="alert">
-            {backSays}
-          </small>
-        ) : null}
-      </span>
-      {decide.back ? (
-        <button
-          type="button"
-          className="btn quiet"
-          disabled={sending}
-          onClick={goBack(decide.back)}
-        >
-          {(() => {
-            const { labelWith, comments } = decide.back;
-            const count = (comments ?? 0) + (text.trim() ? 1 : 0);
-            return labelWith && count > 0 ? labelWith(count) : decide.back.label;
-          })()}
-        </button>
-      ) : null}
-      {decide.approve ? (
-        <button
-          type="button"
-          className="btn primary"
-          disabled={sending || waitsForDiff}
-          onClick={(e) => {
-            // Read at the press: the note typed here may go first.
-            const how = { detail: e.detail, held: keys.held() };
-            withDraft((typed) => decide.approve?.onClick({ ...how, typed }))();
-          }}
-          {...keys.props}
-        >
-          {decide.approve.label}
-        </button>
-      ) : null}
     </div>
   ) : null;
   return (
@@ -667,7 +529,6 @@ export function EvidenceReader({
               className="ev-node"
               aria-current={i === at ? 'true' : undefined}
               aria-label={`${i + 1} · ${e.filename}`}
-              data-seen={seen?.has(e.id) ? 'true' : undefined}
               onClick={() => onAt(i)}
             />
           ))}
@@ -915,18 +776,11 @@ export function EvidenceReader({
           <p>{t('notes.left.emptyHint')}</p>
         </div>
       ) : null}
-      {phone && (note || decide) ? (
-        // On the phone the note and the moves share one foot that stays at the sheet's bottom: two
-        // sticky feet laid the moves over the note box (DR2-10).
-        <div className="ev-reader-foot">
-          {noteBox}
-          {decideBar}
-        </div>
+      {phone && note ? (
+        // On the phone the note stays at the sheet's bottom.
+        <div className="ev-reader-foot">{noteBox}</div>
       ) : (
-        <>
-          {noteBox}
-          {decideBar}
-        </>
+        noteBox
       )}
     </div>
   );

@@ -5,8 +5,8 @@ import type { Context } from 'hono';
 import { evidenceToServe } from '../app/evidence.ts';
 import { previewFor, remakePreviews, storedAttributes } from '../app/facts.ts';
 import type { Project } from '../app/project.ts';
-import { type DiffFile, decodeText, parseDiff } from '../core/diff.ts';
-import { pageOfDiff } from '../core/diff-index.ts';
+import { decodeText } from '../core/diff.ts';
+import { type Parsed, pageOfDiff, parsedDiff } from '../core/diff-index.ts';
 import { OteaError } from '../core/errors.ts';
 import { factsKindOf, MAX_PAGES } from '../core/facts.ts';
 import { InvalidQuery } from './errors.ts';
@@ -81,24 +81,25 @@ export function servePreview(c: Context, project: Project, id: string): Response
   return c.body(body, 200, headers);
 }
 
-// A diff, parsed once and kept for the next page of it: the last few, by their bytes.
+// A diff, parsed once and kept for the next page of it: the last few. The key says whose attributes
+// decided of its files, so the next page is not decided again, nor with another's.
 const KEPT = 3;
-const parsedCache = new Map<string, DiffFile[]>();
+const parsedCache = new Map<string, Parsed>();
 
-function parsedOf(sha256: string, read: () => string): DiffFile[] {
-  const kept = parsedCache.get(sha256);
+function parsedOf(key: string, read: () => string): Parsed {
+  const kept = parsedCache.get(key);
   if (kept) {
-    parsedCache.delete(sha256);
-    parsedCache.set(sha256, kept);
+    parsedCache.delete(key);
+    parsedCache.set(key, kept);
     return kept;
   }
-  const files = parseDiff(read());
-  parsedCache.set(sha256, files);
+  const parsed = parsedDiff(read());
+  parsedCache.set(key, parsed);
   for (const oldest of parsedCache.keys()) {
     if (parsedCache.size <= KEPT) break;
     parsedCache.delete(oldest);
   }
-  return files;
+  return parsed;
 }
 
 const PAGE = 20;
@@ -116,9 +117,12 @@ export function serveDiffJson(c: Context, project: Project, id: string): Respons
   const hunks = query.hunks !== '0';
   const from = numberOf('from', query.from, 0, 10_000_000) ?? 0;
   const limit = numberOf('limit', query.limit, 1, hunks ? 200 : 5000) ?? (hunks ? PAGE : INDEX);
-  const files = parsedOf(evidence.sha256, () => decodeText(readFileSync(path)));
   const attributes = storedAttributes(project, evidence.sha256);
-  const body = pageOfDiff({ files }, attributes, { from, limit, hunks });
+  const parsed = parsedOf(
+    `${project.identity.id}:${evidence.sha256}:${attributes ? 'attributes' : 'names'}`,
+    () => decodeText(readFileSync(path)),
+  );
+  const body = pageOfDiff(parsed, attributes, { from, limit, hunks });
   const json = JSON.stringify(body);
   const etag = `"${project.identity.id}:${evidence.sha256}:json:${createHash('sha1').update(json).digest('hex').slice(0, 16)}"`;
   const headers = { ...HEADERS, 'content-type': 'application/json; charset=utf-8', etag };

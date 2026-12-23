@@ -149,6 +149,18 @@
 .toast[data-place="under"] {
   top: 68px;
 }
+/* It hangs from the body, at the layer's height. A review is the whole window and stands over that
+   layer (review.css): the toast goes over the review, and on the desk under the review's own bar, so
+   it never covers Aprobar or Devolver. */
+.toast {
+  z-index: 50;
+}
+:root:has(.rv) .toast {
+  z-index: 360;
+}
+:root:has(.rv:not(.rv-phone)) .toast {
+  top: 80px;
+}
 /* The box above is only the room: the notice is the capsule in it, as wide as what it holds (one line
    when it fits) up to the room, centred on it, so on the mark and never over a pill. It is born
    from the mark's O and closes back into it (toast-stage.ts animates its size, border and place;

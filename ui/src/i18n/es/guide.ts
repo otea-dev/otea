@@ -73,7 +73,7 @@ export const guide = {
   'guide.toca.when': 'Aparece cuando algo espere tu decisión.',
 
   'guide.review.title': 'Tu primera revisión',
-  'guide.review.body': 'Aprueba, o devuelve con comentarios: puedes comentar una línea o una zona.',
+  'guide.review.body': 'Aprueba, o devuelve con notas: puedes dejarlas en una línea o en una zona.',
   'guide.review.tip':
     'Aprobar lo pasa al paso siguiente, o lo cierra si no hay otro. Integrar código es un paso aparte, cuando tu tablero lo tiene.',
   'guide.review.points': 'los botones Aprobar y Devolver',

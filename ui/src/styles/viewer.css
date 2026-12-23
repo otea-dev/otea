@@ -1,0 +1,890 @@
+/* The review viewer (prototype, harness only): the whole window for a round's files. The ground is
+   Otea's dotted one, a step deeper than the page so a white capture has an edge; the bars are small
+   floating pills over it, never a band, and the picture is fitted in what they leave. Everything the
+   camera moves is transform alone. */
+
+.vw {
+  --vw-top: 64px;
+  --vw-bottom: 150px;
+  --vw-ground: color-mix(in oklab, var(--ground) 91%, var(--ink));
+  --vw-pill: color-mix(in oklab, var(--sheet) 86%, transparent);
+  --vw-mark: oklch(0.64 0.25 8);
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  background: var(--vw-ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  outline: none;
+  opacity: 0;
+  transition: opacity var(--t-fade) var(--o-drift);
+  -webkit-tap-highlight-color: transparent;
+}
+:root[data-theme="dark"] .vw {
+  --vw-ground: color-mix(in oklab, var(--ground) 80%, black);
+  --vw-pill: color-mix(in oklab, var(--sheet) 80%, transparent);
+  --vw-mark: oklch(0.72 0.22 10);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vw {
+    --vw-ground: color-mix(in oklab, var(--ground) 80%, black);
+    --vw-pill: color-mix(in oklab, var(--sheet) 80%, transparent);
+    --vw-mark: oklch(0.72 0.22 10);
+  }
+}
+.vw[data-phase="in"] {
+  opacity: 1;
+}
+.vw-ground {
+  position: absolute;
+  inset: 0;
+  background: var(--vw-ground);
+}
+
+/* ---- the stage ---- */
+.vw-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 2px;
+  background: color-mix(in oklab, var(--vw-ground) 80%, var(--ink));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  overscroll-behavior: contain;
+  animation: vw-stage-in 520ms var(--o-drift) both;
+}
+.vw-stage[data-grab="true"] {
+  cursor: grabbing;
+}
+@keyframes vw-stage-in {
+  from {
+    opacity: 0;
+  }
+}
+.vw-pane {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.2px) var(--px, 0)
+    var(--py, 0) / 22px 22px,
+    var(--vw-ground);
+}
+.vw-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.vw-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  box-shadow:
+    0 0 0 calc(1px * var(--inv, 1)) var(--fig-line),
+    0 calc(12px * var(--inv, 1)) calc(44px * var(--inv, 1)) var(--shadow);
+  background: var(--sheet);
+}
+.vw-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.vw-world[data-px="1"] .vw-img {
+  image-rendering: pixelated;
+}
+.vw-world[data-fade] .vw-img {
+  animation: vw-arrive 260ms var(--o-drift) both;
+}
+@keyframes vw-arrive {
+  from {
+    opacity: 0;
+  }
+}
+.vw-zone {
+  /* Green for what is new, red for what went: blue stays for the person's notes. The line stands a
+     little outside the place, so it covers nothing of it and a flat one is never a filled bar. */
+  --tone: var(--plus);
+  position: absolute;
+  box-sizing: border-box;
+  outline: calc(1.5px * var(--inv, 1)) solid var(--tone);
+  outline-offset: calc(3px * var(--inv, 1));
+  border-radius: calc(3px * var(--inv, 1));
+  pointer-events: none;
+  transition: opacity var(--t-fade) var(--o-drift);
+}
+.vw-zone[data-on] {
+  outline-width: calc(3px * var(--inv, 1));
+  box-shadow: 0 0 calc(18px * var(--inv, 1)) color-mix(in oklab, var(--tone) 55%, transparent);
+}
+.vw-zone[data-tone="gone"] {
+  --tone: var(--minus);
+}
+.vw-zone[data-loose] {
+  outline: 0;
+  box-shadow: none;
+}
+.vw-zone[data-wash] {
+  background: color-mix(in oklab, var(--tone) 16%, transparent);
+}
+
+/* ---- the pills ---- */
+.vw-top,
+.vw-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  display: flex;
+  gap: 8px;
+  padding-inline: 14px;
+  transition:
+    transform 460ms var(--o-glide) 80ms,
+    opacity 360ms var(--o-drift) 80ms;
+}
+.vw-top {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.vw-foot {
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  flex-direction: column;
+  align-items: center;
+  transition-delay: 140ms;
+}
+.vw:not([data-phase="in"]) .vw-top {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+.vw:not([data-phase="in"]) .vw-foot {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.vw[data-bars="off"] .vw-top,
+.vw[data-bars="off"] .vw-foot,
+.vw[data-bars="off"] .vw-zoom {
+  opacity: 0;
+  pointer-events: none;
+  transition-delay: 0s;
+}
+.vw-ui {
+  pointer-events: auto;
+}
+.vw-cluster,
+.vw-chip,
+.vw-pairbar,
+.vw-strip,
+.vw-zoom,
+.vw-mix,
+.vw-diff,
+.vw-flip {
+  background: var(--vw-pill);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+  border: 1px solid var(--rule);
+  box-shadow: 0 8px 26px -12px var(--shadow);
+}
+.vw-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 14px;
+  min-width: 0;
+  margin: 0;
+}
+.vw-where {
+  justify-self: start;
+  max-width: 100%;
+}
+.vw-close.btn {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.vw-close.btn:hover {
+  background: var(--hov);
+}
+.vw-count {
+  font: 500 12px var(--mono);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.vw-name {
+  font: 500 13px var(--mono);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.vw-state {
+  flex: none;
+  font: 500 11px var(--sans);
+  letter-spacing: 0.02em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--ink-3);
+}
+.vw-state[data-state="changed"],
+.vw-state[data-state="new"] {
+  background: var(--tint);
+  color: var(--you-ink);
+}
+.vw-decide {
+  justify-self: end;
+}
+.vw-seen {
+  font: 500 12px var(--mono);
+  color: var(--ink-3);
+  padding-inline: 6px;
+}
+
+/* the mode: a pill of words, the one in use lifted, as the compare of the page has it */
+.vw-seg {
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  justify-self: center;
+}
+.vw-seg button,
+.vw-mini button,
+.vw-flip button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 13px var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease),
+    box-shadow var(--t-fade) var(--o-drift);
+}
+.vw-seg button:hover:not(:disabled),
+.vw-mini button:hover,
+.vw-flip button:hover {
+  color: var(--ink);
+  background: var(--hov);
+}
+.vw-seg button[aria-pressed="true"],
+.vw-mini button[aria-pressed="true"],
+.vw-flip button[aria-pressed="true"] {
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--rule-2);
+  color: var(--ink);
+}
+.vw-seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.vw-mini {
+  display: inline-flex;
+  margin: 0;
+  padding: 2px;
+  gap: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--well);
+  min-width: 0;
+}
+.vw-mini button {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.vw-flip {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--vw-top) + 2px);
+  translate: -50% 0;
+  z-index: 3;
+  margin: 0;
+  min-width: 0;
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+}
+
+/* the bar of the pair: what is laid with what, and how to change it */
+.vw-pairbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 5px 8px;
+  border-radius: 14px;
+  max-width: 100%;
+}
+.vw-rounds {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-3);
+}
+.vw-pairing {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.vw-pairing small {
+  font: italic 400 14px var(--serif);
+  color: var(--ink-3);
+}
+.vw-choice {
+  position: relative;
+}
+.vw-choice .t-label {
+  margin-right: 4px;
+  color: var(--ink-3);
+}
+.vw-menu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 170px;
+  max-height: min(52vh, 420px);
+  overflow: auto;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--sheet);
+  border: 1px solid var(--rule-2);
+  box-shadow: 0 18px 50px -14px var(--shadow);
+  animation: vw-menu-in 240ms var(--o-settle) both;
+}
+@keyframes vw-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.vw-menu > button,
+.vw-menu-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 13px var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.vw-menu-h {
+  color: var(--ink-3);
+  font: 500 11px var(--sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: default;
+}
+.vw-menu > button:hover {
+  background: var(--hov);
+}
+.vw-menu > button[aria-checked="true"] {
+  background: var(--sel);
+}
+.vw-menu img,
+.vw-none {
+  width: 46px;
+  height: 34px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--rule);
+}
+.vw-none {
+  display: block;
+  border-style: dashed;
+}
+.vw-menu span {
+  font: 500 12.5px var(--mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vw-menu small {
+  margin-left: auto;
+  color: var(--ink-3);
+  font: 400 11.5px var(--mono);
+}
+
+/* the strip */
+.vw-strip {
+  max-width: min(100%, 1040px);
+  padding: 8px;
+  border-radius: 16px;
+  min-width: 0;
+}
+.vw-thumbs {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 8px;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.vw-thumbs::-webkit-scrollbar {
+  display: none;
+}
+.vw-thumbs li {
+  flex: none;
+}
+.vw-thumb {
+  position: relative;
+  display: block;
+  width: 78px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--well);
+  cursor: pointer;
+  transition:
+    transform var(--t-small) var(--o-settle),
+    box-shadow var(--t-fade) var(--o-drift);
+}
+.vw-thumb:hover {
+  transform: translateY(-2px);
+}
+.vw-thumb > img:not(.vw-back) {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  object-fit: cover;
+  object-position: top;
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+}
+.vw-thumb .vw-back {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  object-fit: cover;
+  object-position: top;
+  opacity: 0.5;
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+}
+.vw-thumb[aria-current="true"] {
+  box-shadow:
+    0 0 0 2px var(--vw-ground),
+    0 0 0 4px var(--you);
+}
+.vw-thumb[data-state="same"] > img:not(.vw-back) {
+  opacity: 0.62;
+}
+.vw-dot {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--you);
+  box-shadow: 0 0 0 2px var(--vw-ground);
+}
+.vw-doc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  color: var(--ink-2);
+}
+.vw-doc b {
+  font: 500 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+.vw-thumb small {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  font: 500 11px var(--mono);
+  color: var(--ink-3);
+}
+
+/* the zoom */
+.vw-zoom {
+  position: absolute;
+  right: 14px;
+  bottom: calc(var(--vw-bottom) + 2px);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  transition: opacity var(--t-fade) var(--o-drift);
+}
+.vw-zoom .btn {
+  border-radius: 999px;
+  font: 400 18px var(--sans);
+}
+.vw-pct {
+  min-width: 78px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 12.5px var(--mono);
+  cursor: pointer;
+}
+.vw-pct:hover {
+  background: var(--hov);
+}
+.vw-sep {
+  width: 1px;
+  height: 18px;
+  margin-inline: 4px;
+  background: var(--rule-2);
+}
+.vw-one-to-one[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--you-ink);
+}
+
+/* the chips that say which round is which */
+.vw-chip {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: 12px;
+  pointer-events: none;
+  font-size: 12.5px;
+  animation: vw-menu-in 360ms var(--o-settle) both;
+}
+.vw-chip b {
+  font: 600 12.5px var(--sans);
+  color: var(--ink);
+}
+.vw-chip span {
+  font: 500 12px var(--mono);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vw-chip i {
+  font: italic 400 14px var(--serif);
+  color: var(--ink-3);
+}
+.vw-chip[data-role="after"] b {
+  color: var(--you-ink);
+}
+.vw-pane > .vw-chip {
+  left: 12px;
+  top: calc(var(--vw-top) + 2px);
+}
+.vw-one {
+  left: 50%;
+  top: calc(var(--vw-top) + 2px);
+  translate: -50% 0;
+}
+.vw-corner {
+  top: calc(var(--vw-top) + 2px);
+}
+.vw-corner.l {
+  left: 12px;
+}
+.vw-corner.r {
+  right: 12px;
+}
+
+.vw-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  translate: -50% 0;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 3;
+  outline: none;
+}
+.vw-divider::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  translate: -50% 0;
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--rule-2),
+    0 0 14px var(--shadow);
+}
+.vw-grip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--ink-2);
+  box-shadow:
+    0 0 0 1px var(--rule-2),
+    0 6px 18px -6px var(--shadow);
+  transition: box-shadow var(--t-fade) var(--o-drift);
+}
+.vw-divider:focus-visible .vw-grip,
+.vw-divider:hover .vw-grip {
+  box-shadow:
+    0 0 0 2px var(--you),
+    0 6px 18px -6px var(--shadow);
+}
+.vw-mix,
+.vw-diff {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font: 500 13px var(--sans);
+  color: var(--ink-2);
+  z-index: 2;
+}
+.vw-mix {
+  bottom: calc(var(--vw-bottom) + 2px);
+}
+.vw-diff {
+  top: calc(var(--vw-top) + 2px);
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+}
+.vw-diff kbd {
+  font: 500 11px var(--mono);
+  padding: 1px 5px;
+  margin-left: 4px;
+  border-radius: 5px;
+  background: var(--well);
+  color: var(--ink-3);
+}
+.vw-diff[data-working="true"] span {
+  background:
+    linear-gradient(90deg, var(--ink-3) 30%, var(--ink) 50%, var(--ink-3) 70%) 0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: vw-shimmer 1.6s linear infinite;
+}
+@keyframes vw-shimmer {
+  to {
+    background-position: -150% 0;
+  }
+}
+.vw-mix input {
+  width: min(280px, 38vw);
+  accent-color: var(--you);
+}
+.vw-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+  font: italic 400 18px var(--serif);
+  color: var(--ink-3);
+  z-index: 4;
+}
+.vw-wait[role="alert"] {
+  pointer-events: none;
+}
+.vw-wait[role="alert"] button {
+  pointer-events: auto;
+}
+
+/* a file that is no picture: read as the page reads it, on a sheet */
+.vw-file {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+}
+.vw-file-in {
+  box-sizing: border-box;
+  width: min(1100px, 100%);
+  margin: 8px auto 24px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  box-shadow: 0 14px 44px -18px var(--shadow);
+  animation: vw-menu-in 420ms var(--o-settle) both;
+}
+
+/* ---- the phone: one pill row on top, the strip and the moves at the thumb ---- */
+.vw[data-phone="true"] .vw-top {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-inline: 10px;
+}
+.vw[data-phone="true"] .vw-seg {
+  justify-self: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+}
+.vw[data-phone="true"] .vw-seg button {
+  flex: 1 0 auto;
+  height: 34px;
+  padding: 0 12px;
+}
+.vw[data-phone="true"] .vw-zoom {
+  display: none;
+}
+.vw[data-phone="true"] .vw-diff {
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 6px 0 14px;
+  min-height: 44px;
+}
+.vw[data-phone="true"] .vw-diff kbd {
+  display: none;
+}
+.vw[data-phone="true"] .vw-mix {
+  left: 10px;
+  right: 10px;
+  translate: none;
+  justify-content: space-between;
+}
+.vw[data-phone="true"] .vw-mix input {
+  flex: 1;
+  width: auto;
+}
+.vw[data-phone="true"] .vw-foot {
+  padding-inline: 10px;
+  gap: 8px;
+}
+.vw[data-phone="true"] .vw-strip {
+  width: 100%;
+  padding: 4px;
+}
+.vw[data-phone="true"] .vw-thumb {
+  width: 52px;
+  height: 40px;
+}
+.vw[data-phone="true"] .vw-pairbar {
+  width: 100%;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.vw[data-phone="true"] .vw-pairbar > *,
+.vw[data-phone="true"] .vw-pairbar .vw-rounds > * {
+  flex: none;
+}
+.vw[data-phone="true"] .vw-pairbar .btn {
+  min-height: 36px;
+}
+.vw[data-phone="true"] .vw-pairbar .vw-choice .btn {
+  padding-inline: 10px;
+}
+.vw[data-phone="true"] .vw-pairbar .t-label {
+  display: none;
+}
+.vw[data-phone="true"] .vw-flip button {
+  height: 38px;
+  padding: 0 20px;
+}
+.vw[data-phone="true"] .vw-decide {
+  width: 100%;
+  justify-content: flex-end;
+  min-height: 52px;
+}
+.vw[data-phone="true"] .vw-decide .btn {
+  min-height: 44px;
+  padding-inline: 20px;
+}
+.vw[data-phone="true"] .vw-mix {
+  bottom: calc(var(--vw-bottom) + 2px);
+}
+.vw[data-phone="true"] .vw-menu {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--vw-bottom) + 8px);
+}
+
+/* the ones who ask for less */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .vw,
+  :root:not([data-motion="full"]) .vw * {
+    animation-duration: 1ms !important;
+    transition-duration: 160ms !important;
+    transition-delay: 0s !important;
+  }
+  :root:not([data-motion="full"]) .vw:not([data-phase="in"]) .vw-top,
+  :root:not([data-motion="full"]) .vw:not([data-phase="in"]) .vw-foot {
+    transform: none;
+  }
+}
+:root[data-motion="reduced"] .vw,
+:root[data-motion="reduced"] .vw * {
+  animation-duration: 1ms !important;
+  transition-duration: 160ms !important;
+  transition-delay: 0s !important;
+}
+:root[data-motion="reduced"] .vw:not([data-phase="in"]) .vw-top,
+:root[data-motion="reduced"] .vw:not([data-phase="in"]) .vw-foot {
+  transform: none;
+}
+@media (forced-colors: active) {
+  .vw-thumb[aria-current="true"] {
+    outline: 3px solid Highlight;
+  }
+}

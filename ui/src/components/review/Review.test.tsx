@@ -1,0 +1,492 @@
+// @vitest-environment happy-dom
+import { act, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ItemNote } from '../../../../src/core/board/notes.ts';
+import { type HandInItem, NO_MARK, progressOf } from '../../../../src/core/hand-in.ts';
+import type { HandInView } from '../../api.ts';
+import { setLanguage } from '../../i18n/i18n.ts';
+import {
+  buttonNamed,
+  type Mounted,
+  mount,
+  press,
+  type Sent,
+  settle,
+  stubServer,
+  typeInto,
+} from '../../test-dom.tsx';
+import type { Evidence } from '../../types.ts';
+import { DeskReader } from '../evidence/DeskReader.tsx';
+import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
+
+// The review of a hand-in on the desk, as the person uses it.
+
+const file = (id: number, filename: string): Evidence => ({
+  id,
+  itemId: 'CAM-3',
+  role: 'single',
+  module: null,
+  kind: 'log',
+  filename,
+  contentType: 'text/plain',
+  size: 10,
+  sha256: `sha-${id}`,
+  caption: null,
+  createdAt: '2026-12-01T00:00:00Z',
+  actor: { kind: 'agent', name: 'kit' },
+  channel: 'cli',
+});
+const files = [file(1, 'uno.log'), file(2, 'dos.log'), file(3, 'tres.log'), file(4, 'igual.log')];
+
+const item = (f: Evidence, change: HandInItem['change']): HandInItem => ({
+  evidence: f.id,
+  filename: f.filename,
+  kind: f.kind,
+  module: null,
+  role: 'single',
+  sha256: f.sha256,
+  size: f.size,
+  change,
+  changed: change !== 'same',
+  how: 'name',
+  delta: { bytes: 0 },
+  mark: NO_MARK,
+  facts: {} as HandInItem['facts'],
+});
+
+const hand = (round: number): HandInView => {
+  const items = files.map((f) => item(f, f.id === 4 ? 'same' : 'changed'));
+  return {
+    item: 'CAM-3',
+    round,
+    handoff: `todo:${round}`,
+    earlier: round - 1,
+    rounds: [1, round],
+    items,
+    progress: progressOf(items),
+  };
+};
+
+let page: Mounted | undefined;
+let sent: Sent[];
+let latest: number;
+let now: number;
+
+beforeEach(() => {
+  setLanguage('es');
+  latest = 2;
+  now = Date.UTC(2026, 11, 21, 12);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(now);
+  // The files are served too: what was not drawn takes no «está bien».
+  sent = stubServer((path) =>
+    path.endsWith('/hand-in') ? hand(latest) : path.endsWith('/file') ? 'una línea' : undefined,
+  );
+});
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  document.body.innerHTML = '';
+  setLanguage('en');
+});
+
+const later = (ms: number) => {
+  now += ms;
+  vi.setSystemTime(now);
+};
+
+let approved = 0;
+let closed = 0;
+beforeEach(() => {
+  approved = 0;
+  closed = 0;
+});
+
+const decide = (): ReaderDecide => ({
+  approve: { label: 'Aprobar', confirm: () => approved++ },
+  back: { label: 'Devolver', direct: true, onClick: () => undefined },
+});
+
+function Open({
+  decision,
+  note,
+  evidence = files,
+}: {
+  decision?: ReaderDecide | undefined;
+  note?: ReaderNote | undefined;
+  evidence?: Evidence[];
+}) {
+  const [at, setAt] = useState(0);
+  return (
+    <DeskReader
+      open
+      onClose={() => closed++}
+      evidence={evidence}
+      at={at}
+      onAt={setAt}
+      decide={decision}
+      note={note}
+    />
+  );
+}
+
+async function open(props: Parameters<typeof Open>[0] = { decision: decide() }) {
+  page = mount(<Open {...props} />);
+  await settle();
+  await settle();
+}
+
+// The way out is an animation: it takes its time.
+const wait = async () => {
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 600));
+  });
+};
+
+const flaggable: ReaderNote = { left: [], onSend: async () => true, pending: () => true };
+
+function Grows() {
+  const [evidence, setEvidence] = useState(files);
+  return (
+    <>
+      <button
+        type="button"
+        className="grow"
+        onClick={() => {
+          latest = 3;
+          setEvidence([...files, file(9, 'nuevo.log')]);
+        }}
+      >
+        grow
+      </button>
+      <Open decision={decide()} evidence={evidence} />
+    </>
+  );
+}
+
+const review = () => document.querySelector('.rv') as HTMLElement;
+const current = () => review().querySelector('.rv-row[aria-current="true"] b')?.textContent;
+const approve = () => review().querySelector('.rv-approve') as HTMLButtonElement;
+const alerts = () =>
+  [...review().querySelectorAll('[role="alert"]')].map((e) => e.textContent ?? '');
+const key = async (k: string) => {
+  await act(async () => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  });
+  await settle();
+};
+const click = async (detail: number) => {
+  await act(async () => {
+    approve().dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+  });
+  await settle();
+};
+
+describe('the review of a hand-in', () => {
+  it('names the task on its way back and holds only the decision at the right', async () => {
+    await open();
+    const back = review().querySelector<HTMLButtonElement>('.rv-back');
+    expect(back?.getAttribute('aria-label')).toBe('Volver a CAM-3');
+    expect([...review().querySelectorAll('.rv-moves button')].map((b) => b.textContent)).toEqual([
+      'Devolver',
+      'Aprobar',
+    ]);
+    await press(back);
+    await wait();
+    expect(closed).toBe(1);
+  });
+
+  it('walks only the changes with n and p, and folds what came back as it was', async () => {
+    await open();
+    expect(current()).toBe('uno.log');
+    await key('n');
+    expect(current()).toBe('dos.log');
+    await key('n');
+    await key('n');
+    expect(current()).toBe('uno.log');
+    await key('p');
+    expect(current()).toBe('tres.log');
+    expect(review().querySelector('.rv-foldbtn')?.textContent).toContain('Sin cambios');
+  });
+
+  it('keeps «está bien» and «hay que cambiarlo» on the server, by file and round', async () => {
+    await open();
+    await key('o');
+    expect(sent.at(-1)).toMatchObject({
+      url: expect.stringContaining('/items/CAM-3/review-marks'),
+      body: { evidence: 1, round: 2, verdict: 'ok', seen: true },
+    });
+  });
+
+  it('dots only what is not seen yet, and says which size of a group is missing', async () => {
+    const shots = [file(21, 'home-movil.png'), file(22, 'home-escritorio.png')].map((f) => ({
+      ...f,
+      kind: 'image' as const,
+    }));
+    const all = [...files, ...shots];
+    const seen = { ...NO_MARK, seen: true, seenAt: 'x' };
+    sent = stubServer((path) => {
+      if (path.endsWith('/file')) return 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = all.map((f) => ({
+        ...item(f, f.id === 4 ? 'same' : 'changed'),
+        // «dos» and the desktop shot were already looked at.
+        ...(f.id === 2 || f.id === 22 ? { mark: seen } : {}),
+      }));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: all });
+    const row = (name: string) =>
+      [...review().querySelectorAll('.rv-row')].find((r) =>
+        r.querySelector('b')?.textContent?.startsWith(name),
+      ) as HTMLElement;
+    expect(row('tres.log').querySelector('[aria-label="sin ver"]')).not.toBeNull();
+    // What was seen carries no mark at all, and neither does what is not to be seen again.
+    expect(row('dos.log').querySelector('.rv-g')).toBeNull();
+    await press(review().querySelector('.rv-foldbtn'));
+    expect(row('igual.log').querySelector('.rv-g')).toBeNull();
+    expect(row('home').textContent).toContain('falta Móvil');
+  });
+
+  it('says what cannot be shown in one way, and counts it apart from what was seen', async () => {
+    const all = [
+      file(1, 'uno.log'),
+      { ...file(2, 'dos.log'), freedAt: '2026-12-20T00:00:00Z' },
+      { ...file(31, 'roto.md'), kind: 'file' as const },
+    ];
+    sent = stubServer((path) => {
+      // «roto.md» cannot be read.
+      if (path.endsWith('/file')) return path.includes('/31/') ? undefined : 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = all.map((f) => item(f, 'changed'));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: all });
+    const pill = () => review().querySelector('.rv-pill [role="status"]')?.textContent;
+    const rowNamed = (name: string) =>
+      [...review().querySelectorAll('.rv-row')].find(
+        (r) => r.querySelector('b')?.textContent === name,
+      ) as HTMLElement;
+    // A freed file is known before it is looked at.
+    expect(pill()).toContain('1 no se puede ver');
+    await press(rowNamed('dos.log'));
+    const shown = () => review().querySelector('.rv-body')?.textContent;
+    expect(shown()).toContain('Archivo liberado');
+    expect(shown()).toContain('De la ronda 2');
+    await press(rowNamed('roto.md'));
+    await wait();
+    expect(shown()).toContain('No se pudo abrir');
+    expect(shown()).toContain('No cuenta como visto');
+    expect(shown()).toContain('Reintentar');
+    expect(pill()).toContain('2 no se pueden ver');
+    expect(rowNamed('roto.md').querySelector('[aria-label="sin ver"]')).not.toBeNull();
+    // As strict as before: the first press only asks.
+    await click(1);
+    expect(approved).toBe(0);
+  });
+
+  it('does not say a file was never seen when it was, and only now cannot be read', async () => {
+    const all = [file(1, 'uno.log'), { ...file(31, 'roto.md'), kind: 'file' as const }];
+    sent = stubServer((path) => {
+      if (path.endsWith('/file')) return path.includes('/31/') ? undefined : 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = all.map((f) => ({
+        ...item(f, 'changed'),
+        ...(f.id === 31 ? { mark: { ...NO_MARK, seen: true, seenAt: 'x' } } : {}),
+      }));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: all });
+    await press(
+      [...review().querySelectorAll('.rv-row')].find(
+        (r) => r.querySelector('b')?.textContent === 'roto.md',
+      ),
+    );
+    await wait();
+    const shown = review().querySelector('.rv-body')?.textContent;
+    expect(shown).toContain('No se pudo abrir');
+    expect(shown).not.toContain('No cuenta como visto');
+  });
+
+  it('never disables Aprobar for what was not seen: it says why, then a deliberate press approves', async () => {
+    await open();
+    expect(approve().disabled).toBe(false);
+    await click(1);
+    expect(approved).toBe(0);
+    expect(alerts().join(' ')).toContain('No revisaste 3 de 4 archivos');
+    // Too soon, a double click and a held key are no answer.
+    later(100);
+    await click(1);
+    later(1000);
+    await click(2);
+    await act(async () => {
+      approve().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true }),
+      );
+    });
+    await click(0);
+    expect(approved).toBe(0);
+    await act(async () => {
+      approve().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+    });
+    await click(1);
+    expect(approved).toBe(1);
+  });
+
+  it('disables Aprobar only for a real block, with its reason', async () => {
+    const decision = decide();
+    await open({
+      decision: {
+        ...decision,
+        approve: { label: 'Aprobar', blocked: 'Espera a CAM-9.', confirm: () => approved++ },
+      },
+    });
+    expect(approve().disabled).toBe(true);
+    expect(review().querySelector('.rv-blocked')?.textContent).toContain('Espera a CAM-9.');
+  });
+
+  it('sends back as one request: the flagged files as notes, the verdicts and the round', async () => {
+    await open({ decision: decide(), note: flaggable });
+    await key('x');
+    // With no note written the box closes and the flag alone goes as a note.
+    await press(buttonNamed(review(), 'Cancelar'));
+    await press(review().querySelector('.rv-sendback'));
+    await press(review().querySelector('.rv-send'));
+    const post = sent.find((s) => s.url.endsWith('/send-back'));
+    expect(post?.body).toMatchObject({
+      round: 2,
+      notes: [{ text: 'Hay que cambiarlo.', anchor: { evidence: 1, place: { kind: 'item' } } }],
+      // The verdict went by its own request when it was given: none is written over here.
+      verdicts: [],
+    });
+    expect(sent.find((s) => s.url.endsWith('/review-marks'))?.body).toMatchObject({
+      evidence: 1,
+      verdict: 'fix',
+    });
+  });
+
+  it('writes a note on the file with its typed place, and counts it before approving', async () => {
+    const written: unknown[] = [];
+    const left: ItemNote[] = [];
+    const note: ReaderNote = {
+      left,
+      pending: () => true,
+      onSend: async (text, anchor) => {
+        written.push({ text, anchor });
+        return true;
+      },
+    };
+    await open({ decision: decide(), note });
+    await key('x');
+    await typeInto(review().querySelector('textarea'), 'Falta el pie');
+    await press(buttonNamed(review(), 'Guardar nota'));
+    expect(written).toEqual([
+      { text: 'Falta el pie', anchor: { evidence: 1, place: { kind: 'item' } } },
+    ]);
+  });
+
+  it('keeps the notes of earlier rounds on the file they were written on, counted in nothing', async () => {
+    // Attached before this round's: a lower number, as the server gives them.
+    const old = file(0, 'uno.log');
+    const written: ItemNote = {
+      note: 1,
+      text: 'Falta el final',
+      at: '2026-12-01T00:00:00Z',
+      by: 'fede',
+      step: 's',
+      stepName: 'S',
+      round: 1,
+      delivered: { done: 0, of: 0 },
+      answer: { text: 'Hecho', at: '2026-12-01T01:00:00Z', by: 'kit' },
+      anchor: { evidence: 0, filename: 'uno.log', line: 3, quote: 'fin' },
+    };
+    await open({
+      decision: decide(),
+      note: { left: [written], pending: () => false, onSend: async () => true },
+      evidence: [...files, old],
+    });
+    expect(review().querySelector('.rv-notes-btn .rv-count')).toBeNull();
+    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver');
+    await press(review().querySelector('.rv-notes-btn'));
+    const panel = review().querySelector('.rv-panel');
+    expect(panel?.querySelector('.rv-past')?.textContent).toBe('De rondas anteriores');
+    expect(panel?.textContent).toContain('uno.log · línea 3');
+    expect(panel?.textContent).toContain('Falta el final');
+  });
+
+  it('calls a note kept and not sent «guardada», and numbers what goes back 1 to N', async () => {
+    const at = { at: '2026-12-01T00:00:00Z', by: 'fede', step: 's', stepName: 'S', round: 2 };
+    const had = { delivered: { done: 0, of: 0 } };
+    const zone: ItemNote = {
+      note: 1,
+      text: 'Falta el total',
+      ...at,
+      ...had,
+      anchor: { evidence: 1, filename: 'uno.log', x: 8, y: 12, w: 47, h: 10 },
+    };
+    const whole: ItemNote = {
+      note: 2,
+      text: 'Falta el pie',
+      ...at,
+      ...had,
+      anchor: { evidence: 2, filename: 'dos.log' },
+    };
+    await open({
+      decision: decide(),
+      note: { left: [zone, whole], pending: () => true, onSend: async () => true },
+    });
+    await press(review().querySelector('.rv-sendback'));
+    const rows = [...review().querySelectorAll('.rv-panel li[data-note]')];
+    expect(rows.map((r) => r.querySelector('b')?.textContent)).toEqual(['1', '2']);
+    const said = rows[0]?.querySelector('.rv-nwhere')?.textContent;
+    expect(said).toContain('zona marcada');
+    expect(said).not.toContain('%');
+    expect(review().textContent).not.toMatch(/enviada|comentario/i);
+    page?.unmount();
+    // Kept on the item with no review to take it: kept, and nothing more is said of it.
+    await open({ note: { left: [zone], pending: () => false, onSend: async () => true } });
+    await press(review().querySelector('.rv-notes-btn'));
+    const kept = review().querySelector('.rv-panel li[data-note] .rv-nwhere')?.textContent;
+    expect(kept).toContain('Guardada');
+    expect(kept).not.toMatch(/enviada/i);
+  });
+
+  it('holds a line for what it says, counts in Notas what goes back, and ends the walk when all is seen', async () => {
+    await open({ decision: decide(), note: flaggable });
+    // Its place is there before there is anything to say, so saying it moves nothing.
+    const line = review().querySelector('.rv-live');
+    expect(line?.textContent).toBe('');
+    await key('x');
+    await press(buttonNamed(review(), 'Cancelar'));
+    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver (1)');
+    expect(review().querySelector('.rv-notes-btn .rv-count')?.textContent).toBe('1');
+    expect(review().querySelector('[aria-label="Siguiente cambio"]')).not.toBeNull();
+    await key('n');
+    await key('o');
+    await key('n');
+    await key('o');
+    expect(review().querySelector('.rv-walk')?.textContent).toContain('Todo visto: decide');
+    expect(review().querySelector('[aria-label="Siguiente cambio"]')).toBeNull();
+    expect(review().querySelector('[aria-label="Cambio anterior"]')).toBeNull();
+  });
+
+  it('says a newer round is ready without swapping what is on the screen', async () => {
+    page = mount(<Grows />);
+    await settle();
+    await settle();
+    await press(page.root.querySelector('.grow'));
+    await settle();
+    expect(review().querySelector('.rv-new-round')?.textContent).toContain('La ronda 3 está lista');
+    expect(review().querySelector('.rv-name')?.textContent).toBe('Revisión de la ronda 2');
+    // Aprobar does not approve what was not looked at: it leads to the new round.
+    await click(1);
+    later(1000);
+    await click(1);
+    expect(approved).toBe(0);
+    expect(alerts().join(' ')).toContain('La ronda 3 está lista');
+    await press(buttonNamed(review(), 'Ver la ronda 3'));
+    expect(review().querySelector('.rv-name')?.textContent).toBe('Revisión de la ronda 3');
+  });
+});

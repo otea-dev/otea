@@ -88,7 +88,7 @@ import { clockSignature, deskSignature, livenessSignature } from '../app/livenes
 import { memoryMachine } from '../app/machine.ts';
 import { mergeOnlyOf } from '../app/merge-only.ts';
 import { boardRoundOf, landWaitOf, liveBoardOf, liveBoards, rowFactsOf } from '../app/next.ts';
-import { editNote, leaveNote, notesSummary, notesView, withdrawNote } from '../app/notes.ts';
+import { editNote, notesSummary, notesView, withdrawNote } from '../app/notes.ts';
 import { listTargets } from '../app/notify-targets.ts';
 import { markOpened, openedFiles } from '../app/opened.ts';
 import { overlapsOf, scanned } from '../app/overlap.ts';
@@ -203,6 +203,7 @@ import { AttemptLimiter, type Clock, isLoopback, PairingCodes, plainAddress } fr
 import { type LanAccess, type LanNetwork, lanAccess, openLan } from './lan-access.ts';
 import { newerDatabaseMessage, newerDatabasePage } from './newer-database.ts';
 import { noProjectPage, noProjectText } from './no-project.ts';
+import { leaveNoteOnce } from './note-once.ts';
 import { createNotifier, type Notifier } from './notifier.ts';
 import { notifyApi } from './notify-api.ts';
 import type { NpmUpdate } from './npm-update.ts';
@@ -1351,9 +1352,8 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         assertWritable(c, auth);
         const request = await noteRequest(c);
         const id = c.req.param('id');
-        leaveNote(project, { id, ...request, ...HUMAN_IN_UI });
-        feed.notify();
-        return c.json(notesView(project, id), 201);
+        // Sent again under the same key (a phone's queue that never heard back): one note.
+        return leaveNoteOnce(c, project, id, request, () => feed.notify());
       })
       // A review comment changed or taken back while the review is open (app/notes.ts).
       .post('/items/:id/notes/:note/edit', async (c) => {

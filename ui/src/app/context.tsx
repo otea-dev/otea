@@ -25,6 +25,7 @@ import {
   postNote,
   editNote as postNoteEdit,
   withdrawNote as postNoteWithdraw,
+  postSendBack,
   postUnanswer,
   postWaive,
   reassignItem,
@@ -130,11 +131,21 @@ export type AppActions = {
     reason?: string,
     toast?: string,
     choice?: MoveChoiceInput,
+    // The hand-off the approval or the send-back was pressed on: the server refuses another.
+    handIn?: string,
   ): Promise<void>;
   // Fills fields of an item as the person, keyed by part id.
   update(id: string, fields: Record<string, string>): Promise<void>;
   // A note to the agent doing the item's step, optionally on a piece of evidence; it moves nothing.
   note(id: string, text: string, anchor?: NoteAnchorInput): Promise<void>;
+  // The review's send-back as one request (its notes, the verdicts and the move), with the same
+  // notice and Deshacer as a move made on the page.
+  sendBack(
+    id: string,
+    review: Parameters<typeof postSendBack>[1],
+    key: string,
+    toast: string,
+  ): Promise<void>;
   // A review comment of the review still open, changed or taken back before it goes.
   editNote(id: string, note: number, text: string): Promise<void>;
   withdrawNote(id: string, note: number): Promise<void>;
@@ -274,9 +285,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const { item: _open, ...view } = ref.current.route;
         go(view as ViewRoute);
       },
-      async move(id, to, reason = '', message, choice) {
+      async move(id, to, reason = '', message, choice, handIn) {
         const before = ref.current.data.all.find((each) => each.id === id);
-        await Q.run(() => moveItem(id, to, reason, choice));
+        await Q.run(() => moveItem(id, to, reason, choice, handIn));
         // The same move tried again went through: the failure it left stands no more.
         cleared(`move:${id}`);
         if (message === undefined) return;
@@ -296,6 +307,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       async note(id, text, anchor) {
         await Q.run(() => postNote(id, text, anchor));
+      },
+      async sendBack(id, review, key, message) {
+        const before = ref.current.data.all.find((each) => each.id === id);
+        const done = await Q.run(() => postSendBack(id, review, key));
+        cleared(`move:${id}`);
+        await landed();
+        const back = before?.state;
+        offered = back ? { id, from: back, to: done.item.state } : null;
+        toast({
+          msg: message,
+          id,
+          ...heard(id),
+          ...(back ? { undo: () => void Q.run(() => undoMove(id, back)) } : {}),
+        });
       },
       async editNote(id, note, text) {
         await Q.run(() => postNoteEdit(id, note, text));
@@ -450,6 +475,9 @@ export function useApp(): App {
   if (!app) throw new Error('useApp outside AppProvider');
   return app;
 }
+
+// The app when there is one around: a part drawn on its own (the reader in a test) goes without.
+export const useAppAround = (): App | null => useContext(AppContext);
 
 // The app as a reader sees it: what is under it acts as a browser that cannot write (an item of
 // an archived board).

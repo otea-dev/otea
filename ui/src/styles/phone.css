@@ -1693,13 +1693,6 @@
 .p-read .ev-reader-view {
   margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
 }
-/* a short screen keeps the picture: the foot says its count and its moves, not the sentence under
-   them */
-@media (max-height: 640px) {
-  .p-read .ev-reader-notice {
-    display: none;
-  }
-}
 /* The reader on a short screen (a phone on its side, a desk window at 200% zoom: 384 px high): the
    sheet's own title row, a line of its own over the file's name, was a fifth of the height, and with
    the moves at its foot it left two lines of the diff (rc16 D-480828). The sheet takes the height,
@@ -2069,8 +2062,7 @@
   gap: 10px;
   padding: 12px 0 4px;
 }
-/* The reader's foot (DR2-10): the note and the moves in one block that stays at the sheet's bottom,
-   the note above the moves; while the note is being typed the moves step aside for it. */
+/* The reader's foot (DR2-10): the note stays at the sheet's bottom. */
 .p-read .ev-reader-foot {
   position: sticky;
   bottom: 0;
@@ -2082,31 +2074,11 @@
   /* The sheet's own padding below stays covered, so no line shows under the foot. */
   box-shadow: 0 24px 0 var(--sheet);
 }
-/* Its send button counts too: a press on it moved focus off the box, the moves came back and pushed
-   the button up from under the finger, and the note was never sent. */
-.p-read .ev-reader-foot:has(.ev-reader-note :focus) .ev-reader-decide {
-  display: none;
-}
-.p-read .ev-reader-decide .btn {
-  min-height: 44px;
-}
-/* At phone width the count and its notice take the row above the moves, which share the next: beside
-   two buttons the notice was squeezed to a word per line. */
-.p-read .ev-reader-decide {
-  flex-wrap: wrap;
-}
-.p-read .ev-reader-seen {
-  flex: 1 0 100%;
-  margin-right: 0;
-}
-.p-read .ev-reader-decide .btn {
-  flex: 1 1 0;
-}
 .p-read .ev-reader-note {
   padding-top: 8px;
 }
-/* Untouched, the note box is one line, its words and its button waiting for a tap (P5-R3-7): with
-   the moves it took 45% of a 412 x 784 phone, and a picture compared showed as a strip. */
+/* Untouched, the note box is one line, its words and its button waiting for a tap (P5-R3-7): it took
+   the room a picture compared needs. */
 .p-read .ev-reader-note[data-idle]:not(:focus-within) {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -2118,10 +2090,6 @@
   height: 44px;
   min-height: 44px;
   resize: none;
-}
-/* While two pictures are compared, what a comment does waits under the count: the pictures first. */
-.p-read .ev-reader:has(.ev-compare) .ev-reader-notice {
-  display: none;
 }
 .p-read .ev-reader-note .btn {
   min-height: 44px;
@@ -2513,12 +2481,10 @@
     min-width: 0;
     font-size: 15px;
   }
-  /* the reader on its side: the picture first. Its foot keeps only the two moves; the dots, the
-     note box and the count wait for an upright phone (they took the whole window, and the file
-     none of it) */
+  /* the reader on its side: the picture first. The dots and the note box wait for an upright phone
+     (they took the whole window, and the file none of it) */
   .p-read .ev-lane,
-  .p-read .ev-reader-note,
-  .p-read .ev-reader-seen {
+  .p-read .ev-reader-note {
     display: none;
   }
   .p-read .ev-reader-bar .btn,
