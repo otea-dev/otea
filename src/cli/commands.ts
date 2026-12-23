@@ -292,6 +292,7 @@ import {
 } from '../app/repos.ts';
 import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
+import { shotAdvice } from '../app/shots.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
 import { approvedTipOf, movedTipOf, noChangeOf, repeatsLastRound } from '../app/tips.ts';
@@ -328,6 +329,7 @@ import {
 import { DROPPED_NAME, reviewAgainText, wayByName } from '../core/board/next.ts';
 import { askedWaitText } from '../core/board/questions.ts';
 import { attachedPart, fieldsByName, partByName, stateName } from '../core/board/reading.ts';
+import { type ShotFinding, shotLines } from '../core/board/shots-advice.ts';
 import type { Lang } from '../core/board/template-words.ts';
 import { isSetKey, LANGS, LISTED_KEYS, TEMPLATE_SETS, TEMPLATES } from '../core/board/templates.ts';
 import { isDiagramJson, parseDiagram } from '../core/diagram.ts';
@@ -3215,6 +3217,9 @@ const handoffCommand: Command = {
     // nothing in and says the same command is to be run again.
     let one = oneCommandOf(input);
     let paperwork: string[] = [];
+    // The captures this command attaches that the review could not compare with the ones they follow:
+    // read before the handoff makes them a round, and said in its answer. Never a reason to refuse.
+    let unlike: ShotFinding[] = [];
     let alreadyHanded = false;
     // Every handoff that asks for the review of a branch, in a project where Otea runs the checks the
     // person accepted, goes through them, however it is written: also the plain one, of an agent that
@@ -3317,8 +3322,14 @@ const handoffCommand: Command = {
             if (checked.checked) one = { ...one, checked: checked.checked };
           }
           const doing = one;
-          const rest = (await withAgentWhile(input, (project) => doPaperwork(project, doing, who)))
-            .lines;
+          const done = await withAgentWhile(input, (project) => doPaperwork(project, doing, who));
+          // The files are attached: opening the project to read them again never fails the command.
+          try {
+            unlike = withAgent(input, (project) => shotAdvice(project, id, done.files ?? []));
+          } catch {
+            unlike = [];
+          }
+          const rest = done.lines;
           // What the first half already said (the commit, or that there was nothing new to commit) is
           // said once: after it committed, the second finds nothing new and has nothing to add.
           const made = before.some((line) => line.startsWith('Committed '));
@@ -3352,7 +3363,9 @@ const handoffCommand: Command = {
             : paperwork.length > 0
               ? `\n${alreadyDone(paperwork)}`
               : '';
-          throw new OteaError(error.code, `${again(error.message)}${said}`, error.details);
+          const taken = shotLines(unlike, { id: input.args[0] ?? '', handed: false });
+          const also = taken.map((line) => `\n${line}`).join('');
+          throw new OteaError(error.code, `${again(error.message)}${said}${also}`, error.details);
         }
         throw error;
       }
@@ -3408,13 +3421,19 @@ const handoffCommand: Command = {
     // Landed on the remote while the person's local base stayed behind: said plainly, to hand on.
     const behind = localBehindAfter(input.cwd, input.args[0] ?? '');
     const landedLine = behind ? localBehindText(input.args[0] ?? '', behind) : undefined;
+    const advice = shotLines(unlike, { id: input.args[0] ?? '', handed: true });
     // --wait: the same command goes on to wait for the person, when the item now waits for their
     // review; the lines after it are what happened, never the «wait again» of a handoff.
     if (input.flag('wait') && (await inReview(input, input.args[0] ?? ''))) {
       return waitForItem(input, input.args[0] ?? '', {
-        data: { ...(moved.data as object), ...(warning ? { warning } : {}) },
+        data: {
+          ...(moved.data as object),
+          ...(warning ? { warning } : {}),
+          ...(advice.length > 0 ? { advice } : {}),
+        },
         lines: [
           ...paperwork,
+          ...advice,
           moved.text,
           ...(said ? [said] : []),
           ...(warning ? [warning] : []),
@@ -3429,9 +3448,11 @@ const handoffCommand: Command = {
         ...(warning ? { warning } : {}),
         ...(said ? { unchanged: said } : {}),
         ...(behind ? { localBehind: behind } : {}),
+        ...(advice.length > 0 ? { advice } : {}),
       },
       text: [
         ...paperwork,
+        ...advice,
         moved.text,
         ...(said ? [said] : []),
         ...(warning ? [warning] : []),
@@ -5405,13 +5426,18 @@ const attach: Command = {
           ? diagramNote(evidenceInput.path, evidence)
           : '';
       const diff = evidence.diffNote === undefined ? '' : `\n${evidence.diffNote}`;
-      const text = `${formatEvidence(shown)}${same}${diff}${drawn}${ticked ? `\n${ticked.text}` : ''}`;
+      // A capture the review could not compare with the one it follows, said at once.
+      const found = shotAdvice(project, evidence.itemId, [evidence.id]);
+      const advice = shotLines(found, { id: evidence.itemId, handed: false });
+      const unlike = advice.map((line) => `\n${line}`).join('');
+      const text = `${formatEvidence(shown)}${same}${diff}${drawn}${unlike}${ticked ? `\n${ticked.text}` : ''}`;
       return withNotes(project, evidence.itemId, {
         // --json and MCP read the diagram's refusal to be drawn too.
         data: {
           ...data,
           ...(ticked ? { ticked } : {}),
           ...(drawn ? { cannotDraw: drawn.trim() } : {}),
+          ...(advice.length > 0 ? { advice } : {}),
         },
         text,
       });
