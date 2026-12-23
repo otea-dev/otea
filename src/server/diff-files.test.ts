@@ -8,8 +8,9 @@ import { liveBoardOf } from '../app/next.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { cliAt, declareProfiles, type TempRepo, tempGitRepo } from '../cli/testing.ts';
 import { stateOf } from '../core/board/engine.ts';
+import { isOteaActor } from '../core/item.ts';
 import { selectEvents, selectEvidence, updateItemState } from '../store/queries.ts';
-import { diffFiles } from './diff-files.ts';
+import { diffFiles, patchArgs } from './diff-files.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from './testing.ts';
 
@@ -41,6 +42,12 @@ describe('GET /api/items/:id/diff-files', () => {
     return ((await response.json()) as { mismatch: unknown }).mismatch;
   };
 
+  // The item's diffs that are the branch's: Otea's own, or one it says it computed the same as.
+  const branchDiffs = () =>
+    selectEvidence(project.db, 'CAM-1').filter(
+      ({ actor, computed }) => isOteaActor(actor) || computed !== undefined,
+    );
+
   // `template`: the board; `branch`: its Rama, main for a board kept on main. The item is put in
   // its first step, claimed (which records where main stood), worked on, and handed off.
   const handOff = async (
@@ -48,7 +55,7 @@ describe('GET /api/items/:id/diff-files', () => {
     branch: string,
     diff: () => string,
     // What the item's work is: two files, unless the test says otherwise.
-    work: () => void = () => {
+    work: () => unknown = () => {
       change('b.txt', 'regar\n');
       change('c.txt', 'regar\n');
     },
@@ -88,7 +95,7 @@ describe('GET /api/items/:id/diff-files', () => {
     }
     expect((await otea('claim', 'CAM-1')).code).toBe(0);
     if (branch !== 'main') git('checkout', '-q', '-b', branch);
-    work();
+    await work();
     writeFileSync(join(repo.dir, 'regar.diff'), diff());
     expect((await otea('attach', 'CAM-1', 'regar.diff')).code).toBe(0);
     const handed = await otea('handoff', 'CAM-1', '--note', 'regar');
@@ -160,10 +167,31 @@ describe('GET /api/items/:id/diff-files', () => {
         ({ type }) => type === 'transitioned',
       );
       expect(Date.parse(own[0]?.createdAt ?? '')).toBeLessThan(Date.parse(handoff?.at ?? ''));
-      // It is the last diff of the item: the one the review opens on.
-      expect(selectEvidence(project.db, 'CAM-1').at(-1)?.id).toBe(own[0]?.id);
+      // It is the one diff of the item that is the branch's: the one its page opens on.
+      expect(branchDiffs().map(({ id }) => id)).toEqual([own[0]?.id]);
       // And the attached one is still compared with the branch, not with itself.
       expect(await mismatch()).toEqual({ diff: [], landed: ['b.txt', 'c.txt'] });
+    });
+
+    // The equal diff the agent attached is the branch's; one of theirs attached after it is not.
+    it('keeps the equal diff the agent attached as the branch’s, with another after it', async () => {
+      await handOff(
+        template,
+        branch,
+        () => '@@ -1 +1 @@\n-nothing really\n+invented\n',
+        async () => {
+          change('b.txt', 'regar\n');
+          change('c.txt', 'regar\n');
+          const equal = execFileSync('git', patchArgs([range], 3), { cwd: repo.dir });
+          writeFileSync(join(repo.dir, 'equal.diff'), equal);
+          const quill = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
+          const attached = await quill('attach', 'CAM-1', 'equal.diff');
+          expect(attached.code, attached.err).toBe(0);
+        },
+      );
+      const all = selectEvidence(project.db, 'CAM-1');
+      expect(all.map(({ filename }) => filename)).toEqual(['equal.diff', 'regar.diff']);
+      expect(branchDiffs().map(({ filename }) => filename)).toEqual(['equal.diff']);
     });
 
     // D-492953: the attached diff named the right file and showed other lines (`+Make the buy

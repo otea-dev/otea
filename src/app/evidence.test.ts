@@ -13,9 +13,17 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MAX_EVIDENCE_BYTES } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
+import { parsePreset } from '../core/preset.ts';
 import { evidencePreset } from '../core/testing.ts';
+import { selectEvidence } from '../store/queries.ts';
 import { addCollection } from './collections.ts';
-import { type AttachInput, attachEvidence, evidenceDir, evidenceFile } from './evidence.ts';
+import {
+  type AttachInput,
+  attachEvidence,
+  evidenceDir,
+  evidenceFile,
+  recordBranchDiff,
+} from './evidence.ts';
 import { createItem, getItem, moveItem, showItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import type { Project } from './project.ts';
@@ -297,6 +305,73 @@ describe('attachEvidence to a type that places evidence modules', () => {
     expect(shown.evidence.map(({ filename, module }) => [filename, module])).toEqual([
       ['home.png', 'mockup'],
       ['old.png', 'screens'],
+    ]);
+  });
+});
+
+describe('Otea’s own diff beside one the agent attached', () => {
+  const PRESET = `
+preset: patches
+preset_version: 1
+fields:
+  title: { module: text, required: create }
+workflow:
+  initial: open
+  states: { open: { turn: agent }, review: { turn: human }, closed: { turn: none, closes: done } }
+  transitions:
+    - { from: open, to: review, by: agent }
+    - { from: review, to: closed, by: human }
+types:
+  fix:
+    label: Fix
+    layout:
+      evidence: [{ module: diff }, { module: files }]
+`;
+  const TEXT = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-one\n+two\n';
+  let project: Project;
+
+  beforeEach(() => {
+    const root = mkdtempSync(join(tmpdir(), 'otea-evidence-'));
+    project = projectOf(root, memoryContext(parsePreset(PRESET)));
+    addCollection(project, { name: 'patches', preset: 'patches' });
+    createItem(project, { collection: 'patches', title: 'One', actor: claude }, at(T0));
+  });
+
+  afterEach(() => {
+    project.db.close();
+    rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  const afterAttaching = (module: string) => {
+    const path = join(project.root, 'mine.diff');
+    writeFileSync(path, TEXT);
+    attachEvidence(
+      project,
+      { id: 'PATCHES-1', path, module, actor: claude, channel: 'cli' },
+      at(T5),
+    );
+    // Handed in: the round that holds it is the one Otea looks in.
+    moveItem(project, { id: 'PATCHES-1', to: 'review', actor: claude, channel: 'cli' }, at(T5));
+    recordBranchDiff(
+      project,
+      'PATCHES-1',
+      { bytes: Buffer.from(TEXT), commit: 'a'.repeat(40), branch: 'fix/one', base: 'main' },
+      at(T5),
+    );
+    return selectEvidence(project.db, 'PATCHES-1').map(({ filename, module }) => [
+      filename,
+      module,
+    ]);
+  };
+
+  it('keeps no second file where the Diff part already holds the same', () => {
+    expect(afterAttaching('diff')).toEqual([['mine.diff', 'diff']]);
+  });
+
+  it('puts its own in the Diff part when the equal one went to another part', () => {
+    expect(afterAttaching('files')).toEqual([
+      ['mine.diff', 'files'],
+      ['otea-branch-aaaaaaa.diff', 'diff'],
     ]);
   });
 });

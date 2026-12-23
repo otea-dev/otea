@@ -68,15 +68,22 @@ export function diffFiles(text: string): string[] {
   return [...paths].filter(Boolean).sort();
 }
 
-// Git's output for paths, as it is (with -z, NUL-separated): never trimmed, since a name may begin
-// or end with a space, which `git` of diff-tip.ts, made for hashes and counts, would cut.
-function gitPaths(cwd: string, ...args: string[]): Promise<string | undefined> {
+// Git's output as its bytes, for paths and patches: never trimmed, since a name may begin or end with
+// a space, which `git` of diff-tip.ts, made for hashes and counts, would cut; never decoded, since a
+// patch holds a file's lines in whatever encoding the file has.
+function gitBytes(cwd: string, ...args: string[]): Promise<Buffer | undefined> {
   return new Promise((resolve) => {
     execFile(
       'git',
       args,
-      { cwd, encoding: 'utf8', timeout: 20_000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
-      (error, stdout) => resolve(error ? undefined : String(stdout)),
+      {
+        cwd,
+        encoding: 'buffer',
+        timeout: 20_000,
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+      },
+      (error, stdout) => resolve(error ? undefined : stdout),
     );
   });
 }
@@ -144,6 +151,26 @@ export function changedLines(text: string): string[] {
   return out.sort();
 }
 
+// The base a branch's work is compared with: of the remote's `base` and the local one, the one `tip`
+// holds the fewest commits over; undefined when git has neither or cannot tell.
+export async function nearestBase(
+  cwd: string,
+  tip: string,
+  base: string,
+): Promise<{ base: string; count: number } | undefined> {
+  let nearest: { base: string; count: number } | undefined;
+  for (const candidate of [`origin/${base}`, base]) {
+    if (
+      (await tryGit(cwd, 'rev-parse', '--verify', '--quiet', `${candidate}^{commit}`)) === undefined
+    )
+      continue;
+    const count = await commitsOver(cwd, candidate, tip);
+    if (count !== undefined && (nearest === undefined || count < nearest.count))
+      nearest = { base: candidate, count };
+  }
+  return nearest;
+}
+
 // `from`: where git compared from; `twoDot`: the range is `from..tip` (work done on the base
 // itself), not the branch's `from...tip`.
 type Landed = { files: string[]; range: string[]; from: string; twoDot: boolean };
@@ -176,25 +203,12 @@ async function landedFiles(
     }
     range = [`${from}`, tip];
   } else {
-    let nearest: number | undefined;
-    for (const candidate of [`origin/${base}`, base]) {
-      if (
-        (await tryGit(cwd, 'rev-parse', '--verify', '--quiet', `${candidate}^{commit}`)) ===
-        undefined
-      )
-        continue;
-      const count = await commitsOver(cwd, candidate, tip);
-      if (count !== undefined && (nearest === undefined || count < nearest)) {
-        nearest = count;
-        from = candidate;
-      }
-    }
+    from = (await nearestBase(cwd, tip, base))?.base;
     range = [`${from}...${tip}`];
   }
   if (from === undefined) return undefined;
-  // The names as git has them whatever the person's config says (no quoting, no mnemonic prefix,
-  // no external diff tool), NUL-separated.
-  const out = await gitPaths(
+  // The names as git has them: no quoting, no mnemonic prefix, no external diff tool, NUL-separated.
+  const out = await gitBytes(
     cwd,
     '-c',
     'core.quotePath=false',
@@ -210,16 +224,17 @@ async function landedFiles(
   return out === undefined
     ? undefined
     : {
-        files: [...new Set(out.split('\0').filter(Boolean))].sort(),
+        files: [...new Set(out.toString('utf8').split('\0').filter(Boolean))].sort(),
         range,
         from,
         twoDot: branch === base,
       };
 }
 
-// The arguments of a patch Otea computes, whatever the person's git config says. The diff the review
-// reads and the one `handoff --commit` attaches are both made with them, so the same work gives the
-// same bytes and is kept once.
+// The arguments of a patch Otea computes. The diff the review reads and the one `handoff --commit`
+// attaches are both made with them, over the same base (`nearestBase`), so the same work gives the
+// same bytes and is kept once. They fix the settings that change how a path or a rename is written;
+// the person's other settings of git (the algorithm, a textconv) apply to both alike.
 export const patchArgs = (range: readonly string[], context: number): string[] => [
   '-c',
   'core.quotePath=false',
@@ -236,14 +251,14 @@ export const patchArgs = (range: readonly string[], context: number): string[] =
 ];
 
 // The patch of the work handed off.
-function landedPatch(cwd: string, { range }: Landed, context: number): Promise<string | undefined> {
-  return gitPaths(cwd, ...patchArgs(range, context));
+function landedPatch(cwd: string, { range }: Landed, context: number): Promise<Buffer | undefined> {
+  return gitBytes(cwd, ...patchArgs(range, context));
 }
 
 // The lines the work handed off changes, as `changedLines` has them for an attached diff.
 async function landedLines(cwd: string, found: Landed): Promise<string[] | undefined> {
   const out = await landedPatch(cwd, found, 0);
-  return out === undefined ? undefined : changedLines(out);
+  return out === undefined ? undefined : changedLines(out.toString('utf8'));
 }
 
 // What the review reads as the diff of an item handed off on a branch (D-492953): git's own diff of
@@ -254,7 +269,7 @@ export async function branchDiffOf(
   project: Project,
   id: string,
 ): Promise<
-  { text: string; commit: string; branch: string; base: string; range: string } | undefined
+  { bytes: Buffer; commit: string; branch: string; base: string; range: string } | undefined
 > {
   const item = getItem(project, id);
   const board = liveBoardOf(project, item.collection);
@@ -269,13 +284,13 @@ export async function branchDiffOf(
   if (!tip || tip.unchanged) return undefined;
   const found = await landedFiles(project, item.id, tip.commit, branch, base);
   if (found === undefined) return undefined;
-  const text = await landedPatch(project.root, found, 3);
-  if (text === undefined || text === '') return undefined;
+  const bytes = await landedPatch(project.root, found, 3);
+  if (bytes === undefined || bytes.length === 0) return undefined;
   // The range git really compared, for the caption: work done on the base itself is compared from
   // where the base stood at the claim, never `main...main`, which prints nothing.
   const short = (sha: string) => (/^[0-9a-f]{40}$/.test(sha) ? sha.slice(0, 7) : sha);
   const range = `${short(found.from)}${found.twoDot ? '..' : '...'}${tip.commit.slice(0, 7)}`;
-  return { text, commit: tip.commit, branch, base, range };
+  return { bytes, commit: tip.commit, branch, base, range };
 }
 
 // Otea's own diff file of an item: kept by Otea at the handoff (app/evidence.ts recordBranchDiff).
