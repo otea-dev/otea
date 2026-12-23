@@ -357,12 +357,17 @@ jobs:
           test "$CHANGES" = "success"
           test "$RESULT" = "success" || { test "$RESULT" = "skipped" && test "$FULL" = "false"; }
 
-  # package.json engines says node >=22.18, so the oldest supported Node runs on every pull request
-  # too. Ubuntu only, to keep the cost low, in the same two parts as the Linux check above. Not a
-  # required check.
+  # package.json engines says node >=22.18, so the oldest supported Node is checked too: on a push
+  # to main, on the release pull request and by hand (release-please.yml starts this workflow that
+  # way on the release branch), never on another pull request. npm-publish.yml runs the whole suite
+  # on Node 22 before a release. Ubuntu only, to keep the cost low, in two parts. Not a required
+  # check.
   check-node-22:
     needs: [changes, release-text]
-    if: needs.changes.outputs.full != 'false'
+    if: >-
+      needs.changes.outputs.full != 'false'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      || startsWith(github.head_ref, 'release-please--'))
     strategy:
       fail-fast: false
       matrix:
@@ -407,11 +412,15 @@ jobs:
           node scripts/try-package.mjs "$RUNNER_TEMP/pack"
 
   # `check (node 22)` is the one name for the two parts above: green only when both are, or when
-  # they were skipped because only texts changed.
+  # they were skipped because only texts changed. Where the parts are not meant to run (another pull
+  # request, the merge queue) it is skipped with them, so it says nothing it did not check.
   check-node-22-gate:
     name: check (node 22)
     needs: [changes, release-text, check-node-22]
-    if: ${{ always() }}
+    if: >-
+      always()
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      || startsWith(github.head_ref, 'release-please--'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
