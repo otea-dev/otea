@@ -13,10 +13,12 @@ on:
 permissions:
   contents: read
 
-# A newer run of the same pull request or branch cancels the one before it. Pushes to main are each
-# their own group: every merged commit is checked (but see check-macos).
+# A newer run of the same pull request or branch cancels the one before it, main included: a
+# superseded commit held the runners, and no other workflow waits on main's runs. Its gate jobs
+# report red. A push therefore runs every job (see `changes`): the newer run also checks what the
+# cancelled one did not finish.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || github.event_name }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -72,16 +74,14 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           base=""
           case "$EVENT" in
             pull_request) base="$PR_BASE" ;;
-            push) base="$PUSH_BEFORE" ;;
             merge_group) base="$QUEUE_BASE" ;;
           esac
-          # No base to compare with (a manual run, a new branch) or no files: run everything.
+          # No base to compare with (a push to main, a manual run) or no files: run everything.
           # --no-renames: a moved file counts where it was and where it is.
           if [ -z "$base" ] || ! git diff --name-only --no-renames "$base" HEAD > changed.txt 2>/dev/null \
             || [ ! -s changed.txt ]; then
@@ -273,10 +273,8 @@ jobs:
   # exactly what `npm run check` and the try of the package run. A part takes 15 to 20 minutes, the
   # runners differing that much; in two parts the slower one took up to 30. vitest cuts the shards
   # by file, not by time.
-  #
-  # Each part has its own concurrency group (a group holds one waiting job: sharing one, the
-  # parts of a run would cancel one another). On main a newer push takes the place of a part still
-  # waiting; one already running ends. A superseded part leaves that commit's `check (macos)` red.
+  # The `processes` step has a limit of its own, shorter than the job's: a step cut by it leaves
+  # its log, and a job cut by the job's limit left none.
   # No `name:`, for the reason said at check-windows.
   check-macos:
     strategy:
@@ -285,9 +283,6 @@ jobs:
         part: [part 1 of 3, part 2 of 3, part 3 of 3]
     needs: [changes, release-text]
     if: needs.changes.outputs.full != 'false'
-    concurrency:
-      group: ci-macos-${{ github.ref }}-${{ matrix.part }}
-      cancel-in-progress: false
     runs-on: macos-26-intel
     timeout-minutes: 35
     env:
@@ -311,6 +306,7 @@ jobs:
       - if: env.PART == '1'
         run: npx vitest run --project unit
       - if: env.PART != '1'
+        timeout-minutes: 29
         run: npx vitest run --project processes --shard=$((PART - 1))/2
       - if: env.PART == '1'
         run: npm run build:ui
