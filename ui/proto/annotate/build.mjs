@@ -34,12 +34,15 @@ function told(language) {
 
 try {
   await drawSamples(samples);
+  // The sample task, as a throwaway desk answered for it.
+  const task = receives && join(receives, 'task.json');
   const data = {
     samples: ['checkout.png', 'order-history.png'].map((name) => ({
       name,
       url: png(join(samples, name)),
     })),
     desk: { es: told('es'), en: told('en') },
+    task: task && existsSync(task) ? JSON.parse(readFileSync(task, 'utf8')) : null,
   };
   const out = join(work, 'dist');
   await build({

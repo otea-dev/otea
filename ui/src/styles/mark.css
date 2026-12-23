@@ -372,6 +372,10 @@
     min-height: 44px;
     margin-top: 0;
   }
+  /* A finger's room between one cross and the next. */
+  .zm-list li + li {
+    margin-top: 8px;
+  }
   /* On the narrowest phones the picture's name has a row of its own. */
   @media (max-width: 360px) {
     .zm-head {
@@ -616,22 +620,49 @@
 .zm-pen .zm-stored:hover .zm-badge {
   box-shadow: 0 0 0 2px var(--you);
 }
-.ev-stage > .zm-pen {
+/* As wide as its picture and no more, so the pencil stands on the picture itself. */
+.ev-shot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.ev-stage > .zm-pen,
+.ev-shot > .zm-pen {
   position: absolute;
   right: 4px;
   bottom: 4px;
   z-index: 1;
 }
-/* The phone's item: over the picture's well (102px tall), never over the file's name. */
+/* A very long capture on the item's page: its top, at a width it reads at, fading where it goes on.
+   The reader and the editor show it whole. */
+.ev-shot[data-crop] {
+  width: min(100%, 390px);
+}
+.ev-shot[data-crop] > .fig-open {
+  width: 100%;
+  max-height: 420px;
+  overflow: hidden;
+}
+.ev-shot[data-crop] img.ev-img {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  -webkit-mask-image: linear-gradient(#000 340px, transparent 420px);
+  mask-image: linear-gradient(#000 340px, transparent 420px);
+}
+/* The phone's item: the two cards of a row end at the same height, and the lines that may stand
+   under them start together. */
 .p-shot-cell {
   position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
   min-width: 0;
 }
-.p-shot-cell > .p-shot {
-  flex: 1;
-}
+/* Over the picture's well (102px tall), never over the file's name. */
 .p-shot-cell > .zm-pen {
   position: absolute;
   right: 0;

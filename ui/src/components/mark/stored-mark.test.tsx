@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PictureMarks } from '../../../../src/core/marks.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
@@ -6,7 +7,9 @@ import type { FileDraft } from '../../intake-files.ts';
 import { type Mounted, mount, press, settle } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
 import { AttachFile } from '../../views/detail/Body.tsx';
-import { ImageSingle } from '../evidence/ImageViews.tsx';
+import { EvidenceList } from '../EvidenceList.tsx';
+import { ImageGallery, ImageSingle, OpenFile } from '../evidence/ImageViews.tsx';
+import { READ_AT } from '../evidence/reader-pick.ts';
 import type { Marking } from './marks.ts';
 
 // A picture the person attached to an item is stored at once and carries the pencil afterwards.
@@ -175,14 +178,65 @@ describe('a picture the person attached', () => {
       await settle();
       return page.root.querySelector('.zm-seen')?.textContent;
     };
-    expect(await said({ state: 'given', agent: 'sol' })).toBe('sol received them.');
+    expect(await said({ state: 'given', agent: 'sol' })).toBe('sol received your marks.');
     expect(await said({ state: 'next', agent: 'sol' })).toBe(
-      'sol receives them at its next command.',
+      'sol receives your marks at its next command.',
     );
     expect(await said({ state: 'done', agent: 'sol' })).toBe(
-      'sol already handed this in: it receives them if it runs another command, and so does whoever takes the item next.',
+      'sol already handed this in: it receives your marks if it runs another command, and so does whoever takes the item next.',
     );
-    expect(await said({ state: 'waits' })).toBe('Whoever takes this item reads them.');
-    expect(await said({ state: 'unread' })).toBe('No agent read them.');
+    expect(await said({ state: 'waits' })).toBe('Whoever takes this item reads your marks.');
+    expect(await said({ state: 'unread' })).toBe('No agent read your marks.');
+  });
+});
+
+const loaded = async (width: number, height: number) => {
+  const img = one<HTMLImageElement>('img');
+  Object.defineProperty(img, 'naturalWidth', { value: width, configurable: true });
+  Object.defineProperty(img, 'naturalHeight', { value: height, configurable: true });
+  await act(async () => {
+    img?.dispatchEvent(new Event('load'));
+  });
+};
+// The item's page offers the reader; inside the reader there is none to offer.
+const onPage = (children: ReactNode) => (
+  <OpenFile.Provider value={() => undefined}>{children}</OpenFile.Provider>
+);
+
+describe('a very long capture', () => {
+  it('shows its top on the item page, cut, with the pencil on the picture', async () => {
+    page = mount(onPage(<ImageSingle evidence={picture({ markable: true })} />));
+    await loaded(390, 4000);
+    expect(one('.ev-shot[data-crop] img')).not.toBeNull();
+    expect(one('.ev-shot[data-crop] button.zm-stored')).not.toBeNull();
+  });
+
+  it('does so in the list of files on the item page, where a tap reads it whole', async () => {
+    page = mount(<EvidenceList evidence={[picture({ markable: true })]} canWrite />);
+    await loaded(390, 4000);
+    const asked = vi.fn();
+    window.addEventListener(READ_AT, asked);
+    expect(one('.ev-shot[data-crop] img')).not.toBeNull();
+    await tap('.ev-shot[data-crop] .fig-open');
+    window.removeEventListener(READ_AT, asked);
+    const [event] = asked.mock.calls.flat() as CustomEvent[];
+    expect(event?.detail).toEqual({ evidence: 7 });
+  });
+
+  it('does the same in a gallery', async () => {
+    page = mount(onPage(<ImageGallery evidence={[picture({ markable: true })]} label="shots" />));
+    await loaded(390, 4000);
+    expect(one('.ev-shot[data-crop] button.zm-stored')).not.toBeNull();
+  });
+
+  it('is shown whole in the reader, and a screen-sized capture everywhere', async () => {
+    page = mount(<ImageSingle evidence={picture({ markable: true })} />);
+    await loaded(390, 4000);
+    expect(one('[data-crop]')).toBeNull();
+    page.unmount();
+    page = mount(onPage(<ImageSingle evidence={picture({ markable: true })} />));
+    await loaded(390, 844);
+    expect(one('[data-crop]')).toBeNull();
+    expect(one('.ev-shot button.zm-stored')).not.toBeNull();
   });
 });

@@ -106,3 +106,24 @@ body {
   border-radius: 24px;
   background: var(--sheet);
 }
+/* The task's page stands as it does on the desk: a pane that scrolls by itself. Its transform holds
+   what the app fixes to the window (the phone's bar) inside the pane. */
+.px[data-mode="task"] {
+  max-width: 900px;
+}
+.px-sheet {
+  position: relative;
+  height: min(80dvh, 900px);
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  transform: translateZ(0);
+}
+.px[data-framed] {
+  padding: 0;
+}
+.px[data-framed] .px-sheet {
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+}

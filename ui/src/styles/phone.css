@@ -1441,7 +1441,15 @@
   border-radius: 10px;
   overflow: hidden;
   background: var(--fig);
+}
+/* The card's edge, drawn over the picture and its name: all the way round. */
+.p-shot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   box-shadow: inset 0 0 0 1px var(--fig-line);
+  pointer-events: none;
 }
 /* The whole picture, never a crop of it (a tall phone capture lost its top and foot): it sits in the
    well above the caption's strip, which no longer lies over it. */
@@ -1450,6 +1458,14 @@
   width: 100%;
   height: 102px;
   object-fit: contain;
+}
+/* Only a whole page, far longer than a screen, is cut: fitted to the height it was a thread nobody
+   could read. Its top, across the card, fading where it goes on; the reader shows it whole. */
+.p-shot img[data-tall] {
+  object-fit: cover;
+  object-position: top;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent);
+  mask-image: linear-gradient(#000 55%, transparent);
 }
 .p-shot .ev-freed-thumb {
   min-height: 102px;

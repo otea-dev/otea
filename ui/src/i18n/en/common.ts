@@ -396,10 +396,10 @@ export const common = {
   'markup.goMark': 'Show mark {n} in the picture',
   'markup.saved': 'Marks saved on {name}',
   'markup.saveFailed': 'Marks not saved: {why}',
-  'markup.seen.given': '{agent} received them.',
-  'markup.seen.next': '{agent} receives them at its next command.',
+  'markup.seen.given': '{agent} received your marks.',
+  'markup.seen.next': '{agent} receives your marks at its next command.',
   'markup.seen.done':
-    '{agent} already handed this in: it receives them if it runs another command, and so does whoever takes the item next.',
-  'markup.seen.waits': 'Whoever takes this item reads them.',
-  'markup.seen.unread': 'No agent read them.',
+    '{agent} already handed this in: it receives your marks if it runs another command, and so does whoever takes the item next.',
+  'markup.seen.waits': 'Whoever takes this item reads your marks.',
+  'markup.seen.unread': 'No agent read your marks.',
 } as const;

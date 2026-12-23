@@ -403,10 +403,10 @@ export const common = {
   'markup.goMark': 'Ver la marca {n} en la imagen',
   'markup.saved': 'Marcas guardadas en {name}',
   'markup.saveFailed': 'No se guardaron las marcas: {why}',
-  'markup.seen.given': '{agent} ya las recibió.',
-  'markup.seen.next': '{agent} las recibe con su próximo comando.',
+  'markup.seen.given': '{agent} recibió tus marcas.',
+  'markup.seen.next': '{agent} recibe tus marcas con su próximo comando.',
   'markup.seen.done':
-    '{agent} ya entregó: las recibe si ejecuta otro comando, igual que quien tome el ítem después.',
-  'markup.seen.waits': 'Las lee quien tome el ítem.',
-  'markup.seen.unread': 'Ningún agente las leyó.',
+    '{agent} ya entregó: recibe tus marcas si ejecuta otro comando, igual que quien tome el ítem después.',
+  'markup.seen.waits': 'Quien tome el ítem lee tus marcas.',
+  'markup.seen.unread': 'Ningún agente leyó tus marcas.',
 } satisfies Partial<Catalog>;

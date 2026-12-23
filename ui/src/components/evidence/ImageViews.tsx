@@ -2,6 +2,7 @@ import {
   createContext,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type SyntheticEvent,
   useContext,
   useRef,
@@ -18,28 +19,23 @@ import { stepWithArrows } from './arrows.ts';
 import { BoxMarks } from './box-marks.ts';
 import { FileMeta } from './FileMeta.tsx';
 import { ItemReview } from './item-evidence.ts';
-import { Pic } from './Pic.tsx';
+import { isTall, Pic } from './Pic.tsx';
 
 function altOf(evidence: Evidence): string {
   return evidence.caption ?? evidence.filename;
 }
 
-// A capture this much taller than wide is a whole page, not a screen: a phone's 390 x 844 is 2.2.
-export const TALL = 3;
-
 // What a picture needs to say it is tall (a full-page capture): the reader fits it to the width and
-// scrolls it down, where fitting the height left a sliver 130 px wide.
-function useTall(): {
+// scrolls it down, and the item's page shows its top, where fitting the height left a sliver 130 px
+// wide.
+function useTall(id: number | undefined): {
   'data-tall'?: '';
   onLoad: (event: SyntheticEvent<HTMLImageElement>) => void;
 } {
-  const [tall, setTall] = useState(false);
+  const [tall, setTall] = useState<number>();
   return {
-    ...(tall ? { 'data-tall': '' as const } : {}),
-    onLoad: (event) => {
-      const { naturalWidth, naturalHeight } = event.currentTarget;
-      setTall(naturalWidth > 0 && naturalHeight > naturalWidth * TALL);
-    },
+    ...(tall !== undefined && tall === id ? { 'data-tall': '' as const } : {}),
+    onLoad: (event) => setTall(isTall(event.currentTarget) ? id : undefined),
   };
 }
 
@@ -59,9 +55,19 @@ function useOpener(evidence: Evidence | undefined): { onOpen?: () => void; openL
     : {};
 }
 
+// A picture with what stands on it (the pencil), as wide as the picture and no more; `crop`: only
+// the top of a very long one, at a width it reads at (the reader shows it whole).
+function Shot({ crop, children }: { crop: boolean; children: ReactNode }) {
+  return (
+    <div className="ev-shot" data-crop={crop ? '' : undefined}>
+      {children}
+    </div>
+  );
+}
+
 export function ImageSingle({ evidence }: { evidence: Evidence }) {
   const fileUrl = useFileUrl();
-  const tall = useTall();
+  const tall = useTall(evidence.id);
   const opener = useOpener(evidence);
   const marks = useContext(BoxMarks)?.get(evidence.id);
   // The overlay takes the size of the picture as it loaded: the pixels its boxes are in are the
@@ -83,37 +89,49 @@ export function ImageSingle({ evidence }: { evidence: Evidence }) {
     />
   );
   const shown = natural ?? (marks ? { width: marks.width, height: marks.height } : null);
+  // On the item's page (where the reader is offered) a very long capture shows its top. One with
+  // boxes drawn over it stays whole: the boxes may be anywhere on it.
+  const onPage = opener.onOpen !== undefined && !marks;
+  const content = (
+    <>
+      {marks ? (
+        // The overlay has the picture's own pixels, and the picture's frame clips it.
+        <span className="wl-frame">
+          {picture}
+          <svg
+            className="wl-marks"
+            viewBox={`0 0 ${shown?.width ?? marks.width} ${shown?.height ?? marks.height}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            focusable="false"
+          >
+            {marks.boxes.map((box, at) => (
+              <rect
+                // biome-ignore lint/suspicious/noArrayIndexKey: boxes have no identity but their place
+                key={at}
+                x={box.x}
+                y={box.y}
+                width={box.w}
+                height={box.h}
+                data-strong={box.strong ? '' : undefined}
+              />
+            ))}
+          </svg>
+        </span>
+      ) : (
+        picture
+      )}
+      <StoredMark evidence={evidence} />
+    </>
+  );
   return (
     <figure className="ev-figure">
       <div className="ev-stage well">
-        {marks ? (
-          // The overlay has the picture's own pixels, and the picture's frame clips it.
-          <span className="wl-frame">
-            {picture}
-            <svg
-              className="wl-marks"
-              viewBox={`0 0 ${shown?.width ?? marks.width} ${shown?.height ?? marks.height}`}
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              focusable="false"
-            >
-              {marks.boxes.map((box, at) => (
-                <rect
-                  // biome-ignore lint/suspicious/noArrayIndexKey: boxes have no identity but their place
-                  key={at}
-                  x={box.x}
-                  y={box.y}
-                  width={box.w}
-                  height={box.h}
-                  data-strong={box.strong ? '' : undefined}
-                />
-              ))}
-            </svg>
-          </span>
+        {onPage || evidence.markable ? (
+          <Shot crop={onPage && tall['data-tall'] !== undefined}>{content}</Shot>
         ) : (
-          picture
+          content
         )}
-        <StoredMark evidence={evidence} />
       </div>
       <figcaption>
         <FileMeta evidence={evidence} />
@@ -149,6 +167,7 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
   const index = at >= 0 ? at : evidence.length - 1;
   const current = evidence[index];
   const opener = useOpener(current);
+  const tall = useTall(current?.id);
   if (!current) return null;
   const many = evidence.length > 1;
   const earlier = roundOf ? counterpartInEarlierRound(evidence, roundOf, current) : undefined;
@@ -189,15 +208,18 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
       onKeyDown={many ? onKeyDown : undefined}
     >
       <div className="ev-stage well">
-        <Pic
-          key={current.id}
-          className="ev-img ev-set"
-          src={fileUrl(current)}
-          alt={altOf(current)}
-          name={current.filename}
-          {...opener}
-        />
-        <StoredMark key={current.id} evidence={current} />
+        <Shot crop={opener.onOpen !== undefined && tall['data-tall'] !== undefined}>
+          <Pic
+            key={current.id}
+            className="ev-img ev-set"
+            src={fileUrl(current)}
+            alt={altOf(current)}
+            name={current.filename}
+            {...opener}
+            {...tall}
+          />
+          <StoredMark key={current.id} evidence={current} />
+        </Shot>
         {many ? (
           <>
             <span className="ev-tag r" aria-live="polite">

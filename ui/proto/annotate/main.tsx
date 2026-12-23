@@ -1,5 +1,6 @@
-// The prototype's page to try it (build.mjs): the real composer, quick note and mark editor over a
-// stand-in for the server, which only shows what was sent. Dictation is simulated.
+// The prototype's page to try it (build.mjs): the task's page (task.tsx) and the assistant's box,
+// with the real composer, quick note and mark editor, over a stand-in for the server. Dictation is
+// simulated.
 
 import data from 'virtual:anotar';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -89,15 +90,26 @@ import { bytesOf, MODELS } from '../../src/voice/catalog.ts';
 import { installDictation } from '../../src/voice/controller.ts';
 import { RATE } from '../../src/voice/live.ts';
 import { mounted, seated, watchSeats } from '../../src/voice/seats.ts';
+import { seedSamples, Task, taskFetch } from './task.tsx';
 
 type Lang = 'es' | 'en';
 const query = new URLSearchParams(location.search);
 const inPhone = query.has('phone');
+const firstMode = query.get('mode') === 'talk' ? 'talk' : 'task';
 const firstTheme =
   query.get('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 
 const PAGE = {
   es: {
+    where: 'Dónde',
+    inTask: 'En la tarea',
+    inTalk: 'En el asistente',
+    taskTitle: 'Marcar una imagen que adjuntaste a una tarea',
+    taskLead:
+      'Adjunta una imagen con «Adjuntar» (o usa las de ejemplo). En su miniatura aparece el lápiz: tócalo, marca, escribe y pulsa «Listo». Las marcas quedan debajo de la imagen. El dictado está simulado y nada sale de este archivo.',
+    taskPhone:
+      'En el teléfono la página de la tarea no tiene «Adjuntar», como en la app: las imágenes ya están puestas.',
+    taskExample: 'Adjuntar las imágenes de ejemplo',
     title: 'Marcar una imagen antes de enviarla',
     lead: 'Adjunta una imagen (o pega una captura) y toca su miniatura para marcar zonas con una nota. Marcar es opcional: adjuntar y enviar funcionan como hoy. El dictado está simulado y nada sale de este archivo.',
     example: 'Adjuntar capturas de ejemplo',
@@ -119,6 +131,15 @@ const PAGE = {
     spoken: 'El margen se ve apretado.',
   },
   en: {
+    where: 'Where',
+    inTask: 'In the task',
+    inTalk: 'In the assistant',
+    taskTitle: 'Mark a picture you attached to a task',
+    taskLead:
+      'Attach a picture with “Attach” (or use the examples). Its thumbnail carries the pencil: tap it, mark, write and press “Done”. The marks stay under the picture. Dictation is simulated and nothing leaves this file.',
+    taskPhone:
+      'On the phone the task’s page has no “Attach”, as in the app: the pictures are already there.',
+    taskExample: 'Attach the example pictures',
     title: 'Mark a picture before sending it',
     lead: 'Attach a picture (or paste a screenshot) and tap its thumbnail to mark zones, each with a note. Marking is optional: attaching and sending work as today. Dictation is simulated and nothing leaves this file.',
     example: 'Attach the example screenshots',
@@ -153,8 +174,13 @@ const watch = (listener: () => void) => {
   return () => void watchers.delete(listener);
 };
 let sends = 0;
+const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = String(input instanceof Request ? input.url : input);
+  // The page's own pictures, already in it.
+  if (/^(blob|data):/.test(url)) return realFetch(input, init);
+  const task = await taskFetch(url, init, realFetch);
+  if (task) return task;
   const body = init?.body;
   let answer: unknown = {};
   if (init?.method === 'POST' && /api\/(conversation\/messages|bandeja)$/.test(url)) {
@@ -308,6 +334,7 @@ function Page() {
     window.addEventListener('resize', sized);
     return () => window.removeEventListener('resize', sized);
   }, []);
+  const [mode, setMode] = useState(firstMode);
   const words = PAGE[language];
   const desk = data.desk[language];
   const app = testApp({
@@ -315,6 +342,19 @@ function Page() {
     project: { id: 'anotar-proto', name: 'Harbor', icon: null },
     route: { view: 'hablar' },
   });
+  const where = (
+    <div className="px-controls">
+      <Seg
+        label={words.where}
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'task', label: words.inTask },
+          { value: 'talk', label: words.inTalk },
+        ]}
+      />
+    </div>
+  );
   const controls = (
     <div className="px-controls">
       <Seg
@@ -348,21 +388,44 @@ function Page() {
   );
   return (
     <AppTestProvider value={app}>
-      <main className="px">
+      <main className="px" data-mode={mode} data-framed={inPhone || undefined}>
         {inPhone ? null : (
           <>
-            <h1>{words.title}</h1>
-            <p>{words.lead}</p>
+            {where}
+            <h1>{mode === 'task' ? words.taskTitle : words.title}</h1>
+            <p>{mode === 'task' ? words.taskLead : words.lead}</p>
             {width > 720 ? controls : null}
           </>
         )}
         {view === 'phone' && !inPhone ? (
-          <iframe
-            key={`${language}-${theme}`}
-            className="px-phone"
-            title={words.phone}
-            src={`${location.pathname}?phone&lang=${language}&theme=${theme}`}
-          />
+          <>
+            {mode === 'task' ? <p>{words.taskPhone}</p> : null}
+            <iframe
+              key={`${language}-${theme}-${mode}`}
+              className="px-phone"
+              title={words.phone}
+              src={`${location.pathname}?phone&lang=${language}&theme=${theme}&mode=${mode}`}
+            />
+          </>
+        ) : mode === 'task' ? (
+          <>
+            {width > 720 ? (
+              <p>
+                <button
+                  type="button"
+                  className="btn primary sm"
+                  onClick={() =>
+                    attachExamples(document.querySelector('.ev-attach + input[type=file]'))
+                  }
+                >
+                  {words.taskExample}
+                </button>
+              </p>
+            ) : inPhone ? null : (
+              <p>{words.taskPhone}</p>
+            )}
+            <Task phone={width <= 720} />
+          </>
         ) : (
           <div>
             <h2>{words.talk}</h2>
@@ -404,6 +467,8 @@ function Page() {
 }
 
 setLanguage(query.get('lang') === 'en' ? 'en' : 'es');
+// A phone's page has no «Adjuntar»: its pictures are there from the start.
+if (window.innerWidth <= 720) seedSamples();
 trackModality();
 keepFocus();
 const root = document.getElementById('root');
