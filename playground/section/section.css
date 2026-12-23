@@ -206,10 +206,19 @@
 .dg-view {
   min-width: 0;
 }
-/* whole on the first screen of a desk, beats and file taller or not */
 .dg-stage {
   position: relative;
   height: 500px;
+}
+/* beside the beats and the file, the drawing ends where they end */
+@media (min-width: 1180px) {
+  .dg-view {
+    display: flex;
+    flex-direction: column;
+  }
+  .dg-stage {
+    flex: 1 0 500px;
+  }
 }
 .dg-caption {
   display: none;
