@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Performer } from '../core/authority.ts';
 import { OteaError } from '../core/errors.ts';
+import { OTEA_ACTOR } from '../core/item.ts';
 import { activeLease } from '../core/lease.ts';
 import { markLines, type PictureMarks } from '../core/marks.ts';
 import { checkMarks } from '../core/marks-check.ts';
@@ -25,6 +26,7 @@ import { typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
 import { evidenceFile, evidenceReadPath, refuseChanged } from './evidence.ts';
 import { type Clock, requireWritableItem, systemClock } from './items.ts';
+import { leftAt } from './presence.ts';
 import type { Project } from './project.ts';
 
 // The marks the person puts on a picture they attached, after it was stored (those that came with
@@ -93,18 +95,20 @@ export function markStored(
 }
 
 // Who an item's marks are for: whoever holds it (even with its lease run out), else the agent that
-// last handed it in.
+// last handed it in. What Otea holds and hands in itself, to do the paperwork, is no reader's: the
+// marks stay with the agent that did the work.
 type Reader = { holder?: string; live?: true; handedBy?: string };
 
 function readersOf(ctx: Context, at: string): (item: string) => Reader {
   const leases = new Map(selectLeases(ctx.db).map(({ id, lease }) => [id, lease]));
   return (item) => {
     const lease = leases.get(item);
-    if (lease) {
+    if (lease && lease.holder !== OTEA_ACTOR.name) {
       return { holder: lease.holder, ...(activeLease(lease, at) ? { live: true as const } : {}) };
     }
     const handed = selectEvents(ctx.db, item).findLast(
-      ({ type, data }) => type === 'released' && data.cause === 'handoff',
+      ({ type, data }) =>
+        type === 'released' && data.cause === 'handoff' && data.holder !== OTEA_ACTOR.name,
     );
     return handed ? { handedBy: String(handed.data.holder) } : {};
   };
@@ -125,17 +129,29 @@ function pendingFor(ctx: Context, agent: string, at: string): (MarksVersion & { 
   });
 }
 
-// What an agent is told at its next command, the person's words in it, and `told`, called once it
-// was given.
-export type MarksToTell = { lines: string[]; words: string[]; told: () => void };
+// What an agent is told at its next command, the person's words in it, the `versions` that answer
+// gives it, and `told`, called once the answer was given (with a handle that is open by then).
+export type MarksToTell = {
+  lines: string[];
+  words: string[];
+  versions: number[];
+  told: (ctx: Context) => void;
+};
 
+// `shown`: an item the command gives the agent with the marks on its pictures (show, next), which
+// are not listed again.
 export function marksToTell(
   project: Project,
   agent: string,
+  shown?: string,
   now: Clock = systemClock,
 ): MarksToTell {
   const at = now();
-  const pending = pendingFor(project, agent, at);
+  const given = selectLatestMarks(project.db)
+    .filter(({ item, marks }) => item === shown && marks)
+    .map(({ version }) => version);
+  const pending = pendingFor(project, agent, at).filter(({ version }) => !given.includes(version));
+  const versions = [...given, ...pending.map(({ version }) => version)];
   const lines = pending.flatMap((version) => {
     const who = version.held ? `${version.item}: ` : `${version.item}, which you handed in: `;
     const named = `#${version.evidence} ${version.filename}`;
@@ -152,22 +168,11 @@ export function marksToTell(
   return {
     lines,
     words: pending.flatMap(({ marks }) => marks?.marks.map(({ text }) => text) ?? []),
-    told: () => {
-      for (const { version } of pending) insertMarksTold(project.db, version, agent, at);
+    versions,
+    told: (ctx) => {
+      for (const version of versions) insertMarksTold(ctx.db, version, agent, at);
     },
   };
-}
-
-// The agent was given the item with the marks its pictures have now (show, next): not said again.
-export function marksSeen(
-  ctx: Context,
-  agent: string,
-  item: string,
-  now: Clock = systemClock,
-): void {
-  for (const { version, marks, item: of } of selectLatestMarks(ctx.db)) {
-    if (of === item && marks) insertMarksTold(ctx.db, version, agent, now());
-  }
 }
 
 // What ends the wait of an agent for work: marks on a picture of an item it holds.
@@ -200,12 +205,14 @@ export function presentMarks(
       .map((version) => [version.evidence, version.version]),
   );
   const reader = latest.size > 0 ? readersOf(ctx, now())(item.id) : {};
+  // A holder whose session ended has no next command, as Stuck judges it (app/items.ts).
+  const gone = reader.holder !== undefined && leftAt(ctx.db, reader.holder, now) !== null;
   return evidence.map((entry) => {
     const version = latest.get(entry.id);
     const marksSeen =
       version === undefined
         ? undefined
-        : whoHas(selectMarksTold(ctx.db, version), reader, item.turn);
+        : whoHas(selectMarksTold(ctx.db, version), reader, item.turn, gone);
     return {
       ...entry,
       ...(mayMark(entry, item.turn) ? { markable: true as const } : {}),
@@ -214,13 +221,12 @@ export function presentMarks(
   });
 }
 
-function whoHas(told: readonly string[], reader: Reader, turn: Turn): MarksSeen {
-  const holder = turn !== 'none' && reader.live ? reader.holder : undefined;
-  if (holder !== undefined && !told.includes(holder)) return { state: 'next', agent: holder };
-  const [last] = told;
-  if (holder !== undefined || last !== undefined) {
-    return { state: 'given', agent: holder ?? (last as string) };
-  }
+// Only the holder, or else the one that handed the item in, counts: another agent that looked at it
+// (the assistant, a reviewer) takes nobody's place.
+function whoHas(told: readonly string[], reader: Reader, turn: Turn, gone: boolean): MarksSeen {
+  const own = reader.holder ?? reader.handedBy;
+  if (own !== undefined && told.includes(own)) return { state: 'given', agent: own };
+  if (turn !== 'none' && reader.live && !gone) return { state: 'next', agent: own as string };
   if (turn === 'none') return { state: 'unread' };
   return reader.handedBy === undefined
     ? { state: 'waits' }

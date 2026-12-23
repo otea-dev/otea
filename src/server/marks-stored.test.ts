@@ -2,8 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { attachFiles } from '../app/intake.ts';
+import { marksToTell } from '../app/evidence-marks.ts';
+import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import { createItem } from '../app/items.ts';
+import { claimItem } from '../app/leases.ts';
+import { handoffItem } from '../app/next.ts';
+import { noteHarness, seeAgent } from '../app/presence.ts';
 import type { Project } from '../app/project.ts';
 import { memoryContext, projectOf, publishAs } from '../app/testing.ts';
 import { creatures } from '../core/board/testing.ts';
@@ -25,7 +29,9 @@ type Entry = {
   filename: string;
   markable?: true;
   marks?: { over?: true; marks: { n: number; text: string }[] };
+  marksSeen?: { state: string; agent?: string };
 };
+const clock = () => new Date().toISOString();
 
 describe('POST /api/items/:id/evidence/:evidence/marks', () => {
   let project: Project;
@@ -133,9 +139,14 @@ describe('POST /api/items/:id/evidence/:evidence/marks', () => {
 
   it('refuses marks off the picture, a file of another item and a browser not signed in', async () => {
     const { id } = await attach('shot.png');
+    const other = createItemWithEvidence(
+      project,
+      { collection: 'Criaturas', title: 'Fox', fields: { fdesc: 'a fox' }, ...HUMAN_IN_UI },
+      [{ filename: 'other.png', bytes: PICTURE }],
+    ).evidence[0]?.id as number;
     expect((await mark(id, marked({ ...ZONE, x: 300 }))).status).toBe(422);
     expect((await mark(id, { w: 1, h: 1, marks: [ZONE] })).status).toBe(422);
-    expect((await mark(id + 99, marked(ZONE))).status).toBe(404);
+    expect((await mark(other, marked(ZONE))).status).toBe(404);
     expect((await mark(id, marked(ZONE), '')).status).toBe(401);
     expect(rows('evidence_marks')).toEqual([]);
   });
@@ -157,6 +168,110 @@ describe('POST /api/items/:id/evidence/:evidence/marks', () => {
       plain.subarray(2),
     ]);
     const { id } = await attach('photo.jpg', undefined, turned);
+
+    const zone = { x: 500, y: 700, w: 50, h: 50, text: 'near the foot' };
+    expect((await mark(id, { w: 600, h: 800, marks: [zone] })).status).toBe(200);
+  });
+
+  it('gives them to the copy an agent attaches of the same bytes, as they stand then', async () => {
+    const { id } = await attach('shot.png');
+    const copy = () =>
+      attachFiles(project, { id: item, actor: { kind: 'agent', name: 'sol' }, channel: 'cli' }, [
+        { filename: 'copy.png', bytes: PICTURE, module: 'eart' },
+      ])[0]?.marks;
+    await mark(id, marked(ZONE));
+    expect(copy()).toMatchObject({ over: true, marks: [{ n: 1, ...ZONE }] });
+
+    const another = await attach('again.png', undefined, pngBytes(320, 201));
+    await mark(another.id, { w: 320, h: 201, marks: [ZONE] });
+    await mark(another.id, null);
+    expect(
+      attachFiles(project, { id: item, actor: { kind: 'agent', name: 'sol' }, channel: 'cli' }, [
+        { filename: 'off.png', bytes: pngBytes(320, 201), module: 'eart' },
+      ])[0],
+    ).not.toHaveProperty('marks');
+  });
+
+  describe('says who has them', () => {
+    const sol = { kind: 'agent', name: 'sol' } as const;
+    const seen = async (evidence: number) => (await read(evidence)).marksSeen;
+    const given = (agent: string) => marksToTell(project, agent).told(project);
+    // What show and next count as told.
+    const saw = (agent: string) => marksToTell(project, agent, item).told(project);
+    const marked1 = async () => {
+      const { id } = await attach('shot.png');
+      await mark(id, marked(ZONE));
+      return id;
+    };
+    const take = () => {
+      seeAgent(project.db, { agent: sol.name, channel: 'cli', call: true });
+      claimItem(project, { id: item, actor: sol });
+    };
+    const handIn = () => {
+      attachFiles(project, { id: item, actor: sol, channel: 'cli' }, [
+        { filename: 'art.png', bytes: pngBytes(64, 64), module: 'eart' },
+      ]);
+      handoffItem(project, { id: item, actor: sol, channel: 'cli' });
+    };
+
+    it('whoever takes the item, then its holder at its next command, then who was given them', async () => {
+      const id = await marked1();
+      expect(await seen(id)).toEqual({ state: 'waits' });
+
+      take();
+      expect(await seen(id)).toEqual({ state: 'next', agent: 'sol' });
+
+      given('sol');
+      expect(await seen(id)).toEqual({ state: 'given', agent: 'sol' });
+    });
+
+    it('the agent that handed it in, and nobody once it closed unread', async () => {
+      take();
+      handIn();
+      const id = await marked1();
+      expect(await seen(id)).toEqual({ state: 'done', agent: 'sol' });
+
+      project.db.prepare("UPDATE items SET state = 'done' WHERE id = ?").run(item);
+      expect(await seen(id)).toEqual({ state: 'unread' });
+    });
+
+    it('not a bystander that saw the item with them', async () => {
+      const id = await marked1();
+      saw('codex');
+      expect(await seen(id)).toEqual({ state: 'waits' });
+
+      take();
+      handIn();
+      saw('codex');
+      expect(await seen(id)).toEqual({ state: 'done', agent: 'sol' });
+    });
+
+    it('nothing is promised to a holder whose session ended', async () => {
+      const id = await marked1();
+      take();
+      // A process id no system hands out: the harness noted for the holder is gone.
+      noteHarness(project.db, sol.name, 2 ** 31 - 2, clock, true);
+
+      expect(await seen(id)).toEqual({ state: 'waits' });
+    });
+  });
+
+  // A PNG says so in its eXIf chunk, which a browser follows when it comes before the pixels.
+  it('takes them on a turned PNG in the size it is drawn at', async () => {
+    const tiff = Buffer.from('4d4d002a000000080001011200030000000100060000000000000000', 'hex');
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(tiff.length);
+    const plain = pngBytes(800, 600);
+    // After the signature and IHDR.
+    const turned = Buffer.concat([
+      plain.subarray(0, 33),
+      length,
+      Buffer.from('eXIf'),
+      tiff,
+      Buffer.alloc(4),
+      plain.subarray(33),
+    ]);
+    const { id } = await attach('photo.png', undefined, turned);
 
     const zone = { x: 500, y: 700, w: 50, h: 50, text: 'near the foot' };
     expect((await mark(id, { w: 600, h: 800, marks: [zone] })).status).toBe(200);

@@ -688,9 +688,11 @@ export function selectMarksOfBytes(
          WHERE sha256 = :sha256 AND marks IS NOT NULL
        UNION ALL SELECT marks, NULL, entry_id, NULL FROM bandeja_attachments
          WHERE sha256 = :sha256 AND marks IS NOT NULL
-       UNION ALL SELECT marks, NULL, NULL, item_id FROM evidence
-         WHERE sha256 = :sha256 AND marks IS NOT NULL AND id NOT IN (
-           SELECT json_extract(data, '$.evidenceId') FROM events WHERE type = 'evidence_detached')`,
+       UNION ALL SELECT marks, NULL, NULL, item_id FROM (
+         SELECT item_id, CASE WHEN later IS NULL THEN marks ELSE later_marks END AS marks
+           FROM (${EVIDENCE}) WHERE sha256 = :sha256 AND id NOT IN (
+             SELECT json_extract(data, '$.evidenceId') FROM events WHERE type = 'evidence_detached')
+       ) WHERE marks IS NOT NULL`,
     )
     .all({ sha256 }) as {
     marks: string;

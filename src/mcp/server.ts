@@ -214,7 +214,8 @@ async function callCommand(
     // What marks the words as taken runs once the result is handed back (the next turn of the loop),
     // never before it: a call that fails or is cut leaves it undone and the words come again.
     const handed = (result: CallToolResult): CallToolResult => {
-      if (output?.after !== undefined) {
+      // A cancelled call gets no result (the client dropped it), so nothing of it was taken.
+      if (output?.after !== undefined && !signal.aborted) {
         const { after } = output;
         setImmediate(() => {
           void Promise.resolve()

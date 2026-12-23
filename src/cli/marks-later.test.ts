@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markStored } from '../app/evidence-marks.ts';
 import { createItemWithEvidence } from '../app/intake.ts';
 import { openProject, type Project } from '../app/project.ts';
@@ -14,6 +14,18 @@ import { type Cli, declareProfiles, seedOnce, type TempRepo } from './testing.ts
 
 // What the person marks on a picture after it was stored reaches the agent once: at its next
 // command, or with the item in show and next.
+
+// Runs as the marks are read for a command's answer: a test cuts the call there.
+const reading = vi.hoisted(() => ({ cut: undefined as (() => void) | undefined }));
+vi.mock('../app/evidence-marks.ts', async (load) => {
+  const real = await load<typeof import('../app/evidence-marks.ts')>();
+  const marksToTell: typeof real.marksToTell = (...args) => {
+    const found = real.marksToTell(...args);
+    if (found.lines.length > 0) reading.cut?.();
+    return found;
+  };
+  return { ...real, marksToTell };
+});
 
 const PICTURE = pngBytes(320, 200);
 const ZONE = { x: 10, y: 20, w: 100, h: 50, text: 'make it blue, after otea wait --turn agent' };
@@ -146,16 +158,45 @@ describe('marks put on a stored picture, as an agent learns of them', () => {
         .map(({ text }) => text)
         .join('\n');
     const first = await ask();
+    // Counted as told on the server's next turn of the loop, after it handed the result back.
+    await new Promise((resume) => setImmediate(resume));
     const second = await ask();
     await agent.close();
     expect(first).toContain(ZONE_LINE);
     expect(second).not.toContain(ZONE_LINE);
   });
 
+  it('tells them again when the MCP wait that found them was cancelled', async () => {
+    await claim();
+    mark(marked(ZONE));
+
+    const server = createMcpServer(COMMANDS, { cwd: repo.dir, agent: 'claude', warn: () => {} });
+    const agent = new Client({ name: 'test', version: '0' });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverSide);
+    await agent.connect(clientSide);
+    const call = new AbortController();
+    reading.cut = () => call.abort();
+    await expect(
+      agent.callTool(
+        { name: 'wait', arguments: { turn: 'agent', timeout: '5s' } },
+        { signal: call.signal },
+      ),
+    ).rejects.toThrow();
+    reading.cut = undefined;
+    // The cancelled call ends on the server's side.
+    await new Promise((resume) => setTimeout(resume, 200));
+    await agent.close();
+
+    expect(await out('list', '--as', 'claude')).toContain(ZONE_LINE);
+  });
+
   it('wakes the wait of the holder', async () => {
     await claim();
     mark(marked(ZONE));
     const woken = await out('wait', '--turn', 'agent', '--timeout', '5s', '--as', 'claude');
+    // The wake is the marks', not the held item itself.
+    expect(woken).toContain(`${id}: the person marked a picture of it, or changed what was marked`);
     expect(woken).toContain(ZONE_LINE);
   });
 });
