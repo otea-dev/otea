@@ -9,7 +9,9 @@
         "text": "Mark a point or a zone on a picture you attach and write a note there: your agent reads each note with its place. On a task, the pencil also marks pictures you attached earlier."
       }
     ],
-    "fixes": []
+    "fixes": [
+      "A hand-in keeps one copy of the same diff, and two equal files show one «not seen» dot."
+    ]
   },
   "es": {
     "title": "Notas sobre tus imágenes",
@@ -19,6 +21,8 @@
         "text": "Marca un punto o una zona en una imagen que adjuntas y escribe ahí una nota: tu agente la lee con su lugar. En una tarea, el lápiz marca también las imágenes que adjuntaste antes."
       }
     ],
-    "fixes": []
+    "fixes": [
+      "Una entrega guarda una sola vez el mismo diff, y dos archivos iguales muestran un solo punto de «sin ver»."
+    ]
   }
 }

@@ -21,6 +21,8 @@ export const ICON: Record<Kind, IconName> = {
 
 export function stateWord(review: Review, item: ReviewItem): string {
   if (!review.loaded || review.others.includes(item)) return '';
+  // Said before what changed: it is why this row carries no dot of its own.
+  if (item.sameAs) return rv('state.sameAs', { name: item.sameAs });
   if (item.change === 'same') return rv('state.same');
   if (review.prior === undefined) return '';
   return rv(item.change === 'new' ? 'state.new' : 'state.changed');
@@ -92,10 +94,11 @@ export function Rail({
     const size = sizes[item.key];
     // One idea after the kind, in words; the whole line is in the tooltip.
     const several = item.pairs && item.pairs.length > 1;
-    const idea =
-      missingSizes(item, status(item).unseen) ||
-      size ||
-      (several ? `${item.pairs?.length} ${rv('sizes').toLowerCase()}` : word);
+    const idea = item.sameAs
+      ? word
+      : missingSizes(item, status(item).unseen) ||
+        size ||
+        (several ? `${item.pairs?.length} ${rv('sizes').toLowerCase()}` : word);
     const older = olderRound(item);
     const line = [rv(`kind.${item.kind}`), older, idea].filter(Boolean).join(' · ');
     return (

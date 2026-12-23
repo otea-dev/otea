@@ -316,6 +316,36 @@ describe('the review of a hand-in', () => {
     expect(row('home').textContent).toContain('falta Móvil');
   });
 
+  it('dots the same bytes once, as the count says them, and the other row says which file it is', async () => {
+    const all = [
+      { ...file(41, 'changes.diff'), sha256: 'twin' },
+      file(42, 'tres.log'),
+      { ...file(43, 'otea-branch-1a2b.diff'), sha256: 'twin' },
+    ];
+    sent = stubServer((path) => {
+      if (path.endsWith('/file')) return 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = all.map((f) => item(f, 'changed'));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: all });
+    const rows = () => [...review().querySelectorAll('.rv-row')];
+    const dotted = () =>
+      rows()
+        .filter((r) => r.querySelector('[aria-label="sin ver"]'))
+        .map((r) => r.querySelector('b')?.textContent);
+    expect(review().querySelector('.rv-pill [role="status"]')?.textContent).toContain(
+      '2 de 2 sin ver',
+    );
+    expect(dotted()).toEqual(['changes.diff', 'tres.log']);
+    expect(rows()[2]?.textContent).toContain('igual que changes.diff');
+    // «Siguiente» goes over what is left to see, never twice over the same thing.
+    await key('n');
+    expect(current()).toBe('tres.log');
+    await key('n');
+    expect(current()).toBe('changes.diff');
+  });
+
   it('says what cannot be shown in one way, and counts it apart from what was seen', async () => {
     const all = [
       file(1, 'uno.log'),

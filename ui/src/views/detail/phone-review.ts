@@ -4,6 +4,7 @@ import {
   partOf,
   stepById,
 } from '../../../../src/core/board/model.ts';
+import { markKey } from '../../../../src/core/hand-in.ts';
 import { changeOf, marksOf, pairRounds } from '../../../../src/core/pairing.ts';
 import { evidenceModules } from '../../../../src/core/placement.ts';
 import { diffOrigin, latestFirst, pairIn } from '../../evidence.ts';
@@ -145,7 +146,7 @@ export function unopenedOf(
 ): { unopened: number; total: number } {
   const contents = new Map<string, boolean>();
   for (const { id, sha256 } of evidence) {
-    const key = sha256 ? `sha:${sha256}` : `id:${id}`;
+    const key = markKey({ id, sha256: sha256 ?? '' });
     contents.set(key, (contents.get(key) ?? false) || opened.has(id));
   }
   return {

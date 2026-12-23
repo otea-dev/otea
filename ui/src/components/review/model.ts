@@ -3,6 +3,7 @@ import {
   type HandInItem,
   markKey,
   progressOf,
+  repeatsOf,
   type Verdict,
 } from '../../../../src/core/hand-in.ts';
 import { caseWords } from '../../../../src/core/pairing.ts';
@@ -53,8 +54,9 @@ export function kindOf(file: Pick<Evidence, 'kind' | 'filename' | 'contentType'>
 
 export type Change = 'new' | 'changed' | 'same';
 
-// A file of the round an item stands for, and whether the person is asked to look at it.
-export type ItemFile = { id: number; sha256: string; changed: boolean };
+// A file of the round an item stands for, and whether the person is asked to look at it. `repeat`:
+// another file of the list says the same bytes first, and carries their «not seen» dot.
+export type ItemFile = { id: number; sha256: string; changed: boolean; repeat?: true };
 
 // A capture and the one it answers, when one item holds several (the same page at several sizes).
 export type PicturePair = { before?: Evidence; after?: Evidence };
@@ -77,6 +79,8 @@ export type ReviewItem = {
   pairs?: PicturePair[];
   // The files of the round it stands for (none for a file that is not of the round).
   files: ItemFile[];
+  // Every one of them is a repeat: the name of the file it is equal to.
+  sameAs?: string;
 };
 
 // What a file with no earlier version to draw beside it says of that.
@@ -199,16 +203,17 @@ export function reviewOf(
       });
     }
   }
+  const told = toldOnce(items, hand.items);
   // Every other file of the item stays within reach: what no item of the round shows, and the file
   // the review was asked to open on when it is only shown as something's earlier version.
   const shown = new Set(
-    items.flatMap((i) => [
+    told.flatMap((i) => [
       ...i.files.map((f) => f.id),
       ...(i.before ? [i.before.id] : []),
       ...(i.pairs ?? []).flatMap((p) => (p.before ? [p.before.id] : [])),
     ]),
   );
-  const own = new Set(items.flatMap((i) => i.files.map((f) => f.id)));
+  const own = new Set(told.flatMap((i) => i.files.map((f) => f.id)));
   const others = evidence
     .filter((e) => !shown.has(e.id) || (e.id === wanted && !own.has(e.id)))
     .map((e) => plain(e, hand.round));
@@ -216,11 +221,28 @@ export function reviewOf(
     round: hand.round,
     ...(prior === undefined ? {} : { prior }),
     loaded: true,
-    items: [...items, ...others],
-    changed: items.filter((i) => i.change !== 'same'),
-    folded: items.filter((i) => i.change === 'same'),
+    items: [...told, ...others],
+    changed: told.filter((i) => i.change !== 'same'),
+    folded: told.filter((i) => i.change === 'same'),
     others,
   };
+}
+
+// The same bytes are told once (`repeatsOf`), in the order the lists show them: what changed, then
+// what came back as it was.
+function toldOnce(items: ReviewItem[], files: readonly HandInItem[]): ReviewItem[] {
+  const byId = new Map(files.map((h) => [h.evidence, h]));
+  const listed = [
+    ...items.filter((i) => i.change !== 'same'),
+    ...items.filter((i) => i.change === 'same'),
+  ];
+  const repeats = repeatsOf(listed.flatMap((i) => i.files.flatMap((f) => byId.get(f.id) ?? [])));
+  return items.map((item) => {
+    if (!item.files.some((f) => repeats.has(f.id))) return item;
+    const mine = item.files.map((f) => (repeats.has(f.id) ? { ...f, repeat: true as const } : f));
+    const first = mine.every((f) => f.repeat) ? repeats.get(mine[0]?.id ?? 0) : undefined;
+    return { ...item, files: mine, ...(first ? { sameAs: first.filename } : {}) };
+  });
 }
 
 // The item a file belongs to: the one of the round that stands for it, else the one that shows it.
@@ -322,7 +344,8 @@ export function markedItems(
   });
 }
 
-// `unseen`: the files of the item still to be looked at, the ones the count of «not seen» holds.
+// `unseen`: the files of the item still to be looked at, the ones the count of «not seen» holds. The
+// same bytes are seen once any file of them is, and only the one that stands for them is listed here.
 export type Status = { seen: boolean; verdict: Verdict | null; unseen: readonly number[] };
 
 export const NONE: Status = { seen: false, verdict: null, unseen: [] };
@@ -339,10 +362,15 @@ export function statusOf(item: ReviewItem, files: readonly HandInItem[]): Status
     : judged.every((h) => h.mark.verdict === 'ok')
       ? 'ok'
       : null;
+  const keyOf = (h: HandInItem) => markKey({ id: h.evidence, sha256: h.sha256 });
+  const had = new Set(files.filter((h) => h.mark.seen).map(keyOf));
+  const repeats = new Set(item.files.filter((f) => f.repeat).map((f) => f.id));
   return {
-    seen: judged.every((h) => h.mark.seen),
+    seen: judged.every((h) => had.has(keyOf(h))),
     verdict,
-    unseen: asked.filter((h) => !h.mark.seen).map((h) => h.evidence),
+    unseen: asked
+      .filter((h) => !had.has(keyOf(h)) && !repeats.has(h.evidence))
+      .map((h) => h.evidence),
   };
 }
 
@@ -350,7 +378,8 @@ export function statusOf(item: ReviewItem, files: readonly HandInItem[]): Status
 export const countOf = (files: readonly HandInItem[]) => progressOf(files);
 
 // The item the walk goes to from `from`: the next (or previous) change not yet seen or judged, else
-// the next one at all; null when there is none. `n` and `p` call it.
+// the next one at all; null when there is none. `n` and `p` call it. A row that only repeats another
+// has nothing of its own left to see.
 export function walk(
   review: Review,
   status: (item: ReviewItem) => Status,
@@ -368,7 +397,7 @@ export function walk(
     const item = wrap(at + dir * step);
     if (!item || item.key === from) continue;
     const s = status(item);
-    if (!onlyLeft || (!s.seen && s.verdict === null)) return item;
+    if (!onlyLeft || (!item.sameAs && !s.seen && s.verdict === null)) return item;
   }
   // All looked at: the plain next one.
   const next = wrap(at + dir);
