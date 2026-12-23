@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, BOX, type Positions, zoneRects } from './layout.ts';
-import { routeAll, spreadLabels } from './route.ts';
+import { arrange, BOX, nameGround, type Positions, type Rect, zoneRects } from './layout.ts';
+import { routeAll, spreadLabels, wordsWidth } from './route.ts';
 
 // A round that adds more boxes than were there: each still stands on a spot of its own, and what
 // was placed stays where it was.
@@ -187,6 +187,110 @@ describe('arrows and the names of zones', () => {
     ];
 
     expect(drawnOn(two, [['a', 'b']], long, 0.5)).toEqual([]);
+  });
+});
+
+// Two arrows on one side of a box leave it, or come into it, in the order of where they then go.
+describe('arrows that share a side of a box', () => {
+  type P = { x: number; y: number };
+  const nodes = [
+    ['app', 'client'],
+    ['api', 'shop'],
+    ['charges', 'shop'],
+    ['paid', 'shop'],
+    ['mail', 'shop'],
+    ['orders', 'data'],
+    ['gateway'],
+  ].map(([id, zone]) => ({
+    id: id as string,
+    label: id as string,
+    ...(zone ? { zone } : {}),
+    mine: [],
+  }));
+  const zoned = [
+    { id: 'client', label: 'Cliente' },
+    { id: 'shop', label: 'Tienda' },
+    { id: 'data', label: 'Datos' },
+  ];
+  const edges = [
+    ['app', 'api', 'envía el pedido'],
+    ['api', 'orders', 'guarda'],
+    ['api', 'charges', 'pide el cobro'],
+    ['charges', 'gateway', 'cobra'],
+    ['charges', 'paid', 'respuesta'],
+    ['paid', 'mail', 'sí'],
+  ].map(([from, to, label], i) => ({
+    id: `e${i}`,
+    from: from as string,
+    to: to as string,
+    label: label as string,
+    mine: [],
+  }));
+  const at = arrange({ nodes, edges, zones: zoned }, {}, 0.5);
+  const boxes = new Map(nodes.map((n) => [n.id, { ...(at[n.id] as P), ...BOX }]));
+  const rects = zoneRects(nodes, zoned, at);
+  const names = zoned.map((z) => nameGround(rects.get(z.id) as Rect, z.label));
+  const runs = (points: readonly P[]) =>
+    points.slice(1).map((q, i) => [points[i] as P, q] as const);
+  // One run level, the other upright, and each passing through the other.
+  const cross = (a: readonly P[], b: readonly P[]) =>
+    runs(a).some(([p, q]) =>
+      runs(b).some(([r, s]) => {
+        const level = p.y === q.y;
+        if (level === (r.y === s.y)) return false;
+        const [h1, h2, v1, v2] = level ? [p, q, r, s] : [r, s, p, q];
+        return (
+          v1.x > Math.min(h1.x, h2.x) &&
+          v1.x < Math.max(h1.x, h2.x) &&
+          h1.y > Math.min(v1.y, v2.y) &&
+          h1.y < Math.max(v1.y, v2.y)
+        );
+      }),
+    );
+  const crossed = (links: typeof edges) => {
+    const routes = routeAll(boxes, links, undefined, names);
+    return links.flatMap((a, i) =>
+      links
+        .slice(i + 1)
+        .filter((b) => [b.from, b.to].some((id) => id === a.from || id === a.to))
+        .filter((b) => cross(routes.get(a.id)?.points ?? [], routes.get(b.id)?.points ?? []))
+        .map((b) => `${a.label} x ${b.label}`),
+    );
+  };
+
+  it('do not cross on their way out', () => {
+    expect(crossed(edges)).toEqual([]);
+  });
+
+  it('do not cross on their way in', () => {
+    expect(crossed(edges.map((e) => ({ ...e, from: e.to, to: e.from })))).toEqual([]);
+  });
+
+  it('keep each other’s words off their lines', () => {
+    const routes = routeAll(boxes, edges, undefined, names);
+    const words = new Map(edges.map((e) => [e.id, e.label]));
+    const placed = spreadLabels(routes, words, [...boxes.values(), ...names]);
+
+    // The two that leave one box, which have room: «sí», in the gap another arrow runs down, has none.
+    const struck = edges
+      .filter((e) => e.from === 'api')
+      .flatMap((e) => {
+        const { x, y } = placed.get(e.id) as P;
+        const half = wordsWidth(e.label) / 2;
+        return edges
+          .filter((o) => o.id !== e.id)
+          .filter((o) =>
+            runs(routes.get(o.id)?.points ?? []).some(
+              ([p, q]) =>
+                Math.max(p.x, q.x) > x - half &&
+                Math.min(p.x, q.x) < x + half &&
+                Math.max(p.y, q.y) > y - 8 &&
+                Math.min(p.y, q.y) < y + 7,
+            ),
+          )
+          .map((o) => `${e.label} on ${o.label}`);
+      });
+    expect(struck).toEqual([]);
   });
 });
 
