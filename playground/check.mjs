@@ -54,6 +54,13 @@ async function open(options = {}) {
 }
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+// A downloaded file as Otea's own parser reads it: taken, with no look it does not have.
+const otea = (path) => {
+  const read = readDiagramDoc(readFileSync(path, 'utf8'), 'file.diagram.json');
+  assert.equal(read.ok, true, read.why);
+  assert.equal(read.doc.looksDropped, undefined);
+  return { ...read.doc, positions: JSON.parse(readFileSync(path, 'utf8')).positions };
+};
 const wait = (page, ms = 450) => page.waitForTimeout(ms);
 const stored = async (page) => {
   await wait(page);
@@ -329,11 +336,8 @@ const watch = (page, ms) =>
   const { context, page } = await open();
   await button(page, 'Descargar').click();
   const original = await stored(page);
-  const json = await download(
-    page,
-    () => button(page, 'Archivo completo (JSON)').click(),
-    'diagrama.json',
-  );
+  const json = await download(page, () => button(page, 'Archivo completo (JSON)').click());
+  assert.match(json.path, /cobro-de-un-pedido\.diagram\.json$/);
   const mmd = await download(page, () => button(page, 'Mermaid (.mmd)').click(), 'diagrama.mmd');
 
   const sizes = {};
@@ -387,8 +391,7 @@ const watch = (page, ms) =>
   assert.equal((await corner(clear.path, 'image/png')).alpha, 0);
   said('PNG at 1x, 2x and 3x and SVG, light and dark, with and without ground');
 
-  const exported = JSON.parse(readFileSync(json.path, 'utf8'));
-  assert.deepEqual(exported, original);
+  otea(json.path);
   for (const [name, path] of [
     ['JSON', json.path],
     ['PNG', join(files, 'd@2x.png')],
@@ -758,6 +761,7 @@ const ARROW = 'cliente_web';
     await download(page, () => button(page, 'PNG 1x').click(), 'mano.png'),
     await download(page, () => button(page, 'SVG').click(), 'mano.svg'),
   ];
+  assert.ok(otea(files_[0].path).positions.web);
   for (const { path } of files_) {
     await blank(page);
     await openFile(page, path);
@@ -765,6 +769,138 @@ const ARROW = 'cliente_web';
   }
   assert.match(readFileSync(files_[1].path, 'utf8'), /^%% otea\.path \["cliente","web",1,/m);
   said('JSON, Mermaid, PNG and SVG bring back the same shape');
+  await context.close();
+}
+
+// ---- the full file, for an agent and for Otea ----
+// An agent's file with what this page renames or does not draw, dressed, moved and shaped here,
+// goes out as Otea's format 1 under the same ids and comes back as the same drawing.
+{
+  const theirs = {
+    format: 1,
+    title: 'Alta de una cuenta',
+    zones: [
+      { id: 'our-side', label: 'Lo nuestro', color: 'plum' },
+      { id: 'in.side', label: 'Dentro', parent: 'our-side' },
+    ],
+    nodes: [
+      { id: 'sign-up', label: 'Formulario', kind: 'client' },
+      {
+        id: 'api.accounts',
+        label: 'Cuentas',
+        kind: 'service',
+        zone: 'in.side',
+        status: 'new',
+        description: 'Crea la cuenta y avisa.',
+        files: ['src/accounts.ts'],
+      },
+      {
+        id: 'db',
+        label: 'Base',
+        kind: 'store',
+        zone: 'our-side',
+        color: 'olive',
+        shape: 'hexagon',
+        icon: 'lock',
+      },
+      { id: 'mail', label: 'Correo', kind: 'external' },
+    ],
+    edges: [
+      { id: 'sign-up->api', from: 'sign-up', to: 'api.accounts', label: 'envía' },
+      {
+        id: 'e2',
+        from: 'api.accounts',
+        to: 'db',
+        style: 'secret',
+        line: 'dotted',
+        color: 'rose',
+      },
+      { id: 'e3', from: 'api.accounts', to: 'mail', style: 'async' },
+    ],
+  };
+  const given = join(files, 'alta.diagram.json');
+  writeFileSync(given, JSON.stringify(theirs));
+  const { context, page } = await open();
+  await openFile(page, given);
+  await button(page, 'Encajar').click();
+  await wait(page, 900);
+  const db = await boxAt(page, 'db');
+  await drag(page, db, { x: db.x + 40, y: db.y + 90 });
+  await page.keyboard.press('Escape');
+  await button(page, 'Encajar').click();
+  await wait(page, 900);
+  // An arrow shaped by hand: its level stretch, on one with no words over its handles.
+  const along = await onLine(page, 'e2', 0.2);
+  await page.mouse.click(along.x, along.y);
+  await wait(page, 900);
+  await pull(page, 'run:1', 0, -40);
+  await wait(page, 900);
+  await page.keyboard.press('Escape');
+  // The other looks an arrow and a box take, one of them to none at all.
+  const at = await onLine(page, 'sign_up__api', 0.3);
+  await page.mouse.click(at.x, at.y);
+  await wait(page, 900);
+  await page.locator('.pg-card [role=radio][data-value="thick"]').click();
+  await page.keyboard.press('Escape');
+  await tap(page, 'mail');
+  await wait(page, 900);
+  await page.locator('.pg-card [role=radio][data-value="none"]').first().click();
+  await page.keyboard.press('Escape');
+  await button(page, 'Recorrido').click();
+  await wait(page, 900);
+  await tap(page, 'sign_up');
+  await tap(page, 'api_accounts');
+  await button(page, 'Recorrido').click();
+  await button(page, 'Estilo').click();
+  await page.getByRole('radio', { name: 'Iguales' }).click();
+  await button(page, 'Estilo').click();
+  const made = await stored(page);
+  assert.equal(made.paths.e2?.path?.via.length, 1, 'an arrow is shaped by hand');
+  assert.equal(made.nodes.find((n) => n.id === 'mail').color, 'none');
+  assert.equal(made.edges[0].width, 'thick');
+  assert.equal(made.routes[0].steps.length, 2);
+  assert.equal(made.style.kinds, false);
+  await page.screenshot({ path: join(out, 'archivo-completo-dibujo.png') });
+
+  await button(page, 'Descargar').click();
+  assert.equal(
+    await page.locator('.pg-card .pg-hint').last().textContent(),
+    'Otea lee cajas, flechas y zonas; los lugares, las flechas a mano, el recorrido y parte del estilo solo se ven al abrirlo aquí.',
+  );
+  await wait(page, 700);
+  await page.screenshot({ path: join(out, 'archivo-completo-descarga.png') });
+  const got = await download(page, () => button(page, 'Archivo completo (JSON)').click());
+  assert.match(got.path, /alta-de-una-cuenta\.diagram\.json$/);
+  writeFileSync(join(out, 'archivo-completo.diagram.json'), readFileSync(got.path));
+  const read = otea(got.path);
+  const file = JSON.parse(readFileSync(got.path, 'utf8'));
+  const ids = (list) => list.map((x) => x.id);
+  assert.deepEqual(ids(read.zones), ids(theirs.zones));
+  assert.deepEqual(ids(read.nodes), ids(theirs.nodes));
+  assert.deepEqual(ids(read.edges), ids(theirs.edges));
+  assert.deepEqual(read.nodes[1], theirs.nodes[1]);
+  assert.deepEqual(read.nodes[2], theirs.nodes[2]);
+  assert.deepEqual(read.edges[1], theirs.edges[1]);
+  assert.deepEqual(Object.keys(file.positions).sort(), ids(theirs.nodes).sort());
+  assert.deepEqual(file.paths, { e2: made.paths.e2 });
+  assert.deepEqual(
+    file.routes[0].steps.map((s) => s.box),
+    ['sign-up', 'api.accounts'],
+  );
+  await blank(page);
+  await openFile(page, got.path);
+  assert.deepEqual(drawn(await stored(page)), drawn(made), 'the same drawing');
+  // A line of positions touched in the code keeps what Mermaid has no words for.
+  await button(page, 'Código').click();
+  await page.getByRole('checkbox').check();
+  const code = page.getByRole('textbox', { name: 'Diagrama en formato Mermaid' });
+  await code.fill((await code.inputValue()).replace(/(%% otea\.pos \["db",)\d+/, '$1777'));
+  await wait(page);
+  const moved = await stored(page);
+  assert.equal(moved.positions.db.x, 777);
+  assert.deepEqual(moved.nodes.find((n) => n.id === 'api_accounts').files, ['src/accounts.ts']);
+  assert.equal(moved.nodes.find((n) => n.id === 'api_accounts').said, 'api.accounts');
+  said('the full file is Otea’s format 1, keeps ids and opens as the same drawing');
   await context.close();
 }
 
@@ -1001,7 +1137,7 @@ const onLanding = async (page) => {
   await wait(page, 900);
 };
 const onPage = async (page) => {
-  await page.waitForURL(/probar\.html(\?lang=en)?$/);
+  await page.waitForURL(/(probar|try\.en)\.html$/);
   await page.locator('.dl-box').first().waitFor();
   await wait(page, 900);
 };
@@ -1156,31 +1292,44 @@ const boxed = (page, selector) =>
 }
 
 // The page at three widths: the mark, the name and the actions share the top edge without touching.
-for (const width of [1440, 1024, 390]) {
+for (const [width, lang] of [1440, 1024, 390].flatMap((w) => [
+  [w, 'es'],
+  [w, 'en'],
+])) {
   for (const [scheme, word] of [
     ['light', 'claro'],
     ['dark', 'oscuro'],
   ]) {
     const phone = width === 390;
+    const name_ = lang === 'es' ? 'probar' : 'try';
     const { context, page } = await visit(
       {
         viewport: { width, height: phone ? 844 : 900 },
         colorScheme: scheme,
         ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
       },
-      url,
+      beside(PAGES[lang].play),
     );
     await onPage(page);
-    await page.screenshot({ path: join(site, `probar-${width}-${word}.png`) });
+    await page.screenshot({ path: join(site, `${name_}-${width}-${word}.png`) });
     const pill = await boxed(page, '.pg-name');
     const actions = await boxed(page, '.pg-actions');
     const name = await boxed(page, phone ? '.pg-title' : '.pg-name input');
     assert.ok(pill.right <= actions.left, `the top edge collides at ${width}`);
     assert.ok(actions.right <= width);
     assert.ok(name.width >= 60, `the diagram's name shows at ${width}: ${name.width}`);
+    const whole = await page.evaluate(
+      (s) => {
+        const el = document.querySelector(s);
+        return el.scrollWidth <= el.clientWidth;
+      },
+      phone ? '.pg-title span' : '.pg-name input',
+    );
+    assert.ok(whole, `the example's name is whole at ${width} in ${lang}`);
     if (phone) {
       // The actions are their icons, still named, and the example's name is whole.
-      for (const action of ['Recorrido', 'Descargar']) {
+      const actions_ = lang === 'es' ? ['Recorrido', 'Descargar'] : ['Walkthrough', 'Download'];
+      for (const action of actions_) {
         const box = await button(page, action).boundingBox();
         assert.ok(box.width <= 46, `${action} is its icon: ${box.width}`);
       }
@@ -1206,14 +1355,112 @@ for (const width of [1440, 1024, 390]) {
       const shown = await boxed(page, '.pg-whole');
       assert.ok(shown.left >= 0 && shown.right <= width);
       await wait(page, 700);
-      await page.screenshot({ path: join(site, `probar-390-nombre-${word}.png`) });
+      await page.screenshot({ path: join(site, `${name_}-390-nombre-${word}.png`) });
       await page.touchscreen.tap(195, 500);
       assert.equal(await page.locator('.pg-whole').count(), 0);
     }
     await context.close();
   }
 }
-said('the top edge holds the mark and the name at 1440, 1024 and 390');
+said('the top edge holds the mark and the name at 1440, 1024 and 390, in both languages');
+
+// The page in English: no Spanish left in anything it shows or names, panel by panel.
+{
+  const { context, page } = await visit({}, beside(PAGES.en.play));
+  await onPage(page);
+  await clipboard(page);
+  const spanish =
+    /[áéíóúñ¿¡«»]|\b(el|la|los|las|una|del|que|con|sin|caja|flecha|recorrido|descargar|abrir|cerrar|quitar|deshacer|estilo|paso|nombre)\b/i;
+  const english = async (where) => {
+    const seen = await page.evaluate(() => [
+      document.title,
+      // biome-ignore lint/performance/useDomNodeTextContent: what is seen, not the scripts
+      document.body.innerText,
+      ...[...document.querySelectorAll('[aria-label], [title], [placeholder]')].flatMap((el) =>
+        ['aria-label', 'title', 'placeholder'].map((a) => el.getAttribute(a) ?? ''),
+      ),
+    ]);
+    const left = seen.flatMap((s) => s.split('\n')).filter((s) => spanish.test(s));
+    assert.deepEqual(left, [], `Spanish in English, ${where}`);
+  };
+  assert.equal(await page.locator('.pg-name input').inputValue(), 'Paying for an order');
+  await english('the first screen');
+  await button(page, 'Download').click();
+  await page.locator('[data-film="video"]', { hasText: 'about' }).waitFor({ timeout: 90_000 });
+  await english('Download');
+  assert.equal(
+    await page.locator('.pg-card .pg-hint').last().textContent(),
+    'Otea reads boxes, arrows and zones; positions and walkthroughs only show when you open it here.',
+  );
+  const got = await download(page, () => button(page, 'Full file (JSON)').click());
+  assert.match(got.path, /paying-for-an-order\.diagram\.json$/);
+  otea(got.path);
+  await page.screenshot({ path: join(site, 'try-download.png') });
+  await button(page, 'Style').click();
+  await english('Style');
+  await button(page, 'Style').click();
+  await tap(page, 'bank');
+  await wait(page, 700);
+  await english('a box chosen');
+  await page.screenshot({ path: join(site, 'try-box.png') });
+  await page.keyboard.press('Escape');
+  const at = await onLine(page, 'customer_web', 0.5);
+  await page.mouse.click(at.x, at.y);
+  await wait(page, 900);
+  await english('an arrow chosen');
+  await page.keyboard.press('Escape');
+  await button(page, 'Walkthrough').click();
+  await wait(page, 900);
+  await english('Walkthrough');
+  await page.screenshot({ path: join(site, 'try-walkthrough.png') });
+  await button(page, 'Walkthrough').click();
+  await button(page, 'Code').click();
+  await english('Code');
+  await button(page, 'Copy for an agent').click();
+  assert.match(await copied(page), /^This is a diagram in Mermaid\.[\s\S]*\n\nChange: $/);
+  await english('after copying');
+  const code = page.getByRole('textbox', { name: 'The diagram as Mermaid' });
+  await code.fill('flowchart LR\n  a[One] --> ');
+  await wait(page, 900);
+  await english('a line that does not read');
+  await page.screenshot({ path: join(site, 'try-code.png') });
+  await button(page, 'Close').first().click();
+  await button(page, 'Open').click();
+  await english('Open');
+  await button(page, 'Blank').click();
+  await wait(page);
+  await english('a blank sheet');
+  await context.close();
+  said('the page in English has no Spanish left');
+}
+
+// The switch between the two: an example left as it came is shown in the page's language; a
+// diagram touched goes along, and so does the theme.
+{
+  const { context, page } = await visit({}, beside(PAGES.es.play));
+  await onPage(page);
+  const title = () => page.locator('.pg-name input').inputValue();
+  const to = async (lang) => {
+    await page.locator(`.pg-langs a[lang="${lang}"]`).click();
+    await page.waitForURL(beside(PAGES[lang].play));
+    await onPage(page);
+  };
+  await wait(page);
+  await to('en');
+  assert.equal(await title(), 'Paying for an order');
+  await to('es');
+  assert.equal(await title(), 'Cobro de un pedido');
+  await button(page, 'Ver en oscuro').click();
+  const banco = await boxAt(page, 'banco');
+  await drag(page, banco, { x: banco.x + 30, y: banco.y + 100 });
+  const moved = await stored(page);
+  await to('en');
+  assert.equal(await title(), 'Cobro de un pedido');
+  assert.deepEqual((await stored(page)).positions, moved.positions);
+  assert.equal(await themeNow(page), 'dark');
+  await context.close();
+  said('ES and EN lead to each other, with the theme and the diagram');
+}
 
 for (const [scheme, word] of [
   ['light', 'claro'],
@@ -1243,7 +1490,7 @@ for (const [scheme, word] of [
   await page.locator('#acts a').tap();
   await onPage(page);
   await clipboard(page);
-  await page.getByRole('button', { name: 'Copiar la guía para tu agente' }).tap();
+  await page.locator('.pg-ways').getByRole('button', { name: 'Copiar la guía' }).tap();
   assert.equal(await copied(page), guideOf('es'), 'a phone copies the guide from the playground');
   await page.screenshot({ path: join(site, `probar-telefono-guia-${word}.png`) });
   await page.locator('.pg-ways').getByRole('link', { name: 'Diagramas' }).tap();
@@ -1285,6 +1532,15 @@ for (const width of [1440, 1024, 390]) {
         await page.evaluate((w) => document.documentElement.scrollWidth <= w, width),
         `${file} does not scroll sideways at ${width}`,
       );
+      // Side by side, the drawing and the file beside it end together.
+      if (width >= 1180 && name.startsWith('s')) {
+        const stage = await boxed(page, '.dg-stage');
+        const file = await boxed(page, '.dg-file');
+        assert.ok(
+          Math.abs(stage.bottom - file.bottom) <= 1,
+          `${file} at ${width}: ${stage.bottom} and ${file.bottom}`,
+        );
+      }
       // The way into the playground is on the first screen.
       const play = await page.locator('#acts a').boundingBox();
       assert.ok(play && play.y + play.height <= height, `${file} at ${width}: the playground`);
@@ -1369,7 +1625,7 @@ for (const lang of ['es', 'en']) {
   await page.locator('.dg-nav .dg-try').click();
   await onPage(page);
   await clipboard(page);
-  await button(page, 'Guía para tu agente').click();
+  await button(page, lang === 'es' ? 'Guía para tu agente' : 'Guide for your agent').click();
   assert.equal(await copied(page), guideOf(lang), 'the playground copies the guide too');
   await page.locator('.pg-section').click();
   await page.waitForURL(url(at.section));
