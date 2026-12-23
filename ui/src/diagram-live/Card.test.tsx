@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../i18n/i18n.ts';
 import { buttonNamed, type Mounted, mount, press, settle } from '../test-dom.tsx';
 import { installDictation } from '../voice/controller.ts';
 import { fakeDictation, securePage } from '../voice/testing.ts';
@@ -34,6 +35,7 @@ const ask: Asking = {
 };
 
 beforeEach(async () => {
+  setLanguage('es');
   securePage(vi, true);
   fake = fakeDictation();
   installDictation(fake.deps);
@@ -64,6 +66,7 @@ afterEach(() => {
   page = undefined;
   installDictation(null);
   window.removeEventListener('keydown', around);
+  setLanguage('en');
 });
 
 const box = () => document.querySelector<HTMLTextAreaElement>('.dl-composer textarea');
@@ -96,9 +99,11 @@ describe('dictating a question about a box', () => {
   });
 
   it('keeps the keys pressed on its buttons to itself', async () => {
+    const cancel = buttonNamed(document.querySelector('.dl-composer') as HTMLElement, 'Cancelar');
     await act(async () => {
-      for (const key of ['x', 'o', 'Delete', 'ArrowLeft'])
-        mic()?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      for (const at of [mic() ?? cancel, cancel])
+        for (const key of ['x', 'o', 'Delete', 'ArrowLeft'])
+          at?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
     });
 
     expect(around).not.toHaveBeenCalled();
