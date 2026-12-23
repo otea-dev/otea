@@ -225,6 +225,12 @@ export function Tray({
   const last = useRef(items);
   if (items.length > 0) last.current = items;
   const shown = items.length > 0 ? items : last.current;
+  // Each ticked item as it was when it was ticked: the delivery the person chose.
+  const chosen = useRef(new Map<string, Item>());
+  for (const id of chosen.current.keys()) {
+    if (!items.some((it) => it.id === id)) chosen.current.delete(id);
+  }
+  for (const it of items) if (!chosen.current.has(it.id)) chosen.current.set(it.id, it);
   const moves = useMoves(shown);
   const def = useStudioBoard(collection.name)?.live;
   const selected: Selected[] = shown.map((item) => {
@@ -247,7 +253,13 @@ export function Tray({
     });
 
   const run = async (b: TrayButton, why: string) => {
-    const order = items.map((it) => ({ id: it.id, from: it.state }));
+    const order = items.map((it) => {
+      const was = chosen.current.get(it.id);
+      const on = was?.turn === 'human' ? was.handIn : undefined;
+      // Handed in since it was ticked: a delivery the person has not chosen anything about.
+      const again = it.turn === 'human' && (was?.turn !== 'human' || on !== it.handIn);
+      return { id: it.id, from: it.state, on, again };
+    });
     const state = word(b.move.to);
     clearTimeout(idleTimer.current);
     setPhase({ kind: 'run', state, total: order.length, done: 0 });
@@ -256,8 +268,11 @@ export function Tray({
       const o = order[i];
       if (!o) continue;
       try {
-        await app.move(o.id, b.move.to, why || undefined);
-        moved.push({ ...o, to: b.move.to });
+        if (o.again) throw new Error(t('boardView.tray.handedAgain'));
+        // The server refuses the move when something else was handed in that this list has not
+        // heard of yet.
+        await app.move(o.id, b.move.to, why || undefined, undefined, undefined, o.on);
+        moved.push({ id: o.id, from: o.from, to: b.move.to });
         onUntick(o.id);
         await handedOff();
       } catch (e) {

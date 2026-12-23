@@ -292,6 +292,8 @@ export const board = {
     other: 'You moved {count} items → {state}.',
   },
   'boardView.tray.failed': '{id} did not move: {why}',
+  'boardView.tray.handedAgain':
+    'it was handed in again since you ticked it. Look at it, then untick it and tick it again.',
   'boardView.tray.setOrder': 'Set the order',
   'boardView.tray.pin': 'Put on top',
   'boardView.tray.unpin': 'Take off the top',

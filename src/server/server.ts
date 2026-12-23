@@ -58,6 +58,7 @@ import {
   setGuideOn,
 } from '../app/guide-state.ts';
 import { handInOf } from '../app/hand-in.ts';
+import { handInIdOf } from '../app/hand-in-rounds.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import {
   createItem,
@@ -1064,6 +1065,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
               ...(enteredAt === undefined ? {} : { enteredAt }),
               ...(round === undefined ? {} : { round }),
               ...(notes === undefined ? {} : { notes }),
+              // Which hand-in waits for the person, as its page says: what a tick in a list is
+              // made on.
+              ...(item.turn === 'human' ? { handIn: handInIdOf(project, item) } : {}),
               ...(order === undefined || Object.keys(order).length === 0
                 ? {}
                 : { priority: order }),
