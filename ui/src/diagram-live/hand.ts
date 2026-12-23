@@ -413,12 +413,6 @@ const turned = (path: HandPath): HandPath => ({
   via: [...path.via].reverse(),
 });
 
-// The arrow turned round keeps its shape, and its words their place.
-export const reversed = (hand: Hand): Hand => ({
-  ...(hand.path ? { path: turned(hand.path) } : {}),
-  ...(hand.label === undefined ? {} : { label: 1 - hand.label }),
-});
-
 // The shaped arrows whose two boxes were carried the same way, gone along whole.
 export function carried(
   links: readonly { id: string; from: string; to: string }[],

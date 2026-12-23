@@ -14,7 +14,6 @@ import {
   pathOf,
   pointAt,
   removeTurn,
-  reversed,
   shifted,
   snapTo,
   type Trace,
@@ -191,13 +190,8 @@ describe('the words, snapping and turning round', () => {
     expect(snapTo(303, [300, 312], 6)).toBe(300);
     expect(snapTo(320, [300, 312], 6)).toBe(320);
   });
-  it('turns round with its arrow and goes along with both its boxes', () => {
+  it('goes along with both its boxes', () => {
     const path: HandPath = { ...Z, via: [260, 140, 420] };
-    const back = reversed({ path, label: 0.2 });
-    expect(back.label).toBeCloseTo(0.8);
-    expect(handPoints(back.path as HandPath, B, A).points).toEqual(
-      [...handPoints(path, A, B).points].reverse(),
-    );
     expect(shifted({ path }, 10, 5).path?.via).toEqual([270, 145, 430]);
   });
 });
