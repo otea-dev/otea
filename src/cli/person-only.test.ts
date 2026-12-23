@@ -157,7 +157,9 @@ describe('a sign-in link is the person’s, never an agent’s', () => {
         spawn(process.execPath, words.slice(1), { stdio: 'ignore' }).unref();
       }
       const printed = () => (existsSync(out) ? readFileSync(out, 'utf8') : '');
-      await until(() => /auth\?token=|never gets it|cannot tell/.test(printed()), 90_000);
+      // A link, or a refusal: each says it is the person's. A warning of the processes' listing comes
+      // before the refusal and is not the end.
+      await until(() => /auth\?token=|the person's/.test(printed()), 90_000);
       return printed();
     }
 

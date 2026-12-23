@@ -111,6 +111,9 @@ function descendants(pid: number): number[] {
 // reach: left alive, a merge stopped in its hook woke two minutes later in the folders of a later
 // case and left its MERGE_HEAD there. So its descendants are listed before it ends, and ended too.
 export function killTree(pid: number): void {
+  // 0 is this process's own group, and what a child that never started would be asked to end: under 0
+  // the system lists everything.
+  if (!(pid > 1)) return;
   try {
     if (process.platform === 'win32')
       execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
