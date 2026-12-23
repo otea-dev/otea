@@ -64,7 +64,7 @@ describe('the words for a command whose session ended and whose starter is gone'
 
     expect(code, err).toBe(7);
     expect(err).toContain('what started this command has ended');
-    expect(err).toContain('run otea directly');
+    expect(err).toContain('Run otea directly');
     expect(err).not.toContain('role');
   });
 

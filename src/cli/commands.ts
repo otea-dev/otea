@@ -7004,7 +7004,7 @@ const UNINSTALL_LEFT =
 const uninstall: Command = {
   name: 'uninstall',
   summary:
-    "Take Otea's footprint off this computer, leave every repo it was set up in as it was before otea init, and tell what it removed. Repos (--only repos): in the repo here and in every repo and folder the registry links to a project (otea projects list), skipping, and saying so, one that is gone: the pre-push hook (only one marked as Otea's), the Claude Code hooks and allow rules an older Otea wrote, and Otea's block in AGENTS.md (the file goes when nothing else is in it). Machine (--only machine): this Otea home's background server (otea serve stop). Without --only, both. Your Otea data (the Otea home, and .otea in the repo) is never deleted unless --purge-data says so, and then it asks first (--yes confirms for a script); deleting it is the person's, refused to an agent. --dry-run lists every repo and file it would touch and changes nothing. The otea command itself goes with npm uninstall -g @otea/cli, or the desktop app's uninstaller",
+    "Take Otea's footprint off this computer, leave every repo it was set up in as it was before otea init, and tell what it removed. Repos (--only repos): in the repo here and in every repo and folder the registry links to a project (otea projects list), skipping, and saying so, one that is gone: the pre-push hook (only one marked as Otea's), the Claude Code hooks and allow rules an older Otea wrote, and Otea's block in AGENTS.md (the file goes when nothing else is in it). Machine (--only machine): this Otea home's background server (otea serve stop). Without --only, both. Your Otea data (the Otea home, and .otea in the repo) is never deleted unless --purge-data says so, and then it asks first (--yes answers that in a script the person runs); deleting it is the person's, refused to an agent and to a scheduled job, with --yes too. --dry-run lists every repo and file it would touch and changes nothing. The otea command itself goes with npm uninstall -g @otea/cli, or the desktop app's uninstaller",
   args: [],
   options: {
     only: { choices: ['repos', 'machine'], placeholder: 'repos|machine' },
@@ -7028,6 +7028,7 @@ const uninstall: Command = {
         'otea uninstall --purge-data',
         'deletes every project, with everything it holds',
         (path) => !canBeRead(path),
+        false,
       );
     }
     // The data is deleted only when asked for, and once the person (or --yes) has confirmed.
