@@ -290,7 +290,12 @@ export function NoteCapture({
             const count = marksOf(draft).length;
             return (
               <li key={key} data-error={tooLarge(file) || undefined}>
-                <MarkThumb draft={draft} drafts={drafts} onMarks={mark} />
+                <MarkThumb
+                  draft={draft}
+                  drafts={drafts}
+                  onMarks={mark}
+                  disabled={busy || voice.closing}
+                />
                 <span className="hb-dname">
                   <span>{shownFileName(file.name, file.lastModified)}</span>
                   <small>

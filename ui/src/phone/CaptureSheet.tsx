@@ -254,6 +254,7 @@ export function CaptureBody(p: CaptureBodyProps) {
                 draft={p.draft}
                 drafts={[p.draft]}
                 onMarks={(_, marking) => p.onMarks?.(marking)}
+                disabled={p.posting || voice.closing}
               />
             ) : (
               <img src={p.photo.url} alt="" />
@@ -479,7 +480,12 @@ export function CaptureSheet() {
     };
     if (file.current && !(await readable(file.current))) return fail(t('phone.capture.unreadable'));
     // A marked photo goes drawn over, with its notes; the note's words as typed.
-    const marked = draft ? await withMarks([draft]) : undefined;
+    let marked: Awaited<ReturnType<typeof withMarks>> | undefined;
+    try {
+      marked = draft ? await withMarks([draft]) : undefined;
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
     const { fields, files } = capturePayload(type, {
       title,
       note,

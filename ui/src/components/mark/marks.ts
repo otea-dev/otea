@@ -103,7 +103,11 @@ export async function burned(
   marked: Named,
   whole = false,
 ): Promise<File> {
-  const bitmap = await createImageBitmap(file);
+  // Turned as the browser shows it, which is how the marks were put on it. A file it cannot open
+  // is said in Otea's words.
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
+    throw new Error(t('markup.cannotDraw', { name }));
+  });
   const size = whole
     ? { w: bitmap.width, h: bitmap.height }
     : sentSize(bitmap.width, bitmap.height);

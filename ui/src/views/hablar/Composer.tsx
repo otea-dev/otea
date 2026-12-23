@@ -526,7 +526,13 @@ export function Composer({
             const count = marksOf(draft).length;
             return (
               <li key={key} data-error={tooLarge(file) || undefined}>
-                <MarkThumb draft={draft} drafts={drafts} onMarks={mark} />
+                {/* Off while it goes: the send takes the picture as it is. */}
+                <MarkThumb
+                  draft={draft}
+                  drafts={drafts}
+                  onMarks={mark}
+                  disabled={busy || voice.closing}
+                />
                 <span className="hb-dname">
                   <span>{shownFileName(file.name, file.lastModified)}</span>
                   <small>

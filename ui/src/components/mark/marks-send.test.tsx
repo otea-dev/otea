@@ -3,11 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTestProvider } from '../../app/context.tsx';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { FileDraft } from '../../intake-files.ts';
+import { CaptureSheet } from '../../phone/CaptureSheet.tsx';
+import { closeCapture, openCapture } from '../../phone/capture.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
 import type { CollectionView } from '../../types.ts';
 import { Composer } from '../../views/hablar/Composer.tsx';
 import { IntakeForm } from '../NewItemForm.tsx';
+import { NoteCapture } from '../NoteCapture.tsx';
 import type { Marking } from './marks.ts';
 
 // What is marked on an attached picture leaves the message box and the new item form with the
@@ -22,10 +25,15 @@ const MARKING: Marking = {
 const SENT = { w: 1000, h: 500, marks: [{ x: 100, y: 100, w: 300, h: 200, text: 'cut here' }] };
 
 vi.mock('./MarkThumb.tsx', () => ({
-  MarkThumb: (props: { draft: FileDraft; onMarks: (key: string, marking: Marking) => void }) => (
+  MarkThumb: (props: {
+    draft: FileDraft;
+    disabled?: boolean;
+    onMarks: (key: string, marking: Marking) => void;
+  }) => (
     <button
       type="button"
       className="mark-it"
+      disabled={props.disabled}
       onClick={() => props.onMarks(props.draft.key, MARKING)}
     >
       mark
@@ -148,5 +156,110 @@ describe('a marked picture on its way', () => {
     const item = JSON.parse(String(sent[0]?.get('item')));
     expect(item.fields).toEqual({ title: 'Owl' });
     expect(item.evidence).toEqual([{ role: 'single', marks: SENT }]);
+  });
+});
+
+// A mark made while the picture is already on its way would be lost: the send took the picture as
+// it was.
+const pencil = () => document.querySelector<HTMLButtonElement>('.mark-it');
+const hangs = () => vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+
+const phoneBoard = {
+  name: 'tasks',
+  prefix: 'TAS',
+  view: { kind: 'list' },
+  types: [
+    {
+      name: 'task',
+      label: 'Task',
+      initial: 'open',
+      fields: [{ name: 'title', module: 'text', required: 'create' }],
+      layout: {
+        header: [],
+        intake: [],
+        evidence: [],
+        body: [],
+        side: [],
+        row: [],
+        phone: [],
+      },
+      states: [],
+    },
+  ],
+} as unknown as CollectionView;
+
+async function capture() {
+  page = mount(
+    <AppTestProvider
+      value={testApp({ phone: true, collections: [phoneBoard], route: { view: 'toca' } })}
+    >
+      <CaptureSheet />
+    </AppTestProvider>,
+  );
+  await settle();
+  openCapture({ mode: 'board' });
+  await settle();
+  await typeInto(document.querySelector<HTMLInputElement>('input.ftitle'), 'Owl');
+  await pick(document.body, new File(['png'], 'shot.png', { type: 'image/png' }));
+}
+
+const save = () => document.querySelector<HTMLButtonElement>('button[type=submit]');
+
+describe('a picture already on its way', () => {
+  afterEach(() => closeCapture());
+
+  it('takes no marks while the message goes', async () => {
+    page = mount(
+      <AppTestProvider value={testApp()}>
+        <Composer onSent={() => undefined} />
+      </AppTestProvider>,
+    );
+    await settle();
+    await pick(page.root, new File(['png'], 'shot.png', { type: 'image/png' }));
+    expect(pencil()?.disabled).toBe(false);
+    hangs();
+    await press(page.root.querySelector<HTMLButtonElement>('.hb-send'));
+    await later();
+
+    expect(pencil()?.disabled).toBe(true);
+  });
+
+  it('takes no marks while the note goes', async () => {
+    page = mount(
+      <AppTestProvider value={testApp()}>
+        <NoteCapture onSent={() => undefined} />
+      </AppTestProvider>,
+    );
+    await settle();
+    await pick(page.root, new File(['png'], 'shot.png', { type: 'image/png' }));
+    expect(pencil()?.disabled).toBe(false);
+    hangs();
+    await press(page.root.querySelector<HTMLButtonElement>('.bn-save'));
+    await later();
+
+    expect(pencil()?.disabled).toBe(true);
+  });
+
+  it('takes no marks while the phone saves the item', async () => {
+    await capture();
+    expect(pencil()?.disabled).toBe(false);
+    hangs();
+    await press(save());
+    await later();
+
+    expect(pencil()?.disabled).toBe(true);
+  });
+
+  it('says so when the phone cannot draw the marks, and gives Save back', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(null));
+    await capture();
+    await press(pencil());
+    await press(save());
+    await later();
+
+    expect(document.querySelector('.cap-err')?.textContent).toContain('shot.png');
+    expect(save()?.getAttribute('aria-busy')).not.toBe('true');
+    expect(document.querySelector<HTMLInputElement>('input.ftitle')?.value).toBe('Owl');
+    expect(sent).toHaveLength(0);
   });
 });
