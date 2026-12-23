@@ -293,6 +293,16 @@ jobs:
         run: |
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      # git is called directly: the `git.exe` the runner has on its PATH is a small program that only
+      # starts mingw64\bin\git.exe, one process more for each of the tests' thousands of calls.
+      - shell: pwsh
+        run: '"C:\Program Files\Git\mingw64\bin" >> $env:GITHUB_PATH'
+      - name: git is called directly
+        shell: pwsh
+        run: |
+          $git = (Get-Command git.exe).Source
+          Write-Host "git: $git"
+          if ($git -ne 'C:\Program Files\Git\mingw64\bin\git.exe') { throw "The tests would call $git" }
       - name: The release's text, as main has it
         if: env.RELEASE == 'true'
         shell: bash
