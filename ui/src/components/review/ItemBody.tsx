@@ -185,7 +185,8 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
             icon={file.changed ? 'warn' : 'attach'}
             title={rv(file.changed ? 'cant.changed.title' : 'cant.freed.title')}
             why={[
-              `${file.filename}: ${freedWords(file)}.`,
+              // Some of those words end their own sentence.
+              `${file.filename}: ${freedWords(file).replace(/\.$/, '')}.`,
               round ? rv('cant.round', { n: round }) : '',
             ]
               .filter(Boolean)

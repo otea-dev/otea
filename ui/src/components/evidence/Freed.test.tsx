@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { Evidence, LayoutEntry } from '../../types.ts';
 import { EvidenceList } from '../EvidenceList.tsx';
+import { type ReviewApi, ReviewContext } from '../review/context.tsx';
+import { ItemBody } from '../review/ItemBody.tsx';
+import type { ReviewItem } from '../review/model.ts';
 import { EvidenceModule } from './EvidenceModule.tsx';
 
 afterEach(() => setLanguage('en'));
@@ -61,6 +64,20 @@ describe('a freed file on the item page', () => {
     expect(html).toContain('Este no es el archivo que se entregó');
     expect(html).not.toContain('liberado');
     expect(html).not.toContain('<img');
+  });
+
+  it('is said in the review reader with one full stop before the round it is of', () => {
+    setLanguage('es');
+    const changed: Evidence = { ...freed, changed: true };
+    delete changed.freedAt;
+    const item = { after: changed, round: 2 } as unknown as ReviewItem;
+    // The notice asks the review nothing.
+    const html = renderToStaticMarkup(
+      <ReviewContext.Provider value={{} as ReviewApi}>
+        <ItemBody item={item} compact={false} />
+      </ReviewContext.Provider>,
+    );
+    expect(html).toContain('pide el archivo otra vez. De la ronda 2.');
   });
 
   it('says it in the list of files, signed in or not', () => {
