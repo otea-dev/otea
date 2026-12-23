@@ -7,11 +7,13 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readSync,
   renameSync,
   rmSync,
   unlinkSync,
   utimesSync,
+  writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 
@@ -77,6 +79,72 @@ function isCopy(path: string, sha256: string, size: bigint, second: bigint): boo
   }
 }
 
+// Takes out `path` if it is a link of an older version: a plain file with more than one name. Only
+// that name goes and nothing is written. False when it is there and cannot be taken out now.
+function takeOutLink(path: string, unlink: (path: string) => void = unlinkSync): boolean {
+  try {
+    const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    if (stat?.isFile() && stat.nlink > 1n) unlink(path);
+    return true;
+  } catch (error) {
+    // Another process took it out first.
+    return (error as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+}
+
+// The links older versions gave are taken out the first time a project is opened, not only as each
+// file is asked for again: an edit of one still changes what was handed in. A few folders at a time,
+// behind whatever else runs, so nothing waits to open. files/.copies says it was done; it is written
+// only after a whole pass, so what is held open, or a pass cut short, is tried at the next open. No
+// folder that is a link is entered.
+const DONE = '.copies';
+const AT_A_TIME = 50;
+const passes = new Map<string, Promise<boolean>>();
+
+export function takeOutOldLinks(
+  dataDir: string,
+  unlink: (path: string) => void = unlinkSync,
+): Promise<boolean> {
+  const files = join(dataDir, 'files');
+  let pass = passes.get(files);
+  if (!pass) {
+    pass = passOver(files, unlink).finally(() => passes.delete(files));
+    passes.set(files, pass);
+  }
+  return pass;
+}
+
+async function passOver(files: string, unlink: (path: string) => void): Promise<boolean> {
+  // Not even looked for while the project opens.
+  await new Promise<void>((next) => setImmediate(next));
+  try {
+    if (!lstatSync(files, { throwIfNoEntry: false })?.isDirectory()) return true;
+    const done = join(files, DONE);
+    if (lstatSync(done, { throwIfNoEntry: false })) return true;
+    const found = readdirSync(files, { withFileTypes: true });
+    const folders = found.filter((each) => each.isDirectory());
+    let whole = true;
+    for (let at = 0; at < folders.length; at += AT_A_TIME) {
+      await new Promise<void>((next) => setImmediate(next));
+      for (const folder of folders.slice(at, at + AT_A_TIME)) {
+        const dir = join(files, folder.name);
+        try {
+          for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            if (entry.isFile()) whole = takeOutLink(join(dir, entry.name), unlink) && whole;
+          }
+        } catch (error) {
+          whole &&= (error as NodeJS.ErrnoException).code === 'ENOENT';
+        }
+      }
+    }
+    if (whole) writeFileSync(done, '');
+    return whole;
+  } catch {
+    // The project went meanwhile, or the disk refused: the next open tries again.
+    return false;
+  }
+}
+
 // Renames the finished copy into its place, over what stands there: a link is replaced as a name,
 // never followed, and a folder stays.
 function putInPlace(partial: string, path: string): void {
@@ -115,7 +183,11 @@ export function readCopy(
   try {
     mkdirSync(dir, { recursive: true });
     copyFileSync(stored, partial, constants.COPYFILE_FICLONE);
-    if (hashOf(partial) !== sha256) return { problem: 'changed' };
+    if (hashOf(partial) !== sha256) {
+      // A link of an older version left here would go on changing what is stored.
+      takeOutLink(path);
+      return { problem: 'changed' };
+    }
     utimesSync(partial, Number(second), Number(second));
     putInPlace(partial, path);
     return { path };
