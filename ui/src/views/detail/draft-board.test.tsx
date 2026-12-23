@@ -203,8 +203,13 @@ describe('a Pedido that asks the person to approve a board', () => {
 
   it('once the board is published, says so under the title and offers nothing to review', () => {
     const published = { ...request, published: true as const, instructions: '' };
-    for (const over of [{ state: 'done', turn: 'none' as const, transitions: [] }, {}]) {
-      const root = open(pedido({ request: published }, over));
+    // Also a Pedido back in the person's turn with no way to approve: the bar has no main button of
+    // its own there, and a published board is still nothing to review.
+    const back = {
+      transitions: [{ to: 'srun', by: 'human', reasonRequired: true, turn: 'agent' }],
+    };
+    for (const over of [{ state: 'done', turn: 'none' as const, transitions: [] }, back]) {
+      const root = open(pedido({ request: published }, over as Partial<ItemView>));
 
       expect(root.textContent).not.toContain('Revisar el tablero');
       expect(line(root)?.textContent).toContain('Publicó el tablero Lanzamientos');
