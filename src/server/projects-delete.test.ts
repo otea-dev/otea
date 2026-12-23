@@ -55,6 +55,7 @@ describe('the desk adds and deletes projects', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     server.close();
     for (const repo of repos.splice(0)) repo.remove();
     rmSync(home, { recursive: true, force: true, maxRetries: 10 });
@@ -154,6 +155,9 @@ describe('the desk adds and deletes projects', () => {
   });
 
   it('checks a typed folder and makes the project there, served at once', async () => {
+    // Each look is a Node process started against a limit of 4 s, which a busy machine can miss:
+    // what is asked here is what the looks say, and `slow` has its own test (app/removal.test.ts).
+    vi.stubEnv('OTEA_LOOK_LIMIT_MS', '60000');
     const folder = made();
     const outside = mkdtempSync(join(tmpdir(), 'otea-delete-plain-'));
 
@@ -178,7 +182,7 @@ describe('the desk adds and deletes projects', () => {
     expect(await again.json()).toMatchObject({ state: 'has_project', id: project.id });
     rmSync(outside, { recursive: true, force: true, maxRetries: 10 });
     // Each look at a folder is a process of its own, and this makes six.
-  }, 30_000);
+  }, 120_000);
 
   it('answers 503 registry_busy, with nothing deleted, when the registry stays busy', async () => {
     const locked = join(home, 'a-locked');

@@ -117,6 +117,8 @@ describe('looking at a typed folder', () => {
       `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'x');`,
     );
     process.env.OTEA_FOLDER_LOOK = script;
+    // The script is to have run: a busy machine can take longer than the limit to start it.
+    process.env.OTEA_LOOK_LIMIT_MS = '60000';
 
     const typed = await checkFolder(process.env, '\\\\no-such-host\\share\\project');
 

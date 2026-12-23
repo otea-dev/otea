@@ -17,6 +17,7 @@ beforeEach(() => {
 afterEach(() => {
   page?.unmount();
   page = undefined;
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -64,13 +65,19 @@ describe('a recording under the fingers', () => {
   });
 
   it('goes in on a double tap and back on the next', async () => {
+    // The ease lasts about a second, more where frames come late (each counts for 64 ms at most): the
+    // test runs the frames' clock itself, to where the movement ends.
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const movementEnds = () => act(() => vi.advanceTimersByTimeAsync(3_000));
     await open();
     await tap(200, 150);
     await tap(200, 150);
-    await vi.waitFor(() => expect(scale()).toBeCloseTo(2.5));
+    await movementEnds();
+    expect(scale()).toBe(2.5);
     await tap(200, 150);
     await tap(200, 150);
-    await vi.waitFor(() => expect(scale()).toBeCloseTo(1));
+    await movementEnds();
+    expect(scale()).toBe(1);
   });
 
   it('keeps still under one finger while a box is being drawn', async () => {
