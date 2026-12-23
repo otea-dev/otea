@@ -12,7 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initProject, openProject } from './project.ts';
+import { openDatabase } from '../store/database.ts';
+import { databasePath, openRegistered } from './project.ts';
 import { takeOutOldLinks } from './stored-file.ts';
 
 // An earlier version gave a hard link of a stored file to read, and editing one still changes what
@@ -44,12 +45,10 @@ const linked = (folder: string, name: string) => {
 
 describe('the links an older version left', () => {
   it('go when the project is opened, and nothing else does', async () => {
-    const repo = join(base, 'repo');
-    mkdirSync(repo);
     const env = { OTEA_HOME: join(base, 'home') };
-    const made = initProject(repo, {}, env);
-    dataDir = made.dataDir;
-    made.db.close();
+    const project = { id: 'pond-1', name: 'Pond', storage: 'common' as const, dataDir };
+    mkdirSync(dataDir, { recursive: true });
+    openDatabase(databasePath(dataDir)).close();
 
     const links = [linked('1', 'a'), linked('m2', 'b'), linked('b3', 'c')];
     const copy = write(join(dataDir, 'files', '4', 'art.log'), 'a copy');
@@ -58,7 +57,7 @@ describe('the links an older version left', () => {
     linkSync(outside, join(base, 'outside', 'kept-too.log'));
     symlinkSync(join(base, 'outside'), join(dataDir, 'files', '5'), 'junction');
 
-    openProject(repo, env).db.close();
+    openRegistered(project, base, env).db.close();
 
     await vi.waitFor(() => expect(links.filter((path) => existsSync(path))).toEqual([]));
     expect(readFileSync(join(dataDir, 'evidence', 'a'), 'utf8')).toBe('stored a');
