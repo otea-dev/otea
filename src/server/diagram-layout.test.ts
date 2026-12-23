@@ -191,6 +191,24 @@ describe('a diagram’s layout, over the API', () => {
     expect((await read('all')).status).toBe(404);
   });
 
+  it('one diagram file that cannot be read fails for itself, never the page of the item', async () => {
+    attach('other.diagram.json', boxes('web'));
+    const stored = evidenceFile(dataDir, String(versions).padStart(64, '0'));
+    rmSync(stored);
+    mkdirSync(stored);
+
+    const page = await call('/items/CRI-1');
+    const read = await call('/items/CRI-1/diagram?file=other.diagram.json');
+
+    expect(page.status).toBe(200);
+    expect(await read.json()).toMatchObject({
+      file: 'other.diagram.json',
+      why: expect.any(String),
+    });
+    const good = await call('/items/CRI-1/diagram?file=orders.diagram.json');
+    expect(await good.json()).toMatchObject({ model: { nodes: [{ id: 'api' }, { id: 'db' }] } });
+  });
+
   it('refuses what is no position, and a diagram the item does not have', async () => {
     expect((await move({ api: { x: 'left', y: 1 } })).status).toBe(400);
     expect((await move({ api: { x: 1e9, y: 1 } })).status).toBe(400);

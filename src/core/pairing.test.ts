@@ -184,11 +184,12 @@ describe('the parts judged blind', () => {
   });
 });
 
-// A diagram: its boxes as `id` or `id:words`.
-function drawn(filename: string, boxes: string, sha = filename): PairFile {
+// A diagram: its boxes as `id` or `id:words`, its arrows as `from>to`.
+function drawn(filename: string, boxes: string, sha = filename, arrows = ''): PairFile {
   return {
     ...file(filename, sha, 'diagram'),
     module: 'emap',
+    links: arrows === '' ? [] : arrows.split(' ').map((arrow) => arrow.replace('>', '\t')),
     boxes: boxes.split(' ').map((said) => {
       const [id, words = id] = said.split(':');
       return `${id}\t${words}`;
@@ -241,16 +242,43 @@ describe('a diagram under another name', () => {
     expect(paired(old, now)).toEqual([]);
   });
 
-  it('follows the bytes of two files swapped, and keeps their names when both changed', () => {
+  // The person's places are kept by name: a name still handed in keeps its own earlier file.
+  it('keeps each name its own file when two swapped what they hold', () => {
     const [one, two] = [orders, 'a b c d e'];
     const old = [drawn('a.mmd', one, 'one'), drawn('b.mmd', two, 'two')];
-    expect(paired(old, [drawn('a.mmd', two, 'two'), drawn('b.mmd', one, 'one')])).toEqual([
-      ['b.mmd', 'a.mmd', 'bytes'],
-      ['a.mmd', 'b.mmd', 'bytes'],
-    ]);
-    expect(paired(old, [drawn('a.mmd', `${two} f`), drawn('b.mmd', `${one} x`)])).toEqual([
-      ['a.mmd', 'a.mmd', 'name'],
-      ['b.mmd', 'b.mmd', 'name'],
-    ]);
+    for (const now of [
+      [drawn('a.mmd', two, 'two'), drawn('b.mmd', one, 'one')],
+      [drawn('a.mmd', `${two} f`), drawn('b.mmd', `${one} x`)],
+    ])
+      expect(paired(old, now)).toEqual([
+        ['a.mmd', 'a.mmd', 'name'],
+        ['b.mmd', 'b.mmd', 'name'],
+      ]);
+  });
+
+  it('never gives a name that is still handed in to a second file', () => {
+    // Two versions of one name in the round before: the other one is not free.
+    const old = [drawn('orders.mmd', orders, 'v1'), drawn('orders.mmd', `${orders} q`, 'v2')];
+    const now = [drawn('orders.mmd', orders, 'v3'), drawn('target.mmd', `${orders} q`, 'v4')];
+    expect(paired(old, now)).toEqual([['orders.mmd', 'orders.mmd', 'name']]);
+    // A copy of the earlier bytes kept beside the new version is no rename either.
+    const copy = [drawn('orders.mmd', orders, 'v3'), drawn('as-it-was.mmd', `${orders} q`, 'v2')];
+    expect(paired(old, copy)).toEqual([['orders.mmd', 'orders.mmd', 'name']]);
+  });
+
+  it('is not another view of the same boxes with other arrows', () => {
+    const boxes = 'web app db mail';
+    const current = drawn('current.mmd', boxes, 'c', 'web>app app>db app>mail');
+    const target = drawn('target.mmd', boxes, 't', 'db>mail mail>web web>db');
+    expect(paired([current], [target])).toEqual([]);
+    const redrawn = drawn('flow.mmd', boxes, 'r', 'web>app app>db db>mail');
+    expect(paired([current], [redrawn])).toEqual([['current.mmd', 'flow.mmd', 'boxes']]);
+    // With arrows on one side only, the boxes say it.
+    const bare = drawn('bare.mmd', boxes, 'b');
+    expect(paired([current], [bare])).toEqual([['current.mmd', 'bare.mmd', 'boxes']]);
+  });
+
+  it('is never told by fewer than three boxes', () => {
+    expect(paired([drawn('a.mmd', 'web db')], [drawn('b.mmd', 'web db')])).toEqual([]);
   });
 });

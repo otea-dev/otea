@@ -1,16 +1,19 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
 import { keepLooks, looksOf } from '../app/diagram-looks.ts';
 import { diagramForView } from '../app/diagrams.ts';
+import { attachEvidence, evidenceFile } from '../app/evidence.ts';
 import { handInOf } from '../app/hand-in.ts';
 import { sendBackItem } from '../app/next.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
 import { createMcpServer } from '../mcp/server.ts';
+import { selectEvidence } from '../store/queries.ts';
 import { COMMANDS } from './commands.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
@@ -305,6 +308,175 @@ describe('the second round of a diagram', () => {
       expect(layoutOf(project, id, FILE).db).toEqual({ x: 7, y: 9 });
       expect(looksOf(project, id, FILE).arrows.e2).toEqual({ color: 'rose' });
     });
+  });
+
+  it('a draft that renamed a box takes nothing from the person while they arrange it', async () => {
+    await sentBack();
+    await attach(renamed);
+
+    inProject((project) => {
+      moveBoxes(project, { id, file: FILE, positions: { api: { x: 1, y: 1 } }, actor: human });
+      keepLooks(project, {
+        id,
+        file: FILE,
+        changes: { boxes: { api: { color: 'amber' } } },
+        actor: human,
+      });
+    });
+    await ok('handoff', id, '--note', 'renamed');
+
+    inProject((project) => {
+      expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
+      expect(looksOf(project, id, FILE).boxes.database).toEqual({ color: 'rose' });
+    });
+  });
+
+  it('drops no place while the version handed in cannot be read', async () => {
+    await sentBack();
+    inProject((project) => {
+      const [first] = selectEvidence(project.db, id).filter(({ filename }) => filename === FILE);
+      const stored = evidenceFile(project.dataDir, first?.sha256 ?? '');
+      rmSync(stored, { force: true });
+      mkdirSync(stored);
+    });
+    await attach(renamed);
+
+    inProject((project) => {
+      moveBoxes(project, { id, file: FILE, positions: { api: { x: 1, y: 1 } }, actor: human });
+      expect(layoutOf(project, id, FILE).db).toEqual({ x: 40, y: 50 });
+    });
+  });
+
+  const twoArrows = async (first: string, second: string) => {
+    repo.write(
+      'flow.mmd',
+      `flowchart LR\n  api[API] -->|${first}| db[Database]\n  api -->|${second}| db\n`,
+    );
+    await ok('attach', id, 'flow.mmd');
+  };
+  const dress = (
+    project: Project,
+    arrows: Record<string, { color: 'rose' | 'amber' }>,
+    later = 0,
+  ) =>
+    keepLooks(project, { id, file: 'flow.mmd', changes: { arrows }, actor: human }, () =>
+      new Date(Date.now() + later).toISOString(),
+    );
+  const swappedBack = async () => {
+    await twoArrows('reads', 'writes');
+    await ok('handoff', id, '--note', 'drawn');
+    inProject((project) => {
+      dress(project, { 'api->db': { color: 'rose' }, 'api->db#2': { color: 'amber' } });
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'writes first' });
+    });
+    await ok('claim', id);
+    await twoArrows('writes', 'reads');
+  };
+
+  it('two arrows that swapped their lines swap their looks', async () => {
+    await swappedBack();
+    await ok('handoff', id, '--note', 'swapped');
+
+    inProject((project) =>
+      expect(looksOf(project, id, 'flow.mmd').arrows).toEqual({
+        'api->db': { color: 'amber' },
+        'api->db#2': { color: 'rose' },
+      }),
+    );
+  });
+
+  it('a look chosen on the swapped drawing is not written over', async () => {
+    await swappedBack();
+    inProject((project) => dress(project, { 'api->db': { color: 'rose' } }, 1000));
+    await ok('handoff', id, '--note', 'swapped');
+
+    inProject((project) =>
+      expect(looksOf(project, id, 'flow.mmd').arrows['api->db']).toEqual({ color: 'rose' }),
+    );
+  });
+
+  it('the places have moved already if the process ends as soon as the hand-in is written', async () => {
+    await sentBack();
+    await attach(renamed);
+    const exec = DatabaseSync.prototype.exec;
+    // The moves of the item, in the database that has them.
+    const moves = (db: DatabaseSync) => {
+      try {
+        const sql = "SELECT count(*) AS n FROM events WHERE type = 'transitioned'";
+        return Number(db.prepare(sql).get()?.n);
+      } catch {
+        return undefined;
+      }
+    };
+    const before = inProject((project) => moves(project.db));
+    let ended = false;
+    const spy = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (
+      this: DatabaseSync,
+      sql: string,
+    ) {
+      exec.call(this, sql);
+      if (ended || sql !== 'COMMIT' || (moves(this) ?? before) === before) return;
+      ended = true;
+      throw new Error('the process ended');
+    });
+    try {
+      await otea('handoff', id, '--note', 'renamed');
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(ended).toBe(true);
+    inProject((project) => expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 }));
+  });
+
+  it('a diagram the person attached is never taken for the agent’s under another name', async () => {
+    await sentBack();
+    write(oneChange, 'mine.diagram.json');
+    inProject((project) =>
+      attachEvidence(project, {
+        id,
+        path: join(repo.dir, 'mine.diagram.json'),
+        actor: human,
+        channel: 'ui',
+      }),
+    );
+
+    const shown = await ok('show', id, '--diagram', 'all');
+
+    expect(shown).not.toContain('formerly');
+    expect(shown).toContain(`${id} ${FILE} (`);
+  });
+
+  it('two views of the same boxes handed in in different rounds stay two diagrams', async () => {
+    const view = async (name: string, arrows: string) => {
+      repo.write(name, `flowchart LR\n  a[Web]\n  b[API]\n  c[Database]\n${arrows}`);
+      await ok('attach', id, name);
+      await ok('handoff', id, '--note', name);
+    };
+    await view('current.mmd', '  a --> b\n  b --> c\n');
+    inProject((project) => {
+      moveBoxes(project, {
+        id,
+        file: 'current.mmd',
+        positions: { a: { x: 3, y: 4 } },
+        actor: human,
+      });
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'the target now' });
+    });
+    await ok('claim', id);
+    await view('target.mmd', '  c --> a\n  c --> b\n');
+
+    expect(await ok('show', id, '--diagram', 'all')).not.toContain('formerly');
+    inProject((project) => expect(layoutOf(project, id, 'target.mmd')).toEqual({}));
+  });
+
+  it('a new diagram of another name is not asked to take the earlier one’s', async () => {
+    await sentBack();
+    write({ format: 1, nodes: [node('r', 'Refunds')], edges: [] }, 'refunds.diagram.json');
+
+    const said = await ok('attach', id, 'refunds.diagram.json');
+
+    expect(said).toContain('Only if this is that diagram drawn again');
   });
 
   it('ids that changed with the drawing are said, and the earlier file, without refusing', async () => {
