@@ -46,7 +46,7 @@ export function StoredMark({ evidence }: { evidence: Evidence }) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only keeps its presses to itself
     // biome-ignore lint/a11y/useKeyWithClickEvents: the button inside takes the keyboard
-    <span className="zm-pen" onClick={stop}>
+    <span className="zm-pen" data-unsaved={unsaved ? '' : undefined} onClick={stop}>
       {unsaved ? (
         <button
           type="button"
@@ -55,8 +55,12 @@ export function StoredMark({ evidence }: { evidence: Evidence }) {
           // One the item no longer takes shows what was written instead.
           onClick={() => (evidence.markable ? resend(evidence) : open())}
         >
-          <b>{t('markup.notSaved')}</b>
-          <span>{t(evidence.markable ? 'markup.retry' : 'markup.seeNotes')}</span>
+          <span>
+            <b>{t('markup.notSaved')}</b>
+            <span className="zm-unsaved-do">
+              {` · ${t(evidence.markable ? 'markup.retry' : 'markup.seeNotes')}`}
+            </span>
+          </span>
         </button>
       ) : null}
       <button
