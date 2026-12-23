@@ -1,0 +1,158 @@
+name: macOS
+
+# The checks on macOS, run by hand: GitHub's macOS runners are scarce, so no pull request, push to
+# main or release pull request queues one (ci.yml and desktop.yml run the other systems). Press
+# Actions > macOS > Run workflow and choose the branch, or `gh workflow run macos.yml --ref <branch>`.
+# It tests the head of that branch and builds and tries the macOS desktop package, publishing
+# nothing. A run started by hand does not show among a pull request's checks, so the last job says
+# how it went in a commit status named `macOS` on that head, which does.
+#
+# A release needs one: release-please.yml makes no tag or Release until this workflow passed for
+# what is being released (.github/scripts/check-macos-run.mjs).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The release pull request's branch (release-please's).
+  RELEASE: ${{ startsWith(github.ref_name, 'release-please--') }}
+
+jobs:
+  # The status on the head commit while the run goes on. On the release branch it also stops here,
+  # before a macOS runner is taken, when main has code the branch lacks (release-please does not
+  # rebuild it for a `ci:`, `test:` or `chore:` commit): a run of it would not be a run of what gets
+  # merged, and the release would be refused after the merge.
+  started:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$GH_REPO/statuses/$GITHUB_SHA" -f state=pending -f context=macOS \
+            -f description="Running" -f target_url="$RUN_URL"
+      - name: The release branch has main's code
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # What main has and this branch has not, texts aside (check-macos-run.mjs says which).
+          files="$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...main" --jq '.files[].filename')"
+          if grep -vE '^(site/|docs/|whats-new/|[^/]+\.md$)' <<< "$files" | grep .; then
+            echo "::error title=Update the branch first::main has the changes above and this branch has not: press «Update branch» (rebase) on the release pull request, then run this workflow again."
+            exit 1
+          fi
+
+  # The same check as on Linux and Windows (ci.yml), on GitHub's Intel runners (the same macOS as
+  # macos-latest, standard and free for a public repository): the arm64 ones are short of capacity,
+  # and jobs were left 15 minutes with no machine and then cancelled (rerun-unacquired.yml runs
+  # those again). The app's arm64 build is made and tried by the `package` job below.
+  #
+  # Three parallel jobs, as two on Windows in ci.yml, but cut differently: the suites that spawn
+  # processes (vitest's `processes` project) take about three times as long here as the unit
+  # project. The first part runs the unit project, lint, types, the builds and the packed package,
+  # and the second and third half of the `processes` project each (--shard). Together they run
+  # exactly what `npm run check` and the try of the package run. A part takes 15 to 20 minutes, the
+  # runners differing that much; in two parts the slower one took up to 30. vitest cuts the shards
+  # by file, not by time.
+  # The `processes` step has a limit of its own, shorter than the job's: a step cut by it leaves
+  # its log, and a job cut by the job's limit left none.
+  check-macos:
+    needs: started
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [part 1 of 3, part 2 of 3, part 3 of 3]
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    env:
+      PART: ${{ endsWith(matrix.part, '1 of 3') && '1' || endsWith(matrix.part, '2 of 3') && '2' || '3' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: The release's text, as main has it
+        if: env.RELEASE == 'true'
+        run: |
+          git fetch --depth=1 origin +main:refs/remotes/origin/main
+          node .github/scripts/check-whats-new.mjs --take
+      - run: npm ci
+      - if: env.PART == '1'
+        run: npm run lint
+      - if: env.PART == '1'
+        run: npm run typecheck
+      - if: env.PART == '1'
+        run: npx vitest run --project unit
+      - if: env.PART != '1'
+        timeout-minutes: 29
+        run: npx vitest run --project processes --shard=$((PART - 1))/2
+      - if: env.PART == '1'
+        run: npm run build:ui
+      - if: env.PART == '1'
+        run: npm run build
+      - name: Try the packed package
+        if: env.PART == '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --pack-destination "$RUNNER_TEMP/pack"
+          node scripts/try-package.mjs "$RUNNER_TEMP/pack"
+
+  # The desktop app on macOS, as desktop.yml builds it on a tag but with no signing secrets: the
+  # build is ad-hoc signed, and kept as the run's artifact for a week.
+  package:
+    needs: started
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - uses: ./.github/actions/desktop-package
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+
+  # Green only when every job above is, and says so on the commit.
+  check-macos-gate:
+    name: check (macos)
+    needs: [started, check-macos, package]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STARTED: ${{ needs.started.result }}
+          TESTS: ${{ needs.check-macos.result }}
+          PACKAGE: ${{ needs.package.result }}
+        run: |
+          said="tests: $TESTS, desktop package: $PACKAGE"
+          if [ "$STARTED" = "failure" ]; then said="Not run: see the job «started»"; fi
+          state=failure
+          if [ "$TESTS" = "success" ] && [ "$PACKAGE" = "success" ]; then state=success; fi
+          echo "$said"
+          gh api "repos/$GH_REPO/statuses/$GITHUB_SHA" -f state="$state" -f context=macOS \
+            -f description="$said" -f target_url="$RUN_URL"
+          test "$state" = "success"

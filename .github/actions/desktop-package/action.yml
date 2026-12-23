@@ -1,0 +1,205 @@
+name: Package the desktop app and try it
+description: >-
+  Builds the installers of this runner's system, tries them and keeps them as the run's artifact.
+  desktop.yml and macos.yml use it, after their checkout and setup-node. Its inputs reach the
+  Package step and no other: never set them in the env of the step that uses the action, which
+  every step of it would inherit.
+
+inputs:
+  gh-token:
+    description: The GH_TOKEN electron-builder packages with.
+    required: true
+  # To sign. Without them the build is unsigned, and a Mac one only ad-hoc signed.
+  win-csc-link:
+    description: WIN_CSC_LINK
+  win-csc-key-password:
+    description: WIN_CSC_KEY_PASSWORD
+  mac-csc-link:
+    description: MAC_CSC_LINK
+  mac-csc-key-password:
+    description: MAC_CSC_KEY_PASSWORD
+  apple-id:
+    description: APPLE_ID
+  apple-app-specific-password:
+    description: APPLE_APP_SPECIFIC_PASSWORD
+  apple-team-id:
+    description: APPLE_TEAM_ID
+
+runs:
+  using: composite
+  steps:
+    - name: Take the version from the tag
+      if: startsWith(github.ref, 'refs/tags/v')
+      shell: bash
+      run: |
+        npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+        npm --prefix desktop version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+
+    - shell: bash
+      run: npm ci
+    - shell: bash
+      run: npm run build:ui
+    - shell: bash
+      run: npm ci
+      working-directory: desktop
+    - shell: bash
+      run: node build.mjs
+      working-directory: desktop
+    - shell: bash
+      run: node scripts/stage-cli.mjs
+      working-directory: desktop
+
+    # Signing is a drop-in: with these secrets set the build is signed (and on a Mac notarized
+    # and updated in place); without them it is unsigned, and a Mac build only ad-hoc signed.
+    - name: Package
+      shell: bash
+      working-directory: desktop
+      env:
+        GH_TOKEN: ${{ inputs.gh-token }}
+        WIN_CSC_LINK: ${{ inputs.win-csc-link }}
+        WIN_CSC_KEY_PASSWORD: ${{ inputs.win-csc-key-password }}
+        MAC_CSC_LINK: ${{ inputs.mac-csc-link }}
+        MAC_CSC_KEY_PASSWORD: ${{ inputs.mac-csc-key-password }}
+        APPLE_ID: ${{ inputs.apple-id }}
+        APPLE_APP_SPECIFIC_PASSWORD: ${{ inputs.apple-app-specific-password }}
+        APPLE_TEAM_ID: ${{ inputs.apple-team-id }}
+      run: |
+        args=(--publish never)
+        if [ "$RUNNER_OS" = macOS ]; then
+          if [ -n "$MAC_CSC_LINK" ]; then
+            export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
+            args+=(-c.extraMetadata.oteaMacSigned=true)
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            args+=(-c.mac.identity=-)
+          fi
+        fi
+        [ -n "$APPLE_ID" ] || unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+        [ -n "$WIN_CSC_LINK" ] || unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
+        npx electron-builder "${args[@]}"
+        ls -la release
+
+    # The packaged app, unpacked: its otea command and the app opening a project with it. Each is
+    # tried from a copy outside the checkout, where no node_modules of the checkout can stand in
+    # for what the app carries.
+    - name: Try the app (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      working-directory: desktop/release
+      run: |
+        cp -R linux-unpacked "$RUNNER_TEMP/otea-app"
+        project="$(mktemp -d)"
+        export OTEA_HOME="$(mktemp -d)"
+        otea="$RUNNER_TEMP/otea-app/resources/bin/otea"
+        (cd "$project" && "$otea" init)
+        (cd "$project" && "$otea" projects current --json)
+        OTEA_DESKTOP_SMOKE=1 xvfb-run -a "$RUNNER_TEMP/otea-app/otea-desktop" --no-sandbox --project "$project"
+        cat latest-linux.yml
+
+    - name: Try the deb (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      working-directory: desktop/release
+      run: |
+        sudo apt-get install -y ./Otea-*.deb
+        command -v otea
+        project="$(mktemp -d)"
+        export OTEA_HOME="$(mktemp -d)"
+        (cd "$project" && otea init && otea projects current --json)
+        sudo apt-get remove -y otea-desktop
+        if [ -e /usr/bin/otea ]; then echo "/usr/bin/otea is still there"; exit 1; fi
+
+    - name: Try the app (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      working-directory: desktop/release
+      run: |
+        # The app as the dmg gives it.
+        volume="$(hdiutil attach -nobrowse Otea-*-mac.dmg | tail -1 | cut -f3)"
+        cp -R "$volume/Otea.app" "$RUNNER_TEMP/Otea.app"
+        hdiutil detach "$volume"
+        app="$RUNNER_TEMP/Otea.app"
+        codesign -dv "$app" 2>&1 | head -5 || true
+        project="$(mktemp -d)"
+        export OTEA_HOME="$(mktemp -d)"
+        # Through a symlink, as /usr/local/bin/otea runs it.
+        bin="$(mktemp -d)"
+        ln -s "$app/Contents/Resources/bin/otea" "$bin/otea"
+        (cd "$project" && "$bin/otea" init && "$bin/otea" projects current --json)
+        OTEA_DESKTOP_SMOKE=1 "$app/Contents/MacOS/Otea" --project "$project"
+        cat latest-mac.yml
+
+    - name: Try the app (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      working-directory: desktop/release
+      run: |
+        $copy = Join-Path $env:RUNNER_TEMP 'otea-app'
+        Copy-Item -Recurse win-unpacked $copy
+        $project = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'project')
+        $env:OTEA_HOME = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'otea-home')).FullName
+        Push-Location $project
+        & (Join-Path $copy 'resources\bin\otea.cmd') init
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        # Git Bash runs bin/otea, the same script as on macOS and Linux.
+        & sh ((Join-Path $copy 'resources\bin\otea') -replace '\\', '/') projects current --json
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        Pop-Location
+        $env:OTEA_DESKTOP_SMOKE = '1'
+        $app = Start-Process -FilePath (Join-Path $copy 'Otea.exe') -ArgumentList '--project', "`"$project`"" -Wait -PassThru
+        if ($app.ExitCode -ne 0) { throw "the app failed to open the project ($($app.ExitCode))" }
+        Get-Content latest.yml
+
+    # The installer on the runner (never on anyone's machine): `otea` on the user's PATH, and off
+    # it again after the uninstall.
+    - name: Try the installer (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      working-directory: desktop/release
+      run: |
+        $setup = Get-ChildItem 'Otea-Setup-*.exe' | Select-Object -First 1
+        # While it writes the app the installer keeps a flag the app waits on, and drops it at the end.
+        $flag = Join-Path $env:APPDATA 'Otea\installing'
+        $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
+        $flagged = $false
+        while (-not $install.HasExited) {
+          if (Test-Path $flag) { $flagged = $true }
+          Start-Sleep -Milliseconds 100
+        }
+        if (-not $flagged) { throw 'the installer kept no flag while it wrote the app' }
+        if (Test-Path $flag) { throw 'the installer left its flag behind' }
+        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        $bin = $userPath -split ';' | Where-Object { $_ -like '*\resources\bin' } | Select-Object -First 1
+        if (-not $bin) { throw "the installer did not put otea on the user's PATH: $userPath" }
+        Write-Output "otea is on PATH from $bin"
+        $env:Path = "$userPath;" + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        $env:OTEA_HOME = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'otea-home-2')).FullName
+        $project = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'project-2')
+        Push-Location $project
+        cmd /d /c "otea init && otea projects current --json"
+        if ($LASTEXITCODE -ne 0) { throw 'otea did not run from PATH' }
+        Pop-Location
+        $uninstaller = Join-Path (Split-Path (Split-Path $bin)) 'Uninstall Otea.exe'
+        Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait
+        # The uninstaller hands over to a copy of itself: wait for the PATH to change.
+        for ($i = 0; $i -lt 60; $i++) {
+          $after = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (-not ($after -split ';' | Where-Object { $_ -eq $bin })) { break }
+          Start-Sleep -Seconds 2
+        }
+        if ($after -split ';' | Where-Object { $_ -eq $bin }) { throw "the uninstaller left $bin on PATH" }
+        Write-Output 'the uninstaller took otea off PATH'
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: otea-desktop-${{ runner.os }}
+        retention-days: 7
+        if-no-files-found: error
+        path: |
+          desktop/release/*.exe
+          desktop/release/*.dmg
+          desktop/release/*.zip
+          desktop/release/*.AppImage
+          desktop/release/*.deb
+          desktop/release/*.blockmap
+          desktop/release/latest*.yml

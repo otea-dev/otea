@@ -18,7 +18,7 @@ Formatting, style, naming, import order (Biome); types (`tsc`); commit messages 
 - **Filesystem:** writes outside `$OTEA_HOME`, the project and the documented spots (the `AGENTS.md` block, the git `pre-push` hook, `.otea/`). Editing a file Otea did not create without a marker, idempotency and a way to remove it (`src/cli/hooks.ts`, `src/app/agents.ts`). Path traversal from item ids, file names or attachments; following symlinks out of the project.
 - **Processes:** `exec`, `shell: true` or a string-built command. Use `execFile` or `spawn` with an argument array and no shell, also when arguments come from item fields, branch names or file names. Check Windows (`cmd /c`, `.cmd` shims, quoting) and the lines of the generated `sh` hook.
 - **Tests:** one that reads the real home, `~/.otea` or port 4400 (`src/test-setup.ts` forces a temp `OTEA_HOME`; keep it so), uses the network, or is weakened, skipped or deleted to go green.
-- **Cross-platform:** hard-coded `/` or `\`, `path.join` on URLs, case-sensitive path compares, CRLF assumptions. CI runs Linux, Windows and macOS.
+- **Cross-platform:** hard-coded `/` or `\`, `path.join` on URLs, case-sensitive path compares, CRLF assumptions. CI runs Linux and Windows; macOS is run by hand (`macos.yml`), so a macOS fault may not show on the pull request.
 - **UI copy:** a user-facing string in `ui/src/` that is hard-coded, or exists in only one of `ui/src/i18n/en/` and `ui/src/i18n/es/`.
 - **Network, Electron, data, contracts, dependencies, workflows:** see the path files in `.github/instructions/`.
 
