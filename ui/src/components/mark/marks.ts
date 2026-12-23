@@ -65,6 +65,24 @@ export function sentMarks(marking: Marking): MarksInput {
 const YOU = 'oklch(0.5 0.2 266)';
 const HALO = '#fff';
 
+// How big the number of a mark is drawn on a picture this wide, and its line. Big enough to be read
+// in a wide capture shown small, never so big that it hides a phone's.
+function badge(width: number): { r: number; line: number } {
+  const r = Math.min(32, Math.max(13, Math.round(width / 45)));
+  return { r, line: Math.max(2, Math.round(r / 5)) };
+}
+
+// Where that number is drawn, in the picture's pixels: a zone's on its corner, a point's on it,
+// always inside the picture.
+export function numberAt(
+  size: { w: number; h: number },
+  at: { x: number; y: number },
+): { x: number; y: number } {
+  const { r, line } = badge(size.w);
+  const within = (n: number, max: number) => Math.min(max - r - line, Math.max(r + line, n));
+  return { x: within(at.x, size.w), y: within(at.y, size.h) };
+}
+
 // The picture with its marks drawn on it.
 export async function burned(file: File, name: string, marked: Named): Promise<File> {
   const bitmap = await createImageBitmap(file);
@@ -76,9 +94,7 @@ export async function burned(file: File, name: string, marked: Named): Promise<F
   if (!g) throw new Error(t('markup.cannotDraw', { name }));
   g.drawImage(bitmap, 0, 0, size.w, size.h);
   bitmap.close();
-  // Big enough to be read in a wide capture shown small, never so big that it hides a phone's.
-  const r = Math.min(32, Math.max(13, Math.round(size.w / 45)));
-  const line = Math.max(2, Math.round(r / 5));
+  const { r, line } = badge(size.w);
   const stroke = (draw: () => void) => {
     g.strokeStyle = HALO;
     g.lineWidth = line * 2.4;
@@ -95,14 +111,12 @@ export async function burned(file: File, name: string, marked: Named): Promise<F
     h: (spot.h / 100) * size.h,
   }));
   for (const s of spots) if (s.w > 0) stroke(() => g.strokeRect(s.x, s.y, s.w, s.h));
-  // The numbers over every outline, inside the picture: a zone's on its corner, a point's on it.
-  const within = (n: number, max: number) => Math.min(max - r - line, Math.max(r + line, n));
+  // The numbers over every outline.
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.font = `600 ${Math.round(r * 1.15)}px system-ui, sans-serif`;
   spots.forEach((s, i) => {
-    const x = within(s.x, size.w);
-    const y = within(s.y, size.h);
+    const { x, y } = numberAt(size, s);
     g.beginPath();
     g.arc(x, y, r, 0, Math.PI * 2);
     g.fillStyle = YOU;

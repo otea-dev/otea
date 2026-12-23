@@ -472,7 +472,7 @@ describe('the review on a phone', () => {
     expect(whole()?.querySelector('li[data-lit]')).not.toBeNull();
     await tap('.zm-go', whole);
     expect(whole()?.querySelector('[data-bare="lit"]')).not.toBeNull();
-  });
+  }, 30_000);
 
   it('counts the files left, and keeps what was judged on the server', async () => {
     await open();

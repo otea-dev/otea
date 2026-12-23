@@ -11,6 +11,9 @@ export type Pin = {
   on?: boolean;
   // What a screen reader is told of it (the note's words).
   label?: string;
+  // Draws no number: 'hit' is a place to tap over a number the picture already has, 'lit' only
+  // lights a place up.
+  bare?: 'hit' | 'lit';
 };
 
 // Where a pin that can be moved is taken from: its body, or a corner of a zone.
@@ -60,6 +63,9 @@ export function Pins({
           aria-describedby={handling?.keys}
           data-pin={pin.id}
           data-hand={handling ? 'true' : undefined}
+          data-bare={pin.bare}
+          aria-hidden={pin.bare === 'lit' || undefined}
+          tabIndex={pin.bare === 'lit' ? -1 : undefined}
           onClick={() => onPin?.(pin.id)}
           onPointerDown={
             handling

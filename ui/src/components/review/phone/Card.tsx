@@ -122,6 +122,8 @@ export function Card({
           data-pending={near ? undefined : ''}
           style={near ? undefined : { height: height.current ?? 320 }}
         >
+          {/* Over the picture: a long one is not gone through to reach them. */}
+          {notes}
           {gone ? <Unshown why={gone} round={round} /> : null}
           {drawn ? (
             <>
@@ -137,7 +139,6 @@ export function Card({
               </div>
             </>
           ) : null}
-          {notes}
         </div>
       )}
       {folded || !foot ? null : <footer>{foot}</footer>}

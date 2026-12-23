@@ -389,6 +389,5 @@ export const common = {
   'markup.from.item': 'Marked on {ref}',
   'markup.part': 'Part',
   'markup.partOf': 'Showing part of a longer picture.',
-  'markup.goNote': 'Go to note {n}',
   'markup.goMark': 'Show mark {n} in the picture',
 } as const;
