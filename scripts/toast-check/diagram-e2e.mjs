@@ -707,6 +707,20 @@ async function shapeArrow(page, id, { turns, prefix }) {
     console.log(`arrow ${id}: a stretch moved, a turn made, taken out and given back`);
   }
   const left = await arrowPath(page, id);
+  // Escape in the middle of a drag puts the arrow back and leaves the review where it was.
+  const held = await reachable(page, grips.locator('[data-kind="run"]:not([data-under])'));
+  const from = await middleOf(held);
+  const flat = (await held.getAttribute('data-lie')) === 'level';
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + (flat ? 0 : 36), from.y + (flat ? 36 : 0), { steps: 8 });
+  await sleep(300);
+  assert.notEqual(await arrowPath(page, id), left, 'the held stretch did not follow');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await sleep(500);
+  assert.equal(await arrowPath(page, id), left, 'Escape kept the drag');
+  await grips.locator('[data-kind="end"]').first().waitFor();
   await neverUnderTheMap(page, '[data-grip-auto]');
   await neverUnderTheMap(page, '[data-grip="end:to"]');
   // All of it in sight.
