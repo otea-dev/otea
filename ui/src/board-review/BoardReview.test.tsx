@@ -427,3 +427,42 @@ describe('typing the ask', () => {
     page.unmount();
   });
 });
+
+let handInAgain = () => undefined as unknown;
+function Reviewed({ read, said }: { read: string; said: (string | undefined)[] }) {
+  const [handIn, set] = useState(read);
+  handInAgain = () => set('b:9');
+  const app = testApp({
+    phone: true,
+    move: async (_id, _to, _reason, _toast, _choice, on) => void said.push(on),
+  });
+  return (
+    <AppTestProvider value={app}>
+      <BoardReviewGate
+        item={{ ...pedido, handIn }}
+        onClose={() => undefined}
+        fallback={<p>item page</p>}
+      />
+    </AppTestProvider>
+  );
+}
+
+describe('a change asked for on the phone', () => {
+  it.each(['b:4', ''])('says the hand-in on screen when it was opened (%j)', async (read) => {
+    setLanguage('es');
+    server({ review: reviewOf(newBoard()) });
+    const said: (string | undefined)[] = [];
+    const page = mount(<Reviewed read={read} said={said} />);
+    await settle();
+    await press(buttonNamed(page.root, 'Pedir un cambio'));
+    await act(async () => {
+      handInAgain();
+    });
+    await typeInto(document.querySelector('.br-sheet textarea'), 'Otro nombre');
+    await press(buttonNamed(document.body, 'Enviar al asistente'));
+    await settle();
+
+    expect(said).toEqual([read]);
+    page.unmount();
+  });
+});

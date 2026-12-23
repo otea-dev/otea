@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ItemNote } from '../../../../src/core/board/notes.ts';
 import type { AnyPlace } from '../../../../src/core/note-place.ts';
 import { NOW, officialType } from '../../derive/fixtures.ts';
@@ -15,6 +15,10 @@ import { DiagramView } from './views/DiagramView.tsx';
 
 // A note on an arrow, a box or a proposed change of a diagram, opened from its cite and read beside
 // the drawing.
+
+// The view fetches its canvas when first drawn: here before the tests, whose waits count turns of
+// the event loop and would otherwise also count how long this machine takes to load it.
+beforeAll(() => import('./views/DiagramLive.tsx'));
 
 let page: Mounted | undefined;
 afterEach(() => {

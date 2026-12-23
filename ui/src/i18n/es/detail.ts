@@ -336,14 +336,6 @@ export const detail = {
   'evidence.reader.files': 'Archivos',
   'evidence.reader.side': 'Lado «{side}» de un antes y después.',
   'evidence.reader.compare': 'Comparar antes y después',
-  'evidence.reader.unopened': {
-    one: 'Sin leer uno a uno: {n} de {total} adjunto.',
-    other: 'Sin leer uno a uno: {n} de {total} adjuntos.',
-  },
-  'evidence.reader.unopenedRound': {
-    one: 'Sin leer uno a uno: {n} de {total} adjunto de esta ronda.',
-    other: 'Sin leer uno a uno: {n} de {total} adjuntos de esta ronda.',
-  },
   'evidence.earlier': {
     one: 'Rondas anteriores y otros archivos · {count} que no está en esta ronda',
     other: 'Rondas anteriores y otros archivos · {count} que no están en esta ronda',

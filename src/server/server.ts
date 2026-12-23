@@ -74,7 +74,7 @@ import {
   setGuideOn,
 } from '../app/guide-state.ts';
 import { handInOf } from '../app/hand-in.ts';
-import { changedUnderReview } from '../app/hand-in-rounds.ts';
+import { changedUnderReview, handInIds } from '../app/hand-in-rounds.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import {
   createItem,
@@ -1182,6 +1182,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           items,
           (collection) => boards.find((board) => board.collection === collection)?.def,
         );
+        const handInOfRow = handInIds(project, boards);
         return c.json(
           items.map((item) => {
             const round = boardRoundOf(project, item, boards);
@@ -1215,6 +1216,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
               ...(enteredAt === undefined ? {} : { enteredAt }),
               ...(round === undefined ? {} : { round }),
               ...(notes === undefined ? {} : { notes }),
+              // The hand-in its page shows ('' before any): what a tick in a list is made on,
+              // an item at its agent too, so a move of it is refused if something came in since.
+              handIn: handInOfRow(item, events),
               ...(order === undefined || Object.keys(order).length === 0
                 ? {}
                 : { priority: order }),

@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { pickAt } from '../../../../src/core/board/choices.ts';
+import { isClosed, positionOf } from '../../../../src/core/board/engine.ts';
 import { openBlockers } from '../../actions.ts';
-import { fetchItem, pinItems, undoMove } from '../../api.ts';
+import { fetchItem, pinItems, Refused, undoMove } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { Q } from '../../app/queue.ts';
 import { bulkPlan, type Selected } from '../../bulk.ts';
@@ -137,6 +138,20 @@ function whyLines(
   return [...some, ...picks.map((line) => `${line}.`)];
 }
 
+// The step a state stands on: a closed one is its own.
+const stepOf = (state: string): string => {
+  const at = positionOf(state);
+  return isClosed(at) ? state : at.step;
+};
+
+// Why one did not move, after its id: a newer hand-in, or another step, in the tray's own words,
+// whether the tray saw it or the server did.
+const whyNot = (e: unknown): string => {
+  if (e instanceof Refused && e.kind === 'handed_again') return t('boardView.tray.handedAgain');
+  if (e instanceof Refused && e.kind === 'moved_since') return t('boardView.tray.movedSince');
+  return e instanceof Error ? e.message : String(e);
+};
+
 export function Tray({
   items,
   collection,
@@ -176,6 +191,8 @@ export function Tray({
     setWhyOpen(false);
   }
   const [reason, setReason] = useState('');
+  // The reason of a move some item did not take, and which: typed once, offered again for them.
+  const unsent = useRef<{ why: string; ids: readonly string[] }>({ why: '', ids: [] });
   const word = (s: string) => stateWordIn(collection.types, s);
 
   if (want && !present) setPresent(true);
@@ -230,6 +247,12 @@ export function Tray({
   const last = useRef(items);
   if (items.length > 0) last.current = items;
   const shown = items.length > 0 ? items : last.current;
+  // Each ticked item as it was when it was ticked: the delivery the person chose.
+  const chosen = useRef(new Map<string, Item>());
+  for (const id of chosen.current.keys()) {
+    if (!items.some((it) => it.id === id)) chosen.current.delete(id);
+  }
+  for (const it of items) if (!chosen.current.has(it.id)) chosen.current.set(it.id, it);
   const moves = useMoves(shown);
   const def = useStudioBoard(collection.name)?.live;
   const selected: Selected[] = shown.map((item) => {
@@ -250,15 +273,37 @@ export function Tray({
 
   const failed = (id: string, e: unknown) =>
     toast({
-      msg: t('boardView.tray.failed', { id, why: e instanceof Error ? e.message : String(e) }),
+      msg: t('boardView.tray.failed', { id, why: whyNot(e) }),
       fail: `tray:${id}`,
     });
 
   const run = async (b: TrayButton, why: string) => {
+    // Two ways to be left out. A changed file is known before the press: the item is not in the
+    // run, and the tray says it under the buttons. The rest is what came since it was ticked: each
+    // is said with its own reason as the run reaches it.
     const out = new Set(leftOut(b.move));
     const order = items
       .filter((it) => !out.has(it.id))
-      .map((it) => ({ id: it.id, from: it.state }));
+      .map((it) => {
+        const was = chosen.current.get(it.id);
+        const on = was?.handIn;
+        // Asked since it was ticked (the item is still its agent's: nothing was delivered), or
+        // handed in since: either way the person has not chosen anything about it.
+        const asked = it.asks !== undefined && it.asks.question !== was?.asks?.question;
+        const again = it.turn === 'human' && (was?.turn !== 'human' || on !== it.handIn);
+        const moved =
+          was !== undefined &&
+          stepOf(was.state) !== stepOf(it.state) &&
+          (again || was.handIn !== it.handIn);
+        const since = asked
+          ? t('boardView.tray.askedSince')
+          : moved
+            ? t('boardView.tray.movedSince')
+            : again
+              ? t('boardView.tray.handedAgain')
+              : undefined;
+        return { id: it.id, from: it.state, on, since };
+      });
     const state = word(b.move.to);
     clearTimeout(idleTimer.current);
     setPhase({ kind: 'run', state, total: order.length, done: 0 });
@@ -267,8 +312,11 @@ export function Tray({
       const o = order[i];
       if (!o) continue;
       try {
-        await app.move(o.id, b.move.to, why || undefined);
-        moved.push({ ...o, to: b.move.to });
+        if (o.since) throw new Error(o.since);
+        // The server refuses the move when something else was handed in that this list has not
+        // heard of yet.
+        await app.move(o.id, b.move.to, why || undefined, undefined, undefined, o.on);
+        moved.push({ id: o.id, from: o.from, to: b.move.to });
         onUntick(o.id);
         await handedOff();
       } catch (e) {
@@ -277,6 +325,10 @@ export function Tray({
       setPhase({ kind: 'run', state, total: order.length, done: i + 1 });
     }
     const count = moved.length;
+    if (why) {
+      const stayed = order.filter((o) => !moved.some((m) => m.id === o.id)).map((o) => o.id);
+      unsent.current = { why: stayed.length ? why : '', ids: stayed };
+    }
     // The receipt stands as long as the notice beside it, never less: it said 6 s while the toast
     // with Deshacer stood 15 (D-1a3b09).
     const stands = noticeDwell(count > 0 ? { undo: () => undefined } : {});
@@ -328,7 +380,8 @@ export function Tray({
 
   const press = (b: TrayButton) => {
     if (b.reason) {
-      setReason('');
+      const again = items.some((it) => unsent.current.ids.includes(it.id));
+      setReason(again ? unsent.current.why : '');
       setPhase({ kind: 'reason', button: b });
     } else run(b, '');
   };

@@ -26,6 +26,10 @@ const es: Record<string, Entry> = {
   'code.generated.build': 'resultado de compilación',
   'code.generated.generated-name': 'archivo generado',
   'code.generated.long-lines': 'Línea muy larga',
+  'code.tooLarge': '{mb} MB: demasiado grande para dibujarlo aquí.',
+  'code.tooLargeSame':
+    '{path}: {mb} MB, igual que en la ronda {prior}. Demasiado grande para dibujarlo aquí: no se mostró.',
+  'code.downloadDiff': 'Descargar el diff',
   'code.binary': 'archivo binario',
   'code.comparing': 'Comparando con la ronda {n}…',
   'code.movedTag': 'movido',
@@ -93,6 +97,10 @@ const en: Record<string, Entry> = {
   'code.generated.build': 'build output',
   'code.generated.generated-name': 'generated file',
   'code.generated.long-lines': 'Very long line',
+  'code.tooLarge': '{mb} MB: too large to draw here.',
+  'code.tooLargeSame':
+    '{path}: {mb} MB, unchanged since round {prior}. Too large to draw here: it was not shown.',
+  'code.downloadDiff': 'Download the diff',
   'code.binary': 'binary file',
   'code.comparing': 'Comparing with round {n}…',
   'code.movedTag': 'moved',

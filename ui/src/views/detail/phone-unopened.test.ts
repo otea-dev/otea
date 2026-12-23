@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { t } from '../../i18n/i18n.ts';
 import { unopenedOf } from './phone-review.ts';
 
 const ev = (id: number) => ({ id });
@@ -31,15 +30,6 @@ describe('unopenedOf: the files of the round the person has not opened yet', () 
       unopened: 2,
       total: 2,
     });
-  });
-
-  it('says attachments, not files, in the line it shows', () => {
-    expect(t('evidence.reader.unopened', { count: 1, n: 1, total: 1 })).toBe(
-      'Not read one by one yet: 1 of 1 attachment.',
-    );
-    expect(t('evidence.reader.unopened', { count: 2, n: 1, total: 2 })).toBe(
-      'Not read one by one yet: 1 of 2 attachments.',
-    );
   });
 
   it('is nothing once every file was opened, or when there are none', () => {

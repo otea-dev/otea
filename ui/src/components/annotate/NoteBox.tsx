@@ -1,7 +1,10 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { t } from '../../i18n/i18n.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
 
-// The box a note on a marked place is written in: where it is, the words quoted there, the note.
-// Whoever opens it gives the words and keeps the note; Ctrl+Enter saves, Escape is the host's.
+// The box a note on a marked place is written in: where it is, the words quoted there, the note,
+// typed or dictated. Whoever opens it gives the words and keeps the note; Ctrl+Enter saves, Escape
+// is the host's.
 
 export type NoteBoxWords = {
   label: string;
@@ -12,6 +15,7 @@ export type NoteBoxWords = {
 };
 
 export function NoteBox({
+  name,
   words,
   where,
   quote,
@@ -22,6 +26,8 @@ export function NoteBox({
   onRemove,
   onDraft,
 }: {
+  // Names the box for dictation: its item and the place the note is about.
+  name: string;
   words: NoteBoxWords;
   where: ReactNode;
   quote?: string | undefined;
@@ -41,8 +47,27 @@ export function NoteBox({
   useLayoutEffect(() => {
     area.current?.focus({ preventScroll: true });
   }, []);
+  // What the box holds, ahead of its drawing: dictated words come in one after another.
+  const held = useRef(text);
+  held.current = text;
+  const write = (value: string) => {
+    held.current = value;
+    setText(value);
+    onDraft?.(value);
+  };
+  const voice = useDictation({
+    field: area,
+    box: name,
+    onText: (change) => write(change(held.current)),
+  });
   const save = () => {
     if (!busy && text.trim()) onSave(text.trim());
+  };
+  // Pressed while it listens, it takes the words still to come along.
+  const submit = voice.sends(save);
+  const leave = (then: () => void) => () => {
+    voice.cancel();
+    then();
   };
   return (
     <form
@@ -50,7 +75,7 @@ export function NoteBox({
       aria-label={words.label}
       onSubmit={(e) => {
         e.preventDefault();
-        save();
+        submit();
       }}
     >
       <p className="rv-where">{where}</p>
@@ -61,31 +86,34 @@ export function NoteBox({
         value={text}
         aria-label={words.label}
         placeholder={words.placeholder}
-        onChange={(e) => {
-          setText(e.target.value);
-          onDraft?.(e.target.value);
-        }}
+        onChange={(e) => write(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            save();
+            submit();
           }
         }}
       />
       <div className="rv-composer-acts">
         {onRemove ? (
-          <button type="button" className="btn quiet sm" onClick={onRemove}>
+          <button type="button" className="btn quiet sm" onClick={leave(onRemove)}>
             {words.remove}
           </button>
         ) : null}
         <span className="rv-grow" />
-        <button type="button" className="btn quiet sm" onClick={onCancel}>
+        <button type="button" className="btn quiet sm" onClick={leave(onCancel)}>
           {words.cancel}
         </button>
-        <button type="submit" className="btn primary sm" disabled={busy || !text.trim()}>
-          {words.save}
+        {voice.button}
+        <button
+          type="submit"
+          className="btn primary sm"
+          disabled={busy || (!text.trim() && !voice.listening) || voice.closing}
+        >
+          {voice.closing ? t('voice.sending') : words.save}
         </button>
       </div>
+      {voice.box}
     </form>
   );
 }
