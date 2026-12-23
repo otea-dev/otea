@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { madeUpPid } from '../../test/made-up-pids.ts';
 import { processAlive } from '../app/presence.ts';
 import { processStart } from '../app/process-start.ts';
 import {
@@ -562,7 +563,7 @@ describe('the processes that own a command', () => {
   });
 
   describe('watchOwner', () => {
-    const harness = 424242;
+    const harness = madeUpPid(424242);
     // This process's parent is a shell started by `harness`, as Claude Code's bash is.
     const listed = async () => ({
       rows: [
@@ -691,7 +692,7 @@ setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(quit)})) 
         complete: extra.complete ?? true,
       });
     };
-    const harness = 424242;
+    const harness = madeUpPid(424242);
     const start = (list: Parameters<typeof watchOwner>[1] = {}) =>
       watchOwner(new AbortController().signal, { everyMs: 10, watchSession: true, ...list });
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { madeUpPid } from '../../test/made-up-pids.ts';
 import { openProject } from '../app/project.ts';
 import type { ProcessRow } from './owner.ts';
 import { declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
@@ -12,8 +13,8 @@ const sessionRows = (starter: number): ProcessRow[] => [
   // The assistant's session (this process, which runs) and, apart, the harness the caller runs under.
   // Its parent is what started it, as the system's listing says of every command.
   { pid: process.pid, parent: starter, name: 'claude' },
-  { pid: 4242, parent: 1, name: 'codex' },
-  { pid: starter, parent: 4242, name: 'bash' },
+  { pid: madeUpPid(4242), parent: 1, name: 'codex' },
+  { pid: starter, parent: madeUpPid(4242), name: 'bash' },
 ];
 
 // The process listing of a slow runner: it answers after LISTING_MS, unless the guard stopped waiting.

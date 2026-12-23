@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { madeUpPid } from '../../test/made-up-pids.ts';
 import { holdPost } from '../app/assistant.ts';
 import { recordDirectChoice } from '../app/assistant-consent.ts';
 import { changeLink } from '../app/assistant-link.ts';
@@ -63,6 +64,12 @@ vi.mock('../app/project.ts', async (importOriginal) => {
 
 const unreadable = () => undefined;
 
+// Made-up processes, beside the real ones of the tables: the one above a command, a shell between,
+// and a parent that is listed nowhere.
+const ABOVE = madeUpPid(4242);
+const SHELL = madeUpPid(4300);
+const ENDED = madeUpPid(5555);
+
 // A listing too slow for the wait it was given: it answers nothing once the wait ends.
 const slow = (_started: number, signal: AbortSignal) =>
   new Promise<undefined>((resolve) => {
@@ -75,8 +82,8 @@ const slow = (_started: number, signal: AbortSignal) =>
 const fromAnotherHarness = (started: number): ProcessTable => ({
   rows: [
     { pid: process.pid, parent: 1, name: 'claude' },
-    { pid: 4242, parent: 1, name: 'codex' },
-    { pid: started, parent: 4242, name: 'bash' },
+    { pid: ABOVE, parent: 1, name: 'codex' },
+    { pid: started, parent: ABOVE, name: 'bash' },
   ] satisfies ProcessRow[],
   complete: true,
 });
@@ -85,8 +92,8 @@ const fromAnotherHarness = (started: number): ProcessTable => ({
 // partial, so it says nothing about the harness noted for the name, which runs.
 const withoutThisProcess = (started: number): ProcessTable => ({
   rows: [
-    { pid: 4242, parent: 1, name: 'codex' },
-    { pid: started, parent: 4242, name: 'bash' },
+    { pid: ABOVE, parent: 1, name: 'codex' },
+    { pid: started, parent: ABOVE, name: 'bash' },
   ] satisfies ProcessRow[],
   complete: true,
 });
@@ -402,8 +409,8 @@ describe('a process listing that did not answer is never read as «this is the s
     listing.answers = [
       (started) => ({
         rows: [
-          { pid: 4242, parent: 1, name: 'codex' },
-          { pid: started, parent: 4242, name: 'bash' },
+          { pid: ABOVE, parent: 1, name: 'codex' },
+          { pid: started, parent: ABOVE, name: 'bash' },
           { pid: process.pid, parent: started, name: 'node' },
         ],
         complete: true,
@@ -461,7 +468,7 @@ describe('a process listing that did not answer is never read as «this is the s
       (started) => ({
         rows: [
           { pid, parent: 1, name: 'node' },
-          { pid: started, parent: 5555, name: 'bash' },
+          { pid: started, parent: ENDED, name: 'bash' },
           { pid: process.pid, parent: started, name: 'node' },
         ],
         complete: true,
@@ -484,7 +491,7 @@ describe('a process listing that did not answer is never read as «this is the s
     noteSession('sol', gone.pid as number);
     const under = (parent: number) => (started: number) => ({
       rows: [
-        { pid: 4242, parent: 1, name: 'claude' },
+        { pid: ABOVE, parent: 1, name: 'claude' },
         { pid: started, parent, name: 'bash' },
         { pid: process.pid, parent: started, name: 'node' },
       ],
@@ -492,9 +499,9 @@ describe('a process listing that did not answer is never read as «this is the s
     });
     const say = async () => (await cli())('say', 'News.', '--as', 'sol');
 
-    listing.answers = [under(5555)];
+    listing.answers = [under(ENDED)];
     const cut = await say();
-    listing.answers = [under(4242)];
+    listing.answers = [under(ABOVE)];
     listing.asked = 0;
     const whole = await say();
 
@@ -528,11 +535,11 @@ describe('a process listing that did not answer is never read as «this is the s
     const actedAt = () => agentRow((db) => findAgent(db, 'sol')?.actedAt);
 
     it.each([
-      ['its parent is not listed, in a table that does not vouch', shellUnder(false, 5555)],
+      ['its parent is not listed, in a table that does not vouch', shellUnder(false, ENDED)],
       ['its parent id is 0', shellUnder(true, 0)],
       [
         'a process of the system that is not the first has it',
-        shellUnder(true, 900, { pid: 900, parent: 1, name: 'systemd' }),
+        shellUnder(true, madeUpPid(900), { pid: madeUpPid(900), parent: 1, name: 'systemd' }),
       ],
     ])(
       'takes nothing from a command with no harness above it: %s',
@@ -553,7 +560,7 @@ describe('a process listing that did not answer is never read as «this is the s
     );
 
     it('keeps the words of such a command, marked as not checked, and starts no session', async () => {
-      listing.answers = [shellUnder(false, 5555)];
+      listing.answers = [shellUnder(false, ENDED)];
       const before = actedAt();
 
       const said = await (await cli())('say', 'News.', '--as', 'sol');
@@ -583,7 +590,7 @@ describe('a process listing that did not answer is never read as «this is the s
       'does none of the acts of %s for a command with no harness above it',
       async (name) => {
         noteSession(name, gone);
-        listing.answers = [shellUnder(false, 5555)];
+        listing.answers = [shellUnder(false, ENDED)];
         const otea = await cli();
 
         for (const act of [
@@ -626,7 +633,7 @@ describe('a process listing that did not answer is never read as «this is the s
       'answers what %s only reads, with nothing of the conversation and nothing written',
       async (name) => {
         noteSession(name, gone);
-        listing.answers = [shellUnder(false, 5555)];
+        listing.answers = [shellUnder(false, ENDED)];
         personSays();
         const otea = await cli();
         const { READS } = await import('./session-guard.ts');
@@ -659,7 +666,7 @@ describe('a process listing that did not answer is never read as «this is the s
     );
 
     it.each([
-      ['a command with no harness above it', () => shellUnder(false, 5555)],
+      ['a command with no harness above it', () => shellUnder(false, ENDED)],
       ['a shell that names the ended harness', () => shellUnder(false, gone)],
       ['processes that cannot be read', () => unreadable],
     ])(
@@ -681,7 +688,7 @@ describe('a process listing that did not answer is never read as «this is the s
     const process_ = (pid: number, parent: number, name: string) => ({ pid, parent, name });
     it('takes no work for a script the ended session left running, and says the way back', async () => {
       noteSession('quill', gone);
-      listing.answers = [shellUnder(true, 4242, process_(4242, gone, 'node.exe'))];
+      listing.answers = [shellUnder(true, ABOVE, process_(ABOVE, gone, 'node.exe'))];
       const worker = await cli({ OTEA_AGENT: 'quill' });
 
       const next = await worker('next', '--claim', '--collection', 'tasks');
@@ -695,7 +702,7 @@ describe('a process listing that did not answer is never read as «this is the s
     // The ended session started a harness Otea knows, which still runs: a session of its own.
     it('lets a known harness the ended one started take the work', async () => {
       noteSession('quill', gone);
-      listing.answers = [shellUnder(true, 4242, process_(4242, gone, 'claude.exe'))];
+      listing.answers = [shellUnder(true, ABOVE, process_(ABOVE, gone, 'claude.exe'))];
       const worker = await cli({ OTEA_AGENT: 'quill' });
 
       const next = await worker('next', '--claim', '--collection', 'tasks');
@@ -754,7 +761,12 @@ describe('a process listing that did not answer is never read as «this is the s
         noteSession('quill', gone);
         personSays();
         listing.answers = [
-          shellUnder(true, pid, process_(pid, 7000, program), process_(7000, gone, 'node.exe')),
+          shellUnder(
+            true,
+            pid,
+            process_(pid, madeUpPid(7000), program),
+            process_(madeUpPid(7000), gone, 'node.exe'),
+          ),
         ];
         const otea = await cli();
 
@@ -774,22 +786,26 @@ describe('a process listing that did not answer is never read as «this is the s
 
     it.each([
       ['an agent that is the entry point of a container', 1, [process_(1, 0, 'claude')]],
-      ['a new session under a harness Otea knows', 4242, [process_(4242, 5555, 'claude.exe')]],
-      ['a harness Otea does not know by name', 4242, [process_(4242, 5555, 'my-agent.exe')]],
+      ['a new session under a harness Otea knows', ABOVE, [process_(ABOVE, ENDED, 'claude.exe')]],
+      ['a harness Otea does not know by name', ABOVE, [process_(ABOVE, ENDED, 'my-agent.exe')]],
       [
         'a subagent of a live harness, shells between',
-        4300,
-        [process_(4300, 4242, 'bash.exe'), process_(4242, 1, 'claude.exe')],
+        SHELL,
+        [process_(SHELL, ABOVE, 'bash.exe'), process_(ABOVE, 1, 'claude.exe')],
       ],
       [
         'the person in a Windows terminal',
-        4242,
-        [process_(4242, 4300, 'powershell.exe'), process_(4300, 5555, 'WindowsTerminal.exe')],
+        ABOVE,
+        [process_(ABOVE, SHELL, 'powershell.exe'), process_(SHELL, ENDED, 'WindowsTerminal.exe')],
       ],
       [
         'the person in a macOS terminal',
-        4242,
-        [process_(4242, 4300, 'login'), process_(4300, 1, 'Terminal'), process_(1, 0, 'launchd')],
+        ABOVE,
+        [
+          process_(ABOVE, SHELL, 'login'),
+          process_(SHELL, 1, 'Terminal'),
+          process_(1, 0, 'launchd'),
+        ],
       ],
     ])(
       'lets %s take the work at once',
@@ -820,7 +836,7 @@ describe('a process listing that did not answer is never read as «this is the s
     ])(
       'takes a command under %s, whose own parent has ended, for a new session',
       async (_what, name) => {
-        listing.answers = [shellUnder(false, 4242, { pid: 4242, parent: 5555, name })];
+        listing.answers = [shellUnder(false, ABOVE, { pid: ABOVE, parent: ENDED, name })];
 
         const read = await (await cli())('conversation', '--as', 'sol');
 
