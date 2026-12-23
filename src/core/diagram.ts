@@ -7,6 +7,17 @@
 // attached. The diagram module (ui/src/diagram.ts) lays out what `parseDiagram` returns. Every text
 // of a file is an agent's: it is kept on one line, and quoted where it is read in a sentence.
 
+import {
+  type BoxShape,
+  HUES,
+  type Hue,
+  ICONS,
+  type IconName,
+  LINES,
+  type Line,
+  RESERVED_COLOURS,
+  SHAPES,
+} from './diagram-look.ts';
 import { type AnyPlace, boxNamed, DIAGRAM_ID, type EdgeStyle, ID_LENGTH } from './note-place.ts';
 import { oneLine, quoteAgent } from './quote.ts';
 
@@ -31,7 +42,7 @@ export type DiagramEdge = {
   headless?: true;
 };
 
-export type DocZone = { id: string; label: string; parent?: string };
+export type DocZone = { id: string; label: string; parent?: string; color?: Hue };
 
 export type Diagram = {
   direction: Direction;
@@ -239,7 +250,10 @@ export const DIAGRAM_LIMITS = {
 
 // The format in one line, said with a refusal.
 export const DIAGRAM_FORMAT =
-  '{"format": 1, "title"?, "zones"?: [{"id", "label", "parent"?}], "nodes": [{"id", "label", "kind"?, "zone"?, "status"?, "description"?, "files"?}], "edges"?: [{"id", "from", "to", "label"?, "style"?: "sync"|"async"|"secret"}]}';
+  '{"format": 1, "title"?, "zones"?: [{"id", "label", "parent"?, "color"?}], "nodes": [{"id", "label", "kind"?, "zone"?, "status"?, "description"?, "files"?, "shape"?, "color"?, "icon"?}], "edges"?: [{"id", "from", "to", "label"?, "style"?: "sync"|"async"|"secret", "color"?, "line"?: "solid"|"dashed"|"dotted"}]}';
+
+// The names a look may have, for an agent to read with a refusal or a fallback.
+export const LOOK_NAMES = `shape: ${SHAPES.join(', ')}; color: ${HUES.join(', ')} (green, red and blue say added, removed and the person's, so they are not colours here); icon: ${ICONS.join(', ')}; line: ${LINES.join(', ')}`;
 
 export type DocNode = {
   id: string;
@@ -249,8 +263,12 @@ export type DocNode = {
   status?: string;
   description?: string;
   files?: string[];
-  // Mermaid's: a shape that is not the plain box.
-  shape?: 'round' | 'diamond';
+  // How the file asks it to look. The person's own choice on the canvas wins over these, and no
+  // change of them counts as a change between rounds; except the shape of a Mermaid node, which is
+  // part of what it draws (`( )` rounded, `{ }` a decision).
+  shape?: BoxShape;
+  color?: Hue;
+  icon?: IconName;
 };
 
 export type DocEdge = {
@@ -259,6 +277,8 @@ export type DocEdge = {
   to: string;
   label?: string;
   style?: EdgeStyle;
+  color?: Hue;
+  line?: Line;
   // Mermaid's: a line with no arrowhead.
   arrow?: 'none';
 };
@@ -271,6 +291,8 @@ export type DiagramDoc = {
   nodes: DocNode[];
   edges: DocEdge[];
   from?: 'mermaid';
+  // Looks the file names that Otea does not have, each drawn as if it said nothing.
+  looksDropped?: string[];
 };
 
 export type DocRead = { ok: true; doc: DiagramDoc } | { ok: false; why: string };
@@ -310,6 +332,24 @@ function textOf(entry: Entry, key: string, at: string, max: number): string | un
 const optional = <K extends string, V>(key: K, value: V | undefined) =>
   (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
 
+// A look by its name from a closed list: another is never a reason to refuse the file, it is left
+// out and said.
+function lookOf<T extends string>(
+  entry: Entry,
+  key: string,
+  list: readonly T[],
+  at: string,
+  dropped: string[],
+): T | undefined {
+  const value = entry[key];
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value === 'string' && (list as readonly string[]).includes(value)) return value as T;
+  const said = typeof value === 'string' ? quoteAgent(value, 24) : 'a value that is no name';
+  const taken = key === 'color' && (RESERVED_COLOURS as readonly unknown[]).includes(value);
+  dropped.push(`${at}: ${key} ${said}${taken ? ' (reserved)' : ''}`);
+  return undefined;
+}
+
 // The id of an entry, one of its own among those of its list.
 function idOf(entry: Entry, what: string, at: number, seen: Set<string>): string {
   const { id } = entry;
@@ -323,7 +363,7 @@ function idOf(entry: Entry, what: string, at: number, seen: Set<string>): string
   return id;
 }
 
-function zonesOf(raw: Entry): DocZone[] {
+function zonesOf(raw: Entry, dropped: string[]): DocZone[] {
   const seen = new Set<string>();
   const zones = entriesOf(raw, 'zones', 'zone', DIAGRAM_LIMITS.zones).map((entry, at) => {
     const id = idOf(entry, 'zone', at, seen);
@@ -331,6 +371,7 @@ function zonesOf(raw: Entry): DocZone[] {
       id,
       label: textOf(entry, 'label', `zone ${id}`, DIAGRAM_LIMITS.label) ?? id,
       ...optional('parent', textOf(entry, 'parent', `zone ${id}`, DIAGRAM_LIMITS.id)),
+      ...optional('color', lookOf(entry, 'color', HUES, `zone ${id}`, dropped)),
     };
   });
   const byId = new Map(zones.map((zone) => [zone.id, zone]));
@@ -376,7 +417,8 @@ function docOf(raw: Entry): DiagramDoc {
   if (raw.format !== 1)
     fail(`format ${versionSaid(raw.format)} is not one Otea reads: it reads format 1`);
   const title = textOf(raw, 'title', 'the diagram', DIAGRAM_LIMITS.label);
-  const zones = zonesOf(raw);
+  const dropped: string[] = [];
+  const zones = zonesOf(raw, dropped);
   const zoneIds = new Set(zones.map(({ id }) => id));
   const nodeIds = new Set<string>();
   const nodes = entriesOf(raw, 'nodes', 'node', DIAGRAM_LIMITS.nodes).map((entry, at): DocNode => {
@@ -392,6 +434,9 @@ function docOf(raw: Entry): DiagramDoc {
       ...optional('status', textOf(entry, 'status', where, DIAGRAM_LIMITS.word)),
       ...optional('description', textOf(entry, 'description', where, DIAGRAM_LIMITS.description)),
       ...optional('files', filesOf(entry, where)),
+      ...optional('shape', lookOf(entry, 'shape', SHAPES, where, dropped)),
+      ...optional('color', lookOf(entry, 'color', HUES, where, dropped)),
+      ...optional('icon', lookOf(entry, 'icon', ICONS, where, dropped)),
     };
   });
   if (nodes.length === 0) fail('it has no boxes ("nodes")');
@@ -413,9 +458,18 @@ function docOf(raw: Entry): DiagramDoc {
       ...optional('label', textOf(entry, 'label', where, DIAGRAM_LIMITS.label)),
       // A style Otea does not know is drawn as a plain arrow.
       ...(style === 'sync' || style === 'async' || style === 'secret' ? { style } : {}),
+      ...optional('color', lookOf(entry, 'color', HUES, where, dropped)),
+      ...optional('line', lookOf(entry, 'line', LINES, where, dropped)),
     };
   });
-  return { format: 1, ...optional('title', title), zones, nodes, edges };
+  return {
+    format: 1,
+    ...optional('title', title),
+    zones,
+    nodes,
+    edges,
+    ...(dropped.length ? { looksDropped: dropped.slice(0, 20) } : {}),
+  };
 }
 
 // The model of a `.diagram.json`, or why it is none, with where. Fields it does not know are left
@@ -451,7 +505,9 @@ export function docOfMermaid(diagram: Diagram): DiagramDoc {
       label: title,
       ...optional('description', sub),
       ...optional('zone', zone),
-      ...(shape === 'box' ? {} : { shape }),
+      ...(shape === 'box'
+        ? {}
+        : { shape: shape === 'round' ? ('rounded' as const) : ('diamond' as const) }),
     })),
     edges: diagram.edges.map(({ from, to, label, dashed, headless }) => {
       const key = `${from}->${to}`;
@@ -520,10 +576,23 @@ const DESCRIPTION_SHOWN = 160;
 const bare = (text: string) =>
   /^[\p{L}\p{N}_./\\@-]+$/u.test(text) ? text : quoteAgent(text, 300);
 
+// The looks a file asks for, as the file names them.
+const looksSaid = (of: {
+  shape?: string;
+  color?: string;
+  icon?: string;
+  line?: string;
+}): string => {
+  const said = (['shape', 'color', 'icon', 'line'] as const)
+    .flatMap((key) => (of[key] === undefined ? [] : [`${key} ${of[key]}`]))
+    .join(', ');
+  return said ? ` · ${said}` : '';
+};
+
 export function diagramText(doc: DiagramDoc): string[] {
   const zones = doc.zones.map(
-    ({ id, label, parent }) =>
-      `${id} ${quoteAgent(label)}${parent === undefined ? '' : ` in ${parent}`}`,
+    ({ id, label, parent, color }) =>
+      `${id} ${quoteAgent(label)}${parent === undefined ? '' : ` in ${parent}`}${looksSaid({ ...(color ? { color } : {}) })}`,
   );
   const nodes = doc.nodes.map((node) => {
     const kind = node.kind === undefined ? '' : ` [${bare(node.kind)}]`;
@@ -532,22 +601,29 @@ export function diagramText(doc: DiagramDoc): string[] {
       node.description === undefined ? '' : `: ${quoteAgent(node.description, DESCRIPTION_SHOWN)}`;
     const status = node.status === undefined ? '' : ` · status: ${bare(node.status)}`;
     const files = node.files === undefined ? '' : ` · files: ${node.files.map(bare).join(', ')}`;
-    return `  ${node.id} ${quoteAgent(node.label)}${kind}${zone}${about}${status}${files}`;
+    return `  ${node.id} ${quoteAgent(node.label)}${kind}${zone}${about}${status}${files}${looksSaid(node)}`;
   });
   const ids = new Set(doc.edges.map(({ id }) => id));
-  const edges = doc.edges.map(({ id, from, to, label, style }) => {
+  const edges = doc.edges.map(({ id, from, to, label, style, color, line }) => {
     const said = label === undefined ? '' : ` ${quoteAgent(label)}`;
     const how = style === undefined || style === 'sync' ? '' : ` (${style})`;
     // A Mermaid arrow's id is its two ends, not said twice, but where several join the same two: a
     // note names one of them by it.
     const alone = doc.from === 'mermaid' && !id.includes('#') && !ids.has(`${id}#2`);
-    return `  ${alone ? '' : `${id} `}${from} -> ${to}${said}${how}`;
+    const look = looksSaid({ ...(color ? { color } : {}), ...(line ? { line } : {}) });
+    return `  ${alone ? '' : `${id} `}${from} -> ${to}${said}${how}${look}`;
   });
   return [
     ...(zones.length === 0 ? [] : [`Zones: ${zones.join('; ')}`]),
     'Boxes:',
     ...nodes,
     ...(edges.length === 0 ? [] : ['Connections:', ...edges]),
+    ...(doc.looksDropped
+      ? [
+          `Looks Otea does not have, drawn as if not said: ${doc.looksDropped.join('; ')}`,
+          `The names it has: ${LOOK_NAMES}`,
+        ]
+      : []),
   ];
 }
 
@@ -672,6 +748,8 @@ const edgeName = (doc: DiagramDoc, { from, to, label }: DocEdge) =>
 export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramChange[] {
   const pairs = pairedEdges(before, after);
   const kept = new Set(pairs.values());
+  // A JSON file's `shape` is a look and changes nothing; a Mermaid one's is what it draws.
+  const drawn = before.from === 'mermaid' && after.from === 'mermaid';
   return [
     ...(before.title === after.title
       ? []
@@ -691,7 +769,7 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
       status: ({ status }) => status,
       description: ({ description }) => description,
       files: ({ files }) => files?.join(', '),
-      shape: ({ shape }) => shape ?? 'box',
+      shape: ({ shape }) => (drawn ? (shape ?? 'box') : 'box'),
     }),
     ...after.edges
       .filter((edge) => !kept.has(edge))

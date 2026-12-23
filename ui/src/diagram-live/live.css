@@ -64,6 +64,14 @@
 }
 
 /* ---- zones: a region on the paper, its name written in the hand of a note ---- */
+.dl-zone[data-hue] rect {
+  fill: color-mix(in oklab, var(--hue-fill) 50%, transparent);
+  stroke: color-mix(in oklab, var(--hue-edge) 34%, var(--rule-2));
+}
+.dl-zone[data-hue] text.dl-zone-name {
+  fill: var(--hue-ink);
+  stroke: color-mix(in oklab, var(--hue-fill) 50%, var(--ground));
+}
 .dl-zone rect {
   fill: color-mix(in oklab, var(--well) 58%, transparent);
   stroke: var(--rule-2);
@@ -112,56 +120,25 @@
   transition: opacity var(--t-fade) var(--o-drift);
 }
 
-/* a soft colour by family of kind, on the icon, its word and a hint of the edge */
-.dl-root {
-  --kind-l: 0.49;
-  --kind-c: 0.09;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .dl-root {
-    --kind-l: 0.78;
-    --kind-c: 0.08;
-  }
-}
-:root[data-theme="dark"] .dl-root {
-  --kind-l: 0.78;
-  --kind-c: 0.08;
-}
-.dl-root [data-family] {
+/* a soft colour by name (looks.css): the face of the sheet, its edge, the icon and its word */
+.dl-box {
   --kind-ink: var(--ink-3);
   --kind-glyph: var(--ink-2);
   --edge: var(--rule-2);
+  --face: var(--sheet);
 }
-.dl-root [data-family="start"] {
-  --hue: 72;
+.dl-box[data-hue] {
+  --kind-ink: var(--hue-ink);
+  --kind-glyph: var(--hue-ink);
+  --edge: color-mix(in oklab, var(--hue-edge) var(--hue-edge-mix), var(--rule-2));
+  --face: var(--hue-fill);
 }
-.dl-root [data-family="runs"] {
-  --hue: 332;
-}
-.dl-root [data-family="keeps"] {
-  --hue: 205;
-}
-.dl-root [data-family="model"] {
-  --hue: 298;
-}
-.dl-root [data-family="guard"] {
-  --hue: 48;
-}
-.dl-root [data-family]:not([data-family="plain"]) {
-  --kind-ink: oklch(var(--kind-l) var(--kind-c) var(--hue));
+/* With something changed or proposed on screen the colours step back: the marks lead. */
+.dl-view[data-changes] .dl-box[data-hue]:not([data-mark], [data-mine]) {
+  --kind-ink: color-mix(in oklab, var(--hue-ink) 45%, var(--ink-3));
   --kind-glyph: var(--kind-ink);
-  --edge: color-mix(in oklab, var(--kind-ink) 42%, var(--rule-2));
-}
-/* With something changed or proposed on screen the kinds step back: the marks lead. */
-.dl-root .dl-view[data-changes] [data-family]:not([data-family="plain"]) {
-  --kind-ink: color-mix(in oklab, oklch(var(--kind-l) var(--kind-c) var(--hue)) 30%, var(--ink-3));
-  --kind-glyph: var(--kind-ink);
-  --edge: var(--rule-2);
-}
-.dl-root[data-sober] [data-family][data-family] {
-  --kind-ink: var(--ink-3);
-  --kind-glyph: var(--ink-2);
-  --edge: var(--rule-2);
+  --edge: color-mix(in oklab, var(--hue-edge) 25%, var(--hue-edge-quiet));
+  --face: color-mix(in oklab, var(--hue-fill) 55%, var(--sheet));
 }
 
 /* the silhouette */
@@ -178,8 +155,18 @@
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
+/* a new shape chosen arrives softly */
+.dl-sheet[data-fresh] {
+  animation: dl-shape var(--t-small) var(--o-settle);
+}
+@keyframes dl-shape {
+  from {
+    opacity: 0.2;
+    scale: 0.965;
+  }
+}
 .dl-outline {
-  fill: var(--sheet);
+  fill: var(--face);
   stroke: var(--edge);
   stroke-width: 1px;
   transition:
@@ -195,7 +182,7 @@
   transform: translate(0, 2.5px);
 }
 .dl-face {
-  fill: color-mix(in oklab, var(--lane) 14%, var(--sheet));
+  fill: color-mix(in oklab, var(--hue-edge, var(--lane)) 16%, var(--face));
   stroke: var(--edge);
   stroke-width: 1px;
 }
@@ -265,14 +252,127 @@
   user-select: text;
 }
 
-/* not ours: a broken outline and no sheet */
-.dl-box[data-kind="external"] .dl-outline {
+/* a long name on two lines, under its kind */
+.dl-box[data-long] {
+  grid-template-rows: auto auto;
+  align-content: center;
+}
+.dl-box[data-long] .dl-kind {
+  margin-bottom: 3px;
+}
+.dl-box[data-long] .dl-title {
+  display: -webkit-box;
+  font-size: 13.5px;
+  line-height: 1.16;
+  white-space: normal;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* the room each shape leaves to the words */
+.dl-box[data-noicon] {
+  grid-template-columns: 14px minmax(0, 1fr);
+}
+.dl-box[data-shape="pill"] {
+  padding: 0 22px 0 9px;
+}
+.dl-box[data-shape="hexagon"] {
+  padding-right: 22px;
+}
+.dl-box[data-shape="ellipse"] {
+  padding: 0 28px 0 14px;
+}
+.dl-box[data-shape="queue"],
+.dl-box[data-shape="kind"][data-kind="queue"] {
+  padding-right: 29px;
+}
+.dl-box[data-shape="note"] {
+  padding-right: 22px;
+}
+.dl-box[data-shape="document"] {
+  padding-bottom: 4px;
+}
+/* a drum's words stand under its lid */
+.dl-box[data-shape="drum"],
+.dl-box[data-shape="kind"][data-kind="store"] {
+  padding-top: 13px;
+}
+/* a diamond is narrow above and below: the icon at its top point, the name in the middle */
+.dl-box[data-shape="diamond"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 38px 0;
+  text-align: center;
+}
+.dl-box[data-shape="diamond"] .dl-kind {
+  display: none;
+}
+.dl-box[data-shape="diamond"] > .dl-glyph {
+  position: absolute;
+  top: -3px;
+  left: 101px;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+.dl-box[data-shape="diamond"] :is(.dl-title, .dl-rename) {
+  align-self: center;
+  max-width: 140px;
+  font-size: 14.5px;
+  text-align: center;
+}
+.dl-box[data-shape="diamond"] .dl-tag {
+  top: -4px;
+  right: 16px;
+}
+.dl-box[data-shape="diamond"] .dl-pins {
+  left: 36px;
+}
+
+/* not ours: a broken outline and no sheet, while it keeps its own shape (all alike is that same
+   rounded one) */
+.dl-box[data-kind="external"]:is([data-shape="kind"], [data-shape="rounded"]) .dl-outline {
   stroke: var(--lane);
   stroke-dasharray: 5 4;
+}
+.dl-box[data-kind="external"]:is([data-shape="kind"], [data-shape="rounded"]):not([data-hue])
+  .dl-outline {
   fill: var(--ground);
 }
-.dl-box[data-kind="external"] .dl-shade {
+.dl-box[data-kind="external"]:is([data-shape="kind"], [data-shape="rounded"]) .dl-shade {
   display: none;
+}
+
+/* A mark wins over the chosen colour on the border and the background, lid and fold included. */
+.dl-box:is([data-mark], [data-mine]) {
+  --edge: var(--rule-2);
+  --face: var(--sheet);
+}
+.dl-box[data-mark="added"] {
+  --edge: var(--plus);
+  --face: color-mix(in oklab, var(--plus) 7%, var(--sheet));
+}
+.dl-box[data-mark="changed"] {
+  --edge: var(--ink-2);
+}
+.dl-box[data-mark="removed"] {
+  --edge: var(--minus);
+  --face: var(--ground);
+}
+.dl-box[data-mine] {
+  --edge: var(--you);
+}
+.dl-box[data-mine~="new"] {
+  --face: color-mix(in oklab, var(--you) 6%, var(--sheet));
+}
+.dl-box[data-mine~="removed"] {
+  --face: var(--ground);
+}
+.dl-box:is([data-mark], [data-mine]) .dl-face {
+  fill: color-mix(in oklab, var(--lane) 16%, var(--face));
 }
 
 /* what the round changed */
@@ -329,10 +429,10 @@
   stroke: var(--you-wash);
   stroke-width: 14px;
 }
-.dl-box:focus-visible .dl-sheet {
-  border-radius: 12px;
-  outline: 2px solid var(--you);
-  outline-offset: 5px;
+/* the focus follows the shape's own outline */
+.dl-box:focus-visible .dl-outline {
+  stroke: var(--you);
+  stroke-width: 3px;
 }
 .dl-box:focus-visible {
   outline: none;
@@ -504,10 +604,10 @@
   pointer-events: stroke;
   cursor: pointer;
 }
-.dl-edge[data-style="async"] .dl-line {
+.dl-edge[data-line="dashed"] .dl-line {
   stroke-dasharray: 7 5;
 }
-.dl-edge[data-style="secret"] .dl-line {
+.dl-edge[data-line="dotted"] .dl-line {
   stroke-dasharray: 1 4.5;
   stroke-width: 1.8px;
 }
@@ -526,6 +626,20 @@
 }
 .dl-edge[data-hover] :is(.dl-line, .dl-head, .dl-start) {
   stroke: var(--ink-2);
+}
+.dl-edge[data-hue] :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--hue-edge);
+  stroke-width: 1.5px;
+}
+.dl-edge[data-hue] .dl-label {
+  fill: var(--hue-ink);
+}
+.dl-edge[data-thick] :is(.dl-line, .dl-head) {
+  stroke-width: 2.8px;
+}
+.dl-edge[data-thick][data-line="dotted"] .dl-line {
+  stroke-dasharray: 1 6;
+  stroke-width: 3.2px;
 }
 .dl-edge[data-mark="added"] :is(.dl-line, .dl-head, .dl-start) {
   stroke: var(--plus);
@@ -582,6 +696,21 @@
 }
 .dl-edge[data-sel] .dl-label {
   fill: var(--you-ink);
+}
+/* A chosen arrow that has a colour keeps showing it: the light around it says it is chosen. */
+.dl-edge[data-hue]:is([data-sel], [data-lit]):not([data-mark], [data-mine])
+  :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--hue-edge);
+}
+.dl-edge[data-hue]:is([data-sel], [data-lit]):not([data-mark], [data-mine]) .dl-label {
+  fill: var(--hue-ink);
+}
+.dl-edge[data-hue][data-sel] .dl-halo {
+  stroke: var(--you);
+  stroke-width: 10px;
+}
+.dl-edge[data-thick]:is([data-mark], [data-mine], [data-lit], [data-sel]) :is(.dl-line, .dl-head) {
+  stroke-width: 2.8px;
 }
 .dl-pin-svg {
   translate: var(--px, 0px) var(--py, 0px);
@@ -687,6 +816,15 @@
   grid-row: 1 / 3;
   align-self: center;
   font-size: 18px;
+}
+.dl-view[data-level="mid"] .dl-box[data-long] .dl-title {
+  font-size: 15.5px;
+}
+.dl-view[data-level="mid"] .dl-box[data-shape="diamond"] .dl-title {
+  font-size: 15.5px;
+}
+.dl-view[data-level="far"] .dl-box[data-hue]:not([data-mark], [data-mine], [data-sel]) {
+  --face: color-mix(in oklab, var(--hue-edge) 30%, var(--sheet));
 }
 .dl-view[data-level="far"]
   :is(.dl-kind, .dl-title, .dl-was, .dl-label, .dl-tag, .dl-shade, .dl-start) {
@@ -860,6 +998,9 @@
 .dl-map-box {
   fill: var(--lane);
 }
+.dl-map-box[data-hue] {
+  fill: var(--hue-edge);
+}
 .dl-map-box[data-mark="added"] {
   fill: var(--plus);
 }
@@ -936,8 +1077,11 @@
   text-transform: uppercase;
   color: var(--ink-3);
 }
-.dl-root p.dl-card-kind[data-family] {
-  color: var(--kind-ink);
+.dl-root p.dl-card-kind[data-hue] {
+  color: var(--hue-ink);
+}
+.dl-card-kind .dl-glyph {
+  stroke: currentColor;
 }
 .dl-card-kind .dl-glyph {
   width: 15px;

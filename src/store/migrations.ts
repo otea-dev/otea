@@ -1216,6 +1216,23 @@ export const MIGRATIONS = [
     PRIMARY KEY (item_id, file, node_id)
   );
   `,
+  // How the person dressed the boxes and arrows of a diagram, and the diagram as a whole
+  // (app/diagram-looks.ts), beside their places; and what a message of the assistant's asks when
+  // Otea drew its answers (the style of diagrams, app/diagram-style.ts). Both only add: an Otea
+  // that was already running when this ran keeps working, and never sees them.
+  `
+  CREATE TABLE diagram_look (
+    item_id TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+    file TEXT NOT NULL,
+    part TEXT NOT NULL,
+    target TEXT NOT NULL,
+    look TEXT NOT NULL,
+    at TEXT NOT NULL,
+    surface TEXT,
+    PRIMARY KEY (item_id, file, part, target)
+  );
+  ALTER TABLE conversation_messages ADD COLUMN asks TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

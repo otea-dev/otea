@@ -122,6 +122,7 @@ export const shell = {
     'Lo tuyo, no del proyecto: cómo se ve y habla Otea para ti, qué te avisa y tu sesión. Lo del proyecto está en Configuración.',
   'prefs.sec.appearance': 'Apariencia',
   'prefs.sec.review': 'Revisiones',
+  'prefs.sec.diagrams': 'Diagramas',
   'prefs.review.full': 'Todo',
   'prefs.review.plain': 'En palabras sencillas',
   'prefs.review.note':
