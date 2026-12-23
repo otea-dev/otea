@@ -78,6 +78,10 @@ body:has(.ask-btn) .sheet:has(.d-decide .iv2-bar) {
   width: 100%;
   justify-content: center;
 }
+/* «Review the board» is a link in Aprobar's place */
+a.iv2-approve {
+  text-decoration: none;
+}
 .iv2-approve {
   position: relative;
   overflow: hidden;

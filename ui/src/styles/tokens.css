@@ -65,6 +65,8 @@
   --tint: oklch(0.5 0.2 266 / 0.1);
   --on-you: oklch(0.99 0.005 266);
   --warn: oklch(0.55 0.17 30);
+  /* the recording dot of dictation: the microphone is on, nothing else */
+  --rec: oklch(0.58 0.22 27);
   /* the assistant's colour (Hablar): a violet only the assistant wears, its mark, its ring and its
      light; deep enough in light to read as text, soft in dark */
   --assistant: oklch(0.5 0.16 305);
@@ -114,6 +116,7 @@
     --tint: oklch(0.69 0.165 268 / 0.14);
     --on-you: oklch(0.17 0.03 266);
     --warn: oklch(0.71 0.15 36);
+    --rec: oklch(0.66 0.21 27);
     --assistant: oklch(0.8 0.11 305);
     --closed: oklch(0.52 0.012 266);
     --fig: oklch(0.205 0.013 266);
@@ -160,6 +163,7 @@
   --tint: oklch(0.69 0.165 268 / 0.14);
   --on-you: oklch(0.17 0.03 266);
   --warn: oklch(0.71 0.15 36);
+  --rec: oklch(0.66 0.21 27);
   --assistant: oklch(0.8 0.11 305);
   --closed: oklch(0.52 0.012 266);
   --fig: oklch(0.205 0.013 266);

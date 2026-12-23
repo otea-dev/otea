@@ -84,6 +84,44 @@ try {
           `folded: ${sh.what} runs from ${sh.left.toFixed(1)} to ${sh.right.toFixed(1)}, outside the ${STRIP} px strip`,
         );
     }
+    // open: «+ Nuevo ítem» ends where the counts of the rows under it end, at the rail's own width
+    // and at its narrowest and widest, in both languages
+    for (const lang of ['es', 'en']) {
+      for (const set of [null, '1', '9999']) {
+        const context = await browser.newContext({
+          viewport: { width: Number(width), height: 900 },
+          colorScheme: theme,
+          reducedMotion: 'reduce',
+          locale: lang,
+        });
+        await context.addInitScript(
+          ([l, w]) => {
+            localStorage.setItem('otea.languageNote', 'seen');
+            localStorage.setItem('otea.language', l);
+            localStorage.setItem('otea.sidebar', 'open');
+            if (w) localStorage.setItem('otea.railWidth', w);
+          },
+          [lang, set],
+        );
+        const page = await context.newPage();
+        await page.goto(`${url}?scene=rail&off=1&door=1`);
+        await page.waitForSelector('.rail .nrow', { timeout: 15000 });
+        await page.waitForTimeout(1200);
+        const head = await page.evaluate(measureHead);
+        if (probe) console.log(lang, set, JSON.stringify(head));
+        const at = `open ${lang}, rail ${Math.round(head.rail)} px`;
+        if (head.counts.length === 0) bad.push(`${at}: no count to line up with`);
+        for (const [name, right] of head.counts) {
+          if (Math.abs(head.label - right) > TOL)
+            bad.push(
+              `${at}: «new item» ends at ${head.label.toFixed(1)}, the count of ${name} at ${right.toFixed(1)}`,
+            );
+        }
+        if (head.cut) bad.push(`${at}: the label of «new item» is cut`);
+        if (head.gap < 4) bad.push(`${at}: «new item» is ${head.gap.toFixed(1)} px from the fold`);
+        await context.close();
+      }
+    }
     if (probe) console.log(JSON.stringify(readings, null, 1));
     if (bad.length) {
       failed++;
@@ -99,6 +137,31 @@ try {
   child.kill();
 }
 process.exit(failed ? 1 : 0);
+
+// Runs in the page: where «new item»'s words end, and where each row's count ends.
+function measureHead() {
+  const rail = document.querySelector('.rail').getBoundingClientRect();
+  const button = document.querySelector('.rhead .rnew');
+  const label = button.querySelector('.lbl');
+  const counts = [];
+  for (const row of document.querySelectorAll('.rail .nrow')) {
+    const pair = row.querySelector('.pair');
+    if (pair?.textContent.trim())
+      counts.push([row.dataset.k, pair.getBoundingClientRect().right - rail.left]);
+  }
+  // the words themselves, not the box that holds them
+  const words = document.createRange();
+  words.selectNodeContents(label);
+  return {
+    rail: rail.width,
+    label: words.getBoundingClientRect().right - rail.left,
+    cut: label.scrollWidth > label.clientWidth + 1,
+    gap:
+      button.getBoundingClientRect().left -
+      document.querySelector('.rhead .ibtn').getBoundingClientRect().right,
+    counts,
+  };
+}
 
 // Runs in the page.
 function measure() {

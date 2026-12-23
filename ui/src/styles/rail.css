@@ -24,7 +24,7 @@
   gap: 8px;
   height: 34px;
   /* the fold's button (32 px) is centred on the strip's middle, 22 px, like every icon under it */
-  padding: 0 2px 0 6px;
+  padding: 0 0 0 6px;
   margin-bottom: 4px;
   flex: none;
 }
@@ -35,9 +35,11 @@
   white-space: nowrap;
   transition: opacity 360ms var(--o-drift);
 }
-/* + Nuevo ítem: the head's one action, named, so beside vistas it never reads as a new view */
+/* + Nuevo ítem: the head's one action, named, so beside vistas it never reads as a new view. It
+   stands at the head's right, its words ending where the rows' counts end (10 px in) */
 .rhead .rnew {
-  flex: 1;
+  flex: 0 1 auto;
+  margin-left: auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -63,6 +65,10 @@
   height: 16px;
 }
 .rhead .rnew .lbl {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: inherit;
   color: inherit;
 }
