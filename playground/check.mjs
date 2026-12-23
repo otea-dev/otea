@@ -1,11 +1,13 @@
 // Drives the built page in a headless Chrome and fails if something it promises breaks. It leaves the
 // example route as GIF and video, pictures of the page and the measured numbers.
 //
-//   node playground/check.mjs <built.html> <out dir>
+//   node playground/check.mjs <diagramas.html> <out dir>
+//
+// The mock of the landing (mock.mjs) must stand beside it as ver.html.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
@@ -24,9 +26,8 @@ const fetched = [];
 const numbers = [];
 const said = (name) => console.log(`ok  ${name}`);
 
-async function open(options = {}) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
-  const page = await context.newPage();
+// What a page of the run may not do: complain, ask a server or open a dialog of the browser.
+const listen = (page) => {
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
   });
@@ -38,6 +39,12 @@ async function open(options = {}) {
     errors.push(`a dialog of the browser opened: ${d.message()}`);
     d.dismiss();
   });
+};
+
+async function open(options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
+  const page = await context.newPage();
+  listen(page);
   await page.goto(url);
   await page.locator('.dl-box').first().waitFor();
   await page.waitForTimeout(900);
@@ -957,6 +964,233 @@ const ARROW = 'cliente_web';
   said('a phone looks, plays and downloads');
   await context.close();
 }
+
+// ---- an agent's answer pasted on the drawing, fence and all ----
+{
+  const { context, page } = await open();
+  await page.evaluate((text) => {
+    const data = new DataTransfer();
+    data.setData('text', text);
+    document.body.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true }),
+    );
+  }, 'Aquí va el cambio:\n\n```mermaid\nflowchart LR\n  a[Uno] --> b[Dos]\n```\n');
+  await wait(page);
+  assert.equal(await page.locator('.dl-box').count(), 2);
+  said('an answer in a fence, pasted on the drawing, opens');
+  await context.close();
+}
+
+// ---- from the site and back ----
+// The mock of the landing (mock.mjs) stands beside the page as ver.html.
+const landing = pathToFileURL(join(dirname(resolve(built)), 'ver.html')).href;
+const site = join(out, 'sitio');
+mkdirSync(site, { recursive: true });
+const themeNow = (page) => page.evaluate(() => document.documentElement.dataset.theme);
+const onLanding = async (page) => {
+  await page.waitForURL(/ver\.html$/);
+  await page.locator('#hero').waitFor();
+  await wait(page, 900);
+};
+const onPage = async (page) => {
+  await page.waitForURL(/diagramas\.html$/);
+  await page.locator('.dl-box').first().waitFor();
+  await wait(page, 900);
+};
+const visit = async (options, address) => {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    colorScheme: 'light',
+    reducedMotion: 'reduce',
+    ...options,
+  });
+  const page = await context.newPage();
+  listen(page);
+  await page.goto(address);
+  return { context, page };
+};
+const boxed = (page, selector) =>
+  page.evaluate((s) => document.querySelector(s).getBoundingClientRect().toJSON(), selector);
+
+// The landing's own opening plays to its end without a complaint.
+{
+  const { context, page } = await visit({ reducedMotion: 'no-preference' }, landing);
+  await wait(page, 7000);
+  await page.screenshot({ path: join(site, 'portada-con-movimiento.png') });
+  await context.close();
+  said("the landing's first screen plays as on the site");
+}
+
+{
+  const { context, page } = await visit({}, landing);
+  await onLanding(page);
+  await page.screenshot({ path: join(site, 'portada-claro.png') });
+  await page.locator('header.bar').screenshot({ path: join(site, 'barra-claro.png') });
+  // The bar holds with its new entry: nothing runs into what stands beside it.
+  await page.setViewportSize({ width: 1179, height: 900 });
+  await wait(page, 300);
+  assert.ok(await page.locator('#menu-btn').isVisible(), 'under 1180 the links are the menu');
+  for (const width of [1180, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await wait(page, 300);
+    const brand = await boxed(page, '.bar .brand');
+    const first = await boxed(page, '.bar .links a');
+    const last = await boxed(page, '.bar .links a[href="/docs/"]');
+    const end = await boxed(page, '.bar .end');
+    assert.ok(brand.right <= first.left, `the mark and the links collide at ${width}`);
+    assert.ok(last.right <= end.left, `the links and the right group collide at ${width}`);
+  }
+  // Links the mock cannot follow do nothing.
+  await page.getByRole('link', { name: 'Documentación', exact: true }).click();
+  await page.getByRole('link', { name: 'Qué es', exact: true }).click();
+  await page.locator('#download').click();
+  await wait(page);
+  assert.match(page.url(), /ver\.html$/);
+  assert.equal(context.pages().length, 1);
+  await page.locator('#theme').click();
+  await wait(page, 900);
+  assert.equal(await themeNow(page), 'dark');
+  await page.screenshot({ path: join(site, 'portada-oscuro.png') });
+  await page.locator('header.bar').screenshot({ path: join(site, 'barra-oscuro.png') });
+  said('the bar has «Diagramas» and the links the mock lacks stay put');
+
+  await page.getByRole('link', { name: 'Diagramas', exact: true }).click();
+  await onPage(page);
+  assert.equal(await themeNow(page), 'dark', 'the theme goes along');
+  assert.match(await page.locator('.pg-about').textContent(), /Diagramas de Otea/);
+
+  // Draw: a box moved and an arrow shaped by hand.
+  const banco = await boxAt(page, 'banco');
+  await drag(page, banco, { x: banco.x + 30, y: banco.y + 100 });
+  assert.equal(await page.locator('.pg-about').count(), 0, 'gone once the drawing is touched');
+  const at = await onLine(page, ARROW, 0.12);
+  await page.mouse.click(at.x, at.y);
+  await wait(page, 900);
+  await pull(page, 'run:1', -70, 0);
+  await page.keyboard.press('Escape');
+
+  // What is copied for an agent: the rules, the code with its hand-made shapes, the place to ask.
+  await button(page, 'Código').click();
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => {
+      window.copied = text;
+    };
+  });
+  await button(page, 'Copiar para un agente').click();
+  const copied = await page.evaluate(() => window.copied);
+  assert.match(copied, /^Este es un diagrama en Mermaid\./);
+  assert.match(
+    copied,
+    /\n```mermaid\nflowchart LR\n[\s\S]*%% otea\.path [\s\S]*\n```\n\nCambio: $/,
+  );
+  writeFileSync(join(files, 'agente.txt'), copied);
+  await wait(page);
+  await page.screenshot({ path: join(site, 'codigo-copiar.png') });
+  await button(page, 'Cerrar').click();
+  said('the code is copied for an agent with what it must keep');
+
+  const mid = await stored(page);
+  assert.ok(mid.paths.cliente_web);
+  // Add a box and leave while its name is still being written: nothing is lost.
+  await button(page, 'Caja').click();
+  await page.locator('input.dl-rename').fill('Bodega');
+  await page.getByRole('link', { name: 'Otea, portada' }).click();
+  await onLanding(page);
+  assert.equal(await themeNow(page), 'dark', 'the theme comes back');
+  await page.getByRole('link', { name: 'Diagramas', exact: true }).click();
+  await onPage(page);
+  const again = await stored(page);
+  assert.ok(
+    again.nodes.some((n) => n.label === 'Bodega'),
+    'the last change before leaving is there',
+  );
+  assert.deepEqual(again.positions.banco, mid.positions.banco);
+  assert.deepEqual(again.paths, mid.paths);
+  assert.equal(await page.locator('.pg-about').count(), 0, 'said on the first visit only');
+  said('go, draw, come back, go again: the diagram is as it was left');
+
+  await page.goBack();
+  await onLanding(page);
+  await page.goForward();
+  await onPage(page);
+  assert.deepEqual(drawn(await stored(page)), drawn(again));
+  await button(page, 'Ver en claro').click();
+  await page.goBack();
+  await onLanding(page);
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  await page.goForward();
+  await onPage(page);
+  assert.equal(await themeNow(page), 'light');
+  said("the browser's Back and Forward work, and the theme stays");
+
+  await button(page, 'Descargar').click();
+  await wait(page);
+  await page.getByRole('link', { name: 'Ver qué es Otea' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(site, 'descargar-que-es-otea.png') });
+  await page.getByRole('link', { name: 'Ver qué es Otea' }).click();
+  await onLanding(page);
+  said('the way to Otea is one line in Descargar, and it leads to the landing');
+  await context.close();
+}
+
+// The page at three widths: the mark, the name and the actions share the top edge without touching.
+for (const width of [1440, 1024, 390]) {
+  for (const [scheme, word] of [
+    ['light', 'claro'],
+    ['dark', 'oscuro'],
+  ]) {
+    const phone = width === 390;
+    const { context, page } = await visit(
+      {
+        viewport: { width, height: phone ? 844 : 900 },
+        colorScheme: scheme,
+        ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
+      },
+      url,
+    );
+    await onPage(page);
+    await page.screenshot({ path: join(site, `diagramas-${width}-${word}.png`) });
+    const pill = await boxed(page, '.pg-name');
+    const actions = await boxed(page, '.pg-actions');
+    const name = await boxed(page, '.pg-name input');
+    assert.ok(pill.right <= actions.left, `the top edge collides at ${width}`);
+    assert.ok(actions.right <= width);
+    assert.ok(name.width >= 60, `the diagram's name shows at ${width}: ${name.width}`);
+    await context.close();
+  }
+}
+said('the top edge holds the mark and the name at 1440, 1024 and 390');
+
+for (const [scheme, word] of [
+  ['light', 'claro'],
+  ['dark', 'oscuro'],
+]) {
+  const { context, page } = await visit(
+    {
+      viewport: { width: 390, height: 844 },
+      colorScheme: scheme,
+      hasTouch: true,
+      isMobile: true,
+      deviceScaleFactor: 2,
+      // The hero reads it: a phone is offered no desktop download.
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36',
+    },
+    landing,
+  );
+  await onLanding(page);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390));
+  await page.screenshot({ path: join(site, `portada-telefono-${word}.png`) });
+  await page.locator('#menu-btn').tap();
+  await wait(page);
+  await page.screenshot({ path: join(site, `barra-telefono-${word}.png`) });
+  await page.getByRole('link', { name: 'Diagramas', exact: true }).tap();
+  await onPage(page);
+  await page.getByRole('link', { name: 'Otea, portada' }).tap();
+  await onLanding(page);
+  await context.close();
+}
+said('on a phone «Diagramas» is a row of the menu, and the mark comes back');
 
 await browser.close();
 assert.deepEqual(fetched, [], 'the page asked nothing of any server');
