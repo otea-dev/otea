@@ -35,7 +35,7 @@ import {
 } from '../core/placement.ts';
 import { turnOf } from '../core/workflow.ts';
 import { transaction } from '../store/database.ts';
-import { unfree } from '../store/disk.ts';
+import { remakeFacts, unfree } from '../store/disk.ts';
 import {
   appendEvent,
   type EvidenceRecord,
@@ -253,9 +253,10 @@ export function readEvidence(path: string): Buffer {
 
 // Written aside and renamed into place, so a reader never sees a partial file. One already there
 // that no longer has these bytes is written again.
-export function storeFile(dataDir: string, sha256: string, bytes: Buffer): void {
+export function storeFile(dataDir: string, sha256: string, bytes: Buffer): boolean {
   const target = evidenceFile(dataDir, sha256);
-  if (existsSync(target) && !storedChanged(target, sha256)) return;
+  const changed = storedChanged(target, sha256);
+  if (existsSync(target) && !changed) return false;
   mkdirSync(evidenceDir(dataDir), { recursive: true });
   const partial = `${target}.${randomUUID()}.partial`;
   try {
@@ -263,6 +264,16 @@ export function storeFile(dataDir: string, sha256: string, bytes: Buffer): void 
     putInPlace(partial, target);
   } finally {
     rmSync(partial, { force: true });
+  }
+  // True when a changed file was put right: what was read of it is to be read again.
+  return changed;
+}
+
+// Stores an attached file, and where it puts a changed one right, what Otea makes from it (its
+// facts and previews) is made again.
+function storeAttached(project: Project, sha256: string, bytes: Buffer): void {
+  if (storeFile(project.dataDir, sha256, bytes)) {
+    remakeFacts(project.db, sha256, systemClock());
   }
 }
 
@@ -436,7 +447,7 @@ export function recordEvidence(
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const { kind, contentType } = evidenceTypeOf(filename);
   const caption = file.caption?.trim() || null;
-  storeFile(project.dataDir, sha256, bytes);
+  storeAttached(project, sha256, bytes);
   unfree(project.db, sha256);
   const entry = {
     itemId,
@@ -557,7 +568,7 @@ export function attachEvidence(project: Project, input: AttachInput, now = syste
     const placed = placeFile(project, item, file, input.actor, at);
     const same = sameSinceMoved(project, item.id, placed);
     // The same file again puts right a stored one that was changed.
-    if (same) storeFile(project.dataDir, same.sha256, placed.bytes);
+    if (same) storeAttached(project, same.sha256, placed.bytes);
     const attached = {
       ...(same
         ? { ...same, duplicate: true as const }
@@ -617,7 +628,7 @@ export function recordBranchDiff(
       .filter(({ actor }) => isOteaActor(actor))
       .at(-1);
     if (last?.sha256 === sha256) {
-      storeFile(project.dataDir, sha256, bytes);
+      storeAttached(project, sha256, bytes);
       return undefined;
     }
     const range = diff.range ?? `${diff.base}...${diff.commit.slice(0, 7)}`;

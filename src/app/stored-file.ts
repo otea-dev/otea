@@ -177,17 +177,20 @@ export function readCopy(
     if (stat && !stat.isDirectory()) return { problem: 'blocked' };
   }
   const path = join(dir, name);
+  // Asked first: a copy made before the change would else be given with no word of it.
+  if (storedChanged(stored, sha256)) {
+    // A link of an older version left here would go on changing what is stored.
+    takeOutLink(path);
+    return { problem: 'changed' };
+  }
   const second = source.mtimeNs / 1_000_000_000n;
   if (isCopy(path, sha256, source.size, second)) return { path };
   const partial = join(dir, `.${randomUUID()}.partial`);
   try {
     mkdirSync(dir, { recursive: true });
     copyFileSync(stored, partial, constants.COPYFILE_FICLONE);
-    if (hashOf(partial) !== sha256) {
-      // A link of an older version left here would go on changing what is stored.
-      takeOutLink(path);
-      return { problem: 'changed' };
-    }
+    // Changed while it was copied.
+    if (hashOf(partial) !== sha256) return { problem: 'changed' };
     utimesSync(partial, Number(second), Number(second));
     putInPlace(partial, path);
     return { path };
