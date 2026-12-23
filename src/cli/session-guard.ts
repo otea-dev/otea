@@ -202,10 +202,14 @@ export function assistantElsewhere(agent: string): string {
   return `${agent} is this project's assistant and runs in another session: this command is not from it. If you are the assistant, it is that session; if that one ended, take over from yours once its process is gone. Otherwise use your own name (otea whoami) and ask the assistant through otea escalate`;
 }
 
-// What a command is told that runs from what the session noted for the name left behind when it
-// ended: it is nobody's now, and it is not a way to bring the name back.
-export function sessionEnded(agent: string): string {
-  return `The session that ran ${agent} has ended and this command is something it left behind: it does nothing for ${agent}, and ${agent} stays gone. If you are the one who took over, start from your own session (a new session declares the role again once this one's process is gone)`;
+// What a command is told that Otea cannot place once the session noted for the name ended: what
+// started it ended too, so it does nothing for the name and does not bring it back. `assistant`:
+// the name is the assistant's, whose role a new session declares.
+export function sessionEnded(agent: string, assistant: boolean): string {
+  const role = assistant
+    ? '. A new session declares the role again (otea profile --role assistant)'
+    : '';
+  return `The session that ran ${agent} has ended, and what started this command has ended too, so Otea cannot tell whose it is: it does nothing for ${agent}. Run otea directly from your session's own shell${role}`;
 }
 
 // What a command is told that acts under a name bound to a session that runs, when Otea could not
@@ -335,8 +339,9 @@ function leftBy(
   const seen = new Set<number>();
   let row = byPid.get(caller.start);
   // What started the command ended: it is not listed, or only the system's first process is left as
-  // its parent. Such a command is not placed in any session, on any system.
-  if (row === undefined || row.pid <= 1) return true;
+  // its parent (a known harness that is process 1 of a container is no such thing). Such a command
+  // is not placed in any session, on any system.
+  if (row === undefined || isSystemProcess(row)) return true;
   while (row && !seen.has(row.pid)) {
     if (row.parent === harness) {
       return takenAt === undefined || (row.started !== undefined && row.started < takenAt);
@@ -427,6 +432,7 @@ export async function guardSession(input: Input): Promise<void> {
   let declares = false;
   let reading: Noted | undefined;
   let ended: { harness: number; acts: boolean } | undefined;
+  let assistant = false;
   // The processes are listed once for the command, the first time something needs the caller.
   let listed: Promise<Reading> | undefined;
   const readNow = () => {
@@ -440,6 +446,7 @@ export async function guardSession(input: Input): Promise<void> {
       bound = boundOf(project, input, agent);
       if (bound === undefined) ended = endedOf(project, input, agent);
       declares = input.command === 'profile' && input.option('role') === 'assistant';
+      assistant = assistantName(project.db) === agent;
       // A read under the assistant's name: not refused, but not taken for its sign of life unless it
       // comes from its session.
       if (bound === undefined && !declares && assistantName(project.db) === agent) {
@@ -483,7 +490,7 @@ export async function guardSession(input: Input): Promise<void> {
         throw new OteaError('forbidden', declarationUnproven(agent));
       }
       if (leftBy(caller, ended.harness)) {
-        if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent));
+        if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent, assistant));
         strangers.add(input);
       }
     }
@@ -503,7 +510,7 @@ export async function guardSession(input: Input): Promise<void> {
       !notedHolds(input.cwd, bound.noted.pid);
     if (idReused && bound.noted.kind === 'cli') reused.set(input, bound.noted.pid);
     if (verdict === 'other' && !idReused) {
-      throw new OteaError('forbidden', orphan ? sessionEnded(agent) : bound.refusal);
+      throw new OteaError('forbidden', orphan ? sessionEnded(agent, assistant) : bound.refusal);
     }
     if (verdict === 'unchecked' && !MARKED_WHEN_UNCHECKED.has(input.command ?? '')) {
       throw new OteaError('forbidden', sessionUnchecked(agent, why));
