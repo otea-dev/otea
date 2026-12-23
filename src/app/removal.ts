@@ -75,6 +75,11 @@ function fromCopy(env: Env, project: RegisteredProject, root: string): Read | nu
   }
 }
 
+// Who holds an item in one project now, as factsOf says it: null when it cannot be read.
+export function agentsAtWork(env: Env, project: RegisteredProject, root: string): Facts['agents'] {
+  return attempt(() => fromCopy(env, project, root))?.agents ?? null;
+}
+
 function devicesCount(env: Env): number {
   const machine = openMachine(env);
   try {

@@ -40,16 +40,23 @@ function localDatabases(start: string): string[] {
   }
 }
 
+// Whether a read failed because another process holds the file (SQLITE_BUSY, SQLITE_LOCKED): it may
+// well be read a moment later, so no command goes on without it.
+function isBusy(error: unknown): boolean {
+  const { errcode } = error as { errcode?: number };
+  return errcode !== undefined && [5, 6].includes(errcode & 0xff);
+}
+
 // The projects one of this computer's two lists names. A list that cannot be read stops the command
-// as a project's data does, unless the command goes on without that file.
+// as a project's data does, unless the command goes on without that file and it is not just busy.
 function listed(file: string, read: () => string[], without: (path: string) => boolean): string[] {
   try {
     return read();
   } catch (error) {
-    if (without(file)) return [];
+    if (!isBusy(error) && without(file)) return [];
     throw new OteaError(
       'forbidden',
-      `Otea could not read ${file} to see whether an agent's session runs this command, so it did not do it: ${(error as Error).message}. Run it again; if that file is damaged, restore it from a copy, or move it away`,
+      `Otea could not read ${file} to see whether an agent's session runs this command, so it did not do it: ${(error as Error).message}. Run it again; if that file is damaged, restore it from a copy`,
     );
   }
 }
@@ -94,7 +101,7 @@ function remedy(path: string): string {
     // The registry cannot be read either: nothing says which project it is.
   }
   return id === undefined
-    ? 'restore that file from a copy, or move its folder away'
+    ? 'restore that file from a copy'
     : `restore that file from a copy, or delete its project with otea projects delete ${id}`;
 }
 
@@ -113,12 +120,13 @@ function readHarnesses(path: string) {
   }
 }
 
+// False only for a file that cannot be read, never for one that is busy.
 export function canBeRead(path: string): boolean {
   try {
     readHarnesses(path);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return isBusy(error);
   }
 }
 
@@ -128,8 +136,8 @@ export function canBeRead(path: string): boolean {
 function harnessesIn(path: string, without: (path: string) => boolean) {
   try {
     return readHarnesses(path);
-  } catch {
-    if (without(path)) return [];
+  } catch (error) {
+    if (!isBusy(error) && without(path)) return [];
     throw new OteaError(
       'forbidden',
       `Otea could not read a project's data (${path}) to see whether an agent's session runs this command, so it did not do it. Run it again; if that file is damaged, ${remedy(path)}`,
