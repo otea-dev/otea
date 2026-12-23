@@ -118,6 +118,11 @@ type ActsProps = {
   // question settle back.
   askingLine?: string | undefined;
   settle?: (() => void) | undefined;
+  // A board draft that waits to be read: where Studio opens it. It takes the main button's place and
+  // only opens.
+  reviewDraft?: string | undefined;
+  // The draft a Pedido asked for is gone, the Pedido still open: the bar says so.
+  gone?: boolean | undefined;
   // Reviewing an item that carries options (mode 'pick'): the options and the ways on, named for
   // the pick; `plan` then holds the rest (the send-backs, the closes).
   pick?: { pick: Pick; ways: MoveChoice[] } | undefined;
@@ -254,6 +259,8 @@ export function Acts({
   required,
   askingLine,
   settle,
+  reviewDraft,
+  gone,
   pick,
   dock,
 }: ActsProps) {
@@ -498,7 +505,13 @@ export function Acts({
     // Where Otea, or the person, is the next step of what was approved (it could not add it: the person
     // settles it, or the remote makes it wait), no agent is next: listening is said only beside a move
     // the person points at that does hand it to one (a send-back), never beside the first.
-    const agentNext = oteaOrPersonNext ? [focus(null)] : [first, focus(first)];
+    const agentNext = oteaOrPersonNext || reviewDraft ? [focus(null)] : [first, focus(first)];
+    // Only a link: the draft is published, or not, on the page it opens.
+    const review = reviewDraft ? (
+      <a className="btn primary iv2-approve" href={reviewDraft}>
+        {t('bi.request.review')}
+      </a>
+    ) : null;
     body = (
       <>
         {mayTryAgain(item) ? <TryAgain item={item} /> : null}
@@ -508,12 +521,13 @@ export function Acts({
           <div className="actions" data-guide="review-acts">
             {plan.primary ? btn(plan.primary, 'primary') : null}
             {plan.quiet.map((c) => btn(c, 'quiet'))}
+            {review}
             {closeAs}
           </div>
         ) : closeAs ? (
           <div className="actions more">{closeAs}</div>
         ) : null}
-        {dock && (plan.primary || plan.quiet.length > 0)
+        {dock && (plan.primary || plan.quiet.length > 0 || review)
           ? createPortal(
               <OrbBand className="decide iv2-bar" data-guide="review-acts">
                 <fieldset
@@ -538,6 +552,7 @@ export function Acts({
                     reason={plan.primary?.blocked}
                     unseen={unseen}
                     asking={warning ? askingLine : undefined}
+                    say={gone ? t('bi.request.gone') : undefined}
                     said={refusedNow || undefined}
                     notices={notices ?? []}
                     extra={barExtra}
@@ -559,13 +574,15 @@ export function Acts({
                         {...hover(plan.primary)}
                       />
                     ) : null}
+                    {review}
                   </div>
                 </fieldset>
               </OrbBand>,
               dock,
             )
           : null}
-        <SaysLine text={says(pointed ?? first)} />
+        {/* Beside «Review the board», what a move does is said only of the one pointed at. */}
+        <SaysLine text={says(pointed ?? (review ? null : first))} />
         <ReviewNotices item={item.id} notices={notices ?? []} />
         {staying && !refusedNow ? <p className="said">{staying}</p> : null}
         {refusedNow ? (

@@ -137,11 +137,15 @@ type PhoneItemProps = {
   blocked?: ReactNode;
   // Opens the review on a file of the item.
   onRead: (id: number) => void;
+  // The line of the board a Pedido drafts, under the title (this page publishes no draft).
+  draft?: ReactNode;
   // What the decision bar counts, read once by the sheet for the desk's bar and this dock (one number
   // for each fact): the files not opened, the required parts missing, the notes left that go with no
-  // send-back, what its status says while Aprobar asks, and a round that only merges main in.
+  // send-back, what its status says while Aprobar asks, and a round that only merges main in; and
+  // whether the draft it asked for is gone.
   bar?:
     | {
+        gone?: boolean | undefined;
         unseen: { n: number; total: number; unshown?: number } | undefined;
         required: number;
         notes: number;
@@ -1183,6 +1187,7 @@ export function PhoneItem(p: PhoneItemProps) {
         <h1 className="headline p-title" data-c data-toast-clear="">
           {item.title}
         </h1>
+        {p.draft}
         <p className="standfirst" data-c>
           {p.stand}
         </p>
@@ -1420,12 +1425,13 @@ export function PhoneItem(p: PhoneItemProps) {
                   covered={covered}
                 />
               ) : null}
-              {primary || picking || held ? (
+              {primary || picking || held || p.bar?.gone ? (
                 <BarStatus
                   item={item.id}
                   notes={p.bar?.notes}
                   required={p.bar?.required}
                   reason={held?.blocked}
+                  say={p.bar?.gone ? t('bi.request.gone') : undefined}
                   unseen={primary || picking ? p.bar?.unseen : undefined}
                   asking={careful.line ? p.bar?.asking : undefined}
                   said={refused || undefined}

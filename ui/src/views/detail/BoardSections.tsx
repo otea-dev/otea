@@ -509,44 +509,68 @@ export function RequestChangedLine({ changed }: { changed?: RequestChanged | und
   );
 }
 
-// The board a Pedido asks an agent to draft, after the buttons: its name, whether the draft arrived,
-// and a way to it in Studio; under it, folded, how to hand the draft in: the step's instructions,
-// which the agent reads, kept out of the person's words. Once publishing it closed the Pedido, the
-// board it published and the way to it.
-export function DraftRequestLine({
+// The board a Pedido asks an agent to draft, in one line under the title: its name, where the draft
+// stands and, where Studio is open to this browser and the decision bar has no button for it
+// (`inBar`), a way to it. Once publishing it closed the Pedido, the board it published.
+// «It arrived, publish it» is said only while the Pedido is the person's turn (`turn`): sent back
+// it is an agent's, and closed with the draft unpublished, the draft is only still in Studio.
+export function DraftLine({
   request,
+  turn,
   canConfigure,
+  onPhone = false,
+  inBar = false,
 }: {
   request: DraftRequest;
+  turn: Item['turn'];
   canConfigure: boolean;
+  // A phone that cannot publish this draft: it is read and published on the computer.
+  onPhone?: boolean;
+  inBar?: boolean;
 }) {
-  if (request.published)
-    return (
-      <div className="bi-draft" data-c>
-        <div className="bstrip arrived">
-          <Icon name="board" />
-          <span>{tx('bi.request.published', { name: <b>{request.name}</b> })}</span>
-          {canConfigure ? (
+  const link = canConfigure && !inBar;
+  const stands =
+    turn === 'none'
+      ? 'bi.request.stillInStudio'
+      : !request.arrived
+        ? 'bi.request.waiting'
+        : turn === 'agent'
+          ? 'bi.request.agentTurn'
+          : onPhone
+            ? 'bi.request.onComputer'
+            : 'bi.request.arrived';
+  return (
+    <p className="relln bi-draftline" data-c>
+      <Icon name="board" />
+      {/* One run of text, so it wraps as a sentence does. */}
+      <span>
+        {tx(request.published ? 'bi.request.published' : 'bi.request.board', {
+          name: <b>{request.name}</b>,
+        })}
+        {request.published ? null : (
+          <>
+            {' · '}
+            {t(stands)}
+          </>
+        )}
+        {link ? (
+          <>
+            {' '}
             <a className="lnk" href={studioHash({ kind: 'board', board: request.board })}>
-              {t('bi.request.openPublished')}
+              {t(request.published ? 'bi.request.openPublished' : 'bi.request.open')}
             </a>
-          ) : null}
-        </div>
-      </div>
-    );
+          </>
+        ) : null}
+      </span>
+    </p>
+  );
+}
+
+// How to hand the draft in, folded: the step's instructions, which the agent reads, kept out of the
+// person's words.
+export function DraftInstructions({ request }: { request: DraftRequest }) {
   return (
     <div className="bi-draft" data-c>
-      <div className={request.arrived ? 'bstrip arrived' : 'bstrip'}>
-        <Icon name="board" />
-        <span>{tx('bi.request.board', { name: <b>{request.name}</b> })}</span>
-        <span className="sep">·</span>
-        <span>{t(request.arrived ? 'bi.request.arrived' : 'bi.request.waiting')}</span>
-        {canConfigure ? (
-          <a className="lnk" href={studioHash({ kind: 'board', board: request.board })}>
-            {t('bi.request.open')}
-          </a>
-        ) : null}
-      </div>
       <details className="bi-instr">
         <summary>
           <Icon name="chevron" />
