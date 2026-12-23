@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -92,7 +92,7 @@ export async function checkHarness(check: CheckInput): Promise<HarnessCheck> {
     (each) => HARNESS[each].connect === check.connect,
   );
   const had = check.had ?? (id ? checkedWith(id) : undefined);
-  const folder = check.folder ?? mkdtempSync(join(tmpdir(), 'otea-contract-'));
+  const folder = check.folder ?? ownFolder();
   const steps: StepResult[] = [];
   let connection: HarnessConnection | undefined;
   let began: Began | undefined;
@@ -380,6 +380,11 @@ export async function checkHarness(check: CheckInput): Promise<HarnessCheck> {
     steps: steps.sort((a, b) => CONTRACT_STEPS.indexOf(a.step) - CONTRACT_STEPS.indexOf(b.step)),
   };
 }
+
+// By its long name: Windows gives the temporary folder a short one (`C:\Users\SOMEBO~1\…`) when the
+// account's is over 8 letters, and Claude Code takes no path written so for one of its folder's.
+export const ownFolder = (temporary = tmpdir()): string =>
+  realpathSync.native(mkdtempSync(join(temporary, 'otea-contract-')));
 
 const TURN_MS = 180_000;
 

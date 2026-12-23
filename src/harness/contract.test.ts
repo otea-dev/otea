@@ -1,9 +1,12 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { acp } from './acp.ts';
 import { claude } from './claude.ts';
 import { codex } from './codex.ts';
-import { checkHarness } from './contract.ts';
+import { checkHarness, ownFolder } from './contract.ts';
 
 // What the contract check says, against a program of the tests that behaves or does not.
 
@@ -108,4 +111,18 @@ describe.concurrent('the contract check', () => {
       { step: 'start', result: 'broken', said: expect.stringContaining('unknown option') },
     ]);
   });
+});
+
+// Claude Code refuses its folder's own files when the folder goes by another name than its own.
+it('works in a folder told by its own name, whatever the temporary one is called', () => {
+  const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-own-folder-')));
+  try {
+    const real = join(base, 'temporary');
+    const other = join(base, 'other');
+    mkdirSync(real);
+    symlinkSync(real, other, 'junction');
+    expect(dirname(ownFolder(other))).toBe(real);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
