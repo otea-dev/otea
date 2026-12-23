@@ -53,10 +53,11 @@ import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
 import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
 import { diagramStyle, keepAnsweredStyle, setDiagramStyle } from '../app/diagram-style.ts';
-import { diagramForView } from '../app/diagrams.ts';
+import { diagramForView, withBoxes } from '../app/diagrams.ts';
 import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
+import { markChanged } from '../app/evidence.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
@@ -73,7 +74,7 @@ import {
   setGuideOn,
 } from '../app/guide-state.ts';
 import { handInOf } from '../app/hand-in.ts';
-import { handInIds } from '../app/hand-in-rounds.ts';
+import { changedUnderReview, handInIds } from '../app/hand-in-rounds.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import {
   createItem,
@@ -1295,9 +1296,10 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           landsAfter?: { first: string; text: string; overlap?: true };
           fromMessages?: FromMessage[];
           fromBandeja?: FromBandeja;
+          altered?: { id: number; filename: string }[];
         };
         try {
-          item = showItem(project, id, HUMAN_IN_UI);
+          item = pageItem(project, id);
         } catch (error) {
           // The page asks for null rather than a 404 when there is no such item (it says so
           // itself), so a mistyped link leaves no error in the browser's console.
@@ -1328,6 +1330,15 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         // The Bandeja entry it was refined from, the same way.
         const fromBandeja = bandejaOfItem(project, item.id);
         if (fromBandeja) item = { ...item, fromBandeja };
+        // The page draws no file that is not the one handed in: it says so (read once per file,
+        // again only when it changes).
+        item = { ...item, evidence: markChanged(project.dataDir, item.evidence) };
+        // And beside Aprobar, while it waits for the person (hand-in-rounds.ts).
+        const altered =
+          item.turn === 'human'
+            ? changedUnderReview(project, requireItem(project.db, item.id))
+            : [];
+        if (altered.length > 0) item = { ...item, altered };
         if (!item.archived) return c.json(item);
         // An archived board's collection is in no list: the page reads the item's words from here.
         const collection = listCollectionViews(project, { archived: true }).find(
@@ -1813,7 +1824,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           const id = c.req.param('id');
           answerQuestion(project, { id, ...given, ...HUMAN_IN_UI });
           feed.notify();
-          return c.json(showItem(project, id, HUMAN_IN_UI));
+          return c.json(pageItem(project, id));
         },
       )
       // The person takes back the tap they just gave on an agent's question (Deshacer): it waits for
@@ -1824,7 +1835,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         return replaying(c, project, null, 200, () => {
           retractItemAnswer(project, { id, ...HUMAN_IN_UI });
           feed.notify();
-          return showItem(project, id, HUMAN_IN_UI);
+          return pageItem(project, id);
         });
       })
       // The person lets an item go on without a file its step asks for (a screenshot an agent
@@ -2029,6 +2040,13 @@ const lastCookie = (port: number) => `otea_project_${port}`;
 
 function isProject(served: Project | ProjectSource): served is Project {
   return 'db' in served;
+}
+
+// An item as its page reads it: each diagram with its boxes, so the page pairs a round's files as
+// the hand-in does (core/pairing.ts).
+function pageItem(project: Project, id: string): ReturnType<typeof showItem> {
+  const view = showItem(project, id, HUMAN_IN_UI);
+  return { ...view, evidence: withBoxes(project, view.evidence) };
 }
 
 export function createServer(

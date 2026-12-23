@@ -125,8 +125,10 @@ import { crowdCheck } from './board-workers.ts';
 import type { Carried } from './carried.ts';
 import { collectionNamed } from './collections.ts';
 import type { Context } from './context.ts';
+import { earlierDiagrams } from './diagram-since.ts';
 import { styleFor } from './diagram-style.ts';
 import { type DraftRequest, draftRequestOf, handInCommand } from './draft-request.ts';
+import { assertStoredWhole } from './evidence.ts';
 import { assertAsksNothing } from './first-board.ts';
 import {
   getItem,
@@ -987,9 +989,13 @@ function textFor(
   // After a send-back, the captures to take again the same way (app/shots.ts).
   const earlier =
     on.sentBack === undefined || isClosed(on.position) ? undefined : earlierCaptures(ctx, item);
+  // And the diagrams to start from (app/diagram-since.ts).
+  const drawn =
+    on.sentBack === undefined || isClosed(on.position) ? undefined : earlierDiagrams(ctx, item);
   return nextText(def, {
     ...(drawStyle === undefined ? {} : { drawStyle }),
     ...(earlier === undefined ? {} : { earlier }),
+    ...(drawn === undefined ? {} : { drawn }),
     id: item.id,
     title: item.title,
     position: on.position,
@@ -2066,6 +2072,7 @@ export function handoffItem(
     if (input.actor.kind === 'agent' && !lease) assertMayHandOff(ctx, item, input.actor.name, at);
     const on = itemOnBoard(ctx, item, board.def);
     if (on.asking && input.actor.kind === 'agent') refuseAsking(item.id, on.asking);
+    assertStoredWhole(ctx, item.id, input.actor);
     const way = wayOf(board.def, on.position, item.id, input.way);
     const by = { kind: input.actor.kind, name: input.actor.name };
     // A step that asks for a note (or a round sent back) reads the reason when no note is given,

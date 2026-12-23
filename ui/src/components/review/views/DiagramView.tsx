@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { readDiagramDoc } from '../../../../../src/core/diagram.ts';
+import { sinceFacts } from '../../../../../src/core/diagram-since.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { t } from '../../../i18n/i18n.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
@@ -23,7 +24,7 @@ import {
   readDiagram,
   svgOf,
 } from '../diagram-svg.ts';
-import type { ReviewItem } from '../model.ts';
+import { earlierKey, type ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
@@ -52,6 +53,14 @@ class Fallback extends Component<{ onFail: () => void; children: ReactNode }, { 
   }
 }
 
+// The same diagram under another name (src/core/pairing.ts paired them): said plainly.
+export function Formerly({ item }: { item: ReviewItem }) {
+  const was = item.before?.filename;
+  return was === undefined || was === item.after.filename ? null : (
+    <p className="rv-dim">{rv('diagram.formerly', { name: was })}</p>
+  );
+}
+
 // `compact`: the still drawing alone, for a card among others.
 export function DiagramView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
@@ -74,7 +83,24 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     const was = texts.before === undefined ? undefined : readDiagram(texts.before);
     if ('error' in now) return { error: now.error } as const;
     const wasOk = was && !('error' in was) ? was : undefined;
-    const changes = changesOf(wasOk?.diagram, now.diagram);
+    // Read by its own name: the earlier file may have been in the other format.
+    const named = item.before?.filename ?? item.after.filename;
+    const then = wasOk ? readDiagramDoc(texts.before as string, named) : undefined;
+    const read = readDiagramDoc(texts.after, item.after.filename);
+    const doc = read.ok ? read.doc : undefined;
+    // A box that only got another id is the same one, as `otea show` and the canvas say: the
+    // earlier round is read with it under the new id.
+    const since = then?.ok && doc ? sinceFacts(then.doc, doc) : undefined;
+    const renamed = new Map(since?.followed.map(({ from, to }) => [from, to]));
+    const newId = (id: string) => renamed.get(id) ?? id;
+    const changes = changesOf(
+      wasOk && {
+        ...wasOk.diagram,
+        nodes: wasOk.diagram.nodes.map((n) => ({ ...n, id: newId(n.id) })),
+        edges: wasOk.diagram.edges.map((e) => ({ ...e, from: newId(e.from), to: newId(e.to) })),
+      },
+      now.diagram,
+    );
     const added = new Set(
       now.diagram.nodes.filter((n) => changes.nodesAdded.includes(n.title)).map((n) => n.id),
     );
@@ -82,23 +108,25 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
       wasOk?.diagram.nodes.filter((n) => changes.nodesRemoved.includes(n.title)).map((n) => n.id),
     );
     const edgeKey = (e: { from: string; to: string }) => `${e.from}->${e.to}`;
-    const wasEdges = new Set(wasOk?.diagram.edges.map(edgeKey));
+    // The earlier picture is drawn with its own ids, compared by the new ones.
+    const wasKey = (e: { from: string; to: string }) => `${newId(e.from)}->${newId(e.to)}`;
+    const wasEdges = new Set(wasOk?.diagram.edges.map(wasKey));
     const nowEdges = new Set(now.diagram.edges.map(edgeKey));
+    const edgesGone = wasOk?.diagram.edges.filter((e) => !nowEdges.has(wasKey(e))).map(edgeKey);
     const marks = {
       after: {
         added,
         edgesAdded: new Set([...nowEdges].filter((k) => wasOk && !wasEdges.has(k))),
       },
-      before: { gone, edgesGone: new Set([...wasEdges].filter((k) => !nowEdges.has(k))) },
+      before: { gone, edgesGone: new Set(edgesGone) },
     };
     // An earlier diagram that cannot be read says nothing of what changed: never «no change».
     const lost = !!was && 'error' in was;
-    const then = wasOk ? readDiagramDoc(texts.before as string, item.after.filename) : undefined;
-    const read = readDiagramDoc(texts.after, item.after.filename);
-    const doc = read.ok ? read.doc : undefined;
-    const lines = then?.ok && doc ? changeLines(then.doc, doc) : [];
-    return { now, was: wasOk, doc, marks, lines, lost } as const;
-  }, [isSvg, texts, live, item.after.filename]);
+    const lines = since && doc ? changeLines(since.was, doc) : [];
+    // The boxes of the lines as the earlier picture calls them.
+    const oldId = new Map([...renamed].map(([from, to]) => [to, from]));
+    return { now, was: wasOk, doc, marks, lines, lost, oldId } as const;
+  }, [isSvg, texts, live, item.after.filename, item.before?.filename]);
 
   // How wide a card draws it: what does not read whole there is shown in part.
   const [box, setBox] = useState<HTMLElement | null>(null);
@@ -117,8 +145,8 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
   const urls = useMemo(() => {
     if (!drawn || 'error' in drawn || (compact && wide === undefined)) return null;
     const at = drawn.lines.flatMap((l) => l.at ?? []);
-    const picture = (read: typeof drawn.now, marks: Parameters<typeof svgOf>[1]) => {
-      const part = compact ? partOf(read.drawing, at, wide as number) : undefined;
+    const picture = (read: typeof drawn.now, marks: Parameters<typeof svgOf>[1], ids = at) => {
+      const part = compact ? partOf(read.drawing, ids, wide as number) : undefined;
       const total = read.drawing.nodes.length;
       return {
         src: blobOf(svgOf(read.drawing, marks, part)),
@@ -128,7 +156,13 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     };
     return {
       after: picture(drawn.now, drawn.marks.after),
-      before: drawn.was ? picture(drawn.was, drawn.marks.before) : undefined,
+      before: drawn.was
+        ? picture(
+            drawn.was,
+            drawn.marks.before,
+            at.map((id) => drawn.oldId.get(id) ?? id),
+          )
+        : undefined,
     };
   }, [drawn, compact, wide]);
   useEffect(
@@ -148,7 +182,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     review.size(
       item,
       !item.before
-        ? rv(item.beforeFreed ? 'earlier.freed' : 'state.new')
+        ? rv(earlierKey(item))
         : count === 0
           ? rv('diagram.same')
           : t('live.changes', { count }),
@@ -260,8 +294,9 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
   const list = (
     <aside className="rv-changes rv-diag-changes" aria-label={rv('diagram.changes')}>
       <h4>{rv('diagram.changes')}</h4>
+      <Formerly item={item} />
       {!item.before ? (
-        <p className="rv-dim">{rv(item.beforeFreed ? 'earlier.freed' : 'state.new')}</p>
+        <p className="rv-dim">{rv(earlierKey(item))}</p>
       ) : drawn.lost ? (
         <p className="rv-dim">{rv('diagram.beforeUnreadable')}</p>
       ) : drawn.lines.length === 0 ? (

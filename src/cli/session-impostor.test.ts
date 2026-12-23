@@ -8,6 +8,7 @@ import { assistantName } from '../app/assistant.ts';
 import { listConversation } from '../app/conversation.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { beatProcess, processAlive } from '../app/presence.ts';
+import { processStartSurely } from '../app/process-start.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { findItem, selectListenerProcesses, takeLease, updateItemState } from '../store/queries.ts';
@@ -95,21 +96,24 @@ describe('a process whose launcher ended is no session of the name it speaks as'
     ) ?? [];
 
   // The harness of `agent`'s session: a process that lives until killed, noted for the agent as its
-  // claim or wait leaves it, with the sign of life such a session gives. (A real wait forgets its
-  // harness shortly after the session ends, which would make these tests depend on timing.)
+  // claim or wait leaves it (its id and when it started), with the sign of life such a session
+  // gives. (A real wait forgets its harness shortly after the session ends, which would make these
+  // tests depend on timing.)
   const sessionOf = (agent: string) => {
     const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)'], {
       stdio: 'ignore',
     });
     children.push(child);
     const pid = child.pid as number;
+    const started = processStartSurely(pid);
+    if (started === undefined) throw new Error('the system gave no start time');
     const project = openProject(repo.dir);
     try {
       project.db
         .prepare(
-          'UPDATE agents SET listening_harness = :pid, listening_harness_started = NULL WHERE name = :agent',
+          'UPDATE agents SET listening_harness = :pid, listening_harness_started = :started WHERE name = :agent',
         )
-        .run({ pid, agent });
+        .run({ pid, agent, started });
       beatProcess(project.db, pid);
     } finally {
       project.db.close();

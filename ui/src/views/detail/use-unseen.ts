@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { fetchHandIn, REVIEW_MARKED } from '../../api.ts';
 import { useAppAround } from '../../app/context.tsx';
 
-type Count = { item: string; unopened: number; total: number; flagged: number };
+type Count = { item: string; unopened: number; total: number; flagged: number; unshown?: number };
 
 // What is left to see of the round under review and what was marked «needs a change», as the server
 // reads the hand-in (the review and `otea show` say the same count): the item's bar reads it and never
@@ -12,7 +12,7 @@ export function useUnseen(
   item: string,
   wanted: boolean,
   stamp: string,
-): { unopened: number; total: number; flagged: number } | undefined {
+): { unopened: number; total: number; flagged: number; unshown?: number } | undefined {
   const [count, setCount] = useState<Count | undefined>(undefined);
   const [marks, setMarks] = useState(0);
   // Anything the server says changed, a mark made on another device too.
@@ -36,7 +36,13 @@ export function useUnseen(
         if (stop.signal.aborted) return;
         setCount(
           progress
-            ? { item, unopened: progress.unseen, total: progress.total, flagged: progress.fix ?? 0 }
+            ? {
+                item,
+                unopened: progress.unseen,
+                total: progress.total,
+                flagged: progress.fix ?? 0,
+                ...(progress.unshown ? { unshown: progress.unshown } : {}),
+              }
             : undefined,
         );
       },

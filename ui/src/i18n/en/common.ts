@@ -13,6 +13,9 @@ export const common = {
   'common.more': '{count} more',
   'common.files': { one: '{count} file', other: '{count} files' },
   'common.dragToResize': 'Drag to resize · double-click resets',
+  'crash.title': 'Something failed and Otea cannot show this page.',
+  'crash.body': 'Reload the page. What you typed and Otea had saved on this device is still there.',
+  'crash.reload': 'Reload',
   'common.reasonFor': 'Reason for moving to {state}',
   'common.moveTo': 'Move to {state}',
   'common.closeAs': 'close as',
@@ -243,6 +246,8 @@ export const common = {
     'Not moved {item}: something new was handed in since you read it. Look at it again.',
   'refusal.movedSince':
     'Not moved {item}: it went to another step since you read it. Look at it again.',
+  'refusal.changedFile':
+    'Not approved {item}: {files} is not the file handed in. Reload the page: beside Approve it is named, and there you can approve all the same or send it back.',
   'refusal.cardMoved':
     '{item} already moved since this was asked: nothing was done. Ask the assistant again or do it from the item.',
   'refusal.notDoing': 'Nobody is working on {item}: it waits for a review or has ended.',

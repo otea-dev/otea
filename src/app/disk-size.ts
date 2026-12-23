@@ -3,8 +3,8 @@ import { join } from 'node:path';
 
 // The one measure of what Otea's files take on the disk: Configuración, what deleting a project
 // says and what freeing files says all read it. A link (a junction on Windows) is never followed and
-// counts as nothing, and a file with several names (a stored file and the copy an agent opens) is
-// counted once. What cannot be read, or went while it was read, counts as nothing.
+// counts as nothing, and a file with several names is counted once. What cannot be read, or went
+// while it was read, counts as nothing.
 
 export type Size = { bytes: number; files: number };
 

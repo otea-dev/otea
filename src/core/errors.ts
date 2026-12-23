@@ -29,6 +29,8 @@ export type ErrorCode =
   | 'evidence_not_accepted'
   // A file freed to save disk space: its entry stands, the file is gone.
   | 'file_freed'
+  // What is stored for a file is no longer what was handed in: it is not served as it.
+  | 'file_changed'
   | 'module_required'
   | 'invalid_role'
   | 'invalid_relation'

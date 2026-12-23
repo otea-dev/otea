@@ -295,6 +295,11 @@ export const detail = {
   'evidence.restore': 'Bring it back',
   'evidence.freedMeta': '{size} · attached {date}',
   'evidence.freedImage': '{file}: this image was freed to save disk space.',
+  // The same sentences the phone says (components/review/words-media.ts).
+  'evidence.changed':
+    'This is not the file that was handed in. What Otea stored was changed afterwards. Send it back and ask for the file again.',
+  'evidence.changedImage':
+    '{file}: this is not the image that was handed in, so it is not shown. Send it back and ask for the file again.',
   'evidence.md.noImage':
     '{path}: this image is not attached. Attach it under that name to see it here.',
   'evidence.divider': 'Divider between before and after',
@@ -760,6 +765,8 @@ export const detail = {
   'sheet.h.attached': 'Attached {file}',
   'sheet.h.detached': 'Took back {file}, attached by mistake',
   'sheet.h.proved': 'Proved “{point}” in {part} with {proof}',
+  'sheet.h.unproved':
+    '“{point}” in {part} is left without proof: {file} was changed, and the new file does not show it',
   'sheet.h.proofLog': 'line {line} of {file}',
   'sheet.h.proofTest': 'the test “{test}” of {file}, which passes',
   'sheet.h.today': 'today',
@@ -836,6 +843,7 @@ export const detail = {
   'bi.hand.saved': 'You saved {part} of “{title}”.',
   'bi.hand.failed': '{part} was not saved. Try again.',
   'sheet.refused': 'Otea did not move it. See what is missing and try again.',
+  'sheet.seeNew': 'See what is new',
   // After a send that did not go: what was written is kept.
   'sheet.noteKept': 'It was not sent; your note is kept, open it again to send it.',
   'bi.toast.delivered': 'handed off · on to {state}',
@@ -951,6 +959,9 @@ export const detail = {
   // read code, the technical sentences above one tap away.
   'rvn.diff':
     'What is attached to this review may not be what goes in. Approving approves the work the agent handed in, not the attached file. Before you approve, look at what the agent delivered, or ask the assistant.',
+  // A file of this round that is no longer the one handed in: said before any approval.
+  'rvn.altered':
+    '{files}: what Otea stored was changed after it was handed in, so it is not shown. Send it back and ask for the file again; if you approve, you approve it without having seen it.',
   // A delivery that changes no code, with the reason its handoff gave (otea handoff --no-changes).
   'rvn.noChange':
     'No code change. Otea checked that the branch has no changes; {agent} says: {why}',

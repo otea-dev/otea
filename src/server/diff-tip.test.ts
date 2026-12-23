@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { evidenceFile } from '../app/evidence.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { cliAt, declareProfiles, type TempRepo, tempGitRepo } from '../cli/testing.ts';
@@ -108,6 +110,19 @@ describe('GET /api/items/:id/diff-tip', () => {
 
     await handOff(elsewhere);
     expect(await offTip()).toEqual({ branch: BRANCH, tip, files: ['b.txt', 'c.txt'] });
+  });
+
+  it('says nothing from a stored diff that was changed, which is not the agent’s', async () => {
+    const diff = git('diff', 'main...HEAD');
+    await handOff(diff);
+    const sha256 = createHash('sha256')
+      .update(readFileSync(join(repo.dir, 'regar.diff')))
+      .digest('hex');
+    writeFileSync(
+      evidenceFile(project.dataDir, sha256),
+      'diff --git a/b.txt b/b.txt\nindex 1111111..2222222 100644\n',
+    );
+    expect(await offTip()).toBeNull();
   });
 
   it('says nothing of a diff that names no blobs, which it cannot tell', async () => {

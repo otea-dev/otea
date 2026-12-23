@@ -113,6 +113,12 @@ import { sayWithSendBack } from '../app/conversation-act.ts';
 import { cropNote } from '../app/crop.ts';
 import { listDevices, revokeDevice } from '../app/devices.ts';
 import { styleHint } from '../app/diagram-hint.ts';
+import {
+  carryToHanded,
+  type DiagramSince,
+  diagramsSince,
+  sinceLines,
+} from '../app/diagram-since.ts';
 import { askingStyle } from '../app/diagram-style.ts';
 import { itemDiagrams } from '../app/diagrams.ts';
 import { handInText, openDraftsOf } from '../app/draft-request.ts';
@@ -121,8 +127,9 @@ import { agentKnown } from '../app/escalator.ts';
 import { listEvents } from '../app/events.ts';
 import {
   attachEvidence,
+  COPY_PROBLEM,
   detachEvidence,
-  evidenceReadPath,
+  namedReadCopy,
   recordBranchDiff,
 } from '../app/evidence.ts';
 import { firewallKept, firewallLook } from '../app/firewall.ts';
@@ -468,7 +475,8 @@ import { longPathNote } from './long-path.ts';
 import { durationText, itemWaitLimit } from './long-wait.ts';
 import { mergedOutside, mergedOutsideLine } from './merged-outside.ts';
 import { boardsOf, eventData, itemCollections, itemData, readableEvent } from './names.ts';
-import { harnessOf, isKnownHarness, listProcesses, watchOwner } from './owner.ts';
+import { canBeRead } from './noted-sessions.ts';
+import { listProcesses, watchOwner, workerHarness } from './owner.ts';
 import { personOnly, whoAsks } from './person-only.ts';
 import { PHONE_COMMANDS } from './phone.ts';
 import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
@@ -1767,8 +1775,11 @@ const show: Command = {
         ...shown,
         // Each file with a path an agent can open, under its own name (P5-R2-4).
         evidence: shown.evidence.map((entry) => {
-          const path = evidenceReadPath(project.dataDir, entry);
-          return path === undefined ? entry : { ...entry, path };
+          const copy = namedReadCopy(project.dataDir, String(entry.id), entry, project.db);
+          if ('path' in copy) return { ...entry, path: copy.path };
+          // No path: it says why instead. A freed file already says it is away.
+          if (copy.problem === 'changed') return { ...entry, changed: true as const };
+          return entry.freedAt ? entry : { ...entry, noPath: COPY_PROBLEM[copy.problem] };
         }),
         events: shown.events.map(({ profile: _profile, ...event }) => event),
         hint: hintFor(project, shown, actor.name, look),
@@ -3358,6 +3369,14 @@ const handoffCommand: Command = {
       const id = input.args[0] ?? '';
       return waitForItem(input, id, { data: { item: id, handedIn: true }, lines: paperwork });
     }
+    // What the diagrams of this round did to the ones handed in before (app/diagram-since.ts): read
+    // before the handoff makes them a round. Never a reason to refuse or fail.
+    let redrawn: DiagramSince[] = [];
+    try {
+      redrawn = withAgent(input, (project) => diagramsSince(project, input.args[0] ?? ''));
+    } catch {
+      redrawn = [];
+    }
     // In the one command every refusal says the same: nothing was handed in, run it again.
     const refusedAgain = <T>(run: () => T): T => {
       try {
@@ -3397,13 +3416,18 @@ const handoffCommand: Command = {
           said = handed.said;
           // A round that only merges main into the approved work: asked of the remote once, here.
           const merge = handed.tip ? mergeRoundOf(project, move.id, handed.tip) : undefined;
-          const done = handoffItem(project, {
-            ...move,
-            ...(nothing ? { landsNothing: true as const } : {}),
-            ...(handed.tip ? { tip: handed.tip } : {}),
-            ...(merge ? { merge } : {}),
-            ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),
-            ...(handed.carried ? { carried: handed.carried } : {}),
+          // One write: what the person did to a box followed to a new id moves as it is handed in.
+          const done = transaction(project.db, () => {
+            const made = handoffItem(project, {
+              ...move,
+              ...(nothing ? { landsNothing: true as const } : {}),
+              ...(handed.tip ? { tip: handed.tip } : {}),
+              ...(merge ? { merge } : {}),
+              ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),
+              ...(handed.carried ? { carried: handed.carried } : {}),
+            });
+            carryToHanded(project, move.id);
+            return made;
           });
           // A round that only merges main into the approved work is reviewed as that merge alone.
           const only = mergeOnlyOf(project, move.id);
@@ -3429,6 +3453,7 @@ const handoffCommand: Command = {
     const behind = localBehindAfter(input.cwd, input.args[0] ?? '');
     const landedLine = behind ? localBehindText(input.args[0] ?? '', behind) : undefined;
     const advice = shotLines(unlike, { id: input.args[0] ?? '', handed: true });
+    const drawnSince = sinceLines(redrawn);
     // --wait: the same command goes on to wait for the person, when the item now waits for their
     // review; the lines after it are what happened, never the «wait again» of a handoff.
     if (input.flag('wait') && (await inReview(input, input.args[0] ?? ''))) {
@@ -3437,10 +3462,12 @@ const handoffCommand: Command = {
           ...(moved.data as object),
           ...(warning ? { warning } : {}),
           ...(advice.length > 0 ? { advice } : {}),
+          ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
         },
         lines: [
           ...paperwork,
           ...advice,
+          ...drawnSince,
           moved.text,
           ...(said ? [said] : []),
           ...(warning ? [warning] : []),
@@ -3456,10 +3483,12 @@ const handoffCommand: Command = {
         ...(said ? { unchanged: said } : {}),
         ...(behind ? { localBehind: behind } : {}),
         ...(advice.length > 0 ? { advice } : {}),
+        ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
       },
       text: [
         ...paperwork,
         ...advice,
+        ...drawnSince,
         moved.text,
         ...(said ? [said] : []),
         ...(warning ? [warning] : []),
@@ -3992,14 +4021,13 @@ function noteHarnessOfOwner(
 }
 
 async function lookUpWorkerHarness(input: Input, me: string): Promise<void> {
-  const table = await listProcesses(AbortSignal.timeout(WORKER_HARNESS_READ_MS));
-  const pid = table && harnessOf(table.rows, STARTED_BY);
-  if (!table || pid === undefined || pid === process.pid) {
+  const listed = await listProcesses(AbortSignal.timeout(WORKER_HARNESS_READ_MS));
+  const harness = workerHarness(listed, STARTED_BY);
+  if (harness === undefined) {
     noteMiss(input.cwd, me);
     return;
   }
-  const known = isKnownHarness(table.rows, pid);
-  const started = table.rows.find((row) => row.pid === pid)?.started;
+  const { pid, known, started } = harness;
   withProject(input.cwd, (project) =>
     noteHarness(project.db, me, pid, systemClock, known, started),
   );
@@ -5442,7 +5470,13 @@ const attach: Command = {
       const found = shotAdvice(project, evidence.itemId, [evidence.id]);
       const advice = shotLines(found, { id: evidence.itemId, handed: false });
       const unlike = advice.map((line) => `\n${line}`).join('');
-      const text = `${formatEvidence(shown)}${same}${diff}${looks}${drawn}${unlike}${ticked ? `\n${ticked.text}` : ''}`;
+      // What a diagram did to the one handed in the round before, said at once.
+      const redrawn =
+        evidence.kind === 'diagram' ? diagramsSince(project, evidence.itemId, [evidence.id]) : [];
+      const since = sinceLines(redrawn)
+        .map((line) => `\n${line}`)
+        .join('');
+      const text = `${formatEvidence(shown)}${same}${diff}${looks}${drawn}${unlike}${since}${ticked ? `\n${ticked.text}` : ''}`;
       return withNotes(project, evidence.itemId, {
         // --json and MCP read the diagram's refusal to be drawn too.
         data: {
@@ -5450,6 +5484,7 @@ const attach: Command = {
           ...(ticked ? { ticked } : {}),
           ...(drawn ? { cannotDraw: drawn.trim() } : {}),
           ...(advice.length > 0 ? { advice } : {}),
+          ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
         },
         text,
       });
@@ -7000,7 +7035,7 @@ const UNINSTALL_LEFT =
 const uninstall: Command = {
   name: 'uninstall',
   summary:
-    "Take Otea's footprint off this computer, leave every repo it was set up in as it was before otea init, and tell what it removed. Repos (--only repos): in the repo here and in every repo and folder the registry links to a project (otea projects list), skipping, and saying so, one that is gone: the pre-push hook (only one marked as Otea's), the Claude Code hooks and allow rules an older Otea wrote, and Otea's block in AGENTS.md (the file goes when nothing else is in it). Machine (--only machine): this Otea home's background server (otea serve stop). Without --only, both. Your Otea data (the Otea home, and .otea in the repo) is never deleted unless --purge-data says so, and then it asks first (--yes confirms for a script). --dry-run lists every repo and file it would touch and changes nothing. The otea command itself goes with npm uninstall -g @otea/cli, or the desktop app's uninstaller",
+    "Take Otea's footprint off this computer, leave every repo it was set up in as it was before otea init, and tell what it removed. Repos (--only repos): in the repo here and in every repo and folder the registry links to a project (otea projects list), skipping, and saying so, one that is gone: the pre-push hook (only one marked as Otea's), the Claude Code hooks and allow rules an older Otea wrote, and Otea's block in AGENTS.md (the file goes when nothing else is in it). Machine (--only machine): this Otea home's background server (otea serve stop). Without --only, both. Your Otea data (the Otea home, and .otea in the repo) is never deleted unless --purge-data says so, and then it asks first (--yes confirms for a script); deleting it is the person's, refused to an agent. --dry-run lists every repo and file it would touch and changes nothing. The otea command itself goes with npm uninstall -g @otea/cli, or the desktop app's uninstaller",
   args: [],
   options: {
     only: { choices: ['repos', 'machine'], placeholder: 'repos|machine' },
@@ -7016,6 +7051,16 @@ const uninstall: Command = {
     const repoScope = only !== 'machine';
     const machineScope = only !== 'repos';
     const home = resolve(cwd, input.home ?? oteaHome());
+    // Deleting the data is the person's, as deleting one project is (person-only.ts), and --yes is
+    // no proof of who asks. A project's data that cannot be read does not stop it: it is deleted too.
+    if (purge && !dryRun) {
+      await personOnly(
+        input,
+        'otea uninstall --purge-data',
+        'deletes every project, with everything it holds',
+        (path) => !canBeRead(path),
+      );
+    }
     // The data is deleted only when asked for, and once the person (or --yes) has confirmed.
     const targets = purge ? dataTargets(home, cwd, repoScope) : [];
     if (purge && !dryRun && targets.length > 0 && !flag('yes')) {

@@ -1,4 +1,3 @@
-import type { DiagramDoc } from '../core/diagram.ts';
 import { type Hand, KEPT_SHAPES, type KeptHand } from '../core/diagram-hand.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
@@ -6,6 +5,7 @@ import { joinTransaction } from '../store/database.ts';
 import { type EvidenceRecord, selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { docOfEvidence, type Files } from './diagrams.ts';
+import { roundsOfItem } from './hand-in-rounds.ts';
 import { requireItem, systemClock } from './items.ts';
 
 // Where the person put the boxes of a diagram, and how they shaped its arrows by hand, on the desk
@@ -28,6 +28,29 @@ export function requireDiagram(ctx: Context, id: string, file: string): Evidence
   );
   if (!newest) throw new OteaError('not_found', `${item.id} has no diagram ${file}`);
   return newest;
+}
+
+// The ids of the newest version and of the last one handed in: what the person did to an id is
+// dropped only when neither has it, so a draft that renamed a box, replaced or not yet handed in,
+// takes nothing. Undefined when either cannot be read: then nothing is dropped.
+export function idsInPlay(ctx: Files, id: string, file: string) {
+  const newest = requireDiagram(ctx, id, file);
+  // The rounds of the last step handed off, whichever step the item is on now.
+  const handed = roundsOfItem(ctx, requireItem(ctx.db, id), 'last')
+    .flatMap(({ evidence }) => evidence)
+    .findLast(({ kind, filename }) => kind === 'diagram' && filename === file);
+  const reads = [newest, ...(handed ? [handed] : [])].map((entry) => docOfEvidence(ctx, entry));
+  const [now] = reads;
+  const docs = reads.flatMap((read) => (read.ok ? [read.doc] : []));
+  const ids = (of: typeof docs) => ({
+    box: new Set(of.flatMap((doc) => doc.nodes.map((node) => node.id))),
+    arrow: new Set(of.flatMap((doc) => doc.edges.map((edge) => edge.id))),
+  });
+  return {
+    // What the diagram on screen has.
+    there: now?.ok ? ids([now.doc]) : undefined,
+    held: docs.length === reads.length ? ids(docs) : undefined,
+  };
 }
 
 function positionsOf(ctx: Context, itemId: string, file: string): Positions {
@@ -105,10 +128,10 @@ function writePaths(
   ctx: Context,
   itemId: string,
   input: MoveBoxesInput,
-  doc: DiagramDoc | undefined,
+  // The arrows of the newest version; undefined when it cannot be read.
+  there: ReadonlySet<string> | undefined,
   at: string,
 ): string[] {
-  const arrows = new Set(doc?.edges.map(({ id }) => id));
   const drop = ctx.db.prepare(
     'DELETE FROM diagram_path WHERE item_id = ? AND file = ? AND edge_id = ?',
   );
@@ -133,7 +156,7 @@ function writePaths(
   );
   const refused: string[] = [];
   for (const [edge, shape] of written) {
-    if (!arrows.has(edge) || (!kept.has(edge) && kept.size >= KEPT_SHAPES)) {
+    if (!there?.has(edge) || (!kept.has(edge) && kept.size >= KEPT_SHAPES)) {
       refused.push(edge);
       continue;
     }
@@ -155,8 +178,8 @@ function writePaths(
   return refused;
 }
 
-// An id that is no box of the diagram is passed over, and the places of the boxes that left it are
-// dropped.
+// An id that is no box of the diagram is passed over, and the places of the boxes that left it,
+// in the newest version and in the one handed in, are dropped.
 export function moveBoxes(
   ctx: Files,
   input: MoveBoxesInput,
@@ -164,10 +187,10 @@ export function moveBoxes(
 ): { positions: Positions; paths: Paths; refused: string[] } {
   if (input.actor.kind !== 'human')
     throw new OteaError('forbidden', 'Only the person arranges a diagram');
-  // Read before the write begins: the file is parsed with no lock held.
-  const read = docOfEvidence(ctx, requireDiagram(ctx, input.id, input.file));
-  const boxes = read.ok ? new Set(read.doc.nodes.map(({ id }) => id)) : undefined;
-  const gone = (node: string) => boxes !== undefined && !boxes.has(node);
+  // Read before the write begins: the files are parsed with no lock held.
+  const { there, held } = idsInPlay(ctx, input.id, input.file);
+  const absent = (node: string) => there !== undefined && !there.box.has(node);
+  const gone = (node: string) => held !== undefined && !held.box.has(node);
   return joinTransaction(ctx.db, () => {
     const { itemId } = requireDiagram(ctx, input.id, input.file);
     const at = now();
@@ -184,10 +207,10 @@ export function moveBoxes(
       if (gone(node)) drop.run(itemId, input.file, node);
     for (const [node, spot] of Object.entries(input.positions)) {
       if (spot === null) drop.run(itemId, input.file, node);
-      else if (!gone(node))
+      else if (!absent(node))
         put.run(itemId, input.file, node, tenth(spot.x), tenth(spot.y), at, input.surface ?? null);
     }
-    const refused = writePaths(ctx, itemId, input, read.ok ? read.doc : undefined, at);
+    const refused = writePaths(ctx, itemId, input, there?.arrow, at);
     const positions = positionsOf(ctx, itemId, input.file);
     if (Object.keys(positions).length > KEPT_MAX)
       throw new OteaError(

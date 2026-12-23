@@ -1,4 +1,5 @@
-import { rmSync } from 'node:fs';
+import { lstatSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { type BoardDefinition, DONE, SAME, stepById } from '../core/board/model.ts';
 import { stateName } from '../core/board/reading.ts';
@@ -26,6 +27,7 @@ import { trashFile } from './disk.ts';
 import { evidenceFile } from './evidence.ts';
 import { type Clock, systemClock } from './items.ts';
 import type { Project } from './project.ts';
+import { purgeTree } from './trash.ts';
 
 // Archiving and deleting a board, the person's own acts in Studio (human-ui, like publishing: no
 // CLI or MCP command, and the API takes them only from this computer's signed-in browser).
@@ -258,6 +260,20 @@ export function deletePlan(ctx: Context, id: string): DeletePlan {
   return { boards, items, confirm: items > 0 };
 }
 
+// The copies made to read the deleted entries' files (files/<entry>/) take room of their own, so
+// they go with them. Nothing is removed through a link, and one that is held stays.
+function removeReadCopies(dataDir: string, entries: readonly string[]): void {
+  const files = join(dataDir, 'files');
+  if (!lstatSync(files, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const id of entries) {
+    try {
+      purgeTree(join(files, id));
+    } catch {
+      // held
+    }
+  }
+}
+
 export function deleteBoardForever(
   project: Project,
   id: string,
@@ -265,6 +281,7 @@ export function deleteBoardForever(
 ): { deleted: string[] } {
   const { db } = project;
   const files = new Set<string>();
+  const entries: string[] = [];
   const result = transaction(db, () => {
     const row = requireRow(project, id);
     refuseBuiltin(project, row, 'deleted');
@@ -297,8 +314,11 @@ export function deleteBoardForever(
       setArchived(db, board.id, board.archivedAt ?? at);
       const ids = itemsOf(project, board).map((item) => item.id);
       for (const item of ids) {
-        const shas = db.prepare('SELECT sha256 FROM evidence WHERE item_id = ?').all(item);
-        for (const sha of shas) files.add(String(sha.sha256));
+        const rows = db.prepare('SELECT id, sha256 FROM evidence WHERE item_id = ?').all(item);
+        for (const row of rows) {
+          files.add(String(row.sha256));
+          entries.push(String(row.id));
+        }
         db.prepare('DELETE FROM relations WHERE from_id = ? OR to_id = ?').run(item, item);
         db.prepare('DELETE FROM evidence WHERE item_id = ?').run(item);
         db.prepare('DELETE FROM events WHERE item_id = ?').run(item);
@@ -315,6 +335,7 @@ export function deleteBoardForever(
     }
     return { deleted: boards.map((board) => board.id) };
   });
+  removeReadCopies(project.dataDir, entries);
   // A file stays while any other item's evidence or any conversation attachment names it (both
   // keep files by hash); one left over is harmless, so a file that cannot be removed now is not an
   // error.

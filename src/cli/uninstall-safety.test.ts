@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { personsTerminal } from '../../test/testing-table.ts';
 import { AGENTS_BLOCK, removeAgentsMd, writeAgentsMd } from '../app/agents.ts';
 import { oteaLauncher } from '../app/launcher.ts';
 import { processAlive } from '../app/presence.ts';
@@ -613,6 +614,7 @@ describe('uninstall writes nothing it was not asked to', () => {
       env: { OTEA_HOME: home },
       signal: new AbortController().signal,
       openUrl: async () => {},
+      listing: personsTerminal,
       stdout: { write: (chunk: string) => (out += chunk), isTTY: true },
       stderr: { write: (chunk: string) => (err += chunk) },
       fetch: async (url) => {
@@ -692,7 +694,7 @@ describe('--purge-data with a server running', () => {
     const pid = readServeFile(home)?.pid ?? 0;
     expect(processAlive(pid)).toBe(true);
 
-    const result = await spawnCli(
+    const result = await spawnPerson(
       repo.dir,
       'uninstall',
       '--only',

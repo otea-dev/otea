@@ -12,6 +12,7 @@ import { CompareRounds } from './CompareRounds.tsx';
 import { ImageSingle } from './evidence/ImageViews.tsx';
 import { VideoPlayer } from './evidence/VideoViews.tsx';
 import { NoteText } from './NoteText.tsx';
+import { ViewBoundary } from './review/views/ViewBoundary.tsx';
 
 const STEP = 210;
 const AG = 18;
@@ -117,9 +118,14 @@ function verdictWord(round: Round, name: StateName): string {
 }
 
 function Media({ entry }: { entry: Evidence }) {
-  if (entry.kind === 'video') return <VideoPlayer evidence={entry} />;
-  if (entry.kind === 'image') return <ImageSingle evidence={entry} />;
-  return <span className="rd-file t-cap">{entry.filename}</span>;
+  if (entry.kind !== 'video' && entry.kind !== 'image') {
+    return <span className="rd-file t-cap">{entry.filename}</span>;
+  }
+  return (
+    <ViewBoundary after={[entry]}>
+      {entry.kind === 'video' ? <VideoPlayer evidence={entry} /> : <ImageSingle evidence={entry} />}
+    </ViewBoundary>
+  );
 }
 
 // This round's files beside the same module's files of the round before, under one heading each.

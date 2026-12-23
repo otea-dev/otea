@@ -107,6 +107,14 @@ body:has(.ask-btn) .sheet:has(.d-decide .iv2-bar) {
   box-shadow: inset 0 0 0 1px var(--rule-2);
 }
 
+/* A changed file, named over the pair. */
+.iv2-b-changed {
+  width: var(--pair-w);
+  max-height: 24vh;
+  overflow-y: auto;
+  text-align: left;
+}
+
 /* ───────── the status ───────── */
 .iv2-b-status {
   display: flex;

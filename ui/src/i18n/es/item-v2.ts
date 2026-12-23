@@ -34,6 +34,10 @@ export const itemV2 = {
   },
   'iv2.whole.notes': { one: '{count} nota sin enviar', other: '{count} notas sin enviar' },
   'iv2.allSeen': 'Todo visto',
+  'iv2.unshown': {
+    one: '1 archivo demasiado grande, sin mostrar',
+    other: '{count} archivos demasiado grandes, sin mostrar',
+  },
   'iv2.short.required': { one: 'falta {count} obligatorio', other: 'faltan {count} obligatorios' },
   'iv2.whole.required': {
     one: 'falta {count} parte obligatoria',

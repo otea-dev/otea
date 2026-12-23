@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { attachmentUrl } from '../../api.ts';
 import { fileViewOf } from '../../components/evidence/file-view.ts';
+import { StoredPicture } from '../../components/evidence/StoredPicture.tsx';
 import { isPicture, type MessageFile } from '../../conversation.ts';
 import { t } from '../../i18n/i18n.ts';
 import { extensionOf, shownFileName, sizeLabel } from '../../intake-files.ts';
@@ -93,7 +94,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
             aria-label={t('hablar.picture', { name: file.name })}
             onClick={() => show(file)}
           >
-            <img src={attachmentUrl(file.id)} alt={file.name} loading="lazy" />
+            <StoredPicture src={attachmentUrl(file.id)} alt={file.name} loading="lazy" />
           </button>
         ) : (
           <Chip
@@ -110,7 +111,9 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
         className="hb-big"
         onClose={() => setOpen(null)}
       >
-        {shown && !reading ? <img src={attachmentUrl(shown.id)} alt={shown.name} data-i /> : null}
+        {shown && !reading ? (
+          <StoredPicture src={attachmentUrl(shown.id)} alt={shown.name} data-i />
+        ) : null}
         {shown && reading ? (
           text === 'loading' || text === 'failed' ? (
             <p className="t-cap" aria-busy={text === 'loading'}>

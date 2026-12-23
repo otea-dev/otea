@@ -1,5 +1,6 @@
 import { DEFAULT_STYLE, HUES, ICONS, LINES, SHAPES, type Style } from '../diagram-look.ts';
 import { type Actor, PERSON_READER } from '../item.ts';
+import { plainLine } from '../quote.ts';
 import { timeText } from '../time.ts';
 import { SHOTS_FOLDER } from '../width-lens.ts';
 import { mappedScales, rolePart, viewsOf } from './analysis.ts';
@@ -165,6 +166,9 @@ export type NextInput = {
   // The captures of the step's last round handed in, by part, with their sizes, after a send-back:
   // what to take again the same way (core/board/shots-advice.ts).
   earlier?: HandedIn & { parts: Readonly<Record<string, readonly Sized[]>> };
+  // The diagrams of that round by part, each with its name and a path to open: what the new ones
+  // start from.
+  drawn?: Readonly<Record<string, readonly { path: string; name: string }[]>> | undefined;
   // Its place in the person's order (app/priority.ts): put on top (pin), or in the order they
   // fixed on the Matrix (rank); why next offers it before others.
   order?: { pin?: number; rank?: number };
@@ -757,6 +761,16 @@ function diagramLine(lang: Lang, id: string): string {
     : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. To read it back: ${read}`;
 }
 
+// After a send-back: the diagram to start from, so one change asked is one change made. Said only
+// where one was handed in, so no other reading carries it.
+function startLine(lang: Lang, files: readonly { path: string; name: string }[]): string {
+  const paths = files.map(({ path }) => path).join(', ');
+  const names = files.map(({ name }) => plainLine(name)).join(', ');
+  return lang === 'es'
+    ? `parte del archivo ya entregado: copia ${paths} a tu trabajo, edita la copia y adjúntala con el mismo nombre de archivo (${names}). Cambia solo lo que piden las notas y conserva todos los id; dónde están las cajas y el aspecto que eligió la persona los guarda Otea por nombre de archivo e id, no van en el archivo`
+    : `start from the file handed in: copy ${paths} into your work, edit the copy and attach it under the same file name (${names}). Change only what the notes ask and keep every id; where the boxes stand and the looks the person chose are kept by Otea by file name and id, not in the file`;
+}
+
 // The looks a .diagram.json may ask for, short: only what the drawing shows is named. With no
 // choice of the person's it is the default, and never said to be their liking.
 function looksLine(lang: Lang, chosen: Style | undefined): string {
@@ -845,9 +859,11 @@ function partLines(def: BoardDefinition, step: Step, input: NextInput): string[]
         ? [`      ${SHOTS_LOADED[langOf(def)]}`]
         : [];
     // Said only by a board that asks for a diagram, so no other agent reads it.
+    const handed = input.drawn?.[part.id] ?? [];
     const drawn =
       part.kind === 'diagram' && !waiver
         ? [
+            ...(handed.length > 0 ? [`      ${startLine(langOf(def), handed)}`] : []),
             `      ${diagramLine(langOf(def), input.id)}`,
             `      ${looksLine(langOf(def), input.drawStyle)}`,
           ]

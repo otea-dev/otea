@@ -20,7 +20,10 @@ export type ReviewApi = {
   // Every view calls it once it has drawn, never while loading or when it could not, and keeps what
   // it answers to say the content left the screen:
   //   useEffect(() => (drawn ? showing(file.id) : undefined), [drawn, file.id]);
-  showing: (evidence: number) => () => void;
+  // `part`: some of the file is too large to draw, so drawing it is not having opened it.
+  showing: (evidence: number, part?: boolean) => () => void;
+  // A file downloaded to be read outside: the person has it, as one opened in the reader.
+  got?: (evidence: number) => void;
   // A view says a file cannot be shown (freed, unreadable): the count says it apart from unseen.
   cannot?: (evidence: number) => void;
   // A file of the round the person has not seen yet.

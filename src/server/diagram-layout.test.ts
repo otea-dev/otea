@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,12 +60,11 @@ describe('a diagram’s layout, over the API', () => {
     ((await (await call(layout, {}, from)).json()) as { positions: unknown }).positions;
 
   let dataDir: string;
-  let versions = 0;
 
-  // A version of the diagram on the item, its bytes where the server reads them.
+  // A version of the diagram on the item, its bytes where the server reads them: under their hash,
+  // or they would not be the file handed in.
   const attach = (filename: string, source: string) => {
-    versions += 1;
-    const sha256 = String(versions).padStart(64, '0');
+    const sha256 = createHash('sha256').update(source).digest('hex');
     mkdirSync(evidenceDir(dataDir), { recursive: true });
     writeFileSync(evidenceFile(dataDir, sha256), source);
     insertEvidence(project.db, {
@@ -81,6 +81,7 @@ describe('a diagram’s layout, over the API', () => {
       actor: kiln,
       channel: 'cli',
     });
+    return evidenceFile(dataDir, sha256);
   };
   const boxes = (...ids: string[]) =>
     JSON.stringify({ format: 1, nodes: ids.map((id) => ({ id, label: id })) });
@@ -411,6 +412,40 @@ describe('a diagram’s layout, over the API', () => {
     }
     expect((await read('other.diagram.json')).status).toBe(404);
     expect((await read('all')).status).toBe(404);
+  });
+
+  it('one diagram file that cannot be read fails for itself, never the page of the item', async () => {
+    const stored = attach('other.diagram.json', boxes('web'));
+    rmSync(stored);
+    mkdirSync(stored);
+
+    const page = await call('/items/CRI-1');
+    const read = await call('/items/CRI-1/diagram?file=other.diagram.json');
+
+    expect(page.status).toBe(200);
+    expect(await read.json()).toMatchObject({
+      file: 'other.diagram.json',
+      why: expect.any(String),
+    });
+    const good = await call('/items/CRI-1/diagram?file=orders.diagram.json');
+    expect(await good.json()).toMatchObject({ model: { nodes: [{ id: 'api' }, { id: 'db' }] } });
+  });
+
+  it('says of a file freed or changed since it was last read what a fresh reading would', async () => {
+    const read = async () => {
+      const page = (await (await call('/items/CRI-1')).json()) as {
+        evidence: { boxes?: string[] }[];
+      };
+      return page.evidence.map(({ boxes }) => boxes?.length);
+    };
+    const changed = attach('other.diagram.json', boxes('web'));
+    const freed = attach('third.diagram.json', boxes('cli'));
+    expect(await read()).toEqual([2, 1, 1]);
+
+    writeFileSync(changed, boxes('web', 'job'));
+    rmSync(freed);
+
+    expect(await read()).toEqual([2, undefined, undefined]);
   });
 
   it('refuses what is no position, and a diagram the item does not have', async () => {

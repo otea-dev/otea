@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 import { notesOf } from '../core/board/notes.ts';
 import {
-  compareDiagrams,
   DIAGRAM_LIMITS,
   type DiagramChange,
   type DiagramDoc,
@@ -12,16 +12,19 @@ import {
   placeOnDiagram,
   readDiagramDoc,
 } from '../core/diagram.ts';
+import { type IdChange, sinceFacts } from '../core/diagram-since.ts';
 import { decodeText } from '../core/diff.ts';
 import { OteaError } from '../core/errors.ts';
 import { type AnyPlace, proposedArrowId } from '../core/note-place.ts';
-import { quoteAgent } from '../core/quote.ts';
+import { pairRounds } from '../core/pairing.ts';
+import { plainLine, quoteAgent } from '../core/quote.ts';
 import { type EvidenceRecord, selectEvents, selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { evidenceFile } from './evidence.ts';
 import { roundsOfItem } from './hand-in-rounds.ts';
 import { requireItem } from './items.ts';
 import type { Project } from './project.ts';
+import { storedChanged } from './stored-file.ts';
 
 // The diagrams of an item as an agent reads them, and the places the person points at on them. A
 // diagram is a file of the item (core/diagram.ts reads it); its versions are the files attached under
@@ -41,18 +44,111 @@ export function docOfEvidence(project: Files, file: EvidenceRecord): DocRead {
     project.dataDir === undefined ? undefined : evidenceFile(project.dataDir, file.sha256);
   if (path === undefined || !existsSync(path))
     return { ok: false, why: 'the file was freed to save disk space, so it cannot be read' };
-  return readDiagramDoc(decodeText(readFileSync(path)), file.filename);
+  // Never compared, nor drawn, as the file handed in when it is not.
+  if (storedChanged(path, file.sha256))
+    return { ok: false, why: 'what is stored is no longer the file handed in' };
+  let text: string;
+  try {
+    text = decodeText(readFileSync(path));
+  } catch (error) {
+    // Held by another program, or not readable: this file's own trouble, never the page's.
+    const code = (error as NodeJS.ErrnoException).code ?? 'unreadable';
+    return { ok: false, why: `the stored file could not be opened (${code})` };
+  }
+  return readDiagramDoc(text, file.filename);
+}
+
+type Shape = { boxes: string[]; links: string[] };
+
+// A stored file is named by its content, so what was read of one while it was whole is kept: an
+// item's page asks for every version of every diagram, and reading fifty files cost it 60 to 110 ms.
+const SHAPES_KEPT = 500;
+const shapes = new Map<string, Shape>();
+
+function shapeOf(project: Files, file: EvidenceRecord): Shape | undefined {
+  // A file freed or changed since it was read reads as that here too, as it does to any other
+  // process.
+  if (project.dataDir === undefined) return undefined;
+  const stored = evidenceFile(project.dataDir, file.sha256);
+  if (!existsSync(stored) || storedChanged(stored, file.sha256)) return undefined;
+  // The extension says how it is read; a failed read is tried again the next time.
+  const key = `${project.dataDir}\n${file.sha256}\n${extname(file.filename).toLowerCase()}`;
+  const kept = shapes.get(key);
+  if (kept) return kept;
+  const read = docOfEvidence(project, file);
+  if (!read.ok) return undefined;
+  const shape = {
+    boxes: read.doc.nodes.map(({ id, label }) => `${id}\t${label}`),
+    links: read.doc.edges.map(({ from, to }) => `${from}\t${to}`),
+  };
+  shapes.set(key, shape);
+  // The oldest goes first: a Map keeps the order it was filled in.
+  if (shapes.size > SHAPES_KEPT) shapes.delete(shapes.keys().next().value as string);
+  return shape;
+}
+
+// Each diagram among the files with its boxes and arrows, for the pairing of rounds to tell one
+// under another name (core/pairing.ts).
+export function withBoxes(project: Files, files: readonly EvidenceRecord[]): EvidenceRecord[] {
+  return files.map((file) => {
+    const shape = file.kind === 'diagram' ? shapeOf(project, file) : undefined;
+    return shape ? { ...file, ...shape } : file;
+  });
+}
+
+// The versions of each diagram of the item, oldest first, under its newest name: a name the round
+// before did not have, paired with one of its files, is that diagram (core/pairing.ts). Its history
+// goes with it, so the old name used again later starts one of its own.
+export function diagramChains(
+  project: Files,
+  itemId: string,
+  rounds: ReturnType<typeof roundsOfItem>,
+): Map<string, EvidenceRecord[]> {
+  const all = selectEvidence(project.db, itemId).filter(({ kind }) => kind === 'diagram');
+  const since = rounds.at(-1)?.endedAt ?? '';
+  // What each round took, and what waits for the next.
+  const taken = [
+    ...rounds.map(({ evidence }) => evidence.filter(({ kind }) => kind === 'diagram')),
+    // As a round takes them: what the person attached is theirs, never a version handed in.
+    all.filter(({ createdAt, actor }) => createdAt > since && actor.kind !== 'human'),
+  ];
+  const roundOf = ({ createdAt }: EvidenceRecord) => {
+    const at = rounds.findIndex(({ endedAt }) => createdAt <= endedAt);
+    return at === -1 ? rounds.length : at;
+  };
+  const chains = new Map<string, EvidenceRecord[]>();
+  let before: EvidenceRecord[] = [];
+  taken.forEach((now, at) => {
+    if (now.length > 0) {
+      const names = new Set(before.map(({ filename }) => filename));
+      for (const pair of pairRounds(withBoxes(project, before), withBoxes(project, now))) {
+        const { before: was, after: is } = pair;
+        const history = was && is && !names.has(is.filename) && chains.get(was.filename);
+        if (!history) continue;
+        chains.delete(was.filename);
+        chains.set(is.filename, history);
+      }
+      before = now;
+    }
+    for (const entry of all.filter((each) => roundOf(each) === at))
+      chains.set(entry.filename, [...(chains.get(entry.filename) ?? []), entry]);
+  });
+  return chains;
 }
 
 export type DiagramRead = {
   file: string;
   evidence: number;
+  // The name it had in the round before, when that was another.
+  formerly?: string;
   model?: DiagramDoc;
   // Why Otea cannot read this version; the file itself is in `otea show`.
   why?: string;
   // The version of the round before, and what changed since it.
   since?: number;
   changes?: DiagramChange[];
+  // Boxes that only got another id: the same ones in `changes`.
+  renamed?: IdChange[];
   // The bytes are another file's than that version's.
   rewritten?: boolean;
   // A version of the round before there is, and why it cannot be compared with.
@@ -61,7 +157,7 @@ export type DiagramRead = {
 
 // The version of a diagram handed in a round before the newest one was: the one a review compares
 // with. A version replaced within the same round is none.
-function before(
+export function versionBefore(
   versions: readonly EvidenceRecord[],
   rounds: readonly { evidence: readonly { id: number }[] }[],
 ): EvidenceRecord | undefined {
@@ -86,24 +182,41 @@ function readOf(project: Project, versions: EvidenceRecord[], earlier?: Evidence
   const then = docOfEvidence(project, earlier);
   if (!then.ok) return { ...read, uncompared: { since: earlier.id, why: then.why } };
   read.since = earlier.id;
-  read.changes = compareDiagrams(then.doc, now.doc);
+  if (earlier.filename !== newest.filename) read.formerly = earlier.filename;
+  const facts = sinceFacts(then.doc, now.doc);
+  read.changes = facts.changes;
+  if (facts.followed.length > 0) read.renamed = facts.followed;
   read.rewritten = earlier.sha256 !== newest.sha256;
   return read;
 }
 
-function comparisonOf({ since, changes = [], rewritten, uncompared }: DiagramRead): string[] {
+function comparisonOf(read: DiagramRead): string[] {
+  const { since, changes = [], renamed = [], rewritten, uncompared } = read;
   if (uncompared)
     return [
       `No comparison with the round before (#${uncompared.since}): Otea cannot read it (${uncompared.why}).`,
     ];
   if (since === undefined) return [];
+  const ids = renamed.map(
+    ({ from, to, name }) =>
+      `  box ${from} is now ${to} ${quoteAgent(name)}: the same box under a new id`,
+  );
+  const was =
+    read.formerly === undefined
+      ? []
+      : [`formerly ${plainLine(read.formerly)}: the same diagram under another name.`];
   if (changes.length > 0)
     return [
+      ...was,
       // The same count the review says.
       `Changed since the round before (#${since}), ${changes.length === 1 ? '1 change' : `${changes.length} changes`}:`,
       ...changes.map((change) => `  ${diagramChangeText(change)}`),
+      ...ids,
     ];
+  if (ids.length > 0)
+    return [...was, `Only ids changed since the round before (#${since}):`, ...ids];
   return [
+    ...was,
     rewritten
       ? `Only spacing or fields Otea does not read changed since the round before (#${since}): its zones, boxes and connections are the same.`
       : `Unchanged since the round before (#${since}).`,
@@ -124,21 +237,27 @@ export function itemDiagrams(
   file: string,
 ): { data: { id: string; diagrams: DiagramRead[] }; text: string } {
   const item = requireItem(project.db, itemId);
-  const files = new Map<string, EvidenceRecord[]>();
-  for (const entry of selectEvidence(project.db, item.id)) {
-    if (entry.kind !== 'diagram') continue;
-    files.set(entry.filename, [...(files.get(entry.filename) ?? []), entry]);
-  }
-  if (files.size === 0) throw new OteaError('not_found', `${item.id} has no diagram`);
-  if (file !== 'all' && !files.has(file))
+  const rounds = roundsOfItem(project, item);
+  const chains = diagramChains(project, item.id, rounds);
+  if (chains.size === 0) throw new OteaError('not_found', `${item.id} has no diagram`);
+  // An earlier name asks for its versions up to the last one under it.
+  const named = (name: string): EvidenceRecord[] | undefined => {
+    if (chains.has(name)) return chains.get(name);
+    for (const versions of chains.values()) {
+      const last = versions.findLastIndex(({ filename }) => filename === name);
+      if (last >= 0) return versions.slice(0, last + 1);
+    }
+    return undefined;
+  };
+  const one = file === 'all' ? undefined : named(file);
+  if (file !== 'all' && !one)
     throw new OteaError(
       'not_found',
-      `${item.id} has no diagram ${file}: it has ${[...files.keys()].join(', ')}`,
+      `${item.id} has no diagram ${file}: it has ${[...chains.keys()].join(', ')}`,
     );
-  const rounds = roundsOfItem(project, item);
-  const diagrams = [...files]
-    .filter(([name]) => file === 'all' || name === file)
-    .map(([, versions]) => readOf(project, versions, before(versions, rounds)));
+  const diagrams = (one ? [one] : [...chains.values()]).map((versions) =>
+    readOf(project, versions, versionBefore(versions, rounds)),
+  );
   return {
     data: { id: item.id, diagrams },
     text: diagrams.flatMap((read) => textOfRead(item.id, read)).join('\n'),
@@ -159,7 +278,8 @@ export function diagramForView(
     ({ id }) => id === read.since,
   );
   const was = earlier && docOfEvidence(project, earlier);
-  return was?.ok ? { ...read, was: was.doc } : read;
+  // The boxes followed to a new id are drawn under it, so none reads as taken out.
+  return was?.ok && read.model ? { ...read, was: sinceFacts(was.doc, read.model).was } : read;
 }
 
 // A box the person proposes, on the file it is proposed on.

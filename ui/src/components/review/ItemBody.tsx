@@ -1,4 +1,4 @@
-import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
+import { type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { viewportOf } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import type { Evidence } from '../../types.ts';
@@ -10,15 +10,19 @@ import { CantShow } from './views/CantShow.tsx';
 import { CodeView } from './views/CodeView.tsx';
 import { DataReview } from './views/DataView.tsx';
 import { DiagramView } from './views/DiagramView.tsx';
+import { lazyAgain } from './views/lazy-again.tsx';
 import { PictureView, type Src, type Variant } from './views/PictureView.tsx';
 import { ProseView } from './views/ProseView.tsx';
 import { VideoView } from './views/VideoView.tsx';
+import { ViewBoundary } from './views/ViewBoundary.tsx';
 import { rv } from './words.ts';
 
 // The view of an item, by its kind: each one is the best way to look at what it is.
 
 // The PDF engine is heavy: it comes when a PDF is first looked at.
-const PdfView = lazy(() => import('./views/PdfView.tsx').then((m) => ({ default: m.PdfView })));
+const pdfView = lazyAgain(() =>
+  import('./views/PdfView.tsx').then((m) => ({ default: m.PdfView })),
+);
 
 function PictureItem({ item, compact }: { item: ReviewItem; compact: boolean }) {
   const fileUrl = useFileUrl();
@@ -139,8 +143,19 @@ function OtherView({ item }: { item: ReviewItem }) {
   );
 }
 
+// What the drawn file's views are told of an earlier version that is not drawn.
+function beforeGone(
+  gone: readonly Evidence[],
+  id: number | undefined,
+): Pick<ReviewItem, 'beforeFreed' | 'beforeChanged'> {
+  const before = gone.find((file) => file.id === id);
+  if (!before) return {};
+  return before.changed ? { beforeChanged: true } : { beforeFreed: true };
+}
+
 // A file freed to save disk space has no contents to draw: it says so, as everywhere, and no view
-// asks for it (which would read as «cannot be read»). What is still there is compared and drawn.
+// asks for it (which would read as «cannot be read»). What is still there is compared and drawn. A
+// file that is no longer the one handed in is said in the same place.
 export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean }) {
   const sides = item.pairs ?? [
     { after: item.after, ...(item.before ? { before: item.before } : {}) },
@@ -170,11 +185,12 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
           <CantShow
             key={file.id}
             file={file.id}
-            kind="freed"
-            icon="attach"
-            title={rv('cant.freed.title')}
+            kind={file.changed ? 'failed' : 'freed'}
+            icon={file.changed ? 'warn' : 'attach'}
+            title={rv(file.changed ? 'cant.changed.title' : 'cant.freed.title')}
             why={[
-              `${file.filename}: ${freedWords(file)}.`,
+              // Some of those words end their own sentence.
+              `${file.filename}: ${freedWords(file).replace(/\.$/, '')}.`,
               round ? rv('cant.round', { n: round }) : '',
             ]
               .filter(Boolean)
@@ -189,12 +205,10 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
           item={{
             ...rest,
             after: first.after,
-            // With its earlier version freed it is not new, and no view says so.
+            // With its earlier version freed or changed it is not new, and no view says so.
             ...('before' in first && first.before
               ? { before: first.before }
-              : gone.some((f) => f.id === item.before?.id)
-                ? { beforeFreed: true as const }
-                : {}),
+              : beforeGone(gone, item.before?.id)),
             ...(item.pairs ? { pairs } : {}),
           }}
           compact={compact}
@@ -204,7 +218,17 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
   );
 }
 
+// The view of one item, contained: should it throw, only this item says it could not be shown.
 function Drawn({ item, compact }: { item: ReviewItem; compact: boolean }) {
+  const after = item.pairs?.flatMap((p) => (p.after ? [p.after] : [])) ?? [item.after];
+  return (
+    <ViewBoundary after={after} before={item.before}>
+      <ViewOf item={item} compact={compact} />
+    </ViewBoundary>
+  );
+}
+
+function ViewOf({ item, compact }: { item: ReviewItem; compact: boolean }) {
   switch (item.kind) {
     case 'picture':
       return <PictureItem item={item} compact={compact} />;
@@ -218,12 +242,14 @@ function Drawn({ item, compact }: { item: ReviewItem; compact: boolean }) {
       return <DataReview item={item} />;
     case 'video':
       return <VideoView item={item} compact={compact} />;
-    case 'pdf':
+    case 'pdf': {
+      const PdfView = pdfView();
       return (
         <Suspense fallback={<p className="rv-wait">{rv('opening')}</p>}>
           <PdfView item={item} compact={compact} />
         </Suspense>
       );
+    }
     default:
       return <OtherView item={item} />;
   }

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
-import { linuxStarts, powershellProgram, psEnv, psProgram } from '../app/process-start.ts';
+import { DATES, linuxStarts, powershellProgram, psEnv, psProgram } from '../app/process-start.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // How the system is asked for its processes (owner.ts reads what it answers), and when. Nothing here
@@ -203,6 +203,9 @@ export async function readPs(
   return read(ps, args, signal, warn, env);
 }
 
+// Each `ps lstart` line ending in a year, said to be UTC (as it was asked, DATES).
+const utcStarts = (out: string | undefined) => out?.replace(/(\d{4})[^\S\n]*$/gm, '$1 UTC');
+
 // The system's own listing of its processes, as text: PowerShell's on Windows; elsewhere `ps` three
 // times, which run together (the rows, the command line of each, when each started). The command
 // lines and the starts are left out when they cannot be read: the rows stand without them. `start`:
@@ -223,8 +226,9 @@ export async function readRaw(
     );
     return undefined;
   }
-  // The date of a start, in the neutral language (macOS prints it in the person's).
-  const lstart = () => readPs(ps, ['-A', '-o', 'pid=,lstart='], signal, () => {}, { LC_ALL: 'C' });
+  // The date of a start, in the neutral language (macOS prints it in the person's) and in UTC.
+  const lstart = async () =>
+    utcStarts(await readPs(ps, ['-A', '-o', 'pid=,lstart='], signal, () => {}, DATES));
   const linux = process.platform === 'linux';
   const [out, commands, starts] = await Promise.all([
     readPs(ps, ['-A', '-o', 'pid=,ppid=,comm='], signal, warn),

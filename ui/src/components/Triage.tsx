@@ -83,11 +83,13 @@ import { useUnseen } from '../views/detail/use-unseen.ts';
 import { v2Caution } from '../views/detail/v2/caution.ts';
 import { DeskReader } from './evidence/DeskReader.tsx';
 import { BlindPick, EvidenceViewer, type ReaderNote } from './evidence/EvidenceViewer.tsx';
+import { Freed, isFreed } from './evidence/Freed.tsx';
 import { Pic } from './evidence/Pic.tsx';
 import { DiffView, useEvidenceText } from './evidence/TextViews.tsx';
 import { NoteText } from './NoteText.tsx';
 import { PhoneReview } from './review/phone/PhoneReview.tsx';
 import { useUnsentIn } from './review/unsent.ts';
+import { ViewBoundary } from './review/views/ViewBoundary.tsx';
 import {
   arriveUnder,
   dropFace,
@@ -197,19 +199,23 @@ export function Figures({
             <figure key={e.id}>
               {/* A tap opens the picture in the reader, as the item's page does. A blind compare
                   stays as it is: the reader names the sides, and the sides are A and B here. */}
-              <Pic
-                src={evidenceFileUrl(e.id)}
-                alt={e.caption ?? e.filename}
-                name={e.filename}
-                loading="lazy"
-                draggable={false}
-                {...(e.module === null || !blind.has(e.module)
-                  ? {
-                      onOpen: () => setReading(at),
-                      openLabel: t('triage.figure', { file: e.caption ?? e.filename }),
-                    }
-                  : {})}
-              />
+              {isFreed(e) ? (
+                <Freed evidence={e} />
+              ) : (
+                <Pic
+                  src={evidenceFileUrl(e.id)}
+                  alt={e.caption ?? e.filename}
+                  name={e.filename}
+                  loading="lazy"
+                  draggable={false}
+                  {...(e.module === null || !blind.has(e.module)
+                    ? {
+                        onOpen: () => setReading(at),
+                        openLabel: t('triage.figure', { file: e.caption ?? e.filename }),
+                      }
+                    : {})}
+                />
+              )}
               <figcaption>
                 {side === null ? null : <b className="fk">{side}</b>}
                 {e.caption ?? e.filename}
@@ -261,6 +267,7 @@ export function changesOf(files: readonly Evidence[]): Evidence | undefined {
 // hunks folded until opened. It reads the same text the item page's diff does.
 function CardChanges({ diff }: { diff: Evidence }) {
   const state = useEvidenceText(diff);
+  if (isFreed(diff)) return <Freed evidence={diff} />;
   if (state.status !== 'ready') return null;
   const sum = diffSummary(state.text);
   if (sum.files.length === 0) return null;
@@ -287,7 +294,11 @@ export function Delivered({ round }: { round: RoundShown }) {
   const changes = changesOf(files);
   return (
     <div className="tc-hand">
-      {changes ? <CardChanges diff={changes} /> : null}
+      {changes ? (
+        <ViewBoundary after={[changes]}>
+          <CardChanges diff={changes} />
+        </ViewBoundary>
+      ) : null}
       {fields.length > 0 ? (
         <>
           <p className="tc-hk">{t('triage.delivered')}</p>
@@ -731,6 +742,7 @@ export function TriCard({
     {
       id: item.id,
       updatedAt: view?.updatedAt ?? item.updatedAt,
+      altered: view?.altered,
       advice: view?.advice,
       carried: view?.carried,
       noChange: view?.noChange,

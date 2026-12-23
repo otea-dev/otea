@@ -80,8 +80,8 @@ export function setReviewMark(ctx: Context, input: MarkInput, now = systemClock)
         'mark_moved_on',
         `${item.id}: evidence #${input.evidence} was marked «needs a change» since it was read`,
       );
-    // A verdict says the file was looked at.
-    const looked = input.seen === true || verdict !== null || seenAt !== null;
+    // An OK says the file was looked at; a change asked of it does not.
+    const looked = input.seen === true || verdict === 'ok' || seenAt !== null;
     const next = {
       seenAt: looked ? (seenAt ?? at) : null,
       verdict,
