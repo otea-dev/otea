@@ -192,6 +192,33 @@ describe('a bulk move over what was ticked', () => {
     );
   });
 
+  // Refused by the server, when the list had not heard yet: in the same words, never its English.
+  it('words the refusal of a newer hand-in in the desk’s language', async () => {
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? new Response(
+            JSON.stringify({
+              error: {
+                code: 'invalid_transition',
+                message: 'Not moved ERR-1: something else was handed in since it was read.',
+                details: { kind: 'handed_again', item: 'ERR-1' },
+              },
+            }),
+            { status: 409, headers: { 'content-type': 'application/json' } },
+          )
+        : read(input, init),
+    );
+    const root = await open();
+    await press(buttonNamed(root, 'Aprobar'));
+    await runThrough(2);
+
+    expect(document.body.textContent).toContain(
+      'ERR-1 no se movió: llegó una entrega nueva desde que lo marcaste',
+    );
+    expect(document.body.textContent).not.toContain('handed in');
+  });
+
   it('says of each the hand-in it was ticked on', async () => {
     const root = await open();
     await press(buttonNamed(root, 'Aprobar'));
@@ -201,6 +228,53 @@ describe('a bulk move over what was ticked', () => {
       { handoff: 'a', to: 'fixed' },
       { handoff: 'b', to: 'fixed' },
     ]);
+  });
+});
+
+// An agent's item that was ticked and then asked a question: nothing was delivered.
+let ask = () => undefined as unknown;
+
+function Asked() {
+  const working: Item = { ...row('ERR-1'), turn: 'agent' };
+  const [items, setItems] = useState([working]);
+  ask = () =>
+    setItems([
+      {
+        ...working,
+        turn: 'human',
+        handIn: '',
+        asks: { question: 1, by: 'Mender', text: '¿Cuál?', at: ago(1) },
+      },
+    ]);
+  return (
+    <Tray
+      items={items}
+      collection={errores}
+      onUntick={() => undefined}
+      onKeep={() => undefined}
+      onClear={() => undefined}
+    />
+  );
+}
+
+describe('a bulk move over an item whose agent asked since it was ticked', () => {
+  it('leaves it where it is and says it asked, not that something was delivered', async () => {
+    page = mount(
+      <AppTestProvider value={app}>
+        <ToastHost />
+        <Asked />
+      </AppTestProvider>,
+    );
+    await settle();
+    await act(async () => {
+      ask();
+    });
+    await press(buttonNamed(page.root, 'Aprobar'));
+    await runThrough(1);
+
+    expect(sent).toEqual([]);
+    expect(document.body.textContent).toContain('ERR-1 no se movió: su agente te preguntó algo');
+    expect(document.body.textContent).not.toContain('entrega nueva');
   });
 });
 

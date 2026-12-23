@@ -142,6 +142,31 @@ describe('what the phone sends late', () => {
     expect(await listed()).toBe(stamp().handoff);
   });
 
+  // A move says which hand-in its person saw, none yet too: a delivery that lands while a reason is
+  // typed refuses it, with a code the desk words.
+  it('says on an item’s page which hand-in it shows, none yet too, and refuses a later one', async () => {
+    const shown = async () => {
+      const response = await Promise.resolve(
+        server.app.request(
+          '/p/memory-aaaaaa/api/items/CRI-1',
+          { headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE } },
+          { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
+        ),
+      );
+      return (await response.json()) as { handIn?: string; transitions: { to: string }[] };
+    };
+    expect((await shown()).handIn).toBe('');
+
+    handIn();
+    const to = (await shown()).transitions[0]?.to;
+    const refused = await post('/items/CRI-1/move', { to, handoff: '' });
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: { details?: unknown } }).error.details).toEqual({
+      kind: 'handed_again',
+      item: 'CRI-1',
+    });
+  });
+
   it('says which of the two a note written now goes to: the work, or the review', () => {
     expect(stamp().phase).toBe('work');
     handIn();
