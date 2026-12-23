@@ -392,6 +392,28 @@ describe('the review on a phone', () => {
     expect(root().querySelector('.rvp-sheet')?.textContent).toContain('apuntes.log');
   });
 
+  it('shows the person’s notes under a picture they marked, also in the whole view and once freed', async () => {
+    const marked: Evidence = {
+      ...file(9, 'foto.png', 'z'),
+      kind: 'screenshot',
+      contentType: 'image/png',
+      marks: { w: 100, h: 100, marks: [{ n: 1, x: 1, y: 1, w: 9, h: 9, text: 'El pie' }] },
+    };
+    await open({ files: [...files, marked] });
+    const other = () => cards()[3] as HTMLElement;
+    const notes = (box: Element | null) => box?.querySelector('.zm-t')?.textContent;
+    await act(async () => other().querySelector<HTMLButtonElement>('.rvp-unfold')?.click());
+    await settle();
+    expect(notes(other())).toBe('El pie');
+    await act(async () => other().querySelector<HTMLButtonElement>('.rv-card-open')?.click());
+    await settle();
+    expect(notes(root().querySelector('.rvp-full'))).toBe('El pie');
+    await goBack();
+    // The file is gone to free space; what the person wrote on it is not.
+    await change({ files: [...files, { ...marked, freedAt: '2026-01-02T00:00:00Z' }] });
+    expect(notes(other())).toBe('El pie');
+  });
+
   it('counts the files left, and keeps what was judged on the server', async () => {
     await open();
     await press('Está bien');
