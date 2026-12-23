@@ -6,6 +6,7 @@ import data from 'virtual:anotar';
 import { useState, useSyncExternalStore } from 'react';
 import type { MarksInput } from '../../../src/core/marks.ts';
 import { AppTestProvider } from '../../src/app/context.tsx';
+import { StoredMarkHost } from '../../src/components/mark/StoredMarkHost.tsx';
 import { EvidenceFiles } from '../../src/evidence-files.ts';
 import { testApp } from '../../src/shell/test-app.ts';
 import type { AgentPresence, CollectionView, Evidence, ItemView } from '../../src/types.ts';
@@ -106,24 +107,30 @@ export async function taskFetch(
     }
     const marked = /^\/api\/items\/PEN-1\/evidence\/(\d+)\/marks$/.exec(path);
     if (marked) {
-      const { marks } = JSON.parse(String(init.body)) as { marks: MarksInput | null };
+      const { marks, version } = JSON.parse(String(init.body)) as {
+        marks: MarksInput | null;
+        version: number;
+      };
       const id = Number(marked[1]);
       let kept: Evidence | undefined;
       put(
         (item?.evidence ?? []).map((entry) => {
           if (entry.id !== id) return entry;
           const { marks: _, marksSeen: __, ...bare } = entry;
-          kept = marks
-            ? {
-                ...bare,
-                marks: {
-                  ...marks,
-                  over: true,
-                  marks: marks.marks.map((m, at) => ({ ...m, n: at + 1 })),
-                },
-                marksSeen: { state: 'next', agent: WORKER },
-              }
-            : bare;
+          kept = {
+            ...bare,
+            marksVersion: version + 1,
+            ...(marks
+              ? {
+                  marks: {
+                    ...marks,
+                    over: true,
+                    marks: marks.marks.map((m, at) => ({ ...m, n: at + 1 })),
+                  },
+                  marksSeen: { state: 'next' as const, agent: WORKER },
+                }
+              : {}),
+          };
           return kept;
         }),
       );
@@ -177,6 +184,8 @@ export function Task({ phone }: { phone: boolean }) {
           </article>
         </div>
       </EvidenceFiles.Provider>
+      {/* The editor of a stored picture stands outside the item, as in the app. */}
+      <StoredMarkHost />
     </AppTestProvider>
   );
 }
