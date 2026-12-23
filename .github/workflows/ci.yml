@@ -264,27 +264,28 @@ jobs:
           test "$CHANGES" = "success"
           test "$RESULT" = "success"
 
-  # The same check on Windows, in two parallel jobs: the suites that spawn processes (vitest's
-  # `processes` project, most of the run) are split in halves with --shard, and what runs once
-  # rides with one of them: the unit project with the first (it takes about as long as the half of
-  # the second that lint, types, the builds and the packed package leave), the rest with the
-  # second. Together they run exactly what `npm run check` runs.
+  # The same check on Windows, in five parallel jobs, where a spawn costs some 2.5 times more than on
+  # Linux: `unit` runs lint, types and the unit project, and the suites that spawn processes (vitest's
+  # `processes` project, most of the run) are split in quarters with --shard, the builds and the
+  # packed package riding with one of them. Together they run exactly what `npm run check` and the
+  # try of the package run.
   #
   # No `name:` on the job, nor on the one below it for the website: a matrix job that an `if` skips is
   # shown with its name as written, `${{ matrix.part }}` and all, while one with none is shown as its
-  # id, and as its id with the matrix value once it runs (`check-windows (part 1 of 2)`). A name of
-  # the same words as the required `check (windows-latest)` would also pass for it when skipped.
+  # id, and as its id with the matrix value once it runs (`check-windows (unit)`). A name of the same
+  # words as the required `check (windows-latest)` would also pass for it when skipped.
   check-windows:
     strategy:
       fail-fast: false
       matrix:
-        shard: [part 1 of 2, part 2 of 2]
+        part: [unit, processes 1 of 4, processes 2 of 4, processes 3 of 4, processes 4 of 4]
     needs: [changes, release-text]
     if: needs.changes.outputs.full != 'false'
     runs-on: windows-latest
     timeout-minutes: 25
     env:
-      SHARD: ${{ endsWith(matrix.shard, '1 of 2') && '1' || '2' }}
+      # `unit`, or the quarter of the `processes` project this part runs.
+      PART: ${{ matrix.part == 'unit' && 'unit' || endsWith(matrix.part, '1 of 4') && '1' || endsWith(matrix.part, '2 of 4') && '2' || endsWith(matrix.part, '3 of 4') && '3' || '4' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -304,21 +305,22 @@ jobs:
           git fetch --depth=1 origin +main:refs/remotes/origin/main
           node .github/scripts/check-whats-new.mjs --take
       - run: npm ci
-      - if: env.SHARD == '2'
+      - if: env.PART == 'unit'
         run: npm run lint
-      - if: env.SHARD == '2'
+      - if: env.PART == 'unit'
         run: npm run typecheck
-      # The unit project first and on its own, as in vitest.config.ts: beside the suites that spawn
-      # processes it would be starved.
-      - if: env.SHARD == '1'
+      # The unit project on its own, as in vitest.config.ts: beside the suites that spawn processes
+      # it would be starved.
+      - if: env.PART == 'unit'
         run: npx vitest run --project unit
-      - run: npx vitest run --project processes --shard=${{ env.SHARD }}/2
-      - if: env.SHARD == '2'
+      - if: env.PART != 'unit'
+        run: npx vitest run --project processes --shard=${{ env.PART }}/4
+      - if: env.PART == '4'
         run: npm run build:ui
-      - if: env.SHARD == '2'
+      - if: env.PART == '4'
         run: npm run build
       - name: Try the packed package
-        if: env.SHARD == '2'
+        if: env.PART == '4'
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/pack"
@@ -326,8 +328,8 @@ jobs:
           node scripts/try-package.mjs "$RUNNER_TEMP/pack"
 
   # The required check is named `check (windows-latest)`: this job keeps that name and is green
-  # only when both halves are, or when they were skipped because only texts changed (`changes`
-  # itself must have passed). Halves skipped because the release has no text do not pass. Do not
+  # only when every part is, or when they were skipped because only texts changed (`changes`
+  # itself must have passed). Parts skipped because the release has no text do not pass. Do not
   # rename it (the repository ruleset requires the name).
   check-windows-gate:
     name: check (windows-latest)
