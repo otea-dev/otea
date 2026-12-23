@@ -434,8 +434,10 @@ describe('the review on a phone', () => {
     await open({ files: [...files, marked] });
     const other = () => cards()[3] as HTMLElement;
     const revealed: string[] = [];
+    // A browser may answer it with a promise: it is never an effect's cleanup.
     Element.prototype.scrollIntoView = function (this: Element) {
       revealed.push(this.getAttribute('class') ?? this.tagName);
+      return Promise.resolve() as unknown as undefined;
     };
     const tap = async (selector: string, box: () => Element | null = other) => {
       await act(async () =>
