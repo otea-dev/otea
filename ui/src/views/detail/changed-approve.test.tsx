@@ -250,6 +250,13 @@ const click = async (selector: string) => {
   await press(document.querySelector<HTMLButtonElement>(selector));
   await frames();
 };
+// The reader closes with a movement before the page's button is pressed, and on a loaded runner the
+// frames above end before it: the move sent is what is waited for. The deadline only says it never
+// came, and ends before the test's own limit.
+const moveSent = async () => {
+  const deadline = Date.now() + 4_000;
+  while (told().length === 0 && Date.now() < deadline) await frames();
+};
 
 describe.each([
   { where: 'the desk', phone: false, bar: '.iv2-approve' },
@@ -292,6 +299,7 @@ describe.each([
     const reader = document.querySelector<HTMLElement>(phone ? '.rvp' : '.rv');
     expect(reader?.textContent).toContain('prueba-2.png');
     await click(phone ? '.rvp .btn.primary' : '.rv-approve');
+    await moveSent();
     expect(told()).toEqual([[2]]);
   });
 });

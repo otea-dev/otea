@@ -234,6 +234,14 @@ async function frames() {
   }
 }
 
+// A review closes with a movement before the page's button is pressed, and on a loaded runner the
+// frames above end before it: the move and the note it keeps are what is waited for. The deadline
+// only says they never came, and ends before the test's own limit.
+async function until(ready: () => boolean) {
+  const deadline = Date.now() + 4_000;
+  while (!ready() && Date.now() < deadline) await frames();
+}
+
 // The band at the pane's foot (Acts draws it into the sheet's dock).
 const bar = (root: ParentNode) => root.querySelector<HTMLElement>('.d-decide .iv2-bar');
 const approveIn = (root: ParentNode) =>
@@ -528,6 +536,7 @@ describe('the decision bar on the item page', () => {
 
       await click(approve());
       await frames();
+      await until(() => made.length > 0);
       expect(made).toEqual(['sanimate']);
     });
   }
@@ -556,6 +565,7 @@ describe('the decision bar on the item page', () => {
     later(ARM_GUARD_MS + 100);
     await click(approve());
     await frames();
+    await until(() => made.length > 0);
     expect(made).toEqual(['sanimate']);
   });
 
@@ -580,6 +590,7 @@ describe('the decision bar on the item page', () => {
     later(ARM_GUARD_MS + 100);
     await click(approve());
     await frames();
+    await until(() => made.length > 0 && noted.length > 0);
     expect(made).toEqual(['sanimate']);
     // Typed and never saved: it stays on the item as a note of the round, never lost.
     expect(noted).toEqual(['Falta el borde.']);
