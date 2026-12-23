@@ -6,6 +6,7 @@ import type { FileDraft } from '../../intake-files.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
 import type { CollectionView } from '../../types.ts';
+import { AttachFile } from '../../views/detail/Body.tsx';
 import { Composer } from '../../views/hablar/Composer.tsx';
 import { IntakeForm } from '../NewItemForm.tsx';
 import type { Marking } from './marks.ts';
@@ -67,14 +68,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function attachAndMark(root: HTMLElement) {
+async function pick(root: HTMLElement, file: File) {
   const input = root.querySelector<HTMLInputElement>('input[type=file]');
-  Object.defineProperty(input, 'files', {
-    value: [new File(['png'], 'shot.png', { type: 'image/png' })],
-    configurable: true,
-  });
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
   input?.dispatchEvent(new Event('change', { bubbles: true }));
   await settle();
+}
+
+async function attachAndMark(root: HTMLElement) {
+  await pick(root, new File(['png'], 'shot.png', { type: 'image/png' }));
   await press(root.querySelector<HTMLButtonElement>('.mark-it'));
   await settle();
 }
@@ -147,5 +149,29 @@ describe('a marked picture on its way', () => {
     const item = JSON.parse(String(sent[0]?.get('item')));
     expect(item.fields).toEqual({ title: 'Owl' });
     expect(item.evidence).toEqual([{ role: 'single', marks: SENT }]);
+  });
+
+  it('goes from an item’s «Attach», which waits for the marking of a picture', async () => {
+    page = mount(<AttachFile id="T-1" />);
+    await pick(page.root, new File(['log'], 'run.log', { type: 'text/plain' }));
+    await later();
+    // A file there is nothing to mark on goes at once.
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.get('evidence')).toBeNull();
+
+    await pick(page.root, new File(['png'], 'shot.png', { type: 'image/png' }));
+    await settle();
+    expect(sent).toHaveLength(1);
+    await press(document.querySelector<HTMLButtonElement>('.mark-it'));
+    // Escape does not throw marked work away.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await later();
+    await press(document.querySelector<HTMLButtonElement>('.ev-stage-send'));
+    await later();
+
+    expect(JSON.parse(String(sent[1]?.get('evidence')))).toEqual([{ marks: SENT }]);
+    const file = sent[1]?.get('file') as File;
+    expect(file.name).toBe('shot.png');
+    expect(await file.text()).toBe('drawn');
   });
 });
