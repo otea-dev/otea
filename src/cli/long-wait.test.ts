@@ -125,7 +125,14 @@ describe('a wait of hours, as a real process under a real session', () => {
     process.env.OTEA_SKEW_FILE = skewFile;
   }, 60_000);
 
+  // The wait looks whether its session is still there more often, in the tests of its time limit
+  // only: the one of a session that dies is about how soon that is found.
+  const looksOften = () => {
+    process.env.OTEA_OWNER_CHECK_MS = '200';
+  };
+
   afterEach(async () => {
+    delete process.env.OTEA_OWNER_CHECK_MS;
     delete process.env.OTEA_SKEW_FILE;
     for (const harness of harnesses.splice(0)) harness.remove();
     project.db.close();
@@ -142,6 +149,7 @@ describe('a wait of hours, as a real process under a real session', () => {
 
   it('an agent of the old text, with no --timeout, keeps its 25 minutes in a session that lives', async () => {
     expect(selectStartedOne(project.db, 'ana')).toBe(false);
+    looksOften();
     const harness = await waiting();
     skew(20 * 60_000);
     await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -156,6 +164,7 @@ describe('a wait of hours, as a real process under a real session', () => {
 
   it('does not end before its 12 hours in a session that lives, and ends at them with the command to go on', async () => {
     startedNew();
+    looksOften();
     const harness = await waiting();
 
     // Past the 25 minutes the wait had, and well into the night: still there, still waiting.

@@ -3,6 +3,7 @@ import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creatures } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
+import { moveAfterMs } from '../../components/review/motion.ts';
 import { changeDrafts, forgetDraftsForTests } from '../../components/review/unsent.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
@@ -232,6 +233,25 @@ async function frames() {
     });
     await settle();
   }
+}
+
+// A review closes with a movement before the page's button is pressed, and on a loaded runner the
+// frames above end before it: the move and the note it keeps are what is waited for. The deadline
+// only says they never came; it is read from a clock these tests do not fake, and ends before the
+// test's own limit.
+async function until(ready: () => boolean) {
+  const deadline = performance.now() + 4_000;
+  while (!ready() && performance.now() < deadline) await frames();
+}
+// The waits here are real ones, and a loaded runner makes each of them long.
+vi.setConfig({ testTimeout: 30_000 });
+// Past the movement a closing review makes before the page's button is pressed: its timer is set
+// later than the movement's and runs longer, so the movement's has run when it does.
+async function pastClosing() {
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, moveAfterMs('approve') * 3));
+  });
+  await frames();
 }
 
 // The band at the pane's foot (Acts draws it into the sheet's dock).
@@ -521,13 +541,14 @@ describe('the decision bar on the item page', () => {
       later(ARM_GUARD_MS + 100);
       await click(approve(), 2);
       await hold(approve());
-      // Frames a closing reader would take before it pressed the page's button.
-      await frames();
+      // Had one been taken, the reader would have closed and pressed the page's button by now.
+      await pastClosing();
       expect(made).toEqual([]);
       expect(approve()).not.toBeNull();
 
       await click(approve());
       await frames();
+      await until(() => made.length > 0);
       expect(made).toEqual(['sanimate']);
     });
   }
@@ -556,6 +577,7 @@ describe('the decision bar on the item page', () => {
     later(ARM_GUARD_MS + 100);
     await click(approve());
     await frames();
+    await until(() => made.length > 0);
     expect(made).toEqual(['sanimate']);
   });
 
@@ -580,6 +602,7 @@ describe('the decision bar on the item page', () => {
     later(ARM_GUARD_MS + 100);
     await click(approve());
     await frames();
+    await until(() => made.length > 0 && noted.length > 0);
     expect(made).toEqual(['sanimate']);
     // Typed and never saved: it stays on the item as a note of the round, never lost.
     expect(noted).toEqual(['Falta el borde.']);

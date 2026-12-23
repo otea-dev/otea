@@ -43,7 +43,7 @@ npm run dist        # build.mjs, scripts/stage-cli.mjs, electron-builder --publi
 
 The icons come from one drawing, `src/marks.ts`: the app draws its window, tray and taskbar images from it at start-up, and `npm run icons` (`scripts/render-icons.mjs`, on this folder's Electron) writes the files that ship: `build/icon.ico` (Otea.exe, its shortcut and the installer, every size from 16 to 256 hinted on its own grid), `build/icon.png` (the Mac app) and the favicons and home-screen icons in `../ui/public`. A test fails when a drawing changes and its files were not rendered again.
 
-`scripts/stage-cli.mjs` lays out the CLI in `stage/otea`: the root's `package.json`, `src` without tests, `ui/dist`, `presets`, `schemas` and the production dependencies. The installers land in `release/`. Packaging only builds for the system it runs on. CI builds Windows and Linux on a pull request and all three on a release's tag; a macOS build before that comes from the `macOS` workflow, run by hand on a branch (`.github/workflows/macos.yml`).
+`scripts/stage-cli.mjs` lays out the CLI in `stage/otea`: the root's `package.json`, `src` without tests, `ui/dist`, `presets`, `schemas` and the production dependencies. The installers land in `release/`. Packaging only builds for the system it runs on. CI builds Windows and Linux on a pull request and all three on a release's tag; a macOS build before that comes from the `macOS` workflow, run by hand on a branch (`.github/workflows/macos.yml`). That one is made on an Intel runner and only its Intel half is run; the tag's is made on an arm64 runner and tries the arm64 half.
 
 ## Release
 

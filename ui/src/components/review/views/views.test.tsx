@@ -93,8 +93,13 @@ function draw(node: React.ReactNode, notes: ReviewNote[] = []) {
   return page.root;
 }
 
+// Waits for the fact itself: a number of turns was a time limit in disguise, and a loaded macOS
+// runner drew the diagrams after it. The deadline only says it never came (the assertion after it
+// then says what is missing), and ends before the test's own limit.
+vi.setConfig({ testTimeout: 30_000 });
 const until = async (ready: () => unknown) => {
-  for (let i = 0; i < 50 && !ready(); i++) await settle();
+  const deadline = Date.now() + 4_000;
+  while (!ready() && Date.now() < deadline) await settle();
 };
 const text = (root: HTMLElement) => root.textContent ?? '';
 const button = (root: HTMLElement, label: string) =>

@@ -392,14 +392,15 @@ describe('a hook of the person’s that hangs', () => {
     try {
       const started = Date.now();
       // The hook is ended after syncMs: a landing that waited for git synchronously would hold the loop for all
-      // of it (8 s). Half of it leaves room for a loaded runner's own pauses without letting that through.
-      const result = await w.landHere(id, { syncMs: 8000 });
+      // of it (16 s). Half of it is more than a busy machine keeps the loop from its turn (4 s was passed
+      // with other suites running beside this one), and well under what that blocking git would.
+      const result = await w.landHere(id, { syncMs: 16_000 });
       expect(result.kind, JSON.stringify(result)).toBe('landed');
       expect(Date.now() - started).toBeLessThan(60_000);
     } finally {
       clearInterval(tick);
     }
-    expect(longest, 'the event loop was held by git').toBeLessThan(4000);
+    expect(longest, 'the event loop was held by git').toBeLessThan(8000);
     expect(w.done(id)).toBe(true);
   }, 240_000);
 });

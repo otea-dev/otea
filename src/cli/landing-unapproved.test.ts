@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -14,7 +13,7 @@ import { stateOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { updateItemState } from '../store/queries.ts';
 import { installGitHook } from './hooks.ts';
-import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
+import { type Cli, cliAt, declareProfiles, seedOnceWithOrigin, type TempRepo } from './testing.ts';
 
 const SLOW = { timeout: 120_000 };
 
@@ -29,12 +28,13 @@ describe('what an agent may land on main after the person approved an item', () 
   let repo: TempRepo;
   let origin: string;
   let otea: Cli;
-  const git = (...args: string[]) =>
+  const gitIn = (cwd: string, ...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
-      cwd: repo.dir,
+      cwd,
       stdio: 'pipe',
       encoding: 'utf8',
     }).trim();
+  const git = (...args: string[]) => gitIn(repo.dir, ...args);
   const write = (file: string, text: string) => writeFileSync(join(repo.dir, file), text);
   const commit = (file: string, text: string, message = file) => {
     write(file, text);
@@ -159,33 +159,34 @@ describe('what an agent may land on main after the person approved an item', () 
     git('switch', '-q', 'main');
   };
 
-  beforeEach(async () => {
-    repo = tempGitRepo();
-    otea = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
-    origin = mkdtempSync(join(tmpdir(), 'otea-origin-'));
-    execFileSync('git', ['init', '--bare', '-q', '-b', 'main', origin], { stdio: 'ignore' });
-    await cliAt(repo.dir)('init', '--local', '--template', 'none');
+  // The checkout and its origin every test starts from, made once: each test has its own copy.
+  const seeded = seedOnceWithOrigin(async (dir, bare) => {
+    await cliAt(dir)('init', '--local', '--template', 'none');
     // What an agent may land is asked of the gate where the agent does the paperwork (where Otea does,
     // it lands what is approved itself, through the same gate: src/cli/land-by-otea.test.ts).
-    const made = openProject(repo.dir);
+    const made = openProject(dir);
     try {
       setPaperwork(made, 'agent', person);
     } finally {
       made.db.close();
     }
-    await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
-    declareProfiles(repo.dir, 'quill');
-    git('config', 'core.autocrlf', 'false');
-    commit('shared.txt', lines(10, 0, ''));
-    git('branch', '-M', 'main');
-    git('remote', 'add', 'origin', origin);
-    git('push', '-u', 'origin', 'main');
-  }, 120_000);
-
-  afterEach(() => {
-    repo.remove();
-    rmSync(origin, { recursive: true, force: true, maxRetries: 10 });
+    await cliAt(dir)('board', 'add', 'Cambios', '--template', 'changes');
+    declareProfiles(dir, 'quill');
+    gitIn(dir, 'config', 'core.autocrlf', 'false');
+    writeFileSync(join(dir, 'shared.txt'), lines(10, 0, ''));
+    gitIn(dir, 'add', 'shared.txt');
+    gitIn(dir, 'commit', '-q', '-m', 'shared.txt');
+    gitIn(dir, 'branch', '-M', 'main');
+    gitIn(dir, 'remote', 'add', 'origin', bare);
+    gitIn(dir, 'push', '-u', 'origin', 'main');
   });
+
+  beforeEach(() => {
+    ({ repo, origin } = seeded.fresh());
+    otea = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
+  });
+
+  afterEach(() => repo.remove());
 
   describe('what lands as the person approved it', () => {
     it('lets the approved branch land as it is', SLOW, async () => {

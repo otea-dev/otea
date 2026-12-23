@@ -85,14 +85,22 @@ describe('an item whose holder’s session ended', () => {
     return harness;
   };
 
+  // Ends the session the way a crash does, and goes on once it has ended: the harness reaped. A
+  // process not yet reaped is told from a live one by asking the system, which may give no answer
+  // on a loaded machine, so two reads taken before then need not agree.
+  const crash = async (harness: Harness) => {
+    harness.child.kill();
+    await until(() => harness.child.exitCode !== null || harness.child.signalCode !== null, 30_000);
+    await until(() => itemNow()?.expiredLease?.gone === true, 30_000);
+  };
+
   it('is on it while the session runs, and nobody’s once the harness is killed, with Stuck counting it at once', async () => {
     const harness = await workerOnIt();
     expect(itemNow()?.lease?.holder).toBe('ana');
     expect(itemNow()?.expiredLease).toBeUndefined();
     expect(stuckNow()).toHaveLength(0);
 
-    harness.child.kill();
-    await until(() => itemNow()?.expiredLease?.gone === true, 30_000);
+    await crash(harness);
 
     const item = itemNow();
     // Nobody is on it: no lease shown, the hold marked as gone, since when the holder was last there.
@@ -127,8 +135,7 @@ describe('an item whose holder’s session ended', () => {
       60_000,
     );
 
-    harness.child.kill();
-    await until(() => itemNow()?.expiredLease?.gone === true, 30_000);
+    await crash(harness);
 
     const item = itemNow();
     expect(item?.lease).toBeNull();
