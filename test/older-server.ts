@@ -5,6 +5,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { assertOwnHome } from './own-home.ts';
 
 // Plain JavaScript that runs as CommonJS, as a module and as a type-stripped script alike.
 const SCRIPT = `const { createServer } = process.getBuiltinModule('node:http');
@@ -77,6 +78,7 @@ export async function startOlderServer(
   // It gives each sign-in a session, as a server of this version does.
   sessions = false,
 ): Promise<OlderServer> {
+  assertOwnHome();
   const root = mkdtempSync(join(tmpdir(), 'otea-older-'));
   const entry = INSTALLS[install];
   const script = join(root, entry);

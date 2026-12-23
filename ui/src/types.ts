@@ -227,6 +227,9 @@ export type Evidence = {
   marksVersion?: number;
   // Who has the marks they put on it after it was stored.
   marksSeen?: { state: 'given' | 'next' | 'done'; agent: string } | { state: 'waits' | 'unread' };
+  // A diagram's boxes, as the pairing of rounds reads them (src/core/pairing.ts).
+  boxes?: string[];
+  links?: string[];
   // What is stored is no longer the file handed in: said in its place, never drawn.
   changed?: true;
 };

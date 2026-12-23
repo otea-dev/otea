@@ -8,6 +8,7 @@
   "initial-version": "0.1.0",
   "bump-patch-for-minor-pre-major": false,
   "pull-request-title-pattern": "chore: release ${version}",
+  "pull-request-header": ":robot: I have created a release *beep* *boop*\n\n**Before merging:** run the macOS workflow on this branch (Actions > macOS > Run workflow) and wait for its green `macOS` status. Without it nothing is released.",
   "last-release-sha": "212a0b47f8b4f58a1b2a083a71c4ad785b284a9c",
   "bootstrap-sha": "cd84fc9ee88b63a5fc44ee0c81abdaca94a05327",
   "changelog-sections": [

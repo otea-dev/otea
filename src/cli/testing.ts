@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, vi } from 'vitest';
+import { assertOwnHome } from '../../test/own-home.ts';
 import { agentsShell, personsTerminal } from '../../test/testing-table.ts';
 import { addCollection } from '../app/collections.ts';
 import { setPaperwork } from '../app/paperwork.ts';
@@ -44,6 +45,13 @@ export type Result = { code: number; out: string; err: string };
 
 export type Cli = (...argv: string[]) => Promise<Result>;
 
+// A command run in this process opens what this process's environment names, and what it is given
+// its own: neither is ever the person's (test/own-home.ts).
+function assertHomes(env: Record<string, string>, cwd: string): void {
+  assertOwnHome(process.env, cwd);
+  if (env.OTEA_HOME !== undefined) assertOwnHome(env, cwd);
+}
+
 export function cliAt(
   cwd: string,
   env: Record<string, string> = {},
@@ -60,6 +68,7 @@ export function cliAt(
   stdinTerminal = false,
 ): Cli {
   return async (...argv) => {
+    assertHomes(env, cwd);
     let out = '';
     let err = '';
     const code = await run(argv, {
@@ -98,6 +107,7 @@ export function startPerson(cwd: string, ...argv: string[]): Running {
 }
 
 function startWith(cwd: string, env: Record<string, string>, argv: string[]): Running {
+  assertHomes(env, cwd);
   const interrupt = new AbortController();
   let out = '';
   let err = '';
@@ -165,6 +175,7 @@ function spawnWith(
   entry = MAIN,
 ): Promise<Result> {
   return new Promise((resolve, reject) => {
+    assertOwnHome(env, cwd);
     const args = ['--disable-warning=ExperimentalWarning', entry, ...argv];
     const child = spawn(process.execPath, args, { cwd, env });
     let out = '';
@@ -188,6 +199,7 @@ export type Harness = {
 };
 
 export function startHarness(cwd: string, lines: string[], viaBash = false): Harness {
+  assertOwnHome(process.env, cwd);
   const dir = mkdtempSync(join(tmpdir(), 'otea-harness-'));
   const script = join(dir, 'claude-code.js');
   writeFileSync(
@@ -475,6 +487,7 @@ export function seedOnceWithOrigin(seed: (dir: string, origin: string) => Promis
 // project reads it as a board, keeping the preset's states as its steps. Tests that stand on those
 // states seed one this way; nothing in the CLI makes one any more.
 export function presetCollection(cwd: string, name: string, preset = 'tasks'): void {
+  assertOwnHome();
   const project = openProject(cwd);
   try {
     addCollection(project, { name, preset });
@@ -486,6 +499,7 @@ export function presetCollection(cwd: string, name: string, preset = 'tasks'): v
 // An item discarded, the way the person's tap on the desk leaves it: no command of an agent drops an
 // item for good (a relay never does), so tests that need a closed one set it here.
 export function dropItemDirectly(cwd: string, id: string, state = 'dropped'): void {
+  assertOwnHome();
   const project = openProject(cwd);
   try {
     updateItemState(project.db, id, state, new Date().toISOString());
@@ -497,6 +511,7 @@ export function dropItemDirectly(cwd: string, id: string, state = 'dropped'): vo
 // Agents with a declared profile, confirmed for their session, as `otea profile` leaves them: next
 // and claim need one. Run after init.
 export function declareProfiles(dir: string, ...agents: string[]): void {
+  assertOwnHome();
   const project = openProject(dir);
   try {
     const profile = { harness: 'claude-code', model: 'claude-opus-5-5', effort: 'high' };
@@ -513,6 +528,7 @@ export function declareProfiles(dir: string, ...agents: string[]): void {
 // it: what is approved is landed by an agent, through the gate. A project made by `init --local` has
 // Otea do it (and land what the person approves itself: src/cli/land-by-otea.test.ts). Run after init.
 export function agentsDoPaperwork(dir: string): void {
+  assertOwnHome();
   const project = openProject(dir);
   try {
     setPaperwork(project, 'agent', { kind: 'human', name: 'human' });

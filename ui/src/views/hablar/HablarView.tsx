@@ -513,17 +513,10 @@ export function HablarView({
   // The page grows under the newest message as it settles (a picture, a font, a fold): while the
   // person is at the foot, the foot stays in sight.
   const flow = useRef<HTMLDivElement>(null);
-  // The lanes together or apart: the device's choice, and the move from one to the other. The floating
-  // panel is narrow and keeps the lanes together.
+  // The lanes together or apart: the device's choice, and the move from one to the other (the side
+  // panel takes it too).
   const history = convo.status === 'ready' ? convo.messages.length > 0 : undefined;
-  const look = useSides({
-    hb: root,
-    main: column,
-    chat: scroller,
-    flow,
-    history,
-    enabled: !compact,
-  });
+  const look = useSides({ hb: root, main: column, chat: scroller, flow, history });
   // biome-ignore lint/correctness/useExhaustiveDependencies: observes again once the page is there (ready)
   useEffect(() => {
     const box = scroller.current;

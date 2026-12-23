@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DiagramDoc } from '../../../../../src/core/diagram.ts';
 import {
-  type DiagramPositions,
+  type DiagramLayout,
   type DiagramView,
   fetchDiagram,
   fetchDiagramLayout,
@@ -31,12 +31,12 @@ import { FileNotes } from './Notes.tsx';
 // file, or it could not read one of the two.
 type NoView = 'offline' | 'newer' | 'failed';
 
-const NOWHERE: DiagramPositions = {};
+const NOWHERE: DiagramLayout = { positions: {}, paths: {} };
 
 // What the server says of this file and the person's arrangement of it.
 function useServer(item: string, file: string, evidence: number) {
   const [view, setView] = useState<DiagramView | NoView>();
-  const [saved, setSaved] = useState<DiagramPositions | 'unread'>();
+  const [saved, setSaved] = useState<DiagramLayout | 'unread'>();
   const [looks, setLooks] = useState<Looks | 'unread'>();
   useEffect(() => {
     const stop = new AbortController();
@@ -53,7 +53,7 @@ function useServer(item: string, file: string, evidence: number) {
       (why) => !stop.signal.aborted && setView(why instanceof TypeError ? 'offline' : 'failed'),
     );
     fetchDiagramLayout(item, file, stop.signal).then(
-      (positions) => !stop.signal.aborted && setSaved(positions ?? {}),
+      (layout) => !stop.signal.aborted && setSaved(layout),
       () => !stop.signal.aborted && setSaved('unread'),
     );
     return () => stop.abort();
@@ -66,7 +66,8 @@ const anchorOfTarget = (target: Target): Anchor =>
 
 export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: DiagramDoc }) {
   const review = useReview();
-  const project = useAppAround()?.project?.id;
+  const app = useAppAround();
+  const project = app?.project?.id;
   const file = item.after.filename;
   const id = item.after.itemId;
   const { view, saved, looks } = useServer(id, file, item.after.id);
@@ -116,29 +117,25 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
     );
   }, [changes, item, review]);
 
-  const onPlace = useCallback(
-    (moves: Parameters<typeof postDiagramLayout>[2]) =>
-      postDiagramLayout(id, file, moves).then(
-        () => true,
-        () => false,
-      ),
-    [id, file],
-  );
-
-  // One after the other, so a later choice is never overtaken by an earlier one.
+  // One after the other, so a later choice or move is never overtaken by an earlier one.
   const sending = useRef<Promise<unknown>>(Promise.resolve());
+  // False where the write did not go through.
+  const send = useCallback(<T,>(write: () => Promise<T>) => {
+    const sent = sending.current.then(() => write().catch(() => false as const));
+    sending.current = sent;
+    return sent;
+  }, []);
+  const onPlace = useCallback(
+    (
+      moves: Parameters<typeof postDiagramLayout>[2],
+      paths?: Parameters<typeof postDiagramLayout>[3],
+    ) => send(() => postDiagramLayout(id, file, moves, paths)),
+    [id, file, send],
+  );
   const onLooks = useCallback(
-    (changes: LookChanges) => {
-      const sent = sending.current.then(() =>
-        postDiagramLooks(id, file, changes).then(
-          () => true,
-          () => false,
-        ),
-      );
-      sending.current = sent;
-      return sent;
-    },
-    [id, file],
+    (changes: LookChanges) =>
+      send(() => postDiagramLooks(id, file, changes)).then((went) => went !== false),
+    [id, file, send],
   );
 
   const asking = review.ask;
@@ -190,6 +187,9 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
   return (
     <div className="rv-diagram-live">
       <FileNotes item={item} />
+      {item.before && item.before.filename !== file ? (
+        <p className="rv-dim">{rv('diagram.formerly', { name: item.before.filename })}</p>
+      ) : null}
       <LiveDiagram
         key={evidence}
         id={`${evidence}`}
@@ -200,10 +200,13 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         lost={lost}
         mine={mine}
         notes={notes}
-        saved={saved === 'unread' ? NOWHERE : saved}
+        saved={saved === 'unread' ? NOWHERE.positions : saved.positions}
+        savedPaths={saved === 'unread' ? NOWHERE.paths : saved.paths}
         phone={review.phone}
         // An arrangement that could not be read is never written over.
         onPlace={saved === 'unread' ? undefined : onPlace}
+        // As the server judges it: a paired device moves boxes and shapes no arrow.
+        mayShape={app?.session.canConfigure === true}
         savedLooks={looks === 'unread' ? undefined : looks}
         onLooks={looks === 'unread' ? undefined : onLooks}
         atWork={review.atWork}

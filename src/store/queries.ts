@@ -590,6 +590,10 @@ export type EvidenceRecord = {
   // What the person marked on the picture (core/marks.ts), with the file or after (the newest of
   // those, app/evidence-marks.ts); a freed file keeps them.
   marks?: PictureMarks;
+  // A diagram's boxes, where a reading added them (app/diagrams.ts `withBoxes`), for the pairing of
+  // rounds (core/pairing.ts).
+  boxes?: string[];
+  links?: string[];
   // What is stored is no longer the file handed in (app/evidence.ts `markChanged`): not drawn.
   changed?: true;
 };

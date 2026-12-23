@@ -35,7 +35,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The whole suite, on the commit that is published, in the same parts as ci.yml: on one machine it
+  # took over 20 minutes. Nothing is staged unless every part passed. These jobs hold no permission
+  # but reading the code: only `publish` may sign in to npm.
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [checks and unit, processes 1 of 2, processes 2 of 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHARD: ${{ matrix.part == 'processes 1 of 2' && '1' || matrix.part == 'processes 2 of 2' && '2' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The oldest Node the package supports (engines).
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - if: env.SHARD == ''
+        run: npm run lint
+      - if: env.SHARD == ''
+        run: npm run typecheck
+      # The two projects of vitest.config.ts are the whole suite.
+      - if: env.SHARD == ''
+        run: npx vitest run --project unit
+      - if: env.SHARD != ''
+        run: npx vitest run --project processes --shard=${{ env.SHARD }}/2
+
   publish:
+    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -74,10 +105,6 @@ jobs:
       # `npm stage` needs npm 11.15.0 or later; Node 22 ships npm 10.
       - run: npm install -g npm@11.15.0
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      # The same entry as ci.yml (npm run check runs it), so the two cannot drift.
-      - run: npm run test
 
       - name: Check that the tag names the package version
         if: steps.mode.outputs.release == 'true'

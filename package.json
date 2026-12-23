@@ -1,6 +1,6 @@
 {
   "name": "@otea/cli",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "description": "The asynchronous handoff surface between you and your AI agents.",
   "license": "AGPL-3.0-only",
   "author": "Federico Daniel Ara",
@@ -38,6 +38,7 @@
     "format": "biome check --write",
     "typecheck": "tsc --noEmit && tsc --noEmit -p ui && tsc --noEmit -p scripts/toast-check",
     "check:toast": "node scripts/toast-check/run.mjs",
+    "check:toast-center": "node scripts/toast-check/toast-center-check.mjs",
     "check:room": "node scripts/toast-check/room-check.mjs",
     "check:guide": "node scripts/toast-check/guide-check.mjs",
     "test": "vitest run",

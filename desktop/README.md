@@ -43,15 +43,11 @@ npm run dist        # build.mjs, scripts/stage-cli.mjs, electron-builder --publi
 
 The icons come from one drawing, `src/marks.ts`: the app draws its window, tray and taskbar images from it at start-up, and `npm run icons` (`scripts/render-icons.mjs`, on this folder's Electron) writes the files that ship: `build/icon.ico` (Otea.exe, its shortcut and the installer, every size from 16 to 256 hinted on its own grid), `build/icon.png` (the Mac app) and the favicons and home-screen icons in `../ui/public`. A test fails when a drawing changes and its files were not rendered again.
 
-`scripts/stage-cli.mjs` lays out the CLI in `stage/otea`: the root's `package.json`, `src` without tests, `ui/dist`, `presets`, `schemas` and the production dependencies. The installers land in `release/`. Packaging only builds for the system it runs on; CI builds all three.
+`scripts/stage-cli.mjs` lays out the CLI in `stage/otea`: the root's `package.json`, `src` without tests, `ui/dist`, `presets`, `schemas` and the production dependencies. The installers land in `release/`. Packaging only builds for the system it runs on. CI builds Windows and Linux on a pull request and all three on a release's tag; a macOS build before that comes from the `macOS` workflow, run by hand on a branch (`.github/workflows/macos.yml`).
 
 ## Release
 
-`.github/workflows/desktop.yml` builds the installers on Windows, macOS and Linux and tries each on its runner: the bundled `otea` makes and reads a project, the app opens it (`OTEA_DESKTOP_SMOKE=1` makes the app open the project, print `OTEA_DESKTOP_SMOKE ok` and quit), the Windows installer puts `otea` on PATH and its uninstaller takes it off, the deb gives `/usr/bin/otea` and removing it takes it away. It runs on pull requests that touch `desktop/` (the installers are kept as the run's artifacts for a week) and on `v*` tags, where it takes the version from the tag and publishes every installer and `latest*.yml` as the GitHub Release of that tag. The same tag publishes `@otea/cli` to npm (`.github/workflows/npm-publish.yml`), which needs the root `package.json` version bumped first: see "Releasing" in `../CONTRIBUTING.md`. To release:
-
-```sh
-git tag v0.2.0 && git push origin v0.2.0
-```
+`.github/workflows/desktop.yml` builds the installers and tries each on its runner (the steps: `.github/actions/desktop-package`): the bundled `otea` makes and reads a project, the app opens it (`OTEA_DESKTOP_SMOKE=1` makes the app open the project, print `OTEA_DESKTOP_SMOKE ok` and quit), the Windows installer puts `otea` on PATH and its uninstaller takes it off, the deb gives `/usr/bin/otea` and removing it takes it away. It runs on pull requests that touch `desktop/`, for Windows and Linux (the installers are kept as the run's artifacts for a week), and on `v*` tags, for the three systems, where it takes the version from the tag and publishes every installer and `latest*.yml` as the GitHub Release of that tag. The same tag publishes `@otea/cli` to npm (`.github/workflows/npm-publish.yml`). A release is made by merging the release pull request, which makes the tag: see "Releasing" in `../CONTRIBUTING.md`.
 
 ## Signing
 
@@ -71,7 +67,7 @@ Signing is a drop-in: add these repository secrets and the release workflow sign
 
 ## Try an installer by hand
 
-The installers of a pull request are in its Desktop run's artifacts (Actions › the run › Artifacts); a release's are on its page.
+The Windows and Linux installers of a pull request are in its Desktop run's artifacts (Actions › the run › Artifacts), the macOS ones in the artifacts of a `macOS` run on its branch; a release's are on its page.
 
 - **Windows**: run `Otea-Setup-<version>.exe` (SmartScreen: More info › Run anyway). The app opens on the picker: Create project in an empty folder; the window shows the project, the tray has the mark. Open a new terminal (cmd, PowerShell, Git Bash) in that folder: `otea projects current` answers without Node on PATH. Uninstall from Settings › Apps: a new terminal no longer finds `otea`, and the user PATH no longer lists `...\Programs\Otea\resources\bin`. The app is in `%LOCALAPPDATA%\Programs\Otea` (an install made before this name kept the folder it had, `otea-desktop`, until it is uninstalled), and uninstalling keeps your settings, recent projects and icons in `%APPDATA%\Otea`.
 - **macOS**: open `Otea-<version>-mac.dmg`, drag Otea to Applications, Control-click › Open. Pick a project; in the tray menu choose Install the otea command (it asks first); a new terminal runs `otea projects current`.

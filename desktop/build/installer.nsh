@@ -116,6 +116,14 @@ Var pid
 ; it falls back to each hold one line of about 55 characters; its language is the system's, else
 ; English.
 !macro customHeader
+  ; An uninstaller run from the install folder cannot move its own file, and the template lets that
+  ; one failure pass by name. It compares the path under the folder, "\Uninstall Otea.exe", with the
+  ; bare file name, so the update failed. Only the uninstaller: the installer writes the file by the
+  ; bare name (src/installer-template.test.ts fails when the template changes).
+  !ifdef BUILD_UNINSTALLER
+    !undef UNINSTALL_FILENAME
+    !define UNINSTALL_FILENAME "\Uninstall ${PRODUCT_FILENAME}.exe"
+  !endif
   !pragma warning push
   !pragma warning disable 6030
   LangString installing ${LANG_ENGLISH} "Installing Otea. It usually takes under a minute."

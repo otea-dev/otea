@@ -2,7 +2,7 @@
 // acquired by Runner of type hosted» (its macOS arm64 runners are short of capacity), and a person
 // had to run it again by hand. Only that case: a job that ran a step, or ended for any other reason
 // (a failure of its own, a newer run taking its place, a person cancelling it), is left as it is.
-// rerun-unacquired.yml runs this when CI or Desktop ends. Usage: node rerun-unacquired.mjs <run id>,
+// rerun-unacquired.yml runs this when CI, Desktop or macOS ends. Usage: node rerun-unacquired.mjs <run id>,
 // with GH_REPO and a GH_TOKEN that may write actions and read checks.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

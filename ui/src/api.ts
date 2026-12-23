@@ -8,6 +8,7 @@ import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
 import type { DiagramChange, DiagramDoc } from '../../src/core/diagram.ts';
+import type { KeptHand } from '../../src/core/diagram-hand.ts';
 import type { LookChanges, Looks, Style } from '../../src/core/diagram-look.ts';
 import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
@@ -455,23 +456,33 @@ export async function fetchDiagram(
   return (await get(`/api/items/${encodeURIComponent(id)}/diagram${query}`, signal)).json();
 }
 
+// The places of the boxes and the arrows shaped by hand, each with the ends it was made for.
+export type DiagramLayout = { positions: DiagramPositions; paths: Record<string, KeptHand> };
+
 export async function fetchDiagramLayout(
   id: string,
   file: string,
   signal: AbortSignal,
-): Promise<DiagramPositions> {
+): Promise<DiagramLayout> {
   const query = `?file=${encodeURIComponent(file)}`;
   const path = `/api/items/${encodeURIComponent(id)}/diagram-layout${query}`;
-  return (await (await get(path, signal)).json()).positions;
+  const { positions, paths } = await (await get(path, signal)).json();
+  return { positions: positions ?? {}, paths: paths ?? {} };
 }
 
-// null puts a box back where the drawing places it.
+// null puts a box back where the drawing places it, and takes an arrow's shape back. Of the arrows
+// only those sent change. Answers the arrows whose shape was not kept; the rest was.
 export async function postDiagramLayout(
   id: string,
   file: string,
   positions: Record<string, { x: number; y: number } | null>,
-): Promise<void> {
-  await post(`/api/items/${encodeURIComponent(id)}/diagram-layout`, { file, positions });
+  paths?: Record<string, KeptHand | null>,
+): Promise<string[]> {
+  const { refused } = await post<{ refused?: string[] }>(
+    `/api/items/${encodeURIComponent(id)}/diagram-layout`,
+    { file, positions, ...(paths ? { paths } : {}) },
+  );
+  return refused ?? [];
 }
 
 // How the person chose the boxes and arrows of a diagram to look, kept beside their places.

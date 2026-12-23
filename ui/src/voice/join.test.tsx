@@ -55,6 +55,15 @@ it('words still being written when a topic is joined go to the topic that took i
   );
   await turns();
   await press(page.root.querySelector('.vc-mic'));
+  // The tap first loads the dictation's chunk, which takes what the machine takes: what is said
+  // before the microphone listens is not heard.
+  await vi.waitFor(
+    async () => {
+      await turns();
+      expect(fake.micOpen()).toBe(true);
+    },
+    { timeout: 20_000 },
+  );
   await turns();
   const written = fake.wait('transcribe');
   await act(async () => fake.speak());
