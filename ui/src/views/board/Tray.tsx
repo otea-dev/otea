@@ -272,7 +272,7 @@ export function Tray({
   const run = async (b: TrayButton, why: string) => {
     const order = items.map((it) => {
       const was = chosen.current.get(it.id);
-      const on = was?.turn === 'human' ? was.handIn : undefined;
+      const on = was?.handIn;
       // Asked since it was ticked (the item is still its agent's: nothing was delivered), or
       // handed in since: either way the person has not chosen anything about it.
       const asked = it.asks !== undefined && it.asks.question !== was?.asks?.question;

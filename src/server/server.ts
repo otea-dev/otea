@@ -1219,9 +1219,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
               ...(enteredAt === undefined ? {} : { enteredAt }),
               ...(round === undefined ? {} : { round }),
               ...(notes === undefined ? {} : { notes }),
-              // Which hand-in waits for the person, as its page says: what a tick in a list is
-              // made on.
-              ...(item.turn === 'human' ? { handIn: handInOfRow(item, events) } : {}),
+              // The hand-in its page shows ('' before any): what a tick in a list is made on,
+              // an item at its agent too, so a move of it is refused if something came in since.
+              handIn: handInOfRow(item, events),
               ...(order === undefined || Object.keys(order).length === 0
                 ? {}
                 : { priority: order }),
