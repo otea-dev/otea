@@ -196,7 +196,8 @@ describe('a stored file that is no longer the one handed in', () => {
   it('is not given as a path where a copy was made before it changed', () => {
     const first = attach('round one');
     given(first);
-    change(first.sha256);
+    // Of the same size, which the copy alone would not show.
+    writeFileSync(evidenceFile(project.dataDir, first.sha256), 'round 111');
 
     expect(evidenceReadPath(project.dataDir, first)).toBeUndefined();
   });
