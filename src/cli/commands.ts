@@ -121,9 +121,9 @@ import { agentKnown } from '../app/escalator.ts';
 import { listEvents } from '../app/events.ts';
 import {
   attachEvidence,
+  COPY_PROBLEM,
   detachEvidence,
-  evidenceReadPath,
-  isChanged,
+  namedReadCopy,
   recordBranchDiff,
 } from '../app/evidence.ts';
 import { firewallKept, firewallLook } from '../app/firewall.ts';
@@ -1768,10 +1768,11 @@ const show: Command = {
         ...shown,
         // Each file with a path an agent can open, under its own name (P5-R2-4).
         evidence: shown.evidence.map((entry) => {
-          const path = evidenceReadPath(project.dataDir, entry);
-          if (path !== undefined) return { ...entry, path };
-          // No path to what is not the file handed in: it says so instead.
-          return isChanged(project.dataDir, entry) ? { ...entry, changed: true as const } : entry;
+          const copy = namedReadCopy(project.dataDir, String(entry.id), entry);
+          if ('path' in copy) return { ...entry, path: copy.path };
+          // No path: it says why instead. A freed file already says it is away.
+          if (copy.problem === 'changed') return { ...entry, changed: true as const };
+          return entry.freedAt ? entry : { ...entry, noPath: COPY_PROBLEM[copy.problem] };
         }),
         events: shown.events.map(({ profile: _profile, ...event }) => event),
         hint: hintFor(project, shown, actor.name, look),

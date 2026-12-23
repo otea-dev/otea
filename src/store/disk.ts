@@ -97,6 +97,22 @@ export function selectHeldElsewhere(db: DatabaseSync): Set<string> {
   return new Set(rows.map(({ sha256 }) => sha256));
 }
 
+// Where the copies read of each of those files are (files/<folder>/), with when it was said or
+// noted.
+export function selectAttachmentCopies(
+  db: DatabaseSync,
+): { folder: string; sha256: string; at: string }[] {
+  return db
+    .prepare(
+      `SELECT 'm' || a.id AS folder, a.sha256, m.at FROM conversation_attachments a
+         JOIN conversation_messages m ON m.id = a.message_id
+       UNION ALL
+       SELECT 'b' || a.id, a.sha256, e.at FROM bandeja_attachments a
+         JOIN bandeja_entries e ON e.id = a.entry_id`,
+    )
+    .all() as unknown as { folder: string; sha256: string; at: string }[];
+}
+
 export type FreedRow = {
   sha256: string;
   bytes: number;

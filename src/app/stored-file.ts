@@ -60,7 +60,10 @@ export function storedChanged(path: string, sha256: string): boolean {
   }
 }
 
-export type ReadCopy = { path: string } | { problem: 'missing' | 'changed' | 'blocked' };
+export type ReadCopy = { path: string } | { problem: 'missing' | 'changed' | 'blocked' | 'full' };
+
+// No room left, or none left for this person.
+const FULL = new Set(['ENOSPC', 'EDQUOT']);
 
 // Whether what stands at `path` is still the copy made: a plain file of its own with the stored
 // size. The copy carries the stored file's time in whole seconds, which any write moves; only when
@@ -194,11 +197,12 @@ export function readCopy(
     utimesSync(partial, Number(second), Number(second));
     putInPlace(partial, path);
     return { path };
-  } catch {
+  } catch (error) {
     // Another command may have made it meanwhile.
     if (isCopy(path, sha256, source.size, second)) return { path };
     // Gone meanwhile (app/disk.ts took it to the trash), or the disk refused.
-    return { problem: existsSync(stored) ? 'blocked' : 'missing' };
+    if (!existsSync(stored)) return { problem: 'missing' };
+    return { problem: FULL.has((error as NodeJS.ErrnoException).code ?? '') ? 'full' : 'blocked' };
   } finally {
     try {
       rmSync(partial, { force: true });

@@ -31,6 +31,7 @@ import {
   remakeFacts,
   selectAge,
   selectAges,
+  selectAttachmentCopies,
   selectCleared,
   selectClock,
   selectEntriesOfFile,
@@ -246,15 +247,28 @@ function toTrash(project: Project, found: readonly Closed[], days: number): Clos
   );
 }
 
-// What clearing what was made from a file would take off the disk. A link of the file itself (an
-// older version's copy) counts as the file.
-function madeBytes(project: Project, sha256: string, entries: readonly EntryFile[]): number {
-  const { previews, copies } = madeFrom(project, sha256, entries);
-  const blob = evidenceFile(project.dataDir, sha256);
-  return sizeOf([blob, previews, ...copies]).bytes - sizeOf(blob).bytes;
+// The copies read of what was attached to the conversation or a note longer ago than the time. The
+// file itself stays (it is held); only its copy goes, made again when it is read.
+function oldAttached(project: Project, days: number, now: string) {
+  return selectAttachmentCopies(project.db)
+    .filter(({ at }) => Date.parse(now) - Date.parse(at) >= days * DAY_MS)
+    .map(({ folder, sha256 }) => ({ sha256, path: join(project.dataDir, 'files', folder) }))
+    .filter(({ sha256, path }) => SHA.test(sha256) && there(path));
 }
 
-function planOf(project: Project, found: readonly Closed[], days: number): FreePlan {
+// What clearing what was made from a file would take off the disk. A link of the file itself (an
+// older version's copy) counts as the file.
+function bytesBeside(project: Project, sha256: string, made: readonly string[]): number {
+  const blob = evidenceFile(project.dataDir, sha256);
+  return sizeOf([blob, ...made]).bytes - sizeOf(blob).bytes;
+}
+
+function madeBytes(project: Project, sha256: string, entries: readonly EntryFile[]): number {
+  const { previews, copies } = madeFrom(project, sha256, entries);
+  return bytesBeside(project, sha256, [previews, ...copies]);
+}
+
+function planOf(project: Project, found: readonly Closed[], days: number, now: string): FreePlan {
   const files = toTrash(project, found, days);
   return {
     items: new Set(files.flatMap(({ entries }) => entries.map(({ itemId }) => itemId))).size,
@@ -263,9 +277,14 @@ function planOf(project: Project, found: readonly Closed[], days: number): FreeP
       (sum, { sha256 }) => sum + sizeOf(evidenceFile(project.dataDir, sha256)).bytes,
       0,
     ),
-    previews: found
-      .filter(({ lived }) => lived >= days * DAY_MS)
-      .reduce((sum, { sha256, entries }) => sum + madeBytes(project, sha256, entries), 0),
+    previews:
+      found
+        .filter(({ lived }) => lived >= days * DAY_MS)
+        .reduce((sum, { sha256, entries }) => sum + madeBytes(project, sha256, entries), 0) +
+      oldAttached(project, days, now).reduce(
+        (sum, { sha256, path }) => sum + bytesBeside(project, sha256, [path]),
+        0,
+      ),
   };
 }
 
@@ -313,7 +332,7 @@ export function diskView(
     total: sizeOf(oteaHome(env)).bytes,
     after: selectFreeAfter(project.db),
     plans: Object.fromEntries(
-      FREE_AFTER_DAYS.map((days) => [days, planOf(project, found, days)]),
+      FREE_AFTER_DAYS.map((days) => [days, planOf(project, found, days, now())]),
     ) as Record<FreeAfterDays, FreePlan>,
     freed: {
       files: purged.length,
@@ -370,7 +389,18 @@ function clearMade(
   freed: FreedNow,
 ): boolean {
   const { previews, copies } = madeFrom(project, sha256, entries);
-  const made = [previews, ...copies].filter(there);
+  return clearPaths(project, sha256, [previews, ...copies], held, at, freed);
+}
+
+function clearPaths(
+  project: Project,
+  sha256: string,
+  paths: readonly string[],
+  held: string | undefined,
+  at: string,
+  freed: FreedNow,
+): boolean {
+  const made = paths.filter(there);
   if (made.length === 0) return true;
   const base = held === undefined ? [] : [held];
   const before = sizeOf([...base, ...made]).bytes;
@@ -382,7 +412,7 @@ function clearMade(
       // Held: it stays, and the file is not said freed until it goes.
     }
   }
-  const left = [previews, ...copies].filter(there);
+  const left = paths.filter(there);
   const bytes = before - sizeOf([...base, ...left]).bytes;
   if (bytes > 0) {
     addCleared(project.db, sha256, bytes, at);
@@ -391,8 +421,9 @@ function clearMade(
   return left.length === 0;
 }
 
-// The previews and read copies of files whose items have all been closed past the chosen time: they
-// are made again from the file when somebody opens it (app/facts.ts `remakePreviews`,
+// The previews and read copies of files whose items have all been closed past the chosen time, and
+// the read copies of what was attached to the conversation or a note longer ago than it: they are
+// made again from the file when somebody opens it (app/facts.ts `remakePreviews`,
 // app/stored-file.ts), so they need no trash.
 function clearDuePreviews(project: Project, at: string, freed: FreedNow): void {
   transaction(project.db, () => {
@@ -403,6 +434,10 @@ function clearDuePreviews(project: Project, at: string, freed: FreedNow): void {
       if (lived < days * DAY_MS) continue;
       const blob = evidenceFile(project.dataDir, sha256);
       clearMade(project, sha256, entries, there(blob) ? blob : undefined, at, freed);
+    }
+    for (const { sha256, path } of oldAttached(project, days, at)) {
+      const blob = evidenceFile(project.dataDir, sha256);
+      clearPaths(project, sha256, [path], there(blob) ? blob : undefined, at, freed);
     }
   });
 }

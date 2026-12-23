@@ -277,7 +277,7 @@ function byteSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function evidenceRow(entry: EvidenceRecord): string[] {
+function evidenceRow(entry: EvidenceRecord & { noPath?: string }): string[] {
   const { id, role, kind, filename, size, caption, freedAt, trashDaysLeft } = entry;
   // A freed file says so: its entry stays, the file is away (app/disk.ts).
   const trash =
@@ -288,7 +288,15 @@ function evidenceRow(entry: EvidenceRecord): string[] {
         : `, in the trash for ${moreDays(trashDaysLeft)}`;
   const freed = freedAt === undefined ? '' : `(file freed ${freedAt.slice(0, 10)}${trash}) `;
   const changed = entry.changed ? '(not the file handed in) ' : '';
-  return [`#${id}`, role, kind, filename, byteSize(size), `${freed}${changed}${caption ?? ''}`];
+  const none = entry.noPath === undefined ? '' : `(no path: ${entry.noPath}) `;
+  return [
+    `#${id}`,
+    role,
+    kind,
+    filename,
+    byteSize(size),
+    `${freed}${changed}${none}${caption ?? ''}`,
+  ];
 }
 
 // Where an agent opens the files, when show gives their paths (P5-R2-4): one line with the first

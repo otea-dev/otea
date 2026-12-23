@@ -97,6 +97,7 @@ export const COPY_PROBLEM = {
   missing: 'the stored file is missing',
   changed: 'the stored file is not the one sent: it was changed afterwards',
   blocked: 'no copy of it could be made to read',
+  full: 'no copy of it could be made to read: the disk is full',
 } as const;
 
 // Whether what is stored for an entry is there and is no longer the file handed in.
