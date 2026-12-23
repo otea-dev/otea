@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DiagramChange, DiagramDoc } from '../../../src/core/diagram.ts';
 import type { Proposal } from '../../../src/core/note-place.ts';
 import { type ReviewApi, ReviewContext } from '../components/review/context.tsx';
@@ -20,6 +20,10 @@ vi.mock('./layout.ts', async (original) => {
 
 // The canvas inside the review: what it shows as changed is the server's comparison, what the person
 // does on it goes the review's way, and every box and arrow can be reached without a pointer.
+
+// The view fetches its canvas when first drawn: here before the tests, whose waits count turns of
+// the event loop and would otherwise also count how long this machine takes to load it.
+beforeAll(() => import('../components/review/views/DiagramLive.tsx'));
 
 let page: Mounted | undefined;
 afterEach(() => {
