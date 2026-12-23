@@ -275,6 +275,8 @@ $OTEA_HOME/                (default ~/.otea)
   push-keys.json           the server's Web Push (VAPID) key pair for phone notifications
   serve.json               port and pid of the running `otea serve`, removed on shutdown
   serve-port               the port it last ran on, kept: `otea serve start` comes back on it
+  boot.json                Linux only: this boot's id and when it booted, as first read, so a
+                           process start reads the same after the clock is set
   signin-links/            single-use sign-in links (by hash) the commands print in place of the key
   data/<project-id>/       a common project's data folder, laid out as above
 ```

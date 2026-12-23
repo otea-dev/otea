@@ -1,4 +1,4 @@
-<!-- otea-es source=ddc28cd8b392 sections=d25f05,dbfeaa,d1cf7e -->
+<!-- otea-es source=95b2505852ea sections=d25f05,989aed,d1cf7e -->
 # Varios proyectos y un teléfono
 
 ## Varios proyectos
@@ -15,7 +15,7 @@ cd ~/code/web && otea open       # lo mismo, sin intentar iniciar nada
 - **Un solo emparejamiento de teléfono para todos.** Abrir la red local, elegir Tailscale y emparejar un teléfono son cosas del equipo, no de un proyecto: un teléfono emparejado y su acceso directo en la pantalla de inicio abren todos los proyectos, y el acceso directo abre el último proyecto que tenías abierto. Un dispositivo emparejado es tuyo: ve todos tus proyectos, y revocarlo (Configuración › Teléfono, `otea devices revoke`) es lo que los protege.
 - **Los ids se repiten entre proyectos**: cada proyecto numera sus propios ítems, así que `PED-1` existe en cada uno. Las vistas que abarcan varios proyectos (Todos los proyectos) muestran el nombre del proyecto junto a cada id.
 - **Los agentes no cambian**: la CLI y el servidor MCP encuentran el proyecto por la carpeta desde la que corren, con servidor o sin él. El servidor MCP que imprime `otea connect` está fijado al proyecto (`otea mcp --project <id>`): el servidor MCP de un agente que se encuentra en la carpeta de otro proyecto se niega a escribir allí (salida 7, `forbidden`) y dice a qué proyecto está fijado.
-- El servidor guarda su propio estado en la carpeta de Otea: `ui-token` (la clave de inicio de sesión), `machine.db` (dispositivos emparejados, los navegadores con tu sesión, la conexión del teléfono, si la red local está abierta, los destinos de los avisos y los proyectos locales que sirve), `push-keys.json` y, mientras corre, `serve.json`. Los agentes que usan otra carpeta de Otea (`OTEA_HOME=…`) tienen su propio servidor; dale otro puerto (`otea serve --port 4401`).
+- El servidor guarda su propio estado en la carpeta de Otea: `ui-token` (la clave de inicio de sesión), `machine.db` (dispositivos emparejados, los navegadores con tu sesión, la conexión del teléfono, si la red local está abierta, los destinos de los avisos y los proyectos locales que sirve), `push-keys.json` y, mientras corre, `serve.json`. En Linux la carpeta guarda además `boot.json` (cuándo arrancó el equipo esta vez, según la primera lectura), para que el inicio de un proceso se lea igual aunque se cambie el reloj. Los agentes que usan otra carpeta de Otea (`OTEA_HOME=…`) tienen su propio servidor; dale otro puerto (`otea serve --port 4401`).
 
 ## Un teléfono: en la misma red, o con Tailscale
 

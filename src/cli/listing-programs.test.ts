@@ -1,15 +1,18 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   identityOf,
   powershellProgram,
+  processStart,
+  processStartAsync,
   processStartSurely,
   psProgram,
+  useStartProbe,
 } from '../app/process-start.ts';
-import { readListing, readRaw, readWindows } from './listing.ts';
-import { readProcessTable } from './owner.ts';
+import { readListing, readRaw, readWindows, startsOf } from './listing.ts';
+import { listProcesses, readProcessTable } from './owner.ts';
 
 // The programs that list the processes are the system's own, by their own path: found through the
 // caller's PATH, a fake one would hand the guard a table of its own making (a command «under the
@@ -50,6 +53,46 @@ describe('the programs that list the processes', () => {
     expect(raw?.out).not.toContain('forged');
     expect(raw?.out).toContain(String(process.pid));
   }, 90_000);
+});
+
+// Linux's starts come from /proc after the boot time kept for this boot (app/process-start.ts), never
+// from `ps lstart`, which moves with the clock: a kept time an hour off shows in every reading that
+// is made that way, and in none that asks `ps`.
+describe.runIf(process.platform === 'linux')('a start on Linux, as every reader has it', () => {
+  afterEach(() => useStartProbe());
+
+  it('is after the boot time kept, in each of them', async () => {
+    const home = process.env.OTEA_HOME as string;
+    const own = async () => {
+      useStartProbe();
+      const table = await listProcesses(AbortSignal.timeout(60_000));
+      return [
+        processStart(process.pid),
+        await processStartAsync(process.pid),
+        table?.rows.find((row) => row.pid === process.pid)?.started,
+      ];
+    };
+    mkdirSync(home, { recursive: true });
+    rmSync(join(home, 'boot.json'), { force: true });
+    const before = await own();
+    const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+    const btime = Number(/^btime (\d+)/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1]);
+    writeFileSync(join(home, 'boot.json'), JSON.stringify({ boot, at: (btime + 3600) * 1000 }));
+
+    expect(await own()).toEqual(before.map((at) => (at as number) + 3_600_000));
+  }, 90_000);
+});
+
+// The starts of a listing where /proc says none (a sandbox that hides /proc/sys) are `ps`'s: a
+// harness is never noted with no start for it.
+describe('the starts of a listing', () => {
+  it('are asked of ps when /proc gives none, and only then', async () => {
+    const ps = vi.fn(async () => 'from ps');
+
+    expect(await startsOf('7', ps, () => undefined)).toBe('from ps');
+    expect(await startsOf('7', ps, () => 'from proc')).toBe('from proc');
+    expect(ps).toHaveBeenCalledOnce();
+  });
 });
 
 // What the session guard reads of this process on Windows, whichever way it was asked: the kernel's

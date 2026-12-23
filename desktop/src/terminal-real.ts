@@ -167,6 +167,11 @@ export function realSyncPort(o: {
       const home = env.OTEA_HOME || join(homedir(), '.otea');
       const record = readServeFile(home);
       if (record === undefined || record.version === version || !running(record.pid)) return false;
+      // Linux's starts are after the boot time first read in this boot (app/process-start.ts), which
+      // the record's time, a clock time, cannot be held against: the clock set since would read a
+      // server that runs as another program, and npm would replace it under its feet. A process
+      // running under the recorded id is taken for the server.
+      if (process.platform === 'linux') return true;
       // A server writes its record once it runs: a process that started after it took the id of
       // one that ended without removing it.
       const started = await processStartAsync(record.pid);
