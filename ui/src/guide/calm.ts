@@ -42,7 +42,23 @@ export function blockedBy(
   // the focus when it opens, so the first keys would land on its button («Entendido» on a space).
   const field = doc.activeElement;
   if (isField(field) && !own?.contains(field)) return 'field';
-  for (const el of doc.querySelectorAll(OPEN)) {
+  return openIn(doc, OPEN, own);
+}
+
+// What the person is in the middle of, which a window that comes late never opens over: a text field
+// with the focus, a composition, a press held, a dialog, a menu, the reader, a drag, a dictation.
+// Narrower than the guide's calm: a toast or an error line is no work of theirs, and a dialog on its
+// way out (`data-leaving`) is over.
+const WORK =
+  '[role="dialog"]:not([data-leaving]), [role="alertdialog"], [role="menu"], [role="listbox"], .rd-dialog, .rvp, .iv2-b-pop, [data-dragging], .dragging, .vc-strip';
+
+export function atWork(doc: Document, h: Hands = hands): boolean {
+  return h.composing || h.pressed || isField(doc.activeElement) || openIn(doc, WORK, null) !== null;
+}
+
+// The first of `selector` that stands open on the page, said by its role or class.
+function openIn(doc: Document, selector: string, own: Element | null): string | null {
+  for (const el of doc.querySelectorAll(selector)) {
     if (own?.contains(el)) continue;
     // A hidden thing (a menu kept in the page, closed) is no open one.
     if (el instanceof HTMLElement && (el.hidden || el.closest('[hidden]'))) continue;

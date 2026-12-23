@@ -5,12 +5,12 @@ import type { Evidence } from '../../types.ts';
 import {
   heldOf,
   isSaving,
-  keptOf,
   marksVersion,
   openSession,
   openStored,
   resend,
   showKept,
+  unsavedOf,
   watchMarks,
 } from './stored-marks.ts';
 
@@ -25,7 +25,7 @@ const stop = (event: SyntheticEvent) => event.stopPropagation();
 
 export function StoredMark({ evidence }: { evidence: Evidence }) {
   useSyncExternalStore(watchMarks, marksVersion, marksVersion);
-  const left = evidence.actor.kind === 'human' ? keptOf(evidence.id) : undefined;
+  const left = evidence.actor.kind === 'human' ? unsavedOf(evidence) : undefined;
   if (!evidence.markable && !left) return null;
   const session = openSession();
   const unsaved =
@@ -53,7 +53,7 @@ export function StoredMark({ evidence }: { evidence: Evidence }) {
           className="zm-unsaved"
           aria-label={t('markup.resend', { name })}
           // One the item no longer takes shows what was written instead.
-          onClick={() => (evidence.markable ? resend(evidence.id) : open())}
+          onClick={() => (evidence.markable ? resend(evidence) : open())}
         >
           <b>{t('markup.notSaved')}</b>
           <span>{t(evidence.markable ? 'markup.retry' : 'markup.seeNotes')}</span>

@@ -5,6 +5,7 @@
 import type { MarksInput, PictureMarks } from '../../../../src/core/marks.ts';
 import { evidenceFileUrl, fetchItem, markStored, Refused } from '../../api.ts';
 import { currentProjectId } from '../../base.ts';
+import { atWork } from '../../guide/calm.ts';
 import { t } from '../../i18n/i18n.ts';
 import type { FileDraft } from '../../intake-files.ts';
 import { announce, cleared, toast } from '../../kit/index.ts';
@@ -127,9 +128,27 @@ function failed(target: Target, error: unknown): void {
 
 const targetOf = ({ id, itemId, filename }: Target): Target => ({ id, itemId, filename });
 
+// The marks of a picture that are kept here and not on the server. Those the server has since (its
+// answer was lost, another tab saved them) are kept no longer: the same comparison `edit` makes.
+export function unsavedOf(evidence: Evidence): Kept | undefined {
+  const left = keptOf(evidence.id);
+  if (!left || isSaving(evidence.id)) return left;
+  const held = heldOf(evidence);
+  // A page older than what these were made on says nothing of them.
+  if (held.version < left.version || !alike(asHeld(held.marks), asSent(left.marking))) return left;
+  keep(evidence.id, null);
+  return undefined;
+}
+
 // Opens the editor on a stored picture with `held`, or with what was not saved of it, unless
-// another open was asked for while its file came.
-async function edit(target: Target, held: Held, asked: { id: number }): Promise<void> {
+// another open was asked for while its file came. `late`: nobody asked for it just now, and what
+// the person started meanwhile keeps the screen.
+async function edit(
+  target: Target,
+  held: Held,
+  asked: { id: number },
+  late?: boolean,
+): Promise<void> {
   const name = target.filename;
   let file: File;
   try {
@@ -144,6 +163,10 @@ async function edit(target: Target, held: Held, asked: { id: number }): Promise<
   }
   if (wanted !== asked) return;
   wanted = null;
+  if (late && atWork(document)) {
+    notice(target, 'markup.moved');
+    return;
+  }
   const left = keptOf(target.id);
   const moved = left !== undefined && left.version !== held.version;
   const there = asHeld(held.marks);
@@ -217,15 +240,23 @@ const notice = (target: Target, why: 'markup.moved' | 'markup.closedNotice') =>
     fail: `marks:${target.id}`,
   });
 
-const inUse = () => wanted !== null || session !== null;
+// What a late refusal never opens over: a picture asked for or being marked here, or any other work
+// of the person's (a message being typed, pictures not yet sent being marked, another dialog).
+const inUse = () => wanted !== null || session !== null || atWork(document);
 
-// The marks changed on another device while these were made: the editor again, with both.
-async function meet(target: Target): Promise<void> {
+// What the server holds for a file now.
+async function reread(target: Target): Promise<Held> {
   const page = await fetchItem(target.itemId, new AbortController().signal);
   const now = page?.evidence.find(({ id }) => id === target.id);
   if (!now) throw new Error(t('markup.cannotDraw', { name: target.filename }));
   const held = { marks: now.marks, version: now.marksVersion ?? 0 };
   known.set(keyOf(target.id), held);
+  return held;
+}
+
+// The marks changed on another device while these were made: the editor again, with both.
+async function meet(target: Target): Promise<void> {
+  const held = await reread(target);
   // Their own tap on this picture is waiting for the save: it opens with both.
   if (wanted?.id === target.id) return;
   if (inUse()) {
@@ -233,7 +264,7 @@ async function meet(target: Target): Promise<void> {
     return;
   }
   const asked = want(target.id);
-  await edit(target, held, asked);
+  await edit(target, held, asked, true);
   // Another picture was asked for while this one's file came.
   if (wanted !== null) notice(target, 'markup.moved');
 }
@@ -287,11 +318,13 @@ function send(sent: Kept): void {
   saving.set(key, going);
 }
 
-// «Send again», on a picture whose marks were not saved: as they would go from «Done».
-export function resend(evidence: number): void {
-  const left = keptOf(evidence);
-  if (!left || isSaving(evidence)) return;
-  send(left);
+// «Retry», on a picture whose marks were not saved: as they would go from «Done».
+export function resend(target: Target): void {
+  if (isSaving(target.id)) return;
+  const left = keptOf(target.id);
+  if (left) send(left);
+  // Saved from another tab meanwhile: what the server holds is read, and the label goes.
+  else void reread(target).then(changed, (why) => failed(target, why));
   changed();
 }
 

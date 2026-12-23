@@ -125,6 +125,8 @@ export function Dialog({ open, label, onClose, size = 'sm', className, children 
         role="dialog"
         aria-modal="true"
         aria-label={label}
+        // Closed, and still drawn while it goes: nothing of the person's is in it any more.
+        data-leaving={open ? undefined : ''}
         onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
       >
         <i className="pline">
