@@ -190,7 +190,54 @@ const click = async (detail: number) => {
   await settle();
 };
 
+// The item page takes the reader off when it can no longer be read (the connection dropped), and puts
+// it back when it can: the page keeps whether the person has it open.
+function Dropping() {
+  const [reading, setReading] = useState(true);
+  const [canRead, setCanRead] = useState(true);
+  const [at, setAt] = useState(0);
+  return (
+    <>
+      <button type="button" className="net-drop" onClick={() => setCanRead((can) => !can)}>
+        line
+      </button>
+      {canRead ? (
+        <DeskReader
+          open={reading}
+          onClose={() => {
+            closed++;
+            setReading(false);
+          }}
+          evidence={files}
+          at={at}
+          onAt={setAt}
+          decide={decide()}
+        />
+      ) : null}
+    </>
+  );
+}
+
 describe('the review of a hand-in', () => {
+  it('stays closed when the connection drops while it is leaving, and comes back', async () => {
+    page = mount(<Dropping />);
+    await settle();
+    await settle();
+
+    const line = () => document.querySelector('.net-drop');
+    await press(review().querySelector('.rv-back'));
+    expect(closed).toBe(0);
+    await press(line());
+    // Told as it is taken off the page, not when the move ends.
+    expect(closed).toBe(1);
+    await wait();
+    await press(line());
+    await settle();
+
+    expect(review()).toBeNull();
+    expect(closed).toBe(1);
+  });
+
   it('names the task on its way back and holds only the decision at the right', async () => {
     await open();
     const back = review().querySelector<HTMLButtonElement>('.rv-back');

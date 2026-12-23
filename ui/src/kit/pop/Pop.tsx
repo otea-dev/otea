@@ -10,6 +10,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Choreo, leaveTogether, type Part, part } from '../../motion/choreo.ts';
 import { clamp } from '../../motion/curves.ts';
+import { useStanding } from '../../motion/standing.ts';
 import { type Stem, stemSweep } from '../../motion/stem.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import { useEscape } from '../escape.ts';
@@ -140,6 +141,7 @@ export function Pop({
   // Its trigger, kept past a close that clears it (a menu whose anchor is its open state).
   const trigger = useRef(anchor);
   if (anchor) trigger.current = anchor;
+  const standing = useStanding();
   if (open && !mounted) setMounted(true);
 
   const putAt = (node: HTMLElement) => {
@@ -188,7 +190,7 @@ export function Pop({
       const ch = choreo.current;
       const gone = stem.current?.close() ?? true;
       Promise.all([ch.go(0), gone]).then(([latest, back]) => {
-        if (latest && back && ch.dir === 0) {
+        if (standing.current && latest && back && ch.dir === 0) {
           choreo.current = null;
           stem.current = null;
           setMounted(false);

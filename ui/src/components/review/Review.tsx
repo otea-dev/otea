@@ -548,13 +548,23 @@ function Shell({
   const goingBack = useRef(false);
   const sendingNow = useRef(false);
   const approving = useRef(false);
+  // The parent still to be told that the person closed it, and it is told once: as the leave ends, or
+  // as the review is taken off the page before that, or it would open again when it is put back.
+  const owed = useRef<(() => void) | null>(null);
+  const tell = useCallback(() => {
+    const close = owed.current;
+    owed.current = null;
+    close?.();
+  }, []);
+  useLayoutEffect(() => tell, [tell]);
   const back = useCallback(() => {
     // Nothing is left half done: a send or an approval on its way is waited for.
     if (goingBack.current || sendingNow.current) return;
     goingBack.current = true;
+    owed.current = onClose;
     const going = begin('back');
-    void (going?.done ?? Promise.resolve()).then(() => onClose());
-  }, [begin, onClose]);
+    void (going?.done ?? Promise.resolve()).then(tell);
+  }, [begin, onClose, tell]);
 
   const stay = () => {
     handle.leaving?.revert();

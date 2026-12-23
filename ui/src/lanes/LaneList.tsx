@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { Count } from '../kit/Count.tsx';
+import { useStanding } from '../motion/standing.ts';
 import { drawBranches } from './branch.ts';
 import { registerList } from './dom.ts';
 import { drawIn, retract } from './draw-in.ts';
@@ -215,6 +216,7 @@ export function LaneList({
 }: LaneListProps) {
   const el = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
+  const standing = useStanding();
   const last = useRef<{ blocks: LaneBlock[]; sig: string; snap: Snap | null }>({
     blocks: [],
     sig: '',
@@ -294,6 +296,7 @@ export function LaneList({
         ...(universeRef.current ? { universe: universeRef.current } : {}),
         arrivals: arrivals && shownList.current === listName,
       }).then(() => {
+        if (!standing.current) return;
         setGhosts((now) => {
           const next = new Map(now);
           for (const k of ghosted.keys()) next.delete(k);

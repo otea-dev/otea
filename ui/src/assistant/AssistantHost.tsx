@@ -12,6 +12,7 @@ import { panelBounds } from '../kit/resize.ts';
 import { C } from '../motion/curves.ts';
 import { type EdgeSweep, edgeSweep } from '../motion/edge.ts';
 import { reduced } from '../motion/reduced.ts';
+import { useStanding } from '../motion/standing.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { mustSee } from '../orb/orb-place.ts';
 import { askedOf, connectsOf, type OrbState } from '../orb/orb-state.ts';
@@ -172,6 +173,7 @@ function AssistantPanel() {
   const el = useRef<HTMLElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLElement | null>(null);
+  const standing = useStanding();
   if (open && !mounted) setMounted(true);
 
   // Its left edge is the lanes' cord: it sweeps down and uncovers the panel, what is in it follows,
@@ -227,7 +229,7 @@ function AssistantPanel() {
       fill: 'forwards',
     });
     edge.current.close().then((gone) => {
-      if (gone) setMounted(false);
+      if (standing.current && gone) setMounted(false);
     });
   }, [open, mounted]);
   useEffect(() => {

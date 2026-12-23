@@ -15,6 +15,7 @@ import { Pop } from '../kit/pop/Pop.tsx';
 import { Choreo, type Part, part } from '../motion/choreo.ts';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
+import { useStanding } from '../motion/standing.ts';
 import {
   mostUsed,
   type QuotaMark,
@@ -203,6 +204,7 @@ export function QuotaLine() {
   const cap = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLDivElement>(null);
   const moves = useRef<ReturnType<typeof gesture> | null>(null);
+  const standing = useStanding();
   const id = useId();
 
   // Out of reach the page has only what it last heard, and a plan goes on being used.
@@ -233,7 +235,7 @@ export function QuotaLine() {
       const { room, drawn: marks } = moves.current;
       marks.go(1);
       room.go(1).then((latest) => {
-        if (!latest || room.dir === 0) return;
+        if (!standing.current || !latest || room.dir === 0) return;
         // Open, it is as tall as what it says, which can change while it stands.
         under.style.height = 'auto';
         room.cancel();
@@ -245,11 +247,11 @@ export function QuotaLine() {
     const { room, drawn: marks } = moves.current ?? {};
     marks?.go(0);
     room?.go(0).then((latest) => {
-      if (!latest || room.dir === 1) return;
+      if (!standing.current || !latest || room.dir === 1) return;
       moves.current = null;
       setDrawn(null);
     });
-  }, [open, here]);
+  }, [open, here, standing]);
 
   // It goes back to its line with a press anywhere else, or Escape.
   const inPlace = open && !folded;

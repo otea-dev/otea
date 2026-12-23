@@ -22,6 +22,7 @@ import { AgentMark, Icon, IconButton, Swap } from '../kit/index.ts';
 import { returnFocus } from '../kit/pop/focus.ts';
 import { Choreo, part } from '../motion/choreo.ts';
 import { type EdgeSweep, edgeSweep } from '../motion/edge.ts';
+import { useStanding } from '../motion/standing.ts';
 import { keptStateWord, stateWord, stateWordIn } from '../preset-words.ts';
 import { DotBar } from '../scrollbar/DotBar.tsx';
 
@@ -176,6 +177,7 @@ export function ActivityDrawer({ open, onClose }: ActivityDrawerProps) {
   const ch = useRef<Choreo | null>(null);
   const edge = useRef<EdgeSweep | null>(null);
   const focusBack = useRef<HTMLElement | null>(null);
+  const standing = useStanding();
   const now = useClock(open);
   const [kind, setKind] = useState<ActivityKind>('all');
   const [agent, setAgent] = useState<string | null>(null);
@@ -216,7 +218,7 @@ export function ActivityDrawer({ open, onClose }: ActivityDrawerProps) {
       returnFocus(focusBack.current);
       c.go(0);
       edge.current?.close().then((gone) => {
-        if (!gone || c.dir !== 0) return;
+        if (!standing.current || !gone || c.dir !== 0) return;
         ch.current = null;
         edge.current = null;
         setMounted(false);
