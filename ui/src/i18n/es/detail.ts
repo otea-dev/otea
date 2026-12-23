@@ -294,9 +294,11 @@ export const detail = {
   'evidence.restore': 'Recuperar',
   'evidence.freedMeta': '{size} · adjuntado el {date}',
   'evidence.freedImage': '{file}: esta imagen se liberó para ahorrar espacio.',
+  // The same sentences the phone says (components/review/words-media.ts).
   'evidence.changed':
-    'Este no es el archivo que se entregó: lo que Otea guardaba cambió después, así que no se muestra',
-  'evidence.changedImage': '{file}: esta no es la imagen que se entregó, así que no se muestra.',
+    'Este no es el archivo que se entregó. Lo que Otea guardaba cambió después. Devuélvelo y pide el archivo otra vez.',
+  'evidence.changedImage':
+    '{file}: esta no es la imagen que se entregó, así que no se muestra. Devuélvelo y pide el archivo otra vez.',
   'evidence.md.noImage':
     '{path}: esta imagen no está adjunta. Adjúntala con ese nombre para verla aquí.',
   'evidence.divider': 'Divisor entre antes y después',

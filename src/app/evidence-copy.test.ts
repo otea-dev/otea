@@ -43,7 +43,13 @@ beforeEach(() => {
   const def = creatures();
   const concept = def.steps[0];
   if (!concept) throw new Error('no step');
-  def.parts.ediag ={ id: 'ediag', name: 'Flujo', kind: 'diagram', hint: '', options: [] };
+  def.parts.ediag = {
+    id: 'ediag',
+    name: 'Flujo',
+    kind: 'diagram',
+    hint: '',
+    options: [],
+  };
   concept.hand = [
     { ref: 'eart', req: 'no', fresh: false },
     { ref: 'ediag', req: 'no', fresh: false },

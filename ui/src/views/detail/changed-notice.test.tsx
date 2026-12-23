@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moveItem } from '../../api.ts';
-import { setLanguage } from '../../i18n/i18n.ts';
+import { mv } from '../../components/review/words-media.ts';
+import { setLanguage, t } from '../../i18n/i18n.ts';
 import { type Mounted, mount } from '../../test-dom.tsx';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import { useReviewNotices } from './review-notices.ts';
@@ -55,5 +56,11 @@ describe('a changed file, beside Aprobar', () => {
     await moveItem('CRI-1', 'done', '');
 
     expect(bodies).toEqual([{ to: 'done', shownChanged: [4, 7] }, { to: 'done' }, { to: 'done' }]);
+  });
+
+  it.each(['en', 'es'] as const)('has the same words on the desk and the phone, in %s', (lang) => {
+    setLanguage(lang);
+
+    expect(t('evidence.changed')).toBe(`${mv('unshown.changed')} ${mv('unshown.changed.then')}`);
   });
 });
