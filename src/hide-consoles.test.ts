@@ -55,36 +55,58 @@ function callAt(text: string, open: number): string {
 // (`childProcess.spawn(…)`).
 const ANY_CALL = /(?<!\w)(spawn|spawnSync|execFile|execFileSync|exec|execSync|fork|nodeSpawn)\(/g;
 // A `detached` option: what follows the colon, its name where it is written short, or what is set
-// on options afterwards.
+// on options afterwards. In a program written as a list of strings it follows a quote.
 const DETACHED =
-  /(?:[{,]|^)\s*detached\s*(?::\s*([^,;}\n]+)|(?=[,}]))|\.detached\s*=(?!=)\s*([^;\n]+)/gm;
-// The values that plainly leave a child attached on Windows.
+  /(?:[{,'"`]|^)\s*detached\s*(?::\s*([^,;}\n]+)|(?=[,}]))|\.detached\s*=(?!=)\s*([^;\n]+)/gm;
+// The values that plainly leave a child attached on Windows. A value ends at a quote that does not
+// open another in it: the one that closes the line of a program written as a list of strings.
 const NOT_ON_WINDOWS = new Set(['false', "process.platform !== 'win32'"]);
+const attached = (value: string) =>
+  NOT_ON_WINDOWS.has(/^(?:[^'"`]|'[^']*'|"[^"]*"|`[^`]*`)*/.exec(value)?.[0].trim() ?? '');
 const SHELL_PROGRAM = /\b(?:cmd|bash)\.exe\b|(['"`])(?:cmd|bash)\1|\bGIT_BASH\b/;
+// By name, as a shorthand or with a value: only `windowsHide: false` asks for the window.
+const HIDDEN = /\bwindowsHide\b(?!\s*:\s*false\b)/;
+const SHELL_OPTION = /\bshell\s*:\s*([^,;}\n]+)/g;
+const asksShell = (text: string) =>
+  [...text.matchAll(SHELL_OPTION)].some(([, value = '']) => !attached(value));
+
+// The name an object that starts at `from` is kept under, where it is.
+function keptAs(text: string, from: number): RegExp | undefined {
+  const name = /([\w$]+)(?:\s*:\s*[\w$.<>]+)?\s*=\s*$/.exec(text.slice(0, from))?.[1];
+  return name === undefined
+    ? undefined
+    : new RegExp(`(?<![\\w$.])${name.replaceAll('$', '\\$')}(?![\\w$])`);
+}
 
 // The lines of a text, a program written as text in it too, where a child that may be detached on
-// Windows shows a window: it is not asked to hide its console, or it is cmd or bash, and what a
-// shell started so runs opens one whatever `windowsHide` says. May be detached: any value of the
-// option but those of NOT_ON_WINDOWS. An object is a child's options when it names `stdio` or stands
-// inside a call that starts a process; anywhere else it is only data. Options set afterwards are not
-// read with their object, so a file that starts processes sets none.
+// Windows shows a window: it is not asked to hide its console, or it runs through a shell (cmd or
+// bash, `shell`, `execSync`), and what a shell started so runs opens one whatever `windowsHide`
+// says. May be detached: any value of the option but those of NOT_ON_WINDOWS. An object is a child's
+// options when it names `stdio`, stands inside a call that starts a process or is kept under a name
+// such a call gets; anywhere else it is only data. Options set afterwards are not read with their
+// object, so a file that starts processes sets none. (`exec` and `execFile` drop the option.)
 function shownWindows(text: string): number[] {
   const calls = [...text.matchAll(ANY_CALL)].map((match) => {
     const open = match.index + match[0].length - 1;
     const call = callAt(text, open);
-    return { at: match.index, open, end: open + call.length, shell: SHELL_PROGRAM.test(call) };
+    const shell = match[1] === 'execSync' || SHELL_PROGRAM.test(call) || asksShell(call);
+    return { at: match.index, open, end: open + call.length, text: call, shell };
   });
   const found = [...text.matchAll(DETACHED)].flatMap((match) => {
-    if (NOT_ON_WINDOWS.has((match[1] ?? match[2] ?? 'detached').trim())) return [];
+    if (attached(match[1] ?? match[2] ?? 'detached')) return [];
     const index = match.index + match[0].indexOf('detached');
     if (match[2] !== undefined) return calls.length > 0 ? [index] : [];
-    const around = calls.filter(({ open, end }) => index > open && index < end);
     const options = objectAt(text, index);
-    if (!options.includes('stdio') && around.length === 0) return [];
-    // By name, as a shorthand or with a value: only `windowsHide: false` asks for the window.
-    const hidden = /\bwindowsHide\b(?!\s*:\s*false\b)/.test(options);
-    const shell = around.find((call) => call.shell);
+    const kept = keptAs(text, text.lastIndexOf(options, index));
+    const given = calls.filter(
+      (call) => (index > call.open && index < call.end) || (kept?.test(call.text) ?? false),
+    );
+    if (!options.includes('stdio') && given.length === 0) return [];
+    const shell = given.find((call) => call.shell);
     if (shell) return [shell.at];
+    if (asksShell(options)) return [index];
+    const hidden =
+      HIDDEN.test(options) || (given.length > 0 && given.every((call) => HIDDEN.test(call.text)));
     return hidden ? [] : [index];
   });
   return [...new Set(found.map((at) => text.slice(0, at).split('\n').length))];
@@ -143,6 +165,13 @@ describe('child processes on Windows', () => {
       "spawn(win ? 'cmd.exe' : 'sh', args, { detached: true, windowsHide: true });",
       "spawn('cmd.exe', args, { detached: !win, windowsHide: true });",
       "spawn('bash', args, { detached, windowsHide: true });",
+      "const program = [\n  'spawn(cmd, args, {',\n  'detached: true,',\n  '});',\n];",
+      'const program = [\n  `spawn(cmd, args, {`,\n  `  detached: true,`,\n  `});`,\n];',
+      "const kept = { detached: true, windowsHide: true, stdio: 'ignore' };\nspawn('cmd.exe', args, kept);",
+      'const kept: SpawnOptions = { detached: true };\nspawn(cmd, args, kept);',
+      'spawn(line, { detached: true, shell: true, windowsHide: true });',
+      "const kept = { detached: true, shell: true, windowsHide: true, stdio: 'ignore' };",
+      'execSync(line, { detached: true, windowsHide: true });',
     ];
     const notShown = [
       'spawn(cmd, args, { detached: true, windowsHide: true });',
@@ -154,6 +183,10 @@ describe('child processes on Windows', () => {
       "spawn('sh', args, { detached: true, windowsHide: true });",
       "spawn('cmd.exe', args, { detached: process.platform !== 'win32' });",
       "spawn('bash', args, { detached: false });",
+      "const program = [\n  'spawn(cmd, args, {',\n  'detached: false,',\n  '});',\n];",
+      "const kept = { detached: true, windowsHide: true, stdio: 'ignore' };\nspawn(node, args, kept);",
+      "spawn(line, { detached: process.platform !== 'win32', shell: true });",
+      'spawn(cmd, args, { detached: true, shell: false, windowsHide: true });',
       'return { data: { ...entry, detached: true }, text };',
       'const { detached } = entry;',
       'entry.detached = true;',
