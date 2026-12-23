@@ -171,19 +171,14 @@ describe('t', () => {
     expect(t('common.files', { count: 1_000_000 })).toBe('1000000 archivos');
   });
 
-  // Field study 7: «Sin abrir: 1 de 1 archivos». The noun agrees with the total, not with how many
-  // are left.
-  it('says «1 of 1 attachment», never «1 of 1 attachments», for what is left unopened', () => {
+  // Field study 7: «1 de 1 archivos». The noun agrees with the total, not with how many are left.
+  it('says «1 of 1 file», never «1 of 1 files», for what is left unseen', () => {
     const left = (n: number, total: number) => ({ count: total, n, total });
-    expect(t('phone.r.unopened', left(1, 1))).toBe('Not opened: 1 of 1 attachment');
-    expect(t('phone.r.unopened', left(2, 3))).toBe('Not opened: 2 of 3 attachments');
-    expect(t('evidence.reader.unopened', left(1, 1))).toBe(
-      'Not read one by one yet: 1 of 1 attachment.',
-    );
+    expect(t('iv2.whole.unseen', left(1, 1))).toBe('1 of 1 file not seen');
+    expect(t('iv2.whole.unseen', left(2, 3))).toBe('2 of 3 files not seen');
     setLanguage('es');
-    expect(t('phone.r.unopened', left(1, 1))).toBe('Sin abrir: 1 de 1 adjunto');
-    expect(t('phone.r.unopened', left(2, 2))).toBe('Sin abrir: 2 de 2 adjuntos');
-    expect(t('evidence.reader.unopened', left(1, 1))).toBe('Sin leer uno a uno: 1 de 1 adjunto.');
+    expect(t('iv2.whole.unseen', left(1, 1))).toBe('1 de 1 archivo sin ver');
+    expect(t('iv2.whole.unseen', left(2, 2))).toBe('2 de 2 archivos sin ver');
   });
 
   it('gives back a key it does not know, as a lookup by a computed key expects', () => {

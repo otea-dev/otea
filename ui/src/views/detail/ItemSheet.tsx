@@ -931,23 +931,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         approve: { label: heldBack.label, blocked: heldBack.blocked, confirm: () => undefined },
       }
     : decide;
-  // What Aprobar says in one line, never holding it: files left unopened, and the review comments
-  // that would stay as notes of this round.
-  const unopenedLine =
-    [
-      unseen && unseen.unopened > 0
-        ? t(roundView ? 'evidence.reader.unopenedRound' : 'evidence.reader.unopened', {
-            count: unseen.total,
-            n: unseen.unopened,
-            total: unseen.total,
-          })
-        : '',
-      deciding && reviewComments.length
-        ? t('notes.review.notice', { count: reviewComments.length })
-        : '',
-    ]
-      .filter(Boolean)
-      .join(' ') || undefined;
+  // What Aprobar says in one line under the moves, never holding it: the review comments that would
+  // stay as notes of this round. What was not seen is the bar's alone to say.
+  const stayingLine =
+    deciding && reviewComments.length
+      ? t('notes.review.notice', { count: reviewComments.length })
+      : undefined;
   const canRead = app.session.canWrite && readable.length > 0;
 
   const cells = detailCells({
@@ -1375,7 +1364,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       notesOpen={notes?.open ? notes.choice : null}
       onNotes={openNotes}
       note={leave}
-      unopened={unopenedLine}
+      staying={stayingLine}
       notices={notices}
       unseen={barUnseen}
       barExtra={mergeNode}

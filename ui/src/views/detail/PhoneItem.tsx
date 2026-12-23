@@ -854,9 +854,6 @@ export function PhoneItem(p: PhoneItemProps) {
   const branchNotices = p.technicalNotices ?? 0;
   const cardOrder = deliveryOf({ item, type: p.type }).parts.map(({ entry }) => entry.id);
 
-  // The sheet counts what is left unseen once: the desk's bar and this dock say the same «N de M».
-  const unseen = { unopened: p.bar?.unseen?.n ?? 0, total: p.bar?.unseen?.total ?? 0 };
-
   const [details, setDetails] = useState(false);
   // What was asked stands open when there is no round yet or the round before was answered with a
   // request of the person's: that is what the delivery is read against.
@@ -1425,15 +1422,6 @@ export function PhoneItem(p: PhoneItemProps) {
               ) : null}
               {/* Aprobar off: the reason stands in the dock, beside the button. The notices stay in the
               page above it and in the dock, said in words, as the invariant asks. */}
-              {(primary || picking) && unseen.unopened > 0 && !refused ? (
-                <p className="hint unseen visually-hidden">
-                  {t('phone.r.unopened', {
-                    count: unseen.total,
-                    n: unseen.unopened,
-                    total: unseen.total,
-                  })}
-                </p>
-              ) : null}
               {refused ? (
                 <p className="hint warn visually-hidden" role="alert">
                   {refused}

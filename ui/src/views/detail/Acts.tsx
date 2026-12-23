@@ -93,9 +93,9 @@ type ActsProps = {
   // While an agent does the step: «Dejar una nota» in the receipt's place, and the line that says
   // what it does.
   note?: LeaveNote | undefined;
-  // Under the moves, when files of the round were not opened in the reader: one line, never a
+  // Under the moves, when review comments would stay as notes of the round: one line, never a
   // hold on Aprobar.
-  unopened?: string | undefined;
+  staying?: string | undefined;
   // Beside Aprobar: what the person should know before it (the attached diff is not what lands,
   // what the assistant advised). Advice and warnings, never a hold on the move.
   notices?: readonly ReviewNotice[] | undefined;
@@ -239,7 +239,7 @@ export function Acts({
   warning = '',
   back,
   note,
-  unopened,
+  staying,
   notices,
   unseen,
   barExtra,
@@ -535,7 +535,7 @@ export function Acts({
           : null}
         <SaysLine text={says(pointed ?? first)} />
         <ReviewNotices item={item.id} notices={notices ?? []} />
-        {unopened && !refusedNow ? <p className="said unseen">{unopened}</p> : null}
+        {staying && !refusedNow ? <p className="said">{staying}</p> : null}
         {refusedNow ? (
           // The bar says what was asked; this alert is for a screen reader, and for a refusal of the page.
           <p
@@ -579,7 +579,7 @@ export function Acts({
           </div>
         ) : null}
         <ReviewNotices item={item.id} notices={notices ?? []} />
-        {unopened && !refusedNow ? <p className="said unseen">{unopened}</p> : null}
+        {staying && !refusedNow ? <p className="said">{staying}</p> : null}
         {refusedNow ? (
           <p className="said warn" role="alert">
             {refusedNow}
