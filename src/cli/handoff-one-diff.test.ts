@@ -68,6 +68,7 @@ describe('the diff of a hand-in is kept once', () => {
       execFileSync('git', ['diff', '--no-color', 'main...cambio/byhand'], {
         cwd: here(),
         encoding: 'utf8',
+        windowsHide: true,
       }),
     );
     await ok('attach', id, `.otea/tmp/${id}/mine.diff`, '--caption', 'what I changed');
