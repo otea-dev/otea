@@ -216,7 +216,7 @@ const endAll = () => {
     else {
       // This signal ends the watchdog too, so on macOS, which can miss a process being started,
       // a shell outside the group signals it again until none is left (see endStragglers).
-      if (process.platform === 'darwin') spawn('/bin/sh', ['-c', 'i=0; while [ "$i" -lt 50 ]; do sleep 0.01; kill -9 -- -' + process.pid + ' 2>/dev/null || exit 0; i=$((i+1)); done'], { detached: true, stdio: 'ignore' }).unref();
+      if (process.platform === 'darwin') spawn('/bin/sh', ['-c', 'i=0; while [ "$i" -lt 50 ]; do sleep 0.01; kill -9 -- -' + process.pid + ' 2>/dev/null || exit 0; i=$((i+1)); done'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
       process.kill(-process.pid, 'SIGKILL');
     }
   } catch {}
