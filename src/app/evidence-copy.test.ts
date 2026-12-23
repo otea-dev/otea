@@ -193,6 +193,14 @@ describe('a stored file that is no longer the one handed in', () => {
     expect(served(first.id)).toBe('round one');
   });
 
+  it('is not given as a path where a copy was made before it changed', () => {
+    const first = attach('round one');
+    given(first);
+    change(first.sha256);
+
+    expect(evidenceReadPath(project.dataDir, first)).toBeUndefined();
+  });
+
   it('leaves no link of an older version where it was asked for', () => {
     const first = attach('round one');
     const path = join(project.dataDir, 'files', String(first.id), 'art.png');

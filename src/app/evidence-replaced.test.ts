@@ -114,6 +114,16 @@ describe('a changed file another whole one takes the place of', () => {
     expect(proofs()).toEqual([['cone', 'log', again.id]]);
   });
 
+  it('is never read to prove a point', () => {
+    const log = attach('one\nit flies\n', 'run.log', 'elog');
+    change(log.sha256);
+
+    expect(() => tickWith('Silueta', { log: { file: 'run.log', line: 1 } })).toThrow(
+      /not the file handed in/,
+    );
+    expect(proofs()).toEqual([]);
+  });
+
   it('is put right where the stored file was made read-only, with nothing left aside', () => {
     const first = attach('round one', 'art.png');
     change(first.sha256);

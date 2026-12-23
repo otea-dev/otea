@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -25,6 +25,7 @@ import {
   saveDraft,
 } from './boards.ts';
 import { BOARD_JSON_SCHEMA } from './draft-request.ts';
+import { evidenceFile } from './evidence.ts';
 import { checkGate } from './gates.ts';
 import { createItem, getItem, moveItem, showItem, updateItem } from './items.ts';
 import { itemNextText, nextFor } from './next.ts';
@@ -694,6 +695,11 @@ describe('an agent drafting a board', () => {
       'sconcept',
       draft.steps[0]?.id,
     ]);
+    // The stored board.json changed since it was handed in: nothing of it goes into the draft.
+    writeFileSync(evidenceFile(ctx.dataDir, submitted.evidence.sha256), '{}');
+    expect(() => mergeAgentDraft(ctx, board.id, submitted.evidence.id, now)).toThrowError(
+      /not the file handed in/,
+    );
   });
 
   it('takes the agent board whole: its own steps replace the ones it left out, with its item and text', () => {
