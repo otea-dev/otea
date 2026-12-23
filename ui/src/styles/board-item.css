@@ -232,23 +232,27 @@ button.lk2:hover {
   line-height: 1.4;
 }
 
-/* the board a Pedido asks an agent to draft, and, folded, how the agent hands it in */
-.bi-draft {
-  max-width: 64ch;
+/* the board a Pedido asks an agent to draft: one line under the title, as the page's other ties */
+.bi-draftline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 7px;
 }
-.bi-draft .bstrip b {
+.bi-draftline svg {
+  flex: none;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+.bi-draftline b {
   font-weight: 500;
   color: var(--ink);
 }
-.bi-draft .bstrip .lnk {
-  margin-left: auto;
-}
-.bi-draft .bstrip.arrived {
-  background: var(--you-wash);
-  color: var(--you-ink);
-}
-.bi-draft .bstrip.arrived svg {
-  color: var(--you);
+/* and, folded at the foot of the decision, how the agent hands it in */
+.bi-draft {
+  max-width: 64ch;
 }
 .bi-instr {
   margin-top: 6px;

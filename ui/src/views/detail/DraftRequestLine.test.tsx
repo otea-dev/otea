@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n/i18n.ts';
-import { DraftRequestLine } from './BoardSections.tsx';
+import { DraftInstructions, DraftLine } from './BoardSections.tsx';
 import type { DraftRequest } from './board-item.ts';
 
 afterEach(() => setLanguage('en'));
@@ -14,7 +14,7 @@ const request: DraftRequest = {
 };
 
 const render = (shown = request, canConfigure = true) =>
-  renderToStaticMarkup(<DraftRequestLine request={shown} canConfigure={canConfigure} />);
+  renderToStaticMarkup(<DraftLine request={shown} canConfigure={canConfigure} />);
 
 describe('the board a Pedido drafts', () => {
   it('names the board, says it waits, and links to its draft in Studio', () => {
@@ -34,15 +34,16 @@ describe('the board a Pedido drafts', () => {
   });
 
   it('keeps the hand-in apart, as the step instructions the agent reads, folded', () => {
-    const html = render();
+    const html = renderToStaticMarkup(<DraftInstructions request={request} />);
 
     expect(html).toMatch(/<details[^>]*class="bi-instr"/);
     expect(html).not.toMatch(/<details[^>]* open/);
     expect(html).toContain('Step instructions');
     expect(html).toContain('otea board draft PED-1 &gt; board.json');
+    expect(render()).not.toContain('board.json');
   });
 
-  it('once the board is published, says so and links to it, with no hand-in left', () => {
+  it('once the board is published, says so and links to it', () => {
     setLanguage('es');
     const html = render({ ...request, arrived: true, published: true, instructions: '' });
 
@@ -51,7 +52,6 @@ describe('the board a Pedido drafts', () => {
     expect(html).toContain('href="#/studio/board/bsdx1fzo"');
     expect(html).toContain('Abrir en Studio');
     expect(html).not.toContain('esbozo');
-    expect(html).not.toContain('bi-instr');
   });
 
   it('says it in English too', () => {

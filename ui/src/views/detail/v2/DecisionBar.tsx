@@ -87,6 +87,7 @@ export function BarStatus({
   notes = 0,
   required = 0,
   asking,
+  say,
   said,
   notices,
   extra,
@@ -94,6 +95,8 @@ export function BarStatus({
   item: string;
   // Aprobar is off: what holds it back, in the page's own words.
   reason?: string | undefined;
+  // What the bar must say of the item before the counts (the draft it asked for is gone).
+  say?: string | undefined;
   // How many files of the round are not opened yet, and how many there are.
   unseen?: { n: number; total: number; unshown?: number } | undefined;
   // Notes left while reviewing that go with no send-back.
@@ -153,7 +156,7 @@ export function BarStatus({
   ]
     .filter((piece): piece is string => piece !== null)
     .join(', ');
-  const spoken = reason ?? said ?? whole;
+  const spoken = reason ?? said ?? say ?? whole;
   const allSeen =
     unseen && unseen.total > 0 && left === 0 && never === 0 && notes === 0 && required === 0;
   const line = reason ? (
@@ -164,6 +167,10 @@ export function BarStatus({
   ) : asking ? (
     <span className="iv2-b-line" data-kind="asking" title={said ?? asking}>
       <span className="iv2-b-text">{asking}</span>
+    </span>
+  ) : say ? (
+    <span className="iv2-b-line" data-kind="left" title={say}>
+      <span className="iv2-b-text">{say}</span>
     </span>
   ) : short.length > 0 || allSeen ? (
     <span

@@ -4,7 +4,7 @@ import { readDefinition } from '../core/board/schema.ts';
 import type { Lang } from '../core/board/templates.ts';
 import { activeLease } from '../core/lease.ts';
 import { findBoard, findDraft, findVersion, listBoards } from '../store/boards.ts';
-import { findItem, selectEvents } from '../store/queries.ts';
+import { findItem, type ItemRecord, selectEvents, selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
 
 // A Pedido an agent drafts a board on ("Que lo esboce un agente"): the board waiting on it, and how
@@ -77,6 +77,18 @@ export function draftRequestOf(
     };
   }
   return publishedRequestOf(ctx, item);
+}
+
+// A Pedido that had a board handed in and has no draft left, nor a publish that closed it: the board
+// was published with the Pedido left open, or the draft was discarded. The page says so (the caller
+// asks only when there is no draftRequestOf).
+export function draftGoneOf(ctx: Context, item: ItemRecord): boolean {
+  if (isClosed(positionOf(item.state))) return false;
+  const requests = listBoards(ctx.db).find(({ builtin }) => builtin);
+  if (requests?.collection !== item.collection) return false;
+  return selectEvidence(ctx.db, item.id).some(
+    ({ filename, actor }) => filename === DRAFT_FILENAME && actor.kind === 'agent',
+  );
 }
 
 // The board drafts an agent began and has not handed in yet, each with its Pedido and the agent
