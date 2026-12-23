@@ -30,6 +30,7 @@ type Entry = {
   markable?: true;
   marks?: { over?: true; marks: { n: number; text: string }[] };
   marksSeen?: { state: string; agent?: string };
+  marksVersion?: number;
 };
 const clock = () => new Date().toISOString();
 
@@ -55,12 +56,21 @@ describe('POST /api/items/:id/evidence/:evidence/marks', () => {
     return ((await sent.json()) as Entry[])[0] as Entry;
   };
 
-  const mark = (evidence: number, marks: unknown, cookie = SESSION_COOKIE) =>
+  // `version`: the marks the editor opened with; unsaid, the ones the file has now.
+  const mark = async (
+    evidence: number,
+    marks: unknown,
+    cookie = SESSION_COOKIE,
+    version?: number,
+  ) =>
     call(
       `/items/${item}/evidence/${evidence}/marks`,
       {
         method: 'POST',
-        body: JSON.stringify({ marks }),
+        body: JSON.stringify({
+          marks,
+          version: version ?? (await read(evidence))?.marksVersion ?? 0,
+        }),
         headers: { 'content-type': 'application/json' },
       },
       cookie,
@@ -118,6 +128,21 @@ describe('POST /api/items/:id/evidence/:evidence/marks', () => {
     expect(await read(id)).not.toHaveProperty('marks');
     expect(rows('evidence_marks')).toHaveLength(3);
     expect(() => project.db.exec("UPDATE evidence_marks SET marks = 'x'")).toThrow(/append-only/);
+  });
+
+  // Two devices with the editor open: the second save must not write over the first unread.
+  it('refuses a save made from marks older than the ones it has', async () => {
+    const { id } = await attach('shot.png');
+    await mark(id, marked(ZONE), SESSION_COOKIE, 0);
+
+    const stale = await mark(id, marked({ ...ZONE, text: 'from the phone' }), SESSION_COOKIE, 0);
+
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: 'marks_moved' } });
+    expect((await read(id)).marks?.marks).toMatchObject([{ text: ZONE.text }]);
+    // What it already has, sent again from an older read, is no conflict.
+    expect((await mark(id, marked(ZONE), SESSION_COOKIE, 0)).status).toBe(200);
+    expect(rows('evidence_marks')).toHaveLength(1);
   });
 
   it('takes none for a file of an agent, nor for one that came with marks drawn on it', async () => {
