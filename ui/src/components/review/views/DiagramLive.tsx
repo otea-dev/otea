@@ -190,6 +190,9 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
   return (
     <div className="rv-diagram-live">
       <FileNotes item={item} />
+      {item.before && item.before.filename !== file ? (
+        <p className="rv-dim">{rv('diagram.formerly', { name: item.before.filename })}</p>
+      ) : null}
       <LiveDiagram
         key={evidence}
         id={`${evidence}`}
