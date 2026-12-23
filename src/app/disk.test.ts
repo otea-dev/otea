@@ -307,6 +307,28 @@ describe('the previews of a closed item past the time', () => {
   });
 });
 
+describe('a copy cleared and then read again', () => {
+  it('is counted once, however many times it goes', () => {
+    const id = item('Closed');
+    const note = attach(id, 'run.log', 'a short log');
+    close(id);
+    const read = () => String(evidenceReadPath(project.dataDir, note, project.db));
+    const path = read();
+    free(30);
+    expect(existsSync(path)).toBe(false);
+    expect(view().freed.bytes).toBe('a short log'.length);
+
+    read();
+    expect(view().freed.bytes).toBe(0);
+    read();
+    expect(view().freed.bytes).toBe(0);
+
+    freeDue(project, env, NOW, UP);
+    expect(existsSync(path)).toBe(false);
+    expect(view().freed.bytes).toBe('a short log'.length);
+  });
+});
+
 describe('a preview job of a file that moves', () => {
   it('leaves no preview behind', async () => {
     const id = item('Closed');
