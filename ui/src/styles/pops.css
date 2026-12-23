@@ -310,6 +310,26 @@
 .toast .tbtns .btn:hover {
   border-color: var(--ink-3);
 }
+/* Centred on what the eye reads, the body of the letters (x-height to baseline), not on the line box:
+   the two faces leave different room over and under their letters, so the words stood high and the
+   button's word low. The button's word is trimmed to that body. The words are trimmed at their top
+   only, with that room given back as padding (it holds capitals and accents inside the cut): what a
+   line box leaves under the baseline is the same 7 px, and Chromium does not trim the end of a
+   line-clamped block. Where the browser cannot trim, the line boxes are centred as before.
+   `npm run check:toast-center` measures it. */
+@supports (text-box: trim-both ex alphabetic) {
+  .toast .msgs {
+    min-height: 0;
+  }
+  .toast .tmsg {
+    padding-top: 7px;
+    text-box: trim-start ex alphabetic;
+  }
+  .toast .tbtns .btn {
+    display: block;
+    text-box: trim-both ex alphabetic;
+  }
+}
 .scrim {
   position: fixed;
   inset: 0;
