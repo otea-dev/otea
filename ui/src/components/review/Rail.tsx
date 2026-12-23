@@ -55,10 +55,10 @@ export function Glyph({ status }: { status: Status }) {
 }
 
 // Of an item with several sizes, the ones still to be looked at, when some already were.
-function missingSizes(item: ReviewItem, unseen: readonly number[]): string {
+function missingSizes(item: ReviewItem, unopened: readonly number[]): string {
   const pairs = item.pairs ?? [];
   const names = pairs.flatMap(({ after }) => {
-    if (!after || !unseen.includes(after.id)) return [];
+    if (!after || !unopened.includes(after.id)) return [];
     const viewport = viewportOf(after.filename);
     return [viewport ? rv(`vp.${viewport}`) : after.filename];
   });
@@ -96,7 +96,7 @@ export function Rail({
     const several = item.pairs && item.pairs.length > 1;
     const idea = item.sameAs
       ? word
-      : missingSizes(item, status(item).unseen) ||
+      : missingSizes(item, status(item).unopened) ||
         size ||
         (several ? `${item.pairs?.length} ${rv('sizes').toLowerCase()}` : word);
     const older = olderRound(item);

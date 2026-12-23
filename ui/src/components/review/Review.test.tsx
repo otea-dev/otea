@@ -316,6 +316,24 @@ describe('the review of a hand-in', () => {
     expect(row('home').textContent).toContain('falta Móvil');
   });
 
+  it('says no size is missing before any was looked at, when two of them are the same bytes', async () => {
+    const shots = [file(21, 'home-movil.png'), file(22, 'home-escritorio.png')].map((f) => ({
+      ...f,
+      kind: 'image' as const,
+      sha256: 'twin',
+    }));
+    sent = stubServer((path) => {
+      if (path.endsWith('/file')) return 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = shots.map((f) => item(f, 'changed'));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: shots });
+    const row = review().querySelector('.rv-row');
+    expect(row?.textContent).toContain('home');
+    expect(row?.textContent).not.toContain('falta');
+  });
+
   it('dots the same bytes once, as the count says them, and the other row says which file it is', async () => {
     const all = [
       { ...file(41, 'changes.diff'), sha256: 'twin' },

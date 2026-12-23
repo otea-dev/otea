@@ -5,6 +5,7 @@ import {
   emptyText,
   evidenceOf,
   latestFirst,
+  leadFile,
   moduleTitle,
 } from '../../evidence.ts';
 import { t } from '../../i18n/i18n.ts';
@@ -59,8 +60,9 @@ function Empty({ entry }: { entry: LayoutEntry }) {
   );
 }
 
-// Several files in a module that shows one: newest first, the newest shown until another is picked.
-// Each says the round it came in; images of two rounds can be compared side by side (P5-5).
+// Several files in a module that shows one: newest first, the one it opens on (`leadFile`) shown until
+// another is picked. Each says the round it came in; images of two rounds can be compared side by
+// side (P5-5).
 function OneOf({
   evidence,
   label,
@@ -78,7 +80,7 @@ function OneOf({
   const newest = latestFirst(evidence);
   const [picked, setPicked] = useState<number | undefined>(undefined);
   const [comparing, setComparing] = useState(false);
-  const shown = newest.find(({ id }) => id === picked) ?? newest[0];
+  const shown = newest.find(({ id }) => id === picked) ?? leadFile(newest, roundOf);
   if (!shown) return null;
   const round = (e: Evidence) => roundOf?.get(e.id);
   // The newest against the one picked (else the one before it), both images.
@@ -253,7 +255,7 @@ type EvidenceModuleProps = {
   // How many of the person's notes are on each piece of evidence, by its id: the module says how
   // many are on its files, and a note's cite finds it by them.
   noted?: ReadonlyMap<number, number>;
-  // Opens the reader at a file: the module's newest one.
+  // Opens the reader at a file: the one the module opens on.
   onRead?: ((id: number) => void) | undefined;
 };
 
@@ -267,9 +269,11 @@ export function EvidenceModule({
   noted,
   onRead,
 }: EvidenceModuleProps) {
+  const { roundOf } = useContext(ItemReview);
   const held = evidenceOf(evidence, entry);
   // What was freed to save space says so in its place; only what is still there is drawn.
   const live = held.filter((e) => !isFreed(e));
+  const opens = leadFile(live, roundOf);
   const notes = held.reduce((sum, { id }) => sum + (noted?.get(id) ?? 0), 0);
   const title = moduleTitle(entry);
   const headingId = `evidence-${entry.id}`;
@@ -290,16 +294,13 @@ export function EvidenceModule({
           <span className="ev-required t-cap">{t('evidence.required')}</span>
         ) : null}
         {notes ? <span className="ev-noted">{t('notes.count', { count: notes })}</span> : null}
-        {onRead && canWrite && live.length ? (
+        {onRead && canWrite && opens ? (
           <Button
             size="sm"
             variant="text"
             className="ev-read"
-            aria-label={t('evidence.reader.openAt', { file: latestFirst(live)[0]?.filename ?? '' })}
-            onClick={() => {
-              const newest = latestFirst(live)[0];
-              if (newest) onRead(newest.id);
-            }}
+            aria-label={t('evidence.reader.openAt', { file: opens.filename })}
+            onClick={() => onRead(opens.id)}
           >
             {t('evidence.reader.open')}
           </Button>
