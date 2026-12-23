@@ -123,9 +123,15 @@ const TRIAGE_TITLE = {
 // way back, so it is held everywhere.
 const ITEM_TITLE = { t: { sel: '.p-title', phoneOnly: true, must: true, scrolls: true } };
 
+// The panel's own controls: its header, whatever stands over its thread, and its box.
+const PANEL = {
+  c: THREAD.c,
+  q: { sel: '.ap-head button, .ap .hb-top button', must: true },
+};
+
 // A case: the scene, the tap, and the parts of the page that matter after it; `deskOnly`: not on the
-// phone; `panel`: with the assistant's panel open. `optionOf(card, n)` taps the n-th option (from 0)
-// of the n-th question card in the thread.
+// phone; `panel`: with the assistant's panel open; `inPanel`: the notice must stand within it.
+// `optionOf(card, n)` taps the n-th option (from 0) of the n-th question card in the thread.
 const optionOf = (card, option) => `.hb-ask >> nth=${card} >> .hb-opt >> nth=${option}`;
 const CASES = [
   { id: 'hablar-ask-first', scene: 'hablar', tap: optionOf(0, 1), targets: THREAD },
@@ -169,12 +175,15 @@ const CASES = [
     deskOnly: true,
   },
   { id: 'item-ask', scene: 'item-ask', tap: 'button.opt >> nth=1', targets: { ...ITEM_TITLE } },
+  // With the assistant's panel open the notice stands inside it, under its header (`inPanel`): it
+  // covers none of the panel's own controls. The thread is read under it, as under the phone's.
   {
     id: 'panel-ask',
     scene: 'panel',
     panel: true,
+    inPanel: true,
     tap: `.ap >> ${optionOf(0, 1)}`,
-    targets: THREAD,
+    targets: PANEL,
     deskOnly: true,
   },
   // B1 fix: the pills of the top bar (project, agents) are never covered, in part or whole, by a
@@ -205,13 +214,14 @@ const CASES = [
     deskOnly: true,
     extra: true,
   },
-  // With the assistant's panel open the pills are the panel's neighbours: the toast keeps left of it.
+  // With the assistant's panel open the notice leaves the bar (and its pills) for the panel.
   {
     id: 'pills-panel',
     scene: 'panel',
     panel: true,
+    inPanel: true,
     raise: { id: 'CAM-2', msg: 'aprobado · pasa a Hecho', undo: true },
-    targets: { ...PILLS, q: { sel: '.ap, .ap button', must: true } },
+    targets: { ...PILLS, ...PANEL },
     deskOnly: true,
     extra: true,
   },
@@ -397,6 +407,14 @@ async function runCase(browser, base, c, size) {
     await page.waitForTimeout(2000);
     const base_name = `${c.id}__${size.name}`;
     const rest = await page.evaluate(measureInPage, { targets });
+    if (c.inPanel) {
+      const panel = await page.locator('.ap').boundingBox();
+      const t = rest.toast;
+      if (!t || !panel || t.x < panel.x || t.x + t.w > panel.x + panel.width)
+        throw new Error(
+          `the notice is not inside the panel: ${JSON.stringify({ toast: t, panel })}`,
+        );
+    }
     // A target that found nothing is no check: the selector went, or the page is not the one meant.
     for (const [key, spec] of Object.entries(targets))
       if (spec.must && rest.found?.[key] === 0)
