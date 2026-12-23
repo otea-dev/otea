@@ -21,9 +21,10 @@ import { STARTED_BY } from './started-by.ts';
 // This is a guard against an agent signing in through Otea's own commands, not a wall: it tells who
 // started a command by the programs above it, and a process of the same user can read that user's
 // files (docs/security.md).
-export function agentRefusal(what: string, act?: string): string {
+// `desk`: whether the desk can do the act too.
+export function agentRefusal(what: string, act?: string, desk = true): string {
   if (act !== undefined)
-    return `${what} ${act}: it is the person's, and an agent never does it. Ask the person to run it in a terminal of their own, or to do it from the desk`;
+    return `${what} ${act}: it is the person's, and an agent never does it. Ask the person to run it in a terminal of their own${desk ? ', or to do it from the desk' : ''}`;
   return `${what} signs a browser in as the person, which is the person's: an agent never gets it from Otea. Ask the person to run it in a terminal of their own (otea open), or to open the desk from the Otea desktop app`;
 }
 
@@ -75,12 +76,13 @@ export async function personOnly(
   what: string,
   act?: string,
   without?: (path: string) => boolean,
+  desk = true,
 ): Promise<void> {
   const { who, why } = await whoAsks(input, without);
   if (who === 'person') return;
   const refusal =
     who === 'agent'
-      ? agentRefusal(what, act)
+      ? agentRefusal(what, act, desk)
       : who === 'detached'
         ? detachedRefusal(what, act, input.option('served-by') === 'desktop')
         : unreadableRefusal(what, act, why);

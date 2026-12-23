@@ -503,6 +503,7 @@ import {
 import { STARTED_BY } from './started-by.ts';
 import { statsText } from './stats.ts';
 import {
+  atRisk,
   dataTargets,
   purgeData,
   type RepoReport,
@@ -7035,7 +7036,7 @@ const UNINSTALL_LEFT =
 const uninstall: Command = {
   name: 'uninstall',
   summary:
-    "Take Otea's footprint off this computer, leave every repo it was set up in as it was before otea init, and tell what it removed. Repos (--only repos): in the repo here and in every repo and folder the registry links to a project (otea projects list), skipping, and saying so, one that is gone: the pre-push hook (only one marked as Otea's), the Claude Code hooks and allow rules an older Otea wrote, and Otea's block in AGENTS.md (the file goes when nothing else is in it). Machine (--only machine): this Otea home's background server (otea serve stop). Without --only, both. Your Otea data (the Otea home, and .otea in the repo) is never deleted unless --purge-data says so, and then it asks first (--yes confirms for a script); deleting it is the person's, refused to an agent. --dry-run lists every repo and file it would touch and changes nothing. The otea command itself goes with npm uninstall -g @otea/cli, or the desktop app's uninstaller",
+    "Take Otea's footprint off this computer, leave every repo it was set up in as it was before otea init, and tell what it removed. Repos (--only repos): in the repo here and in every repo and folder the registry links to a project (otea projects list), skipping, and saying so, one that is gone: the pre-push hook (only one marked as Otea's), the Claude Code hooks and allow rules an older Otea wrote, and Otea's block in AGENTS.md (the file goes when nothing else is in it). Machine (--only machine): this Otea home's background server (otea serve stop). Without --only, both. Your Otea data (the Otea home, and .otea in the repo) is never deleted unless --purge-data says so, and then it asks first (--yes answers that in a script the person runs, and is refused while agents are at work); the question names those agents, and a --local project's worktrees with what is not committed there; deleting it is the person's, refused to an agent and to a scheduled job, with --yes too. --dry-run lists every repo and file it would touch and changes nothing. The otea command itself goes with npm uninstall -g @otea/cli, or the desktop app's uninstaller",
   args: [],
   options: {
     only: { choices: ['repos', 'machine'], placeholder: 'repos|machine' },
@@ -7059,14 +7060,39 @@ const uninstall: Command = {
         'otea uninstall --purge-data',
         'deletes every project, with everything it holds',
         (path) => !canBeRead(path),
+        false,
       );
     }
     // The data is deleted only when asked for, and once the person (or --yes) has confirmed.
     const targets = purge ? dataTargets(home, cwd, repoScope) : [];
+    // What goes with it that the records do not say: who is at work now, and code not committed.
+    const risk = purge && !dryRun && targets.length > 0 ? atRisk(targets) : undefined;
+    const losses = [
+      ...(risk?.agents.length ? [`There are agents at work now: ${risk.agents.join(', ')}.`] : []),
+      ...(risk?.unread.length
+        ? [`Otea could not read whether agents are at work in ${risk.unread.join(', ')}.`]
+        : []),
+      ...(risk?.worktrees ?? []).map(
+        (folder) => `${folder} goes with it, with whatever is not committed there.`,
+      ),
+    ]
+      .map((line) => ` ${line}`)
+      .join('');
+    // As otea projects delete: --yes does not answer for agents at work, nor for a project that can
+    // be read and did not say. Damaged data says nothing, ever, so it goes on, told.
+    if (risk && flag('yes')) {
+      if (risk.agents.length > 0 || risk.unsure.length > 0) {
+        throw new CommandFailure(
+          'in_use',
+          `Nothing was deleted or changed.${losses} --yes does not answer for agents at work: run this without --yes and answer its question`,
+        );
+      }
+      if (losses !== '') input.warn(losses.trim());
+    }
     if (purge && !dryRun && targets.length > 0 && !flag('yes')) {
       const answer = await input
         .ask(
-          `Delete ${targets.join(' and ')}? It holds your boards, items and history and cannot be undone. Type "yes" to delete it: `,
+          `Delete ${targets.join(' and ')}? It holds your boards, items and history and cannot be undone.${losses} Type "yes" to delete it: `,
         )
         .catch((error: unknown) => {
           throw cancelled(error, 'Cancelled: nothing was deleted') ?? error;
@@ -7088,7 +7114,9 @@ const uninstall: Command = {
     if (purge && !dryRun && server?.failed && targets.length > 0) {
       throw new CommandFailure(
         'forbidden',
-        `${server.text}: the Otea data is in use, so nothing was deleted or changed; stop the server (otea serve stop), then run this again`,
+        server.unread
+          ? `Nothing was deleted or changed. ${server.text}`
+          : `${server.text}: the Otea data is in use, so nothing was deleted or changed; stop the server (otea serve stop), then run this again`,
       );
     }
     const steps: Step[] = [];
