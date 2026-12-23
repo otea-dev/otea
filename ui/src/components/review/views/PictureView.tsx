@@ -415,7 +415,11 @@ export function PictureView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each tap, once drawn
   useEffect(() => {
     if (link?.picked?.from !== 'list' || !litMark || !ready) return;
-    if (compact) return litRef.current?.scrollIntoView({ block: 'center' });
+    if (compact) {
+      // Never returned: a browser may answer with a promise, and React would call it as a cleanup.
+      litRef.current?.scrollIntoView({ block: 'center' });
+      return;
+    }
     // With room around it, so a point is not shown at the closest zoom.
     const around = 160;
     camera.show({
