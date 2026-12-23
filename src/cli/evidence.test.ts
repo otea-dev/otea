@@ -79,6 +79,17 @@ describe('attach', () => {
     expect((await otea('show', 'TASKS-1')).out).toContain('(not the file handed in)');
   });
 
+  it('says why it gives no path to a file it could not make a copy of', async () => {
+    await otea('attach', 'TASKS-1', 'test.log');
+    // A file stands where the copies go, so none can be made.
+    repo.write('.otea/files', '');
+
+    expect((await json('show', 'TASKS-1')).evidence[0].path).toBeUndefined();
+    expect((await otea('show', 'TASKS-1')).out).toContain(
+      '(no path: no copy of it could be made to read)',
+    );
+  });
+
   it('says when a diagram is outside the Mermaid flowchart Otea draws, and keeps it', async () => {
     repo.write('seq.mmd', 'sequenceDiagram\n  A->>B: hola\n');
     repo.write('flow.mmd', 'flowchart LR\n  A[Inicio] --> B[Fin]\n');

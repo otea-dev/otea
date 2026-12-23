@@ -29,7 +29,13 @@ import {
   useDiskHook,
 } from './disk.ts';
 import { sizeOf } from './disk-size.ts';
-import { attachEvidence, evidenceFile, evidenceReadPath, evidenceToServe } from './evidence.ts';
+import {
+  attachEvidence,
+  evidenceFile,
+  evidenceReadPath,
+  evidenceToServe,
+  namedReadCopy,
+} from './evidence.ts';
 import { remakePreviews, sweepFacts } from './facts.ts';
 import { createItem, showItem } from './items.ts';
 import { dropItem } from './next.ts';
@@ -206,6 +212,39 @@ describe('what is freed', () => {
     free(30);
     expect(stored(shared.sha256) && stored(said.sha256)).toBe(true);
     expect(freedAt(closed, shared.id)).toBeUndefined();
+  });
+
+  it('includes the copies read of what was attached to the conversation or a note that long ago', () => {
+    const file = (name: string) => [{ filename: name, bytes: Buffer.from(`bytes of ${name}`) }];
+    const said = postPersonMessage(project, { text: 'look', files: file('said.png') }, at(0));
+    const noted = captureToBandeja(project, { text: '', files: file('noted.png') }, at(0));
+    const fresh = captureToBandeja(project, { text: '', files: file('fresh.png') }, at(199));
+    const copyOf = (folder: string, { sha256, name }: { sha256: string; name: string }) => {
+      const copy = namedReadCopy(project.dataDir, folder, { sha256, filename: name });
+      if (!('path' in copy)) throw new Error(copy.problem);
+      return copy.path;
+    };
+    const one = (attached: { id: number; sha256: string; name: string; size: number }[]) => {
+      const [first] = attached;
+      if (!first) throw new Error('nothing attached');
+      return first;
+    };
+    const inTalk = one(said.message.attachments);
+    const inNote = one(noted.entry.attachments);
+    const recent = one(fresh.entry.attachments);
+    const old = [copyOf(`m${inTalk.id}`, inTalk), copyOf(`b${inNote.id}`, inNote)];
+    const kept = copyOf(`b${recent.id}`, recent);
+    const made = inTalk.size + inNote.size;
+
+    expect(view().plans[30]).toEqual({ items: 0, files: 0, bytes: 0, previews: made });
+    expect(free('never').gone).toBe(0);
+    expect(free(30).gone).toBe(made);
+    expect(old.map((path) => existsSync(path))).toEqual([false, false]);
+    expect(existsSync(kept)).toBe(true);
+    expect(view().freed).toEqual({ files: 0, bytes: made, at: NOW() });
+    // What was attached stays, and is copied again when it is read.
+    expect([inTalk, inNote].every(({ sha256 }) => stored(sha256))).toBe(true);
+    expect(existsSync(copyOf(`m${inTalk.id}`, inTalk))).toBe(true);
   });
 });
 
