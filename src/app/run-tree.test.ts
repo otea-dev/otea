@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runTree, Sanitizer } from './run-tree.ts';
+import { endTree, runTree, Sanitizer } from './run-tree.ts';
 
 // What a command prints is text and nothing else, however it was cut into chunks; and no process of a
 // command survives the one that started it, however that one ended.
@@ -64,6 +64,52 @@ describe('what a command prints', () => {
     );
     expect(out.code).toBe(0);
     expect(out.output).toBe('é ñ 漢 red ');
+  });
+});
+
+// macOS can miss a process that is being started while the group is signalled: the group here is a
+// stand-in that loses one member at each signal, as such a system would.
+describe('ending a command’s process group', () => {
+  const group = (members: number) => {
+    const left = { members, signals: 0 };
+    return {
+      left,
+      kill: (pid: number) => {
+        if (pid !== -123) throw new Error(`not the group: ${pid}`);
+        if (left.members === 0) throw new Error('ESRCH');
+        left.signals++;
+        left.members--;
+      },
+    };
+  };
+  const child = { pid: 123, kill: () => true };
+
+  it('goes on, before it returns, until none of it is left', () => {
+    const { left, kill } = group(3);
+
+    endTree(child, kill, 'darwin');
+
+    expect(left).toEqual({ members: 0, signals: 3 });
+  });
+
+  it('gives up after a short while on a group that never empties', () => {
+    const { left, kill } = group(Number.POSITIVE_INFINITY);
+    const from = Date.now();
+
+    endTree(child, kill, 'darwin');
+
+    expect(left.signals).toBeGreaterThan(1);
+    // Its own limit is half a second: the rest is what a busy machine may add.
+    expect(Date.now() - from).toBeLessThan(5_000);
+  });
+
+  // Elsewhere a group that only holds processes already ended still takes a signal.
+  it('signals once where the signal misses nothing', () => {
+    const { left, kill } = group(3);
+
+    endTree(child, kill, 'linux');
+
+    expect(left.signals).toBe(1);
   });
 });
 
