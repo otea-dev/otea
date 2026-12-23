@@ -263,12 +263,17 @@ const drawn = async (page, name) => {
   // Seen: it stays there for a moment.
   await sleep(1400);
 };
-// The whole of a card passes the screen: a tall one is seen no other way.
+// The whole of a card passes the screen: a tall one is seen no other way. It goes on until the
+// card's end stands over the column's foot padding: the stuck actions rest that far up, and until
+// then they cover the last lines of the content, which are not counted as seen.
 const through = async (page, name) => {
   for (let step = 0; step < 40; step++) {
     const more = await card(page, name).evaluate((el) => {
       const feed = el.closest('.rvp-feed');
-      const left = el.getBoundingClientRect().bottom - feed.getBoundingClientRect().bottom;
+      const foot =
+        feed.getBoundingClientRect().bottom -
+        Number.parseFloat(getComputedStyle(feed).paddingBottom);
+      const left = el.getBoundingClientRect().bottom - foot;
       if (left <= 1) return false;
       feed.scrollTop += Math.min(left, feed.clientHeight / 3);
       return true;
@@ -476,6 +481,8 @@ async function main() {
 
     // See each file, the recording frame by frame, the PDF's words.
     await walk(page, 'telefono-light');
+    // Walking the column is enough: the whole view, opened next, is not what counts a file.
+    assert.match(await pill(page), /todo visto/);
     await pdfText(page, 'telefono-light-pdf-texto');
     console.log(`after walking: ${await pill(page)}`);
     assert.match(await pill(page), /todo visto/);
