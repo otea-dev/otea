@@ -468,13 +468,7 @@ import { longPathNote } from './long-path.ts';
 import { durationText, itemWaitLimit } from './long-wait.ts';
 import { mergedOutside, mergedOutsideLine } from './merged-outside.ts';
 import { boardsOf, eventData, itemCollections, itemData, readableEvent } from './names.ts';
-import {
-  harnessOf,
-  isKnownHarness,
-  listProcesses,
-  watchOwner,
-  withoutTakenStarter,
-} from './owner.ts';
+import { listProcesses, watchOwner, workerHarness } from './owner.ts';
 import { personOnly, whoAsks } from './person-only.ts';
 import { PHONE_COMMANDS } from './phone.ts';
 import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
@@ -3999,14 +3993,12 @@ function noteHarnessOfOwner(
 
 async function lookUpWorkerHarness(input: Input, me: string): Promise<void> {
   const listed = await listProcesses(AbortSignal.timeout(WORKER_HARNESS_READ_MS));
-  const table = listed && { ...listed, rows: withoutTakenStarter(listed.rows, STARTED_BY) };
-  const pid = table && harnessOf(table.rows, STARTED_BY);
-  if (!table || pid === undefined || pid === process.pid) {
+  const harness = workerHarness(listed, STARTED_BY);
+  if (harness === undefined) {
     noteMiss(input.cwd, me);
     return;
   }
-  const known = isKnownHarness(table.rows, pid);
-  const started = table.rows.find((row) => row.pid === pid)?.started;
+  const { pid, known, started } = harness;
   withProject(input.cwd, (project) =>
     noteHarness(project.db, me, pid, systemClock, known, started),
   );

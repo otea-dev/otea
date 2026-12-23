@@ -28,13 +28,17 @@ export function agentRefusal(what: string, act?: string): string {
 }
 
 // What a command is told when Otea cannot place it. It says the person's, as the refusal above,
-// and what to do.
-export function detachedRefusal(what: string, act?: string): string {
+// and what to do. `app`: it is the server the desktop app starts, whose person reads this in the
+// app's own dialog.
+export function detachedRefusal(what: string, act?: string, app = false): string {
   const lost =
     "Otea cannot tell whose this command is (it may have been left running, started in the background or by a scheduled job), so it is not taken as the person's";
-  // A clock set back can make a terminal opened before look younger than what it started.
-  const clock =
-    "If this computer's clock was just set back, close the terminal completely and open it again";
+  // Processes started before a clock was set back read as younger than what they start afterwards,
+  // and one a terminal stands on may live as long as the person's session.
+  const still = 'if it is still refused, sign out of this computer and in again';
+  if (app)
+    return `${what} signs a browser in as the person, which is the person's. ${lost}. Quit the Otea app completely (from its icon or menu: closing the window may leave it running) and open it again; ${still}`;
+  const clock = `If this computer's clock was just set back, quit the terminal, or the Otea app, completely and open it again; ${still}`;
   if (act !== undefined)
     return `${what} ${act}: ${lost}. Run it yourself in a terminal window, or in your system's own terminal. ${clock}`;
   return `${what} signs a browser in as the person, which is the person's. ${lost}. Run it yourself in a terminal window or in your system's own terminal, or open the desk from the Otea desktop app. ${clock}`;
@@ -78,7 +82,7 @@ export async function personOnly(
     who === 'agent'
       ? agentRefusal(what, act)
       : who === 'detached'
-        ? detachedRefusal(what, act)
+        ? detachedRefusal(what, act, input.option('served-by') === 'desktop')
         : unreadableRefusal(what, act, why);
   throw new OteaError('forbidden', refusal);
 }

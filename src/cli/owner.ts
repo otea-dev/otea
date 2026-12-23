@@ -354,18 +354,37 @@ function isAgentProgram(row: ProcessRow, program: string): boolean {
 
 export type Who = 'person' | 'agent' | 'detached' | 'unknown';
 
-// The rows without `start`'s when it began after `self`: what started a process was there before
-// it. The same instant, as far as the system tells it, counts as before.
+// The rows without `start`'s when it is shown not to be what started `self`: the listing names
+// another parent for `self` (macOS and Linux change it when a parent ends), or it began after
+// `self`, since what started a process was there before it. The same instant, as far as the system
+// tells it, counts as before.
 export function withoutTakenStarter(
   rows: readonly ProcessRow[],
   start: number,
   self: number = process.pid,
 ): ProcessRow[] {
-  const own = rows.find((row) => row.pid === self)?.started;
+  const own = rows.find((row) => row.pid === self);
+  if (own === undefined) return [...rows];
   return rows.filter(
     (row) =>
-      row.pid !== start || own === undefined || row.started === undefined || row.started <= own,
+      row.pid !== start ||
+      (own.parent === start &&
+        (own.started === undefined || row.started === undefined || row.started <= own.started)),
   );
+}
+
+// The harness session a command started by `start` runs under, from a listing of the processes:
+// what is noted for a worker.
+export function workerHarness(
+  listed: ProcessTable | undefined,
+  start: number,
+): { pid: number; known: boolean; started: number | undefined } | undefined {
+  if (listed === undefined) return undefined;
+  const rows = withoutTakenStarter(listed.rows, start);
+  const pid = harnessOf(rows, start);
+  if (pid === undefined || pid === process.pid) return undefined;
+  const started = rows.find((row) => row.pid === pid)?.started;
+  return { pid, known: isKnownHarness(rows, pid), started };
 }
 
 // Whose a command started by `start` is, read up its whole chain: a script or a tool may stand
@@ -551,14 +570,9 @@ async function posixLister(
 
 // The processes, and whether each parent there is the real one (ownerChain's `complete`). `partial`:
 // the listing answered only in part: it does not say of this very command what it asks of every
-// process (when it started; outside Windows, its command line too), so it cannot say whose it is.
-// `starterTaken`: what is listed as the command's starter began after it and was left out.
-export type ProcessTable = {
-  rows: ProcessRow[];
-  complete: boolean;
-  partial?: boolean;
-  starterTaken?: boolean;
-};
+// process (when it started; outside Windows, its command line too). The person-only check takes such
+// a listing as not answered; the session guard still reads it.
+export type ProcessTable = { rows: ProcessRow[]; complete: boolean; partial?: boolean };
 
 function inPart(table: ProcessTable | undefined, commands: boolean): ProcessTable | undefined {
   const own = table?.rows.find((row) => row.pid === process.pid);
