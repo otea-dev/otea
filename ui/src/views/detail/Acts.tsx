@@ -789,6 +789,11 @@ export function Acts({
             </p>
           ) : null}
           {heard && !offline ? <Unheard hearing={heard} /> : null}
+          {/* Aprobar says the same beside a question as anywhere else; a changed file it does
+              not name is one the server refuses to approve. */}
+          {!offline && plan.primary ? (
+            <ReviewNotices item={item.id} notices={notices ?? []} />
+          ) : null}
           {!offline && (plan.primary || closeAs) ? (
             <div className="actions more">
               {plan.primary ? btn(plan.primary, 'text') : null}

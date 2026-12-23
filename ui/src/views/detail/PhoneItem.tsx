@@ -1104,6 +1104,7 @@ export function PhoneItem(p: PhoneItemProps) {
       notesOpen={null}
       onNotes={() => undefined}
       back={p.back}
+      notices={p.notices}
     />
   );
   return (
