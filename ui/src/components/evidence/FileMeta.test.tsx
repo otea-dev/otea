@@ -53,6 +53,10 @@ describe('the caption under Otea’s own diff', () => {
     const own = same('git diff main...cambio/x, as Otea computed it');
     expect(own).toContain(said);
     expect(own).not.toContain('as Otea computed it');
+    // Any other words are whoever wrote them, though they end the same.
+    expect(same('read it twice, as Otea computed it')).toContain(
+      'read it twice, as Otea computed it',
+    );
   });
 
   it('keeps an agent’s caption as the agent wrote it', () => {

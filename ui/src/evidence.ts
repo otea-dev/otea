@@ -48,6 +48,20 @@ export function latestFirst(evidence: readonly Evidence[]): Evidence[] {
   return [...evidence].sort((a, b) => b.id - a.id);
 }
 
+// The file a part opens on: the newest; of a round's diffs the branch's own (`diffOrigin`), also when
+// the agent attached another after it (D-492953). `roundOf`: the round each came in, when known.
+export function leadFile<T extends Pick<Evidence, 'id' | 'kind' | 'actor' | 'computed'>>(
+  evidence: readonly T[],
+  roundOf?: ReadonlyMap<number, number>,
+): T | undefined {
+  const [newest, ...older] = [...evidence].sort((a, b) => b.id - a.id);
+  if (!newest || diffOrigin(newest, evidence) !== 'agent') return newest;
+  const own = older.find(
+    (e) => roundOf?.get(e.id) === roundOf?.get(newest.id) && diffOrigin(e, evidence) === 'branch',
+  );
+  return own ?? newest;
+}
+
 export { type Viewport, viewportOf } from '../../src/core/viewport.ts';
 
 const VIEWPORTS: readonly Viewport[] = ['phone', 'tablet', 'desktop'];

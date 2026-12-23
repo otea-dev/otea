@@ -346,9 +346,15 @@ export function markedItems(
 
 // `unseen`: the files of the item still to be looked at, the ones the count of «not seen» holds. The
 // same bytes are seen once any file of them is, and only the one that stands for them is listed here.
-export type Status = { seen: boolean; verdict: Verdict | null; unseen: readonly number[] };
+// `unopened`: the same files with the repeats too, to say which of an item's sizes are still to see.
+export type Status = {
+  seen: boolean;
+  verdict: Verdict | null;
+  unseen: readonly number[];
+  unopened: readonly number[];
+};
 
-export const NONE: Status = { seen: false, verdict: null, unseen: [] };
+export const NONE: Status = { seen: false, verdict: null, unseen: [], unopened: [] };
 
 // Where an item stands: seen once every file it asks to look at was; flagged when any of its files
 // is; fine once all of them are said to be.
@@ -365,12 +371,12 @@ export function statusOf(item: ReviewItem, files: readonly HandInItem[]): Status
   const keyOf = (h: HandInItem) => markKey({ id: h.evidence, sha256: h.sha256 });
   const had = new Set(files.filter((h) => h.mark.seen).map(keyOf));
   const repeats = new Set(item.files.filter((f) => f.repeat).map((f) => f.id));
+  const left = asked.filter((h) => !had.has(keyOf(h)));
   return {
     seen: judged.every((h) => had.has(keyOf(h))),
     verdict,
-    unseen: asked
-      .filter((h) => !had.has(keyOf(h)) && !repeats.has(h.evidence))
-      .map((h) => h.evidence),
+    unseen: left.filter((h) => !repeats.has(h.evidence)).map((h) => h.evidence),
+    unopened: left.map((h) => h.evidence),
   };
 }
 

@@ -76,6 +76,63 @@ describe('the diffs of the branch, told apart on the item page', () => {
   });
 });
 
+// The branch's diff was the agent's own file, attached before another one of theirs: the part opened
+// on the other, the newest, and no longer on what lands.
+describe('the diff the part opens on', () => {
+  const attached = (id: number, filename: string, computed?: Evidence['computed']): Evidence => ({
+    id,
+    itemId: 'CAM-5',
+    role: 'single',
+    module: 'diff',
+    kind: 'diff',
+    filename,
+    contentType: 'text/x-diff',
+    size: 40,
+    sha256: '',
+    caption: null,
+    createdAt: `2026-01-0${id}T00:00:00Z`,
+    actor: { kind: 'agent', name: 'quill' },
+    channel: 'cli',
+    ...(computed ? { computed } : {}),
+  });
+  const entry = { id: 'diff', module: 'diff' } as LayoutEntry;
+  const real = attached(1, 'real.diff', { range: 'main...879ea8d', branch: 'cambio/x' });
+  const partial = attached(2, 'partial.diff');
+  const draw = (roundOf: ReadonlyMap<number, number>) => {
+    const html = renderToStaticMarkup(
+      <ItemReview.Provider value={{ roundOf }}>
+        <EvidenceModule entry={entry} evidence={[real, partial]} canWrite onRead={() => {}} />
+      </ItemReview.Provider>,
+    );
+    return {
+      picked: html.match(/<button[^>]*aria-pressed="true"[^>]*>.*?<\/button>/)?.[0],
+      read: html.match(/<button[^>]*\bev-read\b[^>]*>/)?.[0],
+    };
+  };
+
+  it('is the branch’s, though the agent attached another after it', () => {
+    const at = draw(
+      new Map([
+        [1, 1],
+        [2, 1],
+      ]),
+    );
+    expect(at.picked).toContain('real.diff');
+    expect(at.read).toContain('real.diff');
+  });
+
+  it('is never one of an earlier round', () => {
+    const at = draw(
+      new Map([
+        [1, 1],
+        [2, 2],
+      ]),
+    );
+    expect(at.picked).toContain('partial.diff');
+    expect(at.read).toContain('partial.diff');
+  });
+});
+
 // P3C-R3-7: only the reader took a note on a line; the diff on the item's page did not. While the
 // person reviews, a line of it takes one the same way: a click opens the reader there, picked.
 describe('the diff on the item page while it is reviewed', () => {

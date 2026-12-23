@@ -103,7 +103,7 @@ function byBytes(items: readonly HandInItem[]): HandInItem[][] {
 
 // The files that say again what another of `items` says, by their number: the one that stands for
 // them in a list is the first changed of them, else the first. A list gives the «not seen» dot only
-// to the one that stands, so its dots add up to what `progressOf` counts as unseen.
+// to the one that stands, so equal bytes never get two dots.
 export function repeatsOf(items: readonly HandInItem[]): ReadonlyMap<number, HandInItem> {
   const repeats = new Map<number, HandInItem>();
   for (const group of byBytes(items)) {

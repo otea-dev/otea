@@ -21,9 +21,12 @@ export function FileMeta({ evidence }: { evidence: Evidence }) {
   const fileUrl = useFileUrl();
   const marked = useMarkWord()(evidence);
   const { computed } = evidence;
-  // The caption `handoff --commit` writes says what the line under it says: once is enough.
-  const caption =
-    computed && evidence.caption?.endsWith(', as Otea computed it') ? null : evidence.caption;
+  // The caption `handoff --commit` writes says what the line under it says: once is enough. Only that
+  // one, word for word: any other words are whoever wrote them, and stay.
+  const written = computed
+    ? `git diff ${computed.range.split('...')[0]}...${computed.branch}, as Otea computed it`
+    : undefined;
+  const caption = evidence.caption === written ? null : evidence.caption;
   return (
     <>
       <p className="ev-meta">
