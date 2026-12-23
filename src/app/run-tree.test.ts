@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { endTree, runTree, Sanitizer } from './run-tree.ts';
+import { processStartNow } from './process-start.ts';
+import { endNoted, endTree, runTree, Sanitizer } from './run-tree.ts';
 
 // What a command prints is text and nothing else, however it was cut into chunks; and no process of a
 // command survives the one that started it, however that one ended.
@@ -156,6 +157,32 @@ describe.runIf(process.platform === 'win32')('a tree whose end taskkill does not
       }
     },
     30_000,
+  );
+
+  // With no handle, the id may be another process's by the time taskkill has failed: only the process
+  // noted with it is ended.
+  it.each([
+    ['the process noted', 0, 'ended'],
+    ['another by then', -60_000, 'runs'],
+  ])(
+    'ends by its id only the process noted, here %s',
+    async (_which, shift, left) => {
+      const child = sleeper();
+      try {
+        const gone = new Promise<string>((done) => child.once('exit', () => done('ended')));
+        const started = processStartNow(child.pid as number);
+        expect(started).toBeDefined();
+        onPath('', () =>
+          endNoted(child.pid as number, (started as number) + shift, processStartNow),
+        );
+        const wait = left === 'ended' ? 10_000 : 2_000;
+        const runs = new Promise((done) => setTimeout(done, wait, 'runs'));
+        expect(await Promise.race([gone, runs])).toBe(left);
+      } finally {
+        child.kill();
+      }
+    },
+    60_000,
   );
 
   // The command's watchdog is what ends its tree once Otea is gone: it is not ended in its place.
