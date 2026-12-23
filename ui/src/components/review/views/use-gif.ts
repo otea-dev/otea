@@ -32,6 +32,8 @@ type DecoderClass = new (init: { data: ArrayBuffer; type: string }) => Decoder;
 
 const decoderClass = () => (window as unknown as { ImageDecoder?: DecoderClass }).ImageDecoder;
 
+const LOADING: GifState = { state: 'loading' };
+
 // What the GIFs of one view hold of their shared limit, by who holds it.
 export type GifShare = Map<string, number>;
 
@@ -45,12 +47,16 @@ export function useGif(
   share: GifShare,
   who: string,
 ): GifState {
-  const [state, setState] = useState<GifState>({ state: 'loading' });
+  const [made, setMade] = useState<{ of: string; state: GifState }>({ of: '', state: LOADING });
   const id = file?.id;
   const size = file?.size ?? 0;
+  // What a state was made of. The frames of anything else are being closed by the effect below,
+  // in the same commit that would draw them: they are never handed out.
+  const of = `${url} ${id} ${size} ${served} ${phone} ${who}`;
   useEffect(() => {
+    const setState = (state: GifState) => setMade({ of, state });
     if (!url || id === undefined) {
-      setState((was) => (was.state === 'loading' ? was : { state: 'loading' }));
+      setState(LOADING);
       return;
     }
     let live = true;
@@ -74,7 +80,7 @@ export function useGif(
         const urlOf = (frame: number) => apiUrl(`/api/evidence/${id}/preview?frame=${frame + 1}`);
         return { state: 'ready', track, source: { kind: 'server', urlOf } };
       }
-      if (!live) return { state: 'loading' };
+      if (!live) return LOADING;
       const gif = {
         width: timing.width,
         height: timing.height,
@@ -105,7 +111,7 @@ export function useGif(
       }
       return { state: 'as-is', why: mv('gif.noDecoder') };
     };
-    setState({ state: 'loading' });
+    setState(LOADING);
     read().then(
       (next) => (live ? setState(next) : drop()),
       () => live && setState({ state: 'as-is', why: mv('gif.failed') }),
@@ -115,6 +121,6 @@ export function useGif(
       share.delete(who);
       drop();
     };
-  }, [url, id, size, served, phone, share, who]);
-  return state;
+  }, [url, id, size, served, phone, share, who, of]);
+  return made.of === of ? made.state : LOADING;
 }

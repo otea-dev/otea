@@ -4,7 +4,7 @@ import type { ReviewItem, Status } from '../model.ts';
 import { Glyph, ICON } from '../Rail.tsx';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
-import { Unshown, type Why } from './Unshown.tsx';
+import { Unshown, type UnshownLink, type Why } from './Unshown.tsx';
 
 // One card of the column: what the file is, its content at the card's width, and the word on it.
 // Far from the screen it keeps its height and draws nothing.
@@ -14,14 +14,26 @@ const FAILED =
   '[data-failed], .rv-cant[data-kind="failed"], .vw-wait[role="alert"], .rv-vnote[role="alert"], .ev-missing-note';
 const BROKEN = '.ev-offer';
 
-function failureIn(box: HTMLElement): { why: Why; link?: string } | undefined {
+type Failure = { why: Why; links: UnshownLink[] };
+
+// What the view offered to download, kept in reach while the card hides the view.
+const linksIn = (view: Element, selector: string): UnshownLink[] =>
+  [...view.querySelectorAll(selector)].map((a) => ({
+    href: a.getAttribute('href') ?? '',
+    label: a.textContent ?? '',
+  }));
+
+function failureIn(box: HTMLElement): Failure | undefined {
   const offer = box.querySelector(BROKEN);
-  if (offer) {
-    const link = offer.querySelector('a[href]')?.getAttribute('href') ?? undefined;
-    return { why: 'large', ...(link ? { link } : {}) };
-  }
-  return box.querySelector(`${FAILED}, [role="alert"]`) ? { why: 'failed' } : undefined;
+  if (offer) return { why: 'large', links: linksIn(offer, 'a[href]') };
+  const failed = box.querySelector(`${FAILED}, [role="alert"]`);
+  if (!failed) return undefined;
+  const why = failed.getAttribute('data-view-failed') === 'stale' ? 'stale' : 'failed';
+  return { why, links: linksIn(failed, 'a[download]') };
 }
+
+const same = (a: Failure | undefined, b: Failure | undefined): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 export function Card({
   item,
@@ -60,7 +72,7 @@ export function Card({
   foot?: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
-  const [failure, setFailure] = useState<{ why: Why; link?: string }>();
+  const [failure, setFailure] = useState<Failure>();
   const [tries, setTries] = useState(0);
   const drawn = near && !folded && !gone;
   // The height it had when last drawn, kept while it is not.
@@ -75,7 +87,7 @@ export function Card({
     if (!node || !drawn) return;
     const read = () => {
       const next = failureIn(node);
-      setFailure((was) => (was?.why === next?.why && was?.link === next?.link ? was : next));
+      setFailure((was) => (same(was, next) ? was : next));
     };
     read();
     const watch = new MutationObserver(read);
@@ -130,8 +142,8 @@ export function Card({
               {why ? (
                 <Unshown
                   why={why}
-                  link={failure?.link}
-                  onRetry={why === 'large' ? undefined : retry}
+                  links={failure?.links}
+                  onRetry={why === 'large' || why === 'stale' ? undefined : retry}
                 />
               ) : null}
               <div className="rvp-content" key={tries} hidden={!!why}>
