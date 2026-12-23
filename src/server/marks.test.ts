@@ -120,6 +120,35 @@ describe('marks over the API', () => {
     expect(item.evidence[0]?.marks).toEqual({ w: 320, h: 200, marks: [{ n: 1, ...ZONE }] });
   });
 
+  it('keeps them with a file added to an item, and refuses there what it refuses elsewhere', async () => {
+    const made = await call(
+      '/items',
+      form('item', { collection: 'tasks', fields: { title: 'Owl', description: 'd' } }, 0),
+    );
+    const { id } = (await made.json()) as { id: string };
+
+    const bad = await call(
+      `/items/${id}/evidence`,
+      form('evidence', [{ marks: marked({ ...ZONE, x: 221 }) }]),
+    );
+    expect(bad.status).toBe(422);
+    expect(await bad.text()).toContain('Not sent: mark 1 is outside shot-1.png');
+    expect(kept()).toEqual([0, 0, 0]);
+
+    const sent = await call(
+      `/items/${id}/evidence`,
+      form('evidence', [{}, { marks: marked(ZONE) }], 2),
+    );
+    expect(sent.status).toBe(201);
+    const item = (await (await call(`/items/${id}`)).json()) as {
+      evidence: { marks?: Marks }[];
+    };
+    expect(item.evidence.map((file) => file.marks)).toEqual([
+      undefined,
+      { w: 320, h: 200, marks: [{ n: 1, ...ZONE }] },
+    ]);
+  });
+
   it.each([
     [
       'too many in one send',
