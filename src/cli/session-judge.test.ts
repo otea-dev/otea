@@ -154,8 +154,6 @@ describe('the verdict on a caller read from the processes', () => {
 
   it('lets a new session take over once the noted harness is gone', () => {
     const gone = rows.filter((row) => row.pid !== 100);
-    // What started this command is not listed: it ended, so nothing places the command.
-    expect(judgeCaller(cli, callerIn(gone, 999)).verdict).toBe('other');
     // A new session's command stands below a harness of its own.
     const fresh = [
       ...gone,
@@ -163,6 +161,19 @@ describe('the verdict on a caller read from the processes', () => {
       { pid: 550, parent: 500, name: 'bash' },
     ];
     expect(judgeCaller(cli, callerIn(fresh, 550)).verdict).toBe('gone');
+  });
+
+  it('does not let a command whose starter is not listed take the name over', () => {
+    const gone = rows.filter((row) => row.pid !== 100);
+    expect(judgeCaller(cli, callerIn(gone, 999))).toEqual({ verdict: 'other', orphan: true });
+  });
+
+  // In a container the harness may be the first process: it places what it starts like any other.
+  it('lets what a known harness that is process 1 starts itself take over', () => {
+    const container: ProcessRow[] = [{ pid: 1, parent: 0, name: 'claude' }];
+    expect(judgeCaller(cli, callerIn(container, 1)).verdict).toBe('gone');
+    const system: ProcessRow[] = [{ pid: 1, parent: 0, name: 'init' }];
+    expect(judgeCaller(cli, callerIn(system, 1)).verdict).toBe('other');
   });
 
   // D-46af8a: what the killed harness left running (its shells, the rest of their command lines) is
