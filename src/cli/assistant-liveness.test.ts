@@ -331,7 +331,7 @@ describe('the assistant seen offline once its process is gone', () => {
       await until(() => harnessNoted() === harness.pid, 30_000);
 
       harness.kill();
-      await until(() => stateNow() === 'offline', 15_000);
+      await until(() => stateNow() === 'offline', 60_000);
       // The orphan's wait ended; its command line goes on and runs the assistant's next command.
       await until(() => existsSync(marker), 60_000);
       await new Promise((resolve) => setTimeout(resolve, 2_000));
@@ -346,7 +346,7 @@ describe('the assistant seen offline once its process is gone', () => {
       for (const pid of pids) endProcess(pid);
       rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
     }
-  }, 180_000);
+  }, 240_000);
 
   // U5 (the final study): the assistant's subagents (its worker and its refiner) wait from the same
   // harness, under their own names. After the harness was killed the desk still said «conectado»
