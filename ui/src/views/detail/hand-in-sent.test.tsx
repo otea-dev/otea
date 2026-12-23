@@ -228,3 +228,37 @@ describe('a refused act keeps its box, what was typed, and says why', () => {
     expect(alertIn('.p-pick')).not.toBe('');
   });
 });
+
+describe.each(surfaces)('a pick on $where', ({ phone }) => {
+  const start = async () => {
+    await open(phone);
+    if (phone) await press(buttonNamed(document.body, 'Elegir una opción…'));
+  };
+  const option = (letter: string) =>
+    document.querySelector<HTMLButtonElement>(`[data-option="${letter}"]`);
+  const take = async () => {
+    await press(document.querySelector<HTMLButtonElement>('.pick-ways [data-move="done"]'));
+    await settle();
+  };
+
+  it('says so when it is refused for a newer hand-in', async () => {
+    await start();
+    refusing();
+    await press(option('A'));
+    await take();
+
+    expect(document.body.textContent).toContain('llegó una entrega nueva desde que lo leíste');
+  });
+
+  it('is of the hand-in shown when another option was picked', async () => {
+    await start();
+    await press(option('A'));
+    await act(async () => {
+      handInAgain();
+    });
+    await press(option('B'));
+    await take();
+
+    expect(sent.map((one) => (one.body as { handoff: string }).handoff)).toEqual(['second']);
+  });
+});

@@ -167,6 +167,27 @@ describe('what the phone sends late', () => {
     });
   });
 
+  it('says an item that went to another step moved, not that something was handed in', async () => {
+    handIn();
+    const read = stamp().handoff;
+    const shown = await Promise.resolve(
+      server.app.request(
+        '/p/memory-aaaaaa/api/items/CRI-1',
+        { headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE } },
+        { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
+      ),
+    );
+    const to = ((await shown.json()) as { transitions: { to: string }[] }).transitions[0]?.to;
+    expect((await post('/items/CRI-1/move', { to, handoff: read })).status).toBe(200);
+
+    const refused = await post('/items/CRI-1/move', { to, handoff: read });
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: { details?: unknown } }).error.details).toEqual({
+      kind: 'moved_since',
+      item: 'CRI-1',
+    });
+  });
+
   it('says which of the two a note written now goes to: the work, or the review', () => {
     expect(stamp().phase).toBe('work');
     handIn();

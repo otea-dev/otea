@@ -335,3 +335,161 @@ describe('a reason typed for Devolver on the phone, refused', () => {
     window.localStorage.clear();
   });
 });
+
+// The refusal is of a newer hand-in: said so, never «look at what is missing».
+const newer = 'llegó una entrega nueva desde que lo leíste';
+
+describe.each([
+  { where: 'the desk', phone: false, box: '.notes textarea', form: '.notes' },
+  { where: 'the phone', phone: true, box: '.p-sb-area', form: '.p-sb-acts' },
+])('a move refused for a newer hand-in, on $where', (at) => {
+  const mountIt = async () => {
+    const shown: App = testApp({
+      collections: [errores],
+      phone: at.phone,
+      move: (id, to, reason = '', _toast, choice, handIn) =>
+        moveItem(id, to, reason, choice, handIn),
+    });
+    page = mount(
+      <AppTestProvider value={shown}>
+        <ToastHost />
+        <ItemSheet
+          item={{ ...item, handIn: 'first' }}
+          full={false}
+          nav={{ prev: false, next: false }}
+          onNav={() => undefined}
+          onFull={() => undefined}
+          onClose={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+    await settle();
+    refusing();
+  };
+
+  it('says so to Aprobar', async () => {
+    await mountIt();
+    await press(buttonNamed(document.body, 'Aprobar'));
+    // Asked first where the hand-in could not be read.
+    if (sent.length === 0) {
+      await new Promise((done) => setTimeout(done, 500));
+      await press(buttonNamed(document.body, '¿Aprobar igual?'));
+    }
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(document.body.textContent).toContain(newer);
+  });
+
+  it('says so to a reason typed for Devolver', async () => {
+    await mountIt();
+    await press(buttonNamed(document.body, 'Devolver…'));
+    await typeInto(document.querySelector(at.box), 'El último lobo se queda.');
+    await press(buttonNamed(document.querySelector(at.form) as HTMLElement, 'Devolver'));
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(document.body.textContent).toContain(newer);
+    window.localStorage.clear();
+  });
+});
+
+// An agent's question of the old kind, asked in its handoff and answered with a send-back.
+const question: ItemView = {
+  ...item,
+  type: 'with-options',
+  fields: { ...item.fields, options: '## A. Por el puente\n\n## B. Por el río' },
+  events: [
+    {
+      id: 1,
+      type: 'transitioned',
+      actor: { kind: 'agent', name: 'Scout' },
+      at: ago(5),
+      data: { from: 'fixing', to: 'verify', reason: '¿Por dónde cruzan?' },
+    },
+  ],
+};
+const withOptions = {
+  ...errores,
+  types: [
+    {
+      ...bug,
+      name: 'with-options',
+      fields: [...bug.fields, { name: 'options', module: 'options' }],
+    },
+  ],
+} as unknown as CollectionView;
+
+let askAgain = () => undefined as unknown;
+function Asking() {
+  const [handIn, setHandIn] = useState('first');
+  askAgain = () => setHandIn('second');
+  return (
+    <ItemSheet
+      item={{ ...question, handIn }}
+      full={false}
+      nav={{ prev: false, next: false }}
+      onNav={() => undefined}
+      onFull={() => undefined}
+      onClose={() => undefined}
+    />
+  );
+}
+
+describe('an answer typed to the agent’s question', () => {
+  const ask = async () => {
+    window.localStorage.clear();
+    const shown: App = testApp({
+      collections: [withOptions],
+      move: (id, to, reason = '', _toast, choice, handIn) =>
+        moveItem(id, to, reason, choice, handIn),
+    });
+    page = mount(
+      <AppTestProvider value={shown}>
+        <Asking />
+      </AppTestProvider>,
+    );
+    await settle();
+  };
+  const box = () => document.querySelector('.qa textarea');
+  const send = async () => {
+    await press(buttonNamed(document.querySelector('.qa') as HTMLElement, 'Responder'));
+    await settle();
+  };
+  const handed = () => sent.map((one) => (one.body as { handoff: string }).handoff);
+
+  it('says so when it is refused', async () => {
+    await ask();
+    refusing();
+    await typeInto(box(), 'Por el puente.');
+    await send();
+
+    expect(document.querySelector('.qa [role="alert"]')?.textContent).toContain(newer);
+    window.localStorage.clear();
+  });
+
+  it('is of the hand-in shown when it is written again after being erased', async () => {
+    await ask();
+    await typeInto(box(), 'Por el puente.');
+    await act(async () => {
+      askAgain();
+    });
+    await typeInto(box(), '');
+    await typeInto(box(), 'Por el río.');
+    await send();
+
+    expect(handed()).toEqual(['second']);
+  });
+
+  it('is of the hand-in shown when another option was picked', async () => {
+    await ask();
+    await press(buttonNamed(document.body, 'A · Por el puente'));
+    await act(async () => {
+      askAgain();
+    });
+    await press(buttonNamed(document.body, 'B · Por el río'));
+    await send();
+
+    expect(handed()).toEqual(['second']);
+  });
+});

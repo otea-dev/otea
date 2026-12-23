@@ -389,3 +389,68 @@ describe('a bulk send-back the server refuses', () => {
     expect(root.querySelector<HTMLInputElement>('.tnote input')?.value).toBe('Faltan las pruebas');
   });
 });
+
+// The item went to another step since it was ticked: said as that, not as a new delivery.
+let moveOn = () => undefined as unknown;
+
+function Moved() {
+  const [items, setItems] = useState([ticked('ERR-1', 'a'), ticked('ERR-2', 'b')]);
+  moveOn = () => setItems([{ ...ticked('ERR-1', 'c'), state: 'triaged' }, ticked('ERR-2', 'b')]);
+  return (
+    <Tray
+      items={items}
+      collection={errores}
+      onUntick={() => undefined}
+      onKeep={() => undefined}
+      onClear={() => undefined}
+    />
+  );
+}
+
+describe('a bulk move over an item that went to another step', () => {
+  const listed = async () => {
+    page = mount(
+      <AppTestProvider value={app}>
+        <ToastHost />
+        <Moved />
+      </AppTestProvider>,
+    );
+    await settle();
+    return page.root;
+  };
+
+  it('says that it moved', async () => {
+    const root = await listed();
+    await act(async () => {
+      moveOn();
+    });
+    await press(buttonNamed(root, 'Aprobar'));
+    await runThrough(2);
+
+    expect(sent.map((one) => one.url)).toEqual(['/api/items/ERR-2/move']);
+    expect(document.body.textContent).toContain('ERR-1 no se movió: pasó a otro paso');
+  });
+
+  it('says that it moved when the server is the first to know', async () => {
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? new Response(
+            JSON.stringify({
+              error: {
+                code: 'invalid_transition',
+                message: 'Not moved ERR-1: it went to another step since it was read.',
+                details: { kind: 'moved_since', item: 'ERR-1' },
+              },
+            }),
+            { status: 409, headers: { 'content-type': 'application/json' } },
+          )
+        : read(input, init),
+    );
+    const root = await listed();
+    await press(buttonNamed(root, 'Aprobar'));
+    await runThrough(2);
+
+    expect(document.body.textContent).toContain('ERR-1 no se movió: pasó a otro paso');
+  });
+});
