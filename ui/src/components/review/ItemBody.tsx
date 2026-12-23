@@ -1,4 +1,4 @@
-import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
+import { type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { viewportOf } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import type { Evidence } from '../../types.ts';
@@ -10,6 +10,7 @@ import { CantShow } from './views/CantShow.tsx';
 import { CodeView } from './views/CodeView.tsx';
 import { DataReview } from './views/DataView.tsx';
 import { DiagramView } from './views/DiagramView.tsx';
+import { lazyAgain } from './views/lazy-again.tsx';
 import { PictureView, type Src, type Variant } from './views/PictureView.tsx';
 import { ProseView } from './views/ProseView.tsx';
 import { VideoView } from './views/VideoView.tsx';
@@ -19,7 +20,9 @@ import { rv } from './words.ts';
 // The view of an item, by its kind: each one is the best way to look at what it is.
 
 // The PDF engine is heavy: it comes when a PDF is first looked at.
-const PdfView = lazy(() => import('./views/PdfView.tsx').then((m) => ({ default: m.PdfView })));
+const pdfView = lazyAgain(() =>
+  import('./views/PdfView.tsx').then((m) => ({ default: m.PdfView })),
+);
 
 function PictureItem({ item, compact }: { item: ReviewItem; compact: boolean }) {
   const fileUrl = useFileUrl();
@@ -230,12 +233,14 @@ function ViewOf({ item, compact }: { item: ReviewItem; compact: boolean }) {
       return <DataReview item={item} />;
     case 'video':
       return <VideoView item={item} compact={compact} />;
-    case 'pdf':
+    case 'pdf': {
+      const PdfView = pdfView();
       return (
         <Suspense fallback={<p className="rv-wait">{rv('opening')}</p>}>
           <PdfView item={item} compact={compact} />
         </Suspense>
       );
+    }
     default:
       return <OtherView item={item} />;
   }

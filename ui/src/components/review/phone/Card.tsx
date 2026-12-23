@@ -24,7 +24,8 @@ function failureIn(box: HTMLElement): { why: Why; link?: string } | undefined {
   if (!failed) return undefined;
   // What the view offered to download, kept in reach while the card hides the view.
   const link = failed.querySelector('a[download]')?.getAttribute('href');
-  return { why: 'failed', ...(link ? { link } : {}) };
+  const why = failed.getAttribute('data-view-failed') === 'stale' ? 'stale' : 'failed';
+  return { why, ...(link ? { link } : {}) };
 }
 
 export function Card({
@@ -130,7 +131,7 @@ export function Card({
                 <Unshown
                   why={why}
                   link={failure?.link}
-                  onRetry={why === 'large' ? undefined : retry}
+                  onRetry={why === 'large' || why === 'stale' ? undefined : retry}
                 />
               ) : null}
               <div className="rvp-content" key={tries} hidden={!!why}>

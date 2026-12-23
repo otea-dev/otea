@@ -1,10 +1,11 @@
 import { Icon } from '../../../kit/Icon.tsx';
+import { Reload } from '../views/Reload.tsx';
 import { mv } from '../words-media.ts';
 
 // A file that cannot be shown: why, what can be done and, where trying again may help, the button.
 // It is never counted as seen.
 
-export type Why = 'freed' | 'offline' | 'failed' | 'large';
+export type Why = 'freed' | 'offline' | 'failed' | 'large' | 'stale';
 
 export function Unshown({
   why,
@@ -30,6 +31,7 @@ export function Unshown({
         </b>
         <span>{mv(`unshown.${why}.then`)}</span>
       </p>
+      {why === 'stale' ? <Reload className="btn quiet" /> : null}
       {onRetry ? (
         <button type="button" className="btn quiet" onClick={onRetry}>
           {mv('unshown.retry')}
