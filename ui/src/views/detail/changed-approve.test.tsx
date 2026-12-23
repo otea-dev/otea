@@ -6,13 +6,15 @@ import { instantiate, requireTemplate } from '../../../../src/core/board/templat
 import { typeViews } from '../../../../src/core/views.ts';
 import { moveItem } from '../../api.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
-import { ago, officialType } from '../../derive/fixtures.ts';
+import { Triage } from '../../components/Triage.tsx';
+import { ago, item, officialType } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
 import {
   buttonNamed,
   type Mounted,
   mount,
+  nothingLeft,
   press,
   type Sent,
   settle,
@@ -287,6 +289,36 @@ describe.each([
     const reader = document.querySelector<HTMLElement>(phone ? '.rvp' : '.rv');
     expect(reader?.textContent).toContain('prueba-2.png');
     await click(phone ? '.rvp .btn.primary' : '.rv-approve');
+    expect(told()).toEqual([[2]]);
+  });
+});
+
+describe.each([
+  { where: 'the desk', phone: false },
+  { where: 'the phone', phone: true },
+])('Aprobar on a card of Review one by one with a changed file, on $where', ({ phone }) => {
+  it('names the file on the card, and says it was named', async () => {
+    const card = item({ id: 'CAM-3', title: 'Sensitivity check', updatedAt: ago(50) });
+    const view = {
+      ...review,
+      ...card,
+      transitions: [{ to: 'done', by: 'human', reasonRequired: false, turn: 'none' }],
+    } as ItemView;
+    sent = stubServer((path) => nothingLeft(path) ?? (path.endsWith('/CAM-3') ? view : undefined));
+    const app: App = testApp({
+      all: [card],
+      phone,
+      move: (id, to, reason = '', _toast, choice, on) => moveItem(id, to, reason, choice, on),
+    });
+    page = mount(
+      <AppTestProvider value={app}>
+        <Triage />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(notice()).toContain('prueba-2.png');
+    await press(buttonNamed(page.root, 'Aprobar'));
+    await frames();
     expect(told()).toEqual([[2]]);
   });
 });
