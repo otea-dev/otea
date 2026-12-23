@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { ago, item } from '../derive/fixtures.ts';
@@ -13,6 +13,7 @@ import {
   press,
   settle,
   stubServer,
+  typeInto,
 } from '../test-dom.tsx';
 import type { ItemView, Move } from '../types.ts';
 import { Triage } from './Triage.tsx';
@@ -130,5 +131,51 @@ describe('the card that comes up after a decision in Review one by one', () => {
     const root = await open();
 
     expect(buttonNamed(top(root) as HTMLElement, 'Approve')?.disabled).toBe(false);
+  });
+});
+
+// A reason is typed after the press: what goes with it is the hand-in the card showed at the press,
+// though the item was handed in again while it was typed and the card read it.
+const again: Move = { to: 'doing', by: 'human', reasonRequired: true, turn: 'agent' };
+let handIn = 'first';
+let changed = () => undefined as unknown;
+
+function Live() {
+  const [version, setVersion] = useState(1);
+  changed = () => setVersion((v) => v + 1);
+  return (
+    <AppTestProvider value={testApp({ all: [first], move, version })}>
+      <Triage />
+    </AppTestProvider>
+  );
+}
+
+describe('a send-back asked on a card of Review one by one', () => {
+  it('says the hand-in on the card when it was pressed, not one that came while it was typed', async () => {
+    handIn = 'first';
+    stubServer((path) => {
+      const asked = { ...view(first), handIn, transitions: [approve, again] };
+      return nothingLeft(path) ?? (path.endsWith('/CAM-3') ? asked : undefined);
+    });
+    page = mount(<Live />);
+    await settle();
+
+    await press(buttonNamed(top(page.root) as HTMLElement, 'Send back…'));
+    handIn = 'second';
+    await act(async () => {
+      changed();
+    });
+    await settle();
+    await typeInto(page.root.querySelector('.tri-notes textarea'), 'One plot is missing.');
+    await press(buttonNamed(page.root.querySelector('.tri-notes') as HTMLElement, 'Send back'));
+
+    expect(move).toHaveBeenCalledWith(
+      'CAM-3',
+      'doing',
+      'One plot is missing.',
+      expect.any(String),
+      undefined,
+      'first',
+    );
   });
 });

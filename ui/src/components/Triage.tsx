@@ -453,6 +453,8 @@ type CardProps = {
   register: (id: string, el: HTMLElement | null) => void;
   // to: one of the other moves (plan.more), made by its button, never by a swipe.
   onDecide: (kind: TriKind, reason?: string, from?: From, to?: string) => void;
+  // Told just before words of the notes box are decided with: the hand-in the box was opened on.
+  onWordsOn?: (handIn: string) => void;
   onOpen: () => void;
   // While you review it: a comment of the review on a file, as a blind pick leaves one.
   note?: ReaderNote | undefined;
@@ -552,6 +554,7 @@ export function TriCard({
   wordOf,
   register,
   onDecide,
+  onWordsOn,
   onOpen,
   note,
   now = Date.now(),
@@ -560,6 +563,13 @@ export function TriCard({
   const [notes, setNotes] = useState(false);
   // The other move the notes go with, when one asks for a reason; else they go with Devolver.
   const [noteFor, setNoteFor] = useState<Move | null>(null);
+  // The hand-in on the card when the box was opened: what goes with its words, however long they
+  // take to type.
+  const openedOn = useRef<string | undefined>(undefined);
+  const openNotes = () => {
+    if (!notes) openedOn.current = view?.handIn;
+    setNotes(true);
+  };
   const card = useRef<HTMLElement | null>(null);
   const drag = useRef<Drag | null>(null);
   const home = useRef<Flight | null>(null);
@@ -595,13 +605,13 @@ export function TriCard({
     if (!forward) return;
     setNoteFor(null);
     if (askFirst(how)) return;
-    if (forward.reasonRequired) setNotes(true);
+    if (forward.reasonRequired) openNotes();
     else onDecide('approve');
   };
   const sendBack = () => {
     if (!back) return;
     setNoteFor(null);
-    if (back.reasonRequired) setNotes(true);
+    if (back.reasonRequired) openNotes();
     else onDecide('send');
   };
   // An other move goes on as an approval does (onto the approved pile), asking its reason first
@@ -612,7 +622,7 @@ export function TriCard({
       return;
     }
     setNoteFor(move);
-    setNotes(true);
+    openNotes();
   };
 
   // The card follows the pointer; toward a side with no move it gives only a little.
@@ -690,7 +700,7 @@ export function TriCard({
     }
     home.current = springHome(el, x, vx);
     // A move that needs a reason is never made by a gesture: the card comes home and asks for it.
-    if (move) setNotes(true);
+    if (move) openNotes();
   };
   const onPointerUp = (e: PointerEvent<HTMLElement>) => {
     const d = drag.current;
@@ -844,6 +854,7 @@ export function TriCard({
         onSend={(reason) => {
           setNotes(false);
           setNoteFor(null);
+          if (openedOn.current !== undefined) onWordsOn?.(openedOn.current);
           if (noteFor) onDecide('approve', reason, undefined, noteFor.to);
           else onDecide('send', reason);
         }}
@@ -1217,7 +1228,11 @@ export function Triage() {
     };
   };
 
+  // The hand-in of the words about to be decided with, when a card's box gave them.
+  const wordsOn = useRef<string | undefined>(undefined);
   const decide = (kind: TriKind, reason = '', from?: From, to?: string) => {
+    const on = wordsOn.current;
+    wordsOn.current = undefined;
     if (!cur || flying.current) return;
     const id = cur;
     const it = known.current.get(id);
@@ -1259,19 +1274,21 @@ export function Triage() {
         : kind === 'approve'
           ? t('triage.toastApprove', { state })
           : t('triage.toastSend');
-      app.move(id, move.to, reason, msg, undefined, shown?.view?.handIn).catch((error: unknown) => {
-        toast({
-          msg: error instanceof Error ? error.message : t('common.failed'),
-          id,
-          fail: `move:${id}`,
+      app
+        .move(id, move.to, reason, msg, undefined, on ?? shown?.view?.handIn)
+        .catch((error: unknown) => {
+          toast({
+            msg: error instanceof Error ? error.message : t('common.failed'),
+            id,
+            fail: `move:${id}`,
+          });
+          // The words that went with it are kept where the item's page finds them (its send-back box
+          // reads this draft): the error goes when the person leaves, the words do not.
+          if (reason?.trim()) keepDraft(draftStore(), draftKeyOf(id, move.to), reason);
+          // A move that did not go through brings its card back, from the side it left by.
+          if (flying.current === id) failed.current.add(id);
+          else setPass((was) => (was ? triReturn(was, id) : was));
         });
-        // The words that went with it are kept where the item's page finds them (its send-back box
-        // reads this draft): the error goes when the person leaves, the words do not.
-        if (reason?.trim()) keepDraft(draftStore(), draftKeyOf(id, move.to), reason);
-        // A move that did not go through brings its card back, from the side it left by.
-        if (flying.current === id) failed.current.add(id);
-        else setPass((was) => (was ? triReturn(was, id) : was));
-      });
     }
     (out?.done ?? Promise.resolve()).then(() => {
       flying.current = null;
@@ -1311,6 +1328,9 @@ export function Triage() {
           else els.current.delete(key);
         }}
         onDecide={decide}
+        onWordsOn={(handIn) => {
+          wordsOn.current = handIn;
+        }}
         onOpen={() => app.openItem(id)}
         note={reviewNote(id, shown.view)}
         now={app.now}

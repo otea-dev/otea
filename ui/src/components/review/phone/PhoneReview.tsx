@@ -35,6 +35,7 @@ import {
 import { holdBackOnPhone } from '../../../phone/back.ts';
 import { useKeyboardInset } from '../../../phone/CaptureSheet.tsx';
 import type { Evidence } from '../../../types.ts';
+import { useDictation } from '../../../voice/Dictation.tsx';
 import type { ReaderDecide, ReaderNote } from '../../evidence/EvidenceViewer.tsx';
 import { isFreed } from '../../evidence/Freed.tsx';
 import type { ReaderPick } from '../../evidence/reader-pick.ts';
@@ -218,7 +219,11 @@ function Body({
   // ---- what is on the screen ----
   // The files drawn right now, by how many views hold each.
   const drawn = useRef(new Map<number, number>());
+  // Those a view said it could not show whole (a diff with a file past the limit), until drawn.
+  const shut = useRef(new Set<number>());
+  const cannot = useCallback((id: number) => void shut.current.add(id), []);
   const showing = useCallback((id: number) => {
+    shut.current.delete(id);
     drawn.current.set(id, (drawn.current.get(id) ?? 0) + 1);
     return () => {
       const left = (drawn.current.get(id) ?? 1) - 1;
@@ -639,8 +644,9 @@ function Body({
     }
     said(sending, text, { id, state: left.kind });
     drop(target);
-    // A note on a file its card cannot show does not make it seen.
-    if (!cant.has(sending.item.key)) see([sending.evidence.id].filter((e) => roundFiles.has(e)));
+    // A note on a file its card or its view cannot show does not make it seen.
+    const seenNow = [sending.evidence.id].filter((e) => roundFiles.has(e) && !shut.current.has(e));
+    if (!cant.has(sending.item.key)) see(seenNow);
     setComposer(null);
     return null;
   };
@@ -708,6 +714,7 @@ function Body({
     size: (item, label) =>
       setSizes((was) => (was[item.key] === label ? was : { ...was, [item.key]: label })),
     showing,
+    cannot,
     unseen: (id) => marked.some((h) => h.evidence === id && h.changed && !h.mark.seen),
     renderFile,
     focus,
@@ -1557,6 +1564,7 @@ function Body({
         {composer ? (
           <NoteBox
             key={composer.target}
+            name={`review-note:${task}:${composer.target}`}
             composer={composer}
             initial={drafts.get(composer.target)?.text ?? composer.edit?.text ?? ''}
             offline={offline}
@@ -1598,8 +1606,9 @@ function Sheet({
   );
 }
 
-// The sheet a note is written in, standing on the keyboard.
+// The sheet a note is written in, standing on the keyboard, typed or dictated.
 function NoteBox({
+  name,
   composer,
   initial,
   offline,
@@ -1609,6 +1618,8 @@ function NoteBox({
   onSave,
   onCancel,
 }: {
+  // Names the box for dictation: its item and the place the note is about.
+  name: string;
   composer: Composer;
   initial: string;
   offline: boolean;
@@ -1624,6 +1635,34 @@ function NoteBox({
   const [saving, setSaving] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   useGivenFocus(area);
+  // What the box holds, ahead of its drawing: dictated words come in one after another.
+  const held = useRef(text);
+  held.current = text;
+  const write = (value: string) => {
+    held.current = value;
+    setText(value);
+    onText(value);
+  };
+  const voice = useDictation({
+    field: area,
+    box: name,
+    onText: (change) => write(change(held.current)),
+  });
+  const save = () => {
+    if (!text.trim() || saving) return false;
+    setSaving(true);
+    setError(null);
+    void onSave(text.trim())
+      .catch(() => mv('phone.noQueue'))
+      .then((no) => {
+        if (!no) return;
+        setError(no);
+        setSaving(false);
+      });
+    return true;
+  };
+  // Pressed while it listens, it takes the words still to come along.
+  const submit = voice.sends(save);
   const quote =
     composer.anchor.t === 'lines' || composer.anchor.t === 'text'
       ? composer.anchor.quote
@@ -1632,16 +1671,9 @@ function NoteBox({
     <form
       className="rvp-sheet rvp-note rv-composer vw-ui"
       aria-label={rv('note.on')}
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        if (!text.trim() || saving) return;
-        setSaving(true);
-        setError(null);
-        const no = await onSave(text.trim()).catch(() => mv('phone.noQueue'));
-        if (no) {
-          setError(no);
-          setSaving(false);
-        }
+        submit();
       }}
     >
       <p>
@@ -1654,23 +1686,33 @@ function NoteBox({
         value={text}
         aria-label={rv('note.placeholder')}
         placeholder={rv('note.placeholder')}
-        onChange={(e) => {
-          setText(e.target.value);
-          onText(e.target.value);
-        }}
+        onChange={(e) => write(e.target.value)}
       />
       {older ? <p>{mv('phone.older')}</p> : null}
       {goes && !offline ? <p>{goes}</p> : null}
       {offline ? <p role="status">{mv('phone.offlineNote')}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       <div className="rvp-row">
-        <button type="button" className="btn quiet" onClick={onCancel}>
+        <button
+          type="button"
+          className="btn quiet"
+          onClick={() => {
+            voice.cancel();
+            onCancel();
+          }}
+        >
           {rv('note.cancel')}
         </button>
-        <button type="submit" className="btn primary" disabled={!text.trim() || saving}>
-          {rv('note.save')}
+        {voice.button}
+        <button
+          type="submit"
+          className="btn primary"
+          disabled={(!text.trim() && !voice.listening) || saving || voice.closing}
+        >
+          {voice.closing ? t('voice.sending') : rv('note.save')}
         </button>
       </div>
+      {voice.box}
     </form>
   );
 }

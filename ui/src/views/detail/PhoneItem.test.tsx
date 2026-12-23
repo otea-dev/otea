@@ -282,9 +282,10 @@ describe('reviewing an item on the phone', () => {
   it('says beside Aprobar how many attachments are still unopened, without holding the move', () => {
     setLanguage('es');
     const dock = render().slice(render().indexOf('class="p-dock"'));
-    expect(dock).toContain('Sin abrir: 2 de 2 adjuntos');
-    // The bar's short line counts the same files, «N de M»: the one count, never another.
+    // Said once, in the bar's words: its short line, and the same count whole for a screen reader.
     expect(dock).toContain('<span class="iv2-b-text">2 de 2 sin ver</span>');
+    expect(dock).toContain('2 de 2 archivos sin ver');
+    expect(dock).not.toContain('Sin abrir');
     expect(dock).toMatch(/<button[^>]*class="btn primary( [^"]*)?"(?![^>]*disabled)/);
   });
 
@@ -301,7 +302,7 @@ describe('reviewing an item on the phone', () => {
       ],
     };
     const dock = render(twin).slice(render(twin).indexOf('class="p-dock"'));
-    expect(dock).toContain('Sin abrir: 2 de 2 adjuntos');
+    expect(dock).toContain('<span class="iv2-b-text">2 de 2 sin ver</span>');
   });
 
   it('reads an item on an agent turn without a dock or a move', () => {

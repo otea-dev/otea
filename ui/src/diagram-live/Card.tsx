@@ -9,6 +9,7 @@ import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { MenuItem } from '../kit/pop/Menu.tsx';
 import { Pop } from '../kit/pop/Pop.tsx';
+import { useDictation } from '../voice/Dictation.tsx';
 import { Glyph, markTag } from './Box.tsx';
 import type { DiagramZone, EdgeStyle, Proposal } from './format.ts';
 import { kindWord } from './kinds.ts';
@@ -41,6 +42,8 @@ export type Said = {
 export type Asking = {
   // Where the question goes, in words.
   hint: string;
+  // Names the question's box for dictation: its item, file and box or arrow.
+  box: (t: Target) => string;
   words: (t: Target) => string;
   keep: (t: Target, text: string) => void;
   send: (t: Target, text: string) => Promise<boolean>;
@@ -96,6 +99,19 @@ function Question({
   useEffect(() => {
     if (focus) field.current?.focus({ preventScroll: true });
   }, []);
+  // What the box holds, ahead of its drawing: dictated words come in one after another.
+  const held = useRef(text);
+  held.current = text;
+  const write = (value: string) => {
+    held.current = value;
+    setText(value);
+    ask.keep(target, value);
+  };
+  const voice = useDictation({
+    field,
+    box: ask.box(target),
+    onText: (change) => write(change(held.current)),
+  });
   const send = async () => {
     if (!text.trim() || sending) return;
     setSending(true);
@@ -105,12 +121,18 @@ function Question({
     if (went) onDone(true);
     else setFailed(true);
   };
+  // Pressed while it listens, it takes the words still to come along.
+  const submit = voice.sends(() => void send());
   return (
     <form
       className="dl-composer"
       onSubmit={(e) => {
         e.preventDefault();
-        void send();
+        submit();
+      }}
+      // A key pressed on one of its buttons is no key of the diagram or of the review.
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation();
       }}
     >
       <textarea
@@ -119,17 +141,14 @@ function Question({
         rows={3}
         value={text}
         ref={field}
-        onChange={(e) => {
-          setText(e.target.value);
-          ask.keep(target, e.target.value);
-        }}
+        onChange={(e) => write(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === 'Escape') {
             e.preventDefault();
             onDone(false);
           }
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send();
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
         }}
       />
       <p className="dl-hint" role={failed ? 'alert' : undefined}>
@@ -141,16 +160,24 @@ function Question({
           size="sm"
           variant="text"
           onClick={() => {
+            voice.cancel();
             ask.keep(target, '');
             onDone(false);
           }}
         >
           {t('live.ask.cancel')}
         </Button>
-        <Button size="sm" variant="primary" type="submit" disabled={!text.trim() || sending}>
-          {t('live.ask.send')}
+        {voice.button}
+        <Button
+          size="sm"
+          variant="primary"
+          type="submit"
+          disabled={(!text.trim() && !voice.listening) || voice.closing || sending}
+        >
+          {voice.closing ? t('voice.sending') : t('live.ask.send')}
         </Button>
       </div>
+      {voice.box}
     </form>
   );
 }

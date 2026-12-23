@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { waitsOf } from '../actions.ts';
 import { moveItem } from '../api.ts';
 import { feedbackOf, frameLabel, toggleMark, verdictMoves } from '../compare.ts';
@@ -304,10 +304,14 @@ function Verdict({
   const [busy, setBusy] = useState(false);
   const { approve, sendBack } = verdictMoves(item.transitions, waitsOf(item));
   const feedback = feedbackOf(note, marks, t('compare.marked'));
+  // The hand-in on screen when the note was begun: typing it takes a while.
+  const begun = useRef<{ on: string | undefined } | null>(null);
   const move = (to: string, reason: string) => {
     setBusy(true);
     setError(undefined);
-    moveItem(item.id, to, reason).then(
+    const on = begun.current ? begun.current.on : item.handIn;
+    begun.current = null;
+    moveItem(item.id, to, reason, undefined, on).then(
       () => setBusy(false),
       (failure: unknown) => {
         setBusy(false);
@@ -337,7 +341,11 @@ function Verdict({
         rows={2}
         value={note}
         placeholder={t('compare.notePlaceholder')}
-        onChange={(event) => setNote(event.target.value)}
+        onChange={(event) => {
+          if (event.target.value === '') begun.current = null;
+          else begun.current ??= { on: item.handIn };
+          setNote(event.target.value);
+        }}
       />
       {error ? <p className="action-error t-small">{error}</p> : null}
       <div className="rd-verdict-actions">

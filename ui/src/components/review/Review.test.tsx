@@ -16,6 +16,8 @@ import {
   typeInto,
 } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
+import { installDictation } from '../../voice/controller.ts';
+import { fakeDictation, securePage } from '../../voice/testing.ts';
 import { DeskReader } from '../evidence/DeskReader.tsx';
 import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
 
@@ -488,5 +490,71 @@ describe('the review of a hand-in', () => {
     expect(alerts().join(' ')).toContain('La ronda 3 está lista');
     await press(buttonNamed(review(), 'Ver la ronda 3'));
     expect(review().querySelector('.rv-name')?.textContent).toBe('Revisión de la ronda 3');
+  });
+});
+
+// Dictation in the review's note box: the words go into the box as in the item's, nothing goes by
+// itself, and the review's keys do not judge from what dictation puts on the screen.
+describe('dictating a note of the desk review', () => {
+  let fake: ReturnType<typeof fakeDictation>;
+  const onSend = vi.fn(async () => true);
+  beforeEach(async () => {
+    securePage(vi, true);
+    fake = fakeDictation();
+    installDictation(fake.deps);
+    onSend.mockClear();
+    await open({ decision: decide(), note: { left: [], onSend, pending: () => true } });
+    await key('x');
+  });
+  afterEach(() => {
+    page?.unmount();
+    page = undefined;
+    installDictation(null);
+  });
+
+  const box = () => review().querySelector<HTMLTextAreaElement>('.rv-writing textarea');
+  const mic = () => review().querySelector<HTMLButtonElement>('.rv-writing .vc-mic');
+  const dictate = async () => {
+    await press(mic());
+    for (let i = 0; i < 400 && !review().querySelector('.vc-strip[data-kind="listening"]'); i++)
+      await settle();
+    await act(async () => fake.speak());
+    await settle();
+  };
+  const marksSent = () => sent.filter((one) => one.url.endsWith('/review-marks')).length;
+
+  it('writes the words in the box and sends nothing until the person does', async () => {
+    await dictate();
+    await press(mic());
+    for (let i = 0; i < 400 && !box()?.value; i++) await settle();
+
+    expect(box()?.value).toBe('mundo entero.');
+    expect(onSend).not.toHaveBeenCalled();
+    await press(buttonNamed(review(), 'Guardar nota'));
+    expect(onSend).toHaveBeenCalledWith('mundo entero.', expect.anything());
+  });
+
+  it('judges nothing by a key pressed on the microphone or on its stop', async () => {
+    await dictate();
+    const before = marksSent();
+    for (const at of [mic(), review().querySelector('.vc-stop')]) {
+      await act(async () => {
+        at?.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', bubbles: true }));
+        at?.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true }));
+      });
+      await settle();
+    }
+
+    expect(marksSent()).toBe(before);
+    expect(box()).not.toBeNull();
+  });
+
+  it('stops listening when the box is cancelled', async () => {
+    await dictate();
+    expect(fake.micOpen()).toBe(true);
+    await press(buttonNamed(review().querySelector('.rv-writing') as HTMLElement, 'Cancelar'));
+    await settle();
+
+    expect(fake.micOpen()).toBe(false);
   });
 });

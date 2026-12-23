@@ -29,7 +29,7 @@ import type { Span } from '../highlight.ts';
 import type { ReviewItem } from '../model.ts';
 import type { Anchor, ReviewNote } from '../notes.ts';
 import { linesPlace, placeAmong, textLines } from '../stale.ts';
-import { useTexts } from '../use-text.ts';
+import { drawLimit, useTexts } from '../use-text.ts';
 import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
@@ -205,6 +205,17 @@ function PagedCode({ item }: { item: ReviewItem }) {
         />
       </>
     );
+  // Many files are read and drawn one at a time, whatever the diff weighs; one file past the limit
+  // of a source file holds the page as that file would (5 MB stopped a desk 2 s, 20 MB 16 s).
+  const earlier = item.before?.kind === 'diff' ? item.before : undefined;
+  const large = [item.after, earlier].some((e) => e && e.size > drawLimit(e.filename));
+  if (large && state.entries.length === 1)
+    return (
+      <>
+        <FileNotes item={item} failed />
+        <TooLarge after={item.after} before={earlier} />
+      </>
+    );
   return <Diff item={item} source={state} />;
 }
 
@@ -343,7 +354,12 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
         if (whole) place = placeAmong(whole, anchor);
         else {
           const at = entries.findIndex((e) => e.path === pathOf(anchor));
-          const loaded = at < 0 ? undefined : await source.load(at).catch(() => null);
+          const of = entries[at];
+          const loaded = !of
+            ? undefined
+            : tooLarge(of) !== undefined
+              ? null
+              : await source.load(at).catch(() => null);
           // Nothing was compared: neither changed nor the same is said.
           place =
             loaded === null
@@ -402,10 +418,24 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
     review.size(item, label);
   }, [label, item, review]);
 
+  // A file of a diff past the limit of a source file holds the page as that file would, among others
+  // too: it is offered whole and its lines are never drawn. A file handed in whole was judged
+  // already (useTexts).
+  const limit = drawLimit(item.after.filename);
+  const tooLarge = (e: DiffEntry): number | undefined => {
+    const size = source.whole ? 0 : Math.max(e.size, source.earlierOf(e)?.size ?? 0);
+    return size > limit ? size : undefined;
+  };
+  const undrawn = visible.some((e) => tooLarge(e) !== undefined);
+  const { cannot } = review;
+  useEffect(() => {
+    if (undrawn) cannot?.(item.after.id);
+  }, [undrawn, cannot, item.after.id]);
+
   // Drawn: the file counts as seen if it stands. Not while the rounds are compared (what is new is
   // not all in sight yet), nor while a file's lines are on their way or could not be read.
   const { showing } = review;
-  const drawn = !comparing && waiting.size === 0 && failed.size === 0;
+  const drawn = !comparing && waiting.size === 0 && failed.size === 0 && !undrawn;
   useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
 
   // A note asked for from the list, or a line cited on the page: its file is opened and its line
@@ -525,6 +555,19 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
           {rv('code.sameFold', { count: same.length, prior })}
         </button>
       ) : null}
+      {/* Folded away as unchanged and too large to draw: said, since it was never on the screen. */}
+      {(hasPrior && onlyNew && scanned ? same : []).map((e) => {
+        const size = tooLarge(e);
+        return size === undefined ? null : (
+          <p key={e.path} className="rv-wait">
+            {cw('code.tooLargeSame', {
+              path: e.path,
+              mb: (size / (1024 * 1024)).toFixed(1),
+              prior,
+            })}
+          </p>
+        );
+      })}
       {source.gone.length > 0 ? (
         <section className="rv-gone" aria-label={cw('code.goneFiles', { n: prior })}>
           <h4>{cw('code.goneFiles', { n: prior })}</h4>
@@ -556,6 +599,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
                 source={source}
                 at={entries.indexOf(entry)}
                 entry={entry}
+                tooLarge={tooLarge(entry)}
                 eager={(g === 0 && i < 2) || entry.path === targetPath}
                 since={sinceNow(entry.path)}
                 prior={prior}
@@ -589,6 +633,8 @@ type FileProps = {
   source: DiffSource;
   at: number;
   entry: DiffEntry;
+  // Its size when it is past what a view draws.
+  tooLarge: number | undefined;
   eager: boolean;
   since: CodeFile['since'] | undefined;
   prior: number;
@@ -633,7 +679,10 @@ function FileSection(props: FileProps) {
   // Known once its lines are read: folded then, as what nobody writes is.
   const [long, setLong] = useState(false);
   const noted = props.placed.some((p) => p.earlier);
-  const opened = open ?? (noted || (!entry.generated && !long && !entry.binary));
+  const { tooLarge } = props;
+  const opened =
+    tooLarge === undefined && (open ?? (noted || (!entry.generated && !long && !entry.binary)));
+  const fileUrl = useFileUrl();
   const lines = entry.additions + entry.deletions;
   const why = entry.generated ? `code.generated.${entry.why}` : '';
   const reason = long
@@ -658,6 +707,7 @@ function FileSection(props: FileProps) {
           type="button"
           className="rv-fold"
           aria-expanded={opened}
+          disabled={tooLarge !== undefined}
           onClick={() => onOpen(!opened)}
         >
           <Icon name="chevron" />
@@ -701,7 +751,18 @@ function FileSection(props: FileProps) {
           <i className="rv-del">−{entry.deletions}</i>
         </span>
       </header>
-      {opened ? (
+      {tooLarge !== undefined ? (
+        <p className="rv-foldedrow">
+          {cw('code.tooLarge', { mb: (tooLarge / (1024 * 1024)).toFixed(1) })}{' '}
+          <a
+            className="btn quiet sm"
+            href={fileUrl(props.item.after)}
+            download={props.item.after.filename}
+          >
+            {cw('code.downloadDiff')}
+          </a>
+        </p>
+      ) : opened ? (
         <Lazy
           eager={props.eager}
           estimate={Math.min(20_000, (lines + entry.hunks * 7) * LINE + 8)}
