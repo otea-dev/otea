@@ -585,6 +585,158 @@ async function drag(page, id) {
   return { frames: frames.length, median: of(0.5), p95: of(0.95), worst: of(1) };
 }
 
+// The line of an arrow as it is drawn, in the world's own numbers.
+const arrowPath = (page, id) =>
+  page.locator(`.dl-wires .dl-edge[data-id="${id}"] .dl-line`).first().getAttribute('d');
+
+// How the camera stands: a drag of a handle is measured on the screen.
+const middleOf = async (locator) => {
+  const r = await locator.boundingBox();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+};
+const pull = async (page, from, by) => {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 12 });
+  await page.mouse.up();
+  await sleep(500);
+};
+
+// The handle nearest the middle of the list with nothing floating over it (the map, a card).
+async function reachable(page, handles) {
+  const count = await handles.count();
+  const order = Array.from({ length: count }, (_, i) => i).sort(
+    (a, b) => Math.abs(a - (count - 1) / 2) - Math.abs(b - (count - 1) / 2),
+  );
+  for (const i of order) {
+    const handle = handles.nth(i);
+    const free = await handle.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+    });
+    if (free) return handle;
+  }
+  await shot(page, 'failed');
+  throw new Error('no handle in reach');
+}
+
+// Of a big diagram: the longest arrow whose middle has nothing floating over it.
+const longArrow = (page) =>
+  page.evaluate(() => {
+    const found = [...document.querySelectorAll('.dl-wires .dl-edge[role="button"]')]
+      .map((el) => {
+        const line = el.querySelector('.dl-hit');
+        const long = line.getTotalLength();
+        const mid = line.getPointAtLength(long / 2).matrixTransform(line.getScreenCTM());
+        const under = document.elementFromPoint(mid.x, mid.y);
+        return { id: el.dataset.id, long, free: !!under?.closest('.dl-edge') };
+      })
+      .filter((x) => x.free)
+      .sort((a, b) => b.long - a.long);
+    return found[0]?.id;
+  });
+
+// The ground is dragged until the control stands where the small map is: it is still the thing
+// under the pointer there.
+async function neverUnderTheMap(page, selector) {
+  const by = await page.evaluate((wanted) => {
+    const centre = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    };
+    const view = document.querySelector('.dl-view').getBoundingClientRect();
+    const map = centre(document.querySelector('.dl-map'));
+    const at = centre(document.querySelector(wanted));
+    // A bare piece of the ground to drag from.
+    for (let y = view.top + 60; y < view.bottom - 60; y += 37)
+      for (let x = view.left + 60; x < view.right - 60; x += 41) {
+        const under = document.elementFromPoint(x, y);
+        if (!under?.closest('.dl-view')) continue;
+        if (under.closest('.dl-box,.dl-edge,.dl-float,.dl-map,.dl-grips,input,button')) continue;
+        return { from: { x, y }, by: { x: map.x - at.x, y: map.y - at.y }, map };
+      }
+    return null;
+  }, selector);
+  assert.ok(by, 'no bare ground to drag');
+  await pull(page, by.from, by.by);
+  const free = await page.evaluate((wanted) => {
+    const el = document.querySelector(wanted);
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+  }, selector);
+  if (!free) await shot(page, 'failed');
+  assert.ok(free, `${selector} is covered where the small map stands`);
+}
+
+// The arrow is shaped by hand: a stretch moved, and (the first time round) a new turn made, taken
+// out and given back. Answers the line as it was left.
+async function shapeArrow(page, id, { turns, prefix }) {
+  const automatic = await arrowPath(page, id);
+  await page.locator(`.dl-edge[role="button"][data-id="${id}"]`).focus();
+  await page.keyboard.press('Enter');
+  const grips = page.locator('.dl-grips');
+  await grips.locator('[data-kind="end"]').first().waitFor();
+  await sleep(900);
+  // A stretch, the middle one when the hand reaches it: across the way it lies.
+  const run = await reachable(page, grips.locator('[data-kind="run"]:not([data-under])'));
+  const level = (await run.getAttribute('data-lie')) === 'level';
+  await pull(page, await middleOf(run), level ? { x: 0, y: 44 } : { x: 44, y: 0 });
+  const moved = await arrowPath(page, id);
+  assert.notEqual(moved, automatic, 'the stretch did not move');
+  await page.locator('.dl-grip-auto').waitFor();
+
+  if (turns) {
+    const count = () => grips.locator('[data-kind="turn"]').count();
+    const before = await count();
+    const spot = await reachable(page, grips.locator('[data-kind="break"]'));
+    const flat = (await spot.getAttribute('data-lie')) === 'level';
+    await pull(page, await middleOf(spot), flat ? { x: 0, y: -40 } : { x: -40, y: 0 });
+    assert.ok((await count()) > before, 'no new turn was made');
+    const broken = await arrowPath(page, id);
+    // A double click on a turn takes it out, the pointer's own way.
+    for (let k = await count(); k > 0; k--) {
+      const at = await middleOf(grips.locator(`[data-grip="turn:${k}"]`));
+      await page.mouse.dblclick(at.x, at.y);
+      await sleep(400);
+      if ((await arrowPath(page, id)) !== broken) break;
+    }
+    assert.notEqual(await arrowPath(page, id), broken, 'no turn was taken out');
+    await page.keyboard.press('Control+z');
+    await sleep(500);
+    assert.equal(await arrowPath(page, id), broken, 'undo did not give the turn back');
+    console.log(`arrow ${id}: a stretch moved, a turn made, taken out and given back`);
+  }
+  const left = await arrowPath(page, id);
+  // Escape in the middle of a drag puts the arrow back and leaves the review where it was.
+  const held = await reachable(page, grips.locator('[data-kind="run"]:not([data-under])'));
+  const from = await middleOf(held);
+  const flat = (await held.getAttribute('data-lie')) === 'level';
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + (flat ? 0 : 36), from.y + (flat ? 36 : 0), { steps: 8 });
+  await sleep(300);
+  assert.notEqual(await arrowPath(page, id), left, 'the held stretch did not follow');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await sleep(500);
+  assert.equal(await arrowPath(page, id), left, 'Escape kept the drag');
+  await grips.locator('[data-kind="end"]').first().waitFor();
+  await neverUnderTheMap(page, '[data-grip-auto]');
+  await neverUnderTheMap(page, '[data-grip="end:to"]');
+  // All of it in sight.
+  await page.keyboard.press('0');
+  await sleep(1100);
+  await shot(page, `${prefix}flecha-1-handles-light`);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await sleep(700);
+  await shot(page, `${prefix}flecha-1-handles-dark`);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await sleep(700);
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  return left;
+}
+
 async function roundTrip(browser, server, scenario, phone, first_) {
   const { prefix, title, file } = scenario;
   console.log(`\n=== ${file} ===`);
@@ -642,6 +794,10 @@ async function roundTrip(browser, server, scenario, phone, first_) {
   console.log(
     `drag: ${held.frames} frames, median ${held.median} ms, p95 ${held.p95} ms, worst ${held.worst} ms`,
   );
+
+  // An arrow shaped by hand: layout, like the places.
+  const shapedId = scenario.boxes > 20 ? await longArrow(page) : scenario.arrow;
+  const shaped = await shapeArrow(page, shapedId, { turns: first_, prefix });
 
   // A note on a box, through the review's own composer.
   await boxOf(page, scenario.note).focus();
@@ -777,6 +933,7 @@ async function roundTrip(browser, server, scenario, phone, first_) {
 
   const shown = await otea(['show', item]);
   assert.match(shown, /qué ve la persona/, 'the note did not reach the agent');
+  assert.doesNotMatch(shown, /"via"|diagram_path/, 'the shape of an arrow reached the agent');
   assert.match(
     shown,
     new RegExp(`remove[^\\n]*${scenario.remove}|${scenario.remove}[^\\n]*remove`, 'i'),
@@ -850,6 +1007,8 @@ async function roundTrip(browser, server, scenario, phone, first_) {
     assert.equal(await boxOf(again.page, scenario.added).getAttribute('data-mark'), 'added');
     assert.equal(await boxOf(again.page, scenario.changed).getAttribute('data-mark'), 'changed');
     assert.deepEqual(await at(boxOf(again.page, scenario.move)), moved, 'the box lost its place');
+    assert.equal(await arrowPath(again.page, shapedId), shaped, 'the arrow lost its shape');
+    await shot(again.page, `${prefix}flecha-2-round2-${scheme}`);
     const big_ = await nameSize(again.page);
     assert.ok(big_ >= 10.8, `names open at ${big_}px`);
     const panel = again.page.locator('.dl-panel');
@@ -908,6 +1067,15 @@ async function roundTrip(browser, server, scenario, phone, first_) {
   const read = await nameSize(phone.page);
   assert.ok(read >= 10.8, `names open at ${read}px on the phone`);
   await shot(phone.page, `${prefix}8-phone-round2`);
+  // The phone draws the shape and has no handles.
+  assert.equal(await arrowPath(phone.page, shapedId), shaped, 'the phone lost the shape');
+  await phone.page.locator(`.dl-edge[role="button"][data-id="${shapedId}"]`).focus();
+  await phone.page.keyboard.press('Enter');
+  await sleep(700);
+  assert.equal(await phone.page.locator('[data-grip]').count(), 0, 'handles on the phone');
+  await shot(phone.page, `${prefix}flecha-3-phone`);
+  await phone.page.keyboard.press('Escape');
+  await sleep(500);
   const gap = await phone.page.evaluate(
     () =>
       document.querySelector('.rvp-full-body').getBoundingClientRect().bottom -

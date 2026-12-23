@@ -1,6 +1,7 @@
 // Arrows drawn as the lanes are: straight runs and small elbows, out of one side of a box and
 // into one side of another, passing around the boxes in between.
 
+import { type Hand, handPoints, pointAt } from './hand.ts';
 import type { Rect } from './layout.ts';
 import type { Point } from './model.ts';
 import type { EdgeFn, Side } from './shapes.ts';
@@ -29,10 +30,15 @@ export type Route = {
   d: string;
   // The arrowhead's strokes, at the far end.
   head: string;
-  label: Point & { vertical: boolean };
+  // Where the words go; `fixed` when the person put them there.
+  label: Point & { vertical: boolean; fixed?: true };
   // Where it leaves and where it comes in.
   ports: readonly [Port, Port];
+  // Its path is the person's.
+  hand?: true;
 };
+
+const NO_HANDS: ReadonlyMap<string, Hand> = new Map();
 
 // A side of a box, and the arrow's turn among those along it.
 type Port = { side: Side; rank: number };
@@ -338,13 +344,15 @@ function tangles(order: Order, paths: ReadonlyMap<string, Path>): number {
 // once routed, so two of them do not cross on their way out of a box or into it. `names` are the
 // zones' names, which no arrow runs through. While a box is held only its own arrows (`only`) are
 // routed, so that a move costs what they cost: each keeps the place it had in `before`, and the
-// order is looked at again when the box is let go.
+// order is looked at again when the box is let go. `hands` are the arrows the person shaped
+// (hand.ts): each keeps its place among the ports, so the others stay where they were.
 export function routeAll(
   boxes: ReadonlyMap<string, Shaped>,
   links: readonly Link[],
   only?: ReadonlySet<string>,
   names: readonly Rect[] = [],
   before?: ReadonlyMap<string, Route>,
+  hands: ReadonlyMap<string, Hand> = NO_HANDS,
 ): Map<string, Route> {
   const ends = new Map<string, End[]>();
   const chosen = new Map<string, [Side, Side]>();
@@ -412,7 +420,11 @@ export function routeAll(
       if (!s || !a || !b) continue;
       const obstacles = inTheWay(l);
       const lane = (a.slot + b.slot) * 7;
-      const points = between(a.p, s[0], b.p, s[1], obstacles, lane, !!only);
+      // While held, a shaped arrow needs no way of its own: its shape is put on it below.
+      const points =
+        only && hands.get(l.id)?.path
+          ? [a.p, b.p]
+          : between(a.p, s[0], b.p, s[1], obstacles, lane, !!only);
       drawn.set(l.id, { id: l.id, points, obstacles });
     }
     return drawn;
@@ -433,7 +445,15 @@ export function routeAll(
       drawn = again;
     }
   }
-  const paths = [...drawn.values()];
+  // The person's shapes go on once the order is found, so it is the same with and without them.
+  const paths = [...drawn.values()].map((path): Path => {
+    const shape = hands.get(path.id)?.path;
+    const link = shape && links.find((l) => l.id === path.id);
+    if (!shape || !link) return path;
+    const a = boxes.get(link.from) as Shaped;
+    const b = boxes.get(link.to) as Shaped;
+    return { ...path, points: handPoints(shape, a, b).points, hand: true };
+  });
   // While a box is held only its arrows are drawn again: apart from the rest, they stay as found.
   if (!only) separate(paths);
   const ports = new Map<string, Port>();
@@ -441,18 +461,35 @@ export function routeAll(
     for (const [rank, e] of list.entries())
       ports.set(`${e.id}|${e.end}`, { side: sideOf(key), rank });
   const out = new Map<string, Route>();
-  for (const { id, points } of paths)
+  for (const { id, points, hand } of paths) {
+    const along = hands.get(id)?.label;
     out.set(id, {
       points,
       d: rounded(points),
       head: arrowhead(points),
-      label: labelAt(points),
+      label: along === undefined ? labelAt(points) : { ...pointAt(points, along), fixed: true },
       ports: [ports.get(`${id}|0`) as Port, ports.get(`${id}|1`) as Port],
+      ...(hand ? { hand } : {}),
     });
+  }
   return out;
 }
 
-type Path = { id: string; points: Point[]; obstacles: readonly Obstacle[] };
+// One arrow under the pointer, with the shape it is being given: drawn from what it stood as, so no
+// other arrow is looked at. What `routeAll` draws of the same shape.
+export function reshapedRoute(route: Route, hand: Hand, a: Shaped, b: Shaped): Route {
+  const points = hand.path ? handPoints(hand.path, a, b).points : route.points;
+  const along = hand.label;
+  return {
+    ...route,
+    ...(hand.path
+      ? { points, d: rounded(points), head: arrowhead(points), hand: true as const }
+      : {}),
+    label: along === undefined ? labelAt(points) : { ...pointAt(points, along), fixed: true },
+  };
+}
+
+type Path = { id: string; points: Point[]; obstacles: readonly Obstacle[]; hand?: true };
 // One straight run: at `c` across, from `lo` to `hi` along.
 type Run = { id: string; c: number; lo: number; hi: number };
 
@@ -513,11 +550,16 @@ function separate(paths: readonly Path[]): void {
         return true;
     return false;
   };
-  for (const { id, points } of paths) {
+  for (const { id, points, hand } of paths) {
     keep(id, points[0] as Point, points[1] as Point);
     keep(id, points[points.length - 2] as Point, points[points.length - 1] as Point);
+    // A path drawn by hand stays as it is: all of it is taken before the others look for room.
+    if (hand)
+      for (let i = 1; i < points.length - 2; i++)
+        keep(id, points[i] as Point, points[i + 1] as Point);
   }
-  for (const { id, points, obstacles } of paths) {
+  for (const { id, points, obstacles, hand } of paths) {
+    if (hand) continue;
     for (let i = 1; i < points.length - 2; i++) {
       const before = points[i - 1] as Point;
       const p = points[i] as Point;
@@ -616,7 +658,17 @@ export function spreadLabels(
       lines.add(r, { id, r });
     }
   const out = new Map<string, Point>();
+  // Words the person placed stay there, and the others keep off them.
+  for (const [id, { label }] of routes) {
+    if (!label.fixed) continue;
+    const text = words.get(id) ?? '';
+    const w = text ? wordsWidth(text) : 22;
+    const box = { x: label.x - w / 2, y: label.y - 8, w, h: 15 };
+    taken.add(box, box);
+    out.set(id, { x: label.x, y: label.y });
+  }
   for (const [id, route] of routes) {
+    if (route.label.fixed) continue;
     const text = words.get(id) ?? '';
     const pins = pinned.get(id) ?? 0;
     if (!text && !pins) continue;
