@@ -202,7 +202,22 @@ describe('setup for agents', () => {
         "If your harness must restart or reload to load the server, ask the person for it now, before you go on, and to reopen this same conversation with your harness's resume option, if it has one, so you keep what was said; Otea keeps every item and board draft either way.",
       );
       expect(out.trimEnd().split('\n').at(-1)).toMatch(/^Then run otea connect --check/);
-      // p6: a harness's permission mode blocked git push and git worktree add mid-flow.
+      // In a new project Otea does the git work: allowing otea is all there is to ask.
+      expect(out).toContain(
+        "Have your harness allow, for this project: otea (its commands and its MCP tools). That is enough: Otea makes each agent's copy and lands what the person approves (docs/working-with-agents.md, «What your harness must allow», has examples).",
+      );
+      expect(out).not.toContain('git push');
+    });
+
+    // p6: a harness's permission mode blocked git push and git worktree add mid-flow.
+    it('asks for git too where the agents do the git work themselves', async () => {
+      const project = openProject(repo.dir);
+      // A project from before the setting has no row of it.
+      project.db.exec('DELETE FROM paperwork');
+      project.db.close();
+
+      const { out } = await otea('connect');
+
       expect(out).toContain(
         "Have your harness allow, for this project: otea (its commands and its MCP tools); and, only for boards that work on branches or push, git worktree add and git push (Otea's pre-push hook still checks each push) (docs/working-with-agents.md, «What your harness must allow», has examples).",
       );
