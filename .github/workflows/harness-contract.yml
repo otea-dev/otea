@@ -1,0 +1,130 @@
+name: Harness contract
+
+# The connectors (src/harness) against the newest published version of each agent Otea can start, so
+# that an update that breaks one is seen before a person meets it. The agents answer from a model of
+# ours (scripts/harness/model-stub.mjs): no account, no secret, no cost. Antigravity takes no other
+# model and is not checked here. What broke is told to the owner in an issue assigned to them
+# (.github/scripts/harness-report.mjs), which GitHub emails.
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+  # A change to the connectors or to the check itself tries it, and tells nobody.
+  pull_request:
+    paths:
+      - src/harness/**
+      - scripts/harness/**
+      - .github/workflows/harness-contract.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harness-contract-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: contract (${{ matrix.agent.id }}, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # A job for each: one that hangs, or that is not what it says, takes no other with it.
+        agent:
+          - { id: claude, npm: "@anthropic-ai/claude-code" }
+          - { id: codex, npm: "@openai/codex" }
+          - { id: opencode, npm: "@opencode/cli" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # What runs here is whatever was published today: it shares no cache with other workflows.
+          package-manager-cache: false
+      - run: npm ci --omit=dev
+      # Codex runs its commands in a sandbox (bubblewrap) that needs user namespaces, which GitHub's
+      # Ubuntu refuses: without this its commands never run, and that is no fault of Codex's.
+      - name: Let the sandbox of the agents work
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      # In a folder of its own, outside the checkout. One that cannot be installed is said as that.
+      - name: Install the newest published version
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.agent.npm }}
+        run: |
+          for wait in 0 30 90; do
+            sleep "$wait"
+            npm install --prefix "$RUNNER_TEMP/harness" --no-audit --no-fund "$PACKAGE@latest" && break
+          done
+      # One that never answers takes 90 seconds a turn, twice: about 40 minutes.
+      - name: Check it against the contract
+        id: check
+        timeout-minutes: 45
+        shell: bash
+        env:
+          AGENT: ${{ matrix.agent.id }}
+          SYSTEM: ${{ matrix.os }}
+        run: >-
+          npm run -s check:harness -- "$AGENT" --twice --root "$RUNNER_TEMP/harness"
+          --out "harness-$SYSTEM-$AGENT.json" 2>&1 | tee "harness-$SYSTEM-$AGENT.txt"
+      # So that who fixes it knows which version to compare with, and that it is the update at all.
+      - name: Find the last version that works
+        if: ${{ failure() && steps.check.outcome == 'failure' }}
+        timeout-minutes: 25
+        shell: bash
+        env:
+          AGENT: ${{ matrix.agent.id }}
+          PACKAGE: ${{ matrix.agent.npm }}
+          SYSTEM: ${{ matrix.os }}
+        run: >-
+          node --disable-warning=ExperimentalWarning scripts/harness/last-good.mjs
+          "$AGENT" "$PACKAGE" "harness-$SYSTEM-$AGENT.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: harness-${{ matrix.os }}-${{ matrix.agent.id }}
+          path: harness-${{ matrix.os }}-${{ matrix.agent.id }}.*
+          # A job run again leaves its new result.
+          overwrite: true
+          if-no-files-found: ignore
+
+  # Every day, broken or not: the issue of what works again is closed. Only this job may write, and it
+  # runs no code of the agents'.
+  report:
+    needs: check
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # None when the check ended before it ran: the report says that nothing was looked at.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: harness-*
+          path: results
+          merge-multiple: true
+      - name: Tell the owner what broke, or close what works again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SYSTEMS: ubuntu-latest windows-latest
+        run: node .github/scripts/harness-report.mjs results
