@@ -16,12 +16,29 @@ const ALLOWED: Record<string, string> = {
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CALL = /(?<![.\w])(spawn|spawnSync|execFile|execFileSync|exec|execSync|fork|nodeSpawn)\(/g;
 
-function sources(dir: string): string[] {
+function files(dir: string, wanted: (name: string) => boolean): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : sources(path);
-    return /\.ts$/.test(entry.name) && !/\.(test|d)\.ts$/.test(entry.name) ? [path] : [];
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : files(path, wanted);
+    return wanted(entry.name) ? [path] : [];
   });
+}
+const sources = (dir: string) =>
+  files(dir, (name) => /\.ts$/.test(name) && !/\.(test|d)\.ts$/.test(name));
+
+// The object a place in the text stands in, from its opening brace to the matching one.
+function objectAt(text: string, at: number): string {
+  let from = at;
+  for (let depth = 0; from > 0; from--) {
+    if (text[from] === '}') depth++;
+    if (text[from] === '{' && depth-- === 0) break;
+  }
+  let to = at;
+  for (let depth = 0; to < text.length; to++) {
+    if (text[to] === '{') depth++;
+    if (text[to] === '}' && depth-- === 0) break;
+  }
+  return text.slice(from, to + 1);
 }
 
 // The text of the call from its opening parenthesis to the matching one.
@@ -48,6 +65,31 @@ describe('child processes on Windows', () => {
         if (`${name}:${call.includes('osascript') ? 'osascript' : ''}` in ALLOWED) continue;
         const line = text.slice(0, match.index).split('\n').length;
         missing.push(`${name}:${line} ${match[1]}(…) has no windowsHide`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  // src/test-hide-consoles.ts hides what a test starts itself, not what a program the test writes
+  // starts in its turn. A detached child always has a console of its own, so each one flashed a
+  // window on the desktop of whoever ran the tests.
+  it('every detached child of a test or of a script hides its console window, also inside a program written as text', () => {
+    const tests = ['src', 'desktop/src', 'test', 'scripts', 'site/scripts'].flatMap((dir) =>
+      files(
+        join(ROOT, dir),
+        (name) => /\.(ts|mjs|js)$/.test(name) && name !== 'hide-consoles.test.ts',
+      ),
+    );
+    const missing: string[] = [];
+    for (const file of tests) {
+      const name = relative(ROOT, file).replaceAll('\\', '/');
+      // It holds the options of the browser's opener, which hides nothing on purpose.
+      if (name in ALLOWED || name === 'src/cli/opener.test.ts') continue;
+      const text = readFileSync(file, 'utf8');
+      for (const match of text.matchAll(/\bdetached: true\b/g)) {
+        const options = objectAt(text, match.index);
+        if (!options.includes('stdio') || options.includes('windowsHide: true')) continue;
+        missing.push(`${name}:${text.slice(0, match.index).split('\n').length}`);
       }
     }
     expect(missing).toEqual([]);

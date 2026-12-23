@@ -163,6 +163,7 @@ describe('the model in its own process', () => {
       `import { fork } from 'node:child_process';
        const child = fork(${JSON.stringify(busy)}, [], {
          detached: true,
+         windowsHide: true,
          stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
          execArgv: ${JSON.stringify(NODE_ARGS)},
        });
