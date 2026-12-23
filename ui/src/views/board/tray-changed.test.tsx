@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moveItem } from '../../api.ts';
 import { AppTestProvider } from '../../app/context.tsx';
@@ -55,13 +55,15 @@ const view = (id: string): ItemView => ({
   missing: [],
   evidence: [],
   relations: [],
-  ...(id === 'ERR-1' ? { altered: [{ id: 3, filename: 'run.log' }] } : {}),
+  ...(changed && id === 'ERR-1' ? { altered: [{ id: 3, filename: 'run.log' }] } : {}),
 });
 
 let page: Mounted | undefined;
 let sent: Sent[];
+let changed = true;
 
 beforeEach(() => {
+  changed = true;
   setLanguage('en');
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
   sent = stubServer((path) => {
@@ -83,6 +85,23 @@ const app = testApp({
   collections: [errores],
   move: (id, to, reason = '', _toast, choice) => moveItem(id, to, reason, choice),
 });
+
+let handInAnew = () => undefined as unknown;
+
+// The tray over one ticked item that its agent can hand in again.
+function Board() {
+  const [handIn, setHandIn] = useState('a');
+  handInAnew = () => setHandIn('b');
+  return (
+    <Tray
+      items={[{ ...row('ERR-1'), handIn }]}
+      collection={errores}
+      onUntick={() => undefined}
+      onKeep={() => undefined}
+      onClear={() => undefined}
+    />
+  );
+}
 
 describe('a bulk approval over an item with a changed file', () => {
   it('leaves it out, says why, and approves the rest', async () => {
@@ -108,5 +127,22 @@ describe('a bulk approval over an item with a changed file', () => {
       await settle();
     }
     expect(sent).toEqual([{ method: 'POST', url: '/api/items/ERR-2/move', body: { to: 'fixed' } }]);
+  });
+
+  it('asks again about an item that was handed in anew', async () => {
+    page = mount(
+      <AppTestProvider value={app}>
+        <Board />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(page.root.textContent).toContain('ERR-1 is not approved from here');
+
+    changed = false;
+    await act(async () => {
+      handInAnew();
+    });
+    await settle();
+    expect(page.root.textContent).not.toContain('ERR-1 is not approved from here');
   });
 });
