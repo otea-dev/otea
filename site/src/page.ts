@@ -96,14 +96,14 @@ export const page: Record<Lang, Page> = {
     appUnsignedLink: 'Cómo abrirlos',
     thenTitle: 'Después, preséntale Otea a tu agente',
     works:
-      'Sirve con Claude Code, Codex, OpenCode, Gemini CLI, Antigravity y cualquier agente con terminal. Los agentes también pueden usar MCP; el asistente necesita una terminal.',
+      'Sirve con Claude Code, Codex, OpenCode, Gemini CLI, Antigravity y cualquier agente con terminal. Los agentes también pueden usar MCP; el asistente que abres tú necesita una terminal.',
     after: [
-      'En el escritorio, abre Asistente (o pulsa «Conectar asistente») y pulsa «Copiar el texto»; en una terminal lo imprime `otea prompt --role assistant`.',
-      'Pégalo en una sesión nueva de tu agente, en la carpeta del proyecto, y si pide permiso para `otea`, dáselo. En un proyecto nuevo Otea prepara la copia de cada agente e integra lo que apruebas; `git worktree add` y `git push` solo hacen falta si eso lo hacen los agentes.',
-      'Tarda uno o dos minutos en leer el proyecto antes de responder.',
+      'En el escritorio, abre Asistente (o pulsa «Conectar asistente»), elige tu agente entre los que hay en tu equipo y pulsa Conectar. Otea lo abre con tu propia cuenta y tu plan, y le escribes ahí mismo.',
+      '¿Prefieres abrirlo tú? Pulsa «Copiar el texto» (en una terminal lo imprime `otea prompt --role assistant`), pégalo en una sesión nueva de tu agente, en la carpeta del proyecto, y si pide permiso para `otea`, dáselo. En un proyecto nuevo Otea prepara la copia de cada agente e integra lo que apruebas; `git worktree add` y `git push` solo hacen falta si eso lo hacen los agentes.',
+      'Lee el proyecto antes de responder por primera vez.',
       'Cuéntale cómo trabajas, con detalle: arma los tableros a tu medida y tú los publicas.',
     ],
-    installNote: 'Otea no arranca agentes por su cuenta.',
+    installNote: 'Otea no arranca ningún agente por su cuenta: solo el que tú eliges.',
     fullGuide: 'Guía de instalación',
 
     yesTitle: 'Te sirve si…',
@@ -165,14 +165,14 @@ export const page: Record<Lang, Page> = {
     appUnsignedLink: 'How to open them',
     thenTitle: 'Then introduce your agent to Otea',
     works:
-      'Works with Claude Code, Codex, OpenCode, Gemini CLI, Antigravity and any agent with a shell. Agents can use MCP too; the assistant needs a shell.',
+      'Works with Claude Code, Codex, OpenCode, Gemini CLI, Antigravity and any agent with a shell. Agents can use MCP too; an assistant you open yourself needs a shell.',
     after: [
-      'On the desk, open Assistant (or press “Connect assistant”) and press “Copy the text”; in a terminal, `otea prompt --role assistant` prints it.',
-      'Paste it into a new session of your agent, in the project folder, and if it asks to run `otea`, allow it. In a new project Otea makes each agent’s copy and lands what you approve; `git worktree add` and `git push` are only needed if the agents do that themselves.',
-      'It takes a minute or two to read the project before it answers.',
+      'On the desk, open Assistant (or press “Connect assistant”), choose your agent among the ones on your computer and press Connect. Otea opens it with your own account and plan, and you write to it right there.',
+      'Would you rather open it yourself? Press “Copy the text” (in a terminal, `otea prompt --role assistant` prints it), paste it into a new session of your agent, in the project folder, and if it asks to run `otea`, allow it. In a new project Otea makes each agent’s copy and lands what you approve; `git worktree add` and `git push` are only needed if the agents do that themselves.',
+      'It reads the project before it first answers.',
       'Tell it how you work, in detail: it drafts boards to fit you, and you publish them.',
     ],
-    installNote: 'Otea doesn’t start agents on its own.',
+    installNote: 'Otea starts no agent on its own: only the one you choose.',
     fullGuide: 'Install guide',
 
     yesTitle: 'It’s for you if…',

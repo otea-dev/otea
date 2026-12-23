@@ -556,7 +556,7 @@ Three origins, one folder structure:
   - `otea wait --turn agent` blocks until something is waiting for the agent, or a note from the human waits on an item it holds. Harnesses that run background commands and resume the agent when they exit (e.g. Claude Code) use it directly.
   - Otherwise the agent polls `otea list --turn agent`, on its own loop or on a schedule the playbook suggests to the user.
   - On a fresh session, the playbook's first step is `otea list --turn agent`.
-  - Otea never spawns agents.
+  - Otea never spawns the agents that take items, nor the refiner. The one program it starts is the project's assistant, only once the person connected it directly.
 
 ## 12. Integration contract
 

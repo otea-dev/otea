@@ -115,4 +115,4 @@ The six examples below show `command` and `args` as `<command>` and `["<main>", 
   }
   ```
 
-An assistant needs a shell besides the server: it runs `otea prompt` for the texts it gives the workers and the refiner (`prompt` has no tool), and keeps `otea wait --assistant` listening in the background, which a tool call that ends cannot do. A worker or a single agent can work over MCP alone.
+An assistant needs a shell besides the server: it runs `otea prompt` for the texts it gives the workers and the refiner (`prompt` has no tool) and, connected by hand, keeps `otea wait --assistant` listening in the background, which a tool call that ends cannot do. A worker or a single agent can work over MCP alone.

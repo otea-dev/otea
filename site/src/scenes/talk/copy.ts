@@ -2,7 +2,7 @@
 // the desk shows in the scene, or something README / docs/working-with-agents.md says (SITE-SPEC §3, Truth first):
 //   - Talk is the conversation with the assistant, whose living mark shows whether it listens or thinks   README
 //   - a request becomes items on the boards (`otea create --from-message`), tied to the message          docs/working-with-agents.md
-//   - Otea starts no agent; the assistant, a session of your own agent, launches one per board that has work as a
+//   - Otea starts no worker; the assistant, a session of your own agent, launches one per board that has work as a
 //     background subagent, or tells you how many sessions to open when your harness cannot       README, docs/working-with-agents.md
 //   - it never does an item itself, and what closes an item or lands code is never relayed               README
 // The assistant's own lines on the screen («Listo: dejé tres tareas…») are what an assistant says there (the
