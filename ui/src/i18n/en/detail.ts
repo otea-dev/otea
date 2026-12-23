@@ -693,6 +693,8 @@ export const detail = {
   'sheet.asked': '{agent} asked',
   'sheet.evidence': 'Evidence',
   'sheet.attach': 'Attach',
+  'sheet.attachTitle': 'Attach to {id}',
+  'sheet.attachHint': 'Open a picture to mark what you want to point at.',
   'sheet.attached': {
     one: 'You attached {file} to {id}.',
     other: 'You attached {count} files to {id}.',

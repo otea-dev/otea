@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ItemChoice } from '../../../../src/core/board/choices.ts';
 import { isClosed, positionOf } from '../../../../src/core/board/engine.ts';
 import { attachFiles } from '../../api.ts';
@@ -8,12 +8,14 @@ import { EvidenceModule } from '../../components/evidence/EvidenceModule.tsx';
 import { isFreed } from '../../components/evidence/Freed.tsx';
 import { ItemReview } from '../../components/evidence/item-evidence.ts';
 import { Pic } from '../../components/evidence/Pic.tsx';
+import { canMark, withMarks } from '../../components/mark/marks.ts';
 import { OptionsModule } from '../../components/OptionsModule.tsx';
 import { RoundsModule } from '../../components/RoundsModule.tsx';
 import { agoText } from '../../derive/when.ts';
 import { evidenceOf, latestFirst, leftovers, moduleTitle } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
+import { type FileDraft, tooLarge } from '../../intake-files.ts';
 import { type DetailBlock, detailBlocks, slotData } from '../../item-types.ts';
 import { announce, Button, cleared, toast } from '../../kit/index.ts';
 import { moduleFor } from '../../modules/registry.ts';
@@ -21,6 +23,7 @@ import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import type { BoardRounds } from '../../rounds.ts';
 import type { Evidence, ItemView, LayoutEntry, TypeView } from '../../types.ts';
+import { AttachStage } from './AttachStage.tsx';
 import type { EvidenceGaps as Gaps } from './board-item.ts';
 import type { Facts } from './facts.ts';
 import { distinctFiles } from './phone-review.ts';
@@ -558,25 +561,37 @@ function NoneThisRound({ entry, files }: { entry: LayoutEntry; files: readonly E
 // The person adds a file to the item as it stands (ONB-18): a screenshot of what is wrong before a
 // send-back, a log to go with a note. On a board it stays with the item, outside the parts the
 // agents hand; the agent sees it in show among the other files.
+// With a picture among them, what was picked waits in a dialog where it can be marked.
 export function AttachFile({ id }: { id: string }) {
   const input = useRef<HTMLInputElement>(null);
-  const send = (list: FileList | null) => {
-    const files = [...(list ?? [])];
-    if (input.current) input.current.value = '';
-    if (files.length === 0) return;
-    attachFiles(id, files).then(
-      () => {
+  const [drafts, setDrafts] = useState<readonly FileDraft[]>([]);
+  const [sending, setSending] = useState(false);
+  const send = (list: readonly FileDraft[]) =>
+    withMarks(list)
+      .then(async ({ files, marks }) => {
+        await attachFiles(id, files, marks);
         // The file stands in the item's Evidence: only a reader of the screen is told.
         announce(t('sheet.attached', { count: files.length, file: files[0]?.name ?? '', id }));
         cleared(`attach:${id}`);
-      },
-      (error: unknown) =>
+        return true;
+      })
+      .catch((error: unknown) => {
         toast({
           msg: t('sheet.attachFailed', { why: error instanceof Error ? error.message : '' }),
           id,
           fail: `attach:${id}`,
-        }),
-    );
+        });
+        return false;
+      });
+  const pick = (list: FileList | null) => {
+    const picked = [...(list ?? [])].map((file, at) => ({
+      key: String(at),
+      file,
+      role: 'single' as const,
+    }));
+    if (input.current) input.current.value = '';
+    if (picked.some(({ file }) => canMark(file.name) && !tooLarge(file))) setDrafts(picked);
+    else if (picked.length > 0) void send(picked);
   };
   return (
     <>
@@ -588,7 +603,20 @@ export function AttachFile({ id }: { id: string }) {
         type="file"
         multiple
         hidden
-        onChange={(event) => send(event.currentTarget.files)}
+        onChange={(event) => pick(event.currentTarget.files)}
+      />
+      <AttachStage
+        id={id}
+        drafts={drafts}
+        sending={sending}
+        onDrafts={setDrafts}
+        onSend={() => {
+          setSending(true);
+          void send(drafts).then((sent) => {
+            setSending(false);
+            if (sent) setDrafts([]);
+          });
+        }}
       />
     </>
   );
