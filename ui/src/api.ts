@@ -452,18 +452,18 @@ export async function fetchDiagramLayout(
 }
 
 // null puts a box back where the drawing places it, and takes an arrow's shape back. Of the arrows
-// only those sent change.
+// only those sent change. Answers the arrows whose shape was not kept; the rest was.
 export async function postDiagramLayout(
   id: string,
   file: string,
   positions: Record<string, { x: number; y: number } | null>,
   paths?: Record<string, KeptHand | null>,
-): Promise<void> {
-  await post(`/api/items/${encodeURIComponent(id)}/diagram-layout`, {
-    file,
-    positions,
-    ...(paths ? { paths } : {}),
-  });
+): Promise<string[]> {
+  const { refused } = await post<{ refused?: string[] }>(
+    `/api/items/${encodeURIComponent(id)}/diagram-layout`,
+    { file, positions, ...(paths ? { paths } : {}) },
+  );
+  return refused ?? [];
 }
 
 // How the person chose the boxes and arrows of a diagram to look, kept beside their places.

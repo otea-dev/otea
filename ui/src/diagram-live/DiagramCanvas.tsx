@@ -274,8 +274,6 @@ export function DiagramCanvas({
     onHand && movable && chosenEdge !== undefined && shapeable?.has(chosenEdge)
       ? chosenEdge
       : undefined;
-  // Shapes go along with boxes only for who may keep them.
-  const carries = !!onHand;
   const shapingNow = useRef(shaping);
   shapingNow.current = shaping;
   // The handles keep their size on screen: the zoom the camera rests at.
@@ -496,15 +494,13 @@ export function DiagramCanvas({
       // All of them: setting overlapping runs apart looks at every arrow.
       const rects = new Map<string, Shaped>();
       for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)));
-      const going = carries
-        ? new Map([...handed, ...carried(edges, handed, movedBy(positions, moves))])
-        : handed;
+      const going = new Map([...handed, ...carried(edges, handed, movedBy(positions, moves))]);
       for (const [id, r] of routeAll(rects, edges, undefined, names, undefined, going)) {
         const was = s.edges.get(id);
         if (was) s.edges.set(id, { ...was, d: r.d });
       }
     },
-    [edges, boxes, names, handed, positions, carries],
+    [edges, boxes, names, handed, positions],
   );
 
   useImperativeHandle(
@@ -719,14 +715,13 @@ export function DiagramCanvas({
       const attached = new Set(
         edges.filter((e) => held.has(e.from) || held.has(e.to)).map((e) => e.id),
       );
-      const going =
-        carries && handed.size
-          ? new Map([...handed, ...carried(edges, handed, movedBy(positions, at))])
-          : handed;
+      const going = handed.size
+        ? new Map([...handed, ...carried(edges, handed, movedBy(positions, at))])
+        : handed;
       for (const [id, r] of routeAll(moved, edges, attached, names, routes, going))
         write(el, id, r);
     },
-    [boxes, edges, names, routes, handed, positions, carries],
+    [boxes, edges, names, routes, handed, positions],
   );
 
   // ---- shaping an arrow ----

@@ -882,7 +882,11 @@ describe('an arrow shaped by hand', () => {
 
     await keydown(box(root, 'api'), 'ArrowRight');
 
-    expect(shaped).toEqual([{ e1: { ...made, path: { ...path, via: [268] } } }]);
+    const there = [
+      { x: 8, y: 0 },
+      { x: 508, y: 200 },
+    ];
+    expect(shaped).toEqual([{ e1: { ...made, places: there, path: { ...path, via: [268] } } }]);
     expect(line(root)).toContain('Q268 ');
   });
 
@@ -970,6 +974,53 @@ describe('an arrow shaped by hand', () => {
 
     expect(line(root)).toContain('Q260');
     expect(said(root)).toBe('');
+  });
+
+  it('is saved again when its box is carried into another zone and the change proposed', async () => {
+    const zoned: DiagramDoc = {
+      ...trio,
+      zones: [...trio.zones, { id: 'front', label: 'Front' }],
+      nodes: trio.nodes.map((n) => (n.id === 'cache' ? { ...n, zone: 'front' } : n)),
+    };
+    const saved = { ...places, cache: { x: 600, y: 600 } };
+    const { root, shaped } = await open({ ...same, saved, shapes: kept }, {}, zoned);
+
+    // The room has no size here, so a few pixels of the pointer carry the box far.
+    await hold(box(root, 'api'), 'pointerdown', 0);
+    await hold(box(root, 'api'), 'pointermove', 54);
+    await hold(box(root, 'api'), 'pointerup', 54);
+    const propose = buttonIn(root, 'Propose the change');
+    expect(propose).toBeDefined();
+    await act(async () => propose?.click());
+    await settle();
+
+    const again = sent(shaped) as { places?: { x: number }[]; path: unknown } | undefined;
+    expect(again?.path).toEqual(path);
+    expect(again?.places?.[0]?.x).toBeGreaterThan(400);
+    expect(said(root) ?? '').not.toContain('An arrow you shaped');
+  });
+
+  it('is saved again when undo takes back a box that a zone change had carried', async () => {
+    const zoned: DiagramDoc = {
+      ...trio,
+      zones: [...trio.zones, { id: 'front', label: 'Front' }],
+      nodes: trio.nodes.map((n) => (n.id === 'cache' ? { ...n, zone: 'front' } : n)),
+    };
+    const saved = { ...places, cache: { x: 600, y: 600 } };
+    const { root } = await open({ ...same, saved, shapes: kept }, {}, zoned);
+    // A step that no shape is about, so that there is something to undo.
+    await select(root, 'cache');
+    await keydown(box(root, 'cache'), 'ArrowRight');
+    await hold(box(root, 'api'), 'pointerdown', 0);
+    await hold(box(root, 'api'), 'pointermove', 54);
+    await hold(box(root, 'api'), 'pointerup', 54);
+    await act(async () => buttonIn(root, 'Propose the change')?.click());
+    await settle();
+
+    await keydown(box(root, 'cache'), 'z', { ctrlKey: true });
+
+    expect(line(root)).toContain('Q260');
+    expect(said(root) ?? '').not.toContain('An arrow you shaped');
   });
 
   it('made while a zone change is proposed, still fits once the proposal is gone', async () => {

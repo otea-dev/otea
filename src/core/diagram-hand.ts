@@ -8,12 +8,16 @@ export type Port = { side: 'l' | 'r' | 't' | 'b'; at: number };
 export type HandPath = { from: Port; to: Port; via: number[] };
 // An arrow's path, and where its words sit along it (0 to 1).
 export type Hand = { path?: HandPath | undefined; label?: number | undefined };
-// What a shape was made for: the arrow's two boxes, the zone each stood in and the arrow's words.
-// Kept with it, and it is drawn only while they are these; a shape that does not fit stays kept.
+// Where a box stands.
+export type Place = { x: number; y: number };
+// What a shape was made for: the arrow's two boxes and where they stood, its words, and how many
+// arrows went from the one to the other. Kept with it, and its path is drawn only while the boxes
+// stand like that; a shape that does not fit stays kept.
 export type MadeFor = {
   ends: [string, string];
-  zones: [string | null, string | null];
   words: string;
+  among: number;
+  places: [Place, Place];
 };
 export type KeptHand = Hand & MadeFor;
 

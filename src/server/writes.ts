@@ -785,22 +785,26 @@ const byId = <T extends z.ZodType>(value: T, max: number) =>
 const Port = z.strictObject({ side: z.enum(['l', 'r', 't', 'b']), at: Coordinate });
 // A Mermaid file's names are as long as it wrote them: this is far past any of them.
 const Named = z.string().max(2000);
+// Where a box stands.
+const Spot = z.object({ x: Coordinate, y: Coordinate });
 const HandBody = z.strictObject({
   path: z
     .strictObject({ from: Port, to: Port, via: z.array(Coordinate).max(MAX_VIA) })
     .exactOptional(),
   // How far along its arrow the words sit.
   label: z.number().gte(0).lte(1).exactOptional(),
-  // What it was made for: the arrow's two boxes, the zone each stood in and the arrow's words.
+  // What it was made for: the arrow's two boxes and where they stood, its words, and how many
+  // arrows went from the one box to the other.
   ends: z.tuple([Named, Named]),
-  zones: z.tuple([Named.nullable(), Named.nullable()]),
   words: Named,
+  among: z.number().int().min(1).max(DIAGRAM_LIMITS.edges),
+  places: z.tuple([Spot, Spot]),
 });
 // A box or an arrow of a Mermaid file is named as the file names it, however long: which ids the
 // diagram has is asked of it (app/diagram-layout.ts), and the body's own limit bounds them.
 const LayoutBody = z.object({
   file: z.string().min(1).max(300),
-  positions: byId(z.object({ x: Coordinate, y: Coordinate }), DIAGRAM_LIMITS.nodes).default({}),
+  positions: byId(Spot, DIAGRAM_LIMITS.nodes).default({}),
   // Room to give back, at once, every shape kept for a file and every arrow it has now.
   paths: byId(HandBody, KEPT_SHAPES + DIAGRAM_LIMITS.edges).optional(),
 });
@@ -814,7 +818,7 @@ export async function layoutRequest(c: Context): Promise<z.infer<typeof LayoutBo
     throw new RejectedRequest(
       400,
       'invalid_body',
-      `Expected {"file": string, "positions": {"<node id>": {"x": number, "y": number} | null}, "paths": {"<arrow id>": {"path"?, "label"?, "ends", "zones", "words"} | null}}, at most ${DIAGRAM_LIMITS.nodes} boxes, ${KEPT_SHAPES + DIAGRAM_LIMITS.edges} arrows and ${MAX_VIA} turns an arrow`,
+      `Expected {"file": string, "positions": {"<node id>": {"x": number, "y": number} | null}, "paths": {"<arrow id>": {"path"?, "label"?, "ends", "words", "among", "places"} | null}}, at most ${DIAGRAM_LIMITS.nodes} boxes, ${KEPT_SHAPES + DIAGRAM_LIMITS.edges} arrows and ${MAX_VIA} turns an arrow`,
     );
   return parsed.data;
 }

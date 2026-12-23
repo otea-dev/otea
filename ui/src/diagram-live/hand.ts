@@ -15,7 +15,7 @@ import {
   type MadeFor,
   type Port,
 } from '../../../src/core/diagram-hand.ts';
-import type { Rect } from './layout.ts';
+import { type Positions, type Rect, spotOf } from './layout.ts';
 import type { Point } from './model.ts';
 import type { Shaped } from './route.ts';
 import type { Side } from './shapes.ts';
@@ -419,6 +419,21 @@ const turned = (path: HandPath): HandPath => ({
   via: [...path.via].reverse(),
 });
 
+// Places are saved to a tenth, so each of two boxes may be a tenth off.
+const SLACK = 0.21;
+const together = (a: Point, b: Point) =>
+  Math.abs(a.x - b.x) <= SLACK && Math.abs(a.y - b.y) <= SLACK;
+
+// How far both boxes are from where a shape was made, when it is the same for the two: the shape
+// goes along. Otherwise it fits them no more.
+export function carriedBy(was: MadeFor['places'], now: MadeFor['places']): Point | undefined {
+  const a = { x: now[0].x - was[0].x, y: now[0].y - was[0].y };
+  const b = { x: now[1].x - was[1].x, y: now[1].y - was[1].y };
+  if (!together(a, b)) return undefined;
+  const still = { x: 0, y: 0 };
+  return together(a, still) && together(b, still) ? still : a;
+}
+
 // The shaped arrows whose two boxes were carried the same way, gone along whole.
 export function carried(
   links: readonly { id: string; from: string; to: string }[],
@@ -430,35 +445,48 @@ export function carried(
     const hand = hands.get(id);
     const a = hand?.path && moved(from);
     const b = hand?.path && moved(to);
-    if (hand && a && b && a.x === b.x && a.y === b.y && (a.x || a.y))
-      out.set(id, shifted(hand, a.x, a.y));
+    if (hand && a && b && together(a, b) && (a.x || a.y)) out.set(id, shifted(hand, a.x, a.y));
   }
   return out;
 }
 
-// What a shape of this arrow would be made for, as the diagram stands.
+// What a shape of an arrow is made for, but for where its boxes stand.
+export type Made = Omit<MadeFor, 'places'>;
+
 export function madeFor(
-  arrow: { from: string; to: string; label?: string | undefined },
-  zoneOf: ReadonlyMap<string, string | undefined>,
-): MadeFor {
-  return {
-    ends: [arrow.from, arrow.to],
-    zones: [zoneOf.get(arrow.from) ?? null, zoneOf.get(arrow.to) ?? null],
-    words: arrow.label ?? '',
-  };
+  arrows: readonly { id: string; from: string; to: string; label?: string | undefined }[],
+): Map<string, Made> {
+  const pair = ({ from, to }: { from: string; to: string }) => JSON.stringify([from, to]);
+  const among = new Map<string, number>();
+  for (const a of arrows) among.set(pair(a), (among.get(pair(a)) ?? 0) + 1);
+  return new Map(
+    arrows.map((a) => [
+      a.id,
+      { ends: [a.from, a.to], words: a.label ?? '', among: among.get(pair(a)) ?? 1 },
+    ]),
+  );
+}
+
+// The same, with the boxes standing there; nothing where one of them has no place yet.
+export function madeAt(made: Made | undefined, at: Readonly<Positions>): MadeFor | undefined {
+  if (!made) return undefined;
+  const [a, b] = made.ends.map((node) => spotOf(at, node));
+  if (!a || !b) return undefined;
+  const tenths = ({ x, y }: Point) => ({
+    x: Math.round(x * 10) / 10,
+    y: Math.round(y * 10) / 10,
+  });
+  return { ...made, places: [tenths(a), tenths(b)] };
 }
 
 // The same arrow a shape was made for: between the same boxes and, where its id only says which one
-// of those it is (a Mermaid file's `a->b`, `a->b#2`), with the same words.
-export function sameArrow(id: string, made: MadeFor, now: MadeFor): boolean {
+// of those it is (a Mermaid file's `a->b`, `a->b#2`), with the same words and as many of them.
+export function sameArrow(id: string, made: Made, now: Made): boolean {
   const [from, to] = now.ends;
   if (made.ends[0] !== from || made.ends[1] !== to) return false;
   const counted = id === `${from}->${to}` || id.startsWith(`${from}->${to}#`);
-  return !counted || made.words === now.words;
+  return !counted || (made.words === now.words && made.among === now.among);
 }
-
-export const sameZones = (a: MadeFor, b: MadeFor): boolean =>
-  a.zones[0] === b.zones[0] && a.zones[1] === b.zones[1];
 
 // Both its boxes carried together: the whole shape goes with them.
 export function shifted(hand: Hand, dx: number, dy: number): Hand {

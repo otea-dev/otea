@@ -4,7 +4,7 @@
 // changed between rounds is the server's comparison, never one worked out on the page.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeptHand, MadeFor } from '../../../src/core/diagram-hand.ts';
+import type { KeptHand } from '../../../src/core/diagram-hand.ts';
 import type { Hue } from '../../../src/core/diagram-look.ts';
 import { proposalSay } from '../components/review/diagram-say.ts';
 import { t } from '../i18n/i18n.ts';
@@ -16,7 +16,7 @@ import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
 import { focusOnce } from './focus.ts';
 import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
-import { carried, type Hand, madeFor, sameArrow, sameZones } from './hand.ts';
+import { carried, carriedBy, type Hand, madeAt, madeFor, sameArrow, shifted } from './hand.ts';
 import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import {
   arrange,
@@ -86,7 +86,7 @@ export type LiveDiagramProps = {
     | ((
         moves: Record<string, Point | null>,
         paths?: Record<string, KeptHand | null>,
-      ) => Promise<boolean>)
+      ) => Promise<false | readonly string[]>)
     | undefined;
   // This session may shape arrows: only the computer's signed-in desk, never a paired device.
   mayShape?: boolean | undefined;
@@ -173,7 +173,14 @@ export default function LiveDiagram({
   const search = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<Target>();
-  const [drop, setDrop] = useState<{ node: string; zone: string; at: Point }>();
+  // A box carried into another zone, waiting for the person to say it; `again` is what was drawn
+  // before it was carried, to save it again if they do.
+  const [drop, setDrop] = useState<{
+    node: string;
+    zone: string;
+    at: Point;
+    again: (next: Positions, moves: Positions) => Shapes;
+  }>();
   // A new box before it has a name: nothing is proposed until it has one.
   const [fresh, setFresh] = useState<Extract<Proposal, { op: 'add-node' }>>();
   // Where boxes were put in this sitting, over what was kept.
@@ -185,6 +192,8 @@ export default function LiveDiagram({
   const [storedPaths, setStoredPaths] = useState(savedPaths);
   useEffect(() => setStoredPaths(savedPaths), [savedPaths]);
   const [shaped, setShaped] = useState<Shapes>(new Map());
+  // The arrows whose shape the server would not keep: not drawn, shaped or sent again.
+  const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
   // Every shape kept for the file, drawn or set aside.
   const keptHands = useMemo(() => {
     const out = new Map<string, KeptHand>(Object.entries(storedPaths));
@@ -192,8 +201,9 @@ export default function LiveDiagram({
       if (hand) out.set(id, hand);
       else out.delete(id);
     }
+    for (const id of refused) out.delete(id);
     return out;
-  }, [storedPaths, shaped]);
+  }, [storedPaths, shaped, refused]);
   // On the desk the list of what changed stands open when there is something to say in it.
   const toSay = changes !== undefined || !!lost || notes.some((n) => n.earlier !== undefined);
   const [panel, setPanel] = useState<'changes' | 'list' | undefined>(
@@ -222,6 +232,7 @@ export default function LiveDiagram({
     setFresh(undefined);
     setLocal({});
     setShaped(new Map());
+    setRefused(new Set());
     setFound('');
     setSaid(undefined);
     setChosen(undefined);
@@ -286,31 +297,27 @@ export default function LiveDiagram({
     if (drop) setSpot(all, drop.node, drop.at);
     return arrange(view, all, shape);
   }, [ready, base, kept, local, view, changes, drop, shape]);
-  // What a shape of each arrow of the file would be made for, with the boxes where the page has them.
-  const madeNow = useMemo(() => {
-    const zones = new Map(view.nodes.map((n) => [n.id, n.zone]));
-    return new Map(doc.edges.map((e) => [e.id, madeFor(e, zones)]));
-  }, [doc, view.nodes]);
+  // What a shape of each arrow of the file is made for, as the file has it.
+  const madeNow = useMemo(() => madeFor(doc.edges), [doc]);
   // What is drawn of what is kept, and the arrows whose shape is set aside. A path is drawn for the
-  // arrow and the zones it was made for, and only where the person put both boxes: where Otea places
-  // them itself (a narrow screen's columns) it was made for other places. The place of the words goes
-  // with the arrow, along whatever line it has.
+  // arrow it was made for and only while its two boxes stand where they stood then, or both the same
+  // distance from there. The place of the words goes with the arrow, along whatever line it has.
   const { shapes, aside } = useMemo(() => {
-    const put = (node: string) => spotOf(local, node) ?? spotOf(kept, node);
     const used = new Map<string, Hand>();
-    const aside: [string, MadeFor][] = [];
-    for (const [id, now] of madeNow) {
+    const aside: unknown[] = [];
+    for (const [id, made] of madeNow) {
       const hand = keptHands.get(id);
-      if (!hand) continue;
+      const now = hand && madeAt(made, positions);
+      if (!hand || !now) continue;
       const same = sameArrow(id, hand, now);
-      const stands = same && sameZones(hand, now);
-      if (!stands && (hand.path || !same)) aside.push([id, now]);
-      const path = stands && put(now.ends[0]) && put(now.ends[1]) ? hand.path : undefined;
+      const by = same && hand.path ? carriedBy(hand.places, now.places) : undefined;
+      if (!same || (hand.path && !by)) aside.push([id, hand.places, made]);
+      const path = by ? shifted(hand, by.x, by.y).path : undefined;
       const label = same ? hand.label : undefined;
       if (path || label !== undefined) used.set(id, { path, label });
     }
     return { shapes: used, aside };
-  }, [keptHands, madeNow, local, kept]);
+  }, [keptHands, madeNow, positions]);
 
   const say = useCallback((text: string) => setSaid({ text, key: Date.now() }), []);
   useEffect(() => {
@@ -323,8 +330,8 @@ export default function LiveDiagram({
     return () => window.clearTimeout(timer);
   }, [said]);
 
-  // Said once, on this device, for what is set aside.
-  const asideKey = ready && aside.length ? JSON.stringify(aside) : '';
+  // Said once, on this device, for what is set aside. Not while a box waits to hear its zone.
+  const asideKey = ready && !drop && aside.length ? JSON.stringify(aside) : '';
   const asideCount = aside.length;
   useEffect(() => {
     if (!asideKey) return;
@@ -340,8 +347,12 @@ export default function LiveDiagram({
 
   // ---- moving boxes: layout, kept and asked of nobody ----
   const ofFile = useMemo(() => new Set(doc.nodes.map((n) => n.id)), [doc]);
-  // Only an arrow the file has is shaped: never one proposed or taken out.
-  const arrowsOfFile = useMemo(() => new Set(doc.edges.map((e) => e.id)), [doc]);
+  // Only an arrow the file has is shaped: never one proposed or taken out, nor one whose shape the
+  // server would not keep.
+  const arrowsOfFile = useMemo(
+    () => new Set(doc.edges.flatMap((e) => (refused.has(e.id) ? [] : [e.id]))),
+    [doc, refused],
+  );
   const keep = useCallback(
     async (
       next: Positions,
@@ -352,10 +363,19 @@ export default function LiveDiagram({
       // The whole arrangement in sight, so that nothing else shifts the next time it is opened.
       const moves = Object.fromEntries(Object.entries(next).filter(([node]) => ofFile.has(node)));
       // Of the arrows, only those that changed: another tab's stay as they are.
-      const shaped = paths.size ? Object.fromEntries(paths) : undefined;
-      if (!(await onPlace(moves, shaped))) say(t(failed));
+      const sent = [...paths].filter(([edge]) => !refused.has(edge));
+      const went = await onPlace(moves, sent.length ? Object.fromEntries(sent) : undefined);
+      if (!went) return say(t(failed));
+      if (!went.length) return;
+      setRefused((was_) => new Set([...was_, ...went]));
+      const name = (node: string) => doc.nodes.find((n) => n.id === node)?.label ?? node;
+      const arrows = went.map((edge) => {
+        const e = doc.edges.find((x) => x.id === edge);
+        return e ? `${name(e.from)} → ${name(e.to)}` : edge;
+      });
+      say(t('live.hand.refused', { arrows: arrows.join(', ') }));
     },
-    [onPlace, ofFile, say],
+    [onPlace, ofFile, refused, doc, say],
   );
   const reshape = useCallback((changed: Shapes) => {
     if (changed.size) setShaped((was_) => new Map([...was_, ...changed]));
@@ -372,32 +392,40 @@ export default function LiveDiagram({
     },
     [positions, keptHands, reshape, keep],
   );
+  // A shape drawn at a box the desk moves is saved again, with where its boxes stand now.
+  const savedAgain = useCallback(
+    (next: Positions, moves: Positions): Shapes => {
+      const along = new Map<string, KeptHand>();
+      if (!mayShape) return along;
+      const gone = carried(view.edges, shapes, (node) => {
+        const from = spotOf(positions, node);
+        const to = spotOf(next, node);
+        return from && to ? { x: to.x - from.x, y: to.y - from.y } : undefined;
+      });
+      for (const [id, hand] of shapes) {
+        const made = madeNow.get(id);
+        if (!hand.path || !made?.ends.some((node) => spotOf(moves, node))) continue;
+        const now = madeAt(made, next);
+        if (now) along.set(id, { ...(gone.get(id) ?? hand), ...now });
+      }
+      return along;
+    },
+    [positions, view.edges, shapes, mayShape, madeNow],
+  );
   const move = useCallback(
     (moves: Positions) => {
       const next = { ...positions, ...moves };
-      const along = new Map<string, KeptHand>();
-      if (mayShape) {
-        const moved = carried(view.edges, shapes, (node) => {
-          const from = spotOf(positions, node);
-          const to = spotOf(next, node);
-          return from && to ? { x: to.x - from.x, y: to.y - from.y } : undefined;
-        });
-        for (const [id, hand] of moved) {
-          const now = madeNow.get(id);
-          if (now) along.set(id, { ...hand, ...now });
-        }
-      }
-      arrange_(next, along, 'live.moveFailed');
+      arrange_(next, savedAgain(next, moves), 'live.moveFailed');
       if (!told.current) {
         told.current = true;
         say(t(onPlace ? 'live.moved' : 'live.moveFailed'));
       }
     },
-    [positions, view.edges, shapes, mayShape, madeNow, arrange_, say, onPlace],
+    [positions, savedAgain, arrange_, say, onPlace],
   );
   const shapeArrow = useCallback(
     (edge: string, hand: Hand | undefined) => {
-      const now = madeNow.get(edge);
+      const now = madeAt(madeNow.get(edge), positions);
       if (!now) return;
       const set = hand && (hand.path || hand.label !== undefined) ? { ...hand, ...now } : null;
       // The places too: the shape holds between boxes that stand where they are now.
@@ -504,9 +532,17 @@ export default function LiveDiagram({
     if (!before) return;
     if ('looks' in before) keepLooks(before.looks);
     else {
+      // A move of the desk's like any other; what the step itself had of the shapes goes on top.
+      const back = Object.fromEntries(
+        Object.entries(before.places).filter(([node, to]) => {
+          const at = spotOf(positions, node);
+          return at && (at.x !== to.x || at.y !== to.y);
+        }),
+      );
+      const shapesThen = new Map([...savedAgain(before.places, back), ...before.shapes]);
       setLocal(before.places);
-      reshape(before.shapes);
-      void keep(before.places, before.shapes, 'live.moveFailed');
+      reshape(shapesThen);
+      void keep(before.places, shapesThen, 'live.moveFailed');
     }
   };
   const rearrange = () => {
@@ -523,6 +559,7 @@ export default function LiveDiagram({
       setStoredPaths({});
       setShaped(new Map());
     }
+    // Only places and nulls are sent: there is no shape to refuse.
     void onPlace?.(none, paths).then((went) => !went && say(t('live.moveFailed')));
     canvas.current?.fit();
   };
@@ -570,18 +607,25 @@ export default function LiveDiagram({
 
   const nodeNow = (node: string) => view.nodes.find((n) => n.id === node);
 
-  function moveZone(node: string, zone: string | undefined, where?: Point) {
+  function moveZone(
+    node: string,
+    zone: string | undefined,
+    dropped?: { at: Point; again: (next: Positions, moves: Positions) => Shapes },
+  ) {
     const n = nodeNow(node);
     if (!n) return;
     const added = about({ node }).find((m) => m.proposal.op === 'add-node');
     const into = zone ? { zone } : {};
-    if (where) {
+    if (dropped) {
       const others = view.nodes.flatMap((x) =>
         x.id === node ? [] : (spotOf(positions, x.id) ?? []),
       );
-      const next = { ...positions, [node]: clearOf(where, others) };
+      const to = clearOf(dropped.at, others);
+      const next = { ...positions, [node]: to };
+      const along = dropped.again(next, { [node]: to });
       setLocal(next);
-      void keep(next);
+      reshape(along);
+      void keep(next, along);
     }
     if (added && added.proposal.op === 'add-node') {
       const { zone: _, zoneName: __, ...rest } = added.proposal;
@@ -921,7 +965,7 @@ export default function LiveDiagram({
         shapeable={arrowsOfFile}
         onHand={movable && mayShape && onPlace ? shapeArrow : undefined}
         onRefused={say}
-        onDropZone={(node, zone, where) => setDrop({ node, zone, at: where })}
+        onDropZone={(node, zone, where) => setDrop({ node, zone, at: where, again: savedAgain })}
         onConnect={connect}
         onRename={(target) => {
           if (!editable) return;
@@ -1189,7 +1233,7 @@ export default function LiveDiagram({
               onClick={() => {
                 const d = drop;
                 setDrop(undefined);
-                moveZone(d.node, d.zone, d.at);
+                moveZone(d.node, d.zone, d);
               }}
             >
               {t('live.zone.propose')}

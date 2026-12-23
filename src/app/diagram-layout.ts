@@ -41,9 +41,12 @@ type PathRow = {
   edge_id: string;
   from_node: string;
   to_node: string;
-  from_zone: string | null;
-  to_zone: string | null;
   words: string;
+  among: number;
+  from_x: number;
+  from_y: number;
+  to_x: number;
+  to_y: number;
   hand: string;
 };
 
@@ -51,8 +54,8 @@ type PathRow = {
 function pathsOf(ctx: Context, itemId: string, file: string): Paths {
   const rows = ctx.db
     .prepare(
-      `SELECT edge_id, from_node, to_node, from_zone, to_zone, words, hand FROM diagram_path
-       WHERE item_id = ? AND file = ?`,
+      `SELECT edge_id, from_node, to_node, words, among, from_x, from_y, to_x, to_y, hand
+       FROM diagram_path WHERE item_id = ? AND file = ?`,
     )
     .all(itemId, file) as unknown as PathRow[];
   return Object.fromEntries(
@@ -61,8 +64,12 @@ function pathsOf(ctx: Context, itemId: string, file: string): Paths {
       {
         ...(JSON.parse(row.hand) as Hand),
         ends: [row.from_node, row.to_node],
-        zones: [row.from_zone, row.to_zone],
         words: row.words,
+        among: row.among,
+        places: [
+          { x: row.from_x, y: row.from_y },
+          { x: row.to_x, y: row.to_y },
+        ],
       },
     ]),
   );
@@ -91,63 +98,61 @@ export type MoveBoxesInput = {
 const tenth = (n: number) => Math.round(n * 10) / 10;
 
 // The shapes written. Only one sent as null is taken away: one the newest version has no arrow for,
-// or that does not fit it (a draft, a box in another zone), stays kept and the page leaves it out. A
-// shape for an arrow the newest version does not have, or cannot be read for, is refused, and the
-// write it came in keeps nothing.
+// or that does not fit it (a draft, a box somewhere else), stays kept and the page leaves it out. One
+// that cannot be kept (the newest version has no such arrow or cannot be read, or the file holds as
+// many as it may) is answered by its id, and the rest of the write is kept.
 function writePaths(
   ctx: Context,
   itemId: string,
   input: MoveBoxesInput,
   doc: DiagramDoc | undefined,
   at: string,
-): void {
-  if (!input.paths) return;
-  const arrows = doc && new Set(doc.edges.map(({ id }) => id));
+): string[] {
+  const arrows = new Set(doc?.edges.map(({ id }) => id));
   const drop = ctx.db.prepare(
     'DELETE FROM diagram_path WHERE item_id = ? AND file = ? AND edge_id = ?',
   );
+  const written: [string, KeptHand][] = [];
+  // The ones taken away first: they make room.
+  for (const [edge, shape] of Object.entries(input.paths ?? {}))
+    if (shape && (shape.path || shape.label !== undefined)) written.push([edge, shape]);
+    else drop.run(itemId, input.file, edge);
+  const held = ctx.db
+    .prepare('SELECT edge_id FROM diagram_path WHERE item_id = ? AND file = ?')
+    .all(itemId, input.file) as unknown as { edge_id: string }[];
+  const kept = new Set(held.map(({ edge_id }) => edge_id));
   const put = ctx.db.prepare(
-    `INSERT INTO diagram_path (item_id, file, edge_id, from_node, to_node, from_zone, to_zone,
-       words, hand, at, surface)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO diagram_path (item_id, file, edge_id, from_node, to_node, words, among,
+       from_x, from_y, to_x, to_y, hand, at, surface)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (item_id, file, edge_id)
      DO UPDATE SET from_node = excluded.from_node, to_node = excluded.to_node,
-       from_zone = excluded.from_zone, to_zone = excluded.to_zone, words = excluded.words,
+       words = excluded.words, among = excluded.among, from_x = excluded.from_x,
+       from_y = excluded.from_y, to_x = excluded.to_x, to_y = excluded.to_y,
        hand = excluded.hand, at = excluded.at, surface = excluded.surface`,
   );
-  for (const [edge, shape] of Object.entries(input.paths)) {
-    if (shape === null || (!shape.path && shape.label === undefined)) {
-      drop.run(itemId, input.file, edge);
+  const refused: string[] = [];
+  for (const [edge, shape] of written) {
+    if (!arrows.has(edge) || (!kept.has(edge) && kept.size >= KEPT_SHAPES)) {
+      refused.push(edge);
       continue;
     }
-    if (!arrows)
-      throw new OteaError(
-        'invalid_fields',
-        `${itemId}: ${input.file} cannot be read, so no arrow of it can be shaped`,
-      );
-    if (!arrows.has(edge))
-      throw new OteaError('not_found', `${itemId}: ${input.file} has no arrow ${edge}`);
-    const { ends, zones, words, ...hand } = shape;
+    const { ends, words, among, places, ...hand } = shape;
     put.run(
       itemId,
       input.file,
       edge,
       ...ends,
-      ...zones,
       words,
+      among,
+      ...places.flatMap(({ x, y }) => [tenth(x), tenth(y)]),
       JSON.stringify(hand),
       at,
       input.surface ?? null,
     );
+    kept.add(edge);
   }
-  const { kept } = ctx.db
-    .prepare('SELECT count(*) AS kept FROM diagram_path WHERE item_id = ? AND file = ?')
-    .get(itemId, input.file) as { kept: number };
-  if (kept > KEPT_SHAPES)
-    throw new OteaError(
-      'invalid_fields',
-      `${itemId}: at most ${KEPT_SHAPES} arrows are shaped by hand on one diagram`,
-    );
+  return refused;
 }
 
 // An id that is no box of the diagram is passed over, and the places of the boxes that left it are
@@ -156,7 +161,7 @@ export function moveBoxes(
   ctx: Files,
   input: MoveBoxesInput,
   now = systemClock,
-): { positions: Positions; paths: Paths } {
+): { positions: Positions; paths: Paths; refused: string[] } {
   if (input.actor.kind !== 'human')
     throw new OteaError('forbidden', 'Only the person arranges a diagram');
   // Read before the write begins: the file is parsed with no lock held.
@@ -182,13 +187,13 @@ export function moveBoxes(
       else if (!gone(node))
         put.run(itemId, input.file, node, tenth(spot.x), tenth(spot.y), at, input.surface ?? null);
     }
-    writePaths(ctx, itemId, input, read.ok ? read.doc : undefined, at);
+    const refused = writePaths(ctx, itemId, input, read.ok ? read.doc : undefined, at);
     const positions = positionsOf(ctx, itemId, input.file);
     if (Object.keys(positions).length > KEPT_MAX)
       throw new OteaError(
         'invalid_fields',
         `${itemId}: at most ${KEPT_MAX} boxes are placed by hand on one diagram`,
       );
-    return { positions, paths: pathsOf(ctx, itemId, input.file) };
+    return { positions, paths: pathsOf(ctx, itemId, input.file), refused };
   });
 }

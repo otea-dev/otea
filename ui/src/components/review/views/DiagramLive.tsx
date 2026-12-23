@@ -118,13 +118,9 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
 
   // One after the other, so a later choice or move is never overtaken by an earlier one.
   const sending = useRef<Promise<unknown>>(Promise.resolve());
-  const send = useCallback((write: () => Promise<void>) => {
-    const sent = sending.current.then(() =>
-      write().then(
-        () => true,
-        () => false,
-      ),
-    );
+  // False where the write did not go through.
+  const send = useCallback(<T,>(write: () => Promise<T>) => {
+    const sent = sending.current.then(() => write().catch(() => false as const));
     sending.current = sent;
     return sent;
   }, []);
@@ -136,7 +132,8 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
     [id, file, send],
   );
   const onLooks = useCallback(
-    (changes: LookChanges) => send(() => postDiagramLooks(id, file, changes)),
+    (changes: LookChanges) =>
+      send(() => postDiagramLooks(id, file, changes)).then((went) => went !== false),
     [id, file, send],
   );
 
