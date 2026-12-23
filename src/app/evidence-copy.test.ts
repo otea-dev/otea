@@ -16,9 +16,11 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures } from '../core/board/testing.ts';
 import { openablePaths, postPersonMessage } from './conversation.ts';
+import { cropNote } from './crop.ts';
 import { attachEvidence, evidenceFile, evidenceReadPath, evidenceToServe } from './evidence.ts';
 import { createItem, showItem } from './items.ts';
 import { handoffItem } from './next.ts';
+import { leaveNote } from './notes.ts';
 import type { Project } from './project.ts';
 import { IDENTITY, memoryContext, projectOf, publishAs } from './testing.ts';
 
@@ -137,6 +139,24 @@ describe('the path given to read an attached file', () => {
     mkdirSync(join(folder, 'art.png'), { recursive: true });
     expect(evidenceReadPath(project.dataDir, first)).toBeUndefined();
     expect(lstatSync(join(folder, 'art.png')).isDirectory()).toBe(true);
+  });
+
+  it('is a copy too where the zone of a note is asked of an image Otea cannot cut', () => {
+    // A 10 by 10 GIF: its size is read, but only a PNG is cut, so the image itself is named.
+    const gif = 'GIF89a\n\0\n\0\0\0\0;';
+    const picture = attach(gif, 'art.gif');
+    hand();
+    const note = leaveNote(
+      project,
+      { id, text: 'here', anchor: { evidence: picture.id, x: 50, y: 50 }, actor: you },
+      now,
+    );
+    const { text } = cropNote(project, { id, note: note.note });
+    const path = text.split('The image: ')[1] as string;
+    writeFileSync(path, 'edited');
+
+    expect(storedText(picture.sha256)).toBe(gif);
+    expect(served(picture.id)).toBe(gif);
   });
 
   it('is a copy for a file said in the conversation too', () => {
