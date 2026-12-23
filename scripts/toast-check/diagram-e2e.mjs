@@ -636,6 +636,38 @@ const longArrow = (page) =>
     return found[0]?.id;
   });
 
+// The ground is dragged until the control stands where the small map is: it is still the thing
+// under the pointer there.
+async function neverUnderTheMap(page, selector) {
+  const by = await page.evaluate((wanted) => {
+    const centre = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    };
+    const view = document.querySelector('.dl-view').getBoundingClientRect();
+    const map = centre(document.querySelector('.dl-map'));
+    const at = centre(document.querySelector(wanted));
+    // A bare piece of the ground to drag from.
+    for (let y = view.top + 60; y < view.bottom - 60; y += 37)
+      for (let x = view.left + 60; x < view.right - 60; x += 41) {
+        const under = document.elementFromPoint(x, y);
+        if (!under?.closest('.dl-view')) continue;
+        if (under.closest('.dl-box,.dl-edge,.dl-float,.dl-map,.dl-grips,input,button')) continue;
+        return { from: { x, y }, by: { x: map.x - at.x, y: map.y - at.y }, map };
+      }
+    return null;
+  }, selector);
+  assert.ok(by, 'no bare ground to drag');
+  await pull(page, by.from, by.by);
+  const free = await page.evaluate((wanted) => {
+    const el = document.querySelector(wanted);
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+  }, selector);
+  if (!free) await shot(page, 'failed');
+  assert.ok(free, `${selector} is covered where the small map stands`);
+}
+
 // The arrow is shaped by hand: a stretch moved, and (the first time round) a new turn made, taken
 // out and given back. Answers the line as it was left.
 async function shapeArrow(page, id, { turns, prefix }) {
@@ -675,7 +707,9 @@ async function shapeArrow(page, id, { turns, prefix }) {
     console.log(`arrow ${id}: a stretch moved, a turn made, taken out and given back`);
   }
   const left = await arrowPath(page, id);
-  // All of it in sight, out from under the small map.
+  await neverUnderTheMap(page, '[data-grip-auto]');
+  await neverUnderTheMap(page, '[data-grip="end:to"]');
+  // All of it in sight.
   await page.keyboard.press('0');
   await sleep(1100);
   await shot(page, `${prefix}flecha-1-handles-light`);

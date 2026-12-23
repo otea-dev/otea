@@ -1169,8 +1169,9 @@ describe('migrate', () => {
       expect(db.prepare('SELECT node_id, x, y FROM diagram_layout').all()).toEqual([
         { node_id: 'api', x: 1, y: 2 },
       ]);
-      db.exec(`INSERT INTO diagram_path (item_id, file, edge_id, from_node, to_node, hand, at)
-        VALUES ('TASKS-1', 'a.mmd', 'api->db', 'api', 'db', '{}', 't')`);
+      db.exec(`INSERT INTO diagram_path
+          (item_id, file, edge_id, from_node, to_node, from_zone, to_zone, words, hand, at)
+        VALUES ('TASKS-1', 'a.mmd', 'api->db', 'api', 'db', 'back', NULL, 'reads', '{}', 't')`);
       db.exec("DELETE FROM items WHERE id = 'TASKS-1'");
       expect(db.prepare('SELECT * FROM diagram_path').all()).toEqual([]);
     });
