@@ -166,6 +166,7 @@ function carry(
     const look = dressed.get(itemId, was, part, from, until) as Dressed | undefined;
     return {
       part,
+      from,
       to,
       place:
         part === 'box' ? (placed.get(itemId, was, from, until) as Placed | undefined) : undefined,
@@ -207,9 +208,27 @@ function carry(
     }
     if (row.look) look.run(itemId, file, part, to, row.look.look, row.look.at, row.look.surface);
   }
-  if (was !== file)
-    for (const table of tables)
-      project.db.prepare(`DELETE FROM ${table} WHERE item_id = ? AND file = ?`).run(itemId, was);
+  if (was === file) return;
+  // A look that went with no arrow (its words changed, or it cannot be told from another) takes the
+  // new name under its own id, where no other look is: its words keep it off every other arrow.
+  const went = new Set(rows.flatMap((row) => (row.part === 'arrow' && row.look ? [row.from] : [])));
+  const left = project.db
+    .prepare(
+      "SELECT target, look, at, surface FROM diagram_look WHERE item_id = ? AND file = ? AND part = 'arrow'",
+    )
+    .all(itemId, was) as unknown as (Dressed & { target: string })[];
+  const stay = project.db.prepare(
+    `INSERT INTO diagram_look (item_id, file, part, target, look, at, surface)
+       VALUES (?, ?, 'arrow', ?, ?, ?, ?)
+       ON CONFLICT (item_id, file, part, target) DO NOTHING`,
+  );
+  for (const { target, look, at, surface } of left) {
+    // One with no words, on no arrow of the earlier version, would follow its place in the file.
+    const kept = had.has(`arrow ${target}`) || (JSON.parse(look) as Words).words !== undefined;
+    if (kept && !went.has(target)) stay.run(itemId, file, target, look, at, surface);
+  }
+  for (const table of tables)
+    project.db.prepare(`DELETE FROM ${table} WHERE item_id = ? AND file = ?`).run(itemId, was);
 }
 
 type Shaped = {
