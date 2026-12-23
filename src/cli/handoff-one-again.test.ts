@@ -275,7 +275,8 @@ describe('otea handoff --commit: one command', () => {
       const again = await one(id);
 
       expect(again.code, `${again.out}${again.err}`).toBe(0);
-      expect(evidenceOf(id).filter(({ filename }) => filename === 'changes.diff')).toHaveLength(1);
+      // One diff, whoever would have kept the other.
+      expect(evidenceOf(id).filter(({ kind }) => kind === 'diff')).toHaveLength(1);
     }, 120_000);
 
     it('says a clean copy was already committed, never that it committed again', async () => {

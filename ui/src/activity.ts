@@ -214,8 +214,10 @@ function named(value: unknown): { name?: string } {
 
 // A lease released on a handoff is not drawn apart: the handoff says it. Nor is a set-aside lifted
 // by what the person did there (a note, an answer, the order) or by what it waited for closing:
-// that act has its own line. Retomar has none but its lift.
+// that act has its own line. Retomar has none but its lift. Nor is Otea finding that its diff is
+// the one already attached: the handoff and the attached file say what there is.
 function drawn({ type, data }: FeedEvent): boolean {
+  if (type === 'evidence_computed') return false;
   if (type === 'released') return data.cause !== 'handoff';
   return type !== SET_ASIDE_LIFTED || data.cause === 'resume';
 }

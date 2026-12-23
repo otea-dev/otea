@@ -50,6 +50,7 @@ import {
 } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import { noteFacts, quickFacts } from './facts.ts';
+import { roundsOfItem } from './hand-in-rounds.ts';
 import {
   assertNotInPersonsReview,
   requireItem,
@@ -641,12 +642,18 @@ export function attachEvidence(project: Project, input: AttachInput, now = syste
   return attached;
 }
 
+// A diff Otea computed: its own file, or one it found to hold the same bytes (`computed`).
+const isComputed = (entry: Pick<EvidenceRecord, 'actor' | 'computed'>): boolean =>
+  isOteaActor(entry.actor) || entry.computed !== undefined;
+
 // The branch's own diff, kept by Otea beside what the agent attached (D-492953): the review reads
 // this one, as git computed it at the handoff from the base to the tip the person approves, and the
 // agent's file is shown as the agent's. Its actor is Otea itself (kind `otea`), never the person and
 // never an agent. The item is already in review, so none of the guards of an attach apply. Nothing is added
-// when the layout has no diff part, the diff is empty or over the limit, or the last one Otea kept
-// is the same.
+// when the layout has no diff part, the diff is empty or over the limit, or the last one Otea computed
+// is the same. The same bytes are kept once: where the round handed in holds a diff that is byte for
+// byte this one (`handoff --commit` attaches it, or the agent did), there is no second file, and an
+// `evidence_computed` event Otea signs says on that one that Otea computed the same.
 export function recordBranchDiff(
   project: Project,
   itemId: string,
@@ -672,14 +679,29 @@ export function recordBranchDiff(
       return undefined;
     }
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const last = selectEvidence(project.db, itemId)
-      .filter(({ actor }) => isOteaActor(actor))
-      .at(-1);
-    if (last?.sha256 === sha256) {
+    const range = diff.range ?? `${diff.base}...${diff.commit.slice(0, 7)}`;
+    const stands = roundsOfItem(project, item, 'last')
+      .at(-1)
+      ?.evidence.findLast((each) => each.kind === 'diff' && each.sha256 === sha256);
+    const last = selectEvidence(project.db, itemId).filter(isComputed).at(-1);
+    if (stands || last?.sha256 === sha256) {
       storeAttached(project, sha256, bytes);
+      if (stands && !isComputed(stands))
+        appendEvent(project.db, {
+          itemId,
+          type: 'evidence_computed',
+          actor: OTEA_ACTOR,
+          at: now(),
+          data: {
+            evidenceId: stands.id,
+            filename: stands.filename,
+            commit: diff.commit,
+            branch: diff.branch,
+            range,
+          },
+        });
       return undefined;
     }
-    const range = diff.range ?? `${diff.base}...${diff.commit.slice(0, 7)}`;
     const caption = `git diff ${range} of ${diff.branch}, as Otea computed it`;
     // It belongs to the round of the handoff it was computed for: a moment before it, as a file the
     // agent attached before handing off, whatever the clock says of the time git took.

@@ -34,6 +34,27 @@ describe('the caption under Otea’s own diff', () => {
     );
   });
 
+  it('says Otea computed the same under a diff the agent attached, beside its caption', () => {
+    setLanguage('es');
+    const same = (caption: string) =>
+      renderToStaticMarkup(
+        <FileMeta
+          evidence={{
+            ...diff(caption),
+            actor: { kind: 'agent', name: 'kit' },
+            computed: { range: 'main...879ea8d', branch: 'cambio/x' },
+          }}
+        />,
+      );
+    const said = 'git diff main...879ea8d de cambio/x, tal como lo calculó Otea';
+    expect(same('lo que cambié')).toContain('lo que cambié');
+    expect(same('lo que cambié')).toContain(said);
+    // The caption `handoff --commit` wrote says the same already: it is not said twice.
+    const own = same('git diff main...cambio/x, as Otea computed it');
+    expect(own).toContain(said);
+    expect(own).not.toContain('as Otea computed it');
+  });
+
   it('keeps an agent’s caption as the agent wrote it', () => {
     setLanguage('es');
     expect(renderToStaticMarkup(<FileMeta evidence={diff('the cart, at 390 px')} />)).toContain(

@@ -596,9 +596,13 @@ export type EvidenceRecord = {
   links?: string[];
   // What is stored is no longer the file handed in (app/evidence.ts `markChanged`): not drawn.
   changed?: true;
+  // Otea computed these same bytes as the branch's diff and kept no second file (app/evidence.ts
+  // `recordBranchDiff`): from the event it signed, never from anything the file's author wrote.
+  computed?: { range: string; branch: string };
 };
 
 type EvidenceRow = {
+  computed: string | null;
   later: number | null;
   later_marks: string | null;
   freed_at: string | null;
@@ -639,7 +643,13 @@ function toEvidence(row: EvidenceRow): EvidenceRecord {
     ...(row.freed_at === null ? {} : { freedAt: row.freed_at }),
     ...(row.trash_lived === null ? {} : { trashDaysLeft: trashDaysLeft(row.trash_lived) }),
     ...(marks === undefined ? {} : { marks }),
+    ...(row.computed === null ? {} : { computed: computedOf(row.computed) }),
   };
+}
+
+function computedOf(data: string): { range: string; branch: string } {
+  const { range, branch } = JSON.parse(data) as { range: string; branch: string };
+  return { range, branch };
 }
 
 // Every read of an entry says whether its file was freed (once it is out of its place) and, while it
@@ -653,7 +663,10 @@ const EVIDENCE = `SELECT evidence.*, (
     SELECT max(id) FROM evidence_marks WHERE evidence_id = evidence.id
   ) AS later, (
     SELECT marks FROM evidence_marks WHERE evidence_id = evidence.id ORDER BY id DESC LIMIT 1
-  ) AS later_marks FROM evidence`;
+  ) AS later_marks, (
+    SELECT data FROM events WHERE events.item_id = evidence.item_id AND type = 'evidence_computed'
+      AND json_extract(data, '$.evidenceId') = evidence.id LIMIT 1
+  ) AS computed FROM evidence`;
 
 export function insertEvidence(db: DatabaseSync, evidence: Omit<EvidenceRecord, 'id'>): number {
   const sql = `INSERT INTO evidence (item_id, role, module, kind, filename, content_type, size,

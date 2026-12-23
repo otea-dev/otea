@@ -255,14 +255,16 @@ export function stepIndex(index: number, delta: number, length: number): number 
 // The reading of a diff is src/core/diff.ts, the one the server checks an attached diff with.
 export { type DiffFile, type DiffHunk, type DiffLine, parseDiff };
 
-// Whose a diff file is (D-492953): the branch's own, which Otea computes at the handoff and keeps
-// under its own name (no agent can act as it), or one an agent attached. `null` for a file that is
-// no diff, and for an agent's diff while Otea kept none beside it (nothing to tell it from).
+// Whose a diff file is (D-492953): the branch's own, which Otea computes at the handoff, or one an
+// agent attached. The branch's is Otea's own file (no agent can act as it), or a file Otea says it
+// computed the same bytes as (`computed`, kept once). `null` for a file that is no diff, and for an
+// agent's diff while there is no branch diff beside it (nothing to tell it from).
 export function diffOrigin(
-  file: Pick<Evidence, 'kind' | 'actor'>,
-  among: readonly Pick<Evidence, 'kind' | 'actor'>[],
+  file: Pick<Evidence, 'kind' | 'actor' | 'computed'>,
+  among: readonly Pick<Evidence, 'kind' | 'actor' | 'computed'>[],
 ): 'branch' | 'agent' | null {
-  const own = (e: Pick<Evidence, 'actor'>) => isOteaActor(e.actor);
+  const own = (e: Pick<Evidence, 'actor' | 'computed'>) =>
+    isOteaActor(e.actor) || e.computed !== undefined;
   if (file.kind !== 'diff') return null;
   if (own(file)) return 'branch';
   return among.some((e) => e.kind === 'diff' && own(e)) ? 'agent' : null;

@@ -493,6 +493,15 @@ describe('whose a diff file is', () => {
     expect(diffOrigin(agentDiff, all)).toBe('agent');
   });
 
+  it('is the branch’s for the agent’s file Otea computed the same bytes as', () => {
+    const same = evidence('changes.diff', {
+      kind: 'diff',
+      computed: { range: 'main...abc1234', branch: 'cambio/x' },
+    });
+    expect(diffOrigin(same, [same])).toBe('branch');
+    expect(diffOrigin(agentDiff, [same, agentDiff])).toBe('agent');
+  });
+
   it('says nothing of an agent’s diff when Otea kept none, nor of a file that is no diff', () => {
     expect(diffOrigin(agentDiff, [agentDiff])).toBeNull();
     expect(diffOrigin(evidence('shot.png'), [agentDiff, branchDiff])).toBeNull();

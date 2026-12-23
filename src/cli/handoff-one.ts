@@ -26,6 +26,7 @@ import type { EvidenceRole } from '../core/evidence.ts';
 import { type Actor, OTEA_ACTOR } from '../core/item.ts';
 import { evidenceModules } from '../core/placement.ts';
 import { looksSecret, secretFile } from '../core/secrets.ts';
+import { patchArgs } from '../server/diff-files.ts';
 import { selectEvidence, selectItems } from '../store/queries.ts';
 import { identityMissing } from './git-identity.ts';
 import {
@@ -913,7 +914,7 @@ async function paperwork(
         file = join(scratch, 'changes.diff');
         const out = openSync(file, 'w');
         try {
-          execFileSync('git', ['diff', '--no-color', `${over.base}...${name}`], {
+          execFileSync('git', patchArgs([`${over.base}...${name}`], 3), {
             cwd: copy,
             windowsHide: true,
             stdio: ['ignore', out, 'pipe'],
