@@ -148,7 +148,13 @@ describe('the path given to read an attached file', () => {
     hand();
     const note = leaveNote(
       project,
-      { id, text: 'here', anchor: { evidence: picture.id, x: 50, y: 50 }, actor: you },
+      {
+        id,
+        text: 'here',
+        anchor: { evidence: picture.id, x: 50, y: 50 },
+        actor: you,
+        channel: 'ui',
+      },
       now,
     );
     const { text } = cropNote(project, { id, note: note.note });
