@@ -1,15 +1,17 @@
 // Drives the built page in a headless Chrome and fails if something it promises breaks. It leaves the
 // example route as GIF and video, pictures of the page and the measured numbers.
 //
-//   node playground/check.mjs <diagramas.html> <out dir>
+//   node playground/check.mjs <probar.html> <out dir>
 //
-// The mock of the landing (mock.mjs) must stand beside it as ver.html.
+// The mock of the site (mock.mjs) must stand beside it: the home, «Diagramas» and the guide.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
+import { readDiagramDoc } from '../src/core/diagram.ts';
+import { PAGES, WORDS } from './section/words.mjs';
 
 const [built, outDir] = process.argv.slice(2);
 if (!built || !outDir) throw new Error('usage: check.mjs <built.html> <out dir>');
@@ -982,8 +984,14 @@ const ARROW = 'cliente_web';
 }
 
 // ---- from the site and back ----
-// The mock of the landing (mock.mjs) stands beside the page as ver.html.
-const landing = pathToFileURL(join(dirname(resolve(built)), 'ver.html')).href;
+// The mock of the site (mock.mjs) stands beside the page.
+const beside = (name) => pathToFileURL(join(dirname(resolve(built)), name)).href;
+const landing = beside('ver.html');
+const guideOf = (lang) =>
+  readFileSync(new URL(`./guide/guide.${lang}.md`, import.meta.url), 'utf8').replace(
+    /\r\n?/g,
+    '\n',
+  );
 const site = join(out, 'sitio');
 mkdirSync(site, { recursive: true });
 const themeNow = (page) => page.evaluate(() => document.documentElement.dataset.theme);
@@ -993,9 +1001,29 @@ const onLanding = async (page) => {
   await wait(page, 900);
 };
 const onPage = async (page) => {
-  await page.waitForURL(/diagramas\.html$/);
+  await page.waitForURL(/probar\.html(\?lang=en)?$/);
   await page.locator('.dl-box').first().waitFor();
   await wait(page, 900);
+};
+const onSection = async (page, name = /diagramas\.html(#.*)?$/) => {
+  await page.waitForURL(name);
+  await page.locator('.dg-fig .dl-box').first().waitFor();
+  await wait(page, 700);
+};
+// What the page wrote to the clipboard is kept where the check can read it.
+const clipboard = (page) =>
+  page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => {
+      window.copied = text;
+    };
+  });
+const copied = (page) => page.evaluate(() => window.copied);
+// From the home to the playground: «Diagramas» in the bar, then its first button.
+const toPlay = async (page) => {
+  await page.getByRole('link', { name: 'Diagramas', exact: true }).click();
+  await onSection(page);
+  await page.locator('#acts a').click();
+  await onPage(page);
 };
 const visit = async (options, address) => {
   const context = await browser.newContext({
@@ -1054,8 +1082,7 @@ const boxed = (page, selector) =>
   await page.locator('header.bar').screenshot({ path: join(site, 'barra-oscuro.png') });
   said('the bar has «Diagramas» and the links the mock lacks stay put');
 
-  await page.getByRole('link', { name: 'Diagramas', exact: true }).click();
-  await onPage(page);
+  await toPlay(page);
   assert.equal(await themeNow(page), 'dark', 'the theme goes along');
   assert.match(await page.locator('.pg-about').textContent(), /Diagramas de Otea/);
 
@@ -1071,19 +1098,15 @@ const boxed = (page, selector) =>
 
   // What is copied for an agent: the rules, the code with its hand-made shapes, the place to ask.
   await button(page, 'Código').click();
-  await page.evaluate(() => {
-    navigator.clipboard.writeText = async (text) => {
-      window.copied = text;
-    };
-  });
+  await clipboard(page);
   await button(page, 'Copiar para un agente').click();
-  const copied = await page.evaluate(() => window.copied);
-  assert.match(copied, /^Este es un diagrama en Mermaid\./);
+  const forAgent = await copied(page);
+  assert.match(forAgent, /^Este es un diagrama en Mermaid\./);
   assert.match(
-    copied,
+    forAgent,
     /\n```mermaid\nflowchart LR\n[\s\S]*%% otea\.path [\s\S]*\n```\n\nCambio: $/,
   );
-  writeFileSync(join(files, 'agente.txt'), copied);
+  writeFileSync(join(files, 'agente.txt'), forAgent);
   await wait(page);
   await page.screenshot({ path: join(site, 'codigo-copiar.png') });
   await button(page, 'Cerrar').click();
@@ -1097,8 +1120,7 @@ const boxed = (page, selector) =>
   await page.getByRole('link', { name: 'Otea, portada' }).click();
   await onLanding(page);
   assert.equal(await themeNow(page), 'dark', 'the theme comes back');
-  await page.getByRole('link', { name: 'Diagramas', exact: true }).click();
-  await onPage(page);
+  await toPlay(page);
   const again = await stored(page);
   assert.ok(
     again.nodes.some((n) => n.label === 'Bodega'),
@@ -1110,13 +1132,13 @@ const boxed = (page, selector) =>
   said('go, draw, come back, go again: the diagram is as it was left');
 
   await page.goBack();
-  await onLanding(page);
+  await onSection(page);
   await page.goForward();
   await onPage(page);
   assert.deepEqual(drawn(await stored(page)), drawn(again));
   await button(page, 'Ver en claro').click();
   await page.goBack();
-  await onLanding(page);
+  await onSection(page);
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   await page.goForward();
   await onPage(page);
@@ -1149,7 +1171,7 @@ for (const width of [1440, 1024, 390]) {
       url,
     );
     await onPage(page);
-    await page.screenshot({ path: join(site, `diagramas-${width}-${word}.png`) });
+    await page.screenshot({ path: join(site, `probar-${width}-${word}.png`) });
     const pill = await boxed(page, '.pg-name');
     const actions = await boxed(page, '.pg-actions');
     const name = await boxed(page, phone ? '.pg-title' : '.pg-name input');
@@ -1184,7 +1206,7 @@ for (const width of [1440, 1024, 390]) {
       const shown = await boxed(page, '.pg-whole');
       assert.ok(shown.left >= 0 && shown.right <= width);
       await wait(page, 700);
-      await page.screenshot({ path: join(site, `diagramas-390-nombre-${word}.png`) });
+      await page.screenshot({ path: join(site, `probar-390-nombre-${word}.png`) });
       await page.touchscreen.tap(195, 500);
       assert.equal(await page.locator('.pg-whole').count(), 0);
     }
@@ -1217,12 +1239,153 @@ for (const [scheme, word] of [
   await wait(page);
   await page.screenshot({ path: join(site, `barra-telefono-${word}.png`) });
   await page.getByRole('link', { name: 'Diagramas', exact: true }).tap();
+  await onSection(page);
+  await page.locator('#acts a').tap();
   await onPage(page);
-  await page.getByRole('link', { name: 'Otea, portada' }).tap();
+  await clipboard(page);
+  await page.getByRole('button', { name: 'Copiar la guía para tu agente' }).tap();
+  assert.equal(await copied(page), guideOf('es'), 'a phone copies the guide from the playground');
+  await page.screenshot({ path: join(site, `probar-telefono-guia-${word}.png`) });
+  await page.locator('.pg-ways').getByRole('link', { name: 'Diagramas' }).tap();
+  await onSection(page);
+  await page.getByRole('link', { name: 'Leer la guía' }).tap();
+  await page.waitForURL(/guia\.html$/);
+  await page.locator('.dg-nav').getByRole('link', { name: 'Cómo funciona' }).tap();
+  await onSection(page);
+  await page.getByRole('link', { name: 'Otea', exact: true }).tap();
   await onLanding(page);
   await context.close();
 }
-said('on a phone «Diagramas» is a row of the menu, and the mark comes back');
+said('on a phone «Diagramas» is a row of the menu, and every part leads to the others and back');
+
+// ---- «Diagramas» and the guide ----
+for (const width of [1440, 1024, 390]) {
+  for (const [scheme, word] of [
+    ['light', 'claro'],
+    ['dark', 'oscuro'],
+  ]) {
+    const phone = width === 390;
+    const height = phone ? 844 : 900;
+    for (const [file, name] of [
+      ['diagramas.html', 'seccion'],
+      ['diagrams.en.html', 'section'],
+      ['guia.html', 'guia'],
+      ['guide.en.html', 'guide'],
+    ]) {
+      const { context, page } = await visit(
+        {
+          viewport: { width, height },
+          colorScheme: scheme,
+          ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
+        },
+        beside(file),
+      );
+      await wait(page, 900);
+      assert.ok(
+        await page.evaluate((w) => document.documentElement.scrollWidth <= w, width),
+        `${file} does not scroll sideways at ${width}`,
+      );
+      // The way into the playground is on the first screen.
+      const play = await page.locator('#acts a').boundingBox();
+      assert.ok(play && play.y + play.height <= height, `${file} at ${width}: the playground`);
+      await page.screenshot({ path: join(site, `${name}-${width}-${word}.png`) });
+      if (word === 'claro')
+        await page.screenshot({
+          path: join(site, `${name}-${width}-entera.png`),
+          fullPage: true,
+        });
+      await context.close();
+    }
+  }
+}
+said('«Diagramas» and the guide at 1440, 1024 and 390, light and dark, in both languages');
+
+// The drawing moves, its file says what it draws, and each beat can be chosen.
+{
+  const { context, page } = await visit(
+    { reducedMotion: 'no-preference' },
+    beside('diagramas.html'),
+  );
+  await onSection(page);
+  assert.equal(await page.locator('.dg-fig .dl-box').count(), 5);
+  await page.locator('.dg-fig .pg-over [data-op="traveller"]').first().waitFor({ timeout: 8000 });
+  await page.screenshot({ path: join(site, 'seccion-paso-1.png') });
+  const bank = () => boxed(page, '.dg-fig .dl-box[data-id="bank"]');
+  const before = await bank();
+  await page.locator('[data-go="1"]').click();
+  await wait(page, 2200);
+  assert.ok((await bank()).y < before.y - 40, 'the bank moves in the second beat');
+  await page.screenshot({ path: join(site, 'seccion-paso-2.png') });
+  await page.locator('[data-go="2"]').click();
+  await wait(page, 1800);
+  assert.equal(await page.locator('.dg-fig .dl-box').count(), 6);
+  assert.equal(await page.locator('.dg-fig .dl-box[data-mark="added"]').count(), 1);
+  const shown = page.locator('.dg-code[data-version="after"]');
+  assert.ok(await shown.isVisible());
+  assert.equal(await shown.locator('[data-mark="added"]').count(), 2);
+  assert.equal(await shown.locator('[data-mark="changed"]').count(), 1);
+  await page.screenshot({ path: join(site, 'seccion-paso-3.png') });
+  // The file beside the drawing is one Otea's own reader takes.
+  const text = await shown.locator('.dg-line').allTextContents();
+  assert.equal(readDiagramDoc(text.join('\n'), 'pedido.diagram.json').ok, true);
+  // Chosen by hand, it stays; the space bar scrolls the page as anywhere.
+  await wait(page, 5000);
+  assert.equal(await page.locator('#como').getAttribute('data-beat'), '2');
+  await page.locator('.dg-hero p').click();
+  await page.keyboard.press('Space');
+  await wait(page, 900);
+  assert.ok((await page.evaluate(() => scrollY)) > 200, 'the space bar scrolls');
+  await context.close();
+  said('the drawing moves, box by box, and its file says what it draws');
+}
+
+// The walk, in each language: home, «Diagramas», the guide, the playground, and back.
+for (const lang of ['es', 'en']) {
+  const w = WORDS[lang];
+  const at = PAGES[lang];
+  const { context, page } = await visit({}, beside(at.home));
+  const url = (file) => beside(file);
+  await page.locator('#hero').waitFor();
+  await page.getByRole('link', { name: w.name, exact: true }).click();
+  await page.waitForURL(url(at.section));
+  await clipboard(page);
+  await page.getByRole('button', { name: w.copyForAgent }).click();
+  assert.equal(await copied(page), guideOf(lang), 'the first screen copies the guide whole');
+  assert.equal(await page.locator('[data-said]').textContent(), w.copied);
+  await page.evaluate(() => {
+    window.copied = '';
+  });
+  await page.locator('#agente').getByRole('button', { name: w.copy }).click();
+  assert.equal(await copied(page), guideOf(lang));
+  await page.locator('#agente').getByRole('link', { name: w.read }).click();
+  await page.waitForURL(url(at.guide));
+  await clipboard(page);
+  await page.locator('#acts').getByRole('button', { name: w.copy }).click();
+  assert.equal(await copied(page), guideOf(lang));
+  // Further down, the parts' bar offers the copy and the playground.
+  await page.mouse.wheel(0, 1400);
+  await wait(page, 700);
+  assert.ok(await page.locator('.dg-nav .dg-try').isVisible());
+  await page.locator('.dg-nav .dg-try').click();
+  await onPage(page);
+  await clipboard(page);
+  await button(page, 'Guía para tu agente').click();
+  assert.equal(await copied(page), guideOf(lang), 'the playground copies the guide too');
+  await page.locator('.pg-section').click();
+  await page.waitForURL(url(at.section));
+  await page.locator('.dg-nav').getByRole('link', { name: w.agent }).click();
+  await wait(page);
+  assert.match(page.url(), /#agente$/);
+  await page.getByRole('link', { name: 'Otea', exact: true }).click();
+  await page.waitForURL(url(at.home));
+  // The other language of a page is the same page.
+  await page.goto(beside(at.section));
+  const other = lang === 'es' ? 'en' : 'es';
+  await page.locator(`.langs a[lang="${other}"]`).click();
+  await page.waitForURL(url(PAGES[other].section));
+  await context.close();
+}
+said('the walk goes round in Spanish and in English');
 
 await browser.close();
 assert.deepEqual(fetched, [], 'the page asked nothing of any server');
