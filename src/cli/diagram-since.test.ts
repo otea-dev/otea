@@ -13,6 +13,7 @@ import { handInOf } from '../app/hand-in.ts';
 import { handoffItem, sendBackItem } from '../app/next.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { creatures, step } from '../core/board/testing.ts';
+import type { KeptHand } from '../core/diagram-hand.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { selectEvidence } from '../store/queries.ts';
 import { COMMANDS } from './commands.ts';
@@ -63,6 +64,8 @@ const redrawn = {
 
 const human = { kind: 'human', name: 'human' } as const;
 const FILE = 'pay.diagram.json';
+// Where the boxes stand, without the arrows shaped.
+const placesOf = (...args: Parameters<typeof layoutOf>) => layoutOf(...args).positions;
 
 describe('the second round of a diagram', () => {
   let repo: TempRepo;
@@ -177,10 +180,10 @@ describe('the second round of a diagram', () => {
     expect(said).toContain('1 box added,');
     expect(said).not.toContain('removed');
     // A draft writes nothing: its place goes with it when it is handed in.
-    expect(inProject((project) => layoutOf(project, id, FILE).database)).toBeUndefined();
+    expect(inProject((project) => placesOf(project, id, FILE).database)).toBeUndefined();
     await ok('handoff', id, '--note', 'renamed');
     inProject((project) => {
-      expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
+      expect(placesOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
       expect(looksOf(project, id, FILE).boxes.database).toEqual({ color: 'rose' });
       const view = diagramForView(project, id, FILE);
       expect(view.changes?.filter((c) => 'what' in c && c.what === 'box')).toEqual([
@@ -199,7 +202,7 @@ describe('the second round of a diagram', () => {
     await ok('handoff', id, '--note', 'two stores');
 
     inProject((project) => {
-      expect(layoutOf(project, id, FILE)).toEqual({ db: { x: 40, y: 50 } });
+      expect(placesOf(project, id, FILE)).toEqual({ db: { x: 40, y: 50 } });
       expect(Object.keys(looksOf(project, id, FILE).boxes)).toEqual(['db']);
     });
   });
@@ -220,7 +223,11 @@ describe('the second round of a diagram', () => {
     await flow('store');
 
     inProject((project) =>
-      expect(looksOf(project, id, 'flow.mmd').arrows['api->store']).toEqual({ color: 'rose' }),
+      expect(looksOf(project, id, 'flow.mmd').arrows['api->store']).toEqual({
+        color: 'rose',
+        words: '',
+        among: 1,
+      }),
     );
   });
 
@@ -275,7 +282,7 @@ describe('the second round of a diagram', () => {
       expect(said).toContain('1 box added, 1 arrow added, 1 arrow changed');
     }
     inProject((project) => {
-      expect(layoutOf(project, id, 'pay-r2.diagram.json').db).toEqual({ x: 40, y: 50 });
+      expect(placesOf(project, id, 'pay-r2.diagram.json').db).toEqual({ x: 40, y: 50 });
       expect(looksOf(project, id, 'pay-r2.diagram.json').boxes.db).toEqual({ color: 'rose' });
       const view = diagramForView(project, id, 'pay-r2.diagram.json');
       expect(view.formerly).toBe(FILE);
@@ -306,7 +313,7 @@ describe('the second round of a diagram', () => {
     await ok('handoff', id, '--note', 'json');
 
     inProject((project) => {
-      expect(layoutOf(project, id, FILE).db).toEqual({ x: 7, y: 9 });
+      expect(placesOf(project, id, FILE).db).toEqual({ x: 7, y: 9 });
       expect(looksOf(project, id, FILE).arrows.e2).toEqual({ color: 'rose' });
     });
   });
@@ -327,7 +334,7 @@ describe('the second round of a diagram', () => {
     await ok('handoff', id, '--note', 'renamed');
 
     inProject((project) => {
-      expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
+      expect(placesOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
       expect(looksOf(project, id, FILE).boxes.database).toEqual({ color: 'rose' });
     });
   });
@@ -346,14 +353,14 @@ describe('the second round of a diagram', () => {
     await ok('handoff', id, '--note', 'renamed');
 
     inProject((project) => {
-      expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
-      expect(layoutOf(project, id, FILE).api).toEqual({ x: 1, y: 1 });
+      expect(placesOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
+      expect(placesOf(project, id, FILE).api).toEqual({ x: 1, y: 1 });
       // Moved once handed in, it stays there, also if the carry runs again.
       const later = () => new Date(Date.now() + 1000).toISOString();
       const positions = { database: { x: 9, y: 9 } };
       moveBoxes(project, { id, file: FILE, positions, actor: human }, later);
       carryToHanded(project, id);
-      expect(layoutOf(project, id, FILE).database).toEqual({ x: 9, y: 9 });
+      expect(placesOf(project, id, FILE).database).toEqual({ x: 9, y: 9 });
     });
   });
 
@@ -365,7 +372,7 @@ describe('the second round of a diagram', () => {
     await ok('handoff', id, '--note', 'queued');
 
     inProject((project) =>
-      expect(layoutOf(project, id, 'pay-r2.diagram.json').db).toEqual({ x: 40, y: 50 }),
+      expect(placesOf(project, id, 'pay-r2.diagram.json').db).toEqual({ x: 40, y: 50 }),
     );
   });
 
@@ -381,7 +388,7 @@ describe('the second round of a diagram', () => {
 
     inProject((project) => {
       moveBoxes(project, { id, file: FILE, positions: { api: { x: 1, y: 1 } }, actor: human });
-      expect(layoutOf(project, id, FILE).db).toEqual({ x: 40, y: 50 });
+      expect(placesOf(project, id, FILE).db).toEqual({ x: 40, y: 50 });
     });
   });
 
@@ -417,8 +424,42 @@ describe('the second round of a diagram', () => {
 
     inProject((project) =>
       expect(looksOf(project, id, 'flow.mmd').arrows).toEqual({
-        'api->db': { color: 'amber' },
-        'api->db#2': { color: 'rose' },
+        'api->db': { color: 'amber', words: 'writes', among: 2 },
+        'api->db#2': { color: 'rose', words: 'reads', among: 2 },
+      }),
+    );
+  });
+
+  it('a look follows its arrow’s words when another between the same boxes leaves', async () => {
+    await reArrowed(
+      ['reads', 'writes'],
+      (project) => dress(project, { 'api->db#2': { color: 'amber' } }),
+      ['writes'],
+    );
+
+    inProject((project) =>
+      expect(looksOf(project, id, 'flow.mmd').arrows['api->db']).toEqual({
+        color: 'amber',
+        words: 'writes',
+        among: 1,
+      }),
+    );
+  });
+
+  it('a look kept without its arrow’s words is not given to the arrow that takes its place', async () => {
+    await reArrowed(['reads', 'writes'], (project) => dress(project, {}), ['reads', 'writes']);
+    inProject((project) => {
+      dress(project, { 'api->db': { color: 'rose' } });
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'delete, not read' });
+    });
+    await ok('claim', id);
+    await twoArrows('deletes', 'writes');
+    await ok('handoff', id, '--note', 'deletes');
+
+    // Kept, with the words it was chosen for, so the page gives it to no other.
+    inProject((project) =>
+      expect(looksOf(project, id, 'flow.mmd').arrows).toEqual({
+        'api->db': { color: 'rose', words: 'reads', among: 2 },
       }),
     );
   });
@@ -430,6 +471,164 @@ describe('the second round of a diagram', () => {
 
     inProject((project) =>
       expect(looksOf(project, id, 'flow.mmd').arrows['api->db']).toEqual({ color: 'rose' }),
+    );
+  });
+
+  it.each([
+    ['is reworded', ['reads'], 'api->db', ['deletes']],
+    ['cannot be told from another', ['calls', 'calls'], 'api->db#2', ['calls']],
+  ])(
+    'the look of an arrow that %s goes with a renamed file, kept for its words',
+    async (_, before, dressed, after) => {
+      const flow = async (name: string, said: string[]) => {
+        const arrows = said.map((words) => `  api -->|${words}| db\n`).join('');
+        repo.write(name, `flowchart LR\n  web[Web] --> api[API]\n  db[Database]\n${arrows}`);
+        await ok('attach', id, name);
+        await ok('handoff', id, '--note', name);
+      };
+      await flow('flow.mmd', before);
+      inProject((project) => {
+        dress(project, { [dressed]: { color: 'rose' } });
+        sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'again' });
+      });
+      await ok('claim', id);
+      await flow('flow-r2.mmd', after);
+
+      inProject((project) => {
+        expect(looksOf(project, id, 'flow-r2.mmd').arrows).toEqual({
+          [dressed]: { color: 'rose', words: before[0], among: before.length },
+        });
+        expect(looksOf(project, id, 'flow.mmd').arrows).toEqual({});
+      });
+    },
+  );
+
+  // An arrow the person shaped by hand: its path, made for these boxes where they stand.
+  const bent: Pick<KeptHand, 'path'> = {
+    path: { from: { side: 'r', at: 0 }, to: { side: 'l', at: 0 }, via: [10] },
+  };
+  const places: [{ x: number; y: number }, { x: number; y: number }] = [
+    { x: 1, y: 2 },
+    { x: 40, y: 50 },
+  ];
+  const shape = (
+    project: Project,
+    file: string,
+    paths: Record<string, [from: string, to: string, words?: string, among?: number]>,
+    label = 0.5,
+  ) =>
+    moveBoxes(project, {
+      id,
+      file,
+      positions: {},
+      paths: Object.fromEntries(
+        Object.entries(paths).map(([arrow, [from, to, words = '', among = 1]]) => [
+          arrow,
+          { path: structuredClone(bent.path), label, ends: [from, to], words, among, places },
+        ]),
+      ),
+      actor: human,
+    });
+  const shapesOf = (project: Project, file: string) => layoutOf(project, id, file).paths;
+  const kept = (ends: [string, string], label = 0.5, words = '', among = 1) => ({
+    ...bent,
+    label,
+    ends,
+    words,
+    among,
+    places,
+  });
+
+  it('an arrow shaped by hand keeps its shape between boxes that only got another id', async () => {
+    await sentBack();
+    inProject((project) => shape(project, FILE, { e2: ['api', 'db'] }));
+    await attach(renamed);
+    // A draft writes nothing.
+    expect(inProject((project) => shapesOf(project, FILE).e2)).toEqual(kept(['api', 'db']));
+
+    await ok('handoff', id, '--note', 'renamed');
+
+    inProject((project) =>
+      expect(shapesOf(project, FILE)).toEqual({ e2: kept(['api', 'database']) }),
+    );
+  });
+
+  it('the shapes move to the new file name, and one whose arrow joins another box is not remade', async () => {
+    await sentBack();
+    inProject((project) => shape(project, FILE, { e2: ['api', 'db'], e3: ['api', 'mail'] }));
+    rmSync(join(repo.dir, FILE));
+    write(oneChange, 'pay-r2.diagram.json');
+    await ok('attach', id, 'pay-r2.diagram.json');
+    await ok('handoff', id, '--note', 'renamed');
+
+    inProject((project) => {
+      expect(shapesOf(project, 'pay-r2.diagram.json')).toEqual({
+        e2: kept(['api', 'db']),
+        // e3 goes to the queue now: kept as it was made, so the page leaves it out.
+        e3: kept(['api', 'mail']),
+      });
+      // The old name used again starts clean.
+      expect(shapesOf(project, FILE)).toEqual({});
+    });
+  });
+
+  // Two arrows between the same two boxes, whose ids only count them, handed in and then changed.
+  const reArrowed = async (
+    before: [string, string],
+    person: (project: Project) => void,
+    after: string[],
+  ) => {
+    await twoArrows(...before);
+    await ok('handoff', id, '--note', 'drawn');
+    inProject((project) => {
+      person(project);
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'again' });
+    });
+    await ok('claim', id);
+    const lines = after.map((words) => `  api -->|${words}| db\n`).join('');
+    repo.write('flow.mmd', `flowchart LR\n  api[API]\n  db[Database]\n${lines}`);
+    await ok('attach', id, 'flow.mmd');
+    await ok('handoff', id, '--note', 'changed');
+  };
+  const shapeBoth = (project: Project) => {
+    shape(project, 'flow.mmd', { 'api->db': ['api', 'db', 'reads', 2] }, 0.2);
+    shape(project, 'flow.mmd', { 'api->db#2': ['api', 'db', 'writes', 2] }, 0.8);
+  };
+
+  it('the shapes of two arrows that swapped their lines swap with them', async () => {
+    await reArrowed(['reads', 'writes'], shapeBoth, ['writes', 'reads']);
+
+    inProject((project) =>
+      expect(shapesOf(project, 'flow.mmd')).toEqual({
+        'api->db': kept(['api', 'db'], 0.8, 'writes', 2),
+        'api->db#2': kept(['api', 'db'], 0.2, 'reads', 2),
+      }),
+    );
+  });
+
+  it('a shape follows its arrow’s words when another between the same boxes leaves', async () => {
+    await reArrowed(['reads', 'writes'], shapeBoth, ['writes']);
+
+    inProject((project) =>
+      expect(shapesOf(project, 'flow.mmd')).toEqual({
+        'api->db': kept(['api', 'db'], 0.8, 'writes', 1),
+        // No arrow has this id now: what it was stays for the version before.
+        'api->db#2': kept(['api', 'db'], 0.8, 'writes', 2),
+      }),
+    );
+  });
+
+  it('a shape is not given to another arrow when its words cannot tell which stayed', async () => {
+    await reArrowed(
+      ['calls', 'calls'],
+      (project) => shape(project, 'flow.mmd', { 'api->db#2': ['api', 'db', 'calls', 2] }),
+      ['calls'],
+    );
+
+    inProject((project) =>
+      expect(shapesOf(project, 'flow.mmd')).toEqual({
+        'api->db#2': kept(['api', 'db'], 0.5, 'calls', 2),
+      }),
     );
   });
 
@@ -464,7 +663,7 @@ describe('the second round of a diagram', () => {
     }
 
     expect(ended).toBe(true);
-    inProject((project) => expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 }));
+    inProject((project) => expect(placesOf(project, id, FILE).database).toEqual({ x: 40, y: 50 }));
   });
 
   it('a diagram the person attached is never taken for the agent’s under another name', async () => {
@@ -505,7 +704,7 @@ describe('the second round of a diagram', () => {
     await view('target.mmd', '  c --> a\n  c --> b\n');
 
     expect(await ok('show', id, '--diagram', 'all')).not.toContain('formerly');
-    inProject((project) => expect(layoutOf(project, id, 'target.mmd')).toEqual({}));
+    inProject((project) => expect(placesOf(project, id, 'target.mmd')).toEqual({}));
   });
 
   it('a new diagram of another name is not asked to take the earlier one’s', async () => {
@@ -556,8 +755,8 @@ describe('the second round of a diagram', () => {
 
     expect(shown).not.toContain('formerly b.mmd');
     inProject((project) => {
-      expect(layoutOf(project, id, 'a.mmd')).toEqual({});
-      expect(layoutOf(project, id, 'b.mmd').db).toEqual({ x: 7, y: 9 });
+      expect(placesOf(project, id, 'a.mmd')).toEqual({});
+      expect(placesOf(project, id, 'b.mmd').db).toEqual({ x: 7, y: 9 });
     });
   });
 
@@ -606,7 +805,7 @@ describe('the second round of a diagram', () => {
     await attach(renamed);
     await ok('handoff', id, '--note', 'renamed');
 
-    inProject((project) => expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 }));
+    inProject((project) => expect(placesOf(project, id, FILE).database).toEqual({ x: 40, y: 50 }));
   });
 
   it('keeps the place of a box the last hand-in has, from a later step', async () => {
@@ -615,7 +814,7 @@ describe('the second round of a diagram', () => {
     inProject((project) => {
       attachEvidence(project, { id, path: join(repo.dir, FILE), actor: human, channel: 'ui' });
       moveBoxes(project, { id, file: FILE, positions: { api: { x: 1, y: 1 } }, actor: human });
-      expect(layoutOf(project, id, FILE).db).toEqual({ x: 40, y: 50 });
+      expect(placesOf(project, id, FILE).db).toEqual({ x: 40, y: 50 });
     });
   });
 
@@ -631,7 +830,7 @@ describe('the second round of a diagram', () => {
 
     await ok('handoff', id, '--note', 'renamed');
 
-    inProject((project) => expect(layoutOf(project, id, FILE).database).toBeUndefined());
+    inProject((project) => expect(placesOf(project, id, FILE).database).toBeUndefined());
   });
 
   it('forgets the look of an arrow only when the draft and the hand-in both lack it', async () => {
@@ -670,7 +869,7 @@ describe('the second round of a diagram', () => {
     expect(text).toContain('api -> n2');
     expect(text).toContain("the person's places are kept by id");
     expect(text).toContain('start from');
-    inProject((project) => expect(layoutOf(project, id, FILE).n3).toBeUndefined());
+    inProject((project) => expect(placesOf(project, id, FILE).n3).toBeUndefined());
   });
 
   it('the one-command handoff and the MCP tool say it too', async () => {

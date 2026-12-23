@@ -1485,12 +1485,13 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         if (!file) throw new InvalidQuery('file is the diagram’s name');
         return c.json(diagramForView(project, c.req.param('id'), file));
       })
-      // Where the person put the boxes of a diagram (app/diagram-layout.ts), from the desk or the
-      // phone: no event, no feed change, and no agent is given it.
+      // Where the person put the boxes of a diagram, and how they shaped its arrows
+      // (app/diagram-layout.ts): no event, no feed change, and no agent is given it. A paired phone
+      // reads them and may place boxes; an arrow is shaped only on the computer's desk.
       .get('/items/:id/diagram-layout', (c) => {
         const file = c.req.query('file');
         if (!file) throw new InvalidQuery('file is the diagram’s name');
-        return c.json({ file, positions: layoutOf(project, c.req.param('id'), file) });
+        return c.json({ file, ...layoutOf(project, c.req.param('id'), file) });
       })
       .post(
         '/items/:id/diagram-layout',
@@ -1498,13 +1499,14 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         async (c) => {
           assertWritable(c, auth);
           const request = await layoutRequest(c);
-          const positions = moveBoxes(project, {
+          if (request.paths) assertConfigurable(c, auth);
+          const kept = moveBoxes(project, {
             id: c.req.param('id'),
             ...request,
             ...HUMAN_IN_UI,
             surface: surfaceOf(c),
           });
-          return c.json({ file: request.file, positions });
+          return c.json({ file: request.file, ...kept });
         },
       )
       // A file of the hand-in the person saw or judged (ok, has to change), on the desk or the phone: kept

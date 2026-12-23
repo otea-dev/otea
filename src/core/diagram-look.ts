@@ -88,7 +88,16 @@ export type ArrowWidth = (typeof ARROW_WIDTHS)[number];
 
 // What the person chose on one box or arrow of a diagram.
 export type BoxLook = { shape?: BoxShape; color?: Hue | 'none'; icon?: IconName | 'none' };
-export type ArrowLook = { color?: Hue | 'none'; line?: Line; width?: ArrowWidth };
+export type ArrowLook = {
+  color?: Hue | 'none';
+  line?: Line;
+  width?: ArrowWidth;
+  // Where the arrow's id only counts it (a Mermaid file): its words and how many go between its two
+  // boxes, so the look is given to no other arrow (core/diagram-hand.ts `lookFits`). No choice of
+  // their own.
+  words?: string;
+  among?: number;
+};
 
 // The whole diagram's: coloured or sober, boxes by what they are or all alike, icons or none.
 export type Style = { colour: boolean; kinds: boolean; icons: boolean };
