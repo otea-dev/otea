@@ -29,7 +29,13 @@ import {
   useDiskHook,
 } from './disk.ts';
 import { sizeOf } from './disk-size.ts';
-import { attachEvidence, evidenceFile, evidenceReadPath, evidenceToServe } from './evidence.ts';
+import {
+  attachEvidence,
+  evidenceFile,
+  evidenceReadPath,
+  evidenceToServe,
+  namedReadCopy,
+} from './evidence.ts';
 import { remakePreviews, sweepFacts } from './facts.ts';
 import { createItem, showItem } from './items.ts';
 import { dropItem } from './next.ts';
@@ -136,18 +142,24 @@ describe('what is freed', () => {
     const { id, picture, note, big } = closedItem();
     const preview = previewOf(picture.sha256, 'image');
     const named = evidenceReadPath(project.dataDir, picture) as string;
-    expect(view().plans[90]).toEqual({ items: 1, files: 2, bytes: HEAVY, previews: PREVIEW });
+    // A read copy takes room of its own, the one of a small file too.
+    const small = evidenceReadPath(project.dataDir, note) as string;
+    const made = PREVIEW + picture.size + note.size;
+    expect(view().plans[90]).toEqual({ items: 1, files: 2, bytes: HEAVY, previews: made });
     const before = sizeOf(project.dataDir).bytes;
 
-    expect(free(90)).toMatchObject({ trashed: { files: 2, bytes: HEAVY }, gone: PREVIEW });
+    const done = free(90);
+    expect(done).toMatchObject({ trashed: { files: 2, bytes: HEAVY }, gone: made });
 
-    // Only the previews have left the disk: the files wait in the trash, and are said apart.
-    expect(before - sizeOf(project.dataDir).bytes).toBe(PREVIEW);
+    // Only the previews and copies have left the disk: the files wait in the trash, and are said
+    // apart.
+    expect(before - sizeOf(project.dataDir).bytes).toBe(made);
+    expect(existsSync(small)).toBe(false);
     expect(stored(picture.sha256) || stored(big.sha256)).toBe(false);
     expect(trashed(picture.sha256) && trashed(big.sha256)).toBe(true);
     expect(existsSync(preview)).toBe(false);
     expect(existsSync(named)).toBe(false);
-    expect(view().freed).toEqual({ files: 0, bytes: PREVIEW, at: NOW() });
+    expect(view().freed).toEqual({ files: 0, bytes: made, at: NOW() });
     const daysLeft = TRASH_DAYS;
     expect(view().trash).toEqual({
       files: 2,
@@ -200,6 +212,39 @@ describe('what is freed', () => {
     free(30);
     expect(stored(shared.sha256) && stored(said.sha256)).toBe(true);
     expect(freedAt(closed, shared.id)).toBeUndefined();
+  });
+
+  it('includes the copies read of what was attached to the conversation or a note that long ago', () => {
+    const file = (name: string) => [{ filename: name, bytes: Buffer.from(`bytes of ${name}`) }];
+    const said = postPersonMessage(project, { text: 'look', files: file('said.png') }, at(0));
+    const noted = captureToBandeja(project, { text: '', files: file('noted.png') }, at(0));
+    const fresh = captureToBandeja(project, { text: '', files: file('fresh.png') }, at(199));
+    const copyOf = (folder: string, { sha256, name }: { sha256: string; name: string }) => {
+      const copy = namedReadCopy(project.dataDir, folder, { sha256, filename: name });
+      if (!('path' in copy)) throw new Error(copy.problem);
+      return copy.path;
+    };
+    const one = (attached: { id: number; sha256: string; name: string; size: number }[]) => {
+      const [first] = attached;
+      if (!first) throw new Error('nothing attached');
+      return first;
+    };
+    const inTalk = one(said.message.attachments);
+    const inNote = one(noted.entry.attachments);
+    const recent = one(fresh.entry.attachments);
+    const old = [copyOf(`m${inTalk.id}`, inTalk), copyOf(`b${inNote.id}`, inNote)];
+    const kept = copyOf(`b${recent.id}`, recent);
+    const made = inTalk.size + inNote.size;
+
+    expect(view().plans[30]).toEqual({ items: 0, files: 0, bytes: 0, previews: made });
+    expect(free('never').gone).toBe(0);
+    expect(free(30).gone).toBe(made);
+    expect(old.map((path) => existsSync(path))).toEqual([false, false]);
+    expect(existsSync(kept)).toBe(true);
+    expect(view().freed).toEqual({ files: 0, bytes: made, at: NOW() });
+    // What was attached stays, and is copied again when it is read.
+    expect([inTalk, inNote].every(({ sha256 }) => stored(sha256))).toBe(true);
+    expect(existsSync(copyOf(`m${inTalk.id}`, inTalk))).toBe(true);
   });
 });
 
@@ -259,6 +304,28 @@ describe('the previews of a closed item past the time', () => {
     freeDue(project, env, NOW, UP);
     expect(existsSync(preview)).toBe(false);
     expect(view().freed.bytes).toBeGreaterThan(0);
+  });
+});
+
+describe('a copy cleared and then read again', () => {
+  it('is counted once, however many times it goes', () => {
+    const id = item('Closed');
+    const note = attach(id, 'run.log', 'a short log');
+    close(id);
+    const read = () => String(evidenceReadPath(project.dataDir, note, project.db));
+    const path = read();
+    free(30);
+    expect(existsSync(path)).toBe(false);
+    expect(view().freed.bytes).toBe('a short log'.length);
+
+    read();
+    expect(view().freed.bytes).toBe(0);
+    read();
+    expect(view().freed.bytes).toBe(0);
+
+    freeDue(project, env, NOW, UP);
+    expect(existsSync(path)).toBe(false);
+    expect(view().freed.bytes).toBe('a short log'.length);
   });
 });
 
@@ -465,6 +532,14 @@ describe('the trash', () => {
     deleteBoardForever(project, 'berr', { confirm: 'Errores' });
     expect(trashed(picture.sha256) || stored(picture.sha256)).toBe(false);
     expect(view().trash.files).toBe(0);
+  });
+
+  it('takes the read copies with a board deleted for good', () => {
+    const { picture } = closedItem();
+    const copy = evidenceReadPath(project.dataDir, picture) as string;
+    archiveBoard(project, 'berr', { by: you }, at(200));
+    deleteBoardForever(project, 'berr', { confirm: 'Errores' });
+    expect(existsSync(copy)).toBe(false);
   });
 });
 

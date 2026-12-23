@@ -50,6 +50,7 @@ import {
 } from './home.ts';
 import { loadPresets } from './presets.ts';
 import { settleProjectLang } from './project-language.ts';
+import { takeOutOldLinks } from './stored-file.ts';
 import { tidyAt } from './tidy.ts';
 import { deletedAt, deletedMessage } from './trash.ts';
 
@@ -230,7 +231,7 @@ function open(
   identity = () => newIdentity(found.root),
   creation?: Lang,
 ): Project {
-  return openWithSetup(databasePath(found.dataDir), (db) => {
+  const opened = openWithSetup(databasePath(found.dataDir), (db) => {
     migrate(db);
     const presets = loadPresets(found.dataDir);
     nameImplicitTypes({ db, presets });
@@ -254,6 +255,9 @@ function open(
     ensureRequestsBoard(project, lang);
     return project;
   });
+  // Behind the command or the server that opened it, once per project (app/stored-file.ts).
+  void takeOutOldLinks(found.dataDir);
+  return opened;
 }
 
 // A common project's data lives apart from its folders, so it can go missing on its own.

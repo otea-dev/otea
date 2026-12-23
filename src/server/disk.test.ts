@@ -1,4 +1,12 @@
-import { closeSync, existsSync, ftruncateSync, mkdtempSync, openSync, rmSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  ftruncateSync,
+  mkdtempSync,
+  openSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -83,6 +91,22 @@ describe('disk space on the desk', () => {
     project.db.close();
     repo.remove();
     rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  it('serves no stored file that is not the one handed in, and the page says which', async () => {
+    writeFileSync(evidenceFile(project.dataDir, file.sha256), 'another picture');
+
+    for (const route of ['file', 'preview']) {
+      const refused = await call(`/api/evidence/${file.id}/${route}`);
+      expect(refused.status).toBe(409);
+      expect(((await refused.json()) as { error: { code: string } }).error.code).toBe(
+        'file_changed',
+      );
+    }
+    const page = (await (await call(`/api/items/${file.itemId}`)).json()) as {
+      evidence: EvidenceRecord[];
+    };
+    expect(page.evidence[0]?.changed).toBe(true);
   });
 
   it('shows what a choice would free, takes it to the trash, and gives it back', async () => {

@@ -15,8 +15,9 @@ import {
 import type { Actor } from '../core/item.ts';
 import { selectFacts } from '../store/facts.ts';
 import { selectEvidence } from '../store/queries.ts';
+import { captureToBandeja } from './bandeja.ts';
 import { addCollection } from './collections.ts';
-import { attachEvidence } from './evidence.ts';
+import { attachEvidence, evidenceFile } from './evidence.ts';
 import { adoptFacts, factsOf, previewFiles, stopFacts, sweepFacts } from './facts.ts';
 import { findTools, runTool, type Tools } from './facts-tools.ts';
 import { createItem } from './items.ts';
@@ -68,6 +69,33 @@ describe('the facts of a file attached', () => {
   afterEach(() => {
     project.db.close();
     rmSync(root, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  it('makes nothing from a stored file that changed, and reads it once it is put right', async () => {
+    attach('page.png', pngBytes(1500, 900));
+    const stored = evidenceFile(project.dataDir, shaOf('page.png'));
+    writeFileSync(stored, pngBytes(10, 10));
+    await settle();
+    expect(factsIn('page.png')).toMatchObject({
+      state: 'failed',
+      why: expect.stringMatching(/changed/),
+    });
+
+    attach('page.png', pngBytes(1500, 900));
+    await settle();
+    expect(factsIn('page.png')).toMatchObject({ state: 'ready', width: 1500 });
+  });
+
+  it('reads it again where the same bytes sent in a note put it right', async () => {
+    attach('page.png', pngBytes(1500, 900));
+    writeFileSync(evidenceFile(project.dataDir, shaOf('page.png')), pngBytes(10, 10));
+    await settle();
+    expect(factsIn('page.png')).toMatchObject({ state: 'failed' });
+
+    const files = [{ filename: 'page.png', bytes: pngBytes(1500, 900) }];
+    captureToBandeja(project, { text: '', files });
+    await settle();
+    expect(factsIn('page.png')).toMatchObject({ state: 'ready', width: 1500 });
   });
 
   it('gives a picture its size and density at once, from its header, and nothing else is read yet', () => {
