@@ -451,7 +451,6 @@ describe('a way to what is new that was not followed', () => {
 describe('the pick sheet holds the hand-in it was opened on', () => {
   const others = '## A. Cola en la nube\nGana: escala.\n\n## B. Sin cola\nCuesta: pierde.';
   const openSheet = () => press(buttonNamed(document.body, 'Elegir una opción…'));
-  press(document.querySelector<HTMLButtonElement>('.p-pick .nsheet-head .ibtn'));
   const under = (named: string, fopts?: string) =>
     act(async () => {
       handInAgain(named, fopts);
