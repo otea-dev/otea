@@ -429,6 +429,12 @@ describe('the review on a phone', () => {
   });
 });
 
+function Partly() {
+  const { cannot } = useReview();
+  useEffect(() => cannot?.(3), [cannot]);
+  return <div className="ev-code-state">demasiado grande para dibujarlo</div>;
+}
+
 describe('what is seen', () => {
   it('leaves the desk’s «Hay que cambiarlo» standing when the file is opened here', async () => {
     marks = { 3: { seen: true, verdict: 'fix' } };
@@ -494,11 +500,6 @@ describe('what is seen', () => {
 
   // A diff with one file past the limit says so to the review and is never drawn whole.
   it('does not count seen, by a note on it, a file its view could not show whole', async () => {
-    function Partly() {
-      const { cannot } = useReview();
-      useEffect(() => cannot?.(3), [cannot]);
-      return <div className="ev-code-state">demasiado grande para dibujarlo</div>;
-    }
     await open({
       renderFile: (f) => (f.id === 3 ? <Partly /> : <p>contenido de {f.filename}</p>),
     });

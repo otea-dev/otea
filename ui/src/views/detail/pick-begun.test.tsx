@@ -17,26 +17,27 @@ const option = { letter: 'A', name: 'Cola', summary: '', gains: [], costs: [], r
 let page: Mounted | undefined;
 afterEach(() => page?.unmount());
 
+const made: PickMade[] = [];
+let again = () => undefined as unknown;
+function Form() {
+  const [handIn, set] = useState('first');
+  again = () => set('second');
+  return (
+    <PickForm
+      pick={{ options: [option], start: 'A' }}
+      ways={[way]}
+      handIn={handIn}
+      onChoose={(_, one) => {
+        made.push(one);
+        return undefined;
+      }}
+      says={() => null}
+    />
+  );
+}
+
 describe('a pick whose option stands chosen from the start', () => {
   it('is of the hand-in shown when its comment is written again after being erased', async () => {
-    const made: PickMade[] = [];
-    let again = () => undefined as unknown;
-    function Form() {
-      const [handIn, set] = useState('first');
-      again = () => set('second');
-      return (
-        <PickForm
-          pick={{ options: [option], start: 'A' }}
-          ways={[way]}
-          handIn={handIn}
-          onChoose={(_, one) => {
-            made.push(one);
-            return undefined;
-          }}
-          says={() => null}
-        />
-      );
-    }
     page = mount(<Form />);
     const box = () => document.querySelector('.pick textarea');
     await typeInto(box(), 'Va.');
