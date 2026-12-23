@@ -20,7 +20,11 @@ Run it from **Actions > macOS > Run workflow**, choosing the branch, or with `gh
 When to run it:
 
 - once the rest is green, on a change that can behave differently on macOS: processes and signals, paths and links, file watching, the desktop app, a new or changed test that starts a process;
+<<<<<<< origin/land/mac-on-demand
 - on the release pull request before merging it, always: nothing is released without it (see [Releasing](../CONTRIBUTING.md#releasing)).
+=======
+- on the release pull request before merging it, always: nothing is released without it (see [Releasing](https://github.com/otea-dev/otea/blob/main/CONTRIBUTING.md#releasing)).
+>>>>>>> HEAD
 
 A push to the branch leaves the new head with no `macOS` status; run it again if the change calls for it.
 
