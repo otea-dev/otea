@@ -447,25 +447,18 @@ describe('an agent drafting a board', () => {
 
   it('says nothing of a draft for a file named board.json that reads as no board', () => {
     const ctx = project();
-    const item = createItem(
+    // A Pedido with no draft, holding a file of the agent's that only shares the draft's name.
+    const { board, item } = requestAgentDraft(
       ctx,
-      {
-        collection: 'Pedidos',
-        fields: { title: 'Cambiar la plancha' },
-        actor: you,
-        channel: 'ui',
-      },
+      { name: 'Planchas', need: 'x', agent: 'kiln', lang: 'es' },
       now,
     );
+    discardDraft(ctx, board.id, now);
     const file = join(dirs[dirs.length - 1] ?? '', 'board.json');
     writeFileSync(file, '{ "size": "A3", "boards": 2 }');
-    attachEvidence(
-      ctx,
-      { id: item.id, part: 'files', path: file, actor: kiln, channel: 'cli' },
-      now,
-    );
+    attachEvidence(ctx, { id: item, path: file, actor: kiln, channel: 'cli' }, now);
 
-    const shown = showItem(ctx, item.id, { actor: kiln, channel: 'cli' }, now).board;
+    const shown = showItem(ctx, item, { actor: kiln, channel: 'cli' }, now).board;
     expect(shown?.draftGone).toBeUndefined();
   });
 
