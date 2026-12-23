@@ -122,10 +122,17 @@ type Caller = {
   start: number;
   // Each parent in `rows` is the real one (owner.ts ProcessTable): a parent that is not listed ended.
   complete: boolean;
+  // The process that started the command is not in `rows`: it ended (ProcessTable.starterTaken).
+  starterTaken: boolean;
 };
 
 // The caller, from the processes read; the harness is none when the table does not reach one.
-export function callerIn(rows: ProcessRow[], startedBy: number, complete = false): Caller {
+export function callerIn(
+  rows: ProcessRow[],
+  startedBy: number,
+  complete = false,
+  starterTaken = false,
+): Caller {
   const pid = harnessOf(rows, startedBy);
   return {
     pid,
@@ -134,6 +141,7 @@ export function callerIn(rows: ProcessRow[], startedBy: number, complete = false
     rows,
     start: startedBy,
     complete,
+    starterTaken,
   };
 }
 
@@ -177,10 +185,10 @@ export async function readTable(
   if (table !== undefined && !table.rows.some((row) => row.pid === process.pid)) {
     return { table: undefined, why: 'cannot' };
   }
-  return {
-    table: table && { ...table, rows: withoutTakenStarter(table.rows, STARTED_BY) },
-    why: table === undefined ? (timedOut ? 'slow' : 'cannot') : undefined,
-  };
+  if (table === undefined) return { table, why: timedOut ? 'slow' : 'cannot' };
+  const rows = withoutTakenStarter(table.rows, STARTED_BY);
+  const starterTaken = rows.length < table.rows.length;
+  return { table: { ...table, rows, ...(starterTaken ? { starterTaken } : {}) }, why: undefined };
 }
 
 // What the table says about the caller, or why it does not.
@@ -190,7 +198,10 @@ type Reading = { caller: Caller | undefined; why: Unread | undefined };
 async function callerOf(): Promise<Reading> {
   const { table, why } = await readTable(true);
   return {
-    caller: table === undefined ? undefined : callerIn(table.rows, STARTED_BY, table.complete),
+    caller:
+      table === undefined
+        ? undefined
+        : callerIn(table.rows, STARTED_BY, table.complete, table.starterTaken),
     why,
   };
 }
@@ -327,13 +338,15 @@ async function judge(
 // again. A shell that started before it is not that process's child but the ended harness's
 // leftover; one that started after it is the child of what runs under the id now.
 function leftBy(
-  caller: Pick<Caller, 'rows' | 'start' | 'complete'>,
+  caller: Pick<Caller, 'rows' | 'start' | 'complete' | 'starterTaken'>,
   harness: number,
   takenAt?: number,
 ): boolean {
   const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
   let row = byPid.get(caller.start);
+  // What started the command ended: a chain broken at its first step.
+  if (row === undefined && caller.starterTaken) return caller.complete;
   while (row && !seen.has(row.pid)) {
     if (row.parent === harness) {
       return takenAt === undefined || (row.started !== undefined && row.started < takenAt);

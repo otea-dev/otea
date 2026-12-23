@@ -552,7 +552,13 @@ async function posixLister(
 // The processes, and whether each parent there is the real one (ownerChain's `complete`). `partial`:
 // the listing answered only in part: it does not say of this very command what it asks of every
 // process (when it started; outside Windows, its command line too), so it cannot say whose it is.
-export type ProcessTable = { rows: ProcessRow[]; complete: boolean; partial?: boolean };
+// `starterTaken`: what is listed as the command's starter began after it and was left out.
+export type ProcessTable = {
+  rows: ProcessRow[];
+  complete: boolean;
+  partial?: boolean;
+  starterTaken?: boolean;
+};
 
 function inPart(table: ProcessTable | undefined, commands: boolean): ProcessTable | undefined {
   const own = table?.rows.find((row) => row.pid === process.pid);

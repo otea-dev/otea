@@ -105,6 +105,19 @@ describe('a command Otea cannot place', () => {
     expect(judgeCaller(noted, caller).verdict).toBe('other');
   });
 
+  it('is not let through as a new session when its starter ended with the noted one', async () => {
+    const listing: ProcessLister = async () => ({
+      rows: [INIT, TERMINAL, starter(AT + 5_000), own()],
+      complete: true,
+    });
+
+    const { table } = await readTable(false, listing);
+    const caller = callerIn(table?.rows ?? [], STARTED_BY, true, table?.starterTaken);
+    const noted = { kind: 'cli', pid: 2_000_000_003, started: AT - 9_000 } as const;
+
+    expect(judgeCaller(noted, caller).verdict).toBe('other');
+  });
+
   it.each([
     ['its command lines', { commands: undefined, starts: 'all' }],
     ['the command line of this process', { commands: 'cut', starts: 'all' }],
