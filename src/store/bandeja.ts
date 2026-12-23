@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { BandejaQuestion } from '../core/bandeja.ts';
 import type { MessageFile } from '../core/conversation.ts';
+import { readMarks, storedMarks } from '../core/marks.ts';
 
 // The Bandeja's rows (core/bandeja.ts): the entries, the files that came with them and the
 // questions a refiner asked on them. What state an entry is in is worked out by app/bandeja.ts
@@ -70,9 +71,11 @@ export function insertEntry(db: DatabaseSync, entry: NewEntry): number {
 export type NewEntryFile = Omit<MessageFile, 'id'>;
 
 export function insertEntryFile(db: DatabaseSync, entry: number, file: NewEntryFile): number {
-  const sql = `INSERT INTO bandeja_attachments (entry_id, filename, content_type, kind, size, sha256)
-    VALUES (:entry, :name, :contentType, :kind, :size, :sha256)`;
-  return Number(db.prepare(sql).run({ entry, ...file }).lastInsertRowid);
+  const sql = `INSERT INTO bandeja_attachments (entry_id, filename, content_type, kind, size, sha256, marks)
+    VALUES (:entry, :name, :contentType, :kind, :size, :sha256, :marks)`;
+  const { marks, ...row } = file;
+  const run = db.prepare(sql).run({ entry, ...row, marks: storedMarks(marks) });
+  return Number(run.lastInsertRowid);
 }
 
 // The entry a client already sent under this key, for this device or session, and the digest of
@@ -121,12 +124,14 @@ export function filesOfEntries(
   if (ids.length === 0) return files;
   const rows = db
     .prepare(
-      `SELECT id, entry_id AS entryId, filename AS name, content_type AS contentType, kind, size, sha256
+      `SELECT id, entry_id AS entryId, filename AS name, content_type AS contentType, kind, size, sha256, marks
        FROM bandeja_attachments WHERE entry_id IN (${ids.map(() => '?').join(',')}) ORDER BY id`,
     )
-    .all(...ids) as (MessageFile & { entryId: number })[];
-  for (const { entryId, ...file } of rows) {
-    files.set(entryId, [...(files.get(entryId) ?? []), file]);
+    .all(...ids) as (Omit<MessageFile, 'marks'> & { entryId: number; marks: string | null })[];
+  for (const { entryId, marks: stored, ...file } of rows) {
+    const marks = readMarks(stored);
+    const read = marks ? { ...file, marks } : file;
+    files.set(entryId, [...(files.get(entryId) ?? []), read]);
   }
   return files;
 }

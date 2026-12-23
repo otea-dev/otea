@@ -32,6 +32,7 @@ import { STYLE_OPTIONS } from '../core/diagram-look.ts';
 import { OteaError } from '../core/errors.ts';
 import { evidenceTypeOf, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_MB } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
+import { checkMarks, markLines, type PictureMarks } from '../core/marks.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
 import { clockText, timeText } from '../core/time.ts';
 import type { NoteCode } from '../core/topics.ts';
@@ -103,7 +104,9 @@ import {
 // of the command line or of MCP makes a person's message, so an agent can never post as the person.
 
 // A file already read: its name and its bytes (what the desk's form and `otea say --file` hand in).
-export type MessageFileInput = { filename: string; bytes: Buffer };
+// `marks`: what the person marked on a picture, as their request said it (only the desk's and the
+// phone's carry it; core/marks.ts checks it).
+export type MessageFileInput = { filename: string; bytes: Buffer; marks?: unknown };
 
 // How many messages one look at the conversation gives, unless it asks for fewer.
 export const PAGE_SIZE = 50;
@@ -137,7 +140,7 @@ function cutName(name: string): string {
 
 function checkedFiles(files: readonly MessageFileInput[]): MessageFileInput[] {
   if (files.length > MAX_MESSAGE_FILES) invalid(`Send at most ${MAX_MESSAGE_FILES} files`);
-  return files.map(({ filename, bytes }) => {
+  return files.map(({ filename, bytes, marks }) => {
     // The name to show: as it came, its folder dropped, a lone space or a very long one made fit.
     // The path an agent opens is made safe apart from it (core/evidence.ts safeFileName).
     const shown = basename(filename.replaceAll('\\', '/')).trim();
@@ -149,19 +152,26 @@ function checkedFiles(files: readonly MessageFileInput[]): MessageFileInput[] {
         `${name} is over the ${MAX_EVIDENCE_MB} MB evidence limit`,
       );
     }
-    return { filename: name, bytes };
+    return { filename: name, bytes, ...(marks === undefined ? {} : { marks }) };
   });
 }
 
 // The files, stored once by hash under evidence/ (as the items' evidence is), and their rows.
-function keepFiles(project: Project, messageId: number, files: readonly MessageFileInput[]): void {
-  for (const { filename, bytes } of files) {
+// `marks`: each file's, checked (checkMarks).
+function keepFiles(
+  project: Project,
+  messageId: number,
+  files: readonly MessageFileInput[],
+  marks: readonly (PictureMarks | undefined)[] = [],
+): void {
+  for (const [at, { filename, bytes }] of files.entries()) {
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     storeFile(project.dataDir, sha256, bytes);
     unfree(project.db, sha256);
     const { kind, contentType } = evidenceTypeOf(filename);
     const file: NewFile = { name: filename, contentType, kind, size: bytes.length, sha256 };
-    insertAttachment(project.db, messageId, file);
+    const marked = marks[at];
+    insertAttachment(project.db, messageId, marked ? { ...file, marks: marked } : file);
   }
 }
 
@@ -285,6 +295,7 @@ export function postPersonMessage(
   now: Clock = systemClock,
 ): { message: Message; replayed: boolean; notes: string[]; noteCodes: NoteCode[] } {
   const files = checkedFiles(input.files ?? []);
+  const marks = checkMarks(files);
   const text = checkedText(input.text, files);
   const context = checkedContext(project, input.context);
   const client =
@@ -297,9 +308,10 @@ export function postPersonMessage(
               JSON.stringify([
                 text,
                 input.replyTo ?? null,
-                files.map(({ filename, bytes }) => [
+                files.map(({ filename, bytes }, at) => [
                   filename,
                   createHash('sha256').update(bytes).digest('hex'),
+                  ...(marks[at] ? [marks[at]] : []),
                 ]),
                 ...(context === undefined ? [] : [context]),
                 ...(input.topic === undefined && input.cites === undefined
@@ -348,7 +360,7 @@ export function postPersonMessage(
       context,
       cites,
     });
-    keepFiles(project, made, files);
+    keepFiles(project, made, files, marks);
     notes.push(...placePersonTurn(project.db, made, { ...input, cites }, at, noteCodes));
     return made;
   });
@@ -481,7 +493,7 @@ function carryFiles(
 ): string[] {
   const sent = selectTurn(project.db, root)
     .filter(({ author }) => author === 'person')
-    .flatMap(({ attachments }) => attachments);
+    .flatMap(({ id, attachments }) => attachments.map((file) => ({ ...file, message: id })));
   if (sent.length === 0) return [];
   const warnings: string[] = [];
   const made = itemsMadeFrom(project.db, root);
@@ -502,8 +514,9 @@ function carryFiles(
     );
     if (fresh.length === 0) continue;
     try {
-      const placed = fresh.map((file) =>
-        placeFile(
+      // What the person marked on it goes with it, with the message it came from.
+      const placed = fresh.map((file) => ({
+        ...placeFile(
           project,
           requireWritableItem(project.db, item.id),
           {
@@ -513,7 +526,8 @@ function carryFiles(
           PERSON.actor,
           at,
         ),
-      );
+        ...(file.marks ? { marks: { ...file.marks, from: { message: file.message } } } : {}),
+      }));
       for (const file of placed) recordEvidence(project, item.id, file, PERSON, at);
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
@@ -1333,12 +1347,15 @@ export function messagesText(
               `question with options to tap: ${message.options.map((each, at) => `${at + 1}) ${each}`).join(' · ')}`,
             ]),
       ];
-      const files = message.attachments.map((file) => {
+      const files = message.attachments.flatMap((file) => {
         const path = paths.get(file.id);
         const problem = problems.get(file.id);
         const where =
           path === undefined ? ` (no path: ${problem ?? 'not available'})` : `: ${path}`;
-        return `  attached: ${file.name} (${file.kind}, ${sizeText(file.size)})${where}`;
+        return [
+          `  attached: ${file.name} (${file.kind}, ${sizeText(file.size)})${where}`,
+          ...(file.marks ? markLines(file.marks, '    ') : []),
+        ];
       });
       return [
         `[${message.id}] ${heads.join(', ')}`,

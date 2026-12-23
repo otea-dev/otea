@@ -666,6 +666,7 @@ async function paperwork(
     try {
       const kept = attachEvidence(project, { id, path: file, ...as, ...extra });
       if (kept.looksNote) lines.push(kept.looksNote);
+      if (kept.marksNote) lines.push(kept.marksNote);
       return kept;
     } catch (error) {
       if (!(error instanceof OteaError)) throw error;

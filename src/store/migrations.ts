@@ -1233,6 +1233,13 @@ export const MIGRATIONS = [
   );
   ALTER TABLE conversation_messages ADD COLUMN asks TEXT;
   `,
+  // The marks the person put on a picture they attached (core/marks.ts), as JSON, written once with
+  // the row and gone with it; NULL for a file without any. No row is rewritten.
+  `
+  ALTER TABLE conversation_attachments ADD COLUMN marks TEXT;
+  ALTER TABLE bandeja_attachments ADD COLUMN marks TEXT;
+  ALTER TABLE evidence ADD COLUMN marks TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

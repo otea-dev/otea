@@ -1245,6 +1245,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           files.map((file) => [
             file.filename,
             createHash('sha256').update(file.bytes).digest('hex'),
+            ...(file.marks ? [file.marks] : []),
           ]),
         ]);
         replayOf(c, project, digest);

@@ -11,6 +11,7 @@ import type {
   MessageFile,
   MessageKind,
 } from '../core/conversation.ts';
+import { readMarks, storedMarks } from '../core/marks.ts';
 import { topicRef } from '../core/topics.ts';
 import { topicsOfRoots } from './topics.ts';
 
@@ -136,9 +137,10 @@ export type NewFile = Omit<MessageFile, 'id'>;
 
 export function insertAttachment(db: DatabaseSync, messageId: number, file: NewFile): number {
   const sql = `INSERT INTO conversation_attachments
-    (message_id, filename, content_type, kind, size, sha256)
-    VALUES (:messageId, :name, :contentType, :kind, :size, :sha256)`;
-  const result = db.prepare(sql).run({ messageId, ...file });
+    (message_id, filename, content_type, kind, size, sha256, marks)
+    VALUES (:messageId, :name, :contentType, :kind, :size, :sha256, :marks)`;
+  const { marks, ...row } = file;
+  const result = db.prepare(sql).run({ messageId, ...row, marks: storedMarks(marks) });
   return Number(result.lastInsertRowid);
 }
 
@@ -462,12 +464,14 @@ function filesOf(db: DatabaseSync, ids: readonly number[]): Map<number, MessageF
   if (ids.length === 0) return files;
   const rows = db
     .prepare(
-      `SELECT id, message_id AS messageId, filename AS name, content_type AS contentType, kind, size, sha256
+      `SELECT id, message_id AS messageId, filename AS name, content_type AS contentType, kind, size, sha256, marks
        FROM conversation_attachments WHERE message_id IN (${ids.map(() => '?').join(',')}) ORDER BY id`,
     )
-    .all(...ids) as (MessageFile & { messageId: number })[];
-  for (const { messageId, ...file } of rows) {
-    files.set(messageId, [...(files.get(messageId) ?? []), file]);
+    .all(...ids) as (Omit<MessageFile, 'marks'> & { messageId: number; marks: string | null })[];
+  for (const { messageId, marks: stored, ...file } of rows) {
+    const marks = readMarks(stored);
+    const read = marks ? { ...file, marks } : file;
+    files.set(messageId, [...(files.get(messageId) ?? []), read]);
   }
   return files;
 }

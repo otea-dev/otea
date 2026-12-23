@@ -343,6 +343,7 @@ import { assertIconName } from '../core/icons.ts';
 import { type Actor, assertAgentName, PERSON_READER } from '../core/item.ts';
 import { reasonText } from '../core/landing-reason.ts';
 import { parseDuration, parseWaitTimeout } from '../core/lease.ts';
+import { markLines } from '../core/marks.ts';
 import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
@@ -376,6 +377,7 @@ import {
   profileView,
   saveScope,
   saveStartedOne,
+  selectEvidence,
   selectListenerProcesses,
   selectMcpLoads,
   selectScope,
@@ -412,6 +414,7 @@ import {
   formatItemWithEvents,
   formatReport,
   indent,
+  markedLines,
   noticeLabel,
 } from './format.ts';
 import { prState } from './gh.ts';
@@ -2333,6 +2336,12 @@ const next: Command = {
       // The turn of the conversation the item came from, when it came from one.
       const fromMessages = answer.item === null ? [] : turnsOfItem(project, answer.item);
       const fromLine = fromMessageLine(fromMessages);
+      // What the person marked on the item's pictures, with a path to open each.
+      const marked = (offered ? selectEvidence(project.db, offered.id) : []).flatMap((entry) => {
+        if (!entry.marks) return [];
+        const path = evidenceReadPath(project.dataDir, entry);
+        return [path === undefined ? entry : { ...entry, path }];
+      });
       // It always ends with the exact command to keep waiting: told only to wait, agents ended
       // their turn, and the person's answer on the desk went unheard.
       const text = [
@@ -2341,6 +2350,7 @@ const next: Command = {
         answer.item !== null && answer.offered
           ? `${answer.text}\n${offeredLine(answer.item)}`
           : answer.text,
+        ...(marked.length > 0 ? [['Marked pictures:', ...markedLines(marked)].join('\n')] : []),
         ...(fromLine ? [fromLine] : []),
         ...(shared ? [shared] : []),
         ...(remote ? [remote] : []),
@@ -2358,6 +2368,7 @@ const next: Command = {
           text,
           profile: profileView(profile),
           ...(fromMessages.length === 0 ? {} : { fromMessages }),
+          ...(marked.length === 0 ? {} : { marked }),
         },
         text,
       };
@@ -5438,11 +5449,13 @@ const attach: Command = {
           : '';
       const diff = evidence.diffNote === undefined ? '' : `\n${evidence.diffNote}`;
       const looks = evidence.looksNote === undefined ? '' : `\n${evidence.looksNote}`;
+      const copied = evidence.marks ? `\n${markLines(evidence.marks, '').join('\n')}` : '';
+      const unclear = evidence.marksNote === undefined ? '' : `\n${evidence.marksNote}`;
       // A capture the review could not compare with the one it follows, said at once.
       const found = shotAdvice(project, evidence.itemId, [evidence.id]);
       const advice = shotLines(found, { id: evidence.itemId, handed: false });
       const unlike = advice.map((line) => `\n${line}`).join('');
-      const text = `${formatEvidence(shown)}${same}${diff}${looks}${drawn}${unlike}${ticked ? `\n${ticked.text}` : ''}`;
+      const text = `${formatEvidence(shown)}${same}${copied}${unclear}${diff}${looks}${drawn}${unlike}${ticked ? `\n${ticked.text}` : ''}`;
       return withNotes(project, evidence.itemId, {
         // --json and MCP read the diagram's refusal to be drawn too.
         data: {

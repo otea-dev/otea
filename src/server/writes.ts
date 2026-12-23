@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import type { GivenAnswer, MessageFileInput } from '../app/conversation.ts';
-import type { EvidenceFile } from '../app/evidence.ts';
+import type { SentFile } from '../app/intake.ts';
 import type { Performer } from '../core/authority.ts';
 import {
   MAX_MESSAGE_CHARS,
@@ -168,6 +168,8 @@ const CreateBody = z.object({
       z.object({
         role: z.enum(EVIDENCE_ROLES).optional(),
         module: z.string().min(1).optional(),
+        // The person's marks on this picture: checked against the file (core/marks.ts).
+        marks: z.unknown().optional(),
       }),
     )
     .optional(),
@@ -190,16 +192,16 @@ export type CreateRequest = {
   parent?: string;
   title: string;
   fields: Record<string, string>;
-  files: EvidenceFile[];
+  files: SentFile[];
 };
 
 function invalidCreate(detail = ''): RejectedRequest {
   return new RejectedRequest(400, 'invalid_body', `Expected ${CREATE_SHAPE}${detail}`);
 }
 
-type Place = { role?: EvidenceRole | undefined; module?: string | undefined };
+type Place = { role?: EvidenceRole | undefined; module?: string | undefined; marks?: unknown };
 
-async function fileOf(file: File, place: Place = {}): Promise<EvidenceFile> {
+async function fileOf(file: File, place: Place = {}): Promise<SentFile> {
   const filename = basename(file.name.replaceAll('\\', '/'));
   if (filename === '' || filename === '.' || filename === '..') {
     throw new RejectedRequest(400, 'invalid_body', 'Each file needs a name');
@@ -216,7 +218,25 @@ async function fileOf(file: File, place: Place = {}): Promise<EvidenceFile> {
     bytes: Buffer.from(await file.arrayBuffer()),
     ...(place.role === undefined ? {} : { role: place.role }),
     ...(place.module === undefined ? {} : { module: place.module }),
+    ...(place.marks === undefined ? {} : { marks: place.marks }),
   };
+}
+
+// The files of a message or a note, each with its marks: `marks` has one entry per file part, in
+// order, null for a file with none.
+async function markedFiles(
+  parts: readonly File[],
+  marks: readonly unknown[] = [],
+): Promise<MessageFileInput[]> {
+  if (marks.length > parts.length) {
+    throw new RejectedRequest(400, 'invalid_body', 'Each marks entry needs its file part');
+  }
+  const files = await Promise.all(parts.map((part, at) => fileOf(part, { marks: marks[at] })));
+  return files.map(({ filename, bytes, marks: said }) => ({
+    filename,
+    bytes,
+    ...(said === undefined || said === null ? {} : { marks: said }),
+  }));
 }
 
 // The item as JSON, or as a form: its JSON in the `item` part and each file in a `file` part, in
@@ -268,7 +288,7 @@ const Places = z.array(
 
 // Files the person adds to an item that exists (ONB-18), as a form: each file in a "file" part,
 // and optionally where each goes, as JSON in an "evidence" part (one entry per file, in order).
-export async function attachRequest(c: Context): Promise<EvidenceFile[]> {
+export async function attachRequest(c: Context): Promise<Omit<SentFile, 'marks'>[]> {
   const invalid = (detail: string) => new RejectedRequest(400, 'invalid_body', detail);
   if (mediaOf(c.req.header('content-type')) !== FORM_TYPE) {
     throw invalid('Send the files as a form, each in a "file" part');
@@ -305,6 +325,7 @@ const MessageBody = z.object({
   // The open topic it is written in, and the message it cites.
   topic: z.string().min(1).max(20).optional(),
   cites: z.number().int().positive().optional(),
+  marks: z.array(z.unknown()).optional(),
 });
 
 const MESSAGE_SHAPE =
@@ -348,18 +369,18 @@ export async function messageRequest(c: Context): Promise<MessageRequest> {
   if (parts.length > MAX_MESSAGE_FILES) {
     throw new RejectedRequest(400, 'invalid_body', `Send at most ${MAX_MESSAGE_FILES} files`);
   }
-  const files = await Promise.all(parts.map((part) => fileOf(part)));
+  const files = await markedFiles(parts, parsed.data.marks);
   return {
     text: parsed.data.text,
     ...(parsed.data.replyTo === undefined ? {} : { replyTo: parsed.data.replyTo }),
     ...(parsed.data.context === undefined ? {} : { context: parsed.data.context }),
     ...(parsed.data.topic === undefined ? {} : { topic: parsed.data.topic }),
     ...(parsed.data.cites === undefined ? {} : { cites: parsed.data.cites }),
-    files: files.map(({ filename, bytes }) => ({ filename, bytes })),
+    files,
   };
 }
 
-const CaptureBody = z.object({ text: z.string() }).strict();
+const CaptureBody = z.object({ text: z.string(), marks: z.array(z.unknown()).optional() }).strict();
 
 const CAPTURE_SHAPE = '{"text": string}';
 
@@ -390,11 +411,7 @@ export async function captureRequest(c: Context): Promise<MessageRequest> {
   if (parts.length > MAX_MESSAGE_FILES) {
     throw new RejectedRequest(400, 'invalid_body', `Send at most ${MAX_MESSAGE_FILES} files`);
   }
-  const files = await Promise.all(parts.map((part) => fileOf(part)));
-  return {
-    text: parsed.data.text,
-    files: files.map(({ filename, bytes }) => ({ filename, bytes })),
-  };
+  return { text: parsed.data.text, files: await markedFiles(parts, parsed.data.marks) };
 }
 
 const KindBody = z.object({ kind: z.enum(MESSAGE_KINDS) });

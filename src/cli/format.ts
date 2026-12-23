@@ -5,6 +5,7 @@ import { decisionLines, unreadClause, unreadHowOf } from '../core/board/question
 import { moreDays } from '../core/disk.ts';
 import type { Actor } from '../core/item.ts';
 import type { Lease } from '../core/lease.ts';
+import { markLines } from '../core/marks.ts';
 import type { Layout } from '../core/modules.ts';
 import { noteWhere } from '../core/note-place.ts';
 import { type EvidenceModuleEntry, groupEvidence } from '../core/placement.ts';
@@ -296,6 +297,16 @@ function openLine(evidence: readonly (EvidenceRecord & { path?: string })[]): st
   return first?.path ? [`Open a file at its number and name: #${first.id} is ${first.path}`] : [];
 }
 
+// What the person marked on an item's pictures: each picture by its number and name, then their
+// numbered notes as they typed them.
+export function markedLines(evidence: readonly (EvidenceRecord & { path?: string })[]): string[] {
+  return evidence.flatMap(({ id, filename, path, marks }) =>
+    marks
+      ? [`#${id} ${filename}${path === undefined ? '' : `: ${path}`}`, ...markLines(marks, '  ')]
+      : [],
+  );
+}
+
 // An attached entry, led by the module it went to.
 export function formatEvidence(evidence: EvidenceRecord): string {
   const [id = '', ...rest] = evidenceRow(evidence);
@@ -322,6 +333,8 @@ function evidenceLines(
     ? groupEvidence(layout, evidence, named)
     : { modules: [], others: evidence };
   const open = openLine(evidence).map(indent);
+  const marked = markedLines(evidence);
+  if (marked.length > 0) open.push(indent(['marked pictures:', ...marked].join('\n')));
   if (groups.modules.length === 0) {
     return evidence.length > 0 ? ['Evidence:', indent(rows(evidence)), ...open, ''] : [];
   }
