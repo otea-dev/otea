@@ -1,5 +1,5 @@
-# Temporary: proves on a macOS runner what job control does to a test step. Removed before this
-# branch lands.
+# Temporary: compares what a step's limit leaves running on a macOS runner with and without job
+# control. Removed before this branch lands.
 name: macOS probe
 on:
   push:
@@ -9,38 +9,31 @@ permissions:
   contents: read
 
 jobs:
-  group:
+  cut:
     runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
-      - name: A signal to the group stays with the tests
+      - name: Cut, no job control
+        id: plain
+        continue-on-error: true
+        timeout-minutes: 1
         run: |
-          set -m
-          runner=$(ps -o pgid= -p "$PPID" | tr -d ' ')
-          echo "runner group $runner, step shell group $(ps -o pgid= -p $$ | tr -d ' ')"
-          code=0
-          RUNNER_GROUP="$runner" node -e '
-            const { execFileSync, spawn } = require("node:child_process");
-            const group = (pid) => execFileSync("ps", ["-o", "pgid=", "-p", String(pid)]).toString().trim();
-            const child = spawn("sleep", ["60"], { stdio: "ignore" });
-            console.log("test group", group(process.pid), "its child", group(child.pid));
-            if (group(process.pid) === process.env.RUNNER_GROUP) process.exit(3);
-            process.kill(0, "SIGKILL");
-          ' || code=$?
-          echo "the tests ended with $code"
-          ps -Ao pid,ppid,pgid,command | grep -E 'Runner\.|sleep 60' | grep -v grep | cut -c1-150 || true
-          test "$code" = 137
-      - name: A step's limit still cuts it
-        id: cut
+          node -e 'require("node:child_process").spawn("sleep", ["301"], { stdio: "inherit" })'
+      - name: Left by the first
+        run: |
+          echo "plain: ${{ steps.plain.outcome }}"
+          ps -Ao pid,ppid,pgid,command | grep -E 'sleep 301' | grep -v grep || echo "nothing left"
+      - name: Cut, job control with the group ended by a trap
+        id: trapped
         continue-on-error: true
         timeout-minutes: 1
         run: |
           set -m
-          node -e '
-            require("node:child_process").spawn("sleep", ["300"], { stdio: "inherit" });
-            console.log("waiting");
-          '
-      - name: What the cut left
+          node -e 'require("node:child_process").spawn("sleep", ["302"], { stdio: "inherit" })' &
+          tests=$!
+          trap 'echo "cut: ending the tests"; kill -TERM -- -"$tests" 2>/dev/null' INT TERM
+          wait "$tests"
+      - name: Left by the second
         run: |
-          echo "the limited step: ${{ steps.cut.outcome }}"
-          ps -Ao pid,ppid,pgid,command | grep -E 'sleep 300|node -e' | grep -v grep | cut -c1-150 || echo "nothing left"
+          echo "trapped: ${{ steps.trapped.outcome }}"
+          ps -Ao pid,ppid,pgid,command | grep -E 'sleep 302' | grep -v grep || echo "nothing left"
