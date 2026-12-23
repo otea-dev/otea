@@ -1768,7 +1768,7 @@ const show: Command = {
         ...shown,
         // Each file with a path an agent can open, under its own name (P5-R2-4).
         evidence: shown.evidence.map((entry) => {
-          const copy = namedReadCopy(project.dataDir, String(entry.id), entry);
+          const copy = namedReadCopy(project.dataDir, String(entry.id), entry, project.db);
           if ('path' in copy) return { ...entry, path: copy.path };
           // No path: it says why instead. A freed file already says it is away.
           if (copy.problem === 'changed') return { ...entry, changed: true as const };

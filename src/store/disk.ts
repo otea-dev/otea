@@ -199,6 +199,14 @@ export function addCleared(db: DatabaseSync, sha256: string, bytes: number, at: 
   ).run(sha256, bytes, at);
 }
 
+// Something cleared is on the disk again: it is no longer said freed.
+export function uncountCleared(db: DatabaseSync, sha256: string, bytes: number): void {
+  db.prepare('UPDATE cleared_previews SET bytes = max(0, bytes - ?) WHERE sha256 = ?').run(
+    bytes,
+    sha256,
+  );
+}
+
 export function deleteCleared(db: DatabaseSync, sha256: string): void {
   db.prepare('DELETE FROM cleared_previews WHERE sha256 = ?').run(sha256);
 }

@@ -60,7 +60,9 @@ export function storedChanged(path: string, sha256: string): boolean {
   }
 }
 
-export type ReadCopy = { path: string } | { problem: 'missing' | 'changed' | 'blocked' | 'full' };
+// `made` is the size of a copy that was made just now.
+export type ReadCopy =
+  { path: string; made?: number } | { problem: 'missing' | 'changed' | 'blocked' | 'full' };
 
 // No room left, or none left for this person.
 const FULL = new Set(['ENOSPC', 'EDQUOT']);
@@ -195,7 +197,7 @@ export function readCopy(
     if (hashOf(partial) !== sha256) return { problem: 'changed' };
     utimesSync(partial, Number(second), Number(second));
     putInPlace(partial, path);
-    return { path };
+    return { path, made: Number(source.size) };
   } catch (error) {
     // Another command may have made it meanwhile.
     if (isCopy(path, sha256, source.size, second)) return { path };

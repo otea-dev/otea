@@ -69,7 +69,7 @@ export function cropNote(project: Project, input: CropInput): CropResult {
       ...base,
       pixels,
       // A copy to read, never the stored file (app/stored-file.ts).
-      text: `The zone of note ${note} is ${where} of ${anchor.filename} (${box}); Otea cuts PNG images only. The image: ${evidenceReadPath(project.dataDir, evidence) ?? 'no copy of it could be made'}`,
+      text: `The zone of note ${note} is ${where} of ${anchor.filename} (${box}); Otea cuts PNG images only. The image: ${evidenceReadPath(project.dataDir, evidence, project.db) ?? 'no copy of it could be made'}`,
     };
   const file = resolve(input.out ?? join(tmpdir(), `otea-${id}-note-${note}.png`));
   writeFileSync(file, cut);

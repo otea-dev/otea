@@ -764,10 +764,8 @@ export function bandejaPaths(
   for (const entry of entries) {
     for (const file of entry.attachments) {
       try {
-        const copy = namedReadCopy(project.dataDir, `b${file.id}`, {
-          sha256: file.sha256,
-          filename: file.name,
-        });
+        const stored = { sha256: file.sha256, filename: file.name };
+        const copy = namedReadCopy(project.dataDir, `b${file.id}`, stored, project.db);
         if ('problem' in copy) problems.set(file.id, COPY_PROBLEM[copy.problem]);
         else paths.set(file.id, copy.path);
       } catch (error) {

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import type { Channel, Performer } from '../core/authority.ts';
 import { gateAt, isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch, stepById } from '../core/board/model.ts';
@@ -35,7 +36,7 @@ import {
 } from '../core/placement.ts';
 import { turnOf } from '../core/workflow.ts';
 import { transaction } from '../store/database.ts';
-import { remakeFacts, unfree } from '../store/disk.ts';
+import { isCleared, remakeFacts, uncountCleared, unfree } from '../store/disk.ts';
 import {
   appendEvent,
   type EvidenceRecord,
@@ -75,21 +76,28 @@ export function evidenceFile(dataDir: string, sha256: string): string {
 export function evidenceReadPath(
   dataDir: string,
   evidence: Pick<EvidenceRecord, 'id' | 'sha256' | 'filename'>,
+  db?: DatabaseSync,
 ): string | undefined {
-  const copy = namedReadCopy(dataDir, String(evidence.id), evidence);
+  const copy = namedReadCopy(dataDir, String(evidence.id), evidence, db);
   return 'path' in copy ? copy.path : undefined;
 }
 
 // The same for any stored file, under files/<folder>/ (the conversation's attachments keep their
-// own folders, `m<id>`, apart from the evidence numbers).
+// own folders, `m<id>`, apart from the evidence numbers). With `db`, a copy made again after it was
+// cleared to save space is no longer counted as freed.
 export function namedReadCopy(
   dataDir: string,
   folder: string,
   evidence: Pick<EvidenceRecord, 'sha256' | 'filename'>,
+  db?: DatabaseSync,
 ): ReadCopy {
   const name = safeFileName(basename(evidence.filename.replaceAll('\\', '/')));
   const stored = evidenceFile(dataDir, evidence.sha256);
-  return readCopy(stored, evidence.sha256, join(dataDir, 'files'), folder, name);
+  const copy = readCopy(stored, evidence.sha256, join(dataDir, 'files'), folder, name);
+  if (db && 'made' in copy && copy.made !== undefined && isCleared(db, evidence.sha256)) {
+    uncountCleared(db, evidence.sha256, copy.made);
+  }
+  return copy;
 }
 
 // Why there is no path to a file of the conversation or the Bandeja, as their readers say it.

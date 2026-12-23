@@ -1532,10 +1532,8 @@ export function openablePaths(
   for (const message of messages) {
     for (const file of message.attachments) {
       try {
-        const copy = namedReadCopy(project.dataDir, `m${file.id}`, {
-          sha256: file.sha256,
-          filename: file.name,
-        });
+        const stored = { sha256: file.sha256, filename: file.name };
+        const copy = namedReadCopy(project.dataDir, `m${file.id}`, stored, project.db);
         if ('problem' in copy) problems.set(file.id, COPY_PROBLEM[copy.problem]);
         else paths.set(file.id, copy.path);
       } catch (error) {
