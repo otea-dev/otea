@@ -13,6 +13,8 @@ export type DiffResult = {
   total: number;
   // The zones the changes gather in, top to bottom, in the buffers' pixels.
   zones: Rect[];
+  // Some pixel differs outside every zone: under the noise level, or too few to make one.
+  faint: boolean;
 };
 
 // At or below this (of 255, in the channel that differs most) a difference is resampling and
@@ -30,6 +32,8 @@ type Job = { a: Uint8ClampedArray; b: Uint8ClampedArray; w: number; h: number };
 export function newDiff({ w, h }: { w: number; h: number }): {
   marks: Uint8ClampedArray;
   cells: Uint16Array;
+  // The cells that hold a difference under the noise level.
+  under: Uint8Array;
   cols: number;
   rows: number;
 } {
@@ -38,6 +42,7 @@ export function newDiff({ w, h }: { w: number; h: number }): {
   return {
     marks: new Uint8ClampedArray(w * h * 4),
     cells: new Uint16Array(cols * rows),
+    under: new Uint8Array(cols * rows),
     cols,
     rows,
   };
@@ -60,9 +65,13 @@ export function diffRows(
       const dg = Math.abs((a[i + 1] ?? 0) - (b[i + 1] ?? 0));
       const db = Math.abs((a[i + 2] ?? 0) - (b[i + 2] ?? 0));
       const d = Math.max(dr, dg, db);
-      if (d <= NOISE) continue;
-      changed++;
+      if (d === 0) continue;
       const k = row + Math.floor(x / CELL);
+      if (d <= NOISE) {
+        out.under[k] = 1;
+        continue;
+      }
+      changed++;
       out.cells[k] = (out.cells[k] ?? 0) + 1;
       out.marks[i] = MARK[0];
       out.marks[i + 1] = MARK[1];
@@ -141,15 +150,21 @@ export function zonesOf(
   return zones.sort((p, q) => p.y - q.y || p.x - q.x);
 }
 
+function resultOf(job: Job, out: ReturnType<typeof newDiff>, changed: number): DiffResult {
+  const zones = zonesOf(out.cells, out.cols, out.rows, job.w, job.h);
+  // A zone is made of whole cells, so a cell stands inside one or outside them all.
+  const faint = out.cells.some((n, k) => {
+    if (n === 0 && !out.under[k]) return false;
+    const x = (k % out.cols) * CELL;
+    const y = Math.floor(k / out.cols) * CELL;
+    return !zones.some((z) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h);
+  });
+  return { marks: out.marks, changed, total: job.w * job.h, zones, faint };
+}
+
 export function diffSync(job: Job): DiffResult {
   const out = newDiff(job);
-  const changed = diffRows(job, out, 0, job.h);
-  return {
-    marks: out.marks,
-    changed,
-    total: job.w * job.h,
-    zones: zonesOf(out.cells, out.cols, out.rows, job.w, job.h),
-  };
+  return resultOf(job, out, diffRows(job, out, 0, job.h));
 }
 
 // The same, in slices of about `budget` pixels with a breath between them, so a page of twenty
@@ -168,12 +183,7 @@ export async function diffAsync(
     await new Promise<void>((done) => setTimeout(done, 0));
   }
   if (signal.cancelled) return null;
-  return {
-    marks: out.marks,
-    changed,
-    total: job.w * job.h,
-    zones: zonesOf(out.cells, out.cols, out.rows, job.w, job.h),
-  };
+  return resultOf(job, out, changed);
 }
 
 // «3,2 %»: how much of the capture changed, at one decimal and never rounded to nothing.

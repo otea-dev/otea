@@ -43,6 +43,30 @@ describe('what changed between two captures', () => {
     expect(r.marks[3]).toBe(0);
   });
 
+  // Differences no zone holds are told apart from none at all.
+  it('says it left differences out when some pixel differs outside every zone', async () => {
+    const dot = (x: number, y: number) => x === 100 && y === 300;
+    const block = (x: number, y: number) => x >= 40 && x < 100 && y >= 40 && y < 80;
+    const of = (paint: (x: number, y: number) => number) =>
+      diffSync({ a: base, b: page(W, H, paint), w: W, h: H });
+    expect(of(() => 200).faint).toBe(false);
+    // Under the noise level.
+    expect(of((x, y) => (dot(x, y) ? 200 + NOISE : 200)).faint).toBe(true);
+    // Above it, too few to make a zone.
+    expect(of((x, y) => (dot(x, y) ? 20 : 200)).faint).toBe(true);
+    expect(of((x, y) => (block(x, y) ? 20 : 200)).faint).toBe(false);
+    // Under the noise level, inside a zone and outside every one.
+    expect(of((x, y) => (block(x, y) ? 20 : x === 41 && y === 90 ? 204 : 200)).faint).toBe(false);
+    const beside = (x: number, y: number) => (block(x, y) ? 20 : dot(x, y) ? 204 : 200);
+    expect(of(beside).faint).toBe(true);
+    const sliced = await diffAsync(
+      { a: base, b: page(W, H, beside), w: W, h: H },
+      { cancelled: false },
+      5000,
+    );
+    expect(sliced?.faint).toBe(true);
+  });
+
   it('lists two apart changes as two zones, top to bottom', () => {
     const edited = page(W, H, (x, y) =>
       (x < 30 && y >= 300 && y < 330) || (x >= 100 && y >= 20 && y < 50) ? 0 : 200,
