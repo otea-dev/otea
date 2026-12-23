@@ -176,11 +176,12 @@ describe('where a program is never taken from', () => {
     const to = relative(shims, own);
     if (win) file(join(shims, 'claude.cmd'), `"%dp0%\\${to}" %*`);
     else file(join(shims, 'claude'), `#!/bin/sh\nexec node "$basedir/${to}" "$@"\n`);
-    // Installed for the whole computer: found, and run by the Node of this process.
-    expect(locate('claude', place([dirname(node), shims], [project]))).toEqual({
-      command: process.execPath,
-      prefix: [own],
-    });
+    // Installed for the whole computer: found, and run by any Node but the project's (one the
+    // system has in its own folders, or this process').
+    const found = locate('claude', place([dirname(node), shims], [project]));
+    expect(found?.prefix).toEqual([own]);
+    expect(found?.command).toMatch(/[\\/]node(\.exe)?$/);
+    expect(found?.command).not.toBe(node);
   });
 });
 
