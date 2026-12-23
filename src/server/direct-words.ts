@@ -1,0 +1,225 @@
+import type { AssistantWake } from '../app/assistant.ts';
+import {
+  choiceHeads,
+  fileLine,
+  type ReadCommit,
+  readAsAssistant,
+  unreadFromPerson,
+} from '../app/conversation.ts';
+import { viewingText } from '../app/message-context.ts';
+import { pendingText } from '../app/pending.ts';
+import type { Project } from '../app/project.ts';
+import { projectLanguage } from '../app/project-language.ts';
+import { readTopic, readTopics, shortList, topicNotes, topicsAbout } from '../app/topics.ts';
+import { readable } from '../cli/item-readable.ts';
+import { asksWhatWaits, itemsOf, stateLines, WAKE_MESSAGE_CHARS } from '../cli/wake-carry.ts';
+import { type Message, STOPPED_MARK } from '../core/conversation.ts';
+import type { Pending } from '../core/pending.ts';
+import { clockText } from '../core/time.ts';
+import { selectMessage, selectMessages } from '../store/conversation.ts';
+import { selectTurnRows } from '../store/topics.ts';
+
+// What a person's message is handed as to the program Otea holds: their words first, as typed, then
+// only what is new for that session. Its own memory has the past, and its instructions say the rest.
+
+// What the session in course has had. A new one begins with nothing.
+export type SessionMemory = {
+  // It has had its first turn, the only one that carries the talk from before it.
+  past: boolean;
+  // The messages it was handed or wrote.
+  seen: Set<number>;
+  // The topics as last told.
+  topics?: string | undefined;
+};
+
+export const newSession = (): SessionMemory => ({ past: false, seen: new Set() });
+
+// What a turn adds to that memory once it is handed.
+export type Told = { seen: number[]; topics?: string | undefined };
+
+const PAST_MESSAGES = 20;
+const PAST_CHARS = 3000;
+const PAST_MESSAGE_CHARS = 600;
+const TOPIC_TURNS = 3;
+const TOPIC_TURN_CHARS = 240;
+const PENDING_CHARS = 1800;
+
+const cut = (text: string, max: number) =>
+  text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+
+// The talk before a new session, both sides, the latest that fit: said to be earlier.
+export function pastText(
+  project: Project,
+  before: (message: Message) => boolean,
+): { text: string[]; seen: number[] } {
+  const lines: string[] = [];
+  const seen: number[] = [];
+  let size = 0;
+  const { messages } = selectMessages(project.db, { limit: PAST_MESSAGES });
+  for (const message of messages.filter(before).reverse()) {
+    const who =
+      message.author === 'person' ? 'me' : message.author === 'assistant' ? 'you' : message.by;
+    const mark = message.stopped ? ` ${STOPPED_MARK}` : '';
+    const line = `[${message.id}] ${who}: ${cut(message.text.trim(), PAST_MESSAGE_CHARS)}${mark}`;
+    if (size + line.length > PAST_CHARS) break;
+    size += line.length;
+    lines.unshift(line);
+    seen.push(message.id);
+  }
+  return { text: lines.length === 0 ? [] : ['Earlier, before this session:', ...lines], seen };
+}
+
+// The topics by number and name: what says whether the list changed.
+const topicsNow = (project: Project) =>
+  readTopics(project)
+    .topics.map(({ id, name }) => `${id} ${name}`)
+    .sort()
+    .join('\n');
+
+export type DirectMessage = {
+  text: string;
+  answers: number[];
+  messages: Message[];
+  paths: ReadonlyMap<number, string>;
+  commit: ReadCommit | undefined;
+  items: string[];
+  told: Told;
+};
+
+// The turn for a person's message, or none when there is nothing to read.
+export function directMessage(
+  project: Project,
+  {
+    name,
+    wake,
+    pending,
+    session,
+  }: { name: string; wake: AssistantWake; pending: Pending; session: SessionMemory },
+): DirectMessage | undefined {
+  // As the by-hand wait: a message another look read meanwhile is given whole all the same.
+  const named = Number(wake.ref);
+  const meanwhile =
+    wake.owed === undefined && Number.isInteger(named) && unreadFromPerson(project) === 0;
+  const owed = wake.owed ?? (meanwhile ? named : undefined);
+  const got = readAsAssistant(project, {
+    agent: name,
+    budget: WAKE_MESSAGE_CHARS,
+    // A kind the person changed has its own wake.
+    kindNews: false,
+    // Marked read once the answer is kept.
+    defer: true,
+    ...(owed === undefined ? {} : { include: [owed] }),
+  });
+  const own = new Set([...got.fresh, ...(owed === undefined ? [] : [owed])]);
+  const mine = got.messages.filter(({ id, author }) => own.has(id) && author === 'person');
+  const [first] = mine;
+  if (first === undefined) return undefined;
+
+  const seen = new Set([...session.seen, ...mine.map(({ id }) => id)]);
+  const past = session.past ? { text: [], seen: [] } : pastText(project, ({ id }) => id < first.id);
+  for (const id of past.seen) seen.add(id);
+
+  const sent = ({ id, at }: Message) => `[${id}] ${clockText(Date.parse(at))}`;
+  const words =
+    mine.length === 1
+      ? first.text
+      : mine.map((message) => `${sent(message)}\n${message.text}`).join('\n\n');
+
+  const notes = topicNotes(project, mine, undefined, seen);
+  const about = mine.map((message) => {
+    const cited = message.replyTo === null ? undefined : selectMessage(project.db, message.replyTo);
+    return [
+      ...(wake.owed === message.id
+        ? [`[${message.id}] was read before and has no answer yet.`]
+        : []),
+      ...(cited === undefined ? [] : [`reply to [${cited.id}]`]),
+      ...choiceHeads(message),
+      ...(message.context === null ? [] : [viewingText(project, message.context)]),
+      ...(notes.has(message.id) ? [notes.get(message.id) as string] : []),
+      ...message.attachments.map((file) => fileLine(file, got.paths, got.problems).trim()),
+    ];
+  });
+  const head =
+    mine.length === 1
+      ? [`Message [${first.id}], sent ${clockText(Date.parse(first.at))}`, ...(about[0] ?? [])]
+      : mine.flatMap(({ id }, at) => {
+          const lines = about[at] ?? [];
+          return lines.length === 0 ? [] : [`About [${id}]:`, ...lines];
+        });
+
+  const said = mine.flatMap(({ text, context }) => [text, ...(context?.items ?? [])]);
+  const states = stateLines(
+    project,
+    project.root,
+    { actor: { kind: 'agent', name }, channel: 'cli' },
+    itemsOf(project, wake, said),
+    name,
+    (item) => readable(project, item),
+    'direct',
+  );
+
+  // A topic their words are about that the message is not in yet: its last turns, once.
+  const around: string[] = [];
+  const unplaced = mine.every(({ root }) => selectTurnRows(project.db, root).length === 0);
+  const [match] = unplaced
+    ? topicsAbout(project, { text: said.join('\n') }, 1).topics
+    : [undefined];
+  if (match !== undefined) {
+    const turns = readTopic(project, match.id, { limit: TOPIC_TURNS + mine.length })
+      .messages.filter(({ id }) => !seen.has(id))
+      .slice(-TOPIC_TURNS);
+    if (turns.length > 0) {
+      around.push(`Topic ${match.id} «${match.name}», which may be it, has:`);
+      for (const turn of turns) {
+        const line = turn.text.replace(/\s+/g, ' ').trim();
+        around.push(`  [${turn.id}] ${turn.author}: ${cut(line, TOPIC_TURN_CHARS)}`);
+        seen.add(turn.id);
+      }
+    }
+  }
+
+  const topics = topicsNow(project);
+  const list =
+    topics === '' || topics === session.topics
+      ? []
+      : [
+          shortList(
+            project,
+            { text: said.join('\n'), items: mine.flatMap(({ context }) => context?.items ?? []) },
+            undefined,
+            { heading: 'Topics:', none: '' },
+          ),
+        ];
+
+  const waits: string[] = [];
+  if (pending.count > 0) {
+    waits.push(`${pending.count} ${pending.count === 1 ? 'thing waits' : 'things wait'} for me.`);
+    if (asksWhatWaits(said.join('\n'))) {
+      const listed = pendingText({ ...pending, done: [] }, projectLanguage(project), 'direct');
+      waits.push(cut(listed, PENDING_CHARS));
+    }
+  }
+
+  return {
+    text: [
+      words,
+      '',
+      '--- Otea ---',
+      ...head,
+      ...states.lines,
+      ...around,
+      ...list,
+      ...waits,
+      ...(got.waiting > 0
+        ? [`${got.waiting} more from me did not fit here: they come in your next turn.`]
+        : []),
+      ...past.text,
+    ].join('\n'),
+    answers: mine.map(({ id }) => id).sort((a, b) => a - b),
+    messages: mine,
+    paths: got.paths,
+    commit: got.commit,
+    items: states.shown,
+    told: { seen: [...seen], topics },
+  };
+}

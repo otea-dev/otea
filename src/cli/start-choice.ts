@@ -71,8 +71,8 @@ export function firstRunLines(lang: Lang, where: { url: string; signIn: boolean 
       where.signIn
         ? '  1. Abre el escritorio con el enlace de inicio de sesión de más abajo.'
         : `  1. Abre el escritorio en tu navegador (si no se abrió solo): ${where.url}`,
-      '  2. Entra en Asistente y copia el texto del asistente (o, en la terminal: otea prompt --role assistant).',
-      '  3. Pégalo en una sesión nueva de tu agente. La primera respuesta tarda 1-2 minutos.',
+      '  2. Entra en Asistente y conecta ahí tu asistente (a mano: otea prompt --role assistant imprime el texto para pegarlo en tu agente).',
+      '  3. Escríbele. La primera respuesta tarda 1-2 minutos.',
       '  Otea sirve también para definir un proyecto, no solo para tareas: pídeselo a tu asistente.',
       // The language came from the computer's locale: an English reader finds the way back here,
       // in English, before anything else.
@@ -84,8 +84,8 @@ export function firstRunLines(lang: Lang, where: { url: string; signIn: boolean 
     where.signIn
       ? '  1. Open the desk with the sign-in link below.'
       : `  1. Open the desk in your browser (if it did not open by itself): ${where.url}`,
-    "  2. Go to Assistant and copy the assistant's text (or, in a terminal: otea prompt --role assistant).",
-    '  3. Paste it into a new session of your agent. The first reply takes 1-2 minutes.',
+    '  2. Go to Assistant and connect your assistant there (by hand: otea prompt --role assistant prints the text to paste into your agent).',
+    '  3. Write to it. The first reply takes 1-2 minutes.',
     '  Otea also serves to define a project, not only tasks: ask your assistant for that.',
   ];
 }

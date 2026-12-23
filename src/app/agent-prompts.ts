@@ -12,7 +12,7 @@ import type { Lang } from '../core/board/template-words.ts';
 import { OteaError } from '../core/errors.ts';
 import type { WorkerCopy } from '../core/worker-text.ts';
 import { assistantName } from './assistant.ts';
-import { assistantAgents } from './assistant-agents.ts';
+import { assistantAgents, assistantAgentsMax } from './assistant-agents.ts';
 import { hasOwnBoards, listBoardSummaries } from './boards.ts';
 import { allChecks } from './checks.ts';
 import { getCollection } from './collections.ts';
@@ -115,8 +115,12 @@ export function promptFacts(ctx: Place, moment: PromptKind, now = systemClock): 
 // What the assistant's text is filled with for this project: whether the setting lets it start
 // agents, and whether the project already has a board of its own (then its text has no onboarding:
 // drafting the boards with the person is what an assistant does first only where there are none).
-export function assistantFacts(ctx: Context): Pick<RoleFacts, 'agents' | 'ownBoards'> {
-  return { agents: assistantAgents(ctx), ownBoards: hasOwnBoards(ctx) };
+export function assistantFacts(ctx: Context): Pick<RoleFacts, 'agents' | 'ownBoards' | 'max'> {
+  return {
+    agents: assistantAgents(ctx),
+    ownBoards: hasOwnBoards(ctx),
+    max: assistantAgentsMax(ctx),
+  };
 }
 
 // The moment a project is in when the person asked for no one in particular. The one first contact

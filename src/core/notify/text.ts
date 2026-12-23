@@ -58,6 +58,8 @@ const WORDS = {
     assistant_reply: (by: string) => `${by || 'Tu asistente'} te respondió`,
     assistant_offline: () => 'Tu asistente está desconectado',
     replyBody: 'Abre Asistente para leerlo',
+    permission: 'Tu asistente te pide permiso',
+    permissionBody: 'Abre Asistente para responder',
     offlineBody: (n: number) =>
       n === 1 ? 'Tu mensaje espera respuesta' : `Tus ${n} mensajes esperan respuesta`,
     hablar: 'Asistente',
@@ -91,6 +93,8 @@ const WORDS = {
     assistant_reply: (by: string) => `${by || 'Your assistant'} replied`,
     assistant_offline: () => 'Your assistant is offline',
     replyBody: 'Open Assistant to read it',
+    permission: 'Your assistant asks for permission',
+    permissionBody: 'Open Assistant to answer',
     offlineBody: (n: number) =>
       n === 1 ? 'Your message awaits a reply' : `Your ${n} messages await a reply`,
     hablar: 'Assistant',
@@ -115,6 +119,8 @@ const WORDS = {
   {
     turn: string;
     replyBody: string;
+    permission: string;
+    permissionBody: string;
     offlineBody: (n: number) => string;
     hablar: string;
   } & Record<Exclude<NotifyKind, 'turn'>, (by: string) => string> & {
@@ -172,6 +178,16 @@ export function noticeText(notice: Notice, lang: NoticeLang, project?: NoticePro
       title: words.assistant_offline(),
       body: words.offlineBody(notice.count ?? 0),
       tag: tagOf('otea-hablar-offline'),
+      url: hablarUrl(),
+      item: null,
+    };
+  }
+  // A request for permission: what it asks to run is never in the notice.
+  if (notice.kind === 'ask' && notice.item.startsWith('hablar:permission:')) {
+    return {
+      title: words.permission,
+      body: words.permissionBody,
+      tag: tagOf('otea-hablar-permission'),
       url: hablarUrl(),
       item: null,
     };

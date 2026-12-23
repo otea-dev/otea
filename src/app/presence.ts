@@ -16,10 +16,12 @@ import { activeLease, DEFAULT_LEASE_TTL_MS, leaseExpiry } from '../core/lease.ts
 import { pathKey } from '../core/path-key.ts';
 import {
   clearStretchesFor,
+  forgetSessions,
   insertAssistantSession,
   selectLastAssistantSession,
   selectRoles,
 } from '../store/assistant.ts';
+import { selectHeldPost } from '../store/assistant-link.ts';
 import { resetOwed } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
 import {
@@ -297,6 +299,9 @@ export function noteHarness(
   // Read and written under one lock: sessions that start together under one name (four waits at
   // once) must find one winner, not each its own turn at an empty binding.
   return joinTransaction(db, () => {
+    // A name Otea holds is its own program's only, also while that one rests or has not started.
+    const held = selectHeldPost(db, agent);
+    if (held && held.program !== pid) return false;
     // The harness noted for a name that runs is not replaced by another's: a session that waits under
     // the name of another live one (an impersonator's first wait) leaves the binding as it is, and is
     // refused at its acts (cli/session-guard.ts). A new session takes over once that one is gone.
@@ -452,6 +457,26 @@ const BEATS_KEPT_MS = 24 * 60 * 60_000;
 // once it ends, the system may give its id to another process, as Windows does within seconds, and
 // its session would stay open on the desk (P3C-R3-12). So each one says it still runs (beatProcess)
 // as it starts and on every LISTEN_BEAT_MS, and one that ends on its own says so (endProcess).
+// The program Otea holds for the assistant, noted as its bound session: what it runs is the
+// assistant's own. `resumed` is the same conversation in a new process, so Talk says no new session
+// took the role.
+export function noteHeldProgram(
+  db: DatabaseSync,
+  agent: string,
+  { pid, started, resumed }: { pid: number; started: number | undefined; resumed: boolean },
+  now: Clock = systemClock,
+): void {
+  joinTransaction(db, () => {
+    // Whatever was noted before (the MCP server of a session pasted by hand, still open) would keep
+    // the name, since a harness is not noted over a session.
+    forgetSessions(db, agent);
+    saveHarness(db, agent, pid, true, started);
+    beatProcess(db, pid, now);
+    resetOwed(db);
+    if (!resumed && selectLastAssistantSession(db) !== pid) insertAssistantSession(db, pid, now());
+  });
+}
+
 export function beatProcess(db: DatabaseSync, pid: number, now: Clock = systemClock): void {
   const at = now();
   saveProcessBeat(db, pid, at, new Date(Date.parse(at) - BEATS_KEPT_MS).toISOString());

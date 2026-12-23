@@ -1,6 +1,7 @@
 import { type AssistantWake, spokeThisSession } from '../app/assistant.ts';
 import {
   conversationText,
+  messagesText,
   type ReadCommit,
   readAsAssistant,
   unreadFromPerson,
@@ -12,6 +13,7 @@ import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
 import { readTopic, topicsAbout } from '../app/topics.ts';
 import type { Performer } from '../core/authority.ts';
+import type { Message } from '../core/conversation.ts';
 import type { Pending } from '../core/pending.ts';
 import { findItem } from '../store/queries.ts';
 import { formatItemState } from './item-state.ts';
@@ -75,10 +77,14 @@ export type Carried = {
   commit?: ReadCommit;
   // It listed what waits for the person itself: the wait's closing count line is not said again.
   listed?: boolean;
+  // The person's messages given here to be answered (new, or owed), with the paths of their files.
+  given?: { messages: Message[]; paths: ReadonlyMap<number, string> };
+  // It could not be read: `text` is the bare wake, which is not enough to answer from.
+  failed?: boolean;
 };
 
 // The items a wake is about, in order, as many as exist.
-function itemsOf(project: Project, wake: AssistantWake, said: readonly string[]): string[] {
+export function itemsOf(project: Project, wake: AssistantWake, said: readonly string[]): string[] {
   const named =
     wake.kind === 'ready_for_review' || wake.kind === 'escalation'
       ? [wake.ref ?? '']
@@ -94,14 +100,16 @@ function itemsOf(project: Project, wake: AssistantWake, said: readonly string[])
   return [...new Set(known)];
 }
 
-// The state of each item named, and the command for the rest.
-function stateLines(
+// The state of each item named, and the command for the rest. The program Otea holds is given them
+// shorter: its instructions say how to name one and how to read more.
+export function stateLines(
   project: Project,
   cwd: string,
   performer: Performer,
   ids: readonly string[],
   me: string,
   view: View,
+  talk: 'direct' | undefined,
 ): { lines: string[]; shown: string[]; left: string[] } {
   if (ids.length === 0) return { lines: [], shown: [], left: [] };
   // Over MCP the server is the agent's: its commands name no `--as`.
@@ -131,12 +139,14 @@ function stateLines(
   );
   return {
     lines: [
-      'Where the items named stand, read now (name one in your answer: say --links <id>):',
+      talk === 'direct'
+        ? 'Items named:'
+        : 'Where the items named stand, read now (name one in your answer: say --links <id>):',
       blocks.join('\n\n'),
       ...(left.length === 0
         ? []
         : [`Left out for its size: ${left.map((id) => `otea show ${id}${flag}`).join(' ; ')}`]),
-      `The whole page of one: otea show <id> --full${flag}`,
+      ...(talk === 'direct' ? [] : [`The whole page of one: otea show <id> --full${flag}`]),
     ],
     shown,
     left,
@@ -157,9 +167,20 @@ export function carryWake(
     performer,
     view,
     pending,
-  }: { cwd: string; me: string; performer: Performer; view: View; pending?: Pending },
+    talk,
+  }: {
+    cwd: string;
+    me: string;
+    performer: Performer;
+    view: View;
+    pending?: Pending;
+    talk?: 'direct' | undefined;
+  },
   wake: AssistantWake,
 ): Carried {
+  // A topic's talk is named, not given.
+  const leftTopic = (id: string, name?: string) =>
+    `topic ${id}${name === undefined ? '' : ` «${name}»`}: otea conversation --topic ${id} --as ${me}`;
   crashPoint('taken');
   try {
     let lead = wake.text;
@@ -184,6 +205,17 @@ export function carryWake(
         ? named
         : undefined;
     const owed = wake.owed ?? meanwhile;
+    let given: Carried['given'];
+    // A held program is not sent to read the turn whose kind the person changed: it is given here,
+    // and its news goes once these words are.
+    if (talk === 'direct' && wake.kind === 'kind_changed' && Number.isInteger(named)) {
+      const got = readAsAssistant(project, { agent: me, defer: true, include: [named] });
+      commit = got.commit;
+      const turn = got.messages.filter(({ root }) => root === named);
+      lead = [wake.text, messagesText(turn, new Set(), got.paths, got.problems, got.contexts)].join(
+        '\n',
+      );
+    }
     if (wake.kind === 'person_message' && (owed !== undefined || unreadFromPerson(project) > 0)) {
       const lean = spokeThisSession(project.db, me);
       const got = readAsAssistant(project, {
@@ -199,11 +231,13 @@ export function carryWake(
       read = { fresh: got.fresh, waiting: got.waiting };
       commit = got.commit;
       const own = new Set([...got.fresh, ...(owed === undefined ? [] : [owed])]);
+      const mine = got.messages.filter(({ id, author }) => own.has(id) && author === 'person');
+      given = { messages: mine, paths: got.paths };
       said = got.messages
         .filter(({ id }) => own.has(id))
         .flatMap(({ text, context }) => [text, ...(context?.items ?? [])]);
-      const talk = conversationText(me, got, Date.now(), undefined, { howTo: !lean });
-      lead = wake.owed === undefined ? talk : `${wake.text}\n${talk}`;
+      const words = conversationText(me, got, Date.now(), undefined, { howTo: !lean });
+      lead = wake.owed === undefined ? words : `${wake.text}\n${words}`;
       holds = true;
       // The talk around it: the last turns of the topics its words are about (or the latest topic,
       // for a short word that matches none), so `conversation --topic` is not needed to answer.
@@ -227,15 +261,11 @@ export function carryWake(
               .map(({ id }) => id),
           );
         } catch {
-          left.push(`topic ${topic.id}: otea conversation --topic ${topic.id} --as ${me}`);
+          left.push(leftTopic(topic.id));
         }
       }
       // The other topics its words match are named, not read.
-      for (const other of about.topics.slice(1)) {
-        left.push(
-          `topic ${other.id} «${other.name}»: otea conversation --topic ${other.id} --as ${me}`,
-        );
-      }
+      for (const other of about.topics.slice(1)) left.push(leftTopic(other.id, other.name));
       // What waits for the person, counted now (the same list as otea pending, without the day's done),
       // for a message that asks about it: any other message gets the count at the foot of the wake, and
       // a request does not carry a list it does not use.
@@ -264,6 +294,7 @@ export function carryWake(
       ],
       me,
       view,
+      talk,
     );
     left.push(...states.left.map((id) => `item ${id}: otea show ${id}`));
     if (read !== undefined && read.waiting > 0)
@@ -287,9 +318,10 @@ export function carryWake(
       ...(read === undefined ? {} : { read }),
       ...(commit === undefined ? {} : { commit }),
       ...(wholeList ? { listed: true } : {}),
+      ...(given === undefined ? {} : { given }),
     };
   } catch {
     // What could not be read stays as the wake had it: nothing is marked read that was not printed.
-    return { text: wake.text, items: [] };
+    return { text: wake.text, items: [], failed: true };
   }
 }

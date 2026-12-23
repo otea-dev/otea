@@ -19,6 +19,7 @@ export const hablar = {
   'hablar.status.offline': '{name} está desconectado',
   // Conectado, fuera de su espera, pero con un acto suyo reciente: trabaja en lo que le llegó.
   'hablar.status.working': '{name} está trabajando',
+  'hablar.status.permission': '{name} te pide permiso',
   // Quien tiene el puesto de asistente y si escucha: lo que dice el servidor, sin adornos.
   'hablar.status.session': 'sesión {session}',
   'hablar.status.quietSince': 'sin escuchar desde las {time}',
@@ -74,11 +75,11 @@ export const hablar = {
   },
   'hablar.waiting': { one: '{count} mensaje esperando', other: '{count} mensajes esperando' },
   'hablar.none.title': 'Todavía no hay asistente',
+  'hablar.none.again': 'Conecta tu asistente',
   'hablar.none.text':
     'Es tu propio agente con este texto: te responde aquí y prepara contigo los tableros de tu proyecto.',
   'hablar.none.orRun': 'O, desde una terminal, imprime el texto con este comando:',
-  'hablar.none.after':
-    'Puedes escribir ya: tu asistente lee tus mensajes en cuanto empieza a escuchar (la primera respuesta tarda 1-2 minutos).',
+  'hablar.none.after': 'Puedes escribir ya: tu asistente lee tus mensajes en cuanto se conecta.',
   'hablar.empty': 'Todavía no hay nada dicho. Pídele algo, o pregúntale.',
   'hablar.loading': 'Leyendo la conversación…',
   'hablar.older': 'Mensajes anteriores',
@@ -211,6 +212,7 @@ export const hablar = {
   'hablar.te.k.question': '{agent} pregunta',
   'hablar.te.k.note': '{agent} pregunta · nota',
   'hablar.te.k.assistant': '{agent} pregunta',
+  'hablar.te.k.permission': '{agent} pide permiso',
   'hablar.te.sum.e': { one: '{count} aviso', other: '{count} avisos' },
   'hablar.te.k.escalation': '{agent} avisa',
   'hablar.te.sum.p': { one: '{count} propuesta', other: '{count} propuestas' },

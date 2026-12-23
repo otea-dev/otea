@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { OteaError } from '../core/errors.ts';
+import { selectHeldPost } from '../store/assistant-link.ts';
 import { transaction } from '../store/database.ts';
 import {
   type AgentHome,
@@ -23,7 +24,8 @@ import { databasePath, type Env, type Project } from './project.ts';
 // harness process asking from another project (`launcher`, when the call knows it: an MCP
 // server's parent). A quiet few minutes on a long step is no boundary. Until then a write of the
 // agent from any other project is refused, and a read goes through with a warning. A read never
-// binds anything.
+// binds anything. The assistant Otea holds has no home: the server binds it to its project (and
+// its program is pinned to it), so the projects of one server name each theirs `assistant`.
 
 export const HOME_HOLD_MS = CLI_SESSION_GAP_MS;
 
@@ -54,7 +56,7 @@ const HOME_KEEP_MS = 10 * 60_000;
 // HOME_KEEP_MS. Where the home is another project's, or the registry cannot be read, it does
 // nothing: a wait binds nothing new and fails nothing.
 export function homeKeeper(
-  project: Pick<Project, 'identity' | 'dataDir'>,
+  project: Pick<Project, 'identity' | 'dataDir' | 'db'>,
   name: string,
   env: Env = process.env,
   now: Clock = systemClock,
@@ -86,13 +88,14 @@ const REGISTRY_TROUBLE =
 // caller leaves the agent unnoted as seen in this project; undefined when all is as usual. Where
 // Otea cannot tell, a write is refused (try again), never let through.
 export function holdAgentHome(
-  project: Pick<Project, 'identity' | 'dataDir'>,
+  project: Pick<Project, 'identity' | 'dataDir' | 'db'>,
   name: string,
   mode: 'write' | 'read' = 'write',
   env: Env = process.env,
   now: Clock = systemClock,
   launcher?: number,
 ): string | undefined {
+  if (selectHeldPost(project.db, name)) return undefined;
   const here = project.identity;
   try {
     const registry = openRegistry(env);

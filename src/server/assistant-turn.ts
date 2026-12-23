@@ -1,0 +1,232 @@
+import { readFileSync } from 'node:fs';
+import { type AssistantWake, ackAssistantReturns, settleAssistantTold } from '../app/assistant.ts';
+import { type ReadCommit, sayAsAssistant } from '../app/conversation.ts';
+import { pendingOf } from '../app/pending.ts';
+import type { Project } from '../app/project.ts';
+import { readable } from '../cli/item-readable.ts';
+import { carryWake } from '../cli/wake-carry.ts';
+import { MAX_MESSAGE_CHARS, type Message } from '../core/conversation.ts';
+import type { Picture } from '../harness/types.ts';
+import {
+  selectCardAfter,
+  selectMessage,
+  setAnsweredWith,
+  setStopped,
+} from '../store/conversation.ts';
+import { findItem } from '../store/queries.ts';
+import {
+  type DirectMessage,
+  directMessage,
+  pastText,
+  type SessionMemory,
+  type Told,
+} from './direct-words.ts';
+import { type OteaLines, splitAnswer } from './otea-lines.ts';
+
+// What the held program is handed for one wake, and how what it writes back is recorded. Both use
+// the same reading and the same record as the CLI's wait and say (cli/wake-carry.ts,
+// app/conversation.ts).
+
+const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const MAX_PICTURES = 5;
+const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
+
+export type Turn = {
+  wake: AssistantWake;
+  text: string;
+  pictures: Picture[];
+  // The person's messages it answers.
+  answers: number[];
+  // Marked read once the answer is kept, never before: a turn that fails leaves them.
+  commit?: ReadCommit | undefined;
+  // The items whose state it was given.
+  items: string[];
+  // What the session has had once this is handed.
+  told: Told;
+};
+
+// The pictures the person sent, for the harness to see; every file is also named by its path.
+function picturesOf(messages: readonly Message[], paths: ReadonlyMap<number, string>): Picture[] {
+  const pictures: Picture[] = [];
+  for (const file of messages.flatMap(({ attachments }) => attachments)) {
+    const path = paths.get(file.id);
+    if (
+      path === undefined ||
+      !PICTURE_TYPES.has(file.contentType) ||
+      file.size > MAX_PICTURE_BYTES ||
+      pictures.length >= MAX_PICTURES
+    )
+      continue;
+    try {
+      pictures.push({ type: file.contentType, data: readFileSync(path) });
+    } catch {
+      // Named by its path in the words: the agent may still open it.
+    }
+  }
+  return pictures;
+}
+
+// The turn for a wake, or none when its message could not be read (it stays unread, for later).
+export function composeTurn(
+  project: Project,
+  {
+    name,
+    wake,
+    dropped = [],
+    session,
+  }: { name: string; wake: AssistantWake; dropped?: readonly string[]; session: SessionMemory },
+): Turn | undefined {
+  const pending = pendingOf(project, undefined, { blocks: false });
+  const unkept =
+    dropped.length > 0
+      ? [`In your last answer these could not be done and were dropped: ${dropped.join(' · ')}`]
+      : [];
+  if (wake.kind === 'person_message') {
+    let message: DirectMessage | undefined;
+    try {
+      message = directMessage(project, { name, wake, pending, session });
+    } catch {
+      return undefined;
+    }
+    if (message === undefined) return undefined;
+    const { text, messages, paths, answers, commit, items, told } = message;
+    return {
+      wake,
+      text: [text, ...unkept].join('\n'),
+      pictures: picturesOf(messages, paths),
+      answers,
+      commit,
+      items,
+      told,
+    };
+  }
+  const carried = carryWake(
+    project,
+    {
+      cwd: project.root,
+      me: name,
+      performer: { actor: { kind: 'agent', name }, channel: 'cli' },
+      view: (item) => readable(project, item),
+      pending,
+      talk: 'direct',
+    },
+    wake,
+  );
+  if (carried.failed && wake.kind === 'kind_changed') return undefined;
+  const past = session.past
+    ? { text: [], seen: [] }
+    : pastText(project, ({ delivery }) => delivery !== 'pending');
+  return {
+    wake,
+    text: [
+      carried.text,
+      ...(pending.count > 0
+        ? [
+            `${pending.count} ${pending.count === 1 ? 'thing waits' : 'things wait'} for me (otea pending lists them).`,
+          ]
+        : []),
+      ...unkept,
+      ...past.text,
+    ].join('\n'),
+    pictures: [],
+    answers: wake.kind === 'kind_changed' ? [Number(wake.ref)] : [],
+    commit: carried.commit,
+    items: carried.items,
+    told: { seen: past.seen, topics: session.topics },
+  };
+}
+
+export type Answer = {
+  name: string;
+  wake: AssistantWake;
+  answers: readonly number[];
+  // All it wrote in the turn, the lines for Otea included.
+  text: string;
+  stopped: boolean;
+  // The last message there was when the turn began: what it posted since is of this turn.
+  after: number;
+};
+
+export type Recorded = {
+  // The message kept, or none.
+  message: number | null;
+  // It wrote nothing to a message of the person's: a failure, to be said.
+  silent: boolean;
+  // What it asked for and could not be done, to tell it in its next turn.
+  dropped: string[];
+};
+
+const answered = (message: Message | undefined): boolean =>
+  message === undefined || message.links.length > 0;
+
+export function recordAnswer(
+  project: Project,
+  { name, wake, answers, text, stopped, after }: Answer,
+): Recorded {
+  const { shown, lines } = splitAnswer(text);
+  const dropped = [...lines.dropped];
+  const person = wake.kind === 'person_message';
+  const refs = wake.ref === undefined ? [] : [wake.ref];
+  // A card it posted while it ran, with no words of its own, is its answer.
+  const card = shown === '' && person ? selectCardAfter(project.db, after) : undefined;
+  if (card !== undefined) {
+    setAnsweredWith(project.db, answers, card);
+    ackAssistantReturns(project.db, name, undefined, refs);
+    return { message: card, silent: false, dropped };
+  }
+  if (shown === '' || (lines.nothing && !person)) {
+    // Nothing kept. One the person stopped before a word is done with: theirs are marked so.
+    if (stopped) setStopped(project.db, answers);
+    // Else a message the person waits on is only done when what it made answers it.
+    const silent =
+      !stopped && person && !answers.every((id) => answered(selectMessage(project.db, id)));
+    // It read what woke it and chose to say nothing; an escalation stays open for the person.
+    if (!silent && !person) ackAssistantReturns(project.db, name);
+    return { message: null, silent, dropped };
+  }
+  const said = record(project, name, shown, lines, answers, dropped);
+  if (stopped) setStopped(project.db, [said.id]);
+  if (answers.length > 1) setAnsweredWith(project.db, answers.slice(0, -1), said.id);
+  ackAssistantReturns(project.db, name, undefined, [...said.links, ...refs]);
+  settleAssistantTold(project.db, name, said.links);
+  return { message: said.id, silent: false, dropped };
+}
+
+function record(
+  project: Project,
+  agent: string,
+  words: string,
+  lines: OteaLines,
+  answers: readonly number[],
+  dropped: string[],
+): { id: number; links: string[] } {
+  const long = words.length > MAX_MESSAGE_CHARS;
+  const text = long ? `${words.slice(0, MAX_MESSAGE_CHARS - 1)}…` : words;
+  if (long) dropped.push(`what your answer had past ${MAX_MESSAGE_CHARS} characters`);
+  const replyTo = answers.at(-1);
+  const links = lines.links.filter((id) => {
+    if (findItem(project.db, id) !== undefined) return true;
+    dropped.push(`@otea links ${id} (no such item)`);
+    return false;
+  });
+  const options = lines.options.length >= 2 && lines.options.length <= 4 ? lines.options : [];
+  if (lines.options.length > 0 && options.length === 0)
+    dropped.push('@otea option (a question takes 2 to 4 options)');
+  const plain = { agent, text, ...(replyTo === undefined ? {} : { replyTo }) };
+  try {
+    const said = sayAsAssistant(project, {
+      ...plain,
+      ...(lines.kind === undefined || replyTo === undefined ? {} : { kind: lines.kind }),
+      links,
+      topics: lines.topics,
+      newTopics: lines.newTopics,
+      ...(options.length === 0 ? {} : { options, recommended: 1 }),
+    });
+    dropped.push(...said.warnings);
+    return { id: said.message.id, links };
+  } catch (error) {
+    // What the lines asked for was refused: the words are the answer all the same.
+    dropped.push(error instanceof Error ? error.message : String(error));
+    return { id: sayAsAssistant(project, plain).message.id, links: [] };
+  }
+}

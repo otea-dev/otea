@@ -27,6 +27,7 @@ import {
   type MessageFile,
   type MessageKind,
   messageSnippet,
+  STOPPED_MARK,
 } from '../core/conversation.ts';
 import { STYLE_OPTIONS } from '../core/diagram-look.ts';
 import { OteaError } from '../core/errors.ts';
@@ -1294,8 +1295,20 @@ function sizeText(bytes: number): string {
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+// A file of a message as the assistant reads it, with the path to open it by.
+export function fileLine(
+  file: MessageFile,
+  paths: ReadonlyMap<number, string>,
+  problems: ReadonlyMap<number, string>,
+): string {
+  const path = paths.get(file.id);
+  const where =
+    path === undefined ? ` (no path: ${problems.get(file.id) ?? 'not available'})` : `: ${path}`;
+  return `  attached: ${file.name} (${file.kind}, ${sizeText(file.size)})${where}`;
+}
+
 // How a message of the person's answers a question, for the assistant's read of it.
-function choiceHeads(message: Message): string[] {
+export function choiceHeads(message: Message): string[] {
   const { choice } = message;
   if (choice === null) return [];
   if (choice.about !== null)
@@ -1337,16 +1350,11 @@ export function messagesText(
               `question with options to tap: ${message.options.map((each, at) => `${at + 1}) ${each}`).join(' · ')}`,
             ]),
       ];
-      const files = message.attachments.map((file) => {
-        const path = paths.get(file.id);
-        const problem = problems.get(file.id);
-        const where =
-          path === undefined ? ` (no path: ${problem ?? 'not available'})` : `: ${path}`;
-        return `  attached: ${file.name} (${file.kind}, ${sizeText(file.size)})${where}`;
-      });
+      const files = message.attachments.map((file) => fileLine(file, paths, problems));
       return [
         `[${message.id}] ${heads.join(', ')}`,
         ...message.text.split('\n').map((line) => `  ${line}`),
+        ...(message.stopped ? [`  ${STOPPED_MARK}`] : []),
         ...(contexts.has(message.id) ? [`  ${contexts.get(message.id)}`] : []),
         ...files,
       ].join('\n');
@@ -1362,7 +1370,9 @@ export function conversationText(
   zone?: string,
   // `howTo: false`: the assistant was told how to answer in this session, so it gets the reply
   // line only. What is new, what is owed and what waits is said every time.
-  look: { howTo?: boolean } = {},
+  // `direct`: read by the program Otea holds, which answers by writing: no line names a command
+  // that answers, waits or reads the conversation.
+  look: { howTo?: boolean; direct?: boolean } = {},
 ): string {
   const fresh = new Set(read.fresh);
   const last = read.messages.at(-1);
@@ -1376,14 +1386,16 @@ export function conversationText(
   const more =
     read.waiting > 0
       ? [
-          `${read.waiting} more from the person did not fit here and stay waiting: otea conversation --as ${agent} gives them, and so does the next wait.`,
+          look.direct
+            ? `${read.waiting} more from the person did not fit here: they come in your next turn.`
+            : `${read.waiting} more from the person did not fit here and stay waiting: otea conversation --as ${agent} gives them, and so does the next wait.`,
         ]
-      : read.more && last !== undefined
+      : !look.direct && read.more && last !== undefined
         ? [`More after message ${last.id}: otea conversation --since ${last.id} --as ${agent}`]
         : [];
   const replyTo = look.howTo === false ? (read.fresh.at(-1) ?? last?.id) : last?.id;
   const answer =
-    last === undefined || replyTo === undefined
+    look.direct || last === undefined || replyTo === undefined
       ? []
       : look.howTo === false
         ? [`Answer with: otea say "<text>" --reply-to ${replyTo} --as ${agent}`]

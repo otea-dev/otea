@@ -26,3 +26,25 @@ export function setAssistantAgents(ctx: Context, mode: unknown): AssistantAgents
     .run(mode);
   return mode;
 }
+
+export const MAX_AGENTS = 9;
+
+// The most agents that may work at once in the project; none when the person set no limit.
+export function assistantAgentsMax(ctx: Pick<Context, 'db'>): number | undefined {
+  const row = ctx.db.prepare('SELECT max FROM assistant_agents WHERE id = 1').get() as
+    | { max: number | null }
+    | undefined;
+  return row?.max ?? undefined;
+}
+
+export function setAssistantAgentsMax(ctx: Context, max: unknown): number | undefined {
+  if (max !== null && !(Number.isInteger(max) && (max as number) >= 1 && (max as number) <= 9))
+    throw new OteaError('invalid_fields', `The most agents at once: 1 to ${MAX_AGENTS}, or none`);
+  ctx.db
+    .prepare(
+      `INSERT INTO assistant_agents (id, mode, max) VALUES (1, 'yes', ?)
+       ON CONFLICT (id) DO UPDATE SET max = excluded.max`,
+    )
+    .run(max as number | null);
+  return (max as number | null) ?? undefined;
+}

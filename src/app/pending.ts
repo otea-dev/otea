@@ -23,14 +23,15 @@ import {
   UNVERIFIED_SHOWN,
   type WaitingOnOthers,
 } from '../core/pending.ts';
-import { quoteAgent } from '../core/quote.ts';
+import { oneLine, quoteAgent } from '../core/quote.ts';
 import { timeText } from '../core/time.ts';
 import { isStuck, landingWaitsForPerson } from '../core/waiting.ts';
 import { selectOpenEscalations, selectWakeHolds } from '../store/assistant.ts';
 import { selectOpenQuestions } from '../store/conversation.ts';
 import { findItem, selectEvents, selectStateEntries } from '../store/queries.ts';
 import { landedAhead } from './approval-wait.ts';
-import { assistantStatus } from './assistant.ts';
+import { assistantName, assistantStatus } from './assistant.ts';
+import { waitingAsks } from './assistant-link.ts';
 import { assistantView } from './assistant-waiting.ts';
 import { listBandeja } from './bandeja.ts';
 import { listeningWorkers, listensFor, workerLimitOf, workersByBoard } from './board-workers.ts';
@@ -43,7 +44,7 @@ import { type Clock, type Item, listItems, systemClock } from './items.ts';
 import { landWaitOf, liveBoards } from './next.ts';
 import { scanned } from './overlap.ts';
 import { PAPERWORK_PROPOSAL, PAPERWORK_REF, paperworkOf, proposalOpen } from './paperwork.ts';
-import { listAgents } from './presence.ts';
+import { listAgents, processAlive } from './presence.ts';
 import { responsiveOf, responsiveText } from './responsive.ts';
 import { kindOfTurn } from './standing.ts';
 import { stepFactsOf } from './step-facts.ts';
@@ -57,6 +58,8 @@ import { openBlockersOf, waitsForWorker } from './worker-queue.ts';
 
 // How the person should look at them: what holds an agent up first, then what they decide.
 const ORDER: readonly PendingKind[] = [
+  // A program that stands still until they answer.
+  'permission',
   'question',
   'note',
   'assistant',
@@ -93,12 +96,36 @@ function aboutOf(ctx: Context, message: Message): string | undefined {
   return headline.match(ITEM_NAMED)?.find((id) => findItem(ctx.db, id) !== undefined);
 }
 
+// What the program Otea holds for the assistant may not do without their yes: each request is one
+// decision, its command kept as data (app/assistant-link.ts).
+function permissionsOf(
+  ctx: Context,
+  now: Clock,
+  processes: (pid: number) => boolean,
+): PendingEntry[] {
+  const asks = waitingAsks(ctx.db, now, processes);
+  if (asks.length === 0) return [];
+  const by = assistantName(ctx.db);
+  return asks.map(({ id, what, since }) => ({
+    kind: 'permission',
+    ref: id,
+    title: oneLine(what),
+    since,
+    ...(by === undefined ? {} : { by }),
+    text: what,
+  }));
+}
+
 // What waits for the person that no list of items holds: a refiner's question on a note, the
-// assistant's own questions, and what agents escalated while the assistant is away. Cheap: the
-// project's overview of every project reads it (server/projects.ts).
-export function offItemOf(ctx: Context, now: Clock = systemClock): PendingEntry[] {
+// assistant's own questions and requests for permission, and what agents escalated while the
+// assistant is away. Cheap: the project's overview of every project reads it (server/projects.ts).
+export function offItemOf(
+  ctx: Context,
+  now: Clock = systemClock,
+  processes: (pid: number) => boolean = processAlive,
+): PendingEntry[] {
   const at = now();
-  const out: PendingEntry[] = [];
+  const out: PendingEntry[] = permissionsOf(ctx, () => at, processes);
   const notes = listBandeja(ctx, {}, () => at);
   for (const entry of notes) {
     const { asking } = entry;
@@ -221,7 +248,12 @@ function sortEntries(entries: PendingEntry[]): PendingEntry[] {
   );
 }
 
-function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEntry[] {
+function entriesOf(
+  ctx: Context,
+  items: readonly Item[],
+  now: Clock,
+  processes: (pid: number) => boolean = processAlive,
+): PendingEntry[] {
   const entered = selectStateEntries(ctx.db);
   const out: PendingEntry[] = [];
   const nowMs = Date.parse(now());
@@ -286,7 +318,7 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
       });
     }
   }
-  return sortEntries([...out, ...offItemOf(ctx, now)]);
+  return sortEntries([...out, ...offItemOf(ctx, now, processes)]);
 }
 
 // What Otea says of its own checks beside a delivery that waits for the review (src/app/checks-notes.ts).
@@ -317,6 +349,8 @@ export type PendingOptions = {
   // The assistant reads it: say, per board, what kept its wait from waking for an item that stayed
   // unclaimed past the grace (the record of a held-back wake). Never on the desk's or the phone's.
   held?: boolean;
+  // Which processes run, for the server that holds the assistant (tests run no real program).
+  processes?: (pid: number) => boolean;
 };
 
 function blocksOf(
@@ -612,7 +646,7 @@ export function pendingOf(
   const items = listItems(ctx, {}, now);
   const queues = queuesOf(ctx, items, now, options.blocks !== false, options.held === true);
   const entries = sortEntries([
-    ...entriesOf(ctx, items, now),
+    ...entriesOf(ctx, items, now, options.processes),
     ...workerEntries(ctx, queues, items, now),
   ]);
   const status = assistantView(ctx.db, now);
@@ -676,6 +710,8 @@ function lineOf(entry: PendingEntry): string {
       return `${entry.ref} (note ${quoted(entry.title)}): ${entry.by ?? 'a refiner'} asks ${quoted(entry.text ?? '')}${options}${ago(entry.since)}`;
     case 'assistant':
       return `your question in message ${entry.ref}${entry.about === undefined ? '' : ` (about ${entry.about})`} ${quoted(entry.text ?? entry.title)}${options}${ago(entry.since)}`;
+    case 'permission':
+      return `${entry.by ?? 'the assistant'} asks for their permission to run ${quoted(entry.text ?? entry.title)}: only the person answers it, on the desk or the phone${ago(entry.since)}`;
     case 'escalation':
       return `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'an agent'} says ${quoted(entry.text ?? '')}${ago(entry.since)}`;
     case 'proposal':
@@ -781,7 +817,7 @@ function queueLine({
 }
 
 const GROUPS: readonly { kinds: readonly PendingKind[]; head: string }[] = [
-  { kinds: ['question', 'note', 'assistant'], head: 'Questions' },
+  { kinds: ['permission', 'question', 'note', 'assistant'], head: 'Questions' },
   { kinds: ['escalation'], head: 'Escalated by agents' },
   { kinds: ['proposal'], head: 'Offers waiting for their answer' },
   { kinds: ['stuck'], head: 'Stuck' },
@@ -883,7 +919,12 @@ function asideLines(aside: readonly PendingSetAside[], queues: readonly BoardQue
 
 // What `otea pending` prints, for the assistant: the count, each thing with what it waits for and
 // since when, what holds a board's queue, and what to do with it.
-export function pendingText(pending: Pending, lang: Lang = 'en'): string {
+export function pendingText(
+  pending: Pending,
+  lang: Lang = 'en',
+  // Handed to the program Otea holds: what it writes is what the person reads.
+  talk?: 'direct',
+): string {
   const { count, entries, blocks, queues } = pending;
   const loads = queues.map(queueLine);
   const finished = [
@@ -947,6 +988,6 @@ export function pendingText(pending: Pending, lang: Lang = 'en'): string {
     ...holds,
     ...loads,
     ...finished,
-    'This is the whole list, computed now: say it as it is, never add or drop one from memory. News they have not read goes as a notice (otea say "<text>" --links <ids>, no --reply-to).',
+    `This is the whole list, computed now: say it as it is, never add or drop one from memory.${talk === 'direct' ? '' : ' News they have not read goes as a notice (otea say "<text>" --links <ids>, no --reply-to).'}`,
   ].join('\n');
 }

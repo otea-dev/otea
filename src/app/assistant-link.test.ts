@@ -1,0 +1,90 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { instantiate, requireTemplate } from '../core/board/templates.ts';
+import { assistantWake, declareAssistant, startAssistantWait } from './assistant.ts';
+import { setAssistantAgentsMax } from './assistant-agents.ts';
+import type { Context } from './context.ts';
+import { createItem } from './items.ts';
+import { claimItem } from './leases.ts';
+import { seeAgent } from './presence.ts';
+import { memoryContext, publishAs } from './testing.ts';
+
+// The person's maximum of agents at once (docs/specs/2026-12-23-assistant-connection.md): refused
+// where an agent claims, over the whole project, and no worker is asked for past it.
+
+const you = { kind: 'human' as const, name: 'fede' };
+const quill = { kind: 'agent' as const, name: 'quill' };
+const pen = { kind: 'agent' as const, name: 'pen' };
+let tick = 0;
+const now = () => new Date(Date.UTC(2026, 11, 3, 9, 0, tick)).toISOString();
+
+describe('the most agents at once', () => {
+  let ctx: Context;
+  let first: string;
+  let second: string;
+
+  beforeEach(() => {
+    tick = 0;
+    ctx = memoryContext();
+    const changes = (id: string, name: string) => {
+      const def = instantiate(requireTemplate('changes'), 'es', {}, undefined, { keep: true });
+      publishAs(ctx, { ...def, name }, id, now);
+      return name;
+    };
+    first = changes('bcam', 'Cambios');
+    second = changes('bdoc', 'Docs');
+  });
+
+  const make = (collection: string, title: string) =>
+    createItem(
+      ctx,
+      { collection, title, fields: { want: 'x', branch: `cambio/${title}` }, actor: you },
+      now,
+    ).id;
+  // The agent is at work: seen now, holding what it claimed.
+  const claim = (id: string, actor: typeof quill) => {
+    seeAgent(ctx.db, { agent: actor.name, channel: 'cli', call: true }, now);
+    return claimItem(ctx, { id, actor }, now);
+  };
+
+  it('refuses a claim past it, on any board, and never for what the agent already works', () => {
+    const one = make(first, 'uno');
+    const two = make(second, 'dos');
+    const three = make(first, 'tres');
+    setAssistantAgentsMax(ctx, 1);
+    claim(one, quill);
+
+    expect(() => claim(two, pen)).toThrow(/at most 1 agent at work.*quill/s);
+    expect(() => claim(one, quill)).not.toThrow();
+    // One agent taking a second item is still one agent.
+    expect(() => claim(three, quill)).not.toThrow();
+
+    setAssistantAgentsMax(ctx, 2);
+    expect(() => claim(two, pen)).not.toThrow();
+  });
+
+  // What the assistant's wait tells it to launch a worker for: an item nobody comes to is noted at
+  // one look and told once it stood two minutes.
+  const told = (): string[] => {
+    const wait = startAssistantWait(now);
+    const items: string[] = [];
+    for (const at of [tick, tick + 125, tick + 131, tick + 137]) {
+      tick = at;
+      const woke = assistantWake(ctx, wait, now, () => true);
+      if (woke?.kind === 'unheard') items.push(...(woke.items ?? []));
+    }
+    return items;
+  };
+
+  it.each([
+    [1, false],
+    [2, true],
+  ])('asks for no worker at the maximum (max %i asks: %s)', (most, asks) => {
+    declareAssistant(ctx.db, 'sol', now);
+    const busy = make(first, 'uno');
+    claim(busy, quill);
+    const waiting = make(second, 'dos');
+    setAssistantAgentsMax(ctx, most);
+
+    expect(told().includes(waiting)).toBe(asks);
+  });
+});

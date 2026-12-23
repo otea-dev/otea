@@ -75,6 +75,7 @@ export const EXIT_CODES: Readonly<Record<'ok' | FailureCode, number>> = {
   profile_required: 2,
   // The project's assistant is another agent that is connected now.
   assistant_taken: 12,
+  held_elsewhere: 12,
   board_conflict: 4,
   // The person's review marks alone: no command of an agent writes one.
   mark_moved_on: 4,

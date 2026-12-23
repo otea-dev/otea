@@ -216,6 +216,49 @@ describe('the assistant text onboards a project with no boards of its own', () =
     }
   });
 
+  // A program Otea holds is told how the two talk in other words, and nothing else changes.
+  it.each(['en', 'es'] as const)(
+    'the direct text is shorter and has no wait nor say to answer (%s)',
+    (lang) => {
+      for (const ownBoards of [false, true]) {
+        const facts = { name: 'ana', ownBoards };
+        const manual = rolePrompt('assistant', lang, facts);
+        const direct = rolePrompt('assistant', lang, { ...facts, direct: true });
+        expect(direct.length).toBeLessThan(manual.length);
+        for (const gone of [
+          '--reply-to',
+          '--consultation',
+          '--request',
+          '--new-topic',
+          '--topic ',
+        ]) {
+          expect(direct).not.toContain(gone);
+        }
+        expect(direct).not.toContain('otea wait --assistant --as');
+        expect(direct).not.toContain('otea conversation');
+        // Its whole answer arrives at once here: a line announcing the wait would arrive with it.
+        const slow = lang === 'es' ? 'de 1 a 2 minutos' : '1 to 2 minutes';
+        expect(manual).toContain(slow);
+        expect(direct).not.toContain(slow);
+        // Every `otea say` left is a card or a withdrawal, or the rule that says so.
+        for (const [said] of direct.matchAll(/`otea say [^`]+`/g)) {
+          expect(said).toMatch(/--send-back|--return|--withdraw/);
+        }
+        expect(direct).toContain('@otea links');
+        expect(direct).toContain('@otea option');
+      }
+    },
+  );
+
+  it.each(['en', 'es'] as const)('says the most agents only when there is one (%s)', (lang) => {
+    const without = rolePrompt('assistant', lang, { name: 'ana' });
+    for (const direct of [false, true]) {
+      const text = rolePrompt('assistant', lang, { name: 'ana', max: 3, direct });
+      expect(text).toMatch(lang === 'es' ? /3 agentes a la vez/ : /3 agents work at once/);
+    }
+    expect(without).not.toMatch(/at once in this project|a la vez en este proyecto/);
+  });
+
   // The wake holds what the assistant needs to answer, and the text says to answer from it and to read
   // more only for what the wake says it left out, while keeping the rules that check what is true:
   // what was read when the wake returned counts as read right then, and a wake read late does not.

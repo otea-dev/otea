@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { assistantName } from '../app/assistant.ts';
+import { isDirect, linkRecord } from '../app/assistant-link.ts';
 import { harnessHolds, noteHarness, processAlive } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import {
@@ -250,20 +251,39 @@ export function assistantDeclaredElsewhere(agent: string): string {
   return `${agent} is this project's assistant, declared by another session, and runs in another session: this declaration is not from it. If you are the assistant, it is that session; if that one ended, declare again from yours once its process is gone. Otherwise use your own name (otea whoami)`;
 }
 
+// What a command under the assistant's name is told while Otea holds the post itself.
+export function assistantHeld(agent: string): string {
+  return `${agent} is this project's assistant and is connected to Otea directly: this command is not from it. Only the person switches to connecting by hand; use your own name (otea whoami) and ask the assistant through otea escalate`;
+}
+
+const actsAsAssistant = (input: Input): boolean => {
+  const command = input.command ?? '';
+  return (
+    ASSISTANT_ACTS.has(command) ||
+    (command === 'profile' && input.option('role') === 'assistant') ||
+    (command === 'wait' && input.flag('assistant'))
+  );
+};
+
+// Whether the command acts for a post Otea holds while no program of its own runs: then it is
+// nobody's, since Otea starts its program before it hands it anything. While it runs, it is the
+// session noted for the name and boundOf judges the command against it.
+function heldAway(project: Project, input: Input, agent: string): boolean {
+  if (!actsAsAssistant(input) || assistantName(project.db) !== agent) return false;
+  const { mode, program } = linkRecord(project.db);
+  return mode === 'direct' && !(program !== undefined && processAlive(program.pid));
+}
+
 // The session the command is bound to, if it acts as the assistant or on an item its own session
 // leased and that session runs.
 function boundOf(project: Project, input: Input, agent: string): Bound | undefined {
   const command = input.command ?? '';
   const declares = command === 'profile' && input.option('role') === 'assistant';
-  const assistantAct =
-    ASSISTANT_ACTS.has(command) || declares || (command === 'wait' && input.flag('assistant'));
-  if (assistantAct && assistantName(project.db) === agent) {
+  if (actsAsAssistant(input) && assistantName(project.db) === agent) {
     const noted = notedSession(project.db, agent);
     if (noted !== undefined) {
-      return {
-        noted,
-        refusal: declares ? assistantDeclaredElsewhere(agent) : assistantElsewhere(agent),
-      };
+      const elsewhere = declares ? assistantDeclaredElsewhere(agent) : assistantElsewhere(agent);
+      return { noted, refusal: isDirect(project.db) ? assistantHeld(agent) : elsewhere };
     }
   }
   if (!LEASE_ACTS.has(command)) return undefined;
@@ -442,9 +462,11 @@ export async function guardSession(input: Input): Promise<void> {
     return listed;
   };
   const callerNow = async () => (await readNow()).caller;
+  let held = false;
   try {
     const project = openProject(input.cwd);
     try {
+      held = heldAway(project, input, agent);
       bound = boundOf(project, input, agent);
       if (bound === undefined) ended = endedOf(project, input, agent);
       declares = input.command === 'profile' && input.option('role') === 'assistant';
@@ -461,6 +483,7 @@ export async function guardSession(input: Input): Promise<void> {
     // No project here: the command says so itself.
     return undefined;
   }
+  if (held) throw new OteaError('forbidden', assistantHeld(agent));
   if (reading !== undefined) {
     const { verdict } = await judge(reading, input, readNow);
     // A read that is not proven to come from the noted session (another's, or one the table could not

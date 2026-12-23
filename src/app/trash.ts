@@ -36,6 +36,7 @@ import {
   selectRegisteredProjects,
   upsertAgentHome,
 } from '../store/registry.ts';
+import { forgetDirectChoice } from './assistant-consent.ts';
 import { openRegistry, oteaHome, withRegistry } from './home.ts';
 import { withMachine } from './machine.ts';
 import type { Env } from './project.ts';
@@ -122,7 +123,11 @@ const lookPatience = () => Number(process.env.OTEA_LOOK_PATIENCE_MS) || 300;
 // The machine's own rows that name the project (a local project served from its folder).
 function forgetInMachine(env: Env, id: string): void {
   if (!existsSync(join(homeOf(env), 'machine.db'))) return;
-  withMachine(env, (machine) => deleteLocalProject(machine, id));
+  withMachine(env, (machine) => {
+    deleteLocalProject(machine, id);
+    // A project restored asks the person again how its assistant is connected.
+    forgetDirectChoice(machine, id);
+  });
 }
 
 export type Manifest = {

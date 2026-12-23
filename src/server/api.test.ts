@@ -177,9 +177,15 @@ describe('api', () => {
     };
     // No phone is paired here, no agent took a task and notices have no way out (phone-offer.ts).
     const phone = { paired: false, taken: false, notices: false };
+    // The person never chose how it is connected, nor limited its agents (core/assistant-link.ts).
+    const connection = {
+      link: { mode: 'manual', chosen: false },
+      agents: { mode: 'yes', max: null },
+    };
     it('is null while the project has none, then says where its assistant stands', async () => {
       // No board of its own (the collections above sit on none) and no assistant: the first open.
       expect(await read()).toEqual({
+        ...connection,
         assistant: null,
         firstOpen: true,
         ownBoards: false,
@@ -187,6 +193,7 @@ describe('api', () => {
       });
       initBoards(project, 'todos', 'en');
       expect(await read()).toEqual({
+        ...connection,
         assistant: null,
         firstOpen: false,
         ownBoards: true,
@@ -199,6 +206,7 @@ describe('api', () => {
       emitAssistantSignal(project.db, { kind: 'person_message', ref: 'm-1' }, now);
 
       expect(await read()).toEqual({
+        ...connection,
         assistant: {
           name: 'sol',
           state: 'listening',
@@ -226,6 +234,7 @@ describe('api', () => {
       seeAgent(project.db, { agent: 'sol', channel: 'cli', harness: CLI_HARNESS }, () => long);
 
       expect(await read()).toEqual({
+        ...connection,
         assistant: {
           name: 'sol',
           state: 'offline',

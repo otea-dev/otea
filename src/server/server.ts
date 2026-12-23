@@ -16,7 +16,13 @@ import { answerFields, answersFor, freeUnreadAnswers } from '../app/answer-unrea
 import { landedAhead } from '../app/approval-wait.ts';
 import { askingItems, holderAsksOf } from '../app/asking.ts';
 import { freeAssistant } from '../app/assistant.ts';
-import { setAssistantAgents } from '../app/assistant-agents.ts';
+import {
+  assistantAgents,
+  assistantAgentsMax,
+  setAssistantAgents,
+  setAssistantAgentsMax,
+} from '../app/assistant-agents.ts';
+import { directChoice } from '../app/assistant-consent.ts';
 import { assistantView } from '../app/assistant-waiting.ts';
 import {
   answerBandeja,
@@ -179,7 +185,8 @@ import { GUIDE_IDS, type GuideId, type GuideView } from '../core/guide.ts';
 import { isAgentName } from '../core/item.ts';
 import type { Pending } from '../core/pending.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
-import { dataVersion } from '../store/database.ts';
+import { trustChoice } from '../store/assistant-link.ts';
+import { dataVersion, joinTransaction } from '../store/database.ts';
 import { hasChosen } from '../store/disk.ts';
 import {
   type EventFilter,
@@ -187,6 +194,8 @@ import {
   selectEvents,
   selectStateEntries,
 } from '../store/queries.ts';
+import { AssistantHost, type HostDeps } from './assistant-host.ts';
+import { assistantRoutes } from './assistant-routes.ts';
 import { boardsApi } from './boards.ts';
 import { type ChangeFeed, createChangeFeed } from './changes.ts';
 import { type Cuts, streamCuts } from './cuts.ts';
@@ -203,6 +212,7 @@ import {
   toErrorResponse,
 } from './errors.ts';
 import { serveEvidence, serveStored } from './evidence.ts';
+import { type Harnesses, NO_HARNESSES } from './harnesses.ts';
 import { DEFAULT_PORT, isAllowedHost, isApiPath } from './hosts.ts';
 import { openProjects, type ProjectSource } from './hub.ts';
 import { AttemptLimiter, type Clock, isLoopback, PairingCodes, plainAddress } from './lan.ts';
@@ -301,6 +311,8 @@ export type OteaServer = {
   machine: DatabaseSync;
   // The notifier of a project served, once it is open.
   notifierOf(id: string): Notifier | undefined;
+  // What holds the assistant of a project served, opening the project if it must.
+  assistantOf(id: string): AssistantHost | undefined;
   // The routes of a project's API as its router holds them, opening the project if it must; none
   // for a project not served. What write-guards.test.ts walks, so no write route goes unguarded.
   routesOf(id: string): { method: string; path: string }[];
@@ -370,6 +382,13 @@ export type ServerOptions = {
   firewall?: (port: number) => FirewallView | null;
   // Transcribes dictations on this computer (app/voice-local.ts); closed with the server.
   voice?: ComputerVoice;
+  // The assistant Otea holds (assistant-host.ts): what starts the person's agent (none found when
+  // not given), how often it is looked at, what runs this server's CLI for its program (none: the
+  // program takes the `otea` of the PATH), and for a test its clock and its processes.
+  assistant?: { harnesses?: Harnesses; tickMs?: number } & Pick<
+    HostDeps,
+    'clock' | 'pid' | 'alive' | 'startOf' | 'end' | 'otea' | 'listing'
+  >;
 };
 
 function isTurn(value: string): value is Turn {
@@ -513,6 +532,8 @@ type Doors = {
   npmUpdate: NpmUpdate | undefined;
   firewall: ((port: number) => FirewallView | null) | undefined;
   voice: ComputerVoice | undefined;
+  // What starts the agent of an assistant Otea holds (harnesses.ts).
+  harnesses: Harnesses;
   // How a push is sent, and where its outcome is told: a test push goes through them too.
   sender: PushSender;
   log: (line: string) => void;
@@ -868,6 +889,8 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
         const device = revoke(machine, c.req.param('id'));
         // And what it was dictating.
         doors.voice?.forget(`device:${device.id}`);
+        // And what it was following.
+        doors.cuts.run();
         doors.changed();
         return c.json(device);
       })
@@ -893,8 +916,12 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
     notify: () => {
       pendingKept = undefined;
       live.feed.notify();
+      // What changed may wait for the assistant Otea holds.
+      void live.assistant.look();
     },
   };
+  // What the holder writes is read by the same feed.
+  live.held.changed = () => feed.notify();
   return (
     new Hono<OteaEnv>()
       // A board published from another process (the CLI, another server) joins the catalog before
@@ -912,6 +939,17 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .route('/', diskApi(project, { auth, env: doors.env, changed: () => live.feed.notify() }))
       .route(
         '/',
+        assistantRoutes(project, {
+          auth,
+          cuts: doors.cuts,
+          host: live.assistant,
+          harnesses: doors.harnesses,
+          machine,
+          env,
+        }),
+      )
+      .route(
+        '/',
         diagramApi(project, {
           auth,
           machine,
@@ -921,16 +959,24 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         }),
       )
       .get('/project/settings', (c) => c.json(projectSettings(project, env)))
-      // «The assistant may start agents»: yes, ask or no. The desk's, never an agent's.
+      // «The assistant may start agents»: yes, ask or no, and the most at once. The desk's, never an
+      // agent's.
       .post('/project/assistant-agents', async (c) => {
         assertConfigurable(c, auth);
         const body: unknown = await c.req.json().catch(() => null);
-        const mode = setAssistantAgents(
-          project,
-          typeof body === 'object' && body !== null ? (body as { mode?: unknown }).mode : undefined,
-        );
+        const { mode, max } = (typeof body === 'object' && body !== null ? body : {}) as {
+          mode?: unknown;
+          max?: unknown;
+        };
+        joinTransaction(project.db, () => {
+          if (mode !== undefined || max === undefined) setAssistantAgents(project, mode);
+          if (max !== undefined) setAssistantAgentsMax(project, max);
+        });
         feed.notify();
-        return c.json({ assistantAgents: mode });
+        return c.json({
+          assistantAgents: assistantAgents(project),
+          max: assistantAgentsMax(project) ?? null,
+        });
       })
       // Who does the project's paperwork: the desk's one tap, never an agent's and never the phone's
       // (app/paperwork.ts). `dismiss` is «not now» to Otea's offer.
@@ -1045,6 +1091,12 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         const drawStyle = diagramStyle(machine);
         return c.json({
           assistant: assistantView(project.db) ?? null,
+          // How it is connected (core/assistant-link.ts), and the agents it may start.
+          link: live.assistant.view(),
+          agents: {
+            mode: assistantAgents(project),
+            max: assistantAgentsMax(project) ?? null,
+          },
           firstOpen: firstOpen(project),
           ownBoards: hasOwnBoards(project),
           // What decides whether the desk may tell the person there is a phone (app/phone-offer.ts).
@@ -1090,7 +1142,8 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           pendingKept.version !== version ||
           now - pendingKept.at > PENDING_KEPT_MS
         ) {
-          pendingKept = { at: now, version, value: pendingOf(project) };
+          const value = pendingOf(project, undefined, { processes: live.assistant.alive });
+          pendingKept = { at: now, version, value };
         }
         return c.json(pendingKept.value);
       })
@@ -2024,6 +2077,9 @@ type Live = {
   streams: LiveStreams;
   notifier: Notifier;
   looked: { value: string };
+  // The program of an assistant Otea holds, and whom it tells of a change (the API's feed).
+  assistant: AssistantHost;
+  held: { changed: () => void };
 };
 
 type Host = Live & { app: Hono<OteaEnv> };
@@ -2195,12 +2251,14 @@ export function createServer(
     npmUpdate: options.npmUpdate,
     firewall: options.firewall,
     voice: options.voice,
+    harnesses: options.assistant?.harnesses ?? NO_HARNESSES,
     sender,
     log: options.notify?.log ?? (() => undefined),
   };
 
   const open = (project: Project): Host => {
     const { id } = project.identity;
+    trustChoice(project.db, () => directChoice(machine, project));
     // A process that ended, or a time that passed, writes nothing: the feed looks at liveness and at
     // what waits for the person on a timer, and a change in either reaches every open desk as a
     // change (and a presence, for the liveness). The last look is kept for /pending's answer.
@@ -2262,8 +2320,39 @@ export function createServer(
       // looked at again with the next start
     }
     setImmediate(factsLook);
+    // The assistant Otea holds for the project, looked at on the server's clock: it starts, rests
+    // and takes what waits with no desk open.
+    const held = { changed: () => feed.notify() };
+    const { harnesses: _, tickMs, ...processes } = options.assistant ?? {};
+    const assistant = new AssistantHost({
+      ...processes,
+      project,
+      env: doors.env,
+      machine,
+      harnesses: doors.harnesses,
+      otea: options.assistant?.otea,
+      instructions: (name) => {
+        const facts = assistantFacts(project);
+        const lang = projectLanguage(project, doors.env);
+        const say = (with_: typeof facts) =>
+          rolePrompt('assistant', lang, { ...with_, name, direct: true });
+        // Neither begins a new session, which would end the agents inside the one that runs: the
+        // first board published takes the onboarding out of the text, and the session that has it was
+        // told to skip it then; the person's maximum of agents is enforced by Otea itself.
+        return {
+          text: say({ ...facts, ownBoards: facts.ownBoards === true }),
+          rules: say({ ...facts, ownBoards: true, max: undefined }),
+        };
+      },
+      changed: () => held.changed(),
+    });
+    const assistantTimer = setInterval(() => void assistant.tick(), tickMs ?? LIVENESS_EVERY_MS);
+    assistantTimer.unref();
+    setImmediate(() => void assistant.tick());
     const closeFeed = feed.close;
     feed.close = () => {
+      clearInterval(assistantTimer);
+      void assistant.close();
       clearInterval(landTimer);
       clearInterval(factsTimer);
       clearInterval(diskTimer);
@@ -2277,6 +2366,7 @@ export function createServer(
       targets: machine,
       now,
       log: doors.log,
+      processes: assistant.alive,
       ...(options.notify?.tickMs === undefined ? {} : { tickMs: options.notify.tickMs }),
       ...(options.notify?.minuteOfDay === undefined
         ? {}
@@ -2298,7 +2388,7 @@ export function createServer(
       },
       paperworkOf(project) === 'otea',
     ).catch(() => undefined);
-    const live = { feed, streams, notifier, looked };
+    const live = { feed, streams, notifier, looked, assistant, held };
     const projectApp = new Hono<OteaEnv>().basePath(`/p/${id}`);
     projectApp.use(async (c, next) => {
       c.set('client', clients.get(c.req.raw) ?? LOCAL);
@@ -2437,6 +2527,7 @@ export function createServer(
     phone,
     lan,
     notifierOf: (id) => hosts.get(id)?.notifier,
+    assistantOf: (id) => hostOf(id)?.assistant,
     routesOf: (id) => (hostOf(id)?.app.routes ?? []).map(({ method, path }) => ({ method, path })),
     sync,
     listeningOn(listened) {

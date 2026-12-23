@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { selectLink } from './assistant-link.ts';
 import { selectDefaultTurn, selectLatestUnanswered, selectOwed } from './conversation.ts';
 import { openDatabase } from './database.ts';
 import { applyMigrations, MIGRATIONS, migrate } from './migrations.ts';
@@ -1214,6 +1215,35 @@ describe('migrate', () => {
       expect(() =>
         db.exec("INSERT INTO evidence_facts (sha256, kind, state) VALUES ('ccc', 'image', 'done')"),
       ).toThrow();
+    });
+  });
+
+  describe("the assistant's connection", () => {
+    const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE assistant_link'));
+    // A project that has an assistant stays by hand: only the person's choice makes the row.
+    it('keeps every message and choice, connects nothing, and lets an older build go on writing', () => {
+      expect(before).toBeGreaterThan(0);
+      migrate(db, before);
+      const older = db.prepare(
+        "INSERT INTO conversation_messages (author, author_name, text, at) VALUES ('human', 'ana', ?, 't')",
+      );
+      older.run('before');
+      db.exec("INSERT INTO assistant_agents (id, mode) VALUES (1, 'yes')");
+
+      migrate(db);
+
+      older.run('after');
+      expect(
+        db.prepare('SELECT text, answered_with, stopped FROM conversation_messages').all(),
+      ).toEqual([
+        { text: 'before', answered_with: null, stopped: 0 },
+        { text: 'after', answered_with: null, stopped: 0 },
+      ]);
+      expect(db.prepare('SELECT mode, max FROM assistant_agents').all()).toEqual([
+        { mode: 'yes', max: null },
+      ]);
+      expect(selectLink(db)).toBeUndefined();
+      expect(() => db.exec('UPDATE assistant_agents SET max = 0')).toThrow();
     });
   });
 });

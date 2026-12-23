@@ -19,6 +19,7 @@ export const hablar = {
   'hablar.status.offline': '{name} is offline',
   // Connected, out of its wait, but it acted lately: it is working on what reached it.
   'hablar.status.working': '{name} is working',
+  'hablar.status.permission': '{name} asks for your permission',
   // Who holds the assistant's post and whether it listens: what the server says, nothing more.
   'hablar.status.session': 'session {session}',
   'hablar.status.quietSince': 'not listening since {time}',
@@ -74,11 +75,12 @@ export const hablar = {
   },
   'hablar.waiting': { one: '{count} message waiting', other: '{count} messages waiting' },
   'hablar.none.title': 'No assistant yet',
+  'hablar.none.again': 'Connect your assistant',
   'hablar.none.text':
     'It is your own agent with this text: it answers you here and builds your project’s boards with you.',
   'hablar.none.orRun': 'Or, from a terminal, print the text with this command:',
   'hablar.none.after':
-    'You can write now: your assistant reads your messages as soon as it starts listening (the first reply takes 1-2 minutes).',
+    'You can write now: your assistant reads your messages as soon as it connects.',
   'hablar.empty': 'Nothing said yet. Ask for something, or ask a question.',
   'hablar.loading': 'Reading the conversation…',
   'hablar.older': 'Earlier messages',
@@ -212,6 +214,7 @@ export const hablar = {
   'hablar.te.k.question': '{agent} asks',
   'hablar.te.k.note': '{agent} asks · note',
   'hablar.te.k.assistant': '{agent} asks',
+  'hablar.te.k.permission': '{agent} asks for permission',
   'hablar.te.sum.e': { one: '{count} notice', other: '{count} notices' },
   'hablar.te.k.escalation': '{agent} reports',
   'hablar.te.sum.p': { one: '{count} offer', other: '{count} offers' },

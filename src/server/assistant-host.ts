@@ -1,0 +1,1166 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { PIN_ENV } from '../app/agents.ts';
+import {
+  type AssistantWait,
+  type AssistantWake,
+  assistantName,
+  assistantWake,
+  heardAfter,
+  holdPost,
+  noteAssistantRead,
+  releasePost,
+  startAssistantWait,
+} from '../app/assistant.ts';
+import { directChoice, recordDirectChoice } from '../app/assistant-consent.ts';
+import {
+  changeLink,
+  type LinkRecord,
+  linkRecord,
+  linkView,
+  rememberedHarness,
+  rememberHarness,
+  storeCheck,
+  storedCheck,
+  waitingAsks,
+} from '../app/assistant-link.ts';
+import { busyAgents } from '../app/board-workers.ts';
+import { syncBoardPresets } from '../app/boards.ts';
+import { commitRead } from '../app/conversation.ts';
+import { oteaHome } from '../app/home.ts';
+import type { Clock } from '../app/items.ts';
+import {
+  beatProcess,
+  endProcess,
+  noteHeldProgram,
+  processAlive,
+  runningProcesses,
+} from '../app/presence.ts';
+import { identityOf, processStartSurely } from '../app/process-start.ts';
+import type { Project } from '../app/project.ts';
+import { projectLanguage } from '../app/project-language.ts';
+import { endTree } from '../app/run-tree.ts';
+import { ancestorsOf, listProcesses, type ProcessLister } from '../cli/owner.ts';
+import {
+  type AssistantLink,
+  type HarnessId,
+  isHarnessId,
+  type LinkAsk,
+  type LinkFailureKind,
+  type LinkMode,
+  type LiveEvent,
+  type LiveTurn,
+  PERMISSIONS,
+  type Permission,
+  type PlanWindow,
+} from '../core/assistant-link.ts';
+import { OteaError } from '../core/errors.ts';
+import {
+  type Began,
+  type HarnessConnection,
+  HarnessError,
+  type HarnessEvent,
+} from '../harness/types.ts';
+import { resetOwed, selectLastMessageId } from '../store/conversation.ts';
+import { joinTransaction } from '../store/database.ts';
+import { composeTurn, type Recorded, recordAnswer, type Turn } from './assistant-turn.ts';
+import { newSession, type SessionMemory } from './direct-words.ts';
+import { type Harnesses, heldEnv } from './harnesses.ts';
+import { type OteaRuntime, writeHeldOtea } from './held-bin.ts';
+import { OteaFilter } from './otea-lines.ts';
+
+// The one program a project's assistant runs in while it is connected directly
+// (docs/specs/2026-12-23-assistant-connection.md). It starts at need, rests when idle with no page
+// open, is started again once when it dies, and is handed one turn at a time. What every surface
+// says of the assistant comes from what this writes in the database (app/assistant.ts).
+
+export const REST_AFTER_MS = 30 * 60_000;
+// A second death within this of the restart is a failure.
+export const RESTART_WINDOW_MS = 5 * 60_000;
+const USAGE_EVERY_MS = 60_000;
+const BEAT_EVERY_MS = 20_000;
+const ACTIVE_EVERY_MS = 10_000;
+const LISTING_MS = 5_000;
+
+// How long after a turn the same wake, unchanged, may be handed again, and so how many times it is
+// at all: a turn may leave it as it was, and it would otherwise come back for ever, on the person's
+// plan. A message of the person's is never held back.
+const AGAIN_AFTER_MS = [0, 60_000, 10 * 60_000];
+const wakeKey = ({ kind, ref, items, text }: AssistantWake) =>
+  JSON.stringify([kind, ref, items, text]);
+
+// The commands the program runs without asking, by how they begin: Otea's own command line.
+const ALLOWED = ['otea'];
+
+export type HostDeps = {
+  project: Project;
+  env: NodeJS.ProcessEnv;
+  machine: DatabaseSync;
+  harnesses: Harnesses;
+  // What runs this server's CLI, for the `otea` its program runs (held-bin.ts).
+  otea?: OteaRuntime | undefined;
+  // The assistant's text for a held program (core/agent-prompts.ts), and `rules`: what of it a
+  // session that began with another cannot go on under, so it is begun anew.
+  instructions: (name: string) => { text: string; rules: string };
+  // Told after every change of the link's state, for the desk's feed.
+  changed: () => void;
+  clock?: Clock;
+  pid?: number;
+  alive?: (pid: number) => boolean;
+  startOf?: (pid: number) => number | undefined;
+  end?: (pid: number) => void;
+  // How the processes are listed, to know what runs under the program.
+  listing?: ProcessLister | undefined;
+};
+
+// The turn in hand: what was handed (none for one of its own) and what it wrote so far.
+type Running = {
+  turn: Turn | undefined;
+  live: LiveTurn;
+  filter: OteaFilter;
+  // All it wrote, lines for Otea included.
+  written: string;
+  stopped: boolean;
+  // The last message there was when it began.
+  after: number;
+};
+
+const opening = (lang: string): string =>
+  lang === 'es'
+    ? 'Es la primera sesión de este proyecto y todavía no se dijo nada: salúdame ahora. Una línea: quién eres, que leíste el proyecto y escuchas aquí; luego dos frases: Otea sirve también para planificar, porque los agentes investigan, preguntan, proponen y dibujan mientras yo apruebo o devuelvo con comentarios (lo que abre otra ronda); los tableros se pueden cambiar, puede haber varios, y cuando un pedido no encaja en los que hay, ofreces uno que sí. Nunca des la razón a que Otea solo sirva para tareas que ya se tienen.'
+    : 'This is the first session of this project and nothing was said yet: greet me now. One line: who you are, that you read the project and listen here; then two sentences: Otea serves to plan too, because agents research, ask, propose and draw while I approve or send back with comments (which opens another round); boards can be changed and there can be several, and when a request does not fit the boards there are, you offer one that does. Never agree that Otea is only for tasks one already has.';
+
+export class AssistantHost {
+  private readonly deps: HostDeps;
+  private readonly clock: Clock;
+  private readonly pid: number;
+  // What this server holds is read with the same judgement of what runs (app/pending.ts).
+  readonly alive: (pid: number) => boolean;
+  private readonly startOf: (pid: number) => number | undefined;
+  private readonly end: (pid: number) => void;
+
+  private connection: HarnessConnection | undefined;
+  // The one being started, so closing the server ends it too.
+  private starting: HarnessConnection | undefined;
+  private program: number | undefined;
+  // Whether each process an agent was noted under runs below the program, from the looks at the
+  // process table since it started.
+  private readonly below = new Map<number, boolean>();
+  private running: Running | undefined;
+  // A wake taken and not handed over yet.
+  private held: AssistantWake | undefined;
+  // How many times each wake was handed, and when the last turn that had it ended.
+  private readonly again = new Map<string, { times: number; at: number }>();
+  private wait: AssistantWait;
+  // By the program's own id for each. A page answers with another one, never given again: a program
+  // started later counts from the same number, and a tap on the old request must not answer it.
+  private readonly asks = new Map<string, LinkAsk>();
+  // The pages listening, each with what ends its stream.
+  private readonly listeners = new Map<(event: LiveEvent) => void, () => void>();
+  private windows: PlanWindow[] = [];
+  // A permission chosen during the turn that runs holds only from the next message.
+  private later = false;
+  private usedAt = 0;
+  private beatAt = 0;
+  private activeAt = 0;
+  private lastUse: number;
+  private restartedAt: number | undefined;
+  private restarting = false;
+  private greeted = false;
+  // The person just connected it: the check that costs nothing is run again.
+  private recheck = false;
+  private dropped: string[] = [];
+  // What the session in course has had, so a turn says only what is new for it. Not kept: a
+  // session resumed by another run of the server may be told a thing again.
+  private session: SessionMemory = newSession();
+  private turns = 0;
+  private closed = false;
+  private work: Promise<void> = Promise.resolve();
+  private switching: Promise<unknown> = Promise.resolve();
+  // How many times the person chose how it is connected.
+  private choice = 0;
+  private lookQueued = false;
+
+  constructor(deps: HostDeps) {
+    this.deps = deps;
+    this.clock = deps.clock ?? (() => new Date().toISOString());
+    this.pid = deps.pid ?? process.pid;
+    this.alive = deps.alive ?? ((pid) => processAlive(pid));
+    this.startOf = deps.startOf ?? processStartSurely;
+    this.end = deps.end ?? ((pid) => endTree({ pid, kill: () => process.kill(pid) }));
+    this.wait = this.newWait();
+    this.lastUse = this.now();
+  }
+
+  private now(): number {
+    return Date.parse(this.clock());
+  }
+
+  private get db(): DatabaseSync {
+    return this.deps.project.db;
+  }
+
+  // What was read before the turn that ended and left unanswered is owed to this wait, even within
+  // the same millisecond.
+  private newWait(): AssistantWait {
+    return { ...startAssistantWait(() => new Date(this.now() + 1).toISOString()), talk: 'direct' };
+  }
+
+  // Resolves when the work queued so far is done.
+  idle(): Promise<void> {
+    return this.work;
+  }
+
+  // Nothing more to do: it was closed, or the project's database was (nothing to read or write).
+  private over(): boolean {
+    return this.closed || !this.db.isOpen;
+  }
+
+  private queue(step: () => Promise<void> | void): Promise<void> {
+    this.work = this.work.then(async () => {
+      if (this.over()) return;
+      try {
+        await step();
+      } catch (error) {
+        console.error('otea: the assistant could not go on:', error);
+      }
+    });
+    return this.work;
+  }
+
+  // Looks at what waits for the assistant and hands it over if the program is free.
+  look(): Promise<void> {
+    if (this.lookQueued) return this.work;
+    this.lookQueued = true;
+    return this.queue(async () => {
+      this.lookQueued = false;
+      await this.step();
+    });
+  }
+
+  // Called on a timer: keeps the server and its program known to run, rests an idle one and looks.
+  tick(): Promise<void> {
+    if (this.over()) return this.work;
+    // Kept known to run even while a step takes long.
+    try {
+      if (linkRecord(this.db).mode === 'direct' && this.claim()) this.beat();
+    } catch (error) {
+      console.error('otea: the assistant could not go on:', error);
+    }
+    return this.queue(async () => {
+      await this.lookBelow();
+      const idle = this.listeners.size === 0 && this.now() - this.lastUse >= REST_AFTER_MS;
+      // A request that waits dies with the program: the person away is who it waits for.
+      const busy = this.running || this.asks.size > 0;
+      if (this.connection && !busy && idle && this.workers() === 0) await this.rest();
+      else await this.step();
+    });
+  }
+
+  private busy(): { name: string; harness: number }[] {
+    return busyAgents(this.db, assistantName(this.db), this.clock, this.alive);
+  }
+
+  // The agents at work inside its program (background agents it launched): ending the program ends
+  // them, so it is neither rested nor begun anew while there is one. One started through another
+  // program (`npx`, a .cmd) has them further down. One whose place is not known counts.
+  private workers(): number {
+    const program = this.program;
+    if (program === undefined) return 0;
+    return this.busy().filter(
+      ({ harness }) => harness === program || this.below.get(harness) !== false,
+    ).length;
+  }
+
+  private async lookBelow(): Promise<void> {
+    const program = this.program;
+    if (program === undefined) return;
+    const unknown = this.busy().filter(
+      ({ harness }) => harness !== program && !this.below.has(harness),
+    );
+    if (unknown.length === 0) return;
+    const list = this.deps.listing ?? listProcesses;
+    const table = await list(AbortSignal.timeout(LISTING_MS)).catch(() => undefined);
+    if (table === undefined || this.program !== program) return;
+    for (const { harness } of unknown)
+      this.below.set(harness, ancestorsOf(table.rows, harness).includes(program));
+    this.deps.changed();
+  }
+
+  // A page of the project was opened.
+  private opened(): void {
+    if (linkRecord(this.db).mode !== 'direct') return;
+    this.lastUse = this.now();
+    this.usage();
+    void this.look();
+  }
+
+  private beat(force = false): void {
+    if (!force && this.now() - this.beatAt < BEAT_EVERY_MS) return;
+    this.beatAt = this.now();
+    beatProcess(this.db, this.pid, this.clock);
+    if (this.program !== undefined) beatProcess(this.db, this.program, this.clock);
+  }
+
+  // Makes this server the one that holds the project's assistant, unless another running one does.
+  // A program a server that was killed left behind is ended, known by its id and start time.
+  private claim(): boolean {
+    const record = linkRecord(this.db);
+    if (record.server === this.pid) return true;
+    // Another server took it meanwhile: the program held here goes first.
+    if (this.connection) void this.abandon();
+    let left: { pid: number; started: string | null } | undefined;
+    const mine = joinTransaction(this.db, () => {
+      const current = linkRecord(this.db);
+      const running = runningProcesses(this.db, this.clock, this.alive);
+      if (current.server !== undefined && current.server !== this.pid && running(current.server))
+        return false;
+      left = current.program;
+      changeLink(this.db, {
+        server: this.pid,
+        program: null,
+        // What a server before this one said of its program is not true of this one.
+        state: 'resting',
+        failure: null,
+        asks: [],
+      });
+      return true;
+    });
+    if (!mine) return false;
+    this.beat(true);
+    const started = left?.started == null ? undefined : Number(left.started);
+    if (
+      left !== undefined &&
+      started !== undefined &&
+      this.alive(left.pid) &&
+      identityOf(this.startOf(left.pid), started) === 'same'
+    )
+      this.end(left.pid);
+    this.deps.changed();
+    return true;
+  }
+
+  // Whether this server is the one the link names.
+  private holds(): boolean {
+    return linkRecord(this.db).server === this.pid;
+  }
+
+  // Whether another server that runs holds the assistant.
+  private elsewhere(): boolean {
+    const { mode, server } = linkRecord(this.db);
+    if (mode !== 'direct' || server === undefined || server === this.pid) return false;
+    return runningProcesses(this.db, this.clock, this.alive)(server);
+  }
+
+  private mustHold(): void {
+    if (this.elsewhere())
+      throw new OteaError(
+        'held_elsewhere',
+        'Another Otea server of this project holds the assistant: change it there, or close that one',
+      );
+  }
+
+  // The claim went to another server (this one looked gone to it): the program ends, and the link
+  // is the other's to write.
+  private async abandon(): Promise<void> {
+    const connection = this.connection;
+    const program = this.program;
+    this.connection = undefined;
+    this.program = undefined;
+    this.windows = [];
+    this.usedAt = 0;
+    this.held = undefined;
+    this.restarting = false;
+    this.asks.clear();
+    this.finish(null, false);
+    if (program !== undefined) endProcess(this.db, program);
+    this.deps.changed();
+    await connection?.close().catch(() => {});
+  }
+
+  private async step(): Promise<void> {
+    if (this.connection && !this.holds()) await this.abandon();
+    const record = linkRecord(this.db);
+    if (record.mode !== 'direct') {
+      if (this.connection) await this.drop();
+      return;
+    }
+    if (!this.claim() || record.state === 'failed' || this.running) return;
+    syncBoardPresets(this.deps.project);
+    const name = assistantName(this.db) ?? holdPost(this.db, this.clock);
+    this.wait.older = this.connection !== undefined;
+    const wake =
+      this.held ??
+      assistantWake(this.deps.project, this.wait, this.clock, this.alive, false, (each) =>
+        this.tooSoon(each),
+      );
+    const waited = this.held !== undefined;
+    this.held = wake;
+    // To somebody who looks: connected from Configuración it starts, and greets on the conversation.
+    const greet = !this.greeted && this.listeners.size > 0 && this.nothingSaid();
+    // Another language or setting since it began: what waits goes to a session with the new rules,
+    // once no agent inside this one would end with it.
+    const stale = this.connection && this.rulesOf(name) !== linkRecord(this.db).rules;
+    if (stale && wake !== undefined && this.asks.size === 0) {
+      await this.lookBelow();
+      if (this.workers() === 0) await this.release();
+    }
+    // Started at need: something waits, a page looks, or it died in use.
+    if (!this.connection) {
+      if (wake === undefined && !this.restarting && this.listeners.size === 0) return;
+      if (!(await this.start(name))) return;
+    }
+    this.restarting = false;
+    if (greet) this.hand(undefined, opening(projectLanguage(this.deps.project)));
+    else if (wake !== undefined && !this.take(name, wake) && waited) void this.look();
+  }
+
+  private tooSoon(wake: AssistantWake): boolean {
+    if (wake.kind === 'person_message') return false;
+    const handed = this.again.get(wakeKey(wake));
+    if (handed === undefined) return false;
+    const pause = AGAIN_AFTER_MS[handed.times];
+    return pause === undefined || this.now() - handed.at < pause;
+  }
+
+  private nothingSaid(): boolean {
+    return this.db.prepare('SELECT 1 FROM conversation_messages LIMIT 1').get() === undefined;
+  }
+
+  private setState(state: 'starting' | 'ready' | 'working' | 'resting'): void {
+    changeLink(this.db, { state });
+    this.deps.changed();
+  }
+
+  private rulesOf(name: string): string {
+    return createHash('sha256').update(this.deps.instructions(name).rules).digest('hex');
+  }
+
+  // The folder whose `otea` is this server's. One that could not be written leaves the program the
+  // `otea` of the PATH.
+  private heldBin(): string | undefined {
+    const { otea, env } = this.deps;
+    if (otea === undefined) return undefined;
+    try {
+      return writeHeldOtea(oteaHome(env), otea);
+    } catch (error) {
+      console.error('otea: the assistant runs the otea of the PATH:', error);
+      return undefined;
+    }
+  }
+
+  private async start(name: string): Promise<boolean> {
+    const { project, env, harnesses } = this.deps;
+    const record = linkRecord(this.db);
+    this.setState('starting');
+    // The person may choose something else while it starts: then it is not started, nor said to fail.
+    const choice = this.choice;
+    const left = () => this.closed || choice !== this.choice;
+    try {
+      const { harness } = record;
+      const program =
+        harness === undefined
+          ? undefined
+          : await harnesses.program(harness, env, project.root, record.command);
+      if (left()) return false;
+      if (harness === undefined || program === undefined) throw new HarnessError('not-found');
+      const rules = this.rulesOf(name);
+      // A resumed session may keep the rules it began with (Claude Code does).
+      const resume = record.rules === rules ? record.session : undefined;
+      const connection: HarnessConnection = program.connect({
+        command: program.command,
+        prefix: program.prefix,
+        ...(program.args === undefined ? {} : { args: program.args }),
+        cwd: project.root,
+        // Pinned: it, and what it launches, write in no other project.
+        env: { ...heldEnv(env, this.heldBin()), [PIN_ENV]: project.identity.id },
+        instructions: this.deps.instructions(name).text,
+        allowed: ALLOWED,
+        writable: [oteaHome(env)],
+        ...(record.model === undefined ? {} : { model: record.model }),
+        ...(record.effort === undefined ? {} : { effort: record.effort }),
+        ...(record.permission === undefined ? {} : { permission: record.permission }),
+        ...(resume === undefined ? {} : { resume }),
+        onEvent: (event) => this.event(connection, event),
+      });
+      this.starting = connection;
+      const began = await connection.start();
+      // It asked the person before, and this version has no way to: it is not left to run without.
+      const strict = record.permission === 'ask' || record.permission === 'edits';
+      if (strict && began.permission === undefined)
+        throw new HarnessError(
+          'permission',
+          `it no longer has the permission '${record.permission}'`,
+        );
+      // Before anything is handed to it, and with nothing awaited from here to when it is held.
+      const chosen = await this.asChosen(connection, record, began);
+      this.starting = undefined;
+      // Switched away or closing while it started.
+      if (left() || linkRecord(this.db).mode !== 'direct') {
+        await connection.close();
+        return false;
+      }
+      this.connection = connection;
+      this.program = began.pid;
+      this.below.clear();
+      // A resumed session has had the talk; a new one has had nothing.
+      if (!began.resumed) this.session = newSession();
+      else this.session.past = true;
+      const started = this.startOf(began.pid);
+      noteHeldProgram(
+        this.db,
+        name,
+        { pid: began.pid, started, resumed: began.resumed },
+        this.clock,
+      );
+      changeLink(this.db, {
+        session: began.session ?? null,
+        rules,
+        version: began.version ?? program.version ?? null,
+        offers: {
+          models: began.models,
+          permissions: began.permissions,
+          ...(began.plan === undefined ? {} : { planName: began.plan }),
+        },
+        model: chosen.model ?? null,
+        effort: chosen.effort ?? null,
+        // What runs, not what was asked: one with no modes (OpenCode) says none.
+        permission: chosen.permission ?? null,
+        program: { pid: began.pid, started: started === undefined ? null : String(started) },
+        state: 'ready',
+      });
+      this.lastUse = this.now();
+      this.deps.changed();
+      this.usage();
+      this.quickCheck(harness, program.version ?? began.version);
+      return true;
+    } catch (error) {
+      const half = this.starting;
+      this.starting = undefined;
+      await half?.close().catch(() => {});
+      if (left()) return false;
+      await this.fail(
+        error instanceof HarnessError ? error.kind : 'protocol',
+        error instanceof HarnessError ? error.said : String(error),
+      );
+      return false;
+    }
+  }
+
+  // What it runs with. What the person chose while it started, or what it took looser than the
+  // record says, is set on it now: a stored permission is never written back looser.
+  private async asChosen(connection: HarnessConnection, asked: LinkRecord, began: Began) {
+    const got: {
+      model: string | undefined;
+      effort: string | undefined;
+      permission: Permission | undefined;
+    } = {
+      model: began.model ?? asked.model,
+      effort: began.effort ?? asked.effort,
+      permission: began.permission,
+    };
+    let known = asked;
+    for (;;) {
+      const now = linkRecord(this.db);
+      const looser =
+        now.permission !== undefined &&
+        got.permission !== undefined &&
+        PERMISSIONS.indexOf(got.permission) > PERMISSIONS.indexOf(now.permission);
+      const model = now.model !== known.model ? now.model : undefined;
+      const effort = now.effort !== known.effort ? now.effort : undefined;
+      const permission = now.permission !== known.permission || looser ? now.permission : undefined;
+      if (model === undefined && effort === undefined && permission === undefined) return got;
+      known = now;
+      if (model !== undefined) {
+        await connection.setModel(model);
+        got.model = model;
+        got.effort = now.effort;
+      }
+      if (effort !== undefined) {
+        await connection.setEffort(effort);
+        got.effort = effort;
+      }
+      if (permission !== undefined) {
+        await connection.setPermission(permission);
+        got.permission = permission;
+      }
+    }
+  }
+
+  // The contract check that costs nothing: when the person connects it, and once for each version
+  // installed here. A full check of the same version says more and is kept.
+  private quickCheck(harness: HarnessId, version: string | undefined): void {
+    const { machine, harnesses, env } = this.deps;
+    const last = storedCheck(machine, harness);
+    const fresh = version !== undefined && last?.version === version;
+    const asked = this.recheck;
+    this.recheck = false;
+    if (fresh && (!asked || last.kind === 'full')) return;
+    if (version === undefined && !asked) return;
+    const { command } = linkRecord(this.db);
+    harnesses
+      .check({ harness, kind: 'quick', command, env, root: this.deps.project.root })
+      .then((check) => {
+        if (!this.closed) storeCheck(machine, harness, check);
+      })
+      // A check that could not run says nothing: it is tried again at the next start.
+      .catch(() => {});
+  }
+
+  // Composes what a wake says and hands it over; only then is anything marked read. False when
+  // there was nothing left to say of it.
+  private take(name: string, wake: AssistantWake): boolean {
+    const turn = composeTurn(this.deps.project, {
+      name,
+      wake,
+      dropped: this.dropped,
+      session: this.session,
+    });
+    // Its message was taken back, or could not be read: not held, so it holds up nothing after it.
+    // What is still unread comes again with a later look.
+    if (turn === undefined) {
+      this.held = undefined;
+      return false;
+    }
+    if (!this.hand(turn, turn.text)) return true;
+    const key = wakeKey(wake);
+    this.again.set(key, { times: (this.again.get(key)?.times ?? 0) + 1, at: this.now() });
+    if (wake.kind === 'person_message') heardAfter(this.deps.project, this.clock);
+    this.deps.changed();
+    return true;
+  }
+
+  private hand(turn: Turn | undefined, text: string): boolean {
+    const connection = this.connection;
+    if (!connection) return false;
+    this.begin(turn);
+    try {
+      connection.send(text, turn?.pictures ?? []);
+    } catch (error) {
+      this.finish(null, false);
+      // A program that had just gone says so itself, and is started again.
+      if (!(error instanceof HarnessError)) void this.fail('protocol', String(error));
+      return false;
+    }
+    this.held = undefined;
+    this.greeted = true;
+    this.dropped = [];
+    this.session.past = true;
+    for (const id of turn?.told.seen ?? []) this.session.seen.add(id);
+    this.session.topics = turn?.told.topics ?? this.session.topics;
+    return true;
+  }
+
+  private begin(turn: Turn | undefined): void {
+    this.turns += 1;
+    const live: LiveTurn = {
+      id: `${this.pid}-${this.turns}`,
+      answers: turn?.answers ?? [],
+      since: this.clock(),
+      text: '',
+    };
+    const after = selectLastMessageId(this.db);
+    this.running = { turn, live, filter: new OteaFilter(), written: '', stopped: false, after };
+    this.lastUse = this.now();
+    this.activeAt = this.now();
+    changeLink(this.db, { state: 'working', activeAt: this.clock() });
+    this.emit({ type: 'begun', turn: { ...live } });
+    this.deps.changed();
+  }
+
+  // The turn is over: told to the pages with the message it left, if any.
+  private finish(message: number | null, stopped: boolean): void {
+    const running = this.running;
+    this.running = undefined;
+    this.later = false;
+    this.wait = this.newWait();
+    this.lastUse = this.now();
+    if (!running) return;
+    // The pause before the same wake again counts from the end of its turn: one stopped is never
+    // handed over at once.
+    const handed = running.turn && this.again.get(wakeKey(running.turn.wake));
+    if (handed) handed.at = this.now();
+    this.emit({
+      type: 'done',
+      turn: running.live.id,
+      message,
+      ...(stopped ? { stopped: true } : {}),
+    });
+  }
+
+  private write(text: string): void {
+    const running = this.running;
+    if (!running || text === '') return;
+    running.live.text += text;
+    this.emit({ type: 'text', turn: running.live.id, text });
+  }
+
+  private doing(what: string | null): void {
+    const running = this.running;
+    if (!running) return;
+    if (what === null) delete running.live.doing;
+    else running.live.doing = what;
+    this.emit({ type: 'doing', turn: running.live.id, doing: what });
+  }
+
+  private event(from: HarnessConnection, event: HarnessEvent): void {
+    // A program that was let go says nothing any more.
+    if (this.closed || (from !== this.connection && from !== this.starting)) return;
+    if (from === this.connection && !this.holds()) {
+      void this.abandon();
+      return;
+    }
+    if (event.type === 'ended') {
+      void this.queue(() => this.ended(from, event.kind, event.said));
+      return;
+    }
+    if (from !== this.connection) return;
+    const running = this.running;
+    // The desk judges quiet by the last sign of work.
+    if (running && this.now() - this.activeAt >= ACTIVE_EVERY_MS) {
+      this.activeAt = this.now();
+      changeLink(this.db, { activeAt: this.clock() });
+      this.deps.changed();
+    }
+    switch (event.type) {
+      case 'own-turn':
+        if (!running) this.begin(undefined);
+        return;
+      case 'block':
+        if (running && running.written !== '') {
+          running.written += '\n\n';
+          this.write(running.filter.push('\n\n'));
+        }
+        return;
+      case 'text':
+        if (!running) return;
+        running.written += event.text;
+        this.write(running.filter.push(event.text));
+        return;
+      case 'tool':
+        this.doing(event.what);
+        return;
+      case 'tool-done':
+        this.doing(null);
+        return;
+      case 'ask':
+        this.asks.set(event.id, {
+          id: randomUUID(),
+          what: event.what,
+          ...(event.why === undefined ? {} : { why: event.why }),
+          since: this.clock(),
+        });
+        this.asked();
+        return;
+      case 'ask-gone':
+        if (this.asks.delete(event.id)) this.asked();
+        return;
+      case 'done':
+        // Recorded now, before anything else the program may say.
+        this.done(event);
+        void this.look();
+        return;
+    }
+  }
+
+  private done(event: Extract<HarnessEvent, { type: 'done' }>): void {
+    const running = this.running;
+    if (!running) return;
+    if (event.failed) {
+      void this.fail(event.failed.kind, event.failed.said);
+      return;
+    }
+    this.write(running.filter.end());
+    const stopped = event.stopped || running.stopped;
+    const text = event.text === '' ? running.written : event.text;
+    let recorded: Recorded;
+    try {
+      recorded = this.keep(running, text, stopped);
+    } catch (error) {
+      // Its words could not be kept: a turn that failed, and what it was handed stays unread.
+      void this.fail('protocol', error instanceof Error ? error.message : String(error));
+      return;
+    }
+    this.dropped = recorded.dropped;
+    if (recorded.message !== null) this.session.seen.add(recorded.message);
+    this.finish(recorded.message, stopped);
+    if (recorded.silent) {
+      void this.fail('silent');
+      return;
+    }
+    changeLink(this.db, { state: 'ready', activeAt: this.clock() });
+    this.deps.changed();
+    this.usage();
+  }
+
+  // Records what it answered, and only then marks read what it was handed.
+  private keep({ turn, live, after }: Running, text: string, stopped: boolean): Recorded {
+    const { project } = this.deps;
+    const name = assistantName(this.db);
+    if (name === undefined) return { message: null, silent: false, dropped: [] };
+    // Read when it was handed: what it told the person since settles only what was there then.
+    if (turn) noteAssistantRead(this.db, name, turn.items, () => live.since);
+    const recorded = recordAnswer(project, {
+      name,
+      wake: turn?.wake ?? { kind: 'landed', text: '' },
+      answers: turn?.answers ?? [],
+      text,
+      stopped,
+      after,
+    });
+    if (!recorded.silent && turn?.commit) commitRead(project, turn.commit, this.clock);
+    return recorded;
+  }
+
+  // Nothing more is tried until the person says: what waits is kept.
+  private async fail(kind: LinkFailureKind, said?: string): Promise<void> {
+    this.finish(null, false);
+    changeLink(this.db, {
+      state: 'failed',
+      failure: { kind, at: this.clock(), ...(said === undefined ? {} : { said }) },
+      // What it offered before is not to be picked: with it, it would run without asking.
+      ...(kind === 'permission' ? { offers: null } : {}),
+    });
+    this.deps.changed();
+    await this.release();
+  }
+
+  // Lets the program go, keeping what resumes its session.
+  private async release(): Promise<void> {
+    const connection = this.connection;
+    const program = this.program;
+    this.connection = undefined;
+    this.program = undefined;
+    this.windows = [];
+    this.usedAt = 0;
+    // What the program asked goes with it.
+    this.asks.clear();
+    changeLink(this.db, { asks: [] });
+    if (program !== undefined) {
+      endProcess(this.db, program);
+      changeLink(this.db, { program: null });
+    }
+    // Closing ends the program and what it started at once (src/harness/line-process.ts, which also
+    // ends it when this process ends by itself).
+    await connection?.close().catch(() => {});
+  }
+
+  private async rest(): Promise<void> {
+    if (!this.connection || this.running) return;
+    await this.release();
+    this.setState('resting');
+  }
+
+  private async ended(
+    from: HarnessConnection,
+    kind: LinkFailureKind,
+    said: string | undefined,
+  ): Promise<void> {
+    if (from !== this.connection) return;
+    const again =
+      this.restartedAt === undefined || this.now() - this.restartedAt >= RESTART_WINDOW_MS;
+    if (!again) {
+      await this.fail(kind === 'ended' ? 'ended' : kind, said);
+      return;
+    }
+    this.restartedAt = this.now();
+    // What the turn in hand was for is still owed, and the next look brings it again.
+    this.finish(null, false);
+    await this.release();
+    this.setState('resting');
+    this.restarting = true;
+    void this.look();
+  }
+
+  // What it had written of an answer when the person chose another way: said, as at a stop. It answers
+  // nothing: the message is owed whole to whoever comes next.
+  private keepHalf(): number | null {
+    const running = this.running;
+    const name = assistantName(this.db);
+    if (!running || name === undefined || running.written.trim() === '') return null;
+    this.write(running.filter.end());
+    try {
+      const { message } = recordAnswer(this.deps.project, {
+        name,
+        wake: { kind: 'landed', text: '' },
+        answers: [],
+        text: running.written,
+        stopped: true,
+        after: running.after,
+      });
+      return message;
+    } catch (error) {
+      console.error('otea: the half of an answer could not be kept:', error);
+      return null;
+    }
+  }
+
+  // Closes the program and clears what was said of it, keeping the person's choices.
+  private async drop(): Promise<void> {
+    const half = this.keepHalf();
+    this.finish(half, half !== null);
+    this.held = undefined;
+    this.restarting = false;
+    this.restartedAt = undefined;
+    await this.release();
+  }
+
+  // ---- what the person does ----
+
+  view(): AssistantLink {
+    return linkView(linkRecord(this.db), rememberedHarness(this.deps.machine), {
+      windows: this.windows,
+      // Read as every surface reads them, so also those another server holds.
+      asks: waitingAsks(this.db, this.clock, this.alive),
+      later: this.later,
+      workers: this.workers(),
+      elsewhere: this.elsewhere(),
+    });
+  }
+
+  // The person chooses how it is connected. Directly: the post goes to Otea. By hand: the program is
+  // closed and the post is free for the next pasted session.
+  // One at a time, in the order asked: each closes a program, so a later one must not be overtaken.
+  switchTo(mode: LinkMode, harness?: unknown, command?: string): Promise<AssistantLink> {
+    const done = this.switching.then(() => this.switchNow(mode, harness, command));
+    this.switching = done.catch(() => {});
+    return done;
+  }
+
+  private async switchNow(
+    mode: LinkMode,
+    harness: unknown,
+    command: string | undefined,
+  ): Promise<AssistantLink> {
+    this.mustHold();
+    // One that is starting is not waited for: it may take its whole limit to fail.
+    this.choice += 1;
+    void this.starting?.close().catch(() => {});
+    const before = linkRecord(this.db);
+    const { machine, project } = this.deps;
+    const kept = directChoice(machine, project);
+    if (mode === 'manual') {
+      // From here on nothing starts for a database that says otherwise.
+      if (kept) recordDirectChoice(machine, project, { ...kept, on: false });
+      changeLink(this.db, { mode, state: null, failure: null });
+      await this.queue(() => this.drop());
+      if (before.mode === 'direct') releasePost(this.db, this.clock);
+      changeLink(this.db, { server: null, program: null });
+      this.deps.changed();
+      return this.view();
+    }
+    const chosen = harness ?? before.harness ?? rememberedHarness(this.deps.machine);
+    if (!isHarnessId(chosen))
+      throw new OteaError('invalid_fields', 'Say which agent Otea is to start');
+    const custom = command?.trim() || (chosen === 'custom' ? before.command : undefined);
+    if (chosen === 'custom' && !custom)
+      throw new OteaError('invalid_fields', 'Another agent needs the command that starts it');
+    const other = chosen !== before.harness || (chosen === 'custom' && custom !== before.command);
+    await this.queue(() => this.drop());
+    this.again.clear();
+    this.recheck = true;
+    rememberHarness(this.deps.machine, chosen);
+    const started = chosen === 'custom' ? (custom ?? null) : null;
+    // The person's act on this computer: without it what the database says starts nothing.
+    const same = kept?.harness === chosen && kept.command === started;
+    const permission = same ? kept.permission : null;
+    recordDirectChoice(machine, project, {
+      harness: chosen,
+      command: started,
+      permission,
+      on: true,
+    });
+    joinTransaction(this.db, () => {
+      changeLink(this.db, {
+        mode,
+        harness: chosen,
+        command: started,
+        // Whatever a connection nobody chose here had noted is not this one's.
+        ...(before.mode === 'direct' ? {} : { server: null, program: null }),
+        // Another agent's session, models and permissions mean nothing to this one.
+        ...(other
+          ? {
+              session: null,
+              rules: null,
+              version: null,
+              offers: null,
+              model: null,
+              effort: null,
+              permission: null,
+            }
+          : {}),
+        state: 'resting',
+        failure: null,
+      });
+      if (before.mode !== 'direct') holdPost(this.db, this.clock);
+    });
+    this.wait = this.newWait();
+    this.lastUse = this.now();
+    this.claim();
+    // Started now, with nothing to hand over too: what the page says next is whether it works.
+    this.restarting = true;
+    this.restartedAt = undefined;
+    changeLink(this.db, { state: 'starting' });
+    this.deps.changed();
+    void this.look();
+    return this.view();
+  }
+
+  private direct(): void {
+    if (linkRecord(this.db).mode !== 'direct')
+      throw new OteaError('not_found', 'The assistant is connected by hand');
+  }
+
+  async set(change: {
+    model?: string;
+    effort?: string;
+    permission?: Permission;
+  }): Promise<AssistantLink> {
+    this.direct();
+    this.mustHold();
+    const record = linkRecord(this.db);
+    const { offers } = record;
+    const model = offers?.models.find(({ id }) => id === (change.model ?? record.model));
+    if (change.model !== undefined && offers && offers.models.length > 0 && !model)
+      throw new OteaError('invalid_fields', `This agent offers no model ${change.model}`);
+    if (change.effort !== undefined && model && !model.efforts.includes(change.effort))
+      throw new OteaError('invalid_fields', `${model.name} takes no effort ${change.effort}`);
+    if (
+      change.permission !== undefined &&
+      offers &&
+      !offers.permissions.includes(change.permission)
+    )
+      throw new OteaError('invalid_fields', `This agent has no permission ${change.permission}`);
+    const connection = this.connection;
+    try {
+      if (change.model !== undefined) await connection?.setModel(change.model);
+      if (change.effort !== undefined) await connection?.setEffort(change.effort);
+      if (change.permission !== undefined) {
+        const holds = await connection?.setPermission(change.permission);
+        this.later = holds === 'next' && this.running !== undefined;
+      }
+    } catch (error) {
+      throw new OteaError(
+        'invalid_fields',
+        `The agent did not take it: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (change.permission !== undefined) {
+      const kept = directChoice(this.deps.machine, this.deps.project);
+      const { permission } = change;
+      if (kept) recordDirectChoice(this.deps.machine, this.deps.project, { ...kept, permission });
+    }
+    // An effort the model chosen does not take is not kept: the agent says its own at the next start.
+    const lost =
+      change.model !== undefined &&
+      change.effort === undefined &&
+      model !== undefined &&
+      record.effort !== undefined &&
+      !model.efforts.includes(record.effort);
+    changeLink(this.db, { ...change, ...(lost ? { effort: null } : {}) });
+    this.deps.changed();
+    return this.view();
+  }
+
+  // Tries again after a failure, with what waits owed afresh.
+  retry(): AssistantLink {
+    this.direct();
+    this.mustHold();
+    if (linkRecord(this.db).state === 'failed') {
+      this.restartedAt = undefined;
+      resetOwed(this.db);
+      this.again.clear();
+      this.wait = this.newWait();
+      changeLink(this.db, { state: 'starting', failure: null });
+      // Started even with nothing to hand over: the person asked to see whether it works.
+      this.restarting = true;
+      this.deps.changed();
+    }
+    void this.look();
+    return this.view();
+  }
+
+  // `turn` is the one the page saw: one that arrives after it ended stops no later one.
+  async stop(turn?: string): Promise<boolean> {
+    this.mustHold();
+    if (!this.running || !this.connection) return false;
+    if (turn !== undefined && turn !== this.running.live.id) return false;
+    this.running.stopped = true;
+    // What waits is denied by the connector, which says each is gone.
+    await this.connection.stop();
+    return true;
+  }
+
+  answer(id: string, yes: boolean): AssistantLink {
+    this.mustHold();
+    const own = [...this.asks].find(([, ask]) => ask.id === id)?.[0];
+    if (!this.connection || own === undefined)
+      throw new OteaError(
+        'not_found',
+        'That request is gone: it was already answered, or the turn ended',
+      );
+    this.asks.delete(own);
+    this.connection.answer(own, yes);
+    this.asked();
+    return this.view();
+  }
+
+  // The requests that wait are kept with the link, so every reader of the database counts them.
+  private asked(): void {
+    changeLink(this.db, { asks: [...this.asks.values()] });
+    this.deps.changed();
+  }
+
+  // The plan's windows, asked at most once a minute.
+  usage(): void {
+    const connection = this.connection;
+    if (!connection || this.now() - this.usedAt < USAGE_EVERY_MS) return;
+    this.usedAt = this.now();
+    connection
+      .usage()
+      .then(({ windows }) => {
+        if (connection !== this.connection) return;
+        if (JSON.stringify(windows) === JSON.stringify(this.windows)) return;
+        this.windows = windows;
+        this.deps.changed();
+      })
+      .catch(() => {});
+  }
+
+  // ---- the live words ----
+
+  // The listener gets what runs now first, then what happens; returns how to leave. A page listens
+  // only while it is looked at, so one listening is a page open. `end` is called when there will be
+  // nothing more: the project is let go of.
+  subscribe(listener: (event: LiveEvent) => void, end: () => void = () => {}): () => void {
+    listener({ type: 'now', turn: this.running ? { ...this.running.live } : null });
+    this.listeners.set(listener, end);
+    this.opened();
+    return () => {
+      // Idle is counted from the moment the last page left.
+      if (this.listeners.delete(listener)) this.lastUse = this.now();
+    };
+  }
+
+  private emit(event: LiveEvent): void {
+    for (const listener of this.listeners.keys()) listener(event);
+  }
+
+  // ---- the end ----
+
+  // The server ends: its program ends with it.
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    this.finish(null, false);
+    for (const end of [...this.listeners.values()]) end();
+    this.listeners.clear();
+    const starting = this.starting;
+    this.starting = undefined;
+    const held = this.holds();
+    const released = held ? this.release() : this.abandon();
+    if (held) changeLink(this.db, { server: null, program: null, state: 'resting' });
+    endProcess(this.db, this.pid);
+    await Promise.all([released, starting?.close().catch(() => {})]);
+  }
+}

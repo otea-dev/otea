@@ -1257,6 +1257,38 @@ export const MIGRATIONS = [
     PRIMARY KEY (item_id, file, edge_id)
   );
   `,
+  // How the project's assistant is connected (docs/specs/2026-12-23-assistant-connection.md). A row
+  // exists once the person chose. `state`, `failure`, `server` and `program` describe the program
+  // Otea holds in `direct`, so every reader of the database says the same of the assistant.
+  // `max` is the person's limit of agents working at once, `answered_with` the reply that
+  // answered a message together with others handed over in one turn, and `stopped` a turn the
+  // person stopped: on what was written of the answer, or, with nothing written, on their message.
+  // `asks` holds the requests for permission of that program that wait for the person (JSON).
+  `
+  CREATE TABLE assistant_link (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    mode TEXT NOT NULL CHECK (mode IN ('direct', 'manual')),
+    harness TEXT,
+    command TEXT,
+    model TEXT,
+    effort TEXT,
+    permission TEXT,
+    session TEXT,
+    rules TEXT,
+    version TEXT,
+    offers TEXT,
+    state TEXT,
+    failure TEXT,
+    server INTEGER,
+    program INTEGER,
+    program_started TEXT,
+    active_at TEXT,
+    asks TEXT
+  );
+  ALTER TABLE assistant_agents ADD COLUMN max INTEGER CHECK (max BETWEEN 1 AND 9);
+  ALTER TABLE conversation_messages ADD COLUMN answered_with INTEGER;
+  ALTER TABLE conversation_messages ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

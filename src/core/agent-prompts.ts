@@ -200,8 +200,9 @@ export function connectFacts(facts: JoinFacts): ConnectFacts {
 
 // The canonical way of working: one chat, the assistant, talks with the person and never does an
 // item; a worker per board does them; a refiner turns the Bandeja's rough notes into items; and the
-// person decides on the desk or the phone. Otea never launches an agent: the assistant launches
-// workers and the refiner as background subagents with their texts, or, in a harness without
+// person decides on the desk or the phone. Otea starts one agent only, the assistant of a project
+// the person connected directly (server/assistant-host.ts). The assistant launches the others,
+// workers and the refiner, as background subagents with their texts, or, in a harness without
 // subagents, tells the person how many sessions to open and gives the text of each. Three texts, in
 // the language of the project like the moments above. (`coordinator`, the 0.7 name of the first,
 // is gone: Otea is not in real use yet, so it keeps no alias.)
@@ -237,6 +238,10 @@ export type RoleFacts = {
   // assistant's text drafts the boards with the person first only where there is none; unsaid, as
   // for a project that does not exist yet, there is none.
   ownBoards?: boolean;
+  // The assistant is a program Otea holds: it talks by writing, with no wait and no say to answer.
+  direct?: boolean;
+  // The most agents that may work at once in the project, when the person set a limit.
+  max?: number | undefined;
 };
 
 // The project's setting «the assistant may start agents»: yes (it launches them as its text says),
@@ -429,16 +434,162 @@ function withAgentsSetting(lang: Lang, lines: string[], mode: AssistantAgents): 
   });
 }
 
+// The assistant's text for a program Otea holds: the person writes to it and reads it directly. Only
+// how the two talk changes: its rules 2 and 3 are replaced, the greeting goes (Otea asks for it when
+// the time comes), and each fragment elsewhere that says to reply with `otea say` or to read the
+// conversation is said the direct way. Cards that do something for the person stay `otea say`.
+const DIRECT_WORDS = {
+  en: {
+    talk: [
+      "2. How we talk: you are connected to me directly. What I write reaches you here as a message, and I read what you write here as you write it. A message of mine comes first, exactly as I typed it (several come each under its number and time); what follows `--- Otea ---` is Otea's about it, not my words. Where these rules say the wait returns, or a wake, it is a message handed to you here; end your turn once it is dealt with. Never run `otea wait`, never answer with `otea say`, and do not read the conversation to find what I just wrote: read or search it only when I ask about something said before this session. Markdown, tables, pictures by their path in the project (`![what](.otea/tmp/shot.png)`) and ```mermaid blocks are drawn for me.",
+      '3. Your words here are your answer: answer my message by writing, never with a say. The number in [..] given with a message of mine is its number (for `--from-message`). News of your own (an item ready for my review, something that went wrong, work finished) is what you write when what you are handed is no message of mine. Lines at the very end of what you write, one each, are for Otea and I never see them:\n`@otea links CAM-3, CAM-4` every item your words name: shown under them, and what you told me about one is settled only through this.\n`@otea request` or `@otea consultation` what my message was (rule 4).\n`@otea topic t3` or `@otea topic new: Login errors` the topic it goes in (rule 4).\n`@otea option Keep both` one answer for me to tap: 2 to 4 such lines, the one you recommend first, after the question in your words.\n`@otea nothing` record nothing: only when what you were handed is not from me and needs no words.\nA card that does something for me (send back, drop, return) is still said with `otea say` (rule 12).',
+    ],
+    changes: (as: string): [string, string][] => [
+      [` with \`otea say "<text>" --as ${as}\` (no --reply-to)`, ' by writing here'],
+      [
+        'in one say that answers my yes and names the request (`--reply-to <message id> --links <request id>`): without both',
+        'in words that answer my yes, ending with `@otea links <request id>`: without it',
+      ],
+      [
+        `then say what you made: \`otea say "<text>" --reply-to <message id> --request --links <item ids> --as ${as}\`, in the tense`,
+        'then say what you made, ending with `@otea request` and `@otea links <item ids>`, in the tense',
+      ],
+      [
+        `answer it and mark it with \`otea say "<answer>" --reply-to <message id> --consultation --as ${as}\`.`,
+        'answer it and end with `@otea consultation`.',
+      ],
+      [
+        'the wait returns `kind_changed`: read it with `otea conversation` and do',
+        'you are handed `kind_changed`: do',
+      ],
+      ['reuse one with `--topic <id>` in the same say', 'reuse one with `@otea topic <id>`'],
+      ['with `--new-topic "<name>"`', 'with `@otea topic new: <name>`'],
+      [
+        `record it as a request (\`otea say "<request>" --consultation --as ${as}\`)`,
+        'end with `@otea consultation`',
+      ],
+      [
+        'with their links: `otea say "<line>" --links <ids>` (a notice, no --reply-to)',
+        'ending with `@otea links <ids>`',
+      ],
+      ['(`--file <path>` on `otea say`)', '(under `.otea/tmp/`, named by its path)'],
+      [
+        `ask it as \`otea say "<question>" --option "<a>" --option "<b>" --recommend <n>\` so I tap one`,
+        'ask it in your words with its `@otea option` lines, so I tap one',
+      ],
+      [
+        '`otea conversation` tells you what time it is for me',
+        'what you are handed says what time it is for me',
+      ],
+      [
+        'inside `otea say`, never as a file or a download (no `--file` for them)',
+        'in what you write here, never as a file or a download',
+      ],
+      [
+        `as a notice (rule 3): \`otea say "<what happened and what you did>" --links <ids> --as ${as}\`;`,
+        'what happened and what you did, ending with `@otea links <ids>`;',
+      ],
+      ['`otea say` is for my own requests', 'what you write here is for my own requests'],
+      // The whole answer arrives at once here: the line would arrive with it.
+      [
+        ' Your first reply takes 1 to 2 minutes (you set up and read the project first): say so in one line when you answer my first message.',
+        '',
+      ],
+    ],
+  },
+  es: {
+    talk: [
+      '2. Cómo hablamos: estás conectado conmigo directamente. Lo que escribo te llega aquí como un mensaje, y leo lo que escribes aquí a medida que lo escribes. Un mensaje mío llega primero, tal como lo escribí (varios llegan cada uno bajo su número y hora); lo que sigue a `--- Otea ---` es de Otea sobre él, no son mis palabras. Donde estas reglas dicen que la espera devuelve algo, o un aviso, es un mensaje que se te entrega aquí; termina tu turno cuando esté atendido. Nunca ejecutes `otea wait`, nunca respondas con `otea say` ni leas la conversación para buscar lo que acabo de escribir: léela o búscala solo cuando te pregunte por algo dicho antes de esta sesión. Se me dibujan el Markdown, las tablas, las imágenes por su ruta en el proyecto (`![qué](.otea/tmp/captura.png)`) y los bloques ```mermaid.',
+      '3. Lo que escribes aquí es tu respuesta: responde a mi mensaje escribiendo, nunca con un say. El número entre [..] que acompaña un mensaje mío es su número (para `--from-message`). Una novedad tuya (un ítem listo para mi revisión, algo que salió mal, un trabajo terminado) es lo que escribes cuando lo que se te entrega no es un mensaje mío. Las líneas al final de lo que escribes, una cada una, son para Otea y yo no las veo:\n`@otea links CAM-3, CAM-4` cada ítem que nombren tus palabras: se muestran bajo ellas, y solo así queda dicho lo que me contaste de uno.\n`@otea request` o `@otea consultation` qué fue mi mensaje (regla 4).\n`@otea topic t3` o `@otea topic new: Errores de acceso` el tema donde va (regla 4).\n`@otea option Dejar las dos` una respuesta para que yo toque: de 2 a 4 líneas así, primero la que recomiendas, después de la pregunta en tus palabras.\n`@otea nothing` no registrar nada: solo cuando lo que se te entregó no es mío y no necesita palabras.\nUna tarjeta que hace algo por mí (devolver, descartar, regresar) se sigue diciendo con `otea say` (regla 12).',
+    ],
+    changes: (as: string): [string, string][] => [
+      [` con \`otea say "<texto>" --as ${as}\` (sin --reply-to)`, ' escribiendo aquí'],
+      [
+        'en un solo say que responda a mi sí y nombre el pedido (`--reply-to <id del mensaje> --links <id del Pedido>`): sin las dos cosas',
+        'con palabras que respondan a mi sí, terminando con `@otea links <id del Pedido>`: sin eso',
+      ],
+      [
+        `y di lo que hiciste: \`otea say "<texto>" --reply-to <id del mensaje> --request --links <ids de los ítems> --as ${as}\`, en el tiempo`,
+        'y di lo que hiciste, terminando con `@otea request` y `@otea links <ids de los ítems>`, en el tiempo',
+      ],
+      [
+        `respóndela y márcala con \`otea say "<respuesta>" --reply-to <id del mensaje> --consultation --as ${as}\`.`,
+        'respóndela y termina con `@otea consultation`.',
+      ],
+      [
+        'la espera vuelve con `kind_changed`: léelo con `otea conversation` y haz',
+        'se te entrega `kind_changed`: haz',
+      ],
+      ['reutiliza uno con `--topic <id>` en el mismo say', 'reutiliza uno con `@otea topic <id>`'],
+      ['con `--new-topic "<nombre>"`', 'con `@otea topic new: <nombre>`'],
+      [
+        `regístralo como petición (\`otea say "<petición>" --consultation --as ${as}\`)`,
+        'termina con `@otea consultation`',
+      ],
+      [
+        'con sus enlaces: `otea say "<línea>" --links <ids>` (un aviso, sin --reply-to)',
+        'terminando con `@otea links <ids>`',
+      ],
+      ['(`--file <ruta>` en `otea say`)', '(en `.otea/tmp/`, nombrado por su ruta)'],
+      [
+        `hazla con \`otea say "<pregunta>" --option "<a>" --option "<b>" --recommend <n>\` para que toque una`,
+        'hazla en tus palabras con sus líneas `@otea option`, para que toque una',
+      ],
+      [
+        '`otea conversation` te dice qué hora es para mí',
+        'lo que se te entrega dice qué hora es para mí',
+      ],
+      [
+        'dentro de `otea say`, nunca como archivo ni descarga (sin `--file` para ellos)',
+        'en lo que escribes aquí, nunca como archivo ni descarga',
+      ],
+      [
+        `como novedad (regla 3): \`otea say "<qué pasó y qué hiciste>" --links <ids> --as ${as}\`;`,
+        'qué pasó y qué hiciste, terminando con `@otea links <ids>`;',
+      ],
+      ['`otea say` es para mis pedidos', 'lo que escribes aquí es para mis pedidos'],
+      [
+        ' Tu primera respuesta tarda de 1 a 2 minutos (primero te configuras y lees el proyecto): dilo en una línea cuando respondas mi primer mensaje.',
+        '',
+      ],
+    ],
+  },
+} as const;
+
+function directLines(lang: Lang, lines: readonly string[], as: string): string[] {
+  const words = DIRECT_WORDS[lang];
+  const greeting = GREETING[lang](as);
+  const changes = words.changes(as);
+  return lines.flatMap((line) => {
+    if (line === greeting || line.startsWith('3. ')) return [];
+    if (line.startsWith('2. ')) return words.talk;
+    return [changes.reduce((text, [said, direct]) => text.replace(said, () => direct), line)];
+  });
+}
+
+const MOST_AGENTS = {
+  en: (max: number) =>
+    ` At most ${max} ${max === 1 ? 'agent works' : 'agents work'} at once in this project, you apart: Otea refuses a claim past that, so launch no more.`,
+  es: (max: number) =>
+    ` Como mucho ${max === 1 ? 'trabaja 1 agente' : `trabajan ${max} agentes`} a la vez en este proyecto, sin contarte: Otea rechaza lo que pase de ahí, así que no lances más.`,
+} as const;
+
 // The text of a role. A worker's board is required (the CLI and the server ask for it); the one
 // without a name tells the agent to pick it with whoami, and the commands carry a placeholder.
 export function rolePrompt(role: Role, lang: Lang, facts: RoleFacts): string {
   const words = ROLE_WORDS[lang];
-  if (role === 'assistant')
-    return withAgentsSetting(
+  if (role === 'assistant') {
+    const { max } = facts;
+    const lines = withAgentsSetting(
       lang,
       words.assistant(facts.name, facts.ownBoards !== true),
       facts.agents ?? 'yes',
-    ).join('\n');
+    ).map((line) =>
+      max !== undefined && line.startsWith('5. ') ? `${line}${MOST_AGENTS[lang](max)}` : line,
+    );
+    const as = facts.name ?? (lang === 'es' ? '<nombre>' : '<name>');
+    return (facts.direct ? directLines(lang, lines, as) : lines).join('\n');
+  }
   if (role === 'refiner') return words.refiner(facts.name).join('\n');
   return words
     .worker(facts.board ?? '<board>', facts.name, facts.code !== false, facts.copy)

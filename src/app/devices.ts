@@ -99,6 +99,13 @@ export function deviceByToken(db: DatabaseSync, token: string): Device | undefin
   return row ? toDevice(row) : undefined;
 }
 
+// Whether the pairing a device came in with still stands: not revoked, nor paired anew since (which
+// ends its old token).
+export function stillPaired(db: DatabaseSync, { id, pairedAt }: Device): boolean {
+  const row = db.prepare('SELECT 1 FROM devices WHERE id = ? AND paired_at = ?').get(id, pairedAt);
+  return row !== undefined;
+}
+
 export function touchDevice(
   db: DatabaseSync,
   id: string,

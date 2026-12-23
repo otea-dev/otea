@@ -5,10 +5,16 @@ import { OteaError } from '../core/errors.ts';
 import { activeLease } from '../core/lease.ts';
 import { timeText } from '../core/time.ts';
 import { selectRoles } from '../store/assistant.ts';
-import { selectItems, selectRecentAgentWork, selectUnreadReleases } from '../store/queries.ts';
+import {
+  selectAgentHarnesses,
+  selectItems,
+  selectRecentAgentWork,
+  selectUnreadReleases,
+} from '../store/queries.ts';
+import { assistantAgentsMax } from './assistant-agents.ts';
 import type { Item } from './items.ts';
 import type { AgentPresence } from './presence.ts';
-import { listAgents, processAlive } from './presence.ts';
+import { keepLeasesOfAgentsThere, listAgents, processAlive } from './presence.ts';
 
 // The agents working a board (F2, field study 3): the one holding an item of it on a live lease, at
 // work however long its step runs between two otea calls, and the one that handed an item of it off
@@ -135,6 +141,38 @@ export const listensFor = (
   waitsItem == null &&
   (waitsOn == null || board === undefined || waitsOn.trim().toLowerCase() === board.toLowerCase());
 
+// The agents still at work, each with the process noted as its harness: those that run inside a
+// program (the background agents it launched, whose commands run under it) end with it. At work:
+// holding an item on a live lease, waiting, or a command of its own a moment ago.
+export function busyAgents(
+  db: DatabaseSync,
+  except: string | undefined,
+  now: () => string,
+  processes: (pid: number) => boolean = processAlive,
+): { name: string; harness: number }[] {
+  const noted = selectAgentHarnesses(db).filter(({ name }) => name !== except);
+  if (noted.length === 0) return [];
+  // One at a long step makes no call: its lease is kept while its session runs.
+  keepLeasesOfAgentsThere(db, now, processes);
+  const since = Date.parse(now()) - BETWEEN_ITEMS_MS;
+  const busy = new Set(
+    listAgents(db, now, processes)
+      .filter(
+        ({ holding, waiting, actedAt }) =>
+          holding.length > 0 || waiting || (actedAt !== null && Date.parse(actedAt) >= since),
+      )
+      .map(({ name }) => name),
+  );
+  return noted.filter(({ name }) => busy.has(name));
+}
+
+// The agents at work in the whole project, but for `except`: what the person's maximum counts
+// (app/assistant-agents.ts). The assistant and the refiner are never among them.
+export function agentsAtWork(workers: TendedBy, except?: string): string[] {
+  const names = [...workers.values()].flatMap((board) => board.map(({ name }) => name));
+  return [...new Set(names)].filter((name) => name !== except);
+}
+
 // One live worker per board (the canon of the assistant's project); a board that merges code (it
 // protects a branch) allows two, since one can be rebasing while the other works.
 export const WORKERS_PER_BOARD = 1;
@@ -147,8 +185,9 @@ export const workerLimitOf = (def: BoardDefinition): number =>
 // undefined when there is room. Only a project with an assistant keeps this canon: it launches the
 // workers and obeys the refusal, so a second one is never started beside a live one (the duplicate
 // branch of field study 3). The agent that already works the board is one of them, never refused
-// for being there. The facts (who is on each board) are read once, at the first question, and kept
-// for the others: build one per look.
+// for being there. The person's maximum of agents for the project refuses the same way, assistant
+// or none. The facts (who is on each board) are read once, at the first question, and kept for the
+// others: build one per look.
 export type CrowdCheck = (
   item: { collection: string; state: string },
   agent: string,
@@ -160,20 +199,32 @@ export function crowdCheck(
   at: string,
   processes: (pid: number) => boolean = processAlive,
 ): CrowdCheck {
-  let workers: TendedBy | undefined;
+  let read: TendedBy | undefined;
   let keeps: boolean | undefined;
-  return (item, agent, def) => {
-    keeps ??= [...selectRoles(db).values()].includes('assistant');
-    if (!keeps) return undefined;
-    // Only the work of a step counts: a review is another agent's by design, and holds no worker.
-    if (!isDoing(item.state)) return undefined;
-    workers ??= workersByBoard(
+  let most: number | null | undefined;
+  const workers = (): TendedBy =>
+    (read ??= workersByBoard(
       db,
       selectItems(db, {}).filter(({ state }) => isDoing(state)),
       listAgents(db, () => at, processes),
       at,
-    );
-    const others = (workers.get(item.collection) ?? []).filter(({ name }) => name !== agent);
+    ));
+  return (item, agent, def) => {
+    // Only the work of a step counts: a review is another agent's by design, and holds no worker.
+    if (!isDoing(item.state)) return undefined;
+    if (most === undefined) most = assistantAgentsMax({ db }) ?? null;
+    if (most !== null) {
+      const busy = agentsAtWork(workers(), agent);
+      if (busy.length >= most) {
+        return new OteaError(
+          'not_claimable',
+          `The person set at most ${most} ${most === 1 ? 'agent' : 'agents'} at work at a time in this project, and ${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} at it: ${agent} takes no item until one frees up. Take other work, or wait: otea wait --turn agent --unclaimed --as ${agent}. The assistant starts no other worker.`,
+        );
+      }
+    }
+    keeps ??= [...selectRoles(db).values()].includes('assistant');
+    if (!keeps) return undefined;
+    const others = (workers().get(item.collection) ?? []).filter(({ name }) => name !== agent);
     const limit = workerLimitOf(def);
     if (others.length < limit) return undefined;
     const who = others

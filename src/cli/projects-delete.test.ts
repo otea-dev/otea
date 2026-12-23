@@ -14,7 +14,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { directChoiceHere, recordDirectChoice } from '../app/assistant-consent.ts';
 import { oteaHome } from '../app/home.ts';
+import { withMachine } from '../app/machine.ts';
 import { keptProjects, ownFolder, tidyTrash, trashed } from '../app/trash.ts';
 import {
   cliAt,
@@ -112,6 +114,18 @@ describe('otea projects delete / restore', () => {
       'Kept item',
     ]);
     expect(keptProjects(process.env)).toEqual([]);
+  });
+
+  it('restored, asks the person again how its assistant is connected', async () => {
+    const { id, name, dataDir } = await json(repo.dir, 'projects', 'current');
+    const project = { identity: { id, name }, dataDir };
+    const choice = { harness: 'claude', command: null, permission: 'full', on: true };
+    withMachine(process.env, (machine) => recordDirectChoice(machine, project, choice));
+
+    await json(repo.dir, 'projects', 'delete', id);
+    await json(repo.dir, 'projects', 'restore', id);
+
+    expect(directChoiceHere(process.env, project)).toBeUndefined();
   });
 
   it('takes the read copies of files with the project: restored, the path holds the file; deleted, none stays', async () => {

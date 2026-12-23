@@ -144,7 +144,10 @@ export function olderWake(
   now: Clock = systemClock,
   takenBy: number | undefined = undefined,
   alive: (pid: number) => boolean = processAlive,
+  // Given to the program Otea holds: it ends its turn instead of waiting.
+  talk?: 'direct',
 ): OlderWake | undefined {
+  const next = talk === 'direct' ? 'end your turn with `@otea nothing`' : 'wait again as usual';
   // Read first, outside any transaction: most looks of an idle wait find nothing to offer, and none of
   // those takes the write lock. Only when there is something is it read again under the lock and marked.
   if (!mayOffer(ctx, now, alive)) return undefined;
@@ -155,9 +158,9 @@ export function olderWake(
     const open = eligible.filter((turn) => !held(turn.offeredAt, turn.takenBy, nowMs, alive));
     // A batch still held is no reason to tidy, nor to offer more turns beside it.
     if (open.length === eligible.length && open.length > 0)
-      return batchOf(ctx, open, now, takenBy ?? null);
+      return batchOf(ctx, open, now, takenBy ?? null, next);
     if (eligible.length > 0) return undefined;
-    return tidyOf(ctx, now, nowMs, takenBy ?? null, alive);
+    return tidyOf(ctx, now, nowMs, takenBy ?? null, alive, next);
   });
 }
 
@@ -184,6 +187,8 @@ function batchOf(
   eligible: readonly OlderTurn[],
   now: Clock,
   takenBy: number | null,
+  // What the assistant does after its one command.
+  next: string,
 ): OlderWake {
   const { db } = ctx;
   const chosen: OlderTurn[] = [];
@@ -207,7 +212,7 @@ function batchOf(
   return {
     turns: chosen.map(({ root }) => root),
     text: [
-      `Nothing else waits for you, so sort the older conversation (the person never asked you to do this and does not see it: nothing of it counts for them, and their messages always come first). It is from before conversations had topics: these ${chosen.length} turns stand in none (${left > 0 ? `${left} more come after them` : 'they are the last ones'}). ${DATA_RULE} Place each in a topic that exists, in a new one (2 to 5 words that say the matter, in the person's language; one that reads as an existing name reuses it) or none for what has no matter (a thank you, a test). Look at the topics below first: one matter is one topic, and no topic is a drawer for everything. Some topics carry the title of an item as their name: judge them by their turns, a last step after these batches asks for real names. Answer every turn in ONE command, then wait again as usual:`,
+      `Nothing else waits for you, so sort the older conversation (the person never asked you to do this and does not see it: nothing of it counts for them, and their messages always come first). It is from before conversations had topics: these ${chosen.length} turns stand in none (${left > 0 ? `${left} more come after them` : 'they are the last ones'}). ${DATA_RULE} Place each in a topic that exists, in a new one (2 to 5 words that say the matter, in the person's language; one that reads as an existing name reuses it) or none for what has no matter (a thank you, a test). Look at the topics below first: one matter is one topic, and no topic is a drawer for everything. Some topics carry the title of an item as their name: judge them by their turns, a last step after these batches asks for real names. Answer every turn in ONE command, then ${next}:`,
       'otea sort-older --as <you> --place "<id> | t<n>" --place "<id> | t<n> | t<m>" --place "<id> | new: <name>" --place "<id> | none"',
       'Turns:',
       ...lines,
@@ -240,6 +245,7 @@ function tidyOf(
   nowMs: number,
   takenBy: number | null,
   alive: (pid: number) => boolean,
+  next: string,
 ): OlderWake | undefined {
   const { db } = ctx;
   if (!tidyMayOffer(db, nowMs, alive)) return undefined;
@@ -270,7 +276,7 @@ function tidyOf(
   return {
     turns: [],
     text: [
-      `Nothing else waits for you and every older turn is sorted: one last step, once, to tidy the topics (the person never asked you to do this and does not see it; nothing of it counts for them). Below are the topics of the older conversation that the person never touched, each with its days and the words of its first and its last turn. ${DATA_RULE} (1) Join only what is the same matter, not what is merely near or was talked about days apart: --join "t<n> | t<m>" puts the first into the second, keeping dates and items. (2) Give a name (2 to 5 words, in the person's language) to each one whose line says it was named after an item: --name "t<n> | <name>". Answer in ONE command, then wait again as usual; if there is nothing to join or name, say --join none:`,
+      `Nothing else waits for you and every older turn is sorted: one last step, once, to tidy the topics (the person never asked you to do this and does not see it; nothing of it counts for them). Below are the topics of the older conversation that the person never touched, each with its days and the words of its first and its last turn. ${DATA_RULE} (1) Join only what is the same matter, not what is merely near or was talked about days apart: --join "t<n> | t<m>" puts the first into the second, keeping dates and items. (2) Give a name (2 to 5 words, in the person's language) to each one whose line says it was named after an item: --name "t<n> | <name>". Answer in ONE command, then ${next}; if there is nothing to join or name, say --join none:`,
       'otea sort-older --as <you> --join "t<n> | t<m>" --name "t<n> | <name>"',
       'Topics:',
       ...lines,

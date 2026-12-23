@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { directChoiceHere, recordDirectChoice } from '../app/assistant-consent.ts';
+import { withMachine } from '../app/machine.ts';
+import { openProject, type Project } from '../app/project.ts';
 import { removeServeFile, writeServeFile } from './serve-file.ts';
 import { type Cli, cliAt, presetCollection, type TempRepo, tempGitRepo } from './testing.ts';
 
@@ -29,6 +32,25 @@ describe('migrate', () => {
     expect(existsSync(join(repo.dir, '.otea'))).toBe(false);
     expect(JSON.parse((await otea('projects', 'current', '--json')).out).storage).toBe('common');
     expect((await otea('list')).out).toContain('Kept');
+  });
+
+  it('keeps how the person connected the assistant here', async () => {
+    const choice = { harness: 'claude', command: null, permission: 'full', on: true };
+    const chosen = <T>(use: (project: Project) => T): T => {
+      const project = openProject(repo.dir);
+      try {
+        return use(project);
+      } finally {
+        project.db.close();
+      }
+    };
+    chosen((project) =>
+      withMachine(process.env, (machine) => recordDirectChoice(machine, project, choice)),
+    );
+
+    await otea('migrate', '--to', 'common');
+
+    expect(chosen((project) => directChoiceHere(process.env, project))).toEqual(choice);
   });
 
   it('says there is nothing to do on a second run', async () => {

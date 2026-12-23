@@ -8,7 +8,9 @@ import { coversItem } from './waiting.ts';
 //   question   an agent asks them on an item (otea ask)
 //   note       a refiner asks them what a note (in Notes) lacks (otea ask B-3)
 //   assistant  the assistant asks them something with options to tap (otea say --option)
-//   review     an item reached their review (or a step they decide)
+//   permission the program Otea holds for the assistant may not go on without their yes (`ref`: the
+//              request's id, `text`: the command)
+//   review    an item reached their review (or a step they decide)
 //   step       a step of their own on a board: theirs to do
 //   stuck      an agent's lease ran out and nobody took the item again
 //   worker     a board has work for an agent and nobody works it: opening a worker session (otea
@@ -22,6 +24,7 @@ export const PENDING_KINDS = [
   'question',
   'note',
   'assistant',
+  'permission',
   'escalation',
   'proposal',
   'review',
@@ -244,6 +247,7 @@ export type Pending = {
 export const OFF_ITEM: readonly PendingKind[] = [
   'note',
   'assistant',
+  'permission',
   'escalation',
   'worker',
   'proposal',
