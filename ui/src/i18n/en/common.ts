@@ -331,6 +331,9 @@ export const common = {
   'refusal.note.notAgent': 'Not answered: the agent answers the notes on {item}.',
   'refusal.note.empty': 'No note left on {item}: it has no text.',
   'refusal.note.notWorking': 'No note left on {item}: no agent is doing a step on it now.',
+  'refusal.note.notReviewing':
+    'No change proposed on {item}: it is not in your review any more (an agent may already be working on it). Propose it when it is handed in.',
+  'refusal.note.went': 'Note unchanged on {item}: it already went with the review you left it in.',
   'refusal.note.moved': 'No note left on {item}: it was written on an earlier hand-in.',
   'refusal.note.anchor': 'No note left on {item}: that piece is not of this round any more.',
   'refusal.unexpected': 'Something went wrong on the server. Try again.',

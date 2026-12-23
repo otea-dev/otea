@@ -1,0 +1,1614 @@
+/* The live diagram, drawn with the home's hand: the dotted ground, hairline sheets, the serif for
+   names, mono for what a machine says, the arrows as the lanes are drawn (straight runs and small
+   elbows) and blue only for what is the person's. */
+
+.dl-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* the moment a large one takes to be laid out */
+.dl-laying {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  background-color: var(--ground);
+  background-image: radial-gradient(circle, var(--dot) 0.9px, transparent 1.2px);
+  background-size: 22px 22px;
+  font: italic 400 15px var(--serif);
+  color: var(--ink-3);
+}
+
+/* ---- the ground and the world ---- */
+.dl-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background-color: var(--ground);
+  background-image: radial-gradient(circle, var(--dot) 0.9px, transparent 1.2px);
+  background-size: 22px 22px;
+  cursor: grab;
+  outline: none;
+}
+.dl-view[data-doing="pan"] {
+  cursor: grabbing;
+}
+.dl-view[data-doing="connect"],
+.dl-view[data-doing="marquee"] {
+  cursor: crosshair;
+}
+.dl-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  --zs: 1;
+}
+.dl-under,
+.dl-over {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* ---- zones: a region on the paper, its name written in the hand of a note ---- */
+.dl-zone rect {
+  fill: color-mix(in oklab, var(--well) 58%, transparent);
+  stroke: var(--rule-2);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  transition:
+    fill var(--t-fade) var(--o-drift),
+    stroke var(--t-fade) var(--o-drift);
+}
+.dl-zone[data-drop] rect {
+  fill: var(--you-wash);
+  stroke: var(--you);
+  stroke-dasharray: 6 4;
+}
+.dl-zone-name {
+  font: italic 400 calc(17px * var(--zs)) var(--serif);
+  font-variation-settings: "opsz" 24;
+  fill: var(--ink-2);
+  /* Larger from afar, it comes down a little, never onto the first row of boxes. */
+  transform: translate(0, min((var(--zs) - 1) * 8px, 14px));
+  paint-order: stroke;
+  stroke: color-mix(in oklab, var(--well) 58%, var(--ground));
+  stroke-width: calc(7px * var(--zs));
+  stroke-linejoin: round;
+}
+.dl-zone-count {
+  font: 400 calc(11px * var(--zs)) var(--mono);
+  fill: var(--ink-3);
+}
+
+/* ---- boxes ---- */
+.dl-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  column-gap: 2px;
+  width: 216px;
+  height: 64px;
+  padding: 0 18px 0 4px;
+  cursor: pointer;
+  outline: none;
+  transition: opacity var(--t-fade) var(--o-drift);
+}
+
+/* a soft colour by family of kind, on the icon, its word and a hint of the edge */
+.dl-root {
+  --kind-l: 0.49;
+  --kind-c: 0.09;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dl-root {
+    --kind-l: 0.78;
+    --kind-c: 0.08;
+  }
+}
+:root[data-theme="dark"] .dl-root {
+  --kind-l: 0.78;
+  --kind-c: 0.08;
+}
+.dl-root [data-family] {
+  --kind-ink: var(--ink-3);
+  --kind-glyph: var(--ink-2);
+  --edge: var(--rule-2);
+}
+.dl-root [data-family="start"] {
+  --hue: 72;
+}
+.dl-root [data-family="runs"] {
+  --hue: 332;
+}
+.dl-root [data-family="keeps"] {
+  --hue: 205;
+}
+.dl-root [data-family="model"] {
+  --hue: 298;
+}
+.dl-root [data-family="guard"] {
+  --hue: 48;
+}
+.dl-root [data-family]:not([data-family="plain"]) {
+  --kind-ink: oklch(var(--kind-l) var(--kind-c) var(--hue));
+  --kind-glyph: var(--kind-ink);
+  --edge: color-mix(in oklab, var(--kind-ink) 42%, var(--rule-2));
+}
+/* With something changed or proposed on screen the kinds step back: the marks lead. */
+.dl-root .dl-view[data-changes] [data-family]:not([data-family="plain"]) {
+  --kind-ink: color-mix(in oklab, oklch(var(--kind-l) var(--kind-c) var(--hue)) 30%, var(--ink-3));
+  --kind-glyph: var(--kind-ink);
+  --edge: var(--rule-2);
+}
+.dl-root[data-sober] [data-family][data-family] {
+  --kind-ink: var(--ink-3);
+  --kind-glyph: var(--ink-2);
+  --edge: var(--rule-2);
+}
+
+/* the silhouette */
+.dl-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 216px;
+  height: 64px;
+  overflow: visible;
+}
+.dl-sheet path {
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.dl-outline {
+  fill: var(--sheet);
+  stroke: var(--edge);
+  stroke-width: 1px;
+  transition:
+    stroke var(--t-hover) var(--ease),
+    fill var(--t-fade) var(--o-drift);
+}
+.dl-box:hover .dl-outline {
+  stroke: var(--lane);
+}
+.dl-shade {
+  fill: var(--shadow);
+  opacity: 0.09;
+  transform: translate(0, 2.5px);
+}
+.dl-face {
+  fill: color-mix(in oklab, var(--lane) 14%, var(--sheet));
+  stroke: var(--edge);
+  stroke-width: 1px;
+}
+.dl-detail {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1px;
+}
+.dl-ring {
+  fill: none;
+  stroke: none;
+}
+
+.dl-glyph {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: var(--kind-glyph, var(--ink-2));
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.dl-box > .dl-glyph {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  place-self: center;
+  margin-left: 4px;
+}
+.dl-kind {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  margin-bottom: 4px;
+  font: 600 9.5px / 1 var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--kind-ink, var(--ink-3));
+}
+.dl-kind i {
+  margin-left: 8px;
+  font: 400 10px var(--mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.dl-title,
+.dl-box .dl-rename {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  min-width: 0;
+  overflow: hidden;
+  font: 460 16.5px / 1.2 var(--serif);
+  font-variation-settings: "opsz" 18;
+  letter-spacing: -0.006em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.dl-rename {
+  width: 100%;
+  border: 0;
+  border-bottom: 1.5px solid var(--you);
+  background: transparent;
+  outline: none;
+  user-select: text;
+}
+
+/* not ours: a broken outline and no sheet */
+.dl-box[data-kind="external"] .dl-outline {
+  stroke: var(--lane);
+  stroke-dasharray: 5 4;
+  fill: var(--ground);
+}
+.dl-box[data-kind="external"] .dl-shade {
+  display: none;
+}
+
+/* what the round changed */
+.dl-box[data-mark="added"] .dl-outline {
+  fill: color-mix(in oklab, var(--plus) 7%, var(--sheet));
+  stroke: var(--plus);
+  stroke-width: 1.5px;
+}
+.dl-box[data-mark="changed"] .dl-outline {
+  stroke: var(--ink-2);
+  stroke-width: 1.5px;
+}
+.dl-box[data-mark="removed"] {
+  opacity: 0.66;
+}
+.dl-box[data-mark="removed"] .dl-outline {
+  fill: var(--ground);
+  stroke: var(--minus);
+  stroke-width: 1px;
+  stroke-dasharray: 5 4;
+}
+.dl-box[data-mark="removed"] .dl-shade {
+  display: none;
+}
+.dl-box[data-mark="removed"] .dl-title {
+  text-decoration: line-through;
+  color: var(--ink-2);
+}
+
+/* what the person proposes: theirs, so blue */
+.dl-box[data-mine] .dl-outline {
+  stroke: var(--you);
+  stroke-width: 1.5px;
+}
+.dl-box[data-mine~="new"] .dl-outline {
+  fill: color-mix(in oklab, var(--you) 6%, var(--sheet));
+  stroke-dasharray: 6 4;
+}
+.dl-box[data-mine~="removed"] .dl-outline {
+  fill: var(--ground);
+  stroke-dasharray: 6 4;
+}
+.dl-box[data-mine~="removed"] .dl-title {
+  text-decoration: line-through;
+  text-decoration-color: var(--you);
+  color: var(--ink-2);
+}
+
+.dl-box[data-sel] .dl-outline {
+  stroke: var(--you);
+  stroke-width: 2px;
+}
+.dl-box[data-sel] .dl-ring {
+  stroke: var(--you-wash);
+  stroke-width: 14px;
+}
+.dl-box:focus-visible .dl-sheet {
+  border-radius: 12px;
+  outline: 2px solid var(--you);
+  outline-offset: 5px;
+}
+.dl-box:focus-visible {
+  outline: none;
+}
+.dl-box[data-target] .dl-outline {
+  fill: color-mix(in oklab, var(--you) 10%, var(--sheet));
+  stroke: var(--you);
+  stroke-width: 1.5px;
+}
+
+.dl-tag {
+  position: absolute;
+  top: -9px;
+  right: 14px;
+  height: 17px;
+  padding: 0 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: var(--sheet);
+  font: 500 9.5px / 15px var(--mono);
+  white-space: nowrap;
+}
+.dl-tag[data-mark="added"] {
+  color: var(--plus);
+}
+.dl-tag[data-mark="removed"] {
+  color: var(--minus);
+}
+.dl-tag[data-mark="changed"] {
+  color: var(--ink-2);
+}
+.dl-tag.mine {
+  border-color: var(--you);
+  color: var(--you-ink);
+}
+.dl-was {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 12px;
+  max-width: 190px;
+  padding: 0 3px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ground);
+  font: italic 400 11.5px / 1.3 var(--serif);
+  text-decoration: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+
+/* notes and questions on their place: numbers as the list counts them */
+.dl-pins {
+  position: absolute;
+  top: -10px;
+  left: -7px;
+  display: flex;
+  gap: 2px;
+}
+.dl-pin {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 1.5px solid var(--you);
+  border-radius: 50%;
+  background: var(--sheet);
+  font: 500 10.5px / 1 var(--mono);
+  color: var(--you-ink);
+  /* moved off a name or another number (pins.ts) */
+  translate: var(--px, 0px) var(--py, 0px);
+}
+.dl-pin[data-look="mine"] {
+  background: var(--you);
+  color: var(--on-you);
+}
+.dl-pin[data-look="sent"] {
+  border-color: var(--lane);
+}
+.dl-pin[data-look="moved"] {
+  border-style: dashed;
+}
+.dl-pin[data-look="attended"] {
+  border-color: var(--closed);
+  background: var(--closed);
+  color: var(--sheet);
+}
+.dl-pin[data-kind="question"] {
+  border-color: var(--ink-2);
+  color: var(--ink);
+}
+.dl-pin[data-kind="question"][data-look="attended"] {
+  border-color: var(--closed);
+  color: var(--sheet);
+}
+
+/* where a connection starts: a small ring on the box's edge, as a node on a lane */
+.dl-port {
+  position: absolute;
+  z-index: 2;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--you);
+  border-radius: 50%;
+  background: var(--ground);
+  cursor: crosshair;
+  animation: dl-fade var(--t-fade) var(--o-drift);
+}
+.dl-port::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+.dl-port:hover {
+  background: var(--you);
+}
+.dl-port[data-port="t"] {
+  top: -6px;
+  left: calc(50% - 5.5px);
+}
+.dl-port[data-port="b"] {
+  bottom: -6px;
+  left: calc(50% - 5.5px);
+}
+.dl-port[data-port="l"] {
+  top: calc(50% - 5.5px);
+  left: -6px;
+}
+.dl-port[data-port="r"] {
+  top: calc(50% - 5.5px);
+  right: -6px;
+}
+
+/* ---- arrows, drawn as the lanes ---- */
+.dl-edge {
+  transition: opacity var(--t-fade) var(--o-drift);
+}
+.dl-line,
+.dl-head,
+.dl-halo,
+.dl-hit,
+.dl-was-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.dl-line,
+.dl-head,
+.dl-was-line {
+  stroke: var(--lane);
+  stroke-width: 1.25px;
+}
+.dl-start {
+  fill: var(--ground);
+  stroke: var(--lane);
+  stroke-width: 1.25px;
+  vector-effect: non-scaling-stroke;
+}
+.dl-halo {
+  stroke: var(--halo);
+  stroke-width: 6px;
+  opacity: 0;
+}
+.dl-hit {
+  stroke: transparent;
+  stroke-width: 16px;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.dl-edge[data-style="async"] .dl-line {
+  stroke-dasharray: 7 5;
+}
+.dl-edge[data-style="secret"] .dl-line {
+  stroke-dasharray: 1 4.5;
+  stroke-width: 1.8px;
+}
+.dl-label {
+  font: italic 400 12.5px var(--serif);
+  font-variation-settings: "opsz" 14;
+  text-anchor: middle;
+  fill: var(--ink-2);
+  paint-order: stroke;
+  stroke: var(--ground);
+  /* wide enough to close the gap between two words, or the line reads as striking them through */
+  stroke-width: 8px;
+  stroke-linejoin: round;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.dl-edge[data-hover] :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--ink-2);
+}
+.dl-edge[data-mark="added"] :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--plus);
+  stroke-width: 1.6px;
+}
+.dl-edge[data-mark="added"] .dl-label {
+  fill: var(--plus);
+}
+.dl-edge[data-mark="removed"] {
+  opacity: 0.6;
+}
+.dl-edge[data-mark="removed"] :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--minus);
+}
+.dl-edge[data-mark="removed"] .dl-line {
+  stroke-dasharray: 2 5;
+}
+.dl-edge[data-mark="removed"] .dl-label {
+  fill: var(--minus);
+}
+.dl-edge[data-mark="changed"] :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--ink-2);
+  stroke-width: 1.6px;
+}
+.dl-edge[data-mark="changed"] .dl-label {
+  fill: var(--ink);
+}
+.dl-edge[data-mine] :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--you);
+  stroke-width: 1.7px;
+}
+.dl-edge[data-mine] .dl-label {
+  fill: var(--you-ink);
+}
+.dl-edge[data-mine~="removed"] .dl-line {
+  stroke-dasharray: 2 5;
+}
+.dl-edge[data-mine~="removed"] .dl-label {
+  opacity: 0.6;
+}
+.dl-edge[data-lit] :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--lane-lit);
+  stroke-width: 1.8px;
+}
+.dl-edge[data-lit] .dl-halo {
+  opacity: calc(var(--glow-lit) * 0.32);
+}
+.dl-edge[data-sel] :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--you);
+  stroke-width: 2px;
+}
+.dl-edge[data-sel] .dl-halo {
+  opacity: 0.22;
+}
+.dl-edge[data-sel] .dl-label {
+  fill: var(--you-ink);
+}
+.dl-pin-svg {
+  translate: var(--px, 0px) var(--py, 0px);
+}
+.dl-pin-svg circle {
+  fill: var(--sheet);
+  stroke: var(--you);
+  stroke-width: 1.5px;
+}
+.dl-pin-svg text {
+  font: 500 10.5px var(--mono);
+  text-anchor: middle;
+  fill: var(--you-ink);
+}
+.dl-pin-svg[data-look="mine"] circle {
+  fill: var(--you);
+}
+.dl-pin-svg[data-look="mine"] text {
+  fill: var(--on-you);
+}
+.dl-pin-svg[data-look="moved"] circle {
+  stroke-dasharray: 3 2.5;
+}
+.dl-pin-svg[data-look="attended"] circle {
+  fill: var(--closed);
+  stroke: var(--closed);
+}
+.dl-pin-svg[data-look="attended"] text {
+  fill: var(--sheet);
+}
+.dl-pin-svg[data-kind="question"] circle {
+  stroke: var(--ink-2);
+}
+.dl-pin-svg[data-kind="question"]:not([data-look="attended"]) text {
+  fill: var(--ink);
+}
+.dl-rename-edge {
+  position: absolute;
+  z-index: 3;
+  width: 210px;
+  padding: 3px 8px;
+  border: 1.5px solid var(--you);
+  border-radius: 8px;
+  background: var(--sheet);
+  font: italic 400 13px var(--serif);
+  text-align: center;
+  color: var(--ink);
+  transform: translate(-50%, -50%);
+}
+.dl-drawing {
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 1.6px;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+}
+.dl-marquee {
+  fill: var(--you-wash);
+  stroke: var(--you);
+  vector-effect: non-scaling-stroke;
+}
+.dl-marquee[width="0"] {
+  display: none;
+}
+
+/* ---- what stands out ---- */
+.dl-view[data-focus] .dl-box:not([data-sel], [data-near]) {
+  opacity: 0.38;
+}
+.dl-view[data-focus] .dl-edge:not([data-lit], [data-sel]) {
+  opacity: 0.18;
+}
+.dl-view[data-dim] .dl-box:not([data-mark], [data-mine], [data-sel]) {
+  opacity: 0.28;
+}
+.dl-view[data-dim] .dl-edge:not([data-mark], [data-mine], [data-sel], [data-lit]) {
+  opacity: 0.16;
+}
+
+/* ---- seen from farther ---- */
+/* The words that say what happened keep a size that reads, whatever the distance. */
+.dl-view[data-level="mid"] .dl-tag {
+  scale: var(--zs);
+  transform-origin: 100% 100%;
+}
+.dl-view:not([data-level="near"]) .dl-pins {
+  scale: var(--zs);
+  transform-origin: 0 100%;
+}
+.dl-view:not([data-level="near"]) .dl-pin-svg circle {
+  r: calc(9.5px * var(--zs));
+}
+.dl-view:not([data-level="near"]) .dl-pin-svg text {
+  font-size: calc(10.5px * var(--zs));
+  translate: 0 calc((var(--zs) - 1) * 3.5px);
+}
+.dl-view[data-level="mid"] .dl-kind,
+.dl-view[data-level="mid"] .dl-was,
+.dl-view[data-level="mid"] .dl-edge:not([data-sel], [data-lit], [data-mine]) .dl-label {
+  display: none;
+}
+.dl-view[data-level="mid"] .dl-title {
+  grid-row: 1 / 3;
+  align-self: center;
+  font-size: 18px;
+}
+.dl-view[data-level="far"]
+  :is(.dl-kind, .dl-title, .dl-was, .dl-label, .dl-tag, .dl-shade, .dl-start) {
+  display: none;
+}
+/* From afar the silhouette and a large icon are what tells the boxes apart. */
+.dl-view[data-level="far"] .dl-box > .dl-glyph {
+  position: absolute;
+  top: 8px;
+  left: 84px;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  stroke-width: 1.7;
+}
+.dl-view[data-level="far"] .dl-box:not([data-mark], [data-mine], [data-sel]) .dl-outline {
+  stroke: color-mix(in oklab, var(--kind-glyph) 45%, var(--lane));
+}
+/* The medallion frames the small icon; with the icon large and centred it would stand empty. */
+.dl-view[data-level="far"] .dl-box[data-kind="person"] .dl-face {
+  display: none;
+}
+.dl-view[data-level="far"] .dl-face {
+  fill: color-mix(in oklab, var(--lane) 34%, var(--sheet));
+}
+/* With the words put away, an arrow's pin sits on the arrow. */
+.dl-view:not([data-level="near"]) .dl-edge:not([data-sel], [data-lit], [data-mine]) .dl-pin-svg {
+  translate: var(--px, 0px) calc(20px + var(--py, 0px));
+}
+.dl-view[data-level="far"] .dl-box[data-mark="added"] :is(.dl-outline, .dl-face) {
+  fill: var(--plus);
+}
+.dl-view[data-level="far"] .dl-box[data-mark="changed"] :is(.dl-outline, .dl-face) {
+  fill: var(--ink-3);
+}
+.dl-view[data-level="far"] .dl-box:is([data-mine], [data-sel]) :is(.dl-outline, .dl-face) {
+  fill: var(--you);
+}
+.dl-view[data-level="far"]
+  .dl-box:is([data-mark="added"], [data-mark="changed"], [data-mine], [data-sel])
+  > .dl-glyph {
+  stroke: var(--sheet);
+}
+
+/* ---- what floats over the canvas ---- */
+.dl-float {
+  position: absolute;
+  z-index: 3;
+  border: 1px solid var(--rule-2);
+  border-radius: 14px;
+  background: var(--sheet);
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--shadow) 30%, transparent),
+    0 22px 48px -30px var(--shadow);
+}
+.dl-x {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--ink-3);
+}
+.dl-x:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.dl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dl-hint {
+  font: italic 400 13px / 1.4 var(--serif);
+  color: var(--ink-3);
+}
+
+.dl-top {
+  top: 14px;
+  right: 14px;
+  display: flex;
+  gap: 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.dl-search {
+  position: relative;
+}
+.dl-search input {
+  width: 228px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  background: var(--sheet);
+  outline: none;
+}
+.dl-search input:focus {
+  border-color: var(--you);
+}
+.dl-search ul {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  left: 0;
+  max-height: 260px;
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--sheet);
+  box-shadow: 0 18px 40px -24px var(--shadow);
+}
+.dl-search li button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font: 460 14.5px / 1.25 var(--serif);
+}
+.dl-search li button:hover,
+.dl-search li button:focus-visible {
+  background: var(--hov);
+}
+.dl-search li i {
+  font: italic 400 12px var(--serif);
+  color: var(--ink-3);
+}
+.dl-none {
+  padding: 8px 9px;
+  font: italic 400 13px var(--serif);
+  color: var(--ink-3);
+}
+.dl-top .btn {
+  border-radius: 999px;
+  background: var(--sheet);
+}
+
+.dl-map {
+  position: absolute;
+  right: 14px;
+  bottom: 60px;
+  z-index: 2;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--sheet) 92%, transparent);
+  touch-action: none;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    opacity var(--t-fade) var(--o-drift),
+    visibility var(--t-fade);
+}
+/* Nothing out of sight: nothing for a small map to tell. */
+.dl-view[data-whole] .dl-map {
+  visibility: hidden;
+  opacity: 0;
+}
+.dl-map-zone {
+  fill: color-mix(in oklab, var(--well) 70%, transparent);
+  stroke: var(--rule-2);
+  vector-effect: non-scaling-stroke;
+}
+.dl-map-box {
+  fill: var(--lane);
+}
+.dl-map-box[data-mark="added"] {
+  fill: var(--plus);
+}
+.dl-map-box[data-mark="removed"] {
+  fill: var(--minus);
+  opacity: 0.5;
+}
+.dl-map-box[data-mark="changed"] {
+  fill: var(--ink);
+}
+.dl-map-box[data-mine] {
+  fill: var(--you);
+}
+.dl-map-frame {
+  fill: var(--you-wash);
+  stroke: var(--you);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.dl-zoom {
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  border-radius: 999px;
+}
+.dl-zoom button {
+  min-width: 30px;
+  height: 28px;
+  border-radius: 999px;
+  text-align: center;
+  color: var(--ink-2);
+}
+.dl-zoom button:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.dl-zoom .dl-fit {
+  padding: 0 10px;
+  font: 500 12.5px var(--sans);
+}
+.dl-percent {
+  min-width: 42px;
+  font: 400 11.5px var(--mono);
+  text-align: center;
+  color: var(--ink-3);
+}
+
+/* the card of a box or arrow */
+.dl-card {
+  top: 60px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  width: 344px;
+  max-height: calc(100% - 74px);
+  animation: dl-in var(--t-surface) var(--o-settle);
+}
+.dl-card header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 14px 14px 10px 18px;
+}
+.dl-card-kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font: 600 10.5px / 1 var(--sans);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.dl-root p.dl-card-kind[data-family] {
+  color: var(--kind-ink);
+}
+.dl-card-kind .dl-glyph {
+  width: 15px;
+  height: 15px;
+}
+.dl-card h2,
+.dl-panel h2 {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  font: 440 25px / 1.1 var(--serif);
+  font-variation-settings: "opsz" 40;
+  letter-spacing: -0.018em;
+  overflow-wrap: anywhere;
+}
+.dl-ends {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+.dl-card h2.dl-ends {
+  font-size: 21px;
+}
+.dl-ends button {
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 4px;
+}
+.dl-ends button:hover {
+  text-decoration-color: var(--you);
+}
+.dl-ends > span[aria-hidden] {
+  color: var(--ink-3);
+}
+.dl-dek {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  font: italic 400 15.5px / 1.35 var(--serif);
+  color: var(--ink-2);
+}
+.dl-state {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--well);
+  font: 400 11px var(--mono);
+  color: var(--ink-2);
+}
+.dl-card-body {
+  min-height: 0;
+  padding: 0 18px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dl-card-body h3,
+.dl-panel h3 {
+  margin: 16px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  font: 600 10.5px / 1 var(--sans);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.dl-text {
+  margin-top: 4px;
+  font: 400 14.5px / 1.5 var(--serif);
+  color: var(--ink);
+}
+.dl-since,
+.dl-mine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--well);
+  font-size: 12.5px;
+}
+.dl-since b {
+  font: 500 11px var(--mono);
+}
+.dl-since[data-mark="added"] b {
+  color: var(--plus);
+}
+.dl-since[data-mark="removed"] b {
+  color: var(--minus);
+}
+.dl-since del {
+  flex-basis: 100%;
+  font: italic 400 13px / 1.4 var(--serif);
+  text-decoration: none;
+  color: var(--ink-2);
+}
+.dl-mine {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  background: var(--you-wash);
+}
+.dl-mine i {
+  color: var(--ink-3);
+}
+.dl-mine button,
+.dl-said button {
+  flex: none;
+  font: 500 12.5px var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--you-ink);
+}
+.dl-files {
+  list-style: none;
+  font: 400 11.5px / 1.9 var(--mono);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.dl-joins {
+  list-style: none;
+}
+.dl-joins button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: baseline;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border-radius: 7px;
+}
+.dl-joins button:hover {
+  background: var(--hov);
+}
+.dl-dir {
+  font: 400 11px var(--mono);
+  color: var(--ink-3);
+}
+.dl-joins b {
+  font: 460 14.5px / 1.3 var(--serif);
+}
+.dl-joins i {
+  grid-column: 2;
+  font: italic 400 12.5px / 1.3 var(--serif);
+  color: var(--ink-3);
+}
+.dl-said {
+  list-style: none;
+}
+.dl-said li {
+  margin-bottom: 8px;
+}
+.dl-said li > p {
+  font-size: 13px;
+}
+.dl-reply {
+  display: block;
+  margin-top: 3px;
+  padding-left: 9px;
+  border-left: 2px solid var(--rule-2);
+  font: italic 400 13px / 1.4 var(--serif);
+  color: var(--ink-2);
+}
+.dl-card footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--rule);
+}
+.dl-edit {
+  gap: 2px;
+  margin: 0 -8px;
+}
+.dl-edit .dl-drop {
+  margin-left: auto;
+}
+.dl-new-edge input,
+.dl-how .dl-choose,
+.dl-composer textarea {
+  border: 1px solid var(--rule-2);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+.dl-choose {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dl-choose:hover,
+.dl-choose[aria-expanded="true"] {
+  background: var(--hov);
+}
+.dl-choose svg {
+  color: var(--ink-3);
+}
+.dl-how {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.dl-how .dl-choose {
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 10px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.dl-new-edge {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.dl-new-edge label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.dl-new-edge input {
+  height: 34px;
+  padding: 0 10px;
+  color: var(--ink);
+}
+.dl-composer {
+  display: grid;
+  gap: 8px;
+}
+.dl-composer textarea {
+  width: 100%;
+  padding: 8px 10px;
+  resize: vertical;
+  font-size: 13.5px;
+  outline: none;
+}
+.dl-composer textarea:focus {
+  border-color: var(--you);
+}
+.dl-composer .dl-row {
+  justify-content: flex-end;
+}
+
+/* a box carried into another zone asks before it says so */
+.dl-ask {
+  top: 62px;
+  left: 50%;
+  z-index: 4;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100% - 28px));
+  padding: 14px 16px;
+  translate: -50% 0;
+  animation: dl-drop-in var(--t-small) var(--o-settle);
+}
+.dl-ask > p:first-child {
+  font: 400 17px / 1.35 var(--serif);
+}
+.dl-ask .dl-row {
+  justify-content: flex-end;
+}
+.dl-many {
+  top: 60px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 16px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.dl-many b {
+  color: var(--ink);
+}
+
+/* every box and arrow by name: the way in without a mouse */
+.dl-names {
+  list-style: none;
+}
+.dl-names button {
+  display: block;
+  width: calc(100% + 8px);
+  margin-left: -6px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  text-align: left;
+}
+.dl-names button:hover,
+.dl-names button:focus-visible {
+  background: var(--hov);
+}
+.dl-names b {
+  display: block;
+  font: 460 14.5px / 1.3 var(--serif);
+}
+.dl-names i {
+  display: block;
+  font: italic 400 12.5px / 1.35 var(--serif);
+  color: var(--ink-3);
+}
+.dl-edge:focus {
+  outline: none;
+}
+.dl-edge:focus-visible .dl-line {
+  stroke: var(--you);
+  stroke-width: 2.6px;
+}
+
+/* what the round changed, in words */
+.dl-panel {
+  top: 14px;
+  bottom: 64px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  animation: dl-in-left var(--t-surface) var(--o-settle);
+}
+.dl-panel header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.dl-panel h2 {
+  grid-column: 1;
+  margin-top: 0;
+  font-size: 22px;
+}
+.dl-switch {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.dl-switch input {
+  accent-color: var(--you);
+}
+.dl-panel-body {
+  min-height: 0;
+  padding: 6px 10px 14px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dl-changed,
+.dl-asked {
+  list-style: none;
+}
+.dl-changed button,
+.dl-asked button {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  width: calc(100% + 8px);
+  margin-left: -6px;
+  padding: 5px 6px;
+  border-radius: 8px;
+}
+.dl-changed button:hover,
+.dl-asked button:hover {
+  background: var(--hov);
+}
+.dl-sign {
+  width: 10px;
+  flex: none;
+  font: 500 13px var(--mono);
+}
+.dl-changed li[data-mark="added"] .dl-sign {
+  color: var(--plus);
+}
+.dl-changed li[data-mark="removed"] .dl-sign {
+  color: var(--minus);
+}
+.dl-changed b {
+  display: block;
+  font: 460 14.5px / 1.3 var(--serif);
+}
+.dl-changed li[data-mark="removed"] b {
+  text-decoration: line-through;
+  text-decoration-color: var(--minus);
+}
+.dl-changed i {
+  display: block;
+  font: italic 400 12.5px / 1.35 var(--serif);
+  color: var(--ink-3);
+}
+/* The review's note of before, in the narrow panel: its button under the words. */
+.dl-panel-body .rv-noterow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.dl-panel-body .rv-noterow .btn {
+  grid-column: 2;
+  justify-self: start;
+  margin-left: 0;
+}
+.dl-panel-pill {
+  top: 14px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: 500 13px var(--sans);
+}
+
+.dl-said-toast {
+  position: absolute;
+  top: 14px;
+  right: 340px;
+  left: 14px;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.dl-root[data-panel] .dl-said-toast {
+  left: 328px;
+}
+.dl-said-toast span {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 8px 16px;
+  border: 1px solid var(--rule-2);
+  border-radius: 18px;
+  background: var(--sheet);
+  box-shadow: 0 16px 36px -24px var(--shadow);
+  font-size: 13px;
+  pointer-events: auto;
+  animation: dl-drop-in var(--t-surface) var(--o-settle);
+}
+.dl-said-toast button {
+  font-weight: 600;
+  color: var(--you-ink);
+  white-space: nowrap;
+}
+
+/* ---- narrower desks ---- */
+@media (max-width: 1180px) {
+  .dl-root:not([data-phone]) .dl-said-toast {
+    top: 58px;
+  }
+  .dl-root:not([data-phone])[data-card] .dl-card {
+    max-height: calc(100% - 140px);
+  }
+  .dl-root:not([data-phone])[data-card] :is(.dl-map, .dl-zoom) {
+    display: none;
+  }
+}
+.dl-root:not([data-phone])[data-card] .dl-map {
+  right: 372px;
+}
+.dl-root:not([data-phone])[data-card] .dl-zoom {
+  right: 372px;
+}
+
+/* what the three kinds of line mean */
+/* what is not offered while an agent works on the item, said once under the drawing */
+.dl-held {
+  position: absolute;
+  right: 190px;
+  bottom: 56px;
+  left: 14px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.dl-root[data-panel] .dl-held {
+  left: 328px;
+}
+/* beside a card the small map stands where the line would: the line goes above it */
+.dl-root[data-card] .dl-held {
+  right: 372px;
+  bottom: 176px;
+}
+.dl-held span {
+  padding: 5px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 14px;
+  background: var(--sheet);
+  font: italic 400 13px / 1.4 var(--serif);
+  text-align: center;
+  color: var(--ink-2);
+}
+/* words not taken: the person's, so they can be read whole and put away */
+.dl-held .dl-unsent {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  pointer-events: auto;
+}
+.dl-unsent button {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.dl-key {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 4px 8px;
+  /* read over whatever the canvas brings under it */
+  background: color-mix(in oklab, var(--ground) 90%, transparent);
+  border-radius: 12px;
+  list-style: none;
+  font: italic 400 12.5px var(--serif);
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.dl-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.dl-key svg {
+  stroke: var(--lane);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+}
+.dl-key [data-style="async"] line {
+  stroke-dasharray: 7 5;
+}
+.dl-key [data-style="secret"] line {
+  stroke-dasharray: 1 4.5;
+  stroke-width: 1.8px;
+}
+.dl-root:not([data-phone])[data-panel] .dl-panel {
+  bottom: 40px;
+}
+
+/* ---- the phone: see, pinch, tap, note, ask ---- */
+.dl-root[data-phone] .dl-top {
+  top: 10px;
+  right: 10px;
+  left: 10px;
+}
+.dl-root[data-phone] .dl-search {
+  flex: 1;
+}
+.dl-root[data-phone] .dl-search input {
+  width: 100%;
+  height: 44px;
+  font-size: 16px;
+}
+.dl-root[data-phone] .dl-search ul {
+  top: 50px;
+}
+.dl-root[data-phone] .dl-panel-pill {
+  top: 62px;
+  left: 10px;
+  height: 44px;
+}
+.dl-root[data-phone] .dl-zoom {
+  right: 10px;
+  bottom: 10px;
+}
+.dl-root[data-phone] .dl-zoom button {
+  min-width: 44px;
+  height: 40px;
+}
+.dl-root[data-phone] .dl-percent {
+  display: none;
+}
+.dl-root[data-phone] :is(.dl-card, .dl-panel) {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  width: auto;
+  max-height: min(64dvh, 100% - 60px);
+  border-width: 1px 0 0;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -18px 40px -22px var(--shadow);
+  animation: dl-sheet var(--t-pane) var(--o-settle);
+}
+.dl-root[data-phone] .dl-card footer {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.dl-root[data-phone] .dl-card :is(.btn) {
+  height: 44px;
+  flex: 1;
+}
+.dl-root[data-phone] :is(.dl-x, .dl-joins button) {
+  min-height: 44px;
+}
+.dl-root[data-phone] .dl-x {
+  width: 44px;
+}
+.dl-root[data-phone] .dl-composer textarea {
+  font-size: 16px;
+}
+.dl-root[data-phone] .dl-said-toast {
+  top: 62px;
+  right: 10px;
+  left: 10px;
+}
+
+/* ---- motion ---- */
+@keyframes dl-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dl-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+@keyframes dl-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+@keyframes dl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes dl-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes dl-sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .dl-root * {
+    animation-name: dl-fade !important;
+    animation-duration: 160ms !important;
+  }
+}
+:root[data-motion="reduced"] .dl-root * {
+  animation-name: dl-fade !important;
+  animation-duration: 160ms !important;
+}

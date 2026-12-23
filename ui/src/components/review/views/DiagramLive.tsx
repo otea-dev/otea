@@ -1,0 +1,191 @@
+// A diagram Otea reads, drawn as the live canvas inside the review: what it says comes from the
+// server (the comparison with the round before, where the boxes were put) and what is done on it
+// goes through the review (notes, proposals, questions, what was seen). Loaded only when a hand-in
+// has a diagram to draw, so none of the canvas is in the first load.
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { DiagramDoc } from '../../../../../src/core/diagram.ts';
+import {
+  type DiagramPositions,
+  type DiagramView,
+  fetchDiagram,
+  fetchDiagramLayout,
+  postDiagramLayout,
+} from '../../../api.ts';
+import { useAppAround } from '../../../app/context.tsx';
+import type { Asking } from '../../../diagram-live/LiveDiagram.tsx';
+import LiveDiagram from '../../../diagram-live/LiveDiagram.tsx';
+import { keyOf, type Target } from '../../../diagram-live/model.ts';
+import { t } from '../../../i18n/i18n.ts';
+import { placeAsked, useReview } from '../context.tsx';
+import { diagramNotes, targetOfAnchor } from '../diagram-notes.ts';
+import type { ReviewItem } from '../model.ts';
+import type { Anchor } from '../notes.ts';
+import { rv } from '../words.ts';
+import { FileNotes } from './Notes.tsx';
+
+// Why there is no comparison: the computer was not reached, it speaks of a newer version of the
+// file, or it could not read one of the two.
+type NoView = 'offline' | 'newer' | 'failed';
+
+const NOWHERE: DiagramPositions = {};
+
+// What the server says of this file and the person's arrangement of it.
+function useServer(item: string, file: string, evidence: number) {
+  const [view, setView] = useState<DiagramView | NoView>();
+  const [saved, setSaved] = useState<DiagramPositions | 'unread'>();
+  useEffect(() => {
+    const stop = new AbortController();
+    setView(undefined);
+    setSaved(undefined);
+    fetchDiagram(item, file, stop.signal).then(
+      (read) => !stop.signal.aborted && setView(read.evidence === evidence ? read : 'newer'),
+      // What `fetch` throws when nothing answered.
+      (why) => !stop.signal.aborted && setView(why instanceof TypeError ? 'offline' : 'failed'),
+    );
+    fetchDiagramLayout(item, file, stop.signal).then(
+      (positions) => !stop.signal.aborted && setSaved(positions ?? {}),
+      () => !stop.signal.aborted && setSaved('unread'),
+    );
+    return () => stop.abort();
+  }, [item, file, evidence]);
+  return { view, saved };
+}
+
+const anchorOfTarget = (target: Target): Anchor =>
+  'node' in target ? { t: 'node', node: target.node } : { t: 'edge', edge: target.edge };
+
+export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: DiagramDoc }) {
+  const review = useReview();
+  const project = useAppAround()?.project?.id;
+  const file = item.after.filename;
+  const id = item.after.itemId;
+  const { view, saved } = useServer(id, file, item.after.id);
+  const read = typeof view === 'object' ? view : undefined;
+  const was = read?.was;
+  const changes = read?.changes;
+  // A version of the round before that cannot be compared with says so, never «no change».
+  const lost = item.beforeFreed
+    ? rv('earlier.freed')
+    : !item.before
+      ? undefined
+      : view === 'offline'
+        ? t('live.lost.offline')
+        : view === 'newer'
+          ? t('live.lost.newer')
+          : view === 'failed' || read?.uncompared
+            ? rv('diagram.beforeUnreadable')
+            : undefined;
+
+  const all = review.notesOf(item);
+  // Which of them cannot be taken back from here.
+  const held = all.map((n) => !review.withdraw || review.canWithdraw?.(n.id) === false);
+  // The canvas is given the same notes until one of them changes: what is typed around it, a
+  // question too, lays nothing out again.
+  const asSaid = JSON.stringify([
+    held,
+    all.map((n) => [n.id, n.evidence, n.anchor, n.text, n.pending, n.round]),
+  ]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `asSaid` is what `all` and `held` say
+  const { mine, notes } = useMemo(
+    () => diagramNotes(all, { item, doc, was, changes, held }),
+    [asSaid, doc, was, changes, item],
+  );
+
+  // What changed, in a few words, for the rail.
+  useEffect(() => {
+    if (!item.before) {
+      review.size(item, rv(item.beforeFreed ? 'earlier.freed' : 'state.new'));
+      return;
+    }
+    if (!changes) return;
+    // The same count as the list, the canvas and `otea show`.
+    review.size(
+      item,
+      changes.length ? t('live.changes', { count: changes.length }) : rv('diagram.same'),
+    );
+  }, [changes, item, review]);
+
+  const onPlace = useCallback(
+    (moves: Parameters<typeof postDiagramLayout>[2]) =>
+      postDiagramLayout(id, file, moves).then(
+        () => true,
+        () => false,
+      ),
+    [id, file],
+  );
+
+  const asking = review.ask;
+  const name = (target: Target) => {
+    const node = (of: string) => doc.nodes.find((n) => n.id === of)?.label ?? of;
+    if ('node' in target) return `“${node(target.node)}” [${target.node}]`;
+    const e = doc.edges.find((x) => x.id === target.edge);
+    return e ? `“${node(e.from)}” → “${node(e.to)}” [${target.edge}]` : `[${target.edge}]`;
+  };
+  const ask: Asking | undefined = asking && {
+    hint:
+      asking.to === 'assistant'
+        ? t(asking.unheard ? 'live.ask.toNoAssistant' : 'live.ask.toAssistant')
+        : asking.agent
+          ? t('live.ask.toAgent', { agent: asking.agent })
+          : t('live.ask.toAnyAgent'),
+    words: (target) => asking.words(item, item.after, anchorOfTarget(target)),
+    keep: (target, text) => asking.keep(item, item.after, anchorOfTarget(target), text),
+    send: (target, text) =>
+      asking.send(
+        item,
+        item.after,
+        anchorOfTarget(target),
+        text,
+        `${file} · ${name(target)}`.slice(0, 200),
+      ),
+  };
+
+  const asked = placeAsked(review.focus, all);
+  const focusKey = asked ? JSON.stringify(asked) : '';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the same place is the same ask
+  const focus = useMemo(
+    () => (asked ? targetOfAnchor(asked, [doc, was]) : undefined),
+    [focusKey, doc, was],
+  );
+
+  const { showing } = review;
+  const evidence = item.after.id;
+  const drawnNow = useCallback(() => showing(evidence), [showing, evidence]);
+  const propose = review.propose;
+
+  if (!saved || view === undefined)
+    return (
+      <p className="rv-wait" role="status">
+        {rv('opening')}
+      </p>
+    );
+  return (
+    <div className="rv-diagram-live">
+      <FileNotes item={item} />
+      <LiveDiagram
+        key={evidence}
+        id={`${evidence}`}
+        keptAt={`${project ?? ''}.${id}.${file}`}
+        doc={doc}
+        was={was}
+        changes={changes}
+        lost={lost}
+        mine={mine}
+        notes={notes}
+        saved={saved === 'unread' ? NOWHERE : saved}
+        phone={review.phone}
+        // An arrangement that could not be read is never written over.
+        onPlace={saved === 'unread' ? undefined : onPlace}
+        atWork={review.atWork}
+        onPropose={propose ? (p) => propose(item, item.after, p) : undefined}
+        onChange={review.change}
+        onWithdraw={review.withdraw}
+        onNote={(target) => review.pin(item, item.after, anchorOfTarget(target))}
+        ask={ask}
+        focus={focus && keyOf(focus) ? focus : undefined}
+        onDrawn={drawnNow}
+      />
+    </div>
+  );
+}

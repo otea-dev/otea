@@ -54,6 +54,11 @@ export const itemV2 = {
     one: 'You wrote {count} note that is not saved',
     other: 'You wrote {count} notes that are not saved',
   },
+  'iv2.reason.questions': { one: '{count} question not sent', other: '{count} questions not sent' },
+  'iv2.again.questions': {
+    one: 'You wrote {count} question that is not sent',
+    other: 'You wrote {count} questions that are not sent',
+  },
   'iv2.reason.refused': { one: '{count} note was refused', other: '{count} notes were refused' },
   'iv2.again.refused': {
     one: 'Your computer did not take {count} note',

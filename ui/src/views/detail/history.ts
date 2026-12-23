@@ -17,6 +17,7 @@ import {
 import { stateName } from '../../../../src/core/board/reading.ts';
 import { isSurface, type Surface } from '../../../../src/core/surface.ts';
 import { boardSpeech } from '../../board-words.ts';
+import { noteSaid } from '../../components/review/diagram-say.ts';
 import { describeEvent, formatTime, momentParts, relayOf } from '../../format.ts';
 import { type PlainKey, t } from '../../i18n/i18n.ts';
 import type { AgentProfile } from '../../presence.ts';
@@ -161,7 +162,7 @@ export function historyOf(
         dot: note?.relayedBy ? 'relay' : 'note',
         open: !note?.answer,
         text,
-        quote: String(e.data.text ?? ''),
+        quote: noteSaid(String(e.data.text ?? ''), note?.anchor?.place),
         who: said.join(' · '),
       };
     }

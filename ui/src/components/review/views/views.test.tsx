@@ -6,6 +6,7 @@ import { parsePlace, placeText } from '../../../../../src/core/note-place.ts';
 import { type Mounted, mount, press, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { type ReviewApi, ReviewContext } from '../context.tsx';
+import { partOf } from '../diagram-svg.ts';
 import type { ReviewItem } from '../model.ts';
 import { anchorFrom, placeFrom, type ReviewNote } from '../notes.ts';
 import { CodeView } from './CodeView.tsx';
@@ -676,10 +677,72 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
     delete item.before;
     item.beforeFreed = true;
     const root = draw(<DiagramView item={item} />);
+    // The list of what changed, over the canvas.
+    await until(() => root.querySelector('.dl-panel-body'));
+    await settle();
+    expect(root.querySelector('.dl-panel-body')?.textContent).not.toMatch(/\bnew\b|same/i);
+    expect(sized).toBe('the earlier version was freed');
+  });
+
+  it('counts on a card as the canvas does: an arrow whose words changed is one change', async () => {
+    serve(
+      'flowchart LR\n  a[Start] -->|old| b[Pay]\n',
+      'flowchart LR\n  a[Start] -->|new| b[Pay]\n',
+    );
+    const root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} compact />);
+    await until(() => root.querySelectorAll('.rv-diag-changes li').length > 0);
+    expect(root.querySelectorAll('.rv-diag-changes li')).toHaveLength(1);
+    expect(sized).toBe('1 change');
+  });
+
+  it('says on a card what a proposal asks for, and marks no untouched box as changed', async () => {
+    serve(flow, flow);
+    const proposal = { op: 'remove', node: 'b', name: 'Pay' } as const;
+    const root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} compact />, [
+      past({ t: 'proposal', proposal }, ''),
+    ]);
     await until(() => root.querySelector('.rv-diag-changes'));
     await settle();
-    expect(root.querySelector('.rv-diag-changes')?.textContent).not.toMatch(/\bnew\b|same/i);
-    expect(sized).toBe('the earlier version was freed');
+    expect(said(root)).toContain('Remove the box Pay');
+    expect(said(root)).not.toContain('This place changed');
+  });
+
+  // Forty boxes one after another: far wider than a card.
+  const long = `flowchart LR\n${Array.from({ length: 39 }, (_, i) => `  n${i} --> n${i + 1}`).join('\n')}\n`;
+
+  it('says a card shows a part of a diagram too wide to be read there, and only then', async () => {
+    serve(long, long);
+    let root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} compact />);
+    await until(() => said(root).includes('A part of it: 40 boxes in all'));
+    page?.unmount();
+    serve(flow, flow);
+    root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} compact />);
+    await until(() => root.querySelector('.rv-diag-changes'));
+    await settle();
+    expect(said(root)).not.toContain('A part of it');
+  });
+});
+
+describe('the part of a wide diagram a card draws', () => {
+  const box = (id: string, x: number) => ({ id, title: id, x, y: 16, w: 96, h: 40 });
+  const drawing = {
+    width: 4000,
+    height: 72,
+    nodes: [box('a', 16), box('b', 2000), box('c', 3800)],
+    edges: [{ from: 'a', to: 'b' }],
+  } as unknown as Parameters<typeof partOf>[0];
+  const holds = (at: string[], x: number) => {
+    const part = partOf(drawing, at, 350);
+    return !!part && x >= part.x && x + 96 <= part.x + part.w;
+  };
+
+  it('holds what changed, and the start of the flow when nothing did', () => {
+    expect(holds(['b'], 2000)).toBe(true);
+    expect(holds(['c'], 3800)).toBe(true);
+    expect(holds([], 16)).toBe(true);
+    // Read at about 11 px: 350 px of a card are at most 500 of the drawing.
+    expect(partOf(drawing, [], 350)?.w).toBeCloseTo(500);
+    expect(partOf({ ...drawing, width: 400 }, [], 350)).toBeUndefined();
   });
 });
 

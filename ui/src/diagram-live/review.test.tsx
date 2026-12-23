@@ -1,0 +1,695 @@
+// @vitest-environment happy-dom
+import { act, useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DiagramChange, DiagramDoc } from '../../../src/core/diagram.ts';
+import type { Proposal } from '../../../src/core/note-place.ts';
+import { type ReviewApi, ReviewContext } from '../components/review/context.tsx';
+import type { ReviewItem } from '../components/review/model.ts';
+import { placeFrom, type ReviewNote } from '../components/review/notes.ts';
+import { DiagramView } from '../components/review/views/DiagramView.tsx';
+import { type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
+import type { Evidence } from '../types.ts';
+import { arrange } from './layout.ts';
+
+vi.mock('./layout.ts', async (original) => {
+  const real = await original<typeof import('./layout.ts')>();
+  return { ...real, arrange: vi.fn(real.arrange) };
+});
+
+// The canvas inside the review: what it shows as changed is the server's comparison, what the person
+// does on it goes the review's way, and every box and arrow can be reached without a pointer.
+
+let page: Mounted | undefined;
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  vi.unstubAllGlobals();
+});
+
+const doc: DiagramDoc = {
+  format: 1,
+  zones: [{ id: 'back', label: 'Backend' }],
+  nodes: [
+    { id: 'api', label: 'API', kind: 'service', zone: 'back' },
+    { id: 'db', label: 'Postgres', kind: 'store', zone: 'back' },
+  ],
+  edges: [{ id: 'e1', from: 'api', to: 'db', label: 'writes' }],
+};
+
+// A file never changes under its address, so each test has files of its own.
+let ids = 100;
+function itemOf(): ReviewItem {
+  ids += 2;
+  const file = (id: number) =>
+    ({
+      id,
+      itemId: 'APP-1',
+      filename: 'orders.diagram.json',
+      kind: 'diagram',
+      contentType: 'text/plain',
+      size: 1,
+      sha256: `${id}`,
+    }) as Evidence;
+  return {
+    key: 'k',
+    kind: 'diagram',
+    title: 'orders.diagram.json',
+    after: file(ids),
+    before: file(ids - 1),
+    change: 'changed',
+    round: 2,
+    priorRound: 1,
+    files: [],
+  } as ReviewItem;
+}
+
+type Server = {
+  changes: DiagramChange[];
+  was?: DiagramDoc;
+  // Where the boxes were put before the diagram was opened.
+  saved?: Record<string, { x: number; y: number }>;
+  // The arrangement cannot be read; the comparison cannot be reached, or is of a newer version.
+  layout?: 'unreadable';
+  diagram?: 'offline' | 'newer';
+};
+
+async function open(
+  { layout, diagram, saved = {}, ...server }: Server,
+  api: Partial<ReviewApi> = {},
+  file: DiagramDoc = doc,
+) {
+  const item = itemOf();
+  const placed: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/diagram-layout')) {
+      if (init?.method === 'POST') placed.push(JSON.parse(String(init.body)).positions);
+      else if (layout === 'unreadable') return new Response('no', { status: 500 });
+      return Response.json({ positions: saved });
+    }
+    if (url.includes('/diagram?')) {
+      if (diagram === 'offline') throw new TypeError('Failed to fetch');
+      return Response.json({
+        file: item.after.filename,
+        evidence: item.after.id + (diagram === 'newer' ? 1000 : 0),
+        since: item.after.id - 1,
+        ...server,
+      });
+    }
+    return new Response(JSON.stringify(file));
+  });
+  const review: ReviewApi = {
+    phone: false,
+    pin: vi.fn(),
+    notesOf: () => [],
+    draft: null,
+    showing: () => () => {},
+    size: vi.fn(),
+    renderFile: () => null,
+    focus: null,
+    propose: vi.fn(async () => true),
+    withdraw: vi.fn(async () => true),
+    change: vi.fn(async () => true),
+    ...api,
+  };
+  const again = { draw: () => {} };
+  page = mount(<Around review={review} item={item} again={again} />);
+  const root = page.root;
+  for (let i = 0; i < 80 && !root.querySelector('.dl-box'); i++) await settle();
+  await settle();
+  const drawAgain = async () => {
+    await act(async () => again.draw());
+    await settle();
+  };
+  return { root, review, placed, item, drawAgain };
+}
+
+// The review around draws again, as it does for each key typed in one of its boxes.
+function Around({
+  review,
+  item,
+  again,
+}: {
+  review: ReviewApi;
+  item: ReviewItem;
+  again: { draw: () => void };
+}) {
+  const [drawn, setDrawn] = useState(0);
+  again.draw = () => setDrawn((n) => n + 1);
+  const value = { ...review, notesOf: (i: ReviewItem) => [...review.notesOf(i)] };
+  return (
+    <ReviewContext.Provider value={value}>
+      <DiagramView item={item} />
+      <i hidden>{drawn}</i>
+    </ReviewContext.Provider>
+  );
+}
+
+const note = (id: number, evidence: number, proposal: Proposal, more: Partial<ReviewNote> = {}) =>
+  ({
+    id,
+    item: 'k',
+    evidence,
+    text: '',
+    pending: true,
+    anchor: { t: 'proposal', proposal },
+    ...more,
+  }) as ReviewNote;
+
+// The id the next file opened will have, for a note to be on it.
+const nextFile = () => ids + 2;
+
+const buttonIn = (el: ParentNode, label: string) =>
+  [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+
+const card = (root: HTMLElement) => root.querySelector('.dl-card') as HTMLElement;
+
+const box = (root: HTMLElement, id: string) =>
+  root.querySelector<HTMLElement>(`.dl-box[data-id="${id}"]`) as HTMLElement;
+
+const keydown = async (el: Element, key: string, more: KeyboardEventInit = {}) => {
+  await act(async () => {
+    el.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }),
+    );
+  });
+  await settle();
+};
+
+const select = async (root: HTMLElement, id: string) => keydown(box(root, id), 'Enter');
+
+describe('what the canvas says changed', () => {
+  it('is what the server compared, never a difference of its own', async () => {
+    // The round before held less than this one, and the server says nothing changed.
+    const { root } = await open({
+      changes: [],
+      was: { ...doc, nodes: doc.nodes.slice(0, 1), edges: [] },
+    });
+
+    expect(box(root, 'db').getAttribute('data-mark')).toBeNull();
+    expect(root.textContent).toContain('The structure did not change');
+  });
+
+  it('marks what the server says was added and draws what it says was taken out', async () => {
+    const { root, review } = await open({
+      changes: [
+        { change: 'added', what: 'box', id: 'db', name: 'Postgres' },
+        { change: 'removed', what: 'box', id: 'mq', name: 'Queue' },
+      ],
+      was: { ...doc, nodes: [...doc.nodes, { id: 'mq', label: 'Queue', kind: 'queue' }] },
+    });
+
+    expect(box(root, 'db').getAttribute('data-mark')).toBe('added');
+    expect(box(root, 'mq').getAttribute('data-mark')).toBe('removed');
+    expect(review.size).toHaveBeenLastCalledWith(expect.anything(), '2 changes');
+  });
+
+  it('counts boxes and arrows alike, the same on the rail, the list and the pill', async () => {
+    const changes: DiagramChange[] = [
+      { change: 'added', what: 'box', id: 'db', name: 'Postgres' },
+      { change: 'added', what: 'connection', id: 'e1', name: 'API -> Postgres' },
+      {
+        change: 'changed',
+        what: 'box',
+        id: 'api',
+        fields: [{ field: 'label', before: 'Gateway' }],
+      },
+    ];
+    const desk = await open({ changes, was: doc });
+    expect(desk.review.size).toHaveBeenLastCalledWith(expect.anything(), '3 changes');
+    expect(desk.root.querySelectorAll('.dl-changed li')).toHaveLength(3);
+    page?.unmount();
+
+    const phone = await open({ changes, was: doc }, { phone: true });
+    expect(phone.root.querySelector('.dl-panel-pill')?.textContent).toBe('3 changes');
+  });
+});
+
+describe('moving a box', () => {
+  it('is kept on the server and asks nothing of anyone', async () => {
+    const { root, review, placed } = await open({ changes: [] });
+
+    await select(root, 'api');
+    await keydown(box(root, 'api'), 'ArrowRight');
+    const first = placed.at(-1) as Record<string, { x: number; y: number }>;
+    await keydown(box(root, 'api'), 'ArrowRight');
+    const second = placed.at(-1) as Record<string, { x: number; y: number }>;
+
+    expect(second.api?.x).toBe((first.api?.x as number) + 8);
+    expect(second.db).toEqual(first.db);
+    expect(review.propose).not.toHaveBeenCalled();
+    expect(review.pin).not.toHaveBeenCalled();
+  });
+
+  it('follows a drag', async () => {
+    const { root, review, placed } = await open({ changes: [] });
+    const at = async (type: string, x: number) => {
+      await act(async () => {
+        box(root, 'db').dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: 0 }),
+        );
+      });
+      await settle();
+    };
+
+    await at('pointerdown', 0);
+    await at('pointermove', 40);
+    await at('pointermove', 80);
+    await at('pointerup', 80);
+
+    const x = () => Number(/translate\((-?[\d.]+)px/.exec(box(root, 'db').style.transform)?.[1]);
+    expect(placed).toHaveLength(1);
+    expect((placed[0] as Record<string, { x: number }>).db?.x).toBe(x());
+    expect(review.propose).not.toHaveBeenCalled();
+  });
+});
+
+describe('rearranging what was put by hand', () => {
+  const places = (root: HTMLElement) =>
+    Object.fromEntries(
+      ['api', 'db'].map((id) => {
+        const found = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(box(root, id).style.transform);
+        return [id, { x: Number(found?.[1]), y: Number(found?.[2]) }];
+      }),
+    );
+
+  it('drops what was saved, on screen and in what the next box moved writes', async () => {
+    const computed = places((await open({ changes: [] })).root);
+    page?.unmount();
+
+    const saved = { api: { x: 900, y: 40 }, db: { x: 40, y: 700 } };
+    const { root, placed } = await open({ changes: [], saved });
+    expect(places(root)).toEqual(saved);
+
+    await press(buttonIn(root, 'Rearrange'));
+    expect(places(root)).toEqual(computed);
+
+    await select(root, 'api');
+    await keydown(box(root, 'api'), 'ArrowRight');
+
+    // The arrangement as it stands, the box moved where it went: nothing of the old places.
+    const api = computed.api as { x: number; y: number };
+    expect(placed.at(-1)).toEqual({ ...computed, api: { x: api.x + 8, y: api.y } });
+  });
+});
+
+describe('a name the computer did not take', () => {
+  it('is kept in sight until put away, through the diagram closed and opened again', async () => {
+    const why = 'No change proposed on APP-1: an agent is at work on it.';
+    const refuse = { propose: vi.fn(async () => why) };
+    const first = await open({ changes: [] }, refuse);
+    await select(first.root, 'db');
+    await keydown(box(first.root, 'db'), 'F2');
+    const field = first.root.querySelector<HTMLInputElement>('.dl-rename') as HTMLInputElement;
+    await typeInto(field, 'Orders base');
+    await keydown(field, 'Enter');
+    // Why, said by the canvas itself.
+    expect(first.root.querySelector('.dl-said-toast')?.textContent).toBe(why);
+
+    const kept = () => page?.root.querySelector('.dl-unsent')?.textContent ?? '';
+    expect(kept()).toContain('Orders base');
+
+    // The same file of the same item, opened again.
+    page?.unmount();
+    ids -= 2;
+    const again = await open({ changes: [] }, refuse);
+    expect(kept()).toContain('Orders base');
+
+    await press(buttonIn(again.root.querySelector('.dl-unsent') as Element, 'Discard'));
+    expect(again.root.querySelector('.dl-unsent')).toBeNull();
+    page?.unmount();
+    ids -= 2;
+    const last = await open({ changes: [] }, refuse);
+    expect(last.root.querySelector('.dl-unsent')).toBeNull();
+  });
+});
+
+describe('a change the person asks for', () => {
+  it('is proposed as a note of the review, and taken back the same way', async () => {
+    const { root, review, placed } = await open({ changes: [] });
+
+    await select(root, 'db');
+    await keydown(box(root, 'db'), 'Delete');
+
+    expect(review.propose).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), {
+      op: 'remove',
+      node: 'db',
+    });
+    expect(placed).toEqual([]);
+  });
+
+  it('is shown from the notes of the round, and undone by taking the note back', async () => {
+    const note: ReviewNote = {
+      id: 7,
+      item: 'k',
+      evidence: ids + 2,
+      text: '',
+      pending: true,
+      anchor: { t: 'proposal', proposal: { op: 'remove', node: 'db', name: 'Postgres' } },
+    };
+    const { root, review } = await open({ changes: [] }, { notesOf: () => [note] });
+
+    expect(box(root, 'db').getAttribute('data-mine')).toBe('removed');
+    await select(root, 'db');
+    await keydown(box(root, 'db'), 'Delete');
+
+    expect(review.withdraw).toHaveBeenCalledExactlyOnceWith(7);
+    expect(review.propose).not.toHaveBeenCalled();
+  });
+
+  it('is not offered on the phone', async () => {
+    const { root, review } = await open({ changes: [] }, { phone: true });
+
+    await select(root, 'db');
+    await keydown(box(root, 'db'), 'Delete');
+
+    expect(review.propose).not.toHaveBeenCalled();
+    expect(root.textContent).not.toContain('Add a box');
+  });
+});
+
+describe('without a pointer', () => {
+  it('keeps the focus in the canvas when what held it closes', async () => {
+    const ask = {
+      to: 'assistant' as const,
+      words: () => '',
+      keep: () => {},
+      send: async () => true,
+    };
+    const { root } = await open({ changes: [] }, { ask });
+
+    await select(root, 'db');
+    const card = () => root.querySelector('.dl-card') as HTMLElement;
+    const button = (label: string) =>
+      [...card().querySelectorAll('button')].find((b) => b.textContent === label);
+    await press(button('Ask about this'));
+    const textarea = card().querySelector('textarea') as HTMLTextAreaElement;
+    await keydown(textarea, 'Escape');
+    expect(document.activeElement?.textContent).toBe('Ask about this');
+
+    const close = card().querySelector<HTMLButtonElement>('.dl-x') as HTMLButtonElement;
+    await act(async () => close.focus());
+    await press(close);
+    expect(document.activeElement?.closest('.dl-root')).not.toBeNull();
+  });
+
+  it('reaches every box and arrow by name', async () => {
+    const { root } = await open({ changes: [] });
+
+    for (const id of ['api', 'db']) expect(box(root, id).tabIndex).toBe(0);
+    expect(box(root, 'db').getAttribute('aria-label')).toContain('Postgres');
+    const arrow = root.querySelector('.dl-edge[role="button"]');
+    expect(arrow?.getAttribute('tabindex')).toBe('0');
+    expect(arrow?.getAttribute('aria-label')).toMatch(/API.*Postgres.*writes/);
+
+    const list = [...root.querySelectorAll('button')].find((b) => b.textContent === 'List');
+    await press(list);
+    const names = [...root.querySelectorAll('.dl-panel button')].map((b) => b.textContent);
+    expect(names.join('|')).toContain('API');
+    expect(names.join('|')).toContain('Postgres');
+    expect(names.join('|')).toMatch(/API → Postgres/);
+  });
+});
+
+describe('a name being typed', () => {
+  // A toast that goes, or the pointer over a box, draws the canvas again: the next key must not
+  // wipe what is written.
+  it.each(['a box', 'an arrow'])('stays as typed while the canvas draws again (%s)', async (of) => {
+    const { root, drawAgain } = await open({ changes: [] });
+
+    if (of === 'a box') {
+      await select(root, 'db');
+      await keydown(box(root, 'db'), 'F2');
+    } else {
+      const arrow = root.querySelector('.dl-edge[role="button"]') as Element;
+      await keydown(arrow, 'Enter');
+      await keydown(arrow, 'F2');
+    }
+    const field = root.querySelector<HTMLInputElement>('.dl-rename') as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    await typeInto(field, 'Po');
+    field.setSelectionRange(2, 2);
+
+    await act(async () => {
+      box(root, 'api').dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerId: 1 }),
+      );
+    });
+    await drawAgain();
+
+    const now = root.querySelector<HTMLInputElement>('.dl-rename') as HTMLInputElement;
+    expect([now.value, now.selectionStart, now.selectionEnd]).toEqual(['Po', 2, 2]);
+  });
+});
+
+describe('while an agent works on the item', () => {
+  const held = { atWork: true, propose: undefined, change: undefined };
+
+  it('moves boxes and offers nothing that would be sent at once', async () => {
+    const { root, review, placed } = await open({ changes: [] }, held);
+
+    expect(root.textContent).toContain('come back when this is handed in');
+    expect(buttonIn(root, 'Add a box')).toBeUndefined();
+    await select(root, 'db');
+    expect(buttonIn(card(root), 'Rename')).toBeUndefined();
+    expect(buttonIn(card(root), 'Remove')).toBeUndefined();
+    expect(card(root).textContent).not.toContain('Connect with…');
+    expect(buttonIn(card(root), 'Add a note')).toBeDefined();
+    await keydown(box(root, 'db'), 'Delete');
+    await keydown(box(root, 'db'), 'F2');
+    expect(root.querySelector('.dl-rename')).toBeNull();
+    expect(review.withdraw).not.toHaveBeenCalled();
+
+    await keydown(box(root, 'db'), 'ArrowRight');
+    expect(placed).toHaveLength(1);
+  });
+
+  it('says nothing of it when nothing is held back', async () => {
+    const { root } = await open({ changes: [] });
+
+    expect(root.textContent).not.toContain('come back when this is handed in');
+  });
+});
+
+describe('something new, changed or taken back', () => {
+  const added: Proposal = { op: 'add-node', id: 'new-x', label: 'Cache', nodeKind: 'service' };
+  const both = (of: number) => [
+    note(7, of, added),
+    note(8, of, { op: 'add-edge', from: 'api', to: 'new-x' }),
+  ];
+  const rename = async (root: HTMLElement, to: string) => {
+    await select(root, 'new-x');
+    await keydown(box(root, 'new-x'), 'F2');
+    const field = root.querySelector<HTMLInputElement>('.dl-rename') as HTMLInputElement;
+    await typeInto(field, to);
+    await keydown(field, 'Enter');
+  };
+
+  it('is renamed in its own note, never taken back and asked for again', async () => {
+    const notes = both(nextFile());
+    const { root, review } = await open({ changes: [] }, { notesOf: () => notes });
+
+    await rename(root, 'Store');
+
+    expect(review.change).toHaveBeenCalledExactlyOnceWith(7, { ...added, label: 'Store' });
+    expect(review.withdraw).not.toHaveBeenCalled();
+    expect(review.propose).not.toHaveBeenCalled();
+  });
+
+  it('asks for nothing more when the change did not take', async () => {
+    const notes = both(nextFile());
+    const { root, review } = await open(
+      { changes: [] },
+      { notesOf: () => notes, change: vi.fn(async () => false) },
+    );
+
+    await rename(root, 'Store');
+
+    expect(review.withdraw).not.toHaveBeenCalled();
+    expect(review.propose).not.toHaveBeenCalled();
+  });
+
+  // What hangs from it goes with it where the notes are kept, for every place it is taken back from.
+  it.each(['the key', 'its card', 'the list'])('is taken back once, from %s', async (from) => {
+    const notes = both(nextFile());
+    const { root, review } = await open({ changes: [] }, { notesOf: () => notes });
+
+    if (from === 'the list') {
+      if (!root.querySelector('.dl-panel')) await press(root.querySelector('.dl-panel-pill'));
+      const row = [...root.querySelectorAll('.dl-asked li')].find((li) =>
+        li.textContent?.includes('Cache'),
+      ) as HTMLElement;
+      await press(buttonIn(row, 'Undo'));
+    } else {
+      await select(root, 'new-x');
+      if (from === 'the key') await keydown(box(root, 'new-x'), 'Delete');
+      else await press(buttonIn(card(root), 'Undo'));
+    }
+
+    expect(review.withdraw).toHaveBeenCalledExactlyOnceWith(7);
+    expect(review.propose).not.toHaveBeenCalled();
+  });
+
+  // One call, so one question asks about all of them.
+  it('goes with the others taken out in the same stroke, in one call', async () => {
+    const id = nextFile();
+    const other: Proposal = { op: 'add-node', id: 'new-y', label: 'Queue', nodeKind: 'service' };
+    const notes = [note(7, id, added), note(9, id, other)];
+    const { root, review } = await open({ changes: [] }, { notesOf: () => notes });
+
+    await select(root, 'new-x');
+    await keydown(box(root, 'new-y'), 'Enter', { shiftKey: true });
+    await keydown(box(root, 'new-y'), 'Delete');
+
+    expect(review.withdraw).toHaveBeenCalledExactlyOnceWith(7, 9);
+  });
+});
+
+describe('an addition asked for on an earlier round', () => {
+  const earlier = (proposal: Proposal) => [note(3, 1, proposal, { pending: false, round: 1 })];
+  const cases: [string, Proposal, boolean][] = [
+    ['a box now there', { op: 'add-node', id: 'db', label: 'Database' }, true],
+    ['a box now there under its name', { op: 'add-node', id: 'new-q', label: 'Postgres' }, true],
+    ['a box still missing', { op: 'add-node', id: 'new-q', label: 'Cache' }, false],
+    ['an arrow now there', { op: 'add-edge', from: 'api', to: 'db' }, true],
+    ['an arrow still missing', { op: 'add-edge', from: 'db', to: 'api' }, false],
+  ];
+
+  it.each(cases)('says %s is there or says nothing of it', async (_, proposal, there) => {
+    const notes = earlier(proposal);
+    const { root } = await open({ changes: [], was: doc }, { notesOf: () => notes });
+    if (!root.querySelector('.dl-panel')) await press(root.querySelector('.dl-panel-pill'));
+
+    const said = root.querySelector('.dl-panel')?.textContent ?? '';
+    expect(said).not.toContain('This place changed');
+    expect(said.includes('Already there')).toBe(there);
+  });
+});
+
+describe('a comparison that could not be read', () => {
+  it.each([
+    ['offline', 'No connection to Otea'],
+    ['newer', 'A newer version of this diagram was handed in'],
+  ] as const)('says it is %s', async (diagram, words) => {
+    const { root } = await open({ changes: [], diagram });
+
+    expect(root.textContent).toContain(words);
+    expect(root.textContent).not.toContain('could not be read');
+    expect(root.textContent).not.toContain('The structure did not change');
+  });
+});
+
+describe('an arrangement that could not be read', () => {
+  it('is never written over by a box moved', async () => {
+    const { root, placed } = await open({ changes: [], layout: 'unreadable' });
+
+    await select(root, 'api');
+    await keydown(box(root, 'api'), 'ArrowRight');
+
+    expect(placed).toEqual([]);
+  });
+});
+
+describe('joining two boxes without a pointer', () => {
+  it('is asked for from the card', async () => {
+    const { root, review } = await open({ changes: [] });
+
+    await select(root, 'db');
+    await press(buttonIn(card(root), 'Connect with…'));
+    const choice = [...document.querySelectorAll('[role^="menuitem"]')].find(
+      (b) => b.textContent === 'API',
+    );
+    await press(choice);
+    // A menu shows the choice a moment before it acts on it.
+    await act(async () => new Promise((done) => setTimeout(done, 200)));
+
+    expect(review.propose).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), {
+      op: 'add-edge',
+      from: 'db',
+      to: 'api',
+      style: 'sync',
+    });
+  });
+});
+
+describe('a question being typed', () => {
+  it('does not lay the diagram out again', async () => {
+    const ask = {
+      to: 'assistant' as const,
+      words: () => '',
+      keep: () => {},
+      send: async () => true,
+    };
+    const notes = [note(9, nextFile(), { op: 'remove', node: 'db' })];
+    const { root, drawAgain } = await open(
+      { changes: [], was: doc },
+      { ask, notesOf: () => notes },
+    );
+    await select(root, 'db');
+    await press(buttonIn(card(root), 'Ask about this'));
+    const before = vi.mocked(arrange).mock.calls.length;
+
+    await typeInto(card(root).querySelector('textarea'), 'why');
+    await drawAgain();
+
+    expect(vi.mocked(arrange).mock.calls.length).toBe(before);
+  });
+});
+
+describe('where a question goes, said on its card', () => {
+  it.each([
+    ['no assistant is connected', { to: 'assistant', unheard: true }, 'read when one connects'],
+    ['no agent holds the item', { to: 'agent' }, 'the one that takes it reads'],
+  ] as const)('says %s', async (_, to, words) => {
+    const ask = { ...to, words: () => '', keep: () => {}, send: async () => true };
+    const { root } = await open({ changes: [] }, { ask });
+
+    await select(root, 'db');
+    await press(buttonIn(card(root), 'Ask about this'));
+
+    expect(card(root).querySelector('.dl-hint')?.textContent).toContain(words);
+  });
+});
+
+describe('where nothing can be taken back', () => {
+  it.each([
+    ['the review cannot withdraw', { withdraw: undefined }],
+    ['this note cannot be', { canWithdraw: () => false }],
+  ])('offers no Undo and no Remove when %s', async (_, api) => {
+    const notes = [
+      note(9, nextFile(), { op: 'remove', node: 'db' }),
+      note(
+        10,
+        nextFile(),
+        { op: 'remove', node: 'db' },
+        {
+          anchor: { t: 'node', node: 'db' },
+          text: 'why',
+        },
+      ),
+    ];
+    const { root } = await open(
+      { changes: [] },
+      { phone: true, propose: undefined, notesOf: () => notes, ...api },
+    );
+
+    await select(root, 'db');
+
+    expect(card(root).textContent).toContain('why');
+    expect(buttonIn(card(root), 'Undo')).toBeUndefined();
+    expect(buttonIn(card(root), 'Remove')).toBeUndefined();
+  });
+});
+
+describe('a place of a diagram, as a note keeps it', () => {
+  it('keeps an arrow and a proposal as what they are', () => {
+    const rounds = { round: 1 };
+    expect(placeFrom({ t: 'edge', edge: 'e1' }, rounds)).toMatchObject({
+      kind: 'edge',
+      edge: 'e1',
+    });
+    expect(
+      placeFrom({ t: 'proposal', proposal: { op: 'rename', node: 'db', to: 'DB' } }, rounds),
+    ).toMatchObject({ kind: 'proposal', op: 'rename', node: 'db', to: 'DB' });
+  });
+});

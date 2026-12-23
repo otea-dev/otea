@@ -14,6 +14,8 @@ export type Left = {
   flagged: number;
   // Notes left in this review that have not gone with a send-back.
   notes: number;
+  // Questions written and not sent: no send-back takes them.
+  questions?: number;
   // Verdicts given on this device that have not reached the computer.
   verdicts?: number;
   // Otea does not know yet what is left to see.
@@ -36,6 +38,7 @@ export function leftLine(left: Left): string | null {
     );
   else if (left.flagged > 0) parts.push(rv('left.flagged', { count: left.flagged }));
   else if (left.notes > 0) parts.push(rv('left.notes', { count: left.notes }));
+  if (left.questions) parts.push(rv('left.questions', { count: left.questions }));
   if (left.verdicts) parts.push(rv('left.verdicts', { count: left.verdicts }));
   return parts.length > 0 ? parts.map((part) => `${part}.`).join(' ') : null;
 }
@@ -61,6 +64,7 @@ const worse = (now: Left, then: Left): boolean =>
   now.unseen > then.unseen ||
   now.flagged > then.flagged ||
   now.notes > then.notes ||
+  (now.questions ?? 0) > (then.questions ?? 0) ||
   (now.verdicts ?? 0) > (then.verdicts ?? 0);
 
 // What a press on Aprobar does: 'ask' says the line (the first press, or something more is left

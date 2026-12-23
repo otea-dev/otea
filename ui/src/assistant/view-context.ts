@@ -85,9 +85,11 @@ export function contextWords(
     case 'item': {
       const id = context.items?.[0] ?? '';
       const item = data.items.find((each) => each.id === id);
-      if (!item) return { text: id, to: id ? { item: id } : null };
+      // The chip says all that is sent: the part of the item the words are about, too.
+      const about = context.about ? ` · ${context.about}` : '';
+      if (!item) return { text: `${id}${about}`, to: id ? { item: id } : null };
       if (options.state === false)
-        return { text: `${item.id} · ${item.title}`, to: { item: item.id } };
+        return { text: `${item.id} · ${item.title}${about}`, to: { item: item.id } };
       const state = stateWord(data.typeOf(item), item.state);
       const turn =
         item.turn === 'human'
@@ -96,7 +98,7 @@ export function contextWords(
             ? t('turn.agent', { agent: item.lease.holder })
             : '';
       return {
-        text: `${item.id} · ${item.title} (${turn ? `${state} · ${turn}` : state})`,
+        text: `${item.id} · ${item.title} (${turn ? `${state} · ${turn}` : state})${about}`,
         to: { item: item.id },
       };
     }

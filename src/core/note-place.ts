@@ -5,6 +5,8 @@
 // `seconds`, `x` and `y`) are read as the place they meant, never rewritten (`placeOf`). The agent reads
 // every note as «file · place · text», from `noteLine`.
 
+import { quoteAgent } from './quote.ts';
+
 export type Box = { x: number; y: number; w: number; h: number };
 
 export type Place =
@@ -28,15 +30,83 @@ export type Place =
   | { kind: 'path'; path: string; value?: string }
   // A moment of a recording or a GIF, and the frame, and a box drawn on it (round: the one it is of).
   | { kind: 'time'; seconds: number; frame?: number; round?: number; box?: Box }
-  | { kind: 'node'; node: string }
+  // A box of a diagram: its id (or its label, as pinned on the drawing), and its name when Otea
+  // could tell it from the file.
+  | { kind: 'node'; node: string; name?: string }
   // The whole file.
   | { kind: 'item' };
 
-export type PlaceKind = Place['kind'];
+export type EdgeStyle = 'sync' | 'async' | 'secret';
+
+// A proposed arrow has no id in the format: a note on one names it by its two ends.
+export const proposedArrowId = (arrow: { from: string; to: string }): string =>
+  `new:${arrow.from}->${arrow.to}`;
+
+// What the person proposes for a diagram. The names (`name`, `fromName`, `zoneName`...) and what was
+// there (`was`, `fromZone`) are Otea's reading of the file when the note was left
+// (core/diagram.ts, `placeOnDiagram`); what the person wrote is in `label`, `to` and `nodeKind`.
+export type Proposal =
+  | {
+      op: 'add-edge';
+      from: string;
+      to: string;
+      label?: string;
+      style?: EdgeStyle;
+      fromName?: string;
+      toName?: string;
+    }
+  | {
+      op: 'add-node';
+      id?: string;
+      label: string;
+      nodeKind?: string;
+      zone?: string;
+      zoneName?: string;
+    }
+  | { op: 'remove'; node?: string; edge?: string; zone?: string; name?: string }
+  | {
+      op: 'rename';
+      node?: string;
+      edge?: string;
+      zone?: string;
+      name?: string;
+      to: string;
+      was?: string;
+    }
+  // A box to another zone, or out of all of them (no `zone`).
+  | {
+      op: 'move-zone';
+      node: string;
+      zone?: string;
+      name?: string;
+      zoneName?: string;
+      fromZone?: string;
+      fromZoneName?: string;
+    };
+
+// The places only a diagram has: an arrow, and a change the person proposes.
+export type DiagramPlace =
+  { kind: 'edge'; edge: string; name?: string } | ({ kind: 'proposal' } & Proposal);
+
+// Everything a note can be kept on. `Place` is what a viewer points at (`placeOf`).
+export type AnyPlace = Place | DiagramPlace;
+
+export type PlaceKind = AnyPlace['kind'];
 
 // A line quoted, or a node named, as seen: trimmed, and never longer than an agent needs to find it.
 export const QUOTE_MAX = 200;
 export const NODE_MAX = 120;
+
+// The id of a box, an arrow or a zone of a diagram.
+export const ID_LENGTH = 64;
+export const DIAGRAM_ID = new RegExp(`^[\\p{L}\\p{N}_.:#>-]{1,${ID_LENGTH}}$`, 'u');
+
+// A box or zone as a sentence names it: its name, which is the agent's, quoted, with the id when the
+// name does not say it. With no name, the id.
+export const boxNamed = (id: string, name: string | undefined): string =>
+  name === undefined
+    ? id
+    : `${quoteAgent(name)}${name.toLowerCase() === id.toLowerCase() ? '' : ` [${id}]`}`;
 
 const tenth = (n: number) => Math.round(n * 10) / 10;
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -80,12 +150,94 @@ export const PLACE_KINDS: readonly PlaceKind[] = [
   'path',
   'time',
   'node',
+  'edge',
+  'proposal',
   'item',
 ];
 
+const PROPOSAL_OPS = ['add-edge', 'add-node', 'remove', 'rename', 'move-zone'] as const;
+
+// The fields a proposal keeps, by the longest each may be: ids of the diagram, the person's words,
+// and the names Otea read (an arrow's: its two ends and what it says, quoted).
+const ID_MAX = 140;
+const NAME_MAX = 600;
+
+const kept = (
+  raw: Record<string, unknown>,
+  keys: readonly string[],
+  max: number,
+): Record<string, string> =>
+  Object.fromEntries(
+    keys.flatMap((key) => {
+      const value = clip(raw[key], max);
+      return value === undefined ? [] : [[key, value]];
+    }),
+  );
+
+function proposalOf(raw: Record<string, unknown>): { place: DiagramPlace } | { error: string } {
+  const bad = (why: string) => ({ error: `a proposal place ${why}` });
+  const { op, style } = raw;
+  if (!PROPOSAL_OPS.includes(op as (typeof PROPOSAL_OPS)[number]))
+    return bad(`has an op: one of ${PROPOSAL_OPS.join(', ')}`);
+  const has = (key: string) => clip(raw[key], ID_MAX) !== undefined;
+  const targets = ['node', 'edge', 'zone'].filter(has).length;
+  if (op === 'add-edge') {
+    if (!has('from') || !has('to')) return bad('adds a connection from a node to a node');
+    if (style !== undefined && style !== 'sync' && style !== 'async' && style !== 'secret')
+      return bad('has a style: sync, async or secret');
+  }
+  if (op === 'add-node' && !has('label')) return bad('adds a box with a label');
+  // A zone given as nothing or as a number is not «no zone»: it would take the box out of its own.
+  if ((op === 'add-node' || op === 'move-zone') && raw.zone !== undefined && !has('zone'))
+    return bad('names its zone by the zone’s id, or names none');
+  const { id } = raw;
+  if (
+    op === 'add-node' &&
+    id !== undefined &&
+    !(typeof id === 'string' && DIAGRAM_ID.test(id.trim()))
+  )
+    return bad(`has an id of 1 to ${ID_LENGTH} letters, digits or _ . : - # >`);
+  if ((op === 'remove' || op === 'rename') && targets !== 1)
+    return bad(`says what to ${op}: one node, edge or zone`);
+  if (op === 'rename' && !has('to')) return bad('renames to a new name');
+  if (op === 'move-zone' && !has('node')) return bad('moves a node');
+  const keys: Readonly<Record<string, readonly [readonly string[], readonly string[]]>> = {
+    'add-edge': [
+      ['from', 'to'],
+      ['label', 'fromName', 'toName'],
+    ],
+    'add-node': [
+      ['id', 'zone'],
+      ['label', 'nodeKind', 'zoneName'],
+    ],
+    remove: [['node', 'edge', 'zone'], ['name']],
+    rename: [
+      ['node', 'edge', 'zone'],
+      ['name', 'to', 'was'],
+    ],
+    'move-zone': [
+      ['node', 'zone', 'fromZone'],
+      ['name', 'zoneName', 'fromZoneName'],
+    ],
+  };
+  const [ids, words] = keys[op as string] ?? [[], []];
+  return {
+    place: {
+      kind: 'proposal',
+      op,
+      ...kept(raw, ids, ID_MAX),
+      ...kept(raw, words, NAME_MAX),
+      ...(op === 'add-edge' && style !== undefined ? { style } : {}),
+    } as DiagramPlace,
+  };
+}
+
 // What an input says it is: a place, or why it is none. Everything is checked (the person's page, an
 // agent's call and a stored note all pass through here), and what is kept is clipped and rounded.
-export function parsePlace(raw: unknown): { place: Place } | { error: string } {
+// What a viewer points at stays what a viewer points at.
+export function parsePlace(raw: Place): { place: Place } | { error: string };
+export function parsePlace(raw: unknown): { place: AnyPlace } | { error: string };
+export function parsePlace(raw: unknown): { place: AnyPlace } | { error: string } {
   if (!isObject(raw) || typeof raw.kind !== 'string')
     return { error: `a place has a kind: one of ${PLACE_KINDS.join(', ')}` };
   const bad = (why: string) => ({ error: `a ${raw.kind} place ${why}` });
@@ -179,8 +331,20 @@ export function parsePlace(raw: unknown): { place: Place } | { error: string } {
     }
     case 'node': {
       const node = clip(raw.node, NODE_MAX);
-      return node === undefined ? bad('needs the node') : { place: { kind: 'node', node } };
+      const name = clip(raw.name, NAME_MAX);
+      return node === undefined
+        ? bad('needs the node')
+        : { place: { kind: 'node', node, ...(name === undefined ? {} : { name }) } };
     }
+    case 'edge': {
+      const edge = clip(raw.edge, ID_MAX);
+      const name = clip(raw.name, NAME_MAX);
+      return edge === undefined
+        ? bad('needs the edge')
+        : { place: { kind: 'edge', edge, ...(name === undefined ? {} : { name }) } };
+    }
+    case 'proposal':
+      return proposalOf(raw);
     case 'item':
       return { place: { kind: 'item' } };
     default:
@@ -203,11 +367,22 @@ export type LegacyFields = {
   h?: number;
 };
 
-export type PlacedAnchor = LegacyFields & { place?: Place };
+export type PlacedAnchor = LegacyFields & { place?: AnyPlace };
 
-// The place of a note's anchor: the typed one it was saved with, else the one its old fields mean.
+// A node as a viewer pins it: by its label when Otea read one.
+const pin = (node: string): Place => ({ kind: 'node', node });
+
+// Where a viewer points for a note: the place it was saved with, else the one its old fields mean.
+// An arrow and a change proposed on a diagram have no pin of their own yet: the box a proposal is
+// about, by its id, else the whole file.
 export function placeOf(anchor: PlacedAnchor): Place {
-  if (anchor.place) return anchor.place;
+  const { place } = anchor;
+  if (place) {
+    if (place.kind === 'edge') return { kind: 'item' };
+    if (place.kind === 'proposal')
+      return 'node' in place && place.node !== undefined ? pin(place.node) : { kind: 'item' };
+    return place.kind === 'node' ? pin(place.name ?? place.node) : place;
+  }
   const { seconds, line, quote, node, page, x, y, w, h } = anchor;
   if (seconds !== undefined) {
     const box =
@@ -234,7 +409,7 @@ export function placeOf(anchor: PlacedAnchor): Place {
 }
 
 // The old fields a place implies, so what reads them (otea crop, today's desk) keeps working.
-export function legacyOf(place: Place): LegacyFields {
+export function legacyOf(place: AnyPlace): LegacyFields {
   switch (place.kind) {
     case 'zone':
       return {
@@ -253,7 +428,7 @@ export function legacyOf(place: Place): LegacyFields {
         ...(place.box ? { x: place.box.x, y: place.box.y, w: place.box.w, h: place.box.h } : {}),
       };
     case 'node':
-      return { node: place.node };
+      return { node: place.name ?? place.node };
     default:
       return {};
   }
@@ -271,9 +446,78 @@ export function moment(seconds: number): string {
 const pct = (n: number) => `${Math.round(n * 10) / 10}`;
 const said = (text: string) => `"${text}"`;
 
+// An arrow’s name comes quoted already (core/diagram.ts): ends and label.
+const connection = (edge: string, name: string | undefined) =>
+  name === undefined ? `connection ${edge}` : `connection ${name} (id ${edge})`;
+
+// What the person proposes, as one sentence an agent can act on.
+function proposalText(change: Proposal): string {
+  switch (change.op) {
+    case 'add-edge': {
+      const label = change.label === undefined ? '' : `, labelled ${said(change.label)}`;
+      const style =
+        change.style === undefined || change.style === 'sync' ? '' : ` (${change.style})`;
+      return `New connection: ${boxNamed(change.from, change.fromName)} → ${boxNamed(change.to, change.toName)}${label}${style}`;
+    }
+    case 'add-node': {
+      const kind = change.nodeKind === undefined ? '' : ` (${change.nodeKind})`;
+      const zone =
+        change.zone === undefined ? '' : ` in zone ${boxNamed(change.zone, change.zoneName)}`;
+      const id =
+        change.id === undefined || change.id.toLowerCase() === change.label.toLowerCase()
+          ? ''
+          : ` [id ${change.id}]`;
+      return `New box ${said(change.label)}${kind}${zone}${id}`;
+    }
+    case 'move-zone': {
+      const box = `box ${boxNamed(change.node, change.name)}`;
+      const from =
+        change.fromZone === undefined ? undefined : boxNamed(change.fromZone, change.fromZoneName);
+      if (change.zone === undefined)
+        return `Move ${box} out of ${from === undefined ? 'its zone' : `zone ${from}`}`;
+      const left = from === undefined ? 'into' : `from zone ${from} to`;
+      return `Move ${box} ${left} zone ${boxNamed(change.zone, change.zoneName)}`;
+    }
+    default: {
+      const target =
+        change.node !== undefined
+          ? `box ${boxNamed(change.node, change.name)}`
+          : change.zone !== undefined
+            ? `zone ${boxNamed(change.zone, change.name)}`
+            : connection(change.edge ?? '', change.name);
+      if (change.op === 'remove') return `Remove ${target}`;
+      if (change.edge === undefined) return `Rename ${target} to ${said(change.to)}`;
+      const was = change.was === undefined ? '' : ` from ${quoteAgent(change.was)}`;
+      return `Relabel ${target}${was} to ${said(change.to)}`;
+    }
+  }
+}
+
+// The person's own words in a proposed change: what a box or an arrow is to say, and its kind.
+export function proposalWords(place: AnyPlace | undefined): string[] {
+  if (place?.kind !== 'proposal') return [];
+  const words =
+    place.op === 'add-node'
+      ? [place.label, place.nodeKind]
+      : place.op === 'add-edge'
+        ? [place.label]
+        : place.op === 'rename'
+          ? [place.to]
+          : [];
+  return words.filter((each): each is string => each !== undefined);
+}
+
+// A place of a diagram Otea could name, which says by itself what the note is about; else undefined.
+export function diagramSaid(anchor: PlacedAnchor): string | undefined {
+  const { place } = anchor;
+  if (!place) return undefined;
+  if (place.kind === 'edge' || place.kind === 'proposal') return placeText(place);
+  return place.kind === 'node' && place.name !== undefined ? placeText(place) : undefined;
+}
+
 // The place alone, in the agent's words: «line 12 (new side): "const port = 3000;"», «zone x 20–45%, y
 // 30–60.5% (from the top left)». `crop` is the command that cuts a zone out, said beside it.
-export function placeText(place: Place, crop?: string): string {
+export function placeText(place: AnyPlace, crop?: string): string {
   switch (place.kind) {
     case 'zone': {
       const page = place.page === undefined ? '' : `page ${place.page}, `;
@@ -317,7 +561,13 @@ export function placeText(place: Place, crop?: string): string {
       return `${moment(place.seconds)}${frame}${round}${box}`;
     }
     case 'node':
-      return `node ${said(place.node)}`;
+      return place.name === undefined
+        ? `node ${said(place.node)}`
+        : `box ${boxNamed(place.node, place.name)}`;
+    case 'edge':
+      return connection(place.edge, place.name);
+    case 'proposal':
+      return proposalText(place);
     case 'item':
       return 'the whole file';
   }
@@ -336,7 +586,7 @@ export function noteWhere(anchor: NoteOn, options: { crop?: string } = {}): stri
   const part = anchor.partName ? ` (${anchor.partName})` : '';
   const round = anchor.round === undefined ? '' : `, drawn on round ${anchor.round}`;
   // A source file handed in whole is its own file: it is not named a second time.
-  let place = placeOf(anchor);
+  let place: AnyPlace = anchor.place ?? placeOf(anchor);
   if (place.kind === 'lines' && place.file === anchor.filename) {
     const { file: _itself, ...rest } = place;
     place = rest;
@@ -344,10 +594,13 @@ export function noteWhere(anchor: NoteOn, options: { crop?: string } = {}): stri
   return `${anchor.filename}${part} · ${placeText(place, options.crop)}${round}`;
 }
 
-// The one line a note is read as: «file · place · text», or just the text when it is on no file.
+// The one line a note is read as: «file · place · text», or just the text when it is on no file. A
+// change proposed on a diagram may come with no words: its place says it.
 export function noteLine(
   note: { text: string; anchor?: NoteOn | undefined },
   options: { crop?: string } = {},
 ): string {
-  return note.anchor ? `${noteWhere(note.anchor, options)} · ${note.text}` : note.text;
+  if (!note.anchor) return note.text;
+  const where = noteWhere(note.anchor, options);
+  return note.text.trim() === '' ? where : `${where} · ${note.text}`;
 }

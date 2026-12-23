@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import {
   addedLines,
   addedSince,
@@ -150,6 +150,48 @@ function Drawing({
   );
 }
 
+// The drawing in the item's column. Wider than the column at the size its words are read at, it
+// starts at what this version adds, or at the start of the flow, and says that a part is shown.
+function Stage({ diagram, previous }: { diagram: Diagram; previous: Diagram | undefined }) {
+  const stage = useRef<HTMLDivElement>(null);
+  const placed = useRef(false);
+  const [part, setPart] = useState(false);
+  useEffect(() => {
+    const el = stage.current;
+    const svg = el?.querySelector('svg');
+    if (!el || !svg) return;
+    const measure = () => {
+      const over = el.scrollWidth > el.clientWidth + 1;
+      setPart(over);
+      // Once: where the person scrolled to is theirs.
+      if (!over || placed.current) return;
+      const drawing = layoutDiagram(diagram);
+      const added = addedSince(diagram, previous).nodes;
+      const pointed = new Set(diagram.edges.map(({ to }) => to));
+      const fresh = drawing.nodes.find(({ id }) => added.has(id));
+      const first = fresh ?? drawing.nodes.find(({ id }) => !pointed.has(id)) ?? drawing.nodes[0];
+      if (!first) return;
+      placed.current = true;
+      const k = svg.getBoundingClientRect().width / drawing.width;
+      el.scrollLeft = fresh ? (first.x + first.w / 2) * k - el.clientWidth / 2 : first.x * k - 16;
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [diagram, previous]);
+  return (
+    <>
+      {part ? (
+        <p className="dg-changed t-cap">{t('diagram.part', { count: diagram.nodes.length })}</p>
+      ) : null}
+      <div ref={stage} className="dg-stage well">
+        <Drawing diagram={diagram} previous={previous} />
+      </div>
+    </>
+  );
+}
+
 function Source({ text, added, failed }: { text: string; added: Set<number>; failed?: number }) {
   return (
     <pre className="dg-source">
@@ -270,9 +312,7 @@ function Version({
       {view === 'source' ? (
         <Source text={text.text} added={lines} />
       ) : (
-        <div className="dg-stage well">
-          <Drawing diagram={parsed.diagram} previous={previousDiagram} />
-        </div>
+        <Stage diagram={parsed.diagram} previous={previousDiagram} />
       )}
       {before && (names.length > 0 || added.edges.size > 0) ? (
         <p className="dg-changed t-cap">

@@ -1,9 +1,11 @@
 import { useEffect, useId, useState } from 'react';
 import { moment, type NoteAnchor } from '../../../../src/core/board/notes.ts';
+import { placeOf } from '../../../../src/core/note-place.ts';
 import { isFreed } from '../../components/evidence/Freed.tsx';
 import { notePick, pickWords, READ_AT } from '../../components/evidence/reader-pick.ts';
 import { seekVideo } from '../../components/evidence/video-moment.ts';
 import { NoteText } from '../../components/NoteText.tsx';
+import { noteSaid } from '../../components/review/diagram-say.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { AgentMark, Icon } from '../../kit/index.ts';
@@ -125,8 +127,10 @@ function Cite({ anchor, evidence }: { anchor: NoteAnchor; evidence: Evidence | u
       }
       onClick={() => {
         // The typed place too: a cell or a path says where only there.
-        const cited =
-          anchor.place && !['item', 'time'].includes(anchor.place.kind) ? anchor.place : undefined;
+        // An arrow or a proposed change has no pin of its own: the box it is about, else the file.
+        const drawn = anchor.place?.kind === 'edge' || anchor.place?.kind === 'proposal';
+        const at = drawn ? placeOf(anchor) : anchor.place;
+        const cited = at && !['item', 'time'].includes(at.kind) ? at : undefined;
         if (inside || cited) {
           const pick = { ...inside, ...(cited ? { cited } : {}) };
           window.dispatchEvent(
@@ -183,7 +187,7 @@ function Exchange({
       </div>
       <div className={open ? 'nt-msg you open' : 'nt-msg you'}>
         {note.anchor ? <Cite anchor={note.anchor} evidence={cited} /> : null}
-        <NoteText className="nt-q" text={note.text} />
+        <NoteText className="nt-q" text={noteSaid(note.text, note.anchor?.place)} />
         <div className="by">
           {open ? (
             <>

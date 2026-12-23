@@ -13,11 +13,11 @@ function memory() {
 // before an update, or the file was never stored and the server dropped it. A reload brings the
 // page of the version that runs; a broken reader is the alternative.
 describe('a lazy file the page cannot load', () => {
-  function setup() {
+  function setup(unsent?: () => boolean) {
     const win = Object.assign(new EventTarget(), { location: { reload: vi.fn() } });
     const store = memory();
     let clock = 1_000_000;
-    reloadOnPreloadError(win, store, () => clock);
+    reloadOnPreloadError(win, store, () => clock, unsent);
     const fail = () => {
       const event = new Event('vite:preloadError', { cancelable: true });
       win.dispatchEvent(event);
@@ -32,6 +32,14 @@ describe('a lazy file the page cannot load', () => {
 
     expect(win.location.reload).toHaveBeenCalledTimes(1);
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('never reloads a page that holds words not sent: the error shows as it is', () => {
+    const { win, fail } = setup(() => true);
+    const event = fail();
+
+    expect(win.location.reload).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
   });
 
   it('never reloads in a loop: past the cap the error shows as it is', () => {
