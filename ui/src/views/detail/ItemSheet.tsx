@@ -548,6 +548,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     button: HTMLButtonElement;
     open: boolean;
     below: number | null;
+    // The hand-in on screen at the press: what goes with the words, however long they take.
+    on: string | undefined;
   } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const phoneRoot = useRef<HTMLDivElement>(null);
@@ -561,7 +563,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       return;
     }
     const below = root.current?.querySelector('.d-details')?.getBoundingClientRect().top ?? null;
-    setNotes({ choice, button, open: true, below: notes ? null : below });
+    setNotes({ choice, button, open: true, below: notes ? null : below, on: item.handIn });
   };
   // The note to the agent at work, drawn from «Dejar una nota» as the notes form is.
   const [noting, setNoting] = useState<{
@@ -647,7 +649,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     const kind = c.deliver ? 'deliver' : c.move.closes === 'done' ? 'close' : c.kind;
     setNotes({ ...notes, open: false });
     app
-      .move(item.id, c.move.to, text, toastOf(kind, item.title, word(c.move.to)))
+      .move(
+        item.id,
+        c.move.to,
+        text,
+        toastOf(kind, item.title, word(c.move.to)),
+        undefined,
+        notes.on,
+      )
       .catch((error: unknown) => {
         // The words were taken out of the box when they were sent: a move that did not go keeps
         // them, as a capture does after a failed save, and the person is told it did not go

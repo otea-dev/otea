@@ -782,7 +782,8 @@ function CompareView({
   );
 }
 
-type Asking = { choice: MoveChoice; open: boolean };
+// `on`: the hand-in on screen at the press, which goes with the words however long they take.
+type Asking = { choice: MoveChoice; open: boolean; on: string | undefined };
 
 export function PhoneItem(p: PhoneItemProps) {
   const app = useApp();
@@ -957,19 +958,19 @@ export function PhoneItem(p: PhoneItemProps) {
   const roundNotes = leave ? (p.notes?.of(leave.round) ?? []) : [];
   const noteWords = countWords(roundNotes);
 
-  const make = (c: MoveChoice, reason = '', made?: PickMade) => {
+  const make = (c: MoveChoice, reason = '', made?: PickMade, on?: string) => {
     const kind = c.deliver ? 'deliver' : c.move.closes === 'done' ? 'close' : c.kind;
     const choice = made
       ? { option: made.option, ...(made.comment ? { comment: made.comment } : {}) }
       : undefined;
     app
-      .move(item.id, c.move.to, reason, toastOf(kind, item.title, word(c.move.to)), choice)
+      .move(item.id, c.move.to, reason, toastOf(kind, item.title, word(c.move.to)), choice, on)
       .then(() => p.onClose())
       .catch((error: unknown) => setRefused(refusalOf(error, t('sheet.refused'))));
   };
   const ask = (c: MoveChoice) => {
     setText('');
-    setAsking({ choice: c, open: true });
+    setAsking({ choice: c, open: true, on: item.handIn });
   };
   // Keys held down and the clicks of a double-tap are no second press of a held move.
   const keys = useHeldKey();
@@ -991,7 +992,7 @@ export function PhoneItem(p: PhoneItemProps) {
   const send = () => {
     if (!asking || (!text.trim() && !bare)) return;
     setAsking({ ...asking, open: false });
-    make(asking.choice, text.trim());
+    make(asking.choice, text.trim(), undefined, asking.on);
   };
 
   // The note takes the focus as the sheet rises, so the keyboard comes up with it.
