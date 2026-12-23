@@ -1,0 +1,66 @@
+{
+  "version": "0.26.0",
+  "date": "2026-12-23",
+  "en": {
+    "title": "A new review, diagrams you can touch, and your voice",
+    "news": [
+      {
+        "title": "Reviewing, on one screen",
+        "text": "Every file of the round in one place, with what changed outlined. Say of each one whether it is fine or has to change, leave notes on the exact spot, and decide once. On the desk and the phone."
+      },
+      {
+        "title": "Diagrams that are alive",
+        "text": "An agent hands in a diagram and you move its boxes, see what changed since the last round and propose changes by drawing them. You choose its shapes, colors and icons, once for all or box by box."
+      },
+      {
+        "title": "Talk instead of typing",
+        "text": "Press the microphone in the assistant's box, in a note or when you send something back, and your words appear as you speak. Your computer writes them, for your phone too, and Otea never saves the audio."
+      },
+      {
+        "title": "Updating, without surprises",
+        "text": "The app tells you before restarting which agents were waiting, so you know which to start again. On Windows the installer now looks like Otea and stays in sight until it opens."
+      },
+      {
+        "title": "A session for each browser",
+        "text": "Each browser where you open your desk has its own session. In Settings you see them all and can close any of them."
+      }
+    ],
+    "fixes": [
+      "What you approve is exactly what you saw, also when you approve several at once.",
+      "What an agent hands in stays as it was handed in, and Otea tells you if a stored file ever changes.",
+      "Two captures taken at different sizes no longer mark everything as changed: the review says why.",
+      "On Linux, changing the clock no longer makes an agent at work look gone."
+    ]
+  },
+  "es": {
+    "title": "Una revisión nueva, diagramas que puedes tocar y tu voz",
+    "news": [
+      {
+        "title": "Revisar, en una sola pantalla",
+        "text": "Todos los archivos de la ronda en un lugar, con lo que cambió marcado. Di de cada uno si está bien o hay que cambiarlo, deja notas en el punto exacto y decide una vez. En el escritorio y en el teléfono."
+      },
+      {
+        "title": "Diagramas vivos",
+        "text": "Un agente te entrega un diagrama y tú mueves las cajas, ves qué cambió desde la ronda anterior y propones cambios dibujándolos. Eliges formas, colores e íconos, para todos o caja por caja."
+      },
+      {
+        "title": "Habla en vez de escribir",
+        "text": "Toca el micrófono en la caja del asistente, en una nota o al devolver, y tus palabras aparecen mientras hablas. Las escribe tu computadora, también para el teléfono, y Otea nunca guarda el audio."
+      },
+      {
+        "title": "Actualizar, sin sorpresas",
+        "text": "Antes de reiniciar, la app te dice qué agentes estaban esperando, para que sepas cuáles volver a iniciar. En Windows, el instalador ahora se ve como Otea y queda a la vista hasta que abre."
+      },
+      {
+        "title": "Una sesión para cada navegador",
+        "text": "Cada navegador donde abres tu escritorio tiene su propia sesión. En Ajustes las ves todas y puedes cerrar la que quieras."
+      }
+    ],
+    "fixes": [
+      "Lo que apruebas es exactamente lo que viste, también cuando apruebas varias tareas a la vez.",
+      "Lo que entrega un agente se conserva tal como lo entregó, y Otea te avisa si un archivo guardado cambia.",
+      "Dos capturas tomadas con tamaños distintos ya no marcan todo como cambiado: la revisión dice por qué.",
+      "En Linux, cambiar la hora ya no hace que un agente que trabaja parezca ausente."
+    ]
+  }
+}
