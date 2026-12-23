@@ -40,19 +40,34 @@ function fetchText(url: string): Promise<string> {
   return entry.text;
 }
 
+// The most of a text file the review draws. Past it the page stops for seconds at a time (20 MB of
+// Markdown held a desk for two and a half minutes, and four such files closed a phone's tab), so it
+// is not asked for: the view says so and offers the whole file. JSON, prose and a diagram are worked
+// out whole before anything shows, and bear less than a table or a source file.
+const WHOLE = /\.(json|md|markdown|mmd|mermaid)$/i;
+export const drawLimit = (filename: string): number =>
+  WHOLE.test(filename) ? 512 * 1024 : 2 * 1024 * 1024;
+
 export type Texts =
+  // One of the two is past the limit.
+  | { status: 'large' }
   | { status: 'loading' }
   | { status: 'failed'; retry: () => void }
   | { status: 'ready'; after: string; before: string | undefined };
+
+const LARGE: Texts = { status: 'large' };
 
 export function useTexts(after: Evidence, before: Evidence | undefined): Texts {
   const fileUrl = useFileUrl();
   const [state, setState] = useState<Texts>({ status: 'loading' });
   const [tries, setTries] = useState(0);
+  const limit = drawLimit(after.filename);
+  const large = after.size > limit || (before?.size ?? 0) > limit;
   const a = fileUrl(after);
   const b = before ? fileUrl(before) : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` only asks again
   useEffect(() => {
+    if (large) return;
     let live = true;
     setState({ status: 'loading' });
     Promise.all([fetchText(a), b ? fetchText(b) : Promise.resolve(undefined)]).then(
@@ -67,8 +82,8 @@ export function useTexts(after: Evidence, before: Evidence | undefined): Texts {
     return () => {
       live = false;
     };
-  }, [a, b, tries]);
-  return state;
+  }, [a, b, tries, large]);
+  return large ? LARGE : state;
 }
 
 // The bytes of a file, for the viewers that read them (a PDF).

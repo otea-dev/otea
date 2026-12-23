@@ -7,7 +7,7 @@ import type { ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
-import { CantShow, Unreadable } from './CantShow.tsx';
+import { CantShow, TooLarge, Unreadable } from './CantShow.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { PictureView, type Src } from './PictureView.tsx';
 
@@ -116,6 +116,13 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
       />
     );
   }
+  if (texts.status === 'large')
+    return (
+      <>
+        <FileNotes item={item} failed />
+        <TooLarge after={item.after} before={item.before} />
+      </>
+    );
   if (texts.status === 'loading') return <p className="rv-wait">{rv('opening')}</p>;
   if (texts.status === 'failed')
     return (

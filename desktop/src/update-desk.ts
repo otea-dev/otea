@@ -3,6 +3,7 @@
 // and the few things the page may ask main to do. Electron-free, so it is tried as it is.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Cut } from './cut.ts';
 import type { UpdateDesk } from './ipc.ts';
 import { fetchNotes, fetchVersions } from './notes-fetch.ts';
 import type { TerminalSync } from './terminal-sync.ts';
@@ -27,6 +28,8 @@ export type UpdateDeskOptions = {
   restart(): void;
   // Stop that restart while a newer one is being looked for or downloaded.
   cancelRestart?(): void;
+  // The agents' processes an update cuts (cut.ts). With none, the window lists none.
+  cut?: Pick<Cut, 'before' | 'after'>;
   // The version of the `otea` the terminal finds (terminal.ts), or undefined when not known.
   terminal: () => Promise<string | undefined>;
   // Brings that `otea` to the app's version when it is the global npm package (terminal-sync.ts).
@@ -114,6 +117,8 @@ export function createUpdateDesk(o: UpdateDeskOptions): Omit<UpdateDesk, 'fromSe
       if (center.view().phase === 'ready') o.restart();
     },
     updateCancelRestart: () => o.cancelRestart?.(),
+    updateCut: async () => (await o.cut?.before()) ?? { ends: false, lines: [] },
+    updateStopped: async () => (await o.cut?.after()) ?? [],
     updateOpenRelease: (which) => {
       // The release of the version that runs, or else of the new one (or the latest), or the list of
       // them all: an address main builds from a version it knows, never one the page gives.

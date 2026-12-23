@@ -284,6 +284,22 @@
   font: 400 13px / 1.5 var(--sans);
   color: var(--ink-3);
 }
+/* The agents' processes a restart cuts (Cut.tsx): the warning's own words, one per line under it. */
+.wn-cut {
+  margin: 0 0 12px;
+}
+.dialog .wn-foot .wn-cut .wn-warn {
+  margin: 0 0 4px;
+  color: var(--ink);
+}
+.wn-cut ul {
+  max-height: 8.5em;
+  margin: 0;
+  padding-left: 18px;
+  overflow-y: auto;
+  font: 400 13px / 1.6 var(--sans);
+  color: var(--ink-3);
+}
 /* The one line that turns the terminal follow-up off: a switch, as Preferencias has them. */
 .wn-foot .wn-auto {
   margin: 0 0 14px;

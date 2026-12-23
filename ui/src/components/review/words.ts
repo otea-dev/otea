@@ -27,6 +27,11 @@ const es: Record<string, Entry> = {
   'rail.first': 'Entregado',
   'rail.missing': 'falta {sizes}',
   'cant.failed.title': 'No se pudo abrir',
+  'cant.large.title': 'Demasiado grande para dibujarlo aquí',
+  'cant.large.why':
+    '{name} pesa {mb} MB: la revisión no dibuja nada de él y no cuenta como visto. Ábrelo entero.',
+  'cant.large.open': 'Descargar el archivo',
+  'cant.large.earlier': 'Descargar el anterior',
   'cant.failed.why': 'Otea no pudo leer {name}.',
   'cant.unseen': 'No cuenta como visto.',
   'cant.freed.title': 'Archivo liberado',
@@ -67,6 +72,10 @@ const es: Record<string, Entry> = {
     other: 'Otros archivos del ítem: {count}',
   },
   'left.unread': 'Otea no sabe todavía qué falta por ver',
+  'left.verdicts': {
+    one: '1 veredicto no llegó a tu equipo',
+    other: '{count} veredictos no llegaron a tu equipo',
+  },
   'left.unseen': {
     one: 'No revisaste {n} de {total} archivo',
     other: 'No revisaste {n} de {total} archivos',
@@ -288,6 +297,11 @@ const en: Record<string, Entry> = {
   'rail.first': 'Delivered',
   'rail.missing': '{sizes} not seen',
   'cant.failed.title': 'Could not open it',
+  'cant.large.title': 'It is too large to draw here',
+  'cant.large.why':
+    '{name} is {mb} MB: the review draws nothing of it, and it does not count as seen. Open it whole.',
+  'cant.large.open': 'Download the file',
+  'cant.large.earlier': 'Download the earlier one',
   'cant.failed.why': 'Otea could not read {name}.',
   'cant.unseen': 'It does not count as seen.',
   'cant.freed.title': 'File freed',
@@ -325,6 +339,10 @@ const en: Record<string, Entry> = {
   'rail.all': 'Files',
   'rail.others': { one: 'Other files of the item: 1', other: 'Other files of the item: {count}' },
   'left.unread': 'Otea does not know yet what is left to see',
+  'left.verdicts': {
+    one: '1 verdict did not reach your computer',
+    other: '{count} verdicts did not reach your computer',
+  },
   'left.unseen': {
     one: 'You did not look at {n} of {total} file',
     other: 'You did not look at {n} of {total} files',

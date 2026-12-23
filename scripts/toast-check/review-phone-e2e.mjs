@@ -21,6 +21,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
+import { toastOverReview } from './over-review.mjs';
 
 const exec = promisify(execFile);
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -591,6 +592,13 @@ async function main() {
     await page.getByText('Deshacer').first().waitFor();
     await sleep(2000);
     await shot(page, 'telefono-aprobado-light');
+    // The Undo stays in sight over a review opened while it stands.
+    await page.goBack();
+    await openReview(page);
+    await toastOverReview(page, 'the Undo of an approval, on the phone');
+    await shot(page, 'telefono-deshacer-sobre-revision-light');
+    await rvp(page).locator('.rvp-x').tap();
+    await rvp(page).waitFor({ state: 'detached' });
     const done = await otea(['show', item]);
     assert.match(done, /approved|Done|done/i);
     console.log(`after approving: ${done.split('\n').find((l) => /approved|Done/i.test(l))}`);

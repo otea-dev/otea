@@ -105,12 +105,12 @@ describe('a capture of several sizes on a phone', () => {
     );
     await settle();
     await wait(900);
-    expect(posted).toEqual([{ evidence: 1, seen: true, round: 1 }]);
+    expect(posted).toEqual([{ evidence: 1, seen: true, round: 1, handoff: 'todo:1' }]);
     expect(root().querySelector('.rvp-tosee')?.textContent).toBe('Falta ver: Móvil');
     await ok();
     // The verdict is of what was looked at.
     expect(posted.slice(1)).toEqual([
-      { evidence: 1, seen: true, verdict: 'ok', knownAt: null, round: 1 },
+      { evidence: 1, seen: true, verdict: 'ok', knownAt: null, round: 1, handoff: 'todo:1' },
     ]);
     expect(root().querySelector('.rvp-pill')?.textContent).toContain('queda 1 de 2');
   });

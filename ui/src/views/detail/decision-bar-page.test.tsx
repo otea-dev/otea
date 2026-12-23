@@ -303,6 +303,14 @@ describe('the decision bar on the item page', () => {
     }
   });
 
+  it('says a thumbnail that did not load, never the browser’s broken picture', async () => {
+    const root = open(review(two));
+    await act(async () => {
+      root.querySelector('.iv2-th img')?.dispatchEvent(new Event('error'));
+    });
+    expect(root.querySelector('.iv2-th .ev-freed-thumb')?.textContent).toContain('a.png');
+  });
+
   it('counts the files of the round once each: two files are «2 de 2» and «2 archivos»', () => {
     const root = open(review(two));
     expect(statusIn(root)).toBe('2 de 2 sin ver');

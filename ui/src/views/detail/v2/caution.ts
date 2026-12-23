@@ -19,6 +19,11 @@ export type Left = {
   // (components/review/unsent.ts): no send took them.
   drafts?: number | undefined;
   refused?: number | undefined;
+  // Notes still in the phone's queue, and verdicts that have not reached the computer.
+  waiting?: number | undefined;
+  verdicts?: number | undefined;
+  // What is left to see is not read yet, or could not be, and nothing here says what is.
+  unread?: boolean | undefined;
 };
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -28,6 +33,7 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 export function v2Reason(o: Left): string | null {
   const unseen = o.unseen && o.unseen.n > 0 ? o.unseen : undefined;
   const pieces = [
+    o.unread ? t('iv2.reason.unread') : null,
     unseen
       ? t('iv2.reason.unseen', { n: unseen.n, total: unseen.total, count: unseen.total })
       : null,
@@ -36,6 +42,8 @@ export function v2Reason(o: Left): string | null {
     o.notes && o.notes > 0 ? t('iv2.reason.notes', { count: o.notes }) : null,
     o.drafts && o.drafts > 0 ? t('iv2.reason.drafts', { count: o.drafts }) : null,
     o.refused && o.refused > 0 ? t('iv2.reason.refused', { count: o.refused }) : null,
+    o.waiting && o.waiting > 0 ? t('iv2.reason.waiting', { count: o.waiting }) : null,
+    o.verdicts && o.verdicts > 0 ? t('iv2.reason.verdicts', { count: o.verdicts }) : null,
   ].filter((piece): piece is string => piece !== null);
   return pieces.length > 0 ? capital(pieces.join(' · ')) : null;
 }
@@ -64,7 +72,11 @@ export function v2Caution(
   const refused = o.refused && o.refused > 0 ? t('iv2.again.refused', { count: o.refused }) : null;
   const required =
     o.required && o.required > 0 ? t('iv2.again.required', { count: o.required }) : null;
-  const text = [left, flagged, drafts, refused, required]
+  const waiting = o.waiting && o.waiting > 0 ? t('iv2.again.waiting', { count: o.waiting }) : null;
+  const verdicts =
+    o.verdicts && o.verdicts > 0 ? t('iv2.again.verdicts', { count: o.verdicts }) : null;
+  const unread = o.unread ? t('iv2.again.unread') : null;
+  const text = [unread, left, flagged, drafts, refused, waiting, verdicts, required]
     .filter((piece): piece is string => piece !== null)
     .join('. ');
   if (text === '') return o.group;

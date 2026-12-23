@@ -58,11 +58,15 @@ function licensesOf(inputs) {
       readFileSync(join(root, folder, 'package.json'), 'utf8'),
     );
     const file = readdirSync(join(root, folder)).find((each) => LICENSE_FILE.test(each));
-    if (!file) {
+    // A package that ships no license file has its text kept here, as the inlined ones below.
+    const keptName = `${name.replaceAll('/', '+')}@${version}.txt`;
+    const kept = join(root, 'scripts', 'bundled-licenses', keptName);
+    const source = file ? join(root, folder, file) : kept;
+    if (!existsSync(source)) {
       missing.push(`${name}@${version}`);
       continue;
     }
-    const text = readFileSync(join(root, folder, file), 'utf8').trim();
+    const text = readFileSync(source, 'utf8').trim();
     entries.push(`${name} ${version} (${license})\n${SEPARATOR}\n${text}\n`);
   }
   const files = inputs.filter((input) => packageFolder(input));
@@ -90,8 +94,13 @@ export async function buildCli(outdir = join(root, 'dist', 'cli')) {
   rmSync(outdir, { recursive: true, force: true });
   const { metafile } = await build({
     absWorkingDir: root,
-    // folder-look runs as a process of its own (src/app/add-project.ts), so it is a file of its own.
-    entryPoints: { main: 'src/cli/main.ts', 'folder-look': 'src/app/folder-look.ts' },
+    // folder-look (src/app/add-project.ts) and the speech model (src/app/voice-local.ts) run as
+    // processes of their own, so each is a file of its own.
+    entryPoints: {
+      main: 'src/cli/main.ts',
+      'folder-look': 'src/app/folder-look.ts',
+      'voice-transcriber': 'src/app/voice-transcriber.ts',
+    },
     outdir,
     entryNames: '[name]',
     chunkNames: 'part-[hash]',

@@ -292,9 +292,13 @@ export function DetailHost() {
     redrawLists();
   };
 
+  // A sheet on its way out takes no input, though it is still drawn while it goes.
+  const leaving = (on: boolean) => sheetRef.current?.toggleAttribute('inert', on);
+
   const close = () => {
     st.phase = 'closing';
     const sheet = sheetRef.current;
+    leaving(true);
     undrawRoute(sheet?.querySelector('.route-wrap') ?? null, phone);
     if (!phone) {
       // The pen leaves on the sheet's clock; the list widens once both are gone.
@@ -312,6 +316,7 @@ export function DetailHost() {
 
   const reopen = () => {
     st.phase = 'open';
+    leaving(false);
     const wrap = sheetRef.current?.querySelector('.route-wrap');
     for (const l of wrap?.querySelectorAll('svg *') ?? [])
       for (const a of l.getAnimations()) a.cancel();
@@ -331,6 +336,7 @@ export function DetailHost() {
   // The view changed under the sheet: it dissolves with the old view (mock:2999-3008).
   const drop = () => {
     st.phase = 'closing';
+    leaving(true);
     st.pen?.stop();
     const els = [sheetRef.current, dividerRef.current, linkRef.current].filter(
       Boolean,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchHandIn, REVIEW_MARKED } from '../../api.ts';
+import { useAppAround } from '../../app/context.tsx';
 
 type Count = { item: string; unopened: number; total: number; flagged: number };
 
@@ -14,6 +15,8 @@ export function useUnseen(
 ): { unopened: number; total: number; flagged: number } | undefined {
   const [count, setCount] = useState<Count | undefined>(undefined);
   const [marks, setMarks] = useState(0);
+  // Anything the server says changed, a mark made on another device too.
+  const version = useAppAround()?.version;
   useEffect(() => {
     const again = () => setMarks((n) => n + 1);
     window.addEventListener(REVIEW_MARKED, again);
@@ -42,6 +45,6 @@ export function useUnseen(
       },
     );
     return () => stop.abort();
-  }, [item, wanted, stamp, marks]);
+  }, [item, wanted, stamp, marks, version]);
   return wanted && count?.item === item ? count : undefined;
 }

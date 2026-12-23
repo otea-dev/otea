@@ -9,7 +9,7 @@ import { useTexts } from '../use-text.ts';
 import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
-import { Unreadable } from './CantShow.tsx';
+import { TooLarge, Unreadable } from './CantShow.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { Said } from './Said.tsx';
 
@@ -188,6 +188,13 @@ export function ProseView({ item }: { item: ReviewItem }) {
     return () => cancelAnimationFrame(frame);
   });
 
+  if (texts.status === 'large')
+    return (
+      <>
+        <FileNotes item={item} failed />
+        <TooLarge after={item.after} before={item.before} />
+      </>
+    );
   if (texts.status === 'failed')
     return (
       <>

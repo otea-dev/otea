@@ -505,22 +505,24 @@ export { readListing };
 
 const run = readListing;
 
+type PsOf = (shell: string) => string | undefined | Promise<string | undefined>;
+
 // The ps of the Git installation whose shell is `start` (git-ps.ts), if it is one; with `further`,
 // of the first shell above it too: a script started from Git Bash has that shell further up, past
 // links only MSYS knows. `own`: it is `start` itself.
-function posixLister(
+async function posixLister(
   rows: readonly ProcessRow[],
   start: number,
   further: boolean,
-  psOf: (shell: string) => string | undefined,
-): { ps: string; own: boolean } | undefined {
+  psOf: PsOf,
+): Promise<{ ps: string; own: boolean } | undefined> {
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
   let row = byPid.get(start);
   while (row && !seen.has(row.pid)) {
     seen.add(row.pid);
     if (row.path && isShell(row.path)) {
-      const ps = psOf(row.path);
+      const ps = await psOf(row.path);
       if (ps !== undefined) return { ps, own: row.pid === start };
     }
     if (!further) break;
@@ -576,9 +578,9 @@ export async function withMsysParents(
   signal: AbortSignal,
   read: typeof readListing = run,
   further = false,
-  psOf: (shell: string) => string | undefined = gitPsFor,
+  psOf: PsOf = gitPsFor,
 ): Promise<ProcessTable | undefined> {
-  const found = posixLister(rows, start, further, psOf);
+  const found = await posixLister(rows, start, further, psOf);
   if (found === undefined) return { rows, complete: false };
   const posix = await read(found.ps, [], signal);
   if (posix === undefined) return found.own ? undefined : { rows, complete: false };

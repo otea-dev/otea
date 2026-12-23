@@ -5,7 +5,7 @@
 //
 // Pure over a store and a sender: IndexedDB and fetch in the page and the service worker
 // (idb-queue.ts, sendCapture), maps and fakes in the tests. Nothing in here is ever dropped but by
-// a send the PC took, or by the person (Descartar, on one the PC refused).
+// a send the PC took, or by the person (Descartar).
 
 import { SURFACE_HEADER } from '../../../src/core/surface.ts';
 import type { NoteAnchorInput } from '../api.ts';
@@ -28,9 +28,20 @@ export type QueuedFile = { name: string; type: string; bytes: ArrayBuffer };
 // being created on a board. Its board, type and fields are empty.
 export type QueuedNote = { text: string; files: QueuedFile[] };
 
+// The hand-in a note was written on, and whether it was a comment of its review or a note to the
+// agent at work: the PC leaves it on that one only (src/app/notes.ts).
+export type NoteStamp = { round: number; handoff: string; phase: 'review' | 'work' };
+
 // A note left in a review on the phone: on an item, and on a place of one of its files. Its board,
-// type and fields are empty too.
-export type QueuedReview = { item: string; text: string; anchor?: NoteAnchorInput };
+// type and fields are empty too. `on` is null when the hand-in had not been read, so the PC never
+// takes it unasked; `withdraw` is a note the person discarded that may have reached the PC.
+export type QueuedReview = {
+  item: string;
+  text: string;
+  anchor?: NoteAnchorInput;
+  on?: NoteStamp | null;
+  withdraw?: true;
+};
 
 export type QueuedCapture = {
   // Made on the phone; the Idempotency-Key of every send.
@@ -49,6 +60,12 @@ export type QueuedCapture = {
   // The PC took the send but refused the item (a board that changed meanwhile): why, in its words.
   // It stays until the person discards it.
   refused?: string;
+  // The code of that refusal, for the page to word it.
+  why?: string;
+  // A review note's writing: 1, and one more each time the person changes or takes back its words.
+  rev?: number;
+  // A review note a send of which was started: the PC may have it.
+  tried?: true;
 };
 
 export type QueueStore = {
@@ -59,7 +76,9 @@ export type QueueStore = {
 
 // What one send came to: made (or made before: the same id), refused for good, or not heard.
 export type Sent =
-  { kind: 'made'; item: string } | { kind: 'refused'; message: string } | { kind: 'unheard' };
+  | { kind: 'made'; item: string }
+  | { kind: 'refused'; message: string; code?: string }
+  | { kind: 'unheard' };
 
 export type Sender = (capture: QueuedCapture) => Promise<Sent>;
 
@@ -105,6 +124,68 @@ export function pending(queued: readonly QueuedCapture[]): QueuedCapture[] {
   return queued.filter((capture) => capture.refused === undefined).sort((a, b) => a.at - b.at);
 }
 
+// One change of the queue at a time, the page's and the worker's: what was read is what is
+// written over.
+let tail: Promise<unknown> = Promise.resolve();
+function locked<T>(run: () => Promise<T>): Promise<T> {
+  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
+  if (locks) return locks.request('otea-capture-queue', run) as Promise<T>;
+  const next = tail.then(run, run);
+  tail = next.catch(() => undefined);
+  return next;
+}
+
+const revOf = (capture: QueuedCapture) => capture.rev ?? 1;
+const find = async (store: QueueStore, id: string) => (await store.all()).find((c) => c.id === id);
+
+// A note the person discarded, on its way to be taken back: no longer shown.
+export const isWithdrawing = (capture: QueuedCapture): boolean =>
+  !!capture.review?.withdraw && capture.refused === undefined;
+
+// The same note as the person has it now: not refused, and one writing later.
+const rewritten = (capture: QueuedCapture, review: QueuedReview): QueuedCapture => {
+  const { refused: _refused, why: _why, ...rest } = capture;
+  return { ...rest, review, rev: revOf(capture) + 1 };
+};
+
+// Other words for a queued note. `seen` is the note as the screen drew it: one that went meanwhile
+// is queued again under its id, and the PC changes the note it made of it.
+export function rewriteNote(store: QueueStore, seen: QueuedCapture, text: string): Promise<void> {
+  return locked(async () => {
+    const now = (await find(store, seen.id)) ?? { ...seen, tried: true as const };
+    if (now.review) await store.put(rewritten(now, { ...now.review, text }));
+  });
+}
+
+// The person discards a note. One no send of which reached the PC just goes; one that may be there
+// is taken back there; one the PC would not take back goes from here once the person has read so.
+export function discardNote(store: QueueStore, seen: QueuedCapture): Promise<void> {
+  return locked(async () => {
+    const now = (await find(store, seen.id)) ?? { ...seen, tried: true as const };
+    const refused = now.refused !== undefined;
+    const neverThere = !now.tried || (refused && (revOf(now) === 1 || !!now.review?.withdraw));
+    if (!now.review || neverThere) await store.remove(now.id);
+    else await store.put(rewritten(now, { ...now.review, withdraw: true }));
+  });
+}
+
+// A note refused because the hand-in moved, put on the one the person is looking at: a note of its
+// own there, and the old one goes only once that one is kept.
+export function moveNote(
+  store: QueueStore,
+  seen: QueuedCapture,
+  on: NoteStamp,
+  id: string = captureId(),
+): Promise<void> {
+  return locked(async () => {
+    const now = await find(store, seen.id);
+    if (!now?.review) return;
+    const { refused: _refused, why: _why, tried: _tried, ...rest } = now;
+    await store.put({ ...rest, id, rev: 1, review: { ...now.review, on } });
+    await store.remove(now.id);
+  });
+}
+
 export type Flushed = {
   made: { capture: QueuedCapture; item: string }[];
   refused: QueuedCapture[];
@@ -112,10 +193,23 @@ export type Flushed = {
   unheard: boolean;
 };
 
-// Sends what waits, oldest first, and stops at the first send the PC does not answer.
+// Sends what waits, oldest first, and stops at the first send the PC does not answer. The queue is
+// read again before each send and after it: a note changed or discarded meanwhile is never put back
+// as it was, and its newer writing goes in the same flush.
 export async function flush(store: QueueStore, send: Sender): Promise<Flushed> {
   const out: Flushed = { made: [], refused: [], unheard: false };
-  for (const capture of pending(await store.all())) {
+  const gone = new Set<string>();
+  const writing = (c: QueuedCapture) => `${c.id}:${revOf(c)}`;
+  for (;;) {
+    const capture = await locked(async () => {
+      const next = pending(await store.all()).find((c) => !gone.has(writing(c)));
+      if (!next?.review || next.tried) return next;
+      const marked = { ...next, tried: true as const };
+      await store.put(marked);
+      return marked;
+    });
+    if (!capture) break;
+    gone.add(writing(capture));
     let sent: Sent;
     try {
       sent = await send(capture);
@@ -126,14 +220,23 @@ export async function flush(store: QueueStore, send: Sender): Promise<Flushed> {
       out.unheard = true;
       break;
     }
-    if (sent.kind === 'made') {
-      await store.remove(capture.id);
-      out.made.push({ capture, item: sent.item });
-    } else {
-      const kept = { ...capture, refused: sent.message };
+    const answer = sent;
+    await locked(async () => {
+      const now = await find(store, capture.id);
+      if (!now || revOf(now) !== revOf(capture)) return;
+      if (answer.kind === 'made') {
+        await store.remove(capture.id);
+        if (!capture.review?.withdraw) out.made.push({ capture, item: answer.item });
+        return;
+      }
+      const kept = {
+        ...now,
+        refused: answer.message,
+        ...(answer.code === undefined ? {} : { why: answer.code }),
+      };
       await store.put(kept);
       out.refused.push(kept);
-    }
+    });
   }
   return out;
 }
@@ -203,6 +306,9 @@ function reviewRequest(
       body: JSON.stringify({
         text: review.text,
         ...(review.anchor ? { anchor: review.anchor } : {}),
+        ...(review.on === undefined ? {} : { on: review.on }),
+        ...(review.withdraw ? { withdraw: true } : {}),
+        rev: capture.rev ?? 1,
       }),
     },
   };
@@ -261,10 +367,11 @@ export function sendWith(fetcher: typeof fetch): Sender {
         ? { kind: 'made', item: `B-${id}` }
         : { kind: 'unheard' };
     }
-    const message = (body as { error?: { message?: unknown } } | undefined)?.error?.message;
+    const error = (body as { error?: { message?: unknown; code?: unknown } } | undefined)?.error;
     return {
       kind: 'refused',
-      message: typeof message === 'string' ? message : `HTTP ${response.status}`,
+      message: typeof error?.message === 'string' ? error.message : `HTTP ${response.status}`,
+      ...(typeof error?.code === 'string' ? { code: error.code } : {}),
     };
   };
 }

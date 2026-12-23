@@ -533,6 +533,7 @@ function useCardCaution(item: Item, view: ItemView | undefined, group: string | 
   return v2Caution({
     group,
     unseen: counted ? { n: counted.unopened, total: counted.total } : undefined,
+    unread: !counted,
     flagged: counted?.flagged,
     notes,
     ...unsent,
@@ -1249,7 +1250,7 @@ export function Triage() {
         : kind === 'approve'
           ? t('triage.toastApprove', { state })
           : t('triage.toastSend');
-      app.move(id, move.to, reason, msg).catch((error: unknown) => {
+      app.move(id, move.to, reason, msg, undefined, shown?.view?.handIn).catch((error: unknown) => {
         toast({
           msg: error instanceof Error ? error.message : t('common.failed'),
           id,

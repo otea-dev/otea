@@ -181,6 +181,34 @@ export const guide = {
   'guide.lanes.ask': 'What changes with the lanes apart?',
   'guide.lanes.when': 'Appears in the conversation, until you press the lanes button.',
 
+  'guide.language.title': 'Otea’s language',
+  'guide.language.body':
+    'Otea speaks your browser’s language until you choose one. Only the interface changes: boards, requests and what agents write stay in their own.',
+  'guide.language.bodyAuto':
+    'Your browser asked for this language ({tag}). Boards, requests and what agents write stay in their own.',
+  'guide.language.tip': 'Change it in Preferences, under “language”.',
+  'guide.language.tipPhone': 'Change it in Panel, under Preferences.',
+  'guide.language.points': 'the Preferences button',
+  'guide.language.pointsPhone': 'the Panel button, where Preferences is',
+  'guide.language.when': 'Appears when Otea takes its language from your browser.',
+  // The button that changes it there, always in the language it leads to.
+  'guide.language.toEn': 'Switch to English',
+  'guide.language.toEs': 'Cambiar a español',
+
+  // The one question to who used Otea before it had guides.
+  'guide.question.title': 'Otea now has guides',
+  'guide.question.body':
+    'Boxes like this one: when something comes into play, they say what it is and what you can do.',
+  'guide.question.on': 'Leave them on',
+  'guide.question.off': 'Turn them off',
+  'guide.question.where': 'They are always in Preferences › Guide.',
+  'guide.question.wherePhone': 'They are always in Panel › Preferences › Guide.',
+  'guide.question.closing': 'Closing this leaves them on.',
+  'guide.question.see': 'See the guide',
+  'guide.question.close': 'Close',
+  'guide.question.points': 'the Preferences button',
+  'guide.question.pointsPhone': 'the Panel button, where Preferences is',
+
   // The guide's page, and its way in from Preferences.
   'guide.page.title': 'Guide',
   'guide.page.dek':

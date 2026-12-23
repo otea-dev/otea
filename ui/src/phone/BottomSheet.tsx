@@ -287,6 +287,8 @@ export function BottomSheet({
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
+        // On its way out: nothing of it takes input (and a dictation into it ends at once).
+        inert={!open}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

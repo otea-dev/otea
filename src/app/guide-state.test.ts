@@ -13,6 +13,7 @@ import { publishBoard, saveDraft } from './boards.ts';
 import { addCollection } from './collections.ts';
 import { KNOWN } from './guide-known.ts';
 import {
+  answerGuideQuestion,
   claimMoment,
   confirmMoment,
   guideView,
@@ -303,6 +304,8 @@ describe('what the person already did is never explained', () => {
 
   it('the moments it knows are told never: a claim for one is refused', () => {
     judgeHistory(machine, () => [usedProject()], at(0));
+    // Used since before the guide: the question comes first (guide-ask.test.ts).
+    answerGuideQuestion(machine, true, at(0));
     expect(claimMoment(machine, 'review', undefined, at(1))).toMatchObject({
       claimed: false,
       why: 'seen',
@@ -311,9 +314,8 @@ describe('what the person already did is never explained', () => {
 
   it('reads one entry per moment of the list for each project', () => {
     judgeHistory(machine, () => [emptyProject('a')], at(0));
-    expect(machine.prepare('SELECT count(*) AS n FROM guide_read').get()).toEqual({
-      n: GUIDE_IDS.length,
-    });
+    const perMoment = "SELECT count(*) AS n FROM guide_read WHERE moment != 'before-guide'";
+    expect(machine.prepare(perMoment).get()).toEqual({ n: GUIDE_IDS.length });
   });
 });
 
@@ -405,6 +407,24 @@ describe('what the person did that the later moments would explain', () => {
 });
 
 describe('the editor’s chain of moments', () => {
+  // What a browser asks for is its device's: the computer told it once would leave a phone in another
+  // language never told.
+  it('keeps no «seen» of the language for the computer, only the gap its box holds', () => {
+    const machine = memoryMachine();
+    expect(claimMoment(machine, 'language', undefined, at(0)).claimed).toBe(true);
+    const view = confirmMoment(machine, 'language', at(0));
+    expect(view.seen).toEqual([]);
+    expect(claimMoment(machine, 'board', undefined, at(1)).why).toBe('soon');
+    expect(claimMoment(machine, 'language', undefined, at(10)).claimed).toBe(true);
+  });
+
+  // The page reads the gap by the same rule, so the view has to say what was told last.
+  it('says which moment was told last', () => {
+    const machine = memoryMachine();
+    expect(claimMoment(machine, 'toca', undefined, at(0)).claimed).toBe(true);
+    expect(confirmMoment(machine, 'toca', at(0)).lastToldId).toBe('toca');
+  });
+
   // «Seguir» goes on at once only along the chain, and the server holds the chain: a claim that
   // follows the moment before it is let through inside the gap, any other is refused.
   it('lets each of the editor’s boxes follow the one before it without the gap, and nothing else', () => {

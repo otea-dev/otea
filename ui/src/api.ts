@@ -41,6 +41,8 @@ import { noteServerDate } from './server-clock.ts';
 import { leaveStaleProject, NO_PROJECT } from './stale-project.ts';
 import type { TopicList, TopicRead } from './topics.ts';
 import type {
+  BrowserSession,
+  ClosedOthers,
   CollectionView,
   EvidenceRole,
   GitHookInstall,
@@ -274,11 +276,13 @@ export async function moveItem(
   to: string,
   reason: string,
   choice?: MoveChoiceInput,
+  // The hand-off the person pressed on, from a surface that says it with the move itself.
+  shown?: string,
 ): Promise<void> {
   const seen = looked.get(id);
   const mine = seen && seen.to === to ? seen : undefined;
   if (mine) looked.delete(id);
-  const handoff = mine && Date.now() < mine.until ? mine.handoff : onScreen.get(id);
+  const handoff = shown ?? (mine && Date.now() < mine.until ? mine.handoff : onScreen.get(id));
   await post(`/api/items/${encodeURIComponent(id)}/move`, {
     ...(handoff === undefined ? {} : { handoff }),
     to,
@@ -383,6 +387,8 @@ export type HandInView = {
   earlier?: number;
   rounds: number[];
   items: HandInItem[];
+  // What a note written now would be (src/app/hand-in.ts); absent where none goes.
+  notes?: 'review' | 'work';
   progress: Progress;
 };
 
@@ -689,6 +695,19 @@ export async function revokeDevice(id: string): Promise<void> {
   await post(`/api/devices/${encodeURIComponent(id)}/revoke`, {});
 }
 
+// The browsers signed in on this computer (the signed-in desk only).
+export async function fetchBrowsers(signal: AbortSignal): Promise<BrowserSession[]> {
+  return (await get('/api/browsers', signal)).json();
+}
+
+export async function closeBrowser(id: string): Promise<void> {
+  await post(`/api/browsers/${encodeURIComponent(id)}/close`, {});
+}
+
+export async function closeOtherBrowsers(): Promise<ClosedOthers> {
+  return post('/api/browsers/close-others', {});
+}
+
 // A refused pairing keeps the server's code (invalid_code, code_expired, too_many_attempts…),
 // so the phone can word it in its own language.
 export class PairingRefused extends Error {
@@ -909,6 +928,25 @@ export async function postGuideRelease(id: GuideId): Promise<GuideView> {
 
 export async function postGuideOn(on: boolean): Promise<GuideView> {
   return post<GuideView>('/api/guide/on', { on });
+}
+
+// The guide's page was opened: who opened it is not asked about the guides.
+export async function postGuideOpened(): Promise<GuideView> {
+  return post<GuideView>('/api/guide/opened', {});
+}
+
+// The one question to who used Otea before it had guides: `page` holds it while its box is up.
+export async function postGuideQuestionClaim(page: string): Promise<GuideClaim> {
+  return post<GuideClaim>('/api/guide/ask/claim', { page });
+}
+
+export async function postGuideQuestionRelease(page: string): Promise<GuideView> {
+  return post<GuideView>('/api/guide/ask/release', { page });
+}
+
+// Their answer: on or off, or nothing for a box they closed.
+export async function postGuideAnswer(on?: boolean): Promise<GuideView> {
+  return post<GuideView>('/api/guide/ask/answer', on === undefined ? {} : { on });
 }
 
 export async function postGuideRearm(): Promise<GuideView> {

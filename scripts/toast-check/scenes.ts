@@ -3,11 +3,11 @@ import { compileBoard } from '../../src/core/board/compile.ts';
 import type { BoardDefinition } from '../../src/core/board/model.ts';
 import { cambios, creatures, step } from '../../src/core/board/testing.ts';
 import {
-  GUIDE_CHAIN,
-  GUIDE_GAP_MS,
   GUIDE_RESERVE_MS,
-  GUIDE_SOON,
+  type GuideId,
   type GuideView,
+  heldByGap,
+  isDeviceMoment,
 } from '../../src/core/guide.ts';
 import { parsePreset } from '../../src/core/preset.ts';
 import { typeViews } from '../../src/core/views.ts';
@@ -22,9 +22,7 @@ import type { Item, TypeView } from '../../ui/src/types.ts';
 // the page the person would see. Not part of the product.
 export const NOW = Date.parse('2026-12-02T10:00:00Z');
 const MIN = 60_000;
-// The guide's gap between two moments (src/core/guide.ts) and how far the page's own clock has run
-// since the scene was made, for the claim's judgement.
-const GAP = GUIDE_GAP_MS;
+// How far the scene's clock has run since it was made, for the guide's reservations.
 const guideClock = 0;
 const ago = (m: number) => new Date(NOW - m * MIN).toISOString();
 
@@ -777,6 +775,8 @@ const CAM1 = 'Alinear el dibujo, el nombre y los enlaces de arriba';
 const GUIDE_BASE: Record<string, string> = {
   'guide-start': 'hablar-none',
   'guide-talk': 'hablar',
+  'guide-language': 'toca',
+  'guide-ask': 'toca',
   'guide-agents': 'toca',
   'guide-lanes': 'hablar',
   'guide-page': 'toca',
@@ -1614,10 +1614,13 @@ export function guideState(
   paired: boolean,
   // The project's own data is past a gigabyte (the `space` moment).
   big = false,
+  // The person is still to be asked whether to keep the guides.
+  ask = false,
 ): void {
   set({
     guide: {
       on,
+      ask,
       seen: seen.map((id) => ({ id, at: ago(60 * 24 * 3), how: 'told' })) as GuideView['seen'],
       lastToldAt: null,
       updated,
@@ -1974,22 +1977,14 @@ function guideAnswer(path: string, init?: RequestInit): Response {
   if (path.endsWith('/api/guide/claim')) {
     if (body.asked === true) return json({ claimed: true, view: g });
     const known = g.seen.some((s) => s.id === body.id);
-    const soon = g.lastToldAt !== null && now - Date.parse(g.lastToldAt) < GAP;
-    const last = g.seen.at(-1)?.id as keyof typeof GUIDE_SOON | undefined;
-    const follows = last !== undefined && GUIDE_SOON[last] === body.id;
-    // «Seguir»: the claim that follows the moment before it in the chain (talk → agents, the editor's).
-    const chained =
-      body.after !== undefined && GUIDE_CHAIN[body.after as keyof typeof GUIDE_CHAIN] === body.id;
+    const soon = heldByGap(
+      { at: g.lastToldAt, id: g.lastToldId },
+      body.id as GuideId,
+      Date.now(),
+      body.after as GuideId | undefined,
+    );
     const busy = reserved !== null && now - reserved.at < GUIDE_RESERVE_MS;
-    const why = !g.on
-      ? 'off'
-      : known
-        ? 'seen'
-        : busy
-          ? 'busy'
-          : soon && !chained && !follows
-            ? 'soon'
-            : undefined;
+    const why = !g.on ? 'off' : known ? 'seen' : busy ? 'busy' : soon ? 'soon' : undefined;
     if (why) return json({ claimed: false, why, view: g });
     reserved = { id: String(body.id), at: now };
     return json({ claimed: true, view: g });
@@ -1998,22 +1993,39 @@ function guideAnswer(path: string, init?: RequestInit): Response {
     const how = body.known === true ? 'known' : 'told';
     const at = new Date(NOW + guideClock).toISOString();
     if (reserved?.id === body.id) reserved = null;
-    if (!g.seen.some((s) => s.id === body.id))
-      set({
-        guide: {
-          ...g,
-          seen: [...g.seen, { id: body.id, at, how }],
-          lastToldAt: how === 'told' && body.asked !== true ? at : g.lastToldAt,
-        } as GuideView,
-      });
+    // The gap is judged by the page's own clock, which these scenes do not stop.
+    const told =
+      how === 'told' && body.asked !== true
+        ? { lastToldAt: new Date().toISOString(), lastToldId: body.id }
+        : {};
+    // A device's own moment holds its gap and is seen by no computer.
+    if (!g.seen.some((s) => s.id === body.id)) {
+      const seen = isDeviceMoment(body.id as GuideId)
+        ? g.seen
+        : [...g.seen, { id: body.id, at, how }];
+      set({ guide: { ...g, seen, ...told } as GuideView });
+    }
     return json(state.guide);
   }
   if (path.endsWith('/api/guide/release')) {
     if (reserved?.id === body.id) reserved = null;
     return json(state.guide);
   }
+  if (path.endsWith('/api/guide/ask/claim')) return json({ claimed: g.ask === true, view: g });
+  // The question counts as a box told: nothing follows it at once.
+  if (path.endsWith('/api/guide/ask/answer'))
+    set({
+      guide: {
+        ...g,
+        ask: false,
+        on: body.on ?? g.on,
+        lastToldAt: new Date().toISOString(),
+        lastToldId: 'ask',
+      },
+    });
   if (path.endsWith('/api/guide/on')) set({ guide: { ...g, on: body.on === true } });
-  if (path.endsWith('/api/guide/rearm')) set({ guide: { ...g, seen: [], lastToldAt: null } });
+  if (path.endsWith('/api/guide/rearm'))
+    set({ guide: { ...g, seen: [], lastToldAt: null, lastToldId: null } });
   return json(state.guide);
 }
 
@@ -2301,6 +2313,9 @@ export function installFetch(): void {
     if (path.endsWith('/boards') || path.endsWith('/boards/archived')) return json({ boards: [] });
     if (path.endsWith('/templates')) return json({ templates: [] });
     if (path.endsWith('/opened')) return json({ evidence: [] });
+    // Nothing left to see, as the server says it: unread, Aprobar would ask before it went.
+    if (path.endsWith('/hand-in'))
+      return json({ progress: { total: 0, seen: 0, unseen: 0, same: 0, ok: 0, fix: 0 } });
     if (path.endsWith('/bandeja')) return json({ entries: state.notes });
     const m = path.match(/\/items\/([^/]+)$/);
     if (m) return json(view(m[1] ?? '') ?? {}, view(m[1] ?? '') ? 200 : 404);

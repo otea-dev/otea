@@ -180,6 +180,34 @@ export const guide = {
   'guide.lanes.ask': '¿Qué cambia con los carriles separados?',
   'guide.lanes.when': 'Aparece en la conversación, hasta que uses el botón de los carriles.',
 
+  'guide.language.title': 'El idioma de Otea',
+  'guide.language.body':
+    'Otea habla el idioma de tu navegador hasta que elijas uno. Solo cambia la interfaz: tableros, pedidos y lo que escriben los agentes quedan en su idioma.',
+  'guide.language.bodyAuto':
+    'Está en español porque así lo pide tu navegador ({tag}). Tableros, pedidos y lo que escriben los agentes quedan en su idioma.',
+  'guide.language.tip': 'Se cambia en Preferencias, en «idioma».',
+  'guide.language.tipPhone': 'Se cambia en Panel, en Preferencias.',
+  'guide.language.points': 'el botón Preferencias',
+  'guide.language.pointsPhone': 'el botón Panel, donde está Preferencias',
+  'guide.language.when': 'Aparece cuando Otea toma el idioma de tu navegador.',
+  // El botón que lo cambia ahí mismo, siempre escrito en el idioma al que lleva.
+  'guide.language.toEn': 'Switch to English',
+  'guide.language.toEs': 'Cambiar a español',
+
+  // La única pregunta a quien usaba Otea antes de que tuviera guías.
+  'guide.question.title': 'Otea ahora tiene guías',
+  'guide.question.body':
+    'Son cuadros como este: cuando algo entra en juego, te dicen qué es y qué puedes hacer.',
+  'guide.question.on': 'Dejarlas activas',
+  'guide.question.off': 'Apagarlas',
+  'guide.question.where': 'Siempre están en Preferencias › Guía.',
+  'guide.question.wherePhone': 'Siempre están en Panel › Preferencias › Guía.',
+  'guide.question.closing': 'Si cierras esto, quedan activas.',
+  'guide.question.see': 'Ver la guía',
+  'guide.question.close': 'Cerrar',
+  'guide.question.points': 'el botón Preferencias',
+  'guide.question.pointsPhone': 'el botón Panel, donde está Preferencias',
+
   // La página de la guía y su entrada desde Preferencias.
   'guide.page.title': 'Guía',
   'guide.page.dek':

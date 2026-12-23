@@ -13,12 +13,18 @@ export type Watch = { close(): void };
 export type WatchEvents = {
   onSnapshot(snapshot: Snapshot): void;
   onConnection(connected: boolean): void;
+  // The server no longer takes the session: it was closed, or ran out.
+  onRefused?(): void;
 };
+
+// Whether the server still shows it is this computer's (server.ts). Asked before anything is sent
+// again after the connection was lost: another program may have the port by then.
+export type Prove = () => Promise<boolean>;
 
 const MAX_BACKOFF_MS = 10_000;
 
 // The server answers its API to a signed-in browser or a paired device only: the main process reads
-// as the window does, with the session `cookie` the sign-in sets (see sessionCookie, server.ts).
+// as the window does, with the session `cookie` the app holds (see appSession, server.ts).
 async function getJson<T>(url: string, cookie: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, headers: { accept: 'application/json', cookie } });
   if (!response.ok) throw new Error(`GET ${url} answered ${response.status}`);
@@ -82,12 +88,15 @@ function keepFollowing(
   stop: AbortSignal,
   onMessage: (message: SseMessage) => Promise<void> | void,
   onLost: () => void,
+  prove?: Prove,
+  onRefused?: () => void,
 ): void {
   const follow = async () => {
     const response = await fetch(url, {
       signal: stop,
       headers: { accept: 'text/event-stream', cookie },
     });
+    if (response.status === 401 || response.status === 403) onRefused?.();
     if (!response.ok || !response.body)
       throw new Error(`The live stream answered ${response.status}`);
     const decoder = new TextDecoder();
@@ -101,14 +110,18 @@ function keepFollowing(
 
   void (async () => {
     let backoff = 500;
+    let lost = false;
     while (!stop.aborted) {
       try {
-        await follow();
-        backoff = 500;
+        if (!lost || !prove || (await prove())) {
+          await follow();
+          backoff = 500;
+        }
       } catch {
         // the server went away or is restarting: try again, slower each time
       }
       if (stop.aborted) break;
+      lost = true;
       onLost();
       await new Promise((resolve) => setTimeout(resolve, backoff));
       backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
@@ -116,7 +129,12 @@ function keepFollowing(
   })();
 }
 
-export function watchItems(base: string, cookie: string, events: WatchEvents): Watch {
+export function watchItems(
+  base: string,
+  cookie: string,
+  events: WatchEvents,
+  prove?: Prove,
+): Watch {
   const stop = new AbortController();
   let reading = false;
   let again = false;
@@ -149,6 +167,8 @@ export function watchItems(base: string, cookie: string, events: WatchEvents): W
       } else if (event === 'change') void refresh().catch(() => {});
     },
     () => events.onConnection(false),
+    prove,
+    () => events.onRefused?.(),
   );
 
   return { close: () => stop.abort() };
@@ -183,6 +203,7 @@ export function watchNotices(
   cookie: string,
   lang: 'es' | 'en',
   onNotice: (notice: DeskNotice) => void,
+  prove?: Prove,
 ): Watch {
   const stop = new AbortController();
   keepFollowing(
@@ -195,6 +216,7 @@ export function watchNotices(
       if (notice) onNotice(notice);
     },
     () => {},
+    prove,
   );
   return { close: () => stop.abort() };
 }

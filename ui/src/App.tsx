@@ -12,7 +12,6 @@ import { catalogEntries } from './catalog.ts';
 import { ActivityDrawer } from './components/ActivityDrawer.tsx';
 import { BriefView } from './components/BriefView.tsx';
 import { ConnectDialog } from './components/ConnectDialog.tsx';
-import { LanguageNote } from './components/LanguageNote.tsx';
 import { LanPanel, pairingBack } from './components/LanPanel.tsx';
 import { ModelPerformance } from './components/ModelPerformance.tsx';
 import { CatalogOverview, ModuleIndex, ModulePanel } from './components/ModuleCatalog.tsx';
@@ -53,6 +52,7 @@ import { DetailHost } from './views/detail/DetailHost.tsx';
 import { HablarView } from './views/hablar/HablarView.tsx';
 import { AtascoRedirect } from './views/toca/AtascoRedirect.tsx';
 import { TocaView } from './views/toca/TocaView.tsx';
+import { VoiceShell } from './voice/VoiceShell.tsx';
 
 // The app (SPEC §11): AppProvider › the lanes' gradients, the toasts, the tooltip, then .app with
 // the topbar, the rail and .main, where the view host shows the route's view, the detail sits
@@ -223,10 +223,10 @@ export function Shell() {
       <NavSheet />
       <CaptureSheet />
       <SearchSheet />
-      <LanguageNote />
       <ToastHost />
       <UpdateHost />
       <GuideHost />
+      <VoiceShell />
       <Tooltip />
       <div id="layer" className="layer" />
     </>

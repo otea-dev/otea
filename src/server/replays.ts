@@ -16,7 +16,7 @@ export const digestOf = (content: unknown): string =>
     .update(JSON.stringify(content ?? null))
     .digest('hex');
 
-function route(c: Context): string {
+export function route(c: Context): string {
   return `${c.req.method} ${new URL(c.req.url).pathname}`;
 }
 

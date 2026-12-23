@@ -5,7 +5,15 @@ import { AppTestProvider } from '../app/context.tsx';
 import { ago, item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
-import { buttonNamed, type Mounted, mount, press, settle, stubServer } from '../test-dom.tsx';
+import {
+  buttonNamed,
+  type Mounted,
+  mount,
+  nothingLeft,
+  press,
+  settle,
+  stubServer,
+} from '../test-dom.tsx';
 import type { ItemView, Move } from '../types.ts';
 import { Triage } from './Triage.tsx';
 
@@ -19,6 +27,7 @@ const second = item({ id: 'CAM-4', title: 'Residual diagnostics', updatedAt: ago
 
 const view = (it: typeof first): ItemView => ({
   ...it,
+  handIn: `todo:${it.id}`,
   events: [],
   transitions: [approve],
   relayable: [],
@@ -36,7 +45,7 @@ beforeEach(() => {
   move.mockClear();
   stubServer((path) => {
     const id = path.split('/').pop();
-    return [first, second].filter((it) => it.id === id).map(view)[0];
+    return nothingLeft(path) ?? [first, second].filter((it) => it.id === id).map(view)[0];
   });
 });
 
@@ -105,7 +114,15 @@ describe('the card that comes up after a decision in Review one by one', () => {
     const armed = buttonNamed(top(root) as HTMLElement, 'Approve');
     expect(armed?.disabled).toBe(false);
     await press(armed);
-    expect(move).toHaveBeenCalledWith('CAM-4', 'done', '', expect.any(String));
+    // The approval says which hand-in the card showed: another one since, and the server refuses it.
+    expect(move).toHaveBeenCalledWith(
+      'CAM-4',
+      'done',
+      '',
+      expect.any(String),
+      undefined,
+      'todo:CAM-4',
+    );
   });
 
   it('is armed from the start for the first card of a pass', async () => {

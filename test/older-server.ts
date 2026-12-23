@@ -27,7 +27,12 @@ const server = createServer((request, response) => {
     return;
   }
   const signIn = url.pathname === '/auth';
-  response.writeHead(signIn ? 302 : 404, signIn ? { location: '/' } : {});
+  // As a server from before each browser had a session does: the cookie is the key itself.
+  const cookie = () => 'otea_session_' + server.address().port + '=' + (process.env.OLDER_SESSIONS
+    ? 'b000000000000.a-session'
+    : process.getBuiltinModule('node:fs')
+      .readFileSync(join(process.env.OTEA_HOME, 'ui-token'), 'utf8').trim());
+  response.writeHead(signIn ? 302 : 404, signIn ? { location: '/', ...(proving ? { 'set-cookie': cookie() } : {}) } : {});
   response.end();
 });
 server.listen(0, '127.0.0.1', () => {
@@ -54,6 +59,9 @@ export type OlderServer = {
   child: ChildProcess;
   pid: number;
   port: number;
+  // Whether this very process still runs, from its own handle. Not by `pid`: Windows gives the id of
+  // one that ended to the next process to start, seconds later.
+  running: () => boolean;
   // Takes the install's files away, as an upgrade that replaces the folder does.
   uninstall: () => void;
   stop: () => void;
@@ -66,6 +74,8 @@ export async function startOlderServer(
   relative = false,
   // A version it can prove and answers: a server of another version that is no older Otea.
   version?: string,
+  // It gives each sign-in a session, as a server of this version does.
+  sessions = false,
 ): Promise<OlderServer> {
   const root = mkdtempSync(join(tmpdir(), 'otea-older-'));
   const entry = INSTALLS[install];
@@ -80,6 +90,7 @@ export async function startOlderServer(
       ...process.env,
       ...(owner ? { OLDER_OWNER: owner } : {}),
       ...(version ? { OTHER_VERSION: version } : {}),
+      ...(sessions ? { OLDER_SESSIONS: '1' } : {}),
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -92,6 +103,7 @@ export async function startOlderServer(
     child,
     pid: child.pid ?? 0,
     port,
+    running: () => child.exitCode === null && child.signalCode === null,
     uninstall,
     stop: () => {
       child.kill();

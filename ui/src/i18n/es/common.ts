@@ -338,6 +338,7 @@ export const common = {
   'refusal.note.empty': 'No se dejó la nota en {item}: no tiene texto.',
   'refusal.note.notWorking':
     'No se dejó la nota en {item}: ningún agente está haciendo un paso en él ahora.',
+  'refusal.note.moved': 'No se dejó la nota en {item}: se escribió sobre una entrega anterior.',
   'refusal.note.anchor': 'No se dejó la nota en {item}: esa pieza ya no es de esta ronda.',
   'refusal.unexpected': 'Algo falló en el servidor. Vuelve a intentarlo.',
   'refusal.badRequest': 'Otea no entendió la petición. Recarga la página y vuelve a intentarlo.',

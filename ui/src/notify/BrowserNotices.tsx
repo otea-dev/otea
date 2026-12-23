@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useApp } from '../app/context.tsx';
+import { RETRY_MS } from '../hooks.ts';
 import { language, t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { waitingCount } from '../pending.ts';
@@ -63,24 +64,33 @@ export function BrowserNotices() {
   // The stream, while they are on: closed the moment they are turned off, or the browser withdraws.
   useEffect(() => {
     let stream: EventSource | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const follow = () => {
+      clearTimeout(retry);
       stream?.close();
       stream = undefined;
       const env = browserEnv();
       if (!readOn(env.storage) || env.permission !== 'granted' || env.electron) return;
-      stream = new EventSource(`/api/notify/stream?lang=${language()}`);
-      stream.addEventListener('notice', (event) => {
+      const source = new EventSource(`/api/notify/stream?lang=${language()}`);
+      stream = source;
+      source.addEventListener('notice', (event) => {
         const notice = noticeToShow(parseNotice((event as MessageEvent<string>).data), {
           hidden: document.visibilityState === 'hidden',
           focused: document.hasFocus(),
         });
         if (notice) showBrowserNotice(notice, (url) => window.location.assign(url));
       });
+      // The browser retries a stream that dropped, but gives up on one an answer refused (as the
+      // page's own, useLive).
+      source.addEventListener('error', () => {
+        if (source.readyState === EventSource.CLOSED) retry = setTimeout(follow, RETRY_MS);
+      });
     };
     follow();
     window.addEventListener(CHANGED, follow);
     return () => {
       window.removeEventListener(CHANGED, follow);
+      clearTimeout(retry);
       stream?.close();
     };
   }, []);

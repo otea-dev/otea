@@ -35,6 +35,7 @@ const THEMES = arg('themes', 'light,dark').split(',');
 const ALL = [
   'start',
   'talk',
+  'language',
   'agents',
   'board',
   'task',
@@ -52,7 +53,7 @@ const ALL = [
   'editor',
   'lanes',
 ];
-const ONLY = new Set(arg('only', `${ALL.join(',')},page,never,tour`).split(','));
+const ONLY = new Set(arg('only', `${ALL.join(',')},ask,follow,page,never,tour`).split(','));
 
 // Each moment: the scene where its thing is in play, and every other moment already seen so that only
 // it is due. `desk`: a moment of the computer only, never drawn at the phone's sizes. `bridge`: the
@@ -79,6 +80,8 @@ const CASES = Object.fromEntries(
       lanes: id === 'lanes' ? 'together' : 'apart',
       // The lanes' news is for who used Otea before the lanes (a computer that had projects in use).
       updated: id === 'lanes',
+      // The language's: a browser in Spanish that never chose, on a device that never had the card.
+      autoLanguage: id === 'language',
     },
   ]),
 );
@@ -86,6 +89,7 @@ const CASES = Object.fromEntries(
 const LIGHTS = {
   start: { desk: ['start'], phone: ['start-steps', 'start-copy'] },
   talk: { desk: ['talk-thread', 'talk-box'], phone: ['talk-box'] },
+  language: { desk: ['prefs'], phone: ['prefs'] },
   agents: { desk: ['agents'], phone: ['agents'] },
   board: { desk: ['board-steps'], phone: ['board-steps'] },
   task: { desk: ['leave-note'], phone: ['leave-note'] },
@@ -137,15 +141,20 @@ async function open(browser, url, size, theme, scene, seen, extra = {}) {
     colorScheme: theme,
     isMobile: size.phone,
     hasTouch: size.phone,
-    locale: 'es',
+    // A regional browser for the language's case: the box names the tag it goes by.
+    locale: extra.autoLanguage ? 'es-AR' : 'es',
     reducedMotion: extra.reduced ? 'reduce' : 'no-preference',
   });
   await context.addInitScript(watchFrames);
-  await context.addInitScript((lanes) => {
-    localStorage.setItem('otea.languageNote', 'seen');
-    localStorage.setItem('otea.lanes', lanes);
-    localStorage.setItem('otea.homeScreenHint', 'dismissed');
-  }, extra.lanes ?? 'apart');
+  await context.addInitScript(
+    ({ lanes, knows }) => {
+      // A device that already knows where the language is changed, unless the case is about it.
+      if (knows) localStorage.setItem('otea.languageNote', 'seen');
+      localStorage.setItem('otea.lanes', lanes);
+      localStorage.setItem('otea.homeScreenHint', 'dismissed');
+    },
+    { lanes: extra.lanes ?? 'apart', knows: extra.autoLanguage !== true },
+  );
   // The desktop app's window bridge, as its preload gives it (desktop/src/preload.ts): the window was
   // closed to the tray.
   if (extra.bridge)
@@ -154,7 +163,7 @@ async function open(browser, url, size, theme, scene, seen, extra = {}) {
     });
   const page = await context.newPage();
   page.on('pageerror', (e) => fails.push(`page error: ${e.message}`));
-  const q = `scene=${scene}&seen=${seen.join(',')}${size.phone ? '&phone=1' : ''}${extra.off ? '&off=1' : ''}${extra.updated ? '&updated=1' : ''}`;
+  const q = `scene=${scene}&seen=${seen.join(',')}${size.phone ? '&phone=1' : ''}${extra.off ? '&off=1' : ''}${extra.updated ? '&updated=1' : ''}${extra.ask ? '&ask=1' : ''}`;
   await page.goto(`${url}?${q}`);
   return { context, page };
 }
@@ -218,11 +227,12 @@ function markOff() {
 
 async function momentCase(browser, url, id, size, theme) {
   const tag = `${id} ${size.name} ${theme}`;
-  const { scene, seen, bridge, lanes, updated } = CASES[id];
+  const { scene, seen, bridge, lanes, updated, autoLanguage } = CASES[id];
   const { context, page } = await open(browser, url, size, theme, scene, seen, {
     bridge,
     lanes,
     updated,
+    autoLanguage,
   });
   try {
     await page.waitForSelector('.gd-box[data-on]', { timeout: 12000 });
@@ -363,6 +373,94 @@ async function tourChecks(browser, url) {
   }
 }
 
+// The one question to who used Otea before it had guides: it lights Preferences, covers none of it,
+// gives two answers of one size, and closing it any way is the end of it.
+async function askChecks(browser, url) {
+  for (const size of SIZES)
+    for (const theme of THEMES) {
+      const tag = `ask ${size.name} ${theme}`;
+      const { context, page } = await open(browser, url, size, theme, 'guide-ask', [], {
+        ask: true,
+        updated: true,
+      });
+      const came = await page
+        .waitForSelector('.gd-box[data-on]', { timeout: 12000 })
+        .then(() => true)
+        .catch(() => false);
+      check(came, `${tag}: never asked`);
+      if (!came) {
+        await context.close();
+        continue;
+      }
+      await page.waitForTimeout(1200);
+      const m = await page.evaluate(measure, { names: ['prefs'] });
+      check(m?.lit === 1, `${tag}: it lights ${m?.lit} of 1 thing`);
+      check(m?.dialog && m.named, `${tag}: not a named dialog that is not modal`);
+      check(!m?.covers, `${tag}: the box covers Preferences`);
+      check(!m?.coversAsk, `${tag}: the box covers the assistant's button`);
+      check(m?.inView, `${tag}: the box leaves the window`);
+      check(m?.clipped.length === 0, `${tag}: clipped: ${m?.clipped.join(', ')}`);
+      const widths = await page.evaluate(() =>
+        [...document.querySelectorAll('.gd-two .btn')].map((b) =>
+          Math.round(b.getBoundingClientRect().width),
+        ),
+      );
+      check(widths.length === 2 && widths[0] === widths[1], `${tag}: answers ${widths.join('/')}`);
+      mkdirSync(SHOTS, { recursive: true });
+      await page.screenshot({ path: join(SHOTS, `ask-${size.name}-${theme}.png`) });
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.gd-box', { state: 'detached', timeout: 3000 }).catch(() => {
+        fails.push(`${tag}: Escape did not close it`);
+      });
+      await page.waitForTimeout(2600);
+      check((await page.$('.gd-box')) === null, `${tag}: it came back after it was answered`);
+      await context.close();
+    }
+}
+
+// A follow-up of GUIDE_SOON comes at once on the real page: Your turn's box, a tap on the review it
+// lights, and the review's box right after, with no three minutes in between.
+async function followChecks(browser, url) {
+  for (const size of SIZES)
+    for (const theme of THEMES) {
+      const tag = `follow ${size.name} ${theme}`;
+      const { context, page } = await open(
+        browser,
+        url,
+        size,
+        theme,
+        'guide-toca',
+        ALL.filter((x) => x !== 'toca' && x !== 'review'),
+      );
+      const first = await page
+        .waitForSelector('.gd-box[data-on]', { timeout: 12000 })
+        .then(() => true)
+        .catch(() => false);
+      check(first, `${tag}: Your turn's box never came`);
+      if (!first) {
+        await context.close();
+        continue;
+      }
+      await page.waitForTimeout(1200);
+      await page.click('[data-guide="toca-row"]');
+      const then = await page
+        .waitForFunction(
+          () =>
+            document.querySelector('.gd-box[data-on] h2')?.textContent === 'Tu primera revisión',
+          null,
+          { timeout: 12000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      check(then, `${tag}: the review's box did not follow at once`);
+      if (then) {
+        mkdirSync(SHOTS, { recursive: true });
+        await page.screenshot({ path: join(SHOTS, `follow-${size.name}-${theme}.png`) });
+      }
+      await context.close();
+    }
+}
+
 // Never over what is open, and the first of a visit.
 async function neverChecks(browser, url) {
   const size = SIZES.find((s) => !s.phone) ?? SIZES[0];
@@ -473,7 +571,9 @@ async function pageChecks(browser, url) {
         }));
         check(!m.wide, `${tag} ${file}: the page is wider than the window`);
         if (scene === 'guide-page') {
-          check(m.checks === seen.length, `${tag}: ${m.checks} checks for ${seen.length} seen`);
+          // These devices know where the language is changed, which their page says itself.
+          const known = seen.length + 1;
+          check(m.checks === known, `${tag}: ${m.checks} checks for ${known} seen`);
           check(
             m.articles === (size.phone ? ALL.length - DESK_ONLY.length : ALL.length),
             `${tag}: ${m.articles} moments listed`,
@@ -518,6 +618,8 @@ try {
     for (const size of SIZES)
       for (const theme of THEMES)
         if (!(CASES[id].desk && size.phone)) await momentCase(browser, url, id, size, theme);
+  if (ONLY.has('ask')) await askChecks(browser, url);
+  if (ONLY.has('follow')) await followChecks(browser, url);
   if (ONLY.has('page')) await pageChecks(browser, url);
   if (ONLY.has('never')) await neverChecks(browser, url);
   if (ONLY.has('tour')) await tourChecks(browser, url);

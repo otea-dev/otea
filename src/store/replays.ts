@@ -15,6 +15,22 @@ export function selectReplay(
     .get(scope, key, route) as Replay | undefined;
 }
 
+// What the key answers from now on: a phone's note changed or taken back (server/note-once.ts).
+export function updateReplay(
+  db: DatabaseSync,
+  scope: string,
+  key: string,
+  route: string,
+  body: string,
+): void {
+  db.prepare('UPDATE replays SET body = ? WHERE scope = ? AND key = ? AND route = ?').run(
+    body,
+    scope,
+    key,
+    route,
+  );
+}
+
 // Kept a week: far past any phone's retries, and the table stays small.
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
