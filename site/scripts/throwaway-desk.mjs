@@ -15,11 +15,12 @@ import { openMachine } from '../../src/app/machine.ts';
 import { machineProjects } from '../../src/server/hub.ts';
 import { listen } from '../../src/server/listen.ts';
 import { createServer } from '../../src/server/server.ts';
+import { assertOwnHome } from '../../test/own-home.ts';
 
 const port = Number(process.argv[2] ?? 0);
 const address = process.argv[3];
 const PHONE_ADDRESS = '192.168.1.50';
-if (!process.env.OTEA_HOME) throw new Error('throwaway-desk: OTEA_HOME is not set');
+assertOwnHome();
 
 const token = randomBytes(24).toString('hex');
 const machine = openMachine();
