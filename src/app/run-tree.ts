@@ -145,8 +145,14 @@ export function endTree(
 ): void {
   const { pid } = child;
   if (pid === undefined) return;
-  endTreeOf(pid, () => child.kill(), kill, platform);
+  const byHandle = () => {
+    // A watchdog ended alone would leave its command with nobody to end it.
+    if (!watchdogs.has(child)) child.kill();
+  };
+  endTreeOf(pid, byHandle, kill, platform);
 }
+
+const watchdogs = new WeakSet<object>();
 
 // How often, and for how long at most, a group just ended is signalled again on macOS.
 const AGAIN_MS = 5;
@@ -170,17 +176,24 @@ function endStragglers(pid: number, kill: Kill): void {
   }
 }
 
+// What taskkill exits with when no process has the id: there is nothing to end.
+const NO_SUCH_PROCESS = 128;
+
 function endTreeOf(pid: number, fallback: () => void, kill: Kill, platform: NodeJS.Platform): void {
   if (platform === 'win32') {
-    try {
-      // Synchronous: it is also what ends the tree of a process that is about to exit.
-      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
-        stdio: 'ignore',
-        windowsHide: true,
-        timeout: 10_000,
-      });
-    } catch {
-      fallback();
+    // Synchronous: it is also what ends the tree of a process that is about to exit. It does not
+    // throw when taskkill fails, cannot be run or takes too long: its answer says so.
+    const { status } = spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+      timeout: 10_000,
+    });
+    if (status !== 0 && status !== NO_SUCH_PROCESS) {
+      try {
+        fallback();
+      } catch {
+        // Ended meanwhile.
+      }
     }
     return;
   }
@@ -365,6 +378,7 @@ export function runTree(
       });
       return;
     }
+    if (shell && args.length === 0) watchdogs.add(child);
     track(child);
     let timedOut = false;
     let settled = false;

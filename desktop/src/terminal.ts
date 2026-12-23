@@ -163,7 +163,20 @@ export function endTree(
 ): void {
   if (pid === undefined) return;
   if (platform === 'win32') {
-    execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
+    execFile(
+      'taskkill',
+      ['/PID', String(pid), '/T', '/F'],
+      { windowsHide: true, timeout: 10_000 },
+      (error) => {
+        // 128: no process has the id, so there is none to end.
+        if (!error || error.code === 128) return;
+        try {
+          kill(pid, 'SIGKILL');
+        } catch {
+          // Ended meanwhile.
+        }
+      },
+    );
     return;
   }
   const until = Date.now() + AGAIN_FOR_MS;

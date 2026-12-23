@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { processStartAsync } from '../app/process-start.ts';
 import { acp } from './acp.ts';
 import { claude } from './claude.ts';
 import { codex } from './codex.ts';
@@ -90,6 +91,18 @@ const alive = (pid: number) => {
     return false;
   }
 };
+
+// Whether the process that had `pid` at `told` still runs. Windows soon gives an ended one's id to
+// another process: one that started later is not it. A start that cannot be read says nothing.
+const runs = async (pid: number, told: number) => {
+  if (!alive(pid)) return false;
+  if (process.platform !== 'win32') return true;
+  const started = await processStartAsync(pid, true);
+  return started === undefined ? alive(pid) : started <= told;
+};
+const running = (pids: number[], told: number) => Promise.all(pids.map((pid) => runs(pid, told)));
+// Longer than a read of the start takes on a busy machine.
+const GONE = { timeout: 30_000 };
 
 describe.concurrent.each(KINDS)('the %s connector', (kind) => {
   it('starts, says what it has, and holds a conversation piece by piece', async () => {
@@ -283,20 +296,22 @@ describe.concurrent.each(KINDS)('the %s connector', (kind) => {
     const it = harness(kind);
     await it.connection.start();
     const pids = (await it.say('child')).text.split(' ').map(Number);
+    const told = Date.now();
     expect(pids.map(alive)).toEqual([true, true]);
 
-    const told = it.events.length;
+    const events = it.events.length;
     await it.connection.close();
-    await expect.poll(() => pids.map(alive)).toEqual([false, false]);
-    expect(it.events).toHaveLength(told);
-  });
+    await expect.poll(() => running(pids, told), GONE).toEqual([false, false]);
+    expect(it.events).toHaveLength(events);
+  }, 90_000);
 
   it('ends what it left running when it ends by itself', async ({ expect }) => {
     const it = harness(kind);
     await it.connection.start();
     const pids = (await it.say('leave')).text.split(' ').map(Number);
-    await expect.poll(() => pids.map(alive), { timeout: 20_000 }).toEqual([false, false]);
-  });
+    const told = Date.now();
+    await expect.poll(() => running(pids, told), GONE).toEqual([false, false]);
+  }, 90_000);
 
   it('is not there', async () => {
     const it = harness(kind, 'ok', { command: join(folder, 'no-such-program'), prefix: [] });
