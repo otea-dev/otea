@@ -40,6 +40,7 @@ export function PickForm({
   // What the person started deciding on, however long the comment takes: one press of a way
   // spends it, so after a refusal the next is made on what is shown then.
   const begun = useRef<{ on: string | undefined } | null>(null);
+  const picked = useRef(false);
   const begin = () => {
     begun.current ??= { on: handIn };
   };
@@ -57,7 +58,9 @@ export function PickForm({
               data-option={o.letter}
               data-rec={o.recommended ? '' : undefined}
               onClick={() => {
-                begin();
+                // An option tapped is a decision on what is shown now.
+                picked.current = true;
+                begun.current = { on: handIn };
                 setOption(o.letter);
               }}
             >
@@ -73,7 +76,9 @@ export function PickForm({
             rows={2}
             value={comment}
             onChange={(e) => {
-              begin();
+              // Erased before any option was tapped, nothing is begun any more.
+              if (e.target.value === '' && !picked.current) begun.current = null;
+              else begin();
               setComment(e.target.value);
             }}
           />

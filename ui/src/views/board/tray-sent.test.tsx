@@ -47,8 +47,10 @@ const row = (id: string): Item => ({
 });
 
 // Each ticked item as the server reads it: the moves it can take where it stands.
+let standsAt: string | undefined;
 const view = (id: string): ItemView => ({
   ...row(id),
+  state: standsAt ?? row(id).state,
   events: [],
   transitions: [
     { to: 'fixed', by: 'human-ui', reasonRequired: false, turn: 'none', closes: 'done' },
@@ -82,6 +84,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   setLanguage('en');
+  standsAt = undefined;
 });
 
 const app = testApp({
@@ -395,7 +398,13 @@ let moveOn = () => undefined as unknown;
 
 function Moved() {
   const [items, setItems] = useState([ticked('ERR-1', 'a'), ticked('ERR-2', 'b')]);
-  moveOn = () => setItems([{ ...ticked('ERR-1', 'c'), state: 'triaged' }, ticked('ERR-2', 'b')]);
+  moveOn = () => {
+    standsAt = 'fixing';
+    setItems([
+      { ...ticked('ERR-1', 'c'), state: 'fixing' },
+      { ...ticked('ERR-2', 'b'), state: 'fixing' },
+    ]);
+  };
   return (
     <Tray
       items={items}
@@ -424,6 +433,8 @@ describe('a bulk move over an item that went to another step', () => {
     await act(async () => {
       moveOn();
     });
+    await settle();
+    await settle();
     await press(buttonNamed(root, 'Aprobar'));
     await runThrough(2);
 

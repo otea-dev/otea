@@ -239,6 +239,8 @@ export const common = {
   'refusal.noWayNamed': '{item} no tiene el camino «{way}» desde {step}.',
   'refusal.handedAgain':
     'No se movió {item}: llegó una entrega nueva desde que lo leíste. Míralo otra vez.',
+  'refusal.movedSince':
+    'No se movió {item}: pasó a otro paso desde que lo leíste. Míralo otra vez.',
   'refusal.cardMoved':
     '{item} ya cambió de paso desde que se preguntó: no se hizo nada. Pídeselo de nuevo al asistente o hazlo desde el ítem.',
   'refusal.notDoing': 'Nadie está haciendo {item}: espera una revisión o ya terminó.',

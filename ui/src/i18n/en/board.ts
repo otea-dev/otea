@@ -296,6 +296,8 @@ export const board = {
     'its agent asked you something since you ticked it. Answer it on the item first.',
   'boardView.tray.handedAgain':
     'it was handed in again since you ticked it. Look at it, then untick it and tick it again.',
+  'boardView.tray.movedSince':
+    'it went to another step since you ticked it. Look at it, then untick it and tick it again.',
   'boardView.tray.setOrder': 'Set the order',
   'boardView.tray.pin': 'Put on top',
   'boardView.tray.unpin': 'Take off the top',

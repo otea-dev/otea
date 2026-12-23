@@ -370,11 +370,6 @@ describe.each([
   it('says so to Aprobar', async () => {
     await mountIt();
     await press(buttonNamed(document.body, 'Aprobar'));
-    // Asked first where the hand-in could not be read.
-    if (sent.length === 0) {
-      await new Promise((done) => setTimeout(done, 500));
-      await press(buttonNamed(document.body, '¿Aprobar igual?'));
-    }
     await settle();
 
     expect(sent).toHaveLength(1);
@@ -453,7 +448,7 @@ describe('an answer typed to the agent’s question', () => {
   };
   const box = () => document.querySelector('.qa textarea');
   const send = async () => {
-    await press(buttonNamed(document.querySelector('.qa') as HTMLElement, 'Responder'));
+    await press(buttonNamed(document.querySelector('.qa') as HTMLElement, 'Enviar respuesta'));
     await settle();
   };
   const handed = () => sent.map((one) => (one.body as { handoff: string }).handoff);

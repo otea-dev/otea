@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { pickAt } from '../../../../src/core/board/choices.ts';
+import { isClosed, positionOf } from '../../../../src/core/board/engine.ts';
 import { openBlockers } from '../../actions.ts';
 import { fetchItem, pinItems, Refused, undoMove } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
@@ -132,10 +133,17 @@ function whyLines(
   return [...some, ...picks.map((line) => `${line}.`)];
 }
 
-// Why one did not move, after its id: a newer hand-in in the tray's own words, whether the tray
-// saw it or the server did.
+// The step a state stands on: a closed one is its own.
+const stepOf = (state: string): string => {
+  const at = positionOf(state);
+  return isClosed(at) ? state : at.step;
+};
+
+// Why one did not move, after its id: a newer hand-in, or another step, in the tray's own words,
+// whether the tray saw it or the server did.
 const whyNot = (e: unknown): string => {
   if (e instanceof Refused && e.kind === 'handed_again') return t('boardView.tray.handedAgain');
+  if (e instanceof Refused && e.kind === 'moved_since') return t('boardView.tray.movedSince');
   return e instanceof Error ? e.message : String(e);
 };
 
@@ -269,11 +277,17 @@ export function Tray({
       // handed in since: either way the person has not chosen anything about it.
       const asked = it.asks !== undefined && it.asks.question !== was?.asks?.question;
       const again = it.turn === 'human' && (was?.turn !== 'human' || on !== it.handIn);
+      const moved =
+        was !== undefined &&
+        stepOf(was.state) !== stepOf(it.state) &&
+        (again || was.handIn !== it.handIn);
       const since = asked
         ? t('boardView.tray.askedSince')
-        : again
-          ? t('boardView.tray.handedAgain')
-          : undefined;
+        : moved
+          ? t('boardView.tray.movedSince')
+          : again
+            ? t('boardView.tray.handedAgain')
+            : undefined;
       return { id: it.id, from: it.state, on, since };
     });
     const state = word(b.move.to);

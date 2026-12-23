@@ -167,6 +167,8 @@ function said(details: RefusalDetails): string | undefined {
     }
     case 'handed_again':
       return t('refusal.handedAgain', { item: details.item });
+    case 'moved_since':
+      return t('refusal.movedSince', { item: details.item });
     case 'card_moved':
       return t('refusal.cardMoved', { item: details.item });
     case 'send_back_reason':

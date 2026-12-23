@@ -310,6 +310,8 @@ export const board = {
     'su agente te preguntó algo desde que lo marcaste. Contéstale antes en el ítem.',
   'boardView.tray.handedAgain':
     'llegó una entrega nueva desde que lo marcaste. Míralo, y después desmárcalo y márcalo otra vez.',
+  'boardView.tray.movedSince':
+    'pasó a otro paso desde que lo marcaste. Míralo, y después desmárcalo y márcalo otra vez.',
   'boardView.tray.setOrder': 'Fijar el orden',
   'boardView.tray.pin': 'Poner arriba',
   'boardView.tray.unpin': 'Quitar de arriba',

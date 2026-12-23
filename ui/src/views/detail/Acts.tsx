@@ -276,7 +276,10 @@ export function Acts({
     if (begun.current?.key !== answerKey) begun.current = { key: answerKey, on: item.handIn };
   };
   const setFree = (text: string) => {
-    beganTyping();
+    // Erased with no option picked, nothing is begun any more: the next words are of what is shown
+    // then.
+    if (text === '' && !opt) begun.current = null;
+    else beganTyping();
     setFreeText(text);
     keepDraft(draftStore(), answerKey, text);
   };
@@ -685,7 +688,11 @@ export function Acts({
                     type="button"
                     className={opt === label ? 'opt on' : 'opt'}
                     aria-pressed={opt === label}
-                    onClick={() => setOpt(opt === label ? null : label)}
+                    onClick={() => {
+                      // An option picked is a decision on what is shown now.
+                      begun.current = { key: answerKey, on: item.handIn };
+                      setOpt(opt === label ? null : label);
+                    }}
                   >
                     {label}
                   </button>
@@ -705,6 +712,7 @@ export function Acts({
                   data-rec={recommended === i + 1 ? '' : undefined}
                   onClick={() => {
                     if (!words.includes(i + 1)) return answerWith({ option: i + 1 });
+                    begun.current = null;
                     setFree(`${text} — `);
                     freeBox.current?.focus();
                   }}

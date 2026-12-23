@@ -222,10 +222,16 @@ export class Refused extends Error {
   }
 }
 
+// The refusals whose own words say what happened: the move was fine, what it was made on is old.
+const SAID_AS_IS = new Set(['handed_again', 'moved_since']);
+
 // What a move that failed says: that Otea could not be reached when it could not (a cut
-// connection), never «see what is missing» for a move that was fine (D-84b477, D-004994).
+// connection) or that the item changed since it was read, never «see what is missing» for a move
+// that was fine (D-84b477, D-004994).
 export function refusalOf(error: unknown, refused: string): string {
-  return error instanceof Unheard ? error.message : refused;
+  if (error instanceof Unheard) return error.message;
+  if (error instanceof Refused && SAID_AS_IS.has(error.kind ?? '')) return error.message;
+  return refused;
 }
 
 // A form sets its own content type (with the boundary); JSON says it.

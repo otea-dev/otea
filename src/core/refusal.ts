@@ -59,6 +59,8 @@ export type RefusalDetails =
   | { kind: 'card_moved'; item: string }
   // A move made on a hand-in (or on none yet) after something else was handed in.
   | { kind: 'handed_again'; item: string }
+  // The same, where the item stands at another step than the hand-in read.
+  | { kind: 'moved_since'; item: string }
   // An item that has ended takes no update.
   | { kind: 'closed'; item: string }
   // A Pedido closed as done while the board it drafts still waits as a draft: publishing the board
