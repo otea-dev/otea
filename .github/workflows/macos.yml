@@ -127,8 +127,8 @@ jobs:
             package-lock.json
             desktop/package-lock.json
       - uses: ./.github/actions/desktop-package
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
 
   # Green only when every job above is, and says so on the commit.
   check-macos-gate:

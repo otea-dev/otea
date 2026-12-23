@@ -62,16 +62,21 @@ jobs:
       # merged (no pull request runs on macOS). A failure here stops the job before release-please,
       # so no tag or Release is made: run that workflow and then this job again.
       - name: A release needs a green macOS run
+        id: macos
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: node .github/scripts/check-macos-run.mjs
 
+      # It makes a Release only when the step above proved one that waits. release-please reads
+      # GitHub again, so a release pull request merged in between would be released unproven: that
+      # one waits for the run of its own push.
       - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          skip-github-release: ${{ steps.macos.outputs.proven != 'true' }}
 
       - name: Start the installer and npm workflows on the new tag
         if: steps.release.outputs.release_created == 'true'
@@ -87,9 +92,10 @@ jobs:
       # release-please can fail after it made the tag and the Release (for example, on a comment it
       # cannot post), which skips the step above. This one then starts what is missing. It dispatches
       # only when the Release for the version in the manifest has no installer and neither workflow
-      # has a run on that tag, so a tag is never dispatched twice.
+      # has a run on that tag, so a tag is never dispatched twice. Only when release-please itself
+      # failed: not when the macOS guard stopped the job before it.
       - name: Start the release workflows if the step above was skipped
-        if: failure() && steps.release.outputs.release_created != 'true'
+        if: failure() && steps.release.conclusion == 'failure' && steps.release.outputs.release_created != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}

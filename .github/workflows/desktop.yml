@@ -66,15 +66,15 @@ jobs:
             package-lock.json
             desktop/package-lock.json
       - uses: ./.github/actions/desktop-package
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          win-csc-link: ${{ secrets.WIN_CSC_LINK }}
+          win-csc-key-password: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          mac-csc-link: ${{ secrets.MAC_CSC_LINK }}
+          mac-csc-key-password: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          apple-id: ${{ secrets.APPLE_ID }}
+          apple-app-specific-password: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          apple-team-id: ${{ secrets.APPLE_TEAM_ID }}
 
   # One SHA256SUMS.txt over every installer built, for a person to check a download against. It runs
   # on every build, so a pull request tries it too (without the macOS ones, which it does not

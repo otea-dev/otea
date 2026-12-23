@@ -1,10 +1,29 @@
 name: Package the desktop app and try it
 description: >-
   Builds the installers of this runner's system, tries them and keeps them as the run's artifact.
-  desktop.yml and macos.yml use it, after their checkout and setup-node. What it takes from the
-  caller comes in the env of the step that uses it: GH_TOKEN and, to sign, WIN_CSC_LINK,
-  WIN_CSC_KEY_PASSWORD, MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD
-  and APPLE_TEAM_ID. Without them the build is unsigned.
+  desktop.yml and macos.yml use it, after their checkout and setup-node. Its inputs reach the
+  Package step and no other: never set them in the env of the step that uses the action, which
+  every step of it would inherit.
+
+inputs:
+  gh-token:
+    description: The GH_TOKEN electron-builder packages with.
+    required: true
+  # To sign. Without them the build is unsigned, and a Mac one only ad-hoc signed.
+  win-csc-link:
+    description: WIN_CSC_LINK
+  win-csc-key-password:
+    description: WIN_CSC_KEY_PASSWORD
+  mac-csc-link:
+    description: MAC_CSC_LINK
+  mac-csc-key-password:
+    description: MAC_CSC_KEY_PASSWORD
+  apple-id:
+    description: APPLE_ID
+  apple-app-specific-password:
+    description: APPLE_APP_SPECIFIC_PASSWORD
+  apple-team-id:
+    description: APPLE_TEAM_ID
 
 runs:
   using: composite
@@ -35,6 +54,15 @@ runs:
     - name: Package
       shell: bash
       working-directory: desktop
+      env:
+        GH_TOKEN: ${{ inputs.gh-token }}
+        WIN_CSC_LINK: ${{ inputs.win-csc-link }}
+        WIN_CSC_KEY_PASSWORD: ${{ inputs.win-csc-key-password }}
+        MAC_CSC_LINK: ${{ inputs.mac-csc-link }}
+        MAC_CSC_KEY_PASSWORD: ${{ inputs.mac-csc-key-password }}
+        APPLE_ID: ${{ inputs.apple-id }}
+        APPLE_APP_SPECIFIC_PASSWORD: ${{ inputs.apple-app-specific-password }}
+        APPLE_TEAM_ID: ${{ inputs.apple-team-id }}
       run: |
         args=(--publish never)
         if [ "$RUNNER_OS" = macOS ]; then
