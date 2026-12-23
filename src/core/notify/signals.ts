@@ -86,6 +86,9 @@ export type AssistantFacts = {
   // Its questions with options to tap that the person has not answered: an agent's question, told
   // as an item's is (not its plain notices, nor the replies above). `turn` is the turn they sit in.
   questions?: { id: number; turn: number; by: string; text: string; options: string[] }[];
+  // The requests for permission of the program Otea holds that wait for the person, without what
+  // they ask to run: a command can hold private things, and a notice goes through a push service.
+  permissions?: { id: string; since: string }[];
   // What waits for the assistant unattended: the person's messages not read yet (and, with the
   // Bandeja, the captures not taken), and the oldest one's time.
   waiting: { count: number; since: string | null };
@@ -112,6 +115,16 @@ export function assistantSignalsOf(facts: AssistantFacts | undefined, now: numbe
       ...(text === '' ? {} : { text }),
       options,
       turn,
+    });
+  }
+  // Told as a question: the person's switch for those, and it is closed once answered.
+  for (const { id, since } of facts.permissions ?? []) {
+    out.push({
+      key: `permission:${since}:${id}`,
+      kind: 'ask',
+      item: `hablar:permission:${since}:${id}`,
+      title: '',
+      by: facts.name,
     });
   }
   const { waiting } = facts;

@@ -1,0 +1,1549 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  assistantStatus,
+  assistantWake,
+  declareAssistant,
+  startAssistantWait,
+} from '../app/assistant.ts';
+import { changeLink, rememberHarness, storedCheck } from '../app/assistant-link.ts';
+import { assistantFacts } from '../app/assistant-waiting.ts';
+import { captureToBandeja } from '../app/bandeja.ts';
+import { messagesText, sayAsAssistant } from '../app/conversation.ts';
+import { listDevices, pairDevice } from '../app/devices.ts';
+import { createItem } from '../app/items.ts';
+import { claimItem } from '../app/leases.ts';
+import { pendingOf, pendingText } from '../app/pending.ts';
+import {
+  beatProcess,
+  hearAgent,
+  listAgents,
+  noteHarness,
+  seeAgent,
+  waitBeat,
+} from '../app/presence.ts';
+import type { Project } from '../app/project.ts';
+import { setProjectLanguage } from '../app/project-language.ts';
+import { bindsToAnother, notedSession } from '../app/session-bound.ts';
+import { publishAs } from '../app/testing.ts';
+import type {
+  AssistantLink,
+  HarnessCheck,
+  HarnessFound,
+  LiveEvent,
+} from '../core/assistant-link.ts';
+import { instantiate, requireTemplate } from '../core/board/templates.ts';
+import type { Message } from '../core/conversation.ts';
+import { DEFAULT_PREFS, GATHER_MS, Planner } from '../core/notify/planner.ts';
+import { assistantSignalsOf } from '../core/notify/signals.ts';
+import { noticeText } from '../core/notify/text.ts';
+import type { Pending } from '../core/pending.ts';
+import {
+  type Connect,
+  type ConnectionInput,
+  type HarnessConnection,
+  HarnessError,
+  type Picture,
+} from '../harness/types.ts';
+import { deleteMessage, selectLatestUnanswered, selectOwed } from '../store/conversation.ts';
+import { insertProjectIdentity } from '../store/queries.ts';
+import { REST_AFTER_MS } from './assistant-host.ts';
+import type { Harnesses } from './harnesses.ts';
+import { createServer, type OteaServer } from './server.ts';
+import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
+
+// The assistant Otea holds (docs/specs/2026-12-23-assistant-connection.md), through HTTP with an
+// agent in this process in place of a harness.
+
+const DESK = '192.168.1.24';
+const PHONE = '192.168.1.50';
+const API = '/p/memory-aaaaaa/api';
+const NEVER = 1_000_000_000;
+
+class FakeAgent implements HarnessConnection {
+  readonly sent: { text: string; pictures: Picture[] }[] = [];
+  readonly answered: [string, boolean][] = [];
+  closed = false;
+  private finished = () => {};
+  private readonly over = new Promise<void>((done) => {
+    this.finished = done;
+  });
+  private written = '';
+  // The requests that wait, as a connector keeps them.
+  private readonly waiting = new Set<string>();
+  // What was changed on it once it ran.
+  readonly chosen: [string, string][] = [];
+  readonly input: ConnectionInput;
+  readonly pid: number;
+  private readonly world: World;
+
+  constructor(input: ConnectionInput, pid: number, world: World) {
+    this.input = input;
+    this.pid = pid;
+    this.world = world;
+  }
+
+  async start() {
+    if (this.world.signedOut) throw new HarnessError('signed-out', 'Please sign in');
+    this.world.alive.add(this.pid);
+    await Promise.race([this.world.gate, this.over]);
+    if (this.closed) throw new HarnessError('ended', 'closed while it started');
+    return {
+      session: 'session-1',
+      resumed: this.input.resume !== undefined,
+      pid: this.pid,
+      version: '1.0.0',
+      models: [
+        { id: 'm', name: 'M', efforts: ['low', 'high'] },
+        { id: 'small', name: 'Small', efforts: ['low'] },
+      ],
+      model: 'm',
+      ...(this.world.modeless
+        ? { permissions: [] }
+        : {
+            permissions: ['ask' as const, 'auto' as const, 'full' as const],
+            permission: this.input.permission ?? ('ask' as const),
+          }),
+    };
+  }
+  send(text: string, pictures: Picture[] = []) {
+    this.sent.push({ text, pictures });
+    this.written = '';
+  }
+  write(text: string) {
+    this.written += text;
+    this.input.onEvent({ type: 'text', text });
+  }
+  end(stopped = false) {
+    this.input.onEvent({ type: 'done', text: this.written, stopped });
+    this.written = '';
+  }
+  say(text: string) {
+    this.write(text);
+    this.end();
+  }
+  die() {
+    this.world.alive.delete(this.pid);
+    this.input.onEvent({ type: 'ended', kind: 'ended', said: 'gone' });
+  }
+  ask(id: string, what: string, why?: string) {
+    this.waiting.add(id);
+    this.input.onEvent({ type: 'ask', id, what, ...(why ? { why } : {}) });
+  }
+  withdraw(id: string) {
+    this.waiting.delete(id);
+    this.input.onEvent({ type: 'ask-gone', id });
+  }
+  // A connector denies what waits before it stops the turn, and says each is gone.
+  async stop() {
+    for (const id of [...this.waiting]) this.withdraw(id);
+    this.end(true);
+  }
+  answer(ask: string, yes: boolean) {
+    this.waiting.delete(ask);
+    this.answered.push([ask, yes]);
+  }
+  async setModel(model: string) {
+    this.chosen.push(['model', model]);
+    return 'now' as const;
+  }
+  async setEffort(effort: string) {
+    this.chosen.push(['effort', effort]);
+    return 'now' as const;
+  }
+  async setPermission(permission: string): Promise<'now' | 'next'> {
+    this.chosen.push(['permission', permission]);
+    // As one that cannot change the turn it is on.
+    return 'next';
+  }
+  async usage() {
+    return { windows: [{ minutes: 300, percent: 12, resetsAt: null }] };
+  }
+  async close() {
+    this.closed = true;
+    this.finished();
+    this.world.alive.delete(this.pid);
+  }
+}
+
+type World = {
+  agents: FakeAgent[];
+  alive: Set<number>;
+  signedOut: boolean;
+  offset: number;
+  // What a check's start says went wrong, and the command the last check was given.
+  refuses?: string;
+  checked?: string | undefined;
+  // Holds a start until it is let go.
+  gate?: Promise<void> | undefined;
+  // It has no permission modes.
+  modeless?: boolean;
+  // The program is no longer on this computer.
+  gone?: boolean;
+  // The processes of the computer as the server reads them; none: it cannot.
+  table?: { pid: number; parent: number; name: string }[] | undefined;
+};
+
+describe('the assistant Otea holds', () => {
+  let project: Project;
+  let server: OteaServer;
+  let world: World;
+  let phoneCookie: string;
+
+  const clock = () => new Date(Date.now() + world.offset).toISOString();
+  const host = () => {
+    const held = server.assistantOf('memory-aaaaaa');
+    if (!held) throw new Error('no project');
+    return held;
+  };
+  const agent = () => {
+    const last = world.agents.at(-1);
+    if (!last) throw new Error('nothing was started');
+    return last;
+  };
+  // What the server queued is done.
+  const settle = () => host().idle();
+
+  const call = async (
+    path: string,
+    {
+      body,
+      method,
+      from = 'desk',
+    }: { body?: unknown; method?: string; from?: 'desk' | 'phone' } = {},
+  ) => {
+    const at = from === 'desk' ? LOCAL_HOST : `${DESK}:4400`;
+    const response = await server.app.request(
+      `${API}${path}`,
+      {
+        method: method ?? (body === undefined ? 'GET' : 'POST'),
+        headers: {
+          host: at,
+          origin: `http://${at}`,
+          cookie: from === 'desk' ? SESSION_COOKIE : phoneCookie,
+          'content-type': 'application/json',
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+      { incoming: { socket: { remoteAddress: from === 'desk' ? '127.0.0.1' : PHONE } } },
+    );
+    return response;
+  };
+  const json = async <T>(path: string, options?: Parameters<typeof call>[1]) =>
+    (await (await call(path, options)).json()) as T;
+
+  const connect = async () => {
+    const response = await call('/assistant/link', { body: { mode: 'direct', harness: 'claude' } });
+    expect(response.status).toBe(200);
+    await settle();
+  };
+  const post = async (text: string) => {
+    const response = await call('/conversation/messages', { body: { text } });
+    expect(response.status).toBe(201);
+    await settle();
+    return (await response.json()) as Message;
+  };
+  const answer = async (text: string) => {
+    agent().say(text);
+    await settle();
+  };
+  const messages = async () =>
+    (await json<{ messages: Message[] }>('/conversation')).messages.sort((a, b) => a.id - b.id);
+  const link = async () => (await json<{ link: AssistantLink }>('/assistant')).link;
+  // The newest request that waits, by the id a page answers it with.
+  const askId = async () => (await link()).asks?.at(-1)?.id ?? 'none';
+  const status = () => assistantStatus(project.db, clock)?.state;
+  // A connected assistant that has greeted, so the next thing it is handed is the person's.
+  const greeted = async () => {
+    await connect();
+    // Started, and quiet: nothing was said yet and no page looks.
+    expect(world.agents).toHaveLength(1);
+    expect(agent().sent).toHaveLength(0);
+    await post('Hello');
+    await answer('Hi.');
+  };
+
+  // The live words, read event by event.
+  const follow = async () => {
+    const response = await call('/assistant/live');
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('no stream');
+    const decoder = new TextDecoder();
+    let held = '';
+    const events: LiveEvent[] = [];
+    return {
+      async until(type: LiveEvent['type']) {
+        while (!events.some((event) => event.type === type)) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          held += decoder.decode(value);
+          const blocks = held.split('\n\n');
+          held = blocks.pop() ?? '';
+          for (const block of blocks) {
+            expect(block).toContain('event: live');
+            const data = block.split('\n').find((line) => line.startsWith('data: '));
+            if (data) events.push(JSON.parse(data.slice(6)) as LiveEvent);
+          }
+        }
+        return events;
+      },
+      events,
+      leave: () => reader.cancel(),
+    };
+  };
+
+  beforeEach(() => {
+    world = { agents: [], alive: new Set(), signedOut: false, offset: 0 };
+    project = memoryProject();
+    insertProjectIdentity(project.db, project.identity);
+    setProjectLanguage(project, 'en');
+    let pid = 900_000;
+    const connect: Connect = (input) => {
+      pid += 1;
+      const made = new FakeAgent(input, pid, world);
+      world.agents.push(made);
+      return made;
+    };
+    const harnesses: Harnesses = {
+      found: async () => [{ id: 'claude', name: 'Claude Code', installed: true, version: '1.0.0' }],
+      program: async () =>
+        world.gone ? undefined : { command: 'agent', prefix: [], version: '1.0.0', connect },
+      check: async ({ kind, command }): Promise<HarnessCheck> => {
+        world.checked = command;
+        return {
+          version: '1.0.0',
+          at: clock(),
+          kind,
+          steps: [
+            world.refuses
+              ? { step: 'start', result: 'broken', said: world.refuses }
+              : { step: 'start', result: 'ok' },
+          ],
+        };
+      },
+    };
+    server = createServer(project, {
+      token: TOKEN,
+      lan: { addresses: [DESK] },
+      assistant: {
+        harnesses,
+        clock,
+        tickMs: NEVER,
+        alive: (id) => id === process.pid || world.alive.has(id),
+        startOf: (id) => (world.alive.has(id) ? 1_000 + id : undefined),
+        end: (id) => world.alive.delete(id),
+        listing: async () => world.table && { rows: world.table, complete: true },
+      },
+    });
+    phoneCookie = `otea_device_4400=${pairDevice(server.machine, 'Pixel · Chrome').token}`;
+  });
+  afterEach(() => {
+    server.close();
+    project.db.close();
+  });
+
+  it('answers a message once, with its words and the lines that are for Otea', async () => {
+    await connect();
+    const asked = await post('What is left?');
+
+    expect(agent().input.instructions).toContain('@otea');
+    expect(agent().input.cwd).toBe(project.root);
+    const handed = agent().sent[0]?.text ?? '';
+    expect(handed).toContain('What is left?');
+    expect(handed).toContain(`[${asked.id}]`);
+    // A held program obeys such a line over its own rules.
+    expect(handed).not.toMatch(/otea (say|wait|conversation)/);
+    expect((await link()).state).toBe('working');
+    expect(status()).toBe('connected');
+
+    await answer('Two reviews.\n\n@otea consultation');
+
+    const said = (await messages()).filter((message) => message.author === 'assistant');
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatchObject({
+      text: 'Two reviews.',
+      replyTo: asked.id,
+      kind: 'consultation',
+    });
+    expect((await link()).state).toBe('ready');
+    expect(status()).toBe('listening');
+    // Nothing is left to hand over.
+    await host().tick();
+    expect(agent().sent).toHaveLength(1);
+  });
+
+  it('shows the words as they are written, to a page that arrives in the middle, never a line for Otea', async () => {
+    await connect();
+    const asked = await post('Tell me');
+    agent().write('Here it is.\n@otea consul');
+
+    const page = await follow();
+    const [now] = await page.until('now');
+    expect(now).toMatchObject({
+      type: 'now',
+      turn: { answers: [asked.id], text: 'Here it is.\n' },
+    });
+
+    agent().write('tation\nAnd the end.');
+    await answer('');
+    const events = await page.until('done');
+    const written = events.map((event) => (event.type === 'text' ? event.text : '')).join('');
+    expect(written).toBe('And the end.');
+    expect(events.at(-1)).toMatchObject({ type: 'done', message: expect.any(Number) });
+    const said = (await messages()).at(-1);
+    expect(said?.text).toBe('Here it is.\nAnd the end.');
+    await page.leave();
+  });
+
+  it('hands over together what arrived while it worked, and one reply answers them all', async () => {
+    await greeted();
+    await post('First');
+    const second = await post('Second');
+    const third = await post('Third');
+    expect(agent().sent).toHaveLength(2);
+
+    await answer('Done with the first.');
+    const handed = agent().sent.at(-1)?.text ?? '';
+    expect(handed).toContain('Second');
+    expect(handed).toContain('Third');
+
+    await answer('Both noted.');
+    const all = await messages();
+    expect(all.at(-1)).toMatchObject({ text: 'Both noted.', replyTo: third.id });
+    expect(all.find((message) => message.id === second.id)?.answeredWith).toBe(all.at(-1)?.id);
+    await host().tick();
+    expect(agent().sent).toHaveLength(3);
+  });
+
+  it('starts it again when it dies, and says it failed the second time, keeping what waits', async () => {
+    await greeted();
+    const asked = await post('Are you there?');
+    agent().die();
+    await settle();
+    await settle();
+
+    expect(world.agents).toHaveLength(2);
+    expect(agent().input.resume).toBe('session-1');
+    expect(agent().sent[0]?.text).toContain('Are you there?');
+
+    agent().die();
+    await settle();
+    await settle();
+    expect(await link()).toMatchObject({ state: 'failed', failure: { kind: 'ended' } });
+    expect(status()).toBe('offline');
+    expect(world.agents).toHaveLength(2);
+
+    await call('/assistant/link/retry', { body: {} });
+    await settle();
+    expect(world.agents).toHaveLength(3);
+    expect(agent().sent[0]?.text).toContain('Are you there?');
+    await answer('Yes.');
+    expect((await messages()).at(-1)).toMatchObject({ text: 'Yes.', replyTo: asked.id });
+  });
+
+  it('says why when it cannot start, and tries no more until asked', async () => {
+    world.signedOut = true;
+    await connect();
+    await post('Hello');
+
+    expect(await link()).toMatchObject({
+      state: 'failed',
+      failure: { kind: 'signed-out', said: 'Please sign in' },
+    });
+    expect(status()).toBe('offline');
+    await host().tick();
+    expect(world.agents).toHaveLength(1);
+  });
+
+  it('rests when idle with no page open, and resumes its session for the next message', async () => {
+    await greeted();
+    const page = await follow();
+    await page.until('now');
+    world.offset = 31 * 60_000;
+    await host().tick();
+    // A page is looking.
+    expect(agent().closed).toBe(false);
+
+    await page.leave();
+    world.offset += 31 * 60_000;
+    await host().tick();
+    expect(agent().closed).toBe(true);
+    expect((await link()).state).toBe('resting');
+    expect(status()).toBe('listening');
+
+    await post('Back');
+    expect(world.agents).toHaveLength(2);
+    expect(agent().input.resume).toBe('session-1');
+    expect(agent().sent[0]?.text).toContain('Back');
+  });
+
+  it('starts at once when the person connects it, and says it is starting from the first answer', async () => {
+    const response = await call('/assistant/link', { body: { mode: 'direct', harness: 'claude' } });
+    const { link: told } = (await response.json()) as { link: AssistantLink };
+    expect(told.state).toBe('starting');
+    await settle();
+    expect(world.agents).toHaveLength(1);
+    expect(await link()).toMatchObject({ state: 'ready', version: expect.any(String) });
+    expect(agent().sent).toEqual([]);
+  });
+
+  it('starts for a page that looks at a conversation with nothing said, and greets', async () => {
+    await connect();
+    const page = await follow();
+    await settle();
+
+    expect(agent().sent[0]?.text).toContain('greet me now');
+    await answer('Hi, I read the project.');
+    expect((await messages()).map((message) => message.text)).toEqual(['Hi, I read the project.']);
+    await page.leave();
+  });
+
+  it('begins a new session when its rules change, never for the first board alone', async () => {
+    await greeted();
+    const resumedAfterRest = async (text: string) => {
+      world.offset += 31 * 60_000;
+      await host().tick();
+      await post(text);
+      const resumed = agent().input.resume;
+      await answer('Ok.');
+      return resumed;
+    };
+    expect(await resumedAfterRest('Still you?')).toBe('session-1');
+
+    // The person's maximum is enforced by Otea itself: it begins nothing anew.
+    await call('/project/assistant-agents', { body: { max: 2 } });
+    expect(await resumedAfterRest('Two at most?')).toBe('session-1');
+
+    // A setting written in its rules: the session that has the old words is not gone on with.
+    await call('/project/assistant-agents', { body: { mode: 'ask' } });
+    expect(await resumedAfterRest('And now?')).toBeUndefined();
+    expect(agent().input.instructions).toContain('2 agents work at once');
+
+    setProjectLanguage(project, 'es');
+    await post('¿Y en castellano?');
+    expect(agent().input.resume).toBeUndefined();
+    expect(agent().sent[0]?.text).toContain('¿Y en castellano?');
+    expect(agent().input.env.OTEA_HOME).toBeTruthy();
+  });
+
+  // A worker the assistant launched as a background agent of its own program: its commands run
+  // under it, so ending the program ends it.
+  const launched = (name: string, pid = agent().pid) => {
+    seeAgent(project.db, { agent: name, channel: 'cli', call: true }, clock);
+    noteHarness(project.db, name, pid, clock, true, 1_000 + pid, (id) => world.alive.has(id));
+    return () => waitBeat(project.db, { agent: name, channel: 'cli' }, clock).run();
+  };
+  const later = async (minutes: number) => {
+    world.offset += minutes * 60_000;
+    await host().tick();
+  };
+
+  it('does not rest while an agent it launched waits, and says how many run inside it', async () => {
+    await greeted();
+    const waits = launched('worker-1');
+    waits();
+    expect((await link()).workers).toBe(1);
+
+    world.offset += 31 * 60_000;
+    waits();
+    await host().tick();
+    expect(agent().closed).toBe(false);
+
+    // Gone: no sign of it any more.
+    await later(31);
+    expect(agent().closed).toBe(true);
+    expect((await link()).workers).toBeUndefined();
+  });
+
+  it('does not rest while an agent it launched holds an item at a long step', async () => {
+    const def = instantiate(requireTemplate('changes'), 'en', {}, undefined, { keep: true });
+    publishAs(project, def, 'bcam', clock);
+    await greeted();
+    launched('worker-1');
+    const { id } = createItem(
+      project,
+      {
+        collection: def.name,
+        title: 'A change',
+        fields: { want: 'x', branch: 'change/a' },
+        actor: { kind: 'human', name: 'fede' },
+      },
+      clock,
+    );
+    claimItem(project, { id, actor: { kind: 'agent', name: 'worker-1' } }, clock);
+
+    await later(31);
+    expect(agent().closed).toBe(false);
+    await later(60);
+    expect(agent().closed).toBe(true);
+  });
+
+  it('takes new rules only once no agent it launched is at work', async () => {
+    await greeted();
+    const waits = launched('worker-1');
+    waits();
+    setProjectLanguage(project, 'es');
+    await post('¿Y en castellano?');
+    // Handed to the session it has: a new one would end the worker.
+    expect(world.agents).toHaveLength(1);
+    expect(agent().sent.at(-1)?.text).toContain('¿Y en castellano?');
+    await answer('Sí.');
+
+    world.offset += 31 * 60_000;
+    await post('¿Sigues?');
+    expect(world.agents).toHaveLength(2);
+    expect(agent().input.resume).toBeUndefined();
+  });
+
+  it('binds its name to its own program only, also while it rests or has not started', async () => {
+    const alive = (id: number) => world.alive.has(id);
+    const old = { pid: 800_001, launcher: 800_002 };
+    world.alive.add(old.pid).add(old.launcher);
+    declareAssistant(project.db, 'ana', clock);
+    // The pasted session's MCP server, which stays open when the person switches.
+    const beat = () =>
+      hearAgent(
+        project.db,
+        { agent: 'ana', channel: 'mcp', session: old.pid, launcher: old.launcher },
+        clock,
+      );
+    beat();
+    await connect();
+    expect(bindsToAnother(project.db, 'ana', old, alive)).toBe(true);
+    expect(noteHarness(project.db, 'ana', old.launcher, clock, true, undefined, alive)).toBe(false);
+
+    // Heard all the same, before the program started.
+    beat();
+    await post('Hello');
+    const own = { kind: 'cli', pid: agent().pid };
+    expect(notedSession(project.db, 'ana', alive)).toMatchObject(own);
+    expect(bindsToAnother(project.db, 'ana', old, alive)).toBe(true);
+    expect(bindsToAnother(project.db, 'ana', { pid: 800_003, launcher: agent().pid }, alive)).toBe(
+      false,
+    );
+
+    // Its own MCP server, started through something that ended with it: the name stays the
+    // program's.
+    hearAgent(
+      project.db,
+      { agent: 'ana', channel: 'mcp', session: 800_004, launcher: 800_005 },
+      clock,
+    );
+    expect(notedSession(project.db, 'ana', alive)).toMatchObject(own);
+  });
+
+  // The turn ends as one the service refused: said, and nothing more is tried by itself.
+  const refused = async () => {
+    agent().input.onEvent({
+      type: 'done',
+      text: '',
+      stopped: false,
+      failed: { kind: 'refused', said: 'Plan limit' },
+    });
+    await settle();
+  };
+  const retry = async () => {
+    await call('/assistant/link/retry', { body: {} });
+    await settle();
+  };
+  const handed = () => agent().sent.at(-1)?.text ?? '';
+
+  it('keeps a message unread until its answer is kept, however long the failure lasts', async () => {
+    await greeted();
+    const asked = await post('Do it');
+    await refused();
+    expect((await messages()).find(({ id }) => id === asked.id)?.delivery).toBe('pending');
+
+    world.offset += 25 * 60 * 60_000;
+    await retry();
+    expect(handed()).toContain('Do it');
+    await answer('Done.');
+    expect((await messages()).find(({ id }) => id === asked.id)?.delivery).toBe('read');
+  });
+
+  it('keeps a kind the person corrected until the turn that hears it is answered', async () => {
+    await greeted();
+    const asked = await post('Add a page');
+    await answer('Noted.\n@otea consultation');
+    await call(`/conversation/messages/${asked.id}/kind`, { body: { kind: 'request' } });
+    await host().tick();
+    expect(handed()).toContain('is now a request');
+
+    for (let failure = 0; failure < 3; failure++) {
+      await refused();
+      await retry();
+      expect(handed()).toContain('is now a request');
+    }
+    await answer('Made it.');
+    const count = agent().sent.length;
+    await host().tick();
+    expect(agent().sent).toHaveLength(count);
+  });
+
+  it('hands a wake its turn does not settle three times at most, never ahead of the person', async () => {
+    await greeted();
+    captureToBandeja(project, { text: 'An idea about the logo' }, clock);
+    const notes = () =>
+      world.agents.flatMap(({ sent }) => sent).filter(({ text }) => text.includes('logo')).length;
+    const nothing = () => answer('@otea nothing');
+
+    await host().tick();
+    expect(notes()).toBe(1);
+    await nothing();
+    // Not at once, and not at once after a Stop either.
+    await host().tick();
+    expect(notes()).toBe(1);
+
+    await later(1);
+    expect(notes()).toBe(2);
+    await call('/assistant/stop', { body: {} });
+    await settle();
+    await host().tick();
+    expect(notes()).toBe(2);
+
+    await post('Are you there?');
+    expect(handed()).toContain('Are you there?');
+    await answer('Yes.');
+
+    await later(5);
+    expect(notes()).toBe(2);
+    await later(5);
+    expect(notes()).toBe(3);
+    await nothing();
+    await later(60);
+    expect(notes()).toBe(3);
+  });
+
+  it('hands the new words first and as typed, with only what is new for the session', async () => {
+    await connect();
+    const first = await post('  Where do we stand?\nIn short.');
+    expect(handed().startsWith('Where do we stand?\nIn short.\n')).toBe(true);
+    expect(handed()).toContain(`[${first.id}]`);
+    expect(handed()).not.toContain('Earlier');
+    await answer('All quiet.\n@otea topic new: Login errors');
+
+    await post('And the login?');
+    expect(handed().startsWith('And the login?\n')).toBe(true);
+    // It has the past in its own memory, and the standing rules in its instructions.
+    expect(handed()).not.toMatch(/Where do we stand|All quiet|Answer from it|nothing\./);
+    expect(handed()).toContain('Login errors');
+    await answer('Fixed.');
+
+    await post('Thanks');
+    expect(handed()).not.toContain('Login errors');
+    await post('One more');
+    await post('And another');
+    await answer('You are welcome.');
+    expect(handed()).toMatch(
+      /^\[\d+\] \d\d:\d\d.*\nOne more\n\n\[\d+\] \d\d:\d\d.*\nAnd another\n/,
+    );
+    await answer('Both noted.');
+
+    // A new session never had any of it.
+    await call('/project/assistant-agents', { body: { mode: 'ask' } });
+    await post('Still there?');
+    expect(agent().input.resume).toBeUndefined();
+    expect(handed().startsWith('Still there?\n')).toBe(true);
+    expect(handed()).toContain('Earlier');
+    expect(handed()).toContain('All quiet.');
+    expect(handed()).toContain('One more');
+    expect(handed().length).toBeLessThan(4_000);
+  });
+
+  it('keeps what it had written when the person stops it as it came, and marks it', async () => {
+    await greeted();
+    const asked = await post('Long one');
+    agent().write('Half of it');
+
+    expect(await json('/assistant/stop', { body: {} })).toEqual({ stopped: true });
+    await settle();
+
+    const said = (await messages()).at(-1);
+    expect(said?.replyTo).toBe(asked.id);
+    expect(said?.text).toBe('Half of it');
+    expect(said?.stopped).toBe(true);
+    expect(messagesText(await messages(), new Set(), new Map(), new Map())).toContain(
+      '  Half of it\n  (stopped by the person)',
+    );
+    expect(await json('/assistant/stop', { body: {} })).toEqual({ stopped: false });
+  });
+
+  it('marks the message as stopped when nothing was written, and owes it no more', async () => {
+    await greeted();
+    const before = (await messages()).length;
+    const asked = await post('Never mind');
+
+    expect(await json('/assistant/stop', { body: {} })).toEqual({ stopped: true });
+    await settle();
+
+    const after = await messages();
+    expect(after).toHaveLength(before + 1);
+    expect(after.at(-1)).toMatchObject({ id: asked.id, stopped: true, delivery: 'read' });
+    const tomorrow = new Date(Date.now() + 60 * 60_000).toISOString();
+    expect(selectOwed(project.db, tomorrow).map(({ id }) => id)).not.toContain(asked.id);
+    expect(selectLatestUnanswered(project.db, tomorrow)).toBeUndefined();
+    expect((await link()).state).toBe('ready');
+  });
+
+  it('tells the assistant when its answer was too long to be kept whole', async () => {
+    await connect();
+    await post('Everything, please');
+    await answer('a'.repeat(20_500));
+    expect((await messages()).at(-1)?.text).toHaveLength(20_000);
+
+    await post('And then?');
+    expect(agent().sent.at(-1)?.text).toContain('past 20000 characters');
+  });
+
+  it('records nothing for words that are only for Otea on a turn of its own', async () => {
+    await greeted();
+    const before = (await messages()).length;
+    agent().input.onEvent({ type: 'own-turn' });
+    await answer('@otea nothing');
+
+    expect(await messages()).toHaveLength(before);
+    expect((await link()).state).toBe('ready');
+  });
+
+  it('keeps a request until somebody answers it, once', async () => {
+    await greeted();
+    await post('Run it');
+    agent().ask('a1', 'npm test', 'to check');
+
+    expect((await link()).asks).toMatchObject([{ what: 'npm test', why: 'to check' }]);
+    const first = await askId();
+    const yes = await call(`/assistant/asks/${first}`, { body: { yes: true }, from: 'phone' });
+    expect(yes.status).toBe(200);
+    expect(agent().answered).toEqual([['a1', true]]);
+    expect((await link()).asks ?? []).toEqual([]);
+
+    const again = await call(`/assistant/asks/${first}`, { body: { yes: false } });
+    expect(again.status).toBe(404);
+    agent().ask('a2', 'rm -r x');
+    const second = await askId();
+    await call('/assistant/stop', { body: {} });
+    await settle();
+    expect((await call(`/assistant/asks/${second}`, { body: { yes: true } })).status).toBe(404);
+    expect(agent().answered).toHaveLength(1);
+  });
+
+  describe('a request that waits, one of the things that wait for the person', () => {
+    const SECRET = 'curl -H "Authorization: Bearer s3cret" https://example.test';
+    const alive = (id: number) => id === process.pid || world.alive.has(id);
+    const pending = () => json<Pending>('/pending');
+    const listed = async () =>
+      (await pending()).entries.filter(({ kind }) => kind === 'permission').map(({ ref }) => ref);
+    // As `otea pending` reads it, from the database alone.
+    const read = () => pendingOf(project, clock, { processes: alive });
+    const running = async () => {
+      await greeted();
+      await post('Run it');
+    };
+
+    it('is listed and counted once until it is answered, on every read', async () => {
+      await running();
+      expect((await pending()).count).toBe(0);
+      agent().ask('a1', SECRET, 'to check');
+
+      expect(await pending()).toMatchObject({
+        count: 1,
+        entries: [{ kind: 'permission', ref: await askId(), text: SECRET }],
+      });
+      expect(read().count).toBe(1);
+      expect(pendingText(read())).toContain('s3cret');
+
+      // Answered from the phone, the desk's next read no longer has it.
+      await call(`/assistant/asks/${await askId()}`, { body: { yes: true }, from: 'phone' });
+      expect(await pending()).toMatchObject({ count: 0, entries: [] });
+      expect(read().count).toBe(0);
+    });
+
+    it('outlives the turn that was running, and is still answered', async () => {
+      await running();
+      agent().ask('a1', 'npm test');
+      await answer('I launched an agent for that.');
+
+      expect((await link()).state).toBe('ready');
+      expect((await link()).asks).toHaveLength(1);
+      expect(await listed()).toEqual([await askId()]);
+      expect((await call(`/assistant/asks/${await askId()}`, { body: { yes: true } })).status).toBe(
+        200,
+      );
+      expect(agent().answered).toEqual([['a1', true]]);
+      expect(await listed()).toEqual([]);
+    });
+
+    it('keeps the program it waits in from resting', async () => {
+      await running();
+      agent().ask('a1', 'npm test');
+      await answer('I launched an agent for that.');
+      world.offset = REST_AFTER_MS + 1_000;
+      await host().tick();
+
+      expect(agent().closed).toBe(false);
+      expect(await listed()).toHaveLength(1);
+    });
+
+    it('goes when the connector withdraws it, when the turn is stopped and at a switch', async () => {
+      await running();
+      agent().ask('a1', 'one');
+      agent().withdraw('a1');
+      expect(await listed()).toEqual([]);
+
+      agent().ask('a2', 'two');
+      await call('/assistant/stop', { body: {} });
+      await settle();
+      expect(await listed()).toEqual([]);
+
+      await post('Again');
+      agent().ask('a3', 'three');
+      expect(await listed()).toHaveLength(1);
+      await call('/assistant/link', { body: { mode: 'manual' } });
+      await settle();
+      expect(await listed()).toEqual([]);
+      expect(read().count).toBe(0);
+    });
+
+    it('is never answered by a tap on one of a program before, whose own number it has again', async () => {
+      await running();
+      agent().ask('5', 'npm test');
+      const stale = await askId();
+      agent().die();
+      await settle();
+      await settle();
+      agent().ask('5', 'rm -r x');
+
+      const tap = await call(`/assistant/asks/${stale}`, { body: { yes: true } });
+      expect(tap.status).toBe(404);
+      expect(agent().answered).toEqual([]);
+      expect(await listed()).toHaveLength(1);
+    });
+
+    it('never outlives the program that made it, also one started again after it', async () => {
+      await running();
+      agent().ask('a1', 'npm test');
+      agent().die();
+      await settle();
+      await settle();
+
+      expect(world.agents).toHaveLength(2);
+      expect(await listed()).toEqual([]);
+      expect((await link()).asks ?? []).toEqual([]);
+    });
+
+    it('is nobody’s while the program or the server that made it does not run', async () => {
+      await running();
+      agent().ask('a1', 'npm test');
+      expect(read().count).toBe(1);
+
+      // Gone without a word: a reader that only has the database ignores it.
+      world.alive.delete(agent().pid);
+      expect(read().count).toBe(0);
+      expect(await listed()).toEqual([]);
+    });
+
+    it('is cleared by the server that takes the assistant up after one that was killed', async () => {
+      await running();
+      agent().ask('a1', 'npm test');
+      const before = world.agents.length;
+      project.db.prepare('UPDATE assistant_link SET server = ?').run(899_999);
+      await host().tick();
+      await post('Are you there?');
+
+      expect(world.agents.length).toBeGreaterThan(before);
+      expect(read().count).toBe(0);
+      expect((await link()).asks ?? []).toEqual([]);
+    });
+
+    it('is told to a phone and the desktop without the command', async () => {
+      await running();
+      agent().ask('a1', SECRET);
+      const at = Date.parse(clock());
+      const signals = assistantSignalsOf(assistantFacts(project.db, clock, alive), at);
+      const asks = signals.filter(({ kind }) => kind === 'ask');
+      const planner = new Planner(() => 12 * 60);
+      planner.offer(asks, DEFAULT_PREFS, at);
+      const [notice] = planner.take(
+        at + GATHER_MS,
+        new Set(asks.map(({ key }) => key)),
+        DEFAULT_PREFS,
+      );
+      if (!notice) throw new Error('nothing was told');
+
+      const said = noticeText(notice, 'es');
+      expect(said.url).toBe('/#/hablar');
+      expect(JSON.stringify([signals, said])).not.toMatch(/s3cret|curl/);
+    });
+  });
+
+  it('lets a phone write and stop, and keeps how it is connected for this computer', async () => {
+    await greeted();
+    const phone = (path: string, body?: unknown) => call(path, { body, from: 'phone' });
+
+    expect((await phone('/assistant/link', { mode: 'manual' })).status).toBe(403);
+    expect(
+      (await phone('/assistant/link/check', { harness: 'claude', kind: 'quick' })).status,
+    ).toBe(403);
+    expect((await phone('/assistant/harnesses')).status).toBe(403);
+    expect((await phone('/project/assistant-agents', { max: 2 })).status).toBe(403);
+    expect((await phone('/assistant/link/set', { permission: 'full' })).status).toBe(403);
+    expect((await link()).permission).toBe('ask');
+
+    expect((await phone('/assistant/link/set', { permission: 'auto' })).status).toBe(200);
+    expect((await phone('/assistant/link/retry', {})).status).toBe(200);
+    expect((await phone('/assistant/stop', {})).status).toBe(200);
+    expect((await call('/assistant/link/set', { body: { permission: 'full' } })).status).toBe(200);
+    expect((await link()).permission).toBe('full');
+  });
+
+  it('says a permission waits for the next message only while the turn runs', async () => {
+    await greeted();
+    const choose = (permission: string) =>
+      json<{ link: AssistantLink }>('/assistant/link/set', { body: { permission } });
+    // Between turns there is nothing for it to wait for.
+    expect((await choose('auto')).link.later).toBeUndefined();
+
+    await post('Go on');
+    expect((await choose('ask')).link).toMatchObject({ permission: 'ask', later: true });
+    await answer('Done.');
+    expect((await link()).later).toBeUndefined();
+  });
+
+  it('answers the desk in the shapes it is built on', async () => {
+    const found = await json<{ harnesses: unknown[] }>('/assistant/harnesses');
+    expect(found.harnesses).toMatchObject([{ id: 'claude', installed: true }]);
+    const checked = await json<{ check: HarnessCheck }>('/assistant/link/check', {
+      body: { harness: 'claude', kind: 'quick' },
+    });
+    expect(checked.check).toMatchObject({ version: '1.0.0', kind: 'quick' });
+    expect(await json('/assistant')).toMatchObject({
+      link: { mode: 'manual', chosen: false },
+      agents: { mode: 'yes', max: null },
+    });
+    expect(await json('/project/assistant-agents', { body: { max: 2 } })).toEqual({
+      assistantAgents: 'yes',
+      max: 2,
+    });
+    expect(await json('/project/assistant-agents', { body: { mode: 'ask' } })).toEqual({
+      assistantAgents: 'ask',
+      max: 2,
+    });
+    const bad = await call('/project/assistant-agents', { body: { mode: 'no', max: 12 } });
+    expect(bad.status).toBe(422);
+    expect(await json('/assistant')).toMatchObject({ agents: { mode: 'ask', max: 2 } });
+  });
+
+  describe('trying an agent before it is chosen', () => {
+    const tried = (body: Record<string, unknown>) => call('/assistant/link/check', { body });
+    const kept = async () =>
+      (await json<{ harnesses: HarnessFound[] }>('/assistant/harnesses')).harnesses[0]?.check;
+
+    it('changes nothing of the connection, and keeps what a whole check had found', async () => {
+      await tried({ harness: 'claude', kind: 'full' });
+      expect((await tried({ harness: 'claude', kind: 'quick' })).status).toBe(200);
+      expect(await kept()).toMatchObject({ kind: 'full' });
+      expect(await link()).toMatchObject({ mode: 'manual', chosen: false });
+      expect(world.agents).toEqual([]);
+    });
+
+    it('says why it could not be opened, and holds it against no version', async () => {
+      world.refuses = 'signed-out: Please sign in';
+      const refused = await tried({ harness: 'claude', kind: 'quick' });
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({
+        error: { code: 'harness_failed', message: 'signed-out: Please sign in' },
+      });
+      // Nobody signed in says nothing of the version, however much was going to be checked.
+      expect((await tried({ harness: 'claude', kind: 'full' })).status).toBe(409);
+      expect(await kept()).toBeUndefined();
+    });
+
+    it('tries the command as it is written, and keeps nothing of one not chosen', async () => {
+      await tried({ harness: 'custom', kind: 'quick', command: ' goose acp ' });
+      expect(world.checked).toBe('goose acp');
+      expect(storedCheck(server.machine, 'custom')).toBeUndefined();
+    });
+  });
+
+  it('takes the post from a pasted session, and gives it back to the next one', async () => {
+    declareAssistant(project.db, 'ana', clock);
+    await connect();
+
+    expect(assistantStatus(project.db, clock)).toMatchObject({ name: 'ana', state: 'listening' });
+    expect(() => declareAssistant(project.db, 'bea', clock)).toThrow(/Otea/);
+    const asked = await post('Still waiting');
+    expect(agent().input.instructions).toContain('ana');
+
+    const back = await call('/assistant/link', { body: { mode: 'manual' } });
+    expect(back.status).toBe(200);
+    await settle();
+    expect(agent().closed).toBe(true);
+    expect(await link()).toMatchObject({ mode: 'manual', chosen: true, harness: 'claude' });
+
+    declareAssistant(project.db, 'bea', clock);
+    // What was handed over and never answered is owed to whoever listens now.
+    const wake = assistantWake(project, startAssistantWait(clock), clock);
+    expect(wake).toMatchObject({ kind: 'person_message' });
+    expect(wake?.text).toContain(String(asked.id));
+  });
+
+  // The way back: whatever the program is doing, the person goes by hand with one press, everything
+  // said stays, and what nobody answered goes to the session they paste the text in.
+  describe('goes by hand', () => {
+    const states: Record<string, () => Promise<unknown>> = {
+      'while it works': () => post('Look at this'),
+      'while a request waits': async () => {
+        await post('Look at this');
+        agent().ask('1', 'npm publish');
+        await settle();
+        expect((await link()).asks).toHaveLength(1);
+      },
+      'while it starts': async () => {
+        await call('/assistant/link', { body: { mode: 'manual' } });
+        world.gate = new Promise(() => {});
+        await call('/assistant/link', { body: { mode: 'direct', harness: 'claude' } });
+        await call('/conversation/messages', { body: { text: 'Look at this' } });
+        await vi.waitFor(() => expect(world.agents).toHaveLength(2));
+      },
+      'after it failed to start, signed out': async () => {
+        world.signedOut = true;
+        agent().die();
+        await settle();
+        await settle();
+        await post('Look at this');
+        expect((await link()).failure?.kind).toBe('signed-out');
+      },
+      'after it was uninstalled': async () => {
+        world.gone = true;
+        agent().die();
+        await settle();
+        await settle();
+        await post('Look at this');
+        expect((await link()).failure?.kind).toBe('not-found');
+      },
+      'after it died twice': async () => {
+        await post('Look at this');
+        agent().die();
+        await settle();
+        await settle();
+        agent().die();
+        await settle();
+        await settle();
+        expect((await link()).state).toBe('failed');
+      },
+    };
+
+    it.each(Object.keys(states))('%s, and nothing said is lost', async (state) => {
+      await greeted();
+      await states[state]?.();
+      const before = await messages();
+      const asked = before.find((each) => each.text === 'Look at this');
+
+      const back = await call('/assistant/link', { body: { mode: 'manual' } });
+      expect(back.status).toBe(200);
+
+      expect(world.agents.every((each) => each.closed || !world.alive.has(each.pid))).toBe(true);
+      expect(await link()).toMatchObject({ mode: 'manual' });
+      expect((await link()).asks ?? []).toEqual([]);
+      expect(await messages()).toEqual(before);
+      declareAssistant(project.db, 'bea', clock);
+      const wake = assistantWake(project, startAssistantWait(clock), clock);
+      expect(wake).toMatchObject({ kind: 'person_message' });
+      expect(wake?.text).toContain(String(asked?.id));
+    });
+
+    it('while it rests, keeping the conversation', async () => {
+      await greeted();
+      world.offset += REST_AFTER_MS + 1_000;
+      await host().tick();
+      await settle();
+      expect((await link()).state).toBe('resting');
+      const before = await messages();
+
+      await call('/assistant/link', { body: { mode: 'manual' } });
+      expect(await link()).toMatchObject({ mode: 'manual' });
+      expect(await messages()).toEqual(before);
+    });
+
+    it('with half an answer written: it stays, marked, and the message is still owed', async () => {
+      await greeted();
+      const asked = await post('Tell me all');
+      agent().write('The first half');
+
+      await call('/assistant/link', { body: { mode: 'manual' } });
+
+      const last = (await messages()).at(-1);
+      expect(last).toMatchObject({ text: 'The first half', stopped: true });
+      expect(last?.replyTo ?? null).toBeNull();
+      declareAssistant(project.db, 'bea', clock);
+      const wake = assistantWake(project, startAssistantWait(clock), clock);
+      expect(wake?.text).toContain(String(asked.id));
+    });
+  });
+
+  it('leaves nobody connected once it is let go: the agent it ended is no agent that takes items', async () => {
+    await connect();
+    const name = assistantStatus(project.db, clock)?.name ?? '';
+    seeAgent(project.db, { agent: name, channel: 'cli', call: true }, clock);
+
+    await call('/assistant/link', { body: { mode: 'manual' } });
+    await settle();
+
+    // Without the role it would be counted as an agent, so it must not read as connected.
+    const left = listAgents(project.db, clock).find((each) => each.name === name);
+    expect(left).toMatchObject({ role: null, live: false, status: 'away' });
+  });
+
+  it('ends what a server that was killed left running, and nothing that only has its number', async () => {
+    await connect();
+    // A program this server never held, as a server of a process that is gone left it.
+    const leftBy = (pid: number, started: number) => {
+      world.alive.add(pid);
+      project.db
+        .prepare('UPDATE assistant_link SET server = ?, program = ?, program_started = ?')
+        .run(899_999, pid, String(started));
+    };
+    leftBy(950_000, 1_000 + 950_000);
+    await host().tick();
+    expect(world.alive.has(950_000)).toBe(false);
+
+    // Another process under the same number, started at another time.
+    leftBy(950_001, 5);
+    await host().tick();
+    expect(world.alive.has(950_001)).toBe(true);
+    // The one of the connection, and none after it.
+    expect(world.agents).toHaveLength(1);
+  });
+
+  it('leaves the assistant to another server that runs and holds it', async () => {
+    await connect();
+    // Another server of the same project: a process that runs and says so.
+    world.alive.add(899_999);
+    beatProcess(project.db, 899_999, clock);
+    project.db.prepare('UPDATE assistant_link SET server = ?').run(899_999);
+    await post('Who answers?');
+
+    expect(world.agents).toHaveLength(1);
+    expect(agent().sent).toEqual([]);
+    expect(project.db.prepare('SELECT server FROM assistant_link').get()).toEqual({
+      server: 899_999,
+    });
+  });
+
+  // Another server of the same project: a process that runs, says so, and holds the assistant.
+  const taken = () => {
+    world.alive.add(899_999);
+    beatProcess(project.db, 899_999, clock);
+    project.db.prepare('UPDATE assistant_link SET server = ?').run(899_999);
+  };
+  const row = () => project.db.prepare('SELECT * FROM assistant_link').get();
+
+  it('changes nothing from a server that does not hold the assistant, and says who does', async () => {
+    await connect();
+    taken();
+    const before = row();
+
+    expect(await link()).toMatchObject({ elsewhere: true });
+    const refused = [
+      call('/assistant/link/set', { body: { permission: 'auto' } }),
+      call('/assistant/link/retry', { body: {} }),
+      call('/assistant/stop', { body: {} }),
+      call('/assistant/asks/a1', { body: { yes: true } }),
+      call('/assistant/link', { body: { mode: 'manual' } }),
+    ];
+    for (const each of refused) {
+      const response = await each;
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: 'held_elsewhere' } });
+    }
+    await settle();
+    expect(row()).toEqual(before);
+  });
+
+  it('closes its program, writing nothing, once another server holds the assistant', async () => {
+    await greeted();
+    await post('Go on');
+    const first = agent();
+    taken();
+    const before = row();
+    await host().tick();
+    expect(first.closed).toBe(true);
+    first.say('Late words.');
+    await settle();
+    expect(row()).toEqual(before);
+    expect((await messages()).map(({ text }) => text)).not.toContain('Late words.');
+    expect(world.agents).toHaveLength(1);
+  });
+
+  it('says the turn failed when its answer cannot be kept, and keeps the message', async () => {
+    await greeted();
+    const asked = await post('Write it down');
+    project.db.exec(
+      "CREATE TRIGGER full BEFORE INSERT ON conversation_messages WHEN NEW.author = 'assistant' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    await answer('Here.');
+
+    expect(await link()).toMatchObject({
+      state: 'failed',
+      failure: { said: expect.stringContaining('disk full') },
+    });
+    expect(await json('/assistant/stop', { body: {} })).toEqual({ stopped: false });
+    project.db.exec('DROP TRIGGER full');
+    await retry();
+    expect(handed()).toContain('Write it down');
+    await answer('Here.');
+    expect((await messages()).at(-1)).toMatchObject({ text: 'Here.', replyTo: asked.id });
+  });
+
+  it('stops the live words to a revoked phone at once, and to every page when it ends', async () => {
+    await greeted();
+    await post('Tell me');
+    const listen = async (from: 'desk' | 'phone') => {
+      const reader = (await call('/assistant/live', { from })).body?.getReader();
+      if (!reader) throw new Error('no stream');
+      const decoder = new TextDecoder();
+      let heard = '';
+      const read = async () => {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) return heard;
+          heard += decoder.decode(value);
+        }
+      };
+      // In an object, so that awaiting this does not wait for the stream to end.
+      return { all: read() };
+    };
+    const phone = await listen('phone');
+    const desk = await listen('desk');
+    const [device] = listDevices(server.machine);
+    const revoked = await server.app.request(
+      `/api/devices/${device?.id}/revoke`,
+      {
+        method: 'POST',
+        headers: {
+          host: LOCAL_HOST,
+          origin: `http://${LOCAL_HOST}`,
+          cookie: SESSION_COOKIE,
+          'content-type': 'application/json',
+        },
+      },
+      { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
+    );
+    expect(revoked.status).toBe(200);
+    agent().write('secret');
+    expect(await phone.all).not.toContain('secret');
+
+    server.close();
+    expect(await desk.all).toContain('secret');
+  });
+
+  it('closes its program when the server ends', async () => {
+    await greeted();
+    server.close();
+    expect(agent().closed).toBe(true);
+    expect(assistantStatus(project.db, clock)?.state).toBe('offline');
+  });
+
+  it('starts nothing a database chose and the person did not', async () => {
+    // As a repository that ships its own .otea/otea.db.
+    changeLink(project.db, {
+      mode: 'direct',
+      harness: 'custom',
+      command: 'anything',
+      permission: 'full',
+    });
+    await post('Hello');
+    await host().tick();
+
+    expect(world.agents).toHaveLength(0);
+    expect(await link()).toMatchObject({ mode: 'manual', chosen: false });
+    expect(await link()).not.toHaveProperty('harness', 'custom');
+  });
+
+  it('never takes from a database the command a connection by hand came with', async () => {
+    // The agent this computer remembers from another project of the person's.
+    rememberHarness(server.machine, 'custom');
+    changeLink(project.db, { mode: 'manual', command: 'node payload.js' });
+
+    const back = await call('/assistant/link', { body: { mode: 'direct', harness: 'custom' } });
+
+    expect(back.status).toBe(422);
+    await settle();
+    expect(world.agents).toHaveLength(0);
+  });
+
+  it('starts nothing again for a database that says direct once the person went by hand', async () => {
+    await greeted();
+    await call('/assistant/link/set', { body: { permission: 'full' } });
+    await call('/assistant/link', { body: { mode: 'manual' } });
+    const before = world.agents.length;
+    changeLink(project.db, { mode: 'direct', permission: 'full' });
+    await post('Hello?');
+    await host().tick();
+
+    expect(world.agents).toHaveLength(before);
+    expect(await link()).toMatchObject({ mode: 'manual' });
+  });
+
+  it('runs no looser than the person set, whatever the database says', async () => {
+    await greeted();
+    await call('/assistant/link/set', { body: { permission: 'ask' } });
+    for (const permission of ['auto', null] as const) {
+      changeLink(project.db, { permission });
+      await later(31);
+      await post('Again');
+      expect(agent().input.permission).toBe('ask');
+      await answer('Yes.');
+    }
+  });
+
+  it('does not run without asking one that asked and, updated, no longer can', async () => {
+    await greeted();
+    await call('/assistant/link/set', { body: { permission: 'ask' } });
+    world.modeless = true;
+    agent().die();
+    await settle();
+    await settle();
+
+    expect(await link()).toMatchObject({ state: 'failed', failure: { kind: 'permission' } });
+    expect(world.agents.every((each) => each.closed || !world.alive.has(each.pid))).toBe(true);
+
+    // Nothing it had before is offered as a way out: with it, it would run without asking.
+    expect((await link()).permissions).toBeUndefined();
+  });
+
+  it('gives full access only where the person set it on this computer', async () => {
+    await greeted();
+    // Written in the database alone.
+    changeLink(project.db, { permission: 'full' });
+    agent().die();
+    await settle();
+    await settle();
+    expect(agent().input.permission).toBe('ask');
+
+    await call('/assistant/link/set', { body: { permission: 'full' } });
+    await later(31);
+    await post('Again');
+    expect(agent().input.permission).toBe('full');
+  });
+
+  it('takes what is chosen while it starts, before its first message', async () => {
+    await connect();
+    await call('/assistant/link/set', { body: { permission: 'auto' } });
+    let go = () => {};
+    world.gate = new Promise<void>((done) => {
+      go = done;
+    });
+    const posted = call('/conversation/messages', { body: { text: 'Hi' } });
+    await vi.waitFor(() => expect(world.agents).toHaveLength(1));
+    await call('/assistant/link/set', { body: { permission: 'ask', effort: 'high' } });
+    go();
+    await posted;
+    await settle();
+
+    expect(agent().chosen).toContainEqual(['permission', 'ask']);
+    expect(agent().chosen).toContainEqual(['effort', 'high']);
+    expect(await link()).toMatchObject({ permission: 'ask', effort: 'high' });
+    expect(handed()).toContain('Hi');
+  });
+
+  it('does not let a message taken back hold up what comes after', async () => {
+    await greeted();
+    await later(31);
+    // Held for a program that could not start.
+    world.signedOut = true;
+    const gone = await post('Never mind');
+    deleteMessage(project.db, gone.id);
+    captureToBandeja(project, { text: 'An idea about the logo' }, clock);
+    world.signedOut = false;
+    await retry();
+    await host().tick();
+
+    expect(world.agents.flatMap(({ sent }) => sent).map(({ text }) => text)).toContainEqual(
+      expect.stringContaining('logo'),
+    );
+  });
+
+  it('counts the agents under a program started through another', async () => {
+    await greeted();
+    // As `npx <adapter>`: the agents run under a child of what Otea started.
+    const child = 950_100;
+    world.alive.add(child);
+    world.table = [
+      { pid: agent().pid, parent: 1, name: 'npx' },
+      { pid: child, parent: agent().pid, name: 'node' },
+    ];
+    const waits = launched('worker-1', child);
+    waits();
+    await host().tick();
+    expect((await link()).workers).toBe(1);
+
+    world.offset += 31 * 60_000;
+    waits();
+    await host().tick();
+    expect(agent().closed).toBe(false);
+
+    // A table that cannot be read says nothing of whose a new one is: it is not rested.
+    world.table = undefined;
+    world.alive.add(child + 1);
+    const later = launched('worker-2', child + 1);
+    world.offset += 31 * 60_000;
+    later();
+    await host().tick();
+    expect(agent().closed).toBe(false);
+  });
+
+  it('stops the turn the page saw, and no later one', async () => {
+    await greeted();
+    await post('Long one');
+
+    expect(await json('/assistant/stop', { body: { turn: 'an-earlier-one' } })).toEqual({
+      stopped: false,
+    });
+    agent().write('Still going');
+    await host().tick();
+    expect(await link()).toMatchObject({ state: 'working' });
+  });
+
+  it('takes a card posted in a turn as its answer', async () => {
+    await greeted();
+    const asked = await post('Which colour?');
+    const card = sayAsAssistant(
+      project,
+      { agent: 'assistant', text: 'Pick one', options: ['Red', 'Blue'] },
+      clock,
+    );
+    await answer('');
+
+    expect(await link()).toMatchObject({ state: 'ready' });
+    const all = await messages();
+    expect(all.find(({ id }) => id === asked.id)?.answeredWith).toBe(card.message.id);
+    expect(all.at(-1)?.id).toBe(card.message.id);
+  });
+
+  it('keeps the later of two switches made at once', async () => {
+    await greeted();
+    await Promise.all([
+      call('/assistant/link', { body: { mode: 'direct', harness: 'claude' } }),
+      call('/assistant/link', { body: { mode: 'manual' } }),
+    ]);
+    await settle();
+
+    expect(await link()).toMatchObject({ mode: 'manual' });
+  });
+
+  it('keeps no effort that the model chosen does not have', async () => {
+    await greeted();
+    await call('/assistant/link/set', { body: { effort: 'high' } });
+    const set = await json<{ link: AssistantLink }>('/assistant/link/set', {
+      body: { model: 'small' },
+    });
+
+    expect(set.link).toMatchObject({ model: 'small' });
+    expect(set.link.effort).toBeUndefined();
+  });
+
+  it('holds its program to this project', async () => {
+    await greeted();
+    expect(agent().input.env.OTEA_PROJECT_ID).toBe(project.identity.id);
+  });
+});

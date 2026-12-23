@@ -111,7 +111,7 @@ export function runningRoot(main: string): string | undefined {
 }
 
 // The version a package.json at an install's root names, or none when it cannot be read.
-function installVersion(root: string | undefined): string | undefined {
+export function installVersion(root: string | undefined): string | undefined {
   if (root === undefined) return undefined;
   try {
     const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {

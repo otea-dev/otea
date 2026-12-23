@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { selectHeldPost } from '../store/assistant-link.ts';
 import { selectListener, selectListenerProcesses } from '../store/queries.ts';
 import { assistantName } from './assistant.ts';
 import { processAlive } from './presence.ts';
@@ -31,6 +32,16 @@ export function notedSession(
   alive: (pid: number) => boolean = processAlive,
 ): Noted | undefined {
   const heard = selectListener(db, agent);
+  // Connected directly, the program Otea holds is the session, whatever else was heard: its MCP
+  // server when that one runs under it, else the program itself.
+  const held = selectHeldPost(db, agent);
+  if (held) {
+    const { program, started } = held;
+    if (program === null || !alive(program)) return undefined;
+    if (heard?.session && heard.harness === program && alive(heard.session))
+      return { kind: 'mcp', session: heard.session, launcher: program };
+    return { kind: 'cli', pid: program, ...(started === null ? {} : { started: Number(started) }) };
+  }
   if (heard?.session && alive(heard.session)) {
     return { kind: 'mcp', session: heard.session, launcher: heard.harness };
   }
@@ -76,6 +87,8 @@ export function bindsToAnother(
   alive: (pid: number) => boolean = processAlive,
 ): boolean {
   if (assistantName(db) !== agent) return false;
+  const held = selectHeldPost(db, agent);
+  if (held) return held.program !== self.launcher;
   const noted = notedSession(db, agent, alive);
   if (noted === undefined) return false;
   // A newer server of the same launcher is the same harness's restart (claimName lets it take over).

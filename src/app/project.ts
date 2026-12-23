@@ -15,6 +15,7 @@ import type { Lang } from '../core/board/template-words.ts';
 import { OteaError } from '../core/errors.ts';
 import { assertIconName } from '../core/icons.ts';
 import { PROJECT_ID_RANDOM_BYTES, projectId } from '../core/project-id.ts';
+import { trustChoice } from '../store/assistant-link.ts';
 import { openWithSetup, transaction } from '../store/database.ts';
 import { migrate } from '../store/migrations.ts';
 import {
@@ -31,6 +32,7 @@ import {
   selectRegisteredProject,
   selectRegisteredProjects,
 } from '../store/registry.ts';
+import { directChoiceHere } from './assistant-consent.ts';
 import { migrateProjectBoards } from './board-migration.ts';
 import { ensureRequestsBoard, syncBoardPresets } from './boards.ts';
 import { filesChangedAt, stampAt } from './branch-files.ts';
@@ -246,6 +248,8 @@ function open(
       // What a closed item leaves under the checkout's .otea/ goes when it closes (app/tidy.ts).
       tidy: tidyAt(found.root),
     };
+    // A direct connection the database names counts only where this computer's person chose it.
+    trustChoice(db, () => directChoiceHere(env, project));
     // Published boards join the catalog as compiled presets (app/boards.ts); a collection still on a
     // preset file is read as a published board, and every project has its Pedidos board.
     syncBoardPresets(project);

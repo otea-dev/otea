@@ -31,6 +31,13 @@ export function forgetSessions(db: DatabaseSync, agent: string): void {
   ).run({ agent });
 }
 
+// The agent's program was ended by Otea: no session of its runs, so it is not connected, whatever it
+// did a moment ago. Its next command, if another session takes the name, connects it anew.
+export function disconnect(db: DatabaseSync, agent: string): void {
+  forgetSessions(db, agent);
+  db.prepare('UPDATE agents SET connected_at = NULL, acted_at = NULL WHERE name = ?').run(agent);
+}
+
 // The role each agent that has one declared.
 export function selectRoles(db: DatabaseSync): Map<string, AgentRole> {
   const rows = db.prepare('SELECT name, role FROM agents WHERE role IS NOT NULL').all() as {

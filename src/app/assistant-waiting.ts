@@ -5,6 +5,7 @@ import { type AssistantFacts, REPLY_WINDOW_MS } from '../core/notify/signals.ts'
 import { selectOpenEscalations } from '../store/assistant.ts';
 import { countPending, selectOpenQuestions, selectRepliesSince } from '../store/conversation.ts';
 import { assistantStatus } from './assistant.ts';
+import { waitingAsks } from './assistant-link.ts';
 import { type Clock, systemClock } from './items.ts';
 
 // What the notifier needs to know of the assistant (notifications, 0.8): its state, what it said
@@ -68,8 +69,9 @@ export function assistantView(
 export function assistantFacts(
   db: DatabaseSync,
   now: Clock = systemClock,
+  processes?: (pid: number) => boolean,
 ): AssistantFacts | undefined {
-  const status = assistantStatus(db, now);
+  const status = assistantStatus(db, now, processes);
   if (!status) return undefined;
   const from = new Date(Date.parse(now()) - REPLY_WINDOW_MS).toISOString();
   return {
@@ -91,6 +93,8 @@ export function assistantFacts(
       text: messageSnippet(text, 140),
       options,
     })),
+    // Only which and since when: the command stays out of what goes to a push service.
+    permissions: waitingAsks(db, now, processes).map(({ id, since }) => ({ id, since })),
     waiting: assistantWaiting(db),
   };
 }

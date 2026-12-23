@@ -177,7 +177,7 @@ describe('otea start', () => {
     // U1/U2 (field study 4): the way to the assistant comes first, short and in the project's
     // language, before the status and before the long text for an agent.
     expect(started.out.startsWith('Para empezar (1 minuto):\n')).toBe(true);
-    expect(started.out).toContain('Entra en Asistente y copia el texto del asistente');
+    expect(started.out).toContain('Entra en Asistente y conecta ahí tu asistente');
     expect(started.out).toContain('La primera respuesta tarda 1-2 minutos');
     expect(started.out).toContain('otea prompt --role assistant');
     expect(started.out.indexOf('Para empezar')).toBeLessThan(started.out.indexOf('Project:'));
@@ -203,7 +203,7 @@ describe('otea start', () => {
     const lines = none.out.split('\n');
     expect(lines[0]).toBe('Para empezar (1 minuto):');
     expect(lines[2]).toContain('Entra en Asistente');
-    expect(lines[3]).toContain('Pégalo en una sesión nueva de tu agente');
+    expect(lines[3]).toContain('Escríbele');
     // D-real-n2 (Jonas): a Spanish locale made `otea start` come out in Spanish for an English
     // reader, who was left to find out how to switch. The way back is among the first lines, in
     // English: the flag of this run and the command that changes the project's language.
@@ -220,7 +220,7 @@ describe('otea start', () => {
 
     const english = await person(repo.dir, 'start', '--no-open', '--port', '0', '--lang', 'en');
     expect(english.out.split('\n')[0]).toBe('To start (1 minute):');
-    expect(english.out).toContain("Go to Assistant and copy the assistant's text");
+    expect(english.out).toContain('Go to Assistant and connect your assistant there');
     expect(english.out).not.toMatch(/Hablar|Bandeja|Te toca/);
   }, 120_000);
 

@@ -1,0 +1,184 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { streamSSE } from 'hono/streaming';
+import { z } from 'zod';
+import { linkRecord, rememberedHarness, storeCheck, storedCheck } from '../app/assistant-link.ts';
+import type { Project } from '../app/project.ts';
+import {
+  HARNESSES,
+  type HarnessFound,
+  LINK_MODES,
+  type LiveEvent,
+  PERMISSIONS,
+} from '../core/assistant-link.ts';
+import { HarnessError } from '../harness/types.ts';
+import type { AssistantHost } from './assistant-host.ts';
+import { servePicture } from './assistant-picture.ts';
+import type { Cuts } from './cuts.ts';
+import { RejectedRequest } from './errors.ts';
+import type { Harnesses } from './harnesses.ts';
+import type { OteaEnv, Session } from './session.ts';
+import { assertConfigurable, assertDesk, assertSignedIn, assertWritable } from './writes.ts';
+
+// How the desk and the phone set up and follow an assistant Otea holds (core/assistant-link.ts).
+
+// A page that does not read is let go rather than written to for ever.
+const MOST_UNREAD = 500;
+const SMALL = 16 * 1024;
+
+const Link = z.object({
+  mode: z.enum(LINK_MODES),
+  harness: z.enum(HARNESSES).optional(),
+  command: z.string().max(2000).optional(),
+});
+const Settings = z.object({
+  model: z.string().min(1).max(200).optional(),
+  effort: z.string().min(1).max(50).optional(),
+  permission: z.enum(PERMISSIONS).optional(),
+});
+const Check = z.object({
+  harness: z.enum(HARNESSES),
+  kind: z.enum(['quick', 'full']),
+  // Another agent's, before it is the one chosen.
+  command: z.string().max(2000).optional(),
+});
+const Answer = z.object({ yes: z.boolean() });
+const Stop = z.object({ turn: z.string().max(100).optional() });
+
+async function read<T>(c: Context, shape: z.ZodType<T>, expected: string): Promise<T> {
+  const parsed = shape.safeParse(await c.req.json().catch(() => undefined));
+  if (!parsed.success) throw new RejectedRequest(400, 'invalid_body', `Expected ${expected}`);
+  return parsed.data;
+}
+
+export type AssistantRoutes = {
+  auth: Session;
+  cuts: Cuts;
+  host: AssistantHost;
+  harnesses: Harnesses;
+  machine: DatabaseSync;
+  env: NodeJS.ProcessEnv;
+};
+
+// The words as they are written, to a page that looks. Nothing of them is stored.
+function live(c: Context, host: AssistantHost, auth: Session, cuts: Cuts): Response {
+  const keeps = auth.keeps(c);
+  return streamSSE(c, async (stream) => {
+    const { promise: ended, resolve } = Promise.withResolvers<void>();
+    let unread = 0;
+    let over = false;
+    let leave = () => {};
+    let forget = () => {};
+    const end = () => {
+      if (over) return;
+      over = true;
+      leave();
+      forget();
+      resolve();
+    };
+    const send = (event: LiveEvent) => {
+      if (over) return;
+      unread += 1;
+      if (unread > MOST_UNREAD) {
+        end();
+        return;
+      }
+      void stream.writeSSE({ event: 'live', data: JSON.stringify(event) }).then(() => {
+        unread -= 1;
+      });
+    };
+    forget = cuts.add(keeps, end);
+    stream.onAbort(end);
+    leave = host.subscribe(send, end);
+    if (over) leave();
+    await ended;
+  });
+}
+
+export function assistantRoutes(
+  project: Project,
+  { auth, cuts, host, harnesses, machine, env }: AssistantRoutes,
+): Hono<OteaEnv> {
+  return new Hono<OteaEnv>()
+    .use('/assistant/*', bodyLimit({ maxSize: SMALL }))
+    .get('/assistant/harnesses', async (c) => {
+      assertDesk(c, auth);
+      const last = rememberedHarness(machine);
+      const found: HarnessFound[] = (await harnesses.found(env, project.root)).map((harness) => {
+        const check = storedCheck(machine, harness.id);
+        return check && check.version === harness.version ? { ...harness, check } : harness;
+      });
+      // The one chosen last is offered first.
+      found.sort((a, b) => Number(b.id === last) - Number(a.id === last));
+      return c.json({ harnesses: found });
+    })
+    .get('/assistant/live', (c) => {
+      assertSignedIn(c, auth, 'follow the assistant');
+      return live(c, host, auth, cuts);
+    })
+    .get('/assistant/picture', (c) => {
+      assertSignedIn(c, auth, 'open the pictures of the project');
+      return servePicture(c, project.root, c.req.query('path') ?? '');
+    })
+    .post('/assistant/link', async (c) => {
+      assertConfigurable(c, auth);
+      const { mode, harness, command } = await read(c, Link, '{"mode", "harness"?, "command"?}');
+      return c.json({ link: await host.switchTo(mode, harness, command) });
+    })
+    .post('/assistant/link/set', async (c) => {
+      assertWritable(c, auth);
+      const { model, effort, permission } = await read(
+        c,
+        Settings,
+        '{"model"?, "effort"?, "permission"?}',
+      );
+      // Asking nothing at all is allowed from this computer only.
+      if (permission === 'full') assertConfigurable(c, auth);
+      const link = await host.set({
+        ...(model === undefined ? {} : { model }),
+        ...(effort === undefined ? {} : { effort }),
+        ...(permission === undefined ? {} : { permission }),
+      });
+      return c.json({ link });
+    })
+    .post('/assistant/link/check', async (c) => {
+      assertConfigurable(c, auth);
+      const asked = await read(c, Check, '{"harness", "kind": "quick" | "full", "command"?}');
+      const { harness, kind } = asked;
+      try {
+        // Another agent is the command the person gives, else the one this project has.
+        const { command: chosen } = linkRecord(project.db);
+        const command = asked.command?.trim() || chosen;
+        const check = await harnesses.check({ harness, kind, command, env, root: project.root });
+        const why = check.steps.find((s) => s.step === 'start' && s.result === 'broken')?.said;
+        // Nobody signed in says nothing of the version; a quick one that did not start checked none.
+        if (why !== undefined && (kind === 'quick' || why.startsWith('signed-out')))
+          throw new RejectedRequest(409, 'harness_failed', why);
+        const last = storedCheck(machine, harness);
+        // A whole check of the same version says more; a command only tried is nobody's agent yet.
+        const less = kind === 'quick' && last?.kind === 'full' && last.version === check.version;
+        if (!less && (harness !== 'custom' || command === chosen))
+          storeCheck(machine, harness, check);
+        return c.json({ check });
+      } catch (error) {
+        if (!(error instanceof HarnessError)) throw error;
+        // Its message starts with the kind of failure (`signed-out: ...`).
+        throw new RejectedRequest(409, 'harness_failed', error.message);
+      }
+    })
+    .post('/assistant/link/retry', (c) => {
+      assertWritable(c, auth);
+      return c.json({ link: host.retry() });
+    })
+    .post('/assistant/stop', async (c) => {
+      assertWritable(c, auth);
+      const { turn } = await read(c, Stop, '{"turn"?: string}');
+      return c.json({ stopped: await host.stop(turn) });
+    })
+    .post('/assistant/asks/:id', async (c) => {
+      assertWritable(c, auth);
+      const { yes } = await read(c, Answer, '{"yes": boolean}');
+      return c.json({ link: host.answer(c.req.param('id'), yes) });
+    });
+}

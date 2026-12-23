@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Message } from '../core/conversation.ts';
+import { type Message, STOPPED_MARK } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
 import { searchWords, wordsHeld } from '../core/search-words.ts';
 import { timeText } from '../core/time.ts';
@@ -490,16 +490,20 @@ export function shortList(
   project: Context,
   about: { text: string; items?: readonly string[] } = { text: '' },
   now: Clock = systemClock,
-  // What heads the list, when the one that comes with a message is not what it is read for.
-  heading?: string,
+  // What heads the list, when the one that comes with a message is not what it is read for, or
+  // when whoever reads it names a topic another way (then with what to say while there is none).
+  look?: string | { heading: string; none: string },
 ): string {
   const { topics } = readTopics(project, now);
   const header =
-    heading ??
+    (typeof look === 'string' ? look : look?.heading) ??
     'Topics (reuse one: say --topic <id>; --new-topic "<2-5 words>" only if I would not look for it under these):';
-  if (topics.length === 0 && heading !== undefined) return 'Topics: none yet.';
   if (topics.length === 0) {
-    return 'Topics: none yet. Group a turn with --new-topic "<2-5 words, my language>" in the same say.';
+    if (typeof look === 'string') return 'Topics: none yet.';
+    return (
+      look?.none ??
+      'Topics: none yet. Group a turn with --new-topic "<2-5 words, my language>" in the same say.'
+    );
   }
   const at = Date.parse(now());
   const score = scorer(about);
@@ -745,8 +749,10 @@ export function placePersonTurn(
 
 const MESSAGE_CUT = 300;
 
+const stoppedMark = (message: Message): string => (message.stopped ? ` ${STOPPED_MARK}` : '');
+
 function lineOf(message: Message): string {
-  return `    [${message.id}] ${message.author === 'person' ? 'person' : message.by}, ${timeText(message.at)}: ${cutText(message.text, MESSAGE_CUT)}`;
+  return `    [${message.id}] ${message.author === 'person' ? 'person' : message.by}, ${timeText(message.at)}: ${cutText(message.text, MESSAGE_CUT)}${stoppedMark(message)}`;
 }
 
 // The context a message carries to the assistant: the words it cites, who said them and when, and
@@ -756,6 +762,8 @@ export function topicNotes(
   project: Context,
   messages: readonly Message[],
   now: Clock = systemClock,
+  // Messages the reader already had: a topic's are not said again.
+  seen?: ReadonlySet<number>,
 ): Map<number, string> {
   const notes = new Map<number, string>();
   const told = new Map<number, number>();
@@ -769,7 +777,7 @@ export function topicNotes(
       lines.push(
         cited === undefined
           ? `cites [${message.cites}], which is gone: the person took it back, so its words are not here`
-          : `cites [${cited.id}] ${cited.author === 'person' ? 'person' : cited.by}, ${timeText(cited.at)}: "${cutText(cited.text, CITED_MAX_CHARS)}"`,
+          : `cites [${cited.id}] ${cited.author === 'person' ? 'person' : cited.by}, ${timeText(cited.at)}: "${cutText(cited.text, CITED_MAX_CHARS)}"${stoppedMark(cited)}`,
       );
     }
     const rows = selectTurnRows(db, message.root).filter(
@@ -786,7 +794,9 @@ export function topicNotes(
         continue;
       }
       told.set(row.topic, message.id);
-      const ids = selectTopicMessageIds(db, row.topic).filter((id) => id < message.id);
+      const ids = selectTopicMessageIds(db, row.topic).filter(
+        (id) => id < message.id && !seen?.has(id),
+      );
       const recent = selectMessagesByIds(db, ids.slice(-12)).map(lineOf);
       const kept: string[] = [];
       let size = 0;

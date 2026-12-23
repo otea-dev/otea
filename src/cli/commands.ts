@@ -32,6 +32,7 @@ import {
   assistantStatus,
   assistantWake,
   declareAssistant,
+  HANDED_DIRECTLY,
   heardAfter,
   isAssistantAct,
   noteAssistantRead,
@@ -41,6 +42,7 @@ import {
   startAssistantWait,
   wakeStamp,
 } from '../app/assistant.ts';
+import { isDirect } from '../app/assistant-link.ts';
 import {
   askOnBandeja,
   bandejaPaths,
@@ -86,7 +88,6 @@ import {
   setChecks,
   webProjectAt,
 } from '../app/checks.ts';
-import { checksNotesOf, checksNotesText } from '../app/checks-notes.ts';
 import {
   collectionIcon,
   getCollection,
@@ -162,7 +163,6 @@ import {
   createItem,
   getItem,
   type Item,
-  type ItemView,
   type ListItemsFilter,
   listItems,
   moveItem,
@@ -220,7 +220,7 @@ import {
 } from '../app/next.ts';
 import { agentNotes, noteWaiting, replyNote, roundNotesOf } from '../app/notes.ts';
 import { sortOlder } from '../app/older.ts';
-import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
+import { overlapsRecord, overlapText } from '../app/overlap.ts';
 import { copyForItem } from '../app/own-copy.ts';
 import { PAPERWORK_TOLD, type Paperwork, paperworkOf } from '../app/paperwork.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
@@ -335,9 +335,9 @@ import {
   stepIndex,
   workedBase,
 } from '../core/board/model.ts';
-import { DROPPED_NAME, reviewAgainText, wayByName } from '../core/board/next.ts';
+import { reviewAgainText, wayByName } from '../core/board/next.ts';
 import { askedWaitText } from '../core/board/questions.ts';
-import { attachedPart, fieldsByName, partByName, stateName } from '../core/board/reading.ts';
+import { attachedPart, partByName } from '../core/board/reading.ts';
 import { type ShotFinding, shotLines } from '../core/board/shots-advice.ts';
 import type { Lang } from '../core/board/template-words.ts';
 import { isSetKey, LANGS, LISTED_KEYS, TEMPLATE_SETS, TEMPLATES } from '../core/board/templates.ts';
@@ -357,6 +357,7 @@ import { timeText } from '../core/time.ts';
 import { isResponsiveCheck, RESPONSIVE_CHECK_NAME, responsiveCheck } from '../core/width-lens.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
 import { branchDiffOf } from '../server/diff-files.ts';
+import { localHarnesses } from '../server/harnesses.ts';
 import { DEFAULT_PORT } from '../server/hosts.ts';
 import { machineProjects } from '../server/hub.ts';
 import { formatCode } from '../server/lan.ts';
@@ -467,6 +468,7 @@ import {
   removeClaudeHook,
   removeGitHook,
 } from './hooks.ts';
+import { readable } from './item-readable.ts';
 import { formatItemState, wholeCommand } from './item-state.ts';
 import { itemWarnings } from './item-warnings.ts';
 import { baseTipsOf, landedCommitRefusal } from './landed-commit.ts';
@@ -532,59 +534,6 @@ function itemResult(project: Project, item: Item): Output {
     data: itemData(project, item),
     text: formatItem(readable(project, item), typesShown(project)),
   };
-}
-
-// An item on a board as its reader says it: its step by name, its fields and choices by name, its
-// moves and events by step names. Hidden ids stay in --json, as the keys a program reads.
-function readable<T extends Item>(project: Project, raw: T): T {
-  // Each related item's step by name, on its own board.
-  const related = (raw as unknown as Partial<ItemView>).relations;
-  const item = (
-    related
-      ? {
-          ...raw,
-          relations: related.map((r) => {
-            // A list's relations are bare refs (no collection or state): nothing to name.
-            const { collection, state } = r as { collection?: unknown; state?: unknown };
-            if (typeof collection !== 'string' || typeof state !== 'string') return r;
-            const on = liveBoardOf(project, collection);
-            return on ? { ...r, state: stateName(on.def, state) } : r;
-          }),
-        }
-      : raw
-  ) as T;
-  const board = liveBoardOf(project, item.collection);
-  if (!board) return item;
-  const { def } = board;
-  const named = (state: unknown) => stateName(def, String(state));
-  const out: Record<string, unknown> = {
-    ...item,
-    state: named(item.state),
-    fields: fieldsByName(def, item.fields),
-  };
-  const view = item as unknown as Partial<ItemView>;
-  // A drop with each motive is a state of its own, all named Dropped: said once, with the motives.
-  const motives = def.drop.motives.map(({ name }) => name);
-  const moves = (list: ItemView['transitions']) => {
-    const said = new Map<string, ItemView['transitions'][number] & { motives?: string[] }>();
-    for (const move of list) {
-      const to = named(move.to);
-      if (said.has(to)) continue;
-      const drop = to === DROPPED_NAME && motives.length > 0;
-      said.set(to, { ...move, to, ...(drop ? { motives } : {}) });
-    }
-    return [...said.values()];
-  };
-  const partName = (ref: unknown) => def.parts[String(ref)]?.name ?? String(ref);
-  if (view.transitions) out.transitions = moves(view.transitions);
-  if (view.relayable) out.relayable = moves(view.relayable);
-  if (view.missing) out.missing = view.missing.map(partName);
-  if (view.evidence)
-    out.evidence = view.evidence.map((entry) =>
-      entry.module === null ? entry : { ...entry, module: partName(entry.module) },
-    );
-  if (view.events) out.events = view.events.map((event) => readableEvent(def, event));
-  return out as T;
 }
 
 function withProject<T>(cwd: string, use: (project: Project) => T): T {
@@ -838,10 +787,10 @@ const TEMPLATE_LIST = (() => {
 })();
 
 // What init says to do next: the person opens the desk, in a terminal of their own or the desktop
-// app, which hands them the text for their agent's chat; an agent setting the project up connects
-// itself and never starts the desk, which would close with its session (P4-R3-9).
+// app, and connects the assistant there (or by hand, with the text); an agent setting the project
+// up connects itself and never starts the desk, which would close with its session (P4-R3-9).
 export const INIT_NEXT = [
-  "Next: run otea serve in a terminal of your own, or open the Otea desktop app: the desk gives you the text to paste into your agent's chat (otea prompt prints it here).",
+  'Next: run otea serve in a terminal of your own, or open the Otea desktop app: connect your assistant in the desk (otea prompt prints the text to do it by hand).',
   'An agent setting itself up runs otea connect --as <name> --model <id> --effort <level>; it never starts the desk for the person (if it must, otea serve start: it gets no sign-in, the person opens the desk with otea open).',
 ];
 
@@ -851,7 +800,7 @@ export const initNext = (deskUrl: string | undefined): string[] =>
   deskUrl === undefined
     ? INIT_NEXT
     : [
-        `Next: the desk already runs at ${deskUrl}, so there is nothing to start: it gives you the text to paste into your agent's chat (otea prompt prints it here).`,
+        `Next: the desk already runs at ${deskUrl}, so there is nothing to start: open it and connect your assistant there (otea prompt prints the text to do it by hand).`,
         ...INIT_NEXT.slice(1),
       ];
 
@@ -4074,6 +4023,9 @@ async function waitForAssistant(input: Input): Promise<Output> {
   };
   const result = await withAgentWhile(input, async (project) => {
     requireAssistant(project.db, me);
+    // Connected directly, only Otea's own program gets this far (session-guard.ts): it is handed
+    // the messages and must not wait for them.
+    if (isDirect(project.db)) throw new OteaError('forbidden', HANDED_DIRECTLY);
     const noted = Promise.all([
       owner.harness,
       owner.harnessKnown,
@@ -4114,6 +4066,8 @@ async function waitForAssistant(input: Input): Promise<Output> {
     };
     const look = () => {
       gone();
+      // The person connected the assistant directly while this session waited: the post is Otea's.
+      if (isDirect(project.db)) throw new OteaError('forbidden', assistantElsewhere(me));
       syncBoardPresets(project);
       return assistantWake(project, assistantWait, undefined, undefined, false);
     };
@@ -5664,6 +5618,17 @@ async function serveUntil(
       network: localNetwork,
       firewall: (port) => firewallKept(port),
       gitHook,
+      // The agents installed on this computer, for an assistant connected directly.
+      assistant: {
+        harnesses: localHarnesses,
+        // The program runs this same Otea (server/held-bin.ts).
+        otea: {
+          execPath: process.execPath,
+          execArgv: process.execArgv,
+          main: process.argv[1] ?? '',
+          electron: process.versions.electron,
+        },
+      },
       ...(npmUpdate ? { npmUpdate } : {}),
       ...(voice ? { voice } : {}),
     });
@@ -7214,7 +7179,10 @@ const conversation: Command = {
       return {
         data: { ...rest, messages },
         text: [
-          conversationText(actor.name, read, undefined, undefined, { howTo: !spoke }),
+          conversationText(actor.name, read, undefined, undefined, {
+            howTo: !spoke,
+            direct: isDirect(project.db),
+          }),
           ...(waits ? [waits] : []),
         ].join('\n'),
         // The messages are read for the person once their words are out, not before.
@@ -7354,6 +7322,11 @@ const say: Command = {
         : undefined;
     const asksStyle = input.flag('diagram-style');
     return withAgent(input, (project) => {
+      // Connected directly, what the assistant writes to Otea's program is its answer: a say that
+      // answers too would record it twice. News and cards stay its own to say.
+      const direct = isDirect(project.db);
+      if (direct && replyTo !== undefined && assistantName(project.db) === actor.name)
+        throw new OteaError('forbidden', HANDED_DIRECTLY);
       const sayIt = () =>
         sayWithSendBack(project, {
           ...(asksStyle ? { asks: 'diagram_style' as const } : {}),
@@ -7406,13 +7379,14 @@ const say: Command = {
       const warned = said.warnings.map((warning) => `\nWarning: ${warning}`).join('');
       // What the person wrote while this was being written: said now, not left to the next wait.
       const unread = unreadFromPerson(project);
+      // A held program is handed what arrives, so it is never told to read or answer by command.
       const arrived =
-        unread === 0
+        unread === 0 || direct
           ? ''
           : `\n${unread} ${unread === 1 ? 'message' : 'messages'} of the person ${unread === 1 ? 'is' : 'are'} not read yet (they wrote while you worked): read ${unread === 1 ? 'it' : 'them'} with otea conversation --as ${actor.name} before you wait.`;
       // Only --reply-to answers: a message of the person's that still waits is said here, with the
       // exact command, so a news line never leaves a question open unseen.
-      const open = said.unanswered;
+      const open = direct ? undefined : said.unanswered;
       const unanswered =
         open === undefined
           ? ''
@@ -7420,7 +7394,9 @@ const say: Command = {
       // Where the turn stands, in a few words: the topics it is in, or that it has none and how to say it.
       const where =
         said.topics.length === 0
-          ? ' No topic: add --topic <id> or --new-topic "<name>" to a say that answers this turn.'
+          ? direct
+            ? ' No topic.'
+            : ' No topic: add --topic <id> or --new-topic "<name>" to a say that answers this turn.'
           : ` In topic ${said.topics.map(({ id, name }) => `${id} «${name}»`).join(', ')}.`;
       return {
         data: said,

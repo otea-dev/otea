@@ -14,7 +14,7 @@ const NEXT = `${INIT_NEXT.join('\n')}\n`;
 describe("init's next step", () => {
   it('leaves the desk to the person, in a terminal of their own or the desktop app', () => {
     expect(INIT_NEXT).toEqual([
-      "Next: run otea serve in a terminal of your own, or open the Otea desktop app: the desk gives you the text to paste into your agent's chat (otea prompt prints it here).",
+      'Next: run otea serve in a terminal of your own, or open the Otea desktop app: connect your assistant in the desk (otea prompt prints the text to do it by hand).',
       'An agent setting itself up runs otea connect --as <name> --model <id> --effort <level>; it never starts the desk for the person (if it must, otea serve start: it gets no sign-in, the person opens the desk with otea open).',
     ]);
   });

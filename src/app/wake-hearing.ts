@@ -5,7 +5,8 @@ import type { Pickup, WakeHold } from '../store/assistant.ts';
 import { selectEvents } from '../store/queries.ts';
 import { freedUnread } from './answer-unread.ts';
 import { wakesWhileAsking } from './asking-wakes.ts';
-import { workersByBoard } from './board-workers.ts';
+import { assistantAgentsMax } from './assistant-agents.ts';
+import { agentsAtWork, workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import { type Clock, type Item, listItems, requireItem } from './items.ts';
 import { landWaitOf, liveBoardOf, offerableTo } from './next.ts';
@@ -104,6 +105,7 @@ export function wakeScan(
   const workers = workersByBoard(ctx.db, items, agents, at);
   const hearers = hearersOf(ctx, agents, now);
   const scan = scanned(ctx);
+  const most = assistantAgentsMax(ctx);
   const unheard = new Map<string, UnheardItem>();
   const held = new Map<string, string>();
   const waiting = new Set<string>();
@@ -124,6 +126,8 @@ export function wakeScan(
     // A worker at work on the board, or between two items of it: it comes to this one.
     const there = (workers.get(item.collection) ?? []).filter(({ name }) => name !== unread?.asker);
     if (there.length > 0) continue;
+    // At the person's maximum there is no worker to launch.
+    if (most !== undefined && agentsAtWork(workers, unread?.asker).length >= most) continue;
     // A worker its wait woke for this item is on its way to claim it: it counts as coming for the
     // claim grace from then, until it claims it (the item is then held), claims something else, or
     // its session ends. Its wait returned, so it no longer waits: this is what keeps the assistant

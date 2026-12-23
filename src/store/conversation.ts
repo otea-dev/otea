@@ -41,11 +41,42 @@ type MessageRow = {
   closed_why: string | null;
   context: string | null;
   cites: number | null;
+  answered_with: number | null;
+  stopped: number;
   asks: MessageAsks | null;
 };
 
 const COLUMNS =
-  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why, m.context, m.cites, m.asks';
+  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why, m.context, m.cites, m.answered_with, m.stopped, m.asks';
+
+export function setStopped(db: DatabaseSync, ids: readonly number[]): void {
+  const update = db.prepare('UPDATE conversation_messages SET stopped = 1 WHERE id = ?');
+  for (const id of ids) update.run(id);
+}
+
+// Messages of the person's handed over in one turn, answered by the reply to the last of them.
+export function selectLastMessageId(db: DatabaseSync): number {
+  const row = db.prepare('SELECT max(id) AS id FROM conversation_messages').get();
+  return Number(row?.id ?? 0);
+}
+
+// The first card the assistant posted after that message: a question with options of its own.
+export function selectCardAfter(db: DatabaseSync, id: number): number | undefined {
+  const row = db
+    .prepare(
+      `SELECT id FROM conversation_messages
+        WHERE id > ? AND author = 'assistant' AND options IS NOT NULL ORDER BY id LIMIT 1`,
+    )
+    .get(id);
+  return row === undefined ? undefined : Number(row.id);
+}
+
+export function setAnsweredWith(db: DatabaseSync, ids: readonly number[], reply: number): void {
+  const update = db.prepare(
+    "UPDATE conversation_messages SET answered_with = ? WHERE id = ? AND author = 'person'",
+  );
+  for (const id of ids) update.run(reply, id);
+}
 
 export type NewMessage = {
   author: MessageAuthor;
@@ -244,7 +275,7 @@ export function selectLatestUnanswered(
     .prepare(
       `SELECT m.id, m.root, m.unanswered_told_at IS NOT NULL AS told FROM conversation_messages m
        WHERE m.author = 'person' AND m.read_at IS NOT NULL AND m.at >= :since
-         AND m.about IS NULL
+         AND m.about IS NULL AND m.answered_with IS NULL AND m.stopped = 0
          AND NOT EXISTS (
            SELECT 1 FROM conversation_messages r
            WHERE r.root = m.root AND r.id > m.id AND r.author <> 'person')
@@ -279,6 +310,7 @@ export function selectOwed(
       `SELECT m.id, m.text, m.read_at, m.context FROM conversation_messages m
        WHERE m.author = 'person' AND m.read_at IS NOT NULL AND m.read_at < :readBefore
          AND m.at >= :since AND m.about IS NULL AND m.owed_returns < :max
+         AND m.answered_with IS NULL AND m.stopped = 0
          AND NOT EXISTS (
            SELECT 1 FROM conversation_messages r
            WHERE r.root = m.root AND r.id > m.id AND r.author <> 'person')
@@ -536,6 +568,8 @@ function hydrate(db: DatabaseSync, rows: readonly MessageRow[]): Message[] {
       text: row.text,
       at: row.at,
       replyTo: row.reply_to,
+      ...(row.answered_with === null ? {} : { answeredWith: row.answered_with }),
+      ...(row.stopped ? { stopped: true as const } : {}),
       root: row.root,
       kind: head?.kind ?? null,
       kindBy: head?.kind_by ?? null,

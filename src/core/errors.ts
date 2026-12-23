@@ -57,6 +57,8 @@ export type ErrorCode =
   | 'profile_required'
   // The project already has an assistant that is connected: it is one per project.
   | 'assistant_taken'
+  // Another running server of this project holds the assistant: only it changes how it runs.
+  | 'held_elsewhere'
   | 'transport_unavailable'
   // An item of an archived board: read-only until the person restores the board.
   | 'board_archived';

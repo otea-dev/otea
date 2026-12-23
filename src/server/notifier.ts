@@ -73,6 +73,8 @@ export type NotifierOptions = {
   tickMs?: number;
   // Where each push's outcome is told (otea serve's output): the device id, never its endpoint.
   log?: (line: string) => void;
+  // Which processes run, as the server that holds the assistant judges it.
+  processes?: (pid: number) => boolean;
 };
 
 const TICK_MS = 5000;
@@ -139,7 +141,10 @@ export function createNotifier(
     let said = notice;
     if (notice.kind === 'group' && notice.of === 'mixed') {
       try {
-        const waiting = pendingOf(project, undefined, { blocks: false }).count;
+        const waiting = pendingOf(project, undefined, {
+          blocks: false,
+          ...(options.processes === undefined ? {} : { processes: options.processes }),
+        }).count;
         if (waiting > 0) said = { ...notice, waiting };
       } catch (error) {
         options.log?.(`Otea notices: what waits could not be counted: ${String(error)}`);
@@ -219,7 +224,7 @@ export function createNotifier(
     });
     if (items === undefined) return;
     const assistant = fromSource('assistant', () =>
-      assistantSignalsOf(assistantFacts(project.db, clock), at),
+      assistantSignalsOf(assistantFacts(project.db, clock, options.processes), at),
     );
     // A refiner's question on a Bandeja note waits for the person as an item's does.
     const bandeja = fromSource('Bandeja', () => bandejaSignalsOf(bandejaAskFacts(project, clock)));

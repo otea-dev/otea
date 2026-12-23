@@ -9,7 +9,7 @@ import {
   sessionLives,
   sessionOf,
 } from '../app/browser-sessions.ts';
-import type { Device } from '../app/devices.ts';
+import { type Device, stillPaired } from '../app/devices.ts';
 import type { SignInUse } from '../core/sign-in-agents.ts';
 import { sameToken, serverProof } from './token.ts';
 
@@ -140,7 +140,9 @@ export function session(
     current,
     forget,
     keeps(c) {
-      if (clientOf(c).kind !== 'local') return () => true;
+      const client = clientOf(c);
+      if (client.kind === 'device') return () => stillPaired(machine, client.device);
+      if (client.kind !== 'local') return () => true;
       const id = current(c);
       if (id !== undefined) return () => sessionLives(machine, id, now());
       if (!holdsKey(cookieOf(c))) return () => false;

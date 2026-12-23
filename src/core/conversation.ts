@@ -112,6 +112,12 @@ export type Message = {
   at: string;
   // The message it answers, when it answers one.
   replyTo: number | null;
+  // A person's message answered by one reply together with later ones (handed to the assistant in
+  // one turn): that reply's number. It waits for no answer of its own.
+  answeredWith?: number;
+  // The person stopped the turn. On the assistant's message: it is what had been written, its
+  // words as they came. On the person's: nothing had been written, and it waits for no answer.
+  stopped?: true;
   // The turn it belongs to: the person's message that began it (an assistant message is in the turn
   // of the one it answers; one that answers nothing begins its own). The kind and the links are the
   // turn's, shown on each of its messages.
@@ -160,6 +166,9 @@ export type Message = {
   // The message it cites was taken back (Deshacer): its words stay and say so.
   citesGone: boolean;
 };
+
+// What the assistant reads after a message of a turn the person stopped, wherever it is printed.
+export const STOPPED_MARK = '(stopped by the person)';
 
 // The first line of a message, shortened: what lists, wake-ups and backlinks quote.
 export function messageSnippet(text: string, max = 100): string {
