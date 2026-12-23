@@ -63,9 +63,9 @@ export function roomOver(
 }
 
 // Where the desk's toast stands in the top bar: centred on the mark, as wide as fits the same on
-// both sides of it between the two pills (and left of the assistant's panel when it is open), each
-// with a gap. Under 320 px (a narrow window, zoom, a long agents pill) it never reaches a pill: it
-// stands just under the bar, centred, as on the phone, and the mark stays.
+// both sides of it between the two pills, each with a gap. Under 320 px (a narrow window, zoom, a
+// long agents pill) it never reaches a pill: it stands just under the bar, centred, as on the phone,
+// and the mark stays.
 const BAR_GAP = 16;
 const BAR_MIN = 320;
 const BAR_MAX = 640;
@@ -74,14 +74,8 @@ export function roomInBar(o: {
   startEnd: number;
   endStart: number;
   centre: number;
-  panelLeft: number | null;
 }): { l: number; r: number; under: boolean } {
-  const cap = o.panelLeft === null ? 0 : Math.max(0, o.viewport - o.panelLeft) + BAR_GAP;
-  const right = Math.min(
-    o.endStart - BAR_GAP,
-    o.panelLeft === null ? o.viewport : o.panelLeft - BAR_GAP,
-  );
-  const half = Math.min(o.centre - (o.startEnd + BAR_GAP), right - o.centre);
+  const half = Math.min(o.centre - (o.startEnd + BAR_GAP), o.endStart - BAR_GAP - o.centre);
   const width = Math.min(BAR_MAX, 2 * half);
   if (width >= BAR_MIN)
     return {
@@ -89,7 +83,23 @@ export function roomInBar(o: {
       r: Math.round(o.viewport - (o.centre + width / 2)),
       under: false,
     };
-  return { l: BAR_GAP, r: Math.max(BAR_GAP, cap), under: true };
+  return { l: BAR_GAP, r: BAR_GAP, under: true };
+}
+
+// With the assistant's panel open the toast is born inside it, with the phone's 12 px at each side,
+// at the top of its thread: under the header and whatever else stands over the thread (the strip of
+// what waits, the lanes' names), so it covers none of the panel's controls and moves nothing.
+const PANEL_SIDE = 12;
+const PANEL_UNDER = 8;
+function roomInPanel(thread: Element): { l: number; r: number; top: number } {
+  const asked = getComputedStyle(document.documentElement).getPropertyValue('--ap-w');
+  // The panel's width as it stands once open (it slides in, so its box is not the place yet).
+  const width = Math.min(Number.parseFloat(asked) || 520, window.innerWidth);
+  return {
+    l: Math.round(window.innerWidth - width + PANEL_SIDE),
+    r: PANEL_SIDE,
+    top: Math.round(thread.getBoundingClientRect().top + PANEL_UNDER),
+  };
 }
 
 // What on a phone page stands under the top bar and holds a way back, a choice or the title: a page
@@ -625,11 +635,12 @@ export function ToastHost() {
 
   // The desk's toast stands in the middle of the top bar, centred on the mark, where only it is: while
   // it stays the mark is born into it (toast-stage.ts). The room is as wide as fits the same on both
-  // sides of the mark between the pills (and the assistant's panel, when open); where that is under
-  // 320 px the notice stands just under the bar, centred, and the mark stays. Measured again when a
-  // pill changes its width, when the window resizes, when the panel opens and when the window
-  // crosses the phone's. The room stays while the notice leaves (the capsule closes where it stood).
-  // A layout effect: the first measure is made before the capsule is drawn.
+  // sides of the mark between the pills; where that is under 320 px the notice stands just under the
+  // bar, centred, and the mark stays. While the assistant's panel is open it stands inside the panel
+  // instead. Measured again when a pill changes its width, when the window resizes, when the panel
+  // opens, closes or is resized and when the window crosses the phone's. The room stays while the
+  // notice leaves (the capsule closes where it stood). A layout effect: the first measure is made
+  // before the capsule is drawn.
   // biome-ignore lint/correctness/useExhaustiveDependencies: it measures again when the message changes
   useLayoutEffect(() => {
     const node = el.current;
@@ -647,17 +658,35 @@ export function ToastHost() {
         root.removeAttribute('data-toast');
       };
     }
+    const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => place());
     const place = () => {
       // A review covers the whole window, bar included: the toast stands under the review's own bar
       // (pops.css), never over its buttons.
       if (document.querySelector('.rv:not(.rv-phone)')) {
         node.style.removeProperty('--toast-l');
         node.style.removeProperty('--toast-r');
+        node.style.removeProperty('--toast-top');
         node.setAttribute('data-place', 'under');
         tell('under');
         stage.current?.setMode('under');
         return;
       }
+      const thread = root.hasAttribute('data-panel')
+        ? document.querySelector('.ap .hb-chat')
+        : null;
+      if (thread) {
+        const room = roomInPanel(thread);
+        node.style.setProperty('--toast-l', `${room.l}px`);
+        node.style.setProperty('--toast-r', `${room.r}px`);
+        node.style.setProperty('--toast-top', `${room.top}px`);
+        node.setAttribute('data-place', 'panel');
+        tell('panel');
+        stage.current?.setMode('under');
+        // What comes to stand over the thread takes its height from the thread's.
+        seen?.observe(thread);
+        return;
+      }
+      node.style.removeProperty('--toast-top');
       const edge = (side: 'start' | 'end') => {
         const rects = [...document.querySelectorAll<HTMLElement>(`.topbar .tb-${side} > *`)].map(
           (n) => n.getBoundingClientRect(),
@@ -667,17 +696,11 @@ export function ToastHost() {
           : Math.min(window.innerWidth, ...rects.map((r) => r.left));
       };
       const mark = document.querySelector('.topbar .brand')?.getBoundingClientRect();
-      // The panel's width as it stands once open (it slides in, so its box is not the place yet).
-      const width = Number.parseFloat(getComputedStyle(root).getPropertyValue('--ap-w')) || 520;
-      const panel = root.hasAttribute('data-panel')
-        ? window.innerWidth - Math.min(width, window.innerWidth)
-        : null;
       const room = roomInBar({
         viewport: window.innerWidth,
         startEnd: edge('start'),
         endStart: edge('end'),
         centre: mark ? mark.left + mark.width / 2 : window.innerWidth / 2,
-        panelLeft: panel,
       });
       node.style.setProperty('--toast-l', `${room.l}px`);
       node.style.setProperty('--toast-r', `${room.r}px`);
@@ -687,15 +710,14 @@ export function ToastHost() {
     };
     place();
     window.addEventListener('resize', place);
-    const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
     // Each pill and the mark: one that changes its width (the agents pill says more) moves the room.
     for (const n of document.querySelectorAll(
       '.topbar, .topbar .tb-start > *, .topbar .tb-end > *',
     ))
       seen?.observe(n);
-    // The panel opening or closing while the toast stands.
+    // The panel opening, closing or being dragged to another width (--ap-w) while the toast stands.
     const panelSeen = typeof MutationObserver === 'undefined' ? null : new MutationObserver(place);
-    panelSeen?.observe(root, { attributes: true, attributeFilter: ['data-panel'] });
+    panelSeen?.observe(root, { attributes: true, attributeFilter: ['data-panel', 'style'] });
     // A review opening or closing: it is put at the end of the body and taken from it.
     const reviewSeen = typeof MutationObserver === 'undefined' ? null : new MutationObserver(place);
     reviewSeen?.observe(document.body, { childList: true });
@@ -706,6 +728,7 @@ export function ToastHost() {
       panelSeen?.disconnect();
       node.style.removeProperty('--toast-l');
       node.style.removeProperty('--toast-r');
+      node.style.removeProperty('--toast-top');
       node.removeAttribute('data-place');
       root.removeAttribute('data-toast');
     };
@@ -723,7 +746,8 @@ export function ToastHost() {
     if (!node || !msgs.length) return;
     const st = stage.current ?? new Stage(node);
     stage.current = st;
-    const place: Place = narrow || node.getAttribute('data-place') === 'under' ? 'under' : 'bar';
+    // Only the bar has the mark to be born from: under it, in the panel and on the phone it is not.
+    const place: Place = node.getAttribute('data-place') === 'bar' ? 'bar' : 'under';
     // Only a new toast opens or brings back the capsule; what else changes the messages (the old
     // words swept away) only lets it follow its size.
     if (pendingArm.current) {

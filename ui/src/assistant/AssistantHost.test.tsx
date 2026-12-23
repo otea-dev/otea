@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { item, NOW } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
+import { FOCUSABLE } from '../kit/pop/focus.ts';
 import { ToastHost, toast } from '../kit/pop/toast.tsx';
 import { testApp } from '../shell/test-app.ts';
 import { fakeAnimations } from '../test-animations.ts';
@@ -243,8 +244,57 @@ describe('the button and the panel on the desk', () => {
     await key({ key: 'j', ctrlKey: true });
     await settle();
     expect(document.querySelector('.ap')).not.toBeNull();
+    // What tells the toast to stand inside the panel: off as the close starts, the panel still there.
+    expect(document.documentElement.hasAttribute('data-panel')).toBe(true);
     await key({ key: 'j', ctrlKey: true });
+    expect(document.documentElement.hasAttribute('data-panel')).toBe(false);
     await gone();
+  });
+
+  // The notice stands in the panel, so Tab reaches it from there and comes back.
+  it('takes Tab on into a toast standing in it, and back', async () => {
+    page = mount(
+      <AppTestProvider
+        value={testApp({
+          now: NOW,
+          all: [item({ id: 'CAM-4', title: 'Botón rojo', turn: 'human' })],
+          route: { view: 'toca' },
+        })}
+      >
+        <AssistantHost />
+        <ToastHost />
+      </AppTestProvider>,
+    );
+    await settle();
+    await act(async () => assistantPanel.open());
+    await settle();
+    await act(async () => toast({ msg: 'Respondiste', undo: () => undefined }));
+    await settle();
+    const panel = document.querySelector('.ap') as HTMLElement;
+    const notice = document.querySelector('.toast[data-place="panel"]') as HTMLElement;
+    const of = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => !n.closest('[hidden]'));
+    const tab = async (shiftKey = false) => {
+      await act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }),
+        );
+      });
+    };
+    const last = of(panel).at(-1) as HTMLElement;
+    last.focus();
+    await tab();
+    expect(document.activeElement).toBe(of(notice)[0]);
+    await tab(true);
+    expect(document.activeElement).toBe(last);
+    await tab();
+    of(notice).at(-1)?.focus();
+    await tab();
+    expect(document.activeElement).toBe(of(panel)[0]);
+    // A toast that leaves takes the focus it had to the body: Tab brings it back into the panel.
+    (document.activeElement as HTMLElement).blur();
+    await tab();
+    expect(document.activeElement).toBe(of(panel)[0]);
   });
 
   it('is not on Hablar, where the conversation is the page, nor on the phone, which has its button', async () => {
