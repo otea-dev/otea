@@ -15,7 +15,7 @@ import { attachEvidence, evidenceDir, evidenceFile } from './evidence.ts';
 import { changedUnderReview } from './hand-in-rounds.ts';
 import { createItem, requireItem, showItem } from './items.ts';
 import { handoffItem } from './next.ts';
-import { leaveNote } from './notes.ts';
+import { leaveNote, replyNote } from './notes.ts';
 import type { Project } from './project.ts';
 import { roundProofs, tickPoint } from './proofs.ts';
 import { IDENTITY, memoryContext, projectOf, publishAs } from './testing.ts';
@@ -38,7 +38,11 @@ beforeEach(() => {
   const def = creatures();
   const concept = def.steps[0];
   if (!concept) throw new Error('no step');
-  concept.hand = [{ ref: 'eart', req: 'no', fresh: false }];
+  def.parts.elog = { id: 'elog', name: 'Registro', kind: 'log', hint: '', options: [] };
+  concept.hand = [
+    { ref: 'eart', req: 'no', fresh: false },
+    { ref: 'elog', req: 'no', fresh: false },
+  ];
   concept.groups = [];
   const ctx = memoryContext();
   publishAs(ctx, def, 'bround', now);
@@ -66,7 +70,8 @@ const change = (sha256: string) =>
 const hand = () => handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Listo' }, now);
 const tickWith = (point: string, source: Parameters<typeof tickPoint>[1]['source']) =>
   tickPoint(project, { id, point, source, actor: quill, channel: 'cli' }, now);
-const proofs = () => roundProofs(project, id).map(({ point, kind, evidence }) => [point, kind, evidence]);
+const proofs = () =>
+  roundProofs(project, id).map(({ point, kind, evidence }) => [point, kind, evidence]);
 
 describe('a changed file another whole one takes the place of', () => {
   it('no longer holds the handoff, and the proof on it moves to the new one', () => {
@@ -88,6 +93,7 @@ describe('a changed file another whole one takes the place of', () => {
 
     const again = attach('round one, drawn again', 'art.png');
     expect(proofs()).toEqual([['cone', 'file', again.id]]);
+    replyNote(project, { id, note: 1, text: 'drawn again', actor: quill, channel: 'cli' }, now);
     expect(hand).not.toThrow();
     // The person is not told to ask for it again: it was sent.
     expect(changedUnderReview(project, requireItem(project.db, id))).toEqual([]);
@@ -99,12 +105,12 @@ describe('a changed file another whole one takes the place of', () => {
   });
 
   it('keeps a log proof only where the new log still says the line', () => {
-    const log = attach('one\nit flies\n', 'run.log', 'eart');
+    const log = attach('one\nit flies\n', 'run.log', 'elog');
     tickWith('Silueta', { log: { file: 'run.log', line: 2 } });
     tickWith('Paleta', { log: { file: 'run.log', line: 1 } });
     change(log.sha256);
 
-    const again = attach('another\nit flies\n', 'run.log', 'eart');
+    const again = attach('another\nit flies\n', 'run.log', 'elog');
     expect(proofs()).toEqual([['cone', 'log', again.id]]);
   });
 

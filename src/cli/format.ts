@@ -224,6 +224,8 @@ function describeAction({ type, data }: Event): string {
   }
   if (type === 'question_asked' || type === 'question_answered')
     return `question ${String(data.question)}: ${JSON.stringify(String(data.text ?? ''))}`;
+  if (type === 'point_unproved')
+    return `${JSON.stringify(String(data.point))} in ${String(data.part)} is left without proof: ${String(data.file)} was changed, and the new file does not show it (tick it again)`;
   if (type === 'point_proved') {
     const file = String(data.file);
     const proof =

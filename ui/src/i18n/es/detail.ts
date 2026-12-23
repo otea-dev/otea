@@ -772,6 +772,8 @@ export const detail = {
   'sheet.h.attached': 'Adjuntó {file}',
   'sheet.h.detached': 'Quitó {file}, adjuntado por error',
   'sheet.h.proved': 'Probó «{point}» en {part} con {proof}',
+  'sheet.h.unproved':
+    '«{point}» de {part} queda sin prueba: {file} cambió y el archivo nuevo no lo muestra',
   'sheet.h.proofLog': 'la línea {line} de {file}',
   'sheet.h.proofTest': 'el test «{test}» de {file}, que pasa',
   'sheet.h.today': 'hoy',

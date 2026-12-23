@@ -8,7 +8,7 @@ import {
 } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
-import { isChanged } from './evidence.ts';
+import { isChanged, replacedIds } from './evidence.ts';
 import { liveBoardOf } from './next.ts';
 
 // The rounds of an item as the desk reads them (core/rounds.ts), over what the store holds: the one
@@ -45,10 +45,12 @@ export function changedUnderReview(
   const { dataDir } = ctx;
   if (dataDir === undefined) return [];
   const rounds = roundsOfItem(ctx, item);
-  const files =
-    rounds.length < 2 ? selectEvidence(ctx.db, item.id) : (rounds.at(-1)?.evidence ?? []);
+  const all = selectEvidence(ctx.db, item.id);
+  const files = rounds.length < 2 ? all : (rounds.at(-1)?.evidence ?? []);
+  // One another whole file took the place of was sent again: nothing to ask for.
+  const replaced = replacedIds(dataDir, all);
   return files
-    .filter((file) => isChanged(dataDir, file))
+    .filter((file) => !replaced.has(file.id) && isChanged(dataDir, file))
     .map(({ id, filename }) => ({ id, filename }));
 }
 

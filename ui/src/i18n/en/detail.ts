@@ -773,6 +773,8 @@ export const detail = {
   'sheet.h.attached': 'Attached {file}',
   'sheet.h.detached': 'Took back {file}, attached by mistake',
   'sheet.h.proved': 'Proved “{point}” in {part} with {proof}',
+  'sheet.h.unproved':
+    '“{point}” in {part} is left without proof: {file} was changed, and the new file does not show it',
   'sheet.h.proofLog': 'line {line} of {file}',
   'sheet.h.proofTest': 'the test “{test}” of {file}, which passes',
   'sheet.h.today': 'today',

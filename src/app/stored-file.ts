@@ -147,7 +147,7 @@ async function passOver(files: string, unlink: (path: string) => void): Promise<
 
 // Renames the finished copy into its place, over what stands there: a link is replaced as a name,
 // never followed, and a folder stays.
-function putInPlace(partial: string, path: string): void {
+export function putInPlace(partial: string, path: string): void {
   try {
     renameSync(partial, path);
   } catch (error) {
