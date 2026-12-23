@@ -60,25 +60,26 @@ jobs:
   # and jobs were left 15 minutes with no machine and then cancelled (rerun-unacquired.yml runs
   # those again). The app's arm64 build is made and tried by the `package` job below.
   #
-  # Three parallel jobs, as ci.yml runs parts side by side, but cut differently: the suites that spawn
-  # processes (vitest's `processes` project) take about three times as long here as the unit
-  # project. The first part runs the unit project, lint, types, the builds and the packed package,
-  # and the second and third half of the `processes` project each (--shard). Together they run
-  # exactly what `npm run check` and the try of the package run. A part takes 15 to 20 minutes, the
-  # runners differing that much; in two parts the slower one took up to 30. vitest cuts the shards
-  # by file, not by time.
-  # The `processes` step has a limit of its own, shorter than the job's: a step cut by it leaves
-  # its log, and a job cut by the job's limit left none.
+  # Four parallel jobs: the unit project and the suites that spawn processes (vitest's `processes`
+  # project), two halves each (--shard; vitest cuts by file, not by time). Lint, types and the
+  # builds have no step of their own here: they do not differ by system and ci.yml proves them on
+  # Linux. The packed package is still made (`npm pack` builds it first) and tried, in the second
+  # unit part.
+  # The limits are ones a slow runner never meets: these runners differ by a factor of two or more
+  # (the whole unit project has taken from 10 to over 38 minutes). The test step has a limit of its
+  # own, shorter than the job's: a step cut by it leaves its log, which names the files that had
+  # finished, and a job cut by the job's limit left none.
   check-macos:
     needs: started
     strategy:
       fail-fast: false
       matrix:
-        part: [part 1 of 3, part 2 of 3, part 3 of 3]
+        part: [unit 1 of 2, unit 2 of 2, processes 1 of 2, processes 2 of 2]
     runs-on: macos-26-intel
-    timeout-minutes: 35
+    timeout-minutes: 60
     env:
-      PART: ${{ endsWith(matrix.part, '1 of 3') && '1' || endsWith(matrix.part, '2 of 3') && '2' || '3' }}
+      PROJECT: ${{ startsWith(matrix.part, 'unit') && 'unit' || 'processes' }}
+      SHARD: ${{ endsWith(matrix.part, '1 of 2') && '1' || '2' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -91,21 +92,10 @@ jobs:
           git fetch --depth=1 origin +main:refs/remotes/origin/main
           node .github/scripts/check-whats-new.mjs --take
       - run: npm ci
-      - if: env.PART == '1'
-        run: npm run lint
-      - if: env.PART == '1'
-        run: npm run typecheck
-      - if: env.PART == '1'
-        run: npx vitest run --project unit
-      - if: env.PART != '1'
-        timeout-minutes: 29
-        run: npx vitest run --project processes --shard=$((PART - 1))/2
-      - if: env.PART == '1'
-        run: npm run build:ui
-      - if: env.PART == '1'
-        run: npm run build
+      - timeout-minutes: 50
+        run: npx vitest run --project "$PROJECT" --shard="$SHARD/2"
       - name: Try the packed package
-        if: env.PART == '1'
+        if: matrix.part == 'unit 2 of 2'
         run: |
           mkdir -p "$RUNNER_TEMP/pack"
           npm pack --pack-destination "$RUNNER_TEMP/pack"
