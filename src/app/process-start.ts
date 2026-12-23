@@ -64,8 +64,13 @@ export function psEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
 }
 
 // macOS prints `lstart` in the person's language («vie 18 dic …»), which no date reads: it is asked
-// for in the neutral one.
-export const neutralDates = (): NodeJS.ProcessEnv => psEnv({ LC_ALL: 'C' });
+// for in the neutral one. And in UTC, so that two starts keep their order whatever the local time
+// does (the change to and from summer time).
+export const DATES = { LC_ALL: 'C', TZ: 'UTC0' };
+export const neutralDates = (): NodeJS.ProcessEnv => psEnv(DATES);
+
+// A `ps lstart` asked so, as epoch ms.
+export const lstartMs = (out: string): number => Date.parse(`${out.trim()} UTC`);
 
 // How long a read may take: a look of the desk's waits briefly, the one that decides who holds a name
 // waits as long as a busy machine needs (a PowerShell answered after 20 s on a busy runner).
@@ -178,7 +183,7 @@ function readStart(pid: number, timeoutMs: number = SHORT_READ_MS): number | und
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    const at = Date.parse(out.trim());
+    const at = lstartMs(out);
     return Number.isNaN(at) ? undefined : Math.floor(at / 1000) * 1000;
   } catch {
     return undefined;
@@ -299,7 +304,7 @@ export async function processStartAsync(pid: number, sure = false): Promise<numb
       timeout: sure ? SURE_READ_MS : SHORT_READ_MS,
       windowsHide: true,
     });
-    const at = Date.parse(stdout.trim());
+    const at = lstartMs(stdout);
     return Number.isNaN(at) ? undefined : Math.floor(at / 1000) * 1000;
   } catch {
     return undefined;

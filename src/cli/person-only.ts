@@ -32,9 +32,12 @@ export function agentRefusal(what: string, act?: string): string {
 export function detachedRefusal(what: string, act?: string): string {
   const lost =
     "Otea cannot tell whose this command is (it may have been left running, started in the background or by a scheduled job), so it is not taken as the person's";
+  // A clock set back can make a terminal opened before look younger than what it started.
+  const clock =
+    "If this computer's clock was just set back, close the terminal completely and open it again";
   if (act !== undefined)
-    return `${what} ${act}: ${lost}. Run it yourself in a terminal window, or in your system's own terminal`;
-  return `${what} signs a browser in as the person, which is the person's. ${lost}. Run it yourself in a terminal window or in your system's own terminal, or open the desk from the Otea desktop app`;
+    return `${what} ${act}: ${lost}. Run it yourself in a terminal window, or in your system's own terminal. ${clock}`;
+  return `${what} signs a browser in as the person, which is the person's. ${lost}. Run it yourself in a terminal window or in your system's own terminal, or open the desk from the Otea desktop app. ${clock}`;
 }
 
 // What a command is told when the processes could not be read: Otea cannot tell a person's terminal
@@ -56,7 +59,7 @@ export async function whoAsks(
   // make the listing fail at will, and a table that was not read says nothing about who runs this.
   const { table, why } = await readTable(false, input.listing, true);
   if (table === undefined) return { who: 'unreadable', ...(why ? { why } : {}) };
-  const who = whoRuns(table.rows, STARTED_BY);
+  const who = whoRuns(table.rows, STARTED_BY, process.pid);
   if (who !== 'person') return { who };
   const above = new Set([STARTED_BY, ...ancestorsOf(table.rows, STARTED_BY)]);
   const rows = table.rows.filter((row) => above.has(row.pid));

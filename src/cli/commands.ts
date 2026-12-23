@@ -468,7 +468,13 @@ import { longPathNote } from './long-path.ts';
 import { durationText, itemWaitLimit } from './long-wait.ts';
 import { mergedOutside, mergedOutsideLine } from './merged-outside.ts';
 import { boardsOf, eventData, itemCollections, itemData, readableEvent } from './names.ts';
-import { harnessOf, isKnownHarness, listProcesses, watchOwner } from './owner.ts';
+import {
+  harnessOf,
+  isKnownHarness,
+  listProcesses,
+  watchOwner,
+  withoutTakenStarter,
+} from './owner.ts';
 import { personOnly, whoAsks } from './person-only.ts';
 import { PHONE_COMMANDS } from './phone.ts';
 import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
@@ -3992,7 +3998,8 @@ function noteHarnessOfOwner(
 }
 
 async function lookUpWorkerHarness(input: Input, me: string): Promise<void> {
-  const table = await listProcesses(AbortSignal.timeout(WORKER_HARNESS_READ_MS));
+  const listed = await listProcesses(AbortSignal.timeout(WORKER_HARNESS_READ_MS));
+  const table = listed && { ...listed, rows: withoutTakenStarter(listed.rows, STARTED_BY) };
   const pid = table && harnessOf(table.rows, STARTED_BY);
   if (!table || pid === undefined || pid === process.pid) {
     noteMiss(input.cwd, me);
