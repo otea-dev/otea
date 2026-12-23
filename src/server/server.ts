@@ -53,7 +53,7 @@ import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
 import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
 import { diagramStyle, keepAnsweredStyle, setDiagramStyle } from '../app/diagram-style.ts';
-import { diagramForView } from '../app/diagrams.ts';
+import { diagramForView, withBoxes } from '../app/diagrams.ts';
 import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
@@ -1299,7 +1299,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           altered?: { id: number; filename: string }[];
         };
         try {
-          item = showItem(project, id, HUMAN_IN_UI);
+          item = pageItem(project, id);
         } catch (error) {
           // The page asks for null rather than a 404 when there is no such item (it says so
           // itself), so a mistyped link leaves no error in the browser's console.
@@ -1485,12 +1485,13 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         if (!file) throw new InvalidQuery('file is the diagram’s name');
         return c.json(diagramForView(project, c.req.param('id'), file));
       })
-      // Where the person put the boxes of a diagram (app/diagram-layout.ts), from the desk or the
-      // phone: no event, no feed change, and no agent is given it.
+      // Where the person put the boxes of a diagram, and how they shaped its arrows
+      // (app/diagram-layout.ts): no event, no feed change, and no agent is given it. A paired phone
+      // reads them and may place boxes; an arrow is shaped only on the computer's desk.
       .get('/items/:id/diagram-layout', (c) => {
         const file = c.req.query('file');
         if (!file) throw new InvalidQuery('file is the diagram’s name');
-        return c.json({ file, positions: layoutOf(project, c.req.param('id'), file) });
+        return c.json({ file, ...layoutOf(project, c.req.param('id'), file) });
       })
       .post(
         '/items/:id/diagram-layout',
@@ -1498,13 +1499,14 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         async (c) => {
           assertWritable(c, auth);
           const request = await layoutRequest(c);
-          const positions = moveBoxes(project, {
+          if (request.paths) assertConfigurable(c, auth);
+          const kept = moveBoxes(project, {
             id: c.req.param('id'),
             ...request,
             ...HUMAN_IN_UI,
             surface: surfaceOf(c),
           });
-          return c.json({ file: request.file, positions });
+          return c.json({ file: request.file, ...kept });
         },
       )
       // A file of the hand-in the person saw or judged (ok, has to change), on the desk or the phone: kept
@@ -1822,7 +1824,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           const id = c.req.param('id');
           answerQuestion(project, { id, ...given, ...HUMAN_IN_UI });
           feed.notify();
-          return c.json(showItem(project, id, HUMAN_IN_UI));
+          return c.json(pageItem(project, id));
         },
       )
       // The person takes back the tap they just gave on an agent's question (Deshacer): it waits for
@@ -1833,7 +1835,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         return replaying(c, project, null, 200, () => {
           retractItemAnswer(project, { id, ...HUMAN_IN_UI });
           feed.notify();
-          return showItem(project, id, HUMAN_IN_UI);
+          return pageItem(project, id);
         });
       })
       // The person lets an item go on without a file its step asks for (a screenshot an agent
@@ -2038,6 +2040,13 @@ const lastCookie = (port: number) => `otea_project_${port}`;
 
 function isProject(served: Project | ProjectSource): served is Project {
   return 'db' in served;
+}
+
+// An item as its page reads it: each diagram with its boxes, so the page pairs a round's files as
+// the hand-in does (core/pairing.ts).
+function pageItem(project: Project, id: string): ReturnType<typeof showItem> {
+  const view = showItem(project, id, HUMAN_IN_UI);
+  return { ...view, evidence: withBoxes(project, view.evidence) };
 }
 
 export function createServer(

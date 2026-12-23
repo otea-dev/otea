@@ -217,6 +217,9 @@ export type Evidence = {
   freedAt?: string;
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
+  // A diagram's boxes, as the pairing of rounds reads them (src/core/pairing.ts).
+  boxes?: string[];
+  links?: string[];
   // What is stored is no longer the file handed in: said in its place, never drawn.
   changed?: true;
 };

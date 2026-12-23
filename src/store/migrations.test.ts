@@ -1149,6 +1149,34 @@ describe('migrate', () => {
     });
   });
 
+  describe('the shapes of arrows', () => {
+    const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE diagram_path'));
+    it('only adds a table, keeps the places kept before, and takes the shapes with their item', () => {
+      expect(before).toBeGreaterThan(0);
+      migrate(db, before);
+      db.exec(`
+        INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+        VALUES ('tasks', 'TASKS', 'tasks', 1, 2);
+        INSERT INTO items (id, collection, seq, title, fields, preset_version, state, created_at,
+          updated_at, created_by_kind, created_by_name)
+        VALUES ('TASKS-1', 'tasks', 1, 'A', '{}', 1, 'todo', 't', 't', 'human', 'ana');
+        INSERT INTO diagram_layout (item_id, file, node_id, x, y, at)
+        VALUES ('TASKS-1', 'a.mmd', 'api', 1, 2, 't');
+      `);
+
+      migrate(db);
+
+      expect(db.prepare('SELECT node_id, x, y FROM diagram_layout').all()).toEqual([
+        { node_id: 'api', x: 1, y: 2 },
+      ]);
+      db.exec(`INSERT INTO diagram_path (item_id, file, edge_id, from_node, to_node, words, among,
+          from_x, from_y, to_x, to_y, hand, at)
+        VALUES ('TASKS-1', 'a.mmd', 'api->db', 'api', 'db', 'reads', 1, 1, 2, 3, 4, '{}', 't')`);
+      db.exec("DELETE FROM items WHERE id = 'TASKS-1'");
+      expect(db.prepare('SELECT * FROM diagram_path').all()).toEqual([]);
+    });
+  });
+
   describe('82: what a file says of itself', () => {
     const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE evidence_facts'));
     it('adds the table to a database that kept every row, keyed by the bytes and the kind they are read as', () => {

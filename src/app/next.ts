@@ -125,6 +125,7 @@ import { crowdCheck } from './board-workers.ts';
 import type { Carried } from './carried.ts';
 import { collectionNamed } from './collections.ts';
 import type { Context } from './context.ts';
+import { earlierDiagrams } from './diagram-since.ts';
 import { styleFor } from './diagram-style.ts';
 import { type DraftRequest, draftGoneOf, draftRequestOf, handInCommand } from './draft-request.ts';
 import { assertStoredWhole } from './evidence.ts';
@@ -991,9 +992,13 @@ function textFor(
   // After a send-back, the captures to take again the same way (app/shots.ts).
   const earlier =
     on.sentBack === undefined || isClosed(on.position) ? undefined : earlierCaptures(ctx, item);
+  // And the diagrams to start from (app/diagram-since.ts).
+  const drawn =
+    on.sentBack === undefined || isClosed(on.position) ? undefined : earlierDiagrams(ctx, item);
   return nextText(def, {
     ...(drawStyle === undefined ? {} : { drawStyle }),
     ...(earlier === undefined ? {} : { earlier }),
+    ...(drawn === undefined ? {} : { drawn }),
     id: item.id,
     title: item.title,
     position: on.position,

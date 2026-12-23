@@ -11,6 +11,7 @@ import {
   type MessageKind,
 } from '../core/conversation.ts';
 import { DIAGRAM_LIMITS } from '../core/diagram.ts';
+import { KEPT_SHAPES, MAX_VIA } from '../core/diagram-hand.ts';
 import {
   ARROW_WIDTHS,
   HUES,
@@ -776,23 +777,44 @@ export async function openedRequest(c: Context): Promise<{ evidence: number }> {
 }
 
 const Coordinate = z.number().gte(-100_000).lte(100_000);
+// Read as a list of pairs: a zod record passes over a box or an arrow named `__proto__`.
+const byId = <T extends z.ZodType>(value: T, max: number) =>
+  z
+    .preprocess(
+      (given) =>
+        given && typeof given === 'object' && !Array.isArray(given) ? Object.entries(given) : null,
+      z.array(z.tuple([z.string(), value.nullable()])).max(max),
+    )
+    .transform((entries) => Object.fromEntries(entries as [string, z.infer<T> | null][]));
+const Port = z.strictObject({ side: z.enum(['l', 'r', 't', 'b']), at: Coordinate });
+// A Mermaid file's names are as long as it wrote them: this is far past any of them.
+const Named = z.string().max(2000);
+// Where a box stands.
+const Spot = z.object({ x: Coordinate, y: Coordinate });
+const HandBody = z.strictObject({
+  path: z
+    .strictObject({ from: Port, to: Port, via: z.array(Coordinate).max(MAX_VIA) })
+    .exactOptional(),
+  // How far along its arrow the words sit.
+  label: z.number().gte(0).lte(1).exactOptional(),
+  // What it was made for: the arrow's two boxes and where they stood, its words, and how many
+  // arrows went from the one box to the other.
+  ends: z.tuple([Named, Named]),
+  words: Named,
+  among: z.number().int().min(1).max(DIAGRAM_LIMITS.edges),
+  places: z.tuple([Spot, Spot]),
+});
+// A box or an arrow of a Mermaid file is named as the file names it, however long: which ids the
+// diagram has is asked of it (app/diagram-layout.ts), and the body's own limit bounds them.
 const LayoutBody = z.object({
   file: z.string().min(1).max(300),
-  // A box of a Mermaid file is named as the file names it, however long: which ids are boxes is
-  // asked of the diagram (app/diagram-layout.ts), and the body's own limit bounds them.
-  // Read as a list of pairs: a zod record passes over a box named `__proto__`.
-  positions: z
-    .preprocess(
-      (value) =>
-        value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null,
-      z
-        .array(z.tuple([z.string(), z.object({ x: Coordinate, y: Coordinate }).nullable()]))
-        .max(DIAGRAM_LIMITS.nodes),
-    )
-    .transform((boxes) => Object.fromEntries(boxes)),
+  positions: byId(Spot, DIAGRAM_LIMITS.nodes).default({}),
+  // Room to give back, at once, every shape kept for a file and every arrow it has now.
+  paths: byId(HandBody, KEPT_SHAPES + DIAGRAM_LIMITS.edges).optional(),
 });
 
-// Where the person put boxes of a diagram, by their ids; null takes one's place back.
+// Where the person put boxes of a diagram and how they shaped its arrows, by their ids; null takes
+// one back.
 export async function layoutRequest(c: Context): Promise<z.infer<typeof LayoutBody>> {
   const raw: unknown = await c.req.json().catch(() => undefined);
   const parsed = LayoutBody.safeParse(raw);
@@ -800,20 +822,11 @@ export async function layoutRequest(c: Context): Promise<z.infer<typeof LayoutBo
     throw new RejectedRequest(
       400,
       'invalid_body',
-      `Expected {"file": string, "positions": {"<node id>": {"x": number, "y": number} | null}}, at most ${DIAGRAM_LIMITS.nodes} boxes`,
+      `Expected {"file": string, "positions": {"<node id>": {"x": number, "y": number} | null}, "paths": {"<arrow id>": {"path"?, "label"?, "ends", "words", "among", "places"} | null}}, at most ${DIAGRAM_LIMITS.nodes} boxes, ${KEPT_SHAPES + DIAGRAM_LIMITS.edges} arrows and ${MAX_VIA} turns an arrow`,
     );
   return parsed.data;
 }
 
-// Read as a list of pairs, like the positions, so a box named `__proto__` is kept.
-const byId = <T extends z.ZodType>(look: T, max: number) =>
-  z
-    .preprocess(
-      (value) =>
-        value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null,
-      z.array(z.tuple([z.string(), look.nullable()])).max(max),
-    )
-    .transform((entries) => Object.fromEntries(entries as [string, z.infer<T> | null][]));
 const Colour = z.enum([...HUES, 'none']);
 const StyleBody = z.strictObject({ colour: z.boolean(), kinds: z.boolean(), icons: z.boolean() });
 const LooksBody = z.strictObject({
@@ -831,6 +844,9 @@ const LooksBody = z.strictObject({
       color: Colour.exactOptional(),
       line: z.enum(LINES).exactOptional(),
       width: z.enum(ARROW_WIDTHS).exactOptional(),
+      // The arrow it is chosen for, where its id only counts it.
+      words: Named.exactOptional(),
+      among: z.number().int().min(1).max(DIAGRAM_LIMITS.edges).exactOptional(),
     }),
     DIAGRAM_LIMITS.edges,
   ).optional(),
