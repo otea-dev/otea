@@ -14,7 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentsShell } from '../../test/testing-table.ts';
 import { processAlive } from '../app/presence.ts';
-import { openProject } from '../app/project.ts';
+import { databasePath, openProject } from '../app/project.ts';
 import { takeLease } from '../store/queries.ts';
 import { migrateRegistry } from '../store/registry.ts';
 import { readServeFile } from './serve-file.ts';
@@ -402,6 +402,38 @@ describe('uninstall', () => {
       expect(asked[0]).toContain('agents at work now');
       expect(asked[0]).toContain('ana (1 item)');
       expect(asked[0]).not.toContain('worktrees');
+    });
+
+    const projectData = () => {
+      const project = openProject(repo.dir);
+      project.db.close();
+      return databasePath(project.dataDir);
+    };
+
+    // A healthy project whose agents cannot be read here: made by a newer Otea.
+    it('refuses --yes where a project that can be read does not say who is at work', async () => {
+      await atWork();
+      const db = new DatabaseSync(projectData());
+      db.exec('PRAGMA user_version = 100000');
+      db.close();
+
+      const unasked = await otea('uninstall', '--purge-data', '--yes');
+
+      expect(unasked.code, unasked.err).not.toBe(0);
+      expect(unasked.err).toContain('could not read whether agents are at work');
+      expect(existsSync(join(home, 'registry.db'))).toBe(true);
+    });
+
+    it('goes on with --yes past a project whose data is damaged, and says so', async () => {
+      const data = projectData();
+      for (const file of [`${data}-wal`, `${data}-shm`]) rmSync(file, { force: true });
+      writeFileSync(data, 'not a database');
+
+      const result = await otea('uninstall', '--only', 'machine', '--purge-data', '--yes');
+
+      expect(result.code, result.err).toBe(0);
+      expect(result.err).toContain('could not read whether agents are at work');
+      expect(existsSync(join(home, 'registry.db'))).toBe(false);
     });
 
     it('says in its question that a local project’s worktrees go with it', async () => {
