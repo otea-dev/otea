@@ -202,12 +202,17 @@ describe('hostile .gitattributes', () => {
   const deep = Array.from({ length: 60 }, (_, n) => `d${n}`).join('/');
 
   it('matches a pattern of stacked ** against a deep path in no time', () => {
-    const attributes = attributesOf([
-      {
-        dir: '',
-        text: `${'**/'.repeat(40)}x linguist-generated\n${'**/'.repeat(40)}never linguist-generated\n`,
-      },
-    ]);
+    // What is tried here is the matcher, not its time budget: 200 ms of a busy machine would stop
+    // the lookups with no answer (the budget has its own test below).
+    const attributes = attributesOf(
+      [
+        {
+          dir: '',
+          text: `${'**/'.repeat(40)}x linguist-generated\n${'**/'.repeat(40)}never linguist-generated\n`,
+        },
+      ],
+      { budgetMs: 60_000 },
+    );
     const started = performance.now();
     for (let n = 0; n < 200; n++) {
       expect(attributes.generated(`${deep}/y`)).toBeUndefined();
