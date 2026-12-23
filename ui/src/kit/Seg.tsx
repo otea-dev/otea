@@ -12,6 +12,7 @@ type SegProps<V extends string> = {
   // On a well (Preferences), rather than on the sheet.
   well?: boolean;
   className?: string;
+  disabled?: boolean;
 };
 
 // The knob's pose under the button that is on.
@@ -37,6 +38,7 @@ export function Seg<V extends string>({
   label,
   well = false,
   className,
+  disabled = false,
 }: SegProps<V>) {
   const ref = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
@@ -64,6 +66,7 @@ export function Seg<V extends string>({
           role="radio"
           aria-checked={o.value === value}
           className={o.value === value ? 'on' : undefined}
+          disabled={disabled}
           onClick={(event) => onChange(o.value, event.currentTarget)}
         >
           {o.icon}

@@ -9,6 +9,8 @@ import { guide as enGuide } from './en/guide.ts';
 import { hablar as enHablar } from './en/hablar.ts';
 import { itemV2 as enItemV2 } from './en/item-v2.ts';
 import { landing as enLanding } from './en/landing.ts';
+import { link as enLink } from './en/link.ts';
+import { live as enLive } from './en/live.ts';
 import { phone as enPhone } from './en/phone.ts';
 import { projects as enProjects } from './en/projects.ts';
 import { shell as enShell } from './en/shell.ts';
@@ -30,6 +32,8 @@ import { guide as esGuide } from './es/guide.ts';
 import { hablar as esHablar } from './es/hablar.ts';
 import { itemV2 as esItemV2 } from './es/item-v2.ts';
 import { landing as esLanding } from './es/landing.ts';
+import { link as esLink } from './es/link.ts';
+import { live as esLive } from './es/live.ts';
 import { phone as esPhone } from './es/phone.ts';
 import { projects as esProjects } from './es/projects.ts';
 import { shell as esShell } from './es/shell.ts';
@@ -65,6 +69,8 @@ const AREAS = {
   boardStudio: [enBoardStudio, esBoardStudio],
   boardReview: [enBoardReview, esBoardReview],
   voice: [enVoice, esVoice],
+  link: [enLink, esLink],
+  live: [enLive, esLive],
 } as const;
 
 describe('i18n areas', () => {

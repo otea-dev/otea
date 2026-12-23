@@ -226,16 +226,16 @@ describe('the assistant’s disc ground', () => {
 });
 
 // Hablar's mark sat on the centre of the title's box, which holds the descenders, so it looked low
-// against the letters (owner, 2026-11-29): 8 px on the desk (56 px), 5 px on the phone (34 px), both
-// ~0.145 of the size. The title's size is set once, on .hb-title, and the mark is lifted in proportion.
+// against the letters (owner, 2026-11-29). It stands on the middle of the capitals: it takes the
+// title's font, whose size is set once on .hb-title, and measures with `cap`. The page check
+// (scripts/toast-check/link-talk-check.mjs) measures where it lands.
 describe('Hablar’s title and its mark', () => {
   const orbCss = sheet('orb.css');
-  it('lifts the mark by a share of the title’s own size, set once', () => {
+  it('centres the mark on the capitals of the title’s own font, sized once', () => {
     expect(rules(orbCss, '.hb-title')).toMatch(/--title-size:\s*56px/);
     expect(rules(orbCss, '.hb-title .display')).toMatch(/font-size:\s*var\(--title-size\)/);
-    expect(rules(orbCss, '.hb-title .orb')).toMatch(
-      /translate:\s*0 calc\(var\(--title-size\) \* -0\.145\)/,
-    );
+    expect(rules(orbCss, '.hb-title .orb')).toMatch(/font:[^;]*var\(--title-size\)/);
+    expect(rules(orbCss, '.hb-title .orb')).toMatch(/translate:\s*0 calc\(50% - 0\.5cap\)/);
     expect(rules(phone + orbCss, '.hb-top > .head .hb-title')).toMatch(/--title-size:\s*34px/);
   });
 });

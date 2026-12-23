@@ -108,6 +108,27 @@ export function useRemote<T>(
   return remote;
 }
 
+// One write at a time from a control: whether it is on its way, and what it said when it failed.
+export function useWrite(onDone?: () => void) {
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const run = (write: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(undefined);
+    write().then(
+      () => {
+        setBusy(false);
+        onDone?.();
+      },
+      (failure: unknown) => {
+        setBusy(false);
+        setError(failure instanceof Error ? failure.message : String(failure));
+      },
+    );
+  };
+  return { error, busy, run, clear: () => setError(undefined) };
+}
+
 // Expiry writes nothing, so no change event arrives: re-render when the lease runs out.
 export function useActiveLease(lease: Lease | null): Lease | null {
   const [, tick] = useReducer((count: number) => count + 1, 0);

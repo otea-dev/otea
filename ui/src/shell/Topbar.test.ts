@@ -6,7 +6,7 @@ import type { Agent } from '../presence.ts';
 import type { ProjectOverview } from '../types.ts';
 import { AgentsMenuBody, ProjectMenuBody, Topbar } from './Topbar.tsx';
 import { renderIn, testApp } from './test-app.ts';
-import { agentCounts, agentRows, pillSummary, projectRows } from './topbar-model.ts';
+import { agentRows, pillSummary, projectRows } from './topbar-model.ts';
 
 afterEach(() => setLanguage('en'));
 
@@ -35,6 +35,23 @@ const waiting = (n: number) =>
 
 const topbar = (o: Parameters<typeof testApp>[0] = {}) =>
   renderIn(testApp(o), createElement(Topbar));
+const agentsMenu = (
+  rows: ReturnType<typeof agentRows>,
+  o: Partial<Parameters<typeof AgentsMenuBody>[0]> = {},
+) =>
+  renderIn(
+    testApp(),
+    createElement(AgentsMenuBody, {
+      rows,
+      canChange: true,
+      now: NOW,
+      onOpen: () => undefined,
+      onActivity: () => undefined,
+      onConnect: () => undefined,
+      onPerformance: () => undefined,
+      ...o,
+    }),
+  );
 
 describe('the topbar', () => {
   it('names the project on its pill, with its monogram on the tile', () => {
@@ -104,7 +121,7 @@ describe('the topbar', () => {
     expect(busy).toContain('class="brand yours working"');
   });
 
-  it('says how many work, with the total in grey, the halo breathing behind the orbit', () => {
+  it('says how many work and who, the halo breathing behind the orbit', () => {
     setLanguage('es');
     const html = topbar({
       agents: [
@@ -113,7 +130,9 @@ describe('the topbar', () => {
         agent('Old', { live: false }),
       ],
     });
-    expect(html).toContain('<span>1 trabajando</span><small class="wl">de 2</small>');
+    expect(html).toContain('<span>1 trabajando</span><span class="ap-who" aria-hidden="true">');
+    // Who is at work, not who is only connected.
+    expect(html.match(/class="mk"/g)).toHaveLength(1);
     // Its name is what it shows, then what it is (WCAG 2.5.3): no label that hides the words.
     expect(html).not.toMatch(/class="apill"[^>]*aria-label=/);
     expect(html).toContain('<span class="visually-hidden"> · Agentes</span>');
@@ -145,29 +164,15 @@ describe('the topbar', () => {
     });
     expect(busy).toContain('<small class="wl">1 sin noticias</small>');
     expect(busy).not.toContain('warn-t');
+    // A datum to read takes the chips' place.
+    expect(busy).not.toContain('ap-who');
 
-    const rows = agentRows([silent], [], NOW);
-    const menu = renderIn(
-      testApp(),
-      createElement(AgentsMenuBody, {
-        project: 'Hollowmere',
-        rows,
-        counts: agentCounts(rows),
-        now: NOW,
-        onOpen: () => undefined,
-        onActivity: () => undefined,
-        onConnect: () => undefined,
-        onPerformance: () => undefined,
-      }),
-    );
+    const menu = agentsMenu(agentRows([silent], [], NOW));
     expect(menu).toContain('data-agent="Mender"');
-    expect(menu).toContain(
-      '<span class="verb">sin novedades en</span><span class="id">ERR-231</span>',
-    );
-    expect(menu).toContain('1 sin noticias');
+    expect(menu).toContain('ERR-231</b><small>opus · sin novedades</small>');
     expect(menu).not.toContain('sin señal');
     expect(menu).not.toContain('warn');
-    expect(menu).not.toContain('Todavía no hay agentes conectados');
+    expect(menu).not.toContain('Ninguno trabajando');
   });
 
   // D-n4#F1: the Notes refiner was alive and waiting for notes, and the menu listed only the worker
@@ -180,21 +185,7 @@ describe('the topbar', () => {
       status: 'listening',
       waiting: true,
     });
-    const draw = (refiners: Agent[]) =>
-      renderIn(
-        testApp(),
-        createElement(AgentsMenuBody, {
-          project: 'Hollowmere',
-          rows,
-          counts: agentCounts(rows),
-          refiners,
-          now: NOW,
-          onOpen: () => undefined,
-          onActivity: () => undefined,
-          onConnect: () => undefined,
-          onPerformance: () => undefined,
-        }),
-      );
+    const draw = (refiners: Agent[]) => agentsMenu(rows, { refiners });
     const menu = draw([refiner]);
     expect(menu).toContain('Notes refiner: claude-n4-refiner, listening');
     expect(menu).not.toContain('data-agent="claude-n4-refiner"');
@@ -368,115 +359,74 @@ describe('the agents menu', () => {
   ];
   const menu = () => {
     setLanguage('es');
-    return renderIn(
-      testApp(),
-      createElement(AgentsMenuBody, {
-        project: 'Hollowmere',
-        rows: agentRows(agents, items, NOW),
-        counts: agentCounts(agentRows(agents, items, NOW)),
-        now: NOW,
-        onOpen: () => undefined,
-        onActivity: () => undefined,
-        onConnect: () => undefined,
-        onPerformance: () => undefined,
-      }),
-    );
+    return agentsMenu(agentRows(agents, items, NOW));
   };
 
-  // P5-R3-12: the header said «Sin agentes» while an agent held a lease, and the menu's own rule
-  // said a lease connects one. Both follow the server's rule (#477): a listener heard, or an otea
-  // call within 150 s; a lease alone connects no agent.
-  it('states the rule the header counts by: a lease alone connects no agent', () => {
-    const html = menu();
-    expect(html).toContain(
-      'conectado: tiene Otea abierto o lo usó en los últimos dos minutos y medio; tener un ítem en mano no basta. Escucha solo mientras espera trabajo nuevo',
-    );
-    // P4-F3: no commands or protocol names in the menu's own words.
-    expect(html).not.toContain('MCP de Otea está abierto');
-    expect(html).not.toContain('otea wait corre');
+  // A lease alone connects no agent (#477): a listener heard, or an otea call within 150 s.
+  it('counts no agent for a lease alone', () => {
     const holder = agent('Mender', { holding: ['ERR-231'], live: false, lastSeen: ago(4) });
-    const rows = agentRows([holder], items, NOW);
-    expect(pillSummary('live', rows)).toEqual({ kind: 'none' });
-    setLanguage('en');
-    expect(
-      renderIn(
-        testApp(),
-        createElement(AgentsMenuBody, {
-          project: 'Hollowmere',
-          rows,
-          counts: agentCounts(rows),
-          now: NOW,
-          onOpen: () => undefined,
-          onActivity: () => undefined,
-          onConnect: () => undefined,
-          onPerformance: () => undefined,
-        }),
+    expect(pillSummary('live', agentRows([holder], items, NOW))).toEqual({ kind: 'none' });
+  });
+
+  it('heads each row with the item the agent is on, since when, and what it does', () => {
+    expect(menu()).toMatch(
+      /<b><span class="visually-hidden">Scout: <\/span>Huecos en la colisión<\/b><time>[^<]+<\/time><small>opus · trabajando<\/small>/,
+    );
+  });
+
+  it('says a long step in the agent’s own words, and your turn in your colour', () => {
+    setLanguage('es');
+    const busy = [
+      item({
+        id: 'CRI-1',
+        title: 'Tortuga',
+        turn: 'agent',
+        lease: { holder: 'Scout', expiresAt: inMinutes(30) },
+        notice: { doing: 'corre los tests', at: ago(3), until: inMinutes(20) },
+      }),
+      item({
+        id: 'CRI-2',
+        title: 'Logs',
+        lease: { holder: 'Kiln', expiresAt: inMinutes(30) },
+        asks: { question: 1, by: 'Kiln', text: '¿Liso?', at: ago(5) },
+      }),
+    ];
+    const html = agentsMenu(
+      agentRows(
+        [
+          agent('Scout', { holding: ['CRI-1'], profile: opus }),
+          agent('Kiln', { holding: ['CRI-2'], status: 'connected', profile: opus }),
+        ],
+        busy,
+        NOW,
       ),
-    ).toContain('holding an item is not enough');
-  });
-
-  it('heads with the project and what they do, one away in warn', () => {
-    expect(menu()).toContain(
-      '<div class="plabel" data-i=""><span>agentes en Hollowmere</span><span class="sum"><b>1 trabajando</b> · 1 escuchando · <span class="warn-t">1 ausente</span></span></div>',
     );
+    expect(html).toContain('<small>opus · corre los tests</small>');
+    expect(html).toContain('<small data-tone="you">Espera tu respuesta</small>');
   });
 
-  it('shows each agent with its harness, its profile in mono and what it does now', () => {
-    const html = menu();
-    expect(html).toContain('<span class="htag">Claude Code</span>');
-    expect(html).toContain('<span class="prof">opus <i>·</i> high</span>');
-    expect(html).toMatch(/class="held"><svg class="cn"/);
-    expect(html).toContain(
-      '<span class="verb">trabaja en</span><span class="id">ERR-231</span><span class="tx">Huecos en la colisión</span>',
-    );
-  });
-
-  // P6-F6: it asked for MCP (otea connect) and its harness never loaded Otea's server. The agent
-  // works through the command line, a valid way: the flag is a grey note, never a red warning.
-  it('notes in grey an agent whose MCP never connected, saying why on hover', () => {
+  // The assistant is not one of the agents: with none, the menu says who would start them, as far
+  // as the project lets it.
+  it('says who starts agents when there are none, by what the assistant may launch', () => {
     setLanguage('es');
-    const rows = agentRows([agent('Quill', { mcpMissing: true, profile: opus })], items, NOW);
-    const html = renderIn(
-      testApp(),
-      createElement(AgentsMenuBody, {
-        project: 'Hollowmere',
-        rows,
-        counts: agentCounts(rows),
-        now: NOW,
-        onOpen: () => undefined,
-        onActivity: () => undefined,
-        onConnect: () => undefined,
-        onPerformance: () => undefined,
-      }),
-    );
-    expect(html).toMatch(
-      /<span class="flag soft" title="Pidió conectarse por MCP[^"]*">trabaja por comandos<\/span>/,
-    );
-    expect(menu()).not.toContain('trabaja por comandos');
+    const none = (mode: 'yes' | 'ask' | 'no') =>
+      agentsMenu([], { assistant: 'listening', limit: { mode, max: 3 } });
+    expect(none('yes')).toContain('Tu asistente los lanza cuando hay tareas.');
+    expect(none('ask')).toContain('Tu asistente te pregunta antes de lanzarlos.');
+    expect(none('no')).toContain('Tu asistente no lanza ninguno: los abres tú.');
+    expect(agentsMenu([])).toContain('Todavía no hay agentes conectados.');
   });
 
-  // P6-R2-10: the harness loaded the server, the agent used the command line, and the desk said
-  // «MCP sin conectar» as if the config were broken.
-  it('says in grey that an agent works by CLI with MCP unused, once its harness loaded it', () => {
+  it('says at the foot how many may work at once, changed only by who may', () => {
     setLanguage('es');
-    const rows = agentRows([agent('Quill', { mcp: 'unused', profile: opus })], items, NOW);
-    const html = renderIn(
-      testApp(),
-      createElement(AgentsMenuBody, {
-        project: 'Hollowmere',
-        rows,
-        counts: agentCounts(rows),
-        now: NOW,
-        onOpen: () => undefined,
-        onActivity: () => undefined,
-        onConnect: () => undefined,
-        onPerformance: () => undefined,
-      }),
-    );
-    expect(html).toMatch(
-      /<span class="flag soft" title="Su harness cargó el servidor MCP de Otea[^"]*">trabaja por comandos<\/span>/,
-    );
-    expect(html).not.toContain('MCP sin');
+    const foot = (o: Partial<Parameters<typeof AgentsMenuBody>[0]>) => agentsMenu([], o);
+    const limit = { mode: 'yes' as const, max: 3 };
+    expect(foot({ limit })).toContain('Hasta 3 a la vez');
+    expect(foot({ limit })).toContain('aria-label="Uno menos"');
+    expect(foot({ limit, canChange: false })).not.toContain('aria-label="Uno menos"');
+    // It launches none: no maximum to speak of. And none is said before the server says.
+    expect(foot({ limit: { mode: 'no', max: 3 } })).not.toContain('a la vez');
+    expect(foot({})).not.toContain('a la vez');
   });
 
   // P5-F12: an agent that handed off and is not in otea wait is connected, a calm state; its row
@@ -488,41 +438,22 @@ describe('the agents menu', () => {
       items,
       NOW,
     );
-    const html = renderIn(
-      testApp(),
-      createElement(AgentsMenuBody, {
-        project: 'Hollowmere',
-        rows,
-        counts: agentCounts(rows),
-        now: NOW,
-        onOpen: () => undefined,
-        onActivity: () => undefined,
-        onConnect: () => undefined,
-        onPerformance: () => undefined,
-      }),
-    );
-    // One plain statement: the count says «conectado», and the row never says «no escucha».
+    const html = agentsMenu(rows);
+    // One plain statement, never «no escucha» and never in warn.
     expect(html).toContain(
-      '<span class="verb">conectado · libre; verá lo nuevo cuando vuelva a esperar</span>',
+      '<small>opus · conectado · libre; verá lo nuevo cuando vuelva a esperar</small>',
     );
     expect(html).not.toContain('no escucha');
-    expect(html).not.toContain('MCP');
-    expect(html).not.toContain('verb warn-t');
   });
 
-  it('marks a profile missing in warn, unconfirmed or just changed in grey', () => {
-    const html = menu();
-    expect(html).toMatch(/<span class="flag"><svg[\s\S]*?<\/svg>sin perfil<\/span>/);
-    expect(html).toContain('no toma pasos hasta declarar modelo y esfuerzo');
-    expect(html).toMatch(/<span class="flag soft" title="[^"]+">sin confirmar<\/span>/);
-    expect(html).toMatch(/<span class="flag soft">cambió \d\d:\d\d<\/span>/);
+  it('says of an agent with no profile why it takes no step', () => {
+    expect(menu()).toContain('<small>no toma pasos hasta declarar modelo y esfuerzo</small>');
   });
 
   // P6-F1: a lease that ran out leaves the agent away, the server's word for it: «ausente».
   it('warns of an agent away on its expired lease, in the word the server gives', () => {
     const html = menu();
-    expect(html).toContain('<span class="htag">claude-code</span>');
-    expect(html).toMatch(/class="held warn">.*ausente desde \d\d:\d\d ·/);
+    expect(html).toMatch(/<small data-tone="warn">opus · ausente desde \d\d:\d\d<\/small>/);
     expect(html).not.toContain('sin señal');
   });
 
@@ -530,33 +461,19 @@ describe('the agents menu', () => {
   // (lease-take.ts): its row said «escuchando · libre desde…» beside Reasignar.
   it('names the stuck item of a connected agent whose lease ran out, never «libre» or «sin señal»', () => {
     setLanguage('es');
-    const body = (rows: ReturnType<typeof agentRows>) =>
-      renderIn(
-        testApp(),
-        createElement(AgentsMenuBody, {
-          project: 'Hollowmere',
-          rows,
-          counts: agentCounts(rows),
-          now: NOW,
-          onOpen: () => undefined,
-          onActivity: () => undefined,
-          onConnect: () => undefined,
-          onPerformance: () => undefined,
-        }),
-      );
     const connected = agent('Kiln', { status: 'connected', waiting: false, profile: opus });
-    const html = body(agentRows([connected], items, NOW));
+    const html = agentsMenu(agentRows([connected], items, NOW));
     expect(html).toContain(
-      '<span class="verb">conectado · se acabó su tiempo en CRE-44</span><span class="tx">Tortuga musgosa</span>',
+      'Tortuga musgosa</b><small>opus · conectado · se acabó su tiempo en CRE-44</small>',
     );
     expect(html).not.toContain('libre');
     expect(html).not.toContain('sin señal');
     const listening = { ...connected, status: 'listening' as const, waiting: true };
-    expect(body(agentRows([listening], items, NOW))).toContain(
-      '<span class="verb">escuchando · se acabó su tiempo en CRE-44</span>',
+    expect(agentsMenu(agentRows([listening], items, NOW))).toContain(
+      'opus · escuchando · se acabó su tiempo en CRE-44</small>',
     );
     setLanguage('en');
-    expect(body(agentRows([connected], items, NOW))).toContain(
+    expect(agentsMenu(agentRows([connected], items, NOW))).toContain(
       'connected · its lease on CRE-44 ran out',
     );
   });
@@ -565,16 +482,9 @@ describe('the agents menu', () => {
     expect(menu()).toMatch(/<button type="button" class="arow" data-i="" data-agent="Scout"/);
   });
 
-  it('offers the activity and how to connect another, then says what connected means', () => {
-    const html = menu();
-    expect(html).toContain(
-      '<b>Ver actividad</b><small>reservas en curso, los últimos eventos</small>',
-    );
-    expect(html).toContain(
-      '<b>Conectar un agente</b><small>una instrucción para pegar en su chat</small>',
-    );
-    expect(html).toContain(
-      'conectado: tiene Otea abierto o lo usó en los últimos dos minutos y medio',
+  it('ends with the activity, the performance and how to connect another', () => {
+    expect(menu()).toMatch(
+      />Actividad<\/button>.*>Rendimiento<\/button>.*>Conectar otro<\/button>/,
     );
   });
 });

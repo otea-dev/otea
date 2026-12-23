@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { LinkAsk } from '../../../../src/core/assistant-link.ts';
 import { type AnswerWords, reopenDropped, undoMove } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { SentContext } from '../../assistant/ContextChip.tsx';
@@ -38,15 +39,18 @@ import { MenuItem, MenuLabel, Pop } from '../../kit/index.ts';
 import { drawIn } from '../../lanes/draw-in.ts';
 import { lightMarkup } from '../../lanes/light.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
+import { settleLive, useLiveHead } from '../../live.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { useTopicTools } from '../../topics.ts';
 import type { Item } from '../../types.ts';
+import { Answer } from './Answer.tsx';
 import { AssistantMark } from './AssistantMark.tsx';
 import { Attachments } from './Attachments.tsx';
 import { BandejaAsk } from './Bandeja.tsx';
 import { AskBody, AskCard, Branch } from './Branch.tsx';
 import { CodeBlock } from './CodeBlock.tsx';
+import { LiveReply, Permission, Stopped } from './Live.tsx';
 import { Plain } from './Plain.tsx';
 import { MessageMenu, Quote, TopicMark, useWhen } from './TopicMarks.tsx';
 
@@ -359,6 +363,8 @@ function PersonMessage({
         {/* What you were looking at when you wrote it: a tap goes there. */}
         {message.context ? <SentContext context={message.context} /> : null}
       </div>
+      {/* Stopped before a word was written: it waits for no answer. */}
+      {message.stopped ? <Stopped /> : null}
     </>
   );
 }
@@ -400,9 +406,10 @@ function Chose({ message, now, asked }: { message: Message; now: number; asked: 
   );
 }
 
-// The assistant's reply: a one-line conclusion in the voice's serif and, under it, the rest; a long
-// rest folds behind «ver más» (the assistant's rule is a line, then at most 3 short ones: FOLD_LINES
-// and FOLD_CHARS in conversation.ts guard for when it is longer).
+// The assistant's reply. Where Otea holds the assistant, it is drawn whole, as it was watched being
+// written. In the manual way: a one-line conclusion in the voice's serif and, under it, the rest; a
+// long rest folds behind «ver más» (the assistant's rule is a line, then at most 3 short ones:
+// FOLD_LINES and FOLD_CHARS in conversation.ts guard for when it is longer).
 function Reply({
   message,
   now,
@@ -417,13 +424,10 @@ function Reply({
   answers: Message | null;
   onGo: (root: number) => void;
 }) {
-  // The texts to paste (fenced blocks) are drawn apart and never folded; the words are the reply.
-  const parts = useMemo(() => blocksOf(message.text), [message.text]);
-  const reply = useMemo(() => replyView(parts.rest), [parts.rest]);
-  const [open, setOpen] = useState(false);
+  const app = useApp();
+  const direct = app.assistantLink?.mode === 'direct' && message.author === 'assistant';
   // Why it is not verified, said in words on a tap (a tooltip cannot be opened on a phone).
   const [why, setWhy] = useState(false);
-  const id = `hb-more-${message.id}`;
   const when = useWhen();
   return (
     <>
@@ -457,6 +461,28 @@ function Reply({
           {t('hablar.re', { snippet: quotedSnippet(answers.text, 60) })}
         </button>
       )}
+      {direct ? (
+        <div>
+          <Answer text={message.text} />
+        </div>
+      ) : (
+        <Folded message={message} />
+      )}
+      {message.stopped ? <Stopped /> : null}
+      <Attachments files={message.attachments} />
+    </>
+  );
+}
+
+// The manual way's words: what the assistant was told to write is short, so a long one folds.
+function Folded({ message }: { message: Message }) {
+  // The texts to paste (fenced blocks) are drawn apart and never folded; the words are the reply.
+  const parts = useMemo(() => blocksOf(message.text), [message.text]);
+  const reply = useMemo(() => replyView(parts.rest), [parts.rest]);
+  const [open, setOpen] = useState(false);
+  const id = `hb-more-${message.id}`;
+  return (
+    <>
       {reply.lead === '' ? null : (
         <p className="hb-bluf">
           <Plain text={reply.lead} />
@@ -497,7 +523,6 @@ function Reply({
         // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of a said message never move
         <PasteBlock key={index} block={block} />
       ))}
-      <Attachments files={message.attachments} />
     </>
   );
 }
@@ -557,7 +582,7 @@ function PasteBlock({ block }: { block: TextBlock }) {
 // The row under the person's message while the assistant holds it: only what Otea knows. Nothing
 // made: «read · thinking…». Something made: how many so far, linked, and when the last act was; never
 // a total, an estimate or a guess. Gone quiet: it says so, and what it made.
-function Thinking({ progress }: { progress: Progress }) {
+function Thinking({ progress, byHand }: { progress: Progress; byHand: boolean }) {
   const { made, lastAct, lastSign, silent, now } = progress;
   const count = made.length;
   // A sentence with the items in it, each linked: the sentence's own words around the ids.
@@ -585,7 +610,8 @@ function Thinking({ progress }: { progress: Progress }) {
       {silent ? (
         <div className="hb-thinking hb-silent" role="status">
           <p>{count > 0 ? sentence('hablar.silent.made') : t('hablar.silent')}</p>
-          <p className="hb-silent-do">{t('hablar.silent.do')}</p>
+          {/* what to do in the session the person opened: there is none when Otea holds it */}
+          {byHand ? <p className="hb-silent-do">{t('hablar.silent.do')}</p> : null}
         </div>
       ) : (
         <>
@@ -640,6 +666,8 @@ type EntryProps = {
   onRetract: (message: Message) => Promise<void>;
   // The turn whose hollow stood until now: its next answer takes its place.
   hollow: number | undefined;
+  // The message that was watched being written: the thread's foot stays on its end.
+  watched: boolean;
 };
 
 // One message of the thread, where it was said. The turn it belongs to only lends it what it
@@ -658,6 +686,7 @@ function Entry({
   onAnswer,
   onRetract,
   hollow,
+  watched,
 }: EntryProps) {
   const { message, turn } = row;
   const when = useWhen();
@@ -745,6 +774,7 @@ function Entry({
       id={begins ? `hb-turn-${turn.root}` : undefined}
       aria-labelledby={heading}
       data-k={`m:${message.id}`}
+      data-watched={watched ? '' : undefined}
       data-found={found ? '' : undefined}
     >
       <h2 id={heading} className="visually-hidden">
@@ -934,21 +964,59 @@ export function Turns({
     [turns, items, quiet],
   );
   const asked = useLingering(asks);
+  // ---- the turn being written (Otea holds the assistant) ----
+  const head = useLiveHead();
+  const direct = app.assistantLink?.mode === 'direct';
+  // A topic shows it only when it answers a message of that topic.
+  const live =
+    direct && head && (!quiet || head.answers.some((id) => rows.some((r) => r.message.id === id)))
+      ? head
+      : null;
+  const [written, setWritten] = useState<string>();
+  const record = live?.over?.message ?? null;
+  // Over and all written: the record takes its place (the message, or the mark of a stop on what it
+  // was answering), or there is nothing to record. Never both on the page.
+  const swapped =
+    live?.over !== undefined &&
+    written === live.id &&
+    (record !== null
+      ? rows.some((r) => r.message.id === record)
+      : !live.over.stopped ||
+        live.answers.length === 0 ||
+        rows.some((r) => r.message.stopped === true && live.answers.includes(r.message.id)));
+  const writing = live !== null && !swapped;
+  const drawnRows = writing && record !== null ? rows.filter((r) => r.message.id !== record) : rows;
+  const taken = useRef<number>(undefined);
+  if (swapped && record !== null) taken.current = record;
+  useEffect(() => {
+    if (swapped && live) settleLive(live.id);
+  }, [swapped, live]);
+  const waiting = app.assistantLink?.asks ?? NO_ASKS;
+  // At the foot of an open topic too, whichever message it is about: the turn stands still until
+  // it is answered.
+  const permits = useLingering(waiting);
+  // One row says what the assistant is at: the words as they come, not the row that waits for them.
+  // A lost connection is said on the box, so nothing here waits on it.
+  const thinking =
+    writing || (direct && app.assistantLink?.state === 'failed') ? undefined : progress;
   const keys = useMemo(
     () => [
-      ...rows.map(({ message }) =>
+      ...drawnRows.map(({ message }) =>
         message.author === 'person' ? `m${message.id}` : `r${message.id}`,
       ),
       ...turns.flatMap((turn) => turn.links.map((id) => `c${turn.root}:${id}`)),
-      ...(progress === undefined ? [] : [`t${progress.root}`]),
+      ...(thinking === undefined ? [] : [`t${thinking.root}`]),
       ...asks.map((item) => `a${item.id}`),
       ...noteAsks.map((entry) => `n${entry.ref}`),
+      ...(writing ? [`l${live?.id}`] : []),
     ],
-    [rows, turns, progress, asks, noteAsks],
+    [drawnRows, turns, thinking, asks, noteAsks, writing, live],
   );
-  const fresh = useFresh(keys);
+  const isFresh = useFresh(keys);
+  // What took the live row's place is not new: it does not unfold again.
+  const fresh = (key: string) => key !== `r${taken.current}` && isFresh(key);
   // The turn whose hollow is on the page, as the last commit left it: read while this one draws.
-  const holding = progress && !progress.silent ? progress.root : undefined;
+  const holding = thinking && !thinking.silent ? thinking.root : undefined;
   const hollow = useRef<number | undefined>(undefined);
   const stood = hollow.current;
   useEffect(() => {
@@ -1034,7 +1102,7 @@ export function Turns({
   return (
     <div className="lanes hb-lanes" ref={list} data-sides={sides}>
       <LaneInk geometry={geometry} />
-      {rows.map((row) => {
+      {drawnRows.map((row) => {
         const begins = !begun.has(row.turn.root);
         begun.add(row.turn.root);
         return (
@@ -1052,23 +1120,46 @@ export function Turns({
               onAnswer={onAnswer}
               onRetract={onRetract}
               hollow={stood}
+              watched={row.message.id === taken.current}
             />
           </Fragment>
         );
       })}
-      {progress === undefined ? null : (
+      {thinking === undefined ? null : (
         <section className="hb-turn" data-k="thinking">
           <Row
             lane="assistant"
-            bodyKey={`t${progress.root}`}
-            fresh={fresh(`t${progress.root}`)}
+            bodyKey={`t${thinking.root}`}
+            fresh={fresh(`t${thinking.root}`)}
             busy
           >
-            <Thinking progress={progress} />
+            <Thinking progress={thinking} byHand={!direct} />
           </Row>
         </section>
       )}
       {standing.map(({ node }) => node)}
+      {writing || permits.length > 0 ? (
+        <section className="hb-turn" data-k="live">
+          <Row
+            lane="assistant"
+            bodyKey={`l${live?.id}`}
+            fresh={writing && fresh(`l${live?.id}`)}
+            busy={writing && live.over === undefined}
+          >
+            {writing ? <LiveReply asks={waiting.length > 0} onWritten={setWritten} /> : null}
+            {permits.map(({ item }) => (
+              <Permission
+                key={item.id}
+                ask={item}
+                gone={!waiting.some((each) => each.id === item.id)}
+                under={writing}
+              />
+            ))}
+          </Row>
+        </section>
+      ) : null}
     </div>
   );
 }
+
+const NO_ASKS: readonly LinkAsk[] = [];

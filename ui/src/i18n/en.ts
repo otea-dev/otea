@@ -8,6 +8,8 @@ import { guide } from './en/guide.ts';
 import { hablar } from './en/hablar.ts';
 import { itemV2 } from './en/item-v2.ts';
 import { landing } from './en/landing.ts';
+import { link } from './en/link.ts';
+import { live } from './en/live.ts';
 import { phone } from './en/phone.ts';
 import { projects } from './en/projects.ts';
 import { shell } from './en/shell.ts';
@@ -42,4 +44,6 @@ export const en = {
   ...guide,
   ...voice,
   ...itemV2,
+  ...link,
+  ...live,
 } as const;

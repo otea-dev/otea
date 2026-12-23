@@ -338,7 +338,7 @@ export const surfaces = {
     'Items arrive when you write one, or when a connected agent creates them. Nothing here is waiting for you. To define a project, ask your assistant for a board that fits it.',
   'emptyProject.boards': 'boards',
   'emptyProject.noBoards':
-    'This project has no boards yet. The easiest way to start is your assistant: it reads the project, asks how you work and sets up the boards with you, also to define a whole project, not only tasks. Its text is in Assistant.',
+    'This project has no boards yet. The easiest way to start is your assistant: it reads the project, asks how you work and sets up the boards with you, also to define a whole project, not only tasks. You connect it in Assistant.',
   'emptyProject.openAssistant': 'Open Assistant',
   'emptyProject.orPick': 'Or choose yourself from the catalogue:',
   'emptyProject.pickBoards': 'Pick a board',
@@ -544,7 +544,7 @@ export const surfaces = {
   'lan.revoked': 'revoked just now',
   'settings.kicker': 'Project',
   'settings.display': 'Settings',
-  'settings.dek': 'What is yours, what is {name}’s and how the phone reaches it.',
+  'settings.dek': 'Your assistant, what is yours, what is {name}’s and how the phone reaches it.',
   'settings.signIn':
     'Sign this browser in with {command} on this computer to change anything. Without a session, here you can only look.',
   'settings.deviceOnly':
@@ -601,20 +601,14 @@ export const surfaces = {
   'perf.underMinute': '<1 min',
   'perf.how':
     'It counts the profile each handoff carried. A handoff is sent back when a review, or you, send its step back for another round; a finished step counts for its last handoff. Merging main in counts in rounds per step, not as a send-back. What you do yourself does not count.',
-  // Configuración › You: whether the assistant starts agent sessions on its own (D-83cf99).
-  'assistantAgents.label': 'Assistant may start agents',
-  'assistantAgents.text':
-    'Workers and the refiner are agent sessions. Choose whether the assistant starts them on its own.',
-  'assistantAgents.aria': 'The assistant may start agents',
+  // Configuración › Asistente: whether the assistant starts agent sessions on its own (D-83cf99).
+  'assistantAgents.aria': 'Whether it may start agents',
   'assistantAgents.yes': 'Yes',
   'assistantAgents.ask': 'Ask me',
   'assistantAgents.no': 'No',
-  'assistantAgents.yes.says':
-    'It starts them when the work needs one, and tells you in Assistant each time it does.',
-  'assistantAgents.ask.says':
-    'It asks you first, with one tap, and starts one only after your yes.',
-  'assistantAgents.no.says':
-    'It starts none. When one is needed it tells you, with the text to paste into a new session.',
+  'assistantAgents.yes.says': 'It starts them when there is work and tells you in the chat.',
+  'assistantAgents.ask.says': 'It asks you first, with one tap.',
+  'assistantAgents.no.says': 'It starts none: you open them.',
   'assistantAgents.forNext':
     'It goes into the assistant’s text from now on: an assistant already running keeps what it was told until you start it again.',
   // Who does the project's paperwork: Otea's offer (a row of Te toca) and its setting.

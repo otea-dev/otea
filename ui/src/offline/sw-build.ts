@@ -11,6 +11,42 @@ import type { Plugin } from 'vite';
 // The speech engine of dictation (its worker and ONNX Runtime): large, and only for who dictates.
 const RUNTIME = /^assets\/(dictation\.worker|ort)[^/]*\.(js|mjs|wasm)$/;
 
+// The library that draws diagrams, read only when one appears: its chunks are larger than the app.
+const DIAGRAMS = /node_modules[\\/]mermaid[\\/]/;
+
+export type Built = Record<
+  string,
+  | { type: 'asset' }
+  | {
+      type: 'chunk';
+      isEntry: boolean;
+      imports: string[];
+      dynamicImports: string[];
+      moduleIds: string[];
+    }
+>;
+
+// The chunks only a diagram asks for: those the app cannot reach without going through the
+// library. They are not kept; with no PC a diagram shows its code.
+export function diagramOnly(bundle: Built): Set<string> {
+  const chunk = (name: string) => {
+    const at = bundle[name];
+    return at?.type === 'chunk' ? at : undefined;
+  };
+  const library = (name: string) => chunk(name)?.moduleIds.some((id) => DIAGRAMS.test(id)) === true;
+  const names = Object.keys(bundle).filter((name) => chunk(name) !== undefined);
+  const reached = new Set<string>();
+  const reach = (name: string) => {
+    const at = chunk(name);
+    if (!at || reached.has(name)) return;
+    reached.add(name);
+    at.imports.forEach(reach);
+    at.dynamicImports.filter((next) => !library(next)).forEach(reach);
+  };
+  names.filter((name) => chunk(name)?.isEntry).forEach(reach);
+  return new Set(names.filter((name) => !reached.has(name)));
+}
+
 // What the app opens with: the page, its built files, its icons and its manifest. Not the source
 // maps, not the old .woff fonts (every browser that runs a service worker takes .woff2), not the
 // speech engine (kept when it is first used, runtimeList), and not the service worker itself.
@@ -65,7 +101,9 @@ export function serviceWorker(): Plugin {
       publicDir = config.publicDir;
     },
     async generateBundle(_options, bundle) {
-      const list = precacheList(Object.keys(bundle), publicDir ? filesUnder(publicDir) : []);
+      const skipped = diagramOnly(bundle as unknown as Built);
+      const kept = Object.keys(bundle).filter((name) => !skipped.has(name));
+      const list = precacheList(kept, publicDir ? filesUnder(publicDir) : []);
       const runtime = runtimeList(Object.keys(bundle));
       const { rolldown } = await import('rolldown');
       const build = await rolldown({

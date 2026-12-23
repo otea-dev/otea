@@ -345,7 +345,7 @@ export const surfaces = {
     'Los ítems llegan cuando escribes uno, o cuando un agente conectado los crea. Aquí nada te está esperando. Para definir un proyecto, pídele a tu asistente un tablero que encaje.',
   'emptyProject.boards': 'tableros',
   'emptyProject.noBoards':
-    'Este proyecto todavía no tiene tableros. La forma más fácil de empezar es tu asistente: lee el proyecto, te pregunta cómo trabajas y prepara los tableros contigo, también para definir un proyecto entero, no solo tareas. Su texto está en Asistente.',
+    'Este proyecto todavía no tiene tableros. La forma más fácil de empezar es tu asistente: lee el proyecto, te pregunta cómo trabajas y prepara los tableros contigo, también para definir un proyecto entero, no solo tareas. Se conecta en Asistente.',
   'emptyProject.openAssistant': 'Abrir Asistente',
   'emptyProject.orPick': 'O elige tú del catálogo:',
   'emptyProject.pickBoards': 'Elegir un tablero',
@@ -551,7 +551,7 @@ export const surfaces = {
   'lan.revoked': 'revocado ahora',
   'settings.kicker': 'Proyecto',
   'settings.display': 'Configuración',
-  'settings.dek': 'Lo tuyo, lo de {name} y cómo llega el teléfono.',
+  'settings.dek': 'Tu asistente, lo tuyo, lo de {name} y cómo llega el teléfono.',
   'settings.signIn':
     'Inicia sesión en este navegador con {command} en este equipo para cambiar algo. Sin sesión, aquí solo puedes mirar.',
   'settings.deviceOnly':
@@ -608,19 +608,13 @@ export const surfaces = {
   'perf.underMinute': '<1 min',
   'perf.how':
     'Cuenta el perfil que llevaba cada entrega. Una entrega se devuelve cuando una revisión, o tú, devuelven su paso para otra ronda; un paso terminado cuenta para su última entrega. Integrar main cuenta en las rondas por paso, no como devolución. Lo que haces tú no cuenta.',
-  'assistantAgents.label': 'El asistente puede iniciar agentes',
-  'assistantAgents.text':
-    'Los agentes de cada tablero y el que refina tus Notas son sesiones aparte. Elige si el asistente las inicia por su cuenta.',
-  'assistantAgents.aria': 'El asistente puede iniciar agentes',
+  'assistantAgents.aria': 'Si puede lanzar agentes',
   'assistantAgents.yes': 'Sí',
   'assistantAgents.ask': 'Pregúntame',
   'assistantAgents.no': 'No',
-  'assistantAgents.yes.says':
-    'Los inicia cuando el trabajo lo pide y te avisa en Asistente cada vez que lo hace.',
-  'assistantAgents.ask.says':
-    'Te pregunta primero, con un toque, e inicia uno solo después de tu sí.',
-  'assistantAgents.no.says':
-    'No inicia ninguno. Cuando hace falta uno te lo dice, con el texto para pegar en una sesión nueva.',
+  'assistantAgents.yes.says': 'Los lanza cuando hay tareas y te lo cuenta en el chat.',
+  'assistantAgents.ask.says': 'Te pregunta primero, con un toque.',
+  'assistantAgents.no.says': 'No lanza ninguno: los abres tú.',
   'assistantAgents.forNext':
     'Se incluye en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
   'paperwork.proposal.title': '¿Dejas que Otea se encargue de lo rutinario de cada cambio?',

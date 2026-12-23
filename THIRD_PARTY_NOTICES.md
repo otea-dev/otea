@@ -1,6 +1,6 @@
 # Third-party notices
 
-Otea is licensed under the AGPL-3.0 (see [LICENSE](LICENSE)). The web app and the desktop app also carry the third-party fonts and the dictation runtime below. Each one keeps its own license, which is reproduced here.
+Otea is licensed under the AGPL-3.0 (see [LICENSE](LICENSE)). The web app and the desktop app also carry the third-party fonts, the dictation runtime and the diagram library below. Each one keeps its own license, which is reproduced here.
 
 The fonts come from npm, through [Fontsource](https://fontsource.org), and are not committed to this repository. The web app loads them in `ui/src/main.tsx`. The desktop app embeds Schibsted Grotesk in the window it shows while the installer runs (`desktop/src/main.ts`), and copies all three into its project picker (`desktop/build.mjs`).
 
@@ -39,6 +39,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Diagrams in the assistant's answers
+
+The web app (and so the npm package and the desktop app) draws the diagrams of an answer with:
+
+| Component | What Otea ships | npm package | Upstream source | License |
+|---|---|---|---|---|
+| Mermaid | the library, bundled, read only when an answer has a diagram | `mermaid` 11.17.2 | <https://github.com/mermaid-js/mermaid> | MIT |
+
+- **Mermaid:** Copyright (c) 2014 - 2022 Knut Sveidqvist. Under the MIT License, as above.
+- What it brings is under MIT, ISC, BSD, Apache-2.0 or the Unlicense; DOMPurify, offered under MPL-2.0 or Apache-2.0, is taken under Apache-2.0. A test fails when a package under a copyleft license comes in with it (`ui/src/views/hablar/diagram-licenses.test.ts`).
 
 ## Dictation: the speech models
 

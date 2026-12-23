@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import type { AgentsLimit } from '../../../src/core/assistant-link.ts';
+import { isUnknown } from '../../../src/core/profile.ts';
 import { clockOf } from '../activity.ts';
 import { useApp } from '../app/context.tsx';
-import { Prof } from '../components/Prof.tsx';
-import { agoLabel } from '../format.ts';
+import { AgentsMax } from '../components/AgentsMax.tsx';
+import { ageLabel } from '../format.ts';
 import { t, tx } from '../i18n/i18n.ts';
 import { iconDrawing, TypeIcon } from '../icons/TypeIcon.tsx';
 import { Icon } from '../kit/Icon.tsx';
@@ -10,14 +12,7 @@ import { AgentMark, Chevron, Tile } from '../kit/Marks.tsx';
 import { MenuLabel } from '../kit/pop/Menu.tsx';
 import { Pop } from '../kit/pop/Pop.tsx';
 import { lookOf } from '../lanes/looks.ts';
-import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
-import {
-  type AssistantHere,
-  assistantHere,
-  assistantWord,
-  refinersOf,
-  workersOf,
-} from '../listening.ts';
+import { type AssistantHere, assistantHere, refinersOf, workersOf } from '../listening.ts';
 import { useSync } from '../offline/sync-state.ts';
 import { waitingCount } from '../pending.ts';
 import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts';
@@ -324,16 +319,7 @@ function AgentsMark({ kind, quiet }: { kind: PillMark; quiet: boolean }) {
 // The pill's words (mock §1): what happens, then one datum in grey, or in warn when one has no signal.
 export function PillWords({ summary }: { summary: PillSummary }) {
   if (summary.kind === 'offline') return <span>{t('shell.offline')}</span>;
-  if (summary.kind === 'none') {
-    if (summary.assistant === undefined) return <span>{t('shell.pill.none')}</span>;
-    return (
-      <>
-        <span className="pw-full">{t('shell.pill.noWorkers')}</span>
-        <span className="pw-short">{t('shell.pill.noWorkersShort')}</span>
-        <small className="wl">{t(`shell.pill.assistant.${summary.assistant}`)}</small>
-      </>
-    );
-  }
+  if (summary.kind === 'none') return <span>{t('shell.pill.none')}</span>;
   if (summary.kind === 'silent' || summary.kind === 'away') {
     return (
       <span>
@@ -363,92 +349,60 @@ export function PillWords({ summary }: { summary: PillSummary }) {
             extra.kind === 'away' || extra.kind === 'silentAway' ? 'wl warn-t' : 'wl'
           }
         >
-          {extra.kind === 'of'
-            ? t('shell.pill.of', { count: extra.n })
-            : extra.kind === 'silentAway'
-              ? `${t('shell.pill.silent', { count: extra.n })} · ${t('shell.pill.away', { count: extra.away })}`
-              : extra.kind === 'silent'
-                ? t('shell.pill.silent', { count: extra.n })
-                : extra.kind === 'away'
-                  ? t('shell.pill.away', { count: extra.n })
-                  : t('shell.pill.noProfile', { count: extra.n })}
+          {extra.kind === 'silentAway'
+            ? `${t('shell.pill.silent', { count: extra.n })} · ${t('shell.pill.away', { count: extra.away })}`
+            : extra.kind === 'silent'
+              ? t('shell.pill.silent', { count: extra.n })
+              : extra.kind === 'away'
+                ? t('shell.pill.away', { count: extra.n })
+                : t('shell.pill.noProfile', { count: extra.n })}
         </small>
       ) : null}
     </>
   );
 }
 
-// What the agent does now, under its profile: the mini node, the verb, the item.
-function RowDoing({ row, now }: { row: AgentRow; now: number }) {
-  const it = row.item;
+// The line under an agent's item: its model, then the one thing to know about it now. A wait for
+// the person and an agent with no profile are said alone.
+function rowSays(row: AgentRow, now: number): { text: string; tone?: 'warn' | 'you' } {
+  if (row.state === 'wait' && row.item) return { text: t('shell.row.wait'), tone: 'you' };
+  if (row.state === 'idle' && !row.lapsed && !row.profile)
+    return { text: t('shell.row.noProfile') };
+  const model = row.profile && !isUnknown(row.profile.model) ? `${row.profile.model} · ` : '';
+  const say = (doing: string, tone?: 'warn') => ({
+    text: model + doing,
+    ...(tone ? { tone } : {}),
+  });
   // Connected, and the lease on one of its items ran out: said with its status, never «libre»; it
   // may still be at work on that item.
   if (row.state === 'idle' && row.lapsed) {
     const word = t(row.waiting ? 'agent.status.listening' : 'agent.status.connected');
-    return (
-      <span className="held">
-        <NodeGlyph look="stuck" size={14} />
-        <span className="verb">{`${word} · ${t('shell.row.lapsed', { id: row.lapsed.id })}`}</span>
-        <span className="tx">{row.lapsed.title}</span>
-      </span>
-    );
+    return say(`${word} · ${t('shell.row.lapsed', { id: row.lapsed.id })}`);
   }
-  if (!row.profile && row.state === 'idle') {
-    return (
-      <span className="held wrap">
-        <span className="verb">{t('shell.row.noProfile')}</span>
-      </span>
-    );
-  }
+  // In warn only when its item was left stuck; a quiet one is in ink.
   if (row.state === 'silent') {
-    const held = row.held[0];
-    return (
-      // In warn only when its item was left stuck (it is away); a quiet one is in ink.
-      <span className={row.quiet || row.noNews ? 'held warn' : 'held'}>
-        {held ? <NodeGlyph look={held.look} size={14} /> : null}
-        <span className="verb">
-          {row.quiet
-            ? t('shell.row.quiet', { time: clockOf(row.since) })
-            : row.noNews
-              ? t('shell.row.noNews', { time: clockOf(row.since) })
-              : t('shell.row.silent')}
-        </span>
-        {held ? <span className="id">{held.id}</span> : null}
-        {held ? <span className="tx">{held.title}</span> : null}
-      </span>
+    const time = clockOf(row.since);
+    if (row.quiet) return say(t('shell.row.quiet', { time }), 'warn');
+    if (row.noNews) return say(t('shell.row.noNews', { time }), 'warn');
+    return say(t('shell.row.silent'));
+  }
+  if (row.state === 'work' && row.item) {
+    const { notice } = row.item;
+    if (notice) return say(notice.doing);
+    return say(
+      row.hushed === null ? t('shell.row.work') : t('shell.row.hushed', { minutes: row.hushed }),
     );
   }
-  if (row.state === 'idle' || !it) {
-    const time = clockOf(Math.min(row.since, now));
-    return (
-      // `wrap`: the line is a sentence («verá lo nuevo cuando vuelva a esperar»), never cut at 390.
-      <span className="held wrap">
-        <span className="verb">
-          {row.waiting ? t('shell.row.idle', { time }) : t('shell.row.connected')}
-        </span>
-      </span>
-    );
-  }
-  const verb = row.state === 'work' ? t('shell.row.work') : t('shell.row.wait');
-  return (
-    <span className="held">
-      <NodeGlyph look={it.look} size={14} />
-      <span className="verb">{verb}</span>
-      <span className="id">{it.id}</span>
-      <span className="tx">{it.title}</span>
-      {row.hushed === null ? null : (
-        <span className="tx">{t('shell.row.hushed', { minutes: row.hushed })}</span>
-      )}
-    </span>
-  );
+  const time = clockOf(Math.min(row.since, now));
+  return say(row.waiting ? t('shell.row.idle', { time }) : t('shell.row.connected'));
 }
 
 type AgentsMenuProps = {
-  project: string;
-  // The assistant is there: the menu lists workers, and says so when it has none (D-596db5).
+  // The assistant is there: it is who launches them, as far as the project lets it.
   assistant?: AssistantHere | undefined;
   rows: AgentRow[];
-  counts: ReturnType<typeof agentCounts>;
+  limit?: AgentsLimit | undefined;
+  canChange: boolean;
   // The Notes refiners that are there: no worker, so no row, said in a line of their own.
   refiners?: readonly Agent[] | undefined;
   now: number;
@@ -458,16 +412,14 @@ type AgentsMenuProps = {
   onPerformance: () => void;
 };
 
-// The agents menu (mock §2): who is connected, what asks for attention first. Each row: the name,
-// its harness, the profile it declares in mono with its marks (sin perfil in warn; sin confirmar
-// and cambió in grey), what it does now, when it last gave a sign; the whole row opens its sheet.
-// Then Ver actividad, Conectar un agente and Ver rendimiento, what connected means and that the
-// profile is the agent's own word.
+// The agents menu: one row per agent, what asks for attention first (the item it is on, since when
+// and one line about it; the whole row opens its sheet), then how many may work at once, and the
+// ways on.
 export function AgentsMenuBody({
-  project,
   assistant,
   rows,
-  counts,
+  limit,
+  canChange,
   refiners = [],
   now,
   onOpen,
@@ -475,137 +427,74 @@ export function AgentsMenuBody({
   onConnect,
   onPerformance,
 }: AgentsMenuProps) {
-  const waiting = counts.idle;
+  // No row for the setting reads as yes (app/assistant-agents.ts).
+  const mode = limit?.mode ?? 'yes';
   return (
     <>
-      <MenuLabel
-        aside={
-          <span className="sum">
-            {counts.holding ? <b>{t('shell.pill.working', { count: counts.holding })}</b> : null}
-            {counts.holding && waiting ? ' · ' : null}
-            {waiting ? t('shell.pill.waiting', { count: waiting }) : null}
-            {(counts.holding || waiting) && counts.connected ? ' · ' : null}
-            {counts.connected ? t('shell.pill.connected', { count: counts.connected }) : null}
-            {counts.silent ? (
-              <>
-                {counts.holding || waiting || counts.connected ? ' · ' : null}
-                <span>{t('shell.pill.silent', { count: counts.silent })}</span>
-              </>
-            ) : null}
-            {counts.away ? (
-              <>
-                {counts.holding || waiting || counts.connected || counts.silent ? ' · ' : null}
-                <span className="warn-t">{t('shell.pill.away', { count: counts.away })}</span>
-              </>
-            ) : null}
-          </span>
-        }
-      >
-        {t('shell.agentsIn', { project })}
-      </MenuLabel>
       {rows.length === 0 ? (
         <p className="pnote" data-i="">
-          {assistant
-            ? t('shell.noWorkers', { assistant: assistantWord(assistant) })
-            : t('shell.noAgents')}
+          {assistant ? t(`link.agents.none.${mode}`) : t('shell.noAgents')}
         </p>
       ) : null}
-      {rows.map((a) => (
-        <button
-          key={a.name}
-          type="button"
-          className="arow"
-          data-i=""
-          data-agent={a.name}
-          title={t('shell.row.open', { agent: a.name })}
-          onClick={() => onOpen(a.name)}
-        >
-          <AgentMark name={a.name} decorative />
-          <span className="ab">
-            <span className="an">
-              {a.name}
-              {a.harness ? (
-                <span className="htag">
-                  {a.harness.toLowerCase() === 'cli' ? t('shell.cli') : a.harness}
-                </span>
-              ) : null}
-            </span>
-            <span className="prow2">
-              {a.profile ? (
-                <Prof profile={a.profile} />
+      {rows.map((a) => {
+        // A free agent is on no item, whatever it did last: its row is headed by its name.
+        const on = a.state === 'idle' ? a.lapsed : (a.item ?? a.held[0]);
+        const says = rowSays(a, now);
+        return (
+          <button
+            key={a.name}
+            type="button"
+            className="arow"
+            data-i=""
+            data-agent={a.name}
+            title={t('shell.row.open', { agent: a.name })}
+            onClick={() => onOpen(a.name)}
+          >
+            <AgentMark name={a.name} decorative />
+            <b>
+              {on ? (
+                <>
+                  <span className="visually-hidden">{a.name}: </span>
+                  {/* A lease on an item the list does not have yet has no title to show. */}
+                  {on.title || on.id}
+                </>
               ) : (
-                <span className="flag">
-                  <Icon name="warn" />
-                  {t('shell.flag.noProfile')}
-                </span>
+                a.name
               )}
-              {a.profile && !a.confirmed ? (
-                <span className="flag soft" title={t('shell.flag.unconfirmedTip')}>
-                  {t('shell.flag.unconfirmed')}
-                </span>
-              ) : null}
-              {a.profile && a.changedAt ? (
-                <span className="flag soft">
-                  {t('shell.flag.changed', { time: clockOf(Date.parse(a.changedAt)) })}
-                </span>
-              ) : null}
-              {a.mcpMissing ? (
-                <span className="flag soft" title={t('shell.flag.noMcpTip')}>
-                  {t('shell.flag.noMcp')}
-                </span>
-              ) : null}
-              {a.mcpUnused ? (
-                <span className="flag soft" title={t('shell.flag.mcpUnusedTip')}>
-                  {t('shell.flag.mcpUnused')}
-                </span>
-              ) : null}
-            </span>
-            <RowDoing row={a} now={now} />
-          </span>
-          <span className={a.quiet ? 'seen warn-t' : 'seen'}>
-            {agoLabel(a.lastSeen, now)}
-            <span className="go" aria-hidden="true">
-              <Icon name="right" />
-            </span>
-          </span>
-        </button>
-      ))}
+            </b>
+            {a.state === 'work' || a.state === 'wait' ? (
+              <time>{ageLabel(new Date(a.since).toISOString(), now)}</time>
+            ) : null}
+            <small data-tone={says.tone}>{says.text}</small>
+          </button>
+        );
+      })}
       {refiners.map((r) => (
         <p key={r.name} className="pnote" data-i="" data-refiner={r.name}>
           {t('shell.refiner', { name: r.name, status: statusWord(r) })}
         </p>
       ))}
-      <button type="button" className="mrow" data-i="" onClick={onActivity}>
-        <span className="ic">
-          <Icon name="act" />
-        </span>
-        <span>
-          <b>{t('shell.activity')}</b>
-          <small>{t('shell.activityLine')}</small>
-        </span>
-      </button>
-      <button type="button" className="mrow" data-i="" onClick={onConnect}>
-        <span className="ic">
-          <Icon name="plus" />
-        </span>
-        <span>
-          <b>{t('shell.connect')}</b>
-          <small>{t('shell.connectLine')}</small>
-        </span>
-      </button>
-      <button type="button" className="mrow" data-i="" onClick={onPerformance}>
-        <span className="ic">
-          <Icon name="perf" />
-        </span>
-        <span>
-          <b>{t('shell.performance')}</b>
-          <small>{t('shell.performanceLine')}</small>
-        </span>
-      </button>
-      <p className="pnote afoot" data-i="">
-        {t('shell.connectedRule')}
-        <span className="self">{t('shell.selfDeclared')}</span>
-      </p>
+      {/* Launching none, there is no maximum to speak of. */}
+      {limit && limit.mode !== 'no' ? (
+        <>
+          <div className="prule" data-i="" />
+          <div data-i="">
+            <AgentsMax max={limit.max} canChange={canChange} />
+          </div>
+        </>
+      ) : null}
+      <div className="prule" data-i="" />
+      <div className="macts" data-i="">
+        <button type="button" onClick={onActivity}>
+          {t('shell.activity')}
+        </button>
+        <button type="button" onClick={onPerformance}>
+          {t('shell.performance')}
+        </button>
+        <button type="button" onClick={onConnect}>
+          {t('shell.connect')}
+        </button>
+      </div>
     </>
   );
 }
@@ -629,10 +518,14 @@ function AgentsPill() {
   const rows = agentRows(workersOf(agents), app.all, app.now, app.feed);
   const known = stale ? 'live' : connection;
   const mark = stale ? (agentCounts(rows).live > 0 ? 'idle' : 'none') : pillMark(known, rows);
-  const here = assistantHere(app.assistant);
-  const summary = pillSummary(known, rows, here);
+  const summary = pillSummary(known, rows);
   const offline = mark === 'offline' || stale;
   const counts = agentCounts(rows);
+  // Who is on an item now, as chips, when nothing else has to be said in that room.
+  const chips =
+    summary.kind === 'working' && !summary.extra
+      ? rows.filter((a) => a.state === 'work' || a.state === 'wait').slice(0, 3)
+      : [];
   const close = () => setOpen(false);
   return (
     <>
@@ -650,6 +543,13 @@ function AgentsPill() {
       >
         <AgentsMark kind={mark} quiet={!offline && counts.silent + counts.away > 0} />
         <PillWords summary={summary} />
+        {chips.length ? (
+          <span className="ap-who" aria-hidden="true">
+            {chips.map((a) => (
+              <AgentMark key={a.name} name={a.name} decorative />
+            ))}
+          </span>
+        ) : null}
         {/* Named by the words it shows, then what it opens (WCAG 2.5.3). */}
         <span className="visually-hidden"> · {t('shell.agentsTitle')}</span>
         {offline ? null : <Chevron />}
@@ -665,10 +565,10 @@ function AgentsPill() {
         onClose={close}
       >
         <AgentsMenuBody
-          project={app.project?.name ?? ''}
-          assistant={here}
+          assistant={assistantHere(app.assistant)}
           rows={rows}
-          counts={counts}
+          limit={app.agentsLimit}
+          canChange={app.session.canConfigure}
           refiners={refinersOf(agents)}
           now={Date.now()}
           onOpen={(name) => {

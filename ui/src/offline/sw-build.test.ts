@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { precacheList, versionOf } from './sw-build.ts';
+import { type Built, diagramOnly, precacheList, versionOf } from './sw-build.ts';
+
+describe('diagramOnly', () => {
+  const chunk = (
+    imports: string[] = [],
+    dynamicImports: string[] = [],
+    moduleIds: string[] = [],
+    isEntry = false,
+  ) => ({ type: 'chunk' as const, isEntry, imports, dynamicImports, moduleIds });
+
+  it("leaves out the diagram library's chunks and keeps what the app shares with them", () => {
+    const bundle: Built = {
+      'index.js': chunk(['shared.js'], ['pdf.js', 'mermaid.js'], [], true),
+      'shared.js': chunk(),
+      'pdf.js': chunk(['shared.js']),
+      'mermaid.js': chunk(
+        ['shared.js', 'parser.js'],
+        ['flow.js'],
+        ['/x/node_modules/mermaid/dist/mermaid.core.mjs'],
+      ),
+      'parser.js': chunk(),
+      'flow.js': chunk(['parser.js']),
+      'index.css': { type: 'asset' },
+    };
+
+    expect([...diagramOnly(bundle)].sort()).toEqual(['flow.js', 'mermaid.js', 'parser.js']);
+  });
+});
 
 describe('precacheList', () => {
   it('keeps the page, its built files, icons and manifest; never maps or the worker', () => {

@@ -1,4 +1,12 @@
 {
   "extends": "../../ui/tsconfig.json",
-  "include": ["main.tsx", "scenes.ts", "app.ts", "vite.config.ts", "review-code.tsx"]
+  "include": [
+    "main.tsx",
+    "scenes.ts",
+    "link-scene.ts",
+    "link-shell-scenes.ts",
+    "app.ts",
+    "vite.config.ts",
+    "review-code.tsx"
+  ]
 }

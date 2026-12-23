@@ -1,13 +1,14 @@
 import type { Ref } from 'react';
 import { useApp } from '../app/context.tsx';
 import { useWorkspace, type Workspace } from '../app/workspace.ts';
+import { calledAssistant } from '../assistant/called.ts';
 import { connectIntent } from '../assistant/connect-intent.ts';
 import { t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { askedOf, connectsOf } from '../orb/orb-state.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
-import { waitingCount } from '../pending.ts';
+import { permitsAsked, waitingCount } from '../pending.ts';
 import { useAssistantWorking } from '../progress.ts';
 import type { Route } from '../selection.ts';
 import { navSheet, useNavSheet } from './nav.ts';
@@ -142,7 +143,13 @@ export function TabBar() {
       toca={waitingCount(app)}
       panelOpen={open}
       asked={unreachable ? 0 : asked}
-      status={orbStatusText(app.assistant, asked, unreachable, working)}
+      status={orbStatusText(
+        calledAssistant(app),
+        asked,
+        unreachable,
+        working,
+        permitsAsked(app.pending),
+      )}
       connect={connects}
       onHablar={() => {
         if (connects) connectIntent.want();

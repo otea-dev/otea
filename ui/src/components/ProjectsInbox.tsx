@@ -208,6 +208,8 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
   // What asks you that is no item: the row opens Hablar in that project, where it is answered.
   if (project.unavailable === undefined) {
     for (const entry of project.asking ?? []) {
+      // A request for permission is said, not shown: its command stays in its own project.
+      const permit = entry.kind === 'permission';
       blocks.push({
         kind: 'row',
         key: `${project.id}:ask:${entry.kind}:${entry.ref}`,
@@ -217,10 +219,12 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
         content: (
           <div className="main-c">
             <div className="t" data-leaf="" data-title="">
-              <span className="tt">{entry.text ?? entry.title}</span>
+              <span className="tt">
+                {permit ? t('live.asks.mine') : (entry.text ?? entry.title)}
+              </span>
             </div>
             <div className="m" data-leaf="">
-              <span className="id">{entry.kind === 'assistant' ? '' : entry.ref}</span>
+              <span className="id">{entry.kind === 'assistant' || permit ? '' : entry.ref}</span>
               <span className="mpt">
                 <span className="sep">·</span>
                 <span className="pid">{project.name}</span>

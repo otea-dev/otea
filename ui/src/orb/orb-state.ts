@@ -55,12 +55,14 @@ export function connectsOf(facts: Pick<OrbFacts, 'assistant' | 'unreachable'>): 
   return orbStateOf({ ...facts, asked: 0, thinking: false, actedAt: null, now: 0 }) === 'offline';
 }
 
-// How many of the assistant's questions wait for the person: the entries of kind `assistant` of the
-// pending list, read through the same rule that counts Te toca (each question is a decision of its
-// own, even one about an item that waits). The button on the phone's bar badges this number and the
-// mark says «message» when it is not zero.
+// How much the assistant asks of the person: the entries of kind `assistant` (its questions) and
+// `permission` (what its program may not do without a yes) of the pending list, read through the
+// same rule that counts Te toca (each is a decision of its own, even a question about an item that
+// waits). The button on the phone's bar badges this number and the mark says «message» when it is
+// not zero.
 export function askedOf(waiting: Waiting): number {
-  return offItemEntries(waiting).filter(({ kind }) => kind === 'assistant').length;
+  return offItemEntries(waiting).filter(({ kind }) => kind === 'assistant' || kind === 'permission')
+    .length;
 }
 
 // The newest act of the assistant on an item, from the feed (newest events first or last: it reads

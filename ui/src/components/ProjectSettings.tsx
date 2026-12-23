@@ -6,7 +6,7 @@ import {
   relinkProjectPath,
 } from '../api.ts';
 import { useApp } from '../app/context.tsx';
-import { type Connection, useRemote } from '../hooks.ts';
+import { type Connection, useRemote, useWrite } from '../hooks.ts';
 import { t, tx } from '../i18n/i18n.ts';
 import { TypeIcon } from '../icons/TypeIcon.tsx';
 import { Button, Icon } from '../kit/index.ts';
@@ -14,7 +14,7 @@ import { RemovalSection } from '../projects/RemovalSection.tsx';
 import { sizeLabel } from '../projects.ts';
 import type { RepoSettings, ProjectSettings as Settings } from '../types.ts';
 import { TechDetails } from './AgentPrompt.tsx';
-import { AssistantAgentsSetting } from './AssistantAgentsSetting.tsx';
+import { AssistantSection } from './AssistantSection.tsx';
 import { BrowsersSetting } from './BrowsersSetting.tsx';
 import { ChecksSetting } from './ChecksSetting.tsx';
 import { CopyGlyph } from './CopyCommand.tsx';
@@ -101,26 +101,6 @@ type PathCardProps = {
 };
 
 // Runs a write and keeps its error to show beside the form.
-function useWrite(onDone: () => void) {
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const run = (write: () => Promise<void>) => {
-    setBusy(true);
-    setError(undefined);
-    write().then(
-      () => {
-        setBusy(false);
-        onDone();
-      },
-      (failure: unknown) => {
-        setBusy(false);
-        setError(failure instanceof Error ? failure.message : String(failure));
-      },
-    );
-  };
-  return { error, busy, run };
-}
-
 function PathCard({ path, settings, canWrite, last, onChanged }: PathCardProps) {
   const [mode, setMode] = useState<Mode>();
   const [to, setTo] = useState('');
@@ -411,6 +391,13 @@ export function ProjectSettings({ version, connection, canWrite }: ProjectSettin
         value={value}
         canWrite={canWrite}
         onChanged={changed}
+        assistant={
+          <AssistantSection
+            mayStart={value.assistantAgents}
+            canWrite={canWrite}
+            onChanged={changed}
+          />
+        }
         onPreferences={() => app.go({ view: 'preferences' })}
         about={<VersionLine />}
         checks={<ChecksSetting canWrite={canWrite} version={version} connection={connection} />}
@@ -428,14 +415,15 @@ export function ProjectSettings({ version, connection, canWrite }: ProjectSettin
   );
 }
 
-// The sections of Configuración, in the order a person looks for them: what is theirs (Tú), the
-// project (name and folders), the phone, and the technical rest behind «Avanzado». `you` and
-// `phone` are the live panels that read the server themselves.
+// The sections of Configuración, in the order a person looks for them: the assistant, what is theirs
+// (Tú), the project (name and folders), the phone, and the technical rest behind «Avanzado».
+// `assistant` and `phone` are the live panels that read the server themselves.
 export function SettingsBody({
   value,
   canWrite,
   onChanged,
   onPreferences,
+  assistant,
   phone,
   checks,
   browsers,
@@ -446,6 +434,8 @@ export function SettingsBody({
   canWrite: boolean;
   onChanged: () => void;
   onPreferences: () => void;
+  // How the assistant is connected and what it may start.
+  assistant?: ReactNode;
   phone: ReactNode;
   // What Otea runs when an agent hands in: a live panel that reads the server itself.
   checks?: ReactNode;
@@ -459,14 +449,13 @@ export function SettingsBody({
   const repos = value.paths.flatMap((path) => path.repos);
   return (
     <div className="pj-body" data-enter="fade">
+      {assistant ? (
+        <Section name={t('link.sec.name')} sub={t('link.sec.sub')}>
+          {assistant}
+        </Section>
+      ) : null}
       <Section name={t('settings.sec.you')} sub={t('settings.sec.youSub')}>
         <div className="pj-you">
-          <h3 className="pj-subhead">{t('assistantAgents.label')}</h3>
-          <AssistantAgentsSetting
-            value={value.assistantAgents}
-            canWrite={canWrite}
-            onChanged={onChanged}
-          />
           <p className="pj-hint">{t('settings.prefsText')}</p>
           <div className="pj-add pj-you-go">
             <Button size="sm" onClick={onPreferences}>

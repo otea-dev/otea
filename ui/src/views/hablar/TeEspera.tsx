@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { postEscalationDismiss } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
+import { calledBy } from '../../assistant/called.ts';
 import { Ticked } from '../../components/Ticked.tsx';
 import { WorkerCopy } from '../../components/WorkerCopy.tsx';
 import { splitQuestion } from '../../conversation.ts';
@@ -36,7 +37,7 @@ const GROUPS: readonly {
   kinds: readonly PendingKind[];
   key: 'q' | 'e' | 'p' | 'r' | 's' | 'x' | 'w';
 }[] = [
-  { kinds: ['question', 'note', 'assistant'], key: 'q' },
+  { kinds: ['permission', 'question', 'note', 'assistant'], key: 'q' },
   { kinds: ['escalation'], key: 'e' },
   { kinds: ['proposal'], key: 'p' },
   { kinds: ['review'], key: 'r' },
@@ -46,7 +47,7 @@ const GROUPS: readonly {
 ];
 
 // What the conversation answers by itself: the questions. The rest is only here (and on Te toca).
-const ANSWERED_BELOW: readonly PendingKind[] = ['question', 'note', 'assistant'];
+const ANSWERED_BELOW: readonly PendingKind[] = ['permission', 'question', 'note', 'assistant'];
 
 export const opensByDefault = (entries: readonly PendingEntry[]): boolean =>
   entries.some(({ kind }) => !ANSWERED_BELOW.includes(kind));
@@ -150,6 +151,8 @@ export function rowText(
       board: entry.title,
     });
   }
+  // The command stays in Your turn and in the conversation: this is an index.
+  if (entry.kind === 'permission') return t('live.asks.mine');
   if (entry.kind === 'proposal')
     return entry.ref.startsWith('checks:')
       ? t('checks.proposal.text', { who: entry.by ?? 'Otea', commands: entry.text ?? '' })
@@ -225,7 +228,7 @@ function TeRows({
               <span className="hb-te-ref">
                 {entry.kind === 'assistant'
                   ? (entry.about ?? '')
-                  : entry.kind === 'worker'
+                  : entry.kind === 'worker' || entry.kind === 'permission'
                     ? ''
                     : entry.ref}
               </span>
@@ -237,7 +240,7 @@ function TeRows({
                   entry.kind === 'worker' && listens
                     ? 'hablar.te.k.workerAssistant'
                     : `hablar.te.k.${entry.kind}`,
-                  { agent: entry.by ?? '' },
+                  { agent: entry.by === undefined ? '' : calledBy(entry.by, app) },
                 )}
                 {card?.card ? ` · ${t(`toca.card.${card.card}` as 'toca.card.drop')}` : ''}
               </span>

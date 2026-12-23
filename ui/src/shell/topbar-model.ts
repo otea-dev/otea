@@ -4,7 +4,7 @@ import { isStuck } from '../derive/toca.ts';
 import type { Connection } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { type Look, lookOf } from '../lanes/looks.ts';
-import { type AssistantHere, isWorking } from '../listening.ts';
+import { isWorking } from '../listening.ts';
 import {
   type Agent,
   type AgentProfile,
@@ -147,12 +147,8 @@ const ATTENTION: readonly AgentDoing[] = ['silent', 'work', 'wait', 'idle'];
 
 export type AgentRow = {
   name: string;
-  harness: string | null;
-  // What it declares it runs as (null before it declares one), whether it declared it in this
-  // session, and when its model or effort last changed.
+  // What it declares it runs as (null before it declares one).
   profile: AgentProfile | null;
-  confirmed: boolean;
-  changedAt: string | null;
   // What it holds a lease on, then what it left stuck when its lease ran out.
   held: HeldItem[];
   // A lease of its ran out with nobody releasing it, and it is not connected: it left its item
@@ -172,10 +168,6 @@ export type AgentRow = {
   // It waits in otea wait, so what you do here reaches it; connected only (its MCP server open, idle
   // in its chat) it hears nothing. An older server that does not say counts as waiting.
   waiting: boolean;
-  // It asked for MCP (otea connect) and its harness never loaded Otea's server.
-  mcpMissing: boolean;
-  // Its harness loaded Otea's server, and it works through the command line (P6-R2-10).
-  mcpUnused: boolean;
   state: AgentDoing;
   // Whole minutes since its last sign while it still works (its session runs, so it is no silence)
   // once past HUSHED_AFTER_MIN: the menu says «sin novedades hace N min», softly; null otherwise.
@@ -273,10 +265,7 @@ export function agentRows(
           : 'idle';
     return {
       name: a.name,
-      harness: harnessOf(a),
       profile: a.profile ?? null,
-      confirmed: a.profileConfirmed ?? false,
-      changedAt: a.profileChangedAt ?? null,
       held: [...holding, ...stuck.filter((s) => !holding.some((h) => h.id === s.id))],
       quiet,
       noNews,
@@ -293,8 +282,6 @@ export function agentRows(
       silent: isSilent,
       working,
       waiting: hearsDesk(a),
-      mcpMissing: a.mcp ? a.mcp === 'missing' : a.mcpMissing === true,
-      mcpUnused: a.mcp === 'unused',
       state,
       // What the agent said of its step says more than «sin novedades»: the menu shows that instead.
       hushed: working && !st.item?.notice ? hushedMinutes(a, now) : null,
@@ -360,19 +347,18 @@ export function pillMark(connection: Connection, rows: readonly AgentRow[]): Pil
   return idle + connected > 0 ? 'idle' : 'none';
 }
 
-// The pill's second datum, in grey or in warn: one with no signal wins over one without a profile,
-// which wins over the total ("de 3") beside those working. Never more than two data on the pill.
+// The pill's second datum, in grey or in warn: one with no signal wins over one without a profile.
+// Never more than two data on the pill.
 export type PillExtra =
-  | { kind: 'silent' | 'away' | 'noProfile' | 'of'; n: number }
+  | { kind: 'silent' | 'away' | 'noProfile'; n: number }
   // One with no signal and one away: both show, and nothing else (two data at most).
   | { kind: 'silentAway'; n: number; away: number }
   | null;
 
 export type PillSummary =
   | { kind: 'offline' }
-  // `assistant`: no worker, but the assistant is there: «sin trabajadores · asistente escuchando»,
-  // never «sin agentes» beside Talk saying it listens (D-596db5).
-  | { kind: 'none'; assistant?: AssistantHere }
+  // «Sin agentes»: none that takes items. The assistant has its own place and is not one of them.
+  | { kind: 'none' }
   // Nobody connected, but an agent gave no signal (on a live lease) or is away (its lease ran out
   // and left its item stuck): not an empty room, and not at work either.
   | { kind: 'silent'; count: number; away?: number }
@@ -381,11 +367,7 @@ export type PillSummary =
 
 // What the pill says (mock §1): what happens, not how many there are. "2 trabajando" before "3
 // agentes"; with nobody working, how many wait; nobody connected; or that it cannot tell.
-export function pillSummary(
-  connection: Connection,
-  rows: readonly AgentRow[],
-  assistant?: AssistantHere,
-): PillSummary {
+export function pillSummary(connection: Connection, rows: readonly AgentRow[]): PillSummary {
   if (connection === 'reconnecting') return { kind: 'offline' };
   const c = agentCounts(rows);
   if (c.live === 0) {
@@ -393,7 +375,7 @@ export function pillSummary(
       return { kind: 'silent', count: c.silent, ...(c.away > 0 ? { away: c.away } : {}) };
     }
     if (c.away > 0) return { kind: 'away', count: c.away };
-    return assistant === undefined ? { kind: 'none' } : { kind: 'none', assistant };
+    return { kind: 'none' };
   }
   const working = c.holding > 0;
   const extra: PillExtra =
@@ -405,9 +387,7 @@ export function pillSummary(
           ? { kind: 'away', n: c.away }
           : c.noProfile > 0
             ? { kind: 'noProfile', n: c.noProfile }
-            : working && c.live > c.holding
-              ? { kind: 'of', n: c.live }
-              : null;
+            : null;
   if (working) return { kind: 'working', count: c.holding, extra };
   // Connected but none waiting: nobody hears the desk, and the pill does not say "escuchando".
   return c.idle > 0

@@ -24,13 +24,12 @@ const say = (lang: 'en' | 'es', key: string): string => {
   return typeof message === 'string' ? message : message.other;
 };
 
-// Truth audit, head 11d1bc0c: with the assistant listening and no worker, the pill, the agents menu
-// and the item notice said «no worker», while Your turn said «board with no agent» and `otea
-// pending` «nobody works this board». The state is one; so is the phrase.
+// Truth audit, head 11d1bc0c: with the assistant listening and no worker, the item notice said «no
+// worker», while Your turn said «board with no agent» and `otea pending` «nobody works this board».
+// The state is one; so is the phrase. (The pill and its menu count the agents alone and say «none»:
+// the assistant has its own place.)
 describe('the assistant is listening and no worker is connected: every surface says it one way', () => {
   const surfaces = [
-    'shell.pill.noWorkers', // the pill
-    'shell.noWorkers', // the agents menu
     'listen.noWorkers', // the mark of a queued row on the board
     'listen.noWorkersLead', // the item's lead
     'listen.noWorkersNotice', // the item's notice
@@ -49,19 +48,6 @@ describe('the assistant is listening and no worker is connected: every surface s
       expect(say(lang, key).toLowerCase(), key).toContain(NO_WORKER[lang].toLowerCase());
     }
   });
-
-  // The phone's header has no room for the whole phrase: its short form keeps the same words (the
-  // worker, never «no agents» alone, which would deny the assistant) and stays short enough to leave
-  // the magnifier its place (390 px, checked in a real browser).
-  it.each(['en', 'es'] as const)(
-    'shortens the pill on the phone without changing it in %s',
-    (lang) => {
-      const short = say(lang, 'shell.pill.noWorkersShort').toLowerCase();
-      expect(short).toMatch(lang === 'es' ? /agente de trabajo/ : /worker/);
-      expect(short).not.toMatch(/^(sin agentes|no agents)/);
-      expect(short.length).toBeLessThanOrEqual(22);
-    },
-  );
 
   it.each(['en', 'es'] as const)('says it in the push notice in %s', (lang) => {
     expect(noticeText({ kind: 'unheard' } as never, lang).title.toLowerCase()).toContain(

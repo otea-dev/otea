@@ -239,14 +239,15 @@
   text-transform: uppercase;
   color: var(--ink-3);
 }
-.pj-you .pj-subhead,
-.pj-sec-body > .pj-subhead:first-child {
+.pj-you .pj-hint:first-child,
+.pj-sec-body > .pj-subhead:first-child,
+.link-section > .pj-subhead:first-child {
   margin-top: 0;
 }
 .pj-you .pj-you-go {
   margin-top: 12px;
 }
-/* the assistant may start agents: yes / ask me / no, one row of three */
+/* a choice of a few, one row of them, with what it means under it (who does the paperwork) */
 .aa-setting {
   display: grid;
   justify-items: start;
@@ -259,10 +260,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-/* a second setting under the first, in the same section: the heading keeps its distance */
-.pj-you .aa-setting + .pj-subhead {
-  margin-top: 26px;
 }
 /* Otea's offer in Te toca says what it would do whole: a sentence, never cut with an ellipsis */
 .m.pw-sub {

@@ -152,8 +152,8 @@ export const MOMENTS: readonly Moment[] = [
   {
     id: 'start',
     group: 'start',
-    // On a phone the card is as tall as the room there is: the steps and the button that copy are lit.
-    lights: { desk: ['start'], phone: ['start-steps', 'start-copy'] },
+    // On a phone the card is as tall as the room there is: what says how to connect is lit.
+    lights: { desk: ['start'], phone: ['start-how'] },
     canBe: onView('hablar'),
     due: (f) => f.noAssistant && view(f.route, 'hablar'),
     where: (f) => (f.noAssistant ? { route: { view: 'hablar' } } : null),

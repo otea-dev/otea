@@ -87,7 +87,7 @@ const CASES = Object.fromEntries(
 );
 // What each lights, by the names the engine uses (ui/src/guide/moments.ts), per device.
 const LIGHTS = {
-  start: { desk: ['start'], phone: ['start-steps', 'start-copy'] },
+  start: { desk: ['start'], phone: ['start-how'] },
   talk: { desk: ['talk-thread', 'talk-box'], phone: ['talk-box'] },
   language: { desk: ['prefs'], phone: ['prefs'] },
   agents: { desk: ['agents'], phone: ['agents'] },

@@ -79,6 +79,8 @@ describe('swRoute', () => {
     '/api/version',
     // What the computer has to dictate with, and what it hears: never from a copy.
     '/api/voice',
+    // The assistant's words as it writes them: a stream that never ends, which a copy would hold back.
+    '/api/assistant/live',
   ])('leaves %s to the network', (path) => {
     expect(route(path)).toBe('network');
     // An evidence file opened in a tab is a page load, yet never the app.

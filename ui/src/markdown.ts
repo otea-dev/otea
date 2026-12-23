@@ -1,14 +1,17 @@
 import { micromark, parse, postprocess, preprocess } from 'micromark';
+import { gluePunctuation, piecesOf } from './conversation.ts';
 
-// Whether each ordered list of the source, in the order the HTML opens them, is numbered "1)"
-// rather than "1.": CommonMark takes both as a list and the HTML keeps no trace of which it was.
-function parenLists(source: string): boolean[] {
-  const events = postprocess(
+const eventsOf = (source: string) =>
+  postprocess(
     parse()
       .document()
       .write(preprocess()(source, undefined, true)),
   );
-  return events.flatMap(([kind, token]) =>
+
+// Whether each ordered list of the source, in the order the HTML opens them, is numbered "1)"
+// rather than "1.": CommonMark takes both as a list and the HTML keeps no trace of which it was.
+function parenLists(source: string): boolean[] {
+  return eventsOf(source).flatMap(([kind, token]) =>
     kind === 'enter' && token.type === 'listOrdered'
       ? [/^\d+\)/.test(source.slice(token.start.offset, token.end.offset).trimStart())]
       : [],
@@ -181,8 +184,162 @@ export function renderMarkdown(
 // backslash) already is one, and gets no second. Evidence documents keep renderMarkdown: their
 // hard-wrapped paragraphs must flow.
 export function renderLines(source: string): string {
-  return renderMarkdown(source).replace(/<p>([\s\S]*?)<\/p>/g, (_, inner: string) => {
+  return softBreaks(renderMarkdown(source));
+}
+
+const softBreaks = (html: string) =>
+  html.replace(/<p>([\s\S]*?)<\/p>/g, (_, inner: string) => {
     return `<p>${inner.replace(/(<br \/>)?\n/g, (whole, br?: string) => (br ? whole : '<br />\n'))}</p>`;
+  });
+
+// One block of an assistant's answer. Each is drawn on its own, so words that are still arriving
+// redraw only the block that changed.
+export type AnswerBlock =
+  | { kind: 'html'; html: string }
+  | { kind: 'code'; text: string }
+  | { kind: 'diagram'; text: string; whole: boolean };
+
+export type AnswerPage = {
+  // The ids of this project's items: each one in the words opens the item.
+  known: ReadonlySet<string>;
+  // Where a picture of the project loads from, by its path inside the project.
+  picture: (path: string) => string;
+  // What a screen reader hears on the button that opens a picture large.
+  open: (name: string) => string;
+};
+
+const TOP = new Set([
+  'listOrdered',
+  'listUnordered',
+  'blockQuote',
+  'content',
+  'codeFenced',
+  'codeIndented',
+  'atxHeading',
+  'setextHeading',
+  'thematicBreak',
+  'htmlFlow',
+]);
+
+// The source cut at its top-level blocks. A reference definition is read by blocks elsewhere, so a
+// source that has one stays whole.
+function topBlocks(source: string): { type: string; text: string }[] {
+  const out: { type: string; text: string }[] = [];
+  let depth = 0;
+  let linked = false;
+  for (const [kind, token] of eventsOf(source)) {
+    if (token.type === 'definition') linked = true;
+    if (!TOP.has(token.type)) continue;
+    if (kind === 'exit') depth -= 1;
+    else {
+      if (depth === 0) {
+        const from = source.lastIndexOf('\n', token.start.offset) + 1;
+        out.push({ type: token.type, text: source.slice(from, token.end.offset) });
+      }
+      depth += 1;
+    }
+  }
+  return linked ? [{ type: 'content', text: source }] : out;
+}
+
+const FENCED = /^[ \t]*(`{3,}|~{3,})[ \t]*([^\n]*)\n?([\s\S]*)$/;
+
+function fenced(text: string): AnswerBlock | undefined {
+  const [, fence, info = '', rest = ''] = FENCED.exec(text) ?? [];
+  if (!fence) return undefined;
+  const lines = rest.split('\n');
+  const last = lines.at(-1)?.trim() ?? '';
+  const whole = last.startsWith(fence) && [...last].every((char) => char === fence[0]);
+  if (whole) lines.pop();
+  const inside = lines.join('\n').replace(/\n+$/, '');
+  return info.trim() === 'mermaid'
+    ? { kind: 'diagram', text: inside, whole }
+    : { kind: 'code', text: inside };
+}
+
+const unescapeText = (text: string) =>
+  text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&');
+
+// A path inside the project: no scheme (nor a drive letter), not from a root, never up.
+export function projectPath(address: string): string | undefined {
+  const path = decodeName(address);
+  if (path === '' || /^[a-z][a-z0-9+.-]*:/i.test(path) || /^[/\\#?]/.test(path)) return undefined;
+  return path.split(/[/\\]/).includes('..') ? undefined : path;
+}
+
+// The words of the HTML outside links, code and buttons: ids of items and bare web addresses are
+// made to open, as in the plain words of the thread.
+function linkWords(html: string, known: ReadonlySet<string>): string {
+  let inside = 0;
+  return html
+    .split(/(<[^>]*>)/)
+    .map((part, at) => {
+      if (at % 2 === 1) {
+        if (/^<(a|code|pre|button)[\s>]/.test(part)) inside += 1;
+        else if (/^<\/(a|code|pre|button)>/.test(part)) inside -= 1;
+        return part;
+      }
+      if (inside > 0) return part;
+      return part
+        .split(/(&quot;|&lt;|&gt;)/)
+        .map((words, index) =>
+          index % 2 === 1
+            ? words
+            : gluePunctuation(piecesOf(words, known))
+                .map((node) => {
+                  if (node.kind === 'text') return node.text;
+                  if (node.kind === 'url') return outside(node.url, node.url);
+                  return `<span class="hb-glue">${node.open ?? ''}<button type="button" class="hb-ref" data-item="${node.id}">${node.id}</button>${node.close ?? ''}</span>`;
+                })
+                .join(''),
+        )
+        .join('');
+    })
+    .join('');
+}
+
+const outside = (href: string, words: string) =>
+  `<a href="${href}" target="_blank" rel="noopener noreferrer">${words}</a>`;
+
+// Only a web or mail address is a link: a relative one would be a dead end inside Otea, so its words
+// stay as words. A picture is drawn only when it is one of the project's; any other address is shown
+// and never loaded.
+function fenceAddresses(html: string, page: AnswerPage): string {
+  return html
+    .replace(/<a href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g, (_, href: string, words: string) =>
+      !/^(https?|mailto):/i.test(href)
+        ? words
+        : // A picture has a press of its own: the address stands beside it, never around it.
+          words.includes('<img ')
+          ? `${words} ${outside(href, href)}`
+          : outside(href, words),
+    )
+    .replace(/<img src="([^"]*)" alt="([^"]*)"[^>]*>/g, (_, src: string, alt: string) => {
+      const path = projectPath(unescapeText(src));
+      if (path === undefined)
+        return src === '' ? alt : `<code>${escapeText(decodeName(unescapeText(src)))}</code>`;
+      const name = alt || escapeText(path.split(/[/\\]/).at(-1) ?? path);
+      return `<button type="button" class="md-pic" data-picture aria-label="${escapeText(page.open(unescapeText(name)))}"><img src="${escapeText(page.picture(path))}" alt="${name}" loading="lazy"></button>`;
+    });
+}
+
+// An assistant's Markdown as the blocks a page draws. Its raw HTML is escaped like any other.
+export function answerBlocks(source: string, page: AnswerPage): AnswerBlock[] {
+  return blocks(source).flatMap(({ table, text, html }): AnswerBlock[] => {
+    const drawn = (raw: string): AnswerBlock => ({
+      kind: 'html',
+      html: linkWords(fenceAddresses(raw, page), page.known),
+    });
+    if (table) return [drawn(html ?? '')];
+    return topBlocks(text).map(
+      (block) =>
+        (block.type === 'codeFenced' ? fenced(block.text) : undefined) ??
+        drawn(softBreaks(commonMark(block.text))),
+    );
   });
 }
 

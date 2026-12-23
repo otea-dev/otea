@@ -17,10 +17,9 @@ export const guide = {
   'guide.news': 'new in this version',
 
   'guide.start.title': 'Start with your assistant',
-  'guide.start.body':
-    'Copy this text and paste it into your agent: it connects by itself and talks to you here.',
-  'guide.start.tip': 'A new conversation works best.',
-  'guide.start.points': 'the text to copy',
+  'guide.start.body': 'Connect your agent on your computer: from then on it talks to you here.',
+  'guide.start.tip': 'It uses your own account and plan.',
+  'guide.start.points': 'how to connect your assistant',
   'guide.start.when': 'Appears in a project with no assistant yet.',
 
   'guide.talk.title': 'Tell it how you work',

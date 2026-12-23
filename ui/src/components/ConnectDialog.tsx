@@ -50,20 +50,25 @@ export function ConnectView({ view }: { view: AgentPromptView | null }) {
       <>
         <h4 data-i="">{t('connect.title')}</h4>
         <div data-i="">
-          <ConnectSteps mode="first" prompt={view.prompt} />
+          <ConnectSteps
+            mode="first"
+            prompt={view.prompt}
+            handExtra={
+              <>
+                {/* The instruction is the agent's, in its terms: whoever wants to read what they paste can. */}
+                <TechDetails>
+                  <p className="cprompt-label">{t('connect.tech.instruction')}</p>
+                  <blockquote className="cprompt">
+                    {view.prompt.split('\n').map((line) => (
+                      <p key={line}>{withCode(line)}</p>
+                    ))}
+                  </blockquote>
+                </TechDetails>
+                <p className="cnote">{t(appearsKey(view))}</p>
+              </>
+            }
+          />
         </div>
-        {/* The instruction is the agent's, in its terms: whoever wants to read what they paste can. */}
-        <TechDetails>
-          <p className="cprompt-label">{t('connect.tech.instruction')}</p>
-          <blockquote className="cprompt">
-            {view.prompt.split('\n').map((line) => (
-              <p key={line}>{withCode(line)}</p>
-            ))}
-          </blockquote>
-        </TechDetails>
-        <p className="cnote" data-i="">
-          {t(appearsKey(view))}
-        </p>
       </>
     );
   const where = whereKey(view);

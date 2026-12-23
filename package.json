@@ -67,6 +67,7 @@
     "esbuild": "0.28.2",
     "fake-indexeddb": "6.2.9",
     "happy-dom": "21.0.4",
+    "mermaid": "11.17.2",
     "micromark": "4.0.3",
     "onnxruntime-web": "1.24.1",
     "parakeet.js": "1.4.4",

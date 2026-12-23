@@ -5,6 +5,16 @@ import type { PhoneOffer } from '../../src/app/phone-offer.ts';
 import type { TopicActResult } from '../../src/app/topics.ts';
 import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
+import type {
+  AgentsLimit,
+  AssistantLink,
+  HarnessCheck,
+  HarnessFound,
+  HarnessId,
+  LinkFailure,
+  LinkMode,
+  Permission,
+} from '../../src/core/assistant-link.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
 import type { DiagramChange, DiagramDoc } from '../../src/core/diagram.ts';
@@ -33,6 +43,7 @@ import type {
   MessageKind,
 } from './conversation.ts';
 import { type Language, t } from './i18n/i18n.ts';
+import { harnessFailure } from './link-words.ts';
 import type { NotifyView } from './notify/offer.ts';
 import { noteRead, readOf } from './offline/sync-state.ts';
 import type { Pending } from './pending.ts';
@@ -240,6 +251,16 @@ export function refusalOf(error: unknown, refused: string): string {
   return refused;
 }
 
+// The harness could not be run: the page says it by the kind of failure and the agent's name.
+export class HarnessFailed extends Error {
+  readonly failure: Omit<LinkFailure, 'at'>;
+
+  constructor(failure: Omit<LinkFailure, 'at'>, message: string) {
+    super(message);
+    this.failure = failure;
+  }
+}
+
 // A form sets its own content type (with the boundary); JSON says it.
 async function post<T>(
   path: string,
@@ -269,6 +290,8 @@ async function post<T>(
     markProjectGone({ id: currentProjectId() ?? '' });
   }
   if ([502, 503, 504].includes(response.status)) throw new Unheard(unreachable());
+  const failure = harnessFailure(body);
+  if (failure) throw new HarnessFailed(failure, serverMessage(body, response.status));
   const refusal = (body as { error?: { details?: { kind?: string } } } | undefined)?.error;
   throw new Refused(serverMessage(body, response.status), refusal?.details?.kind);
 }
@@ -968,6 +991,10 @@ export type AssistantRead = {
   // What decides whether the desk may tell the person there is a phone (src/app/phone-offer.ts):
   // none of it until the server says it.
   phone: PhoneOffer | undefined;
+  // How the assistant is connected and what its harness says (src/core/assistant-link.ts); none from
+  // an older server, which knows only the way by hand.
+  link: AssistantLink | undefined;
+  agents: AgentsLimit | undefined;
   // How the person likes their diagrams, this computer's one answer; none until they say.
   diagramStyle: Style | undefined;
   // What to add to this device's clock to get the PC's (ms): the PC's `now` minus this device's at
@@ -981,6 +1008,8 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     firstOpen?: boolean;
     ownBoards?: boolean;
     phone?: { paired?: boolean; taken?: boolean; notices?: boolean };
+    link?: AssistantLink;
+    agents?: AgentsLimit;
     diagramStyle?: Style;
     now?: string;
   };
@@ -997,10 +1026,48 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     firstOpen: body.firstOpen === true,
     ownBoards: body.ownBoards === true,
     phone: offer,
+    link: body.link,
+    agents: body.agents,
     diagramStyle: body.diagramStyle,
     skew: Number.isNaN(server) ? 0 : server - Date.now(),
   };
 }
+
+// The assistant's connection (src/core/assistant-link.ts lists the routes and who may call each).
+export async function fetchHarnesses(signal: AbortSignal): Promise<HarnessFound[]> {
+  const read = await get('/api/assistant/harnesses', signal);
+  return ((await read.json()) as { harnesses: HarnessFound[] }).harnesses;
+}
+
+export const postLink = (link: { mode: LinkMode; harness?: HarnessId; command?: string }) =>
+  post<{ link: AssistantLink }>('/api/assistant/link', link);
+
+export const postLinkSet = (set: { model?: string; effort?: string; permission?: Permission }) =>
+  post<{ link: AssistantLink }>('/api/assistant/link/set', set);
+
+// `command` is another agent's, to be tried before it is chosen.
+export const postLinkCheck = (
+  harness: HarnessId,
+  kind: HarnessCheck['kind'],
+  command?: string | undefined,
+) =>
+  post<{ check: HarnessCheck }>('/api/assistant/link/check', {
+    harness,
+    kind,
+    ...(command ? { command } : {}),
+  });
+
+export const postLinkRetry = () => post<{ link: AssistantLink }>('/api/assistant/link/retry', {});
+
+export const postAssistantStop = (turn?: string) =>
+  post<{ stopped: boolean }>('/api/assistant/stop', turn === undefined ? {} : { turn });
+
+export const postLinkAnswer = (ask: string, yes: boolean) =>
+  post<{ link: AssistantLink }>(`/api/assistant/asks/${encodeURIComponent(ask)}`, { yes });
+
+// The most agents the assistant may have at work at once; null when the person sets no limit.
+export const postAgentsMax = (max: number | null) =>
+  post<{ max: number | null }>('/api/project/assistant-agents', { max });
 
 // The language the project's assistant and what Otea writes for it speak (the desk's own screen
 // language is another thing), and the person's change of it.
