@@ -235,20 +235,32 @@ button.lk2:hover {
 /* the board a Pedido asks an agent to draft: one line under the title, as the page's other ties */
 .bi-draftline {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  align-items: flex-start;
   column-gap: 7px;
 }
+/* beside the first line, however many the sentence takes */
 .bi-draftline svg {
   flex: none;
-  align-self: center;
   width: 14px;
   height: 14px;
+  margin-top: 4px;
   color: var(--ink-3);
 }
 .bi-draftline b {
   font-weight: 500;
   color: var(--ink);
+}
+.bi-draftline .lnk {
+  color: var(--you-ink);
+  font-style: normal;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--you) 40%, transparent);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 240ms var(--o-drift);
+}
+.bi-draftline .lnk:hover {
+  text-decoration-color: var(--you);
 }
 /* and, folded at the foot of the decision, how the agent hands it in */
 .bi-draft {

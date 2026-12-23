@@ -528,15 +528,14 @@ export function DraftLine({
   return (
     <p className="relln bi-draftline" data-c>
       <Icon name="board" />
+      {/* One run of text, so it wraps as a sentence does. */}
       <span>
         {tx(request.published ? 'bi.request.published' : 'bi.request.board', {
           name: <b>{request.name}</b>,
         })}
-      </span>
-      {request.published ? null : (
-        <>
-          <span className="sep">·</span>
-          <span>
+        {request.published ? null : (
+          <>
+            {' · '}
             {t(
               !request.arrived
                 ? 'bi.request.waiting'
@@ -544,14 +543,17 @@ export function DraftLine({
                   ? 'bi.request.onComputer'
                   : 'bi.request.arrived',
             )}
-          </span>
-        </>
-      )}
-      {link ? (
-        <a className="lnk" href={studioHash({ kind: 'board', board: request.board })}>
-          {t(request.published ? 'bi.request.openPublished' : 'bi.request.open')}
-        </a>
-      ) : null}
+          </>
+        )}
+        {link ? (
+          <>
+            {' '}
+            <a className="lnk" href={studioHash({ kind: 'board', board: request.board })}>
+              {t(request.published ? 'bi.request.openPublished' : 'bi.request.open')}
+            </a>
+          </>
+        ) : null}
+      </span>
     </p>
   );
 }
