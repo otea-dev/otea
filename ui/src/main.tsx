@@ -7,6 +7,7 @@ import '@fontsource/dm-mono/400.css';
 import '@fontsource/dm-mono/500.css';
 import { App } from './App.tsx';
 import { currentProjectId, homeTarget, rememberProject } from './base.ts';
+import { PageBoundary } from './components/PageBoundary.tsx';
 import { PairScreen } from './components/PairScreen.tsx';
 import { holdsWords } from './components/review/unsent.ts';
 import { startLanguage } from './i18n/i18n.ts';
@@ -110,7 +111,11 @@ if (home !== undefined) window.location.replace(home);
 
 const root = document.getElementById('root');
 if (root) {
-  createRoot(root).render(<StrictMode>{pairing ? <PairScreen /> : <App />}</StrictMode>);
+  createRoot(root).render(
+    <StrictMode>
+      <PageBoundary>{pairing ? <PairScreen /> : <App />}</PageBoundary>
+    </StrictMode>,
+  );
 }
 
 // The installed app over HTTPS: opens without the PC, updates itself, sends what was captured

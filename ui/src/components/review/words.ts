@@ -30,10 +30,21 @@ const es: Record<string, Entry> = {
   'cant.large.title': 'Demasiado grande para dibujarlo aquí',
   'cant.large.why':
     '{name} pesa {mb} MB: la revisión no dibuja nada de él y no cuenta como visto. Ábrelo entero.',
+  'cant.large.diff.why':
+    '{name} pesa {mb} MB: la revisión no dibuja nada de él. Cuenta como visto cuando lo descargas.',
+  'progress.unshown': {
+    one: '1 archivo demasiado grande, sin mostrar',
+    other: '{count} archivos demasiado grandes, sin mostrar',
+  },
   'cant.large.open': 'Descargar el archivo',
   'cant.large.earlier': 'Descargar el anterior',
   'cant.failed.why': 'Otea no pudo leer {name}.',
+  'cant.broke.why': 'Otea no pudo mostrar {name}.',
+  'cant.broke.none': 'Otea no pudo mostrar esto.',
   'cant.unseen': 'No cuenta como visto.',
+  'cant.stale.why': 'Otea se actualizó desde que se abrió esta página.',
+  'cant.reload': 'Recargar',
+  'cant.reload.held': 'Guarda o envía antes lo que escribiste: al recargar se perdería.',
   'cant.freed.title': 'Archivo liberado',
   'cant.changed.title': 'No es el archivo entregado',
   'cant.round': 'De la ronda {n}.',
@@ -305,10 +316,21 @@ const en: Record<string, Entry> = {
   'cant.large.title': 'It is too large to draw here',
   'cant.large.why':
     '{name} is {mb} MB: the review draws nothing of it, and it does not count as seen. Open it whole.',
+  'cant.large.diff.why':
+    '{name} is {mb} MB: the review draws nothing of it. It counts as seen once you download it.',
+  'progress.unshown': {
+    one: '1 file too large, not shown',
+    other: '{count} files too large, not shown',
+  },
   'cant.large.open': 'Download the file',
   'cant.large.earlier': 'Download the earlier one',
   'cant.failed.why': 'Otea could not read {name}.',
+  'cant.broke.why': 'Otea could not show {name}.',
+  'cant.broke.none': 'Otea could not show this.',
   'cant.unseen': 'It does not count as seen.',
+  'cant.stale.why': 'Otea was updated since this page was opened.',
+  'cant.reload': 'Reload',
+  'cant.reload.held': 'Save or send what you typed first: reloading would lose it.',
   'cant.freed.title': 'File freed',
   'cant.changed.title': 'Not the file handed in',
   'cant.round': 'From round {n}.',

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { agentsShell } from '../../test/testing-table.ts';
 import { processAlive } from '../app/presence.ts';
 import { migrateRegistry } from '../store/registry.ts';
 import { readServeFile } from './serve-file.ts';
@@ -279,6 +280,8 @@ describe('uninstall', () => {
       expect((await otea('init', '--template', 'none')).code).toBe(0);
       expect(existsSync(join(home, 'registry.db'))).toBe(true);
       asked = [];
+      // Deleting the data is the person's: here they run it, with no agent's name.
+      otea = cliAt(repo.dir);
     });
 
     afterEach(() => {
@@ -287,10 +290,25 @@ describe('uninstall', () => {
     });
 
     const answering = (answer: string): Cli =>
-      cliAt(repo.dir, { OTEA_AGENT: 'claude' }, undefined, undefined, async (question) => {
+      cliAt(repo.dir, {}, undefined, undefined, async (question) => {
         asked.push(question);
         return answer;
       });
+
+    it('is the person’s: a name, or an agent’s harness above it, deletes nothing', async () => {
+      const named = cliAt(repo.dir, { OTEA_AGENT: 'claude' });
+      const shell = cliAt(repo.dir, {}, undefined, undefined, undefined, undefined, false, {
+        listing: agentsShell,
+      });
+
+      for (const agent of [named, shell]) {
+        const refused = await agent('uninstall', '--purge-data', '--yes');
+
+        expect(refused.code, refused.err).toBe(7);
+        expect(refused.err).toContain('an agent never does it');
+      }
+      expect(existsSync(join(home, 'registry.db'))).toBe(true);
+    });
 
     it('keeps the data unless asked, and a no at the prompt keeps it too', async () => {
       expect((await otea('uninstall')).code).toBe(0);
