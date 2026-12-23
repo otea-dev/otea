@@ -1,5 +1,12 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -111,6 +118,78 @@ describe('ending a command’s process group', () => {
 
     expect(left.signals).toBe(1);
   });
+});
+
+// `taskkill` does not throw when it fails or runs out of time: it says so, and what it was to end
+// still has to be. A PATH without it, or with another program under its name, makes it fail.
+describe.runIf(process.platform === 'win32')('a tree whose end taskkill does not do', () => {
+  const sleeper = () =>
+    spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+  const onPath = (path: string, run: () => void) => {
+    const kept = process.env.PATH;
+    process.env.PATH = path;
+    try {
+      run();
+    } finally {
+      process.env.PATH = kept;
+    }
+  };
+
+  it.each(['cannot be run', 'says it failed'])(
+    'is ended by the process handle, when taskkill %s',
+    async (how) => {
+      dir = mkdtempSync(join(tmpdir(), 'otea-taskkill-'));
+      // A program that knows nothing of `/PID` exits saying so.
+      if (how === 'says it failed') {
+        const other = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'where.exe');
+        copyFileSync(other, join(dir, 'taskkill.exe'));
+      }
+      const child = sleeper();
+      try {
+        onPath(how === 'says it failed' ? dir : '', () => endTree(child));
+        await until(() => child.exitCode !== null || child.signalCode !== null, 10_000);
+      } finally {
+        child.kill();
+      }
+    },
+    30_000,
+  );
+
+  // The command's watchdog is what ends its tree once Otea is gone: it is not ended in its place.
+  it('keeps the watchdog, which ends the command once the process that ran it goes', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'otea-run-tree-'));
+    const pidFile = join(dir, 'child-pid').replace(/\\/g, '/');
+    const command = `"${process.execPath}" -e "require('fs').writeFileSync('${pidFile}', String(process.pid)); setTimeout(()=>{}, 60000)"`;
+    const script = join(dir, 'parent.mjs');
+    writeFileSync(
+      script,
+      [
+        `import { runTree } from ${JSON.stringify(RUN_TREE)};`,
+        `const running = runTree(${JSON.stringify(command)}, [], { cwd: ${JSON.stringify(dir)}, timeoutMs: 8000, shell: true });`,
+        // The watchdog started with the PATH: only this process's own taskkill is not found.
+        "process.env.PATH = '';",
+        'await running;',
+        'process.exit(0);',
+      ].join('\n'),
+    );
+    const parent = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', script], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    let pid = 0;
+    try {
+      await until(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8') !== '', 30_000);
+      pid = Number(readFileSync(pidFile, 'utf8'));
+      await until(() => parent.exitCode !== null, 30_000);
+      await until(() => !alive(pid), 15_000);
+    } finally {
+      parent.kill();
+      if (pid > 0 && alive(pid)) process.kill(pid);
+    }
+  }, 90_000);
 });
 
 describe('what a command leaves behind when the process that ran it ends', () => {

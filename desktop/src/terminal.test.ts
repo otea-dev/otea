@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -52,6 +53,27 @@ const envWith = (path: string): NodeJS.ProcessEnv => {
 
 // macOS can miss a process that is being started while the group is signalled: the group here is a
 // stand-in that loses one member at each signal, as such a system would.
+// taskkill says it failed, or could not be run, only to who asks: a PATH without it makes it so.
+describe.runIf(WIN)('a tree whose end taskkill does not do', () => {
+  it('still ends the process that was started', async () => {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    const gone = new Promise((done) => child.once('exit', done));
+    const kept = process.env.PATH;
+    try {
+      process.env.PATH = '';
+      endTree(child.pid);
+      process.env.PATH = kept;
+      await gone;
+    } finally {
+      process.env.PATH = kept;
+      child.kill();
+    }
+  }, 30_000);
+});
+
 describe('ending a process group', () => {
   const group = (members: number) => {
     const left = { members, signals: 0 };
