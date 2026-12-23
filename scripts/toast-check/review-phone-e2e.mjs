@@ -21,6 +21,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
+import { watchFailedViews } from './failed-views.mjs';
 import { toastOverReview } from './over-review.mjs';
 
 const exec = promisify(execFile);
@@ -171,8 +172,9 @@ async function startDesk(port) {
   };
 }
 
+// What a page threw, and every view it showed as failed, at any step.
 const errors = [];
-const watch = (page) => page.on('pageerror', (error) => errors.push(error.message));
+const watch = (page) => watchFailedViews(page, errors);
 const dismiss = async (page) => {
   for (const name of ['Entendido', 'Ahora no']) {
     const button = page.getByRole('button', { name, exact: true }).first();
@@ -187,7 +189,7 @@ async function deskPage(browser, server, scheme) {
     locale: 'es-AR',
   });
   const page = await context.newPage();
-  watch(page);
+  await watch(page);
   await page.goto(server.link);
   await page.locator('.app').waitFor();
   return { context, page };
@@ -211,7 +213,7 @@ async function pairPhone(browser, server, port, desk, scheme) {
     locale: 'es-AR',
   });
   const page = await context.newPage();
-  watch(page);
+  await watch(page);
   await page.goto(`http://${LAN}:${port}/pair#code=${code}`);
   await page.getByRole('button', { name: 'Emparejar este teléfono' }).tap();
   await page.getByRole('button', { name: 'Abrir Otea' }).tap();
@@ -668,12 +670,12 @@ async function main() {
       }
     }
 
-    assert.deepEqual(errors, [], 'a page threw');
+    assert.deepEqual(errors, [], 'a page threw or showed a failed view');
     await desk.context.close();
     console.log('phone review e2e ok');
   } catch (error) {
-    // A page that threw is why a later step finds nothing: said with the step that failed.
-    if (errors.length) console.error(`a page threw: ${errors.join(' | ')}`);
+    // A view that failed is why a later step finds nothing: said with the step that failed.
+    if (errors.length) console.error(`a page failed: ${errors.join(' | ')}`);
     throw error;
   } finally {
     await browser.close();
