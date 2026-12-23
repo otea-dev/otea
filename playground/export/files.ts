@@ -5,6 +5,7 @@ import { writeDiagram } from '../format/diagram.ts';
 import { embedInPng, svgMetadata } from '../format/embed.ts';
 import { type OnRoute, planOf } from '../play/on-route.ts';
 import { frameAt, type Plan, type Timing, timingOf } from '../play/timeline.ts';
+import { say } from '../seams/lang.ts';
 import { gifWriter, paletteOf } from './gif.ts';
 import { fontsReady, type Inside, measureBoxes } from './measure.tsx';
 import { mp4, type Sample } from './mp4.ts';
@@ -37,7 +38,13 @@ const contextOf = (canvas: HTMLCanvasElement, often = false) =>
 
 const blobOf = (canvas: HTMLCanvasElement): Promise<Blob> =>
   new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('El navegador no pudo dibujarlo.')))),
+    canvas.toBlob((b) =>
+      b
+        ? resolve(b)
+        : reject(
+            new Error(say('El navegador no pudo dibujarlo.', 'The browser could not draw it.')),
+          ),
+    ),
   );
 
 // Browsers refuse a canvas past about these.
@@ -331,7 +338,10 @@ async function encoded(
     if (encoder.state !== 'closed') encoder.close();
   }
   if (failed) throw failed;
-  if (!avcc) throw new Error('El navegador no dio los datos del video.');
+  if (!avcc)
+    throw new Error(
+      say('El navegador no dio los datos del video.', 'The browser did not give the video’s data.'),
+    );
   return { samples, avcc };
 }
 
@@ -384,7 +394,10 @@ export async function videoOf(
     return { blob: new Blob([file], { type: 'video/mp4' }), ext: 'mp4' };
   }
   const type = RECORDED.find((t) => MediaRecorder.isTypeSupported(t));
-  if (!type) throw new Error('Este navegador no puede grabar video.');
+  if (!type)
+    throw new Error(
+      say('Este navegador no puede grabar video.', 'This browser cannot record video.'),
+    );
   const blob = await recorded(movie, type, progress, signal);
   return { blob, ext: type.includes('mp4') ? 'mp4' : 'webm' };
 }

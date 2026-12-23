@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Box } from '../../ui/src/diagram-live/Box.tsx';
 import type { Picture } from '../app/view.ts';
+import { language } from '../seams/words.ts';
 
 export type Words = { text: string; x: number; y: number; width: number };
 export type Font = {
@@ -139,7 +140,7 @@ export function measureBoxes(picture: Picture): Map<string, Inside> {
       const [line] = linesOf(kind);
       if (line)
         read.kind = {
-          text: line.text.toLocaleUpperCase('es'),
+          text: line.text.toLocaleUpperCase(language()),
           x: line.rect.x - base.x,
           y: line.rect.y - base.y + ascentOf(font),
           width: 0,

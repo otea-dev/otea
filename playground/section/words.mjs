@@ -6,7 +6,7 @@ export const PAGES = {
     home: 'ver.en.html',
     section: 'diagrams.en.html',
     guide: 'guide.en.html',
-    play: 'probar.html?lang=en',
+    play: 'try.en.html',
   },
 };
 

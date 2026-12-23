@@ -1,7 +1,8 @@
-// Stands where the canvas asks Otea's i18n for its words: the same ones, in Spanish (in English too
-// for those the site's figure shows).
+// Stands where the canvas asks Otea's i18n for its words: the same ones, in the page's language.
 
-const WORDS: Record<string, string> = {
+import { english } from './lang.ts';
+
+const SPANISH: Record<string, string> = {
   'live.newBox': 'Caja nueva',
   'live.listEdges': 'Flechas',
   'live.edgeWords': 'Texto de la flecha',
@@ -88,22 +89,96 @@ const WORDS: Record<string, string> = {
   'style.hint': 'Elige una caja para cambiar solo esa.',
 };
 
-// What the drawing of the English page shows: the playground itself is in Spanish only.
 const ENGLISH: Record<string, string> = {
+  'live.newBox': 'New box',
+  'live.listEdges': 'Arrows',
+  'live.edgeWords': 'Text of the arrow',
+  'live.hand.from': 'Start of the arrow, on {name}. Move it with the arrow keys.',
+  'live.hand.to': 'End of the arrow, on {name}. Move it with the arrow keys.',
+  'live.hand.run': 'Stretch {at} of {of}. Move it with the arrow keys.',
+  'live.hand.break': 'New turn on stretch {at} of {of}. Drag it or use the arrow keys.',
+  'live.hand.turn': 'Turn {at} of {of}. Arrow keys to move it, Delete to take it out.',
+  'live.hand.label': 'Text of the arrow. Slide it with the arrow keys.',
+  'live.hand.auto': 'Back to automatic',
+  'live.hand.needed': 'That turn cannot be taken out: the arrow needs it to arrive.',
+  'live.boxName': 'Name of the box',
+  'live.map': 'Map: tap to go there',
+  'live.card.towards': ' to ',
+  'live.was': 'was: {what}',
   'live.mark.added': 'new',
+  'live.mark.removed': 'removed',
   'live.mark.changed': 'changed',
+  'live.mine.removed': 'remove',
+  'live.mine.new': 'your new box',
+  'live.mine.moved': 'change zone',
+  'live.mine.renamed': 'rename',
   'live.kind.client': 'Client',
   'live.kind.person': 'Person',
+  'live.kind.phone': 'Mobile app',
   'live.kind.service': 'Service',
+  'live.kind.worker': 'Worker',
+  'live.kind.schedule': 'Scheduled task',
+  'live.kind.store': 'Data',
   'live.kind.queue': 'Queue',
+  'live.kind.files': 'Files',
   'live.kind.external': 'External',
+  'live.kind.ai': 'AI',
+  'live.kind.security': 'Security',
+  'live.kind.other': 'Box',
+  'look.title': 'Look',
+  'look.colour': 'colour',
+  'look.shape': 'shape',
+  'look.icon': 'icon',
+  'look.icons': 'Icons',
+  'look.findIcon': 'Find an icon',
+  'look.noIcon': 'No icon',
+  'look.noIconFound': 'No icon has that name.',
+  'look.mixed': 'mixed',
+  'look.noColour': 'No colour',
+  'look.line': 'line',
+  'look.width': 'weight',
+  'look.line.solid': 'Solid',
+  'look.line.dashed': 'Dashed',
+  'look.line.dotted': 'Dotted',
+  'look.width.thin': 'Thin',
+  'look.width.thick': 'Thick',
+  'look.hue.amber': 'Amber',
+  'look.hue.copper': 'Copper',
+  'look.hue.rose': 'Rose',
+  'look.hue.plum': 'Plum',
+  'look.hue.violet': 'Violet',
+  'look.hue.teal': 'Teal',
+  'look.hue.olive': 'Olive',
+  'look.hue.slate': 'Slate',
+  'look.shape.rect': 'Rectangle',
+  'look.shape.rounded': 'Rounded',
+  'look.shape.pill': 'Pill',
+  'look.shape.diamond': 'Diamond',
+  'look.shape.ellipse': 'Ellipse',
+  'look.shape.hexagon': 'Hexagon',
+  'look.shape.drum': 'Cylinder',
+  'look.shape.queue': 'Queue',
+  'look.shape.document': 'Document',
+  'look.shape.note': 'Note',
+  'look.original': 'Back to the original',
+  'style.button': 'Style',
+  'style.title': 'Diagram style',
+  'style.close': 'Close the style',
+  'style.sober': 'Plain',
+  'style.coloured': 'Coloured',
+  'style.boxes': 'boxes',
+  'style.byKind': 'By what they are',
+  'style.alike': 'All alike',
+  'style.icons': 'icons',
+  'style.withIcons': 'Yes',
+  'style.withoutIcons': 'No',
+  'style.hint': 'Choose a box to change only that one.',
 };
-const english = typeof document !== 'undefined' && document.documentElement.lang === 'en';
 
 export function t(key: string, values: Record<string, string | number> = {}): string {
-  const table = english && Object.hasOwn(ENGLISH, key) ? ENGLISH : WORDS;
+  const table = english ? ENGLISH : SPANISH;
   const said = Object.hasOwn(table, key) ? (table[key] as string) : key;
   return said.replace(/\{(\w+)\}/g, (all, name: string) => String(values[name] ?? all));
 }
 
-export const language = (): 'es' => 'es';
+export const language = (): 'es' | 'en' => (english ? 'en' : 'es');

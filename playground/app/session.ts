@@ -164,6 +164,12 @@ export function keep(store: Store, s: Session): boolean {
   }
 }
 
+// Whether this diagram is that one, not a thing of it touched.
+export function untouched(doc: Diagram, example: Diagram): boolean {
+  const came = readDiagram(writeDiagram(sessionOf(example).doc, 0));
+  return came.ok && writeDiagram(came.diagram, 0) === writeDiagram(doc, 0);
+}
+
 export function kept(store: Store): Session | undefined {
   try {
     const raw = JSON.parse(store.getItem(KEY) ?? 'null') as { file?: unknown; text?: unknown };

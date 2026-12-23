@@ -18,10 +18,11 @@ import {
   videoOf,
 } from '../export/files.ts';
 import type { Theme } from '../export/palette.ts';
-import { writeDiagram } from '../format/diagram.ts';
+import { DEFAULT_STYLE, type Diagram, writeShared } from '../format/diagram.ts';
 import { fullMermaid, writeMermaid } from '../format/mermaid-write.ts';
 import { onRoute } from '../play/on-route.ts';
 import { Button, Icon, Seg } from '../seams/controls.tsx';
+import { say } from '../seams/lang.ts';
 import { copy, save, slug } from './browser.ts';
 import { RouteChooser, type Speed } from './RoutePanel.tsx';
 import { HOME } from './site.tsx';
@@ -30,10 +31,60 @@ import { dress, type Picture } from './view.ts';
 // The widest side of a film of a route.
 const WIDE = 1600;
 
-export const weight = (bytes: number): string =>
-  bytes >= 1024 * 1024
-    ? `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+export const weight = (bytes: number): string => {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const mb = (bytes / 1024 / 1024).toFixed(1);
+  return `${say(mb.replace('.', ','), mb)} MB`;
+};
+
+// Otea reads no diagram file over this, nor zones deeper than six.
+const OTEA_BYTES = 256 * 1024;
+
+function depth(doc: Diagram, zone: string | undefined): number {
+  const up = doc.zones.find((z) => z.id === zone);
+  return up ? 1 + depth(doc, up.parent) : 0;
+}
+
+// The file as it is handed over: without its indents when only that way is it small enough.
+function shared(doc: Diagram): { text: string; big: boolean; deep: boolean } {
+  const bytes = (s: string) => new TextEncoder().encode(s).length;
+  let text = writeShared(doc);
+  if (bytes(text) > OTEA_BYTES) text = writeShared(doc, 0);
+  return {
+    text,
+    big: bytes(text) > OTEA_BYTES,
+    deep: doc.zones.some((z) => depth(doc, z.id) > 6),
+  };
+}
+
+// What the file holds that Otea has no field for, said beside its button: nothing is lost without
+// being told.
+export function onlyHere(doc: Diagram): string {
+  const { big, deep } = shared(doc);
+  if (big || deep)
+    return say(
+      `Otea no va a leer este archivo: ${big ? 'pesa más de 256 KB' : 'tiene más de 6 zonas una dentro de otra'}. Aquí se abre igual.`,
+      `Otea will not read this file: ${big ? 'it is over 256 KB' : 'it nests more than 6 zones'}. It still opens here.`,
+    );
+  const restyled =
+    (['colour', 'kinds', 'icons'] as const).some((k) => doc.style[k] !== DEFAULT_STYLE[k]) ||
+    doc.edges.some((e) => e.width || e.headless || e.color === 'none') ||
+    doc.nodes.some((n) => n.color === 'none' || n.icon === 'none');
+  const walks = doc.routes.length;
+  const parts = [
+    say('los lugares', 'positions'),
+    Object.keys(doc.paths).length ? say('las flechas a mano', 'hand-shaped arrows') : '',
+    walks > 1 ? say('los recorridos', 'walkthroughs') : '',
+    walks === 1 ? say('el recorrido', 'the walkthrough') : '',
+    restyled ? say('parte del estilo', 'some of the style') : '',
+  ].filter(Boolean);
+  const last = parts.pop() as string;
+  const list = parts.length ? `${parts.join(', ')} ${say('y', 'and')} ${last}` : last;
+  return say(
+    `Otea lee cajas, flechas y zonas; ${list} solo se ven al abrirlo aquí.`,
+    `Otea reads boxes, arrows and zones; ${list} only show when you open it here.`,
+  );
+}
 
 type Films = {
   gif: Ready;
@@ -106,10 +157,11 @@ export function DownloadPanel(props: Props) {
     try {
       onSaid(await make(mine.signal, (done, total) => setProgress({ what, part: done / total })));
     } catch (e) {
+      const why = e instanceof Error ? e.message : say('algo falló', 'something failed');
       onSaid(
         e instanceof Cancelled
-          ? 'Cancelado.'
-          : `No se pudo: ${e instanceof Error ? e.message : 'algo falló'}`,
+          ? say('Cancelado.', 'Cancelled.')
+          : say(`No se pudo: ${why}`, `It could not be done: ${why}`),
       );
     } finally {
       setProgress(undefined);
@@ -120,7 +172,7 @@ export function DownloadPanel(props: Props) {
     run(`PNG ${scale}x`, async () => {
       const made = await pngOf(picture, look, scale);
       save(made.blob, `${name}@${scale}x.png`);
-      return `PNG de ${made.width} × ${made.height} (${weight(made.blob.size)}).`;
+      return `PNG ${say('de', 'of')} ${made.width} × ${made.height} (${weight(made.blob.size)}).`;
     });
   const svg = () =>
     run('SVG', async () => {
@@ -132,52 +184,60 @@ export function DownloadPanel(props: Props) {
     run('GIF', async (signal, step) => {
       if (!films) return '';
       const bytes = await gifOf(films.gif, step, signal);
-      save(new Blob([bytes], { type: 'image/gif' }), `${name}-recorrido.gif`);
-      return `GIF de ${films.gif.width} × ${films.gif.height} (${weight(bytes.length)}).`;
+      save(new Blob([bytes], { type: 'image/gif' }), `${name}-${say('recorrido', 'walk')}.gif`);
+      return `GIF ${say('de', 'of')} ${films.gif.width} × ${films.gif.height} (${weight(bytes.length)}).`;
     });
   const video = () =>
     run('Video', async (signal, step) => {
       if (!films) return '';
       const made = await videoOf(films.video, step, signal);
-      save(made.blob, `${name}-recorrido.${made.ext}`);
+      save(made.blob, `${name}-${say('recorrido', 'walk')}.${made.ext}`);
       return `Video ${made.ext.toUpperCase()} (${weight(made.blob.size)}).`;
     });
   const file = () =>
-    save(new Blob([writeDiagram(doc)], { type: 'application/json' }), `${name}.diagrama.json`);
+    save(new Blob([shared(doc).text], { type: 'application/json' }), `${name}.diagram.json`);
   const mermaid = () => fullMermaid(text || writeMermaid(doc, dress), doc, dress);
 
   const film = (ready: Ready, bytes: number | undefined) =>
     `${ready.width} × ${ready.height} · ${ready.seconds.toFixed(0)} s · ${
-      bytes === undefined ? 'calculando el peso' : `cerca de ${weight(bytes)}`
+      bytes === undefined
+        ? say('calculando el peso', 'working out the size')
+        : `${say('cerca de', 'about')} ${weight(bytes)}`
     }`;
+  const preparing = say('Preparando', 'Getting ready');
 
   return (
-    <section className="pg-card dl-float" aria-label="Descargar">
+    <section className="pg-card dl-float" aria-label={say('Descargar', 'Download')}>
       <header>
-        <h2>Descargar</h2>
-        <button type="button" className="dl-x" aria-label="Cerrar" onClick={onClose}>
+        <h2>{say('Descargar', 'Download')}</h2>
+        <button
+          type="button"
+          className="dl-x"
+          aria-label={say('Cerrar', 'Close')}
+          onClick={onClose}
+        >
           <Icon name="close" />
         </button>
       </header>
       <div className="pg-body">
-        <h3>Imagen</h3>
+        <h3>{say('Imagen', 'Picture')}</h3>
         <Seg
           well
-          label="Tema"
+          label={say('Tema', 'Theme')}
           value={theme}
           options={[
-            { value: 'light', label: 'Claro' },
-            { value: 'dark', label: 'Oscuro' },
+            { value: 'light', label: say('Claro', 'Light') },
+            { value: 'dark', label: say('Oscuro', 'Dark') },
           ]}
           onChange={setTheme}
         />
         <Seg
           well
-          label="Fondo"
+          label={say('Fondo', 'Background')}
           value={background ? 'yes' : 'no'}
           options={[
-            { value: 'yes', label: 'Con fondo' },
-            { value: 'no', label: 'Sin fondo' },
+            { value: 'yes', label: say('Con fondo', 'With ground') },
+            { value: 'no', label: say('Sin fondo', 'Transparent') },
           ]}
           onChange={(v) => setBackground(v === 'yes')}
         />
@@ -192,10 +252,13 @@ export function DownloadPanel(props: Props) {
           </Button>
         </div>
         <p className="pg-hint">
-          Llevan el diagrama dentro: se pueden abrir aquí y seguir editando.
+          {say(
+            'Llevan el diagrama dentro: se pueden abrir aquí y seguir editando.',
+            'They carry the diagram inside: open them here and keep editing.',
+          )}
         </p>
 
-        <h3>Recorrido en movimiento</h3>
+        <h3>{say('Recorrido en movimiento', 'The walkthrough, moving')}</h3>
         {playable ? (
           <>
             {doc.routes.length > 1 ? (
@@ -206,10 +269,15 @@ export function DownloadPanel(props: Props) {
                 <Icon name="download" />
                 GIF
               </Button>
-              <span data-film="gif">{films ? film(films.gif, films.gifBytes) : 'Preparando'}</span>
+              <span data-film="gif">{films ? film(films.gif, films.gifBytes) : preparing}</span>
             </div>
             {films && !films.kind ? (
-              <p className="pg-hint">Este navegador no puede grabar video. El GIF sí funciona.</p>
+              <p className="pg-hint">
+                {say(
+                  'Este navegador no puede grabar video. El GIF sí funciona.',
+                  'This browser cannot record video. The GIF works.',
+                )}
+              </p>
             ) : (
               <div className="pg-film">
                 <Button size="sm" disabled={!films || !!progress} onClick={video}>
@@ -217,29 +285,36 @@ export function DownloadPanel(props: Props) {
                   {films?.kind?.ext === 'webm' ? 'WebM' : 'MP4'}
                 </Button>
                 <span data-film="video">
-                  {films ? film(films.video, films.videoBytes) : 'Preparando'}
+                  {films ? film(films.video, films.videoBytes) : preparing}
                 </span>
               </div>
             )}
           </>
         ) : (
           <p className="pg-hint">
-            Arma un recorrido de dos pasos o más y aquí sale en GIF y video.
+            {say(
+              'Arma un recorrido de dos pasos o más y aquí sale en GIF y video.',
+              'Set up a walkthrough of two steps or more and get it here as GIF and video.',
+            )}
           </p>
         )}
 
-        <h3>El diagrama</h3>
+        <h3>{say('El diagrama', 'The diagram')}</h3>
         <div className="pg-row">
           <Button size="sm" onClick={file}>
-            Archivo completo (JSON)
+            {say('Archivo completo (JSON)', 'Full file (JSON)')}
           </Button>
           <Button
             size="sm"
             onClick={async () =>
-              onSaid((await copy(mermaid())) ? 'Mermaid copiado.' : 'No se pudo copiar.')
+              onSaid(
+                (await copy(mermaid()))
+                  ? say('Mermaid copiado.', 'Mermaid copied.')
+                  : say('No se pudo copiar.', 'It could not be copied.'),
+              )
             }
           >
-            Copiar Mermaid
+            {say('Copiar Mermaid', 'Copy Mermaid')}
           </Button>
           <Button
             size="sm"
@@ -248,21 +323,29 @@ export function DownloadPanel(props: Props) {
             Mermaid (.mmd)
           </Button>
         </div>
+        <p className="pg-hint">{onlyHere(doc)}</p>
 
         {/* The one place the page says what Otea is, to somebody who came for the diagram. */}
         <p className="pg-otea">
-          En Otea, tus agentes te entregan diagramas como este y los revisas antes de aprobar.{' '}
+          {say(
+            'En Otea, tus agentes te entregan diagramas como este y los revisas antes de aprobar.',
+            'In Otea, your agents hand you diagrams like this one and you review them before approving.',
+          )}{' '}
           <a className="pg-link" href={HOME}>
-            Ver qué es Otea
+            {say('Ver qué es Otea', 'See what Otea is')}
           </a>
         </p>
       </div>
       {progress ? (
         <footer className="pg-progress">
           <span>{progress.what}</span>
-          <progress value={progress.part} max={1} aria-label={`Creando ${progress.what}`} />
+          <progress
+            value={progress.part}
+            max={1}
+            aria-label={say(`Creando ${progress.what}`, `Making ${progress.what}`)}
+          />
           <Button size="sm" variant="text" onClick={() => abort.current?.abort()}>
-            Cancelar
+            {say('Cancelar', 'Cancel')}
           </Button>
         </footer>
       ) : null}

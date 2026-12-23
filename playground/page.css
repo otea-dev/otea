@@ -222,6 +222,40 @@ svg.ic {
   background: var(--hov);
   color: var(--ink);
 }
+/* the site's switch between the page's languages */
+.pg-langs {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  margin-left: 4px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--well);
+  font: 400 11px / 1 var(--mono);
+  letter-spacing: 0.04em;
+}
+.pg-name .pg-langs.dl-float {
+  position: static;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.pg-langs a {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 24px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  text-decoration: none;
+}
+.pg-langs a:hover {
+  color: var(--ink);
+}
+.pg-langs a[aria-current] {
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--rule-2);
+  color: var(--ink);
+}
 .pg-name input {
   min-width: 0;
   max-width: 34vw;
@@ -807,6 +841,18 @@ svg.ic {
   .pg-play .seg2 {
     display: none;
   }
+  /* the walkthrough and the code keep their icons: the diagram's name needs the room */
+  .pg-actions .btn:has(.pg-word):not(.primary) {
+    width: 40px;
+    padding: 0;
+  }
+  .pg-actions .btn:not(.primary) .pg-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 @media (max-width: 920px) {
   .pg-name input {
@@ -967,6 +1013,13 @@ svg.ic {
     color: var(--ink);
     font: 500 13px var(--sans);
     text-decoration: none;
+  }
+  .pg-ways .pg-langs.dl-float {
+    margin-left: 0;
+    padding: 0 3px;
+  }
+  .pg-langs a {
+    height: 34px;
   }
   .pg-toast {
     z-index: 7;

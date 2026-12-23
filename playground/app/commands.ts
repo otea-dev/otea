@@ -15,6 +15,7 @@ import {
   type Route,
 } from '../format/diagram.ts';
 import { extend, hop } from '../play/route.ts';
+import { say } from '../seams/lang.ts';
 
 const whole = (p: Point): Point => ({ x: Math.round(p.x), y: Math.round(p.y) });
 
@@ -57,9 +58,18 @@ export function reconnect(
   if (!now || now[end] === box) return { doc };
   const next = { ...now, [end]: box };
   if (next.from === next.to)
-    return { doc, why: 'Una flecha no puede empezar y terminar en la misma caja.' };
+    return {
+      doc,
+      why: say(
+        'Una flecha no puede empezar y terminar en la misma caja.',
+        'An arrow cannot start and end in the same box.',
+      ),
+    };
   if (doc.edges.some((e) => e.id !== edge && e.from === next.from && e.to === next.to))
-    return { doc, why: 'Esas dos cajas ya están unidas así.' };
+    return {
+      doc,
+      why: say('Esas dos cajas ya están unidas así.', 'Those two boxes are already joined so.'),
+    };
   const label = doc.paths[edge]?.label;
   return {
     doc: setPath(
@@ -79,7 +89,7 @@ export function intoZone(doc: Diagram, box: string, zone: string, at: Point): Di
 
 export function addBox(doc: Diagram, at: Point, label: string): { doc: Diagram; id: string } {
   if (doc.nodes.length >= LIMITS.nodes) return { doc, id: '' };
-  const id = idMaker([...doc.nodes, ...doc.zones].map((x) => x.id))(undefined, 'caja');
+  const id = idMaker([...doc.nodes, ...doc.zones].map((x) => x.id))(undefined, say('caja', 'box'));
   return {
     id,
     doc: {

@@ -2,6 +2,7 @@
 // While it is written only what changed in the text changes the drawing, so what Mermaid cannot say
 // (positions, icons, routes, a finer shape) stays with its box.
 
+import { say } from '../seams/lang.ts';
 import {
   type Box,
   clean,
@@ -87,7 +88,11 @@ export const WHOLE = /^\s*%%\s*otea\s+\d/m;
 export function openMermaid(text: string): Applied {
   const p = readMermaid(text);
   if (p.problems.length) return { ok: false, problems: p.problems };
-  if (!p.nodes.size) return { ok: false, problems: [{ line: 1, text: 'no tiene ninguna caja' }] };
+  if (!p.nodes.size)
+    return {
+      ok: false,
+      problems: [{ line: 1, text: say('no tiene ninguna caja', 'it has no box') }],
+    };
   const meta = metaOf(text);
   const nth = new Map<string, number>();
   const hands: Entry = {};
@@ -161,7 +166,10 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
       problems: [
         {
           line: line + 1,
-          text: `«${clean(refused, 30)}» no sirve de nombre: usa letras sin tilde, números o _`,
+          text: say(
+            `«${clean(refused, 30)}» no sirve de nombre: usa letras sin tilde, números o _`,
+            `“${clean(refused, 30)}” does not work as a name: use plain letters, digits or _`,
+          ),
         },
       ],
     };
@@ -256,7 +264,8 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
   if (renamed) {
     const { old, young } = renamed;
     const at = nodes.indexOf(young);
-    nodes[at] = { ...old, id: young.id, ...(young.zone ? { zone: young.zone } : {}) };
+    const { said: _, ...look } = old;
+    nodes[at] = { ...look, id: young.id, ...(young.zone ? { zone: young.zone } : {}) };
     if (!young.zone) delete nodes[at]?.zone;
     const p = positions[old.id];
     if (p) positions[young.id] = p;
@@ -270,8 +279,13 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
   routes = routes.map((r) => ({ ...r, steps: r.steps.filter((s) => ids.has(s.box)) }));
 
   const zones = b.zones.map(({ parent, ...z }) => {
-    const color = doc.zones.find((q) => q.id === z.id)?.color;
-    return { ...z, ...(parent ? { parent } : {}), ...(color ? { color } : {}) };
+    const had = doc.zones.find((q) => q.id === z.id);
+    return {
+      ...z,
+      ...(parent ? { parent } : {}),
+      ...(had?.color ? { color: had.color } : {}),
+      ...(had?.said ? { said: had.said } : {}),
+    };
   });
   return {
     ok: true,
@@ -307,7 +321,10 @@ function unread(text: string): Problem | undefined {
     } catch {
       // Said below.
     }
-    return { line: i + 1, text: 'esa línea de posiciones no se entiende' };
+    return {
+      line: i + 1,
+      text: say('esa línea de posiciones no se entiende', 'that line of positions cannot be read'),
+    };
   }
   return undefined;
 }
@@ -328,9 +345,24 @@ function sameNames(read: Diagram, doc: Diagram): Diagram {
     const id = had?.id ?? newId(undefined, 'f');
     const hand = read.paths[e.id];
     if (hand) paths[id] = hand;
-    return { ...e, id };
+    return { ...e, id, ...(had?.said ? { said: had.said } : {}) };
   });
-  return { ...read, edges, paths };
+  // What Mermaid has no words for stays with its box and its zone.
+  const boxes = new Map(doc.nodes.map((n) => [n.id, n]));
+  const nodes = read.nodes.map((n) => {
+    const { description, files, said } = boxes.get(n.id) ?? {};
+    return {
+      ...n,
+      ...(description ? { description } : {}),
+      ...(files ? { files } : {}),
+      ...(said ? { said } : {}),
+    };
+  });
+  const zones = read.zones.map((z) => {
+    const said = doc.zones.find((q) => q.id === z.id)?.said;
+    return said ? { ...z, said } : z;
+  });
+  return { ...read, nodes, zones, edges, paths };
 }
 
 const headOf = (text: string) => stripMeta(text).trimEnd();

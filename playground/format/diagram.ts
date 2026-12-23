@@ -14,6 +14,7 @@ import {
   SHAPES,
 } from '../../src/core/diagram-look.ts';
 import { type Hand, MAX_VIA, type Port } from '../../ui/src/diagram-live/hand.ts';
+import { say } from '../seams/lang.ts';
 
 export const FORMAT = 'otea-diagram';
 // 2 adds `paths`: arrows shaped by hand. A file of version 1 opens as it is.
@@ -32,6 +33,10 @@ export const LIMITS = {
   label: 120,
   words: 200,
   id: 64,
+  // What a box says of itself for whoever reads the file: kept, not drawn.
+  description: 1000,
+  files: 20,
+  path: 300,
 } as const;
 export const IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -45,6 +50,10 @@ export type Box = {
   // 'none' takes away what the kind would give.
   color?: Hue | 'none';
   icon?: IconName | 'none';
+  description?: string;
+  files?: string[];
+  // The id it came with, when this page could not take that one.
+  said?: string;
 };
 
 export type Link = {
@@ -57,9 +66,10 @@ export type Link = {
   line?: Line;
   width?: 'thick';
   headless?: true;
+  said?: string;
 };
 
-export type Zone = { id: string; label: string; parent?: string; color?: Hue };
+export type Zone = { id: string; label: string; parent?: string; color?: Hue; said?: string };
 
 export type Style = { colour: boolean; kinds: boolean; icons: boolean };
 
@@ -210,25 +220,45 @@ const over = (v: unknown, max: number) => Array.isArray(v) && v.length > max;
 
 // An object already parsed from JSON, as a diagram.
 export function diagramOf(raw: unknown): Read {
-  if (!isEntry(raw)) return { ok: false, why: 'El archivo no tiene un diagrama.' };
-  // Otea's own agent files say `"format": 1`; they open as they are.
+  const nothing = () => say('El archivo no tiene un diagrama.', 'The file holds no diagram.');
+  if (!isEntry(raw)) return { ok: false, why: nothing() };
+  // Otea's own format says `"format": 1`: agents write it and so does «Archivo completo».
   const agent = raw.format === 1;
   if (!agent) {
-    if (raw.format !== FORMAT) return { ok: false, why: 'El archivo no tiene un diagrama.' };
+    if (raw.format !== FORMAT) return { ok: false, why: nothing() };
     if (typeof raw.version !== 'number' || raw.version < 1)
-      return { ok: false, why: 'El archivo no dice de qué versión es.' };
+      return {
+        ok: false,
+        why: say(
+          'El archivo no dice de qué versión es.',
+          'The file does not say what version it is.',
+        ),
+      };
     if (raw.version > VERSION)
       return {
         ok: false,
-        why: 'Lo hizo una versión más nueva de esta página y no se puede abrir.',
+        why: say(
+          'Lo hizo una versión más nueva de esta página y no se puede abrir.',
+          'A newer version of this page made it and it cannot be opened.',
+        ),
       };
   }
-  if (over(raw.nodes, LIMITS.nodes))
-    return { ok: false, why: `Tiene más de ${LIMITS.nodes} cajas.` };
-  if (over(raw.edges, LIMITS.edges))
-    return { ok: false, why: `Tiene más de ${LIMITS.edges} flechas.` };
-  if (over(raw.zones, LIMITS.zones))
-    return { ok: false, why: `Tiene más de ${LIMITS.zones} zonas.` };
+  const many = (max: number, es: string, en: string): Read => ({
+    ok: false,
+    why: say(`Tiene más de ${max} ${es}.`, `It has more than ${max} ${en}.`),
+  });
+  if (over(raw.nodes, LIMITS.nodes)) return many(LIMITS.nodes, 'cajas', 'boxes');
+  if (over(raw.edges, LIMITS.edges)) return many(LIMITS.edges, 'flechas', 'arrows');
+  if (over(raw.zones, LIMITS.zones)) return many(LIMITS.zones, 'zonas', 'zones');
+
+  // The id a thing came with: the one an Otea file names it by, or the one kept from such a file.
+  const cameAs = (entry: Entry, id: string): string | undefined => {
+    const said = clean(agent ? entry.id : entry.said, LIMITS.id);
+    return said !== id && /^[\p{L}\p{N}_.:#>-]+$/u.test(said) ? said : undefined;
+  };
+  // What Otea's format has no name for, said beside: see `writeShared`.
+  const without = (entry: Entry, key: string): 'none' | undefined =>
+    Array.isArray(entry.without) && entry.without.includes(key) ? 'none' : undefined;
 
   const doc = emptyDiagram();
   doc.title = clean(raw.title, LIMITS.label);
@@ -243,6 +273,7 @@ export function diagramOf(raw: unknown): Read {
     const zone: Zone = { id, label: clean(z.label, LIMITS.label) || said };
     set(zone, 'color', oneOf(z.color, HUES));
     set(zone, 'parent', clean(z.parent, LIMITS.id) || undefined);
+    set(zone, 'said', cameAs(z, id));
     doc.zones.push(zone);
   }
   // Parents by their new names; a circle or a stranger is left out.
@@ -274,11 +305,24 @@ export function diagramOf(raw: unknown): Read {
     set(box, 'status', clean(n.status, 40) || undefined);
     set(box, 'zone', zoneNames.get(clean(n.zone, LIMITS.id)));
     set(box, 'shape', oneOf(n.shape, SHAPES));
-    set(box, 'color', oneOf(n.color, HUE_OR_NONE));
-    set(box, 'icon', oneOf(n.icon, ICON_OR_NONE));
+    set(box, 'color', oneOf(n.color, HUE_OR_NONE) ?? without(n, 'color'));
+    set(box, 'icon', oneOf(n.icon, ICON_OR_NONE) ?? without(n, 'icon'));
+    set(box, 'description', clean(n.description, LIMITS.description) || undefined);
+    const paths = Array.isArray(n.files)
+      ? n.files
+          .slice(0, LIMITS.files)
+          .map((f) => clean(f, LIMITS.path))
+          .filter(Boolean)
+      : [];
+    if (paths.length) box.files = paths;
+    set(box, 'said', cameAs(n, id));
     doc.nodes.push(box);
   }
-  if (!doc.nodes.length) return { ok: false, why: 'El diagrama no tiene ninguna caja.' };
+  if (!doc.nodes.length)
+    return {
+      ok: false,
+      why: say('El diagrama no tiene ninguna caja.', 'The diagram has no box.'),
+    };
 
   const edgeId = idMaker();
   const edgeNames = new Map<string, Link>();
@@ -291,10 +335,11 @@ export function diagramOf(raw: unknown): Read {
     if (said && !edgeNames.has(said)) edgeNames.set(said, link);
     set(link, 'label', clean(e.label, LIMITS.label) || undefined);
     set(link, 'style', oneOf(e.style, ['sync', 'async', 'secret'] as const));
-    set(link, 'color', oneOf(e.color, HUE_OR_NONE));
+    set(link, 'color', oneOf(e.color, HUE_OR_NONE) ?? without(e, 'color'));
     set(link, 'line', oneOf(e.line, LINES));
     if (e.width === 'thick') link.width = 'thick';
     if (e.headless === true || e.arrow === 'none') link.headless = true;
+    set(link, 'said', cameAs(e, link.id));
     doc.edges.push(link);
   }
 
@@ -335,7 +380,7 @@ export function diagramOf(raw: unknown): Read {
   for (const r of list(raw.routes, LIMITS.routes)) {
     const route: Route = {
       id: routeId(clean(r.id, LIMITS.id) || undefined, 'r'),
-      name: clean(r.name, LIMITS.label) || 'Recorrido',
+      name: clean(r.name, LIMITS.label) || say('Recorrido', 'Walkthrough'),
       icon: oneOf(r.icon, ICONS) ?? 'package',
       mode: r.mode === 'pulse' ? 'pulse' : 'icon',
       steps: [],
@@ -353,17 +398,109 @@ export function diagramOf(raw: unknown): Read {
 }
 
 export function readDiagram(text: string): Read {
-  if (text.length > LIMITS.bytes) return { ok: false, why: 'El archivo es demasiado grande.' };
+  if (text.length > LIMITS.bytes)
+    return {
+      ok: false,
+      why: say('El archivo es demasiado grande.', 'The file is too large.'),
+    };
   let raw: unknown;
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
-    return { ok: false, why: 'El archivo no se puede leer: no es JSON válido.' };
+    return {
+      ok: false,
+      why: say(
+        'El archivo no se puede leer: no es JSON válido.',
+        'The file cannot be read: it is not valid JSON.',
+      ),
+    };
   }
   return diagramOf(raw);
 }
 
-// The file: everything, with its version, so that a later page opens it.
+// The page's own form of a diagram, with its version: what the browser and the pictures keep.
 export function writeDiagram(doc: Diagram, space = 2): string {
   return JSON.stringify({ format: FORMAT, version: VERSION, ...doc }, null, space);
+}
+
+// The id each thing goes out under: the one it came with, or its own; a newer thing that took the
+// name of an older one gives way.
+function namesOf(list: readonly { id: string; said?: string }[]): (id: string) => string {
+  const used = new Set<string>();
+  const names = new Map<string, string>();
+  for (const x of list)
+    if (x.said && !used.has(x.said)) {
+      used.add(x.said);
+      names.set(x.id, x.said);
+    }
+  for (const x of list) {
+    if (names.has(x.id)) continue;
+    let out = x.id;
+    for (let n = 2; used.has(out); n++) out = `${x.id}_${n}`;
+    used.add(out);
+    names.set(x.id, out);
+  }
+  return (id) => names.get(id) ?? id;
+}
+
+const byName = <T>(record: Record<string, T>, name: (id: string) => string): Record<string, T> =>
+  Object.fromEntries(Object.entries(record).map(([id, value]) => [name(id), value]));
+
+// 'none' is no name Otea has: the look is left out, and said beside under `without`.
+function plainly<T extends { said?: string; color?: string; icon?: string }>(item: T) {
+  const { said: _, color, icon, ...rest } = item;
+  const gone = [...(color === 'none' ? ['color'] : []), ...(icon === 'none' ? ['icon'] : [])];
+  return {
+    ...rest,
+    ...(color && color !== 'none' ? { color } : {}),
+    ...(icon && icon !== 'none' ? { icon } : {}),
+    ...(gone.length ? { without: gone } : {}),
+  };
+}
+
+// The file handed to somebody else: Otea's format 1 (`*.diagram.json`), which agents and Otea
+// read. What that format has no field for (places, shapes of arrows, walkthroughs, the style)
+// goes beside, under names Otea leaves alone and this page reads back.
+export function writeShared(doc: Diagram, space = 2): string {
+  const zone = namesOf(doc.zones);
+  const box = namesOf(doc.nodes);
+  const arrow = namesOf(doc.edges);
+  const restyled = (['colour', 'kinds', 'icons'] as const).some(
+    (key) => doc.style[key] !== DEFAULT_STYLE[key],
+  );
+  return JSON.stringify(
+    {
+      format: 1,
+      ...(doc.title ? { title: doc.title } : {}),
+      zones: doc.zones.map(({ said: _, ...z }) => ({
+        ...z,
+        id: zone(z.id),
+        ...(z.parent ? { parent: zone(z.parent) } : {}),
+      })),
+      nodes: doc.nodes.map((n) => ({
+        ...plainly(n),
+        id: box(n.id),
+        ...(n.zone ? { zone: zone(n.zone) } : {}),
+      })),
+      edges: doc.edges.map((e) => ({
+        ...plainly(e),
+        id: arrow(e.id),
+        from: box(e.from),
+        to: box(e.to),
+      })),
+      positions: byName(doc.positions, box),
+      ...(Object.keys(doc.paths).length ? { paths: byName(doc.paths, arrow) } : {}),
+      ...(restyled ? { style: doc.style } : {}),
+      ...(doc.routes.length
+        ? {
+            routes: doc.routes.map((r) => ({
+              ...r,
+              steps: r.steps.map((s) => ({ ...s, box: box(s.box) })),
+            })),
+          }
+        : {}),
+    },
+    null,
+    space,
+  );
 }

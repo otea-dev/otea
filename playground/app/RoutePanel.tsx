@@ -7,6 +7,7 @@ import { Glyph } from '../../ui/src/diagram-live/Box.tsx';
 import { findIcons, iconName } from '../../ui/src/diagram-live/icons.ts';
 import type { Diagram, Route } from '../format/diagram.ts';
 import { Button, Icon, Seg } from '../seams/controls.tsx';
+import { say } from '../seams/lang.ts';
 import {
   addRoute,
   apartSteps,
@@ -45,12 +46,12 @@ function Traveller({ value, onPick }: { value: IconName; onPick: (icon: IconName
         <input
           type="search"
           value={said}
-          placeholder="Buscar un icono"
-          aria-label="Buscar un icono"
+          placeholder={say('Buscar un icono', 'Find an icon')}
+          aria-label={say('Buscar un icono', 'Find an icon')}
           onChange={(e) => setSaid(e.target.value)}
         />
       ) : null}
-      <div role="radiogroup" aria-label="Icono que viaja">
+      <div role="radiogroup" aria-label={say('Icono que viaja', 'The icon that travels')}>
         {shown.map((icon) => (
           // biome-ignore lint/a11y/useSemanticElements: a radio that shows what it gives
           <button
@@ -72,7 +73,7 @@ function Traveller({ value, onPick }: { value: IconName; onPick: (icon: IconName
         ))}
       </div>
       <button type="button" className="pg-link" onClick={() => setOpen(!open)}>
-        {open ? 'Menos iconos' : 'Más iconos'}
+        {open ? say('Menos iconos', 'Fewer icons') : say('Más iconos', 'More icons')}
       </button>
     </div>
   );
@@ -88,7 +89,7 @@ export function RouteChooser({
   onPick: (id: string) => void;
 }) {
   return (
-    <div className="pg-routes" role="radiogroup" aria-label="Recorridos">
+    <div className="pg-routes" role="radiogroup" aria-label={say('Recorridos', 'Walkthroughs')}>
       {routes.map((r) => (
         // biome-ignore lint/a11y/useSemanticElements: a radio that shows what it gives
         <button
@@ -118,16 +119,22 @@ export function RoutePanel({ doc, route, onRoute, onDoc, onClose }: Props) {
   const name = (id: string) => doc.nodes.find((n) => n.id === id)?.label ?? id;
   const apart = route ? apartSteps(doc, route) : new Set<number>();
   const create = () => {
-    const made = addRoute(doc, `Recorrido ${doc.routes.length + 1}`, 'package');
+    const n = doc.routes.length + 1;
+    const made = addRoute(doc, say(`Recorrido ${n}`, `Walkthrough ${n}`), 'package');
     if (!made.id) return;
     onDoc(made.doc);
     onRoute(made.id);
   };
   return (
-    <section className="pg-card dl-float" aria-label="Recorrido">
+    <section className="pg-card dl-float" aria-label={say('Recorrido', 'Walkthrough')}>
       <header>
-        <h2>Recorrido</h2>
-        <button type="button" className="dl-x" aria-label="Cerrar" onClick={onClose}>
+        <h2>{say('Recorrido', 'Walkthrough')}</h2>
+        <button
+          type="button"
+          className="dl-x"
+          aria-label={say('Cerrar', 'Close')}
+          onClick={onClose}
+        >
           <Icon name="close" />
         </button>
       </header>
@@ -138,7 +145,7 @@ export function RoutePanel({ doc, route, onRoute, onDoc, onClose }: Props) {
         {route ? (
           <>
             <label className="pg-field">
-              <span>Nombre</span>
+              <span>{say('Nombre', 'Name')}</span>
               <input
                 value={route.name}
                 maxLength={120}
@@ -149,11 +156,11 @@ export function RoutePanel({ doc, route, onRoute, onDoc, onClose }: Props) {
             </label>
             <Seg
               well
-              label="Cómo viaja"
+              label={say('Cómo viaja', 'How it travels')}
               value={route.mode}
               options={[
-                { value: 'icon', label: 'Con icono' },
-                { value: 'pulse', label: 'Solo pulso' },
+                { value: 'icon', label: say('Con icono', 'With an icon') },
+                { value: 'pulse', label: say('Solo pulso', 'Pulse only') },
               ]}
               onChange={(mode) => onDoc(changeRoute(doc, route.id, { mode }))}
             />
@@ -165,8 +172,14 @@ export function RoutePanel({ doc, route, onRoute, onDoc, onClose }: Props) {
             ) : null}
             <p className="pg-hint">
               {route.steps.length
-                ? 'Toca la caja siguiente. Si no está unida, se busca el camino.'
-                : 'Toca la caja donde empieza, y luego las siguientes en orden.'}
+                ? say(
+                    'Toca la caja siguiente. Si no está unida, se busca el camino.',
+                    'Tap the next box. If it is not joined, the way there is found.',
+                  )
+                : say(
+                    'Toca la caja donde empieza, y luego las siguientes en orden.',
+                    'Tap the box where it starts, then the next ones in order.',
+                  )}
             </p>
             <ol className="pg-steps">
               {route.steps.map((step, i) => (
@@ -178,8 +191,8 @@ export function RoutePanel({ doc, route, onRoute, onDoc, onClose }: Props) {
                     <input
                       value={step.text ?? ''}
                       maxLength={200}
-                      placeholder="Qué pasa aquí (opcional)"
-                      aria-label={`Texto del paso ${i + 1}`}
+                      placeholder={say('Qué pasa aquí (opcional)', 'What happens here (optional)')}
+                      aria-label={say(`Texto del paso ${i + 1}`, `Text of step ${i + 1}`)}
                       onChange={(e) =>
                         onDoc(
                           setStepText(doc, route.id, i, e.target.value),
@@ -187,12 +200,19 @@ export function RoutePanel({ doc, route, onRoute, onDoc, onClose }: Props) {
                         )
                       }
                     />
-                    {apart.has(i) ? <small>No hay flecha desde el paso anterior.</small> : null}
+                    {apart.has(i) ? (
+                      <small>
+                        {say(
+                          'No hay flecha desde el paso anterior.',
+                          'No arrow from the step before.',
+                        )}
+                      </small>
+                    ) : null}
                   </div>
                   <button
                     type="button"
                     className="dl-x"
-                    aria-label={`Quitar el paso ${i + 1}`}
+                    aria-label={say(`Quitar el paso ${i + 1}`, `Remove step ${i + 1}`)}
                     onClick={() => onDoc(removeStep(doc, route.id, i))}
                   >
                     <Icon name="close" />
@@ -203,14 +223,17 @@ export function RoutePanel({ doc, route, onRoute, onDoc, onClose }: Props) {
           </>
         ) : (
           <p className="pg-hint">
-            Un recorrido es un camino por las cajas que se puede ver paso a paso.
+            {say(
+              'Un recorrido es un camino por las cajas que se puede ver paso a paso.',
+              'A walkthrough is a way through the boxes that can be watched step by step.',
+            )}
           </p>
         )}
       </div>
       <footer>
         <Button size="sm" onClick={create}>
           <Icon name="plus" />
-          Nuevo recorrido
+          {say('Nuevo recorrido', 'New walkthrough')}
         </Button>
         {route ? (
           <Button
@@ -222,7 +245,7 @@ export function RoutePanel({ doc, route, onRoute, onDoc, onClose }: Props) {
             }}
           >
             <Icon name="trash" />
-            Quitar
+            {say('Quitar', 'Remove')}
           </Button>
         ) : null}
       </footer>
@@ -260,14 +283,22 @@ export function PlayBar({ player, speed, loop, watching, onWatch, onSpeed, onLoo
         </p>
       ) : null}
       {/* biome-ignore lint/a11y/useSemanticElements: the player's controls */}
-      <div className="pg-play dl-float" role="group" aria-label="Reproducir el recorrido">
-        <button type="button" aria-label="Paso anterior" onClick={step(player.previous)}>
+      <div
+        className="pg-play dl-float"
+        role="group"
+        aria-label={say('Reproducir el recorrido', 'Play the walkthrough')}
+      >
+        <button
+          type="button"
+          aria-label={say('Paso anterior', 'Previous step')}
+          onClick={step(player.previous)}
+        >
           <Icon name="prev" />
         </button>
         <button
           type="button"
           className="pg-go"
-          aria-label={shown.playing ? 'Pausar' : 'Reproducir'}
+          aria-label={shown.playing ? say('Pausar', 'Pause') : say('Reproducir', 'Play')}
           onClick={() => {
             if (shown.playing) return player.pause();
             onWatch(true);
@@ -276,22 +307,26 @@ export function PlayBar({ player, speed, loop, watching, onWatch, onSpeed, onLoo
         >
           <Icon name={shown.playing ? 'pause' : 'play'} />
         </button>
-        <button type="button" aria-label="Paso siguiente" onClick={step(player.next)}>
+        <button
+          type="button"
+          aria-label={say('Paso siguiente', 'Next step')}
+          onClick={step(player.next)}
+        >
           <Icon name="next" />
         </button>
         <span className="pg-count" data-playing={shown.playing || undefined}>
-          Paso {watching ? frame.step + 1 : 1} de {n}
+          {say('Paso', 'Step')} {watching ? frame.step + 1 : 1} {say('de', 'of')} {n}
         </span>
         <Seg
-          label="Velocidad"
+          label={say('Velocidad', 'Speed')}
           value={speed}
-          options={SPEEDS.map((v) => ({ value: v, label: `${v.replace('.', ',')}×` }))}
+          options={SPEEDS.map((v) => ({ value: v, label: `${say(v.replace('.', ','), v)}×` }))}
           onChange={onSpeed}
         />
         <button
           type="button"
-          aria-label="Repetir"
-          title="Repetir"
+          aria-label={say('Repetir', 'Repeat')}
+          title={say('Repetir', 'Repeat')}
           aria-pressed={loop}
           onClick={() => onLoop(!loop)}
         >
@@ -300,8 +335,8 @@ export function PlayBar({ player, speed, loop, watching, onWatch, onSpeed, onLoo
         {watching ? (
           <button
             type="button"
-            aria-label="Dejar de ver"
-            title="Dejar de ver"
+            aria-label={say('Dejar de ver', 'Stop watching')}
+            title={say('Dejar de ver', 'Stop watching')}
             onClick={() => {
               player.pause();
               onWatch(false);

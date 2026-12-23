@@ -3,6 +3,7 @@
 // read as HTML. A line it cannot read is reported and left as it is; the rest is still read.
 
 import { HUES, type Hue } from '../../src/core/diagram-look.ts';
+import { say } from '../seams/lang.ts';
 import { clean, LIMITS } from './diagram.ts';
 
 export type Bracket =
@@ -125,12 +126,17 @@ const isFail = (v: object): v is Fail => 'why' in v;
 
 function readToken(line: string, at: number): NodeToken | Fail {
   const found = ID.exec(line.slice(at));
-  if (!found) return { why: 'esperaba el nombre de una caja' };
+  if (!found) return { why: say('esperaba el nombre de una caja', 'expected the name of a box') };
   const id = found[0];
   let end = at + id.length;
   const token: NodeToken = { id, start: at, end };
   if (line.startsWith('@{', end))
-    return { why: 'la forma escrita con @ todavía no se entiende aquí' };
+    return {
+      why: say(
+        'la forma escrita con @ todavía no se entiende aquí',
+        'a shape written with @ is not understood here yet',
+      ),
+    };
   for (const [open, close, bracket] of BRACKETS) {
     if (!line.startsWith(open, end)) continue;
     let from = end + open.length;
@@ -139,7 +145,8 @@ function readToken(line: string, at: number): NodeToken | Fail {
     let label: string;
     if (line[from] === '"') {
       const quote = line.indexOf('"', from + 1);
-      if (quote < 0) return { why: 'falta cerrar las comillas' };
+      if (quote < 0)
+        return { why: say('falta cerrar las comillas', 'a quotation mark is not closed') };
       label = line.slice(from + 1, quote);
       stop = quote + 1;
       while (line[stop] === ' ') stop++;
@@ -159,7 +166,9 @@ function readToken(line: string, at: number): NodeToken | Fail {
     break;
   }
   if (!token.bracket && /^[[({>]/.test(line.slice(end)))
-    return { why: `falta cerrar el ${line[end]} de ${id}` };
+    return {
+      why: say(`falta cerrar el ${line[end]} de ${id}`, `the ${line[end]} of ${id} is not closed`),
+    };
   const cls = /^:::([\w-]+)/.exec(line.slice(end));
   if (cls) {
     token.classes = cls[1];
@@ -190,7 +199,8 @@ function readArrow(line: string, at: number) {
     if (piped) {
       text = piped[1] as string;
       length += piped[0].length;
-    } else if (/^\s*\|/.test(rest.slice(length))) return { why: 'falta cerrar el texto con |' };
+    } else if (/^\s*\|/.test(rest.slice(length)))
+      return { why: say('falta cerrar el texto con |', 'the text needs a closing |') };
   } else {
     const worded = WORDED.map((r) => r.exec(rest)).find(Boolean);
     if (!worded) return undefined;
@@ -241,11 +251,17 @@ function readChain(line: string): { tokens: NodeToken[]; links: ChainLink[] } | 
       }
       const start = at;
       const arrow = readArrow(line, at);
-      if (!arrow) return { why: `no entiendo «${clean(line.slice(at), 30)}»` };
+      if (!arrow) {
+        const rest = clean(line.slice(at), 30);
+        return { why: say(`no entiendo «${rest}»`, `cannot read “${rest}”`) };
+      }
       if ('why' in arrow) return arrow as Fail;
       at = arrow.end;
       skip();
-      if (at >= line.length) return { why: 'falta la caja a la que apunta la flecha' };
+      if (at >= line.length)
+        return {
+          why: say('falta la caja a la que apunta la flecha', 'the arrow points at no box'),
+        };
       const right = group();
       if (!Array.isArray(right)) return right;
       for (const from of left)
@@ -292,7 +308,7 @@ export function readMermaid(source: string): Parsed {
       nodes,
       edges,
       zones,
-      problems: [{ line: 1, text: 'el texto es demasiado largo' }],
+      problems: [{ line: 1, text: say('el texto es demasiado largo', 'the text is too long') }],
     };
 
   for (const [i, text] of raw.entries()) {
@@ -319,7 +335,13 @@ export function readMermaid(source: string): Parsed {
     }
     if (!header) {
       if (!HEADER.test(text)) {
-        bad(i, 'la primera línea tiene que decir «flowchart LR» (o TD, RL, BT)');
+        bad(
+          i,
+          say(
+            'la primera línea tiene que decir «flowchart LR» (o TD, RL, BT)',
+            'the first line has to say “flowchart LR” (or TD, RL, BT)',
+          ),
+        );
         // Read the rest anyway, as a flowchart.
         header = true;
         continue;
@@ -334,7 +356,8 @@ export function readMermaid(source: string): Parsed {
       const named = /^([A-Za-z0-9_\u00c0-\u024f-]+)\s*\[(.*)\]$/.exec(rest);
       const label = decodeLabel(unquoted(named?.[2] ?? rest));
       let id = named?.[1] ?? label.replace(/[^A-Za-z0-9_\u00c0-\u024f]+/g, '_');
-      for (let n = 1; !id; n++) if (!zones.some((z) => z.id === `zona${n}`)) id = `zona${n}`;
+      const stem = say('zona', 'zone');
+      for (let n = 1; !id; n++) if (!zones.some((z) => z.id === `${stem}${n}`)) id = `${stem}${n}`;
       if (!zones.some((z) => z.id === id))
         zones.push({
           id,
@@ -347,7 +370,8 @@ export function readMermaid(source: string): Parsed {
     }
     if (/^end\s*;?$/.test(line)) {
       const id = within.pop();
-      if (id === undefined) bad(i, 'este «end» no cierra ningún subgraph');
+      if (id === undefined)
+        bad(i, say('este «end» no cierra ningún subgraph', 'this “end” closes no subgraph'));
       else lines.push({ t: 'end', zone: within.at(-1), id });
       continue;
     }
@@ -398,7 +422,10 @@ export function readMermaid(source: string): Parsed {
     for (const link of chain.links)
       edges.push({ from: link.from.id, to: link.to.id, label: link.label, kind: link.kind });
     if (nodes.size > LIMITS.nodes || edges.length > LIMITS.edges || zones.length > LIMITS.zones) {
-      problems.push({ line: i + 1, text: 'el diagrama es demasiado grande' });
+      problems.push({
+        line: i + 1,
+        text: say('el diagrama es demasiado grande', 'the diagram is too large'),
+      });
       break;
     }
   }
@@ -410,12 +437,18 @@ export function readMermaid(source: string): Parsed {
     );
     problems.push({
       line: at + 1,
-      text: `«${clean(zone.id, 30)}» es un subgraph: aquí las flechas van de caja a caja`,
+      text: say(
+        `«${clean(zone.id, 30)}» es un subgraph: aquí las flechas van de caja a caja`,
+        `“${clean(zone.id, 30)}” is a subgraph: here arrows go from box to box`,
+      ),
     });
   }
   if (within.length)
-    problems.push({ line: raw.length, text: 'falta un «end» para cerrar el subgraph' });
-  if (!header) problems.push({ line: 1, text: 'el texto está vacío' });
+    problems.push({
+      line: raw.length,
+      text: say('falta un «end» para cerrar el subgraph', 'an “end” is missing for a subgraph'),
+    });
+  if (!header) problems.push({ line: 1, text: say('el texto está vacío', 'the text is empty') });
   for (const [id, name] of classes) {
     const node = nodes.get(id);
     if (node && (HUES as readonly string[]).includes(name)) node.hue = name as Hue;

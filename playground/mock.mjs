@@ -4,7 +4,7 @@
 // build's own; the rest of the landing is not there, and the links it cannot follow do nothing.
 //
 //   npm --prefix site run build     (in a checkout of the site)
-//   node playground/build.mjs <dir>/probar.html
+//   node playground/build.mjs <dir>/probar.html     (writes try.en.html beside it)
 //   node playground/mock.mjs <site/dist> <dir>
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -88,7 +88,7 @@ const barOf = (bar, lang, page) => {
   out = swap(out, /<nav class="langs"[^>]*>[\s\S]*?<\/nav>/, (nav) =>
     nav.replace(
       /href="[^"]*"( lang="(es|en)")/g,
-      (_, rest, to) => `href="${PAGES[to][page].split('?')[0]}"${rest}`,
+      (_, rest, to) => `href="${PAGES[to][page]}"${rest}`,
     ),
   );
   // Away from the home, the links to its blocks lead back to it.
@@ -151,7 +151,7 @@ const scriptOf = async (files) => {
 // page is read again when the browser brings this one back as it was.
 const HERE = Object.values(PAGES).flatMap((p) => Object.values(p));
 const own = `
-const HERE = ${JSON.stringify([...HERE, ...HERE.map((h) => h.split('?')[0])])};
+const HERE = ${JSON.stringify(HERE)};
 document.addEventListener('click', (e) => {
   const link = e.target.closest('a[href]');
   if (!link) return;

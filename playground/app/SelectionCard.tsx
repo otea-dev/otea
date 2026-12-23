@@ -6,6 +6,7 @@ import { KINDS } from '../../ui/src/diagram-live/kinds.ts';
 import { LookPanel } from '../../ui/src/diagram-live/LookPanel.tsx';
 import type { Diagram } from '../format/diagram.ts';
 import { Button, Icon } from '../seams/controls.tsx';
+import { say } from '../seams/lang.ts';
 import { t } from '../seams/words.ts';
 import {
   connect,
@@ -37,14 +38,24 @@ export function SelectionCard({ doc, boxes, edges, onDoc, onClose }: Props) {
   const one = nodes.length === 1 && !links.length ? nodes[0] : undefined;
   const link = links.length === 1 && !nodes.length ? links[0] : undefined;
   const name = (id: string) => doc.nodes.find((n) => n.id === id)?.label ?? id;
-  const title = one ? 'Caja' : link ? 'Flecha' : `${nodes.length + links.length} cosas elegidas`;
+  const many = nodes.length + links.length;
+  const title = one
+    ? say('Caja', 'Box')
+    : link
+      ? say('Flecha', 'Arrow')
+      : say(`${many} cosas elegidas`, `${many} things chosen`);
   const colour = (hue: Hue | 'none') =>
     onDoc(lookArrows(lookBoxes(doc, boxes, { color: hue }), edges, { color: hue }));
   return (
     <section className="pg-card dl-float" aria-label={title}>
       <header>
         <h2>{title}</h2>
-        <button type="button" className="dl-x" aria-label="Cerrar" onClick={onClose}>
+        <button
+          type="button"
+          className="dl-x"
+          aria-label={say('Cerrar', 'Close')}
+          onClick={onClose}
+        >
           <Icon name="close" />
         </button>
       </header>
@@ -52,7 +63,7 @@ export function SelectionCard({ doc, boxes, edges, onDoc, onClose }: Props) {
         {one ? (
           <>
             <label className="pg-field">
-              <span>Nombre</span>
+              <span>{say('Nombre', 'Name')}</span>
               <input
                 key={`${one.id} ${one.label}`}
                 defaultValue={one.label}
@@ -64,7 +75,7 @@ export function SelectionCard({ doc, boxes, edges, onDoc, onClose }: Props) {
               />
             </label>
             <label className="pg-field">
-              <span>Qué es</span>
+              <span>{say('Qué es', 'What it is')}</span>
               <select
                 value={Object.hasOwn(KINDS, one.kind ?? '') ? one.kind : ''}
                 onChange={(e) => onDoc(setKind(doc, one.id, e.target.value))}
@@ -82,10 +93,10 @@ export function SelectionCard({ doc, boxes, edges, onDoc, onClose }: Props) {
         {link ? (
           <>
             <p className="pg-ends">
-              {name(link.from)} <span>hacia</span> {name(link.to)}
+              {name(link.from)} <span>{say('hacia', 'to')}</span> {name(link.to)}
             </p>
             <label className="pg-field">
-              <span>Texto</span>
+              <span>{say('Texto', 'Text')}</span>
               <input
                 key={`${link.id} ${link.label ?? ''}`}
                 defaultValue={link.label ?? ''}
@@ -117,14 +128,14 @@ export function SelectionCard({ doc, boxes, edges, onDoc, onClose }: Props) {
         />
         {one && doc.nodes.length > 1 ? (
           <label className="pg-field">
-            <span>Unir con</span>
+            <span>{say('Unir con', 'Join to')}</span>
             <select
               value=""
               onChange={(e) => {
                 if (e.target.value) onDoc(connect(doc, one.id, e.target.value));
               }}
             >
-              <option value="">Elige una caja</option>
+              <option value="">{say('Elige una caja', 'Choose a box')}</option>
               {doc.nodes
                 .filter(
                   (n) =>
@@ -142,12 +153,12 @@ export function SelectionCard({ doc, boxes, edges, onDoc, onClose }: Props) {
       <footer>
         {link ? (
           <Button size="sm" onClick={() => onDoc(reverse(doc, link.id))}>
-            Invertir
+            {say('Invertir', 'Reverse')}
           </Button>
         ) : null}
         <Button size="sm" variant="text" onClick={() => onDoc(remove(doc, boxes, edges))}>
           <Icon name="trash" />
-          Quitar
+          {say('Quitar', 'Remove')}
         </Button>
       </footer>
     </section>

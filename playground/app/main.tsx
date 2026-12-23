@@ -12,7 +12,7 @@ import '../../ui/src/diagram-live/live.css';
 import '../../ui/src/diagram-live/looks.css';
 import '../fonts.css';
 import '../page.css';
-import { EXAMPLES } from '../examples.ts';
+import { EXAMPLES, OTHER } from '../examples.ts';
 import { fontsReady } from '../export/measure.tsx';
 import { type Diagram, LIMITS } from '../format/diagram.ts';
 import { looksLikeMermaid } from '../format/mermaid-read.ts';
@@ -21,6 +21,7 @@ import type { Opened } from '../format/open.ts';
 import { openText } from '../format/open.ts';
 import { onRoute, planOf } from '../play/on-route.ts';
 import { Button, Icon } from '../seams/controls.tsx';
+import { say } from '../seams/lang.ts';
 import { onReduced, reduced } from '../seams/reduced.ts';
 import { t } from '../seams/words.ts';
 import { copy, inSight, storage, useMedia, useTheme } from './browser.ts';
@@ -54,9 +55,10 @@ import {
   sessionOf,
   typed,
   undo,
+  untouched,
   withNotes,
 } from './session.ts';
-import { Brand, GUIDE, SECTION } from './site.tsx';
+import { Brand, GUIDE, Langs, SECTION } from './site.tsx';
 import { BOX, dress, pictureOf } from './view.ts';
 
 type Side = 'route' | 'download' | 'style' | undefined;
@@ -68,7 +70,10 @@ const NONE: ReadonlyMap<string, Pin[]> = new Map();
 
 const first = (): Session => {
   const store = storage();
-  return (store && kept(store)) ?? sessionOf(EXAMPLES[0] as Diagram);
+  const back = store && kept(store);
+  // An example of the other language, left as it came, is shown in this one.
+  const at = back ? OTHER.findIndex((example) => untouched(back.doc, example)) : -1;
+  return back && at < 0 ? back : sessionOf(EXAMPLES[Math.max(0, at)] as Diagram);
 };
 
 // The diagram's name on a phone, where it is not written: cut to its room, and whole on a tap.
@@ -133,7 +138,13 @@ function App() {
     pending.current = s;
     const timer = setTimeout(() => {
       pending.current = undefined;
-      if (!keep(store, s)) setSaid('El navegador no pudo guardar el cambio. Descarga el archivo.');
+      if (!keep(store, s))
+        setSaid(
+          say(
+            'El navegador no pudo guardar el cambio. Descarga el archivo.',
+            'The browser could not save the change. Download the file.',
+          ),
+        );
     }, 250);
     return () => clearTimeout(timer);
   }, [s]);
@@ -260,7 +271,7 @@ function App() {
     setRouteId(result.diagram.routes[0]?.id);
     setWatching(false);
     setOpening(false);
-    setSaid('Abierto. Deshacer vuelve al anterior.');
+    setSaid(say('Abierto. Deshacer vuelve al anterior.', 'Opened. Undo brings the last one back.'));
   };
   const takeRef = useRef(take);
   takeRef.current = take;
@@ -280,20 +291,28 @@ function App() {
     let next = doc;
     let id = route?.id;
     if (!id) {
-      const made = addRoute(doc, 'Recorrido 1', 'package');
+      const made = addRoute(doc, say('Recorrido 1', 'Walkthrough 1'), 'package');
       next = made.doc;
       id = made.id;
     }
     const added = addStep(next, id, target.node);
     if (added.said === 'apart') {
-      setSaid('No hay flechas que lleven a esa caja desde el último paso.');
+      setSaid(
+        say(
+          'No hay flechas que lleven a esa caja desde el último paso.',
+          'No arrows lead to that box from the last step.',
+        ),
+      );
       return;
     }
     if (added.said === 'between')
       setSaid(
         added.between === 1
-          ? 'Se agregó la caja que queda en medio.'
-          : `Se agregaron las ${added.between} cajas que quedan en medio.`,
+          ? say('Se agregó la caja que queda en medio.', 'The box in between was added.')
+          : say(
+              `Se agregaron las ${added.between} cajas que quedan en medio.`,
+              `The ${added.between} boxes in between were added.`,
+            ),
       );
     setRouteId(id);
     commit(added.doc);
@@ -316,7 +335,9 @@ function App() {
       place.y += BOX.h + 24;
     const made = addBox(doc, place, t('live.newBox'));
     if (!made.id) {
-      setSaid(`No caben más de ${LIMITS.nodes} cajas.`);
+      setSaid(
+        say(`No caben más de ${LIMITS.nodes} cajas.`, `No more than ${LIMITS.nodes} boxes fit.`),
+      );
       return;
     }
     commit(made.doc);
@@ -328,8 +349,14 @@ function App() {
   const copyGuide = async () =>
     setSaid(
       (await copy(GUIDE))
-        ? 'Guía copiada. Pégala en tu agente y dile qué dibujar.'
-        : 'No se pudo copiar. Léela en la página de Diagramas.',
+        ? say(
+            'Guía copiada. Pégala en tu agente y dile qué dibujar.',
+            'Guide copied. Paste it into your agent and say what to draw.',
+          )
+        : say(
+            'No se pudo copiar. Léela en la página de Diagramas.',
+            'It could not be copied. Read it on the Diagrams page.',
+          ),
     );
 
   const openSide = (next: Side) => {
@@ -494,16 +521,16 @@ function App() {
           <Brand />
           {phone ? null : (
             <a className="pg-section" href={SECTION}>
-              Diagramas
+              {say('Diagramas', 'Diagrams')}
             </a>
           )}
           {phone ? (
-            <PhoneTitle title={doc.title || 'Sin título'} />
+            <PhoneTitle title={doc.title || say('Sin título', 'Untitled')} />
           ) : (
             <input
               value={doc.title}
-              placeholder="Sin título"
-              aria-label="Título del diagrama"
+              placeholder={say('Sin título', 'Untitled')}
+              aria-label={say('Título del diagrama', 'Diagram title')}
               maxLength={LIMITS.label}
               size={Math.max(10, doc.title.length)}
               onChange={(e) => commit({ ...doc, title: e.target.value }, 'title')}
@@ -513,16 +540,16 @@ function App() {
             <>
               <button
                 type="button"
-                aria-label="Abrir"
-                title="Abrir"
+                aria-label={say('Abrir', 'Open')}
+                title={say('Abrir', 'Open')}
                 onClick={() => setOpening(true)}
               >
                 <Icon name="open" />
               </button>
               <button
                 type="button"
-                aria-label="Deshacer"
-                title="Deshacer (Ctrl+Z)"
+                aria-label={say('Deshacer', 'Undo')}
+                title={say('Deshacer (Ctrl+Z)', 'Undo (Ctrl+Z)')}
                 disabled={!s.past.length}
                 onClick={() => setS(undo)}
               >
@@ -530,8 +557,8 @@ function App() {
               </button>
               <button
                 type="button"
-                aria-label="Rehacer"
-                title="Rehacer (Ctrl+Y)"
+                aria-label={say('Rehacer', 'Redo')}
+                title={say('Rehacer (Ctrl+Y)', 'Redo (Ctrl+Y)')}
                 disabled={!s.future.length}
                 onClick={() => setS(redo)}
               >
@@ -539,40 +566,57 @@ function App() {
               </button>
               <button type="button" className="pg-add" disabled={routing} onClick={() => add()}>
                 <Icon name="plus" />
-                Caja
+                {say('Caja', 'Box')}
               </button>
               <button
                 type="button"
                 aria-expanded={side === 'style'}
                 onClick={() => openSide('style')}
               >
-                Estilo
+                {say('Estilo', 'Style')}
               </button>
             </>
           )}
           <button
             type="button"
-            aria-label={theme === 'dark' ? 'Ver en claro' : 'Ver en oscuro'}
-            title={theme === 'dark' ? 'Ver en claro' : 'Ver en oscuro'}
+            aria-label={
+              theme === 'dark' ? say('Ver en claro', 'Light') : say('Ver en oscuro', 'Dark')
+            }
+            title={theme === 'dark' ? say('Ver en claro', 'Light') : say('Ver en oscuro', 'Dark')}
             onClick={toggleTheme}
           >
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           </button>
+          {phone ? null : <Langs />}
         </div>
-        <nav className="pg-actions" aria-label="Acciones">
+        <nav className="pg-actions" aria-label={say('Acciones', 'Actions')}>
           {phone ? null : (
-            <Button title="Copiar la guía para que tu agente haga diagramas" onClick={copyGuide}>
-              {narrow ? 'Guía' : 'Guía para tu agente'}
+            <Button
+              title={say(
+                'Copiar la guía para que tu agente haga diagramas',
+                'Copy the guide so your agent can make diagrams',
+              )}
+              onClick={copyGuide}
+            >
+              {narrow ? say('Guía', 'Guide') : say('Guía para tu agente', 'Guide for your agent')}
             </Button>
           )}
-          <Button aria-pressed={routing} onClick={() => openSide('route')}>
+          <Button
+            title={say('Recorrido', 'Walkthrough')}
+            aria-pressed={routing}
+            onClick={() => openSide('route')}
+          >
             <Icon name="route" />
-            <span className="pg-word">Recorrido</span>
+            <span className="pg-word">{say('Recorrido', 'Walkthrough')}</span>
           </Button>
           {phone ? null : (
-            <Button aria-pressed={code} onClick={() => setCode(!code)}>
+            <Button
+              title={say('Código', 'Code')}
+              aria-pressed={code}
+              onClick={() => setCode(!code)}
+            >
               <Icon name="code" />
-              Código
+              <span className="pg-word">{say('Código', 'Code')}</span>
             </Button>
           )}
           <Button
@@ -581,18 +625,19 @@ function App() {
             onClick={() => openSide('download')}
           >
             <Icon name="download" />
-            <span className="pg-word">Descargar</span>
+            <span className="pg-word">{say('Descargar', 'Download')}</span>
           </Button>
         </nav>
       </header>
       {phone && !routing ? (
-        <nav className="pg-ways" aria-label="Diagramas">
+        <nav className="pg-ways" aria-label={say('Diagramas', 'Diagrams')}>
           <a className="dl-float" href={SECTION}>
-            Diagramas
+            {say('Diagramas', 'Diagrams')}
           </a>
           <button type="button" className="dl-float" onClick={copyGuide}>
-            Copiar la guía para tu agente
+            {say('Copiar la guía', 'Copy the guide')}
           </button>
+          <Langs />
         </nav>
       ) : null}
 
@@ -606,15 +651,18 @@ function App() {
           onCopy={async () =>
             setSaid(
               (await copy(fullMermaid(s.good, doc, dress)))
-                ? 'Mermaid copiado.'
-                : 'No se pudo copiar.',
+                ? say('Mermaid copiado.', 'Mermaid copied.')
+                : say('No se pudo copiar.', 'It could not be copied.'),
             )
           }
           onCopyForAgent={async () =>
             setSaid(
               (await copy(forAgent(fullMermaid(s.good, doc, dress))))
-                ? 'Copiado. Pégalo en tu agente y escribe el cambio al final.'
-                : 'No se pudo copiar.',
+                ? say(
+                    'Copiado. Pégalo en tu agente y escribe el cambio al final.',
+                    'Copied. Paste it into your agent and write the change at the end.',
+                  )
+                : say('No se pudo copiar.', 'It could not be copied.'),
             )
           }
           onClose={() => setCode(false)}
@@ -659,16 +707,24 @@ function App() {
         />
       ) : null}
       {routing && phone && !player ? (
-        <p className="pg-caption">Este diagrama no tiene un recorrido para ver.</p>
+        <p className="pg-caption">
+          {say(
+            'Este diagrama no tiene un recorrido para ver.',
+            'This diagram has no walkthrough to watch.',
+          )}
+        </p>
       ) : null}
       {side === 'style' && !phone ? (
-        <section className="pg-card dl-float" aria-label="Estilo del diagrama">
+        <section
+          className="pg-card dl-float"
+          aria-label={say('Estilo del diagrama', 'Diagram style')}
+        >
           <header>
-            <h2>Estilo del diagrama</h2>
+            <h2>{say('Estilo del diagrama', 'Diagram style')}</h2>
             <button
               type="button"
               className="dl-x"
-              aria-label="Cerrar"
+              aria-label={say('Cerrar', 'Close')}
               onClick={() => setSide(undefined)}
             >
               <Icon name="close" />
@@ -676,7 +732,7 @@ function App() {
           </header>
           <div className="pg-body">
             <StyleChoices style={doc.style} onStyle={(style) => commit({ ...doc, style })} />
-            <p className="pg-hint">Elige una caja para cambiar solo esa.</p>
+            <p className="pg-hint">{t('style.hint')}</p>
           </div>
         </section>
       ) : null}
@@ -692,30 +748,48 @@ function App() {
 
       {phone && routing ? null : (
         <div className="dl-zoom dl-float">
-          <button type="button" aria-label="Alejar" onClick={() => canvas.current?.zoom(1 / 1.25)}>
+          <button
+            type="button"
+            aria-label={say('Alejar', 'Zoom out')}
+            onClick={() => canvas.current?.zoom(1 / 1.25)}
+          >
             −
           </button>
           <span className="dl-percent">{percent}%</span>
-          <button type="button" aria-label="Acercar" onClick={() => canvas.current?.zoom(1.25)}>
+          <button
+            type="button"
+            aria-label={say('Acercar', 'Zoom in')}
+            onClick={() => canvas.current?.zoom(1.25)}
+          >
             +
           </button>
           <button type="button" className="dl-fit" onClick={() => canvas.current?.fit()}>
-            Encajar
+            {say('Encajar', 'Fit')}
           </button>
         </div>
       )}
       {about ? (
         <p className="pg-about">
-          <b>Diagramas</b> de Otea: cajas y flechas que te llevas como imagen, GIF o Mermaid.
+          <b>{say('Diagramas', 'Diagrams')}</b>{' '}
+          {say(
+            'de Otea: cajas y flechas que te llevas como imagen, GIF o Mermaid.',
+            'by Otea: boxes and arrows you take away as a picture, a GIF or Mermaid.',
+          )}
         </p>
       ) : null}
-      <p className="pg-private">Nada se sube: queda en este navegador.</p>
+      <p className="pg-private">
+        {say('Nada se sube: queda en este navegador.', 'Nothing is uploaded: it stays here.')}
+      </p>
       {said ? (
         <p className="pg-toast" role="status">
           {said}
         </p>
       ) : null}
-      {dropping ? <div className="pg-dropping">Suelta el archivo para abrirlo</div> : null}
+      {dropping ? (
+        <div className="pg-dropping">
+          {say('Suelta el archivo para abrirlo', 'Drop the file to open it')}
+        </div>
+      ) : null}
       {opening ? <OpenDialog onOpened={take} onClose={() => setOpening(false)} /> : null}
     </div>
   );

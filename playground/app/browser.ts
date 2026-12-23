@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Theme } from '../export/palette.ts';
+import { say } from '../seams/lang.ts';
 
 export function save(blob: Blob, name: string): void {
   const link = document.createElement('a');
@@ -21,7 +22,7 @@ export const slug = (title: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 60) || 'diagrama';
+    .slice(0, 60) || say('diagrama', 'diagram');
 
 export async function copy(text: string): Promise<boolean> {
   try {

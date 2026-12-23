@@ -4,6 +4,7 @@
 // ignore, written so that nothing in them can break a reader: no braces and no `%` inside.
 
 import { type BoxShape, HUES, type Hue } from '../../src/core/diagram-look.ts';
+import { say } from '../seams/lang.ts';
 import { hueHex } from './colour.ts';
 import type { Box, Diagram, Link, Zone } from './diagram.ts';
 import {
@@ -348,17 +349,29 @@ export const fullMermaid = (text: string, doc: Diagram, dress: Dress): string =>
 // code, then the place for the change. In the page's language: the person reads what they paste.
 export const forAgent = (code: string): string =>
   [
-    'Este es un diagrama en Mermaid. Haz solo el cambio que te pido al final.',
-    '- Cambia únicamente las líneas que el cambio necesite.',
-    '- Conserva todos los ids tal como están.',
-    '- Las líneas que empiezan con %% otea guardan posiciones y recorridos: no las modifiques ni agregues otras.',
-    '- Devuelve el texto completo, en un solo bloque mermaid.',
+    say(
+      'Este es un diagrama en Mermaid. Haz solo el cambio que te pido al final.',
+      'This is a diagram in Mermaid. Make only the change I ask for at the end.',
+    ),
+    say(
+      '- Cambia únicamente las líneas que el cambio necesite.',
+      '- Change only the lines the change needs.',
+    ),
+    say('- Conserva todos los ids tal como están.', '- Keep every id as it is.'),
+    say(
+      '- Las líneas que empiezan con %% otea guardan posiciones y recorridos: no las modifiques ni agregues otras.',
+      '- Lines that start with %% otea hold positions and walkthroughs: do not change them or add others.',
+    ),
+    say(
+      '- Devuelve el texto completo, en un solo bloque mermaid.',
+      '- Return the whole text, in a single mermaid block.',
+    ),
     '',
     '```mermaid',
     code.trimEnd(),
     '```',
     '',
-    'Cambio: ',
+    say('Cambio: ', 'Change: '),
   ].join('\n');
 
 // ---- only the lines a change needs ----
