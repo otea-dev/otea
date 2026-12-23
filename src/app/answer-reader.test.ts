@@ -5,6 +5,7 @@ import { declareAssistant } from './assistant.ts';
 import { createItem, requireItem } from './items.ts';
 import { takeItem } from './lease-take.ts';
 import { claimItem, heartbeatItem, releaseItem } from './leases.ts';
+import { liveBoards } from './next.ts';
 import { seeAgent, waitBeat } from './presence.ts';
 import type { Project } from './project.ts';
 import { answerQuestion, askQuestion } from './questions.ts';
@@ -41,7 +42,8 @@ describe('whom the person’s answer is for, as the desk is told', () => {
   };
   const answer = (on = id) =>
     answerQuestion(project, { id: on, text: 'No', actor: you, channel: 'ui' }, now);
-  const reader = (on = id) => answersFor(project, [on], now).get(on);
+  const reader = (on = id) =>
+    answersFor(project, [requireItem(project.db, on)], liveBoards(project), now).get(on);
 
   beforeEach(() => {
     clock = at(0);
