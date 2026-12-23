@@ -83,7 +83,7 @@ describe('whom the person’s answer is for, as the desk is told', () => {
     expect(reader()).toEqual({ open: true, asked: 'ana' });
 
     claimItem(project, { id, actor: bea }, now);
-    expect(reader()).toEqual({ for: 'bea' });
+    expect(reader()).toEqual({ for: 'bea', held: true });
   });
 
   it('the asker’s session is gone: nobody is promised, before the answer or after', () => {
@@ -121,7 +121,7 @@ describe('whom the person’s answer is for, as the desk is told', () => {
     releaseItem(project, { id, actor: ana }, now);
     takeItem(project.db, requireItem(project.db, id), bea, now());
     call('bea');
-    expect(reader()).toEqual({ for: 'bea' });
+    expect(reader()).toEqual({ for: 'bea', held: true });
   });
 
   // A long command makes no otea call: past the listening window the holder is quiet, its lease
@@ -142,9 +142,10 @@ describe('whom the person’s answer is for, as the desk is told', () => {
       now,
     );
     clock = at(20);
-    expect(reader()).toEqual({ for: 'ana' });
+    // Otea does not take it for the answer while the step it announced stands.
+    expect(reader()).toEqual({ for: 'ana', held: true });
     answer();
-    expect(reader()).toEqual({ for: 'ana' });
+    expect(reader()).toEqual({ for: 'ana', held: true });
   });
 
   it('a holder whose session ended is promised nothing, live lease or not', () => {
