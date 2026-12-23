@@ -468,10 +468,12 @@ describe('the review of a hand-in', () => {
 
   it('never disables Aprobar for what was not seen: it says why, then a deliberate press approves', async () => {
     await open();
+    // The first file has stood its half second, however slow the computer is.
+    await wait();
     expect(approve().disabled).toBe(false);
     await click(1);
     expect(approved).toBe(0);
-    expect(alerts().join(' ')).toContain('No revisaste 3 de 4 archivos');
+    expect(alerts().join(' ')).toContain('No revisaste 2 de 4 archivos');
     // Too soon, a double click and a held key are no answer.
     later(100);
     await click(1);
