@@ -238,7 +238,7 @@ describe('the second round of a diagram', () => {
     const name = 'pay\u2028Approved.diagram.json';
     const send = async (file: string, title = file) => {
       // Told apart by the title: the same bytes are kept once.
-      write({ ...oneChange, title }, file);
+      write({ ...(file === name ? oneChange : redrawn), title }, file);
       return ok('attach', id, file);
     };
     await send(name);

@@ -15,7 +15,8 @@ import { type IdChange, sinceFacts } from '../core/diagram-since.ts';
 import { decodeText } from '../core/diff.ts';
 import { OteaError } from '../core/errors.ts';
 import { type AnyPlace, proposedArrowId } from '../core/note-place.ts';
-import { quoteAgent } from '../core/quote.ts';
+import { pairRounds } from '../core/pairing.ts';
+import { plainLine, quoteAgent } from '../core/quote.ts';
 import { type EvidenceRecord, selectEvents, selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { evidenceFile } from './evidence.ts';
@@ -44,9 +45,52 @@ export function docOfEvidence(project: Files, file: EvidenceRecord): DocRead {
   return readDiagramDoc(decodeText(readFileSync(path)), file.filename);
 }
 
+// Each diagram among the files with its boxes, for the pairing of rounds to tell one under another
+// name (core/pairing.ts).
+export function withBoxes(project: Files, files: readonly EvidenceRecord[]): EvidenceRecord[] {
+  return files.map((file) => {
+    const read = file.kind === 'diagram' ? docOfEvidence(project, file) : undefined;
+    return read?.ok
+      ? { ...file, boxes: read.doc.nodes.map(({ id, label }) => `${id}\t${label}`) }
+      : file;
+  });
+}
+
+// The versions of each diagram of the item, oldest first, under its newest name: a name the round
+// before did not have, paired with one of its files, is that diagram (core/pairing.ts).
+export function diagramChains(
+  project: Files,
+  itemId: string,
+  rounds: ReturnType<typeof roundsOfItem>,
+): Map<string, EvidenceRecord[]> {
+  const all = selectEvidence(project.db, itemId).filter(({ kind }) => kind === 'diagram');
+  const since = rounds.at(-1)?.endedAt ?? '';
+  const groups = [
+    ...rounds.map(({ evidence }) => evidence.filter(({ kind }) => kind === 'diagram')),
+    all.filter(({ createdAt }) => createdAt > since),
+  ].filter((group) => group.length > 0);
+  const chainOf = new Map<string, string>();
+  const chain = (name: string) => chainOf.get(name) ?? name;
+  groups.forEach((now, at) => {
+    const before = groups[at - 1];
+    if (!before) return;
+    const names = new Set(before.map(({ filename }) => filename));
+    for (const pair of pairRounds(withBoxes(project, before), withBoxes(project, now))) {
+      const { before: was, after: is } = pair;
+      if (was && is && !names.has(is.filename)) chainOf.set(is.filename, chain(was.filename));
+    }
+  });
+  const chains = new Map<string, EvidenceRecord[]>();
+  for (const entry of all)
+    chains.set(chain(entry.filename), [...(chains.get(chain(entry.filename)) ?? []), entry]);
+  return new Map([...chains.values()].map((list) => [list.at(-1)?.filename ?? '', list]));
+}
+
 export type DiagramRead = {
   file: string;
   evidence: number;
+  // The name it had in the round before, when that was another.
+  formerly?: string;
   model?: DiagramDoc;
   // Why Otea cannot read this version; the file itself is in `otea show`.
   why?: string;
@@ -88,6 +132,7 @@ function readOf(project: Project, versions: EvidenceRecord[], earlier?: Evidence
   const then = docOfEvidence(project, earlier);
   if (!then.ok) return { ...read, uncompared: { since: earlier.id, why: then.why } };
   read.since = earlier.id;
+  if (earlier.filename !== newest.filename) read.formerly = earlier.filename;
   const facts = sinceFacts(then.doc, now.doc);
   read.changes = facts.changes;
   if (facts.followed.length > 0) read.renamed = facts.followed;
@@ -106,15 +151,22 @@ function comparisonOf(read: DiagramRead): string[] {
     ({ from, to, name }) =>
       `  box ${from} is now ${to} ${quoteAgent(name)}: the same box under a new id`,
   );
+  const was =
+    read.formerly === undefined
+      ? []
+      : [`formerly ${plainLine(read.formerly)}: the same diagram under another name.`];
   if (changes.length > 0)
     return [
+      ...was,
       // The same count the review says.
       `Changed since the round before (#${since}), ${changes.length === 1 ? '1 change' : `${changes.length} changes`}:`,
       ...changes.map((change) => `  ${diagramChangeText(change)}`),
       ...ids,
     ];
-  if (ids.length > 0) return [`Only ids changed since the round before (#${since}):`, ...ids];
+  if (ids.length > 0)
+    return [...was, `Only ids changed since the round before (#${since}):`, ...ids];
   return [
+    ...was,
     rewritten
       ? `Only spacing or fields Otea does not read changed since the round before (#${since}): its zones, boxes and connections are the same.`
       : `Unchanged since the round before (#${since}).`,
@@ -135,21 +187,27 @@ export function itemDiagrams(
   file: string,
 ): { data: { id: string; diagrams: DiagramRead[] }; text: string } {
   const item = requireItem(project.db, itemId);
-  const files = new Map<string, EvidenceRecord[]>();
-  for (const entry of selectEvidence(project.db, item.id)) {
-    if (entry.kind !== 'diagram') continue;
-    files.set(entry.filename, [...(files.get(entry.filename) ?? []), entry]);
-  }
-  if (files.size === 0) throw new OteaError('not_found', `${item.id} has no diagram`);
-  if (file !== 'all' && !files.has(file))
+  const rounds = roundsOfItem(project, item);
+  const chains = diagramChains(project, item.id, rounds);
+  if (chains.size === 0) throw new OteaError('not_found', `${item.id} has no diagram`);
+  // An earlier name asks for its versions up to the last one under it.
+  const named = (name: string): EvidenceRecord[] | undefined => {
+    if (chains.has(name)) return chains.get(name);
+    for (const versions of chains.values()) {
+      const last = versions.findLastIndex(({ filename }) => filename === name);
+      if (last >= 0) return versions.slice(0, last + 1);
+    }
+    return undefined;
+  };
+  const one = file === 'all' ? undefined : named(file);
+  if (file !== 'all' && !one)
     throw new OteaError(
       'not_found',
-      `${item.id} has no diagram ${file}: it has ${[...files.keys()].join(', ')}`,
+      `${item.id} has no diagram ${file}: it has ${[...chains.keys()].join(', ')}`,
     );
-  const rounds = roundsOfItem(project, item);
-  const diagrams = [...files]
-    .filter(([name]) => file === 'all' || name === file)
-    .map(([, versions]) => readOf(project, versions, versionBefore(versions, rounds)));
+  const diagrams = (one ? [one] : [...chains.values()]).map((versions) =>
+    readOf(project, versions, versionBefore(versions, rounds)),
+  );
   return {
     data: { id: item.id, diagrams },
     text: diagrams.flatMap((read) => textOfRead(item.id, read)).join('\n'),

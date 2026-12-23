@@ -586,6 +586,9 @@ export type EvidenceRecord = {
   freedAt?: string;
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
+  // A diagram's boxes, where a reading added them (app/diagrams.ts `withBoxes`), for the pairing of
+  // rounds (core/pairing.ts).
+  boxes?: string[];
 };
 
 type EvidenceRow = {

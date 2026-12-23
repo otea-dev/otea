@@ -1,9 +1,9 @@
-import type { DiagramChange, DiagramDoc } from '../core/diagram.ts';
+import { type DiagramChange, type DiagramDoc, pairedEdges } from '../core/diagram.ts';
 import { type IdChange, sinceFacts } from '../core/diagram-since.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
 import { transaction } from '../store/database.ts';
 import { type EvidenceRecord, type ItemRecord, selectEvidence } from '../store/queries.ts';
-import { docOfEvidence, type Files, versionBefore } from './diagrams.ts';
+import { diagramChains, docOfEvidence, type Files, versionBefore } from './diagrams.ts';
 import { evidenceReadPath } from './evidence.ts';
 import { roundsOfItem } from './hand-in-rounds.ts';
 import { requireItem } from './items.ts';
@@ -50,8 +50,10 @@ type Counts = { added: number; removed: number; changed: number };
 export type DiagramSince = {
   file: string;
   evidence: number;
-  // The version of that name handed in the round before, and where to open it.
+  // Its version handed in the round before, its name there when that was another, and where to open
+  // it.
   since?: number;
+  formerly?: string;
   path?: string;
   boxes?: Counts;
   arrows?: Counts;
@@ -77,15 +79,6 @@ function counted(changes: readonly DiagramChange[], part: string): Counts {
   return { added: ids.added.size, removed: ids.removed.size, changed: ids.changed.size };
 }
 
-// The versions of each name on the item, oldest first.
-function versionsOf(project: Project, itemId: string): Map<string, EvidenceRecord[]> {
-  const files = new Map<string, EvidenceRecord[]>();
-  for (const entry of selectEvidence(project.db, itemId))
-    if (entry.kind === 'diagram')
-      files.set(entry.filename, [...(files.get(entry.filename) ?? []), entry]);
-  return files;
-}
-
 const drawing = (project: Project, entry: EvidenceRecord): DiagramDoc | undefined => {
   const read = docOfEvidence(project, entry);
   return read.ok ? read.doc : undefined;
@@ -97,14 +90,15 @@ const drawing = (project: Project, entry: EvidenceRecord): DiagramDoc | undefine
 function carry(
   project: Project,
   itemId: string,
-  file: string,
-  moves: readonly { part: 'box' | 'arrow'; from: string; to: string }[],
+  // The name in the round before and the name now.
+  [was, file]: readonly [string, string],
+  moves: readonly { part: 'box' | 'arrow' | 'style'; from: string; to: string }[],
 ): void {
   if (moves.length === 0) return;
   transaction(project.db, () => {
     const place = project.db.prepare(
       `INSERT INTO diagram_layout (item_id, file, node_id, x, y, at, surface)
-       SELECT item_id, file, ?, x, y, at, surface FROM diagram_layout
+       SELECT item_id, ?, ?, x, y, at, surface FROM diagram_layout
        WHERE item_id = ? AND file = ? AND node_id = ?
        ON CONFLICT (item_id, file, node_id)
        DO UPDATE SET x = excluded.x, y = excluded.y, at = excluded.at, surface = excluded.surface
@@ -112,15 +106,16 @@ function carry(
     );
     const look = project.db.prepare(
       `INSERT INTO diagram_look (item_id, file, part, target, look, at, surface)
-       SELECT item_id, file, part, ?, look, at, surface FROM diagram_look
+       SELECT item_id, ?, part, ?, look, at, surface FROM diagram_look
        WHERE item_id = ? AND file = ? AND part = ? AND target = ?
        ON CONFLICT (item_id, file, part, target)
        DO UPDATE SET look = excluded.look, at = excluded.at, surface = excluded.surface
        WHERE excluded.at > diagram_look.at`,
     );
     for (const { part, from, to } of moves) {
-      if (part === 'box') place.run(to, itemId, file, from);
-      look.run(to, itemId, file, part, from);
+      if (was === file && from === to) continue;
+      if (part === 'box') place.run(file, to, itemId, was, from);
+      look.run(file, to, itemId, was, part, from);
     }
   });
 }
@@ -159,6 +154,7 @@ function sinceOf(
   const now = drawing(project, newest);
   if (!was || !now) return undefined;
   const facts = sinceFacts(was, now);
+  if (earlier.filename !== newest.filename) said.formerly = earlier.filename;
   const path =
     project.dataDir === undefined ? undefined : evidenceReadPath(project.dataDir, earlier);
   return {
@@ -187,7 +183,7 @@ export function diagramsSince(
     const rounds = roundsOfItem(project, item);
     const last = rounds.at(-1);
     if (!last) return [];
-    return [...versionsOf(project, item.id).values()].flatMap((versions) => {
+    return [...diagramChains(project, item.id, rounds).values()].flatMap((versions) => {
       const newest = versions.at(-1) as EvidenceRecord;
       const asked = ids
         ? ids.includes(newest.id)
@@ -211,21 +207,35 @@ export function carryToHanded(project: Project, itemId: string): void {
     const item = requireItem(project.db, itemId);
     const rounds = roundsOfItem(project, item);
     const handed = new Set(rounds.at(-1)?.evidence.map(({ id }) => id));
-    for (const versions of versionsOf(project, item.id).values()) {
+    for (const versions of diagramChains(project, item.id, rounds).values()) {
       const newest = versions.at(-1) as EvidenceRecord;
       const earlier = handed.has(newest.id) ? versionBefore(versions, rounds) : undefined;
       const was = earlier && drawing(project, earlier);
       const now = was && drawing(project, newest);
       if (!was || !now) continue;
       const facts = sinceFacts(was, now);
-      carry(project, item.id, newest.filename, [
-        ...facts.followed.map(({ from, to }) => ({ part: 'box' as const, from, to })),
-        // A Mermaid arrow's id is made of its ends.
-        ...was.edges.flatMap(({ id }, at) => {
-          const to = facts.was.edges[at]?.id;
-          return to === undefined || to === id ? [] : [{ part: 'arrow' as const, from: id, to }];
-        }),
-      ]);
+      const followed = new Map(facts.followed.map(({ from, to }) => [from, to]));
+      // A Mermaid arrow's id is made of its ends, and another format names its arrows its own way.
+      const arrows = pairedEdges(facts.was, now);
+      carry(
+        project,
+        item.id,
+        [earlier.filename, newest.filename],
+        [
+          ...was.nodes.map(({ id }) => ({
+            part: 'box' as const,
+            from: id,
+            to: followed.get(id) ?? id,
+          })),
+          ...was.edges.flatMap(({ id }, at) => {
+            const renamed = facts.was.edges[at];
+            const to = renamed && arrows.get(renamed)?.id;
+            return to === undefined ? [] : [{ part: 'arrow' as const, from: id, to }];
+          }),
+          // How the whole diagram looks.
+          { part: 'style' as const, from: '', to: '' },
+        ],
+      );
     }
   } catch {
     // Handed in already: the boxes stand where Otea draws them.
@@ -247,8 +257,9 @@ function ids(list: readonly IdChange[]): string {
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 function linesOf(since: DiagramSince): string[] {
-  // Both are names an agent gave a file, on a line of Otea's.
+  // They are names an agent gave a file, on a line of Otea's.
   const file = plainLine(since.file);
+  const formerly = since.formerly === undefined ? undefined : plainLine(since.formerly);
   const instead = since.instead?.map((name) => plainLine(name));
   if (instead)
     return [
@@ -266,6 +277,11 @@ function linesOf(since: DiagramSince): string[] {
   );
   const { followed = [], changedIds = [], of = 0, kept = 0, path } = since;
   const lines = [
+    ...(formerly === undefined
+      ? []
+      : [
+          `${file} was ${formerly} in the round before: the same diagram under another name, and the person's places and looks follow it at the hand-in.`,
+        ]),
     `Against the round before (#${since.since} ${file}): ${counts.join(', ') || 'no box, arrow or zone changed'}.`,
   ];
   if (followed.length > 0)

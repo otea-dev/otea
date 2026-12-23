@@ -15,6 +15,7 @@ import { changeOf, type Pairing, pairRounds } from '../core/pairing.ts';
 import { blindModulesOf } from '../core/placement.ts';
 import { type EvidenceRecord, selectEvidence } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
+import { withBoxes } from './diagrams.ts';
 import { evidenceFile } from './evidence.ts';
 import { factsOf } from './facts.ts';
 import { handInId, newestRound, roundsOfItem } from './hand-in-rounds.ts';
@@ -87,8 +88,14 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   const shut = (file: { module: string | null }) => file.module !== null && blind.has(file.module);
   const pairs: Pairing<EvidenceRecord>[] = [
     ...pairRounds(
-      ofItem(before?.evidence ?? []).filter((file) => !shut(file)),
-      files.filter((file) => !shut(file)),
+      withBoxes(
+        ctx,
+        ofItem(before?.evidence ?? []).filter((file) => !shut(file)),
+      ),
+      withBoxes(
+        ctx,
+        files.filter((file) => !shut(file)),
+      ),
     ),
     ...files.filter(shut).map((after) => ({ after, how: 'none' as const })),
   ];

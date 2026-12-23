@@ -242,6 +242,7 @@ const es: Record<string, Entry> = {
   'data.cell': 'Anotar esta celda',
   // diagram
   'diagram.changes': 'Qué cambió',
+  'diagram.formerly': 'Antes se llamaba {name}',
   'diagram.nodeAdded': 'Nodo nuevo',
   'diagram.nodeRemoved': 'Nodo quitado',
   'diagram.edgeAdded': 'Conexión nueva',
@@ -508,6 +509,7 @@ const en: Record<string, Entry> = {
   'data.keys': { one: '1 key unchanged', other: '{count} keys unchanged' },
   'data.cell': 'Note this cell',
   'diagram.changes': 'What changed',
+  'diagram.formerly': 'Was called {name} before',
   'diagram.nodeAdded': 'New node',
   'diagram.nodeRemoved': 'Node removed',
   'diagram.edgeAdded': 'New connection',

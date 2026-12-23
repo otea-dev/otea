@@ -53,7 +53,7 @@ import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
 import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
 import { diagramStyle, keepAnsweredStyle, setDiagramStyle } from '../app/diagram-style.ts';
-import { diagramForView } from '../app/diagrams.ts';
+import { diagramForView, withBoxes } from '../app/diagrams.ts';
 import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
@@ -1294,7 +1294,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           fromBandeja?: FromBandeja;
         };
         try {
-          item = showItem(project, id, HUMAN_IN_UI);
+          item = pageItem(project, id);
         } catch (error) {
           // The page asks for null rather than a 404 when there is no such item (it says so
           // itself), so a mistyped link leaves no error in the browser's console.
@@ -1812,7 +1812,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           const id = c.req.param('id');
           answerQuestion(project, { id, ...given, ...HUMAN_IN_UI });
           feed.notify();
-          return c.json(showItem(project, id, HUMAN_IN_UI));
+          return c.json(pageItem(project, id));
         },
       )
       // The person takes back the tap they just gave on an agent's question (Deshacer): it waits for
@@ -1823,7 +1823,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         return replaying(c, project, null, 200, () => {
           retractItemAnswer(project, { id, ...HUMAN_IN_UI });
           feed.notify();
-          return showItem(project, id, HUMAN_IN_UI);
+          return pageItem(project, id);
         });
       })
       // The person lets an item go on without a file its step asks for (a screenshot an agent
@@ -2028,6 +2028,13 @@ const lastCookie = (port: number) => `otea_project_${port}`;
 
 function isProject(served: Project | ProjectSource): served is Project {
   return 'db' in served;
+}
+
+// An item as its page reads it: each diagram with its boxes, so the page pairs a round's files as
+// the hand-in does (core/pairing.ts).
+function pageItem(project: Project, id: string): ReturnType<typeof showItem> {
+  const view = showItem(project, id, HUMAN_IN_UI);
+  return { ...view, evidence: withBoxes(project, view.evidence) };
 }
 
 export function createServer(

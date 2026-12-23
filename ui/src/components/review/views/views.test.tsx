@@ -713,7 +713,7 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
     item.before = { ...item.before!, filename: 'old.mmd' };
     const root = draw(<DiagramView item={item} compact />);
     await until(() => root.querySelectorAll('.rv-diag-changes li').length > 0);
-    expect(said(root)).toContain('Was called old.mmd before');
+    expect(root.textContent).toContain('Was called old.mmd before');
   });
 
   it('says on a card what a proposal asks for, and marks no untouched box as changed', async () => {

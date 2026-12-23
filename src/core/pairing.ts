@@ -16,11 +16,13 @@ export type PairFile = {
   kind: string;
   role?: 'before' | 'after' | 'single';
   module?: string | null;
+  // A diagram's boxes, each as its id and words, when whoever asks has read it.
+  boxes?: readonly string[];
 };
 
 // How a pair was made: the same bytes, the same name, the same case under another round mark, words
-// in common, or the only two of their kind.
-export type PairHow = 'bytes' | 'name' | 'case' | 'words' | 'lone' | 'none';
+// in common, the only two of their kind, or the boxes of a diagram.
+export type PairHow = 'bytes' | 'name' | 'case' | 'words' | 'lone' | 'boxes' | 'none';
 
 export type Pairing<F extends PairFile> = { before?: F; after?: F; how: PairHow };
 
@@ -107,14 +109,57 @@ function scoreOf(before: PairFile, after: PairFile): { score: number; how: PairH
 
 const ACCEPT = 30;
 
+// A diagram under another name is the one that kept its boxes. The person's places and looks go
+// with the pair, so a false one is worse than none: the bar is over what a split in two or another
+// view of one system share (half), and under what a round with one change asked keeps (0.9 and up).
+const SAME_BOXES = 0.7;
+const NEAR = 0.5;
+const FEW = 3;
+
+const sharedBoxes = (a: PairFile, b: PairFile): number => {
+  const has = new Set(a.boxes);
+  return (b.boxes ?? []).filter((box) => has.has(box)).length;
+};
+
+const alike = (a: PairFile, b: PairFile): number =>
+  sharedBoxes(a, b) / Math.max(a.boxes?.length ?? 0, b.boxes?.length ?? 0, 1);
+
+// Of the diagrams nothing paired: one new name in its part, and one earlier name near it. Two that
+// are near each other, on either side, pair nothing.
+function pairByBoxes<F extends PairFile>(
+  before: readonly F[],
+  after: readonly F[],
+  made: Map<F, { before: F; how: PairHow }>,
+  taken: Set<F>,
+): void {
+  const newest = (list: readonly F[]) =>
+    new Set(list.map(({ filename }) => filename)).size === 1
+      ? list.reduce((a, b) => (b.id > a.id ? b : a))
+      : undefined;
+  const left = after.filter((a) => !made.has(a));
+  for (const part of new Set(left.map((a) => a.module))) {
+    const a = newest(left.filter((each) => each.module === part));
+    if (!a) continue;
+    const b = newest(
+      before.filter((each) => !taken.has(each) && !rejected(each, a) && alike(each, a) >= NEAR),
+    );
+    if (!b || alike(b, a) < SAME_BOXES || sharedBoxes(b, a) < FEW) continue;
+    taken.add(b);
+    made.set(a, { before: b, how: 'boxes' });
+  }
+}
+
 // The files of one kind of two rounds laid in pairs.
 function pairKind<F extends PairFile>(
   before: readonly F[],
   after: readonly F[],
 ): Map<F, { before: F; how: PairHow }> {
-  const candidates = after.flatMap((a, i) =>
-    before.map((b, j) => ({ a, b, i, j, ...scoreOf(b, a) })),
-  );
+  // Diagrams that were read are told by what they hold: never by words of their names, nor by being
+  // the only one.
+  const read = [...before, ...after].some((e) => e.kind === 'diagram' && e.boxes !== undefined);
+  const candidates = after
+    .flatMap((a, i) => before.map((b, j) => ({ a, b, i, j, ...scoreOf(b, a) })))
+    .filter(({ how }) => !read || how === 'bytes' || how === 'name');
   candidates.sort((x, y) => y.score - x.score || x.i - y.i || x.j - y.j);
   const taken = new Set<F>();
   const made = new Map<F, { before: F; how: PairHow }>();
@@ -130,6 +175,7 @@ function pairKind<F extends PairFile>(
   const [loneA] = after;
   const [loneB] = before;
   if (
+    !read &&
     after.length === 1 &&
     before.length === 1 &&
     loneA &&
@@ -145,6 +191,7 @@ function pairKind<F extends PairFile>(
     const same = before.find((b) => sameBytes(b, a));
     if (same) made.set(a, { before: same, how: 'bytes' });
   }
+  if (read) pairByBoxes(before, after, made, taken);
   return made;
 }
 

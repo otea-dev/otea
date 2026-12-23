@@ -53,6 +53,14 @@ class Fallback extends Component<{ onFail: () => void; children: ReactNode }, { 
   }
 }
 
+// The same diagram under another name (src/core/pairing.ts paired them): said plainly.
+export function Formerly({ item }: { item: ReviewItem }) {
+  const was = item.before?.filename;
+  return was === undefined || was === item.after.filename ? null : (
+    <p className="rv-dim">{rv('diagram.formerly', { name: was })}</p>
+  );
+}
+
 // `compact`: the still drawing alone, for a card among others.
 export function DiagramView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
@@ -75,7 +83,9 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     const was = texts.before === undefined ? undefined : readDiagram(texts.before);
     if ('error' in now) return { error: now.error } as const;
     const wasOk = was && !('error' in was) ? was : undefined;
-    const then = wasOk ? readDiagramDoc(texts.before as string, item.after.filename) : undefined;
+    // Read by its own name: the earlier file may have been in the other format.
+    const named = item.before?.filename ?? item.after.filename;
+    const then = wasOk ? readDiagramDoc(texts.before as string, named) : undefined;
     const read = readDiagramDoc(texts.after, item.after.filename);
     const doc = read.ok ? read.doc : undefined;
     // A box that only got another id is the same one, as `otea show` and the canvas say: the
@@ -116,7 +126,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     // The boxes of the lines as the earlier picture calls them.
     const oldId = new Map([...renamed].map(([from, to]) => [to, from]));
     return { now, was: wasOk, doc, marks, lines, lost, oldId } as const;
-  }, [isSvg, texts, live, item.after.filename]);
+  }, [isSvg, texts, live, item.after.filename, item.before?.filename]);
 
   // How wide a card draws it: what does not read whole there is shown in part.
   const [box, setBox] = useState<HTMLElement | null>(null);
@@ -284,6 +294,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
   const list = (
     <aside className="rv-changes rv-diag-changes" aria-label={rv('diagram.changes')}>
       <h4>{rv('diagram.changes')}</h4>
+      <Formerly item={item} />
       {!item.before ? (
         <p className="rv-dim">{rv(item.beforeFreed ? 'earlier.freed' : 'state.new')}</p>
       ) : drawn.lost ? (

@@ -709,7 +709,7 @@ function partsBetween<T extends { id: string; label: string }>(
 // arrow has none: those between the same two boxes are paired by what they say, then in the order
 // the file has them. So one turned round or moved to another box reads as removed and added, and of
 // several between the same two that all changed their words, the order alone says which is which.
-function pairedEdges(before: DiagramDoc, after: DiagramDoc): Map<DocEdge, DocEdge> {
+export function pairedEdges(before: DiagramDoc, after: DiagramDoc): Map<DocEdge, DocEdge> {
   const pairs = new Map<DocEdge, DocEdge>();
   if (before.from !== 'mermaid' && after.from !== 'mermaid') {
     const is = byId(after.edges);
