@@ -285,6 +285,76 @@ describe('what a recording keeps in memory', () => {
     await vi.waitFor(() => expect(open4.bitmaps).toBe(3));
   });
 
+  it('draws no frame it has let go, when the server’s reading lands as the GIF opens', async () => {
+    const frames = 3;
+    const bytes = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 4, 0, 2, 0, 0, 0, 0];
+    for (let i = 0; i < frames; i++) bytes.push(0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 1, 0, 0);
+    bytes.push(0x3b);
+    // The last frame of the first opening and the server's reading of the file, both held back.
+    let lastFrame = () => undefined as void;
+    let reading = () => undefined as void;
+    const read = new Promise<Response>((resolve) => {
+      reading = () =>
+        resolve(
+          new Response(
+            JSON.stringify({
+              items: [
+                { evidence: 2, facts: { state: 'ready', previews: { frames: { made: frames } } } },
+              ],
+            }),
+          ),
+        );
+    });
+    let made = 0;
+    let drawn = 0;
+    vi.stubGlobal(
+      'ImageDecoder',
+      class {
+        tracks = { ready: Promise.resolve() };
+        decode = async () => ({ image: { close: () => undefined } });
+        close = () => undefined;
+      },
+    );
+    vi.stubGlobal('createImageBitmap', () => {
+      const bitmap = {
+        width: 4,
+        height: 2,
+        closed: false,
+        close() {
+          bitmap.closed = true;
+        },
+      };
+      if (++made !== frames) return Promise.resolve(bitmap);
+      return new Promise((resolve) => {
+        lastFrame = () => resolve(bitmap);
+      });
+    });
+    vi.stubGlobal('fetch', (url: string) =>
+      url.includes('hand-in') ? read : Promise.resolve(new Response(new Uint8Array(bytes))),
+    );
+    // As a browser's canvas does: a bitmap that was closed cannot be drawn.
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: (picture: { closed: boolean }) => {
+        if (picture.closed) {
+          throw new DOMException('The image source is detached', 'InvalidStateError');
+        }
+        drawn++;
+      },
+    } as unknown as CanvasRenderingContext2D);
+
+    await open({ ...video(false), after: file(2, 'spin.gif') });
+    await vi.waitFor(() => expect(made).toBe(frames));
+    // Both arrive before the page is drawn again, as on a busy phone.
+    await act(async () => {
+      lastFrame();
+      reading();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await vi.waitFor(() => expect(drawn).toBeGreaterThan(0));
+    expect(page?.root.querySelector('canvas.rv-canvas')).not.toBeNull();
+    context.mockRestore();
+  });
+
   it('gives the two GIFs of a comparison one limit between them', async () => {
     // 2000 × 2000 px, seven frames: 107 MB each, over 192 MB together.
     const made = gifs(2000, 2000, 7);
