@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { onDialogTab } from './focus.ts';
+import { holdTab, onDialogTab } from './focus.ts';
 
 // A review holds Tab inside itself, and the toast stands outside it: Tab goes through both.
 afterEach(() => {
@@ -37,5 +37,25 @@ describe('Tab with a toast beside the dialog', () => {
   it('wraps inside the dialog with no toast', () => {
     expect(tab('last', false, false)).toBe('first');
     expect(tab('first', true, false)).toBe('last');
+  });
+});
+
+// A window opened from a review hangs from the layer, outside the review: Tab stays in it.
+describe('Tab in a window of the layer over a review', () => {
+  it('is left to that window, and the review takes it everywhere else', () => {
+    document.body.innerHTML = `
+      <div id="review"><button id="in">a</button></div>
+      <div class="layer"><div role="dialog"><button id="one">a</button></div></div>`;
+    const release = holdTab(() => document.querySelector<HTMLElement>('#review'));
+    const tabFrom = (id: string) => {
+      document.querySelector<HTMLElement>(`#${id}`)?.focus();
+      const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      document.activeElement?.dispatchEvent(event);
+      return document.activeElement?.id;
+    };
+
+    expect(tabFrom('one')).toBe('one');
+    expect(tabFrom('in')).toBe('in');
+    release();
   });
 });

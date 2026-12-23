@@ -8,6 +8,8 @@ import type { QueuedCapture } from '../../../offline/capture-queue.ts';
 import { discard, flushQueue } from '../../../offline/queue-store.ts';
 import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
+import { installDictation } from '../../../voice/controller.ts';
+import { fakeDictation, securePage } from '../../../voice/testing.ts';
 import { changeDrafts, forgetDraftsForTests, unsentIn } from '../unsent.ts';
 import { rv } from '../words.ts';
 import { PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
@@ -1068,5 +1070,38 @@ describe('the phone’s Back', () => {
     expect(root().querySelector('.rvp-sheet')).toBeNull();
     expect(document.activeElement).toBe(opener);
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('dictating a note of the phone review', () => {
+  let fake: ReturnType<typeof fakeDictation>;
+  beforeEach(() => {
+    securePage(vi, true);
+    fake = fakeDictation();
+    installDictation(fake.deps);
+  });
+  afterEach(() => {
+    page?.unmount();
+    page = undefined;
+    installDictation(null);
+  });
+
+  const mic = () => root().querySelector<HTMLButtonElement>('.rvp-note .vc-mic');
+
+  it('writes the words in the box, and Save while it listens waits for them', async () => {
+    await open();
+    await openBox();
+    await act(async () => mic()?.click());
+    for (let i = 0; i < 400 && !root().querySelector('.vc-strip[data-kind="listening"]'); i++)
+      await settle();
+    await act(async () => fake.speak());
+    await settle();
+    expect(notePosts()).toEqual([]);
+
+    await press('Guardar nota');
+    for (let i = 0; i < 400 && !notePosts().length; i++) await settle();
+
+    expect(notePosts().map((p) => p.body.text)).toEqual(['mundo entero.']);
+    expect(fake.micOpen()).toBe(false);
   });
 });

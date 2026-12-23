@@ -2,7 +2,9 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../i18n/i18n.ts';
-import { buttonNamed, type Mounted, mount, press, typeInto } from '../../test-dom.tsx';
+import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
+import { installDictation } from '../../voice/controller.ts';
+import { fakeDictation, securePage } from '../../voice/testing.ts';
 import { NotesForm } from './NotesForm.tsx';
 
 // The notes form drawn from «Devolver…» or «Dejar una nota»: Send stays off until there are words
@@ -122,5 +124,37 @@ describe('the notes form', () => {
       />,
     );
     expect(page.root.querySelector('.margin-label')?.textContent).toContain('CHA-9');
+  });
+});
+
+// The send-back's words can be spoken, as the words of the review and of the phone's boxes can.
+describe('dictating in the notes form', () => {
+  afterEach(() => {
+    page?.unmount();
+    page = undefined;
+    installDictation(null);
+    vi.unstubAllGlobals();
+  });
+
+  it('writes the words in the box and sends them only when the person does', async () => {
+    securePage(vi, true);
+    const fake = fakeDictation();
+    installDictation(fake.deps);
+    const onSend = vi.fn();
+    const { send, box } = form(onSend);
+    const mic = () => page?.root.querySelector<HTMLButtonElement>('.vc-mic');
+
+    await press(mic());
+    for (let i = 0; i < 400 && !page?.root.querySelector('.vc-strip[data-kind="listening"]'); i++)
+      await settle();
+    await act(async () => fake.speak());
+    await settle();
+    await press(mic());
+    for (let i = 0; i < 400 && !box()?.value; i++) await settle();
+
+    expect(box()?.value).toBe('mundo entero.');
+    expect(onSend).not.toHaveBeenCalled();
+    await press(send());
+    expect(onSend).toHaveBeenCalledWith('mundo entero.');
   });
 });
