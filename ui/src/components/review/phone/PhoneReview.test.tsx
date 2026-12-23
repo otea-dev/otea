@@ -137,6 +137,8 @@ let markAnswers: number[] = [];
 let handInDelay = 0;
 // The files of the round that came back as they were.
 let unchanged: number[] = [];
+// Files whose bytes are another's: their hash, by their number.
+let twins: Record<number, string> = {};
 // The diffs with a file too large to show that was never had.
 let neverShown: number[] = [];
 let clock = 1_000_000;
@@ -155,7 +157,7 @@ function handIn() {
       kind: own.kind,
       module: null,
       role: 'single',
-      sha256: own.sha256,
+      sha256: twins[id] ?? own.sha256,
       size: own.size,
       change: unchanged.includes(id) ? 'same' : was ? 'changed' : 'new',
       changed: !unchanged.includes(id),
@@ -198,6 +200,7 @@ beforeEach(async () => {
   notesAnswer = 'ok';
   markAnswers = [];
   unchanged = [];
+  twins = {};
   neverShown = [];
   localStorage.clear();
   handInDelay = 0;
@@ -351,6 +354,24 @@ describe('the review on a phone', () => {
         'Hay que cambiarlo',
       ]);
     }
+  });
+
+  it('dots the same bytes once, as the count says them, and seeing either sees both', async () => {
+    // The third file of the round is byte for byte the first.
+    twins = { 5: 'c' };
+    await open();
+    const dotted = () =>
+      cards().filter((c) => c.querySelector('header [aria-label="sin ver"]')).length;
+    expect(pill()).toContain('quedan 2 de 2');
+    expect(dotted()).toBe(2);
+    expect(cards()[2]?.querySelector('header')?.textContent).toContain('igual que build.log');
+    await press(/quedan 2 de 2/);
+    expect(root().querySelector('.rvp-sheet')?.textContent).toContain('igual que build.log');
+    await press(rv('close'));
+    // The one that says it is equal is looked at first: the dot it stands for goes too.
+    await goTo(2);
+    expect(pill()).toContain('queda 1 de 2');
+    expect(dotted()).toBe(1);
   });
 
   it('folds a card judged good and goes to the next, and keeps a flagged one open with its note', async () => {

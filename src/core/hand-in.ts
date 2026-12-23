@@ -91,16 +91,41 @@ export type Progress = {
   unshown?: number;
 };
 
-// The count of a round's files by their bytes: a file attached twice is one, and is seen when either
-// copy is. `unseen` is what changed and nobody looked at.
-export function progressOf(items: readonly HandInItem[]): Progress {
+// The files with the same bytes together (`markKey`), in the order of `items`.
+function byBytes(items: readonly HandInItem[]): HandInItem[][] {
   const groups = new Map<string, HandInItem[]>();
   for (const item of items) {
     const key = markKey({ id: item.evidence, sha256: item.sha256 });
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
-  const progress: Progress = { total: groups.size, unseen: 0, seen: 0, same: 0, ok: 0, fix: 0 };
-  for (const group of groups.values()) {
+  return [...groups.values()];
+}
+
+// The files that say again what another of `items` says, by their number: the one that stands for
+// them in a list is the first changed of them, else the first. A list gives the «not seen» dot only
+// to the one that stands, so its dots add up to what `progressOf` counts as unseen.
+export function repeatsOf(items: readonly HandInItem[]): ReadonlyMap<number, HandInItem> {
+  const repeats = new Map<number, HandInItem>();
+  for (const group of byBytes(items)) {
+    const stands = group.find((item) => item.changed) ?? group[0];
+    for (const item of group) if (stands && item !== stands) repeats.set(item.evidence, stands);
+  }
+  return repeats;
+}
+
+// The count of a round's files by their bytes: a file attached twice is one, and is seen when either
+// copy is. `unseen` is what changed and nobody looked at.
+export function progressOf(items: readonly HandInItem[]): Progress {
+  const groups = byBytes(items);
+  const progress: Progress = {
+    total: groups.length,
+    unseen: 0,
+    seen: 0,
+    same: 0,
+    ok: 0,
+    fix: 0,
+  };
+  for (const group of groups) {
     const changed = group.some((item) => item.changed);
     const seen = group.some((item) => item.mark.seen);
     const verdict = group.find((item) => item.mark.verdict)?.mark.verdict ?? null;
