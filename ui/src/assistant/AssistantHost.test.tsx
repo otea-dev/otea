@@ -251,8 +251,12 @@ describe('the button and the panel on the desk', () => {
     await gone();
   });
 
-  // The notice stands in the panel, so Tab reaches it from there and comes back.
-  it('takes Tab on into a toast standing in it, and back', async () => {
+  // The notice stands in the panel, so Tab reaches it from there and comes back, also where its one
+  // control is the button that closes it.
+  it.each([
+    ['with an Undo', { msg: 'Respondiste', undo: () => undefined }],
+    ['with its close button alone', { msg: 'Anotado en la Bandeja' }],
+  ])('takes Tab on into a toast standing in it, and back: %s', async (_, words) => {
     page = mount(
       <AppTestProvider
         value={testApp({
@@ -268,7 +272,7 @@ describe('the button and the panel on the desk', () => {
     await settle();
     await act(async () => assistantPanel.open());
     await settle();
-    await act(async () => toast({ msg: 'Respondiste', undo: () => undefined }));
+    await act(async () => toast(words));
     await settle();
     const panel = document.querySelector('.ap') as HTMLElement;
     const notice = document.querySelector('.toast[data-place="panel"]') as HTMLElement;
@@ -291,6 +295,9 @@ describe('the button and the panel on the desk', () => {
     of(notice).at(-1)?.focus();
     await tab();
     expect(document.activeElement).toBe(of(panel)[0]);
+    await tab(true);
+    expect(document.activeElement).toBe(of(notice).at(-1));
+    await tab();
     // A toast that leaves takes the focus it had to the body: Tab brings it back into the panel.
     (document.activeElement as HTMLElement).blur();
     await tab();
