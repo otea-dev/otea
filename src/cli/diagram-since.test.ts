@@ -6,6 +6,7 @@ import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
 import { keepLooks, looksOf } from '../app/diagram-looks.ts';
 import { diagramForView } from '../app/diagrams.ts';
+import { handInOf } from '../app/hand-in.ts';
 import { sendBackItem } from '../app/next.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
@@ -256,6 +257,54 @@ describe('the second round of a diagram', () => {
       expect(said).toContain('Approved.diagram.json');
       expect(said).not.toContain('\u2028');
     }
+  });
+
+  it('the same diagram under another name keeps places and looks, and is said to be it', async () => {
+    await sentBack();
+    write(oneChange, 'pay-r2.diagram.json');
+
+    const attached = await ok('attach', id, 'pay-r2.diagram.json');
+    const handed = await ok('handoff', id, '--note', 'queued');
+
+    for (const said of [attached, handed]) {
+      expect(said).toContain(`was ${FILE} in the round before`);
+      expect(said).toContain('1 box added, 1 arrow added, 1 arrow changed');
+    }
+    inProject((project) => {
+      expect(layoutOf(project, id, 'pay-r2.diagram.json').db).toEqual({ x: 40, y: 50 });
+      expect(looksOf(project, id, 'pay-r2.diagram.json').boxes.db).toEqual({ color: 'rose' });
+      const view = diagramForView(project, id, 'pay-r2.diagram.json');
+      expect(view.formerly).toBe(FILE);
+      expect(view.changes?.map((c) => c.change).sort()).toEqual(['added', 'added', 'changed']);
+      const [read] = handInOf(project, id).items;
+      expect(read?.counterpart?.filename).toBe(FILE);
+      expect(read?.change).toBe('changed');
+    });
+    expect(await ok('show', id, '--diagram', 'all')).toContain(`formerly ${FILE}`);
+    expect(await ok('show', id, '--diagram', 'all')).not.toContain(`${id} ${FILE} (`);
+  });
+
+  it('a Mermaid file drawn again as a .diagram.json is that diagram', async () => {
+    const flow = 'flowchart LR\n  web[Web shop] --> api[API]\n  api --> db[Database]\n';
+    repo.write('pay.mmd', flow);
+    await ok('attach', id, 'pay.mmd');
+    await ok('handoff', id, '--note', 'drawn');
+    inProject((project) => {
+      const colour = { color: 'rose' as const };
+      moveBoxes(project, { id, file: 'pay.mmd', positions: { db: { x: 7, y: 9 } }, actor: human });
+      const changes = { arrows: { 'api->db': colour } };
+      keepLooks(project, { id, file: 'pay.mmd', changes, actor: human });
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'as json' });
+    });
+    await ok('claim', id);
+
+    await attach({ ...v1, nodes: v1.nodes.slice(0, 3), edges: v1.edges.slice(0, 2) });
+    await ok('handoff', id, '--note', 'json');
+
+    inProject((project) => {
+      expect(layoutOf(project, id, FILE).db).toEqual({ x: 7, y: 9 });
+      expect(looksOf(project, id, FILE).arrows.e2).toEqual({ color: 'rose' });
+    });
   });
 
   it('ids that changed with the drawing are said, and the earlier file, without refusing', async () => {

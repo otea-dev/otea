@@ -183,3 +183,74 @@ describe('the parts judged blind', () => {
     expect(lone.get(newPlain.id)).toBe('new');
   });
 });
+
+// A diagram: its boxes as `id` or `id:words`.
+function drawn(filename: string, boxes: string, sha = filename): PairFile {
+  return {
+    ...file(filename, sha, 'diagram'),
+    module: 'emap',
+    boxes: boxes.split(' ').map((said) => {
+      const [id, words = id] = said.split(':');
+      return `${id}\t${words}`;
+    }),
+  };
+}
+
+// The places a person gave the boxes go with a pair, so a false one is worse than none.
+describe('a diagram under another name', () => {
+  const orders = 'web app gw orders pay stock mail db cache bank';
+  const paired = (old: PairFile[], now: PairFile[]) =>
+    pairRounds(old, now).flatMap(({ before, after, how }) =>
+      before && after ? [[before.filename, after.filename, how]] : [],
+    );
+
+  it('is the same one when it kept most of its boxes, whatever its format', () => {
+    const now = drawn('orders.diagram.json', `${orders} queue`);
+    expect(paired([drawn('flow.mmd', orders)], [now])).toEqual([
+      ['flow.mmd', 'orders.diagram.json', 'boxes'],
+    ]);
+  });
+
+  it('is not another diagram of the same system that shares some of them', () => {
+    const view = drawn('deploy.mmd', 'web gw db cache cdn lb pool logs vault ci');
+    expect(paired([drawn('orders.mmd', orders)], [view])).toEqual([]);
+  });
+
+  it('is neither part of one split in two, however unequal', () => {
+    for (const cut of [5, 8]) {
+      const all = orders.split(' ');
+      const halves = [
+        drawn('front.mmd', all.slice(0, cut).join(' ')),
+        drawn('back.mmd', all.slice(cut).join(' ')),
+      ];
+      expect(paired([drawn('orders.mmd', orders)], halves)).toEqual([]);
+    }
+  });
+
+  it('is none of two that are near each other', () => {
+    const old = [
+      drawn('now.mmd', orders),
+      drawn('next.mmd', 'web app gw orders pay stock queue worker lake bi'),
+    ];
+    expect(paired(old, [drawn('orders-r2.mmd', orders)])).toEqual([]);
+  });
+
+  it('is not one whose ids say nothing and whose words are others', () => {
+    const old = [drawn('a.mmd', 'A:Login B:Session C:User D:Token')];
+    const now = [drawn('b.mmd', 'A:Invoice B:Ledger C:Bank D:Tax')];
+    expect(paired(old, now)).toEqual([]);
+  });
+
+  it('follows the bytes of two files swapped, and keeps their names when both changed', () => {
+    const [one, two] = [orders, 'a b c d e'];
+    const old = [drawn('a.mmd', one, 'one'), drawn('b.mmd', two, 'two')];
+    expect(paired(old, [drawn('a.mmd', two, 'two'), drawn('b.mmd', one, 'one')])).toEqual([
+      ['b.mmd', 'a.mmd', 'bytes'],
+      ['a.mmd', 'b.mmd', 'bytes'],
+    ]);
+    expect(paired(old, [drawn('a.mmd', `${two} f`), drawn('b.mmd', `${one} x`)])).toEqual([
+      ['a.mmd', 'a.mmd', 'name'],
+      ['b.mmd', 'b.mmd', 'name'],
+    ]);
+  });
+});

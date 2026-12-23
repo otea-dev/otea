@@ -707,6 +707,15 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
     expect(root.querySelector('.rv-diag-changes')?.textContent).not.toContain('Database');
   });
 
+  it('says on a card that a diagram was called otherwise before', async () => {
+    serve(flow, 'flowchart LR\n  a[Start] --> b[Pay]\n  b --> c[Done]\n');
+    const item = itemOf('f.mmd', 'diagram', 'diagram');
+    item.before = { ...item.before!, filename: 'old.mmd' };
+    const root = draw(<DiagramView item={item} compact />);
+    await until(() => root.querySelectorAll('.rv-diag-changes li').length > 0);
+    expect(said(root)).toContain('Was called old.mmd before');
+  });
+
   it('says on a card what a proposal asks for, and marks no untouched box as changed', async () => {
     serve(flow, flow);
     const proposal = { op: 'remove', node: 'b', name: 'Pay' } as const;
