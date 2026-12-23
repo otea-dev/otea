@@ -16,6 +16,7 @@ import { Attachments } from '../../views/hablar/Attachments.tsx';
 import { Files } from '../../views/hablar/Bandeja.tsx';
 import { Freed } from '../evidence/Freed.tsx';
 import { NoteCapture } from '../NoteCapture.tsx';
+import { MarkEditor } from './MarkEditor.tsx';
 import { type Marking, sentMarks } from './marks.ts';
 
 // What the person marks on a picture goes with the picture, never into their words, and is read
@@ -82,6 +83,33 @@ describe('the places that go with a marked picture', () => {
       marks: [{ id: 1, spot: { x: 100, y: 99.9, w: 0.1, h: 0.1 }, text: 'a' }],
     });
     expect(tiny.marks[0]).toEqual({ x: 99, y: 99, w: 1, h: 1, text: 'a' });
+  });
+});
+
+describe('the editor over what holds it', () => {
+  it('keeps Tab and the arrows to itself, so the sheet behind takes neither', async () => {
+    const held = vi.fn();
+    const draft = { key: 'a', file: new File(['png'], 'shot.png'), role: 'single' as const };
+    page = mount(
+      // biome-ignore lint/a11y/noStaticElementInteractions: stands for the sheet that holds it
+      <div onKeyDown={held}>
+        <MarkEditor
+          drafts={[draft]}
+          at="a"
+          onAt={() => undefined}
+          onMarks={() => undefined}
+          onClose={() => undefined}
+        />
+      </div>,
+    );
+    await settle();
+    for (const key of ['Tab', 'ArrowRight']) {
+      document
+        .querySelector('.zm-done')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    }
+    expect(document.querySelector('.zm-done')).not.toBeNull();
+    expect(held).not.toHaveBeenCalled();
   });
 });
 

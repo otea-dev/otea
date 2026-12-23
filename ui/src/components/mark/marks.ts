@@ -4,7 +4,7 @@
 // them with the file; the person's words go as they typed them). The numbers run across the
 // pictures of one send, so «3» is one place whatever the files are called.
 
-import type { MarksInput } from '../../../../src/core/marks.ts';
+import type { MarksInput, PictureMarks } from '../../../../src/core/marks.ts';
 import { t } from '../../i18n/i18n.ts';
 import type { FileDraft } from '../../intake-files.ts';
 import type { Spot } from '../annotate/spot.ts';
@@ -43,8 +43,7 @@ export type Named = { name: string; marking: Marking; before: number };
 
 // The notes and their places in the pixels of the picture that goes, as the server takes them: a
 // zone stays inside the picture and is at least a pixel each way, a point has no size.
-export function sentMarks(marking: Marking): MarksInput {
-  const size = sentSize(marking.w, marking.h);
+export function sentMarks(marking: Marking, size = sentSize(marking.w, marking.h)): MarksInput {
   const px = (percent: number, of: number) =>
     Math.min(of, Math.max(0, Math.round((percent / 100) * of)));
   return {
@@ -83,10 +82,31 @@ export function numberAt(
   return { x: within(at.x, size.w), y: within(at.y, size.h) };
 }
 
-// The picture with its marks drawn on it.
-export async function burned(file: File, name: string, marked: Named): Promise<File> {
+// The marks kept with a stored picture, back as the editor holds them.
+export function markingOf({ w, h, marks }: PictureMarks): Marking {
+  return {
+    w,
+    h,
+    marks: marks.map(({ n, x, y, w: wide, h: tall, text }) => ({
+      // Apart from the ids the editor gives the marks made in it.
+      id: -10 - n,
+      spot: { x: (x / w) * 100, y: (y / h) * 100, w: (wide / w) * 100, h: (tall / h) * 100 },
+      text,
+    })),
+  };
+}
+
+// The picture with its marks drawn on it, smaller when it is too large to send so, unless `whole`.
+export async function burned(
+  file: File,
+  name: string,
+  marked: Named,
+  whole = false,
+): Promise<File> {
   const bitmap = await createImageBitmap(file);
-  const size = sentSize(bitmap.width, bitmap.height);
+  const size = whole
+    ? { w: bitmap.width, h: bitmap.height }
+    : sentSize(bitmap.width, bitmap.height);
   const canvas = document.createElement('canvas');
   canvas.width = size.w;
   canvas.height = size.h;

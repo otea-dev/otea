@@ -125,11 +125,7 @@ export function Dialog({ open, label, onClose, size = 'sm', className, children 
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        onKeyDown={(e) => {
-          // A dialog opened from this one is drawn apart, yet React hands its keys here too.
-          const from = (e.target as Element).closest('[role="dialog"]');
-          if (!from || from === e.currentTarget) onDialogTab(e.currentTarget, e.nativeEvent);
-        }}
+        onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
       >
         <i className="pline">
           <i className="glint" />

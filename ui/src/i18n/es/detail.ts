@@ -691,8 +691,6 @@ export const detail = {
   'sheet.asked': '{agent} preguntó',
   'sheet.evidence': 'Evidencia',
   'sheet.attach': 'Adjuntar',
-  'sheet.attachTitle': 'Adjuntar a {id}',
-  'sheet.attachHint': 'Abre una imagen para marcar lo que quieras señalar.',
   'sheet.attached': {
     one: 'Adjuntaste {file} a {id}.',
     other: 'Adjuntaste {count} archivos a {id}.',

@@ -7,7 +7,7 @@ import { createItem } from '../app/items.ts';
 import type { Project } from '../app/project.ts';
 import { memoryContext, projectOf, publishAs } from '../app/testing.ts';
 import { creatures } from '../core/board/testing.ts';
-import { pngBytes } from '../core/facts-testing.ts';
+import { jpegHeader, pngBytes } from '../core/facts-testing.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from './testing.ts';
 import { HUMAN_IN_UI } from './writes.ts';
@@ -138,6 +138,28 @@ describe('POST /api/items/:id/evidence/:evidence/marks', () => {
     expect((await mark(id + 99, marked(ZONE))).status).toBe(404);
     expect((await mark(id, marked(ZONE), '')).status).toBe(401);
     expect(rows('evidence_marks')).toEqual([]);
+  });
+
+  // A phone's photo lies on its side and says so: it is marked as the person sees it.
+  it('takes them on a turned photo in the size it is drawn at', async () => {
+    const exif = Buffer.from(
+      '4578696600004d4d002a00000008000101120003000000010006000000000000',
+      'hex',
+    );
+    const length = Buffer.alloc(2);
+    length.writeUInt16BE(exif.length + 2);
+    const plain = jpegHeader(800, 600);
+    const turned = Buffer.concat([
+      plain.subarray(0, 2),
+      Buffer.from([0xff, 0xe1]),
+      length,
+      exif,
+      plain.subarray(2),
+    ]);
+    const { id } = await attach('photo.jpg', undefined, turned);
+
+    const zone = { x: 500, y: 700, w: 50, h: 50, text: 'near the foot' };
+    expect((await mark(id, { w: 600, h: 800, marks: [zone] })).status).toBe(200);
   });
 
   it('takes none once the item is closed', async () => {

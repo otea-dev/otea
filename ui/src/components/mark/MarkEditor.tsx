@@ -79,35 +79,43 @@ export function MarkEditor({
     onClose();
   };
   const name = current ? shownFileName(current.file.name, current.file.lastModified) : '';
+  // What holds the editor (a sheet that keeps Tab in itself, pictures the arrows step through) gets
+  // none of its keys, though React hands them to it from the dialog drawn apart.
+  const own = (event: KeyboardEvent) => {
+    if (event.key === 'Tab' || event.key.startsWith('Arrow')) event.stopPropagation();
+  };
   return (
-    <Dialog
-      open={open}
-      label={t('markup.title', { name })}
-      onClose={close}
-      size="lg"
-      className="zm-dialog"
-    >
-      {current ? (
-        // It is drawn outside its host in the page, but React still hands it the host's events: a
-        // note saved here is never the message or the form being sent, a drop or a paste never a
-        // file added.
-        // biome-ignore lint/a11y/noStaticElementInteractions: only keeps its events to itself
-        <div className="zm" onSubmit={stop} onPaste={stop} onDrop={stop} onDragOver={stop}>
-          <Board
-            key={current.key}
-            draft={current}
-            name={name}
-            before={numberBefore(drafts, current.key)}
-            index={index}
-            images={images}
-            finish={finish}
-            onAt={onAt}
-            onMarks={onMarks}
-            onDone={close}
-          />
-        </div>
-      ) : null}
-    </Dialog>
+    // biome-ignore lint/a11y/noStaticElementInteractions: only keeps its keys to itself
+    <div className="zm-keys" onKeyDown={own}>
+      <Dialog
+        open={open}
+        label={t('markup.title', { name })}
+        onClose={close}
+        size="lg"
+        className="zm-dialog"
+      >
+        {current ? (
+          // It is drawn outside its host in the page, but React still hands it the host's events: a
+          // note saved here is never the message or the form being sent, a drop or a paste never a
+          // file added.
+          // biome-ignore lint/a11y/noStaticElementInteractions: only keeps its events to itself
+          <div className="zm" onSubmit={stop} onPaste={stop} onDrop={stop} onDragOver={stop}>
+            <Board
+              key={current.key}
+              draft={current}
+              name={name}
+              before={numberBefore(drafts, current.key)}
+              index={index}
+              images={images}
+              finish={finish}
+              onAt={onAt}
+              onMarks={onMarks}
+              onDone={close}
+            />
+          </div>
+        ) : null}
+      </Dialog>
+    </div>
   );
 }
 

@@ -13,6 +13,7 @@ import { t } from '../../i18n/i18n.ts';
 import { Button, Icon } from '../../kit/index.ts';
 import { counterpartInEarlierRound, sameBytes } from '../../rounds.ts';
 import type { Evidence } from '../../types.ts';
+import { StoredMark } from '../mark/StoredMark.tsx';
 import { stepWithArrows } from './arrows.ts';
 import { BoxMarks } from './box-marks.ts';
 import { FileMeta } from './FileMeta.tsx';
@@ -112,6 +113,7 @@ export function ImageSingle({ evidence }: { evidence: Evidence }) {
         ) : (
           picture
         )}
+        <StoredMark evidence={evidence} />
       </div>
       <figcaption>
         <FileMeta evidence={evidence} />
@@ -195,6 +197,7 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
           name={current.filename}
           {...opener}
         />
+        <StoredMark key={current.id} evidence={current} />
         {many ? (
           <>
             <span className="ev-tag r" aria-live="polite">
@@ -301,6 +304,7 @@ function Framed({ evidence, label }: { evidence: Evidence; label: string }) {
           name={evidence.filename}
           {...opener}
         />
+        <StoredMark evidence={evidence} />
       </div>
       <figcaption>
         <FileMeta evidence={evidence} />

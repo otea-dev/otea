@@ -2,6 +2,7 @@ import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
 import { MarkNotes } from '../mark/MarkNotes.tsx';
+import { MarksSeen } from '../mark/MarksSeen.tsx';
 import { useMarkWord } from './item-evidence.ts';
 
 // Otea's own diff of a branch keeps its caption in English (src/app/evidence.ts); the page says it
@@ -29,6 +30,7 @@ export function FileMeta({ evidence }: { evidence: Evidence }) {
         {evidence.caption ? <span className="t-small">{captionOf(evidence.caption)}</span> : null}
       </p>
       {evidence.marks ? <MarkNotes marks={evidence.marks} name={evidence.filename} /> : null}
+      <MarksSeen evidence={evidence} />
     </>
   );
 }

@@ -106,6 +106,34 @@ describe('a picture of the item page on a phone', () => {
     expect(shot().querySelector('img')).not.toBeNull();
   });
 
+  it('carries the pencil on a picture the server offers to mark, and on no other', async () => {
+    const [agents] = item.evidence;
+    const mine = {
+      ...agents,
+      id: 3,
+      filename: 'mine.png',
+      actor: { kind: 'human', name: 'human' },
+      channel: 'ui',
+      markable: true,
+    } as ItemView['evidence'][number];
+    page = mount(
+      <AppTestProvider value={app}>
+        <ItemSheet
+          item={{ ...item, evidence: [...item.evidence, mine] }}
+          full={false}
+          nav={{ prev: false, next: false }}
+          onNav={() => undefined}
+          onFull={() => undefined}
+          onClose={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(
+      [...document.querySelectorAll('button.zm-stored')].map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Marcar mine.png']);
+  });
+
   it('draws the file beside a note instead of a broken picture, until the connection returns', async () => {
     page = mount(
       <AppTestProvider value={app}>

@@ -1,5 +1,5 @@
 import { OteaError } from './errors.ts';
-import { imageSize } from './image-crop.ts';
+import { pictureFacts, pictureFormat } from './facts-media.ts';
 import {
   MAX_MARK_CHARS,
   MAX_MARKS,
@@ -37,8 +37,9 @@ export function checkMarks(
     if (raw === null) return undefined;
     const bad = () => refuse(`the marks on ${filename} are not in the shape Otea reads`);
     if (!record(raw) || !Array.isArray(raw.marks) || raw.marks.length === 0) return bad();
-    const size = imageSize(bytes);
-    if (!size || size.format === 'gif') {
+    // The size as it is drawn: a turned JPEG is marked as the person sees it.
+    const size = pictureFacts(bytes);
+    if (!size || pictureFormat(bytes) === 'gif') {
       return refuse(`${filename} is not a picture that takes marks (PNG, JPEG or WebP)`);
     }
     if (raw.w !== size.width || raw.h !== size.height) {

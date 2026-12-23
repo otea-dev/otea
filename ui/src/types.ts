@@ -220,6 +220,11 @@ export type Evidence = {
   trashDaysLeft?: number;
   // What the person marked on the picture, their notes as typed.
   marks?: PictureMarks;
+  // On the item's page: the person may mark this picture now (they attached it, and it was stored
+  // with no marks drawn on it).
+  markable?: true;
+  // Who has the marks they put on it after it was stored.
+  marksSeen?: { state: 'given' | 'next' | 'done'; agent: string } | { state: 'waits' | 'unread' };
   // What is stored is no longer the file handed in: said in its place, never drawn.
   changed?: true;
 };

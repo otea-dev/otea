@@ -581,3 +581,74 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+
+/* ---- the pencil on a picture already on an item ---- */
+.zm-keys {
+  display: contents;
+}
+/* A finger's target over the picture, the badge of the thumbnail in its middle. */
+.zm-stored {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.zm-pen .zm-stored .zm-badge {
+  position: static;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.zm-pen .zm-stored .zm-badge .ic {
+  width: 14px;
+  height: 14px;
+}
+.zm-pen .zm-stored[data-marked] .zm-badge {
+  border-color: transparent;
+  background: var(--you);
+  color: var(--on-you);
+}
+.zm-pen .zm-stored:hover .zm-badge {
+  box-shadow: 0 0 0 2px var(--you);
+}
+.ev-stage > .zm-pen {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 1;
+}
+/* The phone's item: over the picture's well (102px tall), never over the file's name. */
+.p-shot-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.p-shot-cell > .p-shot {
+  flex: 1;
+}
+.p-shot-cell > .zm-pen {
+  position: absolute;
+  right: 0;
+  top: 62px;
+}
+/* Under a figure of the item's page: no room of its own, over the picture's foot. */
+.figs figure > .zm-pen {
+  display: block;
+  position: relative;
+  height: 0;
+}
+.figs figure > .zm-pen > .zm-stored {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+}
+.zm-seen {
+  margin: 4px 0 0;
+  color: var(--ink-3);
+}
