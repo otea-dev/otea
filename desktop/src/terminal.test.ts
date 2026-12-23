@@ -32,7 +32,9 @@ function plant(dir: string, o: { version: string; marker?: string; slow?: boolea
   const lines = [
     '#!/bin/sh',
     ...(marker && !slow ? [`echo ran > "${marker}"`] : []),
-    ...(slow ? [`(sleep 8; echo ran > "${marker}") &`, 'sleep 20'] : []),
+    // `&&`: a shell whose `sleep` was ended may run on for a moment before its own end comes, and
+    // only a wait that ran its whole time says something was left running.
+    ...(slow ? [`(sleep 8 && echo ran > "${marker}") &`, 'sleep 20'] : []),
     `echo ${version}`,
   ];
   writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o755 });
