@@ -19,7 +19,7 @@ function plant(dir: string, o: { version: string; marker?: string; slow?: boolea
       // A child of its own writes the file after a wait, while this one waits longer.
       ...(slow
         ? [
-            `start /b cmd /c "ping -n 3 127.0.0.1 > nul & echo ran> ${marker}"`,
+            `start /b cmd /c "ping -n 9 127.0.0.1 > nul & echo ran> ${marker}"`,
             'ping -n 20 127.0.0.1 > nul',
           ]
         : []),
@@ -32,7 +32,7 @@ function plant(dir: string, o: { version: string; marker?: string; slow?: boolea
   const lines = [
     '#!/bin/sh',
     ...(marker && !slow ? [`echo ran > "${marker}"`] : []),
-    ...(slow ? [`(sleep 2; echo ran > "${marker}") &`, 'sleep 20'] : []),
+    ...(slow ? [`(sleep 8; echo ran > "${marker}") &`, 'sleep 20'] : []),
     `echo ${version}`,
   ];
   writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o755 });
@@ -134,8 +134,10 @@ describe("the terminal's otea, asked for its version", () => {
     // Well before the 20 s the script would take.
     expect(Date.now() - started).toBeLessThan(10_000);
     // What the script would have written after its wait is never written: it was ended with its children.
-    await new Promise((done) => setTimeout(done, 4500));
+    // Its child would write it about 8 s after it starts: long enough for a busy runner to have
+    // started taskkill before that.
+    await new Promise((done) => setTimeout(done, Math.max(0, started + 9500 - Date.now())));
     expect(existsSync(marker)).toBe(false);
     rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
-  }, 15_000);
+  }, 25_000);
 });
