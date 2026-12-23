@@ -127,7 +127,7 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller(cli, callerIn(partial, 999), (pid) => pid === 100).verdict).toBe(
       'unchecked',
     );
-    expect(judgeCaller(cli, callerIn(partial, 999), () => false).verdict).toBe('gone');
+    expect(judgeCaller(cli, callerIn(partial, 200), () => false).verdict).toBe('gone');
   });
 
   // The same table with the real shell in it (its start is listed) and its harness not: the shell's
@@ -154,7 +154,8 @@ describe('the verdict on a caller read from the processes', () => {
 
   it('lets a new session take over once the noted harness is gone', () => {
     const gone = rows.filter((row) => row.pid !== 100);
-    expect(judgeCaller(cli, callerIn(gone, 999)).verdict).toBe('gone');
+    // What started this command is not listed: it ended, so nothing places the command.
+    expect(judgeCaller(cli, callerIn(gone, 999)).verdict).toBe('other');
     // A new session's command stands below a harness of its own.
     const fresh = [
       ...gone,

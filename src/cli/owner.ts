@@ -354,12 +354,46 @@ function isAgentProgram(row: ProcessRow, program: string): boolean {
 
 export type Who = 'person' | 'agent' | 'detached' | 'unknown';
 
+// The rows without `start`'s when it is shown not to be what started `self`: the listing names
+// another parent for `self` (macOS and Linux change it when a parent ends), or it began after
+// `self`, since what started a process was there before it. The same instant, as far as the system
+// tells it, counts as before.
+export function withoutTakenStarter(
+  rows: readonly ProcessRow[],
+  start: number,
+  self: number = process.pid,
+): ProcessRow[] {
+  const own = rows.find((row) => row.pid === self);
+  if (own === undefined) return [...rows];
+  return rows.filter(
+    (row) =>
+      row.pid !== start ||
+      (own.parent === start &&
+        (own.started === undefined || row.started === undefined || row.started <= own.started)),
+  );
+}
+
+// The harness session a command started by `start` runs under, from a listing of the processes:
+// what is noted for a worker.
+export function workerHarness(
+  listed: ProcessTable | undefined,
+  start: number,
+): { pid: number; known: boolean; started: number | undefined } | undefined {
+  if (listed === undefined) return undefined;
+  const rows = withoutTakenStarter(listed.rows, start);
+  const pid = harnessOf(rows, start);
+  if (pid === undefined || pid === process.pid) return undefined;
+  const started = rows.find((row) => row.pid === pid)?.started;
+  return { pid, known: isKnownHarness(rows, pid), started };
+}
+
 // Whose a command started by `start` is, read up its whole chain: a script or a tool may stand
 // between it and an agent's harness. A chain that ends at the system's first process, or breaks
 // because a parent ended, is the person's only when a place a person types in stands above the
 // command; otherwise it is `detached`. `unknown`: a process that may be a harness did not say its
-// command line.
-export function whoRuns(rows: readonly ProcessRow[], start: number): Who {
+// command line. With `self` (the command's own id) in a listing that says when it started, each
+// step up to that place must be shown by both start times: one missing proves no parent.
+export function whoRuns(rows: readonly ProcessRow[], start: number, self?: number): Who {
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
   let terminal = false;
@@ -367,6 +401,8 @@ export function whoRuns(rows: readonly ProcessRow[], start: number): Who {
   let unknown = false;
   let row = byPid.get(start);
   if (row === undefined) return 'detached';
+  const timed = self !== undefined && byPid.get(self)?.started !== undefined;
+  let unproven = timed && row.started === undefined;
   for (;;) {
     if (seen.has(row.pid)) return 'detached';
     seen.add(row.pid);
@@ -377,7 +413,7 @@ export function whoRuns(rows: readonly ProcessRow[], start: number): Who {
       else if (commandRunsHarness(row.command)) return 'agent';
     }
     if (isTerminal(byPid, row, program)) {
-      terminal = true;
+      if (!unproven) terminal = true;
       lasting = true;
     } else if (
       !lasting &&
@@ -394,9 +430,10 @@ export function whoRuns(rows: readonly ProcessRow[], start: number): Who {
     if (!terminal && (ADOPTERS.has(program) || row.pid <= 1)) return 'detached';
     if (parent === undefined) {
       // 0 is no ended parent (the first process of a container).
-      if (!terminal && row.parent >= 1) return 'detached';
+      if (!terminal && (row.parent >= 1 || unproven)) return 'detached';
       return unknown ? 'unknown' : 'person';
     }
+    if (timed && (parent.started === undefined || row.started === undefined)) unproven = true;
     row = parent;
   }
 }
@@ -531,8 +568,18 @@ async function posixLister(
   return undefined;
 }
 
-// The processes, and whether each parent there is the real one (ownerChain's `complete`).
-export type ProcessTable = { rows: ProcessRow[]; complete: boolean };
+// The processes, and whether each parent there is the real one (ownerChain's `complete`). `partial`:
+// the listing answered only in part: it does not say of this very command what it asks of every
+// process (when it started; outside Windows, its command line too). The person-only check takes such
+// a listing as not answered; the session guard still reads it.
+export type ProcessTable = { rows: ProcessRow[]; complete: boolean; partial?: boolean };
+
+function inPart(table: ProcessTable | undefined, commands: boolean): ProcessTable | undefined {
+  const own = table?.rows.find((row) => row.pid === process.pid);
+  if (!table || !own) return table;
+  if (own.started !== undefined && (!commands || own.command !== undefined)) return table;
+  return { ...table, partial: true };
+}
 
 // A way to list them: listProcesses, or a test's own table.
 export type ProcessLister = (signal: AbortSignal) => Promise<ProcessTable | undefined>;
@@ -557,12 +604,13 @@ export async function listProcesses(
     const rows = readProcessTable(read.out);
     const named = read.commands === undefined ? rows : withCommands(rows, read.commands);
     // When each started, from a third listing: a process id handed out again is another process.
-    return {
-      rows: read.starts === undefined ? named : withStarts(named, read.starts),
-      complete: true,
-    };
+    const timed = read.starts === undefined ? named : withStarts(named, read.starts);
+    return inPart({ rows: timed, complete: true }, true);
   }
-  return withMsysParents(readProcessTable(read.out), start, signal, run, further);
+  return inPart(
+    await withMsysParents(readProcessTable(read.out), start, signal, run, further),
+    false,
+  );
 }
 
 // The Windows rows with their MSYS parents when `start` runs through Git Bash, whose ps lists them.
@@ -679,7 +727,8 @@ export function watchOwner(
   const look = () => {
     if (listed) return;
     listed = true;
-    void list(listing.signal).then((table) => {
+    void list(listing.signal).then((listed) => {
+      const table = listed && { ...listed, rows: withoutTakenStarter(listed.rows, start) };
       if (table) chain = ownerChain(table.rows, start, table.complete);
       const pid = table ? harnessOf(table.rows, start) : undefined;
       const wasKnown = table !== undefined && pid !== undefined && isKnownHarness(table.rows, pid);
