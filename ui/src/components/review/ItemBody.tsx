@@ -222,8 +222,7 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
 function Drawn({ item, compact }: { item: ReviewItem; compact: boolean }) {
   const after = item.pairs?.flatMap((p) => (p.after ? [p.after] : [])) ?? [item.after];
   return (
-    // Anew for another file: a failure is not carried to the next one.
-    <ViewBoundary key={`${item.key} ${item.after.id}`} after={after} before={item.before}>
+    <ViewBoundary after={after} before={item.before}>
       <ViewOf item={item} compact={compact} />
     </ViewBoundary>
   );

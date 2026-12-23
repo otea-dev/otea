@@ -122,7 +122,7 @@ function Media({ entry }: { entry: Evidence }) {
     return <span className="rd-file t-cap">{entry.filename}</span>;
   }
   return (
-    <ViewBoundary key={entry.id} after={[entry]}>
+    <ViewBoundary after={[entry]}>
       {entry.kind === 'video' ? <VideoPlayer evidence={entry} /> : <ImageSingle evidence={entry} />}
     </ViewBoundary>
   );
@@ -427,14 +427,12 @@ export function RoundsModule({
           said={!!latest.note && !latest.verdict && !!above?.includes(latest.note.trim())}
         />
         {previous ? (
-          <ViewBoundary key={latest.n} after={latest.evidence}>
-            <CompareRounds
-              rounds={rounds}
-              modules={modules}
-              marks={marks}
-              onMark={(frame) => setMarks((current) => toggleMark(current, frame))}
-            />
-          </ViewBoundary>
+          <CompareRounds
+            rounds={rounds}
+            modules={modules}
+            marks={marks}
+            onMark={(frame) => setMarks((current) => toggleMark(current, frame))}
+          />
         ) : (
           <Compare
             current={latest}

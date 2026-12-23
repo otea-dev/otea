@@ -134,7 +134,7 @@ type ViewerProps = {
 // narrow screen needs. A viewer that throws takes down only itself.
 export function EvidenceViewer(props: ViewerProps) {
   return (
-    <ViewBoundary key={props.evidence.id} after={[props.evidence]}>
+    <ViewBoundary after={[props.evidence]}>
       <Viewer {...props} />
     </ViewBoundary>
   );
@@ -717,7 +717,7 @@ export function EvidenceReader({
         }
       >
         {compared && pair ? (
-          <ViewBoundary key={shown.id} after={[pair.after]} before={pair.before}>
+          <ViewBoundary after={[pair.after]} before={pair.before}>
             <ImageCompare evidence={[pair.before, pair.after]} blind={blind} />
           </ViewBoundary>
         ) : (

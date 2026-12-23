@@ -7,18 +7,21 @@ import { mv } from '../words-media.ts';
 
 export type Why = 'freed' | 'changed' | 'offline' | 'failed' | 'large' | 'stale';
 
+// A file the view offered to download, with the words it offered it in.
+export type UnshownLink = { href: string; label: string };
+
 export function Unshown({
   why,
   onRetry,
-  link,
+  links = [],
   round,
 }: {
   why: Why;
   // The round of a file removed to free space.
   round?: number | undefined;
   onRetry?: (() => void) | undefined;
-  // Where a file too large to draw can be taken from.
-  link?: string | undefined;
+  // Where the files the card cannot show can be taken from.
+  links?: readonly UnshownLink[] | undefined;
 }) {
   return (
     <div className="rvp-unshown" data-why={why} role="status">
@@ -37,11 +40,11 @@ export function Unshown({
           {mv('unshown.retry')}
         </button>
       ) : null}
-      {link ? (
-        <a className="btn quiet" href={link} download>
-          {mv('unshown.download')}
+      {links.map((link) => (
+        <a key={link.href} className="btn quiet" href={link.href} download>
+          {links.length > 1 ? link.label : mv('unshown.download')}
         </a>
-      ) : null}
+      ))}
     </div>
   );
 }

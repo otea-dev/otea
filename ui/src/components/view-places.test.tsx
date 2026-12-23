@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type App, AppTestProvider } from '../app/context.tsx';
 import { ago, NOW, officialType } from '../derive/fixtures.ts';
@@ -132,7 +132,10 @@ function Growing<T>({ first, then, draw }: { first: T; then: T; draw: (of: T) =>
 // How many times a view was made anew.
 let made = 0;
 function Counted() {
-  useState(() => made++);
+  // In an effect: only what stands on the page is counted, not a render React throws away.
+  useEffect(() => {
+    made++;
+  }, []);
   return <p>counted</p>;
 }
 const Bad = () => broke();

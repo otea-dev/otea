@@ -167,9 +167,7 @@ function OneOf({
             </p>
           ) : null}
           {/* Each file on its own: with one that cannot be shown, the others stay a press away. */}
-          <ViewBoundary key={shown.id} after={[shown]}>
-            {children(shown)}
-          </ViewBoundary>
+          <ViewBoundary after={[shown]}>{children(shown)}</ViewBoundary>
         </>
       )}
     </div>
@@ -315,7 +313,7 @@ export function EvidenceModule({
             <Freed key={file.id} evidence={file} />
           ))}
           {live.length ? (
-            <ViewBoundary key={live.map(({ id }) => id).join(' ')} after={live}>
+            <ViewBoundary after={live}>
               <Body entry={entry} held={live} title={title} />
             </ViewBoundary>
           ) : null}

@@ -18,10 +18,17 @@ import { Reload } from './Reload.tsx';
 
 type Broken = (retry: () => void) => ReactNode;
 
-class Boundary extends Component<{ broken: Broken; children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
+type Holds = { broken: Broken; files: string; children: ReactNode };
+
+class Boundary extends Component<Holds, { failed: boolean; files: string }> {
+  override state = { failed: false, files: this.props.files };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  // Other files are drawn: what failed for those before says nothing of these. Only the failure is
+  // cleared; what draws is left as it is, with what the person opened in it.
+  static getDerivedStateFromProps({ files }: Holds, state: { files: string }) {
+    return files === state.files ? null : { failed: false, files };
   }
   retry = () => this.setState({ failed: false });
   override render() {
@@ -29,7 +36,8 @@ class Boundary extends Component<{ broken: Broken; children: ReactNode }, { fail
   }
 }
 
-// `after` are the files the view was drawing, `before` the earlier one it drew beside them.
+// `after` are the files the view was drawing, `before` the earlier one it drew beside them. A
+// failure holds while they are the same: no `key` is needed for that.
 type Files = { after: readonly Evidence[]; before?: Evidence | undefined };
 
 function BrokenView({ after, before, onRetry }: Files & { onRetry: () => void }) {
@@ -53,9 +61,8 @@ function BrokenView({ after, before, onRetry }: Files & { onRetry: () => void })
     );
     return () => gone.abort();
   }, []);
-  if (!first) return null;
   // Said only of a file that was never seen: one seen before stays seen.
-  const unseen = review?.unseen?.(first.id);
+  const unseen = first && review?.unseen?.(first.id);
   const link = (file: Evidence, word: string) => (
     <a key={file.id} className="btn quiet sm" href={fileUrl(file)} download={file.filename}>
       {word}
@@ -63,11 +70,11 @@ function BrokenView({ after, before, onRetry }: Files & { onRetry: () => void })
   );
   return (
     <CantShow
-      file={first.id}
+      file={first?.id}
       broke={stale ? 'stale' : 'broke'}
       title={rv('cant.failed.title')}
       why={[
-        rv('cant.broke.why', { name: first.filename }),
+        first ? rv('cant.broke.why', { name: first.filename }) : rv('cant.broke.none'),
         stale ? rv('cant.stale.why') : '',
         unseen ? rv('cant.unseen') : '',
       ]
@@ -92,7 +99,10 @@ function BrokenView({ after, before, onRetry }: Files & { onRetry: () => void })
 
 export function ViewBoundary({ after, before, children }: Files & { children: ReactNode }) {
   return (
-    <Boundary broken={(retry) => <BrokenView after={after} before={before} onRetry={retry} />}>
+    <Boundary
+      broken={(retry) => <BrokenView after={after} before={before} onRetry={retry} />}
+      files={[...after, ...(before ? [before] : [])].map(({ id }) => id).join(' ')}
+    >
       {children}
     </Boundary>
   );

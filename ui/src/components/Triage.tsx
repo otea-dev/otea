@@ -295,7 +295,7 @@ export function Delivered({ round }: { round: RoundShown }) {
   return (
     <div className="tc-hand">
       {changes ? (
-        <ViewBoundary key={changes.id} after={[changes]}>
+        <ViewBoundary after={[changes]}>
           <CardChanges diff={changes} />
         </ViewBoundary>
       ) : null}

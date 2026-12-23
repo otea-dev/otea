@@ -16,11 +16,19 @@ export const MARK = '[otea-check] failed view';
 // Runs in the page, so it takes all it needs as its argument.
 export function reportFailedViews([selector, mark]) {
   const told = new WeakSet();
+  const tell = (node) => {
+    if (told.has(node)) return;
+    // What a phone's card hides while it says it is offline is no failure: the file did not arrive.
+    const hidden = node.closest('.rvp-content[hidden]');
+    if (hidden?.parentElement?.querySelector('.rvp-unshown[data-why="offline"]')) return;
+    told.add(node);
+    console.warn(`${mark}: ${(node.textContent ?? '').replace(/\s+/g, ' ').trim()}`);
+  };
   const look = () => {
     for (const node of document.querySelectorAll(selector)) {
-      if (told.has(node)) continue;
-      told.add(node);
-      console.warn(`${mark}: ${(node.textContent ?? '').replace(/\s+/g, ' ').trim()}`);
+      // In a card's content: judged once the card has had the time to say why it hides it.
+      if (node.closest('.rvp-content')) setTimeout(tell, 200, node);
+      else tell(node);
     }
   };
   new MutationObserver(look).observe(document, {

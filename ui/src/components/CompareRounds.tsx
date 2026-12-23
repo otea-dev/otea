@@ -17,6 +17,7 @@ import { Button } from '../kit/index.ts';
 import { comparedFiles, type Round, roundFiles, sameBytes } from '../rounds.ts';
 import type { Evidence } from '../types.ts';
 import { Freed, isFreed } from './evidence/Freed.tsx';
+import { ViewBoundary } from './review/views/ViewBoundary.tsx';
 
 const MODE_LABEL: Readonly<Record<CompareMode, PlainKey>> = {
   side: 'compare.side',
@@ -212,55 +213,62 @@ export function CompareRounds({ rounds, modules, marks, onMark }: CompareRoundsP
           </span>
         ))}
       </fieldset>
-      <div
-        className="cr-stage"
-        data-mode={mode}
-        style={
-          { '--ratio': String(ratio), '--slide': `${slide}%`, '--mix': mix / 100 } as CSSProperties
-        }
-      >
-        <div className="cr-layer" data-role="a">
-          <Layer
-            key={`a:${fileA.id}`}
-            entry={fileA}
-            side="a"
-            media={media}
-            onSize={onSize}
-            onDuration={onDuration}
-          />
-          <span className="cr-tag">{t('compare.tagA', { n: a.n })}</span>
-        </div>
-        <div className="cr-layer" data-role="b">
-          <Layer
-            key={`b:${fileB.id}`}
-            entry={fileB}
-            side="b"
-            media={media}
-            onSize={onSize}
-            onDuration={onDuration}
-          />
-          <span className="cr-tag" data-side="b">
-            {t('compare.tagB', { n: b.n })}
-          </span>
-        </div>
-        {mode === 'slider' ? (
-          <>
-            <i className="cr-handle" aria-hidden="true" />
-            <input
-              className="cr-wipe"
-              type="range"
-              min={0}
-              max={100}
-              value={slide}
-              aria-label={t('compare.wipe')}
-              onChange={(event) => setSlide(Number(event.target.value))}
+      {/* The pair drawn, contained: should it throw, the rounds can still be picked. */}
+      <ViewBoundary after={[fileB]} before={fileA}>
+        <div
+          className="cr-stage"
+          data-mode={mode}
+          style={
+            {
+              '--ratio': String(ratio),
+              '--slide': `${slide}%`,
+              '--mix': mix / 100,
+            } as CSSProperties
+          }
+        >
+          <div className="cr-layer" data-role="a">
+            <Layer
+              key={`a:${fileA.id}`}
+              entry={fileA}
+              side="a"
+              media={media}
+              onSize={onSize}
+              onDuration={onDuration}
             />
-          </>
-        ) : null}
-        {mode === 'difference' ? (
-          <span className="cr-tag cr-legend">{t('compare.legend')}</span>
-        ) : null}
-      </div>
+            <span className="cr-tag">{t('compare.tagA', { n: a.n })}</span>
+          </div>
+          <div className="cr-layer" data-role="b">
+            <Layer
+              key={`b:${fileB.id}`}
+              entry={fileB}
+              side="b"
+              media={media}
+              onSize={onSize}
+              onDuration={onDuration}
+            />
+            <span className="cr-tag" data-side="b">
+              {t('compare.tagB', { n: b.n })}
+            </span>
+          </div>
+          {mode === 'slider' ? (
+            <>
+              <i className="cr-handle" aria-hidden="true" />
+              <input
+                className="cr-wipe"
+                type="range"
+                min={0}
+                max={100}
+                value={slide}
+                aria-label={t('compare.wipe')}
+                onChange={(event) => setSlide(Number(event.target.value))}
+              />
+            </>
+          ) : null}
+          {mode === 'difference' ? (
+            <span className="cr-tag cr-legend">{t('compare.legend')}</span>
+          ) : null}
+        </div>
+      </ViewBoundary>
       {sameBytes(fileA, fileB) ? (
         <p className="t-cap ev-same" role="status">
           {t('evidence.sameAsRound', { n: Math.min(a.n, b.n) })}

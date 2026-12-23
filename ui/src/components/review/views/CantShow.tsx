@@ -18,8 +18,8 @@ export function CantShow({
   kind = 'failed',
   broke,
 }: {
-  // The file that is not shown.
-  file: number;
+  // The file that is not shown; none where there is no file to name.
+  file?: number | undefined;
   icon?: IconName;
   title: string;
   why: string;
@@ -32,7 +32,9 @@ export function CantShow({
 }) {
   // None where the file is read outside a review.
   const cannot = useContext(ReviewContext)?.cannot;
-  useEffect(() => cannot?.(file), [cannot, file]);
+  useEffect(() => {
+    if (file !== undefined) cannot?.(file);
+  }, [cannot, file]);
   return (
     <div
       className="rv-cant"
