@@ -15,6 +15,25 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.28.0](https://github.com/otea-dev/otea/compare/v0.27.0...v0.28.0) (2026-12-23)
+
+
+### Features
+
+* **assistant:** Otea can hold the assistant's own session, with by hand as the other way ([e34bc70](https://github.com/otea-dev/otea/commit/e34bc701198267933ca117715d6e7be0c0b7f581))
+* **harness:** speak with Claude Code, Codex and any ACP agent through their own programs ([59b3b68](https://github.com/otea-dev/otea/commit/59b3b688146e6886be2a73a5d5ec384439ddedfa))
+* **ui:** the assistant answers as it writes, with its model, permissions and quota ([0e82c45](https://github.com/otea-dev/otea/commit/0e82c459417e07165fdbbb666e1728b45d16e887))
+
+
+### Bug fixes
+
+* **harness:** how long an agent may take to start is a limit of its own ([efa1b16](https://github.com/otea-dev/otea/commit/efa1b1652c3b0deb53c6191344a29fd719fef83d))
+* **harness:** the check of an agent works in a folder told by its own name ([971f2b7](https://github.com/otea-dev/otea/commit/971f2b7eb1aceec1d8caefdd1a820b2ae16f25c3))
+* **session:** a session check rests only on what Otea read ([ba199aa](https://github.com/otea-dev/otea/commit/ba199aadc275f57d11415ae50a5fab42b20e124b))
+* **session:** after a session ended, what is shown to be left running does not act under its name ([184f6fc](https://github.com/otea-dev/otea/commit/184f6fce1050b5cabeaa97b4e510aaf1aa9146ba))
+* **ui:** a component that left the page does nothing more ([8aabb02](https://github.com/otea-dev/otea/commit/8aabb028f2db20802e5358072ad44fde24bef858))
+* **ui:** the diagrams take katex's patched version ([a324b8f](https://github.com/otea-dev/otea/commit/a324b8f21d319b7a79ae6594ebd7235958dc2ec7))
+
 ## [0.27.0](https://github.com/otea-dev/otea/compare/v0.26.0...v0.27.0) (2026-12-23)
 
 
