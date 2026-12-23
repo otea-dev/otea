@@ -71,7 +71,7 @@ jobs:
       # It makes a Release only when the step above proved one that waits. release-please reads
       # GitHub again, so a release pull request merged in between would be released unproven: that
       # one waits for the run of its own push.
-      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
           config-file: release-please-config.json
