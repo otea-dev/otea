@@ -278,8 +278,10 @@ jobs:
     if: needs.changes.outputs.full != 'false'
     runs-on: windows-latest
     # A part takes some 8 minutes, and Windows runners differ by half again and more: the limit is one
-    # no slow runner meets (a part cut at 25 minutes had every test passing).
-    timeout-minutes: 30
+    # no slow runner meets (a part cut at 25 minutes had every test passing). A quarter of the
+    # processes suites was cut at 30 on a runner about 7 times slower than usual (413 of its 423
+    # tests took over twice as long) and passed when run again, so those parts have 60.
+    timeout-minutes: ${{ matrix.part == 'unit' && 30 || 60 }}
     env:
       # `unit`, or the quarter of the `processes` project this part runs.
       PART: ${{ matrix.part == 'unit' && 'unit' || endsWith(matrix.part, '1 of 4') && '1' || endsWith(matrix.part, '2 of 4') && '2' || endsWith(matrix.part, '3 of 4') && '3' || '4' }}
