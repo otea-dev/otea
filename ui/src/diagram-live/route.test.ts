@@ -15,6 +15,13 @@ const node = (id: string, zone?: string, kind?: string) => ({
   ...(kind ? { kind } : {}),
 });
 
+// Whether a run passes through a box.
+const inside = (p: { x: number; y: number }, q: { x: number; y: number }, r: Rect) =>
+  Math.max(p.x, q.x) > r.x &&
+  Math.min(p.x, q.x) < r.x + r.w &&
+  Math.max(p.y, q.y) > r.y &&
+  Math.min(p.y, q.y) < r.y + r.h;
+
 // What the arrows of a diagram run through, on a window of this shape.
 function through(diagram: Diagram, aspect: number): string[] {
   const nodes = diagram.nodes.map((n) => ({ ...n, label: n.id, mine: [] }));
@@ -32,11 +39,6 @@ function through(diagram: Diagram, aspect: number): string[] {
     const r = rects.get(z.id);
     return r ? [nameGround(r, z.label)] : [];
   });
-  const inside = (p: { x: number; y: number }, q: { x: number; y: number }, r: Rect) =>
-    Math.max(p.x, q.x) > r.x &&
-    Math.min(p.x, q.x) < r.x + r.w &&
-    Math.max(p.y, q.y) > r.y &&
-    Math.min(p.y, q.y) < r.y + r.h;
   const routes = routeAll(boxes, edges, undefined, names);
   return edges.flatMap((e) => {
     const points = routes.get(e.id)?.points ?? [];
@@ -138,6 +140,32 @@ function generated(seed: number): Diagram {
 describe('an arrow and the boxes that are not its ends', () => {
   it('goes round the box beside the way, where a name lies over the box below', () => {
     expect(through(covered, 0.5)).toEqual([]);
+  });
+
+  // Placed by hand: two boxes one past another push the way out about 300 px, a third stands on it,
+  // and the same on the other side.
+  it('counts a box far from the two ends that stands on the way round', () => {
+    const spots: [string, number, number][] = [
+      ['from', 0, 0],
+      ['to', 0, 600],
+      ['first', 0, 150],
+      ['second', 150, 300],
+      ['third', 370, 450],
+      ['left', -150, 300],
+      ['further', -300, 450],
+      ['furthest', -470, 150],
+    ];
+    const boxes = new Map(spots.map(([id, x, y]) => [id, { x, y, ...BOX }]));
+
+    const points = routeAll(boxes, [{ id: 'e', from: 'from', to: 'to' }]).get('e')?.points ?? [];
+
+    const crossed = [...boxes]
+      .filter(([id]) => id !== 'from' && id !== 'to')
+      .filter(([, box]) =>
+        points.slice(1).some((q, i) => inside(points[i] as never, q, groundOf(box))),
+      )
+      .map(([id]) => id);
+    expect(crossed).toEqual([]);
   });
 
   it.each([
