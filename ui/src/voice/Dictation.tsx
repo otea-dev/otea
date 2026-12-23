@@ -108,6 +108,7 @@ export function useDictation({
   box: name,
   disabled = false,
   stays = false,
+  keeps = false,
 }: {
   field: RefObject<HTMLTextAreaElement | null>;
   // Changes the box's text. The one there is when listening starts is the one the words go to.
@@ -118,7 +119,10 @@ export function useDictation({
   // The box is still there after it sends, so words that come late have where to land. Any other
   // does not send while some of what was said is not written.
   stays?: boolean;
+  // What the box holds is saved, not sent: what it says when it cannot go yet says so.
+  keeps?: boolean;
 }) {
+  const way = keeps ? 'keep' : 'send';
   const supported = voiceSupported();
   const [panel, setPanel] = useState<Panel | null>(() => loaded);
   const at = panel?.dictation();
@@ -184,7 +188,7 @@ export function useDictation({
   // The person left that box before its words came: what they pressed is off, and they are told.
   const leftUnsent = () => {
     unask();
-    toast({ msg: t('voice.send.left') });
+    toast({ msg: t(`voice.${way}.left`) });
   };
 
   // Ends what is under way for this box: the tap on its way, the listening, what it says, a send
@@ -361,7 +365,7 @@ export function useDictation({
       if (!listening && (!ours || owed.held)) {
         if (ours && !stays) {
           // The box would go, and the audio held was said for it.
-          toast({ msg: t('voice.send.held') });
+          toast({ msg: t(`voice.${way}.held`) });
           return;
         }
         const release = ours ? loaded?.dictation().releaser() : undefined;
@@ -398,9 +402,9 @@ export function useDictation({
           const at = loaded?.dictation();
           // Why they could not is said by the notice; with it closed, this does.
           if (whole !== false) {
-            toast({ msg: t(stalled ? 'voice.send.stalled' : 'voice.send.writing') });
+            toast({ msg: t(`voice.${way}.${stalled ? 'stalled' : 'writing'}`) });
           } else if (!(at?.owner() === id && at.state().kind === 'error')) {
-            toast({ msg: t('voice.send.failed') });
+            toast({ msg: t(`voice.${way}.failed`) });
           }
           return;
         }

@@ -50,6 +50,14 @@ export const voice = {
   'voice.send.failed':
     'No se envió nada: lo último que dijiste no se pudo escribir. Vuelve a enviar para mandar lo que está.',
   'voice.held': 'Lo último que dijiste aún no está escrito.',
+  'voice.keep.left': 'No se guardó: saliste de la caja antes de que terminara de escribir.',
+  'voice.keep.stalled': 'Aún no se guardó: tu equipo no responde. La caja queda como está.',
+  'voice.keep.writing':
+    'Aún no se guardó: lo último todavía se está escribiendo. Vuelve a guardar cuando aparezca.',
+  'voice.keep.held':
+    'Aún no se guardó: lo último que dijiste aún no está escrito. Reintenta, o cierra o descarta ese aviso para guardar sin eso.',
+  'voice.keep.failed':
+    'Aún no se guardó: lo último que dijiste no se pudo escribir. Vuelve a guardar para conservar lo que está.',
   'voice.lost.words': 'Puede que parte de lo último que dijiste no haya quedado escrito.',
   'voice.ended': 'Dictado terminado',
   'voice.stopDictating': 'Dejar de dictar',

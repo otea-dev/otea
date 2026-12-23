@@ -8,6 +8,9 @@ import { EvidenceModule } from '../../components/evidence/EvidenceModule.tsx';
 import { isFreed } from '../../components/evidence/Freed.tsx';
 import { ItemReview } from '../../components/evidence/item-evidence.ts';
 import { Pic } from '../../components/evidence/Pic.tsx';
+import { MarkNotes } from '../../components/mark/MarkNotes.tsx';
+import { MarksSeen } from '../../components/mark/MarksSeen.tsx';
+import { StoredMark } from '../../components/mark/StoredMark.tsx';
 import { OptionsModule } from '../../components/OptionsModule.tsx';
 import { RoundsModule } from '../../components/RoundsModule.tsx';
 import { agoText } from '../../derive/when.ts';
@@ -620,10 +623,13 @@ function Figures({ images }: { images: Evidence[] }) {
             name={e.filename}
             loading="lazy"
           />
+          <StoredMark evidence={e} />
           <figcaption>
             <b>{kicker(e)}</b>
             {e.caption ?? e.filename}
           </figcaption>
+          {e.marks ? <MarkNotes marks={e.marks} name={e.filename} /> : null}
+          <MarksSeen evidence={e} />
         </figure>
       ))}
     </div>

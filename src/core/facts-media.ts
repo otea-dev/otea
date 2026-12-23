@@ -55,7 +55,9 @@ function pngFacts(bytes: Buffer): PictureFacts | undefined {
   const height = bytes.readUInt32BE(20);
   if (width === 0 || height === 0) return undefined;
   let density: Density | undefined;
-  // Chunks: length, type, data, crc. pHYs comes before the first IDAT.
+  let turned = false;
+  // Chunks: length, type, data, crc. pHYs comes before the first IDAT, and an eXIf that a browser
+  // follows too.
   for (let at = 8; at + 12 <= bytes.length; ) {
     const length = bytes.readUInt32BE(at);
     const type = ascii(bytes, at + 4, 4);
@@ -65,17 +67,30 @@ function pngFacts(bytes: Buffer): PictureFacts | undefined {
         bytes.readUInt32BE(at + 12) * INCH_PER_METER,
       );
     }
+    if (type === 'eXIf') turned = sideways(bytes.subarray(at + 8, at + 8 + length));
     if (type === 'IDAT' || type === 'IEND') break;
     at += 12 + length;
   }
-  return { width, height, ...(density ? { density } : {}) };
+  return asSeen(width, height, density, turned);
 }
 
-// Whether a JPEG's EXIF block (the body of its APP1) says the picture is drawn lying on its side:
-// orientations 5 to 8 of IFD0's tag 0x0112. A browser draws it so, with its width and height swapped.
-function sideways(body: Buffer): boolean {
-  if (body.length < 14 || ascii(body, 0, 4) !== 'Exif') return false;
-  const tiff = body.subarray(6);
+// The size the person sees, and the density along the same sides.
+function asSeen(
+  width: number,
+  height: number,
+  density: Density | undefined,
+  turned: boolean,
+): PictureFacts {
+  const size = turned ? { width: height, height: width } : { width, height };
+  const dots = density && turned ? { x: density.y, y: density.x } : density;
+  return { ...size, ...(dots ? { density: dots } : {}) };
+}
+
+// Whether an EXIF block (its TIFF bytes) says the picture is drawn lying on its side: orientations 5
+// to 8 of IFD0's tag 0x0112. A browser draws a JPEG or PNG so, with its width and height swapped; a
+// WebP it does not turn.
+function sideways(tiff: Buffer): boolean {
+  if (tiff.length < 8) return false;
   const big = ascii(tiff, 0, 2) === 'MM';
   const u16 = (at: number) => (big ? tiff.readUInt16BE(at) : tiff.readUInt16LE(at));
   const first = big ? tiff.readUInt32BE(4) : tiff.readUInt32LE(4);
@@ -105,7 +120,8 @@ function jpegFacts(bytes: Buffer): PictureFacts | undefined {
       continue;
     }
     const length = bytes.readUInt16BE(at + 2);
-    if (marker === 0xe1) turned ||= sideways(bytes.subarray(at + 4, at + 2 + length));
+    if (marker === 0xe1 && ascii(bytes, at + 4, 4) === 'Exif')
+      turned ||= sideways(bytes.subarray(at + 10, at + 2 + length));
     // JFIF: units (1 dots per inch, 2 per cm), then the two densities.
     if (marker === 0xe0 && ascii(bytes, at + 4, 4) === 'JFIF' && length >= 16) {
       const unit = bytes[at + 11];
@@ -120,10 +136,7 @@ function jpegFacts(bytes: Buffer): PictureFacts | undefined {
       const height = bytes.readUInt16BE(at + 5);
       const width = bytes.readUInt16BE(at + 7);
       if (width === 0 || height === 0) return undefined;
-      // The size the person sees, and the density along the same sides.
-      const size = turned ? { width: height, height: width } : { width, height };
-      const dots = density && turned ? { x: density.y, y: density.x } : density;
-      return { ...size, ...(dots ? { density: dots } : {}) };
+      return asSeen(width, height, density, turned);
     }
     if (marker === 0xda || marker === 0xd9) return undefined;
     at += 2 + length;

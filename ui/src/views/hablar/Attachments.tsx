@@ -2,11 +2,17 @@ import { useEffect, useState } from 'react';
 import { attachmentUrl } from '../../api.ts';
 import { fileViewOf } from '../../components/evidence/file-view.ts';
 import { StoredPicture } from '../../components/evidence/StoredPicture.tsx';
+import { MarkNotes } from '../../components/mark/MarkNotes.tsx';
+import { PartSign } from '../../components/mark/PartSign.tsx';
+import { partOf } from '../../components/mark/part.ts';
 import { isPicture, type MessageFile } from '../../conversation.ts';
 import { t } from '../../i18n/i18n.ts';
 import { extensionOf, shownFileName, sizeLabel } from '../../intake-files.ts';
 import { Dialog } from '../../kit/pop/Dialog.tsx';
 import { renderMarkdown } from '../../markdown.ts';
+
+// The shape of a long picture's thumbnail, its height over its width (mark.css).
+const THUMB = 150 / 96;
 
 // A text file is read whole only up to this size; a larger one is only downloaded.
 const MAX_READ_BYTES = 512 * 1024;
@@ -85,25 +91,47 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
   const reading = shown !== null && isMarkdown(shown);
   return (
     <div className="hb-files">
-      {files.map((file) =>
-        isPicture(file) ? (
+      {files.map((file) => {
+        if (!isPicture(file)) {
+          return (
+            <Chip
+              key={file.id}
+              file={file}
+              {...(isMarkdown(file) ? { onOpen: () => show(file) } : {})}
+            />
+          );
+        }
+        // Of a very long marked picture, the part with its marks.
+        const part = file.marks ? partOf(file.marks, THUMB) : null;
+        const label = t('hablar.picture', { name: file.name });
+        const picture = (
           <button
             key={file.id}
             type="button"
             className="hb-pic"
-            aria-label={t('hablar.picture', { name: file.name })}
+            data-part={part ? '' : undefined}
+            aria-label={part ? `${label}. ${t('markup.partOf')}` : label}
             onClick={() => show(file)}
           >
-            <StoredPicture src={attachmentUrl(file.id)} alt={file.name} loading="lazy" />
+            <StoredPicture
+              src={attachmentUrl(file.id)}
+              alt={file.name}
+              loading="lazy"
+              style={part ? { objectPosition: `50% ${part.position}%` } : undefined}
+            />
+            {part ? <PartSign part={part} /> : null}
           </button>
+        );
+        // What the person marked on it is read beneath it.
+        return file.marks ? (
+          <div key={file.id} className="hb-marked">
+            {picture}
+            <MarkNotes marks={file.marks} name={file.name} />
+          </div>
         ) : (
-          <Chip
-            key={file.id}
-            file={file}
-            {...(isMarkdown(file) ? { onOpen: () => show(file) } : {})}
-          />
-        ),
-      )}
+          picture
+        );
+      })}
       <Dialog
         open={open !== null}
         label={shown?.name ?? t('hablar.picture', { name: '' })}
@@ -112,8 +140,14 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
         onClose={() => setOpen(null)}
       >
         {shown && !reading ? (
-          <StoredPicture src={attachmentUrl(shown.id)} alt={shown.name} data-i />
+          // A very long marked capture keeps a width its marks can be seen at, and scrolls.
+          <div
+            className={shown.marks && shown.marks.h > shown.marks.w * 2.5 ? 'hb-tall' : undefined}
+          >
+            <StoredPicture src={attachmentUrl(shown.id)} alt={shown.name} data-i />
+          </div>
         ) : null}
+        {shown?.marks && !reading ? <MarkNotes marks={shown.marks} name={shown.name} /> : null}
         {shown && reading ? (
           text === 'loading' || text === 'failed' ? (
             <p className="t-cap" aria-busy={text === 'loading'}>

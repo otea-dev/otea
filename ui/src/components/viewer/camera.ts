@@ -55,6 +55,9 @@ export class Camera {
   // The person has moved the camera from fit: a resize keeps their place instead of refitting.
   private moved = false;
   instant = false;
+  // When a tall capture fits by its width (camera-math.ts). Where the whole is what is looked for
+  // (marking a phone's screenshot) it takes a much longer one.
+  sliver = 0.5;
 
   // ---- what the viewer tells it ----
   setContent(content: Size): void {
@@ -87,7 +90,7 @@ export class Camera {
   refit(fly = false): void {
     this.moved = false;
     this.ready = true;
-    const cam = fitCam(this.content, this.view, this.box(), this.margin);
+    const cam = fitCam(this.content, this.view, this.box(), this.margin, this.sliver);
     if (fly) this.flyTo(cam);
     else this.jump(cam);
   }
@@ -98,7 +101,7 @@ export class Camera {
   }
 
   get fitScale(): number {
-    return fitOf(this.content, this.box(), this.margin).s;
+    return fitOf(this.content, this.box(), this.margin, this.sliver).s;
   }
 
   private get least(): number {
@@ -298,7 +301,7 @@ export class Camera {
     const percent = Math.round(cam.s * 100);
     const atFit = near(cam.s, fit, 0.012);
     const actual = !atFit && near(cam.s, 1, 0.006);
-    const mode = fitOf(this.content, this.box(), this.margin).mode;
+    const mode = fitOf(this.content, this.box(), this.margin, this.sliver).mode;
     const l = this.looks;
     if (l.percent !== percent || l.fit !== atFit || l.actual !== actual || l.mode !== mode) {
       this.looks = { percent, fit: atFit, actual, mode };

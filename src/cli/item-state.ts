@@ -4,7 +4,14 @@ import type { ItemNote } from '../core/board/notes.ts';
 import { decisionsOf, type ItemQuestion, openQuestion } from '../core/board/questions.ts';
 import { diagramSaid } from '../core/note-place.ts';
 import { timeText } from '../core/time.ts';
-import { lastEventRows, leaseLabel, noticeLabel, quietLabel } from './format.ts';
+import {
+  indent,
+  lastEventRows,
+  leaseLabel,
+  markedLines,
+  noticeLabel,
+  quietLabel,
+} from './format.ts';
 import type { ItemWarnings } from './item-warnings.ts';
 
 // An item as the assistant reads it by default (`otea show <id>` under its name, and what its wake
@@ -164,6 +171,9 @@ export function formatItemState(item: ItemView, found: ItemWarnings, look: State
         `advice, ${assistant ? 'yours' : by} ${ADVICE_WORDS[kind]}${verified ? '' : unchecked ? ' (unverified: Otea could not check it in time)' : ' (unverified: Otea cannot tell it came from that agent)'}: ${oneLine(note, 400)}`,
     ),
     ...decided.slice(-3).map(decisionLine),
+    ...(item.evidence.some(({ marks }) => marks)
+      ? ['Marked pictures:', ...markedLines(item.evidence).map(indent)]
+      : []),
     ...(events.length === 0 ? [] : ['Last events:', ...events.map((row) => `  ${row}`)]),
     ...(look.whole === undefined
       ? []

@@ -88,6 +88,7 @@ import './styles/project-switch.css';
 import './styles/voice.css';
 import './styles/link.css';
 import './styles/live.css';
+import './styles/mark.css';
 import { watchProjectSwitch } from './projects/switch-cord.ts';
 import { applyChoice, loadChoice } from './theme-dom.ts';
 

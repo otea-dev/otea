@@ -106,6 +106,57 @@ describe('a picture of the item page on a phone', () => {
     expect(shot().querySelector('img')).not.toBeNull();
   });
 
+  it('knows a very long capture for one, so its card shows the top and not a strip', async () => {
+    page = mount(
+      <AppTestProvider value={app}>
+        <ItemSheet
+          item={item}
+          full={false}
+          nav={{ prev: false, next: false }}
+          onNav={() => undefined}
+          onFull={() => undefined}
+          onClose={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+    await settle();
+    const img = shot().querySelector('img') as HTMLImageElement;
+    Object.defineProperty(img, 'naturalWidth', { value: 390, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 4000, configurable: true });
+    await act(async () => {
+      img.dispatchEvent(new Event('load'));
+    });
+    expect(img.hasAttribute('data-tall')).toBe(true);
+  });
+
+  it('carries the pencil on a picture the server offers to mark, and on no other', async () => {
+    const [agents] = item.evidence;
+    const mine = {
+      ...agents,
+      id: 3,
+      filename: 'mine.png',
+      actor: { kind: 'human', name: 'human' },
+      channel: 'ui',
+      markable: true,
+    } as ItemView['evidence'][number];
+    page = mount(
+      <AppTestProvider value={app}>
+        <ItemSheet
+          item={{ ...item, evidence: [...item.evidence, mine] }}
+          full={false}
+          nav={{ prev: false, next: false }}
+          onNav={() => undefined}
+          onFull={() => undefined}
+          onClose={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(
+      [...document.querySelectorAll('button.zm-stored')].map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Marcar mine.png']);
+  });
+
   it('draws the file beside a note instead of a broken picture, until the connection returns', async () => {
     page = mount(
       <AppTestProvider value={app}>

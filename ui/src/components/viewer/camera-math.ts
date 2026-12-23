@@ -26,13 +26,14 @@ export const room = (view: Size, inset: Inset): Rect => ({
 export type Fit = { s: number; mode: 'contain' | 'width' };
 
 // The scale that shows the whole capture, or, for a capture so tall it would be a sliver (a full
-// page), the one that fills the width and leaves the rest to scroll. `margin` is air around it.
-export function fitOf(content: Size, box: Rect, margin = 0): Fit {
+// page), the one that fills the width and leaves the rest to scroll. `margin` is air around it;
+// `sliver` is how much narrower than the room the whole capture must come to be taken for one.
+export function fitOf(content: Size, box: Rect, margin = 0, sliver = 0.5): Fit {
   const w = Math.max(1, box.w - margin * 2);
   const h = Math.max(1, box.h - margin * 2);
   const contain = Math.min(w / content.w, h / content.h);
   const width = w / content.w;
-  return contain < width * 0.5 ? { s: width, mode: 'width' } : { s: contain, mode: 'contain' };
+  return contain < width * sliver ? { s: width, mode: 'width' } : { s: contain, mode: 'contain' };
 }
 
 // The least a capture zooms out to: the whole of it in the window, even when fit is the width.
@@ -43,8 +44,8 @@ export function minScale(content: Size, box: Rect, margin = 0): number {
 }
 
 // A camera at fit: the capture centred in the room; a width fit starts at the top of the capture.
-export function fitCam(content: Size, view: Size, box: Rect, margin = 0): Cam {
-  const fit = fitOf(content, box, margin);
+export function fitCam(content: Size, view: Size, box: Rect, margin = 0, sliver = 0.5): Cam {
+  const fit = fitOf(content, box, margin, sliver);
   const middle = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
   return {
     s: fit.s,

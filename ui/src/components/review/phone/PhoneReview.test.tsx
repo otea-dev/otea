@@ -400,6 +400,91 @@ describe('the review on a phone', () => {
     expect(root().querySelector('.rvp-sheet')?.textContent).toContain('apuntes.log');
   });
 
+  it('shows the person’s notes under a picture they marked, also in the whole view and once freed', async () => {
+    const marked: Evidence = {
+      ...file(9, 'foto.png', 'z'),
+      kind: 'image',
+      contentType: 'image/png',
+      marks: { w: 100, h: 100, marks: [{ n: 1, x: 1, y: 1, w: 9, h: 9, text: 'El pie' }] },
+    };
+    await open({ files: [...files, marked] });
+    const other = () => cards()[3] as HTMLElement;
+    const notes = (box: Element | null) => box?.querySelector('.zm-t')?.textContent;
+    await act(async () => other().querySelector<HTMLButtonElement>('.rvp-unfold')?.click());
+    await settle();
+    expect(notes(other())).toBe('El pie');
+    await goTo(3);
+    await act(async () => other().querySelector<HTMLButtonElement>('.rv-card-open')?.click());
+    await settle();
+    expect(notes(root().querySelector('.rvp-full'))).toBe('El pie');
+    await goBack();
+    // The file is gone to free space; what the person wrote on it is not.
+    await change({ files: [...files, { ...marked, freedAt: '2026-01-02T00:00:00Z' }] });
+    expect(notes(other())).toBe('El pie');
+  });
+
+  it('points a marked picture’s notes and its numbers at each other, the list over the picture', async () => {
+    vi.stubGlobal(
+      'Image',
+      class {
+        src = '';
+        naturalWidth = 100;
+        naturalHeight = 400;
+        decode = async () => undefined;
+      },
+    );
+    // Its own id: sizes are kept by file, and another test's 9 is another picture.
+    const marked: Evidence = {
+      ...file(11, 'largo.png', 'l'),
+      kind: 'image',
+      contentType: 'image/png',
+      marks: { w: 100, h: 400, marks: [{ n: 1, x: 10, y: 300, w: 50, h: 20, text: 'Abajo' }] },
+    };
+    await open({ files: [...files, marked] });
+    const other = () => cards()[3] as HTMLElement;
+    const revealed: string[] = [];
+    // A browser may answer it with a promise: it is never an effect's cleanup.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      revealed.push(this.getAttribute('class') ?? this.tagName);
+      return Promise.resolve() as unknown as undefined;
+    };
+    const tap = async (selector: string, box: () => Element | null = other) => {
+      await act(async () =>
+        box()
+          ?.querySelector(selector)
+          ?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })),
+      );
+      await settle();
+    };
+    await tap('.rvp-unfold');
+    await goTo(3);
+    await settle();
+
+    // The list comes first: it is reached without going through the picture.
+    const list = other().querySelector('.zm-notes') as Element;
+    const picture = other().querySelector('.rvp-content') as Element;
+    expect(list.compareDocumentPosition(picture) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A note goes to its place on the picture.
+    await tap('.zm-go');
+    expect(other().querySelector('.zm-lit')).not.toBeNull();
+    expect(revealed).toContain('zm-lit');
+    // A number goes to its note, and does not open the whole view.
+    revealed.length = 0;
+    await tap('[data-mark="1"]');
+    expect(other().querySelector('li[data-lit]')?.textContent).toContain('Abajo');
+    expect(revealed).toEqual(['LI']);
+    expect(root().querySelector('.rvp-full')).toBeNull();
+
+    // The same in the whole view.
+    await tap('.rv-card-img');
+    const whole = () => root().querySelector('.rvp-full');
+    expect(whole()?.querySelector('[data-bare="lit"]')).toBeNull();
+    await tap('.vw-pin[data-bare="hit"]', whole);
+    expect(whole()?.querySelector('li[data-lit]')).not.toBeNull();
+    await tap('.zm-go', whole);
+    expect(whole()?.querySelector('[data-bare="lit"]')).not.toBeNull();
+  });
+
   it('counts the files left, and keeps what was judged on the server', async () => {
     await open();
     await press('Está bien');

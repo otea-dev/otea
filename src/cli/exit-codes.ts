@@ -79,6 +79,7 @@ export const EXIT_CODES: Readonly<Record<'ok' | FailureCode, number>> = {
   board_conflict: 4,
   // The person's review marks alone: no command of an agent writes one.
   mark_moved_on: 4,
+  marks_moved: 4,
   // What a phone sends late: no command of an agent writes it.
   hand_in_moved: 4,
   // A phone transport that cannot carry a phone yet: Tailscale not ready, the Otea relay.

@@ -1,0 +1,24 @@
+{
+  "version": "0.29.0",
+  "date": "2026-12-24",
+  "en": {
+    "title": "Notes on your pictures",
+    "news": [
+      {
+        "title": "Point at it on the picture",
+        "text": "Mark a point or a zone on a picture you attach and write a note there: your agent reads each note with its place. On a task, the pencil also marks pictures you attached earlier."
+      }
+    ],
+    "fixes": []
+  },
+  "es": {
+    "title": "Notas sobre tus imágenes",
+    "news": [
+      {
+        "title": "Señálalo en la imagen",
+        "text": "Marca un punto o una zona en una imagen que adjuntas y escribe ahí una nota: tu agente la lee con su lugar. En una tarea, el lápiz marca también las imágenes que adjuntaste antes."
+      }
+    ],
+    "fixes": []
+  }
+}

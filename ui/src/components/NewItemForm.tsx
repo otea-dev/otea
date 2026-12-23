@@ -31,6 +31,7 @@ import { FieldControl } from './FieldControl.tsx';
 import { IntakeFiles } from './IntakeFiles.tsx';
 import { landNewRow } from './intake-flight.ts';
 import { LandsAs } from './LandsAs.tsx';
+import { withMarks } from './mark/marks.ts';
 import { NoteCapture } from './NoteCapture.tsx';
 
 // Nuevo ítem (SPEC §10.5, mock:672-688, 3899-3993): the board as chips, the type when there are
@@ -194,7 +195,22 @@ export function IntakeForm({
     setPosting(true);
     setError(undefined);
     const row = preview.current?.querySelector('.row');
-    createItem(collection.name, type.name, payloadOf(values), parent?.id, files).then(
+    // What was marked on the pictures goes drawn on them, with its notes; the fields as typed.
+    const create = async () => {
+      const marked = await withMarks(files);
+      return createItem(
+        collection.name,
+        type.name,
+        payloadOf(values),
+        parent?.id,
+        files.map((draft, i) => ({
+          ...draft,
+          file: marked.files[i] as File,
+          marks: marked.marks[i] ?? null,
+        })),
+      );
+    };
+    create().then(
       async (item) => {
         setCreated(item.id);
         // A first step nobody reviews that it already had everything for: it starts at the next.
@@ -391,6 +407,11 @@ export function IntakeForm({
             onAdd={addFiles}
             onRole={setRole}
             onRemove={removeFile}
+            onMarks={(key, marking) =>
+              setFiles((current) =>
+                current.map((draft) => (draft.key === key ? { ...draft, marking } : draft)),
+              )
+            }
           />
         </div>
       ) : null}

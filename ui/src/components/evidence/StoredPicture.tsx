@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { t } from '../../i18n/i18n.ts';
 
 // A picture of the conversation or of Notes. When the server refuses it because what is stored is no
@@ -7,11 +7,13 @@ export function StoredPicture({
   src,
   alt,
   loading,
+  style,
   'data-i': revealed,
 }: {
   src: string;
   alt: string;
   loading?: 'lazy';
+  style?: CSSProperties | undefined;
   'data-i'?: true;
 }) {
   // The address found changed: another one is drawn afresh.
@@ -33,5 +35,7 @@ export function StoredPicture({
         () => {},
       );
   };
-  return <img src={src} alt={alt} loading={loading} data-i={revealed} onError={ask} />;
+  return (
+    <img src={src} alt={alt} loading={loading} style={style} data-i={revealed} onError={ask} />
+  );
 }

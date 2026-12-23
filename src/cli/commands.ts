@@ -130,9 +130,11 @@ import {
   attachEvidence,
   COPY_PROBLEM,
   detachEvidence,
+  evidenceReadPath,
   namedReadCopy,
   recordBranchDiff,
 } from '../app/evidence.ts';
+import { marksToTell, marksWaiting } from '../app/evidence-marks.ts';
 import { firewallKept, firewallLook } from '../app/firewall.ts';
 import {
   assertAgreedHowToWork,
@@ -350,6 +352,7 @@ import { assertIconName } from '../core/icons.ts';
 import { type Actor, assertAgentName, PERSON_READER } from '../core/item.ts';
 import { reasonText } from '../core/landing-reason.ts';
 import { parseDuration, parseWaitTimeout } from '../core/lease.ts';
+import { markLines } from '../core/marks.ts';
 import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
@@ -384,6 +387,7 @@ import {
   profileView,
   saveScope,
   saveStartedOne,
+  selectEvidence,
   selectListenerProcesses,
   selectMcpLoads,
   selectScope,
@@ -420,6 +424,7 @@ import {
   formatItemWithEvents,
   formatReport,
   indent,
+  markedLines,
   noticeLabel,
 } from './format.ts';
 import { prState } from './gh.ts';
@@ -618,50 +623,146 @@ function seen(project: Project, input: Input, actor: Actor = input.actor): void 
 const isPlain = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// A question the assistant asked the person for the agent, on an item it holds: told once, at its
-// next command, that it is open and the item stays its own. Told in the answer of the command (its
-// text, and its data when that is a record), where an agent reads it over MCP as on the command
-// line; a command that printed its records itself says it on stderr instead (the command line
-// only). Counted as told only when it was given: a command that failed, or one whose answer could
-// not carry it (over MCP), leaves it for the next. A handle that cannot write says nothing and
-// fails no command.
-function tellingOpenQuestions(project: Project, input: Input, actor: Actor) {
+// What an agent is told at its next command, whatever the command: given in its answer (its text,
+// and its data when that is a record), where an agent reads it over MCP as on the command line; a
+// command that printed its records itself says it on stderr instead (the command line only).
+// Counted as told only when it was given: a command that failed, or one whose answer could not
+// carry it (over MCP), leaves it for the next. A handle that cannot write says nothing and fails no
+// command.
+// `words`: what the person typed in those lines.
+// `afterAnswer`: counted as told only once the answer is out (Output.after: written on the command
+// line, handed back over MCP), with `told` able to run after the command closed its database; it
+// runs though no line is added, for what the command's own answer gives. `held`: called when the
+// answer carries the lines, so the same command does not say them again before they are counted.
+type ToTell = {
+  lines: string[];
+  told: () => void;
+  words?: string[];
+  afterAnswer?: true;
+  held?: () => void;
+};
+
+function giveIn(
+  input: Input,
+  { lines, told, words, afterAnswer, held }: ToTell,
+  result: unknown,
+): unknown {
+  if (lines.length === 0 && !afterAnswer) return result;
+  const notice = lines.join('\n');
+  let given = lines.length === 0;
+  let said = result;
+  if (lines.length === 0) {
+    // Nothing to add.
+  } else if (isPlain(result) && typeof result.text === 'string') {
+    const before = isPlain(result.data) ? result.data.notice : undefined;
+    said = {
+      ...result,
+      text: result.text === '' ? notice : `${result.text}\n${notice}`,
+      ...(isPlain(result.data)
+        ? {
+            data: {
+              ...result.data,
+              notice: typeof before === 'string' ? `${before}\n${notice}` : notice,
+            },
+          }
+        : {}),
+      ...(words
+        ? { theirs: [...(Array.isArray(result.theirs) ? result.theirs : []), ...words] }
+        : {}),
+    };
+    // Over MCP the answer is the text (the data under otea mcp --json).
+    given = isPlain(result.data) || input.channel === 'cli' || input.fieldsAsJson === true;
+    // JSON that is no record has no place for it: on the command line it goes to stderr too.
+    if (input.channel === 'cli' && input.flag('json') && !isPlain(result.data)) {
+      for (const line of lines) input.warn(line);
+    }
+  } else if (input.channel === 'cli') {
+    for (const line of lines) input.warn(line);
+    given = true;
+  }
+  if (given) held?.();
+  if (given && afterAnswer && isPlain(said) && typeof said.text === 'string') {
+    const first = said.after as (() => void | Promise<void>) | undefined;
+    return {
+      ...said,
+      after: async () => {
+        await first?.();
+        told();
+      },
+    };
+  }
+  if (given) {
+    try {
+      told();
+    } catch {
+      // The next command tells it again.
+    }
+  }
+  return said;
+}
+
+// What to tell is read by `read`: before the command runs (`'before'`), so that what the command
+// does itself is not told back, or after it, so that what it read or changed already counts.
+function telling(
+  project: Project,
+  input: Input,
+  actor: Actor,
+  when: 'before' | 'after',
+  read: () => ToTell,
+) {
+  const nothing: ToTell = { lines: [], told: () => {} };
   if (actor.kind !== 'agent' || isFromAnotherSession(project.db, input)) {
     return <T>(result: T): T => result;
   }
-  let toTell: ReturnType<typeof questionsToTell>;
-  try {
-    toTell = questionsToTell(project, actor.name);
-  } catch {
-    return <T>(result: T): T => result;
-  }
-  const { lines, told } = toTell;
-  if (lines.length === 0) return <T>(result: T): T => result;
-  const notice = lines.join('\n');
-  const give = (result: unknown): unknown => {
-    let given = false;
-    let said = result;
-    if (isPlain(result) && typeof result.text === 'string') {
-      said = {
-        ...result,
-        text: result.text === '' ? notice : `${result.text}\n${notice}`,
-        ...(isPlain(result.data) ? { data: { ...result.data, notice } } : {}),
-      };
-      given = isPlain(result.data) || input.channel === 'cli';
-    } else if (input.channel === 'cli') {
-      for (const line of lines) input.warn(line);
-      given = true;
+  const safe = () => {
+    try {
+      return read();
+    } catch {
+      return nothing;
     }
-    if (given) {
-      try {
-        told();
-      } catch {
-        // The next command tells it again.
-      }
-    }
-    return said;
   };
+  const early = when === 'before' ? safe() : undefined;
+  const give = (result: unknown) => giveIn(input, early ?? safe(), result);
   return <T>(result: T): T => (result instanceof Promise ? result.then(give) : give(result)) as T;
+}
+
+// An answer made from another one (a wait that goes on from a handoff, a question said shorter):
+// what that one still does once it is out, and the person's words in it, go with it.
+function carrying(from: Output, to: Output): Output {
+  const theirs = [...(from.theirs ?? []), ...(to.theirs ?? [])];
+  const first = from.after;
+  const then = to.after;
+  return {
+    ...to,
+    ...(theirs.length > 0 ? { theirs } : {}),
+    ...(first
+      ? {
+          after: async () => {
+            await first();
+            await then?.();
+          },
+        }
+      : {}),
+  };
+}
+
+// The item a command gives an agent with the marks on its pictures (show, next): they are not listed
+// again in its notice, and count as told with it.
+const marksShown = new WeakMap<Input, string>();
+
+// The versions an answer of the command already carries (a question said before its wait).
+const marksCarried = new WeakMap<Input, number[]>();
+
+// What the person marked on a picture of an item that is for the agent (app/evidence-marks.ts).
+function marksFor(project: Project, input: Input, agent: string): ToTell {
+  const found = marksToTell(project, agent, marksShown.get(input), marksCarried.get(input));
+  return {
+    lines: found.lines,
+    words: found.words,
+    held: () => marksCarried.set(input, [...(marksCarried.get(input) ?? []), ...found.versions]),
+    ...(found.versions.length > 0 ? { afterAnswer: true as const } : {}),
+    told: () => withProject(input.cwd, (later) => found.told(later)),
+  };
 }
 
 // The assistant acting on what its wait returned: a command that acts (say, create...), not one that
@@ -709,7 +810,14 @@ function seenWhile<T>(
   }
   const fresh = actor.kind === 'agent' && !findAgent(project.db, actor.name);
   seen(project, input, actor);
-  const tell = tellingOpenQuestions(project, input, actor);
+  // A question the assistant asked the person for it, on an item it holds; and its marks.
+  const asked = telling(project, input, actor, 'before', () =>
+    questionsToTell(project, actor.name),
+  );
+  const marked = telling(project, input, actor, 'after', () =>
+    marksFor(project, input, actor.name),
+  );
+  const tell = <T>(result: T): T => marked(asked(result));
   const acted = () => ackAfterAct(project, input, actor);
   if (!fresh) return afterSuccess(tell(run()), acted);
   const forget = (error: unknown): never => {
@@ -1718,6 +1826,7 @@ const show: Command = {
       if (diagram !== undefined) return itemDiagrams(project, id, diagram);
       const shown = showItem(project, id, performer);
       noteItemsRead(project, input, [shown.id]);
+      marksShown.set(input, shown.id);
       const brief = input.flag('brief');
       // Over MCP the fields come once, as one JSON object line the agent parses (not again under
       // Starts with); brief leaves Starts with out anywhere.
@@ -2289,6 +2398,7 @@ const next: Command = {
         ...(input.fieldsAsJson ? { startsAs: 'json' as const } : {}),
       });
       noteItemsRead(project, input, answer.item === null ? [] : [answer.item]);
+      if (answer.item !== null) marksShown.set(input, answer.item);
       const offered = answer.item === null ? undefined : getItem(project, answer.item);
       const outside = offered && mergedOutsideLine(project, input.cwd, offered);
       // Offered work in the shared main checkout says so before the agent starts (P6-R2-3).
@@ -2301,6 +2411,12 @@ const next: Command = {
       // The turn of the conversation the item came from, when it came from one.
       const fromMessages = answer.item === null ? [] : turnsOfItem(project, answer.item);
       const fromLine = fromMessageLine(fromMessages);
+      // What the person marked on the item's pictures, with a path to open each.
+      const marked = (offered ? selectEvidence(project.db, offered.id) : []).flatMap((entry) => {
+        if (!entry.marks) return [];
+        const path = evidenceReadPath(project.dataDir, entry, project.db);
+        return [path === undefined ? entry : { ...entry, path }];
+      });
       // It always ends with the exact command to keep waiting: told only to wait, agents ended
       // their turn, and the person's answer on the desk went unheard.
       const text = [
@@ -2309,6 +2425,7 @@ const next: Command = {
         answer.item !== null && answer.offered
           ? `${answer.text}\n${offeredLine(answer.item)}`
           : answer.text,
+        ...(marked.length > 0 ? [['Marked pictures:', ...markedLines(marked)].join('\n')] : []),
         ...(fromLine ? [fromLine] : []),
         ...(shared ? [shared] : []),
         ...(remote ? [remote] : []),
@@ -2326,6 +2443,7 @@ const next: Command = {
           text,
           profile: profileView(profile),
           ...(fromMessages.length === 0 ? {} : { fromMessages }),
+          ...(marked.length === 0 ? {} : { marked }),
         },
         text,
       };
@@ -2349,7 +2467,7 @@ const next: Command = {
       });
       if (!turnedOff) return answered;
       const text = `${answered.text}\n\nOtea makes no copy for you in this project now (the agent does that): make your own worktree for the item's branch, as the instructions above say, and commit and push yourself.`;
-      return { data: { ...(answered.data as object), text }, text };
+      return { ...answered, data: { ...(answered.data as object), text }, text };
     }
     if (!copying || typeof taken !== 'string') return answered;
     const { copy, said } = await withProjectWhile(input.cwd, async (project) => {
@@ -2371,7 +2489,7 @@ const next: Command = {
       return { copy, said: copyMadeWords(now) };
     });
     const text = [said, copy.lines.join('\n')].filter((part) => part !== '').join('\n\n');
-    return { data: { ...(answered.data as object), text, copy }, text };
+    return { ...answered, data: { ...(answered.data as object), text, copy }, text };
   },
 };
 
@@ -3414,7 +3532,7 @@ const handoffCommand: Command = {
     // --wait: the same command goes on to wait for the person, when the item now waits for their
     // review; the lines after it are what happened, never the «wait again» of a handoff.
     if (input.flag('wait') && (await inReview(input, input.args[0] ?? ''))) {
-      return waitForItem(input, input.args[0] ?? '', {
+      const waited = await waitForItem(input, input.args[0] ?? '', {
         data: {
           ...(moved.data as object),
           ...(warning ? { warning } : {}),
@@ -3431,8 +3549,10 @@ const handoffCommand: Command = {
           ...(landedLine ? [landedLine] : []),
         ],
       });
+      return carrying(moved, waited);
     }
     return {
+      ...moved,
       data: {
         ...(moved.data as object),
         next,
@@ -4393,6 +4513,7 @@ const wait: Command = {
       };
       const lookFor = () =>
         noteWaiting(project, me) ??
+        marksWaiting(project, me) ??
         answerWaiting(project, me) ??
         oldestWaiting(project, filter, undefined, keep());
       const waited = await listenWhile(
@@ -5213,17 +5334,16 @@ const ask: Command = {
       return { data: asked, text: asked.text };
     });
     // --wait: the same command goes on to wait for the answer, and the question's own line says only
-    // what the agent needs while it waits.
+    // what the agent needs while it waits, with what it is told at this command.
+    const { notice } = asked.data as { notice?: string };
+    const lines = [askedWaitText(id), ...(notice ? [notice] : [])];
     if (!waits) {
       // The question is asked and read; its wait is the next command, for this item.
       if (!(await waitsForIt(input, id, true))) return asked;
       const next = waitForItLine(actor.name, channel, id);
-      return { data: { ...asked.data, next }, text: [askedWaitText(id), next].join('\n') };
+      return { ...asked, data: { ...asked.data, next }, text: [...lines, next].join('\n') };
     }
-    return waitForItem(input, id, {
-      data: asked.data as object,
-      lines: [askedWaitText(id)],
-    });
+    return carrying(asked, await waitForItem(input, id, { data: asked.data as object, lines }));
   },
 };
 
@@ -5432,6 +5552,8 @@ const attach: Command = {
           : '';
       const diff = evidence.diffNote === undefined ? '' : `\n${evidence.diffNote}`;
       const looks = evidence.looksNote === undefined ? '' : `\n${evidence.looksNote}`;
+      const copied = evidence.marks ? `\n${markLines(evidence.marks, '').join('\n')}` : '';
+      const unclear = evidence.marksNote === undefined ? '' : `\n${evidence.marksNote}`;
       // A capture the review could not compare with the one it follows, said at once.
       const found = shotAdvice(project, evidence.itemId, [evidence.id]);
       const advice = shotLines(found, { id: evidence.itemId, handed: false });
@@ -5442,7 +5564,7 @@ const attach: Command = {
       const since = sinceLines(redrawn)
         .map((line) => `\n${line}`)
         .join('');
-      const text = `${formatEvidence(shown)}${same}${diff}${looks}${drawn}${unlike}${since}${ticked ? `\n${ticked.text}` : ''}`;
+      const text = `${formatEvidence(shown)}${same}${copied}${unclear}${diff}${looks}${drawn}${unlike}${since}${ticked ? `\n${ticked.text}` : ''}`;
       return withNotes(project, evidence.itemId, {
         // --json and MCP read the diagram's refusal to be drawn too.
         data: {

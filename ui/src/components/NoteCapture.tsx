@@ -17,7 +17,8 @@ import { keepNoteFiles, readNoteFiles } from '../note-draft-files.ts';
 import { QUEUE_MAX_MB } from '../offline/capture-queue.ts';
 import { enqueue, type Queued, queueAvailable } from '../offline/queue-store.ts';
 import { useDictation } from '../voice/Dictation.tsx';
-import { Thumb } from './IntakeFiles.tsx';
+import { MarkThumb } from './mark/MarkThumb.tsx';
+import { type Marking, marksOf, sendSignature, withMarks } from './mark/marks.ts';
 
 // The quick capture, free text (Nuevo ítem, «Nota rápida»): what you want written down, and files
 // (pictures, screenshots, documents) with the limits an item's files have. No board, no form: it
@@ -87,19 +88,24 @@ export function NoteCapture({
     void readNoteFiles(project).then((files) => {
       if (!current) return;
       filesRead.current = true;
-      if (files.length > 0)
-        setDrafts((was) => (was.length > 0 ? was : withFiles([], files, 'single', draftKey)));
+      if (files.length === 0) return;
+      const back = withFiles(
+        [],
+        files.map(({ file }) => file),
+        'single',
+        draftKey,
+      ).map((draft, i) => {
+        const marking = files[i]?.marking;
+        return marking ? { ...draft, marking } : draft;
+      });
+      setDrafts((was) => (was.length > 0 ? was : back));
     });
     return () => {
       current = false;
     };
   }, [project]);
   useEffect(() => {
-    if (filesRead.current)
-      void keepNoteFiles(
-        project,
-        drafts.map(({ file }) => file),
-      );
+    if (filesRead.current) void keepNoteFiles(project, drafts);
   }, [drafts, project]);
 
   // Online as the session allows; while the computer does not answer the session reads read-only,
@@ -121,17 +127,15 @@ export function NoteCapture({
     if (files.length === 0) return;
     setDrafts((was) => withFiles(was, files, 'single', draftKey));
   };
+  const mark = (key: string, marking: Marking) =>
+    setDrafts((was) => was.map((each) => (each.key === key ? { ...each, marking } : each)));
 
   const send = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!ready) return;
-    const sig = JSON.stringify([
-      words,
-      drafts.map(({ file }) => [file.name, file.size, file.lastModified]),
-    ]);
+    const sig = JSON.stringify([words, sendSignature(drafts)]);
     if (attempt.current?.sig !== sig) attempt.current = { sig, key: newKey() };
     const { key } = attempt.current;
-    const files = drafts.map(({ file }) => file);
     setBusy(true);
     setError(null);
     // It is over: the box is empty, and the words kept for a failed send are no longer needed.
@@ -156,6 +160,14 @@ export function NoteCapture({
       setBusy(false);
       setError(message);
     };
+    // What goes: the marked pictures drawn over, with their notes; the words as typed.
+    let marked: Awaited<ReturnType<typeof withMarks>>;
+    try {
+      marked = await withMarks(drafts);
+    } catch (failure) {
+      return fail(failure instanceof Error ? failure.message : String(failure));
+    }
+    const { files, marks } = marked;
     // The PC does not answer: the note waits on the phone, files included, and goes when it does.
     const keep = async () => {
       let kept: Queued;
@@ -170,11 +182,15 @@ export function NoteCapture({
           note: {
             text: words,
             files: await Promise.all(
-              files.map(async (file) => ({
-                name: file.name,
-                type: file.type,
-                bytes: await file.arrayBuffer(),
-              })),
+              files.map(async (file, i) => {
+                const mine = marks[i];
+                return {
+                  name: file.name,
+                  type: file.type,
+                  bytes: await file.arrayBuffer(),
+                  ...(mine ? { marks: mine } : {}),
+                };
+              }),
             ),
           },
         });
@@ -190,7 +206,7 @@ export function NoteCapture({
     };
     try {
       if (app.sync.offline && queueAvailable()) return await keep();
-      const entry = await postCapture({ text: words, files }, key);
+      const entry = await postCapture({ text: words, files, marks }, key);
       done('sent', entry.ref);
     } catch (failure) {
       if (failure instanceof Unheard && queueAvailable()) return keep();
@@ -219,10 +235,7 @@ export function NoteCapture({
         if (!alive.current) {
           // The sheet was closed meanwhile: the note waits in the box's keeping for the next time.
           keepNoteDraft(project, was.text);
-          void keepNoteFiles(
-            project,
-            was.drafts.map(({ file }) => file),
-          );
+          void keepNoteFiles(project, was.drafts);
           return;
         }
         setText(was.text);
@@ -272,27 +285,39 @@ export function NoteCapture({
       />
       {drafts.length > 0 ? (
         <ul className="hb-drafts">
-          {drafts.map(({ key, file }) => (
-            <li key={key} data-error={tooLarge(file) || undefined}>
-              <Thumb file={file} />
-              <span className="hb-dname">
-                <span>{shownFileName(file.name, file.lastModified)}</span>
-                <small>
-                  {tooLarge(file) ? t('hablar.tooBig', { mb: MAX_FILE_MB }) : sizeLabel(file.size)}
-                </small>
-              </span>
-              <button
-                type="button"
-                className="hb-dx"
-                aria-label={t('hablar.remove', {
-                  name: shownFileName(file.name, file.lastModified),
-                })}
-                onClick={() => setDrafts((was) => was.filter((each) => each.key !== key))}
-              >
-                <Icon name="x" />
-              </button>
-            </li>
-          ))}
+          {drafts.map((draft) => {
+            const { key, file } = draft;
+            const count = marksOf(draft).length;
+            return (
+              <li key={key} data-error={tooLarge(file) || undefined}>
+                <MarkThumb
+                  draft={draft}
+                  drafts={drafts}
+                  onMarks={mark}
+                  disabled={busy || voice.closing}
+                />
+                <span className="hb-dname">
+                  <span>{shownFileName(file.name, file.lastModified)}</span>
+                  <small>
+                    {tooLarge(file)
+                      ? t('hablar.tooBig', { mb: MAX_FILE_MB })
+                      : sizeLabel(file.size)}
+                    {count ? ` · ${t('markup.count', { count })}` : null}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  className="hb-dx"
+                  aria-label={t('hablar.remove', {
+                    name: shownFileName(file.name, file.lastModified),
+                  })}
+                  onClick={() => setDrafts((was) => was.filter((each) => each.key !== key))}
+                >
+                  <Icon name="x" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       <div className="bn-acts">

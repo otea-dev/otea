@@ -5,6 +5,7 @@ import { language, t } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/Button.tsx';
 import { sizeLabel } from '../../projects.ts';
 import type { Evidence } from '../../types.ts';
+import { MarkNotes } from '../mark/MarkNotes.tsx';
 
 // A file freed to save disk space (src/app/disk.ts): its entry stands, the file is away. Wherever a
 // file would be drawn, this says so and when, and until when the trash keeps it, and keeps what is
@@ -89,6 +90,8 @@ export function Freed({ evidence }: { evidence: Evidence }) {
         })}
       </span>
       {evidence.caption ? <span className="t-small">{evidence.caption}</span> : null}
+      {/* The picture is away; what the person marked on it stands. */}
+      {evidence.marks ? <MarkNotes marks={evidence.marks} name={evidence.filename} /> : null}
       <Restore evidence={evidence} />
     </div>
   );
