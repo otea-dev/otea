@@ -11,7 +11,7 @@ export function PartSign({ part }: { part: Part }) {
       data-above={part.above ? '' : undefined}
       data-below={part.below ? '' : undefined}
     >
-      {t('markup.part')}
+      <b>{t('markup.part')}</b>
     </span>
   );
 }

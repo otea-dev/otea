@@ -547,13 +547,15 @@
   align-items: flex-end;
   justify-content: flex-end;
   padding: 3px;
+  pointer-events: none;
+}
+/* Its own ground: read over a white picture and over a dark one. */
+.zm-part b {
+  padding: 2px 5px;
+  border-radius: 99px;
+  background: var(--ink);
   font: 600 11px / 1.2 var(--sans);
   color: var(--sheet);
-  text-shadow:
-    0 0 3px var(--ink),
-    0 0 3px var(--ink),
-    0 0 6px var(--ink);
-  pointer-events: none;
 }
 /* The side the picture goes on past: a torn line. */
 .zm-part[data-above] {
