@@ -337,8 +337,11 @@ section.rv-gone {
   position: absolute;
   left: -40px;
   top: 4px;
+  display: grid;
+  place-items: center;
   width: 24px;
   height: 24px;
+  padding: 0;
   border: 1px solid var(--rule-2);
   border-radius: 50%;
   background: var(--sheet);
@@ -774,14 +777,30 @@ section.rv-gone {
   font-size: 16.5px;
 }
 .rv-phone .rv-plus {
-  left: 1px;
-  top: -2px;
+  left: 0;
+  top: 0;
   opacity: 0.55;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
+}
+/* A finger's size around the small circle; it stops short of the text. */
+.rv-phone .rv-plus::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+/* On the middle of the first line, a heading's too. */
+.rv-phone .rv-block:has(> .rv-md > h1:first-child) .rv-plus {
+  top: 7px;
+}
+.rv-phone .rv-block:has(> .rv-md > h2:first-child) .rv-plus {
+  top: 2px;
+}
+.rv-phone .rv-block:has(> .rv-md > h3:first-child) .rv-plus {
+  top: -1px;
 }
 .rv-phone .rv-block {
-  padding-left: 30px;
+  padding-left: 36px;
 }
 .rv-phone .rv-picked {
   margin-inline: 10px;
