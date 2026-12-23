@@ -74,16 +74,21 @@ type Obstacle = Rect & { cost: number };
 const NAME_COST = 10_000;
 const BOX_COST = 100_000;
 
-function score(points: Point[], obstacles: readonly Obstacle[]): number {
-  let crossings = 0;
-  let length = 0;
+// What a way costs; given up as soon as it is no better than `enough`, so most are never looked at
+// against every box.
+function score(points: Point[], obstacles: readonly Obstacle[], enough = Number.POSITIVE_INFINITY) {
+  let cost = points.length * 24;
   for (let i = 1; i < points.length; i++) {
     const p = points[i - 1] as Point;
     const q = points[i] as Point;
-    length += Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
-    for (const r of obstacles) if (hits(p, q, r)) crossings += r.cost;
+    cost += Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
   }
-  return crossings + length + points.length * 24;
+  for (let i = 1; i < points.length && cost < enough; i++) {
+    const p = points[i - 1] as Point;
+    const q = points[i] as Point;
+    for (const r of obstacles) if (hits(p, q, r)) cost += r.cost;
+  }
+  return cost;
 }
 
 // The path between two ports. `lane` sets apart runs that would lie on each other.
@@ -115,7 +120,7 @@ function between(
   let best: Point[] | undefined;
   let least = Number.POSITIVE_INFINITY;
   const offer = (pts: Point[], extra = 0) => {
-    const v = score(pts, near) + extra;
+    const v = score(pts, boxes, least - extra) + extra;
     if (v < least) {
       least = v;
       best = pts;
@@ -128,18 +133,21 @@ function between(
       if ((x - s.x) * ds < 8 || (t.x - x) * ds < 8) continue;
       offer([s, { x, y: s.y }, { x, y: t.y }, t], Math.abs(x - mid) * 0.2);
     }
-  } else {
-    const x = ds > 0 ? Math.max(x1, x2) : Math.min(x1, x2);
-    // Past the two ports, or further out still, past whatever stands there.
-    const further = near
-      .map((r) => (ds > 0 ? r.x + r.w + 16 : r.x - 16))
-      .filter((v) => (v - x) * ds > 0);
-    for (const v of [x, ...further]) offer([s, { x: v, y: s.y }, { x: v, y: t.y }, t]);
   }
-  // Something is in the way: go around it, by a free run above or below.
-  if (least >= NAME_COST) {
+  const corner = ds > 0 ? Math.max(x1, x2) : Math.min(x1, x2);
+  if (ds === dt) offer([s, { x: corner, y: s.y }, { x: corner, y: t.y }, t]);
+  // Something is in the way: go around it, by ways past the boxes close by and, where all of those
+  // are taken, past any box.
+  for (const past of [near, boxes]) {
+    if (least < NAME_COST) break;
+    if (ds === dt)
+      for (const r of past) {
+        const x = ds > 0 ? r.x + r.w + 16 : r.x - 16;
+        if ((x - corner) * ds > 0) offer([s, { x, y: s.y }, { x, y: t.y }, t]);
+      }
+    // A free run above or below.
     const ys = new Set<number>([(s.y + t.y) / 2]);
-    for (const r of near) {
+    for (const r of past) {
       ys.add(r.y - 16 + lane * 0.4);
       ys.add(r.y + r.h + 16 + lane * 0.4);
     }
