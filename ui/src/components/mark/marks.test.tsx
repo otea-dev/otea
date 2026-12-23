@@ -10,8 +10,9 @@ import { captureRequest } from '../../offline/capture-queue.ts';
 import { capturePayload } from '../../phone/capture.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
-import type { Evidence, TypeView } from '../../types.ts';
+import type { BandejaEntry, Evidence, TypeView } from '../../types.ts';
 import { Attachments } from '../../views/hablar/Attachments.tsx';
+import { Files } from '../../views/hablar/Bandeja.tsx';
 import { Freed } from '../evidence/Freed.tsx';
 import { NoteCapture } from '../NoteCapture.tsx';
 import { type Marking, sentMarks } from './marks.ts';
@@ -104,6 +105,30 @@ describe('a marked picture that was sent', () => {
     const big = document.querySelector('.hb-big');
     expect(notes(big as ParentNode)).toEqual(READ);
     expect(big?.querySelector('textarea, input')).toBeNull();
+  });
+
+  it('shows, of a very long one, the part with the mark, and says it is a part', async () => {
+    const marks: PictureMarks = {
+      w: 780,
+      h: 7960,
+      marks: [{ n: 1, x: 47, y: 5118, w: 686, h: 326, text: 'says NaN' }],
+    };
+    const file = { id: 7, name: 'long.png', size: 10, sha256: 'aa', contentType: 'image/png' };
+    page = mount(
+      <>
+        <Attachments files={[{ ...file, kind: 'image', marks } as MessageFile]} />
+        <Files entry={{ attachments: [{ ...file, marks }] } as unknown as BandejaEntry} />
+      </>,
+    );
+    await settle();
+
+    for (const thumb of page.root.querySelectorAll('[data-part]')) {
+      expect(thumb.textContent).toBe('Part');
+      const at = thumb.querySelector('img')?.style.objectPosition ?? '';
+      // Well down the picture, where the mark is.
+      expect(Number(at.match(/ ([\d.]+)%/)?.[1])).toBeGreaterThan(50);
+    }
+    expect(page.root.querySelectorAll('[data-part]')).toHaveLength(2);
   });
 
   it('keeps its notes, with the usual words, once its file was freed', async () => {
