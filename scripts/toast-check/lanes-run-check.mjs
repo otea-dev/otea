@@ -9,6 +9,7 @@
 //            leaving nothing of it in the page
 //   turn     a press in the middle turns the lanes round and ends in the look it asked for
 //   less     with reduced motion the look changes at once and no layer of the move is ever drawn
+//   panel    the assistant's side panel takes the look at 420, 520 and 840 px, and follows a change
 //   cost     the first frame of the move with 60 and 300 messages
 //   node scripts/toast-check/lanes-run-check.mjs [--only end,keep] [--out <dir>]
 // Exit code 1 when a check fails. Starts its own Vite dev server and stops it by its process id.
@@ -332,6 +333,77 @@ try {
       JSON.stringify(s),
     );
     await context.close();
+  }
+
+  if (wants('panel')) {
+    // The assistant's side panel takes the device's look, at its narrowest, its default and its widest,
+    // and follows a change made in another tab.
+    for (const [panel, gutter] of [
+      [420, '36px'],
+      [520, '36px'],
+      [840, '44px'],
+    ]) {
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        locale: 'es',
+      });
+      await context.addInitScript((width) => {
+        localStorage.setItem('otea.languageNote', 'seen');
+        localStorage.setItem('otea.lanes', 'apart');
+        localStorage.setItem('otea.panelWidth', String(width));
+      }, panel);
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(`${url}?scene=hablar-sides-panel&off=1`);
+      await page.waitForSelector('#layer', { state: 'attached' });
+      await page.evaluate(() => window.openPanel());
+      await page.waitForSelector('.ap .hb-turn', { timeout: 15000 });
+      await page.waitForTimeout(2000);
+      const read = () =>
+        page.evaluate(() => {
+          const hb = document.querySelector('.ap .hb');
+          const lanes = hb.querySelector('.hb-lanes');
+          const chat = hb.querySelector('.hb-chat');
+          const right = lanes.getBoundingClientRect().right;
+          const nodes = [...lanes.querySelectorAll('.hb-row.you > .nd')].map((n) => {
+            const r = n.getBoundingClientRect();
+            return right - (r.left + r.width / 2);
+          });
+          return {
+            look: hb.dataset.sides,
+            lanes: lanes.dataset.sides,
+            gutter: getComputedStyle(lanes).getPropertyValue('--pl').trim(),
+            off: Math.max(...nodes.map((d) => Math.abs(d - 16.5))),
+            over: chat.scrollWidth - chat.clientWidth,
+          };
+        });
+      const apart = await read();
+      say(
+        apart.look === 'apart' &&
+          apart.lanes === 'apart' &&
+          apart.gutter === gutter &&
+          apart.off <= 1 &&
+          apart.over <= 0,
+        `panel ${panel}: the lanes apart, yours on the right edge`,
+        JSON.stringify(apart),
+      );
+      await page.screenshot({ path: join(out, `panel-${panel}-apart.png`) });
+      await page.evaluate(() => {
+        localStorage.setItem('otea.lanes', 'together');
+        window.dispatchEvent(new StorageEvent('storage', { key: 'otea.lanes' }));
+      });
+      await settle(page);
+      await page.waitForTimeout(300);
+      const together = await read();
+      say(
+        together.look === 'together' && together.lanes === 'together' && errors.length === 0,
+        `panel ${panel}: a change made elsewhere moves them`,
+        JSON.stringify(together),
+      );
+      await page.screenshot({ path: join(out, `panel-${panel}-together.png`) });
+      await context.close();
+    }
   }
 
   if (wants('cost')) {

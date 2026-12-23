@@ -440,6 +440,10 @@
   flex: 1;
   min-width: 0;
 }
+/* the thread's narrow look goes by the panel's own width, not the window's */
+.ap-body {
+  container: talk / inline-size;
+}
 /* the conversation and its box, nothing of Hablar's page around them */
 .hb[data-compact] {
   --pl: 56px;
@@ -452,6 +456,21 @@
    composer share one left edge */
 .hb[data-compact] .hb-lanes {
   --pl: 56px;
+}
+/* The lanes apart (hablar.css) keep their own gutters here: the desk's, and the phone's where the
+   panel is as narrow as a phone's page (all but the widest it can be dragged to). */
+.hb[data-compact][data-sides="apart"],
+.hb[data-compact] .hb-lanes[data-sides="apart"] {
+  --pl: 44px;
+}
+@container talk (max-width: 720px) {
+  .hb[data-compact][data-sides="apart"],
+  .hb[data-compact] .hb-lanes[data-sides="apart"] {
+    --pl: 36px;
+  }
+  .hb[data-compact] .hb-lanes[data-sides="apart"] .hb-row.you .hb-mine {
+    max-width: 100%;
+  }
 }
 /* One row of suggestions: the panel is narrow, and a second row of them takes the thread's height. */
 .hb[data-compact] .hb-suggs li:nth-child(n + 3) {

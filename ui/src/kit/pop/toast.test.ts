@@ -75,15 +75,15 @@ describe('a toast host that mounts later', () => {
 });
 
 // B1: the desk's toast stands in the middle of the top bar, centred on the mark, as wide as fits the
-// same on both sides of it, and never over a pill (nor the assistant's panel). Under 320 px it stands
-// just under the bar, centred, and the mark stays.
+// same on both sides of it, and never over a pill. Under 320 px it stands just under the bar,
+// centred, and the mark stays. (With the assistant's panel open it stands inside it:
+// toast-panel.test.tsx.)
 describe('the room the top bar leaves a toast', () => {
   const at = (viewport: number, startEnd: number, endStart: number) => ({
     viewport,
     startEnd,
     endStart,
     centre: viewport / 2,
-    panelLeft: null,
   });
 
   it('is centred on the mark and at most 640 px wide', () => {
@@ -109,17 +109,6 @@ describe('the room the top bar leaves a toast', () => {
     // A phone on its side: the agents pill leaves 217 px.
     expect(roomInBar(at(844, 245, 462))).toEqual({ l: 16, r: 16, under: true });
     expect(roomInBar(at(1000, 245, 560))).toEqual({ l: 16, r: 16, under: true });
-  });
-
-  it('keeps left of the assistant’s panel, never over it', () => {
-    const open = { ...at(1440, 245, 1189), panelLeft: 920 };
-    expect(roomInBar(open)).toEqual({ l: 536, r: 536, under: false });
-    // The panel leaves too little: under the bar, still clear of the panel.
-    expect(roomInBar({ ...at(1280, 245, 1035), panelLeft: 760 })).toEqual({
-      l: 16,
-      r: 536,
-      under: true,
-    });
   });
 });
 

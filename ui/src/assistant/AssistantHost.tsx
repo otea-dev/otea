@@ -154,6 +154,8 @@ function PanelBody({ onClose }: { onClose: () => void }) {
   );
 }
 
+const toastHere = () => document.querySelector<HTMLElement>('.toast[data-place="panel"]');
+
 function AssistantPanel() {
   const open = usePanelOpen();
   const [mounted, setMounted] = useState(open);
@@ -227,13 +229,29 @@ function AssistantPanel() {
   }, [mounted]);
 
   useEscape(open, 'drawer', assistantPanel.close);
-  // While it stands, the toast keeps to the room left of it (pops.css).
+  // While it is open the toast stands inside it (kit/pop/toast.tsx); it goes back to the top bar as
+  // the close starts, not once the panel has gone.
   useEffect(() => {
-    if (!mounted) return;
+    if (!open || !mounted) return;
     const root = document.documentElement;
     root.setAttribute('data-panel', '');
     return () => root.removeAttribute('data-panel');
-  }, [mounted]);
+  }, [open, mounted]);
+  // The toast that stands in it is part of its round of Tab, and the focus a toast takes to the
+  // body when it leaves comes back in. A review over the panel keeps its own Tab.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: KeyboardEvent) => {
+      // The panel took this Tab already (onKeyDown below): the focus it moved stays where it went.
+      if (event.defaultPrevented) return;
+      if (!el.current || document.querySelector('.rv')) return;
+      const notice = toastHere();
+      const at = document.activeElement;
+      if (at === document.body || notice?.contains(at)) onDialogTab(el.current, event, notice);
+    };
+    document.addEventListener('keydown', outside);
+    return () => document.removeEventListener('keydown', outside);
+  }, [open]);
   if (!mounted) return null;
   const panel = (
     <>
@@ -246,7 +264,7 @@ function AssistantPanel() {
         role="dialog"
         aria-modal="true"
         aria-label={t('orb.panel')}
-        onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
+        onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent, toastHere())}
       >
         <Resizer
           at="panel"
