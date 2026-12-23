@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import type { FeedEvent } from '../../activity.ts';
 import { approvedWord } from '../../approved-word.ts';
-import { SetAsideMark, UnheardMark } from '../../components/Unheard.tsx';
+import { RowUnheard, SetAsideMark } from '../../components/Unheard.tsx';
 import { agentOf, isStuck } from '../../derive/toca.ts';
 import { whenText } from '../../derive/when.ts';
 import type { GridColumn } from '../../grid.ts';
@@ -10,14 +10,7 @@ import { AgentMark, Checkbox, EnumChip, SeverityBars, StepPill } from '../../kit
 import { laneOf } from '../../lanes/geometry.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
-import {
-  type AssistantHere,
-  connectedAgents,
-  noAgents,
-  speakingOf,
-  spokenNames,
-  unheard,
-} from '../../listening.ts';
+import { type AssistantHere, unheard } from '../../listening.ts';
 import { parentOf } from '../../nesting.ts';
 import { hushLine, noticeLine, sessionWord } from '../../notice.ts';
 import type { Agent } from '../../presence.ts';
@@ -247,12 +240,11 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
               ))}
               {it.setAside ? <SetAsideMark by={it.setAside.by} /> : null}
               {unheard(it, ctx.agents, ctx.now) ? (
-                <UnheardMark
-                  busy={spokenNames(ctx.busy ?? [], ctx.agents, it.answerFor)}
-                  nobody={noAgents(ctx.agents)}
-                  connected={connectedAgents(speakingOf(ctx.agents, it.answerFor))}
+                <RowUnheard
+                  item={it}
+                  agents={ctx.agents}
+                  working={ctx.busy ?? []}
                   assistant={ctx.assistant}
-                  board={it.collection}
                 />
               ) : null}
             </div>

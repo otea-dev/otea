@@ -146,7 +146,9 @@ export type Hearing =
   // them is named as who will see it (B19).
   | { kind: 'left'; agents: string[] }
   // None is known to have the answer: no agent is named for it.
-  | { kind: 'anyone' };
+  | { kind: 'anyone' }
+  // The agent the answer is for holds the item and gave no sign for a while.
+  | { kind: 'holds'; agents: string[] };
 
 // A question's answer is for one agent (`item.answerFor`, the server's judgement): what the desk
 // says of who will see it is said of that one alone, never of another at work.
@@ -170,7 +172,7 @@ export function speakingOf(
 }
 
 // `names` (the agents at work a row's mark speaks of), kept to those `speakingOf` speaks of.
-export function spokenNames(
+function spokenNames(
   names: readonly string[],
   agents: readonly Agent[] | null | undefined,
   to: string | undefined,
@@ -184,26 +186,57 @@ function namesOne(agents: readonly Agent[]): boolean {
   return connectedAgents(agents).length > 0 || takers(agents).some((a) => isWorking(a));
 }
 
-// Its name when it left while others are here: the sentence then says that of it.
-export function answererLeft(
+type Answered = Pick<Item, 'id' | 'answerFor' | 'answerOpen'>;
+
+// The agent the answer is for while it holds the item and gave no sign. Quiet is not gone: a long
+// step makes no call, and nobody else takes the item meanwhile.
+function quietHolder(
   agents: readonly Agent[] | null | undefined,
-  to: string | undefined,
+  { id, answerFor }: Answered,
 ): string | undefined {
-  if (to === undefined || !agents || answererHere(agents, to)) return undefined;
-  return namesOne(agents) ? to : undefined;
+  return takers(agents).find(
+    (a) => a.name === answerFor && statusOf(a) === 'silent' && a.holding.includes(id),
+  )?.name;
 }
 
-// Where no agent is known to have the answer (`item.answerOpen`), in place of a sentence that would
-// name one: that the asker is not here, or else only that whoever takes the item reads it.
-export function openAnswer(
+// What to say of a question's answer in place of a sentence that names the agents here: that its
+// quiet holder has the item; that the one it is for, or that asked it, is not here; or, where none
+// is known to have it (`item.answerOpen`), only that whoever takes the item reads it.
+export function answerSaid(
   agents: readonly Agent[] | null | undefined,
-  open: Item['answerOpen'],
-): Extract<Hearing, { kind: 'left' | 'anyone' }> | undefined {
-  if (!open || !agents || !namesOne(agents)) return undefined;
-  const { asked } = open;
-  return asked !== undefined && !answererHere(agents, asked)
-    ? { kind: 'left', agents: [asked] }
-    : { kind: 'anyone' };
+  about: Answered,
+): Extract<Hearing, { kind: 'holds' | 'left' | 'anyone' }> | undefined {
+  const holder = quietHolder(agents, about);
+  if (holder !== undefined) return { kind: 'holds', agents: [holder] };
+  if (!agents || !namesOne(agents)) return undefined;
+  const { answerFor, answerOpen } = about;
+  const to = answerFor ?? answerOpen?.asked;
+  if (to !== undefined && !answererHere(agents, to)) return { kind: 'left', agents: [to] };
+  return answerOpen ? { kind: 'anyone' } : undefined;
+}
+
+// The words of it, the same on the item's header and beside its moves.
+export function answerWords(said: NonNullable<ReturnType<typeof answerSaid>>): string {
+  if (said.kind === 'anyone') return t('listen.anyone');
+  return t(said.kind === 'left' ? 'listen.left' : 'listen.holds', { agent: said.agents[0] ?? '' });
+}
+
+// What a row's mark may name of an item nobody hears (`working`: the agents at work it would speak
+// of). With a question's answer: the one known to have it alone, and never an asker it is not kept
+// for. Null where that leaves nothing true to say: its quiet holder has it, or only its asker would
+// be named.
+export function markNames(
+  agents: readonly Agent[] | null | undefined,
+  working: readonly string[],
+  about: Answered,
+): { busy: readonly string[]; connected: readonly string[] } | null {
+  if (quietHolder(agents, about) !== undefined) return null;
+  const busy = spokenNames(working, agents, about.answerFor);
+  const connected = connectedAgents(speakingOf(agents, about.answerFor));
+  const other = (name: string) => name !== about.answerOpen?.asked;
+  const named = { busy: busy.filter(other), connected: connected.filter(other) };
+  const emptied = named.busy.length + named.connected.length === 0;
+  return emptied && busy.length + connected.length > 0 ? null : named;
 }
 
 // Where the assistant stands for a sentence about the workers: there (listening or connected) or
@@ -245,12 +278,12 @@ export function hearing(
 ): Hearing | null {
   const to = about?.answerFor;
   const from = speakingOf(agents, to);
+  const said = about && answerSaid(agents, about);
+  // Its quiet holder has the answer, whoever else listens.
+  if (said?.kind === 'holds') return said;
   const answers = to !== undefined || about?.answerOpen !== undefined;
   if (anyoneWaits(from, board, answers ? about?.id : undefined)) return null;
-  const open = openAnswer(agents, about?.answerOpen);
-  if (open) return open;
-  const left = answererLeft(agents, to);
-  if (left !== undefined) return { kind: 'left', agents: [left] };
+  if (said) return said;
   const working = workingAgents(from, items, now, board);
   if (working.length > 0) return { kind: 'working', agents: working };
   const connected = connectedAgents(from);

@@ -125,6 +125,8 @@ export const common = {
     '{agent} is not listening now. Your answer stays on the item: whoever takes it reads it.',
   // Nobody is known to have it: no agent is named.
   'listen.anyone': 'Your answer stays on the item: whoever takes it reads it.',
+  // Whom the answer is for holds the item and gave no sign for a while: it has not left.
+  'listen.holds': '{agent} has this item; it will see it when it is back.',
   'severity.bars': 'Severity {level} of 4',
   'severity.named': 'Severity {value}, {level} of 4',
 

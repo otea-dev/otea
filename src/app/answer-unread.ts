@@ -31,7 +31,14 @@ import {
 import { askingItem, askingItems } from './asking.ts';
 import type { Context } from './context.ts';
 import { type Clock, requireItem, systemClock } from './items.ts';
-import { answeredFor, type ItemOnBoard, itemOnBoard, liveBoardOf, thereToRead } from './next.ts';
+import {
+  answeredFor,
+  type ItemOnBoard,
+  itemOnBoard,
+  type LiveBoard,
+  liveBoardOf,
+  thereToRead,
+} from './next.ts';
 import { processAlive, sessionEnded, waitRuns } from './presence.ts';
 
 // An answer always reaches someone. While a question is open the turn is the person's, so its
@@ -109,10 +116,12 @@ export function answerFields(reader: AnswerReader | undefined): {
 }
 
 // That, by item id, for a waiting question and for an answered one. An item with neither, or whose
-// answer was read and the work went on, is left out.
+// answer was read and the work went on, is left out. `items` and `boards`: the ones the caller has
+// loaded, so a list of hundreds reads none of them again.
 export function answersFor(
   ctx: Context,
-  ids: readonly string[],
+  items: readonly (ItemRecord & { expiredLease?: Lease })[],
+  boards: readonly LiveBoard[],
   now: Clock = systemClock,
 ): Map<string, AnswerReader> {
   const roles = selectRoles(ctx.db);
@@ -122,16 +131,28 @@ export function answersFor(
   );
   const at = now();
   const out = new Map<string, AnswerReader>();
-  for (const id of ids) {
-    const open = asking.get(id);
-    if (!open && !answeredIds.has(id)) continue;
-    const item = requireItem(ctx.db, id);
+  for (const listed of items) {
+    const open = asking.get(listed.id);
+    if (!open && !answeredIds.has(listed.id)) continue;
+    // The record as stored: readers are served a lease that ran out apart (`present`).
+    const item = { ...listed, lease: listed.lease ?? listed.expiredLease ?? null };
+    const board = boards.find(({ collection }) => collection === item.collection);
     const reader = open
       ? readerOfOpen(ctx, item, open, answerFor(roles, open), at)
-      : readerOfAnswered(ctx, item, at);
-    if (reader) out.set(id, reader);
+      : readerOfAnswered(ctx, item, board, at);
+    if (reader) out.set(item.id, reader);
   }
   return out;
+}
+
+// Whether the agent's live lease holds the item and its session has not ended: however quiet it is
+// (a long step makes no call), the item is its own and nobody else may take it.
+function holdsLive(ctx: Context, item: ItemRecord, agent: string, at: string): boolean {
+  return (
+    item.lease?.holder === agent &&
+    activeLease(item.lease, at) !== null &&
+    !sessionEnded(ctx.db, agent, () => at)
+  );
 }
 
 // While the question waits: the agent it would be given to if the person answered now.
@@ -142,23 +163,33 @@ function readerOfOpen(
   asker: string | undefined,
   at: string,
 ): AnswerReader {
+  const holder = item.lease?.holder;
+  // Another agent has the item: the question and the answer are there for it.
+  if (holder !== undefined && holder !== asker && holdsLive(ctx, item, holder, at))
+    return { for: holder };
   if (asker === undefined) return { open: true };
   // A holder asked for that let the item go leaves the answer to nobody (answeredTo).
-  if (question.for !== undefined && item.lease?.holder !== asker) return { open: true };
-  return thereToRead(ctx, asker, at) ? { for: asker } : { open: true, asked: asker };
+  if (question.for !== undefined && holder !== asker) return { open: true };
+  return holdsLive(ctx, item, asker, at) || thereToRead(ctx, asker, at)
+    ? { for: asker }
+    : { open: true, asked: asker };
 }
 
-function readerOfAnswered(ctx: Context, item: ItemRecord, at: string): AnswerReader | undefined {
-  if (isClosed(positionOf(item.state))) return undefined;
-  const board = liveBoardOf(ctx, item.collection);
-  if (!board) return undefined;
+function readerOfAnswered(
+  ctx: Context,
+  item: ItemRecord,
+  board: LiveBoard | undefined,
+  at: string,
+): AnswerReader | undefined {
+  if (!board || isClosed(positionOf(item.state))) return undefined;
   const on = itemOnBoard(ctx, item, board.def);
   const holder = item.lease?.holder;
   const answered = answeredTo(ctx, item, on);
   if (answered) {
     // Another agent took the item: it has the question and the answer.
     if (holder !== undefined && holder !== answered.asker) return { for: holder };
-    return answeredFor(ctx, item, on, at) === answered.asker
+    return holdsLive(ctx, item, answered.asker, at) ||
+      answeredFor(ctx, item, on, at) === answered.asker
       ? { for: answered.asker }
       : { open: true, asked: answered.asker };
   }

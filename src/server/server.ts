@@ -1172,10 +1172,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         // The questions that wait for the person: an item held by an agent that asks elsewhere.
         const asking = askingItems(project.db);
         const at = new Date().toISOString();
-        const answers = answersFor(
-          project,
-          items.map(({ id }) => id),
-        );
+        const answers = answersFor(project, items, boards);
         // Git is asked about each branch once for the whole list.
         const scan = scanned(project);
         const estimated = estimatesOfItems(
@@ -1302,14 +1299,10 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           if (missing && c.req.query('missing') === 'null') return c.json(null);
           throw error;
         }
+        const board = liveBoardOf(project, item.collection);
         item = {
           ...item,
-          ...stepFactsOf(
-            liveBoardOf(project, item.collection)?.def,
-            item,
-            item.events,
-            landedAhead(project, item),
-          ),
+          ...stepFactsOf(board?.def, item, item.events, landedAhead(project, item)),
         };
         // Approved and waiting for an overlapping item to land first: the page says which, as the
         // list's row does.
@@ -1321,7 +1314,8 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         if (landsAfter) item = { ...item, landsAfter };
         const holderAsks = holderAsksOf(askingItems(project.db), item, new Date().toISOString());
         if (holderAsks) item = { ...item, holderAsks };
-        item = { ...item, ...answerFields(answersFor(project, [item.id]).get(item.id)) };
+        const readers = answersFor(project, [item], board ? [board] : []);
+        item = { ...item, ...answerFields(readers.get(item.id)) };
         // The turns of the conversation it came from: the page links back to them.
         const fromMessages = turnsOfItem(project, item.id);
         if (fromMessages.length > 0) item = { ...item, fromMessages };

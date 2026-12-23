@@ -11,7 +11,7 @@ import {
 import { ChecksProposalRow, PaperworkProposalRow } from '../../components/PaperworkProposal.tsx';
 import { Prof } from '../../components/Prof.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
-import { SetAsideMark, UnheardMark } from '../../components/Unheard.tsx';
+import { RowUnheard, SetAsideMark } from '../../components/Unheard.tsx';
 import { mainPath } from '../../derive/path.ts';
 import {
   agentOf,
@@ -34,15 +34,7 @@ import { laneOf } from '../../lanes/geometry.ts';
 import type { Universe } from '../../lanes/handoff.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
-import {
-  assistantHere,
-  connectedAgents,
-  noAgents,
-  speakingOf,
-  spokenNames,
-  unheard,
-  workingAgents,
-} from '../../listening.ts';
+import { assistantHere, unheard, workingAgents } from '../../listening.ts';
 import { hushLine, noticeLine, sessionWord } from '../../notice.ts';
 import {
   cardsOn,
@@ -534,16 +526,11 @@ function TocaRow({
             </span>
           ) : null}
           {sec === 'encamino' && unheard(it, app.agents, app.now) ? (
-            <UnheardMark
-              busy={spokenNames(
-                workingAgents(app.agents, app.all, app.now, it.collection),
-                app.agents,
-                it.answerFor,
-              )}
-              nobody={noAgents(app.agents)}
-              connected={connectedAgents(speakingOf(app.agents, it.answerFor))}
+            <RowUnheard
+              item={it}
+              agents={app.agents}
+              working={workingAgents(app.agents, app.all, app.now, it.collection)}
               assistant={assistantHere(app.assistant)}
-              board={it.collection}
             />
           ) : null}
           {/* The phone hides the call to act, which says who set it aside on the desk. */}
