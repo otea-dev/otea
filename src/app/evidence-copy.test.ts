@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures } from '../core/board/testing.ts';
 import { openablePaths, postPersonMessage } from './conversation.ts';
 import { cropNote } from './crop.ts';
+import { itemDiagrams } from './diagrams.ts';
 import { attachEvidence, evidenceFile, evidenceReadPath, evidenceToServe } from './evidence.ts';
 import { createItem, showItem } from './items.ts';
 import { handoffItem } from './next.ts';
@@ -42,7 +43,11 @@ beforeEach(() => {
   const def = creatures();
   const concept = def.steps[0];
   if (!concept) throw new Error('no step');
-  concept.hand = [{ ref: 'eart', req: 'no', fresh: false }];
+  def.parts.ediag ={ id: 'ediag', name: 'Flujo', kind: 'diagram', hint: '', options: [] };
+  concept.hand = [
+    { ref: 'eart', req: 'no', fresh: false },
+    { ref: 'ediag', req: 'no', fresh: false },
+  ];
   concept.groups = [];
   const ctx = memoryContext();
   publishAs(ctx, def, 'bround', now);
@@ -102,11 +107,12 @@ describe('the path given to read an attached file', () => {
     expect(storedText(first.sha256)).toBe('round one');
   });
 
-  it('is read again when an edit kept its size and time', () => {
+  it('edited without changing its size, is told by its moved time and given again', () => {
     const first = attach('aaaa');
     const path = given(first);
     const { mtimeMs } = lstatSync(path);
     writeFileSync(path, 'bbbb');
+    // Set two seconds on, so the edit moves the time whatever the disk's clock step is.
     utimesSync(path, new Date(), new Date(mtimeMs + 2000));
 
     expect(readFileSync(given(first), 'utf8')).toBe('aaaa');
@@ -159,6 +165,7 @@ describe('the path given to read an attached file', () => {
     );
     const { text } = cropNote(project, { id, note: note.note });
     const path = text.split('The image: ')[1] as string;
+    expect(path).toBe(join(project.dataDir, 'files', String(picture.id), 'art.gif'));
     writeFileSync(path, 'edited');
 
     expect(storedText(picture.sha256)).toBe(gif);
@@ -211,6 +218,26 @@ describe('a stored file that is no longer the one handed in', () => {
 
     expect(evidenceReadPath(project.dataDir, first)).toBeUndefined();
     expect(existsSync(path)).toBe(false);
+  });
+
+  it('is not drawn nor compared when it is a diagram', () => {
+    const path = join(root, 'flow.mmd');
+    writeFileSync(path, 'flowchart LR\n  A[In] --> B[Out]\n');
+    const file = attachEvidence(
+      project,
+      { id, path, module: 'ediag', actor: quill, channel: 'cli' },
+      now,
+    );
+    const read = () => itemDiagrams(project, id, 'flow.mmd').data.diagrams[0];
+    expect(read()?.model).toBeDefined();
+
+    writeFileSync(
+      evidenceFile(project.dataDir, file.sha256),
+      'flowchart LR\n  A[In] --> C[Else]\n',
+    );
+
+    expect(read()?.model).toBeUndefined();
+    expect(read()?.why).toBe('what is stored is no longer the file handed in');
   });
 
   it('is not handed in: the agent is told which file, and attaching it again is enough', () => {
