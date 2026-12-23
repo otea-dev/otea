@@ -13,6 +13,7 @@ import { DiagramView } from './views/DiagramView.tsx';
 import { PictureView, type Src, type Variant } from './views/PictureView.tsx';
 import { ProseView } from './views/ProseView.tsx';
 import { VideoView } from './views/VideoView.tsx';
+import { ViewBoundary } from './views/ViewBoundary.tsx';
 import { rv } from './words.ts';
 
 // The view of an item, by its kind: each one is the best way to look at what it is.
@@ -204,7 +205,18 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
   );
 }
 
+// The view of one item, contained: should it throw, only this item says it could not be shown.
 function Drawn({ item, compact }: { item: ReviewItem; compact: boolean }) {
+  const after = item.pairs?.flatMap((p) => (p.after ? [p.after] : [])) ?? [item.after];
+  return (
+    // Anew for another file: a failure is not carried to the next one.
+    <ViewBoundary key={`${item.key} ${item.after.id}`} after={after} before={item.before}>
+      <ViewOf item={item} compact={compact} />
+    </ViewBoundary>
+  );
+}
+
+function ViewOf({ item, compact }: { item: ReviewItem; compact: boolean }) {
   switch (item.kind) {
     case 'picture':
       return <PictureItem item={item} compact={compact} />;

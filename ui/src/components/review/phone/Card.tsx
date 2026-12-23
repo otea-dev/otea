@@ -20,7 +20,11 @@ function failureIn(box: HTMLElement): { why: Why; link?: string } | undefined {
     const link = offer.querySelector('a[href]')?.getAttribute('href') ?? undefined;
     return { why: 'large', ...(link ? { link } : {}) };
   }
-  return box.querySelector(`${FAILED}, [role="alert"]`) ? { why: 'failed' } : undefined;
+  const failed = box.querySelector(`${FAILED}, [role="alert"]`);
+  if (!failed) return undefined;
+  // What the view offered to download, kept in reach while the card hides the view.
+  const link = failed.querySelector('a[download]')?.getAttribute('href');
+  return { why: 'failed', ...(link ? { link } : {}) };
 }
 
 export function Card({

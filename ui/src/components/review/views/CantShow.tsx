@@ -1,8 +1,8 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useContext, useEffect } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { Icon, type IconName } from '../../../kit/Icon.tsx';
 import type { Evidence } from '../../../types.ts';
-import { useReview } from '../context.tsx';
+import { ReviewContext, useReview } from '../context.tsx';
 import { rv } from '../words.ts';
 
 // The one state of a file that cannot be shown (freed, not readable): what it is, why, and what can
@@ -27,7 +27,8 @@ export function CantShow({
   banner?: boolean;
   kind?: 'failed' | 'freed' | 'other';
 }) {
-  const { cannot } = useReview();
+  // None where the file is read outside a review.
+  const cannot = useContext(ReviewContext)?.cannot;
   useEffect(() => cannot?.(file), [cannot, file]);
   return (
     <div

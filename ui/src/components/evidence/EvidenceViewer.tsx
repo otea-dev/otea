@@ -18,6 +18,7 @@ import type { Evidence } from '../../types.ts';
 import type { ItemNote } from '../../views/detail/notes.ts';
 import { sendThenClear } from '../note-send.ts';
 import { noteSaid } from '../review/diagram-say.ts';
+import { ViewBoundary } from '../review/views/ViewBoundary.tsx';
 import { readerStep } from './arrows.ts';
 import { pickNoteText, pickOf } from './blind-pick.ts';
 import { DiagramView } from './DiagramView.tsx';
@@ -122,18 +123,24 @@ export function GifView({ evidence }: { evidence: Evidence }) {
   );
 }
 
-// One piece of evidence read the way its kind is. `phone` reads a diff unified and wrapped, as the
-// narrow screen needs.
-export function EvidenceViewer({
-  evidence,
-  phone,
-  split,
-}: {
+type ViewerProps = {
   evidence: Evidence;
   phone?: boolean;
   // A diff opens side by side (the desk only).
   split?: boolean;
-}) {
+};
+
+// One piece of evidence read the way its kind is. `phone` reads a diff unified and wrapped, as the
+// narrow screen needs. A viewer that throws takes down only itself.
+export function EvidenceViewer(props: ViewerProps) {
+  return (
+    <ViewBoundary key={props.evidence.id} after={[props.evidence]}>
+      <Viewer {...props} />
+    </ViewBoundary>
+  );
+}
+
+function Viewer({ evidence, phone, split }: ViewerProps) {
   if (isFreed(evidence)) return <Freed evidence={evidence} />;
   switch (viewOf(evidence)) {
     case 'image':
