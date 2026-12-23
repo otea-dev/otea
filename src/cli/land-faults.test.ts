@@ -230,8 +230,10 @@ describe('what the state of a landing says', () => {
     let atSecondsEnd: { firstDone: boolean; state: string | undefined } | undefined;
     seams.at = (step) => {
       // The first is running and holds the repository: the second asks for it and gives up at once.
+      // At once is no wait at all: with 1 ms, a first look that took less slept a whole poll
+      // (250 ms), and the first landing had finished by the next one.
       if (step === 'running')
-        second = w.landHere(id, { waitMs: 1 }).finally(() => {
+        second = w.landHere(id, { waitMs: 0 }).finally(() => {
           // (the row as the second leaves it, while the first may still be going)
           atSecondsEnd = { firstDone, state: w.view(id)?.state };
         });
