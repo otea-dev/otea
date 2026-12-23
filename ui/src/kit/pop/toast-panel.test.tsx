@@ -44,6 +44,7 @@ beforeEach(() => {
   desk();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.documentElement.removeAttribute('data-panel');
   document.documentElement.style.removeProperty('--ap-w');
@@ -116,7 +117,6 @@ describe('a notice with the assistant’s panel open', () => {
     expect(notice()?.dataset.place).toBe(wasOpen ? 'bar' : 'panel');
     await pass(30_000);
     expect(notice()).toBeNull();
-    vi.useRealTimers();
     page.unmount();
   });
 

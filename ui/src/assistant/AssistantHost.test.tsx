@@ -291,6 +291,10 @@ describe('the button and the panel on the desk', () => {
     of(notice).at(-1)?.focus();
     await tab();
     expect(document.activeElement).toBe(of(panel)[0]);
+    // A toast that leaves takes the focus it had to the body: Tab brings it back into the panel.
+    (document.activeElement as HTMLElement).blur();
+    await tab();
+    expect(document.activeElement).toBe(of(panel)[0]);
   });
 
   it('is not on Hablar, where the conversation is the page, nor on the phone, which has its button', async () => {

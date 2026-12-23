@@ -154,6 +154,8 @@ function PanelBody({ onClose }: { onClose: () => void }) {
   );
 }
 
+const toastHere = () => document.querySelector<HTMLElement>('.toast[data-place="panel"]');
+
 function AssistantPanel() {
   const open = usePanelOpen();
   const [mounted, setMounted] = useState(open);
@@ -235,6 +237,19 @@ function AssistantPanel() {
     root.setAttribute('data-panel', '');
     return () => root.removeAttribute('data-panel');
   }, [open, mounted]);
+  // The toast that stands in it is part of its round of Tab, and the focus a toast takes to the
+  // body when it leaves comes back in. A review over the panel keeps its own Tab.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: KeyboardEvent) => {
+      if (!el.current || document.querySelector('.rv')) return;
+      const notice = toastHere();
+      const at = document.activeElement;
+      if (at === document.body || notice?.contains(at)) onDialogTab(el.current, event, notice);
+    };
+    document.addEventListener('keydown', outside);
+    return () => document.removeEventListener('keydown', outside);
+  }, [open]);
   if (!mounted) return null;
   const panel = (
     <>
@@ -247,7 +262,7 @@ function AssistantPanel() {
         role="dialog"
         aria-modal="true"
         aria-label={t('orb.panel')}
-        onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
+        onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent, toastHere())}
       >
         <Resizer
           at="panel"
