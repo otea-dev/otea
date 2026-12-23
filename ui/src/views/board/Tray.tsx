@@ -18,6 +18,7 @@ import { announce, cleared, noticeDwell, toast } from '../../kit/pop/toast.tsx';
 import { Swap } from '../../kit/Swap.tsx';
 import { motionBus } from '../../motion/bus.ts';
 import { Choreo, part } from '../../motion/choreo.ts';
+import { useStanding } from '../../motion/standing.ts';
 import { stateWordIn } from '../../preset-words.ts';
 import type { CollectionView, Item, Move } from '../../types.ts';
 import { useStudioBoard } from './studio-board.tsx';
@@ -195,6 +196,7 @@ export function Tray({
   // The reason of a move some item did not take, and which: typed once, offered again for them.
   const unsent = useRef<{ why: string; ids: readonly string[] }>({ why: '', ids: [] });
   const word = (s: string) => stateWordIn(collection.types, s);
+  const standing = useStanding();
 
   if (want && !present) setPresent(true);
 
@@ -235,7 +237,7 @@ export function Tray({
     if (want && ch.current.dir !== 1) ch.current.go(1);
     else if (!want && ch.current.dir !== 0) {
       ch.current.go(0).then((latest) => {
-        if (latest) {
+        if (standing.current && latest) {
           ch.current = null;
           setPresent(false);
         }

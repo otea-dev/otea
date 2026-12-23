@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Choreo, part } from '../../motion/choreo.ts';
+import { useStanding } from '../../motion/standing.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import { useEscape } from '../escape.ts';
 import { focusFirst, onDialogTab, returnFocus } from './focus.ts';
@@ -26,6 +27,9 @@ export function Dialog({ open, label, onClose, size = 'sm', className, children 
   const scrim = useRef<HTMLDivElement>(null);
   const choreo = useRef<Choreo | null>(null);
   const focusBack = useRef<HTMLElement | null>(null);
+  const standing = useStanding();
+  // A close under way: the focus is still to be given back.
+  const owed = useRef(false);
   if (open && !mounted) setMounted(true);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on open, close and mount
@@ -33,6 +37,7 @@ export function Dialog({ open, label, onClose, size = 'sm', className, children 
     const node = el.current;
     if (!node) return;
     if (open) {
+      owed.current = false;
       if (!choreo.current) {
         focusBack.current = document.activeElement as HTMLElement | null;
         const items = [...node.querySelectorAll('[data-i]')];
@@ -92,15 +97,29 @@ export function Dialog({ open, label, onClose, size = 'sm', className, children 
       choreo.current.go(1);
     } else if (choreo.current) {
       const ch = choreo.current;
+      owed.current = true;
       ch.go(0).then((latest) => {
-        if (latest && ch.dir === 0) {
+        if (standing.current && latest && ch.dir === 0) {
           choreo.current = null;
+          owed.current = false;
           setMounted(false);
           returnFocus(focusBack.current);
         }
       });
     }
   }, [open, mounted]);
+
+  // Taken away by its parent during the closing move, its focus falls to the body: it goes back
+  // then, to the opener if that is still there, and only if nothing else has taken it. After the
+  // page has lost the dialog (a passive effect), or the body would not hold it yet.
+  useEffect(
+    () => () => {
+      const to = focusBack.current;
+      if (owed.current && document.activeElement === document.body && to?.isConnected)
+        returnFocus(to);
+    },
+    [],
+  );
 
   useEscape(open, 'dialog', onClose);
   // On the phone, Android's Back closes it, never the page under it (P7-R3-12).

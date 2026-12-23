@@ -6,6 +6,7 @@ import { lookOf } from '../../lanes/looks.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { useStanding } from '../../motion/standing.ts';
 import { stateWordIn } from '../../preset-words.ts';
 import { groupRelations } from '../../relations.ts';
 import type { Item, ItemView, RelatedItem, RelationView } from '../../types.ts';
@@ -105,6 +106,7 @@ export function Structure({ item }: { item: ItemView }) {
   const app = useApp();
   const [well, setWell] = useState(false);
   const wellBox = useRef<HTMLDivElement>(null);
+  const standing = useStanding();
   const kids = item.relations.filter((r) => r.kind === 'child');
   const open = kids.filter((k) => k.turn !== 'none').length;
   const groups = groupRelations(
@@ -124,10 +126,10 @@ export function Structure({ item }: { item: ItemView }) {
         { clipPath: 'inset(0px 0px 100% 0px)', opacity: 0 },
       ],
       { duration: 440, easing: C.settle, fill: 'forwards' },
-    ).finished.then(
-      () => setWell(false),
-      () => setWell(false),
-    );
+    ).finished.then(shut, shut);
+  };
+  const shut = () => {
+    if (standing.current) setWell(false);
   };
   const unlink = (chip: HTMLElement | null, r: RelatedItem) => {
     const doit = () => void app.unlink(item.id, r);

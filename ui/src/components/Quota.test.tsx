@@ -20,6 +20,8 @@ afterEach(() => {
   document.body.textContent = '';
   workspace.set({ folded: false });
   setLanguage('en');
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const DAY = 24 * 60 * 60_000;
@@ -101,6 +103,24 @@ describe('the quota line', () => {
       }, 3000);
       expect(line?.textContent).toBe('Semana62 %');
     }
+  });
+
+  it('taken off the page while it opens, does nothing more when the move ends', async () => {
+    vi.useFakeTimers();
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const open = async (root: HTMLElement) =>
+      act(async () => void root.querySelector<HTMLElement>('button.quota')?.click());
+    const moveEnds = () => act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    await open(draw(linked(62)));
+    page?.unmount();
+    await moveEnds();
+    expect(scrolled).not.toHaveBeenCalled();
+
+    // Left on the page, the same move ends by bringing it into view.
+    await open(draw(linked(62)));
+    await moveEnds();
+    expect(scrolled).toHaveBeenCalled();
   });
 
   it('keeps the window it opened with, whichever is used up more meanwhile', async () => {

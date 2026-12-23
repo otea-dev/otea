@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
@@ -13,6 +13,8 @@ import { NotesForm } from './NotesForm.tsx';
 let page: Mounted | undefined;
 afterEach(() => {
   page?.unmount();
+  page = undefined;
+  vi.useRealTimers();
   setLanguage('en');
 });
 
@@ -37,6 +39,25 @@ const form = (onSend: (text: string) => void, optional?: string) => {
     box: () => root.querySelector('textarea'),
   };
 };
+
+// The form as a page holds it: open or closing, and there or taken off.
+let set: (next: { open: boolean; there: boolean }) => void = () => undefined;
+function Closing({ onGone }: { onGone: () => void }) {
+  const [state, setState] = useState({ open: true, there: true });
+  set = setState;
+  return state.there ? (
+    <NotesForm
+      open={state.open}
+      agent="Mender"
+      why={null}
+      button={null}
+      belowTop={null}
+      onSend={() => undefined}
+      onCancel={() => undefined}
+      onGone={onGone}
+    />
+  ) : null;
+}
 
 describe('the notes form', () => {
   it('keeps Send off until there is text, and sends it trimmed', async () => {
@@ -104,6 +125,20 @@ describe('the notes form', () => {
 
     await press(send());
     expect(onSend).toHaveBeenCalledWith('');
+  });
+
+  // Its parent keeps the form until told it is gone: a form taken off the page mid-close that said
+  // nothing would be drawn again when the page comes back.
+  it('taken off the page while it closes, says it is gone once, at that moment', async () => {
+    vi.useFakeTimers();
+    const onGone = vi.fn();
+    page = mount(<Closing onGone={onGone} />);
+    act(() => set({ open: false, there: true }));
+    expect(onGone).not.toHaveBeenCalled();
+    act(() => set({ open: false, there: false }));
+    expect(onGone).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(onGone).toHaveBeenCalledTimes(1);
   });
 
   // The list moves under a tap (an approval takes its row away): the form says whose notes these

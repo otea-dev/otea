@@ -28,6 +28,7 @@ import { type LaneBlock, LaneList } from '../../lanes/LaneList.tsx';
 import { assistantHere, workingAgents } from '../../listening.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { useStanding } from '../../motion/standing.ts';
 import type { Folds } from '../../nesting.ts';
 import { studioHash } from '../../selection.ts';
 import type { CollectionView, Item } from '../../types.ts';
@@ -89,6 +90,7 @@ function useToolFade(show: boolean) {
   const ref = useRef<HTMLButtonElement>(null);
   const [hidden, setHidden] = useState(!show);
   const first = useRef(true);
+  const standing = useStanding();
   useLayoutEffect(() => {
     const el = ref.current;
     if (first.current) {
@@ -113,11 +115,13 @@ function useToolFade(show: boolean) {
         duration: 200,
         easing: C.drift,
       }).finished.then(
-        () => setHidden(true),
+        () => {
+          if (standing.current) setHidden(true);
+        },
         () => undefined,
       );
     }
-  }, [show]);
+  }, [show, standing]);
   return { ref, hidden: show ? false : hidden };
 }
 

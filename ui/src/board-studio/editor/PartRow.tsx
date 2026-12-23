@@ -21,6 +21,7 @@ import { ChipButton } from '../../kit/Button.tsx';
 import { toast } from '../../kit/pop/toast.tsx';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { useStanding } from '../../motion/standing.ts';
 import { kindName } from '../words.ts';
 import { useEditor } from './context.ts';
 import { FieldExtras } from './cover.tsx';
@@ -85,6 +86,7 @@ const showWord = (show: string) => t(`bs.show.${show}` as PlainKey);
 export function Unroll({ open, children }: { open: boolean; children: ReactNode }) {
   const [shown, setShown] = useState(open);
   const box = useRef<HTMLDivElement>(null);
+  const standing = useStanding();
   if (open && !shown) setShown(true);
   useLayoutEffect(() => {
     const el = box.current;
@@ -142,11 +144,13 @@ export function Unroll({ open, children }: { open: boolean; children: ReactNode 
         { duration: 440, easing: C.settle, fill: 'forwards' },
       );
       a.finished.then(
-        () => setShown(false),
+        () => {
+          if (standing.current) setShown(false);
+        },
         () => undefined,
       );
     }
-  }, [open]);
+  }, [open, standing]);
   if (!shown) return null;
   return (
     <div className="se-hedit" ref={box}>
