@@ -164,6 +164,59 @@ try {
     failed += wrong.length;
     await context.close();
   }
+  // The phone's send-back box draws its edge as an inner shadow: quiet too while it listens.
+  const sheet = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    permissions: ['microphone'],
+  });
+  const back = await sheet.newPage();
+  await back.goto(`${server.url}?scene=item-advice&ear=fake&phone=1`);
+  await back.click('.p-dock button.quiet[data-move]');
+  await back.click('.p-sb .vc-mic');
+  await back.waitForTimeout(3000);
+  const edge = await back.evaluate(() => {
+    const ink = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const shadow = getComputedStyle(document.querySelector('.p-sb-area')).boxShadow;
+    ink.fillStyle = shadow.split(' 0px')[0];
+    ink.fillRect(0, 0, 1, 1);
+    const [r, , b] = ink.getImageData(0, 0, 1, 1).data;
+    const strip = document.querySelector('.vc-strip:not([data-leaving])');
+    return { strip: strip?.getAttribute('data-kind') ?? null, blue: b - r > 30, shadow };
+  });
+  const bad = [
+    !['listening', 'loading'].includes(edge.strip) && `no second box (${edge.strip})`,
+    edge.blue && `the box is blue while it listens (${edge.shadow})`,
+  ].filter(Boolean);
+  console.log(`phone send back: ${bad.length === 0 ? 'ok' : bad.join('; ')}`);
+  failed += bad.length;
+  await sheet.close();
+
+  // With no microphone it says so in words, with no red: nothing is on.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  await context.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException('no', 'NotAllowedError'));
+  });
+  const page = await context.newPage();
+  await page.goto(`${server.url}?scene=hablar&ear=fake`);
+  await page.click('.hb-composer .vc-mic');
+  await page.waitForSelector('.vc-box[data-kind="error"] p');
+  const said = await page.evaluate(() => {
+    const words = document.querySelector('.vc-box[data-kind="error"] p');
+    const ink = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    ink.fillStyle = getComputedStyle(words, '::before').backgroundColor;
+    ink.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ink.getImageData(0, 0, 1, 1).data;
+    return { words: words.textContent, red: a > 0 && r > g * 1.8 && r > b * 1.8 };
+  });
+  const wrong = [!said.words && 'no words', said.red && 'a red mark with no microphone'].filter(
+    Boolean,
+  );
+  console.log(`no microphone: ${wrong.length === 0 ? 'ok' : wrong.join('; ')}`);
+  failed += wrong.length;
+  await context.close();
 } finally {
   await browser.close();
   server.child.kill();

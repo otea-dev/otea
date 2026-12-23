@@ -77,13 +77,17 @@
    the two (the box's own ring would go round one). What says the microphone is on is the red dot,
    never a colour round the box. */
 :root body [data-voiced] {
-  border-color: color-mix(in oklch, var(--ink-3) 45%, var(--rule-2));
+  border-color: color-mix(in oklch, var(--ink-3) 30%, var(--rule-2));
 }
 :root body .hb-composer[data-voiced] {
   box-shadow: 0 10px 30px -16px var(--shadow);
 }
 :root body .bn-text[data-voiced] {
   box-shadow: none;
+}
+/* The phone's sheet draws its box's edge as an inner shadow. */
+:root body .nsheet.p-sb .p-sb-area[data-voiced] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--ink-3) 30%, var(--rule-2));
 }
 /* A field's own ring would go round it alone too: the halo and its line, darker while it has the
    focus, are its ring here (the transparent outline stays for forced colours). */
@@ -172,7 +176,7 @@
 }
 @keyframes vc-beat {
   to {
-    opacity: 0.35;
+    opacity: 0.4;
   }
 }
 :root[data-motion="reduced"] .vc-strip[data-kind] .vc-mark {
@@ -267,6 +271,11 @@
   height: 7px;
   border-radius: 50%;
   background: var(--warn);
+}
+/* In the strip red says only «the microphone is on»: what went wrong wears the grey of the dot
+   when it is off. */
+.vc-slot .vc-box[data-kind="error"] p::before {
+  background: var(--ink-3);
 }
 /* A second way out, said in the words' own line. */
 .vc-link {
