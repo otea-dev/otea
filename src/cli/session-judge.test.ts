@@ -168,12 +168,10 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller(cli, callerIn(gone, 999))).toEqual({ verdict: 'other', orphan: true });
   });
 
-  // In a container the harness may be the first process: it places what it starts like any other.
-  it('lets what a known harness that is process 1 starts itself take over', () => {
-    const container: ProcessRow[] = [{ pid: 1, parent: 0, name: 'claude' }];
-    expect(judgeCaller(cli, callerIn(container, 1)).verdict).toBe('gone');
-    const system: ProcessRow[] = [{ pid: 1, parent: 0, name: 'init' }];
-    expect(judgeCaller(cli, callerIn(system, 1)).verdict).toBe('other');
+  // The first process is never what started a command, whatever it is called.
+  it.each(['init', 'claude'])('takes a command started by process 1 (%s) for nothing', (name) => {
+    const rows: ProcessRow[] = [{ pid: 1, parent: 0, name }];
+    expect(judgeCaller(cli, callerIn(rows, 1)).verdict).toBe('other');
   });
 
   // D-46af8a: what the killed harness left running (its shells, the rest of their command lines) is

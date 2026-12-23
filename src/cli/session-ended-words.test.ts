@@ -63,7 +63,9 @@ describe('the words for a command whose session ended and whose starter is gone'
     const { code, err } = await cliAt(repo.dir, { OTEA_AGENT: 'ana' })('release', 'TASKS-1');
 
     expect(code, err).toBe(7);
-    expect(err).toContain('what started this command has ended');
+    expect(err).toContain('cannot tell whose this command is');
+    // Nothing is said of what started it: Otea does not know that it ended.
+    expect(err).not.toContain('started this command');
     expect(err).toContain('Run otea directly');
     expect(err).not.toContain('role');
   });
@@ -74,7 +76,15 @@ describe('the words for a command whose session ended and whose starter is gone'
     const { code, err } = await cliAt(repo.dir)('say', 'Listo.', '--as', 'sol');
 
     expect(code, err).toBe(7);
-    expect(err).toContain('what started this command has ended');
+    expect(err).toContain('cannot tell whose this command is');
     expect(err).toContain('declares the role again');
+  });
+
+  // The words for processes that could not be read.
+  it('names the role to the assistant alone where the processes are not read', async () => {
+    const { sessionEndedUnread } = await import('./session-guard.ts');
+
+    expect(sessionEndedUnread('ana', false)).not.toContain('role');
+    expect(sessionEndedUnread('sol', true)).toContain('declares the role again');
   });
 });

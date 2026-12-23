@@ -14,9 +14,20 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentsShell } from '../../test/testing-table.ts';
 import { processAlive } from '../app/presence.ts';
+import { openProject } from '../app/project.ts';
+import { takeLease } from '../store/queries.ts';
 import { migrateRegistry } from '../store/registry.ts';
 import { readServeFile } from './serve-file.ts';
-import { type Cli, cliAt, spawnCli, spawnPerson, tempGitRepo, until } from './testing.ts';
+import {
+  type Cli,
+  cliAt,
+  declareProfiles,
+  presetCollection,
+  spawnCli,
+  spawnPerson,
+  tempGitRepo,
+  until,
+} from './testing.ts';
 
 // A person's home folder that exists, since the purge refuses when it cannot find the real one.
 vi.mock('node:os', async (importOriginal) => {
@@ -338,6 +349,80 @@ describe('uninstall', () => {
       expect(result.code).toBe(7);
       expect(result.err).toContain('delete the folder yourself');
       expect(existsSync(join(home, 'registry.db'))).toBe(true);
+    });
+
+    it('deletes nothing where the server’s file is there and cannot be read', async () => {
+      writeFileSync(join(home, 'serve.json'), '{"port":');
+
+      const result = await otea('uninstall', '--purge-data', '--yes');
+
+      expect(result.code).toBe(7);
+      expect(result.err).toContain(join(home, 'serve.json'));
+      expect(result.err).toContain('run this again');
+      expect(existsSync(join(home, 'registry.db'))).toBe(true);
+    });
+
+    // An item held by an agent, in the project the folder is linked to.
+    const atWork = async () => {
+      declareProfiles(repo.dir, 'ana');
+      presetCollection(repo.dir, 'tasks');
+      const ana = cliAt(repo.dir, { OTEA_AGENT: 'ana' });
+      const made = await ana(
+        'create',
+        '--collection',
+        'tasks',
+        '--title',
+        'T',
+        '--description',
+        'D',
+      );
+      expect(made.code, made.err).toBe(0);
+      const project = openProject(repo.dir);
+      try {
+        const at = new Date();
+        const expiresAt = new Date(at.getTime() + 15 * 60_000).toISOString();
+        takeLease(project.db, 'TASKS-1', { holder: 'ana', expiresAt }, at.toISOString());
+      } finally {
+        project.db.close();
+      }
+    };
+
+    it('names the agents at work in its question, and refuses --yes while they are', async () => {
+      await atWork();
+
+      const unasked = await otea('uninstall', '--purge-data', '--yes');
+
+      expect(unasked.code, unasked.err).not.toBe(0);
+      expect(unasked.err).toContain('ana (1 item)');
+      expect(existsSync(join(home, 'registry.db'))).toBe(true);
+
+      const no = await answering('no')('uninstall', '--purge-data');
+
+      expect(no.code).toBe(7);
+      expect(asked[0]).toContain('agents at work now');
+      expect(asked[0]).toContain('ana (1 item)');
+      expect(asked[0]).not.toContain('worktrees');
+    });
+
+    it('says in its question that a local project’s worktrees go with it', async () => {
+      const local = tempGitRepo();
+      try {
+        const there = cliAt(local.dir);
+        expect((await there('init', '--local')).code).toBe(0);
+        const worktrees = join(local.dir, '.otea', 'worktrees');
+        mkdirSync(join(worktrees, 'TASKS-1'), { recursive: true });
+
+        const answered = cliAt(local.dir, {}, undefined, undefined, async (question) => {
+          asked.push(question);
+          return 'no';
+        });
+        expect((await answered('uninstall', '--purge-data')).code).toBe(7);
+
+        expect(asked[0]).toContain(realpathSync.native(worktrees));
+        expect(asked[0]).toContain('not committed');
+      } finally {
+        local.remove();
+      }
     });
 
     it('offers an agent no way through the desk, which has none', async () => {
