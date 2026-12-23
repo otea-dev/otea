@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, step } from '../core/board/testing.ts';
 import { answersFor, freeUnreadAnswers } from './answer-unread.ts';
 import { declareAssistant } from './assistant.ts';
-import { createItem } from './items.ts';
-import { claimItem, releaseItem } from './leases.ts';
-import { seeAgent } from './presence.ts';
+import { createItem, requireItem } from './items.ts';
+import { takeItem } from './lease-take.ts';
+import { claimItem, heartbeatItem, releaseItem } from './leases.ts';
+import { seeAgent, waitBeat } from './presence.ts';
 import type { Project } from './project.ts';
 import { answerQuestion, askQuestion } from './questions.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
@@ -110,6 +111,47 @@ describe('whom the person’s answer is for, as the desk is told', () => {
     expect(reader()).toEqual({ open: true });
     answer();
     expect(reader()).toEqual({ open: true });
+  });
+
+  // A claim is refused while a question waits, so the other lease is written as it is stored.
+  it('another agent holds it while the question waits: that one, not the asker', () => {
+    ask();
+    releaseItem(project, { id, actor: ana }, now);
+    takeItem(project.db, requireItem(project.db, id), bea, now());
+    call('bea');
+    expect(reader()).toEqual({ for: 'bea' });
+  });
+
+  // A long command makes no otea call: past the listening window the holder is quiet, its lease
+  // is live, and nobody else may take the item.
+  it('the asker holds it and is quiet: still the asker, waiting and answered', () => {
+    ask();
+    clock = at(3);
+    expect(reader()).toEqual({ for: 'ana' });
+    answer();
+    expect(reader()).toEqual({ for: 'ana' });
+  });
+
+  it('the assistant asked for a holder at a long step it announced: the holder', () => {
+    heartbeatItem(project, { id, actor: ana, ttlMs: 3_600_000, doing: 'build' }, now);
+    askQuestion(
+      project,
+      { id, text: 'Scan all?', actor: sol, channel: 'cli', provenAssistant: true },
+      now,
+    );
+    clock = at(20);
+    expect(reader()).toEqual({ for: 'ana' });
+    answer();
+    expect(reader()).toEqual({ for: 'ana' });
+  });
+
+  it('a holder whose session ended is promised nothing, live lease or not', () => {
+    ask();
+    waitBeat(project.db, { agent: 'ana', channel: 'cli', waiter: 999_999_999 }, now).run();
+    clock = at(3);
+    expect(reader()).toEqual({ open: true, asked: 'ana' });
+    answer();
+    expect(reader()).toEqual({ open: true, asked: 'ana' });
   });
 
   it('says nothing once the asker read it and handed the item on', () => {
