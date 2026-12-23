@@ -845,6 +845,7 @@ export const detail = {
   'bi.hand.saved': 'Guardaste {part} de «{title}».',
   'bi.hand.failed': 'No se guardó {part}. Vuelve a intentarlo.',
   'sheet.refused': 'Otea no lo movió. Mira lo que falta y vuelve a intentarlo.',
+  'sheet.seeNew': 'Ver lo nuevo',
   // Tras un envío que no salió: lo escrito se conserva.
   'sheet.noteKept': 'No se envió; tu nota sigue guardada, vuelve a abrirla para enviarla.',
   'bi.toast.delivered': 'entregado · pasa a {state}',

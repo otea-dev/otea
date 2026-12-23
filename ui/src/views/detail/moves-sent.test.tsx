@@ -336,6 +336,50 @@ describe('a reason typed for Devolver on the phone, refused', () => {
   });
 });
 
+describe('a reason refused on the phone, for a newer hand-in', () => {
+  it('goes with the new one only once the sheet was left for it', async () => {
+    window.localStorage.clear();
+    const shown: App = testApp({
+      collections: [errores],
+      phone: true,
+      move: (id, to, reason = '', _toast, choice, handIn) =>
+        moveItem(id, to, reason, choice, handIn),
+    });
+    page = mount(
+      <AppTestProvider value={shown}>
+        <HandedInAgain />
+      </AppTestProvider>,
+    );
+    await settle();
+    refusing();
+    const acts = () => document.querySelector('.p-sb-acts') as HTMLElement;
+    const give = async () => {
+      await press(buttonNamed(acts(), 'Devolver'));
+      await settle();
+    };
+    const handoffs = () => sent.map((one) => (one.body as { handoff: string }).handoff);
+    await press(buttonNamed(document.body, 'Devolver…'));
+    await typeInto(document.querySelector('.p-sb-area'), 'El último lobo se queda.');
+    await give();
+    await act(async () => {
+      handInAgain();
+    });
+    await give();
+    expect(handoffs()).toEqual(['first', 'first']);
+
+    const sheet = document.querySelector('.p-sb:not([inert])') as HTMLElement;
+    await press(buttonNamed(sheet, 'Ver lo nuevo'));
+    await settle();
+    await press(buttonNamed(document.body, 'Devolver…'));
+    expect(document.querySelector<HTMLTextAreaElement>('.p-sb-area')?.value).toBe(
+      'El último lobo se queda.',
+    );
+    await give();
+    expect(handoffs()).toEqual(['first', 'first', 'second']);
+    window.localStorage.clear();
+  });
+});
+
 // The refusal is of a newer hand-in: said so, never «look at what is missing».
 const newer = 'llegó una entrega nueva desde que lo leíste';
 

@@ -137,6 +137,8 @@ let markAnswers: number[] = [];
 let handInDelay = 0;
 // The files of the round that came back as they were.
 let unchanged: number[] = [];
+// The diffs with a file too large to show that was never had.
+let neverShown: number[] = [];
 let clock = 1_000_000;
 const approve = vi.fn();
 const back = vi.fn(async () => null);
@@ -171,6 +173,7 @@ function handIn() {
       delta: { bytes: 0 },
       mark: { seenAt: null, ...(marks[id] ?? { seen: false, verdict: null }) },
       facts: { state: 'ready' },
+      ...(neverShown.includes(id) ? { unshown: 1 } : {}),
     } as unknown as HandInItem;
   });
   return {
@@ -195,6 +198,7 @@ beforeEach(async () => {
   notesAnswer = 'ok';
   markAnswers = [];
   unchanged = [];
+  neverShown = [];
   localStorage.clear();
   handInDelay = 0;
   clock = 1_000_000;
@@ -229,7 +233,8 @@ beforeEach(async () => {
         if (status === 200 && said.verdict !== undefined) {
           written += 1;
           marks[said.evidence] = {
-            seen: true,
+            // As the computer reads it: an OK says it was looked at, a change asked does not.
+            seen: !!said.seen || said.verdict === 'ok' || !!marks[said.evidence]?.seen,
             verdict: said.verdict,
             verdictAt: said.verdict === null ? null : `at-${written}`,
           };
@@ -520,7 +525,25 @@ function Partly() {
   return <div className="ev-code-state">demasiado grande para dibujarlo</div>;
 }
 
+// A diff drawn with a huge unchanged file folded away: shown, and said to be in part.
+function Folded() {
+  const { showing } = useReview();
+  useEffect(() => showing(3, true), [showing]);
+  return <p>lo que cambió</p>;
+}
+
 describe('what is seen', () => {
+  it('does not record as opened a diff drawn with a part too large to draw', async () => {
+    const had: number[] = [];
+    await open({
+      onSeen: (id) => had.push(id),
+      renderFile: (f) => (f.id === 3 ? <Folded /> : <p>contenido de {f.filename}</p>),
+    });
+    await wait(1200);
+    expect(seenPosts().map((p) => (p.body as { evidence: number }).evidence)).toContain(3);
+    expect(had).not.toContain(3);
+  });
+
   it('leaves the desk’s «Hay que cambiarlo» standing when the file is opened here', async () => {
     marks = { 3: { seen: true, verdict: 'fix' } };
     await open();
@@ -583,6 +606,27 @@ describe('what is seen', () => {
     expect(seenPosts()).toEqual([]);
   });
 
+  // A view that failed on a card that hides it, though it said it drew it.
+  it('does not count seen, by a change asked of it, a file its card hides', async () => {
+    await open({
+      renderFile: (f) =>
+        f.id === 3 ? <p data-failed="">No se pudo abrir</p> : <p>contenido de {f.filename}</p>,
+    });
+    await wait(1200);
+    await press('Hay que cambiarlo');
+    await wait(700);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, verdict: 'fix', knownAt: null, round: 2, handoff: 'todo:2' },
+    ]);
+  });
+
+  it('does not say all was seen over a file too large to show', async () => {
+    marks = { 3: seenMark, 4: seenMark, 5: seenMark };
+    neverShown = [3];
+    await open();
+    expect(pill()).toBe('1 archivo demasiado grande, sin mostrar');
+  });
+
   // A diff with one file past the limit says so to the review and is never drawn whole.
   it('does not count seen, by a note on it, a file its view could not show whole', async () => {
     await open({
@@ -593,6 +637,21 @@ describe('what is seen', () => {
     await leaveNote('El archivo pequeño está mal');
     await wait(700);
     expect(seenPosts()).toEqual([]);
+  });
+
+  it('does not count seen a file not drawn for asking a change of it, nor once taken back', async () => {
+    await open({
+      renderFile: (f) => (f.id === 3 ? <Partly /> : <p>contenido de {f.filename}</p>),
+    });
+    await wait(1200);
+    await press('Hay que cambiarlo');
+    await press('Hay que cambiarlo');
+    await wait(700);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, verdict: 'fix', knownAt: null, round: 2, handoff: 'todo:2' },
+      { evidence: 3, verdict: null, knownAt: 'at-1', round: 2, handoff: 'todo:2' },
+    ]);
+    expect(pill()).toContain('quedan 3 de 3');
   });
 
   it('sticks a card’s verdict to the foot only while its content is what is read', async () => {

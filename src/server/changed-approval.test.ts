@@ -108,7 +108,14 @@ describe('approving an item with a changed file in the round under review', () =
         to: forward.to,
         ...(shown === undefined ? {} : { shownChanged: shown }),
       });
-      expect([refused.status, await code(refused)]).toEqual([409, 'file_changed']);
+      expect(refused.status).toBe(409);
+      // What the page words its own refusal from.
+      expect(await refused.json()).toMatchObject({
+        error: {
+          code: 'file_changed',
+          details: { kind: 'changed_file', item: id, files: ['art.png'] },
+        },
+      });
     }
     expect((await page()).state).toBe(before.state);
 

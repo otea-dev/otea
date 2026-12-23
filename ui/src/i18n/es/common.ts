@@ -248,6 +248,8 @@ export const common = {
     'No se movió {item}: llegó una entrega nueva desde que lo leíste. Míralo otra vez.',
   'refusal.movedSince':
     'No se movió {item}: pasó a otro paso desde que lo leíste. Míralo otra vez.',
+  'refusal.changedFile':
+    'No se aprobó {item}: {files} no es el archivo que se entregó. Vuelve a cargar la página: junto a Aprobar se nombra, y ahí puedes aprobarlo igual o devolverlo.',
   'refusal.cardMoved':
     '{item} ya cambió de paso desde que se preguntó: no se hizo nada. Pídeselo de nuevo al asistente o hazlo desde el ítem.',
   'refusal.notDoing': 'Nadie está haciendo {item}: espera una revisión o ya terminó.',

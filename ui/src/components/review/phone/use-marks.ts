@@ -90,7 +90,7 @@ export function useMarks({
       const server = files?.get(id)?.mark;
       const here = patches.get(id);
       const verdict = here?.verdict === undefined ? (server?.verdict ?? null) : here.verdict;
-      return { seen: !!(here?.seen || server?.seen || verdict), verdict };
+      return { seen: !!(here?.seen || server?.seen || verdict === 'ok'), verdict };
     },
     [files, patches],
   );
@@ -198,16 +198,17 @@ export function useMarks({
       // Read from what was just done, not from the last drawing: a file is written as seen once.
       const unseen = ids.filter((id) => {
         const mark = files?.get(id)?.mark;
-        return !(patchesRef.current.get(id)?.seen || mark?.seen || mark?.verdict);
+        return !(patchesRef.current.get(id)?.seen || mark?.seen || mark?.verdict === 'ok');
       });
       if (unseen.length > 0) change(unseen, { seen: true });
     },
     [files, change],
   );
-  // A verdict says the files were looked at; taking it back says nothing of that.
+  // An OK says the files were looked at. A change can be asked of one never on the screen, so it
+  // says so only when it was (`seen`); a word taken back says nothing of that.
   const judge = useCallback(
-    (ids: readonly number[], verdict: Verdict | null) =>
-      change(ids, verdict ? { seen: true, verdict } : { verdict }),
+    (ids: readonly number[], verdict: Verdict | null, seen = verdict === 'ok') =>
+      change(ids, seen && verdict ? { seen, verdict } : { verdict }),
     [change],
   );
 

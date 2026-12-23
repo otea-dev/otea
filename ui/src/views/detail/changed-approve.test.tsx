@@ -19,6 +19,7 @@ import {
   type Sent,
   settle,
   stubServer,
+  typeInto,
 } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
@@ -321,6 +322,87 @@ describe.each([
     expect(notice()).toContain('prueba-2.png');
     await press(buttonNamed(page.root, 'Aprobar'));
     await frames();
+    expect(told()).toEqual([[2]]);
+  });
+});
+
+// The file changed after the page was drawn: the server refuses the move, and says which refusal.
+function refuseChanged() {
+  const inner = globalThis.fetch;
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === 'POST' && String(input).endsWith('/move')
+      ? Response.json(
+          {
+            error: {
+              code: 'file_changed',
+              message: 'Not approved ERR-214: #2 prueba-2.png is not the file handed in.',
+              details: { kind: 'changed_file', item: 'DEC-1', files: ['prueba-2.png'] },
+            },
+          },
+          { status: 409 },
+        )
+      : inner(input, init),
+  );
+}
+
+describe.each([
+  { where: 'the desk', phone: false },
+  { where: 'the phone', phone: true },
+])('a pick refused for a changed file on $where', ({ phone }) => {
+  it('says that reason, and keeps what was typed', async () => {
+    seen.board = { id: 'b-dec', version: 1, live } as unknown as StudioBoard;
+    await open(deciding, phone, decisiones);
+    refuseChanged();
+    const option = () => press(buttonNamed(document.body, 'Elegir una opción…'));
+    const comment = () => document.querySelector<HTMLTextAreaElement>('.pick textarea');
+    if (phone) await option();
+    await press(document.querySelector<HTMLButtonElement>('[data-option="A"]'));
+    await typeInto(comment(), 'Va la primera.');
+    await click('.pick-ways [data-move="done"]');
+    expect(document.body.textContent).toContain('prueba-2.png no es el archivo que se entregó');
+    // On the phone the file is named under the sheet: it is left to be looked at.
+    if (phone) {
+      await press(document.querySelector<HTMLButtonElement>('.p-pick button[aria-label="Cerrar"]'));
+      await frames();
+      await option();
+    }
+    expect(comment()?.value).toBe('Va la primera.');
+  });
+});
+
+// A sheet covers the page: what stands under it is not on screen.
+describe('the phone’s sheets over a changed file', () => {
+  const named = (sheet: string) =>
+    document.querySelector(`${sheet} [data-notice="altered"]`)?.textContent ?? '';
+  const sendBack = async () => {
+    const sheet = document.querySelector('.p-sb:not(.p-pick)') as HTMLElement;
+    await typeInto(sheet.querySelector('.p-sb-area'), 'Falta la prueba.');
+    await press(sheet.querySelector<HTMLButtonElement>('.p-sb-acts .btn.primary'));
+    await frames();
+  };
+
+  it('the pick sheet names it', async () => {
+    seen.board = { id: 'b-dec', version: 1, live } as unknown as StudioBoard;
+    await open(deciding, true, decisiones);
+    await press(buttonNamed(document.body, 'Elegir una opción…'));
+    expect(named('.p-pick')).toContain('prueba-2.png');
+  });
+
+  it('a move from a sheet that names nothing does not say the file was named', async () => {
+    await open(review, true);
+    await click('.p-dock [data-move="fixing"]');
+    await sendBack();
+    expect(told()).toEqual([undefined]);
+  });
+
+  it('an approval that asks for a reason names it in its sheet, and says so', async () => {
+    const [approve, back] = review.transitions;
+    const transitions = [{ ...approve, reasonRequired: true }, back] as ItemView['transitions'];
+    await open({ ...review, transitions }, true);
+    // With a reason to give it stands under Devolver, among the other ways on.
+    await click('.p-dock [data-move="fixed"]');
+    expect(named('.p-sb')).toContain('prueba-2.png');
+    await sendBack();
     expect(told()).toEqual([[2]]);
   });
 });

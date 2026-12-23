@@ -31,13 +31,15 @@ const boardRounds = (item: ItemRecord, live: LiveBoard | undefined) => {
   return { def: live.def, ...(isClosed(at) ? {} : { step: at.step }) };
 };
 
-// What tells one hand-off from another: its step and the event that made it ('' before any). A
-// round's number does not: it starts again on each step.
-export const handInId = (round: Round<EvidenceRecord> | undefined): string =>
-  round ? `${round.step ?? ''}:${round.handoff}` : '';
+// What tells one hand-off from another: its step and the event that made it; before any, on a
+// board, the open step alone, so «none yet» read on one step is not that of the next. A round's
+// number does not tell: it starts again on each step.
+export const handInId = (round: Round<EvidenceRecord> | undefined, open?: string): string =>
+  round ? `${round.step ?? ''}:${round.handoff}` : open ? `${open}:` : '';
 
 export function handInIdOf(ctx: Context, item: ItemRecord): string {
-  return handInId(roundsOfItem(ctx, item).at(-1));
+  const open = boardRounds(item, liveBoardOf(ctx, item.collection))?.step;
+  return handInId(roundsOfItem(ctx, item).at(-1), open);
 }
 
 // The files of the round under review that are no longer the ones handed in (app/evidence.ts). The
@@ -73,7 +75,8 @@ export function handInIds(
     const live =
       boards.find((board) => board.collection === item.collection) ??
       liveBoardOf(ctx, item.collection);
-    return handInId(roundsOf(events, [], states, boardRounds(item, live)).at(-1));
+    const board = boardRounds(item, live);
+    return handInId(roundsOf(events, [], states, board).at(-1), board?.step);
   };
 }
 

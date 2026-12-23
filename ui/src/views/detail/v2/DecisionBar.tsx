@@ -95,7 +95,7 @@ export function BarStatus({
   // Aprobar is off: what holds it back, in the page's own words.
   reason?: string | undefined;
   // How many files of the round are not opened yet, and how many there are.
-  unseen?: { n: number; total: number } | undefined;
+  unseen?: { n: number; total: number; unshown?: number } | undefined;
   // Notes left while reviewing that go with no send-back.
   notes?: number | undefined;
   // Parts the step requires that nothing was attached to.
@@ -129,6 +129,8 @@ export function BarStatus({
   }, [open]);
   const left = unseen?.n ?? 0;
   const seen = unseen ? unseen.total - unseen.n : 0;
+  // Files too large to show that were never had: said, and nothing is asked for them.
+  const never = unseen?.unshown ?? 0;
   // The short pieces, and the whole of them said plainly.
   const short = [
     left > 0
@@ -138,11 +140,13 @@ export function BarStatus({
           count: unseen?.total ?? left,
         })
       : null,
+    never > 0 ? t('iv2.unshown', { count: never }) : null,
     required > 0 ? t('iv2.short.required', { count: required }) : null,
     notes > 0 ? t('iv2.short.notes', { count: notes }) : null,
   ].filter((piece): piece is string => piece !== null);
   const whole = [
     left > 0 ? t('iv2.whole.unseen', { n: left, total: unseen?.total ?? left, count: left }) : null,
+    never > 0 ? t('iv2.unshown', { count: never }) : null,
     required > 0 ? t('iv2.whole.required', { count: required }) : null,
     notes > 0 ? t('iv2.whole.notes', { count: notes }) : null,
     count > 0 ? t('iv2.notices', { count }) : null,
@@ -150,7 +154,8 @@ export function BarStatus({
     .filter((piece): piece is string => piece !== null)
     .join(', ');
   const spoken = reason ?? said ?? whole;
-  const allSeen = unseen && unseen.total > 0 && left === 0 && notes === 0 && required === 0;
+  const allSeen =
+    unseen && unseen.total > 0 && left === 0 && never === 0 && notes === 0 && required === 0;
   const line = reason ? (
     <span className="iv2-b-line" data-kind="block" title={reason}>
       <Icon name="lock" />

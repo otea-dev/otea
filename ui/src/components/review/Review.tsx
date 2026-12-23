@@ -271,7 +271,10 @@ function Shell({
     (id: number) => setUnshown((was) => (was.has(id) ? was : new Set(was).add(id))),
     [],
   );
-  const showing = useCallback((id: number) => {
+  // Those with a part too large to draw: seen by what was drawn, never recorded as opened.
+  const partial = useRef(new Set<number>());
+  const showing = useCallback((id: number, part?: boolean) => {
+    if (part) partial.current.add(id);
     drawnNow.current.set(id, (drawnNow.current.get(id) ?? 0) + 1);
     setUnshown((was) => {
       if (!was.has(id)) return was;
@@ -281,7 +284,7 @@ function Shell({
     });
     const timer = window.setTimeout(() => {
       if (!openNow.current) return;
-      seenBy.current?.(id);
+      if (!partial.current.has(id)) seenBy.current?.(id);
       markDrawn.current(new Set([id]));
       setStood((was) => (was.has(id) ? was : new Set(was).add(id)));
     }, 500);
@@ -463,7 +466,8 @@ function Shell({
       const drawn = drawnOf(item);
       const files_ = drawn.length > 0 ? drawn : item.files;
       const on = all_(files_, 'fix');
-      mark(files_, { verdict: on ? null : 'fix' });
+      // Seen only what was drawn: a change can be asked of a file that never was.
+      mark(files_, { verdict: on ? null : 'fix', ...(drawn.length > 0 ? { seen: true } : {}) });
       if (!on && writes && !pending.some((n) => n.item === item.key))
         setWriting({ item: item.key, evidence: item.after.id, anchor: { t: 'item' } });
     },
@@ -817,6 +821,7 @@ function Shell({
         setSizes((was) => (was[item.key] === label ? was : { ...was, [item.key]: label })),
       showing,
       cannot,
+      got: data.got,
       unseen: (id) => marked.some((h) => h.evidence === id && h.changed && !h.mark.seen),
       renderFile,
       focus,
@@ -828,6 +833,7 @@ function Shell({
       writing,
       showing,
       cannot,
+      data.got,
       renderFile,
       focus,
       startFile,
@@ -858,7 +864,9 @@ function Shell({
     : noRound
       ? rv('progress.none')
       : count.unseen === 0
-        ? rv(decide ? 'progress.decide' : 'progress.done')
+        ? count.unshown
+          ? rv('progress.unshown', { count: count.unshown })
+          : rv(decide ? 'progress.decide' : 'progress.done')
         : [
             cant < count.unseen
               ? rv('progress.unseen', { n: count.unseen, total: count.total })

@@ -193,3 +193,24 @@ describe.each([
     ]);
   });
 });
+
+describe.each([
+  { where: 'the desk', phone: false },
+  { where: 'the phone', phone: true },
+])('a pick with a file too large to show, on $where', ({ phone }) => {
+  it('says so once where the pick is made', async () => {
+    const all = { total: 2, seen: 2, unseen: 0, same: 0, ok: 0, fix: 0, unshown: 1 };
+    sent = stubServer((path) =>
+      path.endsWith('/hand-in') ? { ...handIn, progress: all } : undefined,
+    );
+    await open(phone);
+    if (phone) await press(buttonNamed(document.body, 'Elegir una opción…'));
+    // Where the pick is made: the page on the desk, the sheet over it on the phone.
+    const where = phone ? (document.querySelector('.p-pick') as HTMLElement) : document.body;
+    const copy = where.cloneNode(true) as HTMLElement;
+    for (const el of copy.querySelectorAll('.visually-hidden, [hidden], [aria-hidden="true"]'))
+      el.remove();
+    expect(copy.textContent?.match(/demasiado grande, sin mostrar/g)).toHaveLength(1);
+    expect(copy.textContent).not.toContain('Todo visto');
+  });
+});
