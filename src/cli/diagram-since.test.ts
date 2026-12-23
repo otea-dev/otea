@@ -397,6 +397,133 @@ describe('the second round of a diagram', () => {
     );
   });
 
+  // An arrow the person shaped by hand: its path, made for these boxes where they stand.
+  const bent = {
+    path: { from: { side: 'r', at: 0 }, to: { side: 'l', at: 0 }, via: [10] },
+  } as const;
+  const places: [{ x: number; y: number }, { x: number; y: number }] = [
+    { x: 1, y: 2 },
+    { x: 40, y: 50 },
+  ];
+  const shape = (
+    project: Project,
+    file: string,
+    paths: Record<string, [from: string, to: string, words?: string, among?: number]>,
+    label = 0.5,
+  ) =>
+    moveBoxes(project, {
+      id,
+      file,
+      positions: {},
+      paths: Object.fromEntries(
+        Object.entries(paths).map(([arrow, [from, to, words = '', among = 1]]) => [
+          arrow,
+          { path: structuredClone(bent.path), label, ends: [from, to], words, among, places },
+        ]),
+      ),
+      actor: human,
+    });
+  const shapesOf = (project: Project, file: string) => layoutOf(project, id, file).paths;
+  const kept = (ends: [string, string], label = 0.5, words = '', among = 1) => ({
+    ...bent,
+    label,
+    ends,
+    words,
+    among,
+    places,
+  });
+
+  it('an arrow shaped by hand keeps its shape between boxes that only got another id', async () => {
+    await sentBack();
+    inProject((project) => shape(project, FILE, { e2: ['api', 'db'] }));
+    await attach(renamed);
+    // A draft writes nothing.
+    expect(inProject((project) => shapesOf(project, FILE).e2)).toEqual(kept(['api', 'db']));
+
+    await ok('handoff', id, '--note', 'renamed');
+
+    inProject((project) =>
+      expect(shapesOf(project, FILE)).toEqual({ e2: kept(['api', 'database']) }),
+    );
+  });
+
+  it('the shapes move to the new file name, and one whose arrow joins another box is not remade', async () => {
+    await sentBack();
+    inProject((project) => shape(project, FILE, { e2: ['api', 'db'], e3: ['api', 'mail'] }));
+    rmSync(join(repo.dir, FILE));
+    write(oneChange, 'pay-r2.diagram.json');
+    await ok('attach', id, 'pay-r2.diagram.json');
+    await ok('handoff', id, '--note', 'renamed');
+
+    inProject((project) => {
+      expect(shapesOf(project, 'pay-r2.diagram.json')).toEqual({
+        e2: kept(['api', 'db']),
+        // e3 goes to the queue now: kept as it was made, so the page leaves it out.
+        e3: kept(['api', 'mail']),
+      });
+      // The old name used again starts clean.
+      expect(shapesOf(project, FILE)).toEqual({});
+    });
+  });
+
+  // Two arrows between the same two boxes, whose ids only count them, handed in and then changed.
+  const reArrowed = async (
+    before: [string, string],
+    person: (project: Project) => void,
+    after: string[],
+  ) => {
+    await twoArrows(...before);
+    await ok('handoff', id, '--note', 'drawn');
+    inProject((project) => {
+      person(project);
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'again' });
+    });
+    await ok('claim', id);
+    const lines = after.map((words) => `  api -->|${words}| db\n`).join('');
+    repo.write('flow.mmd', `flowchart LR\n  api[API]\n  db[Database]\n${lines}`);
+    await ok('attach', id, 'flow.mmd');
+    await ok('handoff', id, '--note', 'changed');
+  };
+  const shapeBoth = (project: Project) => {
+    shape(project, 'flow.mmd', { 'api->db': ['api', 'db', 'reads', 2] }, 0.2);
+    shape(project, 'flow.mmd', { 'api->db#2': ['api', 'db', 'writes', 2] }, 0.8);
+  };
+
+  it('the shapes of two arrows that swapped their lines swap with them', async () => {
+    await reArrowed(['reads', 'writes'], shapeBoth, ['writes', 'reads']);
+
+    inProject((project) =>
+      expect(shapesOf(project, 'flow.mmd')).toEqual({
+        'api->db': kept(['api', 'db'], 0.8, 'writes', 2),
+        'api->db#2': kept(['api', 'db'], 0.2, 'reads', 2),
+      }),
+    );
+  });
+
+  it('a shape follows its arrow’s words when another between the same boxes leaves', async () => {
+    await reArrowed(['reads', 'writes'], shapeBoth, ['writes']);
+
+    inProject((project) =>
+      expect(shapesOf(project, 'flow.mmd')).toEqual({
+        'api->db': kept(['api', 'db'], 0.8, 'writes', 1),
+      }),
+    );
+  });
+
+  it('a shape is not given to another arrow when its words cannot tell which stayed', async () => {
+    await reArrowed(
+      ['calls', 'calls'],
+      (project) => shape(project, 'flow.mmd', { 'api->db#2': ['api', 'db', 'calls', 2] }),
+      ['calls'],
+    );
+
+    inProject((project) =>
+      expect(shapesOf(project, 'flow.mmd')).toEqual({
+        'api->db#2': kept(['api', 'db'], 0.5, 'calls', 2),
+      }),
+    );
+  });
+
   it('the places have moved already if the process ends as soon as the hand-in is written', async () => {
     await sentBack();
     await attach(renamed);
