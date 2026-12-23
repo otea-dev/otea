@@ -130,16 +130,22 @@ function stampLooks(
 
 // What the person did to a box is kept by its id: a box followed to another takes its place and its
 // looks, and an arrow named after it its own. Under one file name the earlier rows stay, for the
-// earlier versions; under a new name they move to it, so the old name used again starts clean. What
-// the person made on the new drawing is kept.
+// earlier versions; under a new name they move to it, so the old name used again starts clean. A
+// look the person chose on the new drawing is kept. A place saved there before the hand-in gives way
+// to the earlier one: the page saves every box it shows, and does not say which the person moved.
 function carry(
   project: Project,
   itemId: string,
   // The name in the round before and the name now.
   [was, file]: readonly [string, string],
   moves: readonly Move[],
-  // The ids of the earlier version, and when the version handed in was attached.
-  { had, drawn }: { had: ReadonlySet<string>; drawn: string },
+  // The ids of the earlier version, and when it was attached, the new one was and it was handed in.
+  {
+    had,
+    since,
+    drawn,
+    handed,
+  }: { had: ReadonlySet<string>; since: string; drawn: string; handed: string },
 ): void {
   const due = moves.filter(
     ({ from, to, made, makes }) =>
@@ -184,7 +190,7 @@ function carry(
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (item_id, file, node_id)
        DO UPDATE SET x = excluded.x, y = excluded.y, at = excluded.at, surface = excluded.surface
-       WHERE excluded.at > diagram_layout.at`,
+       WHERE excluded.at > diagram_layout.at OR (diagram_layout.at > ? AND diagram_layout.at <= ?)`,
   );
   const look = project.db.prepare(
     `INSERT INTO diagram_look (item_id, file, part, target, look, at, surface)
@@ -195,8 +201,10 @@ function carry(
   );
   for (const row of rows) {
     const { part, to } = row;
-    if (row.place)
-      place.run(itemId, file, to, row.place.x, row.place.y, row.place.at, row.place.surface);
+    if (row.place) {
+      const { x, y, at, surface } = row.place;
+      place.run(itemId, file, to, x, y, at, surface, since, handed);
+    }
     if (row.look) look.run(itemId, file, part, to, row.look.look, row.look.at, row.look.surface);
   }
   if (was !== file)
@@ -398,7 +406,9 @@ export function carryToHanded(project: Project, itemId: string): void {
     const item = requireItem(project.db, itemId);
     // The hand-in may have taken the item to another step, such as the person's own.
     const rounds = roundsOfItem(project, item, 'last');
-    const handed = new Set(rounds.at(-1)?.evidence.map(({ id }) => id));
+    const last = rounds.at(-1);
+    if (!last) return;
+    const handed = new Set(last.evidence.map(({ id }) => id));
     // All or nothing inside the hand-in's write: a failure half way leaves no part of the move.
     project.db.exec('SAVEPOINT diagram_carry');
     for (const versions of diagramChains(project, item.id, rounds).values()) {
@@ -453,7 +463,9 @@ export function carryToHanded(project: Project, itemId: string): void {
             ...was.nodes.map(({ id }) => `box ${id}`),
             ...was.edges.map(({ id }) => `arrow ${id}`),
           ]),
+          since: earlier.createdAt,
           drawn: newest.createdAt,
+          handed: last.endedAt,
         },
       );
       carryShapes(

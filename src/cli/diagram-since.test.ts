@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
 import { keepLooks, looksOf } from '../app/diagram-looks.ts';
+import { carryToHanded } from '../app/diagram-since.ts';
 import { diagramForView } from '../app/diagrams.ts';
 import { attachEvidence, evidenceFile } from '../app/evidence.ts';
 import { handInOf } from '../app/hand-in.ts';
@@ -336,6 +337,43 @@ describe('the second round of a diagram', () => {
       expect(placesOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
       expect(looksOf(project, id, FILE).boxes.database).toEqual({ color: 'rose' });
     });
+  });
+
+  // The page saves every box in sight as one is dragged, the ones with a new id or file name where
+  // Otea drew them.
+  const saveOnDraft = (file: string, positions: Record<string, { x: number; y: number }>) =>
+    inProject((project) => void moveBoxes(project, { id, file, positions, actor: human }));
+
+  it('a box with a new id takes its earlier place over the one a draft saved', async () => {
+    await sentBack();
+    await attach(renamed);
+    saveOnDraft(FILE, { api: { x: 1, y: 1 }, database: { x: 300, y: 300 } });
+    // Also over one saved on a draft another has replaced.
+    await attach({ ...renamed, title: 'Payments' });
+    await ok('handoff', id, '--note', 'renamed');
+
+    inProject((project) => {
+      expect(placesOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
+      expect(placesOf(project, id, FILE).api).toEqual({ x: 1, y: 1 });
+      // Moved once handed in, it stays there, also if the carry runs again.
+      const later = () => new Date(Date.now() + 1000).toISOString();
+      const positions = { database: { x: 9, y: 9 } };
+      moveBoxes(project, { id, file: FILE, positions, actor: human }, later);
+      carryToHanded(project, id);
+      expect(placesOf(project, id, FILE).database).toEqual({ x: 9, y: 9 });
+    });
+  });
+
+  it('a box of a renamed file takes its earlier place over the one a draft saved', async () => {
+    await sentBack();
+    write(oneChange, 'pay-r2.diagram.json');
+    await ok('attach', id, 'pay-r2.diagram.json');
+    saveOnDraft('pay-r2.diagram.json', { db: { x: 300, y: 300 } });
+    await ok('handoff', id, '--note', 'queued');
+
+    inProject((project) =>
+      expect(placesOf(project, id, 'pay-r2.diagram.json').db).toEqual({ x: 40, y: 50 }),
+    );
   });
 
   it('drops no place while the version handed in cannot be read', async () => {
