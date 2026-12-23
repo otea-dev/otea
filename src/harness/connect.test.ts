@@ -1,0 +1,519 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { acp } from './acp.ts';
+import { claude } from './claude.ts';
+import { codex } from './codex.ts';
+import type { ConnectionInput, HarnessConnection, HarnessEvent, Picture } from './types.ts';
+
+// The three connectors against a program of the tests that speaks their protocols
+// (fake/testing-harness.ts), through the one interface the server uses.
+
+const FAKE = fileURLToPath(new URL('./fake/testing-harness.ts', import.meta.url));
+const CONNECT = { claude, codex, acp };
+type Kind = keyof typeof CONNECT;
+const KINDS = Object.keys(CONNECT) as Kind[];
+
+const folder = mkdtempSync(join(tmpdir(), 'otea-harness-test-'));
+// At the end and not after each test: the tests run side by side.
+const open: HarnessConnection[] = [];
+afterAll(async () => {
+  await Promise.all(open.map((each) => each.close()));
+  rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
+});
+
+type More = Partial<ConnectionInput> & {
+  // What to do with each request as it comes; none leaves it waiting.
+  yes?: boolean;
+};
+
+function harness(kind: Kind, broken = 'ok', more: More = {}) {
+  const { yes, ...input } = more;
+  const events: HarnessEvent[] = [];
+  const waiting: { type: HarnessEvent['type']; done: () => void }[] = [];
+  const connection = CONNECT[kind]({
+    command: process.execPath,
+    prefix: ['--disable-warning=ExperimentalWarning', FAKE, kind, broken],
+    cwd: folder,
+    env: { ...process.env, MARK: 'mine' },
+    instructions: 'THE RULES',
+    allowed: ['otea'],
+    writable: [folder],
+    ...input,
+    onEvent: (event) => {
+      events.push(event);
+      if (event.type === 'ask' && yes !== undefined) connection.answer(event.id, yes);
+      for (const each of waiting.splice(0))
+        if (each.type === event.type) each.done();
+        else waiting.push(each);
+    },
+  });
+  open.push(connection);
+  const next = (type: HarnessEvent['type']) =>
+    new Promise<void>((done) => waiting.push({ type, done }));
+
+  // Sends one message and answers with what the turn did.
+  const say = async (text: string, pictures?: Picture[]) => {
+    const from = events.length;
+    const over = Promise.race([next('done'), next('ended')]);
+    connection.send(text, pictures);
+    await over;
+    // Up to the end of this turn: a turn the program began by itself may be in already.
+    const since = events.slice(from);
+    const mine = since.slice(
+      0,
+      since.findIndex((each) => each.type === 'done' || each.type === 'ended') + 1,
+    );
+    const last = mine.at(-1);
+    return {
+      events: mine,
+      last,
+      types: mine.map((each) => each.type),
+      text: last?.type === 'done' ? last.text : '',
+      failed:
+        last?.type === 'done' ? last.failed?.kind : last?.type === 'ended' ? last.kind : undefined,
+    };
+  };
+  const state = async (pictures?: Picture[]) =>
+    JSON.parse((await say('state', pictures)).text) as Record<string, unknown>;
+  return { connection, events, say, next, state };
+}
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+describe.concurrent.each(KINDS)('the %s connector', (kind) => {
+  it('starts, says what it has, and holds a conversation piece by piece', async () => {
+    const it = harness(kind);
+    const began = await it.connection.start();
+
+    expect(began).toMatchObject({ resumed: false, version: '9.9.9', model: 'one' });
+    expect(began.pid).toBeGreaterThan(0);
+    expect(began.session).toBeTruthy();
+    expect(began.models.map((each) => each.id)).toEqual(['one', 'two']);
+    expect(began.models[0]?.efforts).toEqual(['low', 'medium', 'high']);
+    // Its automatic mode where it has one.
+    expect(began.permission).toBe('auto');
+    expect(began.permissions).toContain('ask');
+
+    expect((await it.say('remember marea')).text).toBe('ok');
+    expect((await it.say('which word')).text).toBe('marea');
+
+    const talk = await it.say('hello');
+    expect(talk.types.filter((each) => each === 'text')).toHaveLength(4);
+    expect(talk.text).toBe('The answer is marea.');
+    expect(talk.failed).toBeUndefined();
+
+    // A tool between two stretches of words: a new block, and both stretches are in the answer.
+    const tool = await it.say('tool');
+    expect(tool.events).toContainEqual({ type: 'tool', id: 't1', what: 'ls -la' });
+    expect(tool.events).toContainEqual({ type: 'tool-done', id: 't1', failed: false });
+    expect(tool.types.indexOf('block')).toBeGreaterThan(tool.types.indexOf('tool'));
+    expect(tool.text).toBe('Looking.\n\nDone now.');
+
+    const seen = await it.state([{ type: 'image/png', data: Buffer.from('x') }]);
+    expect(seen).toMatchObject({ rules: 'THE RULES', pictures: 1, env: 'mine' });
+  });
+
+  it('asks the person, and does what they say', async () => {
+    const yes = harness(kind, 'ok', { yes: true });
+    await yes.connection.start();
+    const ran = await yes.say('ask mkdir made');
+    expect(ran.events).toContainEqual(
+      expect.objectContaining({ type: 'ask', what: expect.stringMatching(/^mkdir made$/m) }),
+    );
+    expect(ran.text).toBe('ran');
+
+    const no = harness(kind, 'ok', { yes: false });
+    await no.connection.start();
+    expect((await no.say('ask mkdir made')).text).toBe('not run');
+  });
+
+  it('stops a turn, takes back what it asked, and goes on', async () => {
+    const it = harness(kind);
+    await it.connection.start();
+
+    const long = it.say('long');
+    await it.next('text');
+    expect(() => it.connection.send('again')).toThrow('a turn is already running');
+    const asked = Date.now();
+    await it.connection.stop();
+    const stopped = await long;
+    expect(stopped.last).toMatchObject({ type: 'done', stopped: true });
+    expect(stopped.failed).toBeUndefined();
+    // The program stopped it: soon, with less than the whole text, and it is still there.
+    expect(Date.now() - asked).toBeLessThan(4_000);
+    expect(stopped.text.length).toBeLessThan('wave '.length * 2_000);
+    expect(stopped.types).not.toContain('ended');
+
+    const asking = it.say('ask mkdir made');
+    await it.next('ask');
+    await it.connection.stop();
+    expect((await asking).types).toContain('ask-gone');
+    // A stop with no turn running cuts nothing.
+    await it.connection.stop();
+    expect((await it.say('hello')).last).toMatchObject({ type: 'done', stopped: false });
+  });
+
+  it('changes model, effort and permissions, and reads the plan', async () => {
+    const it = harness(kind);
+    await it.connection.start();
+    await it.connection.setModel('two');
+    await it.connection.setEffort('low');
+    await it.connection.setPermission('full');
+
+    const now = await it.state();
+    expect(now).toMatchObject({ model: 'two', effort: 'low' });
+    expect(now.mode).toBe({ claude: 'bypassPermissions', codex: 'never/user', acp: 'yolo' }[kind]);
+
+    const usage = await it.connection.usage();
+    expect(usage.windows.map(({ minutes, percent }) => [minutes, percent])).toEqual(
+      kind === 'acp' ? [] : [[300, 12]],
+    );
+  });
+
+  it('resumes a session, and says when it had to begin a new one', async () => {
+    const kept = harness(kind, 'ok', { resume: 'kept' });
+    expect(await kept.connection.start()).toMatchObject({ resumed: true });
+    const gone = harness(kind, 'ok', { resume: 'gone' });
+    const began = await gone.connection.start();
+    expect(began.resumed).toBe(false);
+    expect(began.session).not.toBe('gone');
+    expect((await gone.say('hello')).text).toBe('The answer is marea.');
+  });
+
+  it("says why a turn failed, in the service's words", async () => {
+    const it = harness(kind);
+    await it.connection.start();
+    expect((await it.say('limit')).last).toMatchObject({
+      failed: { kind: 'refused', said: expect.stringContaining('usage limit') },
+    });
+    expect((await it.say('login')).failed).toBe('signed-out');
+    expect((await it.say('nothing')).failed).toBe('protocol');
+    expect((await it.say('hello')).failed).toBeUndefined();
+  });
+
+  // What an update of a harness might break. Never a wait with no end, never a lost answer unsaid.
+  it.each([
+    ['does-not-start', 'protocol'],
+    ['silent-at-start', 'silent'],
+    ...(kind === 'claude' ? [] : ([['unknown-protocol', 'protocol']] as const)),
+    ['signed-out', 'signed-out'],
+  ] as const)('fails to start when it %s', async (broken, expected) => {
+    const it = harness(kind, broken, { quietMs: 4_000 });
+    await expect(it.connection.start()).rejects.toMatchObject({ kind: expected });
+    expect(it.events).toEqual([]);
+  });
+
+  it.each([
+    ['silent-after-message', 'ended', 'silent'],
+    ['dies-half-way', 'ended', 'ended'],
+    // Claude Code and Codex send the words whole at the end too, so nothing is lost.
+    ['pieces-renamed', 'done', kind === 'acp' ? 'protocol' : undefined],
+    ['end-renamed', 'ended', 'silent'],
+    ['says-more', 'done', undefined],
+  ] as const)('a program that is %s', async (broken, type, failed) => {
+    const it = harness(kind, broken, { quietMs: 4_000 });
+    await it.connection.start();
+    const turn = await it.say('hello');
+    expect(turn.last?.type).toBe(type);
+    expect(turn.failed).toBe(failed);
+    if (type === 'done' && !failed) expect(turn.text).toBe('The answer is marea.');
+    if (type === 'ended') expect(() => it.connection.send('again')).toThrow();
+  });
+
+  it('waits past the silence limit for a tool that runs and a request that waits', async () => {
+    const it = harness(kind, 'ok', { quietMs: 2_500 });
+    await it.connection.start();
+    expect((await it.say('slow 3500')).text).toBe('Looking.\n\nDone now.');
+
+    const asking = it.say('ask mkdir made');
+    await it.next('ask');
+    await new Promise((done) => setTimeout(done, 3_500));
+    const ask = it.events.findLast((each) => each.type === 'ask');
+    it.connection.answer(ask?.type === 'ask' ? ask.id : '', true);
+    expect((await asking).text).toBe('ran');
+  });
+
+  it('keeps a request that comes between turns until it is answered', async ({ expect }) => {
+    const it = harness(kind);
+    await it.connection.start();
+    await it.say('later mkdir made');
+    await expect.poll(() => it.events.some((each) => each.type === 'ask')).toBe(true);
+    await it.say('hello');
+    expect(it.events.map((each) => each.type)).not.toContain('ask-gone');
+    const ask = it.events.find((each) => each.type === 'ask');
+    it.connection.answer(ask?.type === 'ask' ? ask.id : '', true);
+    await expect.poll(async () => (await it.state()).later).toBe(true);
+  });
+
+  it('ends the session on a line it cannot read, and says so', async () => {
+    const it = harness(kind);
+    await it.connection.start();
+    const turn = await it.say('odd');
+    expect(turn.last).toMatchObject({ type: 'ended', kind: 'protocol', said: expect.any(String) });
+    expect(() => it.connection.send('again')).toThrow();
+  });
+
+  it('ends a program that does not stop when asked, and says so', async ({ expect }) => {
+    const it = harness(kind, 'ignores-stop');
+    await it.connection.start();
+    const long = it.say('long');
+    await it.next('text');
+    await it.connection.stop();
+    const stopped = await long;
+    expect(stopped.last).toMatchObject({ type: 'done', stopped: true });
+    await expect
+      .poll(() => it.events.at(-1), { timeout: 10_000 })
+      .toMatchObject({ type: 'ended', kind: 'protocol' });
+    expect(() => it.connection.send('again')).toThrow();
+  });
+
+  // The test's own `expect`: the shared one cannot poll while tests run side by side.
+  it('ends everything below it when it closes, and tells nothing after', async ({ expect }) => {
+    const it = harness(kind);
+    await it.connection.start();
+    const pids = (await it.say('child')).text.split(' ').map(Number);
+    expect(pids.map(alive)).toEqual([true, true]);
+
+    const told = it.events.length;
+    await it.connection.close();
+    await expect.poll(() => pids.map(alive)).toEqual([false, false]);
+    expect(it.events).toHaveLength(told);
+  });
+
+  it('ends what it left running when it ends by itself', async ({ expect }) => {
+    const it = harness(kind);
+    await it.connection.start();
+    const pids = (await it.say('leave')).text.split(' ').map(Number);
+    await expect.poll(() => pids.map(alive), { timeout: 20_000 }).toEqual([false, false]);
+  });
+
+  it('is not there', async () => {
+    const it = harness(kind, 'ok', { command: join(folder, 'no-such-program'), prefix: [] });
+    await expect(it.connection.start()).rejects.toMatchObject({ kind: 'not-found' });
+  });
+});
+
+describe.concurrent('what only some of them do', () => {
+  it.for(['claude', 'codex'] as const)(
+    '%s tells a turn it began by itself',
+    async (kind, { expect }) => {
+      const it = harness(kind);
+      await it.connection.start();
+      expect((await it.say('own')).text).toBe('The answer is marea.');
+      // Its events may all have come with the first turn's: they are looked for, not waited for.
+      await expect.poll(() => it.events.filter((each) => each.type === 'done')).toHaveLength(2);
+      expect(it.events.map((each) => each.type)).toContain('own-turn');
+      expect(it.events.at(-1)).toMatchObject({ type: 'done', text: 'The agent finished.' });
+    },
+  );
+
+  // For Claude Code the allowed commands go to the program itself; the others ask and are answered.
+  it.each(['codex', 'acp'] as const)(
+    '%s runs a plain call of an allowed command unasked, and asks for any other',
+    async (kind) => {
+      const it = harness(kind, 'ok', { yes: false });
+      await it.connection.start();
+      const own = await it.say('ask otea show 3');
+      expect(own.types).not.toContain('ask');
+      expect(own.text).toBe('ran');
+      const more = await it.say('ask otea show 3 && rm -r .');
+      expect(more.types).toContain('ask');
+      expect(more.text).toBe('not run');
+    },
+  );
+
+  it('codex asks, with the whole command, for what only looks like an allowed call', async () => {
+    const it = harness('codex', 'ok', { yes: false });
+    await it.connection.start();
+    for (const [verb, command] of [
+      ['raw', './x.sh -c otea'],
+      // What it says its command does is not the command: never accepted on that word.
+      ['actions', 'otea show 3'],
+    ]) {
+      const turn = await it.say(`${verb} ${command}`);
+      expect(turn.events).toContainEqual(
+        expect.objectContaining({
+          type: 'ask',
+          what: `(Codex may run it outside its sandbox)\n${command}`,
+        }),
+      );
+      expect(turn.text).toBe('not run');
+    }
+  });
+
+  it('codex asks before every command and change, and in edits accepts changes of the project alone', async () => {
+    const edits = harness('codex', 'ok', { permission: 'edits', yes: false });
+    await edits.connection.start();
+    expect((await edits.state()).mode).toBe('untrusted/user');
+    const inside = await edits.say('patch in.txt');
+    expect(inside.types).not.toContain('ask');
+    expect(inside.text).toBe('ran');
+    for (const path of ['../out.txt', '.git/hooks/pre-commit']) {
+      const outside = await edits.say(`patch ${path}`);
+      expect(outside.types).toContain('ask');
+      expect(outside.text).toBe('not run');
+    }
+
+    const ask = harness('codex', 'ok', { permission: 'ask', yes: false });
+    await ask.connection.start();
+    expect((await ask.say('patch in.txt')).types).toContain('ask');
+  });
+
+  it.for(['claude', 'codex', 'acp'] as const)(
+    '%s says whether a change made during a turn holds now or from the next',
+    async (kind, { expect }) => {
+      const it = harness(kind);
+      await it.connection.start();
+      const long = it.say('long');
+      await it.next('text');
+      const holds = kind === 'codex' ? 'next' : 'now';
+      expect(await it.connection.setPermission('ask')).toBe(holds);
+      expect(await it.connection.setModel('two')).toBe(holds);
+      expect(await it.connection.setEffort('low')).toBe(holds);
+      await it.connection.stop();
+      await long;
+      expect(await it.connection.setPermission('full')).toBe('now');
+    },
+  );
+
+  it('an agent is taken at its word only for a command it runs itself, and only once', async () => {
+    const it = harness('acp', 'ok', { yes: false });
+    await it.connection.start();
+    for (const verb of ['mcp', 'always', 'args'])
+      expect((await it.say(`${verb} otea show 3`)).types).toContain('ask');
+  });
+
+  // What the real programs were seen to ask is in requests.test.ts; here, what their protocols allow
+  // besides.
+  it('a request says all that a yes would allow', async () => {
+    const told = async (kind: Kind, message: string) => {
+      const it = harness(kind, 'ok', { yes: false, permission: 'ask' });
+      await it.connection.start();
+      return (await it.say(message)).events.flatMap((each) =>
+        each.type === 'ask' ? each.what.split('\n') : [],
+      );
+    };
+    // To write there from now on, and not this change alone.
+    expect(await told('codex', 'patch root/a.txt')).toEqual([
+      'Write, from now on: /srv',
+      `Write: ${join(folder, 'root', 'a.txt')}`,
+      '+ x',
+    ]);
+    expect(await told('acp', 'args rm')).toEqual(['{"args":["--all"]}', 'rm']);
+    // An edit that runs a command too, and one told only as the agent draws it.
+    expect(await told('acp', 'edit rm x')).toEqual([
+      'Edit: Run',
+      '/srv/a.txt',
+      '{"command":"rm x"}',
+    ]);
+    expect(await told('acp', 'drawn')).toEqual([
+      'Edit: Run',
+      '/srv/a.txt',
+      '- was',
+      '+ is',
+      '/srv/b.txt:',
+      '+ new',
+    ]);
+    // A yes that would hold for good says so.
+    expect(await told('acp', 'always rm x')).toEqual(['Only yes: Always allow', 'rm x']);
+  });
+
+  it.each(KINDS)('what %s says of a failure is told without its secrets', async (kind) => {
+    const it = harness(kind);
+    await it.connection.start();
+    const { last } = await it.say(
+      'fails no route to https://ana:hunter22@proxy.test/v1?api_key=0123456789 for {"token":"abcdefghij"}',
+    );
+    const said = last?.type === 'done' ? last.failed?.said : '';
+    expect(said).toContain('proxy.test');
+    for (const secret of ['hunter22', '0123456789', 'abcdefghij'])
+      expect(said).not.toContain(secret);
+  });
+
+  it('an agent without the permission asked for is never left with a looser one', async () => {
+    const stricter = harness('acp', 'modes=yolo,default,auto', { permission: 'edits' });
+    expect(await stricter.connection.start()).toMatchObject({ permission: 'ask' });
+
+    // It has nothing as strict as what was asked, or as what Otea takes by itself: not started.
+    for (const permission of ['ask', undefined] as const) {
+      const none = harness('acp', 'modes=yolo,plan', permission ? { permission } : {});
+      await expect(none.connection.start()).rejects.toMatchObject({ kind: 'permission' });
+    }
+
+    // In a mode Otea does not know it is never said to ask.
+    const own = await harness('acp', 'modes=build,plan', { permission: 'ask' }).connection.start();
+    expect(own).toMatchObject({ permissions: [] });
+    expect(own.permission).toBeUndefined();
+
+    const allowed = harness('acp', 'modes=yolo,plan', { permission: 'full' });
+    expect(await allowed.connection.start()).toMatchObject({ permission: 'full' });
+    await expect(allowed.connection.setPermission('ask')).rejects.toMatchObject({
+      kind: 'refused',
+    });
+    expect((await allowed.state()).mode).toBe('yolo');
+  });
+
+  it('claude stops a message taken up after the stop was asked', async () => {
+    const it = harness('claude');
+    await it.connection.start();
+    const turn = it.say('queued');
+    await it.connection.stop();
+    const stopped = await turn;
+    expect(stopped.last).toMatchObject({ type: 'done', stopped: true });
+    expect(stopped.types).not.toContain('ended');
+    expect(stopped.text.length).toBeLessThan('wave '.length * 100);
+  });
+
+  it("codex does not end the person's turn with a turn of its own that races it", async () => {
+    const it = harness('codex');
+    await it.connection.start();
+    expect((await it.say('race')).text).toContain('mine');
+  });
+
+  it('claude names the model it starts with, not «default»', async () => {
+    const twin = await harness('claude', 'default-model').connection.start();
+    expect(twin.models[0]).toMatchObject({
+      id: 'default',
+      name: 'ONE',
+      about: 'Default (recommended)',
+    });
+
+    const alone = await harness('claude', 'default-alone').connection.start();
+    expect(alone.models[0]).toMatchObject({ id: 'default', name: 'Three 3' });
+  });
+
+  it('claude is given the allowed commands and no words on the command line', async () => {
+    const it = harness('claude', 'ok', { instructions: 'x'.repeat(40_000) });
+    await it.connection.start();
+    const now = await it.state();
+    expect(String(now.rules)).toHaveLength(40_000);
+    expect(now.args).toContain('Bash(otea:*)');
+  });
+});
+
+// Alone, after the others: it moves the clock of this whole process.
+describe("codex's turn", () => {
+  it('has no time limit for the answer that names it', async () => {
+    const it = harness('codex');
+    await it.connection.start();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      it.connection.send('held');
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(it.events.map((each) => each.type)).not.toContain('done');
+    } finally {
+      vi.useRealTimers();
+    }
+    await it.connection.close();
+  });
+});

@@ -1,0 +1,382 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { LinkModel, Permission, PlanWindow } from '../core/assistant-link.ts';
+import { isSignedOut, turnFailure } from './failures.ts';
+import { type Session, session } from './session.ts';
+import { given, oneLine, toldRun } from './told.ts';
+import { type Began, type Connect, HarnessError } from './types.ts';
+
+// Claude Code, the person's own, kept open over its stream-json protocol. Otea never sees a
+// credential.
+
+const MODES: Record<Permission, string> = {
+  ask: 'default',
+  edits: 'acceptEdits',
+  auto: 'auto',
+  full: 'bypassPermissions',
+};
+
+// biome-ignore lint/suspicious/noExplicitAny: the program's lines, checked field by field
+type Line = any;
+
+// What a tool is about to do, in few words: the command or the file, as the program gives it.
+function what(name: string, input: Line): string {
+  if (typeof input?.command === 'string') return input.command;
+  const about = input?.file_path ?? input?.url ?? input?.query ?? input?.description;
+  return typeof about === 'string' ? `${name}: ${about}` : name;
+}
+
+// Its own tools, by the one thing each is asked about.
+const ABOUT: Record<string, string> = {
+  Bash: 'command',
+  PowerShell: 'command',
+  Read: 'file_path',
+  Write: 'file_path',
+  Edit: 'file_path',
+  NotebookEdit: 'notebook_path',
+  WebFetch: 'url',
+  WebSearch: 'query',
+};
+
+// All that a yes would allow: the tool and its input, which is what the answer hands back to be run.
+// What a request says beside them (why it asks, what a rule for it would be) changes nothing of it.
+function wanted(name: string, input: Line): string {
+  const key = Object.hasOwn(ABOUT, name) ? (ABOUT[name] as string) : undefined;
+  const about = key === undefined ? undefined : input?.[key];
+  if (key === undefined || typeof about !== 'string')
+    return [oneLine(name), ...given(input)].join('\n');
+  if (key !== 'command') return [oneLine(`${name}: ${about}`), ...given(input, [key])].join('\n');
+  const { dangerouslyDisableSandbox: out, ...rest } = input;
+  return toldRun(about, [
+    ...(out ? ['(outside its sandbox)'] : []),
+    ...given(rest, ['command', 'description', 'timeout']),
+  ]).what;
+}
+
+// The rules are given as a file: they are longer than a command line may be on Windows.
+function rulesFile(text: string): { path: string; remove: () => void } {
+  const folder = mkdtempSync(join(tmpdir(), 'otea-rules-'));
+  const path = join(folder, 'rules.md');
+  writeFileSync(path, text, { mode: 0o600 });
+  return { path, remove: () => rmSync(folder, { recursive: true, force: true }) };
+}
+
+// The model it starts with is listed as `default`, «Default (recommended)»: the desk says which
+// model that is, by its twin in the list or else by the head of its description, and keeps its
+// words as what is said about it.
+function described(model: Line, listed: readonly Line[]): { name: string; about?: string } {
+  const shown = String(model.displayName ?? model.value);
+  const described = model.description ? String(model.description) : undefined;
+  if (model.value !== 'default') return { name: shown, ...(described ? { about: described } : {}) };
+  const twin = listed.find(
+    (each) => each.value !== 'default' && each.resolvedModel === model.resolvedModel,
+  );
+  const head = described?.includes(' · ') ? described.split(' · ')[0] : undefined;
+  return { name: String(twin?.displayName ?? head ?? shown), about: shown };
+}
+
+export const claude: Connect = (input) => {
+  let live = session(input);
+  // The requests that wait, with what each asked to run.
+  const asked = new Map<string, unknown>();
+  // The message written and not yet taken up: a turn the program began by itself may end first.
+  let unread: string | undefined;
+  let failedSay: string | undefined;
+  let closed = false;
+  let models: LinkModel[] = [];
+  let permissions: Permission[] = [];
+
+  const control = async (s: Session, body: Record<string, unknown>): Promise<Line> => {
+    const id = randomUUID();
+    return await s.request<Line>(id, String(body.subtype), () =>
+      s.write({ type: 'control_request', request_id: id, request: body }),
+    );
+  };
+
+  // A request it cannot serve leaves the stop's own limit to end the turn.
+  const interrupt = (s: Session) => control(s, { subtype: 'interrupt' }).catch(() => {});
+
+  const respond = (s: Session, id: string, response: unknown) =>
+    s.write({
+      type: 'control_response',
+      response: { subtype: 'success', request_id: id, response },
+    });
+
+  const read = (s: Session, line: Line) => {
+    if (line.type === 'control_response') {
+      const { request_id, subtype, response, error } = line.response ?? {};
+      s.settle(
+        request_id,
+        response ?? {},
+        subtype === 'success' ? undefined : { kind: 'refused', said: String(error ?? 'refused') },
+      );
+      return;
+    }
+    if (line.type === 'control_cancel_request') {
+      asked.delete(line.request_id);
+      s.askGone(line.request_id);
+      return;
+    }
+    if (line.type === 'control_request') {
+      const request = line.request ?? {};
+      if (request.subtype !== 'can_use_tool') {
+        // Nothing else is offered: refused, never left waiting.
+        s.write({
+          type: 'control_response',
+          response: { subtype: 'error', request_id: line.request_id, error: 'not offered' },
+        });
+        return;
+      }
+      asked.set(line.request_id, request.input);
+      s.ask(
+        line.request_id,
+        wanted(String(request.tool_name), request.input),
+        request.decision_reason,
+      );
+      return;
+    }
+    if (line.type === 'system') {
+      // Summarizing a long conversation says nothing for a while.
+      if (line.subtype === 'status' && line.status === 'compacting') s.hold('compacting');
+      else if (line.subtype === 'status' || line.subtype === 'compact_boundary')
+        s.free('compacting');
+      return;
+    }
+    // A helper agent's own lines are its own: the person reads the assistant's.
+    if (line.parent_tool_use_id) return;
+    if (line.type === 'stream_event') {
+      const { event } = line;
+      if (event?.type === 'message_start') s.ownTurn();
+      if (event?.type === 'content_block_start' && event.content_block?.type === 'text') s.block();
+      if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta')
+        s.text(event.delta.text);
+      return;
+    }
+    const blocks: Line[] = Array.isArray(line.message?.content) ? line.message.content : [];
+    if (line.type === 'assistant') {
+      if (line.error) failedSay = String(line.error);
+      for (const block of blocks)
+        if (block.type === 'tool_use') {
+          s.ownTurn();
+          s.tool(block.id, what(block.name, block.input));
+        }
+      return;
+    }
+    if (line.type === 'user') {
+      if (line.isReplay && line.uuid === unread) {
+        unread = undefined;
+        // A stop asked while it waited stopped what ran then, not this.
+        if (s.stopping) interrupt(s);
+      }
+      for (const block of blocks)
+        if (block.type === 'tool_result') s.toolDone(block.tool_use_id, block.is_error === true);
+      return;
+    }
+    if (line.type === 'result') {
+      // The end of a turn of its own that was already running when the message was written.
+      if (line.origin?.kind === 'task-notification' && unread !== undefined) return;
+      const said =
+        typeof line.result === 'string' && line.result !== ''
+          ? line.result
+          : (line.errors?.join(' ') ?? String(line.subtype));
+      const failed = line.is_error === true || line.subtype !== 'success';
+      // The kind it tags its own message with, should its words for it change.
+      const tagged = failedSay?.replace(/_/g, ' ');
+      failedSay = undefined;
+      unread = undefined;
+      if (failed && !s.stopping) {
+        s.done(tagged && isSignedOut(tagged) ? { kind: 'signed-out', said } : turnFailure(said));
+        return;
+      }
+      // A version that names its pieces otherwise still gives the answer whole at the end.
+      if (!s.wrote && !s.stopping && typeof line.result === 'string') s.text(line.result);
+      s.done(
+        !s.wrote && !s.acted
+          ? { kind: 'protocol', said: 'the turn ended with no words that could be read' }
+          : undefined,
+      );
+    }
+  };
+
+  const open = async (resume: string | undefined): Promise<Began> => {
+    const s = live;
+    const id = resume ?? randomUUID();
+    const rules = rulesFile(input.instructions);
+    // Claude Code refuses to run as root with the option that allows asking nothing.
+    const root = process.getuid?.() === 0;
+    const allowed = input.allowed.flatMap((each) => [`Bash(${each}:*)`, `PowerShell(${each}:*)`]);
+    try {
+      s.open(
+        [
+          ...['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],
+          ...['--include-partial-messages', '--replay-user-messages'],
+          ...(resume ? ['--resume', id] : ['--session-id', id]),
+          ...(input.model ? ['--model', input.model] : []),
+          ...(input.effort ? ['--effort', input.effort] : []),
+          '--permission-prompt-tool=stdio',
+          // Only allows choosing it later; a session starts in the mode set below.
+          ...(root ? [] : ['--allow-dangerously-skip-permissions']),
+          // Its questions come in words: a yes or no is all the page can answer.
+          ...['--disallowedTools', 'AskUserQuestion'],
+          ...(allowed.length ? ['--allowedTools', ...allowed] : []),
+          ...['--append-system-prompt-file', rules.path],
+        ],
+        (line) => read(s, line),
+      );
+      const said = await control(s, { subtype: 'initialize' });
+      // With no session, key or other service it still starts, and only its first turn would say so.
+      const { tokenSource, apiKeySource, apiProvider } = said.account ?? {};
+      if (tokenSource === 'none' && !apiKeySource && apiProvider === 'firstParty')
+        throw new HarnessError('signed-out', 'nobody is signed in to Claude Code');
+      const listed: Line[] = said.models ?? [];
+      models = listed.map((each: Line) => ({
+        id: String(each.value),
+        ...described(each, listed),
+        efforts: each.supportedEffortLevels ?? [],
+      }));
+      const hasAuto =
+        listed.some((each) => each.supportsAutoMode) ||
+        !listed.some((each) => 'supportsAutoMode' in each);
+      permissions = [
+        'ask',
+        'edits',
+        ...(hasAuto ? ['auto' as const] : []),
+        ...(root ? [] : ['full' as const]),
+      ];
+      // Set whatever the person's settings start in, so that what is shown is what runs.
+      let permission = input.permission ?? (hasAuto ? 'auto' : 'ask');
+      try {
+        await control(s, { subtype: 'set_permission_mode', mode: MODES[permission] });
+      } catch {
+        permissions = permissions.filter((each) => each !== permission);
+        permission = 'ask';
+        await control(s, { subtype: 'set_permission_mode', mode: MODES.ask });
+      }
+      const applied = await control(s, { subtype: 'get_settings' }).then(
+        (answer) => answer.applied,
+        () => undefined,
+      );
+      const model =
+        input.model ??
+        listed.find((each) => each.resolvedModel === applied?.model)?.value ??
+        applied?.model;
+      s.ready();
+      const plan = said.account?.subscriptionType;
+      return {
+        session: id,
+        resumed: resume !== undefined,
+        pid: s.pid,
+        ...(said.claude_code_version ? { version: String(said.claude_code_version) } : {}),
+        models,
+        ...(model ? { model: String(model) } : {}),
+        ...(applied?.effort ? { effort: String(applied.effort) } : {}),
+        permissions,
+        permission,
+        ...(plan ? { plan: String(plan) } : {}),
+      };
+    } catch (error) {
+      return await s.abort(error);
+    } finally {
+      rules.remove();
+    }
+  };
+
+  return {
+    async start() {
+      if (!input.resume) return open(undefined);
+      try {
+        return await open(input.resume);
+      } catch (error) {
+        const kind = error instanceof HarnessError ? error.kind : undefined;
+        if (kind === 'not-found' || kind === 'signed-out' || closed) throw error;
+        live = session(input);
+        return await open(undefined);
+      }
+    },
+    send(text, pictures = []) {
+      live.turn();
+      failedSay = undefined;
+      unread = randomUUID();
+      const content = [
+        ...pictures.map(({ type, data }) => ({
+          type: 'image',
+          source: { type: 'base64', media_type: type, data: data.toString('base64') },
+        })),
+        { type: 'text', text },
+      ];
+      live.write({
+        type: 'user',
+        uuid: unread,
+        message: { role: 'user', content },
+        parent_tool_use_id: null,
+      });
+    },
+    async stop() {
+      // Late, with the turn over, it would cut the next one.
+      if (!live.stop()) return;
+      for (const id of asked.keys()) {
+        respond(live, id, { behavior: 'deny', message: 'The person stopped the turn.' });
+        live.askGone(id);
+      }
+      asked.clear();
+      await interrupt(live);
+    },
+    answer(id, yes) {
+      const toolInput = asked.get(id);
+      asked.delete(id);
+      if (!live.answered(id)) return;
+      respond(
+        live,
+        id,
+        yes
+          ? { behavior: 'allow', updatedInput: toolInput }
+          : { behavior: 'deny', message: 'The person said no.' },
+      );
+    },
+    async setModel(id) {
+      await control(live, { subtype: 'set_model', model: id });
+      return 'now';
+    },
+    async setEffort(effort) {
+      await control(live, {
+        subtype: 'apply_flag_settings',
+        settings: { effortLevel: effort },
+      });
+      const now = (await control(live, { subtype: 'get_settings' })).applied?.effort;
+      if (now !== undefined && now !== effort)
+        throw new HarnessError('refused', `it runs with effort ${now ?? 'none'}`);
+      return 'now';
+    },
+    async setPermission(permission) {
+      const mode = MODES[permission];
+      const now = (await control(live, { subtype: 'set_permission_mode', mode })).mode;
+      if (now !== undefined && now !== mode)
+        throw new HarnessError('refused', `it runs in the mode ${now}`);
+      return 'now';
+    },
+    // Claude Code marks this answer as experimental: without it there are no windows, never a failure.
+    async usage() {
+      const said = await control(live, { subtype: 'get_usage', skip_behaviors: true }).catch(
+        () => undefined,
+      );
+      const windows: PlanWindow[] = [];
+      for (const [key, minutes] of [
+        ['five_hour', 300],
+        ['seven_day', 10_080],
+      ] as const) {
+        const each = said?.rate_limits?.[key];
+        const percent = each?.utilization_precise ?? each?.utilization;
+        if (typeof percent === 'number')
+          windows.push({ minutes, percent, resetsAt: each.resets_at ?? null });
+      }
+      const plan = said?.subscription_type;
+      return { ...(plan ? { plan: String(plan) } : {}), windows };
+    },
+    close() {
+      closed = true;
+      return live.close();
+    },
+  };
+};

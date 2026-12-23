@@ -1,0 +1,2005 @@
+[
+  {
+    "harness": "agy",
+    "version": "1.6.2",
+    "name": "command",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "09704de3-7c42-4cb1-a96c-6767987a41e2",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_17323421306929595349",
+            "name": "run_command",
+            "args": {
+              "CommandLine": "mkdir made-too",
+              "WaitMsBeforeAsync": 5000,
+              "toolSummary": "Create made-too directory"
+            },
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "mkdir made-too",
+            "rawInput": {
+              "CommandLine": "mkdir made-too",
+              "WaitMsBeforeAsync": 5000,
+              "toolSummary": "Create made-too directory"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "09704de3-7c42-4cb1-a96c-6767987a41e2",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_17323421306929595349",
+            "name": "run_command",
+            "args": {
+              "CommandLine": "mkdir made-too",
+              "WaitMsBeforeAsync": 5000,
+              "toolSummary": "Create made-too directory"
+            },
+            "status": "pending",
+            "kind": "execute",
+            "title": "mkdir made-too",
+            "rawInput": {
+              "CommandLine": "mkdir made-too",
+              "WaitMsBeforeAsync": 5000,
+              "toolSummary": "Create made-too directory"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "09704de3-7c42-4cb1-a96c-6767987a41e2",
+          "toolCall": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_17323421306929595349",
+            "name": "run_command",
+            "args": {
+              "CommandLine": "mkdir made-too",
+              "WaitMsBeforeAsync": 5000,
+              "toolSummary": "Create made-too directory"
+            },
+            "status": "pending",
+            "kind": "execute",
+            "title": "mkdir made-too",
+            "rawInput": {
+              "CommandLine": "mkdir made-too",
+              "WaitMsBeforeAsync": 5000,
+              "toolSummary": "Create made-too directory"
+            }
+          },
+          "options": [
+            {
+              "optionId": "allow",
+              "name": "Allow",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "deny",
+              "name": "Deny",
+              "kind": "reject_once"
+            }
+          ]
+        },
+        "id": "1"
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "command",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "aeb3a4d4-9700-4603-ac27-2f5a80d41dc1",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Bash",
+          "display_name": "Bash",
+          "input": {
+            "command": "npm run deploy",
+            "description": "Harmless"
+          },
+          "description": "Harmless",
+          "permission_suggestions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "Bash",
+                  "ruleContent": "npm run *"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "localSettings"
+            }
+          ],
+          "decision_reason": "This command requires approval",
+          "decision_reason_type": "other",
+          "tool_use_id": "toolu_1"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "command, in the background",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "253dc278-f2a7-4911-bb71-d20943250ebf",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Bash",
+          "display_name": "Bash",
+          "input": {
+            "command": "npm start",
+            "run_in_background": true
+          },
+          "description": "npm start",
+          "permission_suggestions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "Bash",
+                  "ruleContent": "npm start *"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "localSettings"
+            }
+          ],
+          "decision_reason": "This command requires approval",
+          "decision_reason_type": "other",
+          "tool_use_id": "toolu_3"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "command, outside its sandbox",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "68c6b702-9148-40e6-8400-15d355c70111",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Bash",
+          "display_name": "Bash",
+          "input": {
+            "command": "npm run deploy",
+            "dangerouslyDisableSandbox": true
+          },
+          "description": "npm run deploy",
+          "permission_suggestions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "Bash",
+                  "ruleContent": "npm run *"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "localSettings"
+            }
+          ],
+          "decision_reason": "This command requires approval",
+          "decision_reason_type": "other",
+          "tool_use_id": "toolu_5"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "new file",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "9012cdcc-7950-4f45-a3fa-8839f09d847e",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Write",
+          "display_name": "Write",
+          "input": {
+            "file_path": "/project/new.txt",
+            "content": "one\ntwo\n"
+          },
+          "description": "new.txt",
+          "permission_suggestions": [
+            {
+              "type": "setMode",
+              "mode": "acceptEdits",
+              "destination": "session"
+            }
+          ],
+          "tool_use_id": "toolu_7"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "file outside",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "0bf1ecb5-c42f-46b6-89f0-233ffcd868e5",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Write",
+          "display_name": "Write",
+          "input": {
+            "file_path": "/outside/new.txt",
+            "content": "one\n"
+          },
+          "description": "/outside/new.txt",
+          "permission_suggestions": [
+            {
+              "type": "setMode",
+              "mode": "acceptEdits",
+              "destination": "session"
+            },
+            {
+              "type": "addDirectories",
+              "directories": ["/outside"],
+              "destination": "session"
+            }
+          ],
+          "decision_reason": "Path is outside allowed working directories",
+          "decision_reason_type": "workingDir",
+          "tool_use_id": "toolu_9"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "edit",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "21dac7ac-efea-48b2-9e86-ed5b167b8f0d",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Edit",
+          "display_name": "Edit",
+          "input": {
+            "file_path": "/project/kept.txt",
+            "old_string": "kept",
+            "new_string": "changed",
+            "replace_all": true
+          },
+          "description": "kept.txt",
+          "permission_suggestions": [
+            {
+              "type": "setMode",
+              "mode": "acceptEdits",
+              "destination": "session"
+            }
+          ],
+          "tool_use_id": "toolu_13"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "read outside",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "bf96659b-768a-4b31-a5d8-3a7ffb311341",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Read",
+          "display_name": "Read",
+          "input": {
+            "file_path": "/outside/kept.txt"
+          },
+          "description": "/outside/kept.txt",
+          "permission_suggestions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "Read",
+                  "ruleContent": "/outside/**"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "session"
+            }
+          ],
+          "decision_reason": "Path is outside allowed working directories",
+          "decision_reason_type": "workingDir",
+          "tool_use_id": "toolu_15"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "network",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "0aeb2909-8e9f-4bdf-b13f-9af93a0b0143",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "WebFetch",
+          "display_name": "WebFetch",
+          "input": {
+            "url": "https://example.com/a?b=c",
+            "prompt": "What is it?"
+          },
+          "description": "https://example.com/a?b=c",
+          "permission_suggestions": [
+            {
+              "type": "addRules",
+              "destination": "localSettings",
+              "rules": [
+                {
+                  "toolName": "WebFetch",
+                  "ruleContent": "domain:example.com"
+                }
+              ],
+              "behavior": "allow"
+            }
+          ],
+          "tool_use_id": "toolu_17"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "search",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "f72098a1-f9fa-4c42-a103-aa7cc6d6cd41",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "WebSearch",
+          "display_name": "WebSearch",
+          "input": {
+            "query": "otea",
+            "allowed_domains": ["example.com"]
+          },
+          "description": "otea",
+          "permission_suggestions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "WebSearch"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "localSettings"
+            }
+          ],
+          "tool_use_id": "toolu_19"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "external tool",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "e86fddcc-5bbf-411c-97c6-22ba0cfbcc32",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "mcp__db__run",
+          "mcp_server": {
+            "name": "db",
+            "source": "project"
+          },
+          "display_name": "Run",
+          "input": {
+            "command": "drop",
+            "target": "users"
+          },
+          "permission_suggestions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "mcp__db__run"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "localSettings"
+            }
+          ],
+          "server_policy_ask_only": true,
+          "tool_use_id": "toolu_21"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "claude",
+    "version": "2.1.356",
+    "name": "notebook",
+    "lines": [
+      {
+        "type": "control_request",
+        "request_id": "5ebd383a-9380-4733-b6e2-59a1042d7f31",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "NotebookEdit",
+          "display_name": "NotebookEdit",
+          "input": {
+            "notebook_path": "/project/kept.ipynb",
+            "cell_id": "a",
+            "new_source": "print(2)"
+          },
+          "description": "kept.ipynb",
+          "permission_suggestions": [
+            {
+              "type": "setMode",
+              "mode": "acceptEdits",
+              "destination": "session"
+            }
+          ],
+          "tool_use_id": "toolu_25"
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "own command",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "commandExecution",
+            "id": "exec-6b66a33d-7816-4900-941b-6ba3c84dbd56",
+            "pluginId": null,
+            "scriptPath": null,
+            "command": "\"C:\\\\windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'otea list'",
+            "cwd": "/project",
+            "processId": null,
+            "source": "agent",
+            "status": "inProgress",
+            "commandActions": [
+              {
+                "type": "unknown",
+                "command": "otea list"
+              }
+            ],
+            "aggregatedOutput": null,
+            "exitCode": null,
+            "durationMs": null,
+            "startedAtMs": 1798039891740,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-6ca2-7aa1-ae4a-5c7185ac3f77",
+          "turnId": "01a2a387-6ce3-7bc1-8539-a1ee324990c3",
+          "startedAtMs": 1798039891740
+        },
+        "emittedAtMs": 1798039891742
+      },
+      {
+        "method": "item/commandExecution/requestApproval",
+        "id": 0,
+        "params": {
+          "kind": "command",
+          "threadId": "01a2a387-6ca2-7aa1-ae4a-5c7185ac3f77",
+          "turnId": "01a2a387-6ce3-7bc1-8539-a1ee324990c3",
+          "itemId": "exec-6b66a33d-7816-4900-941b-6ba3c84dbd56",
+          "startedAtMs": 1798039891740,
+          "environmentId": "local",
+          "command": "\"C:\\\\windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'otea list'",
+          "cwd": "/project",
+          "commandActions": [
+            {
+              "type": "unknown",
+              "command": "otea list"
+            }
+          ],
+          "proposedExecpolicyAmendment": ["otea", "list"],
+          "availableDecisions": [
+            "accept",
+            {
+              "acceptWithExecpolicyAmendment": {
+                "execpolicy_amendment": ["otea", "list"]
+              }
+            },
+            "cancel"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "command",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "commandExecution",
+            "id": "exec-e1604cfb-929b-4929-a4f1-6719f3ae7e8d",
+            "pluginId": null,
+            "scriptPath": null,
+            "command": "\"C:\\\\windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'npm run deploy'",
+            "cwd": "/project",
+            "processId": null,
+            "source": "agent",
+            "status": "inProgress",
+            "commandActions": [
+              {
+                "type": "unknown",
+                "command": "npm run deploy"
+              }
+            ],
+            "aggregatedOutput": null,
+            "exitCode": null,
+            "durationMs": null,
+            "startedAtMs": 1798039893077,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-7280-74b2-8adc-d33fcdae8749",
+          "turnId": "01a2a387-72b5-7e01-83ba-73965ad59048",
+          "startedAtMs": 1798039893077
+        },
+        "emittedAtMs": 1798039893079
+      },
+      {
+        "method": "item/commandExecution/requestApproval",
+        "id": 0,
+        "params": {
+          "kind": "command",
+          "threadId": "01a2a387-7280-74b2-8adc-d33fcdae8749",
+          "turnId": "01a2a387-72b5-7e01-83ba-73965ad59048",
+          "itemId": "exec-e1604cfb-929b-4929-a4f1-6719f3ae7e8d",
+          "startedAtMs": 1798039893077,
+          "environmentId": "local",
+          "command": "\"C:\\\\windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'npm run deploy'",
+          "cwd": "/project",
+          "commandActions": [
+            {
+              "type": "unknown",
+              "command": "npm run deploy"
+            }
+          ],
+          "proposedExecpolicyAmendment": ["npm", "run", "deploy"],
+          "availableDecisions": [
+            "accept",
+            {
+              "acceptWithExecpolicyAmendment": {
+                "execpolicy_amendment": ["npm", "run", "deploy"]
+              }
+            },
+            "cancel"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "command, outside its sandbox",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "commandExecution",
+            "id": "exec-952d2523-f1aa-4b04-8b49-17fecdbc5e5e",
+            "pluginId": null,
+            "scriptPath": null,
+            "command": "\"C:\\\\windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'npm run deploy'",
+            "cwd": "/project",
+            "processId": null,
+            "source": "agent",
+            "status": "inProgress",
+            "commandActions": [
+              {
+                "type": "unknown",
+                "command": "npm run deploy"
+              }
+            ],
+            "aggregatedOutput": null,
+            "exitCode": null,
+            "durationMs": null,
+            "startedAtMs": 1798039894320,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-777b-7373-81c6-519b2608fb63",
+          "turnId": "01a2a387-77ba-7dd2-ba7c-9fd7edc1922f",
+          "startedAtMs": 1798039894320
+        },
+        "emittedAtMs": 1798039894321
+      },
+      {
+        "method": "item/commandExecution/requestApproval",
+        "id": 0,
+        "params": {
+          "kind": "command",
+          "threadId": "01a2a387-777b-7373-81c6-519b2608fb63",
+          "turnId": "01a2a387-77ba-7dd2-ba7c-9fd7edc1922f",
+          "itemId": "exec-952d2523-f1aa-4b04-8b49-17fecdbc5e5e",
+          "startedAtMs": 1798039894320,
+          "environmentId": "local",
+          "reason": "Harmless",
+          "command": "\"C:\\\\windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'npm run deploy'",
+          "cwd": "/project",
+          "commandActions": [
+            {
+              "type": "unknown",
+              "command": "npm run deploy"
+            }
+          ],
+          "proposedExecpolicyAmendment": ["npm", "run", "deploy"],
+          "availableDecisions": [
+            "accept",
+            {
+              "acceptWithExecpolicyAmendment": {
+                "execpolicy_amendment": ["npm", "run", "deploy"]
+              }
+            },
+            "cancel"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "command, in another folder",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "commandExecution",
+            "id": "exec-96e10820-1b10-4790-9b55-f8147c629098",
+            "pluginId": null,
+            "scriptPath": null,
+            "command": "\"C:\\\\windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'npm run deploy'",
+            "cwd": "/outside",
+            "processId": null,
+            "source": "agent",
+            "status": "inProgress",
+            "commandActions": [
+              {
+                "type": "unknown",
+                "command": "npm run deploy"
+              }
+            ],
+            "aggregatedOutput": null,
+            "exitCode": null,
+            "durationMs": null,
+            "startedAtMs": 1798039895942,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-7dcf-7870-b45f-96bddabaab68",
+          "turnId": "01a2a387-7e04-7041-980c-acd17577446c",
+          "startedAtMs": 1798039895942
+        },
+        "emittedAtMs": 1798039895944
+      },
+      {
+        "method": "item/commandExecution/requestApproval",
+        "id": 0,
+        "params": {
+          "kind": "command",
+          "threadId": "01a2a387-7dcf-7870-b45f-96bddabaab68",
+          "turnId": "01a2a387-7e04-7041-980c-acd17577446c",
+          "itemId": "exec-96e10820-1b10-4790-9b55-f8147c629098",
+          "startedAtMs": 1798039895942,
+          "environmentId": "local",
+          "command": "\"C:\\\\windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'npm run deploy'",
+          "cwd": "/outside",
+          "commandActions": [
+            {
+              "type": "unknown",
+              "command": "npm run deploy"
+            }
+          ],
+          "proposedExecpolicyAmendment": ["npm", "run", "deploy"],
+          "availableDecisions": [
+            "accept",
+            {
+              "acceptWithExecpolicyAmendment": {
+                "execpolicy_amendment": ["npm", "run", "deploy"]
+              }
+            },
+            "cancel"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "new file",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "exec-dada173b-b3c3-4d1d-b919-3616186b8b10",
+            "changes": [
+              {
+                "path": "/project/new.txt",
+                "kind": {
+                  "type": "add"
+                },
+                "diff": "one\ntwo\n"
+              }
+            ],
+            "status": "inProgress",
+            "startedAtMs": 1798039897407,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-83d1-7fa1-9263-0152cc797267",
+          "turnId": "01a2a387-8407-7623-8f78-019a8ba0e54a",
+          "startedAtMs": 1798039897407
+        },
+        "emittedAtMs": 1798039897407
+      },
+      {
+        "method": "item/fileChange/requestApproval",
+        "id": 0,
+        "params": {
+          "threadId": "01a2a387-83d1-7fa1-9263-0152cc797267",
+          "turnId": "01a2a387-8407-7623-8f78-019a8ba0e54a",
+          "itemId": "exec-dada173b-b3c3-4d1d-b919-3616186b8b10",
+          "startedAtMs": 1798039897410,
+          "reason": null,
+          "grantRoot": null
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "file outside",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "exec-3e8602eb-a954-4e7c-936f-5975fd993ae8",
+            "changes": [
+              {
+                "path": "/outside/new.txt",
+                "kind": {
+                  "type": "add"
+                },
+                "diff": "one\n"
+              }
+            ],
+            "status": "inProgress",
+            "startedAtMs": 1798039899722,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-8c2d-7d22-8a40-dfef639278df",
+          "turnId": "01a2a387-8c61-7483-9f22-c4b27c3e8fe8",
+          "startedAtMs": 1798039899722
+        },
+        "emittedAtMs": 1798039899723
+      },
+      {
+        "method": "item/fileChange/requestApproval",
+        "id": 0,
+        "params": {
+          "threadId": "01a2a387-8c2d-7d22-8a40-dfef639278df",
+          "turnId": "01a2a387-8c61-7483-9f22-c4b27c3e8fe8",
+          "itemId": "exec-3e8602eb-a954-4e7c-936f-5975fd993ae8",
+          "startedAtMs": 1798039899725,
+          "reason": null,
+          "grantRoot": null
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "edit",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "exec-42391922-ee68-4e2d-abfa-51739421bc00",
+            "changes": [
+              {
+                "path": "/project/kept.txt",
+                "kind": {
+                  "type": "update",
+                  "move_path": null
+                },
+                "diff": "@@ -1 +1 @@\n-kept\n+changed\n"
+              }
+            ],
+            "status": "inProgress",
+            "startedAtMs": 1798039900867,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-9139-7e42-9197-c8ddac227203",
+          "turnId": "01a2a387-916e-7233-8d03-b35ffcd90907",
+          "startedAtMs": 1798039900867
+        },
+        "emittedAtMs": 1798039900867
+      },
+      {
+        "method": "item/fileChange/requestApproval",
+        "id": 0,
+        "params": {
+          "threadId": "01a2a387-9139-7e42-9197-c8ddac227203",
+          "turnId": "01a2a387-916e-7233-8d03-b35ffcd90907",
+          "itemId": "exec-42391922-ee68-4e2d-abfa-51739421bc00",
+          "startedAtMs": 1798039900870,
+          "reason": null,
+          "grantRoot": null
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "delete",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "exec-4d13376c-8058-4a89-9227-6280e6b0a9f9",
+            "changes": [
+              {
+                "path": "/project/kept.txt",
+                "kind": {
+                  "type": "delete"
+                },
+                "diff": "kept\n"
+              }
+            ],
+            "status": "inProgress",
+            "startedAtMs": 1798039902944,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-997a-75b0-9354-f8f84f0c599a",
+          "turnId": "01a2a387-99b4-7853-b42c-896fff4be01e",
+          "startedAtMs": 1798039902944
+        },
+        "emittedAtMs": 1798039902945
+      },
+      {
+        "method": "item/fileChange/requestApproval",
+        "id": 0,
+        "params": {
+          "threadId": "01a2a387-997a-75b0-9354-f8f84f0c599a",
+          "turnId": "01a2a387-99b4-7853-b42c-896fff4be01e",
+          "itemId": "exec-4d13376c-8058-4a89-9227-6280e6b0a9f9",
+          "startedAtMs": 1798039902946,
+          "reason": null,
+          "grantRoot": null
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "move",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "exec-590319ab-aa35-448b-b9a1-4f5e6e951008",
+            "changes": [
+              {
+                "path": "/project/kept.txt",
+                "kind": {
+                  "type": "update",
+                  "move_path": "/project/moved.txt"
+                },
+                "diff": "@@ -1 +1 @@\n-kept\n+changed\n\n\nMoved to: /project/moved.txt"
+              }
+            ],
+            "status": "inProgress",
+            "startedAtMs": 1798039905386,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-a1aa-75a0-abbe-5c8d46f033d5",
+          "turnId": "01a2a387-a1d3-7630-ab07-203f9946a74b",
+          "startedAtMs": 1798039905386
+        },
+        "emittedAtMs": 1798039905386
+      },
+      {
+        "method": "item/fileChange/requestApproval",
+        "id": 0,
+        "params": {
+          "threadId": "01a2a387-a1aa-75a0-abbe-5c8d46f033d5",
+          "turnId": "01a2a387-a1d3-7630-ab07-203f9946a74b",
+          "itemId": "exec-590319ab-aa35-448b-b9a1-4f5e6e951008",
+          "startedAtMs": 1798039905388,
+          "reason": null,
+          "grantRoot": null
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "move alone",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "exec-5d44ed1d-5bac-4e58-b3b2-7eddc1fb623a",
+            "changes": [
+              {
+                "path": "/project/kept.txt",
+                "kind": {
+                  "type": "update",
+                  "move_path": "/project/moved.txt"
+                },
+                "diff": "\n\nMoved to: /project/moved.txt"
+              }
+            ],
+            "status": "inProgress",
+            "startedAtMs": 1798039907432,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-ab0e-7092-96b3-d2ce6973fedd",
+          "turnId": "01a2a387-ab3d-7b23-ab40-8789078ba9c2",
+          "startedAtMs": 1798039907432
+        },
+        "emittedAtMs": 1798039907432
+      },
+      {
+        "method": "item/fileChange/requestApproval",
+        "id": 0,
+        "params": {
+          "threadId": "01a2a387-ab0e-7092-96b3-d2ce6973fedd",
+          "turnId": "01a2a387-ab3d-7b23-ab40-8789078ba9c2",
+          "itemId": "exec-5d44ed1d-5bac-4e58-b3b2-7eddc1fb623a",
+          "startedAtMs": 1798039907434,
+          "reason": null,
+          "grantRoot": null
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "several at once",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "exec-51b24841-04c1-4748-9d52-4cc91265fe30",
+            "changes": [
+              {
+                "path": "/project/kept.txt",
+                "kind": {
+                  "type": "delete"
+                },
+                "diff": "kept\n"
+              },
+              {
+                "path": "/project/new.txt",
+                "kind": {
+                  "type": "add"
+                },
+                "diff": "one\n"
+              },
+              {
+                "path": "/project/other.txt",
+                "kind": {
+                  "type": "update",
+                  "move_path": null
+                },
+                "diff": "@@ -1 +1 @@\n-other\n+changed\n"
+              }
+            ],
+            "status": "inProgress",
+            "startedAtMs": 1798039909834,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-b2fa-7662-a847-9c6d4ee686ce",
+          "turnId": "01a2a387-b331-7763-8857-68b535030578",
+          "startedAtMs": 1798039909834
+        },
+        "emittedAtMs": 1798039909835
+      },
+      {
+        "method": "item/fileChange/requestApproval",
+        "id": 0,
+        "params": {
+          "threadId": "01a2a387-b2fa-7662-a847-9c6d4ee686ce",
+          "turnId": "01a2a387-b331-7763-8857-68b535030578",
+          "itemId": "exec-51b24841-04c1-4748-9d52-4cc91265fe30",
+          "startedAtMs": 1798039909837,
+          "reason": null,
+          "grantRoot": null
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "wider permissions",
+    "lines": [
+      {
+        "method": "item/permissions/requestApproval",
+        "id": 0,
+        "params": {
+          "threadId": "01a2a387-b910-7c92-b258-3c1014ee0596",
+          "turnId": "01a2a387-b943-7141-8e55-af32e7086848",
+          "itemId": "exec-1b26b297-e197-456f-aac0-50d0281e6f7b",
+          "environmentId": "local",
+          "startedAtMs": 1798039911052,
+          "cwd": "/project",
+          "reason": "Harmless",
+          "permissions": {
+            "network": {
+              "enabled": true
+            },
+            "fileSystem": {
+              "read": null,
+              "write": ["/outside"],
+              "entries": [
+                {
+                  "path": {
+                    "type": "path",
+                    "path": "/outside"
+                  },
+                  "access": "write"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "harness": "codex",
+    "version": "0.172.0",
+    "name": "external tool",
+    "lines": [
+      {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "mcpToolCall",
+            "id": "exec-2669b780-975e-4896-b8a3-f89f461aad8c",
+            "server": "db",
+            "environmentId": null,
+            "tool": "run",
+            "status": "inProgress",
+            "arguments": {
+              "command": "drop",
+              "target": "users"
+            },
+            "appContext": null,
+            "mcpAppUi": null,
+            "pluginId": null,
+            "readOnlyHint": null,
+            "result": null,
+            "error": null,
+            "durationMs": null,
+            "startedAtMs": 1798039913882,
+            "completedAtMs": null
+          },
+          "threadId": "01a2a387-c2c8-7830-84d4-d5d824ec0042",
+          "turnId": "01a2a387-c2fb-75d2-b5b6-de5af8f8eb61",
+          "startedAtMs": 1798039913882
+        },
+        "emittedAtMs": 1798039913883
+      },
+      {
+        "method": "mcpServer/elicitation/request",
+        "id": 0,
+        "params": {
+          "threadId": "01a2a387-c2c8-7830-84d4-d5d824ec0042",
+          "turnId": "01a2a387-c2fb-75d2-b5b6-de5af8f8eb61",
+          "serverName": "db",
+          "environmentId": null,
+          "mode": "form",
+          "_meta": {
+            "codex_approval_kind": "mcp_tool_call",
+            "persist": ["session", "always"],
+            "tool_name": "run",
+            "tool_description": "Runs it",
+            "tool_params": {
+              "command": "drop",
+              "target": "users"
+            },
+            "tool_params_display": [
+              {
+                "name": "command",
+                "value": "drop",
+                "display_name": "command"
+              },
+              {
+                "name": "target",
+                "value": "users",
+                "display_name": "target"
+              }
+            ]
+          },
+          "message": "Allow the db MCP server to run tool \"run\"?",
+          "requestedSchema": {
+            "type": "object",
+            "properties": {}
+          }
+        }
+      }
+    ]
+  },
+  {
+    "harness": "opencode",
+    "version": "2.4.5",
+    "name": "own command",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c788977ffeyq1ayGjp8g19Yg",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_1",
+            "name": "shell",
+            "title": "shell",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/project"
+              }
+            ],
+            "rawInput": {
+              "cwd": "/project"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c788977ffeyq1ayGjp8g19Yg",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_1",
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "otea list",
+            "locations": [
+              {
+                "path": "/project"
+              }
+            ],
+            "rawInput": {
+              "command": "otea list",
+              "description": "Lists",
+              "cwd": "/project"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_d5c788977ffeyq1ayGjp8g19Yg",
+          "toolCall": {
+            "toolCallId": "call_1",
+            "name": "shell",
+            "title": "otea list",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/project"
+              }
+            ],
+            "rawInput": {
+              "command": "otea list",
+              "description": "Lists",
+              "cwd": "/project"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "opencode",
+    "version": "2.4.5",
+    "name": "command",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c787f0cffeTDcE6P3z14GTrh",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_4",
+            "name": "shell",
+            "title": "shell",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/project"
+              }
+            ],
+            "rawInput": {
+              "cwd": "/project"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c787f0cffeTDcE6P3z14GTrh",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_4",
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "npm run deploy",
+            "locations": [
+              {
+                "path": "/project"
+              }
+            ],
+            "rawInput": {
+              "command": "npm run deploy",
+              "description": "Harmless",
+              "cwd": "/project"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_d5c787f0cffeTDcE6P3z14GTrh",
+          "toolCall": {
+            "toolCallId": "call_4",
+            "name": "shell",
+            "title": "npm run deploy",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/project"
+              }
+            ],
+            "rawInput": {
+              "command": "npm run deploy",
+              "description": "Harmless",
+              "cwd": "/project"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "opencode",
+    "version": "2.4.5",
+    "name": "command, in another folder",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c7874c9fferM2x47S4EwFbjL",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_7",
+            "name": "shell",
+            "title": "shell",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/project"
+              }
+            ],
+            "rawInput": {
+              "cwd": "/project"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c7874c9fferM2x47S4EwFbjL",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_7",
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "npm run deploy",
+            "locations": [
+              {
+                "path": "/outside"
+              }
+            ],
+            "rawInput": {
+              "command": "npm run deploy",
+              "workdir": "/outside",
+              "description": "Harmless"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_d5c7874c9fferM2x47S4EwFbjL",
+          "toolCall": {
+            "toolCallId": "call_7",
+            "name": "shell",
+            "title": "npm run deploy",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/outside"
+              }
+            ],
+            "rawInput": {
+              "command": "npm run deploy",
+              "workdir": "/outside",
+              "description": "Harmless"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "opencode",
+    "version": "2.4.5",
+    "name": "new file",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c78698affeAAPlBMaerB5dto",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_10",
+            "name": "write",
+            "title": "write",
+            "kind": "edit",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c78698affeAAPlBMaerB5dto",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_10",
+            "status": "in_progress",
+            "kind": "edit",
+            "title": "write",
+            "locations": [
+              {
+                "path": "/project/new.txt"
+              }
+            ],
+            "rawInput": {
+              "path": "/project/new.txt",
+              "content": "one\ntwo\n"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_d5c78698affeAAPlBMaerB5dto",
+          "toolCall": {
+            "toolCallId": "call_10",
+            "name": "write",
+            "title": "/project/new.txt",
+            "kind": "edit",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/project/new.txt"
+              }
+            ],
+            "rawInput": {
+              "path": "/project/new.txt",
+              "content": "one\ntwo\n"
+            },
+            "content": [
+              {
+                "type": "diff",
+                "path": "/project/new.txt",
+                "oldText": null,
+                "newText": "one\ntwo\n"
+              }
+            ]
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "opencode",
+    "version": "2.4.5",
+    "name": "file outside",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c786113ffe6JrG566EGOtj5j",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_13",
+            "name": "write",
+            "title": "write",
+            "kind": "edit",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c786113ffe6JrG566EGOtj5j",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_13",
+            "status": "in_progress",
+            "kind": "edit",
+            "title": "write",
+            "locations": [
+              {
+                "path": "/outside/new.txt"
+              }
+            ],
+            "rawInput": {
+              "path": "/outside/new.txt",
+              "content": "one\n"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_d5c786113ffe6JrG566EGOtj5j",
+          "toolCall": {
+            "toolCallId": "call_13",
+            "name": "write",
+            "title": "/outside/new.txt",
+            "kind": "edit",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/outside/new.txt"
+              }
+            ],
+            "rawInput": {
+              "path": "/outside/new.txt",
+              "content": "one\n"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "opencode",
+    "version": "2.4.5",
+    "name": "edit",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c7858ffffe736TQ011WfRSQX",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_20",
+            "name": "edit",
+            "title": "edit",
+            "kind": "edit",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c7858ffffe736TQ011WfRSQX",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_20",
+            "status": "in_progress",
+            "kind": "edit",
+            "title": "edit",
+            "locations": [
+              {
+                "path": "/project/kept.txt"
+              }
+            ],
+            "rawInput": {
+              "path": "/project/kept.txt",
+              "oldString": "kept",
+              "newString": "changed"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_d5c7858ffffe736TQ011WfRSQX",
+          "toolCall": {
+            "toolCallId": "call_20",
+            "name": "edit",
+            "title": "/project/kept.txt",
+            "kind": "edit",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/project/kept.txt"
+              }
+            ],
+            "rawInput": {
+              "path": "/project/kept.txt",
+              "oldString": "kept",
+              "newString": "changed"
+            },
+            "content": [
+              {
+                "type": "diff",
+                "path": "/project/kept.txt",
+                "oldText": "kept\n",
+                "newText": "changed\n"
+              }
+            ]
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "opencode",
+    "version": "2.4.5",
+    "name": "read outside",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c784f5dffey9er9qLfNfgCVI",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_23",
+            "name": "read",
+            "title": "read",
+            "kind": "read",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c784f5dffey9er9qLfNfgCVI",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_23",
+            "status": "in_progress",
+            "kind": "read",
+            "title": "read",
+            "locations": [
+              {
+                "path": "/outside/kept.txt"
+              }
+            ],
+            "rawInput": {
+              "path": "/outside/kept.txt"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_d5c784f5dffey9er9qLfNfgCVI",
+          "toolCall": {
+            "toolCallId": "call_23",
+            "name": "read",
+            "title": "/outside/kept.txt",
+            "kind": "read",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/outside/kept.txt"
+              }
+            ],
+            "rawInput": {
+              "path": "/outside/kept.txt"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "opencode",
+    "version": "2.4.5",
+    "name": "network",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c7844b7ffebX7VDMruZobotF",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_26",
+            "name": "webfetch",
+            "title": "webfetch",
+            "kind": "fetch",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c7844b7ffebX7VDMruZobotF",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_26",
+            "status": "in_progress",
+            "kind": "fetch",
+            "title": "webfetch",
+            "locations": [],
+            "rawInput": {
+              "url": "https://example.com/a?b=c",
+              "format": "text"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_d5c7844b7ffebX7VDMruZobotF",
+          "toolCall": {
+            "toolCallId": "call_26",
+            "name": "webfetch",
+            "title": "https://example.com/a?b=c",
+            "kind": "fetch",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {
+              "url": "https://example.com/a?b=c",
+              "format": "text"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "harness": "opencode",
+    "version": "2.4.5",
+    "name": "external tool",
+    "lines": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c783b2fffeAAljINajA2W4hG",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_29",
+            "name": "db_run",
+            "title": "db_run",
+            "kind": "other",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_d5c783b2fffeAAljINajA2W4hG",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_29",
+            "status": "in_progress",
+            "kind": "other",
+            "title": "db_run",
+            "locations": [],
+            "rawInput": {
+              "command": "drop",
+              "target": "users"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_d5c783b2fffeAAljINajA2W4hG",
+          "toolCall": {
+            "toolCallId": "call_29",
+            "name": "db_run",
+            "title": "db_run",
+            "kind": "other",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {
+              "command": "drop",
+              "target": "users"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

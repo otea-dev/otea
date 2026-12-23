@@ -12,6 +12,8 @@ export const SPAWNS_PROCESSES = [
   'src/e2e/**/*.test.ts',
   'src/mcp/**/*.test.ts',
   'src/app/project.test.ts',
+  // The connectors against a program of the tests, and finding the ones installed.
+  'src/harness/**/*.test.ts',
   'src/app/git-common-dir.test.ts',
   'src/app/home.test.ts',
   'src/app/migrate.test.ts',
@@ -19,6 +21,8 @@ export const SPAWNS_PROCESSES = [
   'src/server/projects.test.ts',
   'src/server/desk-only.test.ts',
   'src/server/disk.test.ts',
+  'src/server/harnesses.test.ts',
+  'src/server/held-bin.test.ts',
   'src/server/boards.test.ts',
   'src/server/drift.test.ts',
   'src/server/hub.test.ts',
