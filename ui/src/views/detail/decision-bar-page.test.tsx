@@ -251,6 +251,15 @@ describe('the decision bar on the item page', () => {
     expect(statusIn(root)).toBe('2 de 2 sin ver');
   });
 
+  it('says what was not seen once on the desk: in the bar, in its words', async () => {
+    const root = open(review(two));
+    await frames();
+    expect(statusIn(root)).toBe('2 de 2 sin ver');
+    // The page said the same count again, in other words, beside its other lines.
+    expect(root.querySelector('.said.unseen')).toBeNull();
+    expect(root.textContent).not.toContain('Sin leer uno a uno');
+  });
+
   it('asks before approving a delivery with a file marked to change, on the desk and the phone', async () => {
     for (const phone of [false, true]) {
       made = [];
