@@ -73,10 +73,11 @@
   position: relative;
   z-index: 2;
 }
-/* While it listens both borders light together, and one halo goes round the two (the box's own ring
-   would go round one). */
-:root body [data-voiced="lit"] {
-  border-color: color-mix(in oklch, var(--you) 55%, var(--rule-2));
+/* While dictation is at work both borders are quiet, and while it listens one faint halo goes round
+   the two (the box's own ring would go round one). What says the microphone is on is the red dot,
+   never a colour round the box. */
+:root body [data-voiced] {
+  border-color: color-mix(in oklch, var(--ink-3) 45%, var(--rule-2));
 }
 :root body .hb-composer[data-voiced] {
   box-shadow: 0 10px 30px -16px var(--shadow);
@@ -84,14 +85,14 @@
 :root body .bn-text[data-voiced] {
   box-shadow: none;
 }
-/* A field's own ring would go round it alone too: the halo and the lit line are its ring here (the
-   transparent outline stays for forced colours). */
+/* A field's own ring would go round it alone too: the halo and its line, darker while it has the
+   focus, are its ring here (the transparent outline stays for forced colours). */
 :root body textarea[data-voiced]:focus {
-  border-color: color-mix(in oklch, var(--you) 55%, var(--rule-2));
+  border-color: var(--ink-3);
   outline-color: transparent;
 }
 .vc-halo-ring {
-  stroke: var(--tint);
+  stroke: color-mix(in oklch, var(--ink) 7%, transparent);
   transition: opacity 240ms var(--o-drift);
 }
 .vc-strip-anchor {
@@ -155,47 +156,32 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Your lane's end and its node: the halos are the voice. */
+/* The recording dot, as any recorder has it: red and beating softly only while the microphone is on,
+   grey and still before it opens and once it is off. */
 .vc-mark {
-  position: relative;
   flex: none;
-  width: 22px;
-  height: 22px;
-}
-.vc-mark i {
-  position: absolute;
-  border-radius: 50%;
-}
-.vc-mark .vc-lane {
-  top: 13px;
-  left: 10px;
-  width: 2px;
-  height: 9px;
-  border-radius: 1px;
-  background: var(--you);
-}
-.vc-mark .vc-halo {
-  top: 2px;
-  left: 4px;
-  width: 14px;
-  height: 14px;
-  background: var(--you);
-  opacity: 0;
-}
-.vc-mark .vc-halo:nth-child(3) {
-  opacity: 0.14;
-}
-.vc-mark .vc-node {
-  top: 4px;
-  left: 6px;
-  box-sizing: border-box;
   width: 10px;
   height: 10px;
-  border: 2px solid var(--you);
-  background: var(--sheet);
+  margin-inline: 4px;
+  border-radius: 50%;
+  background: var(--ink-3);
 }
-.vc-strip:is([data-kind="preparing"], [data-kind="finishing"]) .vc-mark .vc-node {
-  border-color: var(--ink-3);
+.vc-strip:is([data-kind="loading"], [data-kind="listening"]) .vc-mark {
+  background: var(--rec);
+  animation: vc-beat 1.2s ease-in-out infinite alternate;
+}
+@keyframes vc-beat {
+  to {
+    opacity: 0.35;
+  }
+}
+:root[data-motion="reduced"] .vc-strip[data-kind] .vc-mark {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .vc-strip[data-kind] .vc-mark {
+    animation: none;
+  }
 }
 .vc-time {
   font-weight: 400;
@@ -210,24 +196,26 @@
   width: 28px;
   height: 28px;
   margin-inline-start: auto;
+  border: 1px solid color-mix(in oklch, var(--ink) 30%, transparent);
   border-radius: 50%;
-  background: var(--tint);
+  background: var(--sheet);
   -webkit-tap-highlight-color: transparent;
 }
 /* a finger's target, inside the strip */
 .vc-stop::after {
   content: "";
   position: absolute;
-  inset: -8px;
+  inset: -9px;
 }
 .vc-stop:hover {
-  background: color-mix(in oklch, var(--you) 20%, var(--sheet));
+  border-color: color-mix(in oklch, var(--ink) 55%, transparent);
+  background: var(--hov);
 }
 .vc-square {
   width: 9px;
   height: 9px;
   border-radius: 2px;
-  background: var(--you);
+  background: var(--ink);
 }
 .vc-time[hidden],
 .vc-stop[hidden] {
@@ -638,7 +626,7 @@
   .vc-mirror span {
     text-decoration-color: CanvasText;
   }
-  .vc-mark i,
+  .vc-strip .vc-mark,
   .vc-square {
     background: CanvasText;
   }

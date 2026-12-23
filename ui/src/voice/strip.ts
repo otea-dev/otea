@@ -2,7 +2,7 @@
 // corners and all, peels off it and rises, its sides going down to where the lower corners of that
 // edge begin. The message box does not change: it is drawn over the new one, so the line between
 // them is its own top border, one line for both, and one soft halo goes round the two. In it: the
-// voice's mark, the word for what is being done, the time and a way to stop; or what dictation has to
+// recording dot, the word for what is being done, the time and a way to stop; or what dictation has to
 // say (the slot). The copy moves as the lanes' cord does: the middle leads, the sides follow. A field
 // with only a line under it has that line copied downwards instead, the one line it can share. One at
 // a time on a page. Part of the app's first load: it shows from the tap.
@@ -10,7 +10,6 @@ import { t } from '../i18n/i18n.ts';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { Cord, clamp, P } from '../views/hablar/sides-cord.ts';
-import { subscribeLevel } from './hearing.ts';
 
 export type StripKind = 'preparing' | 'loading' | 'listening' | 'finishing' | 'say';
 
@@ -212,10 +211,6 @@ function build(first: Where, box: HTMLElement): Strip {
   const row = make('div', 'vc-strip-in');
   const mark = make('span', 'vc-mark');
   mark.setAttribute('aria-hidden', 'true');
-  const far = make('i', 'vc-halo');
-  const near = make('i', 'vc-halo');
-  const node = make('i', 'vc-node');
-  mark.append(make('i', 'vc-lane'), far, near, node);
   const word = make('span', 'vc-word');
   const clock = make('span', 'vc-time');
   clock.setAttribute('aria-hidden', 'true');
@@ -350,7 +345,7 @@ function build(first: Where, box: HTMLElement): Strip {
         );
       }
       // A touch apart from the box's own ground.
-      fill.style.fill = `color-mix(in oklch, var(--you) 5%, ${look.fill})`;
+      fill.style.fill = `color-mix(in oklch, var(--ink) 3%, ${look.fill})`;
       line.style.stroke = look.line;
       line.style.strokeWidth = `${bw}px`;
       halo.style.strokeWidth = `${HALO}px`;
@@ -396,35 +391,11 @@ function build(first: Where, box: HTMLElement): Strip {
     gone = true;
     cancelAnimationFrame(frame);
     clearInterval(ticking);
-    deaf();
     give();
     plain();
     anchor.remove();
     if (shown === self) shown = null;
     if (leaving === self) leaving = null;
-  };
-
-  // The mark follows the voice on a soft spring; still where motion is reduced.
-  let loud = 0;
-  let level = 0;
-  let speed = 0;
-  const deaf = still
-    ? () => undefined
-    : subscribeLevel((next) => {
-        loud = Math.max(loud, next);
-      });
-  const hear = () => {
-    speed = (speed + (loud - level) * 0.055) * 0.74;
-    level += speed;
-    loud *= 0.93;
-    const by = Math.max(0, level);
-    const shape = [1 + by * 0.75, 0.14 + by * 0.2, 1 + by * 1.35, by * 0.16, 1 + by * 0.18];
-    const [a = 1, b = 0, c = 1, d = 0, e = 1] = shape.map((v) => +v.toFixed(3));
-    near.style.transform = `scale(${a})`;
-    near.style.opacity = `${b}`;
-    far.style.transform = `scale(${c})`;
-    far.style.opacity = `${d}`;
-    node.style.transform = `scale(${e})`;
   };
 
   const step = () => {
@@ -446,7 +417,6 @@ function build(first: Where, box: HTMLElement): Strip {
       height = needs;
       room = makeRoom(box, anchor, height, below);
     }
-    if (!still) hear();
     draw(now);
   };
 
@@ -488,7 +458,7 @@ function build(first: Where, box: HTMLElement): Strip {
       if (kind !== 'say') word.textContent = t(WORD[kind]);
       clock.hidden = kind !== 'listening' && kind !== 'loading';
       stop.hidden = kind === 'finishing' || kind === 'say';
-      // While it listens both borders light together.
+      // While it listens the halo goes round both boxes.
       lit = kind === 'listening' || kind === 'loading' || kind === 'finishing';
       box.dataset.voiced = lit ? 'lit' : '';
       tick();

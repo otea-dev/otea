@@ -1,8 +1,10 @@
 // The whole tap of dictation in a real browser, on a narrow phone and on the desk: one tap starts
 // it and it goes on listening, a second box rises over the message box, which does not change (same
 // place, same size, drawn over the new one; a thread at its foot stays there), the words land in it,
-// and a second tap ends it and leaves nothing behind. Chrome's fake microphone speaks; the model is a
-// stand-in (`ear=fake`, main.tsx). Exit code 1 on the first thing that does not hold.
+// and a second tap ends it and leaves nothing behind. And its look: the microphone on is one red dot
+// that beats (still where motion is reduced), red is said of nothing else, and neither the box, its
+// halo nor the stop button is blue. Chrome's fake microphone speaks; the model is a stand-in
+// (`ear=fake`, main.tsx). Exit code 1 on the first thing that does not hold.
 //
 //   node scripts/toast-check/dictation-check.mjs
 //
@@ -14,7 +16,58 @@ const SIZES = [
   { name: 'phone 390', width: 390, height: 844, phone: true },
   { name: 'phone 360', width: 360, height: 640, phone: true },
   { name: 'desk', width: 1280, height: 860, phone: false },
+  { name: 'desk dark, still', width: 1280, height: 860, phone: false, dark: true, still: true },
 ];
+
+// What the strip and the box are painted with, as red, blue or neither (runs in the page).
+function paint() {
+  const strip = document.querySelector('.vc-strip:not([data-leaving])');
+  const box = document.querySelector('.hb-composer');
+  const ink = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const hue = (colour) => {
+    ink.clearRect(0, 0, 1, 1);
+    ink.fillStyle = colour;
+    ink.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ink.getImageData(0, 0, 1, 1).data;
+    if (a === 0) return 'none';
+    if (r > g * 1.8 && r > b * 1.8) return 'red';
+    return b - r > 30 ? 'blue' : 'neutral';
+  };
+  const mark = strip.querySelector('.vc-mark');
+  const stop = strip.querySelector('.vc-stop');
+  const dot = () => ({
+    colour: hue(getComputedStyle(mark).backgroundColor),
+    // what each animation changes
+    moves: mark
+      .getAnimations()
+      .map((a) =>
+        [...new Set(a.effect.getKeyframes().flatMap((k) => Object.keys(k)))]
+          .filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k))
+          .join(),
+      ),
+  });
+  const kind = strip.dataset.kind;
+  const on = dot();
+  // Red is only for «the microphone is on»: not while it gets ready, nor once it is off.
+  const off = ['preparing', 'finishing'].map((each) => {
+    strip.dataset.kind = each;
+    return { kind: each, ...dot() };
+  });
+  strip.dataset.kind = kind;
+  return {
+    on,
+    off,
+    parts: strip.querySelectorAll('.vc-mark, .vc-mark *').length,
+    word: strip.querySelector('.vc-word').textContent,
+    box: hue(getComputedStyle(box).borderTopColor),
+    halo: hue(getComputedStyle(strip.querySelector('.vc-halo-ring')).stroke),
+    stop: [
+      hue(getComputedStyle(stop).backgroundColor),
+      hue(getComputedStyle(stop.querySelector('.vc-square')).backgroundColor),
+    ],
+    stopEdge: getComputedStyle(stop).borderTopWidth,
+  };
+}
 
 function measure() {
   const rect = (el) => el?.getBoundingClientRect();
@@ -56,6 +109,8 @@ try {
       hasTouch: size.phone,
       isMobile: size.phone,
       permissions: ['microphone'],
+      colorScheme: size.dark ? 'dark' : 'light',
+      reducedMotion: size.still ? 'reduce' : 'no-preference',
     });
     const page = await context.newPage();
     await page.goto(`${server.url}?scene=hablar&ear=fake${size.phone ? '&phone=1' : ''}`);
@@ -65,6 +120,7 @@ try {
     await page.click('.hb-composer .vc-mic');
     await page.waitForTimeout(4000);
     const during = await page.evaluate(measure);
+    const look = await page.evaluate(paint);
     // The person writes on until the box grows a line or two: it goes on listening.
     await page.locator('.hb-composer textarea').focus();
     await page.keyboard.type(' y algo que escribo yo mismo'.repeat(4));
@@ -87,6 +143,22 @@ try {
       after.left !== 0 && 'the strip stayed',
       after.boxBottom !== before.boxBottom && 'the box stayed moved',
       !after.value.includes('mundo entero.') && `the words were lost (${after.value})`,
+      !look.word && 'no words for what it does',
+      look.parts !== 1 && `the mark is ${look.parts} elements, not one dot`,
+      look.on.colour !== 'red' && `the dot is ${look.on.colour} with the microphone on`,
+      size.still && look.on.moves.length > 0 && 'the dot moves where motion is reduced',
+      !size.still &&
+        look.on.moves.join() !== 'opacity' &&
+        `the dot does not beat by its opacity alone (${look.on.moves.join() || 'still'})`,
+      ...look.off.map(
+        (d) =>
+          (d.colour === 'red' || d.moves.length > 0) &&
+          `the dot says the microphone is on while ${d.kind} (${d.colour}, ${d.moves.join()})`,
+      ),
+      look.box === 'blue' && 'the box is blue while it listens',
+      look.halo === 'blue' && 'the halo is blue',
+      look.stop.includes('blue') && `the stop button is blue (${look.stop.join()})`,
+      look.stopEdge !== '1px' && `the stop button has no thin border (${look.stopEdge})`,
     ].filter(Boolean);
     console.log(`${size.name}: ${wrong.length === 0 ? 'ok' : wrong.join('; ')}`);
     failed += wrong.length;
