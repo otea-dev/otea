@@ -14,6 +14,7 @@ import {
 } from './agent-draft.ts';
 import {
   addBoard,
+  discardDraft,
   ensureRequestsBoard,
   getBoardRecord,
   listBoardSummaries,
@@ -25,7 +26,7 @@ import {
   saveDraft,
 } from './boards.ts';
 import { BOARD_JSON_SCHEMA } from './draft-request.ts';
-import { evidenceFile } from './evidence.ts';
+import { attachEvidence, evidenceFile } from './evidence.ts';
 import { checkGate } from './gates.ts';
 import { createItem, getItem, moveItem, showItem, updateItem } from './items.ts';
 import { itemNextText, nextFor } from './next.ts';
@@ -442,6 +443,61 @@ describe('an agent drafting a board', () => {
       published: true,
     });
     expect(itemNextText(ctx, getItem(ctx, item, now), 'kiln')).not.toContain('otea board draft');
+  });
+
+  it('says nothing of a draft for a file named board.json that reads as no board', () => {
+    const ctx = project();
+    // A Pedido with no draft, holding a file of the agent's that only shares the draft's name.
+    const { board, item } = requestAgentDraft(
+      ctx,
+      { name: 'Planchas', need: 'x', agent: 'kiln', lang: 'es' },
+      now,
+    );
+    discardDraft(ctx, board.id, now);
+    const file = join(dirs[dirs.length - 1] ?? '', 'board.json');
+    writeFileSync(file, '{ "size": "A3", "boards": 2 }');
+    attachEvidence(ctx, { id: item, path: file, actor: kiln, channel: 'cli' }, now);
+
+    const shown = showItem(ctx, item, { actor: kiln, channel: 'cli' }, now).board;
+    expect(shown?.draftGone).toBeUndefined();
+  });
+
+  // The page's bar says what is true of a Pedido that still waits with no board left to read. A
+  // publish taken back is one more: the draft is in Studio again, no longer on this Pedido.
+  it('says no draft is on a Pedido left open with none: published apart, discarded or undone', () => {
+    const ctx = project();
+    const handedIn = (name: string) => {
+      const { board, item } = requestAgentDraft(
+        ctx,
+        { name, need: 'x', agent: 'kiln', lang: 'es' },
+        now,
+      );
+      const draft = getBoardRecord(ctx, board.id).draft?.definition;
+      if (!draft) throw new Error('no draft');
+      submitAgentDraft(
+        ctx,
+        { id: item, text: JSON.stringify(agentFile(draft)), actor: kiln, channel: 'cli' },
+        now,
+      );
+      return { board: board.id, item };
+    };
+    const shown = (item: string) => showItem(ctx, item, { actor: kiln, channel: 'cli' }, now).board;
+    const apart = handedIn('Criaturas');
+    const dropped = handedIn('Lanzamientos');
+    const undone = handedIn('Hornadas');
+    expect(shown(apart.item)?.draftGone).toBeUndefined();
+
+    publishBoard(ctx, apart.board, { moves: {}, by: you }, now);
+    discardDraft(ctx, dropped.board, now);
+    publishBoard(ctx, undone.board, { moves: {}, by: you }, now);
+    restoreBoard(ctx, undone.board, { version: null, by: you }, now);
+    expect(getBoardRecord(ctx, undone.board).draft).toMatchObject({ requestItem: null });
+
+    for (const { item } of [apart, dropped, undone]) {
+      expect(getItem(ctx, item, now).turn).toBe('human');
+      expect(shown(item)?.request).toBeUndefined();
+      expect(shown(item)?.draftGone).toBe(true);
+    }
   });
 
   it('reopens the Pedido it closed when the publish is undone, its draft back on it', () => {

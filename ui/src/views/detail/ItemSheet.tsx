@@ -53,7 +53,8 @@ import { Acts, actsModeOf } from './Acts.tsx';
 import {
   BranchLine,
   branchNoticeCount,
-  DraftRequestLine,
+  DraftInstructions,
+  DraftLine,
   type DropChoice,
   DropDialog,
   HandChecklist,
@@ -477,6 +478,19 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     options && ways && ways.ways.length > 0 ? { pick: options, ways: ways.ways } : undefined;
   const actsMode = picking ? 'pick' : mode;
   const actsPlan = picking && ways ? ways.rest : plan;
+  // A draft that arrived and waits to be read: the bar's main button opens it in Studio, where it is
+  // published. It decides nothing here.
+  const draft = block?.request;
+  const reviewDraft =
+    item.turn === 'human' &&
+    draft?.arrived &&
+    !draft.published &&
+    actsMode === 'moves' &&
+    !actsPlan.primary &&
+    app.session.canConfigure &&
+    !app.phone
+      ? studioHash({ kind: 'board', board: draft.board })
+      : undefined;
   const steps = onBoard ? onBoard.route.steps : type ? routeSteps(type) : [];
   const ci = onBoard ? onBoard.route.ci : type ? routeIndex(type, item.state, facts.visited) : 0;
   // Its holder is no longer connected, and the lease alone keeps it (P7-R3-10).
@@ -1248,7 +1262,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               requestSummary={firstField ? requestLine(String(item.fields[firstField] ?? '')) : ''}
               blocked={live ? <BlockedBand rows={waits} now={now} approving={approving} /> : null}
               onRead={onRead}
+              draft={
+                draft ? (
+                  <DraftLine request={draft} turn={item.turn} canConfigure={false} onPhone />
+                ) : null
+              }
               bar={{
+                gone: block?.draftGone,
                 unseen: barUnseen,
                 required: barRequired,
                 notes: reviewComments.length,
@@ -1385,6 +1405,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       required={barRequired}
       askingLine={askingLine}
       settle={careful.clear}
+      reviewDraft={reviewDraft}
+      gone={block?.draftGone}
       dock={dock}
     />
   );
@@ -1486,12 +1508,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     merge,
     waits: landsAfterText(item.landsAfter),
   };
-  const draftEl = block?.request ? (
-    <DraftRequestLine
-      request={block.request}
-      canConfigure={!!app.session.canConfigure && !app.phone}
-    />
-  ) : null;
+  const draftEl = draft && !draft.published ? <DraftInstructions request={draft} /> : null;
   const marksOn = inRound ? handed.marks : NO_MARKS;
   // What the person must do leads when it is a question, a stuck item or one set aside; the thread
   // and the checklists stand under it.
@@ -1515,6 +1532,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           <h1 className="headline" data-c>
             {item.title}
           </h1>
+          {draft ? (
+            <DraftLine
+              request={draft}
+              turn={item.turn}
+              canConfigure={!!app.session.canConfigure && !app.phone}
+              inBar={!!reviewDraft}
+            />
+          ) : null}
           {links ? <PartOfLine parent={links.parent} /> : null}
           <FromTurns turns={item.fromMessages} />
           <FromBandeja from={item.fromBandeja} />

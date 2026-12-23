@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import { bytesOf, DEFAULT_MODEL, isModel, LIGHT_MODEL, MODELS, type ModelId } from './catalog.ts';
 import { type Engine, EngineError, type Listening, type ListeningEvents } from './engine.ts';
-import { publishHearing, publishHeld, publishLevel, publishLost } from './hearing.ts';
+import { publishHearing, publishHeld, publishLost } from './hearing.ts';
 import { LiveSession, type Part } from './live.ts';
 import { dropPress, type Press, settlePress, startPress, subscribePress } from './press.ts';
 import { type Mic, openMic } from './recorder.ts';
@@ -359,7 +359,6 @@ export function createDictation(deps: Deps) {
         (samples) => {
           // While it finishes, only the last samples the microphone held still come.
           if (!current() || (state.kind !== 'listening' && state.kind !== 'finishing')) return;
-          publishLevel(samples);
           live?.feed(samples);
         },
         () => {

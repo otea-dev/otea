@@ -206,7 +206,7 @@ describe.each([
   ['light', light],
   ['dark', dark],
 ])('the route lines in %s', (_theme, t) => {
-  it.each(['--lane', '--lane-lit', '--closed'])(
+  it.each(['--lane', '--lane-lit', '--closed', '--rec'])(
     '%s reads at 3:1 or more on the page and the sheet',
     (token) => {
       for (const name of ['ground', 'sheet']) {
