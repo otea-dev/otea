@@ -1,4 +1,4 @@
-import { compareDiagrams, type DiagramChange, type DiagramDoc } from './diagram.ts';
+import { compareDiagrams, type DiagramChange, type DiagramDoc, pairedEdges } from './diagram.ts';
 
 // What a new version of a diagram did to the ids of the one before. What the person did to a box
 // (its place, its looks) is kept by its id, so a box that only got another id is followed where
@@ -94,6 +94,41 @@ function withBoxIds(doc: DiagramDoc, ids: ReadonlyMap<string, string>): DiagramD
       return { ...edge, id, from, to };
     }),
   };
+}
+
+type Arrow = DiagramDoc['edges'][number];
+
+// The arrow of the new version that each earlier one still is, for what the person did to it (`was`
+// with the followed boxes under their new ids). An id of its own names it. Where ids only count the
+// arrows (a Mermaid file), it is one between the same two boxes with the same words: the only one
+// with them in both versions, or else, their order telling them apart, while as many go from the one
+// box to the other and as many of those have the words.
+export function sameArrows(was: DiagramDoc, now: DiagramDoc): Map<Arrow, Arrow> {
+  if (was.from !== 'mermaid' && now.from !== 'mermaid') return pairedEdges(was, now);
+  const between = (a: Arrow, b: Arrow) => a.from === b.from && a.to === b.to;
+  const alike = (a: Arrow, b: Arrow) => between(a, b) && a.label === b.label;
+  const taken = new Set<Arrow>();
+  const found = new Map<Arrow, Arrow>();
+  // With the same line first.
+  for (const lined of [true, false])
+    for (const then of was.edges) {
+      if (found.has(then)) continue;
+      const is = now.edges.find(
+        (e) => !taken.has(e) && alike(then, e) && (!lined || then.style === e.style),
+      );
+      if (!is) continue;
+      found.set(then, is);
+      taken.add(is);
+    }
+  const count = (doc: DiagramDoc, of: Arrow, same: typeof alike) =>
+    doc.edges.filter((e) => same(of, e)).length;
+  for (const [then, is] of found) {
+    const [had, has] = [count(was, then, alike), count(now, is, alike)];
+    const sole = had === 1 && has === 1;
+    if (!sole && !(had === has && count(was, then, between) === count(now, is, between)))
+      found.delete(then);
+  }
+  return found;
 }
 
 export function sinceFacts(before: DiagramDoc, after: DiagramDoc): SinceFacts {

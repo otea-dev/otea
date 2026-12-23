@@ -21,6 +21,36 @@ export type MadeFor = {
 };
 export type KeptHand = Hand & MadeFor;
 
+// What a shape of an arrow is made for, but for where its boxes stand.
+export type Made = Omit<MadeFor, 'places'>;
+
+export function madeFor(
+  arrows: readonly { id: string; from: string; to: string; label?: string | undefined }[],
+): Map<string, Made> {
+  const pair = ({ from, to }: { from: string; to: string }) => JSON.stringify([from, to]);
+  const among = new Map<string, number>();
+  for (const a of arrows) among.set(pair(a), (among.get(pair(a)) ?? 0) + 1);
+  return new Map(
+    arrows.map((a) => [
+      a.id,
+      { ends: [a.from, a.to], words: a.label ?? '', among: among.get(pair(a)) ?? 1 },
+    ]),
+  );
+}
+
+// An id that only says which arrow it is among those between the same two boxes (a Mermaid file's
+// `a->b`, `a->b#2`).
+export const countedArrow = (id: string, [from, to]: readonly [string, string]): boolean =>
+  id === `${from}->${to}` || id.startsWith(`${from}->${to}#`);
+
+// The same arrow a shape was made for: between the same boxes and, where its id only counts it,
+// with the same words and as many of them.
+export function sameArrow(id: string, made: Made, now: Made): boolean {
+  const [from, to] = now.ends;
+  if (made.ends[0] !== from || made.ends[1] !== to) return false;
+  return !countedArrow(id, now.ends) || (made.words === now.words && made.among === now.among);
+}
+
 // The most stretches a path is kept with.
 export const MAX_VIA = 40;
 // The most arrows shaped by hand on one diagram.

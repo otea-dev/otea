@@ -12,16 +12,19 @@ import {
   type Hand,
   type HandPath,
   MAX_VIA,
+  type Made,
   type MadeFor,
+  madeFor,
   type Port,
+  sameArrow,
 } from '../../../src/core/diagram-hand.ts';
 import { type Positions, type Rect, spotOf } from './layout.ts';
 import type { Point } from './model.ts';
 import type { Shaped } from './route.ts';
 import type { Side } from './shapes.ts';
 
-export type { Hand, HandPath, Port };
-export { MAX_VIA };
+export type { Hand, HandPath, Made, Port };
+export { MAX_VIA, madeFor, sameArrow };
 
 // The least a stretch runs out of a box before it may turn (the automatic router's own least).
 const STUB = 10;
@@ -450,24 +453,7 @@ export function carried(
   return out;
 }
 
-// What a shape of an arrow is made for, but for where its boxes stand.
-export type Made = Omit<MadeFor, 'places'>;
-
-export function madeFor(
-  arrows: readonly { id: string; from: string; to: string; label?: string | undefined }[],
-): Map<string, Made> {
-  const pair = ({ from, to }: { from: string; to: string }) => JSON.stringify([from, to]);
-  const among = new Map<string, number>();
-  for (const a of arrows) among.set(pair(a), (among.get(pair(a)) ?? 0) + 1);
-  return new Map(
-    arrows.map((a) => [
-      a.id,
-      { ends: [a.from, a.to], words: a.label ?? '', among: among.get(pair(a)) ?? 1 },
-    ]),
-  );
-}
-
-// The same, with the boxes standing there; nothing where one of them has no place yet.
+// What a shape of an arrow is made for, with the boxes standing there; nothing where one of them has no place yet.
 export function madeAt(made: Made | undefined, at: Readonly<Positions>): MadeFor | undefined {
   if (!made) return undefined;
   const [a, b] = made.ends.map((node) => spotOf(at, node));
@@ -477,15 +463,6 @@ export function madeAt(made: Made | undefined, at: Readonly<Positions>): MadeFor
     y: Math.round(y * 10) / 10,
   });
   return { ...made, places: [tenths(a), tenths(b)] };
-}
-
-// The same arrow a shape was made for: between the same boxes and, where its id only says which one
-// of those it is (a Mermaid file's `a->b`, `a->b#2`), with the same words and as many of them.
-export function sameArrow(id: string, made: Made, now: Made): boolean {
-  const [from, to] = now.ends;
-  if (made.ends[0] !== from || made.ends[1] !== to) return false;
-  const counted = id === `${from}->${to}` || id.startsWith(`${from}->${to}#`);
-  return !counted || (made.words === now.words && made.among === now.among);
 }
 
 // Both its boxes carried together: the whole shape goes with them.

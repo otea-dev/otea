@@ -12,6 +12,7 @@ import { handInOf } from '../app/hand-in.ts';
 import { handoffItem, sendBackItem } from '../app/next.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { creatures, step } from '../core/board/testing.ts';
+import type { KeptHand } from '../core/diagram-hand.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { selectEvidence } from '../store/queries.ts';
 import { COMMANDS } from './commands.ts';
@@ -398,9 +399,9 @@ describe('the second round of a diagram', () => {
   });
 
   // An arrow the person shaped by hand: its path, made for these boxes where they stand.
-  const bent = {
+  const bent: Pick<KeptHand, 'path'> = {
     path: { from: { side: 'r', at: 0 }, to: { side: 'l', at: 0 }, via: [10] },
-  } as const;
+  };
   const places: [{ x: number; y: number }, { x: number; y: number }] = [
     { x: 1, y: 2 },
     { x: 40, y: 50 },
@@ -506,6 +507,8 @@ describe('the second round of a diagram', () => {
     inProject((project) =>
       expect(shapesOf(project, 'flow.mmd')).toEqual({
         'api->db': kept(['api', 'db'], 0.8, 'writes', 1),
+        // No arrow has this id now: what it was stays for the version before.
+        'api->db#2': kept(['api', 'db'], 0.8, 'writes', 2),
       }),
     );
   });
