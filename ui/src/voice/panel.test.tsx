@@ -46,7 +46,8 @@ it('announces the state and the firm phrases, never the clock or provisional wor
   );
   await settle();
   await press(page.root.querySelector('.vc-mic'));
-  for (let i = 0; i < 400 && !document.querySelector('.vc-strip .vc-time'); i++) await settle();
+  // The strip stands from the tap; the microphone is open once it says it listens.
+  for (let i = 0; i < 400 && !live().includes('Escuchando'); i++) await settle();
   await turns();
   await act(async () => fake.speak());
   await turns();
