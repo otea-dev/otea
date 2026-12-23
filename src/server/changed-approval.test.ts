@@ -119,6 +119,16 @@ describe('approving an item with a changed file in the round under review', () =
     expect(approved.status).toBe(200);
   });
 
+  // A page opened before the update cannot say it: only reloading it helps, so the refusal says so.
+  it('tells a page that cannot say it to reload', async () => {
+    const forward = approval(await page());
+    change();
+
+    const refused = await call(`/api/items/${id}/move`, { to: forward.to });
+    const { error } = (await refused.json()) as { error: { message: string } };
+    expect(error.message).toContain(`Reload the page, then open ${id} again`);
+  });
+
   it('can still be sent back, with nothing shown', async () => {
     const before = await page();
     change();
