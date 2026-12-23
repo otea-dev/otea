@@ -512,19 +512,33 @@ export function RequestChangedLine({ changed }: { changed?: RequestChanged | und
 // The board a Pedido asks an agent to draft, in one line under the title: its name, where the draft
 // stands and, where Studio is open to this browser and the decision bar has no button for it
 // (`inBar`), a way to it. Once publishing it closed the Pedido, the board it published.
+// «It arrived, publish it» is said only while the Pedido is the person's turn (`turn`): sent back
+// it is an agent's, and closed with the draft unpublished, the draft is only still in Studio.
 export function DraftLine({
   request,
+  turn,
   canConfigure,
   onPhone = false,
   inBar = false,
 }: {
   request: DraftRequest;
+  turn: Item['turn'];
   canConfigure: boolean;
   // A phone that cannot publish this draft: it is read and published on the computer.
   onPhone?: boolean;
   inBar?: boolean;
 }) {
   const link = canConfigure && !inBar;
+  const stands =
+    turn === 'none'
+      ? 'bi.request.stillInStudio'
+      : !request.arrived
+        ? 'bi.request.waiting'
+        : turn === 'agent'
+          ? 'bi.request.agentTurn'
+          : onPhone
+            ? 'bi.request.onComputer'
+            : 'bi.request.arrived';
   return (
     <p className="relln bi-draftline" data-c>
       <Icon name="board" />
@@ -536,13 +550,7 @@ export function DraftLine({
         {request.published ? null : (
           <>
             {' · '}
-            {t(
-              !request.arrived
-                ? 'bi.request.waiting'
-                : onPhone
-                  ? 'bi.request.onComputer'
-                  : 'bi.request.arrived',
-            )}
+            {t(stands)}
           </>
         )}
         {link ? (

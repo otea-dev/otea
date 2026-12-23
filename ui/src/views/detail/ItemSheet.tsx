@@ -482,6 +482,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // published. It decides nothing here.
   const draft = block?.request;
   const reviewDraft =
+    item.turn === 'human' &&
     draft?.arrived &&
     !draft.published &&
     actsMode === 'moves' &&
@@ -1261,7 +1262,11 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               requestSummary={firstField ? requestLine(String(item.fields[firstField] ?? '')) : ''}
               blocked={live ? <BlockedBand rows={waits} now={now} approving={approving} /> : null}
               onRead={onRead}
-              draft={draft ? <DraftLine request={draft} canConfigure={false} onPhone /> : null}
+              draft={
+                draft ? (
+                  <DraftLine request={draft} turn={item.turn} canConfigure={false} onPhone />
+                ) : null
+              }
               bar={{
                 gone: block?.draftGone,
                 unseen: barUnseen,
@@ -1530,6 +1535,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           {draft ? (
             <DraftLine
               request={draft}
+              turn={item.turn}
               canConfigure={!!app.session.canConfigure && !app.phone}
               inBar={!!reviewDraft}
             />

@@ -1,11 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isClosed, positionOf } from '../core/board/engine.ts';
-import { readDefinition } from '../core/board/schema.ts';
+import { parseDefinition, readDefinition } from '../core/board/schema.ts';
 import type { Lang } from '../core/board/templates.ts';
 import { activeLease } from '../core/lease.ts';
 import { findBoard, findDraft, findVersion, listBoards } from '../store/boards.ts';
 import { findItem, type ItemRecord, selectEvents, selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
+import { evidenceFile } from './evidence.ts';
 
 // A Pedido an agent drafts a board on ("Que lo esboce un agente"): the board waiting on it, and how
 // the agent hands its draft in. The person's words stay the Pedido's field; how to hand it in is
@@ -79,16 +81,29 @@ export function draftRequestOf(
   return publishedRequestOf(ctx, item);
 }
 
-// A Pedido that had a board handed in and has no draft left, nor a publish that closed it: the board
-// was published with the Pedido left open, or the draft was discarded. The page says so (the caller
-// asks only when there is no draftRequestOf).
+// A Pedido that had a board handed in and has no draft now, nor a publish that closed it: the board
+// was published with the Pedido left open (and perhaps undone, which gives the Pedido no draft
+// back), or the draft was discarded. The page says only that it has none (the caller asks only when
+// there is no draftRequestOf).
 export function draftGoneOf(ctx: Context, item: ItemRecord): boolean {
   if (isClosed(positionOf(item.state))) return false;
   const requests = listBoards(ctx.db).find(({ builtin }) => builtin);
   if (requests?.collection !== item.collection) return false;
   return selectEvidence(ctx.db, item.id).some(
-    ({ filename, actor }) => filename === DRAFT_FILENAME && actor.kind === 'agent',
+    ({ filename, actor, sha256 }) =>
+      filename === DRAFT_FILENAME && actor.kind === 'agent' && readsAsBoard(ctx, sha256),
   );
+}
+
+// Any file can be named board.json; only one that reads as a board was a draft of one.
+function readsAsBoard({ dataDir }: Context, sha256: string): boolean {
+  if (dataDir === undefined) return false;
+  try {
+    const text = readFileSync(evidenceFile(dataDir, sha256), 'utf8').replace(/^\uFEFF/, '');
+    return parseDefinition(JSON.parse(text)).ok;
+  } catch {
+    return false;
+  }
 }
 
 // The board drafts an agent began and has not handed in yet, each with its Pedido and the agent

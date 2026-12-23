@@ -14,7 +14,7 @@ const request: DraftRequest = {
 };
 
 const render = (shown = request, canConfigure = true) =>
-  renderToStaticMarkup(<DraftLine request={shown} canConfigure={canConfigure} />);
+  renderToStaticMarkup(<DraftLine request={shown} turn="human" canConfigure={canConfigure} />);
 
 describe('the board a Pedido drafts', () => {
   it('names the board, says it waits, and links to its draft in Studio', () => {
