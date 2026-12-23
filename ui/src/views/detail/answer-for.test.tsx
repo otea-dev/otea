@@ -112,7 +112,8 @@ describe('the line about who will see the answer', () => {
   });
 
   const ANYONE = 'Tu respuesta queda en el ítem: la lee quien lo tome.';
-  const { answerFor: _to, lease: _lease, ...unheld } = question;
+  const { answerFor: _to, ...base } = question;
+  const unheld: ItemView = { ...base, lease: null };
   const bySol: ItemView = {
     ...unheld,
     asks: { question: 1, by: 'sol', text: '¿Por precio o por nombre?', at: ago(5) },
@@ -142,8 +143,7 @@ describe('the line about who will see the answer', () => {
 
   it('says the assistant asked, not the holder it asked for, and that the holder goes on', () => {
     const item: ItemView = {
-      ...bySol,
-      answerOpen: undefined,
+      ...unheld,
       asks: { question: 1, by: 'sol', for: 'quill', text: '¿Con IVA?', at: ago(5) },
       answerFor: 'quill',
       lease: { holder: 'quill', expiresAt: new Date(NOW + 600_000).toISOString() },

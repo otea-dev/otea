@@ -71,9 +71,10 @@ describe('whom the person’s answer is for, as the desk is told', () => {
 
   it('the asker ran nothing and Otea freed the item: nobody known, then who takes it', () => {
     ask();
+    clock = at(1);
     answer();
     for (let seconds = 0; seconds <= 90; seconds += 5) {
-      clock = at(0) + seconds * 1000;
+      clock = at(1) + seconds * 1000;
       freeUnreadAnswers(project, now);
     }
     expect(reader()).toEqual({ open: true, asked: 'ana' });

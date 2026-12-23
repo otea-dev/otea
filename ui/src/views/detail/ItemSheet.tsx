@@ -34,6 +34,7 @@ import {
   answererLeft,
   assistantHere,
   goneHolder,
+  openAnswer,
   speakingOf,
   unheard,
   unheardLead,
@@ -517,21 +518,28 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   );
   // An item nobody will bring an agent to says so in its header too, not only below (P8-R2-7).
   const silentHere = unheard(item, app.agents, now);
-  // Where an answer is for one agent, the sentence speaks of that one (B19).
+  // Where an answer is for one agent, the sentence speaks of that one, and where none is known to
+  // have it, of none (B19).
   const heardFrom = speakingOf(app.agents, item.answerFor);
   const answererGone = answererLeft(app.agents, item.answerFor);
+  const openHeard: ReturnType<typeof openAnswer> =
+    answererGone === undefined
+      ? openAnswer(app.agents, item.answerOpen)
+      : { kind: 'left', agents: [answererGone] };
   const standText = silentHere ? (
     <>
       {standWords}{' '}
-      {answererGone !== undefined
-        ? t('listen.left', { agent: answererGone })
-        : unheardLead(
-            workingAgents(heardFrom, app.all, now, item.collection),
-            heardFrom,
-            item.id,
-            assistantHere(app.assistant),
-            item.collection,
-          )}
+      {openHeard?.kind === 'left'
+        ? t('listen.left', { agent: openHeard.agents[0] ?? '' })
+        : openHeard
+          ? t('listen.anyone')
+          : unheardLead(
+              workingAgents(heardFrom, app.all, now, item.collection),
+              heardFrom,
+              item.id,
+              assistantHere(app.assistant),
+              item.collection,
+            )}
     </>
   ) : (
     standWords

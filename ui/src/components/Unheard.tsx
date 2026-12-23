@@ -44,6 +44,12 @@ export function Unheard({
         {t('listen.left', { agent: hearing.agents[0] ?? '' })}
       </p>
     );
+  if (hearing.kind === 'anyone')
+    return (
+      <p className={className} role="status" data-unheard="calm">
+        {t('listen.anyone')}
+      </p>
+    );
   if (hearing.kind === 'working')
     return (
       <p className={className} role="status" data-unheard="calm">
