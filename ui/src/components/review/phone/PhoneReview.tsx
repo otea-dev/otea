@@ -219,7 +219,11 @@ function Body({
   // ---- what is on the screen ----
   // The files drawn right now, by how many views hold each.
   const drawn = useRef(new Map<number, number>());
+  // Those a view said it could not show whole (a diff with a file past the limit), until drawn.
+  const shut = useRef(new Set<number>());
+  const cannot = useCallback((id: number) => void shut.current.add(id), []);
   const showing = useCallback((id: number) => {
+    shut.current.delete(id);
     drawn.current.set(id, (drawn.current.get(id) ?? 0) + 1);
     return () => {
       const left = (drawn.current.get(id) ?? 1) - 1;
@@ -640,8 +644,9 @@ function Body({
     }
     said(sending, text, { id, state: left.kind });
     drop(target);
-    // A note on a file its card cannot show does not make it seen.
-    if (!cant.has(sending.item.key)) see([sending.evidence.id].filter((e) => roundFiles.has(e)));
+    // A note on a file its card or its view cannot show does not make it seen.
+    const seenNow = [sending.evidence.id].filter((e) => roundFiles.has(e) && !shut.current.has(e));
+    if (!cant.has(sending.item.key)) see(seenNow);
     setComposer(null);
     return null;
   };
@@ -709,6 +714,7 @@ function Body({
     size: (item, label) =>
       setSizes((was) => (was[item.key] === label ? was : { ...was, [item.key]: label })),
     showing,
+    cannot,
     unseen: (id) => marked.some((h) => h.evidence === id && h.changed && !h.mark.seen),
     renderFile,
     focus,

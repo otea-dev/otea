@@ -555,6 +555,19 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
           {rv('code.sameFold', { count: same.length, prior })}
         </button>
       ) : null}
+      {/* Folded away as unchanged and too large to draw: said, since it was never on the screen. */}
+      {(hasPrior && onlyNew && scanned ? same : []).map((e) => {
+        const size = tooLarge(e);
+        return size === undefined ? null : (
+          <p key={e.path} className="rv-wait">
+            {cw('code.tooLargeSame', {
+              path: e.path,
+              mb: (size / (1024 * 1024)).toFixed(1),
+              prior,
+            })}
+          </p>
+        );
+      })}
       {source.gone.length > 0 ? (
         <section className="rv-gone" aria-label={cw('code.goneFiles', { n: prior })}>
           <h4>{cw('code.goneFiles', { n: prior })}</h4>
