@@ -18,13 +18,31 @@ export const watchDrawn = (on: () => void): (() => void) => {
 };
 export const drawnVersion = (): number => version;
 
+// The keys of each picture's copies, oldest first. Two are kept: two surfaces may hold different
+// marks for a moment, and one copy would be drawn over and over between them.
+const byUrl = new Map<string, string[]>();
+
+function hold(url: string, key: string): void {
+  const keys = byUrl.get(url) ?? [];
+  keys.push(key);
+  for (const old of keys.splice(0, keys.length - 2)) {
+    const copy = copies.get(old);
+    if (copy) URL.revokeObjectURL(copy);
+    copies.delete(old);
+  }
+  byUrl.set(url, keys);
+}
+
 async function draw(key: string, url: string, name: string, marks: PictureMarks): Promise<void> {
   try {
     const response = await fetch(url);
     if (!response.ok) return;
     const file = new File([await response.blob()], name);
     const marked = { name, marking: markingOf(marks), before: 0 };
-    copies.set(key, URL.createObjectURL(await burned(file, name, marked, true)));
+    const drawn = await burned(file, name, marked, true);
+    // Let go of while it was being drawn.
+    if (!copies.has(key)) return;
+    copies.set(key, URL.createObjectURL(drawn));
     version += 1;
     for (const on of watchers) on();
   } catch {
@@ -41,6 +59,7 @@ export function drawnUrl(
   const copy = copies.get(key);
   if (copy === undefined) {
     copies.set(key, null);
+    hold(url, key);
     void draw(key, url, filename, marks);
   }
   return copy ?? url;
