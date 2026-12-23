@@ -1,15 +1,19 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { officialType } from '../derive/fixtures.ts';
+import { type App, AppTestProvider } from '../app/context.tsx';
+import { ago, NOW, officialType } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
-import { type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
+import { type Mounted, mount, press, settle, stubServer, typeInto } from '../test-dom.tsx';
 import type { Evidence, ItemEvent, ItemView, LayoutEntry } from '../types.ts';
+import { ItemSheet } from '../views/detail/ItemSheet.tsx';
 import { EvidenceModule } from './evidence/EvidenceModule.tsx';
 import { EvidenceReader } from './evidence/EvidenceViewer.tsx';
+import { keepEvidenceText } from './evidence/TextViews.tsx';
 import { RoundsModule } from './RoundsModule.tsx';
 import { Blind } from './review/Blind.tsx';
 import { type ReviewApi, ReviewContext } from './review/context.tsx';
 import type { ReviewItem } from './review/model.ts';
+import { Delivered } from './Triage.tsx';
 
 // Every place that draws a file on its own: a view that throws there takes down only that place.
 // Each view here is broken; the diff's only for the file 901.
@@ -37,6 +41,10 @@ vi.mock('./evidence/TextViews.tsx', async (original) => ({
     ),
 }));
 vi.mock('./CompareRounds.tsx', () => ({ CompareRounds: () => broke() }));
+vi.mock('../views/detail/PhoneDiff.tsx', async (original) => ({
+  ...(await original<typeof import('../views/detail/PhoneDiff.tsx')>()),
+  PhoneDiffFiles: () => broke(),
+}));
 vi.mock('../preset-words.ts', async (original) => ({
   ...(await original<typeof import('../preset-words.ts')>()),
   useBlind: () => () => true,
@@ -59,12 +67,15 @@ const file = (id: number, filename: string, over: Partial<Evidence> = {}): Evide
   channel: 'cli',
   ...over,
 });
+const DIFF = 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n';
+
 const before = file(910, 'a.png', { role: 'before', module: 'ab' });
 const after = file(911, 'b.png', { role: 'after', module: 'ab' });
 
 let page: Mounted | undefined;
 beforeEach(() => {
   setLanguage('es');
+  stubServer();
   // React says what a boundary caught: expected here.
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -72,6 +83,7 @@ afterEach(() => {
   page?.unmount();
   page = undefined;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.innerHTML = '';
   setLanguage('en');
 });
@@ -197,6 +209,77 @@ describe('a view that throws, wherever a file is drawn', () => {
     ];
     await open(beside(rounds(events, files)));
     contained('clip2.mp4');
+  });
+
+  const own = (id: number) =>
+    file(id, 'broken.diff', { actor: { kind: 'otea', name: 'otea' }, createdAt: ago(20) });
+
+  it('the diff on a Review one by one card', async () => {
+    const changes = own(930);
+    keepEvidenceText('/api/evidence/930/file', DIFF);
+    const round = { figures: [], fields: [], files: [changes], gate: undefined, pending: false };
+    await open(beside(<Delivered round={round} />));
+    contained('broken.diff');
+  });
+
+  it('what a diff changed, on the phone’s page of an item', async () => {
+    const bugs = officialType('bug-triage');
+    const event = (id: number, to: string, m: number): ItemEvent => ({
+      id,
+      type: 'transitioned',
+      actor: { kind: 'agent', name: 'kit' },
+      at: ago(m),
+      data: { from: 'accepted', to, reason: 'x' },
+    });
+    const item = {
+      id: 'CAM-3',
+      collection: 'Errores',
+      type: bugs.name,
+      title: 'El puente',
+      fields: {},
+      presetVersion: 3,
+      state: 'verify',
+      turn: 'human',
+      createdAt: ago(900),
+      updatedAt: ago(14),
+      createdBy: { kind: 'agent', name: 'kit' },
+      lease: null,
+      events: [event(1, 'fixing', 700), event(2, 'verify', 14)],
+      transitions: [],
+      relayable: [],
+      missing: [],
+      evidence: [own(931)],
+      relations: [],
+    } as unknown as ItemView;
+    const errores = { name: 'Errores', prefix: 'CAM', preset: 'bug-triage', types: [bugs] };
+    const app = {
+      connection: 'live',
+      version: 1,
+      now: NOW,
+      session: { canWrite: true, canConfigure: true, canManageDevices: true },
+      all: [],
+      collections: [errores],
+      collectionOf: () => errores,
+      agents: [],
+      feed: [],
+      route: { view: 'toca', item: 'CAM-3' },
+      phone: true,
+    } as unknown as App;
+    await open(
+      beside(
+        <AppTestProvider value={app}>
+          <ItemSheet
+            item={item}
+            full={false}
+            nav={{ prev: false, next: false }}
+            onNav={() => undefined}
+            onFull={() => undefined}
+            onClose={() => undefined}
+          />
+        </AppTestProvider>,
+      ),
+    );
+    contained('broken.diff');
   });
 
   it('a compare in the reader, with the note being typed kept', async () => {
