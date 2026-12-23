@@ -149,19 +149,34 @@ export function realRun(
     });
 }
 
+// How often, and for how long, a group just ended is signalled again.
+const AGAIN_MS = 10;
+const AGAIN_FOR_MS = 2_000;
+
 // Ends the process this started and everything it started: taskkill's tree on Windows, the process
-// group (it was made the leader of one) elsewhere.
-export function endTree(pid: number | undefined): void {
+// group (it was made the leader of one) elsewhere. macOS can miss a process that is being started
+// while the signals go out, so the group is signalled again until none of it is left.
+export function endTree(
+  pid: number | undefined,
+  kill: (pid: number, signal: NodeJS.Signals) => void = (to, signal) => process.kill(to, signal),
+  platform: NodeJS.Platform = process.platform,
+): void {
   if (pid === undefined) return;
-  if (process.platform === 'win32') {
+  if (platform === 'win32') {
     execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
     return;
   }
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    // Already gone.
-  }
+  const until = Date.now() + AGAIN_FOR_MS;
+  const signalGroup = () => {
+    try {
+      kill(-pid, 'SIGKILL');
+    } catch {
+      // None left.
+      return;
+    }
+    if (Date.now() < until) setTimeout(signalGroup, AGAIN_MS);
+  };
+  signalGroup();
 }
 
 // The terminal's version now: the `otea` of this app's own PATH, asked from a folder of ours.
