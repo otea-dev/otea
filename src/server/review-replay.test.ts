@@ -117,8 +117,9 @@ describe('what the phone sends late', () => {
     project.db.close();
   });
 
-  // A tick in the table is a choice made of one hand-in: the list says which.
-  it('lists each item that waits for the person with the hand-in its page shows', async () => {
+  // A tick in the table is a choice made of one hand-in: the list says which, of an item at its
+  // agent too, and none yet as ''.
+  it('lists each item with the hand-in its page shows', async () => {
     const listed = async () => {
       const response = await Promise.resolve(
         server.app.request(
@@ -130,12 +131,13 @@ describe('what the phone sends late', () => {
       const items = (await response.json()) as { id: string; handIn?: string }[];
       return items.find((each) => each.id === 'CRI-1')?.handIn;
     };
+    expect(await listed()).toBe('');
     handIn();
     const first = stamp().handoff;
     expect(await listed()).toBe(first);
 
     sendBack();
-    expect(await listed()).toBeUndefined();
+    expect(await listed()).toBe(stamp().handoff);
     claimItem(project, { id: 'CRI-1', actor: kiln });
     handIn();
     expect(stamp().handoff).not.toBe(first);

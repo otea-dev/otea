@@ -465,3 +465,25 @@ describe('a bulk move over an item that went to another step', () => {
     expect(document.body.textContent).toContain('ERR-1 no se movió: pasó a otro paso');
   });
 });
+
+// An item at its agent has a hand-in too, none yet included: a move of it says which was ticked.
+describe('a bulk move over an item at its agent', () => {
+  it('says that nothing had been handed in when it was ticked', async () => {
+    page = mount(
+      <AppTestProvider value={app}>
+        <Tray
+          items={[{ ...row('ERR-1'), turn: 'agent', handIn: '' }]}
+          collection={errores}
+          onUntick={() => undefined}
+          onKeep={() => undefined}
+          onClear={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+    await settle();
+    await press(buttonNamed(page.root, 'Aprobar'));
+    await runThrough(1);
+
+    expect(sent.map((one) => one.body)).toEqual([{ handoff: '', to: 'fixed' }]);
+  });
+});
