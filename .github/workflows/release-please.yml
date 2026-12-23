@@ -9,6 +9,9 @@ name: Release
 # @otea/cli on npm and opens the approval issue). Config: release-please-config.json and
 # .release-please-manifest.json. See CONTRIBUTING.md > Releasing.
 #
+# No tag or Release is made until the macOS workflow (macos.yml, run by hand) passed for what the
+# merged pull request holds: see the step «A release needs a green macOS run».
+#
 # This uses the run's GITHUB_TOKEN, so no secret is needed. Anything it creates with that token (the
 # release pull request, the tag) does not start other workflows by itself, which GitHub does on
 # purpose to avoid loops, except a workflow_dispatch. So the two steps below start what the missing
@@ -52,6 +55,18 @@ jobs:
       # The `cla` commit status on the release pull request's head (see the last step).
       statuses: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A merged release pull request is released only once the macOS workflow passed for what it
+      # merged (no pull request runs on macOS). A failure here stops the job before release-please,
+      # so no tag or Release is made: run that workflow and then this job again.
+      - name: A release needs a green macOS run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: node .github/scripts/check-macos-run.mjs
+
       - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
