@@ -177,6 +177,7 @@ function Waiting({
 }
 
 function PagedCode({ item }: { item: ReviewItem }) {
+  const { got } = useReview();
   const fileUrl = useFileUrl();
   const after = fileUrl(item.after);
   const before = item.before?.kind === 'diff' ? fileUrl(item.before) : undefined;
@@ -213,7 +214,7 @@ function PagedCode({ item }: { item: ReviewItem }) {
     return (
       <>
         <FileNotes item={item} failed />
-        <TooLarge after={item.after} before={earlier} />
+        <TooLarge after={item.after} before={earlier} onGet={got} />
       </>
     );
   return <Diff item={item} source={state} />;
@@ -282,6 +283,7 @@ const flipped = (was: ReadonlySet<string>, key: string, on: boolean): ReadonlySe
 
 function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
   const review = useReview();
+  const fileUrl = useFileUrl();
   const { entries, hasEarlier: hasPrior } = source;
   const [split, setSplit] = useState(false);
   const [onlyNew, setOnlyNew] = useState(true);
@@ -436,7 +438,12 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
   // not all in sight yet), nor while a file's lines are on their way or could not be read.
   const { showing } = review;
   const drawn = !comparing && waiting.size === 0 && failed.size === 0 && !undrawn;
-  useEffect(() => (drawn ? showing(item.after.id) : undefined), [drawn, showing, item.after.id]);
+  // A huge file folded away with the unchanged ones leaves the rest drawn, and the diff in part.
+  const part = entries.some((e) => tooLarge(e) !== undefined);
+  useEffect(
+    () => (drawn ? showing(item.after.id, part) : undefined),
+    [drawn, showing, item.after.id, part],
+  );
 
   // A note asked for from the list, or a line cited on the page: its file is opened and its line
   // brought into sight.
@@ -559,12 +566,20 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
       {(hasPrior && onlyNew && scanned ? same : []).map((e) => {
         const size = tooLarge(e);
         return size === undefined ? null : (
-          <p key={e.path} className="rv-wait">
+          <p key={e.path} className="rv-foldedrow">
             {cw('code.tooLargeSame', {
               path: e.path,
               mb: (size / (1024 * 1024)).toFixed(1),
               prior,
-            })}
+            })}{' '}
+            <a
+              className="btn quiet sm"
+              href={fileUrl(item.after)}
+              download={item.after.filename}
+              onClick={() => review.got?.(item.after.id)}
+            >
+              {cw('code.downloadDiff')}
+            </a>
           </p>
         );
       })}
@@ -680,6 +695,7 @@ function FileSection(props: FileProps) {
   const [long, setLong] = useState(false);
   const noted = props.placed.some((p) => p.earlier);
   const { tooLarge } = props;
+  const { got } = useReview();
   const opened =
     tooLarge === undefined && (open ?? (noted || (!entry.generated && !long && !entry.binary)));
   const fileUrl = useFileUrl();
@@ -758,6 +774,7 @@ function FileSection(props: FileProps) {
             className="btn quiet sm"
             href={fileUrl(props.item.after)}
             download={props.item.after.filename}
+            onClick={() => got?.(props.item.after.id)}
           >
             {cw('code.downloadDiff')}
           </a>

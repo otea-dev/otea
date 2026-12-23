@@ -78,6 +78,7 @@ export function ReviewNotices({
   notices,
   className,
   holds = false,
+  covered = false,
 }: {
   item: string;
   notices: readonly ReviewNotice[];
@@ -86,15 +87,25 @@ export function ReviewNotices({
   // a third of the screen however many there are): the set scrolls, its foot fading while there is
   // more under it, instead of each strip taking a height of its own (D-080650).
   holds?: boolean;
+  // A sheet lies over it: what it names is not on screen.
+  covered?: boolean;
 }) {
   if (notices.length === 0) return null;
-  return <NoticeSet item={item} notices={notices} className={className} holds={holds} />;
+  return (
+    <NoticeSet
+      item={item}
+      notices={notices}
+      className={className}
+      holds={holds}
+      covered={covered}
+    />
+  );
 }
 
-// While a notice that names changed files stands on the page, a move of that item says the person
+// While a notice that names changed files stands on the screen, a move of that item says the person
 // was told of them (api.ts moveItem): the server approves it no other way.
-function useShows(notices: readonly ReviewNotice[]) {
-  const shows = notices.find((notice) => notice.shows)?.shows;
+function useShows(notices: readonly ReviewNotice[], covered: boolean) {
+  const shows = covered ? undefined : notices.find((notice) => notice.shows)?.shows;
   const key = shows ? `${shows.item} ${shows.files.join(' ')}` : '';
   // biome-ignore lint/correctness/useExhaustiveDependencies: the item and its files, by value
   useEffect(() => (shows ? showsChanged(shows.item, shows.files) : undefined), [key]);
@@ -105,14 +116,16 @@ function NoticeSet({
   notices,
   className,
   holds,
+  covered,
 }: {
   item: string;
   notices: readonly ReviewNotice[];
   className: string | undefined;
   holds: boolean;
+  covered: boolean;
 }) {
   const { box, more } = useMore();
-  useShows(notices);
+  useShows(notices, covered);
   return (
     <div
       ref={holds ? box : undefined}

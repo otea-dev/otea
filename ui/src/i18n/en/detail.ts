@@ -843,6 +843,7 @@ export const detail = {
   'bi.hand.saved': 'You saved {part} of “{title}”.',
   'bi.hand.failed': '{part} was not saved. Try again.',
   'sheet.refused': 'Otea did not move it. See what is missing and try again.',
+  'sheet.seeNew': 'See what is new',
   // After a send that did not go: what was written is kept.
   'sheet.noteKept': 'It was not sent; your note is kept, open it again to send it.',
   'bi.toast.delivered': 'handed off · on to {state}',

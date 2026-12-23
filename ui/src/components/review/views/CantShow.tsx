@@ -50,10 +50,24 @@ export function CantShow({
 }
 
 // A file too large to draw here: said, with the whole of it to open, and the earlier one's too.
-export function TooLarge({ after, before }: { after: Evidence; before?: Evidence | undefined }) {
+export function TooLarge({
+  after,
+  before,
+  onGet,
+}: {
+  after: Evidence;
+  before?: Evidence | undefined;
+  // A download is counted as having the file, and the card says so.
+  onGet?: ((evidence: number) => void) | undefined;
+}) {
   const fileUrl = useFileUrl();
   const link = (file: Evidence, word: string) => (
-    <a className="btn quiet sm" href={fileUrl(file)} download={file.filename}>
+    <a
+      className="btn quiet sm"
+      href={fileUrl(file)}
+      download={file.filename}
+      onClick={() => onGet?.(file.id)}
+    >
       {word}
     </a>
   );
@@ -65,7 +79,10 @@ export function TooLarge({ after, before }: { after: Evidence; before?: Evidence
         kind="other"
         icon="attach"
         title={rv('cant.large.title')}
-        why={rv('cant.large.why', { name: after.filename, mb: megabytes(after, before) })}
+        why={rv(onGet ? 'cant.large.diff.why' : 'cant.large.why', {
+          name: after.filename,
+          mb: megabytes(after, before),
+        })}
         action={
           <div className="rv-cant-acts">
             {link(after, rv('cant.large.open'))}

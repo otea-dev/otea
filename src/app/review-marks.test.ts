@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures } from '../core/board/testing.ts';
 import { attachEvidence } from './evidence.ts';
+import { handInOf } from './hand-in.ts';
 import { createItem } from './items.ts';
 import { handoffItem } from './next.ts';
 import type { Project } from './project.ts';
@@ -66,6 +67,14 @@ describe('the marks of a review', () => {
       now,
     );
     expect(row().verdict).toBe('ok');
+  });
+
+  it('does not count a file seen for asking a change of it, nor once that is taken back', () => {
+    setReviewMark(project, { id: 'CRI-1', evidence, verdict: 'fix', actor: you }, now);
+    expect(row()).toMatchObject({ verdict: 'fix', seen_at: null });
+    expect(handInOf(project, 'CRI-1').progress).toMatchObject({ unseen: 1, fix: 1 });
+    setReviewMark(project, { id: 'CRI-1', evidence, verdict: null, actor: you }, now);
+    expect(handInOf(project, 'CRI-1').progress).toMatchObject({ unseen: 1, fix: 0 });
   });
 
   it('keeps when the verdict was given while it does not change', () => {

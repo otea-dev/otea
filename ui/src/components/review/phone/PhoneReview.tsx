@@ -222,7 +222,10 @@ function Body({
   // Those a view said it could not show whole (a diff with a file past the limit), until drawn.
   const shut = useRef(new Set<number>());
   const cannot = useCallback((id: number) => void shut.current.add(id), []);
-  const showing = useCallback((id: number) => {
+  // Those with a part too large to draw: seen by what was drawn, never recorded as opened.
+  const partial = useRef(new Set<number>());
+  const showing = useCallback((id: number, part?: boolean) => {
+    if (part) partial.current.add(id);
     shut.current.delete(id);
     drawn.current.set(id, (drawn.current.get(id) ?? 0) + 1);
     return () => {
@@ -413,7 +416,7 @@ function Body({
     const fresh = ids.filter((id) => !stood.has(id));
     if (fresh.length === 0) return;
     setStood((was) => new Set([...was, ...fresh]));
-    for (const id of fresh) onSeen?.(id);
+    for (const id of fresh) if (!partial.current.has(id)) onSeen?.(id);
   };
   const covered = !!composer || !!sheet;
   const traces = useRef(new Map<string, Trace>());
@@ -525,7 +528,8 @@ function Body({
     const looked = lookedAt(item);
     const ids = looked.length > 0 ? looked : item.files.map((f) => f.id);
     const on = ids.every((id) => fileMark(id).verdict === 'fix');
-    judge(ids, on ? null : 'fix');
+    // Seen only what was on the screen.
+    judge(ids, on ? null : 'fix', looked.length > 0 && !cant.has(item.key));
     // Flagged, the card stays open with its note.
     unfold(item.key);
     if (!on && !present.some((n) => n.item === item.key)) {
@@ -715,6 +719,7 @@ function Body({
       setSizes((was) => (was[item.key] === label ? was : { ...was, [item.key]: label })),
     showing,
     cannot,
+    got: data.got,
     unseen: (id) => marked.some((h) => h.evidence === id && h.changed && !h.mark.seen),
     renderFile,
     focus,
@@ -966,7 +971,9 @@ function Body({
       ? rv('progress.none')
       : count.unseen
         ? mv('phone.left', { count: count.unseen, total: count.total })
-        : mv('phone.seenAll');
+        : count.unshown
+          ? rv('progress.unshown', { count: count.unshown })
+          : mv('phone.seenAll');
   const warn = decide?.warn && !ask?.includes(decide.warn) ? decide.warn : undefined;
   // `rvn`: one of the page's notices beside Aprobar.
   const says: { text: string; warn?: true; rvn?: true }[] = [

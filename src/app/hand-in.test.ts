@@ -2,14 +2,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { creatures } from '../core/board/testing.ts';
+import { creatures, errores } from '../core/board/testing.ts';
 import { marksOf as markedAgainst } from '../core/pairing.ts';
 import { selectEvidence } from '../store/queries.ts';
 import { attachEvidence, evidenceFile } from './evidence.ts';
 import { handInOf, reviewSummary } from './hand-in.ts';
-import { createItem, showItem } from './items.ts';
+import { createItem, moveItem, showItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import { handoffItem, sendBackItem } from './next.ts';
+import { markOpened } from './opened.ts';
 import type { Project } from './project.ts';
 import { askQuestion } from './questions.ts';
 import { setReviewMark } from './review-marks.ts';
@@ -64,6 +65,47 @@ describe('the hand-in of a round', () => {
     for (let i = 1; i <= 9; i++) attach(`vista-${i}.png`, `vista ${i}`, 'eswamp');
     handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Dos' }, now);
   }
+
+  // A file of a diff too large to draw is on no screen: folded away as unchanged, the count must
+  // not read as if it had been.
+  it('says a file of a diff too large to draw was not shown, until the diff is opened', () => {
+    const part = (path: string, line: string) =>
+      `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1,2 @@\n keep\n+${line}\n`;
+    const big = part('src/big.js', 'x'.repeat(2 * 1024 * 1024 + 1));
+    const round = (line: string) => [
+      attach('portada.png', `portada ${line}`),
+      attach('cambios.diff', part('src/a.js', line) + big, 'ecode'),
+    ];
+    const first = round('one');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Uno' }, now);
+    sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'Otra vez' }, now);
+    claimItem(project, { id, actor: quill }, now);
+    const second = round('two');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Dos' }, now);
+    // What the review draws is marked seen: the picture, and the diff by its small file.
+    for (const { id: evidence } of second)
+      setReviewMark(project, { id, evidence, seen: true, actor: you }, now);
+
+    expect(handInOf(project, id).progress).toMatchObject({ unseen: 0, unshown: 1 });
+    expect(
+      reviewSummary(project, showItem(project, id, { actor: you, channel: 'ui' }))?.text,
+    ).toContain('1 file too large to show was not shown');
+    // Opened or downloaded in the round before: the same file, the person has it.
+    markOpened(project, { id, evidence: first[1]?.id as number, actor: you }, now);
+    expect(handInOf(project, id).progress.unshown).toBeUndefined();
+  });
+
+  it('reads no file too large to show out of a stored diff that was changed afterwards', () => {
+    const huge = (line: string) =>
+      `--- a/a\n+++ b/a\n@@ -1 +1 @@\n-uno\n+${line.repeat(2 * 1024 * 1024 + 1)}\n`;
+    const diff = attach('grande.diff', huge('y'), 'ecode');
+    attach('portada.png', 'portada');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Uno' }, now);
+    writeFileSync(evidenceFile(project.dataDir, diff.sha256), huge('z'));
+
+    // It is said changed; what it now holds is not counted as a file of the hand-in.
+    expect(handInOf(project, id).items.map((item) => item.unshown)).toEqual([undefined, undefined]);
+  });
 
   it('counts no lines of a stored diff that was changed afterwards', () => {
     const diff = attach('paso.diff', '--- a/a\n+++ b/a\n@@ -1 +1 @@\n-uno\n+dos\n', 'ecode');
@@ -205,5 +247,44 @@ describe('the hand-in of a round', () => {
     const asked = showItem(project, id, { actor: you, channel: 'ui' });
     expect(asked.turn).toBe('human');
     expect(reviewSummary(project, asked)).toBeUndefined();
+  });
+});
+
+// Nothing handed in yet says which step it was read on: a discard read at one step is not made on
+// the next.
+describe('a move between steps where nothing was handed in', () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'otea-handin-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
+
+  it('refuses a move read on the step the item left', () => {
+    const ctx = memoryContext();
+    publishAs(ctx, errores(), 'berr', now);
+    const project = projectOf(root, ctx);
+    const { id } = createItem(
+      project,
+      {
+        collection: 'Errores',
+        title: 'Cae',
+        fields: { fsteps: 'Abrir', fcat: 'cgame' },
+        actor: you,
+      },
+      now,
+    );
+    const view = () => showItem(project, id, { actor: you, channel: 'ui' });
+    const read = view().handIn as string;
+    const to = (phase: string) =>
+      view().transitions.find((t) => t.to.startsWith(phase))?.to as string;
+    moveItem(project, { id, to: to('sfix'), actor: you, channel: 'ui', handoff: read }, now);
+    expect(() =>
+      moveItem(
+        project,
+        { id, to: to('dropped__'), actor: you, channel: 'ui', reason: 'No.', handoff: read },
+        now,
+      ),
+    ).toThrow(expect.objectContaining({ details: { kind: 'moved_since', item: id } }));
+    expect(view().state).toMatch(/^sfix/);
   });
 });
