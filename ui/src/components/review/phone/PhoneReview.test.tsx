@@ -425,8 +425,9 @@ describe('the review on a phone', () => {
         decode = async () => undefined;
       },
     );
+    // Its own id: sizes are kept by file, and another test's 9 is another picture.
     const marked: Evidence = {
-      ...file(9, 'largo.png', 'l'),
+      ...file(11, 'largo.png', 'l'),
       kind: 'image',
       contentType: 'image/png',
       marks: { w: 100, h: 400, marks: [{ n: 1, x: 10, y: 300, w: 50, h: 20, text: 'Abajo' }] },
@@ -474,7 +475,7 @@ describe('the review on a phone', () => {
     expect(whole()?.querySelector('li[data-lit]')).not.toBeNull();
     await tap('.zm-go', whole);
     expect(whole()?.querySelector('[data-bare="lit"]')).not.toBeNull();
-  }, 30_000);
+  });
 
   it('counts the files left, and keeps what was judged on the server', async () => {
     await open();
