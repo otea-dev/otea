@@ -168,9 +168,10 @@ describe('a file too large to draw in the review', () => {
     );
     const cannot = vi.fn();
     const after = file(52, 'big.diff', 5 * MB, 'diff');
+    const { before: _none, ...alone } = item(after, after, 'code');
     page = mount(
       <ReviewContext.Provider value={{ ...api, cannot }}>
-        <CodeView item={{ ...item(after, after, 'code'), before: undefined }} />
+        <CodeView item={alone} />
       </ReviewContext.Provider>,
     );
     await settle();
