@@ -17,6 +17,8 @@ export type DiffEntry = {
   additions: number;
   deletions: number;
   hunks: number;
+  // The characters of its lines in the patch, both sides: a review draws no file past a size.
+  size: number;
   generated: boolean;
   why?: GeneratedWhy;
   // It has no lines to show: git says only that its bytes differ.
@@ -137,6 +139,10 @@ export function entryOf(file: DiffFile, attributes?: Attributes): DiffEntry {
     additions: file.additions,
     deletions: file.deletions,
     hunks: file.hunks.length,
+    size: file.hunks.reduce(
+      (sum, hunk) => hunk.lines.reduce((n, line) => n + line.text.length + 1, sum),
+      0,
+    ),
     generated: why !== undefined,
     ...(why === undefined ? {} : { why }),
     ...(isBinary(file) ? { binary: true as const } : {}),

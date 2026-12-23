@@ -81,10 +81,6 @@ export const phone = {
   'phone.r.delivered': 'What it delivered',
   'phone.r.newIn': 'new in round {n}',
   'phone.r.noNote': 'It left no note.',
-  'phone.r.unopened': {
-    one: 'Not opened: {n} of {total} attachment',
-    other: 'Not opened: {n} of {total} attachments',
-  },
   'phone.r.noEvidence': 'No files in this round.',
   'phone.r.pictures': 'Pictures',
   'phone.r.noPicture': 'no picture',

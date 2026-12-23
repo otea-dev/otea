@@ -397,6 +397,7 @@ export function mergedEntry(a: DiffEntry, b: DiffEntry): DiffEntry {
     additions: a.additions + b.additions,
     deletions: a.deletions + b.deletions,
     hunks: a.hunks + b.hunks,
+    size: a.size + b.size,
     ...(b.newMode ? { newMode: b.newMode } : {}),
     ...(a.binary || b.binary ? { binary: true as const } : {}),
   };

@@ -332,16 +332,6 @@ export const detail = {
   'evidence.reader.files': 'Files',
   'evidence.reader.side': 'The “{side}” side of a before and after.',
   'evidence.reader.compare': 'Compare before and after',
-  // `count` is the total: «1 of 1 attachment», never «1 of 1 attachments».
-  'evidence.reader.unopened': {
-    one: 'Not read one by one yet: {n} of {total} attachment.',
-    other: 'Not read one by one yet: {n} of {total} attachments.',
-  },
-  // After a send-back the reader holds this round's files only, and the line says so.
-  'evidence.reader.unopenedRound': {
-    one: 'Not read one by one yet: {n} of {total} attachment of this round.',
-    other: 'Not read one by one yet: {n} of {total} attachments of this round.',
-  },
   'evidence.earlier': {
     one: 'Earlier rounds and other files · {count} not in this round',
     other: 'Earlier rounds and other files · {count} not in this round',

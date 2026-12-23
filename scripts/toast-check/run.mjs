@@ -34,6 +34,9 @@ const opt = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : fallback;
 };
+// The on-screen guide is off in the fixture: its box lies over what a case taps, and it has a check
+// of its own (guide-check.mjs).
+const GUIDE_OFF = '&off=1';
 const only = opt('only', '').split(',').filter(Boolean);
 const sizesWanted = opt('size', '').split(',').filter(Boolean);
 const out = resolve(opt('out', join(tmpdir(), 'otea-toast-check')));
@@ -336,7 +339,7 @@ async function runCase(browser, base, c, size) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
   try {
-    await page.goto(`${base}?scene=${c.scene}&phone=${size.phone ? 1 : 0}`);
+    await page.goto(`${base}?scene=${c.scene}&phone=${size.phone ? 1 : 0}${GUIDE_OFF}`);
     await page.waitForSelector('#layer', { state: 'attached' });
     // The first-run note about the language stands over the rail's foot: put it away, as a person does.
     const gotIt = page.getByRole('button', { name: 'Entendido' });
@@ -423,7 +426,7 @@ async function staysCase(browser, base, size) {
   const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h } });
   const page = await ctx.newPage();
   try {
-    await page.goto(`${base}?scene=hablar&phone=0`);
+    await page.goto(`${base}?scene=hablar&phone=0${GUIDE_OFF}`);
     await page.waitForSelector('#layer', { state: 'attached' });
     const gotIt = page.getByRole('button', { name: 'Entendido' });
     if (await gotIt.isVisible({ timeout: 1500 }).catch(() => false)) await gotIt.click();
@@ -450,7 +453,7 @@ async function dwellCase(browser, base, how, size = { w: 1366, h: 768 }) {
   const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h } });
   const page = await ctx.newPage();
   try {
-    await page.goto(`${base}?scene=hablar&phone=0`);
+    await page.goto(`${base}?scene=hablar&phone=0${GUIDE_OFF}`);
     await page.waitForSelector('#layer', { state: 'attached' });
     const gotIt = page.getByRole('button', { name: 'Entendido' });
     if (await gotIt.isVisible({ timeout: 1500 }).catch(() => false)) await gotIt.click();
@@ -497,7 +500,7 @@ async function capsuleCase(browser, base, size = { w: 1366, h: 768 }) {
   const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h } });
   const page = await ctx.newPage();
   try {
-    await page.goto(`${base}?scene=hablar&phone=0`);
+    await page.goto(`${base}?scene=hablar&phone=0${GUIDE_OFF}`);
     await page.waitForSelector('#layer', { state: 'attached' });
     const gotIt = page.getByRole('button', { name: 'Entendido' });
     if (await gotIt.isVisible({ timeout: 1500 }).catch(() => false)) await gotIt.click();

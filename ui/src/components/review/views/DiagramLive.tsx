@@ -154,6 +154,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         : asking.agent
           ? t('live.ask.toAgent', { agent: asking.agent })
           : t('live.ask.toAnyAgent'),
+    box: (target) => `diagram-ask:${id}:${file}:${keyOf(target)}`,
     words: (target) => asking.words(item, item.after, anchorOfTarget(target)),
     keep: (target, text) => asking.keep(item, item.after, anchorOfTarget(target), text),
     send: (target, text) =>

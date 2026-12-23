@@ -1977,13 +1977,6 @@
   font: 400 13px / 1.4 var(--sans);
   color: var(--warn);
 }
-.p-dock .hint.unseen {
-  font: 500 12.5px / 1.4 var(--sans);
-  color: var(--ink-2);
-}
-.p-dock .hint.unseen + .hint {
-  margin-top: 2px;
-}
 /* nobody waits in otea wait: what is pressed here waits for an agent to come back */
 .p-dock .hint.unheard {
   font: 400 12.5px / 1.45 var(--sans);
@@ -2213,10 +2206,8 @@
     gap: 6px;
     font-size: 13px;
   }
-  /* The dock's calm status lines are one line each at 320 px (the two of them took a third of the
-     screen over the page): what a screen reader gets is whole, and what is said loudly (nobody is
-     listening, a move refused) still takes the lines it needs. */
-  .p-dock .hint.unseen,
+  /* The dock's calm status line is one line at 320 px: what a screen reader gets is whole, and what
+     is said loudly (nobody is listening, a move refused) still takes the lines it needs. */
   .p-dock .hint.unheard[data-unheard="calm"] {
     overflow: hidden;
     text-overflow: ellipsis;

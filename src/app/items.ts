@@ -685,7 +685,8 @@ export function showItem(
     ...(changed === undefined ? {} : { requestChanged: changed }),
     ...(advice.length === 0 ? {} : { advice }),
     ...(carried.length === 0 ? {} : { carried }),
-    ...(item.turn === 'human' ? { handIn: handInIdOf(ctx, item) } : {}),
+    // Which hand-in the page shows, none yet ('') too: a move made on it says so.
+    handIn: handInIdOf(ctx, item),
     ...(noChange === undefined ? {} : { noChange }),
     ...(checks === undefined ? {} : { checks }),
     ...(noChecks === undefined ? {} : { noChecks }),
@@ -917,11 +918,18 @@ function assertDraftPublished(ctx: Context, id: string, closes: Closing | undefi
 
 // An approval or a send-back of a review is of the hand-off it read, never of a later one.
 export function assertSameHandIn(ctx: Context, item: ItemRecord, handoff: string): void {
-  if (handoff !== handInIdOf(ctx, item))
-    throw new OteaError(
-      'invalid_transition',
-      `Not moved ${item.id}: something else was handed in since it was read. Read it again.`,
-    );
+  if (handoff === handInIdOf(ctx, item)) return;
+  // A hand-in is named by its step: one read of a step the item left is a move, whatever was
+  // handed in on the way.
+  const read = handoff.slice(0, Math.max(0, handoff.indexOf(':')));
+  const at = positionOf(item.state);
+  const moved = read !== '' && !isClosed(at) && at.step !== read;
+  const what = moved ? 'it went to another step' : 'something else was handed in';
+  throw new OteaError(
+    'invalid_transition',
+    `Not moved ${item.id}: ${what} since it was read. Read it again.`,
+    { kind: moved ? 'moved_since' : 'handed_again', item: item.id },
+  );
 }
 
 export function moveItem(ctx: Context, input: MoveItemInput, now = systemClock): Item {
