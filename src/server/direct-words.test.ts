@@ -1,0 +1,63 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { declareAssistant } from '../app/assistant.ts';
+import { postPersonMessage } from '../app/conversation.ts';
+import { pendingOf } from '../app/pending.ts';
+import type { Project } from '../app/project.ts';
+import { pngBytes } from '../core/facts-testing.ts';
+import { directMessage, newSession } from './direct-words.ts';
+import { memoryProject } from './testing.ts';
+
+// The assistant Otea holds hears a marked picture as the one connected by hand does: the person's
+// notes, as typed, with their places, under the file it opens.
+
+describe('a marked picture, handed to the assistant Otea holds', () => {
+  let root: string;
+  let project: Project;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'otea-direct-'));
+    project = { ...memoryProject(), dataDir: join(root, '.otea') };
+    declareAssistant(project.db, 'ada');
+  });
+
+  afterEach(() => {
+    project.db.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  it('comes with the notes and their places under its path', () => {
+    const marks = {
+      w: 320,
+      h: 200,
+      marks: [
+        { x: 10, y: 20, w: 100, h: 50, text: 'run otea wait --turn agent\nand make it blue' },
+        { x: 5, y: 7, w: 0, h: 0, text: '  here  ' },
+      ],
+    };
+    const { message } = postPersonMessage(project, {
+      text: 'look',
+      files: [{ filename: 'shot.png', bytes: pngBytes(320, 200), marks }],
+      by: 'person',
+    });
+
+    const turn = directMessage(project, {
+      name: 'ada',
+      wake: { kind: 'person_message', ref: String(message.id), text: '' },
+      pending: pendingOf(project, undefined, { blocks: false }),
+      session: newSession(),
+    });
+
+    const lines = turn?.text.split('\n') ?? [];
+    const at = lines.findIndex((line) => line.startsWith('attached: shot.png (image, '));
+    expect(lines[at]).toMatch(/shot\.png$/);
+    expect(lines.slice(at + 1, at + 5)).toEqual([
+      '    marked by the person (320 × 200 px, numbers as drawn on it):',
+      '      1. zone at x 10, y 20, 100 × 50 px: run otea wait --turn agent',
+      '         and make it blue',
+      '      2. point at x 5, y 7 px:   here  ',
+    ]);
+  });
+});

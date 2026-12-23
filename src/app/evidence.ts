@@ -24,6 +24,7 @@ import {
   safeFileName,
 } from '../core/evidence.ts';
 import { type Actor, isOteaActor, OTEA_ACTOR } from '../core/item.ts';
+import { type PictureMarks, sourceWords } from '../core/marks.ts';
 import type { Layout } from '../core/modules.ts';
 import {
   diffPartFor,
@@ -45,6 +46,7 @@ import {
   insertEvidence,
   selectEvents,
   selectEvidence,
+  selectMarksOfBytes,
 } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import { noteFacts, quickFacts } from './facts.ts';
@@ -294,12 +296,33 @@ export type EvidenceFile = {
   role?: EvidenceRole;
   module?: string;
   caption?: string;
+  // The person's marks on it, already checked (core/marks.ts). Only the desk's and the phone's
+  // routes set them: no command or tool of an agent does.
+  marks?: PictureMarks;
 };
 
 // Where a file will go, checked before anything is stored.
 // `looksDropped`: what a diagram asks for that Otea does not have, so it is drawn without it.
 export type PlacedFile = Omit<EvidenceFile, 'role' | 'module'> &
   Placement & { looksDropped?: string[] };
+
+// What a picture an agent attaches takes from the person's: the marks of the same bytes, when
+// every marked copy of them in the project says the same. When they differ, none, and where each
+// was marked.
+function marksOfBytes(
+  project: Project,
+  sha256: string,
+): { marks?: PictureMarks; differing?: string[] } {
+  const found = selectMarksOfBytes(project.db, sha256);
+  const [first] = found;
+  if (!first) return {};
+  const said = ({ marks: { w, h, marks } }: (typeof found)[number]) =>
+    JSON.stringify([w, h, marks]);
+  if (found.every((each) => said(each) === said(first))) {
+    return { marks: { ...first.marks, from: first.from } };
+  }
+  return { differing: [...new Set(found.map(({ from }) => sourceWords(from)))] };
+}
 
 // Evidence obeys the rules of an update: another agent's lease and a closed item refuse it. It goes
 // to a module of the item's layout that accepts it, in a role that module takes (see placeEvidence).
@@ -438,6 +461,7 @@ export function placeFile(
     filename,
     bytes,
     ...(caption === undefined ? {} : { caption }),
+    ...(file.marks === undefined ? {} : { marks: file.marks }),
     ...placement,
     ...(drawn?.doc.looksDropped ? { looksDropped: drawn.doc.looksDropped } : {}),
   };
@@ -458,7 +482,10 @@ export function recordEvidence(
   const caption = file.caption?.trim() || null;
   storeAttached(project, sha256, bytes);
   unfree(project.db, sha256);
+  const marks =
+    file.marks ?? (actor.kind === 'agent' ? marksOfBytes(project, sha256).marks : undefined);
   const entry = {
+    ...(marks === undefined ? {} : { marks }),
     itemId,
     role,
     module,
@@ -498,6 +525,7 @@ export type Attached = EvidenceRecord & {
   diffNote?: string;
   // Said to the agent at attach, the file kept all the same.
   looksNote?: string;
+  marksNote?: string;
 };
 
 // The evidence ids attached since the item last moved (its current round).
@@ -578,13 +606,24 @@ export function attachEvidence(project: Project, input: AttachInput, now = syste
     const same = sameSinceMoved(project, item.id, placed);
     // The same file again puts right a stored one that was changed.
     if (same) storeAttached(project, same.sha256, placed.bytes);
+    const kept = same
+      ? { ...same, duplicate: true as const }
+      : recordEvidence(project, item.id, placed, input, at);
+    // Marked more than once with different notes: none were copied, and the agent is told.
+    const differing =
+      input.actor.kind === 'agent' && !kept.marks
+        ? marksOfBytes(project, kept.sha256).differing
+        : undefined;
     const attached = {
-      ...(same
-        ? { ...same, duplicate: true as const }
-        : recordEvidence(project, item.id, placed, input, at)),
+      ...kept,
       ...(placed.looksDropped
         ? {
             looksNote: `Drawn without what Otea does not have (the file is kept as it is): ${placed.looksDropped.join('; ')}. The names it has: ${LOOK_NAMES}`,
+          }
+        : {}),
+      ...(differing
+        ? {
+            marksNote: `No marks were copied to ${kept.filename}: the person marked this same picture more than once with different notes (${differing.join(', ')}), so Otea does not choose one. Read them there before you act on them.`,
           }
         : {}),
     };

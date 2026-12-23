@@ -50,6 +50,14 @@ export const voice = {
   'voice.send.failed':
     'Nothing was sent: what you said last could not be written. Send again to send what is there.',
   'voice.held': 'What you said last is not written yet.',
+  'voice.keep.left': 'Not saved: you left the box before the words were in.',
+  'voice.keep.stalled': 'Not saved yet: your computer is not answering. The box stays as it is.',
+  'voice.keep.writing':
+    'Not saved yet: the last words are still being written. Save again when they are in.',
+  'voice.keep.held':
+    'Not saved yet: what you said last is not written yet. Try again, or close or discard that notice to save without it.',
+  'voice.keep.failed':
+    'Not saved yet: what you said last could not be written. Save again to keep what is there.',
   'voice.lost.words': 'Part of what you said last may not be written.',
   'voice.ended': 'Dictation ended',
   'voice.stopDictating': 'Stop dictating',

@@ -14,6 +14,8 @@ import { Icon } from '../../../kit/Icon.tsx';
 import { reduced } from '../../../motion/reduced.ts';
 import type { Evidence } from '../../../types.ts';
 import { inPercent } from '../../annotate/spot.ts';
+import { useMarkLink } from '../../mark/link.tsx';
+import { numberAt } from '../../mark/marks.ts';
 import { Camera } from '../../viewer/camera.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
 import { diffAsync } from '../../viewer/diff.ts';
@@ -74,6 +76,10 @@ type Result = {
 // What Space presses on its own when the keyboard is on it: never the view's then.
 const pressable = (el: HTMLElement): boolean =>
   !!el.closest?.('button, a[href], summary, [role="button"]');
+
+// Pin ids of the person's marks: below those of the notes, a range for the taps and one for the light.
+const HIT = -1000;
+const LIT = -2000;
 
 const MAX_PIXELS = 9_000_000;
 // The band at the foot of the desk's view where the zoom stands.
@@ -399,6 +405,44 @@ export function PictureView({
   // ---- notes ----
   const notes = review.notesOf(item);
   const ev = (after ?? before)?.evidence;
+  // The person's own marks, where their notes are listed beside the picture (the phone): each number
+  // is tapped to reach its note, and the one picked there is lit.
+  const link = useMarkLink();
+  const seenSide = compact && side === 'before' ? before : (after ?? before);
+  const theirs = link ? seenSide?.evidence.marks : undefined;
+  const litMark = theirs?.marks.find((m) => m.n === link?.picked?.n);
+  const litRef = useRef<HTMLSpanElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each tap, once drawn
+  useEffect(() => {
+    if (link?.picked?.from !== 'list' || !litMark || !ready) return;
+    if (compact) {
+      // Never returned: a browser may answer with a promise, and React would call it as a cleanup.
+      litRef.current?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    // With room around it, so a point is not shown at the closest zoom.
+    const around = 160;
+    camera.show({
+      x: Math.max(0, litMark.x - around),
+      y: Math.max(0, litMark.y - around),
+      w: litMark.w + around * 2,
+      h: litMark.h + around * 2,
+    });
+  }, [link?.picked, ready]);
+  // Where each number is drawn on their picture, and the place picked, lit under them.
+  const numbers = theirs ? theirs.marks.map((m) => ({ ...m, ...numberAt(theirs, m) })) : [];
+  const theirPins: Pin[] = [
+    ...(litMark
+      ? [{ id: LIT - litMark.n, n: 0, bare: 'lit' as const, on: true, rect: litMark }]
+      : []),
+    ...numbers.map(({ n, x, y, text }) => ({
+      id: HIT - n,
+      n: 0,
+      bare: 'hit' as const,
+      rect: { x, y, w: 0, h: 0 },
+      label: `${mv('phone.goNote', { n })}: ${text}`,
+    })),
+  ];
   const pinsFor = (which: 'before' | 'after'): Pin[] => {
     const out: Pin[] = [];
     const page = variant.after?.page ?? variant.before?.page;
@@ -444,6 +488,8 @@ export function PictureView({
       if (found && showsOn(found.side) === which)
         out.push({ id: -1, n: notes.length + 1, on: true, rect: found.rect });
     }
+    // A card draws its own (below): the whole view takes theirs with the rest.
+    if (!compact && which === 'after') out.unshift(...theirPins);
     return out;
   };
 
@@ -785,10 +831,24 @@ export function PictureView({
             <button
               type="button"
               className="rv-card-img"
-              onClick={() => review.openFull?.(item)}
+              // A tap on a number goes to its note; anywhere else opens the whole view.
+              onClick={(e) => {
+                const hit = (e.target as Element).closest('[data-mark]');
+                if (hit) link?.pick(Number(hit.getAttribute('data-mark')), 'picture');
+                else review.openFull?.(item);
+              }}
               aria-label={mv(both ? 'phone.openCompare' : 'phone.open')}
             >
               <img src={shownSide.src} alt={shownSide.name} decoding="async" />
+              {litMark ? <span ref={litRef} className="zm-lit" style={percent(litMark)} /> : null}
+              {numbers.map(({ n, x, y }) => (
+                <span
+                  key={n}
+                  className="zm-hit"
+                  data-mark={n}
+                  style={{ left: `${(x / content.w) * 100}%`, top: `${(y / content.h) * 100}%` }}
+                />
+              ))}
               {tells && outlined && size
                 ? changes.map((zone) => (
                     <span
@@ -978,6 +1038,7 @@ export function PictureView({
           marking={marking}
           onMark={mark}
           onPin={(id) => {
+            if (id < HIT && id > LIT) return link?.pick(HIT - id, 'picture');
             // The note's own file: one of an earlier round is read, never written again.
             const n = notes.find((x) => x.id === id);
             const file = n?.evidence === before?.evidence.id ? before?.evidence : ev;

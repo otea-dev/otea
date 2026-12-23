@@ -1,0 +1,779 @@
+/* Marks on an attached picture (components/mark): the thumbnail that opens it, and the editor, whose
+   stage, pins and note box are the review's own (viewer.css, review.css). */
+
+/* ---- the thumbnail ---- */
+.zm-thumb {
+  position: relative;
+  flex: none;
+  display: grid;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+/* A finger's size, around a small picture. */
+.zm-thumb::after {
+  content: "";
+  position: absolute;
+  inset: -7px -2px;
+}
+.zm-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border: 1px solid var(--rule-2);
+  border-radius: 9px;
+  background: var(--sheet);
+  color: var(--ink-2);
+  font: 600 11px / 1 var(--mono);
+}
+.zm-badge .ic {
+  width: 10px;
+  height: 10px;
+}
+.zm-thumb[data-marked] .zm-badge {
+  border-color: transparent;
+  background: var(--you);
+  color: var(--on-you);
+}
+.zm-thumb:hover .intake-thumb {
+  box-shadow: 0 0 0 2px var(--you);
+}
+
+/* The phone's item capture shows its photo at its own size. */
+.capture .cap-photo .intake-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
+/* ---- the editor ---- */
+.zm-dialog .pin {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--dlg-top) - var(--dlg-foot));
+  overflow: hidden;
+  padding: 0;
+}
+.zm {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.zm-board {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: calc(100% - var(--kb, 0px));
+}
+.zm-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.zm-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 19px / 1.2 var(--serif);
+  color: var(--ink);
+}
+.zm-nav,
+.zm-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: 400 12px var(--mono);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.zm-undo .ic,
+.zm-tools .btn .ic {
+  margin-right: 6px;
+}
+.zm-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.zm-work {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.zm-room {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.zm-room .vw-embed:not([data-phone]) {
+  position: absolute;
+}
+.zm-failed {
+  position: absolute;
+  inset: 40% 24px auto;
+  text-align: center;
+}
+.zm-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rule);
+  font: 500 13px / 1.4 var(--sans);
+  color: var(--ink);
+}
+.zm-kept {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+.zm-kept h2,
+.zm-kept p {
+  margin: 0;
+}
+.zm-kept textarea {
+  width: 100%;
+  resize: vertical;
+}
+.zm-kept-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.zm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--rule);
+}
+.zm-mark[aria-pressed="true"] {
+  background: var(--you);
+  color: var(--on-you);
+  border-color: transparent;
+}
+.zm-tools .zm-hint {
+  flex: 1;
+  min-width: 160px;
+  margin: 0;
+  font: 400 12.5px / 1.35 var(--sans);
+  color: var(--ink-3);
+}
+
+/* The note's box lies over the picture, away from the mark it is about. */
+.zm-note {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.zm-note[data-at="top"] {
+  top: 12px;
+  bottom: auto;
+}
+.zm-note .rv-composer {
+  position: static;
+  translate: none;
+  width: min(540px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+.zm-note .rv-composer-acts .vc-mic {
+  flex: none;
+}
+
+/* ---- the marks in words ---- */
+.zm-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 10px;
+  border-left: 1px solid var(--rule);
+}
+.zm-list h3 {
+  margin: 0 8px 8px;
+  font: 500 15px var(--serif);
+  color: var(--ink);
+}
+.zm-list p {
+  margin: 0 8px;
+  font: 400 italic 14px var(--serif);
+  color: var(--ink-3);
+}
+.zm-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.zm-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  border-radius: 10px;
+}
+.zm-list li[data-on] {
+  background: var(--well);
+}
+.zm-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 10px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: 400 15px / 1.45 var(--serif);
+  text-align: left;
+  cursor: pointer;
+}
+.zm-row i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--you);
+  color: var(--on-you);
+  font: 600 11px var(--mono);
+  font-style: normal;
+}
+.zm-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.zm-list li > .btn {
+  flex: none;
+  margin-top: 4px;
+}
+
+/* ---- the marks on the picture can be taken and pulled ---- */
+.vw-pin[data-hand] {
+  touch-action: none;
+  cursor: move;
+}
+.vw-pin[data-hand]:focus-visible {
+  outline: calc(3px * var(--inv, 1)) solid var(--ink);
+  outline-offset: calc(2px * var(--inv, 1));
+}
+.vw-grip-c {
+  position: absolute;
+  width: calc(28px * var(--inv, 1));
+  height: calc(28px * var(--inv, 1));
+}
+.vw-grip-c::after {
+  content: "";
+  position: absolute;
+  inset: calc(8px * var(--inv, 1));
+  border: calc(2px * var(--inv, 1)) solid var(--you);
+  border-radius: 50%;
+  background: var(--sheet);
+}
+.vw-grip-c[data-grip="nw"] {
+  left: calc(-15px * var(--inv, 1));
+  top: calc(-15px * var(--inv, 1));
+  cursor: nwse-resize;
+}
+.vw-grip-c[data-grip="ne"] {
+  right: calc(-15px * var(--inv, 1));
+  top: calc(-15px * var(--inv, 1));
+  cursor: nesw-resize;
+}
+.vw-grip-c[data-grip="sw"] {
+  left: calc(-15px * var(--inv, 1));
+  bottom: calc(-15px * var(--inv, 1));
+  cursor: nesw-resize;
+}
+.vw-grip-c[data-grip="se"] {
+  right: calc(-15px * var(--inv, 1));
+  bottom: calc(-15px * var(--inv, 1));
+  cursor: nwse-resize;
+}
+@media (pointer: coarse) {
+  .vw-grip-c {
+    width: calc(44px * var(--inv, 1));
+    height: calc(44px * var(--inv, 1));
+  }
+  .vw-grip-c::after {
+    inset: calc(15px * var(--inv, 1));
+  }
+  .vw-grip-c[data-grip="nw"],
+  .vw-grip-c[data-grip="sw"] {
+    left: calc(-23px * var(--inv, 1));
+  }
+  .vw-grip-c[data-grip="ne"],
+  .vw-grip-c[data-grip="se"] {
+    right: calc(-23px * var(--inv, 1));
+  }
+  .vw-grip-c[data-grip="nw"],
+  .vw-grip-c[data-grip="ne"] {
+    top: calc(-23px * var(--inv, 1));
+  }
+  .vw-grip-c[data-grip="sw"],
+  .vw-grip-c[data-grip="se"] {
+    bottom: calc(-23px * var(--inv, 1));
+  }
+}
+
+/* ---- the phone: the picture, the tools under the thumb, the notes below ---- */
+@media (max-width: 720px) {
+  .zm-head {
+    gap: 4px;
+    padding: 8px 8px 8px 12px;
+  }
+  .zm-head h2 {
+    font-size: 16px;
+  }
+  .zm-undo span {
+    display: none;
+  }
+  .zm-undo .ic {
+    margin: 0;
+  }
+  .zm-head .btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .zm-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .zm-work {
+    flex: 1;
+  }
+  .zm-tools {
+    justify-content: center;
+  }
+  .zm-tools .btn {
+    min-height: 44px;
+  }
+  .zm-tools .zm-hint {
+    order: -1;
+    flex-basis: 100%;
+    text-align: center;
+  }
+  .zm-zoom {
+    display: none;
+  }
+  .zm-list {
+    flex: none;
+    max-height: 24dvh;
+    padding: 6px 6px 8px;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .zm-list h3 {
+    display: none;
+  }
+  .zm-list li > .btn {
+    min-width: 44px;
+    min-height: 44px;
+    margin-top: 0;
+  }
+  /* A finger's room between one cross and the next. */
+  .zm-list li + li {
+    margin-top: 8px;
+  }
+  /* On the narrowest phones the picture's name has a row of its own. */
+  @media (max-width: 360px) {
+    .zm-head {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .zm-head h2 {
+      flex-basis: 100%;
+    }
+  }
+  /* Delete, the mic, Cancel and Save share one row, and wrap on the narrowest phones. */
+  .zm-note .rv-composer-acts {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .zm-note .rv-composer-acts .btn {
+    padding-inline: 10px;
+  }
+  /* While a note is written the picture and the box have the room over the keyboard. */
+  .zm-board[data-writing] .zm-list,
+  .zm-board[data-writing] .zm-tools {
+    display: none;
+  }
+}
+
+/* ---- the notes of a marked picture, to read, under it ---- */
+.zm-notes {
+  text-align: start;
+}
+.zm-notes ol {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.zm-notes li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.zm-n {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--you);
+  color: var(--on-you);
+  font: 600 11px / 1 var(--mono);
+}
+/* Their words as they typed them, lines and all; a long one without a space still wraps. */
+.zm-t {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.zm-from {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* In the readers of an item's files the notes stand under the picture, and scroll when many. */
+.rv-content > .zm-notes,
+.rvp-full > .zm-notes {
+  flex: none;
+  max-height: 28%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 16px 10px;
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+}
+.rvp-full > .zm-notes {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+/* On a card they stand over the picture, so a long one is not gone through to reach them. */
+.rvp-body > .zm-notes {
+  max-height: 30vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 14px 10px;
+  border-bottom: 1px solid var(--rule);
+}
+/* A note and its number on the picture point at each other. */
+.zm-go {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.zm-notes li[data-lit] {
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--you) 14%, transparent);
+}
+.rvp-card .zm-hit {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+}
+.rvp-card .zm-lit {
+  position: absolute;
+  box-sizing: border-box;
+  min-width: 24px;
+  min-height: 24px;
+  border: 3px solid var(--you);
+  border-radius: 6px;
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--you) 35%, transparent);
+  pointer-events: none;
+}
+.vw-pin[data-zone][data-bare="lit"],
+.vw-pin[data-bare="lit"] {
+  border: calc(3px * var(--inv, 1)) solid var(--you);
+  box-shadow: 0 0 0 calc(4px * var(--inv, 1)) color-mix(in oklab, var(--you) 35%, transparent);
+  background: none;
+  pointer-events: none;
+}
+.vw-pin:not([data-zone])[data-bare="hit"] {
+  /* biome-ignore lint/complexity/noImportantStyles: over the point pin's own size (review.css) */
+  width: calc(44px * var(--inv, 1)) !important;
+  /* biome-ignore lint/complexity/noImportantStyles: over the point pin's own size (review.css) */
+  height: calc(44px * var(--inv, 1)) !important;
+  margin: calc(-22px * var(--inv, 1)) 0 0 calc(-22px * var(--inv, 1));
+  border: 0;
+  background: none;
+}
+
+/* A marked picture and its notes take their own row among the files of a message or a note. */
+.hb-marked,
+.bn-files li:has(.zm-notes) {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.bn-files a:has(img) {
+  width: max-content;
+}
+/* A very long capture is not shrunk to a sliver: the part with its marks stands for it (part.ts),
+   said to be a part, and opened it scrolls. */
+.hb-pic[data-part],
+.bn-files a[data-part] {
+  position: relative;
+}
+.hb-pic[data-part] img {
+  width: 96px;
+  height: 150px;
+  max-width: none;
+  object-fit: cover;
+}
+.zm-part {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 3px;
+  pointer-events: none;
+}
+/* Its own ground: read over a white picture and over a dark one. */
+.zm-part b {
+  padding: 2px 5px;
+  border-radius: 99px;
+  background: var(--ink);
+  font: 600 11px / 1.2 var(--sans);
+  color: var(--sheet);
+}
+/* The side the picture goes on past: a torn line. */
+.zm-part[data-above] {
+  border-top: 3px dashed var(--ink-3);
+}
+.zm-part[data-below] {
+  border-bottom: 3px dashed var(--ink-3);
+}
+.dialog.hb-big:has(.zm-notes) img {
+  max-height: calc(100dvh - 320px);
+}
+.dialog.hb-big .hb-tall {
+  max-height: calc(100dvh - 320px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dialog.hb-big .hb-tall img {
+  max-height: none;
+  width: min(100%, 360px);
+}
+.dialog.hb-big .zm-notes {
+  max-height: 130px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---- the pencil on a picture already on an item ---- */
+.zm-keys {
+  display: contents;
+}
+/* A finger's target over the picture, the badge of the thumbnail in its middle. */
+.zm-stored {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.zm-pen .zm-stored .zm-badge {
+  position: static;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.zm-pen .zm-stored .zm-badge .ic {
+  width: 14px;
+  height: 14px;
+}
+.zm-pen .zm-stored[data-marked] .zm-badge {
+  border-color: transparent;
+  background: var(--you);
+  color: var(--on-you);
+}
+.zm-pen .zm-stored:hover .zm-badge {
+  box-shadow: 0 0 0 2px var(--you);
+}
+/* Marks that were not saved: one line at the picture's foot, beside the pencil, said until they are,
+   and the press sends them. The press takes the pencil's height, the line drawn only its own; on a
+   narrow picture it says only that they are not saved, and never grows. */
+.zm-unsaved {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 42px);
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.zm-unsaved > span {
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 500 11.5px / 1.3 var(--sans);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zm-unsaved b {
+  color: var(--warn);
+}
+.zm-pen[data-unsaved] {
+  container-type: inline-size;
+}
+/* The line with its action and the pencil beside it. */
+@container (max-width: 209px) {
+  .zm-unsaved-do {
+    display: none;
+  }
+}
+/* As wide as its picture and no more, so the pencil stands on the picture itself. */
+.ev-shot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.ev-stage > .zm-pen,
+.ev-shot > .zm-pen {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 1;
+}
+/* A very long capture on the item's page: its top, at a width it reads at, fading where it goes on.
+   The reader and the editor show it whole. */
+.ev-shot[data-crop] {
+  width: min(100%, 390px);
+}
+.ev-shot[data-crop] > .fig-open {
+  width: 100%;
+  max-height: 420px;
+  overflow: hidden;
+}
+.ev-shot[data-crop] img.ev-img {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  -webkit-mask-image: linear-gradient(#000 340px, transparent 420px);
+  mask-image: linear-gradient(#000 340px, transparent 420px);
+}
+/* The phone's item: the two cards of a row end at the same height, and the lines that may stand
+   under them start together. */
+.p-shot-cell {
+  position: relative;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  min-width: 0;
+}
+/* Over the picture's well (102px tall), never over the file's name. */
+.p-shot-cell > .zm-pen {
+  position: absolute;
+  right: 0;
+  top: 62px;
+}
+/* Under a figure of the item's page: no room of its own, over the picture's foot. */
+.figs figure > .zm-pen {
+  display: block;
+  position: relative;
+  height: 0;
+}
+.figs figure > .zm-pen > .zm-stored {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+}
+/* With marks not saved, the pencil's place is as wide as the picture: their line takes its left. */
+.ev-stage > .zm-pen[data-unsaved],
+.ev-shot > .zm-pen[data-unsaved] {
+  left: 4px;
+  display: flex;
+  justify-content: flex-end;
+}
+.p-shot-cell > .zm-pen[data-unsaved] {
+  left: 0;
+  display: flex;
+  justify-content: flex-end;
+}
+.p-shot-cell > .zm-pen > .zm-unsaved {
+  left: 4px;
+  max-width: calc(100% - 46px);
+}
+/* The wider place takes no press of the picture's between the two. */
+.zm-pen[data-unsaved] {
+  pointer-events: none;
+}
+.zm-pen[data-unsaved] > button {
+  pointer-events: auto;
+}
+.figs figure > .zm-pen > .zm-unsaved {
+  left: 4px;
+  bottom: 4px;
+  max-width: calc(100% - 50px);
+}
+.zm-seen {
+  margin: 4px 0 0;
+  color: var(--ink-3);
+}

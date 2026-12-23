@@ -181,6 +181,9 @@ export function BottomSheet({
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     const el = sheet.current;
     if (!el || !open || e.button !== 0) return;
+    // A finger on something drawn over the sheet (a dialog opened from it) reaches it through
+    // React, never through the page: it is not a pull on the sheet.
+    if (!el.contains(e.target as Node)) return;
     swallow.current = false;
     press.current = {
       id: e.pointerId,

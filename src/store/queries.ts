@@ -5,6 +5,7 @@ import { OteaError } from '../core/errors.ts';
 import type { EvidenceKind, EvidenceRole } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
 import type { Lease } from '../core/lease.ts';
+import { type MarksSource, type PictureMarks, readMarks, storedMarks } from '../core/marks.ts';
 import { modelFamily, type Profile } from '../core/profile.ts';
 import type { Relation, RelationKind } from '../core/relations.ts';
 
@@ -586,6 +587,9 @@ export type EvidenceRecord = {
   freedAt?: string;
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
+  // What the person marked on the picture (core/marks.ts), with the file or after (the newest of
+  // those, app/evidence-marks.ts); a freed file keeps them.
+  marks?: PictureMarks;
   // A diagram's boxes, where a reading added them (app/diagrams.ts `withBoxes`), for the pairing of
   // rounds (core/pairing.ts).
   boxes?: string[];
@@ -595,6 +599,8 @@ export type EvidenceRecord = {
 };
 
 type EvidenceRow = {
+  later: number | null;
+  later_marks: string | null;
   freed_at: string | null;
   trash_lived: number | null;
   id: number;
@@ -611,9 +617,11 @@ type EvidenceRow = {
   actor_kind: Actor['kind'];
   actor_name: string;
   channel: Channel;
+  marks: string | null;
 };
 
 function toEvidence(row: EvidenceRow): EvidenceRecord {
+  const marks = readMarks(row.later === null ? row.marks : row.later_marks);
   return {
     id: row.id,
     itemId: row.item_id,
@@ -630,6 +638,7 @@ function toEvidence(row: EvidenceRow): EvidenceRecord {
     channel: row.channel,
     ...(row.freed_at === null ? {} : { freedAt: row.freed_at }),
     ...(row.trash_lived === null ? {} : { trashDaysLeft: trashDaysLeft(row.trash_lived) }),
+    ...(marks === undefined ? {} : { marks }),
   };
 }
 
@@ -640,12 +649,16 @@ const EVIDENCE = `SELECT evidence.*, (
   ) AS freed_at, (
     SELECT lived FROM freed_files
     WHERE freed_files.sha256 = evidence.sha256 AND done_at IS NOT NULL AND purged_at IS NULL
-  ) AS trash_lived FROM evidence`;
+  ) AS trash_lived, (
+    SELECT max(id) FROM evidence_marks WHERE evidence_id = evidence.id
+  ) AS later, (
+    SELECT marks FROM evidence_marks WHERE evidence_id = evidence.id ORDER BY id DESC LIMIT 1
+  ) AS later_marks FROM evidence`;
 
 export function insertEvidence(db: DatabaseSync, evidence: Omit<EvidenceRecord, 'id'>): number {
   const sql = `INSERT INTO evidence (item_id, role, module, kind, filename, content_type, size,
-      sha256, caption, created_at, actor_kind, actor_name, channel)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`;
+      sha256, caption, created_at, actor_kind, actor_name, channel, marks)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`;
   const row = db
     .prepare(sql)
     .get(
@@ -662,8 +675,46 @@ export function insertEvidence(db: DatabaseSync, evidence: Omit<EvidenceRecord, 
       evidence.actor.kind,
       evidence.actor.name,
       evidence.channel,
+      storedMarks(evidence.marks),
     );
   return Number(row?.id);
+}
+
+// The marks stored on any file of these same bytes the person marked (a message, a note, an item's
+// file still on its item), each with where it was made: what a copy of the file may take.
+export function selectMarksOfBytes(
+  db: DatabaseSync,
+  sha256: string,
+): { marks: PictureMarks; from: MarksSource }[] {
+  const rows = db
+    .prepare(
+      `SELECT marks, message_id AS message, NULL AS note, NULL AS item FROM conversation_attachments
+         WHERE sha256 = :sha256 AND marks IS NOT NULL
+       UNION ALL SELECT marks, NULL, entry_id, NULL FROM bandeja_attachments
+         WHERE sha256 = :sha256 AND marks IS NOT NULL
+       UNION ALL SELECT marks, NULL, NULL, item_id FROM (
+         SELECT item_id, CASE WHEN later IS NULL THEN marks ELSE later_marks END AS marks
+           FROM (${EVIDENCE}) WHERE sha256 = :sha256 AND id NOT IN (
+             SELECT json_extract(data, '$.evidenceId') FROM events WHERE type = 'evidence_detached')
+       ) WHERE marks IS NOT NULL`,
+    )
+    .all({ sha256 }) as {
+    marks: string;
+    message: number | null;
+    note: number | null;
+    item: string | null;
+  }[];
+  return rows.flatMap((row) => {
+    const marks = readMarks(row.marks);
+    if (!marks) return [];
+    const from: MarksSource =
+      row.message !== null
+        ? { message: row.message }
+        : row.note !== null
+          ? { note: row.note }
+          : (marks.from ?? { item: String(row.item) });
+    return [{ marks, from }];
+  });
 }
 
 export function findEvidence(db: DatabaseSync, id: number): EvidenceRecord | undefined {

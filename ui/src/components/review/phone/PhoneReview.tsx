@@ -1,5 +1,6 @@
 import {
   type CSSProperties,
+  type ReactElement,
   type ReactNode,
   useCallback,
   useEffect,
@@ -39,6 +40,8 @@ import { useDictation } from '../../../voice/Dictation.tsx';
 import type { ReaderDecide, ReaderNote } from '../../evidence/EvidenceViewer.tsx';
 import { isFreed } from '../../evidence/Freed.tsx';
 import type { ReaderPick } from '../../evidence/reader-pick.ts';
+import { MarkLinked } from '../../mark/link.tsx';
+import { MarkNotes } from '../../mark/MarkNotes.tsx';
 import { type Asked, askLine, judgePress, type Left } from '../approve.ts';
 import { askAbout } from '../ask-about.ts';
 import { Blind } from '../Blind.tsx';
@@ -1203,6 +1206,15 @@ function Body({
     ...present.filter((n) => n.item === item.key).map((n) => ({ key: String(n.id), text: n.text })),
     ...unsent.filter((d) => d.item.key === item.key).map((d) => ({ key: d.target, text: d.text })),
   ];
+  const theirNotes = (item: ReviewItem) =>
+    item.after.marks ? <MarkNotes marks={item.after.marks} name={item.after.filename} /> : null;
+  // A marked picture that is there to be looked at: its numbers and its notes point at each other.
+  const linked = (item: ReviewItem, view: ReactElement) =>
+    item.after.marks && !isFreed(item.after) ? (
+      <MarkLinked key={item.key}>{view}</MarkLinked>
+    ) : (
+      view
+    );
   const card = (item: ReviewItem, at: number) => {
     const said = status(item);
     const judged = judging && round.includes(item);
@@ -1212,7 +1224,7 @@ function Body({
       review.others.includes(item) ||
       (review.folded.includes(item) && said.verdict !== 'fix');
     const folded = folds && !unfolded.has(item.key);
-    return (
+    const drawn = (
       <Card
         key={item.key}
         item={item}
@@ -1232,6 +1244,7 @@ function Body({
           unfold(item.key);
         }}
         onShows={onShows}
+        notes={theirNotes(item)}
         foot={
           judged ? (
             <>
@@ -1282,6 +1295,7 @@ function Body({
         )}
       </Card>
     );
+    return linked(item, drawn);
   };
 
   return (
@@ -1453,13 +1467,21 @@ function Body({
             ) : null}
           </div>
         </footer>
-        {fullItem ? (
-          <FullView item={fullItem} meta={meta(fullItem)} onClose={() => setFull(null)}>
-            <Blind item={fullItem} files={files} note={picks}>
-              <ItemBody key={fullItem.key} item={fullItem} compact={false} />
-            </Blind>
-          </FullView>
-        ) : null}
+        {fullItem
+          ? linked(
+              fullItem,
+              <FullView
+                item={fullItem}
+                meta={meta(fullItem)}
+                notes={theirNotes(fullItem)}
+                onClose={() => setFull(null)}
+              >
+                <Blind item={fullItem} files={files} note={picks}>
+                  <ItemBody key={fullItem.key} item={fullItem} compact={false} />
+                </Blind>
+              </FullView>,
+            )
+          : null}
 
         {sheet ? (
           <Sheet

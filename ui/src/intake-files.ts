@@ -1,5 +1,6 @@
 import type { LayoutEntry as CoreEntry } from '../../src/core/modules.ts';
 import { moduleAccepts } from '../../src/core/placement.ts';
+import type { Marking } from './components/mark/marks.ts';
 import { evidenceEntries } from './evidence.ts';
 import { language, t } from './i18n/i18n.ts';
 import type { EvidenceRole, LayoutEntry, LayoutSlot, TypeView } from './types.ts';
@@ -12,7 +13,8 @@ export const MAX_FILES = 10;
 const SLOTS: readonly LayoutSlot[] = ['evidence', 'body', 'side', 'phone'];
 
 // A file picked, dropped or pasted, before the item exists. key tells two picks of one file apart.
-export type FileDraft = { key: string; file: File; role: EvidenceRole };
+// `marking` is what the person marked on a picture (components/mark).
+export type FileDraft = { key: string; file: File; role: EvidenceRole; marking?: Marking };
 
 // The roles a file of this type can take: a type with no evidence module takes any; a compare takes
 // a before and an after, every other module single files. One role offered is no choice at all.

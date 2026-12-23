@@ -20,6 +20,8 @@ import { EvidenceReader } from '../../components/evidence/EvidenceViewer.tsx';
 import { freedWords, isFreed } from '../../components/evidence/Freed.tsx';
 import { Thumb } from '../../components/evidence/Pic.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
+import { MarksSeen } from '../../components/mark/MarksSeen.tsx';
+import { StoredMark } from '../../components/mark/StoredMark.tsx';
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
 import { ViewBoundary } from '../../components/review/views/ViewBoundary.tsx';
@@ -28,6 +30,7 @@ import { mayTryAgain, TryAgain } from '../../components/TryAgain.tsx';
 import { Unheard } from '../../components/Unheard.tsx';
 import { agoText } from '../../derive/when.ts';
 import { blindPartsOf, diffOrigin } from '../../evidence.ts';
+import { useFileUrl } from '../../evidence-files.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { TypeIcon } from '../../icons/TypeIcon.tsx';
 import { AgentMark, Button, Icon, StepPill } from '../../kit/index.ts';
@@ -277,6 +280,7 @@ function Files({
   inCard?: boolean;
 }) {
   const roleWord = useSideWord();
+  const fileUrl = useFileUrl();
   // A file's side, said only where its name does not say it already («antes.png · antes»).
   const plainly = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const side = (e: Evidence): string => {
@@ -375,28 +379,31 @@ function Files({
               {card.images.length ? (
                 <div className="p-ev">
                   {card.images.map((e) => (
-                    <button
-                      key={e.id}
-                      type="button"
-                      className="p-shot"
-                      data-ev-ids={e.id}
-                      aria-label={t('phone.r.read', { file: e.filename })}
-                      onClick={() => onRead(e.id)}
-                    >
-                      {isFreed(e) ? (
-                        <span className="ev-freed-thumb">{freedWords(e)}</span>
-                      ) : (
-                        <Thumb src={evidenceFileUrl(e.id)} name={e.filename} />
-                      )}
-                      <span className="cap">
-                        <span className="nm">
-                          {e.filename}
-                          {side(e) ? ` · ${side(e)}` : ''}
+                    <div key={e.id} className="p-shot-cell">
+                      <button
+                        type="button"
+                        className="p-shot"
+                        data-ev-ids={e.id}
+                        aria-label={t('phone.r.read', { file: e.filename })}
+                        onClick={() => onRead(e.id)}
+                      >
+                        {isFreed(e) ? (
+                          <span className="ev-freed-thumb">{freedWords(e)}</span>
+                        ) : (
+                          <Thumb src={fileUrl(e)} name={e.filename} />
+                        )}
+                        <span className="cap">
+                          <span className="nm">
+                            {e.filename}
+                            {side(e) ? ` · ${side(e)}` : ''}
+                          </span>
+                          {mark(e)}
                         </span>
-                        {mark(e)}
-                      </span>
-                      <Pin count={noted?.get(e.id)} />
-                    </button>
+                        <Pin count={noted?.get(e.id)} />
+                      </button>
+                      <StoredMark evidence={e} />
+                      <MarksSeen evidence={e} />
+                    </div>
                   ))}
                 </div>
               ) : null}

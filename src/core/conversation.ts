@@ -1,5 +1,6 @@
 import type { AnswerMode } from './board/questions.ts';
 import type { EvidenceKind } from './evidence.ts';
+import type { PictureMarks } from './marks.ts';
 
 // The conversation (0.8): the project's one chat between the person and its assistant, kept by
 // Otea. The person posts only through the desk's authenticated routes; the assistant reads and
@@ -42,6 +43,8 @@ export type MessageFile = {
   kind: EvidenceKind;
   size: number;
   sha256: string;
+  // What the person marked on the picture (marks.ts).
+  marks?: PictureMarks;
 };
 
 // How the person answered a question: tapped one of its options, wrote their own words, or left the

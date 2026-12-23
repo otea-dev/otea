@@ -6,6 +6,11 @@ import { t } from '../../i18n/i18n.ts';
 // long as the page lived, though the file was whole (D-6c1648). Here it says so in words, offers to
 // ask again, and asks again by itself when the connection returns.
 
+// A capture this much taller than wide is a whole page, not a screen: a phone's 390 x 844 is 2.2.
+const TALL = 3;
+export const isTall = (img: HTMLImageElement): boolean =>
+  img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * TALL;
+
 export function Pic({
   src,
   name,
@@ -80,6 +85,15 @@ export function Thumb({ src, name, alt = '' }: { src: string; name: string; alt?
   return failed ? (
     <span className="ev-freed-thumb">{t('evidence.broken', { file: name })}</span>
   ) : (
-    <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      // A very long capture says so: its card shows the top, not the whole as a strip.
+      onLoad={(event) =>
+        event.currentTarget.toggleAttribute('data-tall', isTall(event.currentTarget))
+      }
+    />
   );
 }

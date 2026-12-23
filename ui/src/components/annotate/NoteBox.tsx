@@ -25,6 +25,10 @@ export function NoteBox({
   onCancel,
   onRemove,
   onDraft,
+  leaveRef,
+  onKeep,
+  maxLength,
+  keeps,
 }: {
   // Names the box for dictation: its item and the place the note is about.
   name: string;
@@ -39,6 +43,13 @@ export function NoteBox({
   onRemove?: (() => void) | undefined;
   // The words as they are typed, for a host that takes them along (a send-back).
   onDraft?: ((text: string) => void) | undefined;
+  // For a host that can close the box from outside: what it holds goes to `onKeep` (empty when
+  // nothing), the words still to come with it as for «Save», and then `then` runs.
+  leaveRef?: { current: ((then: () => void) => void) | null } | undefined;
+  onKeep?: ((text: string) => void) | undefined;
+  maxLength?: number | undefined;
+  // The note is saved where it is, never sent: dictation's notices say it so.
+  keeps?: boolean | undefined;
 }) {
   const [text, setText] = useState(existing ?? '');
   const area = useRef<HTMLTextAreaElement>(null);
@@ -58,13 +69,36 @@ export function NoteBox({
   const voice = useDictation({
     field: area,
     box: name,
+    keeps: keeps === true,
     onText: (change) => write(change(held.current)),
   });
+  // What the host asked to run once the box's words are kept (`leaveRef`).
+  const after = useRef<(() => void) | null>(null);
   const save = () => {
-    if (!busy && text.trim()) onSave(text.trim());
+    const then = after.current;
+    after.current = null;
+    const said = held.current.trim();
+    if (then) {
+      onKeep?.(said);
+      then();
+    } else if (!busy && said) onSave(said);
   };
   // Pressed while it listens, it takes the words still to come along.
-  const submit = voice.sends(save);
+  const send = voice.sends(save);
+  const submit = () => {
+    after.current = null;
+    send();
+  };
+  useLayoutEffect(() => {
+    if (!leaveRef) return;
+    leaveRef.current = (then) => {
+      after.current = then;
+      send();
+    };
+    return () => {
+      leaveRef.current = null;
+    };
+  });
   const leave = (then: () => void) => () => {
     voice.cancel();
     then();
@@ -86,6 +120,7 @@ export function NoteBox({
         value={text}
         aria-label={words.label}
         placeholder={words.placeholder}
+        maxLength={maxLength}
         onChange={(e) => write(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

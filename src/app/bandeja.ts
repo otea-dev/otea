@@ -16,6 +16,8 @@ import { checkOptions, DELEGATED } from '../core/board/questions.ts';
 import { MAX_MESSAGE_CHARS, MAX_MESSAGE_FILES, messageSnippet } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
 import { evidenceTypeOf, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_MB } from '../core/evidence.ts';
+import { markLines } from '../core/marks.ts';
+import { checkMarks } from '../core/marks-check.ts';
 import type { BandejaAskFacts } from '../core/notify/signals.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
 import { timeText } from '../core/time.ts';
@@ -88,7 +90,7 @@ const MAX_NAME = 200;
 // The files as the conversation checks them (same limits), the name kept as it came.
 function checkedFiles(files: readonly MessageFileInput[]): MessageFileInput[] {
   if (files.length > MAX_MESSAGE_FILES) invalid(`Send at most ${MAX_MESSAGE_FILES} files`);
-  return files.map(({ filename, bytes }) => {
+  return files.map(({ filename, bytes, marks }) => {
     const shown = basename(filename.replaceAll('\\', '/')).trim();
     if (shown === '.' || shown === '..') invalid('Each file needs a name');
     const name = shown === '' ? 'file' : shown.slice(0, MAX_NAME);
@@ -98,7 +100,7 @@ function checkedFiles(files: readonly MessageFileInput[]): MessageFileInput[] {
         `${name} is over the ${MAX_EVIDENCE_MB} MB evidence limit`,
       );
     }
-    return { filename: name, bytes };
+    return { filename: name, bytes, ...(marks === undefined ? {} : { marks }) };
   });
 }
 
@@ -119,6 +121,7 @@ export function captureToBandeja(
   now: Clock = systemClock,
 ): { entry: BandejaEntry; replayed: boolean } {
   const files = checkedFiles(input.files ?? []);
+  const marks = checkMarks(files);
   const text = input.text.trim();
   if (text === '' && files.length === 0) invalid('A capture needs some text or a file');
   if (text.length > MAX_MESSAGE_CHARS) {
@@ -133,9 +136,10 @@ export function captureToBandeja(
             .update(
               JSON.stringify([
                 text,
-                files.map(({ filename, bytes }) => [
+                files.map(({ filename, bytes }, at) => [
                   filename,
                   createHash('sha256').update(bytes).digest('hex'),
+                  ...(marks[at] ? [marks[at]] : []),
                 ]),
               ]),
             )
@@ -156,17 +160,19 @@ export function captureToBandeja(
   const at = now();
   const id = transaction(project.db, () => {
     const made = insertEntry(project.db, { name: input.by ?? 'human', text, at, client });
-    for (const { filename, bytes } of files) {
+    for (const [n, { filename, bytes }] of files.entries()) {
       const sha256 = createHash('sha256').update(bytes).digest('hex');
       storeAttached(project, sha256, bytes);
       unfree(project.db, sha256);
       const { kind, contentType } = evidenceTypeOf(filename);
+      const marked = marks[n];
       insertEntryFile(project.db, made, {
         name: filename,
         contentType,
         kind,
         size: bytes.length,
         sha256,
+        ...(marked ? { marks: marked } : {}),
       });
     }
     return made;
@@ -813,11 +819,14 @@ export function entryText(
   agent?: string,
 ): string {
   const as = agent === undefined ? '' : ` --as ${agent}`;
-  const files = entry.attachments.map((file) => {
+  const files = entry.attachments.flatMap((file) => {
     const path = paths.get(file.id);
     const problem = problems.get(file.id);
     const where = path === undefined ? ` (no path: ${problem ?? 'not available'})` : `: ${path}`;
-    return `  attached: ${file.name} (${file.kind}, ${sizeText(file.size)})${where}`;
+    return [
+      `  attached: ${file.name} (${file.kind}, ${sizeText(file.size)})${where}`,
+      ...(file.marks ? markLines(file.marks, '    ') : []),
+    ];
   });
   const talk = entry.questions.flatMap((question) => {
     const options = (question.options ?? []).map(

@@ -136,7 +136,8 @@ export function directMessage(
       ...choiceHeads(message),
       ...(message.context === null ? [] : [viewingText(project, message.context)]),
       ...(notes.has(message.id) ? [notes.get(message.id) as string] : []),
-      ...message.attachments.map((file) => fileLine(file, got.paths, got.problems).trim()),
+      // Only the indent goes: the end of a note on the picture is the person's.
+      ...message.attachments.map((file) => fileLine(file, got.paths, got.problems).trimStart()),
     ];
   });
   const head =

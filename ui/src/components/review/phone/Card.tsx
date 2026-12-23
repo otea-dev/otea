@@ -48,6 +48,7 @@ export function Card({
   onUnfold,
   onShows,
   children,
+  notes,
   foot,
 }: {
   item: ReviewItem;
@@ -66,6 +67,8 @@ export function Card({
   // Whether the card can show its file, said as that changes.
   onShows: (item: string, shows: boolean) => void;
   children: () => ReactNode;
+  // What the person marked on the file: theirs, so it is read also when the file cannot be shown.
+  notes?: ReactNode;
   foot?: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -131,6 +134,8 @@ export function Card({
           data-pending={near ? undefined : ''}
           style={near ? undefined : { height: height.current ?? 320 }}
         >
+          {/* Over the picture: a long one is not gone through to reach them. */}
+          {notes}
           {gone ? <Unshown why={gone} round={round} /> : null}
           {drawn ? (
             <>

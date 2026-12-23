@@ -238,6 +238,19 @@ describe('the review of a hand-in', () => {
     expect(closed).toBe(1);
   });
 
+  it('shows the person’s notes under a picture they marked', async () => {
+    const [first, ...rest] = files as [Evidence, ...Evidence[]];
+    const marked: Evidence = {
+      ...first,
+      kind: 'image',
+      filename: 'foto.png',
+      contentType: 'image/png',
+      marks: { w: 100, h: 100, marks: [{ n: 1, x: 1, y: 1, w: 9, h: 9, text: 'El pie' }] },
+    };
+    await open({ decision: decide(), evidence: [marked, ...rest] });
+    expect(review().querySelector('.rv-content .zm-t')?.textContent).toBe('El pie');
+  });
+
   it('names the task on its way back and holds only the decision at the right', async () => {
     await open();
     const back = review().querySelector<HTMLButtonElement>('.rv-back');

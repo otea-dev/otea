@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import {
-  extensionOf,
   type FileDraft,
-  isImage,
   MAX_FILE_MB,
   MAX_FILES,
   shownFileName,
@@ -12,29 +10,14 @@ import {
 } from '../intake-files.ts';
 import { Button, Icon } from '../kit/index.ts';
 import type { EvidenceRole } from '../types.ts';
+import { MarkThumb } from './mark/MarkThumb.tsx';
+import { type Marking, marksOf } from './mark/marks.ts';
 
 const ROLE_LABEL = {
   single: 'intake.roleSingle',
   before: 'evidence.before',
   after: 'evidence.after',
 } as const;
-
-// A picked image shows itself; anything else shows its extension.
-export function Thumb({ file }: { file: File }) {
-  const [url, setUrl] = useState<string>();
-  const image = isImage(file.name);
-  useEffect(() => {
-    if (!image) return undefined;
-    const made = URL.createObjectURL(file);
-    setUrl(made);
-    return () => URL.revokeObjectURL(made);
-  }, [file, image]);
-  return (
-    <span className="intake-thumb" aria-hidden="true">
-      {url ? <img src={url} alt="" /> : <span className="t-cap">{extensionOf(file.name)}</span>}
-    </span>
-  );
-}
 
 type IntakeFilesProps = {
   drafts: readonly FileDraft[];
@@ -44,6 +27,7 @@ type IntakeFilesProps = {
   onAdd: (files: File[]) => void;
   onRole: (key: string, role: EvidenceRole) => void;
   onRemove: (key: string) => void;
+  onMarks: (key: string, marking: Marking) => void;
 };
 
 // The files the item is filed with: dropped, pasted (anywhere on the form) or picked. They are sent
@@ -55,6 +39,7 @@ export function IntakeFiles({
   onAdd,
   onRole,
   onRemove,
+  onMarks,
 }: IntakeFilesProps) {
   const picker = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -110,16 +95,19 @@ export function IntakeFiles({
         />
         {drafts.length > 0 ? (
           <ul className="intake-file-list">
-            {drafts.map(({ key, file, role }) => {
+            {drafts.map((draft) => {
+              const { key, file, role } = draft;
               const large = tooLarge(file);
               const offered = roles(file.name);
+              const count = marksOf(draft).length;
               return (
                 <li key={key} className="intake-file" data-error={large || undefined}>
-                  <Thumb file={file} />
+                  <MarkThumb draft={draft} drafts={drafts} disabled={disabled} onMarks={onMarks} />
                   <span className="intake-file-name">
                     <span className="mono">{shownFileName(file.name, file.lastModified)}</span>
                     <span className="t-cap">
                       {large ? t('intake.tooLarge', { mb: MAX_FILE_MB }) : sizeLabel(file.size)}
+                      {count ? ` · ${t('markup.count', { count })}` : null}
                     </span>
                   </span>
                   {offered.length > 1 ? (

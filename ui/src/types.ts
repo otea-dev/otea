@@ -11,6 +11,7 @@ import type { MergeRound } from '../../src/core/board/merge-round.ts';
 import type { RequestChanged } from '../../src/core/board/request-changed.ts';
 import type { FromMessage } from '../../src/core/conversation.ts';
 import type { FirewallView } from '../../src/core/firewall.ts';
+import type { PictureMarks } from '../../src/core/marks.ts';
 import type { Layout } from '../../src/core/modules.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import type { PendingEntry } from '../../src/core/pending.ts';
@@ -217,6 +218,15 @@ export type Evidence = {
   freedAt?: string;
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
+  // What the person marked on the picture, their notes as typed.
+  marks?: PictureMarks;
+  // On the item's page: the person may mark this picture now (they attached it, and it was stored
+  // with no marks drawn on it).
+  markable?: true;
+  // Which of the marks they put on it after it was stored are these; 0: none yet.
+  marksVersion?: number;
+  // Who has the marks they put on it after it was stored.
+  marksSeen?: { state: 'given' | 'next' | 'done'; agent: string } | { state: 'waits' | 'unread' };
   // A diagram's boxes, as the pairing of rounds reads them (src/core/pairing.ts).
   boxes?: string[];
   links?: string[];

@@ -64,6 +64,7 @@ import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
 import { markChanged } from '../app/evidence.ts';
+import { presentMarks } from '../app/evidence-marks.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
@@ -81,7 +82,7 @@ import {
 } from '../app/guide-state.ts';
 import { handInOf } from '../app/hand-in.ts';
 import { changedUnderReview, handInIds } from '../app/hand-in-rounds.ts';
-import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
+import { createItemWithEvidence } from '../app/intake.ts';
 import {
   createItem,
   getItem,
@@ -212,6 +213,7 @@ import {
   toErrorResponse,
 } from './errors.ts';
 import { serveEvidence, serveStored } from './evidence.ts';
+import { itemFilesApi } from './files-api.ts';
 import { type Harnesses, NO_HARNESSES } from './harnesses.ts';
 import { DEFAULT_PORT, isAllowedHost, isApiPath } from './hosts.ts';
 import { openProjects, type ProjectSource } from './hub.ts';
@@ -271,7 +273,6 @@ import {
   assertSignedIn,
   assertWritable,
   assistantAnswerRequest,
-  attachRequest,
   briefRequest,
   captureRequest,
   chosenAnswerRequest,
@@ -1304,6 +1305,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           files.map((file) => [
             file.filename,
             createHash('sha256').update(file.bytes).digest('hex'),
+            ...(file.marks ? [file.marks] : []),
           ]),
         ]);
         replayOf(c, project, digest);
@@ -1327,18 +1329,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         feed.notify();
         return c.json(item, 201);
       })
-      // Files the person adds to an item that exists, from its page.
-      .post(
-        '/items/:id/evidence',
-        bodyLimit({ maxSize: MAX_CREATE_BYTES, onError: tooLarge }),
-        async (c) => {
-          assertWritable(c, auth, true);
-          const files = await attachRequest(c);
-          const evidence = attachFiles(project, { id: c.req.param('id'), ...HUMAN_IN_UI }, files);
-          feed.notify();
-          return c.json(evidence, 201);
-        },
-      )
+      .route('/', itemFilesApi(project, { auth, notify: () => feed.notify(), tooLarge }))
       .get('/items/:id', (c) => {
         const id = c.req.param('id');
         let item: ReturnType<typeof showItem> & {
@@ -1386,6 +1377,8 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         // The page draws no file that is not the one handed in: it says so (read once per file,
         // again only when it changes).
         item = { ...item, evidence: markChanged(project.dataDir, item.evidence) };
+        // Which of the person's pictures they may mark, and who has what they marked.
+        item = { ...item, evidence: presentMarks(project, item, item.evidence) };
         // And beside Aprobar, while it waits for the person (hand-in-rounds.ts).
         const altered =
           item.turn === 'human'

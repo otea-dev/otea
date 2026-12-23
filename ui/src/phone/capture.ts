@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { MarksInput } from '../../../src/core/marks.ts';
 import type { LayoutEntry as CoreEntry } from '../../../src/core/modules.ts';
 import { moduleAccepts } from '../../../src/core/placement.ts';
 import type { NewFile } from '../api.ts';
@@ -203,7 +204,15 @@ export function capturePayload(
     note,
     photo,
     place,
-  }: { title: string; note: string; photo: File | null; place?: PhotoPlace | undefined },
+    marks,
+  }: {
+    title: string;
+    note: string;
+    photo: File | null;
+    place?: PhotoPlace | undefined;
+    // What was marked on the photo: it goes with the photo, whatever fields the board has.
+    marks?: MarksInput | null | undefined;
+  },
 ): { fields: Record<string, string>; files: NewFile[] } {
   const fields: Record<string, string> = { title: title.trim() };
   const into = noteField(type);
@@ -219,7 +228,14 @@ export function capturePayload(
       : photo;
   return {
     fields,
-    files: [{ file, role: at.role, ...(at.module === undefined ? {} : { module: at.module }) }],
+    files: [
+      {
+        file,
+        role: at.role,
+        ...(at.module === undefined ? {} : { module: at.module }),
+        ...(marks ? { marks } : {}),
+      },
+    ],
   };
 }
 
