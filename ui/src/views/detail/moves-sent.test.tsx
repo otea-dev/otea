@@ -278,3 +278,60 @@ describe('an answer typed to a handoff that asked', () => {
     ]);
   });
 });
+
+// The server refuses the move: something else was handed in since it was read.
+const refusing = () => {
+  const quiet = globalThis.fetch;
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    if (init.method !== 'POST') return quiet(input, init);
+    sent.push({ method: 'POST', url: String(input), body: JSON.parse(String(init.body)) });
+    return new Response(
+      JSON.stringify({
+        error: {
+          code: 'invalid_transition',
+          message: 'Not moved ERR-214: something else was handed in since it was read.',
+          details: { kind: 'handed_again', item: 'ERR-214' },
+        },
+      }),
+      { status: 409, headers: { 'content-type': 'application/json' } },
+    );
+  });
+};
+
+describe('a reason typed for Devolver on the phone, refused', () => {
+  it('keeps the sheet open with the words and says why, and gives them back once closed', async () => {
+    const shown: App = testApp({
+      collections: [errores],
+      phone: true,
+      move: (id, to, reason = '', _toast, choice, handIn) =>
+        moveItem(id, to, reason, choice, handIn),
+    });
+    page = mount(
+      <AppTestProvider value={shown}>
+        <HandedInAgain />
+      </AppTestProvider>,
+    );
+    await settle();
+    refusing();
+    await press(buttonNamed(document.body, 'Devolver…'));
+    await typeInto(document.querySelector('.p-sb-area'), 'El último lobo se queda.');
+    await press(buttonNamed(document.querySelector('.p-sb-acts') as HTMLElement, 'Devolver'));
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    const sheet = () => document.querySelector('.p-sb:not([inert])');
+    expect(sheet()).not.toBeNull();
+    expect(document.querySelector<HTMLTextAreaElement>('.p-sb-area')?.value).toBe(
+      'El último lobo se queda.',
+    );
+    expect(sheet()?.querySelector('[role="alert"]')?.textContent).not.toBe('');
+
+    await press(buttonNamed(document.querySelector('.p-sb-acts') as HTMLElement, 'Cancelar'));
+    await settle();
+    await press(buttonNamed(document.body, 'Devolver…'));
+    expect(document.querySelector<HTMLTextAreaElement>('.p-sb-area')?.value).toBe(
+      'El último lobo se queda.',
+    );
+    window.localStorage.clear();
+  });
+});

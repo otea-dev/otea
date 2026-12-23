@@ -160,3 +160,66 @@ describe('a discard with its reason on the desk', () => {
     ]);
   });
 });
+
+// The server refuses the move: something else was handed in since it was read.
+const refusing = () => {
+  const quiet = globalThis.fetch;
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    if (init.method !== 'POST') return quiet(input, init);
+    sent.push({ method: 'POST', url: String(input), body: JSON.parse(String(init.body)) });
+    return new Response(
+      JSON.stringify({
+        error: {
+          code: 'invalid_transition',
+          message: 'Not moved DEC-1: something else was handed in since it was read.',
+          details: { kind: 'handed_again', item: 'DEC-1' },
+        },
+      }),
+      { status: 409, headers: { 'content-type': 'application/json' } },
+    );
+  });
+};
+const alertIn = (selector: string) =>
+  document.querySelector(`${selector} [role="alert"]`)?.textContent ?? '';
+
+// A box that closed before the answer took what was typed with it, and could say nothing.
+describe('a refused act keeps its box, what was typed, and says why', () => {
+  it('a discard: the dialog stays open with its reason', async () => {
+    const root = await open(false);
+    refusing();
+    await press(buttonNamed(root, 'Descartar…'));
+    await typeInto(document.querySelector('#bi-drop-why'), 'Ya no hace falta.');
+    await press(buttonNamed(document.querySelector('.bi-dlg') as HTMLElement, 'Descartar'));
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(document.querySelector<HTMLTextAreaElement>('#bi-drop-why')?.value).toBe(
+      'Ya no hace falta.',
+    );
+    expect(alertIn('.bi-dlg')).not.toBe('');
+    // Closed to look at the page, and opened again: the words are there still.
+    await press(buttonNamed(document.querySelector('.bi-dlg') as HTMLElement, 'Cancelar'));
+    await settle();
+    await press(buttonNamed(root, 'Descartar…'));
+    expect(document.querySelector<HTMLTextAreaElement>('#bi-drop-why')?.value).toBe(
+      'Ya no hace falta.',
+    );
+  });
+
+  it('a pick on the phone: the sheet stays open with its comment', async () => {
+    await open(true);
+    refusing();
+    await press(buttonNamed(document.body, 'Elegir una opción…'));
+    await press(document.querySelector<HTMLButtonElement>('[data-option="A"]'));
+    await typeInto(document.querySelector('.pick textarea'), 'Va la primera.');
+    await press(document.querySelector<HTMLButtonElement>('.pick-ways [data-move="done"]'));
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(document.querySelector('.p-pick:not([inert])')).not.toBeNull();
+    expect(document.querySelector<HTMLTextAreaElement>('.pick textarea')?.value).toBe(
+      'Va la primera.',
+    );
+    expect(alertIn('.p-pick')).not.toBe('');
+  });
+});

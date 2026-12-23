@@ -353,3 +353,25 @@ describe('the tray closing', () => {
     expect(said).not.toContain('ninguna acción');
   });
 });
+
+describe('a bulk send-back the server refuses', () => {
+  it('keeps the reason typed for the next try', async () => {
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? new Response(JSON.stringify({ error: { code: 'invalid_transition', message: 'no' } }), {
+            status: 409,
+            headers: { 'content-type': 'application/json' },
+          })
+        : read(input, init),
+    );
+    const root = await tray(['ERR-1']);
+    await press(buttonNamed(root, 'Devolver…'));
+    await typeInto(root.querySelector('.tnote input'), 'Faltan las pruebas');
+    await press(buttonNamed(root, 'Enviar'));
+    await runThrough(1);
+    await press(buttonNamed(root, 'Devolver…'));
+
+    expect(root.querySelector<HTMLInputElement>('.tnote input')?.value).toBe('Faltan las pruebas');
+  });
+});
