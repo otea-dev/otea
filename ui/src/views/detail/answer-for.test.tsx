@@ -110,4 +110,47 @@ describe('the line about who will see the answer', () => {
     );
     expect(said).not.toContain('claude está');
   });
+
+  const ANYONE = 'Tu respuesta queda en el ítem: la lee quien lo tome.';
+  const { answerFor: _to, lease: _lease, ...unheld } = question;
+  const bySol: ItemView = {
+    ...unheld,
+    asks: { question: 1, by: 'sol', text: '¿Por precio o por nombre?', at: ago(5) },
+    answerOpen: {},
+  };
+
+  it('names nobody when the assistant asked on an item nobody holds', () => {
+    const said = text(bySol, [claude]);
+    expect(said).toContain('sol pregunta');
+    expect(said).toContain(ANYONE);
+    expect(said).not.toContain('claude está');
+    expect(said).not.toContain('sigue con lo que digas');
+  });
+
+  it.each([
+    ['away', `codex no está atento ahora. ${ANYONE}`],
+    ['connected', ANYONE],
+  ])('promises no agent the answer of an asker it is not kept for (%s)', (status, words) => {
+    const { asks: _a, ...after } = unheld;
+    const item: ItemView = { ...after, turn: 'agent', answerOpen: { asked: 'codex' } };
+    const said = text(item, [claude, agent('codex', status, [])]);
+    expect(said).toContain(words);
+    expect(said).not.toContain('claude está trabajando; lo verá');
+    expect(said).not.toContain('codex está conectado; lo verá');
+    if (status === 'connected') expect(said).not.toContain('codex no está atento');
+  });
+
+  it('says the assistant asked, not the holder it asked for, and that the holder goes on', () => {
+    const item: ItemView = {
+      ...bySol,
+      answerOpen: undefined,
+      asks: { question: 1, by: 'sol', for: 'quill', text: '¿Con IVA?', at: ago(5) },
+      answerFor: 'quill',
+      lease: { holder: 'quill', expiresAt: new Date(NOW + 600_000).toISOString() },
+    };
+    const said = text(item, [claude, agent('quill', 'connected', ['ERR-214'])]);
+    expect(said).toContain('sol pregunta');
+    expect(said).not.toContain('quill pregunta');
+    expect(said).toContain('quill sigue con lo que digas');
+  });
 });
