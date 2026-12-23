@@ -502,6 +502,13 @@ export function Acts({
                     if (warning && !e.currentTarget.contains(e.relatedTarget as Node)) settle?.();
                   }}
                 >
+                  {/* A changed file is named where Aprobar is pinned, as in the phone's dock: the
+                      page's own notice can be a screen away. */}
+                  <ReviewNotices
+                    item={`${item.id}~pinned`}
+                    notices={(notices ?? []).filter((n) => n.key === 'altered')}
+                    className="iv2-b-changed"
+                  />
                   <BarStatus
                     item={item.id}
                     notes={barNotes}
