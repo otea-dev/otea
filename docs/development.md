@@ -11,6 +11,19 @@ Tests never touch your real `~/.otea`: the test setup gives every test file a te
 
 Working on the UI itself: keep `otea serve` running and start `npm run dev:ui` in the Otea checkout for hot reload (it proxies `/auth`, `/api` and each project's `/p/<id>/api` to port 4400).
 
+## macOS is run by hand
+
+GitHub's macOS runners are scarce, so no pull request, push to `main` or release pull request queues a macOS job: `ci.yml` checks Linux and Windows, and `desktop.yml` builds the desktop app for those two. The `macOS` workflow (`.github/workflows/macos.yml`) does the rest: the tests in three parts and the macOS desktop package, built and tried, on the head of a branch of this repository, publishing nothing.
+
+Run it from **Actions > macOS > Run workflow**, choosing the branch, or with `gh workflow run macos.yml --ref <branch>`. It takes write access to the repository, so for a pull request from a fork a maintainer puts its commits on a branch here: read its whole diff first, and when it changes `.github/` or install scripts, do not run it without a review. The result shows on the pull request as the commit status `macOS` (the jobs themselves are listed only under Actions).
+
+When to run it:
+
+- once the rest is green, on a change that can behave differently on macOS: processes and signals, paths and links, file watching, the desktop app, a new or changed test that starts a process;
+- on the release pull request before merging it, always: nothing is released without it (see [Releasing](../CONTRIBUTING.md#releasing)).
+
+A push to the branch leaves the new head with no `macOS` status; run it again if the change calls for it.
+
 ## Tests that do not flake
 
 A test that fails on a runner and passes on its rerun costs more than one that never ran: every merge waits, and the next real failure is read as another flake. In 30 days of CI, 216 commits had a failed job and 45 of them passed when the same job ran again. These are the rules that came out of reading those failures; two are held by checks, the rest by review.

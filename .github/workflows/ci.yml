@@ -57,8 +57,11 @@ jobs:
   # A change that touched only site/, docs/, whats-new/ and the Markdown files at the root (`full`
   # is `false`) runs the Linux check alone: the tests that read the docs (readme-links, `otea help`
   # against docs/desk.md), the shape of the release texts and the packed package run there, and the
-  # Windows, macOS, Node 22 and desktop jobs test the code on other systems, which a text cannot
+  # Windows, Node 22 and desktop jobs test the code on other systems, which a text cannot
   # change. The same two required names report.
+  #
+  # No job here runs on macOS, whose runners are scarce: macos.yml does, run by hand, and a release
+  # needs it (release-please.yml).
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -260,87 +263,6 @@ jobs:
           fi
           test "$CHANGES" = "success"
           test "$RESULT" = "success"
-
-  # The same check on macOS, for a change that is more than a text. It runs on GitHub's Intel
-  # runners (the same macOS as macos-latest, standard and free for a public repository): the arm64
-  # ones are short of capacity, and jobs were left 15 minutes with no machine and then cancelled
-  # (rerun-unacquired.yml runs those again). The app's arm64 build is made and tried by desktop.yml.
-  #
-  # Three parallel jobs, as two on Windows below, but cut differently: the suites that spawn
-  # processes (vitest's `processes` project) take about three times as long here as the unit
-  # project. The first part runs the unit project, lint, types, the builds and the packed package,
-  # and the second and third half of the `processes` project each (--shard). Together they run
-  # exactly what `npm run check` and the try of the package run. A part takes 15 to 20 minutes, the
-  # runners differing that much; in two parts the slower one took up to 30. vitest cuts the shards
-  # by file, not by time.
-  # The `processes` step has a limit of its own, shorter than the job's: a step cut by it leaves
-  # its log, and a job cut by the job's limit left none.
-  # No `name:`, for the reason said at check-windows.
-  check-macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [part 1 of 3, part 2 of 3, part 3 of 3]
-    needs: [changes, release-text]
-    if: needs.changes.outputs.full != 'false'
-    runs-on: macos-26-intel
-    timeout-minutes: 35
-    env:
-      PART: ${{ endsWith(matrix.part, '1 of 3') && '1' || endsWith(matrix.part, '2 of 3') && '2' || '3' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: The release's text, as main has it
-        if: env.RELEASE == 'true'
-        run: |
-          git fetch --depth=1 origin +main:refs/remotes/origin/main
-          node .github/scripts/check-whats-new.mjs --take
-      - run: npm ci
-      - if: env.PART == '1'
-        run: npm run lint
-      - if: env.PART == '1'
-        run: npm run typecheck
-      - if: env.PART == '1'
-        run: npx vitest run --project unit
-      - if: env.PART != '1'
-        timeout-minutes: 29
-        run: npx vitest run --project processes --shard=$((PART - 1))/2
-      - if: env.PART == '1'
-        run: npm run build:ui
-      - if: env.PART == '1'
-        run: npm run build
-      - name: Try the packed package
-        if: env.PART == '1'
-        run: |
-          mkdir -p "$RUNNER_TEMP/pack"
-          npm pack --pack-destination "$RUNNER_TEMP/pack"
-          node scripts/try-package.mjs "$RUNNER_TEMP/pack"
-
-  # `check (macos)` is the one name for the parts above: green only when all are, or when they were
-  # skipped because only texts changed, as `check (windows-latest)` below.
-  check-macos-gate:
-    name: check (macos)
-    needs: [changes, release-text, check-macos]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      CHANGES: ${{ needs.changes.result }}
-      TEXT: ${{ needs.release-text.result }}
-      FULL: ${{ needs.changes.outputs.full }}
-      RESULT: ${{ needs.check-macos.result }}
-    steps:
-      - run: |
-          echo "changes: $CHANGES (full: $FULL), release text: $TEXT, check-macos: $RESULT"
-          if [ "$TEXT" != "success" ]; then
-            echo "::error title=Not checked: the release has no text::The job «release text» failed: see what whats-new/<version>.json lacks there."
-            exit 1
-          fi
-          test "$CHANGES" = "success"
-          test "$RESULT" = "success" || { test "$RESULT" = "skipped" && test "$FULL" = "false"; }
 
   # The same check on Windows, in two parallel jobs: the suites that spawn processes (vitest's
   # `processes` project, most of the run) are split in halves with --shard, and what runs once

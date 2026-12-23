@@ -1,13 +1,15 @@
 name: Desktop
 
-# Builds the desktop installers on the three systems and tries each one on its runner: the app
-# opens a project with the CLI it carries, the installer puts `otea` on PATH and the uninstaller
-# takes it off. On a pull request that touches the app it stops there (the installers are kept as
-# the run's artifacts for a week, with a SHA256SUMS.txt over every installer); on a v* tag it also
-# publishes them, with the update metadata electron-updater reads and that SHA256SUMS.txt, on the
-# GitHub Release of that tag. release-please.yml creates that Release (its notes are the changelog)
-# and dispatches this workflow on the tag, since a tag made with GITHUB_TOKEN fires no push event;
-# a v* tag pushed by a person fires it too, and then the Release is created here.
+# Builds the desktop installers and tries each one on its runner: the app opens a project with the
+# CLI it carries, the installer puts `otea` on PATH and the uninstaller takes it off (the steps:
+# .github/actions/desktop-package). On a pull request that touches the app it builds the Linux and
+# Windows ones and stops there (kept as the run's artifacts for a week, with a SHA256SUMS.txt over
+# every installer): macOS runners are scarce, so a pull request's macOS build is macos.yml, run by
+# hand. On a v* tag it builds all three systems and also publishes them, with the update metadata
+# electron-updater reads and that SHA256SUMS.txt, on the GitHub Release of that tag.
+# release-please.yml creates that Release (its notes are the changelog) and dispatches this workflow
+# on the tag, since a tag made with GITHUB_TOKEN fires no push event; a v* tag pushed by a person
+# fires it too, and then the Release is created here.
 on:
   push:
     tags: ["v*"]
@@ -36,6 +38,7 @@ on:
       - "ui/src/pending.ts"
       - "ui/src/selection.ts"
       - ".github/workflows/desktop.yml"
+      - ".github/actions/desktop-package/**"
   workflow_dispatch:
 
 permissions:
@@ -50,12 +53,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -65,176 +65,21 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
-
-      - name: Take the version from the tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
-          npm --prefix desktop version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
-
-      - run: npm ci
-      - run: npm run build:ui
-      - run: npm ci
-        working-directory: desktop
-      - run: node build.mjs
-        working-directory: desktop
-      - run: node scripts/stage-cli.mjs
-        working-directory: desktop
-
-      # Signing is a drop-in: with these secrets set the build is signed (and on a Mac notarized
-      # and updated in place); without them it is unsigned, and a Mac build only ad-hoc signed.
-      - name: Package
-        working-directory: desktop
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          args=(--publish never)
-          if [ "$RUNNER_OS" = macOS ]; then
-            if [ -n "$MAC_CSC_LINK" ]; then
-              export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
-              args+=(-c.extraMetadata.oteaMacSigned=true)
-            else
-              export CSC_IDENTITY_AUTO_DISCOVERY=false
-              args+=(-c.mac.identity=-)
-            fi
-          fi
-          [ -n "$APPLE_ID" ] || unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
-          [ -n "$WIN_CSC_LINK" ] || unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
-          npx electron-builder "${args[@]}"
-          ls -la release
-
-      # The packaged app, unpacked: its otea command and the app opening a project with it. Each is
-      # tried from a copy outside the checkout, where no node_modules of the checkout can stand in
-      # for what the app carries.
-      - name: Try the app (Linux)
-        if: runner.os == 'Linux'
-        working-directory: desktop/release
-        run: |
-          cp -R linux-unpacked "$RUNNER_TEMP/otea-app"
-          project="$(mktemp -d)"
-          export OTEA_HOME="$(mktemp -d)"
-          otea="$RUNNER_TEMP/otea-app/resources/bin/otea"
-          (cd "$project" && "$otea" init)
-          (cd "$project" && "$otea" projects current --json)
-          OTEA_DESKTOP_SMOKE=1 xvfb-run -a "$RUNNER_TEMP/otea-app/otea-desktop" --no-sandbox --project "$project"
-          cat latest-linux.yml
-
-      - name: Try the deb (Linux)
-        if: runner.os == 'Linux'
-        working-directory: desktop/release
-        run: |
-          sudo apt-get install -y ./Otea-*.deb
-          command -v otea
-          project="$(mktemp -d)"
-          export OTEA_HOME="$(mktemp -d)"
-          (cd "$project" && otea init && otea projects current --json)
-          sudo apt-get remove -y otea-desktop
-          if [ -e /usr/bin/otea ]; then echo "/usr/bin/otea is still there"; exit 1; fi
-
-      - name: Try the app (macOS)
-        if: runner.os == 'macOS'
-        working-directory: desktop/release
-        run: |
-          # The app as the dmg gives it.
-          volume="$(hdiutil attach -nobrowse Otea-*-mac.dmg | tail -1 | cut -f3)"
-          cp -R "$volume/Otea.app" "$RUNNER_TEMP/Otea.app"
-          hdiutil detach "$volume"
-          app="$RUNNER_TEMP/Otea.app"
-          codesign -dv "$app" 2>&1 | head -5 || true
-          project="$(mktemp -d)"
-          export OTEA_HOME="$(mktemp -d)"
-          # Through a symlink, as /usr/local/bin/otea runs it.
-          bin="$(mktemp -d)"
-          ln -s "$app/Contents/Resources/bin/otea" "$bin/otea"
-          (cd "$project" && "$bin/otea" init && "$bin/otea" projects current --json)
-          OTEA_DESKTOP_SMOKE=1 "$app/Contents/MacOS/Otea" --project "$project"
-          cat latest-mac.yml
-
-      - name: Try the app (Windows)
-        if: runner.os == 'Windows'
-        working-directory: desktop/release
-        shell: pwsh
-        run: |
-          $copy = Join-Path $env:RUNNER_TEMP 'otea-app'
-          Copy-Item -Recurse win-unpacked $copy
-          $project = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'project')
-          $env:OTEA_HOME = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'otea-home')).FullName
-          Push-Location $project
-          & (Join-Path $copy 'resources\bin\otea.cmd') init
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          # Git Bash runs bin/otea, the same script as on macOS and Linux.
-          & sh ((Join-Path $copy 'resources\bin\otea') -replace '\\', '/') projects current --json
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          Pop-Location
-          $env:OTEA_DESKTOP_SMOKE = '1'
-          $app = Start-Process -FilePath (Join-Path $copy 'Otea.exe') -ArgumentList '--project', "`"$project`"" -Wait -PassThru
-          if ($app.ExitCode -ne 0) { throw "the app failed to open the project ($($app.ExitCode))" }
-          Get-Content latest.yml
-
-      # The installer on the runner (never on anyone's machine): `otea` on the user's PATH, and off
-      # it again after the uninstall.
-      - name: Try the installer (Windows)
-        if: runner.os == 'Windows'
-        working-directory: desktop/release
-        shell: pwsh
-        run: |
-          $setup = Get-ChildItem 'Otea-Setup-*.exe' | Select-Object -First 1
-          # While it writes the app the installer keeps a flag the app waits on, and drops it at the end.
-          $flag = Join-Path $env:APPDATA 'Otea\installing'
-          $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
-          $flagged = $false
-          while (-not $install.HasExited) {
-            if (Test-Path $flag) { $flagged = $true }
-            Start-Sleep -Milliseconds 100
-          }
-          if (-not $flagged) { throw 'the installer kept no flag while it wrote the app' }
-          if (Test-Path $flag) { throw 'the installer left its flag behind' }
-          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-          $bin = $userPath -split ';' | Where-Object { $_ -like '*\resources\bin' } | Select-Object -First 1
-          if (-not $bin) { throw "the installer did not put otea on the user's PATH: $userPath" }
-          Write-Output "otea is on PATH from $bin"
-          $env:Path = "$userPath;" + [Environment]::GetEnvironmentVariable('Path', 'Machine')
-          $env:OTEA_HOME = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'otea-home-2')).FullName
-          $project = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'project-2')
-          Push-Location $project
-          cmd /d /c "otea init && otea projects current --json"
-          if ($LASTEXITCODE -ne 0) { throw 'otea did not run from PATH' }
-          Pop-Location
-          $uninstaller = Join-Path (Split-Path (Split-Path $bin)) 'Uninstall Otea.exe'
-          Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait
-          # The uninstaller hands over to a copy of itself: wait for the PATH to change.
-          for ($i = 0; $i -lt 60; $i++) {
-            $after = [Environment]::GetEnvironmentVariable('Path', 'User')
-            if (-not ($after -split ';' | Where-Object { $_ -eq $bin })) { break }
-            Start-Sleep -Seconds 2
-          }
-          if ($after -split ';' | Where-Object { $_ -eq $bin }) { throw "the uninstaller left $bin on PATH" }
-          Write-Output 'the uninstaller took otea off PATH'
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/desktop-package
         with:
-          name: otea-desktop-${{ runner.os }}
-          retention-days: 7
-          if-no-files-found: error
-          path: |
-            desktop/release/*.exe
-            desktop/release/*.dmg
-            desktop/release/*.zip
-            desktop/release/*.AppImage
-            desktop/release/*.deb
-            desktop/release/*.blockmap
-            desktop/release/latest*.yml
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          win-csc-link: ${{ secrets.WIN_CSC_LINK }}
+          win-csc-key-password: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          mac-csc-link: ${{ secrets.MAC_CSC_LINK }}
+          mac-csc-key-password: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          apple-id: ${{ secrets.APPLE_ID }}
+          apple-app-specific-password: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          apple-team-id: ${{ secrets.APPLE_TEAM_ID }}
 
-  # One SHA256SUMS.txt over every installer of the three systems, for a person to check a download
-  # against. It runs on every build, so a pull request tries it too; on a tag it goes into the
-  # release with the installers. The latest*.yml files electron-updater reads are left as they are.
+  # One SHA256SUMS.txt over every installer built, for a person to check a download against. It runs
+  # on every build, so a pull request tries it too (without the macOS ones, which it does not
+  # build); on a tag it goes into the release with the installers. The latest*.yml files
+  # electron-updater reads are left as they are.
   checksums:
     needs: package
     runs-on: ubuntu-latest
@@ -249,7 +94,9 @@ jobs:
         working-directory: release
         run: |
           # Each pattern must match: a missing installer fails the build instead of a shorter list.
-          sha256sum -- *.exe *.dmg *.zip *.AppImage *.deb > SHA256SUMS.txt
+          files=(*.exe *.AppImage *.deb)
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then files+=(*.dmg *.zip); fi
+          sha256sum -- "${files[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
