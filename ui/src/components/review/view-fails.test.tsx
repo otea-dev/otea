@@ -269,6 +269,7 @@ describe('a view of a file that throws', () => {
         onClose={() => {}}
         files={files}
         at={0}
+        canNote={false}
         renderFile={(f) => <View file={f} />}
       />,
     );
