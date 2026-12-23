@@ -1,0 +1,226 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
+import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
+import { keepLooks, looksOf } from '../app/diagram-looks.ts';
+import { diagramForView } from '../app/diagrams.ts';
+import { sendBackItem } from '../app/next.ts';
+import { openProject, type Project } from '../app/project.ts';
+import { creatures } from '../core/board/testing.ts';
+import { createMcpServer } from '../mcp/server.ts';
+import { COMMANDS } from './commands.ts';
+import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
+
+// The second round of a diagram: `next` sends the agent to the file it handed in, the hand-in says
+// what changed against it, and a box that only got a new id keeps the person's place and looks.
+
+const node = (id: string, label: string, more: Record<string, string> = {}) => ({
+  id,
+  label,
+  ...more,
+});
+const edge = (id: string, from: string, to: string) => ({ id, from, to });
+const v1 = {
+  format: 1,
+  nodes: [
+    node('web', 'Web shop'),
+    node('api', 'API', { kind: 'service' }),
+    node('db', 'Database', { kind: 'store' }),
+    node('mail', 'Mail sender'),
+  ],
+  edges: [edge('e1', 'web', 'api'), edge('e2', 'api', 'db'), edge('e3', 'api', 'mail')],
+};
+// The one change asked: a queue before the mail sender.
+const oneChange = {
+  ...v1,
+  nodes: [...v1.nodes, node('queue', 'Queue', { kind: 'queue' })],
+  edges: [...v1.edges.slice(0, 2), edge('e3', 'api', 'queue'), edge('e4', 'queue', 'mail')],
+};
+// The same, with `db` called by another id and nothing else about it different.
+const renamed = {
+  ...oneChange,
+  nodes: oneChange.nodes.map((n) => (n.id === 'db' ? { ...n, id: 'database' } : n)),
+  edges: oneChange.edges.map((e) => (e.to === 'db' ? { ...e, to: 'database' } : e)),
+};
+// Drawn again from nothing: every id new, and the arrows around them changed.
+const redrawn = {
+  format: 1,
+  nodes: [
+    node('n1', 'Web shop'),
+    node('n2', 'API', { kind: 'service' }),
+    node('n3', 'Database', { kind: 'store' }),
+    node('n4', 'Mail sender'),
+  ],
+  edges: [edge('a', 'n1', 'n2'), edge('b', 'n2', 'n4'), edge('c', 'n4', 'n3')],
+};
+
+const human = { kind: 'human', name: 'human' } as const;
+const FILE = 'pay.diagram.json';
+
+describe('the second round of a diagram', () => {
+  let repo: TempRepo;
+  let otea: Cli;
+  let id: string;
+
+  const ok = async (...argv: string[]) => {
+    const done = await otea(...argv);
+    expect(done.code, `${argv.join(' ')}: ${done.err}`).toBe(0);
+    return done.out;
+  };
+  const inProject = <T>(run: (project: Project) => T): T => {
+    const project = openProject(repo.dir);
+    try {
+      return run(project);
+    } finally {
+      project.db.close();
+    }
+  };
+  const write = (value: unknown, name = FILE) => repo.write(name, JSON.stringify(value));
+  const attach = async (value: unknown, ...more: string[]) => {
+    write(value);
+    return ok('attach', id, FILE, ...more);
+  };
+  // Round 1 handed in, arranged and dressed by the person, and sent back.
+  const sentBack = async () => {
+    await attach(v1);
+    await ok('handoff', id, '--note', 'drawn');
+    inProject((project) => {
+      moveBoxes(project, { id, file: FILE, positions: { db: { x: 40, y: 50 } }, actor: human });
+      keepLooks(project, {
+        id,
+        file: FILE,
+        changes: { boxes: { db: { color: 'rose' } } },
+        actor: human,
+      });
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'add a queue' });
+    });
+    await ok('claim', id);
+  };
+
+  beforeEach(async () => {
+    repo = tempGitRepo();
+    otea = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
+    const person = cliAt(repo.dir);
+    expect((await person('init', '--template', 'none')).code).toBe(0);
+    inProject((project) => {
+      const record = createBoard(project, { name: 'Maps', lang: 'en' });
+      const definition = creatures();
+      definition.name = 'Maps';
+      definition.parts.emap = { id: 'emap', name: 'Map', kind: 'diagram', hint: '', options: [] };
+      const [first] = definition.steps;
+      if (!first) throw new Error('no step');
+      first.hand = [{ ref: 'emap', req: 'always', fresh: true }];
+      definition.steps = [first];
+      saveDraft(project, record.id, { definition, baseVersion: null });
+      publishBoard(project, record.id, { moves: {}, by: human });
+    });
+    declareProfiles(repo.dir, 'quill');
+    const made = await ok(
+      'create',
+      '--collection',
+      'Maps',
+      '--title',
+      'Pay',
+      '--field',
+      'Descripción=draw how an order is paid',
+      '--json',
+    );
+    id = JSON.parse(made).id;
+    await ok('claim', id);
+  });
+
+  afterEach(() => repo.remove());
+
+  it('next names the file handed in, only once the step came back', async () => {
+    expect(await ok('next')).not.toContain('start from');
+
+    await sentBack();
+    const said = await ok('next');
+
+    const line = said.split('\n').find((text) => text.includes('start from')) ?? '';
+    expect(line).toContain('keep every id');
+    const path = /(?:[A-Za-z]:\\|\/)\S*pay\.diagram\.json/.exec(line)?.[0] ?? '';
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(v1);
+  });
+
+  it('the hand-in says what changed, in one line when little did', async () => {
+    await sentBack();
+
+    const attached = await attach(oneChange);
+    const handed = await ok('handoff', id, '--note', 'queued');
+
+    for (const said of [attached, handed]) {
+      expect(said).toContain('Against the round before');
+      expect(said).toContain('1 box added, 1 arrow added, 1 arrow changed');
+      expect(said).not.toContain('id changed');
+      expect(said).not.toContain('start from');
+    }
+  });
+
+  it('a box renamed in its id alone keeps the place and looks, and is not removed and added', async () => {
+    await sentBack();
+
+    const said = await attach(renamed);
+
+    expect(said).toContain('db -> database');
+    expect(said).toContain('follow');
+    expect(said).toContain('1 box added,');
+    expect(said).not.toContain('removed');
+    inProject((project) => {
+      expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 });
+      expect(looksOf(project, id, FILE).boxes.database).toEqual({ color: 'rose' });
+      const view = diagramForView(project, id, FILE);
+      expect(view.changes?.filter((c) => 'what' in c && c.what === 'box')).toEqual([
+        { change: 'added', what: 'box', id: 'queue', name: '«Queue»' },
+      ]);
+      expect(view.was?.nodes.map((n) => n.id)).toContain('database');
+    });
+    expect(await ok('show', id, '--diagram', 'all')).toContain('db is now database');
+  });
+
+  it('ids that changed with the drawing are said, and the earlier file, without refusing', async () => {
+    await sentBack();
+    write(redrawn);
+
+    const data = JSON.parse(await ok('attach', id, FILE, '--json'));
+    const text = await ok('handoff', id, '--note', 'redrawn');
+
+    expect(data.diagramChanges).toEqual([
+      expect.objectContaining({
+        file: FILE,
+        kept: 0,
+        of: 4,
+        followed: [],
+        changedIds: expect.arrayContaining([expect.objectContaining({ from: 'api', to: 'n2' })]),
+      }),
+    ]);
+    expect(text).toContain('4 ids changed');
+    expect(text).toContain('api -> n2');
+    expect(text).toContain("the person's places are kept by id");
+    expect(text).toContain('start from');
+    inProject((project) => expect(layoutOf(project, id, FILE).n3).toBeUndefined());
+  });
+
+  it('the one-command handoff and the MCP tool say it too', async () => {
+    await sentBack();
+    write(redrawn);
+
+    const server = createMcpServer(COMMANDS, { cwd: repo.dir, agent: 'quill', warn: () => {} });
+    const client = new Client({ name: 'test', version: '0' });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverSide);
+    await client.connect(clientSide);
+    const reply = (await client.callTool({
+      name: 'attach',
+      arguments: { id, file: join(repo.dir, FILE) },
+    })) as { content: { text: string }[] };
+    await client.close();
+    expect(reply.content[0]?.text).toContain('4 ids changed');
+
+    write({ ...redrawn, title: 'Again' });
+    const handed = await ok('handoff', id, '--attach', FILE, '--note', 'again');
+    expect(handed).toContain('4 ids changed');
+  });
+});
