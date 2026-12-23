@@ -1,26 +1,35 @@
-// One box: a sheet with a hairline, its kind drawn and named, its name in the serif. The kind also
-// shapes the sheet (kinds.ts), so it reads before any word; all shapes share one size and one place
-// for the words, so no layout depends on them.
+// One box: a sheet with a hairline, its icon, its kind named, its name in the serif. The shape and
+// the colour are the kind's, the file's or the person's (looks.ts); every shape keeps the one size
+// the layout knows, so no layout depends on a look.
 
-import { memo } from 'react';
+import { memo, useRef } from 'react';
+import type { BoxShape, Hue, IconName } from '../../../src/core/diagram-look.ts';
 import { t } from '../i18n/i18n.ts';
 import { selectOnce } from './focus.ts';
-import { edgeAt, kindOf, kindWord, type Side } from './kinds.ts';
+import { ICON_SET } from './icons.ts';
+import { kindWord } from './kinds.ts';
+import { outlineOf } from './looks.ts';
 import type { DrawnNode, Mark, Mine, Point } from './model.ts';
+import type { Outline, Side } from './shapes.ts';
 
-export function KindGlyph({ kind }: { kind?: string | undefined }) {
+export function Glyph({ icon }: { icon: IconName }) {
   return (
     <svg className="dl-glyph" viewBox="0 0 16 16" aria-hidden="true">
-      <path d={kindOf(kind).glyph} />
+      <path d={ICON_SET[icon].d} />
     </svg>
   );
 }
 
 // The ring is drawn only where it shows: hundreds of boxes are that many paths less.
-function Sheet({ kind, ring }: { kind?: string | undefined; ring: boolean }) {
-  const { outline, face, detail } = kindOf(kind);
+function Sheet({ drawing, ring, fresh }: { drawing: Outline; ring: boolean; fresh: boolean }) {
+  const { outline, face, detail } = drawing;
   return (
-    <svg className="dl-sheet" viewBox="0 0 216 64" aria-hidden="true">
+    <svg
+      className="dl-sheet"
+      viewBox="0 0 216 64"
+      aria-hidden="true"
+      data-fresh={fresh || undefined}
+    >
       <path className="dl-shade" d={outline} />
       {ring ? <path className="dl-ring" d={outline} /> : null}
       <path className="dl-outline" d={outline} />
@@ -31,8 +40,8 @@ function Sheet({ kind, ring }: { kind?: string | undefined; ring: boolean }) {
 }
 
 // The dot an arrow is pulled from sits on the outline, not on the box around it.
-const portAt = (kind: string | undefined, side: Side): React.CSSProperties => {
-  const depth = edgeAt(kind, side, 0).in;
+const portAt = (drawing: Outline, side: Side): React.CSSProperties => {
+  const depth = drawing.edge?.(side, 0).in ?? 0;
   if (side === 't') return { marginTop: depth };
   if (side === 'b') return { marginBottom: depth };
   return side === 'l' ? { marginLeft: depth } : { marginRight: depth };
@@ -55,10 +64,16 @@ export function mineTag(n: { mine: readonly Mine[] }): string | undefined {
   return said ? t(`live.mine.${said}`) : undefined;
 }
 
+// Past this a name takes two lines.
+export const LONG_NAME = 19;
+
 type Props = {
   node: DrawnNode;
   at: Point;
   zoneName: string;
+  shape: BoxShape | undefined;
+  hue: Hue | undefined;
+  icon: IconName | undefined;
   selected: boolean;
   near: boolean;
   ports: boolean;
@@ -73,6 +88,9 @@ export const Box = memo(function Box({
   node,
   at,
   zoneName,
+  shape,
+  hue,
+  icon,
   selected,
   near,
   ports,
@@ -89,13 +107,21 @@ export const Box = memo(function Box({
   ]
     .filter(Boolean)
     .join(', ');
+  const drawing = outlineOf(node.kind, shape);
+  // A new shape arrives softly; the first drawing is the diagram's own arrival.
+  const first = useRef(shape);
+  const changed = useRef(false);
+  if (first.current !== shape) changed.current = true;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a box holds its own rename field and pins
     <div
       className="dl-box"
       data-id={node.id}
       data-kind={node.kind}
-      data-family={kindOf(node.kind).family}
+      data-shape={shape ?? 'kind'}
+      data-hue={hue}
+      data-noicon={!icon || undefined}
+      data-long={node.label.length > LONG_NAME || undefined}
       data-mark={node.mark}
       data-mine={node.mine.join(' ') || undefined}
       data-sel={selected || undefined}
@@ -106,8 +132,8 @@ export const Box = memo(function Box({
       aria-label={said}
       style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
     >
-      <Sheet kind={node.kind} ring={selected} />
-      <KindGlyph kind={node.kind} />
+      <Sheet key={shape ?? 'kind'} drawing={drawing} ring={selected} fresh={changed.current} />
+      {icon ? <Glyph icon={icon} /> : null}
       <span className="dl-kind">
         {kindWord(node.kind)}
         {node.status ? <i>{node.status}</i> : null}
@@ -149,7 +175,7 @@ export const Box = memo(function Box({
       ) : null}
       {ports
         ? PORTS.map((side) => (
-            <span key={side} className="dl-port" data-port={side} style={portAt(node.kind, side)} />
+            <span key={side} className="dl-port" data-port={side} style={portAt(drawing, side)} />
           ))
         : null}
     </div>

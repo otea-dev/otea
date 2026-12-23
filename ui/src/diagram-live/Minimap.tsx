@@ -4,6 +4,7 @@ import { memo, type Ref } from 'react';
 import { t } from '../i18n/i18n.ts';
 import type { Size, View } from './camera.ts';
 import { BOX, type Positions, type Rect, spotOf } from './layout.ts';
+import type { Dressed } from './looks.ts';
 import type { DrawnNode, Point } from './model.ts';
 
 export const MAP = { w: 176, h: 108 };
@@ -25,6 +26,7 @@ export function frameOf(v: View, size: Size): Rect {
 type Props = {
   bounds: Rect;
   nodes: readonly DrawnNode[];
+  dressed: ReadonlyMap<string, Dressed>;
   positions: Positions;
   zones: ReadonlyMap<string, Rect>;
   frameRef: Ref<SVGRectElement>;
@@ -34,6 +36,7 @@ type Props = {
 export const Minimap = memo(function Minimap({
   bounds,
   nodes,
+  dressed,
   positions,
   zones,
   frameRef,
@@ -72,6 +75,7 @@ export const Minimap = memo(function Minimap({
           <rect
             key={n.id}
             className="dl-map-box"
+            data-hue={dressed.get(n.id)?.hue}
             data-mark={n.mark}
             data-mine={n.mine.length ? true : undefined}
             x={p.x}

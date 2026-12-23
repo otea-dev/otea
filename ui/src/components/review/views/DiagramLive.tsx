@@ -3,18 +3,21 @@
 // goes through the review (notes, proposals, questions, what was seen). Loaded only when a hand-in
 // has a diagram to draw, so none of the canvas is in the first load.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DiagramDoc } from '../../../../../src/core/diagram.ts';
 import {
   type DiagramPositions,
   type DiagramView,
   fetchDiagram,
   fetchDiagramLayout,
+  fetchDiagramLooks,
   postDiagramLayout,
+  postDiagramLooks,
 } from '../../../api.ts';
 import { useAppAround } from '../../../app/context.tsx';
 import type { Asking } from '../../../diagram-live/LiveDiagram.tsx';
 import LiveDiagram from '../../../diagram-live/LiveDiagram.tsx';
+import { type LookChanges, type Looks, NO_LOOKS } from '../../../diagram-live/looks.ts';
 import { keyOf, type Target } from '../../../diagram-live/model.ts';
 import { t } from '../../../i18n/i18n.ts';
 import { placeAsked, useReview } from '../context.tsx';
@@ -34,10 +37,16 @@ const NOWHERE: DiagramPositions = {};
 function useServer(item: string, file: string, evidence: number) {
   const [view, setView] = useState<DiagramView | NoView>();
   const [saved, setSaved] = useState<DiagramPositions | 'unread'>();
+  const [looks, setLooks] = useState<Looks | 'unread'>();
   useEffect(() => {
     const stop = new AbortController();
     setView(undefined);
     setSaved(undefined);
+    setLooks(undefined);
+    fetchDiagramLooks(item, file, stop.signal).then(
+      (read) => !stop.signal.aborted && setLooks(read ?? NO_LOOKS),
+      () => !stop.signal.aborted && setLooks('unread'),
+    );
     fetchDiagram(item, file, stop.signal).then(
       (read) => !stop.signal.aborted && setView(read.evidence === evidence ? read : 'newer'),
       // What `fetch` throws when nothing answered.
@@ -49,7 +58,7 @@ function useServer(item: string, file: string, evidence: number) {
     );
     return () => stop.abort();
   }, [item, file, evidence]);
-  return { view, saved };
+  return { view, saved, looks };
 }
 
 const anchorOfTarget = (target: Target): Anchor =>
@@ -60,7 +69,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
   const project = useAppAround()?.project?.id;
   const file = item.after.filename;
   const id = item.after.itemId;
-  const { view, saved } = useServer(id, file, item.after.id);
+  const { view, saved, looks } = useServer(id, file, item.after.id);
   const read = typeof view === 'object' ? view : undefined;
   const was = read?.was;
   const changes = read?.changes;
@@ -115,6 +124,22 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
     [id, file],
   );
 
+  // One after the other, so a later choice is never overtaken by an earlier one.
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const onLooks = useCallback(
+    (changes: LookChanges) => {
+      const sent = sending.current.then(() =>
+        postDiagramLooks(id, file, changes).then(
+          () => true,
+          () => false,
+        ),
+      );
+      sending.current = sent;
+      return sent;
+    },
+    [id, file],
+  );
+
   const asking = review.ask;
   const name = (target: Target) => {
     const node = (of: string) => doc.nodes.find((n) => n.id === of)?.label ?? of;
@@ -154,7 +179,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
   const drawnNow = useCallback(() => showing(evidence), [showing, evidence]);
   const propose = review.propose;
 
-  if (!saved || view === undefined)
+  if (!saved || !looks || view === undefined)
     return (
       <p className="rv-wait" role="status">
         {rv('opening')}
@@ -177,6 +202,8 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         phone={review.phone}
         // An arrangement that could not be read is never written over.
         onPlace={saved === 'unread' ? undefined : onPlace}
+        savedLooks={looks === 'unread' ? undefined : looks}
+        onLooks={looks === 'unread' ? undefined : onLooks}
         atWork={review.atWork}
         onPropose={propose ? (p) => propose(item, item.after, p) : undefined}
         onChange={review.change}

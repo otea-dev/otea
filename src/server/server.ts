@@ -52,6 +52,7 @@ import {
 import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
 import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
+import { diagramStyle, keepAnsweredStyle, setDiagramStyle } from '../app/diagram-style.ts';
 import { diagramForView } from '../app/diagrams.ts';
 import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
@@ -187,6 +188,7 @@ import {
 import { boardsApi } from './boards.ts';
 import { type ChangeFeed, createChangeFeed } from './changes.ts';
 import { type Cuts, streamCuts } from './cuts.ts';
+import { diagramApi } from './diagram-api.ts';
 import { diffFilesOff } from './diff-files.ts';
 import { diffOffTip } from './diff-tip.ts';
 import { diskApi } from './disk-api.ts';
@@ -906,6 +908,16 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/projects', (c) => c.json(projectOverviews(doors.source.list(), project.identity.id)))
       .route('/', removalApi(project, doors))
       .route('/', diskApi(project, { auth, env: doors.env, changed: () => live.feed.notify() }))
+      .route(
+        '/',
+        diagramApi(project, {
+          auth,
+          machine,
+          projects: () => doors.source.list().flatMap(({ project: each }) => each ?? []),
+          notify: () => feed.notify(),
+          changed: () => doors.changed(),
+        }),
+      )
       .get('/project/settings', (c) => c.json(projectSettings(project, env)))
       // «The assistant may start agents»: yes, ask or no. The desk's, never an agent's.
       .post('/project/assistant-agents', async (c) => {
@@ -1025,18 +1037,22 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       // `ownBoards`: the project has a board of its own (app/boards.ts `hasOwnBoards`); `firstOpen`:
       // it has none and no assistant, so the desk and the phone open on the assistant view
       // (app/first-open.ts). The desk reads both from here and derives neither.
-      .get('/assistant', (c) =>
-        c.json({
+      .get('/assistant', (c) => {
+        // How the person likes their diagrams (app/diagram-style.ts), this computer's one answer;
+        // left out until they say.
+        const drawStyle = diagramStyle(machine);
+        return c.json({
           assistant: assistantView(project.db) ?? null,
           firstOpen: firstOpen(project),
           ownBoards: hasOwnBoards(project),
           // What decides whether the desk may tell the person there is a phone (app/phone-offer.ts).
           phone: phoneOffer(project, machine),
+          ...(drawStyle ? { diagramStyle: drawStyle } : {}),
           // This computer's clock as the answer was made: the desk judges how long ago the
           // assistant did something by it, so a phone whose clock is off says the same as the PC.
           now: new Date().toISOString(),
-        }),
-      )
+        });
+      })
       // The language the project and its assistant speak (what Otea writes for it with no desk to ask:
       // the assistant's and the agents' texts, a Pedido's title). The desk's own language is another
       // thing, kept for the screen only; the person may change this one from the desk (D-cd793f).
@@ -1596,14 +1612,17 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           const given = await assistantAnswerRequest(c);
           // Sent again under the same key (a phone that never heard back): the first result.
           return replaying(c, project, given, 201, () => {
+            const asked = messageIdOf(c.req.param('id'));
             const message = answerAssistantTap(
               project,
-              messageIdOf(c.req.param('id')),
+              asked,
               given,
               undefined,
               HUMAN_IN_UI.actor.name,
               surfaceOf(c),
             );
+            // A tap on one of Otea's drawn answers is the person's style from now on.
+            if (keepAnsweredStyle(project, machine, asked, message)) doors.changed();
             feed.notify();
             return message;
           });
@@ -1614,6 +1633,11 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         assertWritable(c, auth);
         return replaying(c, project, null, 200, () => {
           const question = retractAnswer(project, messageIdOf(c.req.param('id')));
+          // The answer taken back takes the style it kept with it.
+          if (question.asks === 'diagram_style') {
+            setDiagramStyle(machine, undefined);
+            doors.changed();
+          }
           feed.notify();
           return question;
         });

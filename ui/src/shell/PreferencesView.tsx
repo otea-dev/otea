@@ -14,6 +14,10 @@ import { type ReviewDetail, reviewDetail, setReviewDetail } from '../review-deta
 import { QuickPrefs } from './Preferences.tsx';
 import { prefsScope } from './prefs-model.ts';
 
+// The diagrams' row draws with the canvas's own shapes: loaded with the page, not with the app.
+const StylePreference = lazy(() =>
+  import('../diagram-live/StylePreference.tsx').then((m) => ({ default: m.StylePreference })),
+);
 // Dictation's section comes with dictation's own chunk, not with the app's first load.
 const VoiceSettings = lazy(() =>
   import('../voice/VoiceSettings.tsx').then((m) => ({ default: m.VoiceSettings })),
@@ -77,6 +81,11 @@ export function PreferencesView({
             <ReviewDetailChoice />
           </PageSection>
         )}
+        <PageSection name={t('prefs.sec.diagrams')} stack>
+          <Suspense fallback={null}>
+            <StylePreference />
+          </Suspense>
+        </PageSection>
         {/* The on-screen guides are the person's, not the project's: the switch, and the page that holds
             every moment of them. */}
         <PageSection name={t('guide.page.entry')} stack>

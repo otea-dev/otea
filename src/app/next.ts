@@ -125,6 +125,7 @@ import { crowdCheck } from './board-workers.ts';
 import type { Carried } from './carried.ts';
 import { collectionNamed } from './collections.ts';
 import type { Context } from './context.ts';
+import { styleFor } from './diagram-style.ts';
 import { type DraftRequest, draftRequestOf, handInCommand } from './draft-request.ts';
 import { assertAsksNothing } from './first-board.ts';
 import {
@@ -982,10 +983,12 @@ function textFor(
     states.length === 0
       ? undefined
       : Object.fromEntries(states.map(({ group, state }) => [group.id, state]));
+  const drawStyle = styleFor(def, process.env);
   // After a send-back, the captures to take again the same way (app/shots.ts).
   const earlier =
     on.sentBack === undefined || isClosed(on.position) ? undefined : earlierCaptures(ctx, item);
   return nextText(def, {
+    ...(drawStyle === undefined ? {} : { drawStyle }),
     ...(earlier === undefined ? {} : { earlier }),
     id: item.id,
     title: item.title,

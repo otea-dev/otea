@@ -1,3 +1,4 @@
+import { DEFAULT_STYLE, HUES, ICONS, LINES, SHAPES, type Style } from '../diagram-look.ts';
 import { type Actor, PERSON_READER } from '../item.ts';
 import { timeText } from '../time.ts';
 import { SHOTS_FOLDER } from '../width-lens.ts';
@@ -100,6 +101,8 @@ export type NextInput = {
   evidence: Readonly<Record<string, number>>;
   // What the handoff still lacks (handoffCheck), for the ✗ marks.
   missing: readonly Missing[];
+  // How the person likes their diagrams; nothing said yet is the default (colour).
+  drawStyle?: Style | undefined;
   // Where each "at least N of" group of the step stands, by the group's id (groupStates).
   groups?: Readonly<Record<string, GroupState>>;
   // The agent asking, when known.
@@ -754,6 +757,40 @@ function diagramLine(lang: Lang, id: string): string {
     : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. To read it back: ${read}`;
 }
 
+// The looks a .diagram.json may ask for, short: only what the drawing shows is named. With no
+// choice of the person's it is the default, and never said to be their liking.
+function looksLine(lang: Lang, chosen: Style | undefined): string {
+  const es = lang === 'es';
+  const style = chosen ?? DEFAULT_STYLE;
+  const lists = [
+    ...(style.kinds ? [`shape: ${SHAPES.join(' ')}`] : []),
+    ...(style.colour ? [`color: ${HUES.join(' ')}`] : []),
+    ...(style.icons ? [`icon: ${ICONS.join(' ')}`] : []),
+    `line: ${LINES.join(' ')}`,
+  ];
+  const likes = [
+    style.colour ? (es ? 'con color' : 'in color') : es ? 'sin color' : 'no color',
+    style.kinds
+      ? es
+        ? 'forma según lo que es cada caja'
+        : 'shapes by what each box is'
+      : es
+        ? 'cajas todas iguales'
+        : 'boxes all alike',
+    style.icons ? (es ? 'con iconos' : 'with icons') : es ? 'sin iconos' : 'no icons',
+  ].join(', ');
+  const said = chosen
+    ? es
+      ? 'a la persona le gustan así'
+      : 'the person likes them'
+    : es
+      ? 'la persona no dijo cómo le gustan; por defecto'
+      : 'the person has not said how they like them; by default';
+  return es
+    ? `${said}: ${likes}. Opcional en .diagram.json, solo estos nombres: ${lists.join('; ')}`
+    : `${said}: ${likes}. Optional in .diagram.json, only these names: ${lists.join('; ')}`;
+}
+
 // What the doer is told of a part's captures: after a send-back the ones to take again, in the first
 // round how to be able to.
 function shotsAsked(
@@ -809,7 +846,12 @@ function partLines(def: BoardDefinition, step: Step, input: NextInput): string[]
         : [];
     // Said only by a board that asks for a diagram, so no other agent reads it.
     const drawn =
-      part.kind === 'diagram' && !waiver ? [`      ${diagramLine(langOf(def), input.id)}`] : [];
+      part.kind === 'diagram' && !waiver
+        ? [
+            `      ${diagramLine(langOf(def), input.id)}`,
+            `      ${looksLine(langOf(def), input.drawStyle)}`,
+          ]
+        : [];
     return [
       line,
       ...(part.hint ? [`      what goes here: ${part.hint}`] : []),

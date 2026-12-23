@@ -1127,6 +1127,28 @@ describe('migrate', () => {
     });
   });
 
+  describe('the looks of diagrams, and what a message asks', () => {
+    const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE diagram_look'));
+    // Two installs: an Otea opened before this ran goes on writing with the columns it knows.
+    it('only adds, so a build that was running before it still writes its messages', () => {
+      expect(before).toBeGreaterThan(0);
+      migrate(db, before);
+      const older = db.prepare(
+        "INSERT INTO conversation_messages (author, author_name, text, at) VALUES ('assistant', 'sol', ?, 't')",
+      );
+      older.run('before');
+
+      migrate(db);
+
+      older.run('after');
+      expect(db.prepare('SELECT text, asks FROM conversation_messages').all()).toEqual([
+        { text: 'before', asks: null },
+        { text: 'after', asks: null },
+      ]);
+      expect(tables(db)).toContain('diagram_look');
+    });
+  });
+
   describe('82: what a file says of itself', () => {
     const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE evidence_facts'));
     it('adds the table to a database that kept every row, keyed by the bytes and the kind they are read as', () => {
