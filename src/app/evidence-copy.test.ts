@@ -124,7 +124,7 @@ describe('the path given to read an attached file', () => {
     expect(readFileSync(given(first), 'utf8')).toBe('aaaa');
   });
 
-  it('left as a hard link by an older version, is replaced by a copy', () => {
+  it('left by an earlier version in its place, is replaced by a copy', () => {
     const first = attach('round one');
     const path = join(project.dataDir, 'files', String(first.id), 'art.png');
     mkdirSync(dirname(path), { recursive: true });
@@ -215,7 +215,7 @@ describe('a stored file that is no longer the one handed in', () => {
     expect(evidenceReadPath(project.dataDir, first)).toBeUndefined();
   });
 
-  it('leaves no link of an older version where it was asked for', () => {
+  it('leaves nothing of an earlier version where it was asked for', () => {
     const first = attach('round one');
     const path = join(project.dataDir, 'files', String(first.id), 'art.png');
     mkdirSync(dirname(path), { recursive: true });

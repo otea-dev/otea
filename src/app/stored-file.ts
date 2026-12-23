@@ -17,9 +17,9 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
-// A stored file is named by the hash of its bytes, and what is handed out to read is a copy of it,
-// never a link: editing the copy changes nothing handed in. A stored file that no longer has the
-// bytes of its name (a link of an older version, edited) is never given as the file handed in.
+// A stored file is named by the hash of its bytes, and what is handed out to read is a copy of it:
+// editing the copy changes nothing handed in. A stored file that no longer has the bytes of its
+// name is never given as the file handed in.
 
 const CHUNK = 1 << 20;
 
@@ -71,7 +71,7 @@ const FULL = new Set(['ENOSPC', 'EDQUOT']);
 function isCopy(path: string, sha256: string, size: bigint, second: bigint): boolean {
   try {
     const copy = lstatSync(path, { bigint: true, throwIfNoEntry: false });
-    // More than one name: a hard link, as older versions gave, shares its bytes with the stored file.
+    // A copy is a plain file with one name of its own and the stored size.
     if (!copy?.isFile() || copy.nlink > 1n || copy.size !== size) return false;
     if (copy.mtimeNs === second * 1_000_000_000n) return true;
     if (hashOf(path) !== sha256) return false;
@@ -82,8 +82,8 @@ function isCopy(path: string, sha256: string, size: bigint, second: bigint): boo
   }
 }
 
-// Takes out `path` if it is a link of an older version: a plain file with more than one name. Only
-// that name goes and nothing is written. False when it is there and cannot be taken out now.
+// Takes out what stands at `path` in the place of a copy: a plain file with more than one name.
+// Only that name goes and nothing is written. False when it is there and cannot be taken out now.
 function takeOutLink(path: string, unlink: (path: string) => void = unlinkSync): boolean {
   try {
     const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
@@ -95,11 +95,10 @@ function takeOutLink(path: string, unlink: (path: string) => void = unlinkSync):
   }
 }
 
-// The links older versions gave are taken out the first time a project is opened, not only as each
-// file is asked for again: an edit of one still changes what was handed in. A few folders at a time,
-// behind whatever else runs, so nothing waits to open. files/.copies says it was done; it is written
-// only after a whole pass, so what is held open, or a pass cut short, is tried at the next open. No
-// folder that is a link is entered.
+// What earlier versions left in the place of copies is taken out when a project is opened, not only
+// as each file is asked for again. A few folders at a time, behind whatever else runs, so nothing
+// waits to open. files/.copies says it was done; it is written only after a whole pass, so what is
+// held open, or a pass cut short, is tried at a later open. No folder that is a link is entered.
 const DONE = '.copies';
 const AT_A_TIME = 50;
 const passes = new Map<string, Promise<boolean>>();
@@ -182,7 +181,7 @@ export function readCopy(
   const path = join(dir, name);
   // Asked first: a copy made before the change would else be given with no word of it.
   if (storedChanged(stored, sha256)) {
-    // A link of an older version left here would go on changing what is stored.
+    // What stands here in the place of a copy goes now too.
     takeOutLink(path);
     return { problem: 'changed' };
   }

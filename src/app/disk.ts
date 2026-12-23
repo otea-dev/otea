@@ -256,8 +256,8 @@ function oldAttached(project: Project, days: number, now: string) {
     .filter(({ sha256, path }) => SHA.test(sha256) && there(path));
 }
 
-// What clearing what was made from a file would take off the disk. A link of the file itself (an
-// older version's copy) counts as the file.
+// What clearing what was made from a file would take off the disk. Another name of the file itself
+// counts as the file.
 function bytesBeside(project: Project, sha256: string, made: readonly string[]): number {
   const blob = evidenceFile(project.dataDir, sha256);
   return sizeOf([blob, ...made]).bytes - sizeOf(blob).bytes;

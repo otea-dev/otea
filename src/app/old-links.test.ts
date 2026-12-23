@@ -16,8 +16,8 @@ import { openDatabase } from '../store/database.ts';
 import { databasePath, openRegistered } from './project.ts';
 import { takeOutOldLinks } from './stored-file.ts';
 
-// An earlier version gave a hard link of a stored file to read, and editing one still changes what
-// was handed in: they are taken out the first time the project is opened, not only the one asked for.
+// The files agents read are copies. What earlier versions left in their place is taken out when a
+// project is opened, not only where one is asked for.
 
 let base: string;
 let dataDir: string;
@@ -43,7 +43,7 @@ const linked = (folder: string, name: string) => {
   return path;
 };
 
-describe('the links an older version left', () => {
+describe('what earlier versions left in the place of copies', () => {
   it('go when the project is opened, and nothing else does', async () => {
     const env = { OTEA_HOME: join(base, 'home') };
     const project = { id: 'pond-1', name: 'Pond', storage: 'common' as const, dataDir };
