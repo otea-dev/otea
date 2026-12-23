@@ -552,6 +552,8 @@ export type Paperwork = {
   // in a worktree of its harness): its commit is checked in a copy of Otea's, and nothing is written
   // in this folder.
   via?: string;
+  // The files --attach and --shot named, by their number in the item (one attached before included).
+  files?: number[];
 };
 
 // The one folder that has `branch` checked out, when the agent hands in the plain way from a folder
@@ -689,17 +691,20 @@ async function paperwork(
     lines.push(`Set ${Object.keys(fields).join(', ')}.`);
   }
   let next = 0;
+  const numbers: number[] = [];
   for (const { module, caption } of one.attach) {
     const file = files[next++] as string;
     const result = done(file, {
       ...(module === undefined ? {} : { module }),
       ...(caption === undefined ? {} : { caption }),
     });
+    numbers.push(result.id);
     if (!result.duplicate) attached.push(module ?? 'a file');
   }
   for (const { role } of one.shots) {
     const file = files[next++] as string;
     const result = done(file, role === undefined ? {} : { role });
+    numbers.push(result.id);
     if (!result.duplicate) attached.push(role ? `the ${role} picture` : 'a picture');
   }
   if (attached.length > 0) lines.push(`Attached ${attached.join(', ')}.`);
@@ -866,6 +871,7 @@ async function paperwork(
       ...(committed ? { committed } : {}),
       ...(tip && copy ? { tip, copy } : {}),
       ...(tip && via ? { tip, via } : {}),
+      files: numbers,
     };
   }
 
@@ -988,5 +994,5 @@ async function paperwork(
     if (ranAttached) lines.push('Attached the checks Otea ran.');
   }
 
-  return { lines, ...(committed ? { committed } : {}) };
+  return { lines, ...(committed ? { committed } : {}), files: numbers };
 }
