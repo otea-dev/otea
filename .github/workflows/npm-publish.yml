@@ -100,7 +100,8 @@ jobs:
         with:
           # The oldest Node the package supports (engines).
           node-version: 22
-          cache: npm
+          # What is published reads no cache that another workflow could have written.
+          package-manager-cache: false
           registry-url: https://registry.npmjs.org
       # `npm stage` needs npm 11.15.0 or later; Node 22 ships npm 10.
       - run: npm install -g npm@11.15.0
