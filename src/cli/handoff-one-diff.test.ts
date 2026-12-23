@@ -1,5 +1,8 @@
 import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { COPY_MARK, markOf } from '../app/copy.ts';
 import { sendBackItem } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { selectEvents } from '../store/queries.ts';
@@ -56,6 +59,43 @@ describe('the diff of a hand-in is kept once', () => {
     const told = eventsOf(id).filter(({ type }) => type === 'evidence_computed');
     expect(told.map(({ data }) => data.evidenceId)).toEqual(diffsOf(id).map(({ id: at }) => at));
     expect(told.every(({ actor }) => actor.kind === 'otea')).toBe(true);
+  }, 180_000);
+
+  it('leaves one diff too after the base was merged into the branch', async () => {
+    const id = await item('merged');
+    // The copy is noted as one Otea made is, with the commit it began at.
+    const began = git('rev-parse', 'HEAD');
+    writeFileSync(
+      markOf(here(), COPY_MARK) as string,
+      `${JSON.stringify({ id, branch: 'cambio/merged', base: 'main', baseCommit: began })}\n`,
+    );
+    // Somebody else's work lands on main, and the branch takes it in.
+    const main = (...args: string[]) =>
+      execFileSync('git', args, { cwd: world.repo.dir, stdio: 'pipe', windowsHide: true });
+    writeFileSync(join(world.repo.dir, 'theirs.txt'), 'theirs\n');
+    main('add', 'theirs.txt');
+    main('commit', '-q', '-m', 'theirs');
+    main('push', '-q', 'origin', 'main');
+    git('merge', '-q', '--no-edit', 'main');
+    write('shared.txt', 'two\n');
+
+    const done = await one(id);
+
+    expect(done.code, `${done.out}${done.err}`).toBe(0);
+    expect(diffsOf(id).map(({ filename }) => filename)).toEqual(['changes.diff']);
+    expect(diffsOf(id)[0]?.computed?.branch).toBe('cambio/merged');
+  }, 180_000);
+
+  it('leaves one diff of a file that is not UTF-8, its bytes as they are', async () => {
+    const id = await item('latin');
+    const latin = Buffer.from([0x61, 0xf1, 0x6f, 0x0a]);
+    writeFileSync(join(here(), 'latin.txt'), latin);
+
+    const done = await one(id);
+
+    expect(done.code, `${done.out}${done.err}`).toBe(0);
+    expect(diffsOf(id).map(({ filename }) => filename)).toEqual(['changes.diff']);
+    expect(diffsOf(id)[0]?.computed?.branch).toBe('cambio/latin');
   }, 180_000);
 
   it('a diff the agent attached by hand that is equal to Otea’s stays theirs, and says Otea computed the same', async () => {

@@ -651,16 +651,17 @@ const isComputed = (entry: Pick<EvidenceRecord, 'actor' | 'computed'>): boolean 
 // agent's file is shown as the agent's. Its actor is Otea itself (kind `otea`), never the person and
 // never an agent. The item is already in review, so none of the guards of an attach apply. Nothing is added
 // when the layout has no diff part, the diff is empty or over the limit, or the last one Otea computed
-// is the same. The same bytes are kept once: where the round handed in holds a diff that is byte for
-// byte this one (`handoff --commit` attaches it, or the agent did), there is no second file, and an
-// `evidence_computed` event Otea signs says on that one that Otea computed the same.
+// is the same. The same bytes are kept once: where the diff part holds, in the round handed in, one
+// that is byte for byte this one (`handoff --commit` attaches it, or the agent did), there is no
+// second file, and an `evidence_computed` event Otea signs says on that one that Otea computed the
+// same. `bytes` are git's own, never decoded: a file in another encoding is kept as it is.
 export function recordBranchDiff(
   project: Project,
   itemId: string,
-  diff: { text: string; commit: string; branch: string; base: string; range?: string },
+  diff: { bytes: Buffer; commit: string; branch: string; base: string; range?: string },
   now = systemClock,
 ): EvidenceRecord | undefined {
-  const bytes = Buffer.from(diff.text, 'utf8');
+  const { bytes } = diff;
   if (bytes.length === 0 || bytes.length > MAX_EVIDENCE_BYTES) return undefined;
   return transaction(project.db, () => {
     const item = requireItem(project.db, itemId);
@@ -682,7 +683,10 @@ export function recordBranchDiff(
     const range = diff.range ?? `${diff.base}...${diff.commit.slice(0, 7)}`;
     const stands = roundsOfItem(project, item, 'last')
       .at(-1)
-      ?.evidence.findLast((each) => each.kind === 'diff' && each.sha256 === sha256);
+      ?.evidence.findLast(
+        // Only one in the part where Otea's own would go: one kept elsewhere leaves that part empty.
+        (each) => each.kind === 'diff' && each.module === part.id && each.sha256 === sha256,
+      );
     const last = selectEvidence(project.db, itemId).filter(isComputed).at(-1);
     if (stands || last?.sha256 === sha256) {
       storeAttached(project, sha256, bytes);

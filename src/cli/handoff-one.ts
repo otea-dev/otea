@@ -26,7 +26,7 @@ import type { EvidenceRole } from '../core/evidence.ts';
 import { type Actor, OTEA_ACTOR } from '../core/item.ts';
 import { evidenceModules } from '../core/placement.ts';
 import { looksSecret, secretFile } from '../core/secrets.ts';
-import { patchArgs } from '../server/diff-files.ts';
+import { nearestBase, patchArgs } from '../server/diff-files.ts';
 import { selectEvidence, selectItems } from '../store/queries.ts';
 import { identityMissing } from './git-identity.ts';
 import {
@@ -885,8 +885,10 @@ async function paperwork(
   // is already there (a run killed between the two left both: the next run finds the same bytes).
   if (guard && copy !== undefined) {
     const name = branch === '' ? given : branch;
-    // Measured from the base the copy was made from: the commit its branch began at, never the person's
-    // local base, which may be behind the remote and would put other people's commits in the diff.
+    // Measured as the review's own diff is (`nearestBase`): the base as it stands nearest to the
+    // branch, so a base merged into it since is not in the diff and the two are the same bytes. Where
+    // that finds no commit of the branch's own, from the commit its copy began at.
+    const near = base && name !== '' ? await nearestBase(copy, name, base) : undefined;
     const began = readCopyMark(copy)?.baseCommit;
     const bases = [
       ...(began ? [began] : []),
@@ -895,7 +897,8 @@ async function paperwork(
       'main',
       'master',
     ];
-    const over = name === '' ? undefined : commitsOver(copy, name, bases);
+    const over =
+      near && near.count > 0 ? near : name === '' ? undefined : commitsOver(copy, name, bases);
     if (over && over.count > 0) {
       let file = '';
       const shown = /^[0-9a-f]{40}$/.test(over.base) ? over.base.slice(0, 12) : over.base;
