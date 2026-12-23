@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
-import { powershellProgram, psEnv, psProgram } from '../app/process-start.ts';
+import { linuxStarts, powershellProgram, psEnv, psProgram } from '../app/process-start.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // How the system is asked for its processes (owner.ts reads what it answers), and when. Nothing here
@@ -226,10 +226,19 @@ export async function readRaw(
   const [out, commands, starts] = await Promise.all([
     readPs(ps, ['-A', '-o', 'pid=,ppid=,comm='], signal, warn),
     readPs(ps, ['-A', '-o', 'pid=,args='], signal, () => {}),
-    // The date of a start, in the neutral language (macOS prints it in the person's).
-    readPs(ps, ['-A', '-o', 'pid=,lstart='], signal, () => {}, { LC_ALL: 'C' }),
+    // The date of a start, in the neutral language (macOS prints it in the person's). Linux's is
+    // read from /proc below: `ps` moves it with the clock.
+    process.platform === 'linux'
+      ? undefined
+      : readPs(ps, ['-A', '-o', 'pid=,lstart='], signal, () => {}, { LC_ALL: 'C' }),
   ]);
-  return out === undefined ? undefined : { kind: 'posix', out, commands, starts };
+  if (out === undefined) return undefined;
+  return {
+    kind: 'posix',
+    out,
+    commands,
+    starts: process.platform === 'linux' ? linuxStarts(out) : starts,
+  };
 }
 
 // The commands that act as the assistant and so are judged from the process table before they do
