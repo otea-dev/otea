@@ -676,12 +676,19 @@ const isPlain = (value: unknown): value is Record<string, unknown> =>
 // `words`: what the person typed in those lines.
 // `afterAnswer`: counted as told only once the answer is out (Output.after: written on the command
 // line, handed back over MCP), with `told` able to run after the command closed its database; it
-// runs though no line is added, for what the command's own answer gives.
-type ToTell = { lines: string[]; told: () => void; words?: string[]; afterAnswer?: true };
+// runs though no line is added, for what the command's own answer gives. `held`: called when the
+// answer carries the lines, so the same command does not say them again before they are counted.
+type ToTell = {
+  lines: string[];
+  told: () => void;
+  words?: string[];
+  afterAnswer?: true;
+  held?: () => void;
+};
 
 function giveIn(
   input: Input,
-  { lines, told, words, afterAnswer }: ToTell,
+  { lines, told, words, afterAnswer, held }: ToTell,
   result: unknown,
 ): unknown {
   if (lines.length === 0 && !afterAnswer) return result;
@@ -717,6 +724,7 @@ function giveIn(
     for (const line of lines) input.warn(line);
     given = true;
   }
+  if (given) held?.();
   if (given && afterAnswer && isPlain(said) && typeof said.text === 'string') {
     const first = said.after as (() => void | Promise<void>) | undefined;
     return {
@@ -778,12 +786,16 @@ function carrying(from: Output, to: Output): Output {
 // again in its notice, and count as told with it.
 const marksShown = new WeakMap<Input, string>();
 
+// The versions an answer of the command already carries (a question said before its wait).
+const marksCarried = new WeakMap<Input, number[]>();
+
 // What the person marked on a picture of an item that is for the agent (app/evidence-marks.ts).
 function marksFor(project: Project, input: Input, agent: string): ToTell {
-  const found = marksToTell(project, agent, marksShown.get(input));
+  const found = marksToTell(project, agent, marksShown.get(input), marksCarried.get(input));
   return {
     lines: found.lines,
     words: found.words,
+    held: () => marksCarried.set(input, [...(marksCarried.get(input) ?? []), ...found.versions]),
     ...(found.versions.length > 0 ? { afterAnswer: true as const } : {}),
     told: () => withProject(input.cwd, (later) => found.told(later)),
   };

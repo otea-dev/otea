@@ -194,6 +194,56 @@ describe('a question or a handoff that goes on from its own answer', () => {
     expect(await list()).not.toContain('marked');
   }, 60_000);
 
+  // On the command line the wait also says on stderr what an agent is told at a command.
+  const zonesIn = ({ out, err }: { out: string; err: string }) =>
+    `${out}\n${err}`.split(ZONE_LINE).length - 1;
+
+  it('on the command line a question that waits prints them once in all', async () => {
+    const done = await otea(
+      'ask',
+      id,
+      'Blue or red?',
+      '--option',
+      'a',
+      '--option',
+      'b',
+      '--wait',
+      '--timeout',
+      '1',
+      '--as',
+      'newbie',
+    );
+
+    expect(done.code, done.err).toBe(13);
+    expect(done.out).toContain(ZONE_LINE);
+    expect(zonesIn(done)).toBe(1);
+    expect(await list()).not.toContain('marked');
+  }, 60_000);
+
+  it('and so does a handoff that waits', async () => {
+    asPerson((project) =>
+      attachFiles(project, { id, actor: { kind: 'agent', name: 'newbie' }, channel: 'cli' }, [
+        { filename: 'art.png', bytes: pngBytes(64, 64), module: 'eart' },
+      ]),
+    );
+
+    const done = await otea(
+      'handoff',
+      id,
+      '--note',
+      'drawn',
+      '--wait',
+      '--timeout',
+      '1',
+      '--as',
+      'newbie',
+    );
+
+    expect(done.code, done.err).toBe(13);
+    expect(zonesIn(done)).toBe(1);
+    expect(await list()).not.toContain('marked');
+  }, 60_000);
+
   it('a handoff that waits says them, once', async () => {
     const art = join(repo.dir, 'art.png');
     writeFileSync(art, pngBytes(64, 64));

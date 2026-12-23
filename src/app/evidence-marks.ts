@@ -165,18 +165,22 @@ export type MarksToTell = {
 };
 
 // `shown`: an item the command gives the agent with the marks on its pictures (show, next), which
-// are not listed again.
+// are not listed again. `carried`: versions an answer of this command already holds and counts once it
+// is out (a question that goes on to its wait).
 export function marksToTell(
   project: Project,
   agent: string,
   shown?: string,
+  carried: readonly number[] = [],
   now: Clock = systemClock,
 ): MarksToTell {
   const at = now();
   const given = selectLatestMarks(project.db)
     .filter(({ item, marks }) => item === shown && marks)
     .map(({ version }) => version);
-  const pending = pendingFor(project, agent, at).filter(({ version }) => !given.includes(version));
+  const pending = pendingFor(project, agent, at).filter(
+    ({ version }) => !given.includes(version) && !carried.includes(version),
+  );
   const versions = [...given, ...pending.map(({ version }) => version)];
   const lines = pending.flatMap((version) => {
     const who = version.held ? `${version.item}: ` : `${version.item}, which you handed in: `;
