@@ -1,4 +1,4 @@
-<!-- otea-es source=95b2505852ea sections=d25f05,989aed,d1cf7e -->
+<!-- otea-es source=3294a210db96 sections=d25f05,989aed,c19a2c -->
 # Varios proyectos y un teléfono
 
 ## Varios proyectos
@@ -106,7 +106,7 @@ La app instalada se actualiza sola. Cuando este equipo ejecuta una versión nuev
 
 ### Revisar en el teléfono
 
-Un toque en una imagen o en un archivo de una tarea abre la revisión de su entrega: una tarjeta por cada archivo, una debajo de otra, con lo que cambió marcado en la imagen. **Abrir y comparar** muestra uno a pantalla completa, donde pellizcas, arrastras y tocas dos veces para mirar de cerca. Una grabación o un GIF avanza fotograma a fotograma, y las dos rondas se pueden ver lado a lado o una sobre la otra; un PDF muestra primero las páginas que cambiaron. Cada tarjeta termina con **Está bien** y **Hay que cambiarlo**, y la decisión queda abajo, igual que en el equipo: lo que marcas en uno queda marcado en el otro, y un archivo cuenta como visto cuando su contenido pasó por la pantalla. Un archivo que no se puede mostrar dice por qué, y no se puede dar por bueno. Un archivo de texto muy grande (más de 2 MB en código, una tabla o un log; más de 512 KB en JSON, un documento o un diagrama) no se dibuja, ni en el teléfono ni en el equipo: lo dice, ofrece descargar el archivo y no cuenta como visto.
+Un toque en una imagen o en un archivo de una tarea abre la revisión de su entrega: una tarjeta por cada archivo, una debajo de otra, con lo que cambió marcado en la imagen. **Abrir y comparar** muestra uno a pantalla completa, donde pellizcas, arrastras y tocas dos veces para mirar de cerca. Una grabación o un GIF avanza fotograma a fotograma, y las dos rondas se pueden ver lado a lado o una sobre la otra; un PDF muestra primero las páginas que cambiaron. Cada tarjeta termina con **Está bien** y **Hay que cambiarlo**, y la decisión queda abajo, igual que en el equipo: lo que marcas en uno queda marcado en el otro, y un archivo cuenta como visto cuando su contenido pasó por la pantalla. Un archivo que no se puede mostrar dice por qué, y no se puede dar por bueno. Un archivo de texto muy grande (más de 2 MB en código, una tabla o un log; más de 512 KB en JSON, un documento o un diagrama) no se dibuja, ni en el teléfono ni en el equipo: lo dice, ofrece descargar el archivo y no cuenta como visto. Un diff de varios archivos se dibuja de a un archivo: si uno pasa de 2 MB, ese no se dibuja, se ofrece descargar el diff y el diff no cuenta como visto; los demás se dibujan.
 
 **Devolver** se lleva las notas que dejaste, en un solo acto. **Aprobar** nunca se desactiva por lo que no viste: el primer toque dice qué falta (archivos sin ver, archivos marcados para cambiar, notas y marcas que todavía no salieron), y solo un segundo toque, aparte, aprueba. Cuando llega una ronda nueva con la revisión abierta, lo dice y no aprueba nada hasta que la mires.
 
