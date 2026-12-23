@@ -132,6 +132,7 @@ describe('a marked picture on its way', () => {
           collections={[tasks]}
           first={tasks}
           ids={[]}
+          parent={undefined}
           onCancel={() => undefined}
           onCreated={() => undefined}
         />
