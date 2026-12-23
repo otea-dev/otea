@@ -1,0 +1,58 @@
+{
+  "version": "0.27.0",
+  "date": "2026-12-23",
+  "en": {
+    "title": "Your diagrams, down to the last arrow",
+    "news": [
+      {
+        "title": "Arrows, the way you want them",
+        "text": "Drag an arrow of a diagram to move a stretch, add a turn or slide its words. It keeps the shape you gave it in the next rounds, and one press takes it back to the automatic path."
+      },
+      {
+        "title": "A second round that changes only what you asked",
+        "text": "When you send a diagram back, the agent edits the one it handed in instead of drawing another. The review follows each box, also when the agent renamed it, and shows only what really changed."
+      },
+      {
+        "title": "Approving a board, at a glance",
+        "text": "A request with a new board now says where its draft stands, and its main button takes you straight to review it."
+      },
+      {
+        "title": "The assistant's panel, tidier",
+        "text": "The side panel follows your choice of lanes apart or together, and notices stand inside it without covering its buttons. While you dictate, a red dot beats softly."
+      }
+    ],
+    "fixes": [
+      "From this version on, updates on Windows also finish where programs cannot start from the temporary folder.",
+      "When Otea stops a command of your project, none of its processes is left running.",
+      "Uninstalling Otea with its data goes on past a damaged project, and says what it will take before you confirm.",
+      "`otea connect` no longer asks for permissions your agents do not need in a new project."
+    ]
+  },
+  "es": {
+    "title": "Tus diagramas, hasta la última flecha",
+    "news": [
+      {
+        "title": "Las flechas, como las quieres",
+        "text": "Arrastra una flecha de un diagrama para mover un tramo, sumar un giro o correr su texto. Conserva la forma que le diste en las rondas siguientes, y con un toque vuelve al camino automático."
+      },
+      {
+        "title": "Una segunda ronda que cambia solo lo que pediste",
+        "text": "Cuando devuelves un diagrama, el agente edita el que entregó en vez de dibujar otro. La revisión sigue cada caja, aunque el agente le cambie el nombre interno, y muestra solo lo que cambió de verdad."
+      },
+      {
+        "title": "Aprobar un tablero, de un vistazo",
+        "text": "Un pedido con un tablero nuevo ahora dice en qué está su borrador, y su botón principal te lleva directo a revisarlo."
+      },
+      {
+        "title": "El panel del asistente, más ordenado",
+        "text": "El panel lateral respeta si elegiste los carriles juntos o separados, y los avisos quedan dentro sin tapar sus botones. Mientras dictas, un punto rojo late suave."
+      }
+    ],
+    "fixes": [
+      "Desde esta versión, en Windows se actualiza bien también donde no se pueden abrir programas desde la carpeta temporal.",
+      "Cuando Otea detiene un comando de tu proyecto, no queda ningún proceso suyo en marcha.",
+      "Desinstalar Otea con sus datos sigue aunque un proyecto esté dañado, y dice qué va a borrar antes de que confirmes.",
+      "`otea connect` ya no pide permisos que tus agentes no necesitan en un proyecto nuevo."
+    ]
+  }
+}

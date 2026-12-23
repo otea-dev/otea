@@ -222,7 +222,7 @@ import { agentNotes, noteWaiting, replyNote, roundNotesOf } from '../app/notes.t
 import { sortOlder } from '../app/older.ts';
 import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
 import { copyForItem } from '../app/own-copy.ts';
-import { PAPERWORK_TOLD, paperworkOf } from '../app/paperwork.ts';
+import { PAPERWORK_TOLD, type Paperwork, paperworkOf } from '../app/paperwork.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
 import { performanceOf } from '../app/performance.ts';
 import { lanOpen, type Probe, type TransportKind } from '../app/phone.ts';
@@ -503,6 +503,7 @@ import {
 import { STARTED_BY } from './started-by.ts';
 import { statsText } from './stats.ts';
 import {
+  atRisk,
   dataTargets,
   purgeData,
   type RepoReport,
@@ -1235,8 +1236,13 @@ function mcpEntryFor(input: Pick<Input, 'oteaOnPath' | 'home'>, id: string) {
 
 // What an agent's harness must let it run for Otea's flow, said the same for every harness: Otea
 // writes no harness config, and the docs give an example per harness.
-const HARNESS_PERMISSIONS =
-  "Have your harness allow, for this project: otea (its commands and its MCP tools); and, only for boards that work on branches or push, git worktree add and git push (Otea's pre-push hook still checks each push) (docs/working-with-agents.md, «What your harness must allow», has examples).";
+function harnessPermissions(paperwork: Paperwork): string {
+  const git =
+    paperwork === 'otea'
+      ? ". That is enough: Otea makes each agent's copy and lands what the person approves"
+      : "; and, only for boards that work on branches or push, git worktree add and git push (Otea's pre-push hook still checks each push)";
+  return `Have your harness allow, for this project: otea (its commands and its MCP tools)${git} (docs/working-with-agents.md, «What your harness must allow», has examples).`;
+}
 
 // An outdated pre-push hook that is exactly one an Otea wrote is updated by whichever command sees
 // it first, so the warning does not come back on every command and push (P10-F2): the rule is the
@@ -1339,7 +1345,7 @@ const connect: Command = {
     const model = option('model');
     const effort = option('effort');
     const cliOnly = flag('cli') || flag('no-mcp');
-    const { root, id } = withProject(cwd, (project) => {
+    const { root, id, paperwork } = withProject(cwd, (project) => {
       if (name !== undefined) {
         // Connecting declares the agent here: refused when it works in another project.
         holdAgentHome(project, name);
@@ -1360,7 +1366,7 @@ const connect: Command = {
         // The one assistant of the project: refused while another is connected.
         if (role !== undefined) declareAssistant(project.db, name);
       }
-      return { root: project.root, id: project.identity.id };
+      return { root: project.root, id: project.identity.id, paperwork: paperworkOf(project) };
     });
     // AGENTS.md goes in the checkout the agent works in: a linked worktree's own, so its agents
     // read it there.
@@ -1375,7 +1381,7 @@ const connect: Command = {
         data: { agentsMd, ...(name === undefined ? {} : { agent: name }) },
         text: [
           agentsLine,
-          HARNESS_PERMISSIONS,
+          harnessPermissions(paperwork),
           `You work from the command line, with no MCP server. Start with otea board, then otea next --as ${as}; run otea connect without --cli for the MCP server entry instead.`,
         ].join('\n'),
       };
@@ -1392,7 +1398,7 @@ const connect: Command = {
             `${agentsMd.path} is the only file otea connect writes in your repo: the block between <!-- otea:begin --> and <!-- otea:end -->, which only points to otea board. otea uninstall takes it out.`,
           ]),
       // A harness's permission mode blocked git push and git worktree add mid-flow (p6).
-      HARNESS_PERMISSIONS,
+      harnessPermissions(paperwork),
       ...(usePath
         ? []
         : [
@@ -7035,7 +7041,7 @@ const UNINSTALL_LEFT =
 const uninstall: Command = {
   name: 'uninstall',
   summary:
-    "Take Otea's footprint off this computer, leave every repo it was set up in as it was before otea init, and tell what it removed. Repos (--only repos): in the repo here and in every repo and folder the registry links to a project (otea projects list), skipping, and saying so, one that is gone: the pre-push hook (only one marked as Otea's), the Claude Code hooks and allow rules an older Otea wrote, and Otea's block in AGENTS.md (the file goes when nothing else is in it). Machine (--only machine): this Otea home's background server (otea serve stop). Without --only, both. Your Otea data (the Otea home, and .otea in the repo) is never deleted unless --purge-data says so, and then it asks first (--yes confirms for a script); deleting it is the person's, refused to an agent. --dry-run lists every repo and file it would touch and changes nothing. The otea command itself goes with npm uninstall -g @otea/cli, or the desktop app's uninstaller",
+    "Take Otea's footprint off this computer, leave every repo it was set up in as it was before otea init, and tell what it removed. Repos (--only repos): in the repo here and in every repo and folder the registry links to a project (otea projects list), skipping, and saying so, one that is gone: the pre-push hook (only one marked as Otea's), the Claude Code hooks and allow rules an older Otea wrote, and Otea's block in AGENTS.md (the file goes when nothing else is in it). Machine (--only machine): this Otea home's background server (otea serve stop). Without --only, both. Your Otea data (the Otea home, and .otea in the repo) is never deleted unless --purge-data says so, and then it asks first (--yes answers that in a script the person runs, and is refused while agents are at work); the question names those agents, and a --local project's worktrees with what is not committed there; deleting it is the person's, refused to an agent and to a scheduled job, with --yes too. --dry-run lists every repo and file it would touch and changes nothing. The otea command itself goes with npm uninstall -g @otea/cli, or the desktop app's uninstaller",
   args: [],
   options: {
     only: { choices: ['repos', 'machine'], placeholder: 'repos|machine' },
@@ -7059,14 +7065,39 @@ const uninstall: Command = {
         'otea uninstall --purge-data',
         'deletes every project, with everything it holds',
         (path) => !canBeRead(path),
+        false,
       );
     }
     // The data is deleted only when asked for, and once the person (or --yes) has confirmed.
     const targets = purge ? dataTargets(home, cwd, repoScope) : [];
+    // What goes with it that the records do not say: who is at work now, and code not committed.
+    const risk = purge && !dryRun && targets.length > 0 ? atRisk(targets) : undefined;
+    const losses = [
+      ...(risk?.agents.length ? [`There are agents at work now: ${risk.agents.join(', ')}.`] : []),
+      ...(risk?.unread.length
+        ? [`Otea could not read whether agents are at work in ${risk.unread.join(', ')}.`]
+        : []),
+      ...(risk?.worktrees ?? []).map(
+        (folder) => `${folder} goes with it, with whatever is not committed there.`,
+      ),
+    ]
+      .map((line) => ` ${line}`)
+      .join('');
+    // As otea projects delete: --yes does not answer for agents at work, nor for a project that can
+    // be read and did not say. Damaged data says nothing, ever, so it goes on, told.
+    if (risk && flag('yes')) {
+      if (risk.agents.length > 0 || risk.unsure.length > 0) {
+        throw new CommandFailure(
+          'in_use',
+          `Nothing was deleted or changed.${losses} --yes does not answer for agents at work: run this without --yes and answer its question`,
+        );
+      }
+      if (losses !== '') input.warn(losses.trim());
+    }
     if (purge && !dryRun && targets.length > 0 && !flag('yes')) {
       const answer = await input
         .ask(
-          `Delete ${targets.join(' and ')}? It holds your boards, items and history and cannot be undone. Type "yes" to delete it: `,
+          `Delete ${targets.join(' and ')}? It holds your boards, items and history and cannot be undone.${losses} Type "yes" to delete it: `,
         )
         .catch((error: unknown) => {
           throw cancelled(error, 'Cancelled: nothing was deleted') ?? error;
@@ -7088,7 +7119,9 @@ const uninstall: Command = {
     if (purge && !dryRun && server?.failed && targets.length > 0) {
       throw new CommandFailure(
         'forbidden',
-        `${server.text}: the Otea data is in use, so nothing was deleted or changed; stop the server (otea serve stop), then run this again`,
+        server.unread
+          ? `Nothing was deleted or changed. ${server.text}`
+          : `${server.text}: the Otea data is in use, so nothing was deleted or changed; stop the server (otea serve stop), then run this again`,
       );
     }
     const steps: Step[] = [];

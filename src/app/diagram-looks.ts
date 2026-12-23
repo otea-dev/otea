@@ -67,7 +67,11 @@ function looksIn(ctx: Context, itemId: string, file: string): Looks {
     const read = known(stored, part === 'box' ? BOX : ARROW);
     if (Object.keys(read).length === 0) continue;
     if (part === 'box') boxes.push([target, read as BoxLook]);
-    else arrows.push([target, read as ArrowLook]);
+    else {
+      const { words, among } = stored;
+      const made = typeof words === 'string' && typeof among === 'number' ? { words, among } : {};
+      arrows.push([target, { ...read, ...made } as ArrowLook]);
+    }
   }
   return {
     boxes: Object.fromEntries(boxes),
@@ -110,7 +114,8 @@ export function keepLooks(ctx: Files, input: KeepLooksInput, now = systemClock):
       'DELETE FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ?',
     );
     const set = (part: Part, target: string, look: object | null) => {
-      if (look === null || Object.keys(look).length === 0)
+      // An arrow's words are no choice of their own.
+      if (look === null || Object.keys(look).every((key) => key === 'words' || key === 'among'))
         drop.run(itemId, input.file, part, target);
       else if (!lacks(there, part, target))
         put.run(itemId, input.file, part, target, JSON.stringify(look), at, input.surface ?? null);

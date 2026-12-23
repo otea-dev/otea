@@ -200,6 +200,8 @@ export type ItemBoardBlock = {
   waived?: Waiver[];
   // On a Pedido an agent drafts a board on: that board, and how the draft is handed in.
   request?: DraftRequest;
+  // On a Pedido whose handed-in draft is no longer there (app/draft-request.ts).
+  draftGone?: true;
   // The notes the person left on the item, every round's, oldest first (core/board/notes.ts).
   thread?: ItemNote[];
   // The questions agents asked you on the item, every round's, oldest first, and the one that

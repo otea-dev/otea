@@ -616,7 +616,10 @@ export class Stage {
       return;
     }
     if (this.phase === 'in') {
+      // Born again in its new place: what waits for it to be open (its time) goes on waiting.
+      const waiting = this.cbs;
       this.bump();
+      this.cbs = waiting;
       this.cancel(this.logoA);
       this.cancel(this.capA);
       this.cancel(this.partA);

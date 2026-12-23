@@ -202,10 +202,14 @@ export function assistantElsewhere(agent: string): string {
   return `${agent} is this project's assistant and runs in another session: this command is not from it. If you are the assistant, it is that session; if that one ended, take over from yours once its process is gone. Otherwise use your own name (otea whoami) and ask the assistant through otea escalate`;
 }
 
-// What a command is told that runs from what the session noted for the name left behind when it
-// ended: it is nobody's now, and it is not a way to bring the name back.
-export function sessionEnded(agent: string): string {
-  return `The session that ran ${agent} has ended and this command is something it left behind: it does nothing for ${agent}, and ${agent} stays gone. If you are the one who took over, start from your own session (a new session declares the role again once this one's process is gone)`;
+// What a command is told that Otea cannot place once the session noted for the name ended: it does
+// nothing for the name and does not bring it back. `assistant`: the name is the assistant's, whose
+// role a new session declares.
+export function sessionEnded(agent: string, assistant: boolean): string {
+  const role = assistant
+    ? '. A new session declares the role again (otea profile --role assistant)'
+    : '';
+  return `The session that ran ${agent} has ended, and Otea cannot tell whose this command is: it does nothing for ${agent}. Run otea directly from your session's own shell${role}`;
 }
 
 // What a command is told that acts under a name bound to a session that runs, when Otea could not
@@ -225,8 +229,11 @@ export function unreadHint(why: Unread): string {
 
 // The same, when the processes could not be read: Otea knows the session ended, but cannot tell a
 // new session's command from what the ended one left running, so it treats it as the leftover.
-export function sessionEndedUnread(agent: string): string {
-  return `The session that ran ${agent} has ended, and Otea could not read the processes to tell a new session's command from something the ended one left running: this command does nothing for ${agent}. Try again; a new session declares the role again from its own shell (otea profile --role assistant)`;
+export function sessionEndedUnread(agent: string, assistant: boolean): string {
+  const role = assistant
+    ? '; a new session declares the role again from its own shell (otea profile --role assistant)'
+    : '';
+  return `The session that ran ${agent} has ended, and Otea could not read the processes to tell a new session's command from something the ended one left running: this command does nothing for ${agent}. Try again${role}`;
 }
 
 // What a declaration of the assistant role is told when it cannot be tied to a live session of its
@@ -427,6 +434,7 @@ export async function guardSession(input: Input): Promise<void> {
   let declares = false;
   let reading: Noted | undefined;
   let ended: { harness: number; acts: boolean } | undefined;
+  let assistant = false;
   // The processes are listed once for the command, the first time something needs the caller.
   let listed: Promise<Reading> | undefined;
   const readNow = () => {
@@ -440,6 +448,7 @@ export async function guardSession(input: Input): Promise<void> {
       bound = boundOf(project, input, agent);
       if (bound === undefined) ended = endedOf(project, input, agent);
       declares = input.command === 'profile' && input.option('role') === 'assistant';
+      assistant = assistantName(project.db) === agent;
       // A read under the assistant's name: not refused, but not taken for its sign of life unless it
       // comes from its session.
       if (bound === undefined && !declares && assistantName(project.db) === agent) {
@@ -475,7 +484,7 @@ export async function guardSession(input: Input): Promise<void> {
       // leftover, never a command that was merely «not checked» (that label is for a session that
       // runs). A declaration is the one way to a new session and is judged below, as before.
       if (!declares) {
-        if (ended.acts) throw new OteaError('forbidden', sessionEndedUnread(agent));
+        if (ended.acts) throw new OteaError('forbidden', sessionEndedUnread(agent, assistant));
         strangers.add(input);
       }
     } else {
@@ -483,7 +492,7 @@ export async function guardSession(input: Input): Promise<void> {
         throw new OteaError('forbidden', declarationUnproven(agent));
       }
       if (leftBy(caller, ended.harness)) {
-        if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent));
+        if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent, assistant));
         strangers.add(input);
       }
     }
@@ -503,7 +512,7 @@ export async function guardSession(input: Input): Promise<void> {
       !notedHolds(input.cwd, bound.noted.pid);
     if (idReused && bound.noted.kind === 'cli') reused.set(input, bound.noted.pid);
     if (verdict === 'other' && !idReused) {
-      throw new OteaError('forbidden', orphan ? sessionEnded(agent) : bound.refusal);
+      throw new OteaError('forbidden', orphan ? sessionEnded(agent, assistant) : bound.refusal);
     }
     if (verdict === 'unchecked' && !MARKED_WHEN_UNCHECKED.has(input.command ?? '')) {
       throw new OteaError('forbidden', sessionUnchecked(agent, why));

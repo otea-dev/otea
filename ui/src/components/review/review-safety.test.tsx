@@ -426,19 +426,38 @@ describe('a mark’s answer', () => {
         ? json({ error: { code: 'x', message: 'no' } }, 500)
         : json(hand());
     await open();
-    await key('o');
-    await rest(100);
-    await key('n');
-    await rest(100);
-    await key('o');
+    // How long a file takes to be drawn, and the review to move on, is the machine's: each step
+    // waits for what it needs, and a key pressed before its file is on the screen does nothing.
+    const until = async (done: () => boolean) => {
+      for (let i = 0; i < 200 && !done(); i++) await rest(50);
+      expect(done()).toBe(true);
+    };
+    const on = (n: number) => {
+      const current = review().querySelector('[aria-current="true"]');
+      return current?.textContent?.includes(`f${base + n}.log`) === true;
+    };
+    const markOk = async (n: number) => {
+      const oks = () =>
+        marks().filter((p) => p.body.evidence === files[n - 1]?.id && p.body.verdict === 'ok')
+          .length;
+      const before = oks();
+      for (let i = 0; i < 200 && oks() === before; i++) {
+        await key('o');
+        await rest(50);
+      }
+      expect(oks()).toBe(before + 1);
+    };
+    await markOk(1);
+    await until(() => alerts().includes('Otea no guardó lo que marcaste'));
+    // Another file saved: the words stay.
+    await until(() => on(2));
+    await markOk(2);
     await rest(100);
     expect(alerts()).toContain('Otea no guardó lo que marcaste');
     failing = false;
-    await key('p');
-    await rest(100);
-    await key('o');
-    await rest(100);
-    expect(alerts()).not.toContain('Otea no guardó lo que marcaste');
+    for (let i = 0; i < 10 && !on(1); i++) await key('p');
+    await markOk(1);
+    await until(() => !alerts().includes('Otea no guardó lo que marcaste'));
   });
 });
 

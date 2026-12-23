@@ -127,7 +127,7 @@ import { collectionNamed } from './collections.ts';
 import type { Context } from './context.ts';
 import { earlierDiagrams } from './diagram-since.ts';
 import { styleFor } from './diagram-style.ts';
-import { type DraftRequest, draftRequestOf, handInCommand } from './draft-request.ts';
+import { type DraftRequest, draftGoneOf, draftRequestOf, handInCommand } from './draft-request.ts';
 import { assertStoredWhole } from './evidence.ts';
 import { assertAsksNothing } from './first-board.ts';
 import {
@@ -489,6 +489,8 @@ export type BoardBlock = {
   sentBack?: SentBack;
   // On a Pedido an agent drafts a board on: that board, and how the draft is handed in.
   request?: DraftRequest;
+  // On a Pedido whose handed-in draft is no longer there (draft-request.ts).
+  draftGone?: true;
   // The notes the person left on the item, every round's, oldest first, when there are any.
   thread?: ItemNote[];
   // The questions agents asked the person on the item, every round's, oldest first, and the one
@@ -661,6 +663,7 @@ export function boardBlockOf(ctx: Context, item: ItemRecord): BoardBlock | undef
         : handoffCheck(board.def, on.position.step, on.facts).missing,
     ...(on.sentBack === undefined ? {} : { sentBack: on.sentBack }),
     ...(request === undefined ? {} : { request }),
+    ...(request === undefined && draftGoneOf(ctx, item) ? { draftGone: true as const } : {}),
     ...(on.thread.length === 0 ? {} : { thread: on.thread }),
     ...(on.questions.length === 0 ? {} : { questions: on.questions }),
     ...(on.asking === undefined ? {} : { asking: on.asking }),

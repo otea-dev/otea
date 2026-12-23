@@ -35,7 +35,7 @@ The Assistant view, an open topic and the phone draw the conversation on two lan
 
 A press drags your lane across, over the conversation, and takes your messages along (back, it pushes them until they touch the left); a second press half way turns it round. With less motion (the system's, or Preferences › Motion) the look changes at once and the conversation fades in over a moment. A message that arrives, a window that is resized or a theme that changes ends the move where it was going, and what you were typing, the focus and an open menu stay as they were.
 
-The choice is kept on each device (in the browser's storage under `otea.lanes`; the server never sees it). A device that has never chosen starts with the lanes apart, except one whose conversation already has messages: it keeps the lanes together until its person presses the button. The assistant's narrow panel keeps them together.
+The choice is kept on each device (in the browser's storage under `otea.lanes`; the server never sees it). A device that has never chosen starts with the lanes apart, except one whose conversation already has messages: it keeps the lanes together until its person presses the button. The assistant's side panel follows the same choice, at once; the button itself is in the Assistant view.
 
 ### The scroll bar
 

@@ -6,7 +6,9 @@
 //   node scripts/measure/seed-project.mjs <checkout> <items> <messages>
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { assertOwnHome } from '../../test/own-home.ts';
 
+assertOwnHome();
 const [checkout, itemCount, messageCount] = process.argv.slice(2);
 if (!checkout || !itemCount || !messageCount) {
   throw new Error('usage: seed-project.mjs <checkout> <items> <messages>');
