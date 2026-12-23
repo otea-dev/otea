@@ -223,22 +223,26 @@ export async function readRaw(
     );
     return undefined;
   }
+  // The date of a start, in the neutral language (macOS prints it in the person's).
+  const lstart = () => readPs(ps, ['-A', '-o', 'pid=,lstart='], signal, () => {}, { LC_ALL: 'C' });
+  const linux = process.platform === 'linux';
   const [out, commands, starts] = await Promise.all([
     readPs(ps, ['-A', '-o', 'pid=,ppid=,comm='], signal, warn),
     readPs(ps, ['-A', '-o', 'pid=,args='], signal, () => {}),
-    // The date of a start, in the neutral language (macOS prints it in the person's). Linux's is
-    // read from /proc below: `ps` moves it with the clock.
-    process.platform === 'linux'
-      ? undefined
-      : readPs(ps, ['-A', '-o', 'pid=,lstart='], signal, () => {}, { LC_ALL: 'C' }),
+    linux ? undefined : lstart(),
   ]);
   if (out === undefined) return undefined;
-  return {
-    kind: 'posix',
-    out,
-    commands,
-    starts: process.platform === 'linux' ? linuxStarts(out) : starts,
-  };
+  return { kind: 'posix', out, commands, starts: linux ? await startsOf(out, lstart) : starts };
+}
+
+// Linux's starts are read from /proc for the processes of `table`: `ps` moves its own with the
+// clock. It is asked only where /proc gives none.
+export async function startsOf(
+  table: string,
+  lstart: () => Promise<string | undefined>,
+  own: (table: string) => string | undefined = linuxStarts,
+): Promise<string | undefined> {
+  return own(table) ?? lstart();
 }
 
 // The commands that act as the assistant and so are judged from the process table before they do
