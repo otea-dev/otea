@@ -26,6 +26,7 @@ export function handoffOneWorld() {
       cwd,
       stdio: 'pipe',
       encoding: 'utf8',
+      windowsHide: true,
     }).trim();
   const seeded = seedOnceWithOrigin(async (dir, origin) => {
     await cliAt(dir)('init', '--local', '--template', 'none');
