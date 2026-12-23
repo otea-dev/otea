@@ -114,13 +114,20 @@ describe('a restart nobody sees coming never happens', () => {
 });
 
 describe('a download that stops moving', () => {
+  // Until the flow says it gave up: the stall is a timer of its own, which a loaded runner may run
+  // late.
+  const givenUp = async (r: ReturnType<typeof rig>) => {
+    const deadline = Date.now() + 4_000;
+    while (!r.phases.at(-1)?.startsWith('failed:') && Date.now() < deadline) await wait(5);
+  };
+
   it('is given up, said, and looking works again', async () => {
     const r = rig('0.20.0', { stallMs: 40 });
     await settle();
     r.feed.publish('0.21.0');
     r.feed.holdDownloads();
     await r.tick();
-    await wait(150);
+    await givenUp(r);
     expect(r.phases.at(-1)).toBe('failed:0.21.0');
     r.feed.quit();
     expect(r.feed.state.installed).toEqual([]);
@@ -136,7 +143,7 @@ describe('a download that stops moving', () => {
     r.feed.state.deaf = true;
     r.feed.holdDownloads();
     await r.tick();
-    await wait(200);
+    await givenUp(r);
     expect(r.phases.at(-1)).toBe('failed:0.21.0');
   });
 
