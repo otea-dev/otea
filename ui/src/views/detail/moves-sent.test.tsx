@@ -217,3 +217,64 @@ describe.each([
     ]);
   });
 });
+
+// A handoff that asked (before `otea ask`) is answered by sending it back with the answer: the
+// words are typed too, and go with the hand-in on screen when they were started.
+const asked: ItemView = {
+  ...item,
+  events: [
+    {
+      id: 1,
+      type: 'transitioned',
+      actor: { kind: 'agent', name: 'Mender' },
+      at: ago(14),
+      data: { from: 'fixing', to: 'verify', reason: '¿Arreglo también el río?' },
+    },
+  ] as unknown as ItemView['events'],
+};
+
+let answeredAgain = () => undefined as unknown;
+
+function AskedAndHandedAgain() {
+  const [handIn, setHandIn] = useState('first');
+  answeredAgain = () => setHandIn('second');
+  return (
+    <ItemSheet
+      item={{ ...asked, handIn }}
+      full={false}
+      nav={{ prev: false, next: false }}
+      onNav={() => undefined}
+      onFull={() => undefined}
+      onClose={() => undefined}
+    />
+  );
+}
+
+describe('an answer typed to a handoff that asked', () => {
+  it('says the hand-in on screen when the person started typing it', async () => {
+    window.localStorage.clear();
+    const shown: App = testApp({
+      collections: [errores],
+      move: (id, to, reason = '', _toast, choice, handIn) =>
+        moveItem(id, to, reason, choice, handIn),
+    });
+    page = mount(
+      <AppTestProvider value={shown}>
+        <AskedAndHandedAgain />
+      </AppTestProvider>,
+    );
+    const box = () => document.querySelector<HTMLTextAreaElement>('.qa textarea');
+    await typeInto(box(), 'Sí,');
+    await act(async () => {
+      answeredAgain();
+    });
+    await typeInto(box(), 'Sí, también.');
+    const qa = document.querySelector<HTMLElement>('.qa') as HTMLElement;
+    await press(qa.querySelector<HTMLButtonElement>('.btn.primary'));
+    await settle();
+
+    expect(sent.map((one) => one.body)).toEqual([
+      { handoff: 'first', to: 'fixing', reason: 'Sí, también.' },
+    ]);
+  });
+});
