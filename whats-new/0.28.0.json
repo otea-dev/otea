@@ -21,7 +21,11 @@
         "text": "Projects that already have an assistant stay as they are until you change them in Settings. You can go back whenever you want, with the same conversation."
       }
     ],
-    "fixes": []
+    "fixes": [
+      "When Otea recognizes something a closed session left running, it no longer lets it work under its agent's name.",
+      "A dialog or a form that leaves the page while it closes no longer loses the keyboard focus.",
+      "The formulas in diagrams use the patched version of their library."
+    ]
   },
   "es": {
     "title": "Tu asistente te responde aquí mismo",
@@ -43,6 +47,10 @@
         "text": "Los proyectos que ya tienen asistente siguen como están hasta que los cambies en Configuración. Puedes volver cuando quieras, con la misma conversación."
       }
     ],
-    "fixes": []
+    "fixes": [
+      "Cuando Otea reconoce algo que una sesión cerrada dejó en marcha, ya no lo deja trabajar con el nombre de su agente.",
+      "Un diálogo o un formulario que sale de la página mientras se cierra ya no pierde el foco del teclado.",
+      "Las fórmulas de los diagramas usan la versión corregida de su biblioteca."
+    ]
   }
 }
