@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
@@ -12,6 +12,10 @@ import { DiagramView } from './DiagramView.tsx';
 import { PictureView } from './PictureView.tsx';
 
 // What a view says of the difference between two rounds is true.
+
+// The view fetches its canvas when first drawn: here before the tests, whose waits count turns of
+// the event loop and would otherwise also count how long this machine takes to load it.
+beforeAll(() => import('./DiagramLive.tsx'));
 
 let page: Mounted | undefined;
 beforeEach(() => setLanguage('es'));
