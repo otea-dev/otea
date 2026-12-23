@@ -40,7 +40,7 @@ beforeEach(() => {
   const def = creatures();
   const concept = def.steps[0];
   if (!concept) throw new Error('no step');
-  concept.hand = [{ ref: 'eart', req: 'no' }];
+  concept.hand = [{ ref: 'eart', req: 'no', fresh: false }];
   concept.groups = [];
   const ctx = memoryContext();
   publishAs(ctx, def, 'bround', now);
