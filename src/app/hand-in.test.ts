@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures } from '../core/board/testing.ts';
 import { marksOf as markedAgainst } from '../core/pairing.ts';
 import { selectEvidence } from '../store/queries.ts';
-import { attachEvidence } from './evidence.ts';
+import { attachEvidence, evidenceFile } from './evidence.ts';
 import { handInOf, reviewSummary } from './hand-in.ts';
 import { createItem, showItem } from './items.ts';
 import { claimItem } from './leases.ts';
@@ -64,6 +64,19 @@ describe('the hand-in of a round', () => {
     for (let i = 1; i <= 9; i++) attach(`vista-${i}.png`, `vista ${i}`, 'eswamp');
     handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Dos' }, now);
   }
+
+  it('counts no lines of a stored diff that was changed afterwards', () => {
+    const diff = attach('paso.diff', '--- a/a\n+++ b/a\n@@ -1 +1 @@\n-uno\n+dos\n', 'ecode');
+    const counted = () =>
+      handInOf(project, id).items.find(({ evidence }) => evidence === diff.id)?.delta;
+    attach('portada.png', 'portada');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Uno' }, now);
+    expect(counted()).toMatchObject({ plus: 1, minus: 1 });
+
+    writeFileSync(evidenceFile(project.dataDir, diff.sha256), '+otra\n+cosa\n');
+
+    expect(counted()).not.toHaveProperty('plus');
+  });
 
   it('pairs each file with the one it answers, by what it is, and says what changed', () => {
     twoRounds();

@@ -4,12 +4,13 @@ import { Button, useEscape } from '../../kit/index.ts';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../../kit/send-keys.ts';
 import { Choreo } from '../../motion/choreo.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
 import { draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import { notesParts } from './notes-parts.ts';
 
 // The notes form, drawn from «Devolver…» (SPEC §10.3, mock:3108-3141): a line leads from the
 // button's centre, the surface unrolls pushing what is below down, the fields resolve. Cancel and
-// Escape close it mirrored, focus back on the button.
+// Escape close it mirrored, focus back on the button. The words are typed or dictated.
 
 type NotesFormProps = {
   open: boolean;
@@ -100,12 +101,29 @@ export function NotesForm({
 
   useEscape(open, 'notes', onCancel);
 
+  const area = useRef<HTMLTextAreaElement>(null);
+  // What the box holds, ahead of its drawing: dictated words come in one after another.
+  const held = useRef(text);
+  held.current = text;
+  const voice = useDictation({
+    field: area,
+    box: `form:${draft ?? item ?? agent ?? ''}`,
+    onText: (change) => {
+      held.current = change(held.current);
+      write(held.current);
+    },
+  });
+
   const who = agent ?? '';
-  const canSend = !!text.trim() || optional !== undefined;
-  const submit = () => {
+  const canSend = !!text.trim() || optional !== undefined || voice.listening;
+  const send = () => {
+    if (!text.trim() && optional === undefined) return false;
     if (draft) dropDraft(draftStore(), draft);
     onSend(text.trim());
+    return true;
   };
+  // Pressed while it listens, it takes the words still to come along.
+  const submit = voice.sends(send);
   return (
     <div className="notes" ref={el}>
       <i className="nline" />
@@ -131,6 +149,7 @@ export function NotesForm({
             </p>
           ) : null}
           <textarea
+            ref={area}
             data-i
             placeholder={optional ?? words?.placeholder ?? t('sheet.notes.placeholder')}
             rows={3}
@@ -144,14 +163,24 @@ export function NotesForm({
           />
           {extra}
           <div className="nbtns" data-i>
-            <Button variant="primary" disabled={!canSend} onClick={submit}>
-              {words?.send ?? sendLabel ?? t('sheet.notes.send')}
+            {voice.button}
+            <Button variant="primary" disabled={!canSend || voice.closing} onClick={submit}>
+              {voice.closing
+                ? t('voice.sending')
+                : (words?.send ?? sendLabel ?? t('sheet.notes.send'))}
             </Button>
-            <Button variant="quiet" onClick={onCancel}>
+            <Button
+              variant="quiet"
+              onClick={() => {
+                voice.cancel();
+                onCancel();
+              }}
+            >
               {t('sheet.notes.cancel')}
             </Button>
             {says ? <span className="says">{says}</span> : null}
           </div>
+          {voice.box}
         </div>
       </div>
     </div>

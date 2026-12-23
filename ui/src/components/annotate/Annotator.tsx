@@ -140,6 +140,7 @@ export function Annotator({
       {open ? (
         <NoteBox
           key={open.id ?? 'new'}
+          name={`annotate:${open.id ?? JSON.stringify(open.spot)}`}
           words={words}
           where={words.where(open.spot)}
           existing={editing?.text}

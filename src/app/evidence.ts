@@ -1,18 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  copyFileSync,
-  existsSync,
-  linkSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import type { Channel, Performer } from '../core/authority.ts';
 import { gateAt, isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch, stepById } from '../core/board/model.ts';
+import {
+  findTest,
+  logLine,
+  POINT_PROVED,
+  POINT_UNPROVED,
+  proofsFrom,
+} from '../core/board/proofs.ts';
 import { DIAGRAM_FORMAT, isDiagramJson, LOOK_NAMES, readDiagramJson } from '../core/diagram.ts';
 import { decodeText, hasByteOrderMark, unreadableDiff } from '../core/diff.ts';
 import { moreDays } from '../core/disk.ts';
@@ -38,7 +37,7 @@ import {
 } from '../core/placement.ts';
 import { turnOf } from '../core/workflow.ts';
 import { transaction } from '../store/database.ts';
-import { unfree } from '../store/disk.ts';
+import { isCleared, remakeFacts, uncountCleared, unfree } from '../store/disk.ts';
 import {
   appendEvent,
   type EvidenceRecord,
@@ -60,6 +59,7 @@ import {
 import { assertMayWriteItem } from './lease-take.ts';
 import { boardModule, liveBoardOf } from './next.ts';
 import type { Project } from './project.ts';
+import { putInPlace, type ReadCopy, readCopy, storedChanged } from './stored-file.ts';
 
 // Files are stored once under evidence/ in the project's data folder, named by their sha256, so
 // attaching the same file again, to any item, stores nothing new.
@@ -71,41 +71,170 @@ export function evidenceFile(dataDir: string, sha256: string): string {
   return join(evidenceDir(dataDir), sha256);
 }
 
-// A path an agent can open: the stored file under the name it was attached with, so a reader that
-// goes by the extension opens a sketch as an image. Linked to the stored copy (copied where a link
-// is refused), once, in files/<its number>/ beside evidence/. A file the person attached had only
-// its name and hash, and the agent found no sketch (P5-R2-4). Undefined when the stored copy is gone.
+// A path an agent can open: a copy of the stored file under the name it was attached with, so a
+// reader that goes by the extension opens a sketch as an image, in files/<its number>/ beside
+// evidence/ (app/stored-file.ts). A file the person attached had only its name and hash, and the
+// agent found no sketch (P5-R2-4). Undefined when there is no file handed in to give.
 export function evidenceReadPath(
   dataDir: string,
   evidence: Pick<EvidenceRecord, 'id' | 'sha256' | 'filename'>,
+  db?: DatabaseSync,
 ): string | undefined {
-  return namedReadPath(dataDir, String(evidence.id), evidence);
+  const copy = namedReadCopy(dataDir, String(evidence.id), evidence, db);
+  return 'path' in copy ? copy.path : undefined;
 }
 
 // The same for any stored file, under files/<folder>/ (the conversation's attachments keep their
-// own folders, `m<id>`, apart from the evidence numbers).
-export function namedReadPath(
+// own folders, `m<id>`, apart from the evidence numbers). With `db`, a copy made again after it was
+// cleared to save space is no longer counted as freed.
+export function namedReadCopy(
   dataDir: string,
   folder: string,
   evidence: Pick<EvidenceRecord, 'sha256' | 'filename'>,
-): string | undefined {
-  const stored = evidenceFile(dataDir, evidence.sha256);
-  if (!existsSync(stored)) return undefined;
+  db?: DatabaseSync,
+): ReadCopy {
   const name = safeFileName(basename(evidence.filename.replaceAll('\\', '/')));
-  const named = join(dataDir, 'files', folder, name);
-  if (existsSync(named)) return named;
-  mkdirSync(dirname(named), { recursive: true });
-  try {
-    linkSync(stored, named);
-  } catch {
-    try {
-      copyFileSync(stored, named);
-    } catch {
-      // It went to the trash meanwhile (app/disk.ts): there is no path to give.
-      return undefined;
-    }
+  const stored = evidenceFile(dataDir, evidence.sha256);
+  const copy = readCopy(stored, evidence.sha256, join(dataDir, 'files'), folder, name);
+  if (db && 'made' in copy && copy.made !== undefined && isCleared(db, evidence.sha256)) {
+    uncountCleared(db, evidence.sha256, copy.made);
   }
-  return named;
+  return copy;
+}
+
+// Why there is no path to a file of the conversation or the Bandeja, as their readers say it.
+export const COPY_PROBLEM = {
+  missing: 'the stored file is missing',
+  changed: 'the stored file is not the one sent: it was changed afterwards',
+  blocked: 'no copy of it could be made to read',
+  full: 'no copy of it could be made to read: the disk is full',
+} as const;
+
+// Whether what is stored for an entry is there and is no longer the file handed in.
+export function isChanged(dataDir: string, { sha256 }: Pick<EvidenceRecord, 'sha256'>): boolean {
+  return storedChanged(evidenceFile(dataDir, sha256), sha256);
+}
+
+// Each entry of an item's page that is not the file handed in says so, so it is never drawn.
+export function markChanged(dataDir: string, evidence: EvidenceRecord[]): EvidenceRecord[] {
+  return evidence.map((entry) =>
+    entry.freedAt === undefined && isChanged(dataDir, entry)
+      ? { ...entry, changed: true as const }
+      : entry,
+  );
+}
+
+// Why a file is not served as the one that was handed in.
+export function refuseChanged(dataDir: string, sha256: string, filename: string): void {
+  if (!isChanged(dataDir, { sha256 })) return;
+  throw new OteaError(
+    'file_changed',
+    `${filename} is not the file handed in: what Otea stored was changed afterwards, so it is not shown`,
+  );
+}
+
+// The same attacher's later files of one name in one place (module and role): the file to read
+// instead of an earlier one that changed.
+const samePlace = (a: EvidenceRecord, b: EvidenceRecord): boolean =>
+  a.filename === b.filename &&
+  a.module === b.module &&
+  a.role === b.role &&
+  a.actor.kind === b.actor.kind &&
+  a.actor.name === b.actor.name;
+
+// The changed entries whose attacher attached a whole file in their place since. They stand in the
+// record as not handed in, and nothing waits on them.
+export function replacedIds(dataDir: string, evidence: readonly EvidenceRecord[]): Set<number> {
+  const found = new Set<number>();
+  for (const entry of evidence) {
+    const later = evidence.filter((each) => each.id > entry.id && samePlace(each, entry));
+    if (later.length === 0 || !isChanged(dataDir, entry)) continue;
+    if (later.some((each) => !isChanged(dataDir, each))) found.add(entry.id);
+  }
+  return found;
+}
+
+// A proof resting on a file that changed moves to the whole one attached in its place, where the new
+// one shows it too (a line of a log, a test that passes); else the point is left without proof, to
+// be ticked again.
+function moveProofs(
+  project: Project,
+  added: EvidenceRecord,
+  bytes: Buffer,
+  channel: Channel,
+): void {
+  if (added.actor.kind !== 'agent') return;
+  const since = addedSinceMoved(project, added.itemId);
+  const old = new Set(
+    selectEvidence(project.db, added.itemId)
+      .filter(
+        (entry) =>
+          entry.id !== added.id &&
+          since.has(entry.id) &&
+          samePlace(entry, added) &&
+          isChanged(project.dataDir, entry),
+      )
+      .map(({ id }) => id),
+  );
+  if (old.size === 0) return;
+  const at = added.createdAt;
+  const event = { itemId: added.itemId, actor: added.actor, at };
+  for (const proof of proofsFrom(selectEvents(project.db, added.itemId))) {
+    if (!old.has(proof.evidence)) continue;
+    const { part, point, kind, line, test } = proof;
+    const read = kind === 'log' ? logLine(bytes.toString('utf8'), line ?? 0) : undefined;
+    const holds =
+      kind === 'file' ||
+      (read?.ok === true && read.text === proof.text) ||
+      (test !== undefined && findTest(bytes.toString('utf8'), test)?.status === 'passed');
+    appendEvent(project.db, {
+      ...event,
+      type: holds ? POINT_PROVED : POINT_UNPROVED,
+      data: {
+        part,
+        point,
+        ...(holds
+          ? {
+              kind,
+              evidence: added.id,
+              file: added.filename,
+              ...(line === undefined ? {} : { line, text: proof.text }),
+              ...(test === undefined ? {} : { test }),
+            }
+          : { file: proof.file }),
+        channel,
+      },
+    });
+  }
+}
+
+// A step is not handed in with a file of this round that is no longer the one its agent attached:
+// the person could not see it. Attaching the same file again puts it right (storeFile), and so does
+// a whole one under the same name, which takes its place.
+export function assertStoredWhole(
+  ctx: Pick<Project, 'db'> & { dataDir?: string },
+  itemId: string,
+  actor: Actor,
+): void {
+  const { dataDir } = ctx;
+  if (dataDir === undefined || actor.kind !== 'agent') return;
+  const since = addedSinceMoved(ctx, itemId);
+  const evidence = selectEvidence(ctx.db, itemId);
+  const replaced = replacedIds(dataDir, evidence);
+  const changed = evidence.filter(
+    (entry) =>
+      since.has(entry.id) &&
+      !replaced.has(entry.id) &&
+      entry.actor.kind === 'agent' &&
+      entry.actor.name === actor.name &&
+      isChanged(dataDir, entry),
+  );
+  if (changed.length === 0) return;
+  const files = changed.map((entry) => `#${entry.id} ${entry.filename}`).join(', ');
+  throw new OteaError(
+    'file_changed',
+    `Not handed in ${itemId}: ${files} is not the file you attached (what Otea stored was changed afterwards), so the person could not see it. Attach the file again, whole, under the same name (otea attach ${itemId} <file>): the new one takes its place. Never edit a file Otea gave you to read and expect it to change what you handed in.`,
+  );
 }
 
 // `path` is absolute: the CLI and the MCP tool resolve it against their working directory. `module`
@@ -133,14 +262,30 @@ export function readEvidence(path: string): Buffer {
   return readFileSync(path);
 }
 
-// Written aside and renamed into place, so a reader never sees a partial file.
-export function storeFile(dataDir: string, sha256: string, bytes: Buffer): void {
+// Written aside and renamed into place, so a reader never sees a partial file. One already there
+// that no longer has these bytes is written again.
+function storeFile(dataDir: string, sha256: string, bytes: Buffer): boolean {
   const target = evidenceFile(dataDir, sha256);
-  if (existsSync(target)) return;
+  const changed = storedChanged(target, sha256);
+  if (existsSync(target) && !changed) return false;
   mkdirSync(evidenceDir(dataDir), { recursive: true });
   const partial = `${target}.${randomUUID()}.partial`;
-  writeFileSync(partial, bytes);
-  renameSync(partial, target);
+  try {
+    writeFileSync(partial, bytes);
+    putInPlace(partial, target);
+  } finally {
+    rmSync(partial, { force: true });
+  }
+  // True when a changed file was put right: what was read of it is to be read again.
+  return changed;
+}
+
+// Stores an attached file, and where it puts a changed one right, what Otea makes from it (its
+// facts and previews) is made again.
+export function storeAttached(project: Project, sha256: string, bytes: Buffer): void {
+  if (storeFile(project.dataDir, sha256, bytes)) {
+    remakeFacts(project.db, sha256, systemClock());
+  }
 }
 
 // A file already read: its name (a base name, as attached) and its bytes. The CLI and the MCP tool
@@ -335,7 +480,7 @@ export function recordEvidence(
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const { kind, contentType } = evidenceTypeOf(filename);
   const caption = file.caption?.trim() || null;
-  storeFile(project.dataDir, sha256, bytes);
+  storeAttached(project, sha256, bytes);
   unfree(project.db, sha256);
   const marks =
     file.marks ?? (actor.kind === 'agent' ? marksOfBytes(project, sha256).marks : undefined);
@@ -367,6 +512,7 @@ export function recordEvidence(
     channel,
   };
   appendEvent(project.db, { itemId, type: 'evidence_added', actor, at, data });
+  moveProofs(project, { id, ...entry }, bytes, channel);
   return { id, ...entry };
 }
 
@@ -383,7 +529,7 @@ export type Attached = EvidenceRecord & {
 };
 
 // The evidence ids attached since the item last moved (its current round).
-function addedSinceMoved(project: Project, itemId: string): Set<number> {
+function addedSinceMoved(project: Pick<Project, 'db'>, itemId: string): Set<number> {
   const events = selectEvents(project.db, itemId);
   const moved = events.findLast(({ type }) => type === 'transitioned')?.id ?? 0;
   return new Set(
@@ -458,6 +604,8 @@ export function attachEvidence(project: Project, input: AttachInput, now = syste
     const at = now();
     const placed = placeFile(project, item, file, input.actor, at);
     const same = sameSinceMoved(project, item.id, placed);
+    // The same file again puts right a stored one that was changed.
+    if (same) storeAttached(project, same.sha256, placed.bytes);
     const kept = same
       ? { ...same, duplicate: true as const }
       : recordEvidence(project, item.id, placed, input, at);
@@ -527,7 +675,10 @@ export function recordBranchDiff(
     const last = selectEvidence(project.db, itemId)
       .filter(({ actor }) => isOteaActor(actor))
       .at(-1);
-    if (last?.sha256 === sha256) return undefined;
+    if (last?.sha256 === sha256) {
+      storeAttached(project, sha256, bytes);
+      return undefined;
+    }
     const range = diff.range ?? `${diff.base}...${diff.commit.slice(0, 7)}`;
     const caption = `git diff ${range} of ${diff.branch}, as Otea computed it`;
     // It belongs to the round of the handoff it was computed for: a moment before it, as a file the
@@ -637,5 +788,6 @@ export function evidenceToServe(
   if (!evidence || !path || !existsSync(path)) {
     throw new OteaError('not_found', `Evidence "${id}" not found`);
   }
+  refuseChanged(project.dataDir, evidence.sha256, evidence.filename);
   return { evidence, path };
 }

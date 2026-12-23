@@ -22,6 +22,7 @@ import { evidenceFile } from './evidence.ts';
 import { roundsOfItem } from './hand-in-rounds.ts';
 import { requireItem } from './items.ts';
 import type { Project } from './project.ts';
+import { storedChanged } from './stored-file.ts';
 
 // The diagrams of an item as an agent reads them, and the places the person points at on them. A
 // diagram is a file of the item (core/diagram.ts reads it); its versions are the files attached under
@@ -41,6 +42,9 @@ export function docOfEvidence(project: Files, file: EvidenceRecord): DocRead {
     project.dataDir === undefined ? undefined : evidenceFile(project.dataDir, file.sha256);
   if (path === undefined || !existsSync(path))
     return { ok: false, why: 'the file was freed to save disk space, so it cannot be read' };
+  // Never compared, nor drawn, as the file handed in when it is not.
+  if (storedChanged(path, file.sha256))
+    return { ok: false, why: 'what is stored is no longer the file handed in' };
   return readDiagramDoc(decodeText(readFileSync(path)), file.filename);
 }
 

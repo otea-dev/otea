@@ -8,6 +8,7 @@ import {
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { type BandejaEntry, isDone, ordered, stateKey } from '../../bandeja.ts';
+import { StoredPicture } from '../../components/evidence/StoredPicture.tsx';
 import { MarkNotes } from '../../components/mark/MarkNotes.tsx';
 import { PartSign } from '../../components/mark/PartSign.tsx';
 import { partOf } from '../../components/mark/part.ts';
@@ -57,7 +58,7 @@ export function Files({ entry }: { entry: BandejaEntry }) {
               data-part={part ? '' : undefined}
             >
               {isImage(file.name) ? (
-                <img
+                <StoredPicture
                   src={bandejaFileUrl(file.id)}
                   alt={part ? `${file.name}. ${t('markup.partOf')}` : file.name}
                   loading="lazy"

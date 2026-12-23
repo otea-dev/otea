@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -100,6 +101,16 @@ describe('GET /api/items/:id/diff-files', () => {
     server?.close();
     project?.db.close();
     repo?.remove();
+  });
+
+  it('says nothing from a stored diff that was changed, which is not the agent’s', async () => {
+    await handOff('changes', 'cambio/1-regar', () => git('diff', 'main...HEAD'));
+    const sha256 = createHash('sha256')
+      .update(readFileSync(join(repo.dir, 'regar.diff')))
+      .digest('hex');
+    writeFileSync(evidenceFile(project.dataDir, sha256), '--- a/other.txt\n+++ b/other.txt\n');
+
+    expect(await mismatch()).toBeNull();
   });
 
   const both = [

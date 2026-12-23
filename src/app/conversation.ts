@@ -75,12 +75,14 @@ import { addAssistantSource, requireAssistant } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
 import type { Context } from './context.ts';
 import {
+  COPY_PROBLEM,
   evidenceFile,
-  namedReadPath,
+  namedReadCopy,
   placeFile,
   readEvidence,
   recordEvidence,
-  storeFile,
+  refuseChanged,
+  storeAttached,
 } from './evidence.ts';
 import { type Clock, requireItem, requireWritableItem, systemClock } from './items.ts';
 import { viewingText } from './message-context.ts';
@@ -167,7 +169,7 @@ function keepFiles(
 ): void {
   for (const [at, { filename, bytes }] of files.entries()) {
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    storeFile(project.dataDir, sha256, bytes);
+    storeAttached(project, sha256, bytes);
     unfree(project.db, sha256);
     const { kind, contentType } = evidenceTypeOf(filename);
     const file: NewFile = { name: filename, contentType, kind, size: bytes.length, sha256 };
@@ -515,20 +517,24 @@ function carryFiles(
     );
     if (fresh.length === 0) continue;
     try {
-      // What the person marked on it goes with it, with the message it came from.
-      const placed = fresh.map((file) => ({
-        ...placeFile(
-          project,
-          requireWritableItem(project.db, item.id),
-          {
-            filename: file.name,
-            bytes: readFileSync(evidenceFile(project.dataDir, file.sha256)),
-          },
-          PERSON.actor,
-          at,
-        ),
-        ...(file.marks ? { marks: { ...file.marks, from: { message: file.message } } } : {}),
-      }));
+      const placed = fresh.map((file) => {
+        // Changed bytes are never put on an item as the file the person sent.
+        refuseChanged(project.dataDir, file.sha256, file.name);
+        return {
+          ...placeFile(
+            project,
+            requireWritableItem(project.db, item.id),
+            {
+              filename: file.name,
+              bytes: readFileSync(evidenceFile(project.dataDir, file.sha256)),
+            },
+            PERSON.actor,
+            at,
+          ),
+          // What the person marked on it goes with it, with the message it came from.
+          ...(file.marks ? { marks: { ...file.marks, from: { message: file.message } } } : {}),
+        };
+      });
       for (const file of placed) recordEvidence(project, item.id, file, PERSON, at);
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
@@ -1529,11 +1535,12 @@ export function attachmentToServe(
   if (!row || !path || !existsSync(path)) {
     throw new OteaError('not_found', `Attachment "${id}" not found`);
   }
+  refuseChanged(project.dataDir, row.sha256, row.name);
   return { file: row, path };
 }
 
-// A path an agent can open for each attachment of a message: the stored file under the name it came
-// with, in files/m<its number>/.
+// A path an agent can open for each attachment of a message: a copy of the stored file under the
+// name it came with, in files/m<its number>/.
 // A file that cannot be made available (the stored copy is gone, the disk refuses) is a problem noted
 // for it, never an error that stops the rest.
 export function openablePaths(
@@ -1545,12 +1552,10 @@ export function openablePaths(
   for (const message of messages) {
     for (const file of message.attachments) {
       try {
-        const path = namedReadPath(project.dataDir, `m${file.id}`, {
-          sha256: file.sha256,
-          filename: file.name,
-        });
-        if (path === undefined) problems.set(file.id, 'the stored file is missing');
-        else paths.set(file.id, path);
+        const stored = { sha256: file.sha256, filename: file.name };
+        const copy = namedReadCopy(project.dataDir, `m${file.id}`, stored, project.db);
+        if ('problem' in copy) problems.set(file.id, COPY_PROBLEM[copy.problem]);
+        else paths.set(file.id, copy.path);
       } catch (error) {
         problems.set(file.id, error instanceof Error ? error.message : String(error));
       }

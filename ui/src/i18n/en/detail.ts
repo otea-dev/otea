@@ -295,6 +295,11 @@ export const detail = {
   'evidence.restore': 'Bring it back',
   'evidence.freedMeta': '{size} · attached {date}',
   'evidence.freedImage': '{file}: this image was freed to save disk space.',
+  // The same sentences the phone says (components/review/words-media.ts).
+  'evidence.changed':
+    'This is not the file that was handed in. What Otea stored was changed afterwards. Send it back and ask for the file again.',
+  'evidence.changedImage':
+    '{file}: this is not the image that was handed in, so it is not shown. Send it back and ask for the file again.',
   'evidence.md.noImage':
     '{path}: this image is not attached. Attach it under that name to see it here.',
   'evidence.divider': 'Divider between before and after',
@@ -332,16 +337,6 @@ export const detail = {
   'evidence.reader.files': 'Files',
   'evidence.reader.side': 'The “{side}” side of a before and after.',
   'evidence.reader.compare': 'Compare before and after',
-  // `count` is the total: «1 of 1 attachment», never «1 of 1 attachments».
-  'evidence.reader.unopened': {
-    one: 'Not read one by one yet: {n} of {total} attachment.',
-    other: 'Not read one by one yet: {n} of {total} attachments.',
-  },
-  // After a send-back the reader holds this round's files only, and the line says so.
-  'evidence.reader.unopenedRound': {
-    one: 'Not read one by one yet: {n} of {total} attachment of this round.',
-    other: 'Not read one by one yet: {n} of {total} attachments of this round.',
-  },
   'evidence.earlier': {
     one: 'Earlier rounds and other files · {count} not in this round',
     other: 'Earlier rounds and other files · {count} not in this round',
@@ -772,6 +767,8 @@ export const detail = {
   'sheet.h.attached': 'Attached {file}',
   'sheet.h.detached': 'Took back {file}, attached by mistake',
   'sheet.h.proved': 'Proved “{point}” in {part} with {proof}',
+  'sheet.h.unproved':
+    '“{point}” in {part} is left without proof: {file} was changed, and the new file does not show it',
   'sheet.h.proofLog': 'line {line} of {file}',
   'sheet.h.proofTest': 'the test “{test}” of {file}, which passes',
   'sheet.h.today': 'today',
@@ -963,6 +960,9 @@ export const detail = {
   // read code, the technical sentences above one tap away.
   'rvn.diff':
     'What is attached to this review may not be what goes in. Approving approves the work the agent handed in, not the attached file. Before you approve, look at what the agent delivered, or ask the assistant.',
+  // A file of this round that is no longer the one handed in: said before any approval.
+  'rvn.altered':
+    '{files}: what Otea stored was changed after it was handed in, so it is not shown. Send it back and ask for the file again; if you approve, you approve it without having seen it.',
   // A delivery that changes no code, with the reason its handoff gave (otea handoff --no-changes).
   'rvn.noChange':
     'No code change. Otea checked that the branch has no changes; {agent} says: {why}',

@@ -225,6 +225,8 @@ function describeAction({ type, data }: Event): string {
   }
   if (type === 'question_asked' || type === 'question_answered')
     return `question ${String(data.question)}: ${JSON.stringify(String(data.text ?? ''))}`;
+  if (type === 'point_unproved')
+    return `${JSON.stringify(String(data.point))} in ${String(data.part)} is left without proof: ${String(data.file)} was changed, and the new file does not show it (tick it again)`;
   if (type === 'point_proved') {
     const file = String(data.file);
     const proof =
@@ -276,7 +278,7 @@ function byteSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function evidenceRow(entry: EvidenceRecord): string[] {
+function evidenceRow(entry: EvidenceRecord & { noPath?: string }): string[] {
   const { id, role, kind, filename, size, caption, freedAt, trashDaysLeft } = entry;
   // A freed file says so: its entry stays, the file is away (app/disk.ts).
   const trash =
@@ -286,7 +288,16 @@ function evidenceRow(entry: EvidenceRecord): string[] {
         ? ', in the trash until the next check'
         : `, in the trash for ${moreDays(trashDaysLeft)}`;
   const freed = freedAt === undefined ? '' : `(file freed ${freedAt.slice(0, 10)}${trash}) `;
-  return [`#${id}`, role, kind, filename, byteSize(size), `${freed}${caption ?? ''}`];
+  const changed = entry.changed ? '(not the file handed in) ' : '';
+  const none = entry.noPath === undefined ? '' : `(no path: ${entry.noPath}) `;
+  return [
+    `#${id}`,
+    role,
+    kind,
+    filename,
+    byteSize(size),
+    `${freed}${changed}${none}${caption ?? ''}`,
+  ];
 }
 
 // Where an agent opens the files, when show gives their paths (P5-R2-4): one line with the first

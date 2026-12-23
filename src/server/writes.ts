@@ -46,6 +46,8 @@ const MoveBody = z.object({
   choice: z.object({ option: z.string().min(1), comment: z.string().optional() }).optional(),
   // The hand-off a review's approval looked at.
   handoff: z.string().optional(),
+  // The files the page said are no longer the ones handed in (app/items.ts).
+  shownChanged: z.array(z.number()).optional(),
 });
 
 export type MoveRequest = {
@@ -53,6 +55,7 @@ export type MoveRequest = {
   reason?: string;
   choice?: { option: string; comment?: string };
   handoff?: string;
+  shownChanged?: number[];
 };
 
 const UndoBody = z.union([
@@ -129,10 +132,11 @@ export async function moveRequest(c: Context): Promise<MoveRequest> {
       'Expected {"to": string, "reason"?: string, "choice"?: {"option": string, "comment"?: string}}',
     );
   }
-  const { to, reason, choice, handoff } = parsed.data;
+  const { to, reason, choice, handoff, shownChanged } = parsed.data;
   return {
     to,
     ...(handoff === undefined ? {} : { handoff }),
+    ...(shownChanged === undefined ? {} : { shownChanged }),
     ...(reason === undefined ? {} : { reason }),
     ...(choice === undefined
       ? {}

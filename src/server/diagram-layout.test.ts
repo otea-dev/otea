@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,12 +60,11 @@ describe('a diagram’s layout, over the API', () => {
     ((await (await call(layout, {}, from)).json()) as { positions: unknown }).positions;
 
   let dataDir: string;
-  let versions = 0;
 
-  // A version of the diagram on the item, its bytes where the server reads them.
+  // A version of the diagram on the item, its bytes where the server reads them: under their hash,
+  // or they would not be the file handed in.
   const attach = (filename: string, source: string) => {
-    versions += 1;
-    const sha256 = String(versions).padStart(64, '0');
+    const sha256 = createHash('sha256').update(source).digest('hex');
     mkdirSync(evidenceDir(dataDir), { recursive: true });
     writeFileSync(evidenceFile(dataDir, sha256), source);
     insertEvidence(project.db, {

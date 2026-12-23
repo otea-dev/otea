@@ -343,6 +343,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
   const [refusal, setRefusal] = useState('');
   const [text, setText] = useState('');
   const [asking, setAsking] = useState(false);
+  const askedOn = useRef<string | undefined>(undefined);
   const head = useRef<HTMLHeadingElement>(null);
   // The board arrives all at once: one sweep down what it says.
   const sweepBody = useCallback(
@@ -413,11 +414,23 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
   const offline = app.sync.offline;
   const canAct = app.session.canWrite && !offline;
 
+  // The hand-in on screen when the change was begun: typing it takes a while.
+  const openAsk = () => {
+    askedOn.current = item.handIn;
+    setView('ask');
+  };
   const send = async () => {
     if (!sendback || !text.trim()) return;
     setView(null);
     try {
-      await app.move(item.id, sendback.move.to, text.trim(), t('br.ask.sent'));
+      await app.move(
+        item.id,
+        sendback.move.to,
+        text.trim(),
+        t('br.ask.sent'),
+        undefined,
+        askedOn.current,
+      );
       setText('');
       onClose();
     } catch (error) {
@@ -612,12 +625,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
             </button>
             <div className="br-two">
               {sendback ? (
-                <Button
-                  ref={askBtn}
-                  variant="text"
-                  aria-haspopup="dialog"
-                  onClick={() => setView('ask')}
-                >
+                <Button ref={askBtn} variant="text" aria-haspopup="dialog" onClick={openAsk}>
                   {t('br.ask')}
                 </Button>
               ) : null}
@@ -629,12 +637,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
         ) : (
           <div className={sendback ? 'btns two' : 'btns'}>
             {sendback ? (
-              <Button
-                ref={askBtn}
-                variant="quiet"
-                aria-haspopup="dialog"
-                onClick={() => setView('ask')}
-              >
+              <Button ref={askBtn} variant="quiet" aria-haspopup="dialog" onClick={openAsk}>
                 {t('br.ask')}
               </Button>
             ) : null}

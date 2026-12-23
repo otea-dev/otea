@@ -589,6 +589,8 @@ export type EvidenceRecord = {
   trashDaysLeft?: number;
   // What the person marked on the picture (core/marks.ts); a freed file keeps them.
   marks?: PictureMarks;
+  // What is stored is no longer the file handed in (app/evidence.ts `markChanged`): not drawn.
+  changed?: true;
 };
 
 type EvidenceRow = {

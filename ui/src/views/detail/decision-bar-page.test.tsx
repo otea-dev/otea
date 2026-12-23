@@ -251,6 +251,19 @@ describe('the decision bar on the item page', () => {
     expect(statusIn(root)).toBe('2 de 2 sin ver');
   });
 
+  it('says what was not seen once, on the desk and the phone', async () => {
+    for (const phone of [false, true]) {
+      open(review(two), phone);
+      await frames();
+      // What a person reads of the page: nothing hidden from sight.
+      const copy = document.body.cloneNode(true) as HTMLElement;
+      for (const el of copy.querySelectorAll('.visually-hidden, [hidden], [aria-hidden="true"]'))
+        el.remove();
+      expect(copy.textContent?.match(/sin ver|sin leer|no revisaste/gi)).toHaveLength(1);
+      page?.unmount();
+    }
+  });
+
   it('asks before approving a delivery with a file marked to change, on the desk and the phone', async () => {
     for (const phone of [false, true]) {
       made = [];

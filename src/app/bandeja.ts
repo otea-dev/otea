@@ -58,7 +58,13 @@ import {
   RETRACT_ANSWER_MS,
   traceAnswer,
 } from './conversation.ts';
-import { evidenceFile, namedReadPath, storeFile } from './evidence.ts';
+import {
+  COPY_PROBLEM,
+  evidenceFile,
+  namedReadCopy,
+  refuseChanged,
+  storeAttached,
+} from './evidence.ts';
 import { type Clock, requireItem, systemClock } from './items.ts';
 import { listAgents, sessionEnded } from './presence.ts';
 import type { Project } from './project.ts';
@@ -156,7 +162,7 @@ export function captureToBandeja(
     const made = insertEntry(project.db, { name: input.by ?? 'human', text, at, client });
     for (const [n, { filename, bytes }] of files.entries()) {
       const sha256 = createHash('sha256').update(bytes).digest('hex');
-      storeFile(project.dataDir, sha256, bytes);
+      storeAttached(project, sha256, bytes);
       unfree(project.db, sha256);
       const { kind, contentType } = evidenceTypeOf(filename);
       const marked = marks[n];
@@ -749,11 +755,12 @@ export function bandejaFileToServe(
   if (!row || !path || !existsSync(path)) {
     throw new OteaError('not_found', `Attachment "${id}" not found`);
   }
+  refuseChanged(project.dataDir, row.sha256, row.name);
   return { file: row, path };
 }
 
-// A path an agent can open for each attachment of an entry: the stored file under the name it came
-// with, in files/b<its number>/. A file that cannot be made available is a problem noted for it.
+// A path an agent can open for each attachment of an entry: a copy of the stored file under the name
+// it came with, in files/b<its number>/. A file that cannot be made available is a problem noted for it.
 export function bandejaPaths(
   project: Project,
   entries: readonly BandejaEntry[],
@@ -763,12 +770,10 @@ export function bandejaPaths(
   for (const entry of entries) {
     for (const file of entry.attachments) {
       try {
-        const path = namedReadPath(project.dataDir, `b${file.id}`, {
-          sha256: file.sha256,
-          filename: file.name,
-        });
-        if (path === undefined) problems.set(file.id, 'the stored file is missing');
-        else paths.set(file.id, path);
+        const stored = { sha256: file.sha256, filename: file.name };
+        const copy = namedReadCopy(project.dataDir, `b${file.id}`, stored, project.db);
+        if ('problem' in copy) problems.set(file.id, COPY_PROBLEM[copy.problem]);
+        else paths.set(file.id, copy.path);
       } catch (error) {
         problems.set(file.id, error instanceof Error ? error.message : String(error));
       }

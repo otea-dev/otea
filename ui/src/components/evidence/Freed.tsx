@@ -10,8 +10,12 @@ import { MarkNotes } from '../mark/MarkNotes.tsx';
 // A file freed to save disk space (src/app/disk.ts): its entry stands, the file is away. Wherever a
 // file would be drawn, this says so and when, and until when the trash keeps it, and keeps what is
 // known of it: never a broken picture. The desk can bring it back while it waits there.
+//
+// A file whose stored bytes are no longer the ones handed in stands the same way, saying that:
+// there is nothing to draw as the file.
 
-export const isFreed = (entry: Pick<Evidence, 'freedAt'>): boolean => entry.freedAt !== undefined;
+export const isFreed = (entry: Pick<Evidence, 'freedAt' | 'changed'>): boolean =>
+  entry.freedAt !== undefined || entry.changed === true;
 
 export function dayOf(iso: string): string {
   return new Date(iso).toLocaleDateString(language(), {
@@ -23,7 +27,10 @@ export function dayOf(iso: string): string {
 
 // While it waits in the trash, the days of use left and never a date: they only count while Otea
 // looks.
-export const freedWords = (entry: Pick<Evidence, 'freedAt' | 'trashDaysLeft'>): string => {
+export const freedWords = (
+  entry: Pick<Evidence, 'freedAt' | 'trashDaysLeft' | 'changed'>,
+): string => {
+  if (entry.changed) return t('evidence.changed');
   const date = dayOf(entry.freedAt ?? '');
   const left = entry.trashDaysLeft;
   if (left === undefined) return t('evidence.freed', { date });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { attachmentUrl } from '../../api.ts';
 import { fileViewOf } from '../../components/evidence/file-view.ts';
+import { StoredPicture } from '../../components/evidence/StoredPicture.tsx';
 import { MarkNotes } from '../../components/mark/MarkNotes.tsx';
 import { PartSign } from '../../components/mark/PartSign.tsx';
 import { partOf } from '../../components/mark/part.ts';
@@ -112,7 +113,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
             aria-label={part ? `${label}. ${t('markup.partOf')}` : label}
             onClick={() => show(file)}
           >
-            <img
+            <StoredPicture
               src={attachmentUrl(file.id)}
               alt={file.name}
               loading="lazy"
@@ -143,7 +144,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
           <div
             className={shown.marks && shown.marks.h > shown.marks.w * 2.5 ? 'hb-tall' : undefined}
           >
-            <img src={attachmentUrl(shown.id)} alt={shown.name} data-i />
+            <StoredPicture src={attachmentUrl(shown.id)} alt={shown.name} data-i />
           </div>
         ) : null}
         {shown?.marks && !reading ? <MarkNotes marks={shown.marks} name={shown.name} /> : null}

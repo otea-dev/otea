@@ -294,6 +294,11 @@ export const detail = {
   'evidence.restore': 'Recuperar',
   'evidence.freedMeta': '{size} · adjuntado el {date}',
   'evidence.freedImage': '{file}: esta imagen se liberó para ahorrar espacio.',
+  // The same sentences the phone says (components/review/words-media.ts).
+  'evidence.changed':
+    'Este no es el archivo que se entregó. Lo que Otea guardaba cambió después. Devuélvelo y pide el archivo otra vez.',
+  'evidence.changedImage':
+    '{file}: esta no es la imagen que se entregó, así que no se muestra. Devuélvelo y pide el archivo otra vez.',
   'evidence.md.noImage':
     '{path}: esta imagen no está adjunta. Adjúntala con ese nombre para verla aquí.',
   'evidence.divider': 'Divisor entre antes y después',
@@ -331,14 +336,6 @@ export const detail = {
   'evidence.reader.files': 'Archivos',
   'evidence.reader.side': 'Lado «{side}» de un antes y después.',
   'evidence.reader.compare': 'Comparar antes y después',
-  'evidence.reader.unopened': {
-    one: 'Sin leer uno a uno: {n} de {total} adjunto.',
-    other: 'Sin leer uno a uno: {n} de {total} adjuntos.',
-  },
-  'evidence.reader.unopenedRound': {
-    one: 'Sin leer uno a uno: {n} de {total} adjunto de esta ronda.',
-    other: 'Sin leer uno a uno: {n} de {total} adjuntos de esta ronda.',
-  },
   'evidence.earlier': {
     one: 'Rondas anteriores y otros archivos · {count} que no está en esta ronda',
     other: 'Rondas anteriores y otros archivos · {count} que no están en esta ronda',
@@ -771,6 +768,8 @@ export const detail = {
   'sheet.h.attached': 'Adjuntó {file}',
   'sheet.h.detached': 'Quitó {file}, adjuntado por error',
   'sheet.h.proved': 'Probó «{point}» en {part} con {proof}',
+  'sheet.h.unproved':
+    '«{point}» de {part} queda sin prueba: {file} cambió y el archivo nuevo no lo muestra',
   'sheet.h.proofLog': 'la línea {line} de {file}',
   'sheet.h.proofTest': 'el test «{test}» de {file}, que pasa',
   'sheet.h.today': 'hoy',
@@ -962,6 +961,9 @@ export const detail = {
   // con las frases técnicas de arriba a un toque.
   'rvn.diff':
     'Lo que está adjunto a esta revisión puede no ser lo que entra. Aprobar aprueba el trabajo que entregó el agente, no el archivo adjunto. Antes de aprobar, mira lo que entregó el agente o pregúntale a tu asistente.',
+  // Un archivo de esta ronda que ya no es el entregado: se dice antes de aprobar nada.
+  'rvn.altered':
+    '{files}: lo que Otea guardaba cambió después de entregarse, así que no se muestra. Devuélvelo y pide el archivo otra vez; si apruebas, lo apruebas sin haberlo visto.',
   // Una entrega que no cambia código, con la razón que dio su entrega (otea handoff --no-changes).
   'rvn.noChange':
     'Sin cambios en el código. Otea comprobó que la rama no tiene cambios; {agent} dice: {why}',

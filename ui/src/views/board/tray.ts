@@ -16,6 +16,11 @@ export type TrayButton = {
   reason: boolean;
 };
 
+// A move that takes the work as it is: neither a send-back nor a throwing away. The tray makes none
+// of an item with a changed file, which only its own page names (the server refuses it too).
+export const takesWork = (move: Move): boolean =>
+  move.closes !== 'discarded' && !(move.reasonRequired && move.turn === 'agent');
+
 // Moves named as the detail names them, never by their state alone: the primary is Aprobar, a move
 // back to an agent with your notes is Devolver…, a move that throws work away is named by its
 // state after "cerrar como", any other is "Mover a {state}".

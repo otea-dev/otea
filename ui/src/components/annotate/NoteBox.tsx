@@ -1,8 +1,10 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { t } from '../../i18n/i18n.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
 
-// The box a note on a marked place is written in: where it is, the words quoted there, the note.
-// Whoever opens it gives the words and keeps the note; Ctrl+Enter saves, Escape is the host's.
+// The box a note on a marked place is written in: where it is, the words quoted there, the note,
+// typed or dictated. Whoever opens it gives the words and keeps the note; Ctrl+Enter saves, Escape
+// is the host's.
 
 export type NoteBoxWords = {
   label: string;
@@ -13,6 +15,7 @@ export type NoteBoxWords = {
 };
 
 export function NoteBox({
+  name,
   words,
   where,
   quote,
@@ -22,9 +25,10 @@ export function NoteBox({
   onCancel,
   onRemove,
   onDraft,
-  voice: voiceBox,
   maxLength,
 }: {
+  // Names the box for dictation: its item and the place the note is about.
+  name: string;
   words: NoteBoxWords;
   where: ReactNode;
   quote?: string | undefined;
@@ -36,8 +40,6 @@ export function NoteBox({
   onRemove?: (() => void) | undefined;
   // The words as they are typed, for a host that takes them along (a send-back).
   onDraft?: ((text: string) => void) | undefined;
-  // The box can be dictated into: the name dictation keeps its words under.
-  voice?: string | undefined;
   maxLength?: number | undefined;
 }) {
   const [text, setText] = useState(existing ?? '');
@@ -47,25 +49,28 @@ export function NoteBox({
   useLayoutEffect(() => {
     area.current?.focus({ preventScroll: true });
   }, []);
-  const save = () => {
-    if (!busy && text.trim()) onSave(text.trim());
+  // What the box holds, ahead of its drawing: dictated words come in one after another.
+  const held = useRef(text);
+  held.current = text;
+  const write = (value: string) => {
+    held.current = value;
+    setText(value);
+    onDraft?.(value);
   };
   const voice = useDictation({
     field: area,
-    box: voiceBox ?? 'note-box',
-    onText: setText,
-    disabled: voiceBox === undefined,
+    box: name,
+    onText: (change) => write(change(held.current)),
   });
-  // Words that were dictated are typed words: the host takes them along too.
-  const drafted = useRef(onDraft);
-  drafted.current = onDraft;
-  const told = useRef(text);
-  useEffect(() => {
-    if (told.current === text) return;
-    told.current = text;
-    drafted.current?.(text);
-  }, [text]);
+  const save = () => {
+    if (!busy && text.trim()) onSave(text.trim());
+  };
+  // Pressed while it listens, it takes the words still to come along.
   const submit = voice.sends(save);
+  const leave = (then: () => void) => () => {
+    voice.cancel();
+    then();
+  };
   return (
     <form
       className="rv-composer vw-ui"
@@ -84,7 +89,7 @@ export function NoteBox({
         aria-label={words.label}
         placeholder={words.placeholder}
         maxLength={maxLength}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => write(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
@@ -92,26 +97,26 @@ export function NoteBox({
           }
         }}
       />
-      {voiceBox === undefined ? null : voice.box}
       <div className="rv-composer-acts">
         {onRemove ? (
-          <button type="button" className="btn quiet sm" onClick={onRemove}>
+          <button type="button" className="btn quiet sm" onClick={leave(onRemove)}>
             {words.remove}
           </button>
         ) : null}
         <span className="rv-grow" />
-        {voice.button}
-        <button type="button" className="btn quiet sm" onClick={onCancel}>
+        <button type="button" className="btn quiet sm" onClick={leave(onCancel)}>
           {words.cancel}
         </button>
+        {voice.button}
         <button
           type="submit"
           className="btn primary sm"
-          disabled={busy || voice.closing || (!text.trim() && !voice.listening)}
+          disabled={busy || (!text.trim() && !voice.listening) || voice.closing}
         >
-          {words.save}
+          {voice.closing ? t('voice.sending') : words.save}
         </button>
       </div>
+      {voice.box}
     </form>
   );
 }

@@ -527,7 +527,7 @@ function Board({
                   }}
                   where={<b>{t('markup.note', { n })}</b>}
                   existing={editing?.text}
-                  voice={`mark:${draft.key}:${writing.id ?? 'new'}`}
+                  name={`mark:${draft.key}:${writing.id ?? 'new'}`}
                   maxLength={MAX_MARK_CHARS}
                   onDraft={(text) => {
                     typed.current = text;

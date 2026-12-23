@@ -214,10 +214,25 @@ export class Unheard extends Error {
   override readonly name = 'Unheard';
 }
 
+// A write the server refused, in the desk's words, with the kind of refusal when it names one.
+export class Refused extends Error {
+  readonly kind: string | undefined;
+  constructor(message: string, kind: string | undefined) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+// The refusals whose own words say what happened: the move was fine, what it was made on is old.
+const SAID_AS_IS = new Set(['handed_again', 'moved_since']);
+
 // What a move that failed says: that Otea could not be reached when it could not (a cut
-// connection), never «see what is missing» for a move that was fine (D-84b477, D-004994).
+// connection) or that the item changed since it was read, never «see what is missing» for a move
+// that was fine (D-84b477, D-004994).
 export function refusalOf(error: unknown, refused: string): string {
-  return error instanceof Unheard ? error.message : refused;
+  if (error instanceof Unheard) return error.message;
+  if (error instanceof Refused && SAID_AS_IS.has(error.kind ?? '')) return error.message;
+  return refused;
 }
 
 // A form sets its own content type (with the boundary); JSON says it.
@@ -249,7 +264,8 @@ async function post<T>(
     markProjectGone({ id: currentProjectId() ?? '' });
   }
   if ([502, 503, 504].includes(response.status)) throw new Unheard(unreachable());
-  throw new Error(serverMessage(body, response.status));
+  const refusal = (body as { error?: { details?: { kind?: string } } } | undefined)?.error;
+  throw new Refused(serverMessage(body, response.status), refusal?.details?.kind);
 }
 
 // The option picked with an approval, on a board item that carries options, and why.
@@ -274,6 +290,16 @@ export function showsHandIn(id: string, handoff: string | undefined): () => void
   };
 }
 
+// The changed files each notice on screen names (views/detail/ReviewNotices.tsx).
+const told = new Set<{ id: string; files: readonly number[] }>();
+export function showsChanged(id: string, files: readonly number[]): () => void {
+  const one = { id, files };
+  told.add(one);
+  return () => {
+    told.delete(one);
+  };
+}
+
 export async function moveItem(
   id: string,
   to: string,
@@ -286,8 +312,10 @@ export async function moveItem(
   const mine = seen && seen.to === to ? seen : undefined;
   if (mine) looked.delete(id);
   const handoff = shown ?? (mine && Date.now() < mine.until ? mine.handoff : onScreen.get(id));
+  const changed = [...told].filter((each) => each.id === id).flatMap((each) => each.files);
   await post(`/api/items/${encodeURIComponent(id)}/move`, {
     ...(handoff === undefined ? {} : { handoff }),
+    ...(changed.length === 0 ? {} : { shownChanged: [...new Set(changed)] }),
     to,
     ...(reason === '' ? {} : { reason }),
     ...(choice ? { choice } : {}),

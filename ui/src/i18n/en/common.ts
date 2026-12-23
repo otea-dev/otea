@@ -239,6 +239,10 @@ export const common = {
   'refusal.wayBackReason': '{item} was not taken back: say why.',
   'refusal.noWay': '{item} cannot go that way from here.',
   'refusal.noWayNamed': '{item} has no way “{way}” from {step}.',
+  'refusal.handedAgain':
+    'Not moved {item}: something new was handed in since you read it. Look at it again.',
+  'refusal.movedSince':
+    'Not moved {item}: it went to another step since you read it. Look at it again.',
   'refusal.cardMoved':
     '{item} already moved since this was asked: nothing was done. Ask the assistant again or do it from the item.',
   'refusal.notDoing': 'Nobody is working on {item}: it waits for a review or has ended.',
