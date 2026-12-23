@@ -233,6 +233,8 @@ describe('the conversation over the API', () => {
         ['an unknown view', { view: 'settings' }],
         ['an unknown key', { view: 'toca', run: 'rm -rf' }],
         ['an item view with no item', { view: 'item' }],
+        ['a part of no item', { view: 'toca', about: 'the second box' }],
+        ['a part too long', { view: 'item', items: [id], about: 'x'.repeat(201) }],
         ['a toca view with a board', { view: 'toca', board: 'tasks' }],
         ['not an object', 'item'],
       ];

@@ -1,0 +1,150 @@
+// What is drawn: the agent's file, what the server says changed since the round before, and the
+// changes the person proposes laid over it. The page compares nothing itself, and nothing here
+// edits the agent's file.
+
+import { proposedArrowId } from '../../../src/core/note-place.ts';
+import type {
+  DiagramChange,
+  DiagramEdge,
+  DiagramFile,
+  DiagramNode,
+  DiagramZone,
+  Proposal,
+} from './format.ts';
+
+export type Point = { x: number; y: number };
+export type Target = { node: string } | { edge: string };
+
+export const keyOf = (t: Target): string => ('node' in t ? `n:${t.node}` : `e:${t.edge}`);
+
+export const targetOf = (key: string): Target =>
+  key.startsWith('n:') ? { node: key.slice(2) } : { edge: key.slice(2) };
+
+// A proposed arrow has no id in the format: the page knows it as its notes name it.
+export const newEdgeId = proposedArrowId;
+
+export const newNodeId = (p: { id?: string | undefined; label: string }) =>
+  p.id ?? `new:${p.label}`;
+
+// The box or arrow a proposed change is about; none for one about a zone.
+export function targetOfProposal(p: Proposal): Target | undefined {
+  if (p.op === 'add-node') return { node: newNodeId(p) };
+  if (p.op === 'add-edge') return { edge: newEdgeId(p) };
+  if (p.op === 'move-zone') return { node: p.node };
+  if (p.node !== undefined) return { node: p.node };
+  return p.edge === undefined ? undefined : { edge: p.edge };
+}
+
+export type Mark = 'added' | 'removed' | 'changed';
+export type Mine = 'new' | 'removed' | 'renamed' | 'moved';
+
+export type DrawnNode = DiagramNode & {
+  mark?: Mark;
+  mine: Mine[];
+  // The name it had, when a rename (the agent's or the person's) is being shown.
+  was?: string;
+  // What the agent changed on it, by the format's field names.
+  fields?: string[];
+};
+export type DrawnEdge = DiagramEdge & {
+  mark?: Mark;
+  mine: Mine[];
+  was?: string;
+  fields?: string[];
+};
+export type Drawn = { nodes: DrawnNode[]; edges: DrawnEdge[]; zones: DiagramZone[] };
+
+export function drawn(
+  after: DiagramFile,
+  // The version compared with, and the server's comparison: none in a first round.
+  was: DiagramFile | undefined,
+  changes: readonly DiagramChange[],
+  proposals: readonly Proposal[],
+): Drawn {
+  const nodes = new Map<string, DrawnNode>(after.nodes.map((n) => [n.id, { ...n, mine: [] }]));
+  const edges = new Map<string, DrawnEdge>(after.edges.map((e) => [e.id, { ...e, mine: [] }]));
+  const zones = [...after.zones];
+  const keepZone = (id: string | undefined) => {
+    for (let z = was?.zones.find((x) => x.id === id); z; z = was?.zones.find((x) => x.id === id)) {
+      if (zones.some((x) => x.id === z.id)) return;
+      zones.push(z);
+      id = z.parent;
+    }
+  };
+
+  for (const c of changes) {
+    if (c.change === 'retitled' || c.what === 'zone') continue;
+    const list: Map<string, DrawnNode | DrawnEdge> = c.what === 'box' ? nodes : edges;
+    if (c.change === 'removed') {
+      // The arrows of a Mermaid file are numbered anew: a gone one may share a number with another.
+      if (c.what === 'box') {
+        const ghost = was?.nodes.find((n) => n.id === c.id);
+        if (!ghost) continue;
+        nodes.set(ghost.id, { ...ghost, mine: [], mark: 'removed' });
+        keepZone(ghost.zone);
+      } else {
+        const ghost = was?.edges.find((e) => e.id === c.id);
+        if (!ghost) continue;
+        const id = edges.has(c.id) ? `was:${c.id}` : c.id;
+        edges.set(id, { ...ghost, id, mine: [], mark: 'removed' });
+      }
+      continue;
+    }
+    const x = list.get(c.id);
+    if (!x) continue;
+    if (c.change === 'added') {
+      x.mark = 'added';
+      continue;
+    }
+    x.mark ??= 'changed';
+    const fields = c.change === 'changed' ? c.fields.map((f) => f.field) : ['zone'];
+    x.fields = [...(x.fields ?? []), ...fields];
+    if (c.change === 'changed') {
+      const before = c.fields.find((f) => f.field === 'label')?.before;
+      if (before !== undefined) x.was = before;
+    }
+  }
+
+  for (const p of proposals) {
+    if (p.op === 'add-node') {
+      const id = newNodeId(p);
+      nodes.set(id, {
+        id,
+        label: p.label,
+        ...(p.nodeKind ? { kind: p.nodeKind } : {}),
+        ...(p.zone ? { zone: p.zone } : {}),
+        mine: ['new'],
+      });
+    } else if (p.op === 'add-edge') {
+      const id = newEdgeId(p);
+      edges.set(id, {
+        id,
+        from: p.from,
+        to: p.to,
+        ...(p.label ? { label: p.label } : {}),
+        ...(p.style ? { style: p.style } : {}),
+        mine: ['new'],
+      });
+    } else if (p.op === 'move-zone') {
+      const n = nodes.get(p.node);
+      if (!n) continue;
+      const { zone: _, ...rest } = n;
+      nodes.set(p.node, {
+        ...rest,
+        ...(p.zone ? { zone: p.zone } : {}),
+        mine: [...n.mine, 'moved'],
+      });
+    } else {
+      const t = targetOfProposal(p);
+      const x = t && ('node' in t ? nodes.get(t.node) : edges.get(t.edge));
+      if (!x) continue;
+      if (p.op === 'remove') x.mine = [...x.mine, 'removed'];
+      else {
+        x.was = x.mine.includes('renamed') ? (x.was ?? '') : (x.label ?? '');
+        x.label = p.to;
+        x.mine = x.mine.includes('renamed') ? x.mine : [...x.mine, 'renamed'];
+      }
+    }
+  }
+  return { nodes: [...nodes.values()], edges: [...edges.values()], zones };
+}

@@ -19,6 +19,7 @@ import { toast } from '../../kit/pop/toast.tsx';
 import { reduced } from '../../motion/reduced.ts';
 import { captureId } from '../../offline/capture-queue.ts';
 import { takeLost } from '../../offline/marks-queue.ts';
+import { useQueue } from '../../offline/queue-store.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import type { Evidence } from '../../types.ts';
 import { NoteBox } from '../annotate/NoteBox.tsx';
@@ -26,6 +27,7 @@ import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
 import { isFreed } from '../evidence/Freed.tsx';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from './approve.ts';
+import { askAbout } from './ask-about.ts';
 import { Blind } from './Blind.tsx';
 import { composing, type Focus, type ReviewApi, ReviewContext } from './context.tsx';
 import { ItemBody } from './ItemBody.tsx';
@@ -59,7 +61,8 @@ import {
   type ReviewNote,
 } from './notes.ts';
 import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
-import { forgetDrafts, useDrafts, useUnsentIn } from './unsent.ts';
+import { useAskBeforeTakingBack } from './take-back.tsx';
+import { askKey, forgetDrafts, settleDrafts, useDrafts, useUnsentIn } from './unsent.ts';
 import { useHandIn } from './use-hand-in.ts';
 import { rv } from './words.ts';
 import { mv } from './words-media.ts';
@@ -154,6 +157,8 @@ type Draft = {
   edit?: { text: string; note?: number };
   text: string;
   wrote?: string | undefined;
+  // A question not sent: no note, so no send-back takes it.
+  ask?: true;
 };
 
 const targetOf = (item: string, evidence: number, anchor: Anchor) =>
@@ -165,6 +170,9 @@ const ASK_MS = 6000;
 const same = (a: Anchor, b: Anchor) =>
   JSON.stringify(placeFrom(a, { round: 2, priorRound: 1 })) ===
   JSON.stringify(placeFrom(b, { round: 2, priorRound: 1 }));
+
+// Why a change proposed was not taken, as the server said it.
+const whyNot = (why: unknown): false | string => (why instanceof Error ? why.message : false);
 
 // A button held down with Enter or Space clicks again and again: only the first counts.
 const oncePerKey = (e: { repeat: boolean; key: string; preventDefault: () => void }) => {
@@ -178,7 +186,7 @@ function Shell({
   at,
   onAt,
   decide,
-  note,
+  note: given,
   start,
   write,
   onSeen,
@@ -186,6 +194,7 @@ function Shell({
   handle,
   begin,
 }: ReviewProps & { handle: Handle; begin: (kind: Exit) => Leave | null }) {
+  const [note, takingBack] = useAskBeforeTakingBack(given);
   const root = useRef<HTMLDivElement>(null);
   const openNow = useRef(open);
   openNow.current = open;
@@ -321,6 +330,16 @@ function Shell({
     if (gone > 0) setLost((n) => n + gone);
   }, [projectId, itemId]);
   const forget = (key: string) => keepDrafts((all_) => all_.delete(key));
+  // What was kept is judged against the notes the item has now, and what still waits in the queue.
+  const queue = useQueue();
+  useEffect(() => {
+    if (left && isPending)
+      settleDrafts(app?.project?.id, itemId, {
+        thread: left,
+        pending: isPending,
+        queued: (id) => !queue.read || queue.captures.some((c) => c.id === id),
+      });
+  });
   // Written before the hand-off on the screen arrived.
   const older = (d: Draft | undefined) =>
     d?.wrote !== undefined && data.hand?.handoff !== undefined && d.wrote !== data.hand.handoff;
@@ -454,8 +473,11 @@ function Shell({
   const flagged = [...review.changed, ...review.folded].filter((i) => status(i).verdict === 'fix');
   // Words typed for a place and not saved yet go with a send-back too.
   const unsaved = [...drafts].filter(
-    ([, d]) => !d.edit && d.text.trim() && evidence.some((e) => e.id === d.evidence.id),
+    ([, d]) => !d.edit && !d.ask && d.text.trim() && evidence.some((e) => e.id === d.evidence.id),
   );
+  const questions = [...drafts.values()].filter(
+    (d) => d.ask && review.items.some((i) => i.after.filename === d.evidence.filename),
+  ).length;
   const draftItem = (d: Draft) => itemOfFile(review, d.evidence.id);
   const olderWords = unsaved.filter(([, d]) => older(d)).length;
   const bare = flagged.filter(
@@ -469,6 +491,7 @@ function Shell({
     total: count.total,
     flagged: flagged.length,
     notes: pending.length + unsaved.length + held.waiting + held.refused,
+    questions,
     verdicts: held.verdicts,
     ...(data.hand ? {} : { unread: true }),
   };
@@ -493,7 +516,15 @@ function Shell({
   // biome-ignore lint/correctness/useExhaustiveDependencies: each of them unsettles the question
   useEffect(
     () => setAsked(null),
-    [what.flagged, what.notes, what.verdicts, newer?.handoff, data.hand?.handoff, decide?.warn],
+    [
+      what.flagged,
+      what.notes,
+      questions,
+      what.verdicts,
+      newer?.handoff,
+      data.hand?.handoff,
+      decide?.warn,
+    ],
   );
   useEffect(() => {
     if (!asked) return;
@@ -532,7 +563,7 @@ function Shell({
     for (const [key, d] of drafts) {
       const text = d.text.trim();
       const was = pending.find((n) => n.id === d.edit?.note);
-      if (!text || !note) continue;
+      if (d.ask || !text || !note) continue;
       if (!d.edit) {
         if (!evidence.some((e) => e.id === d.evidence.id)) continue;
         const anchor = noteAnchor(d.evidence.id, d.anchor, roundsOf(draftItem(d)));
@@ -613,6 +644,7 @@ function Shell({
       anchor: noteAnchor(item.after.id, { t: 'item' }, { round: item.round }),
     })),
     ...unsaved.map(([, d]) => ({
+      ...(d.id === undefined ? {} : { id: d.id }),
       text: d.text.trim(),
       anchor: noteAnchor(d.evidence.id, d.anchor, roundsOf(draftItem(d))),
     })),
@@ -708,7 +740,9 @@ function Shell({
       const target = e.target as HTMLElement;
       if (
         e.defaultPrevented ||
-        target.closest?.('input, textarea, select, [contenteditable], [role="slider"]') ||
+        target.closest?.(
+          'input, textarea, select, [contenteditable], [role="slider"], .take-back',
+        ) ||
         composing() ||
         e.metaKey ||
         e.ctrlKey ||
@@ -738,6 +772,41 @@ function Shell({
     () => ({
       phone: false,
       pin,
+      // A proposed change is a note with no words: its place says it, and it goes with the rest.
+      // None while an agent works on the item: it would have it at once, with no way back.
+      atWork: !!note?.agent,
+      propose:
+        note && !asReason && !note.agent
+          ? (item, file, proposal) =>
+              note
+                .onSend('', noteAnchor(file.id, { t: 'proposal', proposal }, roundsOf(item)))
+                .catch(whyNot)
+          : undefined,
+      change:
+        note?.onChange && !asReason && !note.agent
+          ? async (id, proposal) => (await note.onChange?.(id, proposal)?.catch(whyNot)) ?? false
+          : undefined,
+      withdraw: note?.onTakeBack ? async (...ids) => !!(await note.onTakeBack?.(ids)) : undefined,
+      ask: askAbout({
+        item: itemId,
+        note,
+        unheard: !!app && (!app.assistant || app.assistant.state === 'offline'),
+        words: (_, file, anchor) => drafts.get(askKey(file.filename, anchor))?.text ?? '',
+        keep: (item, file, anchor, text) =>
+          keepDrafts((all_) => {
+            const target = askKey(file.filename, anchor);
+            if (!text.trim()) return void all_.delete(target);
+            all_.set(target, {
+              item,
+              evidence: file,
+              anchor,
+              target,
+              id: target,
+              ask: true,
+              text,
+            });
+          }),
+      }),
       notesOf,
       draft:
         writing && writing.id === undefined ? { item: writing.item, anchor: writing.anchor } : null,
@@ -750,7 +819,23 @@ function Shell({
       focus,
       startFile,
     }),
-    [pin, notesOf, writing, showing, cannot, renderFile, focus, startFile, marked],
+    [
+      pin,
+      notesOf,
+      writing,
+      showing,
+      cannot,
+      renderFile,
+      focus,
+      startFile,
+      marked,
+      note,
+      asReason,
+      itemId,
+      drafts,
+      keepDrafts,
+      app,
+    ],
   );
 
   // Nothing handed in yet (a question with files): no round is named, and nothing is «all seen».
@@ -884,7 +969,11 @@ function Shell({
           {cropOf(n.anchor, n.evidence, item)}
           <span className="rv-ntext">{n.text}</span>
         </button>
-        {n.pending && note?.onEdit && item && n.evidence !== undefined ? (
+        {n.pending &&
+        note?.onEdit &&
+        item &&
+        n.evidence !== undefined &&
+        n.anchor.t !== 'proposal' ? (
           <button
             type="button"
             className="btn quiet sm"
@@ -1211,6 +1300,10 @@ function Shell({
                 {mv('phone.warn.older', { count: olderWords })}
               </p>
             ) : null}
+            {/* Before Devolver or Aprobar: a question goes with neither. */}
+            {questions > 0 && !said ? (
+              <p className="rv-advice">{rv('left.questions', { count: questions })}.</p>
+            ) : null}
             {refusal ? (
               <p className="rv-refused" role="alert">
                 {refusal}
@@ -1338,6 +1431,7 @@ function Shell({
           {notesPanel}
         </div>
       </div>
+      {takingBack}
     </ReviewContext.Provider>
   );
 }

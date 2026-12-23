@@ -744,6 +744,16 @@ function lacking(lines: readonly string[]): string[] {
   return kept.length === 0 ? ['  nothing lacks: hand it off'] : kept;
 }
 
+// How a diagram is handed in, and read back.
+function diagramLine(lang: Lang, id: string): string {
+  const shape =
+    '{"format":1,"zones":[{id,label,parent}],"nodes":[{id,label,kind,zone,description,files}],"edges":[{id,from,to,label,style}]}';
+  const read = `otea show ${id} --diagram all`;
+  return lang === 'es'
+    ? `como archivo: .mmd (flowchart de Mermaid) o .diagram.json ${shape}, con los mismos id entre rondas. Para leerlo: ${read}`
+    : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. To read it back: ${read}`;
+}
+
 // What the doer is told of a part's captures: after a send-back the ones to take again, in the first
 // round how to be able to.
 function shotsAsked(
@@ -797,10 +807,14 @@ function partLines(def: BoardDefinition, step: Step, input: NextInput): string[]
       part.kind === 'images' && part.show === 'ba' && !waiver
         ? [`      ${SHOTS_LOADED[langOf(def)]}`]
         : [];
+    // Said only by a board that asks for a diagram, so no other agent reads it.
+    const drawn =
+      part.kind === 'diagram' && !waiver ? [`      ${diagramLine(langOf(def), input.id)}`] : [];
     return [
       line,
       ...(part.hint ? [`      what goes here: ${part.hint}`] : []),
       ...loaded,
+      ...drawn,
       ...shots,
     ];
   });

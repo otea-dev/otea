@@ -165,6 +165,26 @@ describe('the send-back, the marks and the hand-in over the API', () => {
     expect(notesView(project, 'CRI-1').notes).toHaveLength(1);
   });
 
+  it('takes a note that comes with its id once, however it arrived the first time', async () => {
+    // The phone's own send of it, whose answer it never heard, then the send-back that holds it.
+    const first = note('Alinea', { kind: 'item' });
+    await call('/items/CRI-1/notes', { method: 'POST', body: first, key: 'cap-1' });
+    const response = await sendBack({
+      round: 1,
+      notes: [
+        { ...first, id: 'cap-1' },
+        // Other words under the same id are another note: nothing typed since is dropped.
+        { ...note('Alinea mejor', { kind: 'item' }), id: 'cap-1' },
+      ],
+    });
+
+    expect(response.status).toBe(200);
+    expect(notesView(project, 'CRI-1').notes.map((n) => [n.text, n.client])).toEqual([
+      ['Alinea', 'cap-1'],
+      ['Alinea mejor', 'cap-1'],
+    ]);
+  });
+
   it('is refused, with nothing written, when it was made for another round', async () => {
     const stale = await sendBack({ round: 2, notes: [note('Alinea', { kind: 'item' })] });
     expect(stale.status).toBe(409);

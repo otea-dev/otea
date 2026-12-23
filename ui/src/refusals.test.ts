@@ -276,6 +276,18 @@ describe('a refusal from the server', () => {
     );
   });
 
+  it('says why a change proposed on a diagram was not taken', () => {
+    setLanguage('es');
+    const moved = refused('invalid_transition', 'No change proposed on TAR-7', {
+      kind: 'note',
+      item: 'TAR-7',
+      why: 'not_reviewing',
+    });
+    expect(serverMessage(moved, 409)).toBe(
+      'No se propuso nada en TAR-7: ya no está en tu revisión (quizá un agente ya trabaja en él). Proponlo cuando lo entregue.',
+    );
+  });
+
   it('words a field of a later step written during a review, in each language', () => {
     const later = refused('forbidden', 'x', {
       kind: 'later_field',

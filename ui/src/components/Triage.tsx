@@ -1177,13 +1177,22 @@ export function Triage() {
     };
     return {
       onSend: (text, on) =>
-        app.note(id, text, on).then(() => {
-          cleared(`note:${id}`);
-          return true;
-        }, failed),
+        app.note(id, text, on).then(
+          () => {
+            cleared(`note:${id}`);
+            return true;
+          },
+          (why) => {
+            // A change proposed on a diagram is asked from the review, which says why itself.
+            const place = (on as { place?: { kind?: unknown } }).place;
+            if (place?.kind === 'proposal') throw why;
+            return failed();
+          },
+        ),
       left: threadOf(block, view.events),
       pending: (n) => n.review !== undefined && n.step === at.step,
       onWithdraw: (n) => app.withdrawNote(id, n).then(() => true, failed),
+      onChange: (n, proposal) => app.changeProposal(id, n, proposal).then(() => true),
     };
   };
 

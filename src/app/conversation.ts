@@ -11,6 +11,7 @@ import {
   type AnswerMode,
   CONTEXT_VIEWS,
   type FromMessage,
+  MAX_CONTEXT_ABOUT_CHARS,
   MAX_CONTEXT_BOARD_CHARS,
   MAX_CONTEXT_BYTES,
   MAX_CONTEXT_FILTER_CHARS,
@@ -205,7 +206,7 @@ export type PostInput = {
   cites?: number;
 };
 
-const CONTEXT_KEYS = ['view', 'items', 'board', 'filter'];
+const CONTEXT_KEYS = ['view', 'items', 'board', 'filter', 'about'];
 
 // What the person was looking at when they wrote, checked against this project: the shape, the
 // sizes, and that every item and the board exist (an unknown one is refused, not dropped). It is
@@ -220,7 +221,7 @@ export function checkedContext(project: Project, raw: unknown): MessageContext |
   const given = raw as Record<string, unknown>;
   const unknown = Object.keys(given).find((key) => !CONTEXT_KEYS.includes(key));
   if (unknown !== undefined)
-    return refuse(`has no "${unknown}" (it takes view, items, board, filter)`);
+    return refuse(`has no "${unknown}" (it takes view, items, board, filter, about)`);
   const view = CONTEXT_VIEWS.find((each) => each === given.view);
   if (view === undefined) return refuse(`view must be one of ${CONTEXT_VIEWS.join(', ')}`);
   const context: MessageContext = { view };
@@ -254,6 +255,14 @@ export function checkedContext(project: Project, raw: unknown): MessageContext |
       return refuse(`filter must be text of at most ${MAX_CONTEXT_FILTER_CHARS} characters`);
     }
     context.filter = filter;
+  }
+  if (given.about !== undefined) {
+    const { about } = given;
+    if (typeof about !== 'string' || about.length === 0 || about.length > MAX_CONTEXT_ABOUT_CHARS) {
+      return refuse(`about must be text of 1 to ${MAX_CONTEXT_ABOUT_CHARS} characters`);
+    }
+    if (view !== 'item') return refuse('takes about only with the item view');
+    context.about = about;
   }
   if (view === 'item' && context.items?.length !== 1) {
     return refuse('of an item view names exactly one item');

@@ -80,6 +80,15 @@ describe('the conversation', () => {
       expect(text.match(/\((viewing|was viewing|reviewing)/g)).toHaveLength(2);
     });
 
+    it('says which part of the open item the words are about, quoted as the page sent it', () => {
+      const id = item('Draw the orders');
+      post('why here?', 1000, {
+        context: { view: 'item', items: [id], about: 'orders.diagram.json · “Postgres” [db]' },
+      });
+
+      expect(read()).toContain(' · about «orders.diagram.json · “Postgres” [db]»)');
+    });
+
     it('says the item is gone when it is not there any more', () => {
       const id = item('Soon gone');
       post('what about it?', 1000, { context: { view: 'item', items: [id] } });

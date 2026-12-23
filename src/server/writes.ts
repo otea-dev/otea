@@ -10,6 +10,7 @@ import {
   MESSAGE_KINDS,
   type MessageKind,
 } from '../core/conversation.ts';
+import { DIAGRAM_LIMITS } from '../core/diagram.ts';
 import {
   EVIDENCE_ROLES,
   type EvidenceRole,
@@ -298,7 +299,7 @@ const MessageBody = z.object({
 });
 
 const MESSAGE_SHAPE =
-  '{"text": string, "replyTo"?: number, "topic"?: "t12", "cites"?: number, "context"?: {"view": "item"|"board"|"toca"|"triage", "items"?: string[], "board"?: string, "filter"?: string}}';
+  '{"text": string, "replyTo"?: number, "topic"?: "t12", "cites"?: number, "context"?: {"view": "item"|"board"|"toca"|"triage", "items"?: string[], "board"?: string, "filter"?: string, "about"?: string}}';
 
 // What the person says in the conversation: the text and, when it answers one, the message it
 // follows; the files come with it.
@@ -601,6 +602,15 @@ export type NoteAnchorRequest = {
 
 export type NoteRequest = { text: string; anchor?: NoteAnchorRequest };
 
+const PlaceBody = z.object({ place: z.unknown() });
+
+// A proposed change of a diagram as it should be now: the place, checked where it is kept.
+export async function placeRequest(c: Context): Promise<{ place: unknown }> {
+  const parsed = PlaceBody.safeParse(await c.req.json().catch(() => undefined));
+  if (!parsed.success) throw new RejectedRequest(400, 'invalid_body', 'Expected {"place": object}');
+  return { place: parsed.data.place };
+}
+
 // A phone's note: what it was written on, and, sent again under the same key, which writing of it
 // this is (1 the first) or that it was taken back (server/note-once.ts).
 const PhoneNoteBody = NoteBody.extend({
@@ -709,7 +719,7 @@ export async function noteRequest(c: Context): Promise<PhoneNoteRequest> {
     throw new RejectedRequest(
       400,
       'invalid_body',
-      'Expected {"text": string, "anchor"?: {"evidence": number, "seconds"?: number, "line"?: number, "quote"?: string, "whole"?: boolean, "node"?: string, "x"?: number, "y"?: number, "w"?: number, "h"?: number, "place"?: {"kind": "zone" | "lines" | "text" | "cell" | "path" | "time" | "node" | "item", ...}, "round"?: number}}',
+      'Expected {"text": string, "anchor"?: {"evidence": number, "seconds"?: number, "line"?: number, "quote"?: string, "whole"?: boolean, "node"?: string, "x"?: number, "y"?: number, "w"?: number, "h"?: number, "place"?: {"kind": "zone" | "lines" | "text" | "cell" | "path" | "time" | "node" | "edge" | "proposal" | "item", ...}, "round"?: number}}',
     );
   const { text, anchor, on, rev, withdraw } = parsed.data;
   return {
@@ -749,6 +759,36 @@ export async function openedRequest(c: Context): Promise<{ evidence: number }> {
   const parsed = OpenedBody.safeParse(raw);
   if (!parsed.success)
     throw new RejectedRequest(400, 'invalid_body', 'Expected {"evidence": number}');
+  return parsed.data;
+}
+
+const Coordinate = z.number().gte(-100_000).lte(100_000);
+const LayoutBody = z.object({
+  file: z.string().min(1).max(300),
+  // A box of a Mermaid file is named as the file names it, however long: which ids are boxes is
+  // asked of the diagram (app/diagram-layout.ts), and the body's own limit bounds them.
+  // Read as a list of pairs: a zod record passes over a box named `__proto__`.
+  positions: z
+    .preprocess(
+      (value) =>
+        value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null,
+      z
+        .array(z.tuple([z.string(), z.object({ x: Coordinate, y: Coordinate }).nullable()]))
+        .max(DIAGRAM_LIMITS.nodes),
+    )
+    .transform((boxes) => Object.fromEntries(boxes)),
+});
+
+// Where the person put boxes of a diagram, by their ids; null takes one's place back.
+export async function layoutRequest(c: Context): Promise<z.infer<typeof LayoutBody>> {
+  const raw: unknown = await c.req.json().catch(() => undefined);
+  const parsed = LayoutBody.safeParse(raw);
+  if (!parsed.success)
+    throw new RejectedRequest(
+      400,
+      'invalid_body',
+      `Expected {"file": string, "positions": {"<node id>": {"x": number, "y": number} | null}}, at most ${DIAGRAM_LIMITS.nodes} boxes`,
+    );
   return parsed.data;
 }
 
@@ -825,7 +865,8 @@ export async function markRequest(c: Context): Promise<MarkRequest> {
 const SendBackBody = z.object({
   // The round the review was of: a send-back of any other is refused.
   round: z.number().int().positive(),
-  notes: z.array(NoteBody).max(200),
+  // Each with the id the device gave it, where it has one: the same id and words are one note.
+  notes: z.array(NoteBody.extend({ id: z.string().regex(CLIENT_KEY).optional() })).max(200),
   verdicts: z
     .array(MarkBody.omit({ round: true, handoff: true }))
     .max(1000)
@@ -839,7 +880,7 @@ const SendBackBody = z.object({
 
 export type SendBackRequest = {
   round: number;
-  notes: { text: string; anchor?: NoteAnchorRequest }[];
+  notes: { text: string; anchor?: NoteAnchorRequest; client?: string }[];
   verdicts: { evidence: number; seen?: boolean; verdict?: 'ok' | 'fix' | null }[];
   reason?: string;
   to?: string;
@@ -861,8 +902,9 @@ export async function sendBackRequest(c: Context): Promise<SendBackRequest> {
     round,
     ...(to === undefined ? {} : { to }),
     ...(handoff === undefined ? {} : { handoff }),
-    notes: notes.map(({ text, anchor }) => ({
+    notes: notes.map(({ text, anchor, id }) => ({
       text,
+      ...(id === undefined ? {} : { client: id }),
       ...(anchor === undefined ? {} : { anchor: anchorOf(anchor) }),
     })),
     verdicts: (verdicts ?? []).map(({ evidence, seen, verdict }) => ({

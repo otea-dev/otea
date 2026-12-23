@@ -42,6 +42,8 @@ export type Src = {
   evidence: Evidence;
   // The page of a PDF this picture is.
   page?: number;
+  // Said over it on a card: that it is only a part of the whole.
+  said?: string;
 };
 export type Variant = { key: string; label: string; before?: Src; after?: Src };
 
@@ -769,6 +771,7 @@ export function PictureView({
             ))}
           </fieldset>
         ) : null}
+        {shownSide?.said ? <p className="rv-card-said">{shownSide.said}</p> : null}
         <div className="rv-card-frame">
           {loaded.state === 'failed' ? (
             <p className="rv-wait" data-failed="">
@@ -796,11 +799,21 @@ export function PictureView({
                     />
                   ))
                 : null}
-              {pinsFor(side).map((pin) => (
-                <span key={pin.id} className="rv-card-pin" style={percent(pin.rect)}>
-                  {pin.n > 0 ? <b>{pin.n}</b> : null}
-                </span>
-              ))}
+              {pinsFor(side).map((pin, i, all) => {
+                // Numbers on the same place stand side by side, never one over another.
+                const before = all
+                  .slice(0, i)
+                  .filter((p) => p.rect.x === pin.rect.x && p.rect.y === pin.rect.y).length;
+                return (
+                  <span key={pin.id} className="rv-card-pin" style={percent(pin.rect)}>
+                    {pin.n > 0 ? (
+                      <b style={before ? { translate: `${before * 110}% 0` } : undefined}>
+                        {pin.n}
+                      </b>
+                    ) : null}
+                  </span>
+                );
+              })}
             </button>
           )}
         </div>

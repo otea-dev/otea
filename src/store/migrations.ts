@@ -1202,6 +1202,20 @@ export const MIGRATIONS = [
     at TEXT NOT NULL
   );
   `,
+  // Where the person put the boxes of an item's diagram (app/diagram-layout.ts): by the file's name,
+  // so every round of it keeps them, and the box's id in it.
+  `
+  CREATE TABLE diagram_layout (
+    item_id TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+    file TEXT NOT NULL,
+    node_id TEXT NOT NULL,
+    x REAL NOT NULL,
+    y REAL NOT NULL,
+    at TEXT NOT NULL,
+    surface TEXT,
+    PRIMARY KEY (item_id, file, node_id)
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

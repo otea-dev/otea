@@ -4,7 +4,7 @@
 export const VALUE_OPTIONS: ReadonlySet<string> = new Set(
   [
     'as attach board branch budget caption change collection commit commits constraint definition',
-    'description doing drop drop-option effort evidence field field-file file from-message',
+    'description diagram doing drop drop-option effort evidence field field-file file from-message',
     'from-note gate harness icon impact item join lang later-option limit links log model module',
     'motive name new new-topic no-changes note only option option-text orders out parent part',
     'place point port pr prefix project quote reason recommend reply reply-to repo responsive',

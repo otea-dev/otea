@@ -9,6 +9,7 @@ import type { Surface } from '../core/surface.ts';
 import { joinTransaction } from '../store/database.ts';
 import { findEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
+import { type Files, type NewBox, placeOfNote } from './diagrams.ts';
 import { newestRound } from './hand-in-rounds.ts';
 import { assertSameHandIn, moveItem, requireItem, workflowOf } from './items.ts';
 import { type BoardMoveResult, liveBoardOf, sendBackItem } from './next.ts';
@@ -27,7 +28,7 @@ export type SendBackInput = {
   id: string;
   // The round the review was of (the hand-in's): the item must still be at it.
   round: number;
-  notes: { text: string; anchor?: LeaveNoteInput['anchor'] }[];
+  notes: { text: string; anchor?: LeaveNoteInput['anchor']; client?: string }[];
   verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
   // Words of the send-back itself; with notes it needs none.
   reason?: string;
@@ -42,7 +43,7 @@ export type SendBackInput = {
 
 export type SentBack = { moved: BoardMoveResult; notes: NoteView[] };
 
-export function sendBackWithNotes(ctx: Context, input: SendBackInput): SentBack {
+export function sendBackWithNotes(ctx: Files, input: SendBackInput): SentBack {
   const { id, actor, channel } = input;
   return joinTransaction(ctx.db, () => {
     const item = requireItem(ctx.db, id);
@@ -69,18 +70,25 @@ export function sendBackWithNotes(ctx: Context, input: SendBackInput): SentBack 
     const position = positionOf(item.state);
     const reviewing = !isClosed(position) && position.phase === 'review';
     let reason = input.reason;
+    const boxes = newBoxes(input.notes);
     if (reviewing) {
       for (const note of input.notes) {
-        leaveNote(ctx, {
-          id,
-          text: note.text,
-          ...(note.anchor === undefined ? {} : { anchor: note.anchor }),
-          actor,
-          channel,
-        });
+        leaveNote(
+          ctx,
+          {
+            id,
+            text: note.text,
+            ...(note.anchor === undefined ? {} : { anchor: note.anchor }),
+            ...(note.client === undefined ? {} : { client: note.client }),
+            actor,
+            channel,
+          },
+          undefined,
+          boxes,
+        );
       }
     } else {
-      const lines = input.notes.map((note) => asLine(ctx, id, note));
+      const lines = input.notes.map((note) => asLine(ctx, id, note, boxes));
       reason = [input.reason, ...lines].filter((line) => line?.trim()).join('\n') || undefined;
     }
     const move = {
@@ -99,21 +107,50 @@ export function sendBackWithNotes(ctx: Context, input: SendBackInput): SentBack 
   });
 }
 
+// The boxes the batch itself proposes: an arrow of it may join one, whichever note comes first. Two
+// with one id on a file would leave such an arrow to either, so they are refused. A place that is
+// none is refused where its note is left.
+function newBoxes(notes: SendBackInput['notes']): NewBox[] {
+  const boxes: NewBox[] = [];
+  for (const { anchor } of notes) {
+    const typed = anchor?.place === undefined ? undefined : parsePlace(anchor.place);
+    if (!anchor || !typed || 'error' in typed) continue;
+    const { place } = typed;
+    if (place.kind !== 'proposal' || place.op !== 'add-node' || place.id === undefined) continue;
+    const { id, label } = place;
+    const { evidence } = anchor;
+    if (boxes.some((box) => box.evidence === evidence && box.id === id))
+      throw new OteaError(
+        'invalid_fields',
+        `Not sent back: two notes propose a new box ${id} on one file: give each an id of its own`,
+      );
+    boxes.push({ evidence, id, label });
+  }
+  return boxes;
+}
+
 // A note as words of a reason: «file · place · text», the person's words as they are.
-function asLine(ctx: Context, id: string, note: SendBackInput['notes'][number]): string {
+function asLine(
+  ctx: Files,
+  id: string,
+  note: SendBackInput['notes'][number],
+  boxes: readonly NewBox[],
+): string {
   if (!note.anchor) return note.text;
   const { evidence, place, round, whole, ...fields } = note.anchor;
   const file = findEvidence(ctx.db, evidence);
   const typed = place === undefined ? undefined : parsePlace(place);
   if (!file || file.itemId !== id || (typed && 'error' in typed))
     throw new OteaError('invalid_fields', `Not sent back: a note of ${id} is on no file of it`);
+  const on = typed ? placeOfNote(ctx, file, typed.place, boxes) : undefined;
+  if (on && 'error' in on) throw new OteaError('invalid_fields', `Not sent back: ${on.error}`);
   return noteLine({
     text: note.text,
     anchor: {
       ...fields,
       ...(whole ? { whole: true as const } : {}),
       filename: file.filename,
-      ...(typed ? { place: typed.place } : {}),
+      ...(on ? { place: on.place } : {}),
       ...(round === undefined ? {} : { round }),
     },
   });

@@ -209,7 +209,10 @@ function describeAction({ type, data }: Event): string {
   if (type === 'note_left' || type === 'note_answered' || type === 'note_edited') {
     const anchor = anchorOf(data.anchor);
     const where = anchor ? ` (${noteWhere(anchor)})` : '';
-    return `note ${String(data.note)}: ${JSON.stringify(String(data.text ?? ''))}${where}`;
+    const words = String(data.text ?? '');
+    // A change proposed on a diagram may carry no words: its place says it.
+    const quote = words === '' && anchor ? '' : ` ${JSON.stringify(words)}`;
+    return `note ${String(data.note)}:${quote}${where}`;
   }
   if (type === 'option_chosen') {
     const comment = typeof data.comment === 'string' ? `: ${JSON.stringify(data.comment)}` : '';

@@ -155,8 +155,8 @@ describe('a diagram whose earlier round cannot be read', () => {
         <DiagramView item={item(after, before)} />
       </ReviewContext.Provider>,
     );
-    await settle();
-    await settle();
+    // The canvas is loaded when first needed: wait for what it says.
+    for (let i = 0; i < 50 && !page.root.textContent?.includes('anterior'); i++) await settle();
     const text = page.root.textContent ?? '';
     expect(text).toContain('Otea no pudo leer el diagrama anterior');
     expect(text).not.toContain('Sin cambios en la estructura');

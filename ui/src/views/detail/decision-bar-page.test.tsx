@@ -294,6 +294,22 @@ describe('the decision bar on the item page', () => {
     forgetDraftsForTests();
   });
 
+  it('names a question typed and not sent before approving, as a question', async () => {
+    forgetDraftsForTests();
+    serveHandIn(two, { total: 2, seen: 2, unseen: 0, same: 0, ok: 0, fix: 0 });
+    changeDrafts(app(false).project?.id, 'CRI-1', (drafts) =>
+      drafts.set('ask:x', { text: '¿Por qué?', ask: true }),
+    );
+    open(review(two), false);
+    await settle();
+    await click(document.querySelector<HTMLButtonElement>('[data-move="sanimate"]'));
+    await frames();
+    expect(made).toEqual([]);
+    expect(document.body.textContent).toContain('1 pregunta sin enviar');
+    expect(document.body.textContent).not.toContain('nota sin guardar');
+    forgetDraftsForTests();
+  });
+
   it('is the page’s one decision row: Aprobar and Devolver stand nowhere else on the desk', () => {
     const root = open(review(two));
     for (const to of ['sanimate', 'sconcept']) {

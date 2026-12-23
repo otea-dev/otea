@@ -112,6 +112,7 @@ import {
 import { sayWithSendBack } from '../app/conversation-act.ts';
 import { cropNote } from '../app/crop.ts';
 import { listDevices, revokeDevice } from '../app/devices.ts';
+import { itemDiagrams } from '../app/diagrams.ts';
 import { handInText, openDraftsOf } from '../app/draft-request.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { agentKnown } from '../app/escalator.ts';
@@ -331,7 +332,7 @@ import { attachedPart, fieldsByName, partByName, stateName } from '../core/board
 import { type ShotFinding, shotLines } from '../core/board/shots-advice.ts';
 import type { Lang } from '../core/board/template-words.ts';
 import { isSetKey, LANGS, LISTED_KEYS, TEMPLATE_SETS, TEMPLATES } from '../core/board/templates.ts';
-import { parseDiagram } from '../core/diagram.ts';
+import { isDiagramJson, parseDiagram } from '../core/diagram.ts';
 import { OteaError } from '../core/errors.ts';
 import { EVIDENCE_ROLES, type EvidenceRole, MAX_EVIDENCE_MB } from '../core/evidence.ts';
 import type { FieldValues } from '../core/fields.ts';
@@ -1729,20 +1730,20 @@ const STATE_EVENTS = 4;
 const show: Command = {
   name: 'show',
   summary:
-    'Show an item, what to do with it now, its fields, the moves available to the agent and its events timeline; --brief leaves out the board and step instructions: only to read again an item you hold and already read',
+    'Show an item: what to do now, fields, your moves and timeline; --brief leaves out the board and step instructions: only to reread an item you hold',
   args: ['id'],
   options: {
     ...BRIEFING,
-    full: {
-      flag: true as const,
-      about: "the assistant's whole page, not where it stands",
-    },
+    full: { flag: true as const, about: 'assistant: the whole page' },
+    diagram: { placeholder: 'file|all', about: 'as text, with changes' },
   },
   execute: (input) => {
     const [id = ''] = input.args;
     const { reader: actor, channel } = input;
     const performer = { actor, channel };
     return withReader(input, (project) => {
+      const diagram = input.option('diagram');
+      if (diagram !== undefined) return itemDiagrams(project, id, diagram);
       const shown = showItem(project, id, performer);
       noteItemsRead(project, input, [shown.id]);
       const brief = input.flag('brief');
@@ -5419,7 +5420,11 @@ const attach: Command = {
         point === undefined
           ? undefined
           : tickPoint(project, { id, point, source: { evidence: evidence.id }, actor, channel });
-      const drawn = evidence.kind === 'diagram' ? diagramNote(evidenceInput.path, evidence) : '';
+      // A .diagram.json Otea cannot draw never got this far: only a Mermaid file is kept and told.
+      const drawn =
+        evidence.kind === 'diagram' && !isDiagramJson(evidence.filename)
+          ? diagramNote(evidenceInput.path, evidence)
+          : '';
       const diff = evidence.diffNote === undefined ? '' : `\n${evidence.diffNote}`;
       // A capture the review could not compare with the one it follows, said at once.
       const found = shotAdvice(project, evidence.itemId, [evidence.id]);

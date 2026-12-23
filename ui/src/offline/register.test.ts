@@ -1,5 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { launchGoesTo, moveTo, promptInstall, whenInFront } from './register.ts';
+import { launchGoesTo, moveTo, promptInstall, reloadIntoNew, whenInFront } from './register.ts';
+
+describe('the page reloading into a new version by itself', () => {
+  it('leaves alone a page that holds words it would lose', () => {
+    const reload = vi.fn();
+
+    reloadIntoNew(() => true, undefined, 1_000, reload);
+    expect(reload).not.toHaveBeenCalled();
+
+    reloadIntoNew(() => false, undefined, 1_000, reload);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
 
 // P7-F3: Instalar with no browser prompt behind it did nothing the person could see.
 describe('promptInstall', () => {

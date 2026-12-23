@@ -1,3 +1,5 @@
+import { DIAGRAM_SUFFIX, isDiagramJson } from './diagram.ts';
+
 // Before/after pairs carry no pair id: a viewer pairs the latest before with the latest after.
 export const EVIDENCE_ROLES = ['before', 'after', 'single'] as const;
 
@@ -49,9 +51,11 @@ export const EVIDENCE_FILE_KINDS: readonly EvidenceKind[] = [
 // kind (`file`) names none: it is any other extension.
 export function extensionsOf(kind: EvidenceKind): string[] {
   if (kind === 'file') return [];
-  return Object.entries(TYPES).flatMap(([extension, type]) =>
+  const extensions = Object.entries(TYPES).flatMap(([extension, type]) =>
     type.kind === kind ? [extension] : [],
   );
+  // A diagram in Otea's format is known by the end of its name, not by `.json` alone.
+  return kind === 'diagram' ? [...extensions, DIAGRAM_SUFFIX.slice(1)] : extensions;
 }
 
 const OPAQUE: EvidenceType = { kind: 'file', contentType: 'application/octet-stream' };
@@ -88,6 +92,8 @@ export function safeFileName(name: string): string {
 }
 
 export function evidenceTypeOf(filename: string): EvidenceType {
+  // `name.diagram.json` is a diagram; any other .json is a file.
+  if (isDiagramJson(filename)) return { kind: 'diagram', contentType: 'text/plain' };
   const dot = filename.lastIndexOf('.');
   const extension = dot < 0 ? '' : filename.slice(dot + 1).toLowerCase();
   return TYPES[extension] ?? OPAQUE;

@@ -157,8 +157,19 @@ export function goTo(url: string): void {
   else window.location.assign(move.page);
 }
 
+// A new version loads by itself only where nothing the person wrote would be lost with the page.
+export function reloadIntoNew(
+  holds: () => boolean,
+  store: Parameters<typeof mayReloadByItself>[0],
+  now: number,
+  reload: () => void,
+): void {
+  if (!holds() && mayReloadByItself(store, now)) reload();
+}
+
 export async function startShell(
   onUpdated: () => void,
+  holds: () => boolean = () => false,
 ): Promise<ServiceWorkerRegistration | undefined> {
   if (!offlineCapable(here())) return undefined;
   window.addEventListener('beforeinstallprompt', (event) => {
@@ -198,9 +209,10 @@ export async function startShell(
   provideUpdater(updater);
   sw.addEventListener('controllerchange', () => {
     if (!updating) return;
-    whenQuiet(() => {
-      if (mayReloadByItself(storage(), Date.now())) window.location.reload();
-    }, true);
+    whenQuiet(
+      () => reloadIntoNew(holds, storage(), Date.now(), () => window.location.reload()),
+      true,
+    );
   });
   // The version this page runs on: the one that controls it says. A tapped notification asks the
   // open app to go to its item (sw-push.ts).

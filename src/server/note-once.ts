@@ -25,6 +25,8 @@ export function leaveNoteOnce(
 ): Response {
   const { rev, withdraw, ...note } = request;
   const key = clientKeyOf(c);
+  // Kept on the note, so that a send-back holding the same one leaves it once (app/notes.ts).
+  const client = key === undefined ? {} : { client: key };
   if (rev === undefined || key === undefined)
     return replayingTogether(
       c,
@@ -32,7 +34,7 @@ export function leaveNoteOnce(
       note,
       201,
       () => {
-        leaveNote(project, { id, ...note, ...HUMAN_IN_UI });
+        leaveNote(project, { id, ...note, ...client, ...HUMAN_IN_UI });
         return notesView(project, id);
       },
       after,
@@ -54,7 +56,7 @@ export function leaveNoteOnce(
       if (before !== undefined) withdrawNote(project, { id, note: before, ...HUMAN_IN_UI });
       sent = { rev, withdrawn: true, ...(before === undefined ? {} : { note: before }) };
     } else if (before === undefined) {
-      sent = { rev, note: leaveNote(project, { id, ...note, ...HUMAN_IN_UI }).note };
+      sent = { rev, note: leaveNote(project, { id, ...note, ...client, ...HUMAN_IN_UI }).note };
     } else {
       const now = notesView(project, id).notes.find((n) => n.note === before);
       if (now?.text !== note.text)

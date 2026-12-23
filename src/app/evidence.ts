@@ -13,6 +13,7 @@ import { basename, dirname, join } from 'node:path';
 import type { Channel, Performer } from '../core/authority.ts';
 import { gateAt, isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch, stepById } from '../core/board/model.ts';
+import { DIAGRAM_FORMAT, isDiagramJson, readDiagramJson } from '../core/diagram.ts';
 import { decodeText, hasByteOrderMark, unreadableDiff } from '../core/diff.ts';
 import { moreDays } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
@@ -241,6 +242,14 @@ export function placeFile(
       'evidence_not_accepted',
       `${file.filename} is not a unified diff the person can read (it has no @@ hunk and no "diff --git" header), so their page would show it empty. Do not write one by hand: let git write it, in any shell, with git diff --output=change.diff <base>...HEAD (the base is the branch the work started from), and attach that file`,
     );
+  // A diagram Otea could not draw is refused too, with what is wrong and where.
+  const diagramJson = isDiagramJson(file.filename) ? decodeText(file.bytes) : undefined;
+  const drawn = diagramJson === undefined ? undefined : readDiagramJson(diagramJson);
+  if (drawn && !drawn.ok)
+    throw new OteaError(
+      'evidence_not_accepted',
+      `${file.filename} is not a diagram Otea can draw: ${drawn.why}. Fix it and attach it again; the format is ${DIAGRAM_FORMAT}. If it is no diagram, rename it so it does not end in .diagram.json`,
+    );
   const request = {
     filename: file.filename,
     ...(file.role === undefined ? {} : { role: file.role }),
@@ -249,12 +258,11 @@ export function placeFile(
       : { module: boardModule(project, item.collection, file.module) }),
   };
   const { filename, caption } = file;
-  // A diff PowerShell 5 saved as UTF-16, or with a byte order mark, is kept as the UTF-8 text it
-  // says, which the desk and the server read the same.
+  // A diff or a diagram PowerShell 5 saved as UTF-16, or with a byte order mark, is kept as the
+  // UTF-8 text it says, which the desk and the server read the same.
+  const text = diffText ?? diagramJson;
   const bytes =
-    diffText !== undefined && hasByteOrderMark(file.bytes)
-      ? Buffer.from(diffText, 'utf8')
-      : file.bytes;
+    text !== undefined && hasByteOrderMark(file.bytes) ? Buffer.from(text, 'utf8') : file.bytes;
   let placement: Placement;
   try {
     placement =
