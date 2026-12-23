@@ -12,6 +12,8 @@ export const pageHidden = (): boolean =>
 
 export type CordRun = {
   readonly cord: Cord;
+  // How many ms of the cord go by in one of the page's.
+  rate: number;
   // Aims the cord at `goal` from where it is now. Resolves true when it got there, false when a
   // later aim or a stop took over.
   aim(
@@ -36,14 +38,15 @@ export function cordRun(cord: Cord, draw: (cord: Cord) => void): CordRun {
   };
   const step = () => {
     const now = performance.now();
-    cord.step(Math.min(48, Math.max(0, now - last)));
+    cord.step(Math.min(48, Math.max(0, now - last)) * run.rate);
     last = now;
     draw(cord);
     if (done(cord)) end(true);
     else frame = requestAnimationFrame(step);
   };
-  return {
+  const run: CordRun = {
     cord,
+    rate: 1,
     aim(goal, delay, until = (c) => c.settled()) {
       end(false);
       cord.aim(goal, delay);
@@ -57,6 +60,7 @@ export function cordRun(cord: Cord, draw: (cord: Cord) => void): CordRun {
     },
     stop: () => end(false),
   };
+  return run;
 }
 
 // The whole way of a cord from 0 to 1, sampled: what a keyframe animation is made of, so that a

@@ -8,6 +8,8 @@ import { guide } from './es/guide.ts';
 import { hablar } from './es/hablar.ts';
 import { itemV2 } from './es/item-v2.ts';
 import { landing } from './es/landing.ts';
+import { link } from './es/link.ts';
+import { live } from './es/live.ts';
 import { phone } from './es/phone.ts';
 import { projects } from './es/projects.ts';
 import { shell } from './es/shell.ts';
@@ -93,4 +95,6 @@ export const es: Catalog = {
   ...guide,
   ...voice,
   ...itemV2,
+  ...link,
+  ...live,
 };

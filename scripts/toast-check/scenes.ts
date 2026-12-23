@@ -308,6 +308,13 @@ function set(next: Partial<Db>) {
   for (const fn of listeners) fn();
 }
 
+// The thread link-scene.ts shows, in place of the scene's own.
+export function setThread(
+  lines: (Partial<Message> & { id: number; author: Message['author'] })[],
+): void {
+  set({ messages: lines.map(message) });
+}
+
 // `n`: how many messages the sides scene holds (the sample thread repeated further back in time), to
 // look at a long thread and to measure what it costs.
 export function scene(name: string, phone: boolean, n = 0): void {

@@ -346,6 +346,20 @@
   overflow: hidden;
   transform-origin: 0 0;
 }
+/* a command the assistant asks permission for: data, whole, or cut where it has no answers here */
+.row .m .pm-cmd {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 12px / 18px var(--mono);
+  color: var(--ink-2);
+}
+.row .m .pm-cmd[data-cut] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
 /* where it is: the board gives way (with an ellipsis) so the step it is on always shows */
 .m .id {
   flex: none;

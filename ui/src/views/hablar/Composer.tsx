@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { postMessage } from '../../api.ts';
+import { postAssistantStop, postMessage } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { Thumb } from '../../components/IntakeFiles.tsx';
 import type { MessageContext } from '../../conversation.ts';
@@ -27,14 +27,27 @@ import {
   withFiles,
 } from '../../intake-files.ts';
 import { Icon } from '../../kit/index.ts';
-import { MenuItem, MenuRule } from '../../kit/pop/Menu.tsx';
+import { overButton } from '../../kit/pop/anchors.ts';
+import { MenuItem, MenuNote, MenuRule } from '../../kit/pop/Menu.tsx';
 import { Pop } from '../../kit/pop/Pop.tsx';
 import { cleared, toast } from '../../kit/pop/toast.tsx';
+import { useLiveHead } from '../../live.ts';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import { endsWithHash, noteWords } from '../../topics.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
 import { boxKey, moveWords } from '../../voice/kept.ts';
 import { draftStore, keepDraft, readDraft, talkDraftKeyOf } from '../detail/note-draft.ts';
+import {
+  BoxButtons,
+  BoxIcon,
+  type BoxMenu,
+  BoxMenus,
+  LinkFailureStrip,
+  modelWords,
+  offered,
+  permissionWords,
+  useChoice,
+} from './LinkBox.tsx';
 
 // Where you write to your assistant: the words, files to attach (picked, pasted or dropped, the
 // way a new item takes them), three suggestions to start from, and Enviar. Dictation is Otea's own,
@@ -55,6 +68,8 @@ export async function unreadableOf(files: readonly File[]): Promise<string | nul
 }
 
 const MAX_HEIGHT = 168;
+// Two presses closer than this are one double press.
+const DOUBLE_MS = 600;
 const px = (value: string, otherwise: number) => Number.parseFloat(value) || otherwise;
 
 // The box grows with what is written, up to a few lines, then scrolls. With one line the words
@@ -85,27 +100,8 @@ function grow(el: HTMLTextAreaElement): void {
 // A suggestion tapped again inside this is the same tap.
 const CHIP_AGAIN_MS = 700;
 
-// Where the box's menu stands: right over the box, its right edge on the box's, and wholly inside
-// what is seen of the page. A keyboard covers the rest without making the page shorter, so the top
-// of what is seen is the visual viewport's, and a menu taller than what is left scrolls.
-const MENU_WIDTH = 320;
-const MENU_GAP = 6;
-export function overBox(box: HTMLElement | null): (menu: HTMLElement) => void {
-  return (menu) => {
-    if (!box) return;
-    const at = box.getBoundingClientRect();
-    const seenTop = window.visualViewport?.offsetTop ?? 0;
-    const width = Math.min(at.width, MENU_WIDTH);
-    menu.style.width = `${width}px`;
-    menu.style.left = `${Math.max(MENU_GAP, at.right - width)}px`;
-    const surface = menu.querySelector<HTMLElement>('.psurf');
-    if (surface) {
-      surface.style.maxHeight = `${Math.max(88, at.top - MENU_GAP - (seenTop + MENU_GAP / 2))}px`;
-      surface.style.overflowY = 'auto';
-    }
-    menu.style.top = `${Math.max(seenTop + MENU_GAP / 2, at.top - MENU_GAP - menu.offsetHeight)}px`;
-  };
-}
+// The most a menu of the box is wide (px): its rows are a few words, those of the phone a finger's.
+const MENU_WIDTH = { desk: 264, phone: 320 };
 
 function newKey(): string {
   return (
@@ -130,6 +126,7 @@ export function Composer({
   place = '',
   blocked = false,
   carry,
+  waiting = false,
 }: {
   // Said when a send lands, with the topic and the quote it carried: what the person chose while it
   // was on its way is not the sent one's to clear.
@@ -157,8 +154,19 @@ export function Composer({
   // Filled with the way to carry one place's words and files to another (a join): they come after
   // the other's own, and nothing stays under the first.
   carry?: { current: ((from: string, to: string) => void) | null };
+  // A message of the person's still has no answer.
+  waiting?: boolean;
 }) {
   const app = useApp();
+  // Where Otea holds the assistant, the box also sets it and stops it.
+  // On a phone out of reach what is kept of the connection is only what it was: nothing is said.
+  const held = app.assistantLink?.mode === 'direct' && !(app.phone && app.sync.offline);
+  const { link, set } = useChoice(held ? app.assistantLink : undefined);
+  const live = useLiveHead();
+  const [control, setControl] = useState<BoxMenu | null>(null);
+  // Another Otea holds it: nothing of the connection is changed from here, and it is no failure.
+  const elsewhere = link?.elsewhere === true;
+  const cut = link?.state === 'failed' && !elsewhere;
   // The words not sent yet are kept on this browser, per project, until they go or are emptied: a
   // reload lost them (D-d2a21b). A page that reloads on a phone draws this box before it knows the
   // project: the words are read again once it does, and nothing is written under the key of no
@@ -262,10 +270,15 @@ export function Composer({
   const inOpenTopic = topic !== undefined && onUntag === undefined;
   const canWrite = app.session.canWrite;
   // On a phone's page (room.css) the box has one button, the «+», and what else it offers is behind
-  // it. In an open topic there is nothing but the clip to offer, so the clip itself stands.
+  // it. In an open topic there is nothing but the clip to offer, so the clip itself stands. Where
+  // Otea holds the assistant the box has its own row, and the «+» is there on the desk too.
   const room = useRoom();
-  const folded = app.phone && room && !compact && !inOpenTopic;
+  const folded =
+    (app.phone && room && !compact && !inOpenTopic) ||
+    (link !== undefined && (app.phone || !inOpenTopic));
   const opened = menu && folded;
+  // On the desk the box's own row holds the settings, the «+», the mic and the send.
+  const rowed = link !== undefined && !app.phone;
   // Otea's own dictation. Each place of the conversation is a box of its own: what was heard in
   // one stays with it, also when another topic or view is open by then.
   const voice = useDictation({
@@ -289,6 +302,7 @@ export function Composer({
 
   // The line that says the send failed sits under the box, which a small or zoomed window keeps
   // below its fold: out of sight, it is said over the page too. In sight, once is enough (D-0607d1).
+  const sentAt = useRef(Number.NEGATIVE_INFINITY);
   const failure = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (error === null) {
@@ -367,6 +381,7 @@ export function Composer({
     const sentDraftAt = draftAt;
     const sentText = text;
     const sentKeys = new Set(drafts.map((draft) => draft.key));
+    sentAt.current = performance.now();
     setBusy(true);
     setError(null);
     const files = drafts.map(({ file }) => file);
@@ -420,6 +435,19 @@ export function Composer({
   };
 
   const submit = voice.sends(send);
+  // While it is on a turn and nothing is being written, the button stops it.
+  const onTurn =
+    link !== undefined && (link.state === 'working' || (live !== null && live.over === undefined));
+  const stops = onTurn && words === '' && drafts.length === 0 && !voice.listening && !busy;
+  const stop = () => {
+    // The second press of a double one on Enviar lands here: it is no wish to stop.
+    if (performance.now() - sentAt.current < DOUBLE_MS) return;
+    const seen = live !== null && live.over === undefined ? live.id : undefined;
+    postAssistantStop(seen).catch((failure: unknown) => {
+      const message = failure instanceof Error ? failure.message : String(failure);
+      toast({ msg: t('live.stop.failed', { message }), fail: 'stop' });
+    });
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // An Enter that confirms an IME candidate is not a send: Safari ends the composition before
@@ -468,6 +496,206 @@ export function Composer({
     add(files);
   };
 
+  // What stands beside the field, or in the box's own row under it.
+  const controls = (
+    <>
+      {dictation && !voice.supported && canWrite && !offline && text === '' ? (
+        <button
+          type="button"
+          className="hb-dictate"
+          data-tip={t(`hablar.dictate.${dictation}`)}
+          onClick={() => {
+            setDictating(true);
+            // The system writes where the cursor is.
+            field.current?.focus();
+          }}
+        >
+          {t('hablar.dictate')}
+          {dictation === 'windows' ? <kbd>Win+H</kbd> : null}
+        </button>
+      ) : null}
+      {folded ? (
+        // The box's one button. What else it offers comes out over the box in a menu, and the tap
+        // that picks a row is the tap that acts (the file picker too).
+        <button
+          ref={plus}
+          type="button"
+          // in the desk's row it is a button like the others; alone on a phone it is the sheet's
+          className={rowed ? 'bx-plus' : 'hb-plus'}
+          aria-haspopup="menu"
+          aria-expanded={opened}
+          aria-label={t(link ? 'live.add' : 'hablar.suggestions')}
+          disabled={!canWrite}
+          // The field keeps the focus a tap would take, so a keyboard that is up stays up.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            if (!opened) setTyping(document.documentElement.dataset.talkKeys !== undefined);
+            setControl(null);
+            setMenu(!opened);
+          }}
+        >
+          <Icon name="plus" />
+        </button>
+      ) : (
+        // Beside Enviar, at the right: the field is not boxed between two controls.
+        <button
+          type="button"
+          className="hb-attach"
+          aria-label={t('hablar.attach')}
+          data-tip={app.phone ? undefined : t('hablar.attach')}
+          disabled={!canWrite || full}
+          onClick={() => picker.current?.click()}
+        >
+          <Icon name="attach" />
+        </button>
+      )}
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        aria-label={t('hablar.attach')}
+        onChange={(event) => {
+          add([...(event.target.files ?? [])]);
+          event.target.value = '';
+          // The dialog gave the focus back to nothing: the box, where the words go next (on a
+          // touch device it would raise the keyboard).
+          if (!touch()) field.current?.focus();
+        }}
+      />
+      {folded ? (
+        <Pop
+          open={opened}
+          anchor={plus.current}
+          edge="stem"
+          place={overButton(
+            plus.current,
+            box.current,
+            app.phone ? MENU_WIDTH.phone : MENU_WIDTH.desk,
+          )}
+          role="menu"
+          label={t(link ? 'live.add' : 'hablar.suggestions')}
+          className="hb-menu"
+          focusIn={!typing}
+          onClose={() => setMenu(false)}
+        >
+          {/* The file picker opens in this tap itself (a browser refuses it anywhere else); the menu
+              closes a moment after, as every menu of the app does. */}
+          <MenuItem
+            className="hb-mi"
+            disabled={!canWrite || full}
+            onMouseDown={holdField}
+            onClick={() => picker.current?.click()}
+            onPick={() => undefined}
+          >
+            <Icon name="attach" />
+            {t('hablar.attach')}
+          </MenuItem>
+          {onTag && !topic ? (
+            <MenuItem
+              className="hb-mi"
+              disabled={!canWrite}
+              aria-haspopup="dialog"
+              onMouseDown={holdField}
+              onPick={() => {
+                if (plus.current) onTag(plus.current);
+              }}
+            >
+              <Icon name="talk" />
+              {t('topics.resume')}
+            </MenuItem>
+          ) : null}
+          {inOpenTopic ? null : (
+            <MenuItem className="hb-mi" disabled={!canWrite} onMouseDown={holdField} onPick={jot}>
+              <Icon name="note" />
+              {t('nav.jot')}
+            </MenuItem>
+          )}
+          {link && app.phone ? (
+            <>
+              <MenuRule />
+              {link.models?.length ? (
+                <MenuItem
+                  className="hb-mi"
+                  disabled={!canWrite || elsewhere}
+                  aria-haspopup="dialog"
+                  onPick={() => {
+                    if (plus.current) setControl({ kind: 'model', anchor: plus.current });
+                  }}
+                >
+                  <BoxIcon name="chip" />
+                  {Object.values(modelWords(link)).filter(Boolean).join(' · ')}
+                </MenuItem>
+              ) : null}
+              {offered(link, app.session.canConfigure).length ? (
+                <MenuItem
+                  className="hb-mi"
+                  disabled={!canWrite || elsewhere}
+                  aria-haspopup="menu"
+                  onPick={() => {
+                    if (plus.current) setControl({ kind: 'permission', anchor: plus.current });
+                  }}
+                >
+                  <BoxIcon name={link.permission ?? 'auto'} />
+                  {permissionWords(link.permission)}
+                  {link.later ? <span className="bx-later">{t('live.perm.later')}</span> : null}
+                </MenuItem>
+              ) : null}
+              {link.permissions?.length === 0 ? <MenuNote>{t('live.perm.own')}</MenuNote> : null}
+            </>
+          ) : null}
+          {inOpenTopic ? null : (
+            <>
+              <MenuRule />
+              {SUGGESTIONS.map((key) => (
+                <MenuItem
+                  key={key}
+                  className="hb-mi hb-mi-sugg"
+                  disabled={!canWrite}
+                  onMouseDown={holdField}
+                  onPick={() => suggest(key)}
+                >
+                  {t(key)}
+                </MenuItem>
+              ))}
+            </>
+          )}
+        </Pop>
+      ) : null}
+      {voice.button}
+      {stops ? (
+        <button
+          type="button"
+          className="hb-send bx-stop"
+          aria-label={t('live.stop')}
+          disabled={!canWrite || offline || elsewhere}
+          onClick={stop}
+        >
+          <span className="lb">{t('live.stop')}</span>
+          <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="7" y="7" width="10" height="10" rx="2" />
+          </svg>
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="hb-send"
+          disabled={!ready || voice.closing}
+          aria-label={voice.closing ? t('voice.sending') : t('hablar.send')}
+          data-closing={voice.closing || undefined}
+          onClick={submit}
+        >
+          <span className="lb">
+            {voice.closing ? t('voice.sending') : busy ? t('hablar.sending') : t('hablar.send')}
+          </span>
+          <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h13M13 6l6 6-6 6" />
+          </svg>
+        </button>
+      )}
+    </>
+  );
+
   return (
     <fieldset
       ref={box}
@@ -478,6 +706,8 @@ export function Composer({
       data-drafts={drafts.length > 0 || undefined}
       data-offline={offline || undefined}
       data-menu={folded || undefined}
+      data-link={link ? (app.phone ? 'phone' : 'desk') : undefined}
+      data-cut={cut || undefined}
       onDragOver={(event) => {
         if (!canWrite) return;
         event.preventDefault();
@@ -490,8 +720,14 @@ export function Composer({
         if (canWrite) add([...event.dataTransfer.files]);
       }}
     >
+      {cut && link ? <LinkFailureStrip link={link} waiting={waiting} /> : null}
+      {elsewhere ? (
+        <p className="bx-else" role="status">
+          {t('live.elsewhere')}
+        </p>
+      ) : null}
       {/* In an open topic the box writes in it: the general suggestions are not of it. */}
-      {folded ? null : (
+      {folded || link ? null : (
         <ul className="hb-suggs" aria-label={t('hablar.suggestions')} hidden={inOpenTopic}>
           <li>
             <button type="button" className="hb-jot" disabled={!canWrite} onClick={jot}>
@@ -625,141 +861,29 @@ export function Composer({
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
-        {dictation && !voice.supported && canWrite && !offline && text === '' ? (
-          <button
-            type="button"
-            className="hb-dictate"
-            data-tip={t(`hablar.dictate.${dictation}`)}
-            onClick={() => {
-              setDictating(true);
-              // The system writes where the cursor is.
-              field.current?.focus();
-            }}
-          >
-            {t('hablar.dictate')}
-            {dictation === 'windows' ? <kbd>Win+H</kbd> : null}
-          </button>
-        ) : null}
-        {folded ? (
-          // A phone's page (room.css): the box's one button. What else it offers comes out over the
-          // box in a menu, and the tap that picks a row is the tap that acts (the file picker too).
-          <button
-            ref={plus}
-            type="button"
-            className="hb-plus"
-            aria-haspopup="menu"
-            aria-expanded={opened}
-            aria-label={t('hablar.suggestions')}
-            disabled={!canWrite}
-            // The field keeps the focus a tap would take, so a keyboard that is up stays up.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              if (!opened) setTyping(document.documentElement.dataset.talkKeys !== undefined);
-              setMenu(!opened);
-            }}
-          >
-            <Icon name="plus" />
-          </button>
-        ) : (
-          // Beside Enviar, at the right: the field is not boxed between two controls.
-          <button
-            type="button"
-            className="hb-attach"
-            aria-label={t('hablar.attach')}
-            data-tip={app.phone ? undefined : t('hablar.attach')}
-            disabled={!canWrite || full}
-            onClick={() => picker.current?.click()}
-          >
-            <Icon name="attach" />
-          </button>
-        )}
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          hidden
-          aria-label={t('hablar.attach')}
-          onChange={(event) => {
-            add([...(event.target.files ?? [])]);
-            event.target.value = '';
-            // The dialog gave the focus back to nothing: the box, where the words go next (on a
-            // touch device it would raise the keyboard).
-            if (!touch()) field.current?.focus();
-          }}
-        />
-        {folded ? (
-          <Pop
-            open={opened}
-            anchor={plus.current}
-            edge="bottom"
-            place={(menuEl) => overBox(box.current)(menuEl)}
-            role="menu"
-            label={t('hablar.suggestions')}
-            className="hb-menu"
-            focusIn={!typing}
-            onClose={() => setMenu(false)}
-          >
-            {/* The file picker opens in this tap itself (a browser refuses it anywhere else); the menu
-                closes a moment after, as every menu of the app does. */}
-            <MenuItem
-              className="hb-mi"
-              disabled={!canWrite || full}
-              onMouseDown={holdField}
-              onClick={() => picker.current?.click()}
-              onPick={() => undefined}
-            >
-              <Icon name="attach" />
-              {t('hablar.attach')}
-            </MenuItem>
-            {onTag && !topic ? (
-              <MenuItem
-                className="hb-mi"
-                disabled={!canWrite}
-                aria-haspopup="dialog"
-                onMouseDown={holdField}
-                onPick={() => {
-                  if (plus.current) onTag(plus.current);
-                }}
-              >
-                <Icon name="talk" />
-                {t('topics.resume')}
-              </MenuItem>
-            ) : null}
-            <MenuItem className="hb-mi" disabled={!canWrite} onMouseDown={holdField} onPick={jot}>
-              <Icon name="note" />
-              {t('nav.jot')}
-            </MenuItem>
-            <MenuRule />
-            {SUGGESTIONS.map((key) => (
-              <MenuItem
-                key={key}
-                className="hb-mi hb-mi-sugg"
-                disabled={!canWrite}
-                onMouseDown={holdField}
-                onPick={() => suggest(key)}
-              >
-                {t(key)}
-              </MenuItem>
-            ))}
-          </Pop>
-        ) : null}
-        {voice.button}
-        <button
-          type="button"
-          className="hb-send"
-          disabled={!ready || voice.closing}
-          aria-label={voice.closing ? t('voice.sending') : t('hablar.send')}
-          data-closing={voice.closing || undefined}
-          onClick={submit}
-        >
-          <span className="lb">
-            {voice.closing ? t('voice.sending') : busy ? t('hablar.sending') : t('hablar.send')}
-          </span>
-          <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12h13M13 6l6 6-6 6" />
-          </svg>
-        </button>
+        {rowed ? null : controls}
       </div>
+      {rowed && link ? (
+        <div className="bx-row">
+          <BoxButtons
+            link={link}
+            menu={control}
+            disabled={!canWrite || elsewhere}
+            onMenu={setControl}
+          />
+          <span className="bx-sp" />
+          {controls}
+        </div>
+      ) : null}
+      {link ? (
+        <BoxMenus
+          link={link}
+          menu={elsewhere ? null : control}
+          place={overButton(control?.anchor ?? null, box.current, MENU_WIDTH.phone)}
+          onSet={set}
+          onClose={() => setControl(null)}
+        />
+      ) : null}
       {voice.box}
       {error !== null ? (
         <p ref={failure} className="hb-err" role="alert">
@@ -773,7 +897,7 @@ export function Composer({
             {t('hablar.offline')}
           </p>
         )
-      ) : !canWrite ? (
+      ) : !canWrite && app.session.reading !== true ? (
         <p className="hb-note" role="status">
           {t('hablar.readOnly')}
         </p>

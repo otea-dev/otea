@@ -8,6 +8,7 @@ import {
   handsToAgent,
   hearing,
   noAgents,
+  shownAssistant,
   unheard,
   unheardLead,
   unheardWords,
@@ -454,6 +455,27 @@ describe('unheardLead', () => {
     );
     const silent = agent('claude-a', { live: false, holding: ['TASK-2'], status: 'silent' });
     expect(unheardLead([], [silent], 'TASK-1')).toBe('Nobody is listening.');
+  });
+});
+
+describe('shownAssistant', () => {
+  const held = (state: 'resting' | 'failed' | 'starting' | 'ready') =>
+    ({ mode: 'direct', state }) as const;
+  const gone = { name: 'quill', state: 'offline' as const };
+  const there = { name: 'quill', state: 'listening' as const };
+
+  it('reads one Otea holds by its connection: resting is there, failed is not', () => {
+    expect(shownAssistant(gone, held('resting'))?.state).toBe('connected');
+    expect(shownAssistant(gone, held('ready'))?.state).toBe('connected');
+    expect(shownAssistant(there, held('resting'))?.state).toBe('listening');
+    expect(shownAssistant(there, held('failed'))?.state).toBe('offline');
+    expect(shownAssistant(gone, held('starting'))?.state).toBe('offline');
+  });
+
+  it('shows one connected by hand, or with no connection known, as it is', () => {
+    expect(shownAssistant(gone, { mode: 'manual', state: 'resting' })).toBe(gone);
+    expect(shownAssistant(there, undefined)).toBe(there);
+    expect(shownAssistant(null, held('failed'))).toBeNull();
   });
 });
 

@@ -61,6 +61,8 @@ import '../../ui/src/styles/guide.css';
 import '../../ui/src/styles/item-v2.css';
 import '../../ui/src/styles/item-v2-bar.css';
 import '../../ui/src/styles/voice.css';
+import '../../ui/src/styles/link.css';
+import '../../ui/src/styles/live.css';
 import { useSyncExternalStore } from 'react';
 import { Shell } from '../../ui/src/App.tsx';
 import { AppTestProvider } from '../../ui/src/app/context.tsx';
@@ -76,6 +78,8 @@ import { installDictation } from '../../ui/src/voice/controller.ts';
 import { openMic } from '../../ui/src/voice/recorder.ts';
 import { mounted, seated, watchSeats } from '../../ui/src/voice/seats.ts';
 import { harnessApp } from './app.ts';
+import { linkScene } from './link-scene.ts';
+import { installLinkFetch, linkShellScene } from './link-shell-scenes.ts';
 import {
   appOf,
   db,
@@ -118,7 +122,8 @@ if (params.get('ear') === 'fake')
   });
 const name = params.get('scene') ?? 'hablar';
 const phone = params.get('phone') === '1';
-scene(name, phone, Number(params.get('n')) || 0);
+const shell = linkShellScene(name);
+scene(shell?.over ?? name, phone, Number(params.get('n')) || 0);
 // `away=1`: the assistant is offline, with what waits for it (the connection's steps).
 if (params.get('away') === '1') setAway(true);
 // `elsewhere=30`: what waits in other projects, as the project pill's corner count.
@@ -142,6 +147,9 @@ const doorOffer =
     ? { phoneOffer: { paired: false as const, taken: true, notices: false } }
     : {};
 installFetch();
+if (shell) installLinkFetch(shell);
+// `link=<state>`: Otea holds the assistant (link-scene.ts, link-talk-check.mjs).
+const talk = linkScene(params.get('link'));
 // The check opens the assistant's panel when a case needs it, after the first-run note is put away.
 (window as unknown as { openPanel: () => void }).openPanel = assistantPanel.open;
 // An agent's sheet beside the list, opened as the rail's agents menu opens it.
@@ -155,7 +163,9 @@ function Harness() {
   const app = appOf();
   app.short = window.matchMedia('(max-height: 700px)').matches;
   return (
-    <AppTestProvider value={harnessApp(db().now, { ...app, ...doorOffer })}>
+    <AppTestProvider
+      value={harnessApp(db().now, { ...app, ...shell?.app(app), ...doorOffer, ...talk() })}
+    >
       <Shell />
     </AppTestProvider>
   );

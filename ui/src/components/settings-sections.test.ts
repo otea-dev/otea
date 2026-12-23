@@ -5,9 +5,9 @@ import { setLanguage } from '../i18n/i18n.ts';
 import type { ProjectSettings } from '../types.ts';
 import { SettingsBody } from './ProjectSettings.tsx';
 
-// P4-F2: Configuración mixed what a person changes with what only a technician reads. It is now
-// four sections (Tú, Este proyecto, Teléfono, Avanzado), and the commands, the repos and the git
-// hook live behind «Detalles técnicos».
+// P4-F2: Configuración mixed what a person changes with what only a technician reads. It is now in
+// sections (Asistente, Tú, Este proyecto, Teléfono, Avanzado), and the commands, the repos and the
+// git hook live behind «Detalles técnicos».
 
 afterEach(() => setLanguage('en'));
 
@@ -40,6 +40,7 @@ const render = (override: Partial<ProjectSettings> = {}, canWrite = true) =>
       canWrite,
       onChanged: () => {},
       onPreferences: () => {},
+      assistant: createElement('p', null, 'ASSISTANT-PANEL'),
       phone: createElement('p', null, 'PHONE-PANEL'),
     }),
   );
@@ -56,9 +57,10 @@ const split = (html: string) => {
 const JARGON = ['--join', '--to', 'tailnet', 'pre-push', 'otea projects add', 'otea migrate'];
 
 describe('Configuración in sections', () => {
-  it('reads Tú, Este proyecto, Teléfono, Avanzado and, last, Borrar este proyecto, in that order', () => {
+  it('reads Asistente, Tú, Este proyecto, Teléfono, Avanzado and, last, Borrar este proyecto', () => {
     setLanguage('es');
     expect(headings(render())).toEqual([
+      'Asistente',
       'Tú',
       'Este proyecto',
       'Teléfono',
@@ -67,6 +69,7 @@ describe('Configuración in sections', () => {
     ]);
     setLanguage('en');
     expect(headings(render())).toEqual([
+      'Assistant',
       'You',
       'This project',
       'Phone',
@@ -87,10 +90,10 @@ describe('Configuración in sections', () => {
     }
   });
 
-  it('keeps the person’s own choices in the first section and the repos table out of sight', () => {
+  it('keeps the person’s own choices in sight and the repos table out of it', () => {
     setLanguage('es');
     const { plain, tech } = split(render());
-    expect(plain).toContain('El asistente puede iniciar agentes');
+    expect(plain).toContain('ASSISTANT-PANEL');
     expect(plain).toContain('PHONE-PANEL');
     expect(plain).toContain('Agregar una carpeta…');
     expect(plain).not.toContain('class="pj-repos"');

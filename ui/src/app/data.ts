@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PhoneOffer } from '../../../src/app/phone-offer.ts';
+import type { AgentsLimit, AssistantLink } from '../../../src/core/assistant-link.ts';
 import { withoutUndone } from '../../../src/core/board/history.ts';
 import type { GuideView } from '../../../src/core/guide.ts';
 import { FEED_DAY_MAX, FEED_SIZE, type FeedEvent, mergeFeed } from '../activity.ts';
@@ -20,6 +21,8 @@ import { forgetClosed } from '../components/review/unsent.ts';
 import type { AssistantView } from '../conversation.ts';
 import { heardStyle } from '../diagram-live/style-pref.ts';
 import { type Connection, useBeat, useLive, useRemote, useThrottled } from '../hooks.ts';
+import { shownAssistant } from '../listening.ts';
+import { useLiveStream } from '../live.ts';
 import { flushMarks } from '../offline/marks-queue.ts';
 import { flushQueue, queueAvailable } from '../offline/queue-store.ts';
 import { type SyncState, useSync } from '../offline/sync-state.ts';
@@ -33,7 +36,13 @@ import { useAgents } from '../use-agents.ts';
 // items, the session, the project and the others on this machine, the boards and presets (read
 // again when Studio writes), the agents, and the project's feed of events.
 
-export type Session = { canWrite: boolean; canConfigure: boolean; canManageDevices: boolean };
+export type Session = {
+  canWrite: boolean;
+  canConfigure: boolean;
+  canManageDevices: boolean;
+  // Not read yet: nothing may be done, and nothing is said about what this browser may do.
+  reading?: boolean;
+};
 
 export type LoadedData = {
   connection: Connection;
@@ -71,6 +80,11 @@ export type LoadedData = {
   // What decides whether the desk may tell the person there is a phone, as the server reads it
   // (src/app/phone-offer.ts); undefined until the first answer.
   phoneOffer: PhoneOffer | undefined;
+  // How the assistant is connected: its state, model, plan and what it asks. What it is writing now is
+  // apart (live.ts). Undefined until the first answer.
+  assistantLink: AssistantLink | undefined;
+  // Whether the assistant may start agents, and the most at once.
+  agentsLimit: AgentsLimit | undefined;
   // What the person has seen of the on-screen guide and whether it is on, kept by the server for this
   // computer (src/core/guide.ts): undefined until the first answer.
   guide: GuideView | undefined;
@@ -250,6 +264,7 @@ export function useAppData(): LoadedData {
   // What the person has seen of the guide is the machine's, so any tab's or the phone's write reaches
   // this page as a change of the stream, and it is read again with each.
   const guide = useRemote(fetchGuide, pendingKey, connection);
+  useLiveStream(ready(assistant)?.link?.mode === 'direct' && connection === 'live');
   const feed = useFeed(version);
   const studioChanged = useCallback(() => setStudioWrites((n) => n + 1), []);
   // The PC is back (the live stream reconnected): what was captured without it goes now.
@@ -261,6 +276,8 @@ export function useAppData(): LoadedData {
   }, [connection]);
   const s = ready(session);
   const sync = useSync();
+  const told = ready(assistant);
+  const shown = useMemo(() => shownAssistant(told?.assistant, told?.link), [told]);
   const data: LoadedData = {
     connection,
     retry,
@@ -271,6 +288,7 @@ export function useAppData(): LoadedData {
       canWrite: s?.canWrite === true && !sync.offline,
       canConfigure: s?.canConfigure === true,
       canManageDevices: s?.canManageDevices === true,
+      reading: session.status === 'loading',
     },
     sync,
     canCapture: canCaptureNow({
@@ -287,10 +305,12 @@ export function useAppData(): LoadedData {
     presetsRemote: presets,
     agents,
     pending: ready(pending),
-    assistant: ready(assistant)?.assistant,
+    assistant: shown,
     firstOpen: ready(assistant)?.firstOpen,
     ownBoards: ready(assistant)?.ownBoards,
     phoneOffer: ready(assistant)?.phone,
+    assistantLink: ready(assistant)?.link,
+    agentsLimit: ready(assistant)?.agents,
     guide: ready(guide),
     skew: ready(assistant)?.skew ?? 0,
     feed: feed.events,

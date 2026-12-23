@@ -144,7 +144,14 @@ export function turnsOf(messages: readonly Message[], feed: readonly FeedEvent[]
     // Items made from the turn are an answer as much as words for the assistant's wait (selectOwed),
     // but not for the desk: one item is not the request done. The turn stays `reading` until a reply
     // comes; `progressOf` says how long that is true and what the desk says meanwhile.
-    const waits = last.author !== 'person' || isTrace(last) ? null : heard ? 'reading' : 'pending';
+    // A message answered with later ones, by one reply to the last of them, waits for nothing,
+    // nor one the person stopped before a word was written.
+    const answered =
+      last.author !== 'person' ||
+      isTrace(last) ||
+      last.answeredWith !== undefined ||
+      last.stopped === true;
+    const waits = answered ? null : heard ? 'reading' : 'pending';
     turns.push({
       root,
       messages: group,

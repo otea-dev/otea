@@ -84,6 +84,11 @@ export function bandejaAsking(pending: Pending | null | undefined): number {
   return (pending?.entries ?? []).filter(({ kind }) => kind === 'note').length;
 }
 
+// How many requests for permission wait: while one does, the header and the mark say so.
+export function permitsAsked(pending: Pending | null | undefined): number {
+  return (pending?.entries ?? []).filter(({ kind }) => kind === 'permission').length;
+}
+
 // How many of them, for the number of Your turn.
 export const offItemCount = (waiting: Waiting): number => offItemEntries(waiting).length;
 
@@ -129,11 +134,13 @@ export function entryHash(entry: PendingEntry): string {
 export const rowKeyOf = (entry: PendingEntry): string =>
   entry.kind === 'assistant'
     ? `msg:${entry.ref}`
-    : entry.kind === 'escalation'
-      ? `esc:${entry.ref}:${entry.signal ?? ''}`
-      : entry.kind === 'worker'
-        ? `worker:${entry.ref}`
-        : entry.ref;
+    : entry.kind === 'permission'
+      ? `perm:${entry.ref}`
+      : entry.kind === 'escalation'
+        ? `esc:${entry.ref}:${entry.signal ?? ''}`
+        : entry.kind === 'worker'
+          ? `worker:${entry.ref}`
+          : entry.ref;
 
 // The assistant shown offline with something waiting for it: Te toca says so, with a way to Hablar.
 export function offlineWithWaiting(

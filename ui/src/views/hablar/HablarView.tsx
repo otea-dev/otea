@@ -18,11 +18,13 @@ import {
   undoTopicAct,
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
+import { calledAssistant } from '../../assistant/called.ts';
 import { connectIntent, useConnectWanted } from '../../assistant/connect-intent.ts';
 import { NOTHING_WAITING } from '../../assistant-waiting.ts';
 import { ConnectSteps } from '../../components/ConnectSteps.tsx';
 import { PaperworkFirstNote } from '../../components/PaperworkFirstNote.tsx';
 import { PhoneNote } from '../../components/PhoneNote.tsx';
+import { useQuotaLow } from '../../components/Quota.tsx';
 import { UpdateReady } from '../../components/UpdateReady.tsx';
 import {
   assistantWorks,
@@ -41,11 +43,12 @@ import { t } from '../../i18n/i18n.ts';
 import { toast } from '../../kit/index.ts';
 import { Resizer } from '../../kit/Resizer.tsx';
 import { sideBounds } from '../../kit/resize.ts';
+import { useLiveHead } from '../../live.ts';
 import { F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
-import type { PendingEntry } from '../../pending.ts';
+import { type PendingEntry, permitsAsked, rowKeyOf } from '../../pending.ts';
 import { useFoldOnRead } from '../../phone/fold.ts';
 import { useProgress } from '../../progress.ts';
 import { DotBar } from '../../scrollbar/DotBar.tsx';
@@ -134,6 +137,9 @@ export function footOf(box: HTMLElement): number {
   // while to the composer's edge (voice/strip.ts) does not change which foot the person finds.
   const seen = box.clientHeight + Number(box.dataset.lent ?? 0) - coverOf(box);
   if (!last || last.offsetHeight + 16 <= seen) return end;
+  // Words being written, and the message they became, are followed at their end; a request for
+  // permission is answered there.
+  if (last.dataset.k === 'live' || last.dataset.watched !== undefined) return end;
   const topOf = (el: HTMLElement) =>
     el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
   const newest = ASKS.has(last.dataset.k ?? '')
@@ -171,10 +177,13 @@ function scrollBox(box: HTMLElement, top: number | 'foot') {
 // whatever has been written, since nothing answers until there is one.
 function NoAssistant({
   writes,
+  again,
   armed,
   onCopied,
 }: {
   writes: boolean;
+  // It had one that spoke here: «not yet» would be false.
+  again: boolean;
   armed: boolean;
   onCopied: () => void;
 }) {
@@ -187,7 +196,7 @@ function NoAssistant({
     <div className="hb-nosec" data-enter="fade" data-guide="start">
       <div className="hb-nohead">
         <AssistantMark />
-        <h2 className="hb-h">{t('hablar.none.title')}</h2>
+        <h2 className="hb-h">{t(again ? 'hablar.none.again' : 'hablar.none.title')}</h2>
       </div>
       <ConnectSteps mode="first" armed={armed} onCopied={onCopied} />
       {writes ? <p className="hb-after">{t('hablar.none.after')}</p> : null}
@@ -350,7 +359,30 @@ export function HablarView({
   // the assistant's state and its away strip wait for the next answer. (The desk has room for both
   // lines and keeps them.)
   const offline = app.sync.offline && app.phone;
-  const away = offline ? null : awayOf(assistant);
+  // Otea holds the assistant: its state is the connection's, and nobody has to bring it.
+  const link = app.assistantLink?.mode === 'direct' ? app.assistantLink : undefined;
+  const live = useLiveHead();
+  // A request for permission stops its turn: the header says so instead of that it works.
+  const permits = permitsAsked(app.pending);
+  const held =
+    link === undefined || offline
+      ? undefined
+      : link.state === 'failed'
+        ? 'offline'
+        : link.state === 'starting'
+          ? 'starting'
+          : permits > 0
+            ? 'permission'
+            : link.state === 'working' || (live !== null && live.over === undefined)
+              ? 'working'
+              : 'connected';
+  // On the phone, which has no line of the plan in sight, a plan about to run out takes the place of
+  // «is connected».
+  const planLow = useQuotaLow();
+  const heldName = calledAssistant(app)?.name ?? link?.harnessName ?? '';
+  // What it writes or asks before anything was said stands on the page like any other turn.
+  const begins = link !== undefined && (live !== null || (link.asks?.length ?? 0) > 0);
+  const away = offline || link ? null : awayOf(assistant);
   // The person copied the text to bring the assistant: the connection piece stays up until the state
   // says it is connected (and they say «Listo»).
   const [armed, setArmed] = useState(false);
@@ -420,6 +452,12 @@ export function HablarView({
     if (entry.kind === 'worker') return app.go({ view: 'board', board: entry.ref });
     // Otea's offer to do the paperwork is a setting of the project, answered there.
     if (entry.kind === 'proposal') return app.go({ view: 'settings' });
+    // Its card stands at the foot of the conversation, with a topic open too.
+    if (entry.kind === 'permission') {
+      setTab('chat');
+      if (toAsk(rowKeyOf(entry))) return;
+      return app.go({ view: 'hablar' });
+    }
     if (entry.kind === 'question' || entry.kind === 'note') {
       if (toAsk(entry.ref)) return;
     }
@@ -830,7 +868,7 @@ export function HablarView({
   }, [topicRead, app.now, here]);
 
   const name = app.project?.name ?? '';
-  const none = convo.status === 'ready' && app.assistant === null;
+  const none = convo.status === 'ready' && app.assistant === null && link === undefined;
   const firstRun = none && turns.length === 0 && noteAsks.length === 0;
   // The first connection takes the «no assistant yet» page away: the steps whose text was copied
   // stay open in the line that takes their place, so the third one says it did.
@@ -863,7 +901,7 @@ export function HablarView({
       </header>
     )
   ) : null;
-  const status = !offline && assistant && assistant.state !== 'offline' ? assistant : null;
+  const status = !offline && !link && assistant && assistant.state !== 'offline' ? assistant : null;
   // The day of the message at the top of what is in sight, said while the thread's bar is dragged.
   const dayInSight = (box: HTMLElement): string => {
     const top = box.getBoundingClientRect().top + 30;
@@ -894,16 +932,20 @@ export function HablarView({
             line under the title shows it to the eye; this is what a reader hears). Listening and
             working are both «connected»: the assistant's rhythm is not news. */}
           <p className="visually-hidden" role="status">
-            {assistant
-              ? t(
-                  assistant.state === 'offline'
-                    ? 'hablar.status.offline'
-                    : 'hablar.status.connected',
-                  {
-                    name: assistant.name,
-                  },
-                )
-              : ''}
+            {held
+              ? held === 'starting'
+                ? t('link.state.starting', { name: link?.harnessName ?? heldName })
+                : t(`hablar.status.${held === 'working' ? 'connected' : held}`, { name: heldName })
+              : assistant
+                ? t(
+                    assistant.state === 'offline'
+                      ? 'hablar.status.offline'
+                      : 'hablar.status.connected',
+                    {
+                      name: assistant.name,
+                    },
+                  )
+                : ''}
           </p>
           {/* What stands over the thread. On the desk it is the page's own flow (display: contents); on a
               short phone page it is one block over the thread, which folds away while the thread is
@@ -918,16 +960,31 @@ export function HablarView({
                 {/* The assistant's living mark stands beside the title: it says to the eye what the
                 line under it says in words. */}
                 <div className="hb-title">
-                  <AssistantOrb size={app.phone && room ? 34 : 48} className="hb-orb" />
+                  <AssistantOrb
+                    size={app.phone && room ? 34 : 48}
+                    className={held === 'offline' ? 'hb-orb hb-off' : 'hb-orb'}
+                  />
                   <h1 className="display">{t('hablar.display')}</h1>
+                  {held ? (
+                    <p className="hb-status hb-held" data-state={held}>
+                      {app.phone && held === 'connected' && planLow ? (
+                        <span className="quota-low">{planLow}</span>
+                      ) : (
+                        <span>
+                          {held === 'starting'
+                            ? t('link.state.starting', { name: link?.harnessName ?? heldName })
+                            : t(`hablar.status.${held}`, { name: heldName })}
+                        </span>
+                      )}
+                    </p>
+                  ) : status ? (
+                    <StatusLine status={status} working={assistantWorks(status, progress)} />
+                  ) : null}
                   {switchLanes}
                 </div>
                 {/* «Your assistant knows this project» is not true while there is none: the card below
                 says what is, and its one action is to copy the assistant's text. */}
                 {none ? null : <p className="dek">{t('hablar.dek')}</p>}
-                {status ? (
-                  <StatusLine status={status} working={assistantWorks(status, progress)} />
-                ) : null}
               </header>
             )}
             {/* The connection stands alone, first: the strip of what waits is its own. */}
@@ -1014,7 +1071,12 @@ export function HablarView({
               </div>
             ) : null}
             {none ? (
-              <NoAssistant writes={!firstRun} armed={armed} onCopied={() => setArmed(true)} />
+              <NoAssistant
+                writes={!firstRun}
+                again={(messages ?? []).some((message) => message.author === 'assistant')}
+                armed={armed}
+                onCopied={() => setArmed(true)}
+              />
             ) : null}
             {/* In a topic the strip of what waits is out (its own item's question stands in «Dónde
               quedó» and leads to it); only the line that says the assistant is away stays. */}
@@ -1092,7 +1154,7 @@ export function HablarView({
                     : t('hablar.conversation')
                 }
               >
-                {turns.length === 0 && (inTopic || noteAsks.length === 0) ? (
+                {turns.length === 0 && (inTopic || (noteAsks.length === 0 && !begins)) ? (
                   none || inTopic ? null : (
                     <p className="hb-pane">{t('hablar.empty')}</p>
                   )
@@ -1156,6 +1218,10 @@ export function HablarView({
               compact={compact}
               place={place}
               carry={carry}
+              waiting={
+                convo.status === 'ready' &&
+                convo.messages.some((m) => m.author === 'person' && m.delivery === 'pending')
+              }
               // In a topic the words go to the topic open now, or nowhere while it is not read.
               blocked={inTopic && !topicRead}
               topic={

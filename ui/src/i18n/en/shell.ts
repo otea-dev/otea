@@ -1,6 +1,5 @@
 // The shell area of the English catalog: the topbar, its menus, the rail, Preferences and the
 // first-run language note.
-import { NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
 
 export const shell = {
   // The first stops of the page: they jump past the rail to where the work is
@@ -28,56 +27,31 @@ export const shell = {
   },
   'shell.agentsTitle': 'Agents',
   'shell.offline': 'No connection',
-  'shell.agentsIn': 'agents in {project}',
   'shell.pill.none': 'No agents',
-  // With the assistant there, no worker is no empty room (D-596db5): the pill says which it is.
-  'shell.pill.noWorkers': NO_WORKER_CAP.en,
-  'shell.pill.noWorkersShort': 'No worker connected',
-  'shell.pill.assistant.listening': 'assistant listening',
-  'shell.pill.assistant.connected': 'assistant connected',
   'shell.pill.working': { one: '{count} working', other: '{count} working' },
   'shell.pill.waiting': { one: '{count} listening', other: '{count} listening' },
   'shell.pill.connected': { one: '{count} connected', other: '{count} connected' },
   'shell.pill.silent': { one: '{count} quiet', other: '{count} quiet' },
   'shell.pill.away': { one: '{count} away', other: '{count} away' },
   'shell.pill.noProfile': { one: '{count} without a profile', other: '{count} without a profile' },
-  'shell.pill.of': 'of {count}',
   'shell.row.open': '{agent}: open its sheet',
-  'shell.row.work': 'working on',
-  'shell.row.quiet': 'away since {time} ·',
-  'shell.row.noNews': 'no news since {time} ·',
+  'shell.row.work': 'working',
+  'shell.row.quiet': 'away since {time}',
+  'shell.row.noNews': 'no news since {time}',
   // Connected, and the lease on one of its items ran out: it may still be at work (said with its status)
   'shell.row.lapsed': 'its lease on {id} ran out',
-  'shell.row.wait': 'waits for your answer ·',
+  'shell.row.wait': 'Waits for your answer',
   'shell.row.idle': 'listening · free since {time}',
   'shell.row.connected': 'connected · free; it will see new work when it waits again',
-  'shell.row.silent': 'quiet on',
-  'shell.row.hushed': '· quiet for {minutes} min',
+  'shell.row.silent': 'quiet',
+  'shell.row.hushed': 'quiet for {minutes} min',
   'shell.row.noProfile': 'takes no step until it declares model and effort',
-  'shell.flag.noProfile': 'no profile',
-  'shell.flag.unconfirmed': 'unconfirmed',
-  'shell.flag.unconfirmedTip': 'Declared in an earlier session, not confirmed in this one',
-  'shell.flag.changed': 'changed {time}',
-  'shell.flag.noMcp': 'works by command',
-  'shell.flag.noMcpTip':
-    "It asked to connect over MCP (otea connect), but its harness never loaded Otea's server: it was declined when asked, or never added. It works through the otea command, a valid way: nothing needs fixing if it does its job.",
-  'shell.flag.mcpUnused': 'works by command',
-  'shell.flag.mcpUnusedTip':
-    "Its harness loaded Otea's MCP server, but this agent works with the otea command. It works the same: nothing needs fixing.",
   'shell.noAgents': 'No agent connected yet.',
-  'shell.noWorkers': `${NO_WORKER_CAP.en} yet; your assistant is {assistant}.`,
   'shell.refiner': 'Notes refiner: {name}, {status}',
   'shell.cli': 'CLI',
-  'shell.activity': 'See activity',
-  'shell.activityLine': 'leases running down, the latest events',
-  'shell.connect': 'Connect an agent',
-  'shell.connectLine': 'one instruction to paste into its chat',
-  'shell.performance': 'See performance',
-  'shell.performanceLine': 'how many handoffs are sent back, per model',
-  'shell.connectedRule':
-    'connected: it has Otea open, or it used Otea in the last two and a half minutes; holding an item is not enough. It listens only while it waits for new work',
-  'shell.selfDeclared':
-    'each agent says its own model and effort: Otea notes them, never checks them.',
+  'shell.activity': 'Activity',
+  'shell.connect': 'Connect another',
+  'shell.performance': 'Performance',
 
   // Preferences: what belongs to this browser
   'prefs.title': 'Preferences',

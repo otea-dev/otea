@@ -3,12 +3,14 @@ import { clockOf } from '../../activity.ts';
 import { postEscalationDismiss } from '../../api.ts';
 import { type App, typeOfItem, useApp } from '../../app/context.tsx';
 import { approvedWord } from '../../approved-word.ts';
+import { calledBy } from '../../assistant/called.ts';
 import {
   boardDraftKind,
   onPublishedBoard,
   publishedDefinition,
 } from '../../board-studio/home/boards-store.ts';
 import { ChecksProposalRow, PaperworkProposalRow } from '../../components/PaperworkProposal.tsx';
+import { PermissionRow } from '../../components/PermissionRow.tsx';
 import { Prof } from '../../components/Prof.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
 import { RowUnheard, SetAsideMark } from '../../components/Unheard.tsx';
@@ -316,6 +318,7 @@ export function OffRow({
   const assistant = entry.kind === 'assistant';
   const report = entry.kind === 'escalation';
   const worker = entry.kind === 'worker';
+  if (entry.kind === 'permission') return <PermissionRow entry={entry} now={now} />;
   if (entry.kind === 'proposal')
     return entry.ref.startsWith('checks:') ? (
       <ChecksProposalRow entry={entry} now={now} />
@@ -385,7 +388,9 @@ export function OffRow({
         {t(report ? 'toca.act.report' : 'toca.act.preguntas')}
         <small>
           {entry.by
-            ? tx(report ? 'toca.sub.reports' : 'toca.sub.asks', { agent: <b>{entry.by}</b> })
+            ? tx(report ? 'toca.sub.reports' : 'toca.sub.asks', {
+                agent: <b>{calledBy(entry.by, app)}</b>,
+              })
             : t('toca.sub.yourTurn')}
         </small>
       </div>
@@ -762,7 +767,8 @@ export function tocaBlocks(
   // The cards of the assistant that act on an item that waits: the item's own decision, shown on its row.
   const cards = cardsOn(app);
   const questions = off.filter(
-    ({ kind }) => kind === 'note' || kind === 'assistant' || kind === 'proposal',
+    ({ kind }) =>
+      kind === 'permission' || kind === 'note' || kind === 'assistant' || kind === 'proposal',
   );
   const reports = off.filter(({ kind }) => kind === 'escalation');
   const noWorker = off.filter(({ kind }) => kind === 'worker');

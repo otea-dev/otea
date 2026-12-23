@@ -19,10 +19,12 @@ import { tellConnect, useConnectTold } from '../orb/orb-told.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
 import { useOrbPlace } from '../orb/use-orb-place.ts';
 import { useOrbState } from '../orb/use-orb-state.ts';
+import { permitsAsked } from '../pending.ts';
 import { useAssistantWorking } from '../progress.ts';
 import { hashOf } from '../selection.ts';
 import { HablarView } from '../views/hablar/HablarView.tsx';
 import { ContextChip, useViewContext } from './ContextChip.tsx';
+import { calledAssistant } from './called.ts';
 import { connectIntent } from './connect-intent.ts';
 import { assistantPanel, isAssistantShortcut, usePanelOpen } from './panel.ts';
 import { contextKey } from './view-context.ts';
@@ -46,7 +48,14 @@ function lightOf(state: OrbState): 'working' | 'yours' | undefined {
 function AskButton({ away, state }: { away: boolean; state: OrbState }) {
   const app = useApp();
   const asked = askedOf(app);
-  const status = orbStatusText(app.assistant, asked, false, useAssistantWorking());
+  const working = useAssistantWorking();
+  const status = orbStatusText(
+    calledAssistant(app),
+    asked,
+    false,
+    working,
+    permitsAsked(app.pending),
+  );
   // No assistant, or it is away: the button says what to do about it, and leads to the steps.
   const connect = connectsOf({ assistant: app.assistant, unreachable: false });
   const label = t(connect ? 'orb.connect' : 'orb.ask');
@@ -116,10 +125,11 @@ function PanelBody({ onClose }: { onClose: () => void }) {
   const sent = context && key !== dismissed ? context : null;
   const asked = askedOf(app);
   const status = orbStatusText(
-    app.assistant,
+    calledAssistant(app),
     asked,
     app.sync.offline && app.phone,
     useAssistantWorking(),
+    permitsAsked(app.pending),
   );
   return (
     <>

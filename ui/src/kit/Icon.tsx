@@ -92,6 +92,7 @@ export const IC = {
   book: '<path d="M2.8 3.6h3.6A1.6 1.6 0 0 1 8 5.2v8a1.6 1.6 0 0 0-1.6-1.6H2.8zM13.2 3.6H9.6A1.6 1.6 0 0 0 8 5.2v8a1.6 1.6 0 0 1 1.6-1.6h3.6z"/>',
   board: '<rect x="2.5" y="3" width="11" height="10" rx="1.6"/><path d="M6 3v10"/>',
   plus: '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
+  minus: '<path d="M3.6 8h8.8"/>',
   side: '<rect x="2.3" y="3" width="11.4" height="10" rx="1.6"/><path d="M6.2 3v10"/>',
   // the phone's Panel: a page with its head and the rail beside it (mobile mock 1)
   panel:

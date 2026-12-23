@@ -29,6 +29,34 @@ export function anchorAbove(btn: Element, alignLeftTo?: number): (el: HTMLElemen
   };
 }
 
+const STEM_GAP = 8;
+
+// Right over its button, inside the sides of what the button is in, and wholly inside what is seen
+// of the page. A keyboard covers the rest without making the page shorter, so the top of what is
+// seen is the visual viewport's; a box taller than what is left scrolls.
+export function overButton(
+  btn: Element | null,
+  within: Element | null,
+  widest: number,
+): (el: HTMLElement) => void {
+  return (el) => {
+    if (!btn) return;
+    const at = btn.getBoundingClientRect();
+    const box = (within ?? btn).getBoundingClientRect();
+    const seenTop = window.visualViewport?.offsetTop ?? 0;
+    el.style.width = `${Math.min(widest, box.width)}px`;
+    const surf = el.querySelector<HTMLElement>('.psurf');
+    if (surf) {
+      surf.style.maxHeight = `${Math.max(88, at.top - STEM_GAP - (seenTop + 4))}px`;
+      surf.style.overflowY = 'auto';
+    }
+    const w = el.offsetWidth;
+    const left = Math.max(box.left, Math.min(box.right - w, at.left + at.width / 2 - w / 2));
+    el.style.left = `${left}px`;
+    el.style.top = `${Math.max(seenTop + 4, at.top - STEM_GAP - el.offsetHeight)}px`;
+  };
+}
+
 export function placer(place: Place, anchor: Element | null): ((el: HTMLElement) => void) | null {
   if (typeof place === 'function') return place;
   if (!anchor) return null;

@@ -1,0 +1,49 @@
+// The pace the assistant's words are written at, also when its harness hands them over all at once
+// (after a tool, most do). Quick on purpose: the more that waits, the faster.
+
+// Letters a second at the least, and the share of what waits that is written in a second.
+const PACE = 380;
+const CATCH = 1.6;
+
+const DRAWING = /```mermaid[\s\S]*?(\n```|$)/g;
+
+// How many letters are written after `ms` more. The code of a diagram is not read: it is waited for
+// whole and passed over.
+export function writtenAfter(text: string, seen: number, ms: number): number {
+  const waits = text.slice(seen).replace(DRAWING, '').length;
+  const next = Math.min(
+    text.length,
+    seen + (Math.min(100, ms) / 1000) * Math.max(PACE, waits * CATCH),
+  );
+  const from = text.lastIndexOf('```mermaid', next);
+  if (from < 0) return next;
+  const end = text.indexOf('\n```', from + 4);
+  return end >= 0 && end + 4 > next ? end + 4 : next;
+}
+
+const marks = (text: string, mark: RegExp) => (text.match(mark) ?? []).length;
+
+// The text to draw with `seen` letters written: whole words, and never half of a mark that would jump
+// when it closes (a link, bold, a table before its first row).
+export function shownOf(text: string, seen: number): string {
+  if (seen >= text.length) return text;
+  const at = Math.floor(seen);
+  const cut = Math.max(0, text.lastIndexOf(' ', at), text.lastIndexOf('\n', at));
+  const part = text.slice(0, cut);
+  if (marks(part, /^\s*```/gm) % 2 === 1) return part;
+  const start = part.lastIndexOf('\n\n') + 1;
+  let tail = part.slice(start);
+  if (/^\s*\|/.test(tail)) {
+    const rows = tail.trim().split('\n').length;
+    return rows < 3 ? part.slice(0, start) : part.slice(0, part.lastIndexOf('\n'));
+  }
+  const open = tail.lastIndexOf('[');
+  if (open >= 0 && !/^\[[^\]]*\](\([^)]*\)|[^(])/.test(tail.slice(open))) {
+    tail = tail.slice(0, tail[open - 1] === '!' ? open - 1 : open);
+  }
+  if (marks(tail, /`/g) % 2 === 1) tail += '`';
+  else if (marks(tail, /\*\*/g) % 2 === 1) {
+    tail = /\*\*\s*$/.test(tail) ? tail.replace(/\*\*\s*$/, '') : `${tail.trimEnd()}**`;
+  }
+  return part.slice(0, start) + tail;
+}

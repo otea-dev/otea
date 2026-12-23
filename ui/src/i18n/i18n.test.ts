@@ -138,6 +138,8 @@ describe('the catalogs', () => {
     // The button that changes the language says it in the one it leads to.
     'guide.language.toEn',
     'guide.language.toEs',
+    // The permission mode's own name.
+    'live.perm.auto',
   ]);
 
   it('leave no English message untranslated in Spanish', () => {

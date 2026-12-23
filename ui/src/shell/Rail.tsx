@@ -2,10 +2,12 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { flushSync } from 'react-dom';
 import { useApp } from '../app/context.tsx';
 import { useWorkspace, workspace } from '../app/workspace.ts';
+import { calledBy } from '../assistant/called.ts';
 import type { BoardSummary } from '../board-studio/api.ts';
 import { useBoards } from '../board-studio/home/boards-store.ts';
 import { freshlyLive } from '../board-studio/home/home-model.ts';
 import { openNewBoard } from '../board-studio/home/studio-dialogs.ts';
+import { QuotaLine } from '../components/Quota.tsx';
 import type { AssistantStatus } from '../conversation.ts';
 import { t } from '../i18n/i18n.ts';
 import { TypeIcon } from '../icons/TypeIcon.tsx';
@@ -454,7 +456,7 @@ export function Rail() {
             pair={<AssistantDot status={assistant} mute />}
             hint={
               assistant
-                ? t(`hablar.status.${assistant.state}`, { name: assistant.name })
+                ? t(`hablar.status.${assistant.state}`, { name: calledBy(assistant.name, app) })
                 : undefined
             }
           />
@@ -512,6 +514,7 @@ export function Rail() {
         </nav>
       </div>
       <UpdateRow />
+      <QuotaLine />
       <div className="rail-foot">
         <PrefsButton />
         <PhoneDoor />

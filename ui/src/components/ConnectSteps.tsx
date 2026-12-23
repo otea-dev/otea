@@ -1,23 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchProjectSettings, fetchRolePrompt } from '../api.ts';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import type { AssistantLink, HarnessId } from '../../../src/core/assistant-link.ts';
+import { fetchProjectSettings, fetchRolePrompt, postLink, postLinkRetry } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { waitingWords } from '../assistant-waiting.ts';
 import type { AssistantWaiting } from '../conversation.ts';
 import { momentParts } from '../format.ts';
-import { useRemote } from '../hooks.ts';
+import { useRemote, useWrite } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/index.ts';
+import { cautionWords, failureWords } from '../link-words.ts';
 import { useCopy } from './AgentPrompt.tsx';
 import { CopyCommand, CopyGlyph } from './CopyCommand.tsx';
 import { useConnected } from './connect-motion.ts';
+import { HarnessList } from './HarnessList.tsx';
+import { useHarnesses } from './use-harnesses.ts';
 
-// How a person brings the assistant in: three steps, one place, one set of words. Used wherever the
-// project has no assistant (the empty project, Asistente, the panel, «Conectar un agente») and where
-// it went away (the line over the conversation). Nothing here is a command: those are behind one quiet
-// link. The text it copies is the server's (`/api/agent-prompt?role=assistant`), unchanged.
+// How a person brings the assistant in, one place, one set of words. Used wherever the project has no
+// assistant (the empty project, Asistente, the panel, «Conectar un agente») and where it went away
+// (the line over the conversation).
 //
-// The third step reads the assistant's state the desk already has (`app.assistant`), never a timer:
-// once the text was copied it says it waits, and says it is connected the moment the state says so.
+// The first time, Otea offers to start the agent itself: nothing runs before the tap. By hand it is
+// three steps; nothing there is a command (those are behind one quiet link), and the text it copies
+// is the server's (`/api/agent-prompt?role=assistant`), unchanged. Its third step reads the
+// assistant's state the desk already has (`app.assistant`), never a timer: once the text was copied
+// it says it waits, and says it is connected the moment the state says so.
 
 // The text to copy, read before the tap so the copy is the tap's own (a browser lends the clipboard
 // to a click, not to what a request answers later).
@@ -55,15 +61,7 @@ export function awaySentence(since: string | null | undefined, now: number): str
   return day ? t('connect.s.awayOn', { day, time }) : t('connect.s.awayAt', { time });
 }
 
-export function ConnectSteps({
-  mode,
-  name,
-  since,
-  waiting,
-  armed = false,
-  onCopied,
-  prompt,
-}: {
+type StepsProps = {
   // `first`: the project has had no assistant; `away`: it had one and it went away.
   mode: 'first' | 'away';
   // The assistant's name when it had one: the text keeps it, so the same session comes back as itself.
@@ -76,6 +74,174 @@ export function ConnectSteps({
   onCopied?: () => void;
   // The text, when the page already has it (the dialog reads it with the rest of its words).
   prompt?: string | undefined;
+};
+
+export function ConnectSteps({
+  handExtra,
+  ...steps
+}: StepsProps & {
+  // What goes with the steps by hand only: the dialog's details of the text it copies.
+  handExtra?: ReactNode;
+}) {
+  const app = useApp();
+  const link = app.assistantLink;
+  // The person's choice on this page, before the server's word of it comes back.
+  const [way, setWay] = useState<'direct' | 'manual'>();
+  const write = useWrite();
+  // Held by Otea it starts by itself: there is nothing to paste to bring it back.
+  if (steps.mode === 'away' && link?.mode === 'direct') return null;
+  const offered = steps.mode === 'first' ? link : undefined;
+  const chosen = way ?? (offered?.chosen && offered.mode === 'manual' ? 'manual' : 'direct');
+  const may = app.session.canConfigure;
+  if (offered?.elsewhere)
+    return (
+      <div className="link-first">
+        <p>{t('link.state.elsewhere')}</p>
+      </div>
+    );
+  if (offered && chosen === 'direct') {
+    if (may)
+      return (
+        <FirstDirect
+          link={offered}
+          onByHand={() => {
+            setWay('manual');
+            write.run(() => postLink({ mode: 'manual' }));
+          }}
+        />
+      );
+    // A paired phone or tablet: the agent is chosen on the computer.
+    if (app.phone) return <FromComputer link={offered} />;
+  }
+  return (
+    <>
+      <HandSteps {...steps} />
+      {write.error ? (
+        <p className="action-error t-small" role="alert">
+          {write.error}
+        </p>
+      ) : null}
+      {offered && may ? (
+        <button type="button" className="link-more" onClick={() => setWay('direct')}>
+          {t('link.byOtea')}
+        </button>
+      ) : null}
+      {handExtra}
+    </>
+  );
+}
+
+// Why the agent Otea started could not be spoken to, in the words of the strip over the box.
+function Failed({ link }: { link: AssistantLink }) {
+  if (link.state !== 'failed' || !link.failure) return null;
+  return (
+    <p className="link-failed" role="alert">
+      {failureWords(link.failure, link.harnessName ?? t('link.custom.name'))}
+    </p>
+  );
+}
+
+function FromComputer({ link }: { link: AssistantLink }) {
+  return (
+    <div className="link-first" data-guide="start-how">
+      {link.state === 'starting' ? (
+        <p role="status">{t('link.connecting')}</p>
+      ) : link.state === 'failed' ? (
+        <Failed link={link} />
+      ) : (
+        <p>{t('link.first.phone')}</p>
+      )}
+    </div>
+  );
+}
+
+// Choose among the agents of this computer and connect it with a tap.
+function FirstDirect({ link, onByHand }: { link: AssistantLink; onByHand: () => void }) {
+  const [picked, setPicked] = useState<HarnessId>();
+  const [command, setCommand] = useState('');
+  const write = useWrite();
+  const harnesses = useHarnesses(true);
+  const installed = harnesses.found.filter((h) => h.installed && h.id !== 'custom');
+  const chosen =
+    picked ??
+    (link.harness === 'custom' ? 'custom' : undefined) ??
+    (installed.find((h) => h.id === link.harness) ?? installed[0])?.id;
+  const agent = installed.find((h) => h.id === chosen);
+  const name = agent?.name;
+  const caution = cautionWords(agent, chosen);
+  // From the press on: the page reads the connection a moment after the answer, and then this goes.
+  const [pressed, setPressed] = useState(false);
+  const connecting =
+    write.busy || link.state === 'starting' || (pressed && link.state !== 'failed');
+  const ready = chosen !== undefined && (chosen !== 'custom' || command.trim() !== '');
+  const connect = () => {
+    if (!chosen || !ready) return;
+    write.run(async () => {
+      await postLink({
+        mode: 'direct',
+        harness: chosen,
+        ...(chosen === 'custom' ? { command: command.trim() } : {}),
+      });
+      setPressed(true);
+    });
+  };
+  return (
+    <div className="link-first" data-guide="start-how">
+      <p>{t('link.first.lead')}</p>
+      {harnesses.read && installed.length === 0 ? <p>{t('link.first.none')}</p> : null}
+      {harnesses.error ? <p className="action-error t-small">{harnesses.error}</p> : null}
+      <HarnessList
+        harnesses={harnesses.found}
+        picked={chosen}
+        onPick={setPicked}
+        command={command}
+        onCommand={setCommand}
+        onSubmitCommand={connect}
+      />
+      {caution ? <p className="link-caution">{caution}</p> : null}
+      <Failed link={link} />
+      {write.error ? (
+        <p className="action-error t-small" role="alert">
+          {write.error}
+        </p>
+      ) : null}
+      <div className="link-go">
+        <Button variant="primary" disabled={!ready || connecting} onClick={connect}>
+          {connecting
+            ? t('link.connecting')
+            : name
+              ? t('link.connectName', { name })
+              : t('link.connectYours')}
+        </Button>
+        {link.state === 'failed' ? (
+          <Button disabled={write.busy} onClick={() => write.run(postLinkRetry)}>
+            {t('link.retry')}
+          </Button>
+        ) : null}
+        <button type="button" className="link-more" onClick={onByHand}>
+          {t('link.byHand')}
+        </button>
+      </div>
+      <p>
+        {t('link.first.own')} {t('link.reach')}
+      </p>
+    </div>
+  );
+}
+
+// The three steps by hand: open a session in the project's folder, paste the text, come back.
+export function HandSteps({
+  mode,
+  name,
+  since,
+  waiting,
+  armed = false,
+  onCopied,
+  prompt,
+  bare = false,
+}: StepsProps & {
+  // Without the sentence over them, where the page already says what they are (Configuración).
+  bare?: boolean;
 }) {
   const app = useApp();
   const fetched = useAssistantText(name);
@@ -110,9 +276,9 @@ export function ConnectSteps({
   return (
     <div className="cs" data-mode={mode}>
       {/* Once it is back, the page no longer says it is away. */}
-      {live && !first ? null : <p className="cs-lead">{lead}</p>}
+      {bare || (live && !first) ? null : <p className="cs-lead">{lead}</p>}
       {app.phone ? <p className="cs-lead cs-phone">{t('connect.s.phone')}</p> : null}
-      <ol ref={steps} className="cs-steps" data-guide={first ? 'start-steps' : undefined}>
+      <ol ref={steps} className="cs-steps" data-guide={first ? 'start-how' : undefined}>
         <li data-done={live || undefined}>
           <i className="cs-line" aria-hidden="true" data-drawn={live || undefined} />
           <span className="cs-do">{t('connect.s.1')}</span>
@@ -131,13 +297,7 @@ export function ConnectSteps({
         <li data-done={pasted || undefined}>
           <i className="cs-line" aria-hidden="true" data-drawn={pasted || undefined} />
           <span className="cs-do">{t('connect.s.2')}</span>
-          <Button
-            variant="primary"
-            className="cs-copy"
-            disabled={text === ''}
-            onClick={copyText}
-            data-guide={first ? 'start-copy' : undefined}
-          >
+          <Button variant="primary" className="cs-copy" disabled={text === ''} onClick={copyText}>
             <CopyGlyph />
             {textCopied ? t('connect.s.2.copied') : t('connect.s.2.copy')}
           </Button>

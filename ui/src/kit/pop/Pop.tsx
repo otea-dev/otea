@@ -8,8 +8,9 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Choreo, type Part, part } from '../../motion/choreo.ts';
+import { Choreo, leaveTogether, type Part, part } from '../../motion/choreo.ts';
 import { clamp } from '../../motion/curves.ts';
+import { type Stem, stemSweep } from '../../motion/stem.ts';
 import { holdBackOnPhone } from '../../phone/back.ts';
 import { useEscape } from '../escape.ts';
 import { type Place, placer } from './anchors.ts';
@@ -18,13 +19,16 @@ import { focusBackAfterPress, focusFirst, noteTrigger, onMenuKey, returnFocus } 
 // A pop: the line leads from the trigger, the surface unrolls riding its edge, the items resolve
 // (mock:3258-3291, MOTION §3.1). It stays mounted while it closes, the same gesture mirrored, and
 // a press on its trigger mid-close brings it back from where it is. One is open at a time.
+//
+// `stem`, for one that stands over its button: the line goes up from the button itself and opens to
+// both sides into the box (motion/stem.ts); a short line keeps joining the two while it is open.
 
 export type PopEdge = 'top' | 'bottom';
 
 type PopProps = {
   open: boolean;
   anchor?: HTMLElement | null;
-  edge?: PopEdge;
+  edge?: PopEdge | 'stem';
   place?: Place;
   role?: 'menu' | 'dialog' | 'status';
   label?: string;
@@ -88,6 +92,26 @@ export function popParts(el: HTMLElement, edge: PopEdge): Part[] {
   ];
 }
 
+// The items of a box that grows from a stem: each as the sides leave it uncovered, and all at once out.
+function stemParts(el: HTMLElement): Part[] {
+  const parts = [...el.querySelectorAll('[data-i]')].flatMap((x, i) => {
+    const d = 190 + 26 * Math.min(i, 8);
+    return [
+      part(x, { opacity: 0 }, { opacity: 1 }, 260, 'drift', d),
+      part(x, { transform: 'translateY(5px)' }, { transform: 'translateY(0px)' }, 340, 'glide', d),
+    ];
+  });
+  leaveTogether(parts, 120);
+  return parts;
+}
+
+// Where the line stands: at the middle of its button, from the button's top to the box's foot.
+function stemAt(node: HTMLElement, anchor: HTMLElement): { x: number; gap: number } {
+  const from = anchor.getBoundingClientRect();
+  const to = node.getBoundingClientRect();
+  return { x: from.left + from.width / 2 - to.left, gap: Math.max(0, from.top - to.bottom) };
+}
+
 export function layerEl(): HTMLElement | null {
   return typeof document === 'undefined'
     ? null
@@ -109,6 +133,7 @@ export function Pop({
   const [mounted, setMounted] = useState(open);
   const el = useRef<HTMLDivElement>(null);
   const choreo = useRef<Choreo | null>(null);
+  const stem = useRef<Stem | null>(null);
   const me = useRef({});
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -116,6 +141,14 @@ export function Pop({
   const trigger = useRef(anchor);
   if (anchor) trigger.current = anchor;
   if (open && !mounted) setMounted(true);
+
+  const putAt = (node: HTMLElement) => {
+    placer(place, anchor)?.(node);
+    if (edge !== 'stem' || !anchor) return;
+    const { x, gap } = stemAt(node, anchor);
+    node.style.setProperty('--stem-x', `${x}px`);
+    node.style.setProperty('--stem-gap', `${gap}px`);
+  };
 
   // Open: place it, lead the line from the trigger's centre, run the gesture. Close: the mirror,
   // then unmount if nothing reopened it meanwhile.
@@ -125,7 +158,7 @@ export function Pop({
     if (!node) return;
     if (open) {
       if (!choreo.current) {
-        placer(place, anchor)?.(node);
+        putAt(node);
         const line = node.querySelector<HTMLElement>(':scope > .pline');
         if (line) {
           if (anchor) {
@@ -134,13 +167,18 @@ export function Pop({
             line.style.transformOrigin = `${clamp(tr.left + tr.width / 2 - er.left, 0, er.width)}px 0`;
           } else line.style.transformOrigin = '50% 0';
         }
-        choreo.current = new Choreo(popParts(node, edge));
+        const surface = node.querySelector<HTMLElement>(':scope > .psurf');
+        const from = trigger.current;
+        if (edge === 'stem' && surface && from)
+          stem.current = stemSweep(node, surface, () => stemAt(node, from));
+        choreo.current = new Choreo(edge === 'stem' ? stemParts(node) : popParts(node, edge));
         // Portalled to the end of the document: it takes focus, or Tab would skip it.
         if (role !== 'status' && focusIn) focusFirst(node);
       }
       if (openPop && openPop.id !== me.current) openPop.close();
       openPop = { id: me.current, close: () => closeRef.current() };
       choreo.current.go(1);
+      stem.current?.open();
     } else if (choreo.current) {
       if (openPop?.id === me.current) openPop = null;
       noteTrigger(trigger.current);
@@ -148,9 +186,11 @@ export function Pop({
       const active = document.activeElement;
       if (active === document.body || node.contains(active)) returnFocus(trigger.current);
       const ch = choreo.current;
-      ch.go(0).then((latest) => {
-        if (latest && ch.dir === 0) {
+      const gone = stem.current?.close() ?? true;
+      Promise.all([ch.go(0), gone]).then(([latest, back]) => {
+        if (latest && back && ch.dir === 0) {
           choreo.current = null;
+          stem.current = null;
           setMounted(false);
         }
       });
@@ -167,11 +207,12 @@ export function Pop({
   }, [mounted, role]);
 
   // The window resized while it is open: it stays by its trigger and inside the viewport.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: putAt reads what the list names
   useEffect(() => {
     if (!open) return;
     const again = () => {
       const node = el.current;
-      if (node) placer(place, anchor)?.(node);
+      if (node) putAt(node);
     };
     window.addEventListener('resize', again);
     return () => window.removeEventListener('resize', again);
@@ -194,6 +235,7 @@ export function Pop({
   useEffect(
     () => () => {
       if (openPop?.id === me.current) openPop = null;
+      stem.current?.dispose();
     },
     [],
   );
@@ -214,13 +256,17 @@ export function Pop({
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is a menu, a dialog or a status, all named
     <div
       ref={el}
-      className={['pop', `e-${edge}`, className].filter(Boolean).join(' ')}
+      className={['pop', edge === 'stem' ? 's-stem' : `e-${edge}`, className]
+        .filter(Boolean)
+        .join(' ')}
       role={role}
       aria-label={label}
     >
-      <i className="pline">
-        <i className="glint" />
-      </i>
+      {edge === 'stem' ? null : (
+        <i className="pline">
+          <i className="glint" />
+        </i>
+      )}
       <div className="psurf">
         <div className="pin">
           <PopContext.Provider value={{ close: () => closeRef.current() }}>

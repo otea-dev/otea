@@ -1,4 +1,3 @@
-import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
 import type { Catalog } from '../i18n.ts';
 
 // El área shell del catálogo en español: la barra de arriba, sus menús, el riel, Preferencias y la
@@ -29,57 +28,31 @@ export const shell = {
   },
   'shell.agentsTitle': 'Agentes',
   'shell.offline': 'Sin conexión',
-  'shell.agentsIn': 'agentes en {project}',
   'shell.pill.none': 'Sin agentes',
-  // Con el asistente presente, sin agentes de trabajo no es una sala vacía (D-596db5).
-  'shell.pill.noWorkers': NO_WORKER_CAP.es,
-  // The phone's header has room for about 22 characters beside the project and the magnifier.
-  'shell.pill.noWorkersShort': 'Sin agente de trabajo',
-  'shell.pill.assistant.listening': 'asistente escuchando',
-  'shell.pill.assistant.connected': 'asistente conectado',
   'shell.pill.working': { one: '{count} trabajando', other: '{count} trabajando' },
   'shell.pill.waiting': { one: '{count} escuchando', other: '{count} escuchando' },
   'shell.pill.connected': { one: '{count} conectado', other: '{count} conectados' },
   'shell.pill.silent': { one: '{count} sin noticias', other: '{count} sin noticias' },
   'shell.pill.away': { one: '{count} ausente', other: '{count} ausentes' },
   'shell.pill.noProfile': { one: '{count} sin perfil', other: '{count} sin perfil' },
-  'shell.pill.of': 'de {count}',
   'shell.row.open': '{agent}: abrir su ficha',
-  'shell.row.work': 'trabaja en',
-  'shell.row.quiet': 'ausente desde {time} ·',
-  'shell.row.noNews': 'sin noticias desde las {time} ·',
+  'shell.row.work': 'trabajando',
+  'shell.row.quiet': 'ausente desde {time}',
+  'shell.row.noNews': 'sin noticias desde las {time}',
   // Conectado, y la reserva de un ítem suyo venció: puede seguir en ello (se dice con el estado)
   'shell.row.lapsed': 'se acabó su tiempo en {id}',
-  'shell.row.wait': 'espera tu respuesta ·',
+  'shell.row.wait': 'Espera tu respuesta',
   'shell.row.idle': 'escuchando · libre desde {time}',
   'shell.row.connected': 'conectado · libre; verá lo nuevo cuando vuelva a esperar',
-  'shell.row.silent': 'sin novedades en',
-  'shell.row.hushed': '· sin novedades hace {minutes} min',
+  'shell.row.silent': 'sin novedades',
+  'shell.row.hushed': 'sin novedades hace {minutes} min',
   'shell.row.noProfile': 'no toma pasos hasta declarar modelo y esfuerzo',
-  'shell.flag.noProfile': 'sin perfil',
-  'shell.flag.unconfirmed': 'sin confirmar',
-  'shell.flag.unconfirmedTip': 'Lo declaró en una sesión anterior y no lo confirmó en esta',
-  'shell.flag.changed': 'cambió {time}',
-  'shell.flag.noMcp': 'trabaja por comandos',
-  'shell.flag.noMcpTip':
-    'Pidió conectarse por MCP (otea connect), pero su harness nunca cargó el servidor de Otea: lo rechazó al pedir aprobarlo, o nunca se agregó. Trabaja con el comando otea, que es una vía válida: no hace falta arreglar nada si cumple.',
-  'shell.flag.mcpUnused': 'trabaja por comandos',
-  'shell.flag.mcpUnusedTip':
-    'Su harness cargó el servidor MCP de Otea, pero este agente trabaja con el comando otea. Funciona igual: no hace falta arreglar nada.',
   'shell.noAgents': 'Todavía no hay agentes conectados.',
-  'shell.noWorkers': `Todavía no hay ${NO_WORKER.es}; tu asistente está {assistant}.`,
   'shell.refiner': 'Refinador de Notas: {name}, {status}',
   'shell.cli': 'CLI',
-  'shell.activity': 'Ver actividad',
-  'shell.activityLine': 'reservas en curso, los últimos eventos',
-  'shell.connect': 'Conectar un agente',
-  'shell.connectLine': 'una instrucción para pegar en su chat',
-  'shell.performance': 'Ver rendimiento',
-  'shell.performanceLine': 'cuántas entregas se devuelven, por modelo',
-  'shell.connectedRule':
-    'conectado: tiene Otea abierto o lo usó en los últimos dos minutos y medio; tener un ítem en mano no basta. Escucha solo mientras espera trabajo nuevo',
-  'shell.selfDeclared':
-    'cada agente dice su modelo y su esfuerzo: Otea los anota, no los comprueba.',
+  'shell.activity': 'Actividad',
+  'shell.connect': 'Conectar otro',
+  'shell.performance': 'Rendimiento',
 
   // Preferencias: lo que es de este navegador
   'prefs.title': 'Preferencias',

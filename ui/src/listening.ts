@@ -1,4 +1,5 @@
 import { itemUnheard } from '../../src/core/agent-status.ts';
+import type { AssistantLink } from '../../src/core/assistant-link.ts';
 import { OTEA_ACTOR } from '../../src/core/item.ts';
 import { activeLease } from './active-lease.ts';
 import { t } from './i18n/i18n.ts';
@@ -242,6 +243,20 @@ export function markNames(
   const named = { busy: busy.filter(other), connected: connected.filter(other) };
   const emptied = named.busy.length + named.connected.length === 0;
   return emptied && busy.length + connected.length > 0 ? null : named;
+}
+
+// The assistant as the desk shows it. One that Otea holds is read by its connection, whatever its
+// session last said: resting it is there (it starts by itself with the next message), failed it is
+// not. One connected by hand is shown as it is.
+export function shownAssistant<A extends { state: 'listening' | 'connected' | 'offline' }>(
+  assistant: A | null | undefined,
+  link: Pick<AssistantLink, 'mode' | 'state'> | undefined,
+): A | null | undefined {
+  if (!assistant || link?.mode !== 'direct' || !link.state || link.state === 'starting') {
+    return assistant;
+  }
+  if (link.state === 'failed') return { ...assistant, state: 'offline' };
+  return assistant.state === 'offline' ? { ...assistant, state: 'connected' } : assistant;
 }
 
 // Where the assistant stands for a sentence about the workers: there (listening or connected) or

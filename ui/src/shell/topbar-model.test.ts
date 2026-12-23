@@ -8,6 +8,7 @@ import {
   agentCounts,
   agentRows,
   elsewhereLine,
+  harnessOf,
   pillConnection,
   pillMark,
   pillSummary,
@@ -239,26 +240,11 @@ describe('the agents menu’s rows', () => {
   const feed = [moved('TAR-7', 'verify', actor('Quill'), { reason: '¿Por cursor?', minutes: 3 })];
   const opus = { harness: 'claude-code', model: 'opus', effort: 'high', family: 'opus' };
 
-  it('lists each connected agent with its harness, profile and what it holds, as a mini node', () => {
-    const rows = agentRows(
-      [
-        agent('Scout', {
-          harness: 'Claude Code',
-          holding: ['ERR-231'],
-          profile: opus,
-          profileConfirmed: true,
-          profileChangedAt: ago(20),
-        }),
-      ],
-      items,
-      NOW,
-    );
+  it('lists each connected agent with its profile and what it holds, as a mini node', () => {
+    const rows = agentRows([agent('Scout', { holding: ['ERR-231'], profile: opus })], items, NOW);
     expect(rows[0]).toMatchObject({
       name: 'Scout',
-      harness: 'Claude Code',
       profile: opus,
-      confirmed: true,
-      changedAt: ago(20),
       held: [{ id: 'ERR-231', title: 'Huecos en la colisión', look: 'working' }],
       state: 'work',
       quiet: false,
@@ -324,11 +310,9 @@ describe('the agents menu’s rows', () => {
   });
 
   it('tags a command-line agent with the harness its profile names', () => {
-    const [row] = agentRows([agent('Quill', { harness: 'cli', profile: opus })], items, NOW);
-    expect(row?.harness).toBe('claude-code');
-    const [mcp] = agentRows([agent('Scout', { harness: 'codex', profile: opus })], items, NOW);
-    expect(mcp?.harness).toBe('codex');
-    expect(agentRows([agent('Ivy', { harness: 'cli' })], items, NOW)[0]?.harness).toBe('cli');
+    expect(harnessOf({ harness: 'cli', profile: opus })).toBe('claude-code');
+    expect(harnessOf({ harness: 'codex', profile: opus })).toBe('codex');
+    expect(harnessOf({ harness: 'cli' })).toBe('cli');
   });
 
   // Review of #605: a connected agent whose lease lapsed mid-step may still be at work (lease-take.ts
@@ -457,12 +441,12 @@ describe('the agents pill', () => {
     expect(pillMark('connecting', rows([agent('a')]))).toBe('idle');
   });
 
-  it('says what happens, not how many: working first, the total in grey', () => {
+  it('says what happens, not how many: working first', () => {
     const a = (name: string, o: Partial<Agent> = {}) => agent(name, { profile: opus, ...o });
     expect(pillSummary('live', rows([a('a', { holding: ['X'] }), a('b'), a('c')]))).toEqual({
       kind: 'working',
       count: 1,
-      extra: { kind: 'of', n: 3 },
+      extra: null,
     });
     expect(pillSummary('live', rows([a('a'), a('b')]))).toEqual({
       kind: 'waiting',
@@ -471,7 +455,7 @@ describe('the agents pill', () => {
     });
   });
 
-  it('lets an agent with no signal win over one without a profile, and that over the total', () => {
+  it('lets an agent with no signal win over one without a profile', () => {
     const a = (name: string, o: Partial<Agent> = {}) => agent(name, { profile: opus, ...o });
     const quiet = agentRows(
       [a('a', { holding: ['W'] }), a('q', { live: false, lastSeen: ago(12) }), agent('n')],
@@ -497,7 +481,7 @@ describe('the agents pill', () => {
   });
 
   // One with no signal and one away at once: both show, within two data, and the profile datum
-  // (or the total) is what gives way.
+  // is what gives way.
   it('shows both a silent and an away agent, dropping the profile datum first', () => {
     const held = item({ id: 'Y', turn: 'agent', lease: { holder: 's', expiresAt: inMinutes(9) } });
     const mixed = agentRows(

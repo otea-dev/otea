@@ -32,6 +32,8 @@ const LIVE_ONLY = [
   '/api/version',
   // Dictation on the computer: what it has and what it heard are never answered from a copy.
   '/api/voice',
+  // The words the assistant is writing: a stream that never ends.
+  '/api/assistant/live',
 ];
 
 export function swRoute(

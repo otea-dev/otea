@@ -1,0 +1,444 @@
+/* The assistant Otea holds: what it writes, its box's own row and menus, and why it stopped. */
+
+/* ───────── its words ───────── */
+.hb-answer {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  max-width: 80ch;
+  margin-top: 4px;
+  font: 400 14.5px / 1.55 var(--sans);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.hb-answer > * {
+  min-width: 0;
+  margin-block: 0;
+}
+/* what it says first stands as it always did: the voice's serif */
+.hb-answer > .hb-part:first-child > p:first-child {
+  font: 500 18px / 1.4 var(--serif);
+  font-variation-settings: "opsz" 18;
+  letter-spacing: -0.004em;
+  color: var(--ink);
+}
+.hb-answer strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.hb-answer h1,
+.hb-answer h2,
+.hb-answer h3,
+.hb-answer h4 {
+  color: var(--ink);
+}
+.hb-answer :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--well);
+  font: 400 0.9em var(--mono);
+}
+.hb-answer .md-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.hb-answer table {
+  width: auto;
+  border-collapse: collapse;
+  font: 400 14px / 1.4 var(--sans);
+  color: var(--ink);
+}
+.hb-answer :is(th, td) {
+  padding: 7px 34px 7px 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+.hb-answer :is(th, td):last-child {
+  padding-right: 0;
+}
+.hb-answer th {
+  background: none;
+  font: 400 12px / 1.4 var(--mono);
+  color: var(--ink-3);
+}
+.hb-answer .hb-codebox {
+  margin: 0;
+}
+.hb-answer .md-pic,
+.hb-diagram {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.hb-answer .md-pic img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+}
+.hb-diagram {
+  justify-self: start;
+  width: 100%;
+  padding: 12px;
+  background: var(--ground);
+}
+.hb-svg {
+  display: block;
+}
+.hb-drawing {
+  font: 400 13px / 1.5 var(--sans);
+  color: var(--ink-3);
+}
+.dialog.hb-big .hb-big-diagram {
+  max-height: calc(100dvh - 200px);
+  overflow: auto;
+}
+
+/* what it is doing with a tool, quiet, under its words */
+.hb-doing {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin-top: 6px;
+  font: 400 13px / 1.5 var(--sans);
+  color: var(--ink-3);
+}
+.hb-doing i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--assistant);
+}
+.hb-doing span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hb-doing code {
+  font: 400 12.5px / 1.4 var(--mono);
+}
+.hb-stopped {
+  margin-top: 6px;
+  font: 400 italic 13px / 1.4 var(--serif);
+  color: var(--ink-3);
+}
+
+/* ───────── what it asks permission for ───────── */
+.hb-permit {
+  min-inline-size: 0;
+  margin: 9px 0 0;
+  padding: 0;
+  border: 0;
+}
+.hb-permit .hb-why {
+  font: 400 13.5px / 1.5 var(--sans);
+  color: var(--ink-2);
+}
+.hb-cmd {
+  max-height: 30vh;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--well);
+  overflow: auto;
+  font: 400 13px / 1.45 var(--mono);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ───────── the box ───────── */
+.hb-composer[data-link="desk"] {
+  gap: 4px;
+  padding: 10px 10px 8px 14px;
+}
+.hb-composer[data-link="desk"] .hb-input textarea {
+  min-height: 38px;
+}
+.bx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-left: -9px;
+}
+.bx-sp {
+  flex: 1;
+}
+.bx-plus {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  color: var(--ink-2);
+}
+.bx-plus .ic {
+  transition: transform 360ms var(--o-settle);
+}
+.bx-plus[aria-expanded="true"] .ic {
+  transform: rotate(45deg);
+}
+.bx-plus:hover:not(:disabled),
+.bx-plus[aria-expanded="true"] {
+  background: var(--hov);
+  color: var(--ink);
+}
+.bx-row .hb-send {
+  margin-left: 6px;
+}
+.bx-b {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 9px;
+  font: 400 13px / 1 var(--sans);
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+.bx-b:hover:not(:disabled),
+.bx-b[aria-expanded="true"] {
+  background: var(--hov);
+  color: var(--ink);
+}
+.bx-b b {
+  font-weight: 560;
+  color: var(--ink);
+}
+.bx-b:disabled {
+  opacity: 0.5;
+}
+.bx-later {
+  margin-left: 4px;
+  font: 400 12px / 1.2 var(--sans);
+  color: var(--ink-3);
+}
+/* it takes what room the row has, in two lines if it must, and pushes no button to another line */
+.bx-row .bx-later {
+  flex: 999 1 0;
+  min-width: 9ch;
+  max-width: max-content;
+}
+/* held by another Otea: a plain line over the box, no failure */
+.bx-else {
+  margin: -10px -10px 4px -14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+  font: 400 13.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+}
+.bx-ic,
+.bx-chev {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bx-chev {
+  width: 11px;
+  height: 11px;
+  color: var(--ink-3);
+}
+.hb-send.bx-stop {
+  background: var(--well);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+}
+.hb-send.bx-stop .ic {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* its menus: the model with its effort, and what it may do without asking */
+.bx-pop .bx-o {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 9px 10px;
+  border-radius: 8px;
+  text-align: left;
+  white-space: normal;
+  color: var(--ink-2);
+}
+.bx-pop .bx-o > span {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.bx-pop .bx-o b {
+  grid-column: 2;
+  font: 560 14px / 1.25 var(--sans);
+  color: var(--ink);
+}
+.bx-pop .bx-o em {
+  font: 400 11.5px / 1 var(--mono);
+  font-style: normal;
+  color: var(--you-ink);
+  white-space: nowrap;
+}
+.bx-pop .bx-o small {
+  grid-column: 2 / -1;
+  margin: 3px 0 0;
+  font: 400 12.5px / 1.4 var(--sans);
+  text-align: left;
+  color: var(--ink-3);
+}
+.bx-pop .bx-o .bx-ic {
+  grid-column: 1;
+  align-self: start;
+  margin-top: 1px;
+  color: var(--ink-3);
+}
+.bx-pop .bx-o[aria-checked="true"] {
+  background: var(--sel);
+}
+.bx-pop .bx-o[aria-checked="true"] .bx-ic {
+  color: var(--you-ink);
+}
+.bx-eff {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  margin: 2px 6px 8px;
+}
+.bx-eff::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: calc(50% / var(--n));
+  right: calc(50% / var(--n));
+  height: 1px;
+  background: var(--lane);
+}
+.bx-eff button {
+  position: relative;
+  min-width: 0;
+  padding: 27px 0 7px;
+  border-radius: 8px;
+  font: 400 12px / 1.2 var(--sans);
+  text-align: center;
+  color: var(--ink-3);
+}
+.bx-eff button::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--lane);
+}
+.bx-eff button:hover,
+.bx-eff button[aria-checked="true"] {
+  color: var(--ink);
+}
+.bx-eff i {
+  position: absolute;
+  top: 8px;
+  left: calc((var(--at) + 0.5) * 100% / var(--n) - 5.5px);
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--you);
+  box-shadow:
+    0 0 0 4px var(--sheet),
+    0 0 12px 1px var(--you);
+  pointer-events: none;
+  transition: left 360ms var(--o-settle);
+}
+/* ───────── why it cannot answer, joined to the box ───────── */
+.hb-composer[data-cut] {
+  border-color: color-mix(in oklch, var(--warn) 34%, var(--rule-2));
+}
+.bx-fail {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 11px;
+  margin: -10px -10px 4px -14px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 15px 15px 0 0;
+  background: color-mix(in oklch, var(--warn) 6%, transparent);
+  font: 400 13.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+}
+.bx-fail > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.bx-fail b {
+  font-weight: 560;
+  color: var(--ink);
+}
+.bx-fail q {
+  display: block;
+  margin-top: 4px;
+  font: 400 12.5px / 1.4 var(--mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.bx-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .hb-answer > .hb-part:first-child > p:first-child {
+    font-size: 16.5px;
+  }
+  .bx-fail {
+    grid-template-columns: 7px minmax(0, 1fr);
+    margin: -4px -6px 4px -8px;
+  }
+  .bx-fail .bx-acts {
+    grid-column: 2;
+    margin-top: 6px;
+  }
+  .bx-else {
+    margin: -4px -6px 4px -8px;
+  }
+}
+@media (pointer: coarse) {
+  .bx-pop .bx-o,
+  .bx-eff button,
+  .bx-b,
+  .bx-fail .btn {
+    min-height: 44px;
+  }
+  .hb-permit .hb-opt {
+    min-height: 44px;
+  }
+  .bx-plus {
+    width: 44px;
+    height: 44px;
+  }
+}

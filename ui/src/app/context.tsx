@@ -8,6 +8,7 @@ import {
   useRef,
 } from 'react';
 import type { PhoneOffer } from '../../../src/app/phone-offer.ts';
+import type { AgentsLimit, AssistantLink } from '../../../src/core/assistant-link.ts';
 import type { GuideView } from '../../../src/core/guide.ts';
 import type { Proposal } from '../../../src/core/note-place.ts';
 import type { FeedEvent } from '../activity.ts';
@@ -61,7 +62,7 @@ import type {
   RelationView,
   TypeView,
 } from '../types.ts';
-import { useAppData } from './data.ts';
+import { type Session, useAppData } from './data.ts';
 import { Q } from './queue.ts';
 import { followRoute, workspace } from './workspace.ts';
 
@@ -72,7 +73,7 @@ export type AppData = {
   version: number;
   // A 30 s beat.
   now: number;
-  session: { canWrite: boolean; canConfigure: boolean; canManageDevices: boolean };
+  session: Session;
   // Whether the PC answers and when it last did; while it does not, writes wait (read-only) and
   // a quick capture goes to the queue, where the app can keep one.
   sync: SyncState;
@@ -104,6 +105,11 @@ export type AppData = {
   ownBoards?: boolean | undefined;
   // What decides whether the person may be told there is a phone: undefined until read.
   phoneOffer?: PhoneOffer | undefined;
+  // How the assistant is connected (src/core/assistant-link.ts): undefined until read. What it is
+  // writing now is `useLiveTurn` (live.ts).
+  assistantLink?: AssistantLink | undefined;
+  // Whether the assistant may start agents, and the most at once: undefined until read.
+  agentsLimit?: AgentsLimit | undefined;
   // The on-screen guide: what the person has seen and whether it is on (src/core/guide.ts): undefined
   // until read.
   guide?: GuideView | undefined;
@@ -462,6 +468,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     firstOpen: data.firstOpen,
     ownBoards: data.ownBoards,
     phoneOffer: data.phoneOffer,
+    assistantLink: data.assistantLink,
+    agentsLimit: data.agentsLimit,
     guide: data.guide,
     ...(data.skew === undefined ? {} : { skew: data.skew }),
     feed: data.feed,

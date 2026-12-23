@@ -53,6 +53,56 @@
   border-radius: 10px 10px 0 0;
   box-shadow: 0 -12px 32px -22px var(--shadow);
 }
+/* one that grew from the button under it (motion/stem.ts): a whole box, and the line that still
+   joins the two */
+.pop.s-stem .psurf {
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  box-shadow: 0 14px 34px -20px var(--shadow);
+  transition:
+    border-color 320ms var(--o-drift),
+    box-shadow 320ms var(--o-drift);
+}
+.pop.s-stem::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(var(--stem-x) - 0.5px);
+  width: 1px;
+  height: var(--stem-gap);
+  background: var(--lane);
+  transition: opacity 320ms var(--o-drift);
+}
+.pop.s-stem[data-growing] .psurf {
+  border-color: transparent;
+  box-shadow: none;
+}
+.pop.s-stem[data-growing]::after {
+  opacity: 0;
+}
+/* the «+»: a row for each thing the box offers, then the three suggestions */
+.pop.hb-menu {
+  min-width: 0;
+}
+.hb-menu .hb-mi {
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 36px;
+  padding-block: 7px;
+  line-height: 1.25;
+}
+.hb-menu .hb-mi > span {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.hb-menu .hb-mi :is(.ic, .bx-ic) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3);
+}
 .pin {
   position: relative;
 }
