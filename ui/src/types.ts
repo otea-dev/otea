@@ -129,8 +129,10 @@ export type Item = {
   // Who has your answer to a question on it, waiting or given (src/app/answer-unread.ts
   // `answersFor`): `answerFor`, the one agent known to, and what the desk says of who will see it
   // names that one only; `answerOpen`, none is known, so the desk names no agent for it (`asked`:
-  // the one that asked and is not promised it).
+  // the one that asked and is not promised it). `answerHeld`: the one in `answerFor` holds the item
+  // and Otea will not take it from it for this answer.
   answerFor?: string;
+  answerHeld?: true;
   answerOpen?: { asked?: string };
   // Approved and waiting for another item to land in its base first (src/app/land-order.ts): that
   // item, and the line that says why (the same files, what the other waits for, the way out).

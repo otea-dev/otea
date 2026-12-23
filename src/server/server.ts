@@ -1258,6 +1258,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         let item: ReturnType<typeof showItem> & {
           holderAsks?: { by: string; item: string };
           answerFor?: string;
+          answerHeld?: true;
           answerOpen?: { asked?: string };
           landsAfter?: { first: string; text: string; overlap?: true };
           fromMessages?: FromMessage[];
