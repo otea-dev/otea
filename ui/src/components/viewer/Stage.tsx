@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type Pin, Pins } from '../annotate/Pins.tsx';
+import { type Handling, type Pin, Pins } from '../annotate/Pins.tsx';
 import { spotBetween } from '../annotate/spot.ts';
 import type { Camera } from './camera.ts';
 import type { Rect } from './camera-math.ts';
@@ -73,6 +73,11 @@ type Props = {
   tap?: (() => void) | undefined;
   // Whether a quick drag across a capture that fits changes capture (the phone) or only pans.
   touchSwipe: boolean;
+  // A mouse wheel scrolls the capture instead of zooming it (a very long one being marked); with
+  // Ctrl it zooms.
+  wheelPans?: boolean | undefined;
+  // The pins can be moved and resized.
+  handling?: Handling | undefined;
   children?: ReactNode;
   className?: string;
 };
@@ -95,6 +100,8 @@ export function Stage({
   hold,
   tap,
   touchSwipe,
+  wheelPans = false,
+  handling,
   children,
   className,
 }: Props) {
@@ -144,8 +151,8 @@ export function Stage({
   }, [camera, layersKey]);
 
   // ---- the hands ----
-  const hands = useRef({ swipe, flip, hold, tap, touchSwipe, marking, onMark });
-  hands.current = { swipe, flip, hold, tap, touchSwipe, marking, onMark };
+  const hands = useRef({ swipe, flip, hold, tap, touchSwipe, marking, onMark, wheelPans });
+  hands.current = { swipe, flip, hold, tap, touchSwipe, marking, onMark, wheelPans };
 
   useEffect(() => {
     const el = root.current;
@@ -188,7 +195,8 @@ export function Stage({
       e.preventDefault();
       measure(e.target);
       const at = local(e.clientX, e.clientY);
-      if (isNotch(e)) camera.zoomBy(wheelFactor(e.deltaY, e.deltaMode, e.ctrlKey), at.x, at.y);
+      if (isNotch(e) && (e.ctrlKey || !hands.current.wheelPans))
+        camera.zoomBy(wheelFactor(e.deltaY, e.deltaMode, e.ctrlKey), at.x, at.y);
       else camera.panBy(-e.deltaX, -e.deltaY);
     };
 
@@ -407,6 +415,7 @@ export function Stage({
                 pins={pane.pins ?? []}
                 draft={draft && draft.pane === i ? draft.rect : null}
                 onPin={onPin}
+                handling={handling}
               />
             </div>
           </div>

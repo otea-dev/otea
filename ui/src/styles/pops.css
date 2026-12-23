@@ -329,6 +329,24 @@
 .dialog.d-lg {
   --dlg-w: 860px;
 }
+/* The pictures being marked take what the window has: under the top bar on the desk, the whole
+   screen on a phone. */
+.dialog.d-lg.zm-dialog {
+  --dlg-w: 1280px;
+}
+@media (min-width: 721px) {
+  .dialog.zm-dialog {
+    --dlg-top: 76px;
+  }
+}
+@media (max-width: 720px) {
+  .dialog.zm-dialog {
+    --dlg-top: calc(8px + env(safe-area-inset-top, 0px));
+    --dlg-foot: max(8px, env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 16px);
+    margin-left: calc((100vw - 16px) / -2);
+  }
+}
 .dialog .pline {
   transform-origin: 50% 0;
 }

@@ -13,9 +13,11 @@ import { flushSync } from 'react-dom';
 import { createItem, Unheard } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
+import { MarkThumb } from '../components/mark/MarkThumb.tsx';
+import { type Marking, withMarks, wordsWith } from '../components/mark/marks.ts';
 import { NoteCapture } from '../components/NoteCapture.tsx';
 import { t } from '../i18n/i18n.ts';
-import { MAX_FILE_MB, sizeLabel, tooLarge } from '../intake-files.ts';
+import { type FileDraft, MAX_FILE_MB, sizeLabel, tooLarge } from '../intake-files.ts';
 import { Icon } from '../kit/Icon.tsx';
 import { toast } from '../kit/pop/toast.tsx';
 import { Seg } from '../kit/Seg.tsx';
@@ -47,6 +49,9 @@ import {
   startMode,
   useCapture,
 } from './capture.ts';
+import { useKeyboardInset } from './keyboard-inset.ts';
+
+export { useKeyboardInset };
 
 // The phone's quick capture (mock screen 3): Nuevo → the title, already focused (the keyboard comes
 // up with the sheet) → Guardar. The board is a chip: the one it was opened from, else the last one
@@ -63,6 +68,9 @@ export type CaptureBodyProps = {
   title: string;
   note: string;
   photo: { name: string; size: number; url: string; tooLarge: boolean } | null;
+  // The photo as a file to mark (components/mark), and what was marked on it.
+  draft?: FileDraft | undefined;
+  onMarks?: (marking: Marking) => void;
   // Where the photo can go on this board; more than one is asked: the board's parts that take it
   // (DR3-8), or a compare's Antes and Después.
   places?: readonly PhotoPlace[];
@@ -241,13 +249,24 @@ export function CaptureBody(p: CaptureBodyProps) {
         ) : null}
         {p.photo ? (
           <div className="cap-photo">
-            <img src={p.photo.url} alt="" />
+            {p.draft && p.onMarks ? (
+              <MarkThumb
+                draft={p.draft}
+                drafts={[p.draft]}
+                onMarks={(_, marking) => p.onMarks?.(marking)}
+              />
+            ) : (
+              <img src={p.photo.url} alt="" />
+            )}
             <span className="cp-name">
               {photoName(p.photo.name, p.title)}
               <small className={p.photo.tooLarge ? 'big' : undefined}>
                 {p.photo.tooLarge
                   ? t('phone.capture.tooLarge', { mb: MAX_FILE_MB })
                   : sizeLabel(p.photo.size)}
+                {p.draft?.marking?.marks.length
+                  ? ` · ${t('markup.count', { count: p.draft.marking.marks.length })}`
+                  : null}
               </small>
             </span>
             <button
@@ -316,29 +335,6 @@ export function CaptureBody(p: CaptureBodyProps) {
       </div>
     </form>
   );
-}
-
-// The keyboard's height over the page, from the visual viewport: the sheet sits on it, so Guardar
-// is never under the keys. 0 without a keyboard or without the API.
-export function useKeyboardInset(on: boolean): number {
-  const [inset, setInset] = useState(0);
-  useEffect(() => {
-    const vv = typeof window === 'undefined' ? undefined : window.visualViewport;
-    if (!on || !vv) {
-      setInset(0);
-      return;
-    }
-    const read = () =>
-      setInset(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
-    read();
-    vv.addEventListener('resize', read);
-    vv.addEventListener('scroll', read);
-    return () => {
-      vv.removeEventListener('resize', read);
-      vv.removeEventListener('scroll', read);
-    };
-  }, [on]);
-  return inset;
 }
 
 type Photo = CaptureBodyProps['photo'];
@@ -456,8 +452,14 @@ export function CaptureSheet() {
     };
   }, [photo]);
 
+  const [marking, setMarking] = useState<Marking>();
+  const draft: FileDraft | undefined =
+    photo && file.current
+      ? { key: 'capture', file: file.current, role: 'single', ...(marking ? { marking } : {}) }
+      : undefined;
   const onPhoto = (f: File | null) => {
     file.current = f;
+    setMarking(undefined);
     setPhoto(
       f ? { name: f.name, size: f.size, url: URL.createObjectURL(f), tooLarge: tooLarge(f) } : null,
     );
@@ -476,10 +478,12 @@ export function CaptureSheet() {
       setError(message);
     };
     if (file.current && !(await readable(file.current))) return fail(t('phone.capture.unreadable'));
+    // A marked photo goes drawn over, its notes after the note's words.
+    const marked = draft ? await withMarks([draft]) : undefined;
     const { fields, files } = capturePayload(type, {
       title,
-      note,
-      photo: file.current,
+      note: marked ? wordsWith(note, marked.words) : note,
+      photo: marked?.files[0] ?? file.current,
       place: photoPlace,
     });
     // The PC does not answer: the capture waits on the phone and goes when it does.
@@ -594,6 +598,8 @@ export function CaptureSheet() {
           title={title}
           note={note}
           photo={photo}
+          draft={draft}
+          onMarks={setMarking}
           places={board?.type && photo ? photoPlaces(board.type, photo.name) : []}
           place={photoPlace}
           onPlace={setPhotoPlace}

@@ -1,4 +1,5 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useDictation } from '../../voice/Dictation.tsx';
 
 // The box a note on a marked place is written in: where it is, the words quoted there, the note.
 // Whoever opens it gives the words and keeps the note; Ctrl+Enter saves, Escape is the host's.
@@ -21,6 +22,7 @@ export function NoteBox({
   onCancel,
   onRemove,
   onDraft,
+  voice: voiceBox,
 }: {
   words: NoteBoxWords;
   where: ReactNode;
@@ -33,6 +35,8 @@ export function NoteBox({
   onRemove?: (() => void) | undefined;
   // The words as they are typed, for a host that takes them along (a send-back).
   onDraft?: ((text: string) => void) | undefined;
+  // The box can be dictated into: the name dictation keeps its words under.
+  voice?: string | undefined;
 }) {
   const [text, setText] = useState(existing ?? '');
   const area = useRef<HTMLTextAreaElement>(null);
@@ -44,13 +48,29 @@ export function NoteBox({
   const save = () => {
     if (!busy && text.trim()) onSave(text.trim());
   };
+  const voice = useDictation({
+    field: area,
+    box: voiceBox ?? 'note-box',
+    onText: setText,
+    disabled: voiceBox === undefined,
+  });
+  // Words that were dictated are typed words: the host takes them along too.
+  const drafted = useRef(onDraft);
+  drafted.current = onDraft;
+  const told = useRef(text);
+  useEffect(() => {
+    if (told.current === text) return;
+    told.current = text;
+    drafted.current?.(text);
+  }, [text]);
+  const submit = voice.sends(save);
   return (
     <form
       className="rv-composer vw-ui"
       aria-label={words.label}
       onSubmit={(e) => {
         e.preventDefault();
-        save();
+        submit();
       }}
     >
       <p className="rv-where">{where}</p>
@@ -61,17 +81,15 @@ export function NoteBox({
         value={text}
         aria-label={words.label}
         placeholder={words.placeholder}
-        onChange={(e) => {
-          setText(e.target.value);
-          onDraft?.(e.target.value);
-        }}
+        onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            save();
+            submit();
           }
         }}
       />
+      {voiceBox === undefined ? null : voice.box}
       <div className="rv-composer-acts">
         {onRemove ? (
           <button type="button" className="btn quiet sm" onClick={onRemove}>
@@ -79,10 +97,15 @@ export function NoteBox({
           </button>
         ) : null}
         <span className="rv-grow" />
+        {voice.button}
         <button type="button" className="btn quiet sm" onClick={onCancel}>
           {words.cancel}
         </button>
-        <button type="submit" className="btn primary sm" disabled={busy || !text.trim()}>
+        <button
+          type="submit"
+          className="btn primary sm"
+          disabled={busy || voice.closing || (!text.trim() && !voice.listening)}
+        >
           {words.save}
         </button>
       </div>

@@ -10,7 +10,14 @@ import {
 } from 'react';
 import { postMessage } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
-import { Thumb } from '../../components/IntakeFiles.tsx';
+import { MarkThumb } from '../../components/mark/MarkThumb.tsx';
+import {
+  type Marking,
+  marksOf,
+  sendSignature,
+  withMarks,
+  wordsWith,
+} from '../../components/mark/marks.ts';
 import type { MessageContext } from '../../conversation.ts';
 import { SUGGESTIONS } from '../../conversation.ts';
 import { dictationOf } from '../../dictation.ts';
@@ -330,6 +337,8 @@ export function Composer({
     setError(null);
     setDrafts((was) => withFiles(was, files, 'single', draftKey));
   };
+  const mark = (key: string, marking: Marking) =>
+    setDrafts((was) => was.map((each) => (each.key === key ? { ...each, marking } : each)));
 
   // «/» takes the person to the box from anywhere on the page that is no box of its own (D-7bb68e):
   // the thread above it has links and cards, and the way there by Tab was twenty stops.
@@ -356,7 +365,7 @@ export function Composer({
     if (!ready) return false;
     const sig = JSON.stringify([
       words,
-      drafts.map(({ file }) => [file.name, file.size, file.lastModified]),
+      sendSignature(drafts),
       context,
       topic?.id ?? null,
       cite?.id ?? null,
@@ -374,12 +383,14 @@ export function Composer({
     // browser refuse the whole send, which reads as the server being down: it is named instead
     // (D-2abb67).
     unreadableOf(files)
-      .then((name) => {
+      .then(async (name) => {
         if (name !== null) throw new Error(t('hablar.unreadable', { name }));
+        // Marked pictures go drawn over, their notes after the words.
+        const marked = await withMarks(drafts);
         return postMessage(
           {
-            text: words,
-            files,
+            text: wordsWith(words, marked.words),
+            files: marked.files,
             ...(context ? { context } : {}),
             ...(topic ? { topic: topic.id } : {}),
             ...(cite ? { cites: cite.id } : {}),
@@ -515,30 +526,37 @@ export function Composer({
       )}
       {drafts.length > 0 ? (
         <ul className="hb-drafts">
-          {drafts.map(({ key, file }) => (
-            <li key={key} data-error={tooLarge(file) || undefined}>
-              <Thumb file={file} />
-              <span className="hb-dname">
-                <span>{shownFileName(file.name, file.lastModified)}</span>
-                <small>
-                  {tooLarge(file) ? t('hablar.tooBig', { mb: MAX_FILE_MB }) : sizeLabel(file.size)}
-                </small>
-              </span>
-              <button
-                type="button"
-                className="hb-dx"
-                aria-label={t('hablar.remove', {
-                  name: shownFileName(file.name, file.lastModified),
-                })}
-                onClick={() => {
-                  setError(null);
-                  setDrafts((was) => was.filter((each) => each.key !== key));
-                }}
-              >
-                <Icon name="x" />
-              </button>
-            </li>
-          ))}
+          {drafts.map((draft) => {
+            const { key, file } = draft;
+            const count = marksOf(draft).length;
+            return (
+              <li key={key} data-error={tooLarge(file) || undefined}>
+                <MarkThumb draft={draft} drafts={drafts} onMarks={mark} />
+                <span className="hb-dname">
+                  <span>{shownFileName(file.name, file.lastModified)}</span>
+                  <small>
+                    {tooLarge(file)
+                      ? t('hablar.tooBig', { mb: MAX_FILE_MB })
+                      : sizeLabel(file.size)}
+                    {count ? ` · ${t('markup.count', { count })}` : null}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  className="hb-dx"
+                  aria-label={t('hablar.remove', {
+                    name: shownFileName(file.name, file.lastModified),
+                  })}
+                  onClick={() => {
+                    setError(null);
+                    setDrafts((was) => was.filter((each) => each.key !== key));
+                  }}
+                >
+                  <Icon name="x" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       {chip}
