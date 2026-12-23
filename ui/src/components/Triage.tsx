@@ -89,6 +89,7 @@ import { DiffView, useEvidenceText } from './evidence/TextViews.tsx';
 import { NoteText } from './NoteText.tsx';
 import { PhoneReview } from './review/phone/PhoneReview.tsx';
 import { useUnsentIn } from './review/unsent.ts';
+import { ViewBoundary } from './review/views/ViewBoundary.tsx';
 import {
   arriveUnder,
   dropFace,
@@ -293,7 +294,11 @@ export function Delivered({ round }: { round: RoundShown }) {
   const changes = changesOf(files);
   return (
     <div className="tc-hand">
-      {changes ? <CardChanges diff={changes} /> : null}
+      {changes ? (
+        <ViewBoundary after={[changes]}>
+          <CardChanges diff={changes} />
+        </ViewBoundary>
+      ) : null}
       {fields.length > 0 ? (
         <>
           <p className="tc-hk">{t('triage.delivered')}</p>

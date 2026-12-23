@@ -14,6 +14,10 @@ export const common = {
   'common.more': '{count} más',
   'common.files': { one: '{count} archivo', other: '{count} archivos' },
   'common.dragToResize': 'Arrastra para cambiar el tamaño · doble clic lo restablece',
+  'crash.title': 'Algo falló y Otea no puede mostrar esta página.',
+  'crash.body':
+    'Recarga la página. Lo que escribiste y Otea ya había guardado en este dispositivo sigue ahí.',
+  'crash.reload': 'Recargar',
   'common.reasonFor': 'Motivo para mover a {state}',
   'common.moveTo': 'Mover a {state}',
   'common.closeAs': 'cerrar como',

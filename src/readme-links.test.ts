@@ -211,16 +211,36 @@ describe('the first steps', () => {
     return rest.slice(0, rest.indexOf('\n## '));
   };
 
+  // A button's words as the app has them, so a page that names one that was renamed fails here.
+  const button = (lang: 'en' | 'es', key: string) => {
+    const catalog = read(`ui/src/i18n/${lang}/hablar.ts`);
+    const found = catalog.match(new RegExp(`'${key.replaceAll('.', '\\.')}': '([^']+)'`));
+    expect(found, `${lang} has no ${key}`).not.toBeNull();
+    return found?.[1] ?? '';
+  };
+
+  it('name the two buttons that give the assistant text, as the app says them', () => {
+    for (const [lang, readme, start, open, close] of [
+      ['en', 'README.md', 'docs/getting-started.md', '“', '”'],
+      ['es', 'README.es.md', 'docs/getting-started.es.md', '«', '»'],
+    ] as const) {
+      const words = [button(lang, 'orb.connect'), button(lang, 'connect.s.2.copy')];
+      for (const word of words) {
+        expect(read(readme), readme).toContain(`**${word}**`);
+        expect(read(start), start).toContain(`**${word}**`);
+        expect(read('site/src/page.ts'), 'site/src/page.ts').toContain(`${open}${word}${close}`);
+      }
+    }
+  });
+
   it('of the getting-started pages end with the assistant, in the project folder, in both languages', () => {
     const english = section('docs/getting-started.md', '## Start in 2 minutes');
-    expect(english).toContain('**Copy the assistant text**');
     expect(english).toContain('otea prompt --role assistant');
     expect(english).toContain('**in that same project folder**');
     expect(english).toContain('`git worktree add` and `git push`');
     expect(english).toContain('1-2 minutes');
 
     const spanish = section('docs/getting-started.es.md', '## Empieza en 2 minutos');
-    expect(spanish).toContain('**Copiar el texto del asistente**');
     expect(spanish).toContain('otea prompt --role assistant');
     expect(spanish).toContain('**en esa misma carpeta del proyecto**');
     expect(spanish).toContain('`git worktree add` y `git push`');

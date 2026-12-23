@@ -1,4 +1,4 @@
-<!-- otea-es source=5395c88e4dcc sections=7801ce,e77747,594822,e706bf,c877fc,761e4f,0b4593,04afd7,855612,7a4232,3c5679 -->
+<!-- otea-es source=4aafc20948ee sections=7801ce,e77747,70d8c4,e706bf,c877fc,761e4f,0b4593,04afd7,855612,7a4232,3c5679 -->
 # Trabajar con agentes
 
 ## Cómo se usa
@@ -40,7 +40,7 @@ otea help                                  # todos los comandos, opciones global
 
 ## Qué debe permitir tu harness
 
-Un agente sigue el flujo de Otea con unos pocos comandos por los que un harness puede detenerse a preguntar, o que bloquea por completo en un modo que juzga cada comando por su cuenta. En una ejecución, el modo automático de un harness bloqueó `git push` y `git worktree add`, y los agentes se quedaron detenidos a mitad de un paso. Qué permitir depende de tus tableros:
+Un agente sigue el flujo de Otea con unos pocos comandos por los que un harness puede detenerse a preguntar, o que bloquea por completo en un modo que juzga cada comando por su cuenta. En una ejecución, el modo automático de un harness bloqueó `git push` y `git worktree add`, y los agentes se quedaron detenidos a mitad de un paso. Qué permitir depende de tus tableros, y de quién hace el trabajo de git: donde [Otea prepara, prueba e integra](#cuando-otea-prepara-prueba-e-integra), como en un proyecto nuevo, los agentes solo necesitan el primero de estos:
 
 - `otea`, siempre: sus comandos, y las herramientas de su servidor MCP cuando el agente las usa;
 - `git push`, para un tablero cuyos agentes suben código (Cambios, Bugs, Código en main): la rama del ítem, y la rama base cuando ya aprobaste el ítem. El hook de pre-push de Otea (`otea hook install --git`) sigue revisando cada push contra los tableros, así que permitir el comando no deja a un agente pasar una puerta;

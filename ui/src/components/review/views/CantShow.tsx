@@ -1,8 +1,8 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useContext, useEffect } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { Icon, type IconName } from '../../../kit/Icon.tsx';
 import type { Evidence } from '../../../types.ts';
-import { useReview } from '../context.tsx';
+import { ReviewContext, useReview } from '../context.tsx';
 import { rv } from '../words.ts';
 
 // The one state of a file that cannot be shown (freed, not readable): what it is, why, and what can
@@ -16,9 +16,10 @@ export function CantShow({
   action,
   banner = false,
   kind = 'failed',
+  broke,
 }: {
-  // The file that is not shown.
-  file: number;
+  // The file that is not shown; none where there is no file to name.
+  file?: number | undefined;
   icon?: IconName;
   title: string;
   why: string;
@@ -26,9 +27,14 @@ export function CantShow({
   // Said over what can still be drawn, not in its place.
   banner?: boolean;
   kind?: 'failed' | 'freed' | 'other';
+  // Its view threw (ViewBoundary): the mark the checks look for. `stale`: the server moved on.
+  broke?: 'broke' | 'stale' | undefined;
 }) {
-  const { cannot } = useReview();
-  useEffect(() => cannot?.(file), [cannot, file]);
+  // None where the file is read outside a review.
+  const cannot = useContext(ReviewContext)?.cannot;
+  useEffect(() => {
+    if (file !== undefined) cannot?.(file);
+  }, [cannot, file]);
   return (
     <div
       className="rv-cant"
@@ -36,6 +42,7 @@ export function CantShow({
       role={kind === 'failed' ? 'alert' : 'status'}
       data-kind={kind}
       data-banner={banner ? 'true' : undefined}
+      data-view-failed={broke}
     >
       <span className="rv-cant-mark" aria-hidden="true">
         <Icon name={icon} />

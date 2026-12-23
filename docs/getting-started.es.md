@@ -1,4 +1,4 @@
-<!-- otea-es source=f0ed0f553268 sections=d479f0,46ee6d,ece6c4,090cd8,4bcf0b,73144c,bd2de4,490567,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,bd57db -->
+<!-- otea-es source=abbb4563e6b4 sections=d479f0,8ad1e3,ece6c4,090cd8,4bcf0b,73144c,bd2de4,490567,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,bd57db -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -35,8 +35,8 @@ otea start
 
 **Después, igual para los dos:**
 
-1. En el escritorio entra en **Asistente** y haz clic en **Copiar el texto del asistente** (en una terminal, `otea prompt --role assistant` imprime el mismo texto).
-2. Abre una sesión nueva de tu agente de programación (Claude Code, OpenCode, Codex o cualquier otro con terminal) **en esa misma carpeta del proyecto**, pega el texto y envíalo. Si pide permiso, concédele `otea`. `git worktree add` y `git push` son solo para los tableros que trabajan con ramas o suben código (**Cambios** y **Bugs** lo hacen): concédelos si usas uno, o el agente se detiene a mitad de camino, y déjalos fuera si [el git lo manejas tú](working-with-agents.md#si-el-git-lo-manejas-tú).
+1. En el escritorio entra en **Asistente** y haz clic en **Copiar el texto** (desde otra vista, **Conectar asistente** abre los mismos pasos; en una terminal, `otea prompt --role assistant` imprime el mismo texto).
+2. Abre una sesión nueva de tu agente de programación (Claude Code, OpenCode, Codex o cualquier otro con terminal) **en esa misma carpeta del proyecto**, pega el texto y envíalo. Si pide permiso, concédele `otea`. En un proyecto nuevo, [Otea prepara la copia de cada agente e integra lo que apruebas](working-with-agents.md#cuando-otea-prepara-prueba-e-integra), así que para eso basta `otea`. Concede `git worktree add` y `git push` solo donde los agentes hacen ese trabajo ellos mismos (un proyecto que ya tenías, hasta que lo cambies en Configuración), en tableros que trabajan con ramas o suben código (**Cambios** y **Bugs** lo hacen), o el agente se detiene a mitad de camino, y déjalos fuera si [el git lo manejas tú](working-with-agents.md#si-el-git-lo-manejas-tú).
 3. Espera 1-2 minutos: el asistente se configura y lee el proyecto antes de responder. En un proyecto sin tableros propios, después te pregunta cómo trabajas, una pregunta a la vez, y arma los tableros contigo; los publicas en **Studio**. Desde ahí pides las cosas en **Asistente** y decides en **Te toca**. Esta es la única incorporación: no hay otro texto que pegar antes.
 
 **Los tableros se amoldan a tu forma de trabajar, no al revés.** Las plantillas son un punto de partida. Cuéntale al asistente cómo trabajas y arma los tableros para eso: qué pasos hay, qué necesitas ver antes de aprobar, si usa ramas, quién hace los commits y los push, y qué no debe pasar nunca sin ti. Cuanto más detalle le des, más cerca queda el primer borrador. Nada se usa hasta que lo publicas, y puedes cambiar un tablero después. Para que el asistente diseñe el primero contigo, elige `3` (ningún tablero por ahora) cuando `otea start` pregunte; si ya tienes un tablero, pídele otro al asistente.

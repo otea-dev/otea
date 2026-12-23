@@ -22,6 +22,7 @@ import { Thumb } from '../../components/evidence/Pic.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
+import { ViewBoundary } from '../../components/review/views/ViewBoundary.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
 import { mayTryAgain, TryAgain } from '../../components/TryAgain.tsx';
 import { Unheard } from '../../components/Unheard.tsx';
@@ -411,13 +412,14 @@ function Files({
                       {fileRow(e)}
                     </div>
                   ) : (
-                    <PhoneDiffFiles
-                      key={`diff-${e.id}`}
-                      evidence={e}
-                      extra={mark(e)}
-                      fallback={<div className="p-files">{fileRow(e)}</div>}
-                      onOpen={() => onRead(e.id)}
-                    />
+                    <ViewBoundary key={`diff-${e.id}`} after={[e]}>
+                      <PhoneDiffFiles
+                        evidence={e}
+                        extra={mark(e)}
+                        fallback={<div className="p-files">{fileRow(e)}</div>}
+                        onOpen={() => onRead(e.id)}
+                      />
+                    </ViewBoundary>
                   ),
                 )}
             </div>

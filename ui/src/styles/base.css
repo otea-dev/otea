@@ -20,6 +20,26 @@ body {
   font: 400 13.5px / 1.45 var(--sans);
   -webkit-font-smoothing: antialiased;
 }
+/* The page failed (PageBoundary): only this is left of it. */
+.page-failed {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  min-height: 100dvh;
+  padding: 24px;
+  text-align: center;
+}
+.page-failed h1 {
+  max-width: 34ch;
+  margin: 0;
+  font-size: 18px;
+}
+.page-failed p {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--ink-2);
+}
 /* The app scrolls inside its views; a page of its own (Customize, pairing) scrolls the body. */
 body:has(.app) {
   overflow: hidden;
