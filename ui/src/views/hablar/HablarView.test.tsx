@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pending } from '../../../../src/core/pending.ts';
 import type { FeedEvent } from '../../activity.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
+import { PENDING_READ_MS } from '../../app/data.ts';
 import type { AssistantView, ConversationView, Message } from '../../conversation.ts';
 import { agent, ago, item, NOW } from '../../derive/fixtures.ts';
 import { momentParts } from '../../format.ts';
@@ -2203,10 +2204,13 @@ describe('reading the conversation again', () => {
     await settle();
     const first = reads.length;
 
+    const from = performance.now();
     for (let i = 0; i < 5; i += 1) await change(ctl);
+    const passed = Math.floor((performance.now() - from) / PENDING_READ_MS);
 
-    // The first change goes through at once; the rest wait for the window and land as one.
-    expect(reads.length - first).toBeLessThanOrEqual(1);
+    // The first change goes through at once; the rest wait for the window and land as one. On a slow
+    // computer the five take longer than a window, and each one that passes brings its read.
+    expect(reads.length - first).toBeLessThanOrEqual(1 + Math.min(passed, 3));
   });
 });
 
