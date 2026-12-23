@@ -6,6 +6,7 @@ import type { PictureMarks } from '../../../../src/core/marks.ts';
 import { AppTestProvider } from '../../app/context.tsx';
 import type { BandejaEntry } from '../../bandeja.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
+import { MAX_FILE_BYTES } from '../../intake-files.ts';
 import { keepNoteFiles } from '../../note-draft-files.ts';
 import { captureRequest } from '../../offline/capture-queue.ts';
 import { capturePayload } from '../../phone/capture.ts';
@@ -17,7 +18,7 @@ import { Files } from '../../views/hablar/Bandeja.tsx';
 import { Freed } from '../evidence/Freed.tsx';
 import { NoteCapture } from '../NoteCapture.tsx';
 import { MarkEditor } from './MarkEditor.tsx';
-import { type Marking, sentMarks } from './marks.ts';
+import { type Marking, sentMarks, withMarks } from './marks.ts';
 
 // What the person marks on a picture goes with the picture, never into their words, and is read
 // under it with no coordinates.
@@ -83,6 +84,38 @@ describe('the places that go with a marked picture', () => {
       marks: [{ id: 1, spot: { x: 100, y: 99.9, w: 0.1, h: 0.1 }, text: 'a' }],
     });
     expect(tiny.marks[0]).toEqual({ x: 99, y: 99, w: 1, h: 1, text: 'a' });
+  });
+});
+
+// A photo drawn again as a PNG can weigh several times what it did (a 16 million pixel one, up to
+// 52 MB), past what an upload takes.
+describe('a marked picture that comes out too large as a PNG', () => {
+  it('goes as a JPEG, its marks in the same places, under a name of its own', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1000, height: 500, close() {} }));
+    const ink = new Proxy({}, { get: () => () => undefined, set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ink as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, type) => {
+      const blob = new Blob(['drawn'], { type: type ?? 'image/png' });
+      if (type === 'image/png') {
+        Object.defineProperty(blob, 'size', { value: MAX_FILE_BYTES + 1 });
+      }
+      done(blob);
+    });
+    const sent = await withMarks([
+      {
+        key: 'a',
+        file: new File(['webp'], 'photo.webp', { type: 'image/webp' }),
+        role: 'single',
+        marking: MARKING,
+      },
+      { key: 'b', file: new File(['jpg'], 'photo.jpg', { type: 'image/jpeg' }), role: 'single' },
+    ]);
+
+    expect(sent.files.map((file) => [file.name, file.type])).toEqual([
+      ['photo-2.jpg', 'image/jpeg'],
+      ['photo.jpg', 'image/jpeg'],
+    ]);
+    expect(sent.marks[0]).toEqual(SENT);
   });
 });
 

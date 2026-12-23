@@ -6,7 +6,7 @@
 
 import type { MarksInput, PictureMarks } from '../../../../src/core/marks.ts';
 import { t } from '../../i18n/i18n.ts';
-import type { FileDraft } from '../../intake-files.ts';
+import { type FileDraft, MAX_FILE_BYTES } from '../../intake-files.ts';
 import type { Spot } from '../annotate/spot.ts';
 
 // `spot` in percent of the picture, as every zone of Otea is kept (annotate/spot.ts).
@@ -151,10 +151,22 @@ export async function burned(
     g.fillStyle = HALO;
     g.fillText(String(marked.before + i + 1), x, y + r * 0.06);
   });
-  const type = /\.jpe?g$/i.test(name) ? 'image/jpeg' : 'image/png';
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.92));
-  if (!blob) throw new Error(t('markup.cannotDraw', { name }));
-  return new File([blob], name, { type, lastModified: file.lastModified });
+  const encode = async (type: string): Promise<Blob> => {
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.92));
+    if (!blob) throw new Error(t('markup.cannotDraw', { name }));
+    return blob;
+  };
+  let type = /\.jpe?g$/i.test(name) ? 'image/jpeg' : 'image/png';
+  let blob = await encode(type);
+  let made = name;
+  // A photo drawn again as a PNG can weigh several times what it did, past what an upload takes:
+  // it goes as a JPEG then, the same pixels.
+  if (!whole && type === 'image/png' && blob.size > MAX_FILE_BYTES) {
+    type = 'image/jpeg';
+    blob = await encode(type);
+    made = name.replace(/\.png$/i, '.jpg');
+  }
+  return new File([blob], made, { type, lastModified: file.lastModified });
 }
 
 // The name a marked picture goes with: its own, as a PNG or a JPEG, and never the same as another
@@ -185,9 +197,16 @@ export async function withMarks(drafts: readonly FileDraft[]): Promise<Sent> {
       continue;
     }
     const name = sentName(draft.file.name, taken);
-    taken.add(name);
     const marked = { name, marking: draft.marking, before: numberBefore(drafts, draft.key) };
-    files.push(await burned(draft.file, name, marked));
+    const drawn = await burned(draft.file, name, marked);
+    // One that came back a JPEG takes a name of its own again.
+    const own = drawn.name === name ? name : sentName(drawn.name, taken);
+    taken.add(own);
+    files.push(
+      own === drawn.name
+        ? drawn
+        : new File([drawn], own, { type: drawn.type, lastModified: drawn.lastModified }),
+    );
     marks.push(sentMarks(draft.marking));
   }
   return { files, marks };
