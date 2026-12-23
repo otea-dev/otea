@@ -1,0 +1,93 @@
+{
+  "codex": {
+    "version": "0.180.0",
+    "steps": [
+      "start",
+      "models",
+      "talk",
+      "memory",
+      "pieces",
+      "tool",
+      "ask-yes",
+      "ask-no",
+      "stop",
+      "after-stop",
+      "resume",
+      "model",
+      "effort",
+      "auto",
+      "picture"
+    ],
+    "at": "2026-12-23",
+    "by": "false-model",
+    "system": "win32"
+  },
+  "opencode": {
+    "version": "2.6.7",
+    "steps": [
+      "start",
+      "models",
+      "talk",
+      "memory",
+      "pieces",
+      "tool",
+      "ask-yes",
+      "ask-no",
+      "stop",
+      "after-stop",
+      "resume",
+      "model",
+      "effort",
+      "picture"
+    ],
+    "at": "2026-12-23",
+    "by": "false-model",
+    "system": "win32"
+  },
+  "claude": {
+    "version": "2.1.356",
+    "steps": [
+      "start",
+      "models",
+      "talk",
+      "memory",
+      "pieces",
+      "tool",
+      "ask-yes",
+      "ask-no",
+      "stop",
+      "after-stop",
+      "resume",
+      "model",
+      "effort",
+      "auto",
+      "picture"
+    ],
+    "at": "2026-12-23",
+    "by": "account",
+    "system": "win32"
+  },
+  "agy": {
+    "version": "1.6.2",
+    "steps": [
+      "start",
+      "models",
+      "talk",
+      "memory",
+      "pieces",
+      "tool",
+      "ask-yes",
+      "ask-no",
+      "stop",
+      "after-stop",
+      "resume",
+      "model",
+      "effort",
+      "auto",
+      "picture"
+    ],
+    "at": "2026-12-23",
+    "by": "account",
+    "system": "win32"
+  }
+}

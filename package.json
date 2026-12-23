@@ -41,6 +41,8 @@
     "check:toast-center": "node scripts/toast-check/toast-center-check.mjs",
     "check:room": "node scripts/toast-check/room-check.mjs",
     "check:guide": "node scripts/toast-check/guide-check.mjs",
+    "check:harness": "node --disable-warning=ExperimentalWarning scripts/harness/check.mjs",
+    "check:link": "node --disable-warning=ExperimentalWarning scripts/harness/e2e.mjs",
     "test": "vitest run",
     "build:ui": "vite build ui",
     "dev:ui": "vite ui",
