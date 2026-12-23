@@ -38,6 +38,7 @@ import type { Evidence } from '../../../types.ts';
 import type { ReaderDecide, ReaderNote } from '../../evidence/EvidenceViewer.tsx';
 import { isFreed } from '../../evidence/Freed.tsx';
 import type { ReaderPick } from '../../evidence/reader-pick.ts';
+import { MarkNotes } from '../../mark/MarkNotes.tsx';
 import { type Asked, askLine, judgePress, type Left } from '../approve.ts';
 import { askAbout } from '../ask-about.ts';
 import { Blind } from '../Blind.tsx';
@@ -1189,6 +1190,8 @@ function Body({
     ...present.filter((n) => n.item === item.key).map((n) => ({ key: String(n.id), text: n.text })),
     ...unsent.filter((d) => d.item.key === item.key).map((d) => ({ key: d.target, text: d.text })),
   ];
+  const theirNotes = (item: ReviewItem) =>
+    item.after.marks ? <MarkNotes marks={item.after.marks} name={item.after.filename} /> : null;
   const card = (item: ReviewItem, at: number) => {
     const said = status(item);
     const judged = judging && round.includes(item);
@@ -1218,6 +1221,7 @@ function Body({
           unfold(item.key);
         }}
         onShows={onShows}
+        notes={theirNotes(item)}
         foot={
           judged ? (
             <>
@@ -1440,7 +1444,12 @@ function Body({
           </div>
         </footer>
         {fullItem ? (
-          <FullView item={fullItem} meta={meta(fullItem)} onClose={() => setFull(null)}>
+          <FullView
+            item={fullItem}
+            meta={meta(fullItem)}
+            notes={theirNotes(fullItem)}
+            onClose={() => setFull(null)}
+          >
             <Blind item={fullItem} files={files} note={picks}>
               <ItemBody key={fullItem.key} item={fullItem} compact={false} />
             </Blind>

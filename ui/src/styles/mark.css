@@ -443,6 +443,24 @@
   color: var(--ink-3);
 }
 
+/* In the readers of an item's files the notes stand under the picture, and scroll when many. */
+.rv-content > .zm-notes,
+.rvp-full > .zm-notes {
+  flex: none;
+  max-height: 28%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 16px 10px;
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+}
+.rvp-full > .zm-notes {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+.rvp-body > .zm-notes {
+  padding: 2px 14px 10px;
+}
+
 /* A marked picture and its notes take their own row among the files of a message or a note. */
 .hb-marked,
 .bn-files li:has(.zm-notes) {

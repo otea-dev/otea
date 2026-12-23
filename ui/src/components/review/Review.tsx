@@ -26,6 +26,7 @@ import { NoteBox } from '../annotate/NoteBox.tsx';
 import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
 import { isFreed } from '../evidence/Freed.tsx';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
+import { MarkNotes } from '../mark/MarkNotes.tsx';
 import { type Asked, askLine, judgePress, type Left } from './approve.ts';
 import { askAbout } from './ask-about.ts';
 import { Blind } from './Blind.tsx';
@@ -1426,6 +1427,9 @@ function Shell({
                 </Blind>
               ) : null}
             </div>
+            {current?.after.marks ? (
+              <MarkNotes marks={current.after.marks} name={current.after.filename} />
+            ) : null}
             {noteBox}
           </section>
           {notesPanel}

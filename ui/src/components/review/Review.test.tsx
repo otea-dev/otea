@@ -189,7 +189,7 @@ describe('the review of a hand-in', () => {
     const [first, ...rest] = files as [Evidence, ...Evidence[]];
     const marked: Evidence = {
       ...first,
-      kind: 'screenshot',
+      kind: 'image',
       filename: 'foto.png',
       contentType: 'image/png',
       marks: { w: 100, h: 100, marks: [{ n: 1, x: 1, y: 1, w: 9, h: 9, text: 'El pie' }] },

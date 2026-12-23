@@ -12,11 +12,14 @@ export function FullView({
   item,
   meta,
   onClose,
+  notes,
   children,
 }: {
   item: ReviewItem;
   meta: ReactNode;
   onClose: () => void;
+  // What the person marked on the file, under it.
+  notes?: ReactNode;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -44,6 +47,7 @@ export function FullView({
       <div className="rvp-full-body" data-body="">
         {children}
       </div>
+      {notes}
     </div>
   );
 }
