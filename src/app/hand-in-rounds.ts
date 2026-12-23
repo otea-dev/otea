@@ -10,6 +10,7 @@ import {
 } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
+import { isChanged, replacedIds } from './evidence.ts';
 import { type LiveBoard, liveBoardOf } from './next.ts';
 
 // The rounds of an item as the desk reads them (core/rounds.ts), over what the store holds: the one
@@ -30,13 +31,34 @@ const boardRounds = (item: ItemRecord, live: LiveBoard | undefined) => {
   return { def: live.def, ...(isClosed(at) ? {} : { step: at.step }) };
 };
 
-// What tells one hand-off from another: its step and the event that made it ('' before any). A
-// round's number does not: it starts again on each step.
-export const handInId = (round: Round<EvidenceRecord> | undefined): string =>
-  round ? `${round.step ?? ''}:${round.handoff}` : '';
+// What tells one hand-off from another: its step and the event that made it; before any, on a
+// board, the open step alone, so «none yet» read on one step is not that of the next. A round's
+// number does not tell: it starts again on each step.
+export const handInId = (round: Round<EvidenceRecord> | undefined, open?: string): string =>
+  round ? `${round.step ?? ''}:${round.handoff}` : open ? `${open}:` : '';
 
 export function handInIdOf(ctx: Context, item: ItemRecord): string {
-  return handInId(roundsOfItem(ctx, item).at(-1));
+  const open = boardRounds(item, liveBoardOf(ctx, item.collection))?.step;
+  return handInId(roundsOfItem(ctx, item).at(-1), open);
+}
+
+// The files of the round under review that are no longer the ones handed in (app/evidence.ts). The
+// round is the one the page draws: the newest one handed in once there are several, else every file
+// of the item.
+export function changedUnderReview(
+  ctx: Context,
+  item: ItemRecord,
+): { id: number; filename: string }[] {
+  const { dataDir } = ctx;
+  if (dataDir === undefined) return [];
+  const rounds = roundsOfItem(ctx, item);
+  const all = selectEvidence(ctx.db, item.id);
+  const files = rounds.length < 2 ? all : (rounds.at(-1)?.evidence ?? []);
+  // One another whole file took the place of was sent again: nothing to ask for.
+  const replaced = replacedIds(dataDir, all);
+  return files
+    .filter((file) => !replaced.has(file.id) && isChanged(dataDir, file))
+    .map(({ id, filename }) => ({ id, filename }));
 }
 
 // The same for a whole list, from what it has read already: its boards and each item's events, and
@@ -53,7 +75,8 @@ export function handInIds(
     const live =
       boards.find((board) => board.collection === item.collection) ??
       liveBoardOf(ctx, item.collection);
-    return handInId(roundsOf(events, [], states, boardRounds(item, live)).at(-1));
+    const board = boardRounds(item, live);
+    return handInId(roundsOf(events, [], states, board).at(-1), board?.step);
   };
 }
 

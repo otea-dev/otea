@@ -222,11 +222,16 @@ export class Refused extends Error {
   }
 }
 
-// The refusals whose own words say what happened: the move was fine, what it was made on is old.
-const SAID_AS_IS = new Set(['handed_again', 'moved_since']);
+// The refusals of a move made on something older than what there is.
+const OLDER = new Set(['handed_again', 'moved_since']);
+// Those whose own words say what happened: the move was fine, what it was made on is not there now.
+const SAID_AS_IS = new Set([...OLDER, 'changed_file']);
+
+export const ofAnOlderRead = (error: unknown): boolean =>
+  error instanceof Refused && OLDER.has(error.kind ?? '');
 
 // What a move that failed says: that Otea could not be reached when it could not (a cut
-// connection) or that the item changed since it was read, never «see what is missing» for a move
+// connection) or that what it was made on is not there now, never «see what is missing» for a move
 // that was fine (D-84b477, D-004994).
 export function refusalOf(error: unknown, refused: string): string {
   if (error instanceof Unheard) return error.message;
@@ -289,6 +294,16 @@ export function showsHandIn(id: string, handoff: string | undefined): () => void
   };
 }
 
+// The changed files each notice on screen names (views/detail/ReviewNotices.tsx).
+const told = new Set<{ id: string; files: readonly number[] }>();
+export function showsChanged(id: string, files: readonly number[]): () => void {
+  const one = { id, files };
+  told.add(one);
+  return () => {
+    told.delete(one);
+  };
+}
+
 export async function moveItem(
   id: string,
   to: string,
@@ -301,8 +316,10 @@ export async function moveItem(
   const mine = seen && seen.to === to ? seen : undefined;
   if (mine) looked.delete(id);
   const handoff = shown ?? (mine && Date.now() < mine.until ? mine.handoff : onScreen.get(id));
+  const changed = [...told].filter((each) => each.id === id).flatMap((each) => each.files);
   await post(`/api/items/${encodeURIComponent(id)}/move`, {
     ...(handoff === undefined ? {} : { handoff }),
+    ...(changed.length === 0 ? {} : { shownChanged: [...new Set(changed)] }),
     to,
     ...(reason === '' ? {} : { reason }),
     ...(choice ? { choice } : {}),

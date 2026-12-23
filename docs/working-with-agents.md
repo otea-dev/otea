@@ -39,7 +39,7 @@ otea help                                  # every command, global options and e
 
 ## What your harness must allow
 
-An agent follows Otea's flow with a few commands that a harness may stop to ask about, or block outright in a mode that judges each command itself. In one run, a harness's automatic mode blocked `git push` and `git worktree add`, and the agents stalled mid-step. What to allow depends on your boards:
+An agent follows Otea's flow with a few commands that a harness may stop to ask about, or block outright in a mode that judges each command itself. In one run, a harness's automatic mode blocked `git push` and `git worktree add`, and the agents stalled mid-step. What to allow depends on your boards, and on who does the git work: where [Otea prepares, checks and lands](#when-otea-prepares-checks-and-lands), as in a new project, the agents need only the first of these:
 
 - `otea`, always: its commands, and the tools of its MCP server when the agent uses them;
 - `git push`, for a board whose agents push (Changes, Bugs, Code on main): the item's branch, and the base branch once you approved the item. Otea's pre-push hook (`otea hook install --git`) still checks each push against the boards, so allowing the command doesn't let an agent past a gate;

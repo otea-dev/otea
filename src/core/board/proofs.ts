@@ -5,6 +5,8 @@ import { parseTestReport, type TestCase } from '../test-report.ts';
 // recording), a line of an attached log, or a test that passes in an attached test report. Otea
 // checks the line and the test when the agent names them, so a kept proof is one it verified.
 export const POINT_PROVED = 'point_proved';
+// The file a point's proof rested on changed, and the one attached in its place does not show it.
+export const POINT_UNPROVED = 'point_unproved';
 
 export type ProofKind = 'file' | 'log' | 'test';
 
@@ -33,11 +35,15 @@ export const PROOF_TEXT = 200;
 export function proofsFrom(events: readonly EventRecord[], since?: string): Proof[] {
   const out = new Map<string, Proof>();
   for (const event of events) {
-    if (event.type !== POINT_PROVED) continue;
+    if (event.type !== POINT_PROVED && event.type !== POINT_UNPROVED) continue;
     if (since !== undefined && event.at < since) continue;
     const { data } = event;
     const part = String(data.part ?? '');
     const point = String(data.point ?? '');
+    if (event.type === POINT_UNPROVED) {
+      out.delete(`${part}\u0000${point}`);
+      continue;
+    }
     const kind = data.kind;
     if (!part || !point || (kind !== 'file' && kind !== 'log' && kind !== 'test')) continue;
     out.set(`${part}\u0000${point}`, {

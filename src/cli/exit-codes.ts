@@ -52,6 +52,7 @@ export const EXIT_CODES: Readonly<Record<'ok' | FailureCode, number>> = {
   evidence_too_large: 14,
   evidence_not_accepted: 15,
   file_freed: 3,
+  file_changed: 3,
   module_required: 2,
   invalid_role: 2,
   invalid_relation: 2,

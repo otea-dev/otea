@@ -22,7 +22,7 @@ import { keyOf, type Target } from '../../../diagram-live/model.ts';
 import { t } from '../../../i18n/i18n.ts';
 import { placeAsked, useReview } from '../context.tsx';
 import { diagramNotes, targetOfAnchor } from '../diagram-notes.ts';
-import type { ReviewItem } from '../model.ts';
+import { earlierKey, type ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { rv } from '../words.ts';
 import { FileNotes } from './Notes.tsx';
@@ -74,17 +74,18 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
   const was = read?.was;
   const changes = read?.changes;
   // A version of the round before that cannot be compared with says so, never «no change».
-  const lost = item.beforeFreed
-    ? rv('earlier.freed')
-    : !item.before
-      ? undefined
-      : view === 'offline'
-        ? t('live.lost.offline')
-        : view === 'newer'
-          ? t('live.lost.newer')
-          : view === 'failed' || read?.uncompared
-            ? rv('diagram.beforeUnreadable')
-            : undefined;
+  const lost =
+    item.beforeFreed || item.beforeChanged
+      ? rv(earlierKey(item))
+      : !item.before
+        ? undefined
+        : view === 'offline'
+          ? t('live.lost.offline')
+          : view === 'newer'
+            ? t('live.lost.newer')
+            : view === 'failed' || read?.uncompared
+              ? rv('diagram.beforeUnreadable')
+              : undefined;
 
   const all = review.notesOf(item);
   // Which of them cannot be taken back from here.
@@ -104,7 +105,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
   // What changed, in a few words, for the rail.
   useEffect(() => {
     if (!item.before) {
-      review.size(item, rv(item.beforeFreed ? 'earlier.freed' : 'state.new'));
+      review.size(item, rv(earlierKey(item)));
       return;
     }
     if (!changes) return;

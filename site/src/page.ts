@@ -90,7 +90,7 @@ export const page: Record<Lang, Page> = {
     installers: [
       { system: 'Windows', file: '.exe', update: 'se actualiza sola' },
       { system: 'macOS', file: '.dmg', update: 'descargas cada versión' },
-      { system: 'Linux', file: '.deb o AppImage', update: 'el .deb se actualiza solo' },
+      { system: 'Linux', file: '.deb o AppImage', update: 'se actualiza sola' },
     ],
     appUnsigned: 'Los instaladores aún no están firmados y tu sistema te lo va a advertir.',
     appUnsignedLink: 'Cómo abrirlos',
@@ -98,8 +98,8 @@ export const page: Record<Lang, Page> = {
     works:
       'Sirve con Claude Code, Codex, OpenCode, Gemini CLI, Antigravity y cualquier agente con terminal. Los agentes también pueden usar MCP; el asistente necesita una terminal.',
     after: [
-      'En el escritorio, abre Asistente y pulsa «Copiar el texto del asistente»; en una terminal lo imprime `otea prompt --role assistant`.',
-      'Pégalo en una sesión nueva de tu agente, en la carpeta del proyecto, y si pide permiso para `otea`, dáselo. `git worktree add` y `git push` solo hacen falta en tableros que trabajan con ramas o suben código.',
+      'En el escritorio, abre Asistente (o pulsa «Conectar asistente») y pulsa «Copiar el texto»; en una terminal lo imprime `otea prompt --role assistant`.',
+      'Pégalo en una sesión nueva de tu agente, en la carpeta del proyecto, y si pide permiso para `otea`, dáselo. En un proyecto nuevo Otea prepara la copia de cada agente e integra lo que apruebas; `git worktree add` y `git push` solo hacen falta si eso lo hacen los agentes.',
       'Tarda uno o dos minutos en leer el proyecto antes de responder.',
       'Cuéntale cómo trabajas, con detalle: arma los tableros a tu medida y tú los publicas.',
     ],
@@ -159,7 +159,7 @@ export const page: Record<Lang, Page> = {
     installers: [
       { system: 'Windows', file: '.exe', update: 'updates itself' },
       { system: 'macOS', file: '.dmg', update: 'you download each version' },
-      { system: 'Linux', file: '.deb or AppImage', update: 'the .deb updates itself' },
+      { system: 'Linux', file: '.deb or AppImage', update: 'updates itself' },
     ],
     appUnsigned: 'The installers aren’t signed yet, and your system will warn you.',
     appUnsignedLink: 'How to open them',
@@ -167,8 +167,8 @@ export const page: Record<Lang, Page> = {
     works:
       'Works with Claude Code, Codex, OpenCode, Gemini CLI, Antigravity and any agent with a shell. Agents can use MCP too; the assistant needs a shell.',
     after: [
-      'On the desk, open Assistant and press “Copy the assistant text”; in a terminal, `otea prompt --role assistant` prints it.',
-      'Paste it into a new session of your agent, in the project folder, and if it asks to run `otea`, allow it. `git worktree add` and `git push` are only needed on boards that work on branches or push.',
+      'On the desk, open Assistant (or press “Connect assistant”) and press “Copy the text”; in a terminal, `otea prompt --role assistant` prints it.',
+      'Paste it into a new session of your agent, in the project folder, and if it asks to run `otea`, allow it. In a new project Otea makes each agent’s copy and lands what you approve; `git worktree add` and `git push` are only needed if the agents do that themselves.',
       'It takes a minute or two to read the project before it answers.',
       'Tell it how you work, in detail: it drafts boards to fit you, and you publish them.',
     ],

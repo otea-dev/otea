@@ -217,6 +217,8 @@ export type Evidence = {
   freedAt?: string;
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
+  // What is stored is no longer the file handed in: said in its place, never drawn.
+  changed?: true;
 };
 
 // A relation as the detail lists it: how it reads from the item, and where the other item stands.
@@ -254,6 +256,9 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   advice?: Advice[];
   // While it waits for the person: commits of other branches its branch carries into main.
   carried?: Carried[];
+  // While it waits for the person: files of the round under review that are no longer the ones
+  // handed in.
+  altered?: { id: number; filename: string }[];
   // While it waits for the person: the delivery changes no code, and why, as its handoff said.
   noChange?: { why: string; by: string };
   // Otea's own run of the project's checks on the commit handed in (src/app/checks-run.ts).

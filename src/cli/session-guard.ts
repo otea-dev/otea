@@ -25,6 +25,7 @@ import {
   type ProcessRow,
   type ProcessTable,
   parentOf,
+  withoutTakenStarter,
 } from './owner.ts';
 import { STARTED_BY } from './started-by.ts';
 
@@ -158,14 +159,17 @@ export async function readTable(
 ): Promise<{ table: ProcessTable | undefined; why: Unread | undefined }> {
   const system = (signal: AbortSignal, taken?: ReturnType<typeof takeEarly>) =>
     listProcesses(signal, STARTED_BY, taken, whole);
+  // For the person-only check a listing in part is one that did not answer: what is missing may be
+  // what says an agent runs the command.
+  const answered = (read: ProcessTable | undefined) => (whole && read?.partial ? undefined : read);
   const first = AbortSignal.timeout(READ_MS);
-  let table = listing
-    ? await listing(first)
-    : await system(first, early ? takeEarly(first) : undefined);
+  let table = answered(
+    listing ? await listing(first) : await system(first, early ? takeEarly(first) : undefined),
+  );
   let timedOut = first.aborted;
   if (table === undefined) {
     const second = AbortSignal.timeout(secondReadMsOf(READ_MS));
-    table = listing ? await listing(second) : await system(second);
+    table = answered(listing ? await listing(second) : await system(second));
     timedOut = second.aborted;
   }
   // A listing taken from this process lists it: one that does not is partial, or older than this
@@ -173,7 +177,10 @@ export async function readTable(
   if (table !== undefined && !table.rows.some((row) => row.pid === process.pid)) {
     return { table: undefined, why: 'cannot' };
   }
-  return { table, why: table === undefined ? (timedOut ? 'slow' : 'cannot') : undefined };
+  return {
+    table: table && { ...table, rows: withoutTakenStarter(table.rows, STARTED_BY) },
+    why: table === undefined ? (timedOut ? 'slow' : 'cannot') : undefined,
+  };
 }
 
 // What the table says about the caller, or why it does not.
@@ -327,6 +334,9 @@ function leftBy(
   const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
   let row = byPid.get(caller.start);
+  // What started the command ended: it is not listed, or only the system's first process is left as
+  // its parent. Such a command is not placed in any session, on any system.
+  if (row === undefined || row.pid <= 1) return true;
   while (row && !seen.has(row.pid)) {
     if (row.parent === harness) {
       return takenAt === undefined || (row.started !== undefined && row.started < takenAt);

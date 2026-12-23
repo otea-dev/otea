@@ -24,6 +24,7 @@ import { useStudioBoard } from './studio-board.tsx';
 import {
   stateSaid,
   type TrayButton,
+  takesWork,
   trayButtons,
   trayGroups,
   trayNotice,
@@ -45,9 +46,10 @@ type Phase =
   | { kind: 'receipt'; text: string; seconds: number };
 
 // The moves each ticked item can take where it stands, read from the server as the detail reads
-// them; keyed by id and state, so a move reads them again.
-type Moves = ReadonlyMap<string, { moves: Move[]; blockers: number }>;
-const at = (it: Item) => `${it.id}@${it.state}`;
+// them; keyed by id, state and hand-in, so a move reads them again, and so does a new hand-in,
+// whose files are others.
+type Moves = ReadonlyMap<string, { moves: Move[]; blockers: number; altered: boolean }>;
+const at = (it: Item) => `${it.id}@${it.state}@${it.handIn ?? ''}`;
 
 function useMoves(items: readonly Item[]): Moves {
   const [got, setGot] = useState<Moves>(new Map());
@@ -61,8 +63,12 @@ function useMoves(items: readonly Item[]): Moves {
       fetchItem(it.id, ctl.signal).then(
         (view) => {
           if (!view) return;
-          const one = { moves: view.transitions, blockers: openBlockers(view.relations) };
-          setGot((m) => new Map(m).set(`${view.id}@${view.state}`, one));
+          const one = {
+            moves: view.transitions,
+            blockers: openBlockers(view.relations),
+            altered: view.altered !== undefined,
+          };
+          setGot((m) => new Map(m).set(at({ ...it, state: view.state }), one));
         },
         () => undefined,
       );
@@ -260,6 +266,9 @@ export function Tray({
   const { main, closing } = trayGroups(buttons);
   const byState = plan.states;
   const notice = trayNotice(plan, shown.length);
+  // The ticked items a move that takes their work leaves out (tray.ts).
+  const altered = shown.filter((item) => moves.get(at(item))?.altered).map((item) => item.id);
+  const leftOut = (move: Move) => (takesWork(move) ? altered : []);
 
   if (!present) return null;
 
@@ -270,26 +279,32 @@ export function Tray({
     });
 
   const run = async (b: TrayButton, why: string) => {
-    const order = items.map((it) => {
-      const was = chosen.current.get(it.id);
-      const on = was?.handIn;
-      // Asked since it was ticked (the item is still its agent's: nothing was delivered), or
-      // handed in since: either way the person has not chosen anything about it.
-      const asked = it.asks !== undefined && it.asks.question !== was?.asks?.question;
-      const again = it.turn === 'human' && (was?.turn !== 'human' || on !== it.handIn);
-      const moved =
-        was !== undefined &&
-        stepOf(was.state) !== stepOf(it.state) &&
-        (again || was.handIn !== it.handIn);
-      const since = asked
-        ? t('boardView.tray.askedSince')
-        : moved
-          ? t('boardView.tray.movedSince')
-          : again
-            ? t('boardView.tray.handedAgain')
-            : undefined;
-      return { id: it.id, from: it.state, on, since };
-    });
+    // Two ways to be left out. A changed file is known before the press: the item is not in the
+    // run, and the tray says it under the buttons. The rest is what came since it was ticked: each
+    // is said with its own reason as the run reaches it.
+    const out = new Set(leftOut(b.move));
+    const order = items
+      .filter((it) => !out.has(it.id))
+      .map((it) => {
+        const was = chosen.current.get(it.id);
+        const on = was?.handIn;
+        // Asked since it was ticked (the item is still its agent's: nothing was delivered), or
+        // handed in since: either way the person has not chosen anything about it.
+        const asked = it.asks !== undefined && it.asks.question !== was?.asks?.question;
+        const again = it.turn === 'human' && (was?.turn !== 'human' || on !== it.handIn);
+        const moved =
+          was !== undefined &&
+          stepOf(was.state) !== stepOf(it.state) &&
+          (again || was.handIn !== it.handIn);
+        const since = asked
+          ? t('boardView.tray.askedSince')
+          : moved
+            ? t('boardView.tray.movedSince')
+            : again
+              ? t('boardView.tray.handedAgain')
+              : undefined;
+        return { id: it.id, from: it.state, on, since };
+      });
     const state = word(b.move.to);
     clearTimeout(idleTimer.current);
     setPhase({ kind: 'run', state, total: order.length, done: 0 });
@@ -443,6 +458,7 @@ export function Tray({
                   key={b.move.to}
                   variant={b.variant === 'primary' ? 'primary' : 'quiet'}
                   size="sm"
+                  disabled={leftOut(b.move).length === count}
                   onClick={() => press(b)}
                 >
                   {b.label}
@@ -491,6 +507,11 @@ export function Tray({
               </Button>
             </div>
           )}
+          {main.some((b) => leftOut(b.move).length > 0) ? (
+            <p className="tsay">
+              {t('boardView.tray.altered', { count: altered.length, ids: altered.join(', ') })}
+            </p>
+          ) : null}
           {notice ? (
             <p className="tsay">
               {notice.say}

@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isClosed, positionOf } from '../core/board/engine.ts';
+import { drawLimit, entryOf, parsedDiff } from '../core/diff-index.ts';
 import { factsKindOf } from '../core/facts.ts';
 import {
   type HandInItem,
@@ -15,9 +17,9 @@ import { changeOf, type Pairing, pairRounds } from '../core/pairing.ts';
 import { blindModulesOf } from '../core/placement.ts';
 import { type EvidenceRecord, selectEvidence } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
-import { evidenceFile } from './evidence.ts';
+import { evidenceFile, isChanged } from './evidence.ts';
 import { factsOf } from './facts.ts';
-import { handInId, newestRound, roundsOfItem } from './hand-in-rounds.ts';
+import { handInId, handInIdOf, newestRound, roundsOfItem } from './hand-in-rounds.ts';
 import { type ItemView, requireItem } from './items.ts';
 import { liveBoardOf } from './next.ts';
 import { noteStage } from './notes.ts';
@@ -54,7 +56,8 @@ const COUNT_LIMIT = 2 * 1024 * 1024;
 
 // The lines a diff adds and removes, counted without parsing it.
 function diffLines(dataDir: string, sha256: string, size: number) {
-  if (size > COUNT_LIMIT) return {};
+  // Nothing is counted of what is no longer the file handed in.
+  if (size > COUNT_LIMIT || isChanged(dataDir, { sha256 })) return {};
   try {
     const text = readFileSync(evidenceFile(dataDir, sha256), 'utf8');
     let plus = 0;
@@ -66,6 +69,31 @@ function diffLines(dataDir: string, sha256: string, size: number) {
     return { plus, minus };
   } catch {
     return {};
+  }
+}
+
+// The files of a diff too large for the review to draw (the views' own limit), each told by its path
+// and its lines. Kept by the diff's bytes, which never change.
+const hugeByDiff = new Map<string, readonly string[]>();
+function hugeFiles(dataDir: string, file: EvidenceRecord): readonly string[] {
+  const limit = drawLimit(file.filename);
+  // As with its lines: nothing is read of what is no longer the file handed in.
+  if (file.kind !== 'diff' || file.size <= limit || isChanged(dataDir, file)) return [];
+  const known = hugeByDiff.get(file.sha256);
+  if (known) return known;
+  try {
+    const { files } = parsedDiff(readFileSync(evidenceFile(dataDir, file.sha256), 'utf8'));
+    const found = files.flatMap((one) => {
+      const { path, size } = entryOf(one, undefined);
+      // A diff of one file is offered whole by the weight of the diff itself.
+      if (size <= limit && files.length > 1) return [];
+      return [`${path}\n${createHash('sha1').update(JSON.stringify(one.hunks)).digest('hex')}`];
+    });
+    hugeByDiff.set(file.sha256, found);
+    return found;
+  } catch {
+    // Freed or unreadable: the review says so itself.
+    return [];
   }
 }
 
@@ -95,11 +123,10 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   const rows = marksOf(ctx, item.id);
   const opened = new Set(openedFiles(ctx, item.id));
   // A file opened in the reader is seen, whatever its copy: by its bytes.
-  const openedKeys = new Set(
-    selectEvidence(ctx.db, item.id)
-      .filter(({ id: file }) => opened.has(file))
-      .map(markKey),
-  );
+  const had = selectEvidence(ctx.db, item.id).filter(({ id: file }) => opened.has(file));
+  const openedKeys = new Set(had.map(markKey));
+  // What the person has had in hand, of any round: every file of the diffs opened or downloaded.
+  const hadHuge = new Set(had.flatMap((file) => hugeFiles(ctx.dataDir, file)));
   const markOf = (file: { id: number; sha256: string }): Mark => {
     const key = markKey(file);
     const said = markIn(rows, key, round);
@@ -112,6 +139,9 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
     const closed = shut(after);
     const change = closed ? 'blind' : before === undefined ? 'new' : changeOf(pair);
     const sized = after.kind === 'diff' ? diffLines(ctx.dataDir, after.sha256, after.size) : {};
+    const unshown = closed
+      ? 0
+      : hugeFiles(ctx.dataDir, after).filter((file) => !hadHuge.has(file)).length;
     return [
       {
         evidence: after.id,
@@ -139,6 +169,7 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
         delta: { bytes: after.size - (was?.size ?? 0), ...sized },
         mark: markOf(after),
         facts: factsOf(ctx, after.sha256, factsKindOf(after.kind, after.filename)),
+        ...(unshown > 0 ? { unshown } : {}),
       },
     ];
   });
@@ -149,7 +180,7 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   return {
     item: item.id,
     ...(stage ? { notes: stage.phase } : {}),
-    handoff: handInId(read),
+    handoff: read ? handInId(read) : handInIdOf(ctx, item),
     round,
     ...(before ? { earlier: before.n } : {}),
     rounds: rounds.map(({ n }) => n),
