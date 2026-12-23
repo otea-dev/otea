@@ -955,7 +955,7 @@ function assertChangedShown(
   const files = unseen.map((file) => `#${file.id} ${file.filename}`).join(', ');
   throw new OteaError(
     'file_changed',
-    `Not approved ${item.id}: ${files} is not the file handed in (what Otea stored was changed afterwards), and this approval does not say you were told. Open ${item.id} again: beside Approve it names the file, and there you can approve all the same or send it back.`,
+    `Not approved ${item.id}: ${files} is not the file handed in (what Otea stored was changed afterwards), and this approval does not say you were told. Reload the page, then open ${item.id} again: beside Approve it names the file, and there you can approve all the same or send it back.`,
   );
 }
 
