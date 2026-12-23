@@ -100,6 +100,26 @@ describe('a notice with the assistant’s panel open', () => {
     page.unmount();
   });
 
+  // 100 ms in, the capsule is still opening: the change of place starts its birth again.
+  it.each([
+    ['opens', false],
+    ['closes', true],
+  ])('still goes by itself when the panel %s while it is being born', async (_, wasOpen) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const pass = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+    const page = mount(<ToastHost />);
+    await openPanel(wasOpen);
+    await send({ msg: 'Respondiste', undo: () => undefined });
+    await pass(100);
+    await openPanel(!wasOpen);
+    await pass(100);
+    expect(notice()?.dataset.place).toBe(wasOpen ? 'bar' : 'panel');
+    await pass(30_000);
+    expect(notice()).toBeNull();
+    vi.useRealTimers();
+    page.unmount();
+  });
+
   it('gives its Deshacer to Alt+Shift+Z from wherever the focus is', async () => {
     const page = mount(<ToastHost />);
     await openPanel(true);
