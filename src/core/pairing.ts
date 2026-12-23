@@ -171,7 +171,8 @@ function pairKind<F extends PairFile>(
   // An earlier diagram whose name is still handed in is that name's and no other's: the person's
   // places are kept by name.
   const handedAgain = new Set(after.map(({ filename }) => filename));
-  const free = (b: F, a: F) => !read || b.filename === a.filename || !handedAgain.has(b.filename);
+  const free = (b: F, a: F) =>
+    b.kind !== 'diagram' || b.filename === a.filename || !handedAgain.has(b.filename);
   const candidates = after
     .flatMap((a, i) => before.map((b, j) => ({ a, b, i, j, ...scoreOf(b, a) })))
     .filter(({ a, b, how }) => (!read || how === 'bytes' || how === 'name') && free(b, a));

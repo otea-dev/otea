@@ -62,6 +62,9 @@ const SHAPES_KEPT = 500;
 const shapes = new Map<string, Shape>();
 
 function shapeOf(project: Files, file: EvidenceRecord): Shape | undefined {
+  // A file freed since it was read reads as freed here too, as it does to any other process.
+  if (project.dataDir === undefined || !existsSync(evidenceFile(project.dataDir, file.sha256)))
+    return undefined;
   // The extension says how it is read; a failed read is tried again the next time.
   const key = `${project.dataDir}\n${file.sha256}\n${extname(file.filename).toLowerCase()}`;
   const kept = shapes.get(key);
@@ -88,7 +91,8 @@ export function withBoxes(project: Files, files: readonly EvidenceRecord[]): Evi
 }
 
 // The versions of each diagram of the item, oldest first, under its newest name: a name the round
-// before did not have, paired with one of its files, is that diagram (core/pairing.ts).
+// before did not have, paired with one of its files, is that diagram (core/pairing.ts). Its history
+// goes with it, so the old name used again later starts one of its own.
 export function diagramChains(
   project: Files,
   itemId: string,
@@ -96,26 +100,34 @@ export function diagramChains(
 ): Map<string, EvidenceRecord[]> {
   const all = selectEvidence(project.db, itemId).filter(({ kind }) => kind === 'diagram');
   const since = rounds.at(-1)?.endedAt ?? '';
-  const groups = [
+  // What each round took, and what waits for the next.
+  const taken = [
     ...rounds.map(({ evidence }) => evidence.filter(({ kind }) => kind === 'diagram')),
     // As a round takes them: what the person attached is theirs, never a version handed in.
     all.filter(({ createdAt, actor }) => createdAt > since && actor.kind !== 'human'),
-  ].filter((group) => group.length > 0);
-  const chainOf = new Map<string, string>();
-  const chain = (name: string) => chainOf.get(name) ?? name;
-  groups.forEach((now, at) => {
-    const before = groups[at - 1];
-    if (!before) return;
-    const names = new Set(before.map(({ filename }) => filename));
-    for (const pair of pairRounds(withBoxes(project, before), withBoxes(project, now))) {
-      const { before: was, after: is } = pair;
-      if (was && is && !names.has(is.filename)) chainOf.set(is.filename, chain(was.filename));
-    }
-  });
+  ];
+  const roundOf = ({ createdAt }: EvidenceRecord) => {
+    const at = rounds.findIndex(({ endedAt }) => createdAt <= endedAt);
+    return at === -1 ? rounds.length : at;
+  };
   const chains = new Map<string, EvidenceRecord[]>();
-  for (const entry of all)
-    chains.set(chain(entry.filename), [...(chains.get(chain(entry.filename)) ?? []), entry]);
-  return new Map([...chains.values()].map((list) => [list.at(-1)?.filename ?? '', list]));
+  let before: EvidenceRecord[] = [];
+  taken.forEach((now, at) => {
+    if (now.length > 0) {
+      const names = new Set(before.map(({ filename }) => filename));
+      for (const pair of pairRounds(withBoxes(project, before), withBoxes(project, now))) {
+        const { before: was, after: is } = pair;
+        const history = was && is && !names.has(is.filename) && chains.get(was.filename);
+        if (!history) continue;
+        chains.delete(was.filename);
+        chains.set(is.filename, history);
+      }
+      before = now;
+    }
+    for (const entry of all.filter((each) => roundOf(each) === at))
+      chains.set(entry.filename, [...(chains.get(entry.filename) ?? []), entry]);
+  });
+  return chains;
 }
 
 export type DiagramRead = {

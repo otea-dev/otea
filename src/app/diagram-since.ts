@@ -1,7 +1,6 @@
 import { type DiagramChange, type DiagramDoc, pairedEdges } from '../core/diagram.ts';
 import { type IdChange, sinceFacts } from '../core/diagram-since.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
-import { joinTransaction } from '../store/database.ts';
 import { type EvidenceRecord, type ItemRecord, selectEvidence } from '../store/queries.ts';
 import { diagramChains, docOfEvidence, type Files, versionBefore } from './diagrams.ts';
 import { evidenceReadPath } from './evidence.ts';
@@ -90,7 +89,8 @@ type Placed = { x: number; y: number; at: string; surface: string | null };
 type Dressed = { look: string; at: string; surface: string | null };
 
 // What the person did to a box is kept by its id: a box followed to another takes its place and its
-// looks, and an arrow named after it its own. The earlier rows stay, for the earlier versions; one
+// looks, and an arrow named after it its own. Under one file name the earlier rows stay, for the
+// earlier versions; under a new name they move to it, so the old name used again starts clean. What
 // the person made on the new drawing is kept.
 function carry(
   project: Project,
@@ -105,48 +105,56 @@ function carry(
   if (due.length === 0) return;
   // Under one name, a row made since the new drawing is on it already: no earlier one to take.
   const until = was === file ? drawn : '9999';
-  joinTransaction(project.db, () => {
-    const placed = project.db.prepare(
-      'SELECT x, y, at, surface FROM diagram_layout WHERE item_id = ? AND file = ? AND node_id = ? AND at <= ?',
-    );
-    const dressed = project.db.prepare(
-      'SELECT look, at, surface FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
-    );
-    // Every row is read before any is written: two arrows that swapped their lines swap their looks.
-    const rows = due.map(({ part, from, to }) => ({
-      part,
-      to,
-      place:
-        part === 'box' ? (placed.get(itemId, was, from, until) as Placed | undefined) : undefined,
-      look: dressed.get(itemId, was, part, from, until) as Dressed | undefined,
-    }));
-    // An id that was another's in the earlier version loses what was that one's.
-    const vacate = project.db.prepare(
-      'DELETE FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
-    );
-    for (const { part, to } of rows)
-      if (was === file && had.has(`${part} ${to}`)) vacate.run(itemId, file, part, to, drawn);
-    const place = project.db.prepare(
-      `INSERT INTO diagram_layout (item_id, file, node_id, x, y, at, surface)
+  const placed = project.db.prepare(
+    'SELECT x, y, at, surface FROM diagram_layout WHERE item_id = ? AND file = ? AND node_id = ? AND at <= ?',
+  );
+  const dressed = project.db.prepare(
+    'SELECT look, at, surface FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
+  );
+  // Every row is read before any is written: two arrows that swapped their lines swap their looks.
+  const rows = due.map(({ part, from, to }) => ({
+    part,
+    to,
+    place:
+      part === 'box' ? (placed.get(itemId, was, from, until) as Placed | undefined) : undefined,
+    look: dressed.get(itemId, was, part, from, until) as Dressed | undefined,
+  }));
+  // An id that was another's in the earlier version loses what was that one's.
+  const vacate = project.db.prepare(
+    'DELETE FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
+  );
+  for (const { part, to } of rows)
+    if (was === file && had.has(`${part} ${to}`)) vacate.run(itemId, file, part, to, drawn);
+  // A new name that had rows from before this drawing had them for another diagram.
+  const tables = ['diagram_layout', 'diagram_look'];
+  if (was !== file)
+    for (const table of tables)
+      project.db
+        .prepare(`DELETE FROM ${table} WHERE item_id = ? AND file = ? AND at <= ?`)
+        .run(itemId, file, drawn);
+  const place = project.db.prepare(
+    `INSERT INTO diagram_layout (item_id, file, node_id, x, y, at, surface)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (item_id, file, node_id)
        DO UPDATE SET x = excluded.x, y = excluded.y, at = excluded.at, surface = excluded.surface
        WHERE excluded.at > diagram_layout.at`,
-    );
-    const look = project.db.prepare(
-      `INSERT INTO diagram_look (item_id, file, part, target, look, at, surface)
+  );
+  const look = project.db.prepare(
+    `INSERT INTO diagram_look (item_id, file, part, target, look, at, surface)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (item_id, file, part, target)
        DO UPDATE SET look = excluded.look, at = excluded.at, surface = excluded.surface
        WHERE excluded.at > diagram_look.at`,
-    );
-    for (const row of rows) {
-      const { part, to } = row;
-      if (row.place)
-        place.run(itemId, file, to, row.place.x, row.place.y, row.place.at, row.place.surface);
-      if (row.look) look.run(itemId, file, part, to, row.look.look, row.look.at, row.look.surface);
-    }
-  });
+  );
+  for (const row of rows) {
+    const { part, to } = row;
+    if (row.place)
+      place.run(itemId, file, to, row.place.x, row.place.y, row.place.at, row.place.surface);
+    if (row.look) look.run(itemId, file, part, to, row.look.look, row.look.at, row.look.surface);
+  }
+  if (was !== file)
+    for (const table of tables)
+      project.db.prepare(`DELETE FROM ${table} WHERE item_id = ? AND file = ?`).run(itemId, was);
 }
 
 // What the newest version of one name did to the one of the round before.
@@ -236,8 +244,11 @@ export function diagramsSince(
 export function carryToHanded(project: Project, itemId: string): void {
   try {
     const item = requireItem(project.db, itemId);
-    const rounds = roundsOfItem(project, item);
+    // The hand-in may have taken the item to another step, such as the person's own.
+    const rounds = roundsOfItem(project, item, 'last');
     const handed = new Set(rounds.at(-1)?.evidence.map(({ id }) => id));
+    // All or nothing inside the hand-in's write: a failure half way leaves no part of the move.
+    project.db.exec('SAVEPOINT diagram_carry');
     for (const versions of diagramChains(project, item.id, rounds).values()) {
       const newest = versions.at(-1) as EvidenceRecord;
       const earlier = handed.has(newest.id) ? versionBefore(versions, rounds) : undefined;
@@ -275,8 +286,14 @@ export function carryToHanded(project: Project, itemId: string): void {
         },
       );
     }
+    project.db.exec('RELEASE diagram_carry');
   } catch {
-    // Handed in already: the boxes stand where Otea draws them.
+    // The hand-in goes through: the boxes stand where Otea draws them.
+    try {
+      project.db.exec('ROLLBACK TO diagram_carry; RELEASE diagram_carry');
+    } catch {
+      // Nothing was begun, or the database gave up the whole write.
+    }
   }
 }
 
