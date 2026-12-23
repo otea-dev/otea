@@ -382,8 +382,42 @@ describe('the second round of a diagram', () => {
 
     inProject((project) =>
       expect(looksOf(project, id, 'flow.mmd').arrows).toEqual({
-        'api->db': { color: 'amber' },
-        'api->db#2': { color: 'rose' },
+        'api->db': { color: 'amber', words: 'writes', among: 2 },
+        'api->db#2': { color: 'rose', words: 'reads', among: 2 },
+      }),
+    );
+  });
+
+  it('a look follows its arrow’s words when another between the same boxes leaves', async () => {
+    await reArrowed(
+      ['reads', 'writes'],
+      (project) => dress(project, { 'api->db#2': { color: 'amber' } }),
+      ['writes'],
+    );
+
+    inProject((project) =>
+      expect(looksOf(project, id, 'flow.mmd').arrows['api->db']).toEqual({
+        color: 'amber',
+        words: 'writes',
+        among: 1,
+      }),
+    );
+  });
+
+  it('a look kept without its arrow’s words is not given to the arrow that takes its place', async () => {
+    await reArrowed(['reads', 'writes'], (project) => dress(project, {}), ['reads', 'writes']);
+    inProject((project) => {
+      dress(project, { 'api->db': { color: 'rose' } });
+      sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'delete, not read' });
+    });
+    await ok('claim', id);
+    await twoArrows('deletes', 'writes');
+    await ok('handoff', id, '--note', 'deletes');
+
+    // Kept, with the words it was chosen for, so the page gives it to no other.
+    inProject((project) =>
+      expect(looksOf(project, id, 'flow.mmd').arrows).toEqual({
+        'api->db': { color: 'rose', words: 'reads', among: 2 },
       }),
     );
   });

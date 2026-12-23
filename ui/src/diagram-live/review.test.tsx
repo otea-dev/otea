@@ -771,6 +771,51 @@ describe('how the diagram looks', () => {
     expect(root.textContent).toContain('Saved. Your diagrams will open like this.');
   });
 
+  // A Mermaid file whose «reads» left: «writes» now answers to the id «reads» had.
+  const counted: DiagramDoc = {
+    ...doc,
+    edges: [{ id: 'api->db', from: 'api', to: 'db', label: 'writes' }],
+  };
+  const dressedWith = async (words: string, among: number) => {
+    const rose = { color: 'rose' as const, line: 'dotted' as const, words, among };
+    const looks: Looks = { boxes: {}, arrows: { 'api->db': rose } };
+    const opened = await open({ changes: [], looks }, {}, counted);
+    const drawn = opened.root.querySelector('.dl-edge[data-id="api->db"]') as Element;
+    return { ...opened, drawn };
+  };
+
+  it('gives an arrow’s look to no other arrow that now has its id', async () => {
+    for (const other of [
+      ['reads', 2],
+      ['writes', 2],
+    ] as const) {
+      const { drawn } = await dressedWith(...other);
+      expect(drawn.getAttribute('data-hue')).toBeNull();
+      expect(drawn.getAttribute('data-line')).toBe('solid');
+      page?.unmount();
+    }
+    const { drawn } = await dressedWith('writes', 1);
+    expect(drawn.getAttribute('data-hue')).toBe('rose');
+    expect(drawn.getAttribute('data-line')).toBe('dotted');
+  });
+
+  it('keeps the arrow’s words with a look, and builds on none kept for another arrow', async () => {
+    const { root, dressed } = await dressedWith('reads', 2);
+
+    await keydown(
+      root.querySelector('.dl-edge[role="button"][data-id="api->db"]') as Element,
+      'Enter',
+    );
+    await press(root.querySelector('[aria-label="Amber"]'));
+    await settle();
+
+    expect(dressed).toEqual([
+      expect.objectContaining({
+        arrows: { 'api->db': { color: 'amber', words: 'writes', among: 1 } },
+      }),
+    ]);
+  });
+
   it('offers no look for a box that is not in the file, whose choice nothing would keep', async () => {
     const { root } = await open({
       changes: [{ change: 'removed', what: 'box', id: 'mq', name: 'Queue' }],
