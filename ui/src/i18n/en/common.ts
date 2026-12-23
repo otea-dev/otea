@@ -390,7 +390,7 @@ export const common = {
   'markup.next': 'Next picture',
   'markup.of': '{n} of {total}',
   'markup.keys':
-    'Arrows move the mark, Alt and arrows resize it, Delete removes it, Enter edits its note.',
+    'Arrows move the mark, Alt and arrows resize it, Delete removes it, Enter edits its note. Escape closes the note and keeps its words.',
   'markup.cannotDraw': 'This picture could not be opened: {name}',
   'markup.notes.label': 'Notes marked on {name}',
   'markup.from.message': 'Marked in your message',
@@ -408,12 +408,21 @@ export const common = {
   'markup.seen.waits': 'Whoever takes this item reads your marks.',
   'markup.seen.unread': 'No agent read your marks.',
   'markup.elsewhere':
-    'These marks changed on another device. Both sets are here: check them, then Done.',
+    'These marks changed on another device. Both versions are here: check them, then Done.',
+  'markup.moved':
+    'The marks on {name} changed on another device. Yours are kept: open that picture to see both.',
+  'markup.closedNotice':
+    'The item closed before your marks on {name} were saved. Your notes are kept on that picture.',
+  'markup.notSaved': 'Not saved',
+  'markup.retry': 'Send again',
+  'markup.seeNotes': 'See the notes',
+  'markup.resend': 'Marks on {name} not saved: send them again',
   'markup.closed.title': 'Marks not saved',
   'markup.closed.why': 'The item closed, so your marks on {name} were not saved.',
   'markup.closed.words': 'Your notes',
   'markup.closed.copy': 'Copy the notes',
   'markup.closed.copied': 'Copied',
+  'markup.closed.copyFailed': 'Could not copy. Select the notes above and copy them.',
   'markup.closed.discard': 'Discard',
   'markup.unsaved': 'Marks not saved on {name}',
 } as const;

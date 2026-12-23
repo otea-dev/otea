@@ -103,7 +103,7 @@ beforeEach(() => {
     if (init.method === 'POST') {
       posted.push({ url: String(url), body: init.body });
       if (served.save) return served.save();
-    } else if (String(url).includes('/file') && served.file) return served.file();
+    } else if (String(url).includes('/file') && served.file) return served.file(String(url));
     else if (String(url).includes('/api/items/T-1?') && served.item)
       return json(200, served.item());
     return json(200, picture());
@@ -117,7 +117,7 @@ const json = (status: number, body: unknown) =>
 // What the server answers where a test needs other than «done».
 let served: {
   save?: (() => Response | Promise<Response>) | undefined;
-  file?: () => Response;
+  file?: (url: string) => Response | Promise<Response>;
   item?: () => unknown;
 } = {};
 const refusal = (status: number, kind: string) =>
@@ -341,6 +341,146 @@ describe('what the person wrote on a stored picture is not lost', () => {
 
     expect(document.body.textContent).toContain('This picture could not be opened: shot.png');
     expect(document.body.textContent).not.toContain('Marks not saved');
+  });
+
+  it('says on the picture that marks were not saved, and sends them again from there', async () => {
+    served.save = () => Promise.reject(new TypeError('offline'));
+    page = show(<ImageSingle evidence={picture({ id: 40, markable: true })} />);
+    expect(one('.zm-unsaved')).toBeNull();
+    await tap('button.zm-stored');
+    await tap('.do-mark');
+    await tap('.do-done');
+    expect(one('.zm-unsaved')?.textContent).toContain('Not saved');
+    // A page opened later says it too, though the picture takes marks.
+    page.unmount();
+    page = show(<ImageSingle evidence={picture({ id: 40, markable: true })} />);
+    await settle();
+    expect(one('.zm-unsaved')).not.toBeNull();
+
+    served.save = () => json(200, picture({ id: 40, marks: STORED, marksVersion: 1 }));
+    await tap('.zm-unsaved');
+    expect(bodyOf(posted.length - 1).marks).toEqual(SENT);
+    expect(one('.zm-unsaved')).toBeNull();
+    expect(one('[role=dialog]')).toBeNull();
+  });
+
+  it('keeps what a closed item refused reachable from the picture', async () => {
+    served.save = () => refusal(409, 'closed');
+    page = show(<Thumbnail first={picture({ id: 41, markable: true })} />);
+    await tap('button.zm-stored');
+    await tap('.do-mark');
+    await serverSays(picture({ id: 41 }));
+    await tap('.do-done');
+    await press(
+      [...document.querySelectorAll('button')].find((b) => b.textContent === 'Close') ?? null,
+    );
+    await later();
+
+    await tap('.zm-unsaved');
+    expect(one<HTMLTextAreaElement>('textarea[readonly]')?.value).toContain('cut here');
+  });
+
+  it('says the marks could not be copied where there is no clipboard', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    served.save = () => refusal(409, 'closed');
+    page = show(<ImageSingle evidence={picture({ id: 42, markable: true })} />);
+    await tap('button.zm-stored');
+    await tap('.do-mark');
+    await tap('.do-done');
+    await press(
+      [...document.querySelectorAll('button')].find((b) => b.textContent === 'Copy the notes') ??
+        null,
+    );
+    await later();
+
+    expect(document.body.textContent).toContain('Could not copy');
+  });
+
+  it('says nothing of another device when the server has what was kept', async () => {
+    served.save = () => Promise.reject(new TypeError('the answer was lost'));
+    page = show(<Thumbnail first={picture({ id: 43, markable: true })} />);
+    await tap('button.zm-stored');
+    await tap('.do-mark');
+    await tap('.do-done');
+    // The save had reached the server.
+    await serverSays(picture({ id: 43, markable: true, marks: STORED, marksVersion: 1 }));
+    await tap('button.zm-stored');
+
+    expect(noted).toBeUndefined();
+    expect(words()).toEqual(['cut here']);
+    await tap('.do-done');
+    expect(posted).toHaveLength(1);
+    expect(one('.zm-unsaved')).toBeNull();
+  });
+});
+
+// What ends late (a slow picture, a refused save) never takes the editor from another picture.
+describe('the editor of a picture being marked', () => {
+  // Each test its own pictures: what the page saved of one is remembered by its id.
+  const two = (a: number) =>
+    show(
+      <>
+        <ImageSingle evidence={picture({ id: a, filename: 'a.png', markable: true })} />
+        <ImageSingle evidence={picture({ id: a + 1, filename: 'b.png', markable: true })} />
+      </>,
+    );
+  const A = 'button.zm-stored[aria-label*="a.png"]';
+  const B = 'button.zm-stored[aria-label*="b.png"]';
+
+  it('is not taken by a picture asked for before, whose file comes late', async () => {
+    let arrive: (response: Response) => void = () => undefined;
+    served.file = (url) =>
+      url.includes('/evidence/50/') ? new Promise((done) => (arrive = done)) : json(200, {});
+    page = two(50);
+    await tap(A);
+    await tap(B);
+    expect(opened?.key).toBe('51');
+    await act(async () => arrive(json(200, {})));
+    await later();
+
+    expect(opened?.key).toBe('51');
+    await tap('.do-done');
+    expect(one('[role=dialog]')).toBeNull();
+  });
+
+  // A's save is answered only once B is open.
+  const refusedLate = async (kind: string, a: number) => {
+    let answer: (response: Response) => void = () => undefined;
+    served.save = () => new Promise((done) => (answer = done));
+    served.item = () => ({
+      id: 'T-1',
+      evidence: [picture({ id: a, filename: 'a.png', marks: OTHER, marksVersion: 5 })],
+      events: [],
+    });
+    page = two(a);
+    await tap(A);
+    await tap('.do-mark');
+    await tap('.do-done');
+    await tap(B);
+    expect(opened?.key).toBe(String(a + 1));
+    await act(async () => answer(refusal(409, kind)));
+    await later();
+  };
+
+  it('is not taken by another picture’s save the server refused as older', async () => {
+    await refusedLate('marks_moved', 52);
+
+    expect(opened?.key).toBe('53');
+    expect(document.body.textContent).toContain('a.png changed on another device');
+    expect(JSON.stringify({ ...localStorage })).toContain('cut here');
+    served.save = undefined;
+    await tap('.do-done');
+    await tap(A);
+    expect(words()).toEqual(['from the phone', 'cut here']);
+  });
+
+  it('is not taken by the words of another picture whose item closed', async () => {
+    await refusedLate('closed', 54);
+
+    expect(opened?.key).toBe('55');
+    expect(one('textarea[readonly]')).toBeNull();
+    expect(document.body.textContent).toContain('before your marks on a.png were saved');
+    expect(JSON.stringify({ ...localStorage })).toContain('cut here');
   });
 });
 

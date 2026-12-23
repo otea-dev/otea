@@ -117,6 +117,41 @@ describe('a marked picture that comes out too large as a PNG', () => {
     ]);
     expect(sent.marks[0]).toEqual(SENT);
   });
+
+  // A JPEG has no transparency: what was see-through would come out black.
+  it('has a white ground under it, not a black one, where it was transparent', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1000, height: 500, close() {} }));
+    const done: string[] = [];
+    const set: Record<string, unknown> = {};
+    const ink = new Proxy(set, {
+      get: (_, name) => () => {
+        if (name === 'fillRect') done.push(`${set.globalCompositeOperation} ${set.fillStyle}`);
+      },
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ink as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((give, type) => {
+      done.push(type ?? '');
+      const blob = new Blob(['drawn'], { type: type ?? 'image/png' });
+      if (type === 'image/png') {
+        Object.defineProperty(blob, 'size', { value: MAX_FILE_BYTES + 1 });
+      }
+      give(blob);
+    });
+    await withMarks([
+      {
+        key: 'a',
+        file: new File(['png'], 'icon.png', { type: 'image/png' }),
+        role: 'single',
+        marking: MARKING,
+      },
+    ]);
+
+    expect(done.slice(done.indexOf('image/png'))).toEqual([
+      'image/png',
+      'destination-over #fff',
+      'image/jpeg',
+    ]);
+  });
 });
 
 describe('the editor over what holds it', () => {

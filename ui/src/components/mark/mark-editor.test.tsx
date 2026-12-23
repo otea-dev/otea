@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PHONE_QUERY } from '../../hooks.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { FileDraft } from '../../intake-files.ts';
 import { type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
@@ -114,6 +115,12 @@ const tap = async (selector: string) => {
   await later();
 };
 const addZone = () => tap('.zm-tools .btn:not(.zm-mark)');
+const pressEscape = async () => {
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  await later();
+};
 const type = (text: string) => typeInto(one('.zm-note textarea'), text);
 const notes = () => marked.at(-1)?.marks.map(({ text }) => text);
 const firstMark = () => marked.at(-1)?.marks[0];
@@ -187,6 +194,24 @@ describe('the mark editor', () => {
     expect(moved?.spot.w).toBeCloseTo(20);
   });
 
+  it('gives the focus to the tool on «Cancel» of a new mark, and on Escape of one', async () => {
+    await open([draft('a')]);
+    await addZone();
+    await tap('.zm-note .rv-composer-acts .btn.quiet');
+    expect(document.activeElement).toBe(one('.zm-mark'));
+
+    await addZone();
+    // In a narrow window the tools are away while a note is written: they take no focus until the
+    // note has gone from the page.
+    const tool = one<HTMLButtonElement>('.zm-mark') as HTMLButtonElement;
+    const focus = tool.focus.bind(tool);
+    tool.focus = () => {
+      if (!one('.zm-board')?.hasAttribute('data-writing')) focus();
+    };
+    await pressEscape();
+    expect(document.activeElement).toBe(tool);
+  });
+
   it('keeps the focus in the editor on the way to another picture', async () => {
     await open([draft('a'), draft('b'), draft('c')]);
     const next = () => one<HTMLButtonElement>('.zm-nav button[aria-label="Next picture"]');
@@ -201,15 +226,7 @@ describe('the mark editor', () => {
 
   it.each([
     ['«Done»', () => tap('.zm-done')],
-    [
-      'Escape',
-      async () => {
-        await act(async () => {
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        });
-        await later();
-      },
-    ],
+    ['Escape', () => pressEscape()],
     ['a press outside', () => tap('.scrim')],
     ['the next picture', () => tap('.zm-nav button[aria-label="Next picture"]')],
   ])('waits for the words still being dictated on %s', async (way, leave) => {
@@ -230,5 +247,65 @@ describe('the mark editor', () => {
       expect(one('.zm-note')).toBeNull();
       expect(closed).toBe(0);
     } else expect(closed).toBe(1);
+  });
+});
+
+// The phone's Back, over a browser history that is a list: its first entry is the page under all.
+describe('the mark editor on the phone’s Back', () => {
+  let entries: unknown[];
+  const back = async () => {
+    await act(async () => window.history.back());
+    await later();
+  };
+
+  beforeEach(() => {
+    entries = [null];
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === PHONE_QUERY,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    vi.spyOn(window.history, 'pushState').mockImplementation((state) => void entries.push(state));
+    vi.spyOn(window.history, 'state', 'get').mockImplementation(() => entries.at(-1));
+    vi.spyOn(window.history, 'back').mockImplementation(() => {
+      setTimeout(() => {
+        if (entries.length > 1) entries.pop();
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+    });
+  });
+
+  it('closes the open note alone, keeping its words, then the editor', async () => {
+    await open([draft('a')]);
+    await addZone();
+    await type('typed');
+    await back();
+
+    expect(one('.zm-note')).toBeNull();
+    expect(notes()).toEqual(['typed']);
+    expect(closed).toBe(0);
+    await back();
+    expect(closed).toBe(1);
+    expect(entries).toHaveLength(1);
+  });
+
+  it('stays over the page while the note waits for dictated words', async () => {
+    await open([draft('a')]);
+    await addZone();
+    await type('typed');
+    voice.owed = ' and said';
+    await back();
+    expect(one('.zm-note')).not.toBeNull();
+    await back();
+    expect(closed).toBe(0);
+    // The page, the editor and the note: the next Back still has them to take.
+    expect(entries).toHaveLength(3);
+
+    await act(async () => voice.write?.());
+    await later();
+    expect(notes()).toEqual(['typed and said']);
+    expect(closed).toBe(0);
+    await back();
+    expect(closed).toBe(1);
   });
 });

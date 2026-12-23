@@ -163,6 +163,10 @@ export async function burned(
   // it goes as a JPEG then, the same pixels.
   if (!whole && type === 'image/png' && blob.size > MAX_FILE_BYTES) {
     type = 'image/jpeg';
+    // A JPEG keeps no transparency: white under it, where it would come out black.
+    g.globalCompositeOperation = 'destination-over';
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, size.w, size.h);
     blob = await encode(type);
     made = name.replace(/\.png$/i, '.jpg');
   }

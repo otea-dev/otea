@@ -58,6 +58,13 @@ function keep(evidence: number, kept: Kept | null): void {
 }
 
 let session: Session | null = null;
+// The open asked for last, while its picture is on the way. What ends late (another picture's
+// file, a refused save) never takes the editor from it, nor from a picture being marked.
+let wanted: { id: number } | null = null;
+const want = (id: number) => {
+  wanted = { id };
+  return wanted;
+};
 // What this page saved, ahead of the item's page reading it again.
 const known = new Map<string, Held>();
 const sending = new Map<string, Held>();
@@ -78,6 +85,7 @@ export const watchMarks = (on: () => void): (() => void) => {
 };
 export const marksVersion = (): number => version;
 export const openSession = (): Session | null => session;
+export const isSaving = (evidence: number): boolean => saving.has(keyOf(evidence));
 
 // What a save on its way holds, else the newer of what the item's page says and what was saved from
 // here.
@@ -119,8 +127,9 @@ function failed(target: Target, error: unknown): void {
 
 const targetOf = ({ id, itemId, filename }: Target): Target => ({ id, itemId, filename });
 
-// Opens the editor on a stored picture with `held`, or with what was not saved of it.
-async function edit(target: Target, held: Held): Promise<void> {
+// Opens the editor on a stored picture with `held`, or with what was not saved of it, unless
+// another open was asked for while its file came.
+async function edit(target: Target, held: Held, asked: { id: number }): Promise<void> {
   const name = target.filename;
   let file: File;
   try {
@@ -128,12 +137,19 @@ async function edit(target: Target, held: Held): Promise<void> {
     if (!response.ok) throw new Error('unreadable');
     file = new File([await response.blob()], name);
   } catch {
+    if (wanted !== asked) return;
+    wanted = null;
     toast({ msg: t('markup.cannotDraw', { name }), id: target.itemId, fail: `marks:${target.id}` });
     return;
   }
+  if (wanted !== asked) return;
+  wanted = null;
   const left = keptOf(target.id);
-  // Made on something older than what is there: both, for the person to choose.
-  const elsewhere = left !== undefined && left.version !== held.version;
+  const moved = left !== undefined && left.version !== held.version;
+  const there = asHeld(held.marks);
+  // Changed by someone else: what is there is neither what these started from nor what they are.
+  // Both, then, for the person to choose.
+  const elsewhere = moved && !alike(there, left.base) && !alike(there, asSent(left.marking));
   const marking = left
     ? elsewhere
       ? both(left.marking, held.marks)
@@ -141,11 +157,10 @@ async function edit(target: Target, held: Held): Promise<void> {
     : held.marks
       ? markingOf(held.marks)
       : undefined;
-  const base = asHeld(held.marks);
   session = {
     state: 'editing',
     ...targetOf(target),
-    base,
+    base: there,
     version: held.version,
     marking: marking ?? { w: 1, h: 1, marks: [] },
     elsewhere,
@@ -156,15 +171,16 @@ async function edit(target: Target, held: Held): Promise<void> {
       ...(marking ? { marking } : {}),
     },
   };
-  if (elsewhere && marking) keepSession(marking);
+  if (moved && marking) keepSession(marking);
   changed();
 }
 
 export async function openStored(evidence: Evidence): Promise<void> {
   const target = targetOf(evidence);
+  const asked = want(target.id);
   // A save on its way is waited for: the editor starts from what it left.
   await saving.get(keyOf(evidence.id));
-  await edit(target, heldOf(evidence));
+  if (wanted === asked) await edit(target, heldOf(evidence), asked);
 }
 
 // What is marked differs from what the editor opened on: kept on the device until it is saved.
@@ -184,6 +200,7 @@ export function markSession(marking: Marking): void {
 
 // The words of marks that can no longer be saved.
 export function showKept(target: Target, marking: Marking): void {
+  wanted = null;
   session = {
     state: 'closed',
     target: targetOf(target),
@@ -192,12 +209,33 @@ export function showKept(target: Target, marking: Marking): void {
   changed();
 }
 
+// A refused save that cannot take the editor is said, and its marks wait on their picture.
+const notice = (target: Target, why: 'markup.moved' | 'markup.closedNotice') =>
+  toast({
+    msg: t(why, { name: target.filename }),
+    id: target.itemId,
+    fail: `marks:${target.id}`,
+  });
+
+const inUse = () => wanted !== null || session !== null;
+
 // The marks changed on another device while these were made: the editor again, with both.
 async function meet(target: Target): Promise<void> {
   const page = await fetchItem(target.itemId, new AbortController().signal);
   const now = page?.evidence.find(({ id }) => id === target.id);
   if (!now) throw new Error(t('markup.cannotDraw', { name: target.filename }));
-  await edit(target, { marks: now.marks, version: now.marksVersion ?? 0 });
+  const held = { marks: now.marks, version: now.marksVersion ?? 0 };
+  known.set(keyOf(target.id), held);
+  // Their own tap on this picture is waiting for the save: it opens with both.
+  if (wanted?.id === target.id) return;
+  if (inUse()) {
+    notice(target, 'markup.moved');
+    return;
+  }
+  const asked = want(target.id);
+  await edit(target, held, asked);
+  // Another picture was asked for while this one's file came.
+  if (wanted !== null) notice(target, 'markup.moved');
 }
 
 async function save(sent: Kept, next: MarksInput | null): Promise<void> {
@@ -212,8 +250,10 @@ async function save(sent: Kept, next: MarksInput | null): Promise<void> {
   } catch (error) {
     sending.delete(keyOf(target.id));
     const kind = error instanceof Refused ? error.kind : undefined;
-    if (kind === 'closed') showKept(target, sent.marking);
-    else if (kind === 'marks_moved') await meet(target).catch((why) => failed(target, why));
+    if (kind === 'closed') {
+      if (inUse()) notice(target, 'markup.closedNotice');
+      else showKept(target, sent.marking);
+    } else if (kind === 'marks_moved') await meet(target).catch((why) => failed(target, why));
     else failed(target, error);
   }
 }
@@ -227,18 +267,31 @@ export function closeSession(): void {
   }
   const { base, version: on, marking } = session;
   const sent: Kept = { ...targetOf(session), base, version: on, marking };
-  const next = asSent(marking);
   session = null;
-  if (alike(next, base)) keep(sent.id, null);
-  else {
-    const key = keyOf(sent.id);
-    sending.set(key, { marks: asShown(next), version: on });
-    const going = save(sent, next).finally(() => {
-      saving.delete(key);
-      changed();
-    });
-    saving.set(key, going);
+  send(sent);
+  changed();
+}
+
+function send(sent: Kept): void {
+  const next = asSent(sent.marking);
+  if (alike(next, sent.base)) {
+    keep(sent.id, null);
+    return;
   }
+  const key = keyOf(sent.id);
+  sending.set(key, { marks: asShown(next), version: sent.version });
+  const going = save(sent, next).finally(() => {
+    saving.delete(key);
+    changed();
+  });
+  saving.set(key, going);
+}
+
+// «Send again», on a picture whose marks were not saved: as they would go from «Done».
+export function resend(evidence: number): void {
+  const left = keptOf(evidence);
+  if (!left || isSaving(evidence)) return;
+  send(left);
   changed();
 }
 

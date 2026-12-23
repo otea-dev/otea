@@ -646,6 +646,29 @@
 .zm-pen .zm-stored:hover .zm-badge {
   box-shadow: 0 0 0 2px var(--you);
 }
+/* Marks that were not saved, over the pencil: said until they are, and the press sends them. */
+.zm-unsaved {
+  position: absolute;
+  right: 4px;
+  bottom: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 4px 8px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 500 12px / 1.3 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.zm-unsaved b {
+  color: var(--warn);
+}
+.figs figure > .zm-pen > .zm-unsaved {
+  bottom: 48px;
+}
 /* As wide as its picture and no more, so the pencil stands on the picture itself. */
 .ev-shot {
   position: relative;

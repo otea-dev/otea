@@ -398,7 +398,7 @@ export const common = {
   'markup.next': 'Imagen siguiente',
   'markup.of': '{n} de {total}',
   'markup.keys':
-    'Las flechas mueven la marca, Alt y las flechas cambian su tamaño, Suprimir la borra, Enter edita su nota.',
+    'Las flechas mueven la marca, Alt y las flechas cambian su tamaño, Suprimir la borra, Enter edita su nota. Escape cierra la nota y conserva lo escrito.',
   'markup.cannotDraw': 'No se pudo abrir esta imagen: {name}',
   'markup.notes.label': 'Notas marcadas en {name}',
   'markup.from.message': 'Marcado en tu mensaje',
@@ -416,12 +416,21 @@ export const common = {
   'markup.seen.waits': 'Quien tome el ítem lee tus marcas.',
   'markup.seen.unread': 'Ningún agente leyó tus marcas.',
   'markup.elsewhere':
-    'Estas marcas cambiaron en otro dispositivo. Están los dos juegos: revísalos y toca Listo.',
+    'Estas marcas cambiaron en otro dispositivo. Están las dos versiones: revísalas y confirma con Listo.',
+  'markup.moved':
+    'Las marcas en {name} cambiaron en otro dispositivo. Las tuyas se conservan: abre esa imagen para ver las dos versiones.',
+  'markup.closedNotice':
+    'El ítem se cerró antes de guardar tus marcas en {name}. Tus notas quedan en esa imagen.',
+  'markup.notSaved': 'Sin guardar',
+  'markup.retry': 'Reintentar',
+  'markup.seeNotes': 'Ver las notas',
+  'markup.resend': 'Marcas en {name} sin guardar: enviarlas otra vez',
   'markup.closed.title': 'Marcas sin guardar',
   'markup.closed.why': 'El ítem se cerró, así que tus marcas en {name} no se guardaron.',
   'markup.closed.words': 'Tus notas',
   'markup.closed.copy': 'Copiar las notas',
   'markup.closed.copied': 'Copiadas',
+  'markup.closed.copyFailed': 'No se pudo copiar. Selecciona las notas de arriba y cópialas.',
   'markup.closed.discard': 'Descartar',
   'markup.unsaved': 'Marcas sin guardar en {name}',
 } satisfies Partial<Catalog>;

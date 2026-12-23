@@ -3,6 +3,7 @@ import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creatures } from '../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../app/context.tsx';
+import { NoteBox } from '../components/annotate/NoteBox.tsx';
 import { NoteCapture } from '../components/NoteCapture.tsx';
 import { ago } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
@@ -654,6 +655,29 @@ describe('a send that waits for a computer that stops answering', () => {
     await pass(1_000);
     expect(posted).toHaveLength(0);
     expect(textBox()?.value).toBe('mundo');
+  });
+});
+
+// The note of the mark editor is saved, not sent: what it says of late words never speaks of
+// sending.
+describe('a note of the mark editor whose words are late', SLOW, () => {
+  it('says it is not saved yet', async () => {
+    const computer = await dictateTo(() => (
+      <NoteBox
+        name="mark:a:new"
+        words={{ label: 'n', placeholder: '', save: 'Guardar', cancel: 'c', remove: 'r' }}
+        where=""
+        keeps
+        onSave={() => undefined}
+        onCancel={() => undefined}
+      />
+    ));
+    computer.made.takes = 12_000;
+    await press($('.rv-composer button[type=submit]'));
+    await pass(SEND_WAIT_MS + 2_000);
+
+    expect(said()).toContain('Aún no se guardó');
+    expect(said()).not.toMatch(/envi/i);
   });
 });
 

@@ -39,15 +39,22 @@ function ClosedWords({ session }: { session: Extract<Session, { state: 'closed' 
   // The last one stays drawn while the dialog leaves.
   const last = useRef(session);
   if (session) last.current = session;
-  const [copied, setCopied] = useState(false);
+  // What came of the last «Copy», of these words.
+  const [copied, setCopied] = useState<{ words: string; done: boolean }>();
   const shown = last.current;
   if (!shown) return null;
   const words = shown.words.map((text, i) => `${i + 1}. ${text}`).join('\n');
+  const done = copied?.words === words ? copied.done : undefined;
   const copy = () => {
-    navigator.clipboard?.writeText(words).then(
-      () => setCopied(true),
-      () => {},
-    );
+    const came = (done: boolean) => setCopied({ words, done });
+    // A page served without HTTPS has no clipboard: said, never silent.
+    const writing = navigator.clipboard?.writeText(words);
+    if (!writing) came(false);
+    else
+      writing.then(
+        () => came(true),
+        () => came(false),
+      );
   };
   return (
     <Dialog open={session !== null} label={t('markup.closed.title')} onClose={closeSession}>
@@ -60,6 +67,7 @@ function ClosedWords({ session }: { session: Extract<Session, { state: 'closed' 
           value={words}
           aria-label={t('markup.closed.words')}
         />
+        {done === false ? <p role="status">{t('markup.closed.copyFailed')}</p> : null}
         <div className="zm-kept-acts">
           <button type="button" className="btn quiet sm" onClick={() => discardKept(shown.target)}>
             {t('markup.closed.discard')}
@@ -69,7 +77,7 @@ function ClosedWords({ session }: { session: Extract<Session, { state: 'closed' 
             {t('common.close')}
           </button>
           <button type="button" className="btn primary sm" onClick={copy}>
-            {t(copied ? 'markup.closed.copied' : 'markup.closed.copy')}
+            {t(done ? 'markup.closed.copied' : 'markup.closed.copy')}
           </button>
         </div>
       </div>

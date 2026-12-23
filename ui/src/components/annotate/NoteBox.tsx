@@ -28,6 +28,7 @@ export function NoteBox({
   leaveRef,
   onKeep,
   maxLength,
+  keeps,
 }: {
   // Names the box for dictation: its item and the place the note is about.
   name: string;
@@ -47,6 +48,8 @@ export function NoteBox({
   leaveRef?: { current: ((then: () => void) => void) | null } | undefined;
   onKeep?: ((text: string) => void) | undefined;
   maxLength?: number | undefined;
+  // The note is saved where it is, never sent: dictation's notices say it so.
+  keeps?: boolean | undefined;
 }) {
   const [text, setText] = useState(existing ?? '');
   const area = useRef<HTMLTextAreaElement>(null);
@@ -66,6 +69,7 @@ export function NoteBox({
   const voice = useDictation({
     field: area,
     box: name,
+    keeps: keeps === true,
     onText: (change) => write(change(held.current)),
   });
   // What the host asked to run once the box's words are kept (`leaveRef`).

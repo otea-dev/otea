@@ -19,6 +19,7 @@ import { useEscape } from '../../kit/escape.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { Dialog } from '../../kit/pop/Dialog.tsx';
 import { reduced } from '../../motion/reduced.ts';
+import { holdBackOnPhone } from '../../phone/back.ts';
 import { useKeyboardInset } from '../../phone/keyboard-inset.ts';
 import { NoteBox } from '../annotate/NoteBox.tsx';
 import type { Grip, Handling, Pin } from '../annotate/Pins.tsx';
@@ -225,10 +226,14 @@ function Board({
       change(marks.map((mark) => (mark.id === id ? { ...mark, text } : mark)));
     return id;
   };
+  // Both once the page has been drawn: in a narrow window the tools are away while a note is
+  // written.
   const focusPin = (id: number) =>
     requestAnimationFrame(() =>
       root.current?.querySelector<HTMLElement>(`[data-pin="${id}"]`)?.focus(),
     );
+  const focusTool = () =>
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.zm-mark')?.focus());
 
   const place = (rect: Rect) => {
     if (!ready) return;
@@ -271,7 +276,7 @@ function Board({
     if (writing?.id === id || id === NEW) setWriting(null);
     if (id !== NEW) change(marks.filter((mark) => mark.id !== id));
     setSaid(t('markup.removed', { n }));
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.zm-mark')?.focus());
+    focusTool();
   };
   const undo = () => {
     const was = history.pop();
@@ -404,13 +409,28 @@ function Board({
   ];
 
   // Escape closes the open note, keeping what it holds; «Cancel» is the way to drop it.
-  useEscape(writing !== null, 'dialog', () => {
+  const closeNote = () => {
     const id = writing?.id;
     settle(() => {
       if (typeof id === 'number') focusPin(id);
-      else root.current?.querySelector<HTMLElement>('.zm-mark')?.focus();
+      else focusTool();
     });
-  });
+  };
+  useEscape(writing !== null, 'dialog', closeNote);
+  // On the phone, Back does as Escape: it closes the note, the editor stays. One taken while the
+  // note still waits for dictated words is held again, so the next never reaches the page under.
+  const closing = useRef(closeNote);
+  closing.current = closeNote;
+  const noteOpen = writing !== null;
+  const [backs, setBacks] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: held again after each Back
+  useEffect(() => {
+    if (!noteOpen) return;
+    return holdBackOnPhone(() => {
+      setBacks((n) => n + 1);
+      closing.current();
+    });
+  }, [noteOpen, backs]);
 
   const step = (by: -1 | 1) => {
     const next = images[index + by];
@@ -573,6 +593,7 @@ function Board({
                   existing={editing?.text}
                   name={`mark:${draft.key}:${writing.id ?? 'new'}`}
                   maxLength={MAX_MARK_CHARS}
+                  keeps
                   leaveRef={leaveBox}
                   onKeep={(text) => {
                     keepNote(text);
@@ -585,6 +606,7 @@ function Board({
                   onCancel={() => {
                     setWriting(null);
                     if (writing.id !== null) focusPin(writing.id);
+                    else focusTool();
                   }}
                   onRemove={writing.id === null ? undefined : () => remove(writing.id as number)}
                 />
