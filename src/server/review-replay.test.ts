@@ -117,6 +117,31 @@ describe('what the phone sends late', () => {
     project.db.close();
   });
 
+  // A tick in the table is a choice made of one hand-in: the list says which.
+  it('lists each item that waits for the person with the hand-in its page shows', async () => {
+    const listed = async () => {
+      const response = await Promise.resolve(
+        server.app.request(
+          '/p/memory-aaaaaa/api/items',
+          { headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE } },
+          { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
+        ),
+      );
+      const items = (await response.json()) as { id: string; handIn?: string }[];
+      return items.find((each) => each.id === 'CRI-1')?.handIn;
+    };
+    handIn();
+    const first = stamp().handoff;
+    expect(await listed()).toBe(first);
+
+    sendBack();
+    expect(await listed()).toBeUndefined();
+    claimItem(project, { id: 'CRI-1', actor: kiln });
+    handIn();
+    expect(stamp().handoff).not.toBe(first);
+    expect(await listed()).toBe(stamp().handoff);
+  });
+
   it('says which of the two a note written now goes to: the work, or the review', () => {
     expect(stamp().phase).toBe('work');
     handIn();

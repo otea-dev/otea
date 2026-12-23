@@ -5,6 +5,7 @@ import { moveItem } from '../../api.ts';
 import { AppTestProvider } from '../../app/context.tsx';
 import { ago, officialType } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
+import { ToastHost } from '../../kit/pop/toast.tsx';
 import { testApp } from '../../shell/test-app.ts';
 import {
   buttonNamed,
@@ -85,7 +86,7 @@ afterEach(() => {
 
 const app = testApp({
   collections: [errores],
-  move: (id, to, reason = '', _toast, choice) => moveItem(id, to, reason, choice),
+  move: (id, to, reason = '', _toast, choice, handIn) => moveItem(id, to, reason, choice, handIn),
 });
 
 const tray = async (ids: string[]) => {
@@ -140,6 +141,65 @@ describe('a bulk move from the tray', () => {
     expect(sent).toEqual([
       { method: 'POST', url: '/api/items/ERR-1/move', body: back },
       { method: 'POST', url: '/api/items/ERR-2/move', body: back },
+    ]);
+  });
+});
+
+// A tick is a choice of what the person saw: an item handed in again since is not approved over
+// their head, the rest go on, and the result says which one and why.
+const ticked = (id: string, handIn: string): Item => ({ ...row(id), handIn });
+let handInAgain = () => undefined as unknown;
+
+function Listed() {
+  const [items, setItems] = useState([ticked('ERR-1', 'a'), ticked('ERR-2', 'b')]);
+  handInAgain = () => setItems([ticked('ERR-1', 'a2'), ticked('ERR-2', 'b')]);
+  return (
+    <Tray
+      items={items}
+      collection={errores}
+      onUntick={() => undefined}
+      onKeep={() => undefined}
+      onClear={() => undefined}
+    />
+  );
+}
+
+describe('a bulk move over what was ticked', () => {
+  const open = async () => {
+    page = mount(
+      <AppTestProvider value={app}>
+        <ToastHost />
+        <Listed />
+      </AppTestProvider>,
+    );
+    await settle();
+    return page.root;
+  };
+
+  it('does not approve one handed in again since it was ticked, and says which and why', async () => {
+    const root = await open();
+    await act(async () => {
+      handInAgain();
+    });
+    await press(buttonNamed(root, 'Aprobar'));
+    await runThrough(2);
+
+    expect(sent).toEqual([
+      { method: 'POST', url: '/api/items/ERR-2/move', body: { handoff: 'b', to: 'fixed' } },
+    ]);
+    expect(document.body.textContent).toContain(
+      'ERR-1 no se movió: llegó una entrega nueva desde que lo marcaste',
+    );
+  });
+
+  it('says of each the hand-in it was ticked on', async () => {
+    const root = await open();
+    await press(buttonNamed(root, 'Aprobar'));
+    await runThrough(2);
+
+    expect(sent.map((one) => one.body)).toEqual([
+      { handoff: 'a', to: 'fixed' },
+      { handoff: 'b', to: 'fixed' },
     ]);
   });
 });
