@@ -12,7 +12,7 @@ import {
 import { type BoardDefinition, guardedBranch } from '../../../../src/core/board/model.ts';
 import { pairRounds } from '../../../../src/core/pairing.ts';
 import { waitsForPerson } from '../../../../src/core/waiting.ts';
-import { evidenceFileUrl, refusalOf } from '../../api.ts';
+import { evidenceFileUrl, ofAnOlderRead, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
@@ -22,6 +22,7 @@ import { Thumb } from '../../components/evidence/Pic.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
+import { ViewBoundary } from '../../components/review/views/ViewBoundary.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
 import { mayTryAgain, TryAgain } from '../../components/TryAgain.tsx';
 import { Unheard } from '../../components/Unheard.tsx';
@@ -42,6 +43,7 @@ import { useSideWord, valueWord } from '../../preset-words.ts';
 import { roundsOf } from '../../rounds.ts';
 import type { Evidence, ItemView, TypeView } from '../../types.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
+import { takesWork } from '../board/tray.ts';
 import { Acts, type ActsMode } from './Acts.tsx';
 import { Body, type Sec } from './Body.tsx';
 import { evidenceGaps, type EvidenceGaps as Gaps } from './board-item.ts';
@@ -51,9 +53,17 @@ import type { Facts } from './facts.ts';
 import { resumedToastOf, toastOf } from './frame.ts';
 import { type MoveChoice, type MovePlan, moveSaysOf, otherMoves } from './moves.ts';
 import { AnchorPicker, countWords, Thread } from './NotesThread.tsx';
+import {
+  draftKeyOf,
+  draftStore,
+  dropDraft,
+  keepDraft,
+  pickDraftKeyOf,
+  readDraft,
+} from './note-draft.ts';
 import type { ItemNote } from './notes.ts';
 import { PhoneDiffFiles } from './PhoneDiff.tsx';
-import { PickForm, type PickMade } from './PickForm.tsx';
+import { type KeptPick, PickForm, type PickMade } from './PickForm.tsx';
 import {
   compareFiles,
   deliveredOf,
@@ -83,6 +93,9 @@ import { deliveryOf } from './v2/parts.ts';
 // the bottom at 48 px. Devolver… opens a sheet from below with the note focused; it leaves the way
 // it came. An item that is not on your turn is read only: the stuck one keeps Retomar and
 // Reasignar, one an agent set aside keeps Retomar, nothing closes or discards it here.
+
+// The notices that stand in the dock, with Aprobar; the rest stand in the page above it.
+const inDock = (n: ReviewNotice) => n.key === 'advice' || n.key === 'altered';
 
 // A part of the item an agent filled in, by the board's part id.
 export type WorkedSec = Sec & { ref: string };
@@ -129,7 +142,7 @@ type PhoneItemProps = {
   // send-back, what its status says while Aprobar asks, and a round that only merges main in.
   bar?:
     | {
-        unseen: { n: number; total: number } | undefined;
+        unseen: { n: number; total: number; unshown?: number } | undefined;
         required: number;
         notes: number;
         asking: string | undefined;
@@ -399,13 +412,14 @@ function Files({
                       {fileRow(e)}
                     </div>
                   ) : (
-                    <PhoneDiffFiles
-                      key={`diff-${e.id}`}
-                      evidence={e}
-                      extra={mark(e)}
-                      fallback={<div className="p-files">{fileRow(e)}</div>}
-                      onOpen={() => onRead(e.id)}
-                    />
+                    <ViewBoundary key={`diff-${e.id}`} after={[e]}>
+                      <PhoneDiffFiles
+                        evidence={e}
+                        extra={mark(e)}
+                        fallback={<div className="p-files">{fileRow(e)}</div>}
+                        onOpen={() => onRead(e.id)}
+                      />
+                    </ViewBoundary>
                   ),
                 )}
             </div>
@@ -783,7 +797,8 @@ function CompareView({
   );
 }
 
-type Asking = { choice: MoveChoice; open: boolean };
+// `on`: the hand-in on screen at the press, which goes with the words however long they take.
+type Asking = { choice: MoveChoice; open: boolean; on: string | undefined };
 
 export function PhoneItem(p: PhoneItemProps) {
   const app = useApp();
@@ -853,9 +868,6 @@ export function PhoneItem(p: PhoneItemProps) {
   const branchNotices = p.technicalNotices ?? 0;
   const cardOrder = deliveryOf({ item, type: p.type }).parts.map(({ entry }) => entry.id);
 
-  // The sheet counts what is left unseen once: the desk's bar and this dock say the same «N de M».
-  const unseen = { unopened: p.bar?.unseen?.n ?? 0, total: p.bar?.unseen?.total ?? 0 };
-
   const [details, setDetails] = useState(false);
   // What was asked stands open when there is no round yet or the round before was answered with a
   // request of the person's: that is what the delivery is read against.
@@ -888,21 +900,32 @@ export function PhoneItem(p: PhoneItemProps) {
     return lands?.byOtea === true && lands.lands !== undefined && lands.unchanged !== true;
   };
   const [pickOpen, setPickOpen] = useState(false);
+  // The hand-in the pick's sheet was opened on, held until it is left: the sheet covers the page,
+  // so nothing that comes in under it was seen.
+  const [pickHeld, setPickHeld] = useState<{ on: string | undefined } | null>(null);
+  const pickWords = useRef<KeptPick | null>(null);
   const pickBtn = useRef<HTMLButtonElement>(null);
   // Opened from Triage to pick: the sheet opens as soon as the pick is known.
   useEffect(() => {
-    if (picking && takePick(item.id)) setPickOpen(true);
-  }, [picking, item.id]);
+    if (!picking || !takePick(item.id)) return;
+    setPickHeld({ on: item.handIn });
+    setPickOpen(true);
+  }, [picking, item.id, item.handIn]);
   const leave = notesDock(p.mode, app.session.canWrite) ? p.notes?.leave : undefined;
   // The dock keeps Aprobar when something holds it back: off, with the reason.
   const held = dock && !primary && plan.primary?.blocked ? plan.primary : null;
   const docked = (dock && (primary || sendback || picking || held)) || !!leave;
   const [asking, setAsking] = useState<Asking | null>(null);
   const [refusal, setRefused] = useState('');
+  // Refused for what the box was begun on: it offers the way to what is new.
+  const [old, setOld] = useState(false);
   // Aprobar with a group short is asked once, here and in the review (the sheet's caution); its line
   // shows where a refusal does.
   const { careful } = p;
   const refused = refusal || careful.line;
+  // A sheet over the page: what stands under it is not on screen, so it names no file there.
+  const covered = pickOpen || !!asking?.open;
+  const altered = (p.notices ?? []).filter((n) => n.key === 'altered');
   // The question in Aprobar's label settles back after a few seconds (and when the focus leaves).
   // biome-ignore lint/correctness/useExhaustiveDependencies: one timer for each question asked
   useEffect(() => {
@@ -970,19 +993,62 @@ export function PhoneItem(p: PhoneItemProps) {
   const roundNotes = leave ? (p.notes?.of(leave.round) ?? []) : [];
   const noteWords = countWords(roundNotes);
 
-  const make = (c: MoveChoice, reason = '', made?: PickMade) => {
+  // A move on its way: its box stands until the server answers, and takes no second send.
+  const [sending, setSending] = useState(false);
+  // Whether it went.
+  const make = (c: MoveChoice, reason = '', made?: PickMade, on?: string): Promise<boolean> => {
     const kind = c.deliver ? 'deliver' : c.move.closes === 'done' ? 'close' : c.kind;
     const choice = made
       ? { option: made.option, ...(made.comment ? { comment: made.comment } : {}) }
       : undefined;
-    app
-      .move(item.id, c.move.to, reason, toastOf(kind, item.title, word(c.move.to)), choice)
-      .then(() => p.onClose())
-      .catch((error: unknown) => setRefused(refusalOf(error, t('sheet.refused'))));
+    setRefused('');
+    setOld(false);
+    setSending(true);
+    return app
+      .move(
+        item.id,
+        c.move.to,
+        reason,
+        toastOf(kind, item.title, word(c.move.to)),
+        choice,
+        made ? made.on : on,
+      )
+      .then(
+        () => {
+          if (made) dropDraft(draftStore(), pickDraftKeyOf(item.id));
+          p.onClose();
+          return true;
+        },
+        (error: unknown) => {
+          if (made) keepDraft(draftStore(), pickDraftKeyOf(item.id), made.comment);
+          setRefused(refusalOf(error, t('sheet.refused')));
+          setOld(ofAnOlderRead(error));
+          return false;
+        },
+      )
+      .finally(() => setSending(false));
   };
   const ask = (c: MoveChoice) => {
-    setText('');
-    setAsking({ choice: c, open: true });
+    // Words a refusal kept come back.
+    setText(readDraft(draftStore(), draftKeyOf(item.id, c.move.to)));
+    setRefused('');
+    setOld(false);
+    setAsking({ choice: c, open: true, on: item.handIn });
+  };
+  const closePick = () => {
+    // The words stay for the next opening only when the press was refused.
+    if (old) setRefused('');
+    else if (!refusal) pickWords.current = null;
+    setPickHeld(null);
+    setOld(false);
+    setPickOpen(false);
+  };
+  // The box is closed: the page under it, from its head, where what is new stands.
+  const seeNew = () => {
+    setRefused('');
+    setOld(false);
+    const root = p.rootRef as { current: HTMLDivElement | null } | undefined;
+    requestAnimationFrame(() => root?.current?.scrollIntoView?.({ block: 'start' }));
   };
   // Keys held down and the clicks of a double-tap are no second press of a held move.
   const keys = useHeldKey();
@@ -1002,9 +1068,12 @@ export function PhoneItem(p: PhoneItemProps) {
   const bare = asking?.choice.kind === 'sendback' && !!p.notes?.review?.commented;
   const commentCount = p.notes?.review?.count ?? 0;
   const send = () => {
-    if (!asking?.open || (!text.trim() && !bare)) return;
-    setAsking({ ...asking, open: false });
-    make(asking.choice, text.trim());
+    if (!asking?.open || sending || (!text.trim() && !bare)) return;
+    const key = draftKeyOf(item.id, asking.choice.move.to);
+    void make(asking.choice, text.trim(), undefined, asking.on).then((went) => {
+      if (went) dropDraft(draftStore(), key);
+      else keepDraft(draftStore(), key, text);
+    });
   };
   const submit = voice.sends(send);
   const submitNote = noteVoice.sends(sendNote);
@@ -1076,6 +1145,7 @@ export function PhoneItem(p: PhoneItemProps) {
       notesOpen={null}
       onNotes={() => undefined}
       back={p.back}
+      notices={p.notices}
     />
   );
   return (
@@ -1315,8 +1385,9 @@ export function PhoneItem(p: PhoneItemProps) {
             {primary || picking ? (
               <ReviewNotices
                 item={item.id}
-                notices={(p.notices ?? []).filter((n) => n.key !== 'advice')}
+                notices={(p.notices ?? []).filter((n) => !inDock(n))}
                 className="p-rvn"
+                covered={covered}
               />
             ) : null}
             {/* What Aprobar does, in the page just above the dock: kept inside it, three lines of the
@@ -1343,9 +1414,10 @@ export function PhoneItem(p: PhoneItemProps) {
               {primary || picking ? (
                 <ReviewNotices
                   item={item.id}
-                  notices={(p.notices ?? []).filter((n) => n.key === 'advice')}
+                  notices={(p.notices ?? []).filter(inDock)}
                   className="p-rvn p-rvn-dock"
                   holds
+                  covered={covered}
                 />
               ) : null}
               {primary || picking || held ? (
@@ -1395,7 +1467,12 @@ export function PhoneItem(p: PhoneItemProps) {
                     className="btn primary"
                     aria-haspopup="dialog"
                     aria-expanded={pickOpen}
-                    onClick={() => setPickOpen(true)}
+                    onClick={() => {
+                      setRefused('');
+                      setOld(false);
+                      setPickHeld({ on: item.handIn });
+                      setPickOpen(true);
+                    }}
                   >
                     {t('pick.open')}
                   </button>
@@ -1417,15 +1494,6 @@ export function PhoneItem(p: PhoneItemProps) {
               ) : null}
               {/* Aprobar off: the reason stands in the dock, beside the button. The notices stay in the
               page above it and in the dock, said in words, as the invariant asks. */}
-              {(primary || picking) && unseen.unopened > 0 && !refused ? (
-                <p className="hint unseen visually-hidden">
-                  {t('phone.r.unopened', {
-                    count: unseen.total,
-                    n: unseen.unopened,
-                    total: unseen.total,
-                  })}
-                </p>
-              ) : null}
               {refused ? (
                 <p className="hint warn visually-hidden" role="alert">
                   {refused}
@@ -1553,17 +1621,23 @@ export function PhoneItem(p: PhoneItemProps) {
             title={t('pick.label')}
             className="p-sb p-pick"
             from={() => pickBtn.current}
-            onClose={() => setPickOpen(false)}
+            onClose={closePick}
           >
             <div data-i="">
               <PickForm
                 pick={picking.pick}
                 ways={picking.ways}
-                onChoose={(way, made) => {
-                  setPickOpen(false);
+                handIn={item.handIn}
+                holds={pickHeld ?? undefined}
+                kept={pickWords}
+                draftKey={pickDraftKeyOf(item.id)}
+                onChoose={(way, made, by) => {
+                  if (sending) return false;
                   const no = p.refuse?.(way);
                   if (no) setRefused(no);
-                  else make(way, '', made);
+                  else if (careful.press(way, by)) return false;
+                  else void make(way, '', made);
+                  return undefined;
                 }}
                 says={(way, option) => {
                   const s = moveSaysOf(way, {
@@ -1578,7 +1652,31 @@ export function PhoneItem(p: PhoneItemProps) {
                     </p>
                   );
                 }}
-              />
+              >
+                {/* The dock is under this sheet: what it says of the files is said here too. */}
+                <ReviewNotices item={`${item.id}~pick`} notices={altered} />
+                {p.bar?.unseen?.unshown ? (
+                  <p className="said">{t('iv2.unshown', { count: p.bar.unseen.unshown })}</p>
+                ) : null}
+                {refused ? (
+                  <p className="said warn" role="alert">
+                    {refused}
+                  </p>
+                ) : null}
+                {old ? (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      // Closed with the words kept.
+                      setPickHeld(null);
+                      setPickOpen(false);
+                      seeNew();
+                    }}
+                  >
+                    {t('sheet.seeNew')}
+                  </Button>
+                ) : null}
+              </PickForm>
             </div>
           </BottomSheet>
         ) : null}
@@ -1618,6 +1716,27 @@ export function PhoneItem(p: PhoneItemProps) {
             onKeyDown={(e) => sendsOnCtrlEnter(e, submit)}
           />
           {voice.box}
+          {asking && takesWork(asking.choice.move) ? (
+            <ReviewNotices item={`${item.id}~reason`} notices={altered} />
+          ) : null}
+          {refusal ? (
+            <p className="said warn" role="alert">
+              {refusal}
+            </p>
+          ) : null}
+          {old && asking ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                voice.cancel();
+                keepDraft(draftStore(), draftKeyOf(item.id, asking.choice.move.to), text);
+                setAsking({ ...asking, open: false });
+                seeNew();
+              }}
+            >
+              {t('sheet.seeNew')}
+            </Button>
+          ) : null}
           <div className="p-sb-acts" data-i="">
             <Button
               variant="quiet"
@@ -1631,7 +1750,7 @@ export function PhoneItem(p: PhoneItemProps) {
             {voice.button}
             <Button
               variant="primary"
-              disabled={(!text.trim() && !bare && !voice.listening) || voice.closing}
+              disabled={(!text.trim() && !bare && !voice.listening) || voice.closing || sending}
               onClick={submit}
             >
               {voice.closing

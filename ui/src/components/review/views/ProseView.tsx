@@ -1,7 +1,7 @@
 import { createElement, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { readDiff, unifiedOf } from '../code-diff.ts';
 import { useReview } from '../context.tsx';
-import type { ReviewItem } from '../model.ts';
+import { earlierKey, type ReviewItem } from '../model.ts';
 import type { Anchor, ReviewNote } from '../notes.ts';
 import { type MdNode, type ProseBlock, redline } from '../redline.ts';
 import { textPlace } from '../stale.ts';
@@ -121,8 +121,8 @@ export function ProseView({ item }: { item: ReviewItem }) {
   const differs = !!ready && ready.before !== undefined && ready.before !== ready.after;
   const rounded = diff ? Math.round(diff.changedShare * 100) : 0;
   const share = rounded === 0 && differs ? '<1' : String(rounded);
-  // With nothing to set it against: freed, it is not new.
-  const alone = rv(item.beforeFreed ? 'earlier.freed' : 'state.new');
+  // With nothing to set it against: freed or changed, it is not new.
+  const alone = rv(earlierKey(item));
   // One idea for the rail; «sin cambios» only of the same bytes' words, never of what is not drawn.
   const label = !diff
     ? ''

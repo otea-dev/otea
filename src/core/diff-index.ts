@@ -17,6 +17,8 @@ export type DiffEntry = {
   additions: number;
   deletions: number;
   hunks: number;
+  // The characters of its lines in the patch, both sides: a review draws no file past a size.
+  size: number;
   generated: boolean;
   why?: GeneratedWhy;
   // It has no lines to show: git says only that its bytes differ.
@@ -137,6 +139,10 @@ export function entryOf(file: DiffFile, attributes?: Attributes): DiffEntry {
     additions: file.additions,
     deletions: file.deletions,
     hunks: file.hunks.length,
+    size: file.hunks.reduce(
+      (sum, hunk) => hunk.lines.reduce((n, line) => n + line.text.length + 1, sum),
+      0,
+    ),
     generated: why !== undefined,
     ...(why === undefined ? {} : { why }),
     ...(isBinary(file) ? { binary: true as const } : {}),
@@ -207,3 +213,11 @@ export function diffTotals(
     generated: page.generated,
   };
 }
+
+// The most of a text file the review draws. Past it the page stops for seconds at a time (20 MB of
+// Markdown held a desk for two and a half minutes, and four such files closed a phone's tab), so it
+// is not asked for: the view says so and offers the whole file. JSON, prose and a diagram are worked
+// out whole before anything shows, and bear less than a table or a source file.
+const WHOLE = /\.(json|md|markdown|mmd|mermaid)$/i;
+export const drawLimit = (filename: string): number =>
+  WHOLE.test(filename) ? 512 * 1024 : 2 * 1024 * 1024;

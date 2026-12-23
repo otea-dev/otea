@@ -1,8 +1,8 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useContext, useEffect } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { Icon, type IconName } from '../../../kit/Icon.tsx';
 import type { Evidence } from '../../../types.ts';
-import { useReview } from '../context.tsx';
+import { ReviewContext, useReview } from '../context.tsx';
 import { rv } from '../words.ts';
 
 // The one state of a file that cannot be shown (freed, not readable): what it is, why, and what can
@@ -16,9 +16,10 @@ export function CantShow({
   action,
   banner = false,
   kind = 'failed',
+  broke,
 }: {
-  // The file that is not shown.
-  file: number;
+  // The file that is not shown; none where there is no file to name.
+  file?: number | undefined;
   icon?: IconName;
   title: string;
   why: string;
@@ -26,9 +27,14 @@ export function CantShow({
   // Said over what can still be drawn, not in its place.
   banner?: boolean;
   kind?: 'failed' | 'freed' | 'other';
+  // Its view threw (ViewBoundary): the mark the checks look for. `stale`: the server moved on.
+  broke?: 'broke' | 'stale' | undefined;
 }) {
-  const { cannot } = useReview();
-  useEffect(() => cannot?.(file), [cannot, file]);
+  // None where the file is read outside a review.
+  const cannot = useContext(ReviewContext)?.cannot;
+  useEffect(() => {
+    if (file !== undefined) cannot?.(file);
+  }, [cannot, file]);
   return (
     <div
       className="rv-cant"
@@ -36,6 +42,7 @@ export function CantShow({
       role={kind === 'failed' ? 'alert' : 'status'}
       data-kind={kind}
       data-banner={banner ? 'true' : undefined}
+      data-view-failed={broke}
     >
       <span className="rv-cant-mark" aria-hidden="true">
         <Icon name={icon} />
@@ -50,10 +57,24 @@ export function CantShow({
 }
 
 // A file too large to draw here: said, with the whole of it to open, and the earlier one's too.
-export function TooLarge({ after, before }: { after: Evidence; before?: Evidence | undefined }) {
+export function TooLarge({
+  after,
+  before,
+  onGet,
+}: {
+  after: Evidence;
+  before?: Evidence | undefined;
+  // A download is counted as having the file, and the card says so.
+  onGet?: ((evidence: number) => void) | undefined;
+}) {
   const fileUrl = useFileUrl();
   const link = (file: Evidence, word: string) => (
-    <a className="btn quiet sm" href={fileUrl(file)} download={file.filename}>
+    <a
+      className="btn quiet sm"
+      href={fileUrl(file)}
+      download={file.filename}
+      onClick={() => onGet?.(file.id)}
+    >
       {word}
     </a>
   );
@@ -65,7 +86,10 @@ export function TooLarge({ after, before }: { after: Evidence; before?: Evidence
         kind="other"
         icon="attach"
         title={rv('cant.large.title')}
-        why={rv('cant.large.why', { name: after.filename, mb: megabytes(after, before) })}
+        why={rv(onGet ? 'cant.large.diff.why' : 'cant.large.why', {
+          name: after.filename,
+          mb: megabytes(after, before),
+        })}
         action={
           <div className="rv-cant-acts">
             {link(after, rv('cant.large.open'))}

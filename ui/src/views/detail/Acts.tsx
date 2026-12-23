@@ -25,7 +25,14 @@ import { closerOf, type Facts } from './facts.ts';
 import { reopenedToastOf, resumedToastOf, stuckToastOf, toastOf } from './frame.ts';
 import { decisionHeld, dropDecision, holdDecision, keepFocusFrom } from './item-motion.ts';
 import { type Lands, type MoveChoice, type MovePlan, moveSaysOf } from './moves.ts';
-import { answerDraftKeyOf, draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
+import {
+  answerDraftKeyOf,
+  draftStore,
+  dropDraft,
+  keepDraft,
+  pickDraftKeyOf,
+  readDraft,
+} from './note-draft.ts';
 import { PickForm, type PickMade } from './PickForm.tsx';
 import type { Pick } from './pick.ts';
 import { ReviewNotices } from './ReviewNotices.tsx';
@@ -93,15 +100,15 @@ type ActsProps = {
   // While an agent does the step: «Dejar una nota» in the receipt's place, and the line that says
   // what it does.
   note?: LeaveNote | undefined;
-  // Under the moves, when files of the round were not opened in the reader: one line, never a
+  // Under the moves, when review comments would stay as notes of the round: one line, never a
   // hold on Aprobar.
-  unopened?: string | undefined;
+  staying?: string | undefined;
   // Beside Aprobar: what the person should know before it (the attached diff is not what lands,
   // what the assistant advised). Advice and warnings, never a hold on the move.
   notices?: readonly ReviewNotice[] | undefined;
   // The redesigned page's decision bar (harness only): the files of the round not opened yet, and a
   // note that stands with the notices (a round that only merges main in).
-  unseen?: { n: number; total: number } | undefined;
+  unseen?: { n: number; total: number; unshown?: number } | undefined;
   barExtra?: ReactNode;
   // The notes left while reviewing, which go with no send-back.
   barNotes?: number | undefined;
@@ -239,7 +246,7 @@ export function Acts({
   warning = '',
   back,
   note,
-  unopened,
+  staying,
   notices,
   unseen,
   barExtra,
@@ -269,7 +276,17 @@ export function Acts({
   const answerKey = answerDraftKeyOf(item.id);
   const [free, setFreeText] = useState(() => readDraft(draftStore(), answerKey));
   useEffect(() => setFreeText(readDraft(draftStore(), answerKey)), [answerKey]);
+  // The hand-in on screen when the answer was begun, for one that goes as a move: typing it takes
+  // a while, and a later hand-in is not what was answered.
+  const begun = useRef<{ key: string; on: string | undefined } | null>(null);
+  const beganTyping = () => {
+    if (begun.current?.key !== answerKey) begun.current = { key: answerKey, on: item.handIn };
+  };
   const setFree = (text: string) => {
+    // Erased with no option picked, nothing is begun any more: the next words are of what is shown
+    // then.
+    if (text === '' && !opt) begun.current = null;
+    else beganTyping();
     setFreeText(text);
     keepDraft(draftStore(), answerKey, text);
   };
@@ -296,12 +313,14 @@ export function Acts({
     // another box.
     box: `answer:${item.id}:${item.asks?.question ?? item.state}`,
     disabled: !app.phone,
-    onText: (change) =>
+    onText: (change) => {
+      beganTyping();
       setFreeText((was) => {
         const next = change(was);
         keepDraft(draftStore(), answerKey, next);
         return next;
-      }),
+      });
+    },
   });
   const agent = facts.agent;
   const says = (c: MoveChoice | null) =>
@@ -318,8 +337,12 @@ export function Acts({
   const [refused, setRefused] = useState<{ k: string; text: string } | null>(null);
   // A refusal stands until the item changes (a field filled, a move).
   const refusalKey = `${item.id}:${item.state}:${item.updatedAt}`;
+  // A move on its way takes no second send.
+  const going = useRef(false);
   // A move Otea refuses says so in the page's words, never as an error nobody sees.
   const make = (c: MoveChoice, reason = '', made?: PickMade) => {
+    if (going.current) return;
+    going.current = true;
     const kind = c.deliver
       ? 'deliver'
       : c.move.closes === 'done' && c.kind !== 'own'
@@ -330,8 +353,26 @@ export function Acts({
       ? { option: made.option, ...(made.comment ? { comment: made.comment } : {}) }
       : undefined;
     app
-      .move(item.id, c.move.to, reason, toastOf(kind, item.title, word(c.move.to)), choice)
-      .catch((error: unknown) => setRefused({ k, text: refusalOf(error, t('sheet.refused')) }));
+      .move(
+        item.id,
+        c.move.to,
+        reason,
+        toastOf(kind, item.title, word(c.move.to)),
+        choice,
+        made?.on,
+      )
+      .then(
+        () => {
+          if (made) dropDraft(draftStore(), pickDraftKeyOf(item.id));
+        },
+        (error: unknown) => {
+          if (made) keepDraft(draftStore(), pickDraftKeyOf(item.id), made.comment);
+          setRefused({ k, text: refusalOf(error, t('sheet.refused')) });
+        },
+      )
+      .finally(() => {
+        going.current = false;
+      });
   };
   const refusedNow = (refused?.k === refusalKey ? refused.text : '') || warning;
   // Keys held down and the clicks of a double-click are no second press of a held move.
@@ -483,6 +524,13 @@ export function Acts({
                     if (warning && !e.currentTarget.contains(e.relatedTarget as Node)) settle?.();
                   }}
                 >
+                  {/* A changed file is named where Aprobar is pinned, as in the phone's dock: the
+                      page's own notice can be a screen away. */}
+                  <ReviewNotices
+                    item={`${item.id}~pinned`}
+                    notices={(notices ?? []).filter((n) => n.key === 'altered')}
+                    className="iv2-b-changed"
+                  />
                   <BarStatus
                     item={item.id}
                     notes={barNotes}
@@ -519,7 +567,7 @@ export function Acts({
           : null}
         <SaysLine text={says(pointed ?? first)} />
         <ReviewNotices item={item.id} notices={notices ?? []} />
-        {unopened && !refusedNow ? <p className="said unseen">{unopened}</p> : null}
+        {staying && !refusedNow ? <p className="said">{staying}</p> : null}
         {refusedNow ? (
           // The bar says what was asked; this alert is for a screen reader, and for a refusal of the page.
           <p
@@ -543,10 +591,14 @@ export function Acts({
       <PickForm
         pick={pick.pick}
         ways={pick.ways}
-        onChoose={(way, made) => {
+        handIn={item.handIn}
+        draftKey={pickDraftKeyOf(item.id)}
+        onChoose={(way, made, by) => {
           const no = refuse?.(way);
           if (no) setRefused({ k: refusalKey, text: no });
+          else if (ask?.(way, by)) return false;
           else make(way, '', made);
+          return undefined;
         }}
         says={(way, option) => {
           const line = says(way);
@@ -562,7 +614,17 @@ export function Acts({
           </div>
         ) : null}
         <ReviewNotices item={item.id} notices={notices ?? []} />
-        {unopened && !refusedNow ? <p className="said unseen">{unopened}</p> : null}
+        {/* No decision bar here: what was not seen is said once, in the bar's words, and the
+            question asked on a press takes its place. */}
+        {unseen && unseen.n > 0 && !refusedNow ? (
+          <p className="said">
+            {t('iv2.short.unseen', { n: unseen.n, total: unseen.total, count: unseen.total })}
+          </p>
+        ) : null}
+        {unseen?.unshown && !refusedNow ? (
+          <p className="said">{t('iv2.unshown', { count: unseen.unshown })}</p>
+        ) : null}
+        {staying && !refusedNow ? <p className="said">{staying}</p> : null}
         {refusedNow ? (
           <p className="said warn" role="alert">
             {refusedNow}
@@ -619,8 +681,17 @@ export function Acts({
       // answered by sending it back with it.
       if (item.asks) return answerWith({ text: answer });
       if (back) holdDecision(item, qa.current, {});
+      const on = begun.current?.key === answerKey ? begun.current.on : item.handIn;
+      begun.current = null;
       const sent = back
-        ? app.move(item.id, back.move.to, answer, toastOf('answer', item.title, '', answer))
+        ? app.move(
+            item.id,
+            back.move.to,
+            answer,
+            toastOf('answer', item.title, '', answer),
+            undefined,
+            on,
+          )
         : Promise.reject(new Error('no way to answer'));
       sent.then(() => dropDraft(draftStore(), answerKey), refusedBy);
     };
@@ -653,7 +724,11 @@ export function Acts({
                     type="button"
                     className={opt === label ? 'opt on' : 'opt'}
                     aria-pressed={opt === label}
-                    onClick={() => setOpt(opt === label ? null : label)}
+                    onClick={() => {
+                      // An option picked is a decision on what is shown now.
+                      begun.current = { key: answerKey, on: item.handIn };
+                      setOpt(opt === label ? null : label);
+                    }}
                   >
                     {label}
                   </button>
@@ -673,6 +748,7 @@ export function Acts({
                   data-rec={recommended === i + 1 ? '' : undefined}
                   onClick={() => {
                     if (!words.includes(i + 1)) return answerWith({ option: i + 1 });
+                    begun.current = null;
                     setFree(`${text} — `);
                     freeBox.current?.focus();
                   }}
@@ -746,6 +822,11 @@ export function Acts({
             </p>
           ) : null}
           {heard && !offline ? <Unheard hearing={heard} /> : null}
+          {/* Aprobar says the same beside a question as anywhere else; a changed file it does
+              not name is one the server refuses to approve. */}
+          {!offline && plan.primary ? (
+            <ReviewNotices item={item.id} notices={notices ?? []} />
+          ) : null}
           {!offline && (plan.primary || closeAs) ? (
             <div className="actions more">
               {plan.primary ? btn(plan.primary, 'text') : null}

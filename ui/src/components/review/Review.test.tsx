@@ -2,6 +2,7 @@
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ItemNote } from '../../../../src/core/board/notes.ts';
+import { pageOfDiff, parsedDiff } from '../../../../src/core/diff-index.ts';
 import { type HandInItem, NO_MARK, progressOf } from '../../../../src/core/hand-in.ts';
 import type { HandInView } from '../../api.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
@@ -16,6 +17,8 @@ import {
   typeInto,
 } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
+import { installDictation } from '../../voice/controller.ts';
+import { fakeDictation, securePage } from '../../voice/testing.ts';
 import { DeskReader } from '../evidence/DeskReader.tsx';
 import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
 
@@ -113,10 +116,12 @@ function Open({
   decision,
   note,
   evidence = files,
+  onSeen,
 }: {
   decision?: ReaderDecide | undefined;
   note?: ReaderNote | undefined;
   evidence?: Evidence[];
+  onSeen?: (evidence: number) => void;
 }) {
   const [at, setAt] = useState(0);
   return (
@@ -128,6 +133,7 @@ function Open({
       onAt={setAt}
       decide={decision}
       note={note}
+      onSeen={onSeen}
     />
   );
 }
@@ -285,6 +291,109 @@ describe('the review of a hand-in', () => {
     // As strict as before: the first press only asks.
     await click(1);
     expect(approved).toBe(0);
+  });
+
+  it('does not count a file seen for asking a change of one that was never drawn', async () => {
+    // Its own number: what another case read of a file is kept by its address.
+    const all = [file(77, 'rota.log'), file(2, 'dos.log')];
+    sent = stubServer((path) => {
+      // «rota.log» cannot be read.
+      if (path.endsWith('/file')) return path.includes('/77/') ? undefined : 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = all.map((f) => item(f, 'changed'));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), note: flaggable, evidence: all });
+    const pill = () => review().querySelector('.rv-pill [role="status"]')?.textContent;
+    const marked = () => sent.filter((one) => one.url.endsWith('/review-marks')).map((o) => o.body);
+    await key('x');
+    expect(marked()).toEqual([{ evidence: 77, round: 2, verdict: 'fix' }]);
+    expect(pill()).toContain('2 de 2 sin ver');
+  });
+
+  it('does not say all was seen over a file too large to show, and approves at one press', async () => {
+    sent = stubServer((path) => {
+      if (path.endsWith('/file')) return 'una línea';
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = files.map((f) => ({
+        ...item(f, 'changed'),
+        mark: { ...NO_MARK, seen: true, seenAt: 'x' },
+        ...(f.id === 1 ? { unshown: 1 } : {}),
+      }));
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open();
+    const pill = () => review().querySelector('.rv-pill [role="status"]')?.textContent;
+    expect(pill()).toBe('1 archivo demasiado grande, sin mostrar');
+    await click(1);
+    await wait();
+    expect(approved).toBe(1);
+  });
+
+  it('counts a diff downloaded from its card as had', async () => {
+    const big = { ...file(88, 'cambios.diff'), kind: 'diff' as const, size: 3 * 1024 * 1024 };
+    sent = stubServer((path) => {
+      if (path.includes('/evidence/88/')) {
+        const one = { path: 'src/big.js', size: 3 * 1024 * 1024, status: 'modified' };
+        const counts = { additions: 1, deletions: 1, hunks: 0, generated: false };
+        return { files: [{ ...one, ...counts, patch: [] }], total: 1 };
+      }
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = [item(big, 'changed')];
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: [big] });
+    await wait();
+    const link = review().querySelector<HTMLAnchorElement>('.ev-offer a[download]');
+    link?.addEventListener('click', (e) => e.preventDefault());
+    await press(link);
+    await settle();
+    expect(sent.filter((one) => one.url.endsWith('/opened')).map((one) => one.body)).toEqual([
+      { evidence: 88 },
+    ]);
+  });
+
+  // What changed is drawn and seen; the diff was not had, or its huge file would be too.
+  it('does not record as opened a diff drawn with a huge unchanged file folded away', async () => {
+    const of = (small: string) =>
+      ['src/a.js', 'src/big.js']
+        .map(
+          (path) =>
+            `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1,2 @@\n keep\n+${path === 'src/a.js' ? small : 'big'}\n`,
+        )
+        .join('');
+    const was = { ...file(87, 'was.diff'), kind: 'diff' as const, size: 3 * 1024 * 1024 };
+    const big = { ...file(88, 'now.diff'), kind: 'diff' as const, size: 3 * 1024 * 1024 };
+    sent = stubServer((path) => {
+      const asked = /evidence\/(87|88)\//.exec(path)?.[1];
+      if (asked) {
+        const read = pageOfDiff(parsedDiff(of(asked === '87' ? 'one' : 'two')), undefined, {
+          from: 0,
+          limit: 20,
+          hunks: true,
+        });
+        return {
+          ...read,
+          files: read.files.map((f) =>
+            f.path === 'src/big.js' ? { ...f, size: 3 * 1024 * 1024 } : f,
+          ),
+        };
+      }
+      if (!path.endsWith('/hand-in')) return undefined;
+      const { filename, sha256, size } = was;
+      const counterpart = { evidence: 87, filename, round: 1, sha256, size };
+      const items = [{ ...item(big, 'changed'), counterpart, unshown: 1 }];
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    const had: number[] = [];
+    await open({ decision: decide(), evidence: [big, was], onSeen: (id) => had.push(id) });
+    await wait();
+    await wait();
+    expect(review().textContent).toContain('no se mostró');
+    expect(sent.filter((one) => one.url.endsWith('/review-marks')).map((one) => one.body)).toEqual([
+      { evidence: 88, round: 2, seen: true },
+    ]);
+    expect(had).toEqual([]);
   });
 
   it('does not say a file was never seen when it was, and only now cannot be read', async () => {
@@ -488,5 +597,71 @@ describe('the review of a hand-in', () => {
     expect(alerts().join(' ')).toContain('La ronda 3 está lista');
     await press(buttonNamed(review(), 'Ver la ronda 3'));
     expect(review().querySelector('.rv-name')?.textContent).toBe('Revisión de la ronda 3');
+  });
+});
+
+// Dictation in the review's note box: the words go into the box as in the item's, nothing goes by
+// itself, and the review's keys do not judge from what dictation puts on the screen.
+describe('dictating a note of the desk review', () => {
+  let fake: ReturnType<typeof fakeDictation>;
+  const onSend = vi.fn(async () => true);
+  beforeEach(async () => {
+    securePage(vi, true);
+    fake = fakeDictation();
+    installDictation(fake.deps);
+    onSend.mockClear();
+    await open({ decision: decide(), note: { left: [], onSend, pending: () => true } });
+    await key('x');
+  });
+  afterEach(() => {
+    page?.unmount();
+    page = undefined;
+    installDictation(null);
+  });
+
+  const box = () => review().querySelector<HTMLTextAreaElement>('.rv-writing textarea');
+  const mic = () => review().querySelector<HTMLButtonElement>('.rv-writing .vc-mic');
+  const dictate = async () => {
+    await press(mic());
+    for (let i = 0; i < 400 && !review().querySelector('.vc-strip[data-kind="listening"]'); i++)
+      await settle();
+    await act(async () => fake.speak());
+    await settle();
+  };
+  const marksSent = () => sent.filter((one) => one.url.endsWith('/review-marks')).length;
+
+  it('writes the words in the box and sends nothing until the person does', async () => {
+    await dictate();
+    await press(mic());
+    for (let i = 0; i < 400 && !box()?.value; i++) await settle();
+
+    expect(box()?.value).toBe('mundo entero.');
+    expect(onSend).not.toHaveBeenCalled();
+    await press(buttonNamed(review(), 'Guardar nota'));
+    expect(onSend).toHaveBeenCalledWith('mundo entero.', expect.anything());
+  });
+
+  it('judges nothing by a key pressed on the microphone or on its stop', async () => {
+    await dictate();
+    const before = marksSent();
+    for (const at of [mic(), review().querySelector('.vc-stop')]) {
+      await act(async () => {
+        at?.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', bubbles: true }));
+        at?.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true }));
+      });
+      await settle();
+    }
+
+    expect(marksSent()).toBe(before);
+    expect(box()).not.toBeNull();
+  });
+
+  it('stops listening when the box is cancelled', async () => {
+    await dictate();
+    expect(fake.micOpen()).toBe(true);
+    await press(buttonNamed(review().querySelector('.rv-writing') as HTMLElement, 'Cancelar'));
+    await settle();
+
+    expect(fake.micOpen()).toBe(false);
   });
 });

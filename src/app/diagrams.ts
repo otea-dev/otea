@@ -24,6 +24,7 @@ import { evidenceFile } from './evidence.ts';
 import { roundsOfItem } from './hand-in-rounds.ts';
 import { requireItem } from './items.ts';
 import type { Project } from './project.ts';
+import { storedChanged } from './stored-file.ts';
 
 // The diagrams of an item as an agent reads them, and the places the person points at on them. A
 // diagram is a file of the item (core/diagram.ts reads it); its versions are the files attached under
@@ -43,6 +44,9 @@ export function docOfEvidence(project: Files, file: EvidenceRecord): DocRead {
     project.dataDir === undefined ? undefined : evidenceFile(project.dataDir, file.sha256);
   if (path === undefined || !existsSync(path))
     return { ok: false, why: 'the file was freed to save disk space, so it cannot be read' };
+  // Never compared, nor drawn, as the file handed in when it is not.
+  if (storedChanged(path, file.sha256))
+    return { ok: false, why: 'what is stored is no longer the file handed in' };
   let text: string;
   try {
     text = decodeText(readFileSync(path));
@@ -56,15 +60,17 @@ export function docOfEvidence(project: Files, file: EvidenceRecord): DocRead {
 
 type Shape = { boxes: string[]; links: string[] };
 
-// A stored file never changes (it is named by its content), so what was read of one is kept: an
+// A stored file is named by its content, so what was read of one while it was whole is kept: an
 // item's page asks for every version of every diagram, and reading fifty files cost it 60 to 110 ms.
 const SHAPES_KEPT = 500;
 const shapes = new Map<string, Shape>();
 
 function shapeOf(project: Files, file: EvidenceRecord): Shape | undefined {
-  // A file freed since it was read reads as freed here too, as it does to any other process.
-  if (project.dataDir === undefined || !existsSync(evidenceFile(project.dataDir, file.sha256)))
-    return undefined;
+  // A file freed or changed since it was read reads as that here too, as it does to any other
+  // process.
+  if (project.dataDir === undefined) return undefined;
+  const stored = evidenceFile(project.dataDir, file.sha256);
+  if (!existsSync(stored) || storedChanged(stored, file.sha256)) return undefined;
   // The extension says how it is read; a failed read is tried again the next time.
   const key = `${project.dataDir}\n${file.sha256}\n${extname(file.filename).toLowerCase()}`;
   const kept = shapes.get(key);

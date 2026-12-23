@@ -280,6 +280,11 @@ export const board = {
     other: 'Solo se ven las acciones que comparten los {count}.',
   },
   'boardView.tray.pickSay': 'Una decisión se aprueba eligiendo su opción, en su página.',
+  'boardView.tray.altered': {
+    one: '{ids} no se aprueba desde aquí: un archivo que entregó cambió después. Ábrelo para ver cuál.',
+    other:
+      '{ids} no se aprueban desde aquí: cambiaron archivos que entregaron. Abre cada uno para ver cuáles.',
+  },
   'boardView.tray.whyShow': 'por qué',
   'boardView.tray.hiddenSaid': '{moves}: solo sirven para algunos.',
   'boardView.tray.andMore': 'y {count} más',
@@ -306,6 +311,12 @@ export const board = {
     other: 'Moviste {count} ítems → {state}.',
   },
   'boardView.tray.failed': '{id} no se movió: {why}',
+  'boardView.tray.askedSince':
+    'su agente te preguntó algo desde que lo marcaste. Contéstale antes en el ítem.',
+  'boardView.tray.handedAgain':
+    'llegó una entrega nueva desde que lo marcaste. Míralo, y después desmárcalo y márcalo otra vez.',
+  'boardView.tray.movedSince':
+    'pasó a otro paso desde que lo marcaste. Míralo, y después desmárcalo y márcalo otra vez.',
   'boardView.tray.setOrder': 'Fijar el orden',
   'boardView.tray.pin': 'Poner arriba',
   'boardView.tray.unpin': 'Quitar de arriba',

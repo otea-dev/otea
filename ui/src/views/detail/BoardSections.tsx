@@ -1,5 +1,6 @@
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { RequestChanged } from '../../../../src/core/board/request-changed.ts';
+import { ofAnOlderRead, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { NoteText } from '../../components/NoteText.tsx';
 import { Prof } from '../../components/Prof.tsx';
@@ -41,6 +42,7 @@ import { shortTitle } from './frame.ts';
 import type { LocalBehind } from './local-behind.ts';
 import { type MergeOnly, mergeOnlyText } from './merge-only.ts';
 import type { MergedOutside } from './merged-outside.ts';
+import { draftKeyOf, draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import { type Overlap, overlapNotice } from './overlaps.ts';
 import { type RoundSameView, roundSameText } from './round-same.ts';
 import { TechDetails } from './TechDetails.tsx';
@@ -1036,13 +1038,17 @@ export function DropDialog({
   branch,
   onClose,
   onDrop,
+  onSeeNew,
 }: {
   open: boolean;
   item: ItemView;
   branch?: string | undefined;
   choices: readonly DropChoice[];
   onClose: () => void;
-  onDrop: (choice: DropChoice, reason: string) => void;
+  // What it sends; the dialog stands until that answers, and stays with the words if it refuses.
+  onDrop: (choice: DropChoice, reason: string) => unknown;
+  // To the page, after a refusal for what it was opened on.
+  onSeeNew?: () => void;
 }) {
   return (
     <Dialog
@@ -1058,6 +1064,7 @@ export function DropDialog({
         branch={branch}
         onClose={onClose}
         onDrop={onDrop}
+        onSeeNew={onSeeNew}
       />
     </Dialog>
   );
@@ -1069,18 +1076,34 @@ function DropForm({
   branch,
   onClose,
   onDrop,
+  onSeeNew,
 }: {
   item: ItemView;
   branch?: string | undefined;
   choices: readonly DropChoice[];
   onClose: () => void;
-  onDrop: (choice: DropChoice, reason: string) => void;
+  // What it sends; the dialog stands until that answers, and stays with the words if it refuses.
+  onDrop: (choice: DropChoice, reason: string) => unknown;
+  onSeeNew?: (() => void) | undefined;
 }) {
   const motives = choices.length > 1 || choices[0]?.to !== 'dropped';
   const [picked, setPicked] = useState<DropChoice | null>(motives ? null : (choices[0] ?? null));
-  const [why, setWhy] = useState('');
+  const kept = draftKeyOf(item.id, 'drop');
+  const [why, setWhy] = useState(() => readDraft(draftStore(), kept));
   const [hint, setHint] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Refused for what it was opened on: the way out is to the page, where the new one is.
+  const [old, setOld] = useState(false);
+  // Closed before the server answered: a refusal is said in a notice instead.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   const ok = () => {
+    if (busy) return;
     if (!picked) {
       setHint(t('bi.drop.pick', { list: listOr(choices.map((c) => c.name)) }));
       return;
@@ -1091,7 +1114,22 @@ function DropForm({
       setHint(t('bi.drop.needWhy'));
       return;
     }
-    onDrop(picked, reason);
+    setBusy(true);
+    setHint('');
+    new Promise((resolve) => resolve(onDrop(picked, reason))).then(
+      () => {
+        dropDraft(draftStore(), kept);
+        onClose();
+      },
+      (error: unknown) => {
+        keepDraft(draftStore(), kept, why);
+        const said = refusalOf(error, t('sheet.refused'));
+        if (gone.current) toast({ msg: said, id: item.id, fail: `move:${item.id}` });
+        setBusy(false);
+        setHint(said);
+        setOld(ofAnOlderRead(error));
+      },
+    );
   };
   return (
     <>
@@ -1141,11 +1179,23 @@ function DropForm({
       <p className="dhint" role="alert">
         {hint}
       </p>
+      {old ? (
+        <Button
+          size="sm"
+          onClick={() => {
+            keepDraft(draftStore(), kept, why);
+            onClose();
+            onSeeNew?.();
+          }}
+        >
+          {t('sheet.seeNew')}
+        </Button>
+      ) : null}
       <div className="dbtns" data-i="">
         <Button variant="quiet" onClick={onClose}>
           {t('common.cancel')}
         </Button>
-        <Button variant="danger" onClick={ok}>
+        <Button variant="danger" disabled={busy} onClick={ok}>
           {t('bi.drop.ok')}
         </Button>
       </div>

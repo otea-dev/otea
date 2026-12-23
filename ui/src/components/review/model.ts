@@ -68,6 +68,8 @@ export type ReviewItem = {
   before?: Evidence;
   // There was an earlier version and its contents were freed: nothing to compare with.
   beforeFreed?: true;
+  // The same, where what is stored for it is no longer the file handed in.
+  beforeChanged?: true;
   change: Change;
   // The round of each; no `priorRound` when `before` is of the same round (its before picture).
   round: number;
@@ -76,6 +78,10 @@ export type ReviewItem = {
   // The files of the round it stands for (none for a file that is not of the round).
   files: ItemFile[];
 };
+
+// What a file with no earlier version to draw beside it says of that.
+export const earlierKey = (item: Pick<ReviewItem, 'beforeFreed' | 'beforeChanged'>) =>
+  item.beforeChanged ? 'earlier.changed' : item.beforeFreed ? 'earlier.freed' : 'state.new';
 
 export type Review = {
   // The round read and the one before it; `loaded` false while the server's reading is not there,
@@ -309,7 +315,7 @@ export function markedItems(
       ...item,
       mark: {
         ...item.mark,
-        seen: item.mark.seen || said.seen === true || verdict !== null,
+        seen: item.mark.seen || said.seen === true || verdict === 'ok',
         verdict,
       },
     };

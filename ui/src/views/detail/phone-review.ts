@@ -154,7 +154,7 @@ export function unopenedOf(
   };
 }
 
-// How many files a set holds, counted as «not read one by one yet» counts them (the same bytes
+// How many files a set holds, counted as what was not opened is counted (the same bytes
 // attached twice are one): the one number the evidence header, the fold of earlier rounds and the
 // line beside Aprobar all say, so they never give two denominators for one reader.
 export function distinctFiles(evidence: readonly { id: number; sha256?: string }[]): number {

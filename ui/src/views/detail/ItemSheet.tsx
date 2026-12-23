@@ -370,13 +370,23 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const dropChoices: DropChoice[] = plan.close
     .filter((c) => !motives || c.move.to !== 'dropped')
     .map((c) => ({ to: c.move.to, name: word(c.move.to) }));
+  // The discard's dialog, with the hand-in on screen when it was opened: its reason takes a while.
   const [dropping, setDropping] = useState(false);
+  const droppingOn = useRef<string | undefined>(undefined);
+  const openDrop = () => {
+    droppingOn.current = item.handIn;
+    setDropping(true);
+  };
   // Where the decision is kept at the foot of the sheet (see `d-decide`).
   const [dock, setDock] = useState<HTMLElement | null>(null);
-  const drop = (choice: DropChoice, reason: string) => {
-    setDropping(false);
-    void app.move(item.id, choice.to, reason, t('bi.drop.done')).catch(() => undefined);
-  };
+  // The dialog closes itself once this answers; a refusal keeps it open (DropDialog).
+  const drop = (choice: DropChoice, reason: string) =>
+    app.move(item.id, choice.to, reason, t('bi.drop.done'), undefined, droppingOn.current);
+  // Out of the dialog to what is new: the page from its head.
+  const seeNew = () =>
+    requestAnimationFrame(() =>
+      (root.current ?? phoneRoot.current)?.firstElementChild?.scrollIntoView?.({ block: 'start' }),
+    );
   const refuse = (c: MoveChoice) =>
     c.kind === 'approve'
       ? approvalRefusal(item.id, waits)
@@ -550,6 +560,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     button: HTMLButtonElement;
     open: boolean;
     below: number | null;
+    // The hand-in on screen at the press: what goes with the words, however long they take.
+    on: string | undefined;
   } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const phoneRoot = useRef<HTMLDivElement>(null);
@@ -563,7 +575,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       return;
     }
     const below = root.current?.querySelector('.d-details')?.getBoundingClientRect().top ?? null;
-    setNotes({ choice, button, open: true, below: notes ? null : below });
+    setNotes({ choice, button, open: true, below: notes ? null : below, on: item.handIn });
   };
   // The note to the agent at work, drawn from «Dejar una nota» as the notes form is.
   const [noting, setNoting] = useState<{
@@ -653,7 +665,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     const kind = c.deliver ? 'deliver' : c.move.closes === 'done' ? 'close' : c.kind;
     setNotes({ ...notes, open: false });
     app
-      .move(item.id, c.move.to, text, toastOf(kind, item.title, word(c.move.to)))
+      .move(
+        item.id,
+        c.move.to,
+        text,
+        toastOf(kind, item.title, word(c.move.to)),
+        undefined,
+        notes.on,
+      )
       .catch((error: unknown) => {
         // The words were taken out of the box when they were sent: a move that did not go keeps
         // them, as a capture does after a failed save, and the person is told it did not go
@@ -808,20 +827,28 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // What the decision bar counts, once, for the desk's bar and the phone's: the files of the round not
   // seen, as the server reads the hand-in (the review and `otea show` say the same count), the parts
   // the step requires that nothing was attached to, and the notes left that go with no send-back.
-  // Only where the hand-in cannot be read, the files not opened here.
+  // Only where the hand-in cannot be read, the files not opened here. A pick approves too: each of
+  // its ways is weighed as Aprobar is.
+  const weighs = (!!approveChoice && deciding) || (!!picking && app.session.canWrite);
   const counted = useUnseen(
     item.id,
-    !!(approveChoice && deciding),
+    weighs,
     `${item.updatedAt}:${item.evidence.map((e) => e.id).join(',')}:${seen.size}:${!!readAt?.open}`,
   );
-  const unseen = approveChoice && deciding ? (counted ?? unopenedOf(reader.files, seen)) : null;
-  const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
+  const unseen = weighs ? (counted ?? unopenedOf(reader.files, seen)) : null;
+  const barUnseen = unseen
+    ? {
+        n: unseen.unopened,
+        total: unseen.total,
+        ...(counted?.unshown ? { unshown: counted.unshown } : {}),
+      }
+    : undefined;
   // An approval asks while it does not know: not read, and nothing not opened here to ask about.
-  const unread = !!(approveChoice && deciding) && counted === undefined && !unseen?.unopened;
+  const unread = weighs && counted === undefined && !unseen?.unopened;
   const barRequired = live ? evidenceGaps(live, item).required.length : 0;
   // What a review marked «needs a change», and what it holds that no send took, is held back here
   // too, with the review closed.
-  const flagged = approveChoice && deciding ? (counted?.flagged ?? 0) : 0;
+  const flagged = weighs ? (counted?.flagged ?? 0) : 0;
   const unsent = useUnsentIn(app.project?.id, item.id);
   const askingLine =
     v2Reason({
@@ -916,23 +943,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         approve: { label: heldBack.label, blocked: heldBack.blocked, confirm: () => undefined },
       }
     : decide;
-  // What Aprobar says in one line, never holding it: files left unopened, and the review comments
-  // that would stay as notes of this round.
-  const unopenedLine =
-    [
-      unseen && unseen.unopened > 0
-        ? t(roundView ? 'evidence.reader.unopenedRound' : 'evidence.reader.unopened', {
-            count: unseen.total,
-            n: unseen.unopened,
-            total: unseen.total,
-          })
-        : '',
-      deciding && reviewComments.length
-        ? t('notes.review.notice', { count: reviewComments.length })
-        : '',
-    ]
-      .filter(Boolean)
-      .join(' ') || undefined;
+  // What Aprobar says in one line under the moves, never holding it: the review comments that would
+  // stay as notes of this round. What was not seen is the bar's alone to say.
+  const stayingLine =
+    deciding && reviewComments.length
+      ? t('notes.review.notice', { count: reviewComments.length })
+      : undefined;
   const canRead = app.session.canWrite && readable.length > 0;
 
   const cells = detailCells({
@@ -1261,7 +1277,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                       .join(' · ')
                   : ''
               }
-              onDrop={live && dropChoices.length ? () => setDropping(true) : undefined}
+              onDrop={live && dropChoices.length ? openDrop : undefined}
               refuse={live ? refuse : undefined}
               careful={careful}
               back={live ? (to: string) => backOf(live, item, to) : undefined}
@@ -1311,6 +1327,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 branch={strip?.value || undefined}
                 onClose={() => setDropping(false)}
                 onDrop={drop}
+                onSeeNew={seeNew}
               />
             ) : null}
             {readable.length > 0 ? (
@@ -1344,7 +1361,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // The pieces the desk draws: the moves, the reader, the note forms, the branch and the draft's line.
   const actsEl = (
     <Acts
-      onDrop={live && dropChoices.length ? () => setDropping(true) : undefined}
+      onDrop={live && dropChoices.length ? openDrop : undefined}
       refuse={live ? refuse : undefined}
       ask={live ? careful.press : undefined}
       warning={careful.line}
@@ -1360,7 +1377,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       notesOpen={notes?.open ? notes.choice : null}
       onNotes={openNotes}
       note={leave}
-      unopened={unopenedLine}
+      staying={stayingLine}
       notices={notices}
       unseen={barUnseen}
       barExtra={mergeNode}
@@ -1487,6 +1504,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       branch={strip?.value || undefined}
       onClose={() => setDropping(false)}
       onDrop={drop}
+      onSeeNew={seeNew}
     />
   ) : null;
   const grid = (

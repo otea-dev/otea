@@ -58,7 +58,8 @@ describe('a person-only command when the process listing did not answer', () => 
 
   const asked = async () => {
     const { personOnly } = await import('./person-only.ts');
-    const input = { agent: undefined, channel: 'cli', cwd: repo.dir } as unknown as Input;
+    const option = () => undefined;
+    const input = { agent: undefined, channel: 'cli', cwd: repo.dir, option } as unknown as Input;
     return personOnly(input, 'otea open');
   };
 

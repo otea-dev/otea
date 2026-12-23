@@ -57,6 +57,12 @@ export type RefusalDetails =
   // A card of the assistant's asked about an item that has moved since (or whose step the person
   // left and came back to): nothing was done.
   | { kind: 'card_moved'; item: string }
+  // A move made on a hand-in (or on none yet) after something else was handed in.
+  | { kind: 'handed_again'; item: string }
+  // The same, where the item stands at another step than the hand-in read.
+  | { kind: 'moved_since'; item: string }
+  // An approval of files that are no longer the ones handed in, by a page that did not name them.
+  | { kind: 'changed_file'; item: string; files: string[] }
   // An item that has ended takes no update.
   | { kind: 'closed'; item: string }
   // A Pedido closed as done while the board it drafts still waits as a draft: publishing the board

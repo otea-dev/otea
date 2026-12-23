@@ -57,6 +57,7 @@ import { diagramForView, withBoxes } from '../app/diagrams.ts';
 import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
+import { markChanged } from '../app/evidence.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
@@ -73,6 +74,7 @@ import {
   setGuideOn,
 } from '../app/guide-state.ts';
 import { handInOf } from '../app/hand-in.ts';
+import { changedUnderReview, handInIds } from '../app/hand-in-rounds.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import {
   createItem,
@@ -1180,6 +1182,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           items,
           (collection) => boards.find((board) => board.collection === collection)?.def,
         );
+        const handInOfRow = handInIds(project, boards);
         return c.json(
           items.map((item) => {
             const round = boardRoundOf(project, item, boards);
@@ -1213,6 +1216,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
               ...(enteredAt === undefined ? {} : { enteredAt }),
               ...(round === undefined ? {} : { round }),
               ...(notes === undefined ? {} : { notes }),
+              // The hand-in its page shows ('' before any): what a tick in a list is made on,
+              // an item at its agent too, so a move of it is refused if something came in since.
+              handIn: handInOfRow(item, events),
               ...(order === undefined || Object.keys(order).length === 0
                 ? {}
                 : { priority: order }),
@@ -1290,6 +1296,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           landsAfter?: { first: string; text: string; overlap?: true };
           fromMessages?: FromMessage[];
           fromBandeja?: FromBandeja;
+          altered?: { id: number; filename: string }[];
         };
         try {
           item = pageItem(project, id);
@@ -1323,6 +1330,15 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         // The Bandeja entry it was refined from, the same way.
         const fromBandeja = bandejaOfItem(project, item.id);
         if (fromBandeja) item = { ...item, fromBandeja };
+        // The page draws no file that is not the one handed in: it says so (read once per file,
+        // again only when it changes).
+        item = { ...item, evidence: markChanged(project.dataDir, item.evidence) };
+        // And beside Aprobar, while it waits for the person (hand-in-rounds.ts).
+        const altered =
+          item.turn === 'human'
+            ? changedUnderReview(project, requireItem(project.db, item.id))
+            : [];
+        if (altered.length > 0) item = { ...item, altered };
         if (!item.archived) return c.json(item);
         // An archived board's collection is in no list: the page reads the item's words from here.
         const collection = listCollectionViews(project, { archived: true }).find(

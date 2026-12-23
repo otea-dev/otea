@@ -1,4 +1,4 @@
-<!-- otea-es source=a330effa409d sections=581179,d85535 -->
+<!-- otea-es source=45432c8c8d5a sections=9da9be,d85535 -->
 # Adjuntar evidencia
 
 Los agentes adjuntan archivos a un ítem como prueba de su trabajo: un GIF que reproduce un error, una captura de antes y después, un video, un diff, un log o la salida de las pruebas.
@@ -10,7 +10,7 @@ otea attach BUGS-1 test-output.log --caption "12 tests pass" --as claude
 otea show BUGS-1                           # lista la evidencia sobre la línea de tiempo
 ```
 
-- `otea attach <id> <file>` copia el archivo en `evidence/` dentro de la carpeta de datos del proyecto (`.otea/evidence/` para un proyecto local), con su sha256 como nombre, así que adjuntar dos veces el mismo contenido lo guarda una sola vez; nada llega a los archivos con seguimiento del repositorio. Imprime la entrada: id, rol, tipo, nombre de archivo, tamaño y leyenda (`--json`: además `contentType`, `sha256`, `createdAt`, `actor` y `channel`). Una ruta relativa se resuelve contra el directorio actual.
+- `otea attach <id> <file>` copia el archivo en `evidence/` dentro de la carpeta de datos del proyecto (`.otea/evidence/` para un proyecto local), con su sha256 como nombre, así que adjuntar dos veces el mismo contenido lo guarda una sola vez; nada llega a los archivos con seguimiento del repositorio. Imprime la entrada: id, rol, tipo, nombre de archivo, tamaño y leyenda (`--json`: además `contentType`, `sha256`, `createdAt`, `actor` y `channel`). Una ruta relativa se resuelve contra el directorio actual. `otea show` da una ruta para leer cada archivo: es una copia, así que editarla nunca cambia lo que se entregó. Si lo que Otea guardó de un archivo ya no coincide con su sha256, el archivo no se muestra como el entregado (el ítem lo dice, y una entrega con él se rechaza); adjuntar otra vez el mismo archivo lo corrige.
 - `--role` es `before`, `after` o `single` (el predeterminado). No hay un id de par: un visor empareja el último `before` con el último `after`.
 - Cuando el tipo del ítem pone módulos de evidencia en su diseño (mira la definición del producto, §9), el archivo va a uno de ellos, y la entrada registra a cuál (`module`, su id):
   - Un archivo que ningún módulo del tipo acepta se rechaza con salida 15 (`evidence_not_accepted`); el mensaje lista qué toma cada módulo, como extensiones (`"Capturas" (images, gallery): .gif .png .jpg .jpeg .webp`), y un módulo que toma cualquier archivo lo dice. Un módulo `files` (la parte Archivo de un tablero) toma cualquier archivo, logs y texto incluidos; cuando otro módulo del tipo dibuja el archivo (una parte log para un `.log`), ese lo toma, así que la parte de archivos pide `--module` solo cuando también encaja otra parte de su tipo.

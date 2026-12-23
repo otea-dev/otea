@@ -590,6 +590,8 @@ export type EvidenceRecord = {
   // rounds (core/pairing.ts).
   boxes?: string[];
   links?: string[];
+  // What is stored is no longer the file handed in (app/evidence.ts `markChanged`): not drawn.
+  changed?: true;
 };
 
 type EvidenceRow = {

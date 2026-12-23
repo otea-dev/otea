@@ -33,7 +33,7 @@ export function earlierDiagrams(
     );
     const parts: Record<string, { path: string; name: string }[]> = {};
     for (const entry of files.values()) {
-      const path = evidenceReadPath(dataDir, entry);
+      const path = evidenceReadPath(dataDir, entry, ctx.db);
       if (path === undefined) continue;
       const part = entry.module as string;
       parts[part] = [...(parts[part] ?? []), { path, name: entry.filename }];
@@ -193,7 +193,9 @@ function sinceOf(
   const facts = sinceFacts(was, now);
   if (earlier.filename !== newest.filename) said.formerly = earlier.filename;
   const path =
-    project.dataDir === undefined ? undefined : evidenceReadPath(project.dataDir, earlier);
+    project.dataDir === undefined
+      ? undefined
+      : evidenceReadPath(project.dataDir, earlier, project.db);
   return {
     ...said,
     since: earlier.id,

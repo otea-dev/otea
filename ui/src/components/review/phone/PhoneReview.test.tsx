@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useState } from 'react';
+import { act, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ItemNote } from '../../../../../src/core/board/notes.ts';
 import { type HandInItem, progressOf } from '../../../../../src/core/hand-in.ts';
@@ -8,6 +8,9 @@ import type { QueuedCapture } from '../../../offline/capture-queue.ts';
 import { discard, flushQueue } from '../../../offline/queue-store.ts';
 import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
+import { installDictation } from '../../../voice/controller.ts';
+import { fakeDictation, securePage } from '../../../voice/testing.ts';
+import { useReview } from '../context.tsx';
 import { changeDrafts, forgetDraftsForTests, unsentIn } from '../unsent.ts';
 import { rv } from '../words.ts';
 import { PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
@@ -134,6 +137,8 @@ let markAnswers: number[] = [];
 let handInDelay = 0;
 // The files of the round that came back as they were.
 let unchanged: number[] = [];
+// The diffs with a file too large to show that was never had.
+let neverShown: number[] = [];
 let clock = 1_000_000;
 const approve = vi.fn();
 const back = vi.fn(async () => null);
@@ -168,6 +173,7 @@ function handIn() {
       delta: { bytes: 0 },
       mark: { seenAt: null, ...(marks[id] ?? { seen: false, verdict: null }) },
       facts: { state: 'ready' },
+      ...(neverShown.includes(id) ? { unshown: 1 } : {}),
     } as unknown as HandInItem;
   });
   return {
@@ -192,6 +198,7 @@ beforeEach(async () => {
   notesAnswer = 'ok';
   markAnswers = [];
   unchanged = [];
+  neverShown = [];
   localStorage.clear();
   handInDelay = 0;
   clock = 1_000_000;
@@ -226,7 +233,8 @@ beforeEach(async () => {
         if (status === 200 && said.verdict !== undefined) {
           written += 1;
           marks[said.evidence] = {
-            seen: true,
+            // As the computer reads it: an OK says it was looked at, a change asked does not.
+            seen: !!said.seen || said.verdict === 'ok' || !!marks[said.evidence]?.seen,
             verdict: said.verdict,
             verdictAt: said.verdict === null ? null : `at-${written}`,
           };
@@ -426,7 +434,31 @@ describe('the review on a phone', () => {
   });
 });
 
+function Partly() {
+  const { cannot } = useReview();
+  useEffect(() => cannot?.(3), [cannot]);
+  return <div className="ev-code-state">demasiado grande para dibujarlo</div>;
+}
+
+// A diff drawn with a huge unchanged file folded away: shown, and said to be in part.
+function Folded() {
+  const { showing } = useReview();
+  useEffect(() => showing(3, true), [showing]);
+  return <p>lo que cambió</p>;
+}
+
 describe('what is seen', () => {
+  it('does not record as opened a diff drawn with a part too large to draw', async () => {
+    const had: number[] = [];
+    await open({
+      onSeen: (id) => had.push(id),
+      renderFile: (f) => (f.id === 3 ? <Folded /> : <p>contenido de {f.filename}</p>),
+    });
+    await wait(1200);
+    expect(seenPosts().map((p) => (p.body as { evidence: number }).evidence)).toContain(3);
+    expect(had).not.toContain(3);
+  });
+
   it('leaves the desk’s «Hay que cambiarlo» standing when the file is opened here', async () => {
     marks = { 3: { seen: true, verdict: 'fix' } };
     await open();
@@ -487,6 +519,54 @@ describe('what is seen', () => {
     await leaveNote('No abre');
     await wait(700);
     expect(seenPosts()).toEqual([]);
+  });
+
+  // A view that failed on a card that hides it, though it said it drew it.
+  it('does not count seen, by a change asked of it, a file its card hides', async () => {
+    await open({
+      renderFile: (f) =>
+        f.id === 3 ? <p data-failed="">No se pudo abrir</p> : <p>contenido de {f.filename}</p>,
+    });
+    await wait(1200);
+    await press('Hay que cambiarlo');
+    await wait(700);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, verdict: 'fix', knownAt: null, round: 2, handoff: 'todo:2' },
+    ]);
+  });
+
+  it('does not say all was seen over a file too large to show', async () => {
+    marks = { 3: seenMark, 4: seenMark, 5: seenMark };
+    neverShown = [3];
+    await open();
+    expect(pill()).toBe('1 archivo demasiado grande, sin mostrar');
+  });
+
+  // A diff with one file past the limit says so to the review and is never drawn whole.
+  it('does not count seen, by a note on it, a file its view could not show whole', async () => {
+    await open({
+      renderFile: (f) => (f.id === 3 ? <Partly /> : <p>contenido de {f.filename}</p>),
+    });
+    await wait(1200);
+    expect(seenPosts()).toEqual([]);
+    await leaveNote('El archivo pequeño está mal');
+    await wait(700);
+    expect(seenPosts()).toEqual([]);
+  });
+
+  it('does not count seen a file not drawn for asking a change of it, nor once taken back', async () => {
+    await open({
+      renderFile: (f) => (f.id === 3 ? <Partly /> : <p>contenido de {f.filename}</p>),
+    });
+    await wait(1200);
+    await press('Hay que cambiarlo');
+    await press('Hay que cambiarlo');
+    await wait(700);
+    expect(seenPosts().map((p) => p.body)).toEqual([
+      { evidence: 3, verdict: 'fix', knownAt: null, round: 2, handoff: 'todo:2' },
+      { evidence: 3, verdict: null, knownAt: 'at-1', round: 2, handoff: 'todo:2' },
+    ]);
+    expect(pill()).toContain('quedan 3 de 3');
   });
 
   it('sticks a card’s verdict to the foot only while its content is what is read', async () => {
@@ -1138,5 +1218,38 @@ describe('the phone’s Back', () => {
     expect(root().querySelector('.rvp-sheet')).toBeNull();
     expect(document.activeElement).toBe(opener);
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('dictating a note of the phone review', () => {
+  let fake: ReturnType<typeof fakeDictation>;
+  beforeEach(() => {
+    securePage(vi, true);
+    fake = fakeDictation();
+    installDictation(fake.deps);
+  });
+  afterEach(() => {
+    page?.unmount();
+    page = undefined;
+    installDictation(null);
+  });
+
+  const mic = () => root().querySelector<HTMLButtonElement>('.rvp-note .vc-mic');
+
+  it('writes the words in the box, and Save while it listens waits for them', async () => {
+    await open();
+    await openBox();
+    await act(async () => mic()?.click());
+    for (let i = 0; i < 400 && !root().querySelector('.vc-strip[data-kind="listening"]'); i++)
+      await settle();
+    await act(async () => fake.speak());
+    await settle();
+    expect(notePosts()).toEqual([]);
+
+    await press('Guardar nota');
+    for (let i = 0; i < 400 && !notePosts().length; i++) await settle();
+
+    expect(notePosts().map((p) => p.body.text)).toEqual(['mundo entero.']);
+    expect(fake.micOpen()).toBe(false);
   });
 });

@@ -19,7 +19,7 @@ import {
   selectEvents,
   selectEvidence,
 } from '../store/queries.ts';
-import { evidenceFile } from './evidence.ts';
+import { evidenceFile, refuseChanged } from './evidence.ts';
 import { getItem, requireItem, requireWritableItem, systemClock, updateItem } from './items.ts';
 import { assertMayWriteItem } from './lease-take.ts';
 import { itemOnBoard, liveBoardOf } from './next.ts';
@@ -101,6 +101,8 @@ export function pointOf(
 }
 
 function readText(project: Project, entry: EvidenceRecord): string {
+  // A proof is checked against what was handed in, or not at all.
+  refuseChanged(project.dataDir, entry.sha256, entry.filename);
   return readFileSync(evidenceFile(project.dataDir, entry.sha256), 'utf8');
 }
 

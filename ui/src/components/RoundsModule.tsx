@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { waitsOf } from '../actions.ts';
 import { moveItem } from '../api.ts';
 import { feedbackOf, frameLabel, toggleMark, verdictMoves } from '../compare.ts';
@@ -12,6 +12,7 @@ import { CompareRounds } from './CompareRounds.tsx';
 import { ImageSingle } from './evidence/ImageViews.tsx';
 import { VideoPlayer } from './evidence/VideoViews.tsx';
 import { NoteText } from './NoteText.tsx';
+import { ViewBoundary } from './review/views/ViewBoundary.tsx';
 
 const STEP = 210;
 const AG = 18;
@@ -117,9 +118,14 @@ function verdictWord(round: Round, name: StateName): string {
 }
 
 function Media({ entry }: { entry: Evidence }) {
-  if (entry.kind === 'video') return <VideoPlayer evidence={entry} />;
-  if (entry.kind === 'image') return <ImageSingle evidence={entry} />;
-  return <span className="rd-file t-cap">{entry.filename}</span>;
+  if (entry.kind !== 'video' && entry.kind !== 'image') {
+    return <span className="rd-file t-cap">{entry.filename}</span>;
+  }
+  return (
+    <ViewBoundary after={[entry]}>
+      {entry.kind === 'video' ? <VideoPlayer evidence={entry} /> : <ImageSingle evidence={entry} />}
+    </ViewBoundary>
+  );
 }
 
 // This round's files beside the same module's files of the round before, under one heading each.
@@ -298,10 +304,14 @@ function Verdict({
   const [busy, setBusy] = useState(false);
   const { approve, sendBack } = verdictMoves(item.transitions, waitsOf(item));
   const feedback = feedbackOf(note, marks, t('compare.marked'));
+  // The hand-in on screen when the note was begun: typing it takes a while.
+  const begun = useRef<{ on: string | undefined } | null>(null);
   const move = (to: string, reason: string) => {
     setBusy(true);
     setError(undefined);
-    moveItem(item.id, to, reason).then(
+    const on = begun.current ? begun.current.on : item.handIn;
+    begun.current = null;
+    moveItem(item.id, to, reason, undefined, on).then(
       () => setBusy(false),
       (failure: unknown) => {
         setBusy(false);
@@ -331,7 +341,11 @@ function Verdict({
         rows={2}
         value={note}
         placeholder={t('compare.notePlaceholder')}
-        onChange={(event) => setNote(event.target.value)}
+        onChange={(event) => {
+          if (event.target.value === '') begun.current = null;
+          else begun.current ??= { on: item.handIn };
+          setNote(event.target.value);
+        }}
       />
       {error ? <p className="action-error t-small">{error}</p> : null}
       <div className="rd-verdict-actions">

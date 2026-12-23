@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { showsChanged } from '../../api.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/index.ts';
 import { noticeIdOf, type ReviewNotice } from './review-notices.ts';
@@ -66,6 +67,8 @@ function Strip({
   );
 }
 
+const warns = (notice: ReviewNotice) => notice.key === 'diff' || notice.key === 'altered';
+
 // What the person should know before Aprobar, said beside it in plain words (review-notices.ts): the
 // attached diff is not what lands (the warn outline, with the technical sentences folded one tap
 // away) and what the assistant or the delivering agent advised (the neutral outline: advice, never a
@@ -75,6 +78,7 @@ export function ReviewNotices({
   notices,
   className,
   holds = false,
+  covered = false,
 }: {
   item: string;
   notices: readonly ReviewNotice[];
@@ -83,9 +87,28 @@ export function ReviewNotices({
   // a third of the screen however many there are): the set scrolls, its foot fading while there is
   // more under it, instead of each strip taking a height of its own (D-080650).
   holds?: boolean;
+  // A sheet lies over it: what it names is not on screen.
+  covered?: boolean;
 }) {
   if (notices.length === 0) return null;
-  return <NoticeSet item={item} notices={notices} className={className} holds={holds} />;
+  return (
+    <NoticeSet
+      item={item}
+      notices={notices}
+      className={className}
+      holds={holds}
+      covered={covered}
+    />
+  );
+}
+
+// While a notice that names changed files stands on the screen, a move of that item says the person
+// was told of them (api.ts moveItem): the server approves it no other way.
+function useShows(notices: readonly ReviewNotice[], covered: boolean) {
+  const shows = covered ? undefined : notices.find((notice) => notice.shows)?.shows;
+  const key = shows ? `${shows.item} ${shows.files.join(' ')}` : '';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the item and its files, by value
+  useEffect(() => (shows ? showsChanged(shows.item, shows.files) : undefined), [key]);
 }
 
 function NoticeSet({
@@ -93,13 +116,16 @@ function NoticeSet({
   notices,
   className,
   holds,
+  covered,
 }: {
   item: string;
   notices: readonly ReviewNotice[];
   className: string | undefined;
   holds: boolean;
+  covered: boolean;
 }) {
   const { box, more } = useMore();
+  useShows(notices, covered);
   return (
     <div
       ref={holds ? box : undefined}
@@ -111,10 +137,10 @@ function NoticeSet({
         <Strip
           key={notice.id}
           id={noticeIdOf(item, notice)}
-          className={notice.key === 'diff' ? 'bstrip drift' : 'bstrip note'}
+          className={warns(notice) ? 'bstrip drift' : 'bstrip note'}
           notice={notice}
         >
-          <Icon name={notice.key === 'diff' ? 'warn' : 'note'} />
+          <Icon name={warns(notice) ? 'warn' : 'note'} />
           <span>{notice.text}</span>
           {notice.detail.length > 0 ? (
             <details>

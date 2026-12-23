@@ -47,6 +47,25 @@ describe('which files nobody writes', () => {
   });
 });
 
+// The review draws no file past a size: the index says each one's.
+describe('the size of each file', () => {
+  it('is the characters of its lines, both sides', () => {
+    const text = [
+      'diff --git a/a.ts b/a.ts',
+      '--- a/a.ts',
+      '+++ b/a.ts',
+      '@@ -1,2 +1,2 @@',
+      ' keep',
+      '-old line',
+      '+new',
+      '',
+    ].join('\n');
+    const page = pageOfDiff(parsedDiff(text), undefined, { from: 0, limit: 10, hunks: false });
+    // 'keep', 'old line' and 'new', a line break each.
+    expect(page.files).toEqual([expect.objectContaining({ path: 'a.ts', size: 18 })]);
+  });
+});
+
 describe('the blob ids and modes of each file', () => {
   const entries = (text: string) => parsedDiff(text).files.map((file) => entryOf(file));
 

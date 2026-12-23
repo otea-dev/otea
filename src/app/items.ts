@@ -59,7 +59,7 @@ import { collectionNamed, getCollection, presetOf, typeOfItem } from './collecti
 import type { Context } from './context.ts';
 import { draftRequestOf } from './draft-request.ts';
 import { presentEvidence } from './evidence.ts';
-import { handInIdOf } from './hand-in-rounds.ts';
+import { changedUnderReview, handInIdOf } from './hand-in-rounds.ts';
 import {
   type HeldInMain,
   heldInMainsOf,
@@ -70,6 +70,7 @@ import {
 } from './landing.ts';
 import { assertMayWriteItem } from './lease-take.ts';
 import {
+  approves,
   assertBranchMayChange,
   assertLaterFieldsStay,
   assertMayStandAlone,
@@ -685,7 +686,8 @@ export function showItem(
     ...(changed === undefined ? {} : { requestChanged: changed }),
     ...(advice.length === 0 ? {} : { advice }),
     ...(carried.length === 0 ? {} : { carried }),
-    ...(item.turn === 'human' ? { handIn: handInIdOf(ctx, item) } : {}),
+    // Which hand-in the page shows, none yet too (the open step alone): a move made on it says so.
+    handIn: handInIdOf(ctx, item),
     ...(noChange === undefined ? {} : { noChange }),
     ...(checks === undefined ? {} : { checks }),
     ...(noChecks === undefined ? {} : { noChecks }),
@@ -828,6 +830,9 @@ export type MoveItemInput = {
   // The hand-off the person looked at (the hand-in's), given by a review's approval: the move is
   // refused when something else was handed in since.
   handoff?: string;
+  // The files the person was told are no longer the ones handed in, given only by a page that says
+  // so beside its approval (assertChangedShown).
+  shownChanged?: readonly number[];
 };
 
 // Lands an authorized move: the new state, its transitioned event and the release of the lease it
@@ -917,11 +922,43 @@ function assertDraftPublished(ctx: Context, id: string, closes: Closing | undefi
 
 // An approval or a send-back of a review is of the hand-off it read, never of a later one.
 export function assertSameHandIn(ctx: Context, item: ItemRecord, handoff: string): void {
-  if (handoff !== handInIdOf(ctx, item))
-    throw new OteaError(
-      'invalid_transition',
-      `Not moved ${item.id}: something else was handed in since it was read. Read it again.`,
-    );
+  const current = handInIdOf(ctx, item);
+  if (handoff === current) return;
+  // A hand-in is named by its step: one read of a step the item left is a move, whatever was
+  // handed in on the way. A closed item with nothing handed in left it too.
+  const read = handoff.slice(0, Math.max(0, handoff.indexOf(':')));
+  const at = positionOf(item.state);
+  const moved = read !== '' && (isClosed(at) ? current === '' : at.step !== read);
+  const what = moved ? 'it went to another step' : 'something else was handed in';
+  throw new OteaError(
+    'invalid_transition',
+    `Not moved ${item.id}: ${what} since it was read. Read it again.`,
+    { kind: moved ? 'moved_since' : 'handed_again', item: item.id },
+  );
+}
+
+// The person approves nothing of the round under review that is no longer the file handed in unless
+// the page that asks says it told them which: a list, a tray or an old page cannot.
+function assertChangedShown(
+  ctx: Context,
+  item: ItemRecord,
+  workflow: Workflow,
+  to: string,
+  shown: readonly number[],
+): void {
+  const live = liveBoardOf(ctx, item.collection);
+  const approval =
+    (live !== undefined && approves(live.def, positionOf(item.state), positionOf(to))) ||
+    (turnOf(workflow, item.state) === 'human' && closesOf(workflow, to) === 'done');
+  if (!approval) return;
+  const unseen = changedUnderReview(ctx, item).filter(({ id }) => !shown.includes(id));
+  if (unseen.length === 0) return;
+  const files = unseen.map((file) => `#${file.id} ${file.filename}`).join(', ');
+  throw new OteaError(
+    'file_changed',
+    `Not approved ${item.id}: ${files} is not the file handed in (what Otea stored was changed afterwards), and this approval does not say you were told. Reload the page, then open ${item.id} again: beside Approve it names the file, and there you can approve all the same or send it back.`,
+    { kind: 'changed_file', item: item.id, files: unseen.map((file) => file.filename) },
+  );
 }
 
 export function moveItem(ctx: Context, input: MoveItemInput, now = systemClock): Item {
@@ -945,6 +982,8 @@ export function moveItem(ctx: Context, input: MoveItemInput, now = systemClock):
     // A send-back that goes with the person's review comments needs no words of its own (P4-7).
     const commented = !reason?.trim() && backWithComments(ctx, item, to);
     authorizeMove(workflow, item.state, to, { actor, channel }, reason, commented);
+    if (actor.kind === 'human')
+      assertChangedShown(ctx, item, workflow, to, input.shownChanged ?? []);
     assertDraftPublished(ctx, item.id, closesOf(workflow, to));
     assertCanLeave(type, item.state, to, item.fields);
     assertMayEnter(ctx, item, workflow, to, at);

@@ -24,7 +24,7 @@ import {
   readDiagram,
   svgOf,
 } from '../diagram-svg.ts';
-import type { ReviewItem } from '../model.ts';
+import { earlierKey, type ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
@@ -182,7 +182,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     review.size(
       item,
       !item.before
-        ? rv(item.beforeFreed ? 'earlier.freed' : 'state.new')
+        ? rv(earlierKey(item))
         : count === 0
           ? rv('diagram.same')
           : t('live.changes', { count }),
@@ -296,7 +296,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
       <h4>{rv('diagram.changes')}</h4>
       <Formerly item={item} />
       {!item.before ? (
-        <p className="rv-dim">{rv(item.beforeFreed ? 'earlier.freed' : 'state.new')}</p>
+        <p className="rv-dim">{rv(earlierKey(item))}</p>
       ) : drawn.lost ? (
         <p className="rv-dim">{rv('diagram.beforeUnreadable')}</p>
       ) : drawn.lines.length === 0 ? (

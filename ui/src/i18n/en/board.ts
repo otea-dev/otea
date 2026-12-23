@@ -266,6 +266,11 @@ export const board = {
     other: 'Only the moves all {count} share are shown.',
   },
   'boardView.tray.pickSay': 'A decision is approved by picking its option, on its page.',
+  'boardView.tray.altered': {
+    one: '{ids} is not approved from here: a file it handed in was changed afterwards. Open it to see which.',
+    other:
+      '{ids} are not approved from here: files they handed in were changed afterwards. Open each to see which.',
+  },
   'boardView.tray.whyShow': 'why',
   'boardView.tray.hiddenSaid': '{moves}: only some of them can take these.',
   'boardView.tray.andMore': 'and {count} more',
@@ -292,6 +297,12 @@ export const board = {
     other: 'You moved {count} items → {state}.',
   },
   'boardView.tray.failed': '{id} did not move: {why}',
+  'boardView.tray.askedSince':
+    'its agent asked you something since you ticked it. Answer it on the item first.',
+  'boardView.tray.handedAgain':
+    'it was handed in again since you ticked it. Look at it, then untick it and tick it again.',
+  'boardView.tray.movedSince':
+    'it went to another step since you ticked it. Look at it, then untick it and tick it again.',
   'boardView.tray.setOrder': 'Set the order',
   'boardView.tray.pin': 'Put on top',
   'boardView.tray.unpin': 'Take off the top',

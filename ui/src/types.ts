@@ -39,6 +39,8 @@ export type Item = {
   id: string;
   // On a published board: the round of the step it is on, as the engine counts it.
   round?: number;
+  // While it waits for the person: which hand-in this is, for their moves to carry.
+  handIn?: string;
   // On a list, when the round it is on has notes from the person: how many, how many wait for an
   // answer, and the agent's latest answer (the turn stays where it was).
   notes?: { count: number; unanswered: number; replied?: { note: number; by: string; at: string } };
@@ -218,6 +220,8 @@ export type Evidence = {
   // A diagram's boxes, as the pairing of rounds reads them (src/core/pairing.ts).
   boxes?: string[];
   links?: string[];
+  // What is stored is no longer the file handed in: said in its place, never drawn.
+  changed?: true;
 };
 
 // A relation as the detail lists it: how it reads from the item, and where the other item stands.
@@ -255,8 +259,9 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   advice?: Advice[];
   // While it waits for the person: commits of other branches its branch carries into main.
   carried?: Carried[];
-  // While it waits for the person: which hand-in this is, for the page's moves to carry.
-  handIn?: string;
+  // While it waits for the person: files of the round under review that are no longer the ones
+  // handed in.
+  altered?: { id: number; filename: string }[];
   // While it waits for the person: the delivery changes no code, and why, as its handoff said.
   noChange?: { why: string; by: string };
   // Otea's own run of the project's checks on the commit handed in (src/app/checks-run.ts).

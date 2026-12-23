@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pageOfDiff, parsedDiff } from '../../../../../src/core/diff-index.ts';
 import { parsePlace, placeText } from '../../../../../src/core/note-place.ts';
 import { type Mounted, mount, press, settle } from '../../../test-dom.tsx';
@@ -13,6 +13,10 @@ import { CodeView } from './CodeView.tsx';
 import { DataReview } from './DataView.tsx';
 import { DiagramView } from './DiagramView.tsx';
 import { ProseView } from './ProseView.tsx';
+
+// The view fetches its canvas when first drawn: here before the tests, whose waits count turns of
+// the event loop and would otherwise also count how long this machine takes to load it.
+beforeAll(() => import('./DiagramLive.tsx'));
 
 let page: Mounted | undefined;
 afterEach(() => {
