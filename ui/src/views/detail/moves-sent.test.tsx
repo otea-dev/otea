@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moveItem, Unheard } from '../../api.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
@@ -151,6 +152,68 @@ describe('a move pressed on the item page', () => {
         url: '/api/items/ERR-214/move',
         body: { to: 'fixing', reason: 'El último lobo se queda.' },
       },
+    ]);
+  });
+});
+
+// A move that asks a reason is pressed first and sent after the reason is typed, however long that
+// takes: what goes with it is what was on screen at the press, never what came in since.
+const asksWhy: ItemView = {
+  ...item,
+  transitions: [
+    { to: 'fixed', by: 'human-ui', reasonRequired: true, turn: 'none', closes: 'done' },
+    { to: 'fixing', by: 'human', reasonRequired: true, turn: 'agent' },
+  ],
+};
+
+let handInAgain = () => undefined as unknown;
+
+function HandedInAgain() {
+  const [handIn, setHandIn] = useState('first');
+  handInAgain = () => setHandIn('second');
+  return (
+    <ItemSheet
+      item={{ ...asksWhy, handIn }}
+      full={false}
+      nav={{ prev: false, next: false }}
+      onNav={() => undefined}
+      onFull={() => undefined}
+      onClose={() => undefined}
+    />
+  );
+}
+
+const desk = { where: 'the desk', phone: false, box: '.notes textarea', form: '.notes' };
+const phone = { where: 'the phone', phone: true, box: '.p-sb-area', form: '.p-sb-acts' };
+
+describe.each([
+  { ...desk, opens: 'Mover a Arreglado', sends: 'Enviar', to: 'fixed' },
+  { ...desk, opens: 'Devolver…', sends: 'Devolver', to: 'fixing' },
+  { ...phone, opens: 'Mover a Arreglado', sends: 'Enviar', to: 'fixed' },
+  { ...phone, opens: 'Devolver…', sends: 'Devolver', to: 'fixing' },
+])('a move that asks a reason, $opens on $where', (at) => {
+  it('says the hand-in on screen at the press, not one that came while it was typed', async () => {
+    const shown: App = testApp({
+      collections: [errores],
+      phone: at.phone,
+      move: (id, to, reason = '', _toast, choice, handIn) =>
+        moveItem(id, to, reason, choice, handIn),
+    });
+    page = mount(
+      <AppTestProvider value={shown}>
+        <HandedInAgain />
+      </AppTestProvider>,
+    );
+    await press(buttonNamed(page.root, at.opens));
+    await act(async () => {
+      handInAgain();
+    });
+    await typeInto(document.querySelector(at.box), 'Va bien así.');
+    const form = document.querySelector<HTMLElement>(at.form);
+    await press(form && buttonNamed(form, at.sends));
+
+    expect(sent.map((one) => one.body)).toEqual([
+      { handoff: 'first', to: at.to, reason: 'Va bien así.' },
     ]);
   });
 });
