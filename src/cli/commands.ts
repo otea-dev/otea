@@ -7047,12 +7047,16 @@ const uninstall: Command = {
     ]
       .map((line) => ` ${line}`)
       .join('');
-    // As otea projects delete: --yes does not answer for agents at work.
-    if (risk?.agents.length && flag('yes')) {
-      throw new CommandFailure(
-        'in_use',
-        `Nothing was deleted or changed.${losses} --yes does not answer for agents at work: run this without --yes and answer its question`,
-      );
+    // As otea projects delete: --yes does not answer for agents at work, nor for a project that can
+    // be read and did not say. Damaged data says nothing, ever, so it goes on, told.
+    if (risk && flag('yes')) {
+      if (risk.agents.length > 0 || risk.unsure.length > 0) {
+        throw new CommandFailure(
+          'in_use',
+          `Nothing was deleted or changed.${losses} --yes does not answer for agents at work: run this without --yes and answer its question`,
+        );
+      }
+      if (losses !== '') input.warn(losses.trim());
     }
     if (purge && !dryRun && targets.length > 0 && !flag('yes')) {
       const answer = await input

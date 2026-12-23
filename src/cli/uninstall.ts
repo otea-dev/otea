@@ -15,6 +15,7 @@ import { CommandFailure } from './command.ts';
 import { goneText, inspectServer, stopServer, unresponsiveText } from './daemon.ts';
 import { checkoutRoot } from './gitrepo.ts';
 import { foreignGitHookRunsOtea, removeClaudeHook, removeGitHook } from './hooks.ts';
+import { canBeRead } from './noted-sessions.ts';
 import { readServeFile, SERVE_FILE } from './serve-file.ts';
 
 // What `otea uninstall` did to one thing Otea put on the machine, or would do under --dry-run.
@@ -317,7 +318,8 @@ export async function uninstallServer(home: string, main: string, dryRun: boolea
       changed: false,
       unread: true,
       ...(dryRun ? {} : { failed: true as const }),
-      text: `Could not read ${record}, so Otea cannot tell whether a server of this home is running: quit the Otea app and stop every otea serve (restarting this computer does both), delete that file, which only notes the running server, and run this again`,
+      // A server writes that file in place, so a second run may well read it.
+      text: `Could not read ${record}, so Otea cannot tell whether a server of this home is running. Run this again; if it says the same, quit the Otea app and stop every otea serve (restarting this computer does both), delete that file, which only notes the running server, and run this again`,
     };
   }
   try {
@@ -429,7 +431,7 @@ export function dataTargets(
     if (projects === undefined) {
       throw new CommandFailure(
         'forbidden',
-        `${folder} holds a registry.db that cannot be read, so Otea cannot tell what is registered in it: nothing was deleted; delete the folder yourself if it is Otea's home`,
+        `${folder} holds a registry.db that cannot be read, so Otea cannot tell what is registered in it: nothing was deleted. If it is Otea's home, quit Otea first, check that the folder holds nothing else of yours, and delete the folder yourself`,
       );
     }
     const registered = projects.flatMap(({ paths }) => paths.map(({ path }) => path));
@@ -452,19 +454,25 @@ export function dataTargets(
 }
 
 // What the person is told goes with `targets`, beside their records: who is at work in the
-// projects deleted, the projects whose agents could not be read, and the folders of a local project
-// that hold its items' copies of the code, committed or not.
+// projects deleted, the projects whose agents could not be read (`unsure`: those among them whose
+// data can be read, so agents may well be at work), and the folders of a local project that hold its
+// items' copies of the code, committed or not.
 export function atRisk(targets: readonly string[]): {
   agents: string[];
   unread: string[];
+  unsure: string[];
   worktrees: string[];
 } {
   const agents: string[] = [];
   const unread: string[] = [];
+  const unsure: string[] = [];
   const worktrees: string[] = [];
   const look = (env: Env, project: RegisteredProject, root: string) => {
     const held = agentsAtWork(env, project, root);
-    if (held === null) unread.push(project.name);
+    if (held === null) {
+      unread.push(project.name);
+      if (canBeRead(databasePath(project.dataDir))) unsure.push(project.name);
+    }
     for (const { name, holding } of held ?? []) {
       agents.push(`${name} (${holding} ${holding === 1 ? 'item' : 'items'}) in ${project.name}`);
     }
@@ -486,7 +494,7 @@ export function atRisk(targets: readonly string[]): {
       if (existsSync(copies) && readdirSync(copies).length > 0) worktrees.push(copies);
     }
   }
-  return { agents, unread, worktrees };
+  return { agents, unread, unsure, worktrees };
 }
 
 // Deletes what dataTargets named; one that cannot be (in use: EBUSY, EPERM) is reported and the
