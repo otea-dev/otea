@@ -977,7 +977,14 @@ export function PhoneItem(p: PhoneItemProps) {
       ? { option: made.option, ...(made.comment ? { comment: made.comment } : {}) }
       : undefined;
     app
-      .move(item.id, c.move.to, reason, toastOf(kind, item.title, word(c.move.to)), choice, on)
+      .move(
+        item.id,
+        c.move.to,
+        reason,
+        toastOf(kind, item.title, word(c.move.to)),
+        choice,
+        made ? made.on : on,
+      )
       .then(() => p.onClose())
       .catch((error: unknown) => setRefused(refusalOf(error, t('sheet.refused'))));
   };
@@ -1560,6 +1567,7 @@ export function PhoneItem(p: PhoneItemProps) {
               <PickForm
                 pick={picking.pick}
                 ways={picking.ways}
+                handIn={item.handIn}
                 onChoose={(way, made) => {
                   setPickOpen(false);
                   const no = p.refuse?.(way);

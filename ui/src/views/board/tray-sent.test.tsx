@@ -236,7 +236,7 @@ let ask = () => undefined as unknown;
 
 function Asked() {
   const working: Item = { ...row('ERR-1'), turn: 'agent' };
-  const [items, setItems] = useState([working]);
+  const [items, setItems] = useState([working, ticked('ERR-2', 'b')]);
   ask = () =>
     setItems([
       {
@@ -245,6 +245,7 @@ function Asked() {
         handIn: '',
         asks: { question: 1, by: 'Mender', text: '¿Cuál?', at: ago(1) },
       },
+      ticked('ERR-2', 'b'),
     ]);
   return (
     <Tray
@@ -270,9 +271,9 @@ describe('a bulk move over an item whose agent asked since it was ticked', () =>
       ask();
     });
     await press(buttonNamed(page.root, 'Aprobar'));
-    await runThrough(1);
+    await runThrough(2);
 
-    expect(sent).toEqual([]);
+    expect(sent.map((one) => one.url)).toEqual(['/api/items/ERR-2/move']);
     expect(document.body.textContent).toContain('ERR-1 no se movió: su agente te preguntó algo');
     expect(document.body.textContent).not.toContain('entrega nueva');
   });

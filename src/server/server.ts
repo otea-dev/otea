@@ -70,7 +70,7 @@ import {
   setGuideOn,
 } from '../app/guide-state.ts';
 import { handInOf } from '../app/hand-in.ts';
-import { handInIdOf } from '../app/hand-in-rounds.ts';
+import { handInIds } from '../app/hand-in-rounds.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import {
   createItem,
@@ -1157,6 +1157,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           items,
           (collection) => boards.find((board) => board.collection === collection)?.def,
         );
+        const handInOfRow = handInIds(project, boards);
         return c.json(
           items.map((item) => {
             const round = boardRoundOf(project, item, boards);
@@ -1193,7 +1194,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
               ...(notes === undefined ? {} : { notes }),
               // Which hand-in waits for the person, as its page says: what a tick in a list is
               // made on.
-              ...(item.turn === 'human' ? { handIn: handInIdOf(project, item) } : {}),
+              ...(item.turn === 'human' ? { handIn: handInOfRow(item, events) } : {}),
               ...(order === undefined || Object.keys(order).length === 0
                 ? {}
                 : { priority: order }),

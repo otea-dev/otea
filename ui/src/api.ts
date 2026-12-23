@@ -211,6 +211,15 @@ export class Unheard extends Error {
   override readonly name = 'Unheard';
 }
 
+// A write the server refused, in the desk's words, with the kind of refusal when it names one.
+export class Refused extends Error {
+  readonly kind: string | undefined;
+  constructor(message: string, kind: string | undefined) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
 // What a move that failed says: that Otea could not be reached when it could not (a cut
 // connection), never «see what is missing» for a move that was fine (D-84b477, D-004994).
 export function refusalOf(error: unknown, refused: string): string {
@@ -246,7 +255,8 @@ async function post<T>(
     markProjectGone({ id: currentProjectId() ?? '' });
   }
   if ([502, 503, 504].includes(response.status)) throw new Unheard(unreachable());
-  throw new Error(serverMessage(body, response.status));
+  const refusal = (body as { error?: { details?: { kind?: string } } } | undefined)?.error;
+  throw new Refused(serverMessage(body, response.status), refusal?.details?.kind);
 }
 
 // The option picked with an approval, on a board item that carries options, and why.

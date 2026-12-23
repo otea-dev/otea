@@ -369,12 +369,20 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const dropChoices: DropChoice[] = plan.close
     .filter((c) => !motives || c.move.to !== 'dropped')
     .map((c) => ({ to: c.move.to, name: word(c.move.to) }));
+  // The discard's dialog, with the hand-in on screen when it was opened: its reason takes a while.
   const [dropping, setDropping] = useState(false);
+  const droppingOn = useRef<string | undefined>(undefined);
+  const openDrop = () => {
+    droppingOn.current = item.handIn;
+    setDropping(true);
+  };
   // Where the decision is kept at the foot of the sheet (see `d-decide`).
   const [dock, setDock] = useState<HTMLElement | null>(null);
   const drop = (choice: DropChoice, reason: string) => {
     setDropping(false);
-    void app.move(item.id, choice.to, reason, t('bi.drop.done')).catch(() => undefined);
+    void app
+      .move(item.id, choice.to, reason, t('bi.drop.done'), undefined, droppingOn.current)
+      .catch(() => undefined);
   };
   const refuse = (c: MoveChoice) =>
     c.kind === 'approve'
@@ -1264,7 +1272,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                       .join(' · ')
                   : ''
               }
-              onDrop={live && dropChoices.length ? () => setDropping(true) : undefined}
+              onDrop={live && dropChoices.length ? openDrop : undefined}
               refuse={live ? refuse : undefined}
               careful={careful}
               back={live ? (to: string) => backOf(live, item, to) : undefined}
@@ -1347,7 +1355,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // The pieces the desk draws: the moves, the reader, the note forms, the branch and the draft's line.
   const actsEl = (
     <Acts
-      onDrop={live && dropChoices.length ? () => setDropping(true) : undefined}
+      onDrop={live && dropChoices.length ? openDrop : undefined}
       refuse={live ? refuse : undefined}
       ask={live ? careful.press : undefined}
       warning={careful.line}

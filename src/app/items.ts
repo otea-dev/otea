@@ -685,7 +685,8 @@ export function showItem(
     ...(changed === undefined ? {} : { requestChanged: changed }),
     ...(advice.length === 0 ? {} : { advice }),
     ...(carried.length === 0 ? {} : { carried }),
-    ...(item.turn === 'human' ? { handIn: handInIdOf(ctx, item) } : {}),
+    // Which hand-in the page shows, none yet ('') too: a move made on it says so.
+    handIn: handInIdOf(ctx, item),
     ...(noChange === undefined ? {} : { noChange }),
     ...(checks === undefined ? {} : { checks }),
     ...(noChecks === undefined ? {} : { noChecks }),
@@ -921,6 +922,7 @@ export function assertSameHandIn(ctx: Context, item: ItemRecord, handoff: string
     throw new OteaError(
       'invalid_transition',
       `Not moved ${item.id}: something else was handed in since it was read. Read it again.`,
+      { kind: 'handed_again', item: item.id },
     );
 }
 

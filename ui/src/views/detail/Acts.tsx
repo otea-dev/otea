@@ -269,7 +269,14 @@ export function Acts({
   const answerKey = answerDraftKeyOf(item.id);
   const [free, setFreeText] = useState(() => readDraft(draftStore(), answerKey));
   useEffect(() => setFreeText(readDraft(draftStore(), answerKey)), [answerKey]);
+  // The hand-in on screen when the answer was begun, for one that goes as a move: typing it takes
+  // a while, and a later hand-in is not what was answered.
+  const begun = useRef<{ key: string; on: string | undefined } | null>(null);
+  const beganTyping = () => {
+    if (begun.current?.key !== answerKey) begun.current = { key: answerKey, on: item.handIn };
+  };
   const setFree = (text: string) => {
+    beganTyping();
     setFreeText(text);
     keepDraft(draftStore(), answerKey, text);
   };
@@ -296,12 +303,14 @@ export function Acts({
     // another box.
     box: `answer:${item.id}:${item.asks?.question ?? item.state}`,
     disabled: !app.phone,
-    onText: (change) =>
+    onText: (change) => {
+      beganTyping();
       setFreeText((was) => {
         const next = change(was);
         keepDraft(draftStore(), answerKey, next);
         return next;
-      }),
+      });
+    },
   });
   const agent = facts.agent;
   const says = (c: MoveChoice | null) =>
@@ -330,7 +339,14 @@ export function Acts({
       ? { option: made.option, ...(made.comment ? { comment: made.comment } : {}) }
       : undefined;
     app
-      .move(item.id, c.move.to, reason, toastOf(kind, item.title, word(c.move.to)), choice)
+      .move(
+        item.id,
+        c.move.to,
+        reason,
+        toastOf(kind, item.title, word(c.move.to)),
+        choice,
+        made?.on,
+      )
       .catch((error: unknown) => setRefused({ k, text: refusalOf(error, t('sheet.refused')) }));
   };
   const refusedNow = (refused?.k === refusalKey ? refused.text : '') || warning;
@@ -543,6 +559,7 @@ export function Acts({
       <PickForm
         pick={pick.pick}
         ways={pick.ways}
+        handIn={item.handIn}
         onChoose={(way, made) => {
           const no = refuse?.(way);
           if (no) setRefused({ k: refusalKey, text: no });
@@ -619,8 +636,17 @@ export function Acts({
       // answered by sending it back with it.
       if (item.asks) return answerWith({ text: answer });
       if (back) holdDecision(item, qa.current, {});
+      const on = begun.current?.key === answerKey ? begun.current.on : item.handIn;
+      begun.current = null;
       const sent = back
-        ? app.move(item.id, back.move.to, answer, toastOf('answer', item.title, '', answer))
+        ? app.move(
+            item.id,
+            back.move.to,
+            answer,
+            toastOf('answer', item.title, '', answer),
+            undefined,
+            on,
+          )
         : Promise.reject(new Error('no way to answer'));
       sent.then(() => dropDraft(draftStore(), answerKey), refusedBy);
     };

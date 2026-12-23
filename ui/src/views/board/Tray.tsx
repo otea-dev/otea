@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { pickAt } from '../../../../src/core/board/choices.ts';
 import { openBlockers } from '../../actions.ts';
-import { fetchItem, pinItems, undoMove } from '../../api.ts';
+import { fetchItem, pinItems, Refused, undoMove } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { Q } from '../../app/queue.ts';
 import { bulkPlan, type Selected } from '../../bulk.ts';
@@ -132,6 +132,13 @@ function whyLines(
   return [...some, ...picks.map((line) => `${line}.`)];
 }
 
+// Why one did not move, after its id: a newer hand-in in the tray's own words, whether the tray
+// saw it or the server did.
+const whyNot = (e: unknown): string => {
+  if (e instanceof Refused && e.kind === 'handed_again') return t('boardView.tray.handedAgain');
+  return e instanceof Error ? e.message : String(e);
+};
+
 export function Tray({
   items,
   collection,
@@ -248,7 +255,7 @@ export function Tray({
 
   const failed = (id: string, e: unknown) =>
     toast({
-      msg: t('boardView.tray.failed', { id, why: e instanceof Error ? e.message : String(e) }),
+      msg: t('boardView.tray.failed', { id, why: whyNot(e) }),
       fail: `tray:${id}`,
     });
 
@@ -256,9 +263,16 @@ export function Tray({
     const order = items.map((it) => {
       const was = chosen.current.get(it.id);
       const on = was?.turn === 'human' ? was.handIn : undefined;
-      // Handed in since it was ticked: a delivery the person has not chosen anything about.
+      // Asked since it was ticked (the item is still its agent's: nothing was delivered), or
+      // handed in since: either way the person has not chosen anything about it.
+      const asked = it.asks !== undefined && it.asks.question !== was?.asks?.question;
       const again = it.turn === 'human' && (was?.turn !== 'human' || on !== it.handIn);
-      return { id: it.id, from: it.state, on, again };
+      const since = asked
+        ? t('boardView.tray.askedSince')
+        : again
+          ? t('boardView.tray.handedAgain')
+          : undefined;
+      return { id: it.id, from: it.state, on, since };
     });
     const state = word(b.move.to);
     clearTimeout(idleTimer.current);
@@ -268,7 +282,7 @@ export function Tray({
       const o = order[i];
       if (!o) continue;
       try {
-        if (o.again) throw new Error(t('boardView.tray.handedAgain'));
+        if (o.since) throw new Error(o.since);
         // The server refuses the move when something else was handed in that this list has not
         // heard of yet.
         await app.move(o.id, b.move.to, why || undefined, undefined, undefined, o.on);

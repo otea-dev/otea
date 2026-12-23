@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/index.ts';
 import type { MoveChoice } from './moves.ts';
@@ -8,17 +8,21 @@ import type { Pick } from './pick.ts';
 // Planificar», «Elegir y cerrar»), each of the same weight: the desk's moves and the phone's sheet
 // draw the same form. A way stays off until an option is picked.
 
-export type PickMade = { option: string; comment: string };
+// `on`: the hand-in on screen when the option was picked or the comment begun.
+export type PickMade = { option: string; comment: string; on: string | undefined };
 
 export function PickForm({
   pick,
   ways,
+  handIn,
   onChoose,
   says,
   children,
 }: {
   pick: Pick;
   ways: readonly MoveChoice[];
+  // The hand-in the page shows now.
+  handIn: string | undefined;
   onChoose: (way: MoveChoice, made: PickMade) => void;
   // The line that says what the way hovered or focused does (the first until one is).
   says: (way: MoveChoice, option: string | null) => ReactNode;
@@ -29,6 +33,12 @@ export function PickForm({
   const [comment, setComment] = useState('');
   const [pointed, setPointed] = useState<MoveChoice | null>(null);
   const shown = pointed ?? ways[0];
+  // What the person started deciding on, however long the comment takes: one press of a way
+  // spends it, so after a refusal the next is made on what is shown then.
+  const begun = useRef<{ on: string | undefined } | null>(null);
+  const begin = () => {
+    begun.current ??= { on: handIn };
+  };
   return (
     <section className="qa pick" data-key="pick">
       <div className="margin-label">{t('pick.label')}</div>
@@ -42,7 +52,10 @@ export function PickForm({
               aria-pressed={option === o.letter}
               data-option={o.letter}
               data-rec={o.recommended ? '' : undefined}
-              onClick={() => setOption(o.letter)}
+              onClick={() => {
+                begin();
+                setOption(o.letter);
+              }}
             >
               <b>{o.letter}</b> · {o.name}
               {o.recommended ? <span className="opt-rec"> · {t('pick.recommended')}</span> : null}
@@ -55,7 +68,10 @@ export function PickForm({
             placeholder={t('pick.placeholder')}
             rows={2}
             value={comment}
-            onChange={(e) => setComment(e.target.value)}
+            onChange={(e) => {
+              begin();
+              setComment(e.target.value);
+            }}
           />
         </label>
         <div className="actions pick-ways">
@@ -68,7 +84,10 @@ export function PickForm({
               onMouseEnter={() => setPointed(way)}
               onFocus={() => setPointed(way)}
               onClick={() => {
-                if (option) onChoose(way, { option, comment: comment.trim() });
+                if (!option) return;
+                const on = begun.current ? begun.current.on : handIn;
+                begun.current = null;
+                onChoose(way, { option, comment: comment.trim(), on });
               }}
             >
               {way.label}
