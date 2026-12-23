@@ -9,6 +9,7 @@ import { ImageCompare } from '../evidence/ImageViews.tsx';
 import { useReview } from './context.tsx';
 import { useDrawn } from './ItemBody.tsx';
 import type { ReviewItem } from './model.ts';
+import { ViewBoundary } from './views/ViewBoundary.tsx';
 
 // A file of a compare judged blind, in the review: named A or B and never before or after, the pick
 // of one of them as a comment of the review, and the two side by side.
@@ -22,7 +23,9 @@ function Compared({ pair }: { pair: { before: Evidence; after: Evidence } }) {
   useEffect(() => (drawn ? showing(second) : undefined), [drawn, showing, second]);
   return (
     <div className="rv-blind-both" ref={box}>
-      <ImageCompare evidence={[pair.before, pair.after]} blind />
+      <ViewBoundary after={[pair.after]} before={pair.before}>
+        <ImageCompare evidence={[pair.before, pair.after]} blind />
+      </ViewBoundary>
     </div>
   );
 }
