@@ -23,19 +23,23 @@ export type SinceFacts = {
 
 type Box = DiagramDoc['nodes'][number];
 
-const labelOf = (doc: DiagramDoc, id: string) =>
-  doc.nodes.find((node) => node.id === id)?.label ?? id;
-
-// The boxes a box has arrows with, by their words, and which way each goes.
-const around = (doc: DiagramDoc, id: string): string =>
-  JSON.stringify(
-    doc.edges
-      .flatMap(({ from, to }) => [
-        ...(from === id ? [`> ${labelOf(doc, to)}`] : []),
-        ...(to === id ? [`< ${labelOf(doc, from)}`] : []),
-      ])
-      .sort(),
-  );
+// The boxes each box has arrows with, by their words, and which way each goes. Read once for the
+// whole diagram: every box is weighed against every other, and the arrows are many.
+function around(doc: DiagramDoc): (id: string) => string {
+  const words = new Map(doc.nodes.map(({ id, label }) => [id, label]));
+  const arrows = new Map<string, string[]>();
+  const add = (id: string, arrow: string) => {
+    const list = arrows.get(id);
+    if (list) list.push(arrow);
+    else arrows.set(id, [arrow]);
+  };
+  for (const { from, to } of doc.edges) {
+    add(from, `> ${words.get(to) ?? to}`);
+    add(to, `< ${words.get(from) ?? from}`);
+  }
+  const said = new Map([...arrows].map(([id, list]) => [id, JSON.stringify(list.sort())]));
+  return (id) => said.get(id) ?? '[]';
+}
 
 // The zones a box stands in, by their words, innermost first.
 function within(doc: DiagramDoc, zone: string | undefined): string {
@@ -103,12 +107,13 @@ export function sinceFacts(before: DiagramDoc, after: DiagramDoc): SinceFacts {
     name: then.label,
     now: now.label,
   });
+  const [linked, links] = [around(before), around(after)];
   const sure = (then: Box, now: Box) =>
     !has.has(then.id) &&
     !had.has(now.id) &&
     then.kind === now.kind &&
     within(before, then.zone) === within(after, now.zone) &&
-    around(before, then.id) === around(after, now.id);
+    linked(then.id) === links(now.id);
 
   // The same words, and no other box has them, under another id.
   const is = byWords(after);
@@ -124,11 +129,10 @@ export function sinceFacts(before: DiagramDoc, after: DiagramDoc): SinceFacts {
   const come = () =>
     after.nodes.filter(({ id }) => !had.has(id) && !paired.some(({ to }) => to === id));
   const place = (then: Box, now: Box) =>
-    around(before, then.id) === around(after, now.id) &&
-    within(before, then.zone) === within(after, now.zone);
+    linked(then.id) === links(now.id) && within(before, then.zone) === within(after, now.zone);
   for (const same of [
     (then: Box, now: Box) => then.label === now.label && place(then, now),
-    (then: Box, now: Box) => around(before, then.id) !== '[]' && place(then, now),
+    (then: Box, now: Box) => linked(then.id) !== '[]' && place(then, now),
   ])
     for (const [then, now] of oneToOne(gone(), come(), same)) {
       changedIds.push(said(then, now));

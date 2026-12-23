@@ -113,7 +113,12 @@ import { sayWithSendBack } from '../app/conversation-act.ts';
 import { cropNote } from '../app/crop.ts';
 import { listDevices, revokeDevice } from '../app/devices.ts';
 import { styleHint } from '../app/diagram-hint.ts';
-import { type DiagramSince, diagramsSince, sinceLines } from '../app/diagram-since.ts';
+import {
+  carryToHanded,
+  type DiagramSince,
+  diagramsSince,
+  sinceLines,
+} from '../app/diagram-since.ts';
 import { askingStyle } from '../app/diagram-style.ts';
 import { itemDiagrams } from '../app/diagrams.ts';
 import { handInText, openDraftsOf } from '../app/draft-request.ts';
@@ -3426,6 +3431,12 @@ const handoffCommand: Command = {
     // recorded, kept as Otea's file of the item beside what the agent attached (D-492953). Never
     // a reason to fail a handoff that was made.
     if (tipped) await keepBranchDiff(input.cwd, input.args[0] ?? '');
+    // What the person did to a box followed to a new id goes with it now that it is handed in.
+    try {
+      withAgent(input, (project) => carryToHanded(project, input.args[0] ?? ''));
+    } catch {
+      // Never a reason to fail a handoff that was made.
+    }
     // An agent goes on to the next item, and waits when there is none: the reply ends with the
     // exact commands, so it neither stops after one nor says it waits with no wait running
     // (P3C-R3-9).

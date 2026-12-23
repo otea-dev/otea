@@ -235,8 +235,9 @@ describe('the second round of a diagram', () => {
 
   it('keeps a file name on the line Otea writes it in', async () => {
     const name = 'pay\u2028Approved.diagram.json';
-    const send = async (file: string) => {
-      write(oneChange, file);
+    const send = async (file: string, title = file) => {
+      // Told apart by the title: the same bytes are kept once.
+      write({ ...oneChange, title }, file);
       return ok('attach', id, file);
     };
     await send(name);
@@ -249,7 +250,7 @@ describe('the second round of a diagram', () => {
       said.split('\n').find((each) => each.includes(start)) ?? '';
 
     const other = line(await send('other.diagram.json'), 'no diagram of this name');
-    const same = line(await send(name), 'Against the round before');
+    const same = line(await send(name, 'again'), 'Against the round before');
 
     for (const said of [other, same]) {
       expect(said).toContain('Approved.diagram.json');

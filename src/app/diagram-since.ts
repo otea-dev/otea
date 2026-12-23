@@ -1,6 +1,6 @@
 import type { DiagramChange, DiagramDoc } from '../core/diagram.ts';
 import { type IdChange, sinceFacts } from '../core/diagram-since.ts';
-import { quoteAgent } from '../core/quote.ts';
+import { plainLine, quoteAgent } from '../core/quote.ts';
 import { transaction } from '../store/database.ts';
 import { type EvidenceRecord, type ItemRecord, selectEvidence } from '../store/queries.ts';
 import { docOfEvidence, type Files, versionBefore } from './diagrams.ts';
@@ -9,17 +9,17 @@ import { roundsOfItem } from './hand-in-rounds.ts';
 import { requireItem } from './items.ts';
 import type { Project } from './project.ts';
 
-// The second round of a diagram, as the agent that draws it is told: the file to start from, what
-// its new version did to the one handed in before, and the person's places and looks carried to a
-// box that only got another id. All of it is advice: by the time it is read the files are attached,
-// so whatever fails here says nothing and never fails a command.
+// The second round of a diagram, as the agent that draws it is told: the file to start from, and
+// what its new version did to the one handed in before. At the hand-in the person's places and looks
+// go to a box that only got another id; a draft writes nothing, so one replaced leaves nothing to
+// undo. Whatever fails here says nothing and never fails a command: the files are attached by then.
 
-// The diagrams of the last round handed in, by part, as paths to open: what `next` says to start
-// from after a send-back.
+// The diagrams of the last round handed in, by part, each with its name and a path to open: what
+// `next` says to start from after a send-back.
 export function earlierDiagrams(
   ctx: Files,
   item: ItemRecord,
-): Record<string, string[]> | undefined {
+): Record<string, { path: string; name: string }[]> | undefined {
   try {
     const { dataDir } = ctx;
     const last = roundsOfItem(ctx, item).at(-1);
@@ -32,12 +32,12 @@ export function earlierDiagrams(
           : [],
       ),
     );
-    const parts: Record<string, string[]> = {};
+    const parts: Record<string, { path: string; name: string }[]> = {};
     for (const entry of files.values()) {
       const path = evidenceReadPath(dataDir, entry);
       if (path === undefined) continue;
       const part = entry.module as string;
-      parts[part] = [...(parts[part] ?? []), path];
+      parts[part] = [...(parts[part] ?? []), { path, name: entry.filename }];
     }
     return parts;
   } catch {
@@ -125,7 +125,7 @@ function carry(
   });
 }
 
-// What the newest version of one name did to the one of the round before; what follows is carried.
+// What the newest version of one name did to the one of the round before.
 function sinceOf(
   project: Project,
   itemId: string,
@@ -159,14 +159,6 @@ function sinceOf(
   const now = drawing(project, newest);
   if (!was || !now) return undefined;
   const facts = sinceFacts(was, now);
-  carry(project, itemId, newest.filename, [
-    ...facts.followed.map(({ from, to }) => ({ part: 'box' as const, from, to })),
-    // A Mermaid arrow's id is made of its ends.
-    ...was.edges.flatMap(({ id }, at) => {
-      const to = facts.was.edges[at]?.id;
-      return to === undefined || to === id ? [] : [{ part: 'arrow' as const, from: id, to }];
-    }),
-  ]);
   const path =
     project.dataDir === undefined ? undefined : evidenceReadPath(project.dataDir, earlier);
   return {
@@ -184,8 +176,7 @@ function sinceOf(
 }
 
 // What the diagrams just attached (`ids`), or those of this round not handed in yet, did to the ones
-// handed in before. A followed box takes the person's places and looks here, where its new id first
-// reaches Otea.
+// handed in before.
 export function diagramsSince(
   project: Project,
   itemId: string,
@@ -213,6 +204,34 @@ export function diagramsSince(
   }
 }
 
+// The person's places and looks go to the boxes followed to a new id in the versions just handed
+// in, from those of the round before.
+export function carryToHanded(project: Project, itemId: string): void {
+  try {
+    const item = requireItem(project.db, itemId);
+    const rounds = roundsOfItem(project, item);
+    const handed = new Set(rounds.at(-1)?.evidence.map(({ id }) => id));
+    for (const versions of versionsOf(project, item.id).values()) {
+      const newest = versions.at(-1) as EvidenceRecord;
+      const earlier = handed.has(newest.id) ? versionBefore(versions, rounds) : undefined;
+      const was = earlier && drawing(project, earlier);
+      const now = was && drawing(project, newest);
+      if (!was || !now) continue;
+      const facts = sinceFacts(was, now);
+      carry(project, item.id, newest.filename, [
+        ...facts.followed.map(({ from, to }) => ({ part: 'box' as const, from, to })),
+        // A Mermaid arrow's id is made of its ends.
+        ...was.edges.flatMap(({ id }, at) => {
+          const to = facts.was.edges[at]?.id;
+          return to === undefined || to === id ? [] : [{ part: 'arrow' as const, from: id, to }];
+        }),
+      ]);
+    }
+  } catch {
+    // Handed in already: the boxes stand where Otea draws them.
+  }
+}
+
 // At most this many ids are named in a line; the data holds them all.
 const NAMED = 6;
 
@@ -228,10 +247,12 @@ function ids(list: readonly IdChange[]): string {
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 function linesOf(since: DiagramSince): string[] {
-  const { file, instead } = since;
+  // Both are names an agent gave a file, on a line of Otea's.
+  const file = plainLine(since.file);
+  const instead = since.instead?.map((name) => plainLine(name));
   if (instead)
     return [
-      `${file}: no diagram of this name was handed in the round before (${instead.join(', ')} was), so nothing is compared: the person's places are kept by file name and box id.`,
+      `${file}: no diagram of this name was handed in the round before (${instead.join(', ')} was), so nothing is compared and the person's places do not follow: they are kept by file name and box id. Attach it under the earlier name to keep them.`,
     ];
   const words = [
     ['box', 'boxes', since.boxes],
@@ -249,7 +270,7 @@ function linesOf(since: DiagramSince): string[] {
   ];
   if (followed.length > 0)
     lines.push(
-      `  ${many(followed.length, 'box has a new id', 'boxes have new ids')} and the same words and arrows (${ids(followed)}): the person's ${followed.length === 1 ? 'place and looks follow it' : 'places and looks follow them'}.`,
+      `  ${many(followed.length, 'box has a new id', 'boxes have new ids')} and the same words and arrows (${ids(followed)}): the person's ${followed.length === 1 ? 'place and looks follow it' : 'places and looks follow them'} at the hand-in.`,
     );
   if (changedIds.length > 0)
     lines.push(
