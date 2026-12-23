@@ -245,6 +245,10 @@ export function processStartSurely(pid: number): number | undefined {
   return undefined;
 }
 
+// The start read from the system now, never one kept: asked right before a process is ended by its id.
+export const processStartNow = (pid: number): number | undefined =>
+  probe ? probe(pid) : readStart(pid, SURE_READ_MS);
+
 // How much later than the noted start a process must have begun to be known as another. Windows
 // says when a process was created, to the millisecond, and reuses ids within seconds. `ps lstart` is
 // derived from the boot time, so a clock set forward moves the start of a process that never ended:

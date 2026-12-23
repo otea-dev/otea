@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
+import { identityOf } from './process-start.ts';
 
 // Runs one command of the project's, or of git, and answers with what it printed and how it ended,
 // whatever it does: it never waits for input (standard input is closed), never keeps more than a
@@ -153,6 +154,17 @@ export function endTree(
 }
 
 const watchdogs = new WeakSet<object>();
+
+// endTree for a process known by its id and start time, with no handle of it. The id may be another
+// process's by the time taskkill has failed: ended by id then only while it is still the one noted.
+export function endNoted(
+  pid: number,
+  started: number,
+  startOf: (pid: number) => number | undefined,
+): void {
+  const still = () => identityOf(startOf(pid), started) === 'same';
+  endTree({ pid, kill: () => still() && process.kill(pid) });
+}
 
 // How often, and for how long at most, a group just ended is signalled again on macOS.
 const AGAIN_MS = 5;

@@ -134,7 +134,7 @@ export function realRun(
       });
       const timer = setTimeout(() => {
         over = true;
-        endTree(child.pid);
+        endTree(child);
       }, timeoutMs);
       child.once('error', (error) => {
         clearTimeout(timer);
@@ -157,10 +157,11 @@ const AGAIN_FOR_MS = 2_000;
 // group (it was made the leader of one) elsewhere. macOS can miss a process that is being started
 // while the signals go out, so the group is signalled again until none of it is left.
 export function endTree(
-  pid: number | undefined,
+  child: { pid?: number | undefined; kill: () => boolean },
   kill: (pid: number, signal: NodeJS.Signals) => void = (to, signal) => process.kill(to, signal),
   platform: NodeJS.Platform = process.platform,
 ): void {
+  const { pid } = child;
   if (pid === undefined) return;
   if (platform === 'win32') {
     execFile(
@@ -168,13 +169,9 @@ export function endTree(
       ['/PID', String(pid), '/T', '/F'],
       { windowsHide: true, timeout: 10_000 },
       (error) => {
-        // 128: no process has the id, so there is none to end.
-        if (!error || error.code === 128) return;
-        try {
-          kill(pid, 'SIGKILL');
-        } catch {
-          // Ended meanwhile.
-        }
+        // 128: no process has the id, so there is none to end. By the handle and never by the id,
+        // which may be another process's by now.
+        if (error && error.code !== 128) child.kill();
       },
     );
     return;

@@ -36,10 +36,10 @@ import {
   processAlive,
   runningProcesses,
 } from '../app/presence.ts';
-import { identityOf, processStartSurely } from '../app/process-start.ts';
+import { identityOf, processStartNow, processStartSurely } from '../app/process-start.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
-import { endTree } from '../app/run-tree.ts';
+import { endNoted } from '../app/run-tree.ts';
 import { ancestorsOf, listProcesses, type ProcessLister } from '../cli/owner.ts';
 import {
   type AssistantLink,
@@ -108,7 +108,8 @@ export type HostDeps = {
   pid?: number;
   alive?: (pid: number) => boolean;
   startOf?: (pid: number) => number | undefined;
-  end?: (pid: number) => void;
+  // Ends the program a killed server left, known by its id and start time.
+  end?: (pid: number, started: number) => void;
   // How the processes are listed, to know what runs under the program.
   listing?: ProcessLister | undefined;
 };
@@ -137,7 +138,7 @@ export class AssistantHost {
   // What this server holds is read with the same judgement of what runs (app/pending.ts).
   readonly alive: (pid: number) => boolean;
   private readonly startOf: (pid: number) => number | undefined;
-  private readonly end: (pid: number) => void;
+  private readonly end: (pid: number, started: number) => void;
 
   private connection: HarnessConnection | undefined;
   // The one being started, so closing the server ends it too.
@@ -187,7 +188,8 @@ export class AssistantHost {
     this.pid = deps.pid ?? process.pid;
     this.alive = deps.alive ?? ((pid) => processAlive(pid));
     this.startOf = deps.startOf ?? processStartSurely;
-    this.end = deps.end ?? ((pid) => endTree({ pid, kill: () => process.kill(pid) }));
+    this.end =
+      deps.end ?? ((pid, started) => endNoted(pid, started, deps.startOf ?? processStartNow));
     this.wait = this.newWait();
     this.lastUse = this.now();
   }
@@ -335,7 +337,7 @@ export class AssistantHost {
       this.alive(left.pid) &&
       identityOf(this.startOf(left.pid), started) === 'same'
     )
-      this.end(left.pid);
+      this.end(left.pid, started);
     this.deps.changed();
     return true;
   }

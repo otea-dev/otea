@@ -58,7 +58,7 @@ export function runNpm(plan: InstallPlan): Promise<InstallResult> {
     });
     const timer = setTimeout(() => {
       over = true;
-      endTree(child.pid);
+      endTree(child);
     }, plan.timeoutMs ?? INSTALL_TIMEOUT_MS);
     child.once('error', () => {
       clearTimeout(timer);
