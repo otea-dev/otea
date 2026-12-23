@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { assistantStatus } from '../app/assistant.ts';
 import { listConversation } from '../app/conversation.ts';
@@ -248,6 +248,28 @@ describe('a new session takes the assistant role from one that was killed', () =
     expect(seen.noted).toBe(seen.stranger);
   }, 180_000);
 
+  // A module node runs before `otea`: it returns once the parent of the shell that runs the command
+  // has ended. A wrapper that runs in place leaves that parent to end on its own, and a command that
+  // read the processes before it did stands below a chain that is still whole.
+  const parentEndedFirst = (folder: string) => {
+    const source = (path: string) => new URL(path, import.meta.url).href;
+    const module = join(folder, 'parent-ended.mjs');
+    writeFileSync(
+      module,
+      [
+        `import { readRaw } from '${source('./listing.ts')}';`,
+        `import { readProcessTable } from '${source('./owner.ts')}';`,
+        `import { processAlive } from '${source('../app/presence.ts')}';`,
+        'const read = await readRaw(AbortSignal.timeout(60_000));',
+        'const shell = read && readProcessTable(read.out).find(({ pid }) => pid === process.ppid);',
+        'const until = Date.now() + 30_000;',
+        'while (shell && processAlive(shell.parent) && Date.now() < until)',
+        '  await new Promise((resolve) => setTimeout(resolve, 50));',
+      ].join('\n'),
+    );
+    return pathToFileURL(module).href;
+  };
+
   // The new session's commands through the wrappers a real harness's shell goes through (a script
   // that runs another that runs node), with a wait of the new session running beside them.
   const throughWrappers = async (inPlace: boolean) => {
@@ -257,9 +279,10 @@ describe('a new session takes the assistant role from one that was killed', () =
     folders.push(wrappers);
     const posix = (path: string) => path.replaceAll('\\', '/');
     const exec = inPlace ? 'exec ' : '';
+    const first = win && inPlace ? `--import "${parentEndedFirst(wrappers)}" ` : '';
     writeFileSync(
       join(wrappers, 'real.sh'),
-      `#!/usr/bin/env bash\n${exec}"${posix(process.execPath)}" --disable-warning=ExperimentalWarning "${posix(MAIN)}" "$@"\n`,
+      `#!/usr/bin/env bash\n${exec}"${posix(process.execPath)}" ${first}--disable-warning=ExperimentalWarning "${posix(MAIN)}" "$@"\n`,
     );
     writeFileSync(
       join(wrappers, 'otea'),

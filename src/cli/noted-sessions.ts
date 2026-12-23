@@ -42,7 +42,7 @@ function localDatabases(start: string): string[] {
 
 // Whether a read failed because another process holds the file (SQLITE_BUSY, SQLITE_LOCKED): it may
 // well be read a moment later, so no command goes on without it.
-function isBusy(error: unknown): boolean {
+export function isBusy(error: unknown): boolean {
   const { errcode } = error as { errcode?: number };
   return errcode !== undefined && [5, 6].includes(errcode & 0xff);
 }

@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { assistantName } from '../app/assistant.ts';
 import { isDirect, linkRecord } from '../app/assistant-link.ts';
 import { harnessHolds, noteHarness, processAlive } from '../app/presence.ts';
+import { linuxStarts } from '../app/process-start.ts';
 import { openProject, type Project } from '../app/project.ts';
 import {
   endedHarness,
@@ -14,6 +15,7 @@ import { OteaError } from '../core/errors.ts';
 import { findItem, forgetHarness } from '../store/queries.ts';
 import type { Command, Input } from './command.ts';
 import { MAX_READ_MS, readMsOf, takeEarly } from './listing.ts';
+import { isBusy } from './noted-sessions.ts';
 import {
   ancestorsOf,
   harnessOf,
@@ -35,17 +37,16 @@ import { STARTED_BY } from './started-by.ts';
 // so while that session runs, the commands that act under the name of the assistant, or on an item
 // its worker's session leased, are refused from another session, over the command line and over MCP
 // alike; once the session is gone, a new one takes the name over. Reading the processes costs a
-// listing, so it happens only when a session is noted and runs. A listing that cannot be read (for
-// whatever reason: the caller sets its own environment, so the cause is never claimed, and it can
-// make one fail at will) is read once more, and is never read as «bound»: `say` and `advise` go on
-// said as not checked (which the desk marks on the assistant's words as a caution, and which never
-// carries a card nor counts as a sign of the session's life), and every other act is refused (a git
-// that did not answer is no «there is none» either). A table that lacks this very process, or a
-// harness whose process answers, is partial or old, and is a listing that did not answer. Once the
-// noted session is known to have ended, an unreadable listing is no excuse: the command is its
-// leftover. A listing that is read but reaches no harness from the
-// caller (an orphan process, an MCP server whose launcher is gone) does not leave it alone: while
-// the noted session runs, what cannot be proven to be it is refused (field study 5, V8).
+// listing, so it happens only when a session is noted and runs. A listing that cannot be read is
+// read once more, and is never read as «bound»: `say` and `advise` go on said as not checked (which
+// the desk marks on the assistant's words as a caution, and which never carries a card nor counts
+// as a sign of the session's life), and every other act the check binds is refused. A table that
+// does not show the noted session (this very process, a harness or a launcher that still runs, or a
+// start that was noted) is not a check either. Once the noted session is known to have ended and the
+// listing cannot be read, an act under the name is refused; a declaration of the role is judged
+// apart. A listing that is read but reaches no harness from the caller (an orphan process, an MCP
+// server whose launcher is gone) does not leave it alone: while the noted session runs, what cannot
+// be proven to be it is refused (field study 5, V8).
 //
 // What this stops is a process that misuses Otea's own interfaces. A local process that writes the
 // SQLite file directly is outside it: Otea cannot stop that, and docs/working-with-agents.md says so.
@@ -110,7 +111,12 @@ export function provenanceOf(input: Input): { unverified: boolean; unchecked: bo
 // <assistant>` from any process kept a dead assistant «connected» and its role taken).
 const strangers = new WeakSet<Input>();
 
-export const isFromAnotherSession = (input: Input): boolean => strangers.has(input);
+// The commands the check does not refuse and could not judge: the project could not be read for it.
+// Once the command has the project open, only one said under the assistant's name is no sign of life.
+const unjudged = new WeakSet<Input>();
+
+export const isFromAnotherSession = (db: DatabaseSync, input: Input): boolean =>
+  strangers.has(input) || (unjudged.has(input) && assistantName(db) === input.agent);
 
 // `pid` is the harness the command runs under; undefined when the table is read but reaches none: a
 // process nobody started that runs (an orphan, whose parent is gone, so no harness can be resolved).
@@ -213,18 +219,41 @@ export function sessionEnded(agent: string, assistant: boolean): string {
   return `The session that ran ${agent} has ended, and Otea cannot tell whose this command is: it does nothing for ${agent}. Run otea directly from your session's own shell${role}`;
 }
 
+// Why a check did not finish: the listing was not read (Unread), or the table that was read does
+// not show the noted session.
+type Unchecked = Unread | 'unseen' | 'untimed';
+
+// Whether the start times are read apart from the table, so a longer wait can bring ones that did
+// not come: not on Windows, nor where /proc gives them.
+const startsAskedApart = () =>
+  process.platform !== 'win32' && linuxStarts(String(process.pid)) === undefined;
+
+// How to give the listing more time.
+const longerWait = `give it more time with OTEA_SESSION_READ_MS (milliseconds, for example OTEA_SESSION_READ_MS=30000, up to ${MAX_READ_MS}) in the environment of the session that runs otea`;
+
 // What a command is told that acts under a name bound to a session that runs, when Otea could not
-// read the processes to tell whose command it is. Only `say` and `advise` go on in that case, marked
-// as not checked (provenanceOf): they carry no card, no trust and no sign of life. Any other act has
-// no mark to carry, and the caller sets its own environment, so it can make a listing fail at will.
-export function sessionUnchecked(agent: string, why: Unread = 'cannot'): string {
+// check whose command it is. Only `say` and `advise` go on in that case, marked as not checked
+// (provenanceOf): they carry no card, no trust and no sign of life.
+export function sessionUnchecked(
+  agent: string,
+  why: Unchecked = 'cannot',
+  apart: boolean = startsAskedApart(),
+): string {
+  if (why === 'unseen' || why === 'untimed') {
+    const missing =
+      why === 'untimed'
+        ? `when the process of the session ${agent} is bound to started`
+        : `all of the session ${agent} is bound to`;
+    const wait = why === 'untimed' && apart ? `, or ${longerWait}` : '';
+    return `Otea read the process table, but it does not show ${missing}, so it could not check which session this command runs in: this command was not done. Try again${wait}`;
+  }
   return `Otea could not read the process table ${why === 'slow' ? 'in time' : 'at all'} to check which session this command runs in, and ${agent} is bound to a session that runs: this command was not done. ${unreadHint(why)}`;
 }
 
 // What to do when the processes could not be listed, in plain words for each cause.
 export function unreadHint(why: Unread): string {
   return why === 'slow'
-    ? `This machine is slow to list its processes: try again, or give it more time with OTEA_SESSION_READ_MS (milliseconds, for example OTEA_SESSION_READ_MS=30000, up to ${MAX_READ_MS}) in the environment of the session that runs otea`
+    ? `This machine is slow to list its processes: try again, or ${longerWait}`
     : "This machine does not let Otea list its processes (a container or sandbox without ps, or one where PowerShell does not run). Run the agent and Otea where the system's own ps (/bin/ps or /usr/bin/ps) or Windows PowerShell works: install ps (procps) in the container, or run them on the host";
 }
 
@@ -272,6 +301,15 @@ function heldAway(project: Project, input: Input, agent: string): boolean {
   if (!actsAsAssistant(input) || assistantName(project.db) !== agent) return false;
   const { mode, program } = linkRecord(project.db);
   return mode === 'direct' && !(program !== undefined && processAlive(program.pid));
+}
+
+// Whether the command is one the check may refuse: an act of the assistant's or on an item.
+const checked = (input: Input): boolean =>
+  actsAsAssistant(input) || LEASE_ACTS.has(input.command ?? '');
+
+// What a command is told when the project could not be read to check its session.
+function projectUnread(error: unknown): string {
+  return `Otea could not read the project to check which session this command runs in: this command was not done. Try again (${(error as Error).message.split('\n')[0]})`;
 }
 
 // The session the command is bound to, if it acts as the assistant or on an item its own session
@@ -327,14 +365,47 @@ async function judge(
   noted: Noted,
   input: Input,
   read: () => Promise<Reading>,
-): Promise<{ verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true; why?: Unread }> {
+  readAgain: () => Promise<Reading>,
+): Promise<{ verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true; why?: Unchecked }> {
   // An MCP session is one server process: its own calls are the session's.
   if (noted.kind === 'mcp' && input.channel === 'mcp') {
     return { verdict: noted.session === process.pid ? 'bound' : 'other' };
   }
-  const { caller, why } = await read();
+  let { caller, why } = await read();
+  // A start time one reading did not give (where it is asked for apart) is asked for once more.
+  if (startUnsaid(noted, caller)) caller = (await readAgain()).caller ?? caller;
   const judged = judgeCaller(noted, caller, processAlive);
-  return judged.verdict === 'unchecked' ? { ...judged, why: why ?? 'slow' } : judged;
+  if (judged.verdict !== 'unchecked') return judged;
+  return { ...judged, why: why ?? (startUnsaid(noted, caller) ? 'untimed' : 'unseen') };
+}
+
+// Whether the table lists the process noted for a command-line session without the start it was
+// noted with.
+function startUnsaid(noted: Noted, caller: Caller | undefined): boolean {
+  if (noted.kind !== 'cli' || noted.started === undefined) return false;
+  return !!caller?.rows.some((row) => row.pid === noted.pid && row.started === undefined);
+}
+
+// Whether the table lacks a process that answers on the way up from an MCP server's `launcher` to
+// its harness: the launcher itself, or what stands above it while it is a shell or a wrapper.
+function lacksAbove(
+  rows: readonly ProcessRow[],
+  launcher: number,
+  alive: (pid: number) => boolean,
+): boolean {
+  const byPid = new Map(rows.map((row) => [row.pid, row]));
+  let row = byPid.get(launcher);
+  if (row === undefined) return alive(launcher);
+  const seen = new Set<number>();
+  while (!seen.has(row.pid) && (isShell(row.name) || isWrapper(row))) {
+    seen.add(row.pid);
+    const next = parentOf(byPid, row);
+    // A parent listed and not taken started later: its id is another process's, and the real one
+    // ended.
+    if (next === undefined) return row.parent > 1 && !byPid.has(row.parent) && alive(row.parent);
+    row = next;
+  }
+  return false;
 }
 
 // Whether the process `start` is what the ended `harness` left behind. Windows keeps the parent id
@@ -396,7 +467,12 @@ export function judgeCaller(
   if (caller === undefined) return { verdict: 'unchecked' };
   const bound =
     noted.kind === 'cli' ? noted.pid : harnessOf(caller.rows, noted.launcher ?? Number.NaN);
-  if (bound === undefined) return { verdict: 'unverified' };
+  if (bound === undefined) {
+    // A table without a process that answers is partial or older than it, as for a harness below.
+    const launcher = noted.kind === 'mcp' ? noted.launcher : null;
+    const partial = launcher !== null && lacksAbove(caller.rows, launcher, alive);
+    return { verdict: partial ? 'unchecked' : 'unverified' };
+  }
   const row = caller.rows.find(({ pid }) => pid === bound);
   if (row === undefined) {
     // A harness killed leaves its shells running, and they go on with the command lines they were in
@@ -428,7 +504,12 @@ export function judgeCaller(
   const inside =
     caller.pid !== undefined &&
     (caller.start === bound || ancestorsOf(caller.rows, caller.start).includes(bound));
-  return { verdict: inside ? 'bound' : 'other' };
+  if (!inside) return { verdict: 'other' };
+  // The noted session says when it started and the table does not say it of the process under its
+  // id: nothing shows it is still that process.
+  const unconfirmed =
+    noted.kind === 'cli' && noted.started !== undefined && row.started === undefined;
+  return { verdict: unconfirmed ? 'unchecked' : 'bound' };
 }
 
 // Whether the session noted with this harness id holds its name (presence.ts harnessHolds).
@@ -461,31 +542,54 @@ export async function guardSession(input: Input): Promise<void> {
     listed ??= callerOf();
     return listed;
   };
+  // A second reading stands for the command only when it gave a table.
+  const readAgain = async () => {
+    const next = await callerOf();
+    if (next.caller !== undefined) listed = Promise.resolve(next);
+    return next;
+  };
   const callerNow = async () => (await readNow()).caller;
   let held = false;
-  try {
+  const readProject = () => {
     const project = openProject(input.cwd);
     try {
       held = heldAway(project, input, agent);
       bound = boundOf(project, input, agent);
-      if (bound === undefined) ended = endedOf(project, input, agent);
+      ended = bound === undefined ? endedOf(project, input, agent) : undefined;
       declares = input.command === 'profile' && input.option('role') === 'assistant';
       assistant = assistantName(project.db) === agent;
       // A read under the assistant's name: not refused, but not taken for its sign of life unless it
       // comes from its session.
-      if (bound === undefined && !declares && assistantName(project.db) === agent) {
-        reading = notedSession(project.db, agent);
-      }
+      reading =
+        bound === undefined && !declares && assistant ? notedSession(project.db, agent) : undefined;
     } finally {
       project.db.close();
     }
-  } catch {
+  };
+  try {
+    try {
+      readProject();
+    } catch (error) {
+      // Held by another process: read once more.
+      if (!isBusy(error)) throw error;
+      readProject();
+    }
+  } catch (error) {
     // No project here: the command says so itself.
-    return undefined;
+    if (error instanceof OteaError && error.code === 'not_found') return;
+    // A project that could not be read says nothing of what is noted for the name. An act the check
+    // binds is not done: a held database is worth another try, and anything else says what it is in
+    // its own words. Any other command is judged by name once it has the project open.
+    if (!checked(input)) {
+      unjudged.add(input);
+      return;
+    }
+    if (isBusy(error)) throw new OteaError('forbidden', projectUnread(error));
+    throw error;
   }
   if (held) throw new OteaError('forbidden', assistantHeld(agent));
   if (reading !== undefined) {
-    const { verdict } = await judge(reading, input, readNow);
+    const { verdict } = await judge(reading, input, readNow, readAgain);
     // A read that is not proven to come from the noted session (another's, or one the table could not
     // tell) is answered and is no sign of life.
     if (verdict === 'other' || verdict === 'unchecked') strangers.add(input);
@@ -521,7 +625,7 @@ export async function guardSession(input: Input): Promise<void> {
     }
   }
   if (bound !== undefined) {
-    const { verdict, harness, orphan, why } = await judge(bound.noted, input, readNow);
+    const { verdict, harness, orphan, why } = await judge(bound.noted, input, readNow, readAgain);
     // A declaration while the noted id runs, but not as the session (harnessHolds: its id was handed
     // out again): the declaration is judged below by its own proof like any other, and noteHarness
     // takes the role in its own transaction, told which id was judged here (this command's own sign
@@ -567,8 +671,8 @@ export async function guardSession(input: Input): Promise<void> {
     const caller = await callerNow();
     // Whatever the name: nothing noted for it can vouch for a declaration, so it must carry its own
     // proof, a live harness above it. A table that is read and reaches none (a detached shell, an
-    // orphan, a wrapper that replaced itself) takes nothing, not even unbound. A table that cannot
-    // be read at all stays unverified, as everywhere else.
+    // orphan, a wrapper that replaced itself) takes nothing, not even unbound. Only a table that was
+    // read is judged here.
     // Where the system hands an orphan to its own process (macOS and Linux: pid 1), that process is
     // not a harness it runs under (leftBy).
     if (caller !== undefined && (caller.pid === undefined || caller.pid <= 1)) {
