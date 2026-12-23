@@ -140,6 +140,144 @@ describe('a diagram’s layout, over the API', () => {
     expect(await positions()).toEqual({ api: { x: 1, y: 1 }, cache: { x: 3, y: 3 } });
   });
 
+  // ---- arrows shaped by hand, kept beside the places ----
+
+  const drawing = (...edges: [string, string, string][]) =>
+    JSON.stringify({
+      format: 1,
+      nodes: ['api', 'db', 'cache'].map((id) => ({ id, label: id })),
+      edges: edges.map(([id, from, to]) => ({ id, from, to })),
+    });
+  const hand = {
+    path: { from: { side: 'r', at: 0 }, to: { side: 'l', at: 12.5 }, via: [300] },
+    label: 0.25,
+  };
+  const shape = (paths: unknown, from: 'desk' | 'phone' = 'desk', file = 'orders.diagram.json') =>
+    call('/items/CRI-1/diagram-layout', { method: 'POST', body: { file, paths } }, from);
+  const read = async (from: 'desk' | 'phone' = 'desk', file = 'orders.diagram.json') =>
+    (await (await call(`/items/CRI-1/diagram-layout?file=${file}`, {}, from)).json()) as {
+      positions: unknown;
+      paths: Record<string, unknown>;
+    };
+
+  it('keeps an arrow’s shape by its id, with the ends the diagram gives, and no event', async () => {
+    attach('orders.diagram.json', drawing(['e1', 'api', 'db']));
+    const before = selectEvents(project.db, 'CRI-1').length;
+
+    const sent = await shape({ e1: { ...hand, ends: ['cache', 'db'] } });
+    expect(sent.status).toBe(400);
+    expect((await shape({ e1: hand })).status).toBe(200);
+
+    const kept = { e1: { ends: ['api', 'db'], ...hand } };
+    expect((await read()).paths).toEqual(kept);
+    expect((await read('phone')).paths).toEqual(kept);
+    expect(selectEvents(project.db, 'CRI-1')).toHaveLength(before);
+  });
+
+  it('takes no shape from a paired phone', async () => {
+    attach('orders.diagram.json', drawing(['e1', 'api', 'db']));
+    await shape({ e1: hand });
+
+    expect((await shape({ e1: { label: 0.9 } }, 'phone')).status).toBe(403);
+    expect((await shape({ e1: null }, 'phone')).status).toBe(403);
+
+    expect((await read()).paths).toEqual({ e1: { ends: ['api', 'db'], ...hand } });
+  });
+
+  it('forgets one shape set to null, and keeps the shapes a write of places says nothing of', async () => {
+    attach('orders.diagram.json', drawing(['e1', 'api', 'db'], ['e2', 'db', 'cache']));
+    await shape({ e1: hand, e2: { label: 0.5 } });
+
+    await move({ api: { x: 1, y: 1 } });
+    expect(Object.keys((await read()).paths)).toEqual(['e1', 'e2']);
+
+    await shape({ e2: null });
+    expect(Object.keys((await read()).paths)).toEqual(['e1']);
+  });
+
+  it('drops the shape of an arrow that is gone or whose ends changed, without an error', async () => {
+    attach(
+      'orders.diagram.json',
+      drawing(['e1', 'api', 'db'], ['e2', 'db', 'cache'], ['e3', 'api', 'cache']),
+    );
+    await shape({ e1: hand, e2: hand, e3: hand });
+    attach('orders.diagram.json', drawing(['e1', 'api', 'db'], ['e2', 'cache', 'db']));
+
+    expect((await move({ api: { x: 1, y: 1 } })).status).toBe(200);
+
+    expect(Object.keys((await read()).paths)).toEqual(['e1']);
+  });
+
+  it('passes over an arrow the file does not have', async () => {
+    attach('orders.diagram.json', drawing(['e1', 'api', 'db']));
+
+    const sent = await shape({ 'new:1': hand, 'was:e9': hand, e9: hand, e1: hand });
+
+    expect(sent.status).toBe(200);
+    expect(Object.keys((await read()).paths)).toEqual(['e1']);
+  });
+
+  it('keeps the shape of an arrow whose id is a name every object has', async () => {
+    attach(
+      'orders.diagram.json',
+      drawing(['__proto__', 'api', 'db'], ['constructor', 'db', 'cache']),
+    );
+    const sent = JSON.parse(`{"__proto__":{"label":0.5},"constructor":{"label":1}}`) as unknown;
+
+    expect((await shape(sent)).status).toBe(200);
+
+    expect(JSON.stringify((await read()).paths)).toContain('"__proto__":{"ends":["api","db"]');
+    expect(JSON.stringify((await read()).paths)).toContain('"constructor":{"ends":["db","cache"]');
+  });
+
+  it('names a Mermaid arrow by its two ends', async () => {
+    attach('flow.mmd', 'flowchart LR\n  api --> db\n  api --> db\n');
+
+    expect((await shape({ 'api->db#2': hand }, 'desk', 'flow.mmd')).status).toBe(200);
+
+    expect((await read('desk', 'flow.mmd')).paths).toEqual({
+      'api->db#2': { ends: ['api', 'db'], ...hand },
+    });
+  });
+
+  it('refuses a shape no hand makes, and keeps nothing of it', async () => {
+    attach('orders.diagram.json', drawing(['e1', 'api', 'db']));
+    const port = { side: 'r', at: 0 };
+    const path = { from: port, to: port, via: [0] };
+    const absurd = [
+      { path: { ...path, via: Array.from({ length: 41 }, () => 0) } },
+      { path: { ...path, via: [1e9] } },
+      { path: { ...path, from: { side: 'x', at: 0 } } },
+      { path: { ...path, to: { side: 'r', at: 1e9 } } },
+      { path: { from: port, via: [] } },
+      { label: 2 },
+      { label: 'middle' },
+      { colour: 'red' },
+      7,
+    ];
+
+    for (const bad of absurd) expect((await shape({ e1: bad })).status).toBe(400);
+    const many = Object.fromEntries(Array.from({ length: 401 }, (_, i) => [`a${i}`, null]));
+    expect((await shape(many)).status).toBe(400);
+
+    expect((await read()).paths).toEqual({});
+  });
+
+  it('reads places kept before arrows could be shaped', async () => {
+    project.db
+      .prepare(
+        `INSERT INTO diagram_layout (item_id, file, node_id, x, y, at)
+         VALUES ('CRI-1', 'orders.diagram.json', 'api', 4, 5, 't')`,
+      )
+      .run();
+
+    expect(await read()).toEqual({
+      file: 'orders.diagram.json',
+      positions: { api: { x: 4, y: 5 } },
+      paths: {},
+    });
+  });
+
   it('refuses a body larger than any layout', async () => {
     const response = await move({ api: { x: 1, y: 1 }, pad: 'x'.repeat(200_000) });
 

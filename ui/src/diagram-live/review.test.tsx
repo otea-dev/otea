@@ -70,6 +70,9 @@ type Server = {
   was?: DiagramDoc;
   // Where the boxes were put before the diagram was opened.
   saved?: Record<string, { x: number; y: number }>;
+  // The arrows shaped by hand before it was opened, and whether keeping the arrangement fails.
+  shapes?: Record<string, unknown>;
+  keep?: 'refused';
   // The arrangement cannot be read; the comparison cannot be reached, or is of a newer version.
   layout?: 'unreadable';
   diagram?: 'offline' | 'newer';
@@ -79,12 +82,13 @@ type Server = {
 };
 
 async function open(
-  { layout, diagram, saved = {}, looks, usual, ...server }: Server,
+  { layout, diagram, saved = {}, shapes = {}, keep, looks, usual, ...server }: Server,
   api: Partial<ReviewApi> = {},
   file: DiagramDoc = doc,
 ) {
   const item = itemOf();
   const placed: Record<string, unknown>[] = [];
+  const shaped: Record<string, unknown>[] = [];
   const dressed: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -97,9 +101,13 @@ async function open(
         ? new Response('no', { status: 500 })
         : Response.json({ style: null });
     if (url.includes('/diagram-layout')) {
-      if (init?.method === 'POST') placed.push(JSON.parse(String(init.body)).positions);
-      else if (layout === 'unreadable') return new Response('no', { status: 500 });
-      return Response.json({ positions: saved });
+      if (init?.method === 'POST') {
+        const sent = JSON.parse(String(init.body));
+        placed.push(sent.positions);
+        if (sent.paths) shaped.push(sent.paths);
+        if (keep === 'refused') return new Response('no', { status: 500 });
+      } else if (layout === 'unreadable') return new Response('no', { status: 500 });
+      return Response.json({ positions: saved, paths: shapes });
     }
     if (url.includes('/diagram?')) {
       if (diagram === 'offline') throw new TypeError('Failed to fetch');
@@ -135,7 +143,7 @@ async function open(
     await act(async () => again.draw());
     await settle();
   };
-  return { root, review, placed, dressed, item, drawAgain };
+  return { root, review, placed, shaped, dressed, item, drawAgain };
 }
 
 // The review around draws again, as it does for each key typed in one of its boxes.
@@ -738,6 +746,107 @@ describe('how the diagram looks', () => {
     await select(root, 'mq');
     expect(card(root).textContent).toContain('Queue');
     expect(card(root).querySelector('.dl-card-look')).toBeNull();
+  });
+});
+
+describe('an arrow shaped by hand', () => {
+  const places = { api: { x: 0, y: 0 }, db: { x: 500, y: 200 } };
+  // Down at x = 260, where the automatic path turns further on.
+  const path = { from: { side: 'r', at: 0 }, to: { side: 'l', at: 0 }, via: [260] };
+  const kept = { e1: { ends: ['api', 'db'], path } };
+  const same = { changes: [] };
+
+  const line = (root: HTMLElement) =>
+    root.querySelector('.dl-edge[data-id="e1"] .dl-line')?.getAttribute('d');
+  const arrow = async (root: HTMLElement, id = 'e1') =>
+    keydown(root.querySelector(`.dl-edge[role="button"][data-id="${id}"]`) as Element, 'Enter');
+  const grip = (root: HTMLElement, name: string) =>
+    root.querySelector(`[data-grip="${name}"]`) as HTMLElement;
+
+  it('is drawn as it was left, on the desk and on the phone; only the desk has its handles', async () => {
+    const desk = await open({ ...same, saved: places, shapes: kept });
+    expect(line(desk.root)).toContain('Q260 ');
+    await arrow(desk.root);
+    expect(desk.root.querySelector('.dl-grips')).not.toBeNull();
+    page?.unmount();
+
+    const phone = await open({ ...same, saved: places, shapes: kept }, { phone: true });
+    expect(line(phone.root)).toContain('Q260 ');
+    await arrow(phone.root);
+    expect(phone.root.querySelector('.dl-grips')).toBeNull();
+  });
+
+  it('is not used for an arrow with other ends, nor where the boxes were not put there', async () => {
+    const turned = await open({
+      ...same,
+      saved: places,
+      shapes: { e1: { ends: ['db', 'api'], path } },
+    });
+    expect(line(turned.root)).not.toContain('Q260 ');
+    page?.unmount();
+
+    const loose = await open({ ...same, shapes: kept });
+    expect(line(loose.root)).not.toContain('Q260 ');
+  });
+
+  it('keeps what the keys shape, with the places, and takes it back', async () => {
+    const { root, placed, shaped } = await open({ ...same, saved: places });
+    await arrow(root);
+
+    await keydown(grip(root, 'end:from'), 'ArrowDown');
+
+    expect(shaped).toEqual([
+      { e1: { path: expect.objectContaining({ from: { side: 'r', at: 1 } }) } },
+    ]);
+    expect(placed).toEqual([places]);
+
+    await keydown(grip(root, 'end:from'), 'z', { ctrlKey: true });
+
+    expect(shaped.at(-1)).toEqual({ e1: null });
+  });
+
+  it('goes along with its two boxes when both are moved', async () => {
+    const { root, shaped } = await open({ ...same, saved: places, shapes: kept });
+    await keydown(box(root, 'api'), 'a', { ctrlKey: true });
+
+    await keydown(box(root, 'api'), 'ArrowRight');
+
+    expect(shaped).toEqual([{ e1: { path: { ...path, via: [268] } } }]);
+    expect(line(root)).toContain('Q268 ');
+  });
+
+  it('is forgotten by «Rearrange», with the places', async () => {
+    const { root, shaped } = await open({ ...same, saved: places, shapes: kept });
+
+    await press(buttonIn(root, 'Rearrange'));
+    await settle();
+
+    expect(shaped).toEqual([{ e1: null }]);
+    expect(line(root)).not.toContain('Q260 ');
+  });
+
+  it('says when a path was not saved', async () => {
+    const { root } = await open({ ...same, saved: places, keep: 'refused' });
+    await arrow(root);
+
+    await keydown(grip(root, 'end:from'), 'ArrowDown');
+
+    expect(root.querySelector('.dl-said-toast')?.textContent).toBe(
+      'The arrow’s path was not saved.',
+    );
+  });
+
+  it('gives no handles to an arrow the file does not have', async () => {
+    const add: Proposal = { op: 'add-edge', from: 'db', to: 'api' };
+    const file = nextFile();
+    const { root } = await open(
+      { ...same, saved: places },
+      { notesOf: () => [note(1, file, add)] },
+    );
+
+    await arrow(root, 'new:db->api');
+
+    expect(root.querySelector('.dl-grips')).toBeNull();
   });
 });
 
