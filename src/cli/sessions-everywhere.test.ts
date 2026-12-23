@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { madeUpPid } from '../../test/made-up-pids.ts';
 import { noteHarness } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
 import { upsertAgent } from '../store/queries.ts';
@@ -6,9 +7,8 @@ import type { ProcessLister } from './owner.ts';
 import { STARTED_BY } from './started-by.ts';
 import { cliAt, type TempRepo, tempGitRepo } from './testing.ts';
 
-// Ids no real process has here.
-const TERMINAL = 2_000_000_001;
-const HELPER = 2_000_000_007;
+const TERMINAL = madeUpPid(1);
+const HELPER = madeUpPid(7);
 
 // A person's terminal with a program Otea does not know between it and the command.
 const throughAHelper: ProcessLister = async () => ({
@@ -22,7 +22,7 @@ const throughAHelper: ProcessLister = async () => ({
 });
 
 // The same terminal with nothing in between, its window under an id of its own.
-const OTHER_TERMINAL = 2_000_000_011;
+const OTHER_TERMINAL = madeUpPid(11);
 const inTheTerminal: ProcessLister = async () => ({
   rows: [
     { pid: OTHER_TERMINAL, parent: 0, name: 'WindowsTerminal.exe' },
@@ -33,8 +33,8 @@ const inTheTerminal: ProcessLister = async () => ({
 });
 
 // The system's own process above the person's terminal: it runs as long as the computer does.
-const SYSTEM = 2_000_000_013;
-const SYSTEM_TERMINAL = 2_000_000_017;
+const SYSTEM = madeUpPid(13);
+const SYSTEM_TERMINAL = madeUpPid(17);
 const underTheSystem: ProcessLister = async () => ({
   rows: [
     { pid: SYSTEM, parent: 0, name: 'systemd' },

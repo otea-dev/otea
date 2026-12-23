@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { madeUpPid } from '../../test/made-up-pids.ts';
 import { listConversation } from '../app/conversation.ts';
 import { openProject } from '../app/project.ts';
 import { declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
@@ -11,7 +12,7 @@ vi.mock('./owner.ts', async (importOriginal) => {
 });
 
 // A harness id no process has (the noted session of the test below has ended).
-const ENDED = 4_100_000;
+const ENDED = madeUpPid(1);
 
 describe('a command whose process listing cannot be read', () => {
   let repo: TempRepo;

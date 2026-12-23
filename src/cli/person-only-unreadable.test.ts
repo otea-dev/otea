@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { madeUpPid } from '../../test/made-up-pids.ts';
 import type { Input } from './command.ts';
 import type { ProcessRow, ProcessTable } from './owner.ts';
 import { type TempRepo, tempGitRepo } from './testing.ts';
@@ -28,12 +29,17 @@ vi.mock('./owner.ts', async (importOriginal) => {
 
 const unreadable = () => undefined;
 
+// Made-up processes above the command: the first that lasts, and the two above a script.
+const ABOVE = madeUpPid(700);
+const HIGHER = madeUpPid(600);
+const BETWEEN = madeUpPid(650);
+
 // A person's terminal: a shell below a login that lasts, with this process in the table.
 const aTerminal = (started: number): ProcessTable => ({
   rows: [
     { pid: 1, parent: 0, name: 'launchd' },
-    { pid: 700, parent: 1, name: 'Terminal' },
-    { pid: started, parent: 700, name: 'zsh' },
+    { pid: ABOVE, parent: 1, name: 'Terminal' },
+    { pid: started, parent: ABOVE, name: 'zsh' },
     { pid: process.pid, parent: started, name: 'node' },
   ] satisfies ProcessRow[],
   complete: true,
@@ -43,8 +49,8 @@ const aTerminal = (started: number): ProcessTable => ({
 const underAHarness = (started: number): ProcessTable => ({
   rows: [
     { pid: 1, parent: 0, name: 'launchd' },
-    { pid: 700, parent: 1, name: 'claude' },
-    { pid: started, parent: 700, name: 'zsh' },
+    { pid: ABOVE, parent: 1, name: 'claude' },
+    { pid: started, parent: ABOVE, name: 'zsh' },
     { pid: process.pid, parent: started, name: 'node' },
   ] satisfies ProcessRow[],
   complete: true,
@@ -117,10 +123,15 @@ describe('a person-only command when the process listing did not answer', () => 
     ({
       rows: [
         { pid: 1, parent: 0, name: 'launchd' },
-        { pid: 600, parent: 1, name: 'claude' },
-        { pid: 650, parent: 600, name: 'zsh' },
-        { pid: 700, parent: 650, name: 'node', ...(command === undefined ? {} : { command }) },
-        { pid: started, parent: 700, name: 'zsh' },
+        { pid: HIGHER, parent: 1, name: 'claude' },
+        { pid: BETWEEN, parent: HIGHER, name: 'zsh' },
+        {
+          pid: ABOVE,
+          parent: BETWEEN,
+          name: 'node',
+          ...(command === undefined ? {} : { command }),
+        },
+        { pid: started, parent: ABOVE, name: 'zsh' },
         { pid: process.pid, parent: started, name: 'node' },
       ] satisfies ProcessRow[],
       complete: true,
@@ -141,9 +152,9 @@ describe('a person-only command when the process listing did not answer', () => 
         (started) => ({
           rows: [
             { pid: 1, parent: 0, name: 'launchd' },
-            { pid: 600, parent: 1, name: 'Terminal' },
-            { pid: 700, parent: 600, name },
-            { pid: started, parent: 700, name: 'zsh' },
+            { pid: HIGHER, parent: 1, name: 'Terminal' },
+            { pid: ABOVE, parent: HIGHER, name },
+            { pid: started, parent: ABOVE, name: 'zsh' },
             { pid: process.pid, parent: started, name: 'node' },
           ],
           complete: true,

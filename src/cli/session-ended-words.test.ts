@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { madeUpPid } from '../../test/made-up-pids.ts';
 import { openProject } from '../app/project.ts';
 import { takeLease } from '../store/queries.ts';
 import { declareProfiles, presetCollection, type TempRepo, tempGitRepo } from './testing.ts';
@@ -10,10 +11,11 @@ const started = vi.hoisted(() => ({ gone: false }));
 vi.mock('./owner.ts', async (importOriginal) => {
   const original = await importOriginal<typeof import('./owner.ts')>();
   const { STARTED_BY } = await import('./started-by.ts');
+  const { madeUpPid } = await import('../../test/made-up-pids.ts');
   const own = { pid: process.pid, parent: STARTED_BY, name: 'node' };
   const above = [
-    { pid: 2_000_000_002, parent: 1, name: 'claude' },
-    { pid: STARTED_BY, parent: 2_000_000_002, name: 'bash' },
+    { pid: madeUpPid(2), parent: 1, name: 'claude' },
+    { pid: STARTED_BY, parent: madeUpPid(2), name: 'bash' },
   ];
   return {
     ...original,
@@ -46,7 +48,7 @@ describe('the words for a command whose session ended and whose starter is gone'
       const expiresAt = new Date(at.getTime() + 15 * 60_000).toISOString();
       takeLease(project.db, 'TASKS-1', { holder: 'ana', expiresAt }, at.toISOString());
       // Both sessions were noted under ids no process has: they ended.
-      project.db.exec('UPDATE agents SET listening_harness = 2000000009');
+      project.db.exec(`UPDATE agents SET listening_harness = ${madeUpPid(9)}`);
     } finally {
       project.db.close();
     }

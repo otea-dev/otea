@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { madeUpPid } from '../../test/made-up-pids.ts';
 import {
   assistantStatus,
   assistantWake,
@@ -296,7 +297,7 @@ describe('the assistant Otea holds', () => {
     project = memoryProject();
     insertProjectIdentity(project.db, project.identity);
     setProjectLanguage(project, 'en');
-    let pid = 900_000;
+    let pid = madeUpPid(900_000);
     const connect: Connect = (input) => {
       pid += 1;
       const made = new FakeAgent(input, pid, world);
@@ -596,7 +597,7 @@ describe('the assistant Otea holds', () => {
 
   it('binds its name to its own program only, also while it rests or has not started', async () => {
     const alive = (id: number) => world.alive.has(id);
-    const old = { pid: 800_001, launcher: 800_002 };
+    const old = { pid: madeUpPid(800_001), launcher: madeUpPid(800_002) };
     world.alive.add(old.pid).add(old.launcher);
     declareAssistant(project.db, 'ana', clock);
     // The pasted session's MCP server, which stays open when the person switches.
@@ -617,15 +618,14 @@ describe('the assistant Otea holds', () => {
     const own = { kind: 'cli', pid: agent().pid };
     expect(notedSession(project.db, 'ana', alive)).toMatchObject(own);
     expect(bindsToAnother(project.db, 'ana', old, alive)).toBe(true);
-    expect(bindsToAnother(project.db, 'ana', { pid: 800_003, launcher: agent().pid }, alive)).toBe(
-      false,
-    );
+    const other = { pid: madeUpPid(800_003), launcher: agent().pid };
+    expect(bindsToAnother(project.db, 'ana', other, alive)).toBe(false);
 
     // Its own MCP server, started through something that ended with it: the name stays the
     // program's.
     hearAgent(
       project.db,
-      { agent: 'ana', channel: 'mcp', session: 800_004, launcher: 800_005 },
+      { agent: 'ana', channel: 'mcp', session: madeUpPid(800_004), launcher: madeUpPid(800_005) },
       clock,
     );
     expect(notedSession(project.db, 'ana', alive)).toMatchObject(own);
@@ -1466,7 +1466,7 @@ describe('the assistant Otea holds', () => {
   it('counts the agents under a program started through another', async () => {
     await greeted();
     // As `npx <adapter>`: the agents run under a child of what Otea started.
-    const child = 950_100;
+    const child = madeUpPid(950_100);
     world.alive.add(child);
     world.table = [
       { pid: agent().pid, parent: 1, name: 'npx' },

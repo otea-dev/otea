@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { madeUpPid } from '../../test/made-up-pids.ts';
 import {
   lstartMs,
   processStartSurely,
@@ -14,7 +15,7 @@ import { type Cli, cliAt, removeOnceReleased, type TempRepo, tempGitRepo } from 
 // answer depends on who runs this suite; the ids above the command are none a real process has.
 const INIT = { pid: 1, parent: 0, name: 'launchd' };
 const AT = Date.UTC(2026, 0, 1);
-const TERMINAL = { pid: 2_000_000_001, parent: 1, name: 'Terminal', started: AT - 60_000 };
+const TERMINAL = { pid: madeUpPid(1), parent: 1, name: 'Terminal', started: AT - 60_000 };
 const own = (more: Partial<ProcessRow> = {}): ProcessRow => ({
   pid: process.pid,
   parent: STARTED_BY,
@@ -92,7 +93,7 @@ describe('a command Otea cannot place', () => {
 
   it('is in no session through a process that began after it', async () => {
     const harness = {
-      pid: 2_000_000_003,
+      pid: madeUpPid(3),
       parent: TERMINAL.pid,
       name: 'claude',
       started: AT - 9_000,
@@ -126,7 +127,7 @@ describe('a command Otea cannot place', () => {
 
       const { table } = await readTable(false, listing);
       const caller = callerIn(table?.rows ?? [], STARTED_BY, table?.complete);
-      const noted = { kind: 'cli', pid: 2_000_000_003, started: AT - 9_000 } as const;
+      const noted = { kind: 'cli', pid: madeUpPid(3), started: AT - 9_000 } as const;
 
       expect(judgeCaller(noted, caller).verdict).toBe('other');
     },
@@ -134,7 +135,7 @@ describe('a command Otea cannot place', () => {
 
   it('is not let through as a new session when the system’s first process is its starter', () => {
     const caller = callerIn([INIT, own({ parent: 1 })], 1, true);
-    const noted = { kind: 'cli', pid: 2_000_000_003, started: AT - 9_000 } as const;
+    const noted = { kind: 'cli', pid: madeUpPid(3), started: AT - 9_000 } as const;
 
     expect(judgeCaller(noted, caller).verdict).toBe('other');
   });
@@ -200,7 +201,7 @@ describe('a command Otea cannot place', () => {
   });
 
   it('watches no session through a process that began after it', async () => {
-    const harness = { pid: 2_000_000_003, parent: 1, name: 'claude', started: AT - 9_000 };
+    const harness = { pid: madeUpPid(3), parent: 1, name: 'claude', started: AT - 9_000 };
     const table = async () => ({
       rows: [INIT, harness, { ...starter(AT + 5_000), parent: harness.pid }, own()],
       complete: true,
@@ -214,7 +215,7 @@ describe('a command Otea cannot place', () => {
   });
 
   it('notes no worker’s session through a process that began after it', () => {
-    const harness = { pid: 2_000_000_003, parent: 1, name: 'claude', started: AT - 9_000 };
+    const harness = { pid: madeUpPid(3), parent: 1, name: 'claude', started: AT - 9_000 };
     const rows = (started: number) => [
       INIT,
       harness,
