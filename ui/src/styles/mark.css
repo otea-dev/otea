@@ -452,8 +452,23 @@
 .bn-files a:has(img) {
   width: max-content;
 }
+/* A very long capture is not shrunk to a sliver: its top stands for it, and opened it scrolls. */
+.hb-marked .hb-pic img {
+  min-width: 96px;
+  object-fit: cover;
+  object-position: top;
+}
 .dialog.hb-big:has(.zm-notes) img {
   max-height: calc(100dvh - 320px);
+}
+.dialog.hb-big .hb-tall {
+  max-height: calc(100dvh - 320px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dialog.hb-big .hb-tall img {
+  max-height: none;
+  width: min(100%, 360px);
 }
 .dialog.hb-big .zm-notes {
   max-height: 130px;

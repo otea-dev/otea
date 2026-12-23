@@ -123,7 +123,14 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
         className="hb-big"
         onClose={() => setOpen(null)}
       >
-        {shown && !reading ? <img src={attachmentUrl(shown.id)} alt={shown.name} data-i /> : null}
+        {shown && !reading ? (
+          // A very long marked capture keeps a width its marks can be seen at, and scrolls.
+          <div
+            className={shown.marks && shown.marks.h > shown.marks.w * 2.5 ? 'hb-tall' : undefined}
+          >
+            <img src={attachmentUrl(shown.id)} alt={shown.name} data-i />
+          </div>
+        ) : null}
         {shown?.marks && !reading ? <MarkNotes marks={shown.marks} name={shown.name} /> : null}
         {shown && reading ? (
           text === 'loading' || text === 'failed' ? (
