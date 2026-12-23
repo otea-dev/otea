@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setChecks } from '../app/checks.ts';
 import { evidenceFile } from '../app/evidence.ts';
 import { getItem } from '../app/items.ts';
@@ -11,7 +11,14 @@ import { liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { selectEvents, selectEvidence, updateItemState } from '../store/queries.ts';
-import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo, until } from './testing.ts';
+import {
+  type Cli,
+  cliAt,
+  declareProfiles,
+  seededLocalRepo,
+  type TempRepo,
+  until,
+} from './testing.ts';
 
 // What no way round may skip, on real processes and real git: a plain handoff, written the old way,
 // goes through the checks the person accepted; a handoff the harness killed leaves nothing running,
@@ -82,29 +89,37 @@ describe('otea handoff where Otea runs the checks', () => {
     }
   };
 
-  beforeEach(async () => {
-    repo = tempGitRepo();
+  // The project and the first commit every test starts from, made once: each test has its own copy.
+  let seeded: Awaited<ReturnType<typeof seededLocalRepo>>;
+  beforeAll(async () => {
+    seeded = await seededLocalRepo(async (dir) => {
+      await cliAt(dir)('init', '--local', '--template', 'none');
+      await cliAt(dir)('board', 'add', 'Cambios', '--template', 'changes');
+      declareProfiles(dir, 'quill');
+      git(dir, 'config', 'core.autocrlf', 'false');
+      // What Otea commits in a copy is signed with the repository's identity (a CI runner has none).
+      git(dir, 'config', 'user.name', 't');
+      git(dir, 'config', 'user.email', 't@t');
+      writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3}\n');
+      writeFileSync(join(dir, '.gitignore'), 'node_modules\n.otea/\n');
+      writeFileSync(join(dir, 'shared.txt'), 'one\n');
+      writeFileSync(
+        join(dir, 'check.mjs'),
+        "import { readFileSync } from 'node:fs';\nif (readFileSync('shared.txt', 'utf8') !== 'two\\n') { console.error('FAIL shared.txt is not two'); process.exit(1); }\nconsole.log('shared.txt is two');\n",
+      );
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-q', '-m', 'first');
+      git(dir, 'branch', '-M', 'main');
+    });
+  }, 120_000);
+  afterAll(() => seeded.remove());
+
+  beforeEach(() => {
+    repo = seeded.fresh();
     scratch = join(repo.dir, '..', `${repo.dir.split(/[\\/]/).pop()}-scratch`);
     mkdirSync(scratch, { recursive: true });
     agent = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
-    await cliAt(repo.dir)('init', '--local', '--template', 'none');
-    await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
-    declareProfiles(repo.dir, 'quill');
-    git(repo.dir, 'config', 'core.autocrlf', 'false');
-    // What Otea commits in a copy is signed with the repository's identity (a CI runner has none).
-    git(repo.dir, 'config', 'user.name', 't');
-    git(repo.dir, 'config', 'user.email', 't@t');
-    writeFileSync(join(repo.dir, 'package-lock.json'), '{"lockfileVersion":3}\n');
-    writeFileSync(join(repo.dir, '.gitignore'), 'node_modules\n.otea/\n');
-    writeFileSync(join(repo.dir, 'shared.txt'), 'one\n');
-    writeFileSync(
-      join(repo.dir, 'check.mjs'),
-      "import { readFileSync } from 'node:fs';\nif (readFileSync('shared.txt', 'utf8') !== 'two\\n') { console.error('FAIL shared.txt is not two'); process.exit(1); }\nconsole.log('shared.txt is two');\n",
-    );
-    git(repo.dir, 'add', '-A');
-    git(repo.dir, 'commit', '-q', '-m', 'first');
-    git(repo.dir, 'branch', '-M', 'main');
-  }, 120_000);
+  });
 
   afterEach(() => repo.remove());
 

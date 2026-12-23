@@ -412,12 +412,14 @@ describe('wait', () => {
 
   it('stops waiting once the process that started it is gone, so its agent no longer reads as listening', async () => {
     // A parent that starts the wait in the background and stays, as a harness session would, until
-    // the test ends it. Detached: on Windows a child that is not dies with its parent anyway.
+    // the test ends it. Detached: on Windows a child that is not dies with its parent anyway. The
+    // parent and the wait's own limit are both well past the time the test gives the wait to start,
+    // so neither is what ends it.
     const starter = [
       "const c = require('node:child_process').spawn(process.execPath, process.argv.slice(1), { detached: true, stdio: 'ignore', windowsHide: true });",
       'c.unref();',
       'console.log(c.pid);',
-      'setTimeout(() => {}, 60_000);',
+      'setTimeout(() => {}, 180_000);',
     ].join(' ');
     const parent = spawn(
       process.execPath,
@@ -432,7 +434,7 @@ describe('wait', () => {
         '--collection',
         'tasks',
         '--timeout',
-        '1m',
+        '3m',
       ],
       {
         cwd: repo.dir,
@@ -455,8 +457,9 @@ describe('wait', () => {
       }
     };
     try {
-      // The wait has started, heard as listening, while its parent still runs.
-      await until(listening, 15_000);
+      // The wait has started, heard as listening, while its parent still runs: it loads from source,
+      // which on a loaded runner took more than 15 s.
+      await until(listening, 60_000);
       parent.kill();
       await until(() => !processAlive(pid), 15_000);
       // At once, not a listening window later.
@@ -476,7 +479,7 @@ describe('wait', () => {
       // than the cleanup retries: wait until it lets go.
       await until(() => released(repo.dir), 20_000);
     }
-  });
+  }, 150_000);
 
   // Claude Code on Windows: its session runs Git's bash, which forks a copy that becomes the npm sh
   // shim and ends at once, and the shim stays as node's stub. The session ending leaves bash and
