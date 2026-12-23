@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pageOfDiff, parsedDiff } from '../../../../../src/core/diff-index.ts';
-import { type Mounted, mount, settle } from '../../../test-dom.tsx';
+import { type Mounted, mount, press, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { type ReviewApi, ReviewContext } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
@@ -57,6 +57,13 @@ async function draw(node: React.ReactNode) {
   page = mount(<ReviewContext.Provider value={api}>{node}</ReviewContext.Provider>);
   await settle();
   return asked;
+}
+
+// A press on the box's download link, without the browser going there.
+async function downloads(box: Element | null | undefined) {
+  const link = box?.querySelector<HTMLAnchorElement>('a[download]');
+  link?.addEventListener('click', (e) => e.preventDefault());
+  await press(link);
 }
 
 const cases: [string, React.ReactNode][] = [
@@ -168,10 +175,11 @@ describe('a file too large to draw in the review', () => {
       }),
     );
     const cannot = vi.fn();
+    const got = vi.fn();
     const after = file(52, 'big.diff', 5 * MB, 'diff');
     const { before: _none, ...alone } = item(after, after, 'code');
     page = mount(
-      <ReviewContext.Provider value={{ ...api, cannot }}>
+      <ReviewContext.Provider value={{ ...api, cannot, got }}>
         <CodeView item={alone} />
       </ReviewContext.Provider>,
     );
@@ -186,6 +194,9 @@ describe('a file too large to draw in the review', () => {
     );
     // What was not drawn is never seen: the diff is said apart, not counted.
     expect(cannot).toHaveBeenCalledWith(52);
+    // Downloaded, the person has it.
+    await downloads(section('src/big.js'));
+    expect(got).toHaveBeenCalledWith(52);
     expect(onScreen).toEqual([]);
   });
 
@@ -216,8 +227,9 @@ describe('a file too large to draw in the review', () => {
       });
     });
     const cannot = vi.fn();
+    const got = vi.fn();
     page = mount(
-      <ReviewContext.Provider value={{ ...api, cannot }}>
+      <ReviewContext.Provider value={{ ...api, cannot, got }}>
         <CodeView
           item={item(
             file(52, 'now.diff', 6 * MB, 'diff'),
@@ -233,6 +245,8 @@ describe('a file too large to draw in the review', () => {
     expect(page.root.querySelector('.rv-file[aria-label="src/big.js"]')).toBeNull();
     expect(page.root.textContent).toContain('src/big.js');
     expect(page.root.textContent).toContain('not shown');
+    await downloads(page.root.querySelector('.rv-foldedrow'));
+    expect(got).toHaveBeenCalledWith(52);
     // What changed was on the screen: the diff counts, with no question asked about the rest.
     expect(cannot).not.toHaveBeenCalled();
     expect(onScreen).toEqual([52]);

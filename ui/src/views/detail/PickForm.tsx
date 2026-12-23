@@ -1,8 +1,9 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/index.ts';
 import type { PressHow } from './caution.ts';
 import type { MoveChoice } from './moves.ts';
+import { draftStore, readDraft } from './note-draft.ts';
 import type { Pick } from './pick.ts';
 import { useHeldKey } from './v2/DecisionBar.tsx';
 
@@ -10,37 +11,61 @@ import { useHeldKey } from './v2/DecisionBar.tsx';
 // Planificar», «Elegir y cerrar»), each of the same weight: the desk's moves and the phone's sheet
 // draw the same form. A way stays off until an option is picked.
 
-// `on`: the hand-in on screen when the option was picked or the comment begun.
+// `on`: the hand-in on screen when the option was picked or the comment begun; in a sheet, the one
+// it was opened on.
 export type PickMade = { option: string; comment: string; on: string | undefined };
+
+export type KeptPick = { option: string | null; comment: string; of: string };
 
 export function PickForm({
   pick,
   ways,
   handIn,
+  holds,
   onChoose,
   says,
+  kept,
+  draftKey,
   children,
 }: {
   pick: Pick;
   ways: readonly MoveChoice[];
   // The hand-in the page shows now.
   handIn: string | undefined;
+  // In a form over the page, the hand-in it was opened on: every press goes on it, since what came
+  // in under it was not seen.
+  holds?: { on: string | undefined } | undefined;
   // False when the press is held to be asked about: nothing went, and what was begun stands.
   onChoose: (way: MoveChoice, made: PickMade, how: PressHow) => boolean | undefined;
   // The line that says what the way hovered or focused does (the first until one is).
   says: (way: MoveChoice, option: string | null) => ReactNode;
+  // Where the option and the comment are left for the form drawn again (a sheet left to look at
+  // the page).
+  kept?: { current: KeptPick | null };
+  // Where the comment of a refused pick stays on the device, so a reload keeps it.
+  draftKey?: string;
   // Under the line: the send-back and the closes, a refusal.
   children?: ReactNode;
 }) {
-  const [option, setOption] = useState<string | null>(pick.start);
-  const [comment, setComment] = useState('');
+  // Which options these are: the words come back over others, the option picked does not.
+  const of = JSON.stringify(pick.options);
+  const [was] = useState(() => kept?.current ?? null);
+  const [draft] = useState(() => (draftKey ? readDraft(draftStore(), draftKey) : ''));
+  const [option, setOption] = useState<string | null>(was?.of === of ? was.option : pick.start);
+  const [comment, setComment] = useState(was?.comment ?? draft);
+  // Those the option was taken from, not those drawn later under it.
+  const [optionOf, setOptionOf] = useState(of);
+  useEffect(() => {
+    if (kept) kept.current = { option, comment, of: optionOf };
+  }, [kept, option, comment, optionOf]);
   const [pointed, setPointed] = useState<MoveChoice | null>(null);
   const shown = pointed ?? ways[0];
   const keys = useHeldKey();
   // What the person started deciding on, however long the comment takes: one press of a way
-  // spends it, so after a refusal the next is made on what is shown then.
-  const begun = useRef<{ on: string | undefined } | null>(null);
-  const picked = useRef(false);
+  // spends it, so after a refusal the next is made on what is shown then. Unused under `holds`.
+  // Words given back are read against what is shown as they come back.
+  const begun = useRef<{ on: string | undefined } | null>(was || draft ? { on: handIn } : null);
+  const picked = useRef(was !== null && was.of === of);
   const begin = () => {
     begun.current ??= { on: handIn };
   };
@@ -62,6 +87,7 @@ export function PickForm({
                 picked.current = true;
                 begun.current = { on: handIn };
                 setOption(o.letter);
+                setOptionOf(of);
               }}
             >
               <b>{o.letter}</b> · {o.name}
@@ -94,7 +120,7 @@ export function PickForm({
               onFocus={() => setPointed(way)}
               onClick={(e) => {
                 if (!option) return;
-                const on = begun.current ? begun.current.on : handIn;
+                const on = (holds ?? begun.current ?? { on: handIn }).on;
                 const made = { option, comment: comment.trim(), on };
                 if (onChoose(way, made, { detail: e.detail, held: keys.held() }) !== false)
                   begun.current = null;

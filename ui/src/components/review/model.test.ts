@@ -198,7 +198,7 @@ describe('the review of a hand-in', () => {
       hand,
       new Map([
         [wide?.sha256 ?? '', { verdict: 'ok' as const }],
-        [narrow?.sha256 ?? '', { verdict: 'fix' as const }],
+        [narrow?.sha256 ?? '', { seen: true, verdict: 'fix' as const }],
       ]),
     );
     expect(statusOf(group, both)).toEqual({ seen: true, verdict: 'fix', unseen: [] });

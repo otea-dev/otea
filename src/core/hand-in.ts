@@ -42,7 +42,7 @@ export function markIn(rows: readonly MarkRow[], key: string, round: number): Ma
   }
   if (!found) return NO_MARK;
   return {
-    seen: found.seenAt !== null || found.verdict !== null,
+    seen: found.seenAt !== null || found.verdict === 'ok',
     seenAt: found.seenAt,
     verdict: found.verdict,
     ...(found.verdictAt ? { verdictAt: found.verdictAt } : {}),
@@ -73,6 +73,8 @@ export type HandInItem = {
   // What Otea knows of the file (its size, length, pages, shape, which previews exist), and whether the
   // part that takes a tool is still to do, done, or could not be (core/facts.ts).
   facts: FactsView;
+  // The files of this diff too large to draw that the person never had: not opened, not downloaded.
+  unshown?: number;
 };
 
 export type Progress = {
@@ -85,6 +87,8 @@ export type Progress = {
   same: number;
   ok: number;
   fix: number;
+  // Files of the diffs counted as looked at that were never on a screen (`HandInItem.unshown`).
+  unshown?: number;
 };
 
 // The count of a round's files by their bytes: a file attached twice is one, and is seen when either
@@ -103,6 +107,9 @@ export function progressOf(items: readonly HandInItem[]): Progress {
     if (!changed) progress.same += 1;
     else if (seen) progress.seen += 1;
     else progress.unseen += 1;
+    // One still unseen is said already: what was never shown is said of those that would not be.
+    const unshown = Math.max(0, ...group.map((item) => item.unshown ?? 0));
+    if (unshown > 0 && (!changed || seen)) progress.unshown = (progress.unshown ?? 0) + unshown;
     if (verdict === 'ok') progress.ok += 1;
     if (verdict === 'fix') progress.fix += 1;
   }
@@ -119,5 +126,9 @@ export function progressText(progress: Progress): string {
       ? `all the changed files seen (${files(total)})`
       : `${unseen} of ${files(total)} not seen yet`;
   const flagged = fix === 0 ? '' : `; ${fix} marked to change`;
-  return `${left}${flagged}`;
+  const { unshown = 0 } = progress;
+  const never = unshown
+    ? `; ${files(unshown)} too large to show ${unshown === 1 ? 'was' : 'were'} not shown`
+    : '';
+  return `${left}${never}${flagged}`;
 }

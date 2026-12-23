@@ -118,7 +118,7 @@ describe('what the phone sends late', () => {
   });
 
   // A tick in the table is a choice made of one hand-in: the list says which, of an item at its
-  // agent too, and none yet as ''.
+  // agent too, and before any as the step it is on alone.
   it('lists each item with the hand-in its page shows', async () => {
     const listed = async () => {
       const response = await Promise.resolve(
@@ -131,7 +131,7 @@ describe('what the phone sends late', () => {
       const items = (await response.json()) as { id: string; handIn?: string }[];
       return items.find((each) => each.id === 'CRI-1')?.handIn;
     };
-    expect(await listed()).toBe('');
+    expect(await listed()).toBe('sconcept:');
     handIn();
     const first = stamp().handoff;
     expect(await listed()).toBe(first);
@@ -157,11 +157,11 @@ describe('what the phone sends late', () => {
       );
       return (await response.json()) as { handIn?: string; transitions: { to: string }[] };
     };
-    expect((await shown()).handIn).toBe('');
+    expect((await shown()).handIn).toBe('sconcept:');
 
     handIn();
     const to = (await shown()).transitions[0]?.to;
-    const refused = await post('/items/CRI-1/move', { to, handoff: '' });
+    const refused = await post('/items/CRI-1/move', { to, handoff: 'sconcept:' });
     expect(refused.status).toBe(409);
     expect(((await refused.json()) as { error: { details?: unknown } }).error.details).toEqual({
       kind: 'handed_again',

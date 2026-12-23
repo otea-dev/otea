@@ -246,6 +246,8 @@ export const common = {
     'Not moved {item}: something new was handed in since you read it. Look at it again.',
   'refusal.movedSince':
     'Not moved {item}: it went to another step since you read it. Look at it again.',
+  'refusal.changedFile':
+    'Not approved {item}: {files} is not the file handed in. Reload the page: beside Approve it is named, and there you can approve all the same or send it back.',
   'refusal.cardMoved':
     '{item} already moved since this was asked: nothing was done. Ask the assistant again or do it from the item.',
   'refusal.notDoing': 'Nobody is working on {item}: it waits for a review or has ended.',

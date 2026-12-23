@@ -30,6 +30,12 @@ const es: Record<string, Entry> = {
   'cant.large.title': 'Demasiado grande para dibujarlo aquí',
   'cant.large.why':
     '{name} pesa {mb} MB: la revisión no dibuja nada de él y no cuenta como visto. Ábrelo entero.',
+  'cant.large.diff.why':
+    '{name} pesa {mb} MB: la revisión no dibuja nada de él. Cuenta como visto cuando lo descargas.',
+  'progress.unshown': {
+    one: '1 archivo demasiado grande, sin mostrar',
+    other: '{count} archivos demasiado grandes, sin mostrar',
+  },
   'cant.large.open': 'Descargar el archivo',
   'cant.large.earlier': 'Descargar el anterior',
   'cant.failed.why': 'Otea no pudo leer {name}.',
@@ -309,6 +315,12 @@ const en: Record<string, Entry> = {
   'cant.large.title': 'It is too large to draw here',
   'cant.large.why':
     '{name} is {mb} MB: the review draws nothing of it, and it does not count as seen. Open it whole.',
+  'cant.large.diff.why':
+    '{name} is {mb} MB: the review draws nothing of it. It counts as seen once you download it.',
+  'progress.unshown': {
+    one: '1 file too large, not shown',
+    other: '{count} files too large, not shown',
+  },
   'cant.large.open': 'Download the file',
   'cant.large.earlier': 'Download the earlier one',
   'cant.failed.why': 'Otea could not read {name}.',
