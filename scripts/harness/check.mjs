@@ -6,13 +6,12 @@
 // no account, no cost, and the person's own settings and sessions are neither read nor written.
 // Antigravity has no way to be given another model: it is checked only with --real.
 // Exit 1 when something that should work does not.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONTRACT_STEPS } from '../../src/core/assistant-link.ts';
 import { HARNESS } from '../../src/harness/connect.ts';
-import { checkHarness } from '../../src/harness/contract.ts';
+import { checkHarness, ownFolder } from '../../src/harness/contract.ts';
 import { harnessEnv } from '../../src/harness/env.ts';
 import { withoutSecrets } from '../../src/harness/failures.ts';
 import { launchOf, locate, versionOf } from '../../src/harness/found.ts';
@@ -146,7 +145,7 @@ let failed = false;
 
 // One whole try, in a folder of its own: what an earlier one made there would pass for made now.
 async function look(id, launch) {
-  const folder = mkdtempSync(join(tmpdir(), 'otea-contract-'));
+  const folder = ownFolder();
   try {
     const how = real
       ? {
