@@ -10,7 +10,8 @@ const LISTING_MS = 200;
 
 const sessionRows = (starter: number): ProcessRow[] => [
   // The assistant's session (this process, which runs) and, apart, the harness the caller runs under.
-  { pid: process.pid, parent: 1, name: 'claude' },
+  // Its parent is what started it, as the system's listing says of every command.
+  { pid: process.pid, parent: starter, name: 'claude' },
   { pid: 4242, parent: 1, name: 'codex' },
   { pid: starter, parent: 4242, name: 'bash' },
 ];
