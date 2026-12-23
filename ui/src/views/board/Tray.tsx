@@ -23,6 +23,7 @@ import { useStudioBoard } from './studio-board.tsx';
 import {
   stateSaid,
   type TrayButton,
+  takesWork,
   trayButtons,
   trayGroups,
   trayNotice,
@@ -45,7 +46,7 @@ type Phase =
 
 // The moves each ticked item can take where it stands, read from the server as the detail reads
 // them; keyed by id and state, so a move reads them again.
-type Moves = ReadonlyMap<string, { moves: Move[]; blockers: number }>;
+type Moves = ReadonlyMap<string, { moves: Move[]; blockers: number; altered: boolean }>;
 const at = (it: Item) => `${it.id}@${it.state}`;
 
 function useMoves(items: readonly Item[]): Moves {
@@ -60,7 +61,11 @@ function useMoves(items: readonly Item[]): Moves {
       fetchItem(it.id, ctl.signal).then(
         (view) => {
           if (!view) return;
-          const one = { moves: view.transitions, blockers: openBlockers(view.relations) };
+          const one = {
+            moves: view.transitions,
+            blockers: openBlockers(view.relations),
+            altered: view.altered !== undefined,
+          };
           setGot((m) => new Map(m).set(`${view.id}@${view.state}`, one));
         },
         () => undefined,
@@ -237,6 +242,9 @@ export function Tray({
   const { main, closing } = trayGroups(buttons);
   const byState = plan.states;
   const notice = trayNotice(plan, shown.length);
+  // The ticked items a move that takes their work leaves out (tray.ts).
+  const altered = shown.filter((item) => moves.get(at(item))?.altered).map((item) => item.id);
+  const leftOut = (move: Move) => (takesWork(move) ? altered : []);
 
   if (!present) return null;
 
@@ -247,7 +255,10 @@ export function Tray({
     });
 
   const run = async (b: TrayButton, why: string) => {
-    const order = items.map((it) => ({ id: it.id, from: it.state }));
+    const out = new Set(leftOut(b.move));
+    const order = items
+      .filter((it) => !out.has(it.id))
+      .map((it) => ({ id: it.id, from: it.state }));
     const state = word(b.move.to);
     clearTimeout(idleTimer.current);
     setPhase({ kind: 'run', state, total: order.length, done: 0 });
@@ -393,6 +404,7 @@ export function Tray({
                   key={b.move.to}
                   variant={b.variant === 'primary' ? 'primary' : 'quiet'}
                   size="sm"
+                  disabled={leftOut(b.move).length === count}
                   onClick={() => press(b)}
                 >
                   {b.label}
@@ -441,6 +453,11 @@ export function Tray({
               </Button>
             </div>
           )}
+          {main.some((b) => leftOut(b.move).length > 0) ? (
+            <p className="tsay">
+              {t('boardView.tray.altered', { count: altered.length, ids: altered.join(', ') })}
+            </p>
+          ) : null}
           {notice ? (
             <p className="tsay">
               {notice.say}

@@ -280,6 +280,11 @@ export const board = {
     other: 'Solo se ven las acciones que comparten los {count}.',
   },
   'boardView.tray.pickSay': 'Una decisión se aprueba eligiendo su opción, en su página.',
+  'boardView.tray.altered': {
+    one: '{ids} no se aprueba desde aquí: un archivo que entregó cambió después. Ábrelo para ver cuál.',
+    other:
+      '{ids} no se aprueban desde aquí: cambiaron archivos que entregaron. Abre cada uno para ver cuáles.',
+  },
   'boardView.tray.whyShow': 'por qué',
   'boardView.tray.hiddenSaid': '{moves}: solo sirven para algunos.',
   'boardView.tray.andMore': 'y {count} más',

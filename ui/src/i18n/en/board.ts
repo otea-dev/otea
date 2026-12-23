@@ -266,6 +266,11 @@ export const board = {
     other: 'Only the moves all {count} share are shown.',
   },
   'boardView.tray.pickSay': 'A decision is approved by picking its option, on its page.',
+  'boardView.tray.altered': {
+    one: '{ids} is not approved from here: a file it handed in was changed afterwards. Open it to see which.',
+    other:
+      '{ids} are not approved from here: files they handed in were changed afterwards. Open each to see which.',
+  },
   'boardView.tray.whyShow': 'why',
   'boardView.tray.hiddenSaid': '{moves}: only some of them can take these.',
   'boardView.tray.andMore': 'and {count} more',
