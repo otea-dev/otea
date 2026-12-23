@@ -44,6 +44,16 @@ const draw = async (o: Parameters<typeof testApp>[0] = {}) => {
   await settle();
   return page.root;
 };
+// A closed panel stays until its sweep is over, and that lasts longer the further it had opened:
+// no fixed wait fits.
+const gone = () =>
+  vi.waitFor(
+    async () => {
+      await settle();
+      expect(document.querySelector('.ap')).toBeNull();
+    },
+    { timeout: 5000 },
+  );
 const key = async (init: KeyboardEventInit) =>
   act(async () => {
     document.dispatchEvent(
@@ -167,9 +177,7 @@ describe('the button and the panel on the desk', () => {
     expect(dialog.querySelector('.ctx-chip')?.textContent).toContain('Your turn · 1 waiting');
 
     await key({ key: 'Escape' });
-    await settle();
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(document.querySelector('.ap')).toBeNull();
+    await gone();
   });
 
   // The scrim is a press outside: a tap on the page behind the panel puts it away. A toast standing
@@ -199,9 +207,7 @@ describe('the button and the panel on the desk', () => {
     expect(document.querySelector('.ap')).not.toBeNull();
 
     await act(async () => (document.querySelector('.ap-scrim') as HTMLElement).click());
-    await settle();
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(document.querySelector('.ap')).toBeNull();
+    await gone();
   });
 
   // One Escape does one thing: the panel holds the screen (it is modal), so its press goes first; the
@@ -225,9 +231,7 @@ describe('the button and the panel on the desk', () => {
     await act(async () => toast({ msg: 'Anotado en la Bandeja' }));
     await settle();
     await key({ key: 'Escape' });
-    await settle();
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(document.querySelector('.ap')).toBeNull();
+    await gone();
     expect(document.documentElement.hasAttribute('data-toast')).toBe(true);
     await key({ key: 'Escape' });
     await settle();
@@ -240,9 +244,7 @@ describe('the button and the panel on the desk', () => {
     await settle();
     expect(document.querySelector('.ap')).not.toBeNull();
     await key({ key: 'j', ctrlKey: true });
-    await settle();
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(document.querySelector('.ap')).toBeNull();
+    await gone();
   });
 
   it('is not on Hablar, where the conversation is the page, nor on the phone, which has its button', async () => {
