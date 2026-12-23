@@ -54,23 +54,40 @@ function callAt(text: string, open: number): string {
 // A call that starts a process, also one reached through its module
 // (`childProcess.spawn(…)`).
 const ANY_CALL = /(?<!\w)(spawn|spawnSync|execFile|execFileSync|exec|execSync|fork|nodeSpawn)\(/g;
+// A `detached` option: what follows the colon, its name where it is written short, or what is set
+// on options afterwards.
+const DETACHED =
+  /(?:[{,]|^)\s*detached\s*(?::\s*([^,;}\n]+)|(?=[,}]))|\.detached\s*=(?!=)\s*([^;\n]+)/gm;
+// The values that plainly leave a child attached on Windows.
+const NOT_ON_WINDOWS = new Set(['false', "process.platform !== 'win32'"]);
+const SHELL_PROGRAM = /\b(?:cmd|bash)\.exe\b|(['"`])(?:cmd|bash)\1|\bGIT_BASH\b/;
 
-// The lines of a text where a detached child is not asked to hide its console window. An object with
-// `detached: true` is a child's options when it names `stdio` or stands inside a call that starts a
-// process; anywhere else it is only data.
-function detachedShown(text: string): number[] {
+// The lines of a text, a program written as text in it too, where a child that may be detached on
+// Windows shows a window: it is not asked to hide its console, or it is cmd or bash, and what a
+// shell started so runs opens one whatever `windowsHide` says. May be detached: any value of the
+// option but those of NOT_ON_WINDOWS. An object is a child's options when it names `stdio` or stands
+// inside a call that starts a process; anywhere else it is only data. Options set afterwards are not
+// read with their object, so a file that starts processes sets none.
+function shownWindows(text: string): number[] {
   const calls = [...text.matchAll(ANY_CALL)].map((match) => {
     const open = match.index + match[0].length - 1;
-    return [open, open + callAt(text, open).length] as const;
+    const call = callAt(text, open);
+    return { at: match.index, open, end: open + call.length, shell: SHELL_PROGRAM.test(call) };
   });
-  return [...text.matchAll(/\bdetached:\s*true\b/g)].flatMap(({ index }) => {
+  const found = [...text.matchAll(DETACHED)].flatMap((match) => {
+    if (NOT_ON_WINDOWS.has((match[1] ?? match[2] ?? 'detached').trim())) return [];
+    const index = match.index + match[0].indexOf('detached');
+    if (match[2] !== undefined) return calls.length > 0 ? [index] : [];
+    const around = calls.filter(({ open, end }) => index > open && index < end);
     const options = objectAt(text, index);
-    const ofAChild =
-      options.includes('stdio') || calls.some(([open, end]) => index > open && index < end);
+    if (!options.includes('stdio') && around.length === 0) return [];
     // By name, as a shorthand or with a value: only `windowsHide: false` asks for the window.
-    if (!ofAChild || /\bwindowsHide\b(?!\s*:\s*false\b)/.test(options)) return [];
-    return [text.slice(0, index).split('\n').length];
+    const hidden = /\bwindowsHide\b(?!\s*:\s*false\b)/.test(options);
+    const shell = around.find((call) => call.shell);
+    if (shell) return [shell.at];
+    return hidden ? [] : [index];
   });
+  return [...new Set(found.map((at) => text.slice(0, at).split('\n').length))];
 }
 
 describe('child processes on Windows', () => {
@@ -95,7 +112,7 @@ describe('child processes on Windows', () => {
   // src/test-hide-consoles.ts hides what a test starts itself, not what a program the test writes
   // starts in its turn. A detached child always has a console of its own, so each one flashed a
   // window on the desktop of whoever ran the tests.
-  it('every detached child of a test or of a script hides its console window, also inside a program written as text', () => {
+  it('no detached child of a test or of a script shows a window, also inside a program written as text', () => {
     const tests = ['src', 'desktop/src', 'test', 'scripts', 'site/scripts'].flatMap((dir) =>
       files(
         join(ROOT, dir),
@@ -107,12 +124,12 @@ describe('child processes on Windows', () => {
       const name = relative(ROOT, file).replaceAll('\\', '/');
       // The browser's opener hides nothing on purpose, and its test holds those options.
       if (name === 'src/cli/opener.ts' || name === 'src/cli/opener.test.ts') continue;
-      for (const line of detachedShown(readFileSync(file, 'utf8'))) missing.push(`${name}:${line}`);
+      for (const line of shownWindows(readFileSync(file, 'utf8'))) missing.push(`${name}:${line}`);
     }
     expect(missing).toEqual([]);
   });
 
-  it('tells a detached child that shows a window from one that hides it and from mere data', () => {
+  it('tells a detached child that shows a window from one that does not and from mere data', () => {
     const shown = [
       "spawn(cmd, args, { detached: true, stdio: 'ignore' });",
       'spawn(cmd, args, { detached: true });',
@@ -120,14 +137,28 @@ describe('child processes on Windows', () => {
       'childProcess.spawn(cmd, { detached: true });',
       'spawn(cmd, args, { detached: true, windowsHide: false });',
       "const options = { detached: true, stdio: 'ignore' };",
+      'spawn(cmd, args, { detached: !win });',
+      'spawn(cmd, args, { stdio, detached });',
+      'options.detached = on; spawn(cmd, args, options);',
+      "spawn(win ? 'cmd.exe' : 'sh', args, { detached: true, windowsHide: true });",
+      "spawn('cmd.exe', args, { detached: !win, windowsHide: true });",
+      "spawn('bash', args, { detached, windowsHide: true });",
     ];
-    const hidden = [
+    const notShown = [
       'spawn(cmd, args, { detached: true, windowsHide: true });',
       'spawn(cmd, args, { detached: true, windowsHide });',
       'spawn(cmd, args, { detached: true, windowsHide: quiet });',
+      'spawn(cmd, args, { detached: !win, windowsHide: true });',
+      'spawn(cmd, args, { detached: false });',
+      "spawn(cmd, args, { detached: process.platform !== 'win32' });",
+      "spawn('sh', args, { detached: true, windowsHide: true });",
+      "spawn('cmd.exe', args, { detached: process.platform !== 'win32' });",
+      "spawn('bash', args, { detached: false });",
       'return { data: { ...entry, detached: true }, text };',
+      'const { detached } = entry;',
+      'entry.detached = true;',
     ];
-    expect(shown.filter((text) => detachedShown(text).length === 0)).toEqual([]);
-    expect(hidden.filter((text) => detachedShown(text).length > 0)).toEqual([]);
+    expect(shown.filter((text) => shownWindows(text).length === 0)).toEqual([]);
+    expect(notShown.filter((text) => shownWindows(text).length > 0)).toEqual([]);
   });
 });

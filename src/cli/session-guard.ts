@@ -19,6 +19,7 @@ import { isBusy } from './noted-sessions.ts';
 import {
   ancestorsOf,
   harnessOf,
+  isHarnessItself,
   isKnownHarness,
   isShell,
   isSystemProcess,
@@ -213,10 +214,10 @@ export function assistantElsewhere(agent: string): string {
 // nothing for the name and does not bring it back. `assistant`: the name is the assistant's, whose
 // role a new session declares.
 export function sessionEnded(agent: string, assistant: boolean): string {
-  const role = assistant
-    ? '. A new session declares the role again (otea profile --role assistant)'
-    : '';
-  return `The session that ran ${agent} has ended, and Otea cannot tell whose this command is: it does nothing for ${agent}. Run otea directly from your session's own shell${role}`;
+  const next = assistant
+    ? ', declaring the role again (otea profile --role assistant)'
+    : ', or use another name (--as)';
+  return `The session that ran ${agent} has ended, and Otea cannot tell whose this command is: it does nothing for ${agent}. Open a new session or terminal and run otea there${next}`;
 }
 
 // Why a check did not finish: the listing was not read (Unread), or the table that was read does
@@ -259,11 +260,11 @@ export function unreadHint(why: Unread): string {
 
 // The same, when the processes could not be read: Otea knows the session ended, but cannot tell a
 // new session's command from what the ended one left running, so it treats it as the leftover.
-export function sessionEndedUnread(agent: string, assistant: boolean): string {
+export function sessionEndedUnread(agent: string, assistant: boolean, why: Unread): string {
   const role = assistant
-    ? '; a new session declares the role again from its own shell (otea profile --role assistant)'
+    ? ' A new session declares the role again (otea profile --role assistant).'
     : '';
-  return `The session that ran ${agent} has ended, and Otea could not read the processes to tell a new session's command from something the ended one left running: this command does nothing for ${agent}. Try again${role}`;
+  return `The session that ran ${agent} has ended, and Otea could not read the processes to tell a new session's command from something the ended one left running: this command does nothing for ${agent}.${role} ${unreadHint(why)}`;
 }
 
 // What a declaration of the assistant role is told when it cannot be tied to a live session of its
@@ -336,10 +337,37 @@ function boundOf(project: Project, input: Input, agent: string): Bound | undefin
   };
 }
 
-// The harness noted for the agent whose session ended, when this command is one that would be
-// taken for a sign of its life or an act of it: `acts` when it is one the session guard binds (it
-// speaks or holds for the agent), else it only reads under the assistant's name. Undefined when the
-// session runs (boundOf has it), none is noted, or the command is none of these.
+// The commands that only read. Every other one does something under the name it is given: a new
+// command is taken for one of those until it is listed here (`mcp` only starts the server, whose
+// calls are each checked).
+export const READS: ReadonlySet<string> = new Set([
+  'search',
+  'list',
+  'show',
+  'board',
+  'brief',
+  'events',
+  'stats',
+  'pending',
+  'notes',
+  'prompt',
+  'whoami',
+  'validate',
+  'version',
+  'check',
+  'checks list',
+  'projects list',
+  'projects current',
+  'repos list',
+  'devices list',
+  'serve status',
+  'phone status',
+  'mcp',
+]);
+
+// The harness noted for the agent whose session ended, for any command under its name: `acts` when
+// the command does more than read. Undefined when the session runs (boundOf has it) or none is
+// noted.
 function endedOf(
   project: Project,
   input: Input,
@@ -347,16 +375,7 @@ function endedOf(
 ): { harness: number; acts: boolean } | undefined {
   const harness = endedHarness(project.db, agent);
   if (harness === undefined) return undefined;
-  const command = input.command ?? '';
-  const asAssistant = assistantName(project.db) === agent;
-  const declares = command === 'profile' && input.option('role') === 'assistant';
-  const speaks =
-    ASSISTANT_ACTS.has(command) || declares || (command === 'wait' && input.flag('assistant'));
-  if (asAssistant) return { harness, acts: speaks };
-  if (!LEASE_ACTS.has(command)) return undefined;
-  const id = input.args[0];
-  const item = id === undefined ? undefined : findItem(project.db, id);
-  return item?.lease?.holder === agent ? { harness, acts: true } : undefined;
+  return { harness, acts: !READS.has(input.command ?? '') };
 }
 
 // Whether the command runs under the noted session: `gone` when the noted harness is not the
@@ -432,18 +451,23 @@ function leftBy(
   const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
   let row = byPid.get(caller.start);
-  // What started the command ended: it is not listed, or only the system's first process is left as
-  // its parent. Such a command is not placed in any session, on any system.
-  if (row === undefined || row.pid <= 1) return true;
+  // What started the command ended: it is not listed, or one of the system's own processes is all
+  // that is left as its parent (isSystemProcess: a harness known by name is none, also as process
+  // 1). Such a command is not placed in any session, on any system.
+  if (row === undefined || isSystemProcess(row)) return true;
   while (row && !seen.has(row.pid)) {
+    const lasting = !isShell(row.name) && !isWrapper(row);
+    // A harness known by name that still runs is a session of its own, also where the ended one
+    // started it.
+    if (lasting && isHarnessItself(caller.rows, row.pid)) return false;
     if (row.parent === harness) {
       return takenAt === undefined || (row.started !== undefined && row.started < takenAt);
     }
     seen.add(row.pid);
-    if (!isShell(row.name) && !isWrapper(row)) return false;
+    if (lasting) return false;
     const next = parentOf(byPid, row);
     if (next === undefined) return caller.complete && row.parent > 0;
-    if (next.pid <= 1) return true;
+    if (isSystemProcess(next)) return true;
     row = next;
   }
   return false;
@@ -577,14 +601,17 @@ export async function guardSession(input: Input): Promise<void> {
   } catch (error) {
     // No project here: the command says so itself.
     if (error instanceof OteaError && error.code === 'not_found') return;
-    // A project that could not be read says nothing of what is noted for the name. An act the check
-    // binds is not done: a held database is worth another try, and anything else says what it is in
-    // its own words. Any other command is judged by name once it has the project open.
-    if (!checked(input)) {
+    // A project that could not be read says nothing of what is noted for the name. A database held
+    // by another process is worth another try, so no command that does more than read is done
+    // without the check. Anything else says what it is in its own words: an act the check binds is
+    // not done, and any other command is judged by name once it has the project open.
+    const busy = isBusy(error);
+    const bindable = checked(input) || (busy && !READS.has(input.command ?? ''));
+    if (!bindable) {
       unjudged.add(input);
       return;
     }
-    if (isBusy(error)) throw new OteaError('forbidden', projectUnread(error));
+    if (busy) throw new OteaError('forbidden', projectUnread(error));
     throw error;
   }
   if (held) throw new OteaError('forbidden', assistantHeld(agent));
@@ -596,30 +623,36 @@ export async function guardSession(input: Input): Promise<void> {
     // A read proven to come from the noted session is a sign of its own work (boundAt).
     if (verdict === 'bound' || verdict === 'unchecked') verdicts.set(input, verdict);
   }
-  // The session noted for the name ended: a new session takes the name over, but what the ended
-  // one left running (the rest of the command line its wait was in) is no new session and no sign
-  // of life (D-46af8a). It is told so, and does not forget the ended harness. What takes the name
-  // over is positive: the declaration (`otea profile --role assistant`), from a command whose chain
-  // stands below a live harness, which noteDeclaringHarness then binds. A declaration the table
-  // cannot tie to one (a process whose launcher ended: left running, detached, or run through a
-  // wrapper that replaced itself) takes nothing, not even unbound.
+  // The session noted for the name ended. A command of a new session takes the name over; what the
+  // ended one left running (the rest of the command line its wait was in) does not (D-46af8a). A
+  // command shown to be the ended one's, or with no live harness above it, is told so: it does
+  // nothing under the name, is no sign of its life and does not forget the ended harness. It may
+  // still read (READS), and `say` and `advise` go in, marked as not checked, where it is not shown
+  // to be the ended one's. A declaration of the assistant role (`otea profile --role assistant`)
+  // from a table that is read needs a live harness above it, which noteDeclaringHarness then binds.
   if (ended !== undefined) {
-    const caller = await callerNow();
+    const { caller, why } = await readNow();
     if (caller === undefined) {
       // The table cannot be read, but Otea knows from its own records that the session ended: with
-      // nothing to tell a new session's command from what the ended one left running, it is the
-      // leftover, never a command that was merely «not checked» (that label is for a session that
-      // runs). A declaration is the one way to a new session and is judged below, as before.
+      // nothing to tell a new session's command from what the ended one left running, every command
+      // that does more than read is refused, never taken as merely «not checked» (that label is for
+      // a session that runs). A declaration of the assistant role is the exception: it takes the
+      // role.
       if (!declares) {
-        if (ended.acts) throw new OteaError('forbidden', sessionEndedUnread(agent, assistant));
+        if (ended.acts) {
+          throw new OteaError('forbidden', sessionEndedUnread(agent, assistant, why ?? 'cannot'));
+        }
         strangers.add(input);
       }
     } else {
       if (declares && ended.acts && caller.pid === undefined) {
         throw new OteaError('forbidden', declarationUnproven(agent));
       }
-      if (leftBy(caller, ended.harness)) {
-        if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent, assistant));
+      const leftover = leftBy(caller, ended.harness);
+      if (leftover || caller.pid === undefined) {
+        const words = !leftover && MARKED_WHEN_UNCHECKED.has(input.command ?? '');
+        if (words) verdicts.set(input, 'unchecked');
+        else if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent, assistant));
         strangers.add(input);
       }
     }
@@ -673,9 +706,9 @@ export async function guardSession(input: Input): Promise<void> {
     // proof, a live harness above it. A table that is read and reaches none (a detached shell, an
     // orphan, a wrapper that replaced itself) takes nothing, not even unbound. Only a table that was
     // read is judged here.
-    // Where the system hands an orphan to its own process (macOS and Linux: pid 1), that process is
-    // not a harness it runs under (leftBy).
-    if (caller !== undefined && (caller.pid === undefined || caller.pid <= 1)) {
+    // Where the system hands an orphan to its own process (macOS and Linux: pid 1), no harness is
+    // reached (harnessOf); a harness known by name is one also as process 1.
+    if (caller !== undefined && caller.pid === undefined) {
       throw new OteaError('forbidden', declarationUnproven(agent));
     }
     if (caller?.pid !== undefined && caller.pid !== process.pid) {

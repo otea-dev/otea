@@ -67,8 +67,8 @@ describe('a command whose process listing cannot be read', () => {
     await repo.remove();
   });
 
-  // An impostor can make the listing fail on demand (its own PATH), so a failed check is never
-  // taken for a verified one: the words are marked, there is no card, and no sign of life.
+  // A check that failed is never taken for a verified one: the words are marked, there is no card,
+  // and no sign of life.
   it('is marked not checked, never carries a card and never keeps the assistant at work', async () => {
     noteSession(process.pid);
     const owner = await cli();

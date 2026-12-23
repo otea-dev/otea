@@ -60,8 +60,8 @@ export async function whoAsks(
   without?: (path: string) => boolean,
 ): Promise<{ who: Who | 'unreadable'; why?: Unread }> {
   if (input.agent !== undefined || input.channel === 'mcp') return { who: 'agent' };
-  // Read twice, and refused when it stays unreadable: the caller sets its own environment, so it can
-  // make the listing fail at will, and a table that was not read says nothing about who runs this.
+  // Read twice, and refused when it stays unreadable: a table that was not read says nothing about
+  // who runs this.
   const { table, why } = await readTable(false, input.listing, true);
   if (table === undefined) return { who: 'unreadable', ...(why ? { why } : {}) };
   const who = whoRuns(table.rows, STARTED_BY, process.pid);

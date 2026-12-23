@@ -233,8 +233,13 @@ export function ancestorsOf(rows: readonly ProcessRow[], pid: number): number[] 
 // wsl.exe, script). Its first find is trusted at once; an unknown process needs two waits.
 const KNOWN_HARNESS = /^(claude|opencode|codex|agy|gemini|antigravity)(-[a-z]+)?$/;
 
-const harnessWord = (token: string) =>
-  KNOWN_HARNESS.test(
+// The harnesses' own names, without the other suffixes KNOWN_HARNESS takes: a script called
+// claude-notify.js is somebody's, not Claude.
+const HARNESS_ITSELF =
+  /^(claude(-code)?|codex(-cli)?|opencode(-ai)?|agy|gemini(-cli)?|antigravity(-cli)?)$/;
+
+const harnessWord = (token: string, names: RegExp = KNOWN_HARNESS) =>
+  names.test(
     basename(token.replaceAll('\\', '/'))
       .replace(/\.(exe|c?js|mjs|cmd)$/i, '')
       .toLowerCase(),
@@ -245,33 +250,43 @@ const harnessWord = (token: string) =>
 const HARNESS_PACKAGE = /^(claude-code|gemini-cli|codex-cli|antigravity-cli|opencode-ai)$/i;
 
 // Whether the script is a harness: its file is called as one, or it is inside a harness's package.
-function scriptIsHarness(script: string): boolean {
+function scriptIsHarness(script: string, names: RegExp): boolean {
   const parts = script.split(/[\\/]/).filter(Boolean);
   const modules = parts.indexOf('node_modules');
   return parts.some(
     (part, at) =>
       HARNESS_PACKAGE.test(part) ||
-      ((at === parts.length - 1 || (modules >= 0 && at > modules)) && harnessWord(part)),
+      ((at === parts.length - 1 || (modules >= 0 && at > modules)) && harnessWord(part, names)),
   );
 }
 
 // Whether the command line runs a known harness: its program (a bin called claude), or the script
 // it runs (node .../claude-code/cli.js), never a word further on (`ssh host claude` is ssh). Some
 // systems name a process by its thread, whatever it runs, so the name alone cannot say it.
-function commandRunsHarness(command: string): boolean {
+function commandRunsHarness(command: string, names: RegExp = KNOWN_HARNESS): boolean {
   const program = commandWords(command)[0] ?? '';
   const script = scriptOf(command)?.replace(/^["']|["']$/g, '');
-  return harnessWord(program) || (script !== undefined && scriptIsHarness(script));
+  return harnessWord(program, names) || (script !== undefined && scriptIsHarness(script, names));
 }
 
-function runsKnownHarness(row: { name: string; command?: string }): boolean {
-  if (KNOWN_HARNESS.test(programOf(row.name))) return true;
-  return row.command !== undefined && commandRunsHarness(row.command);
+function runsKnownHarness(
+  row: { name: string; command?: string },
+  names: RegExp = KNOWN_HARNESS,
+): boolean {
+  if (names.test(programOf(row.name))) return true;
+  return row.command !== undefined && commandRunsHarness(row.command, names);
 }
 
 export function isKnownHarness(rows: readonly ProcessRow[], pid: number): boolean {
   const row = rows.find((each) => each.pid === pid);
   return row !== undefined && runsKnownHarness(row);
+}
+
+// A harness by its own name (HARNESS_ITSELF), for what a session that ended started: a program it
+// left behind that is only called after a harness is not one.
+export function isHarnessItself(rows: readonly ProcessRow[], pid: number): boolean {
+  const row = rows.find((each) => each.pid === pid);
+  return row !== undefined && runsKnownHarness(row, HARNESS_ITSELF);
 }
 
 // The programs that run a script: what such a process is, only its command line says. Linux names

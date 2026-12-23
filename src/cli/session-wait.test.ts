@@ -29,9 +29,8 @@ vi.mock('./owner.ts', async (importOriginal) => {
   };
 });
 
-// S2 (final red-team run): the caller sets its own environment, so an impostor that could shorten
-// the wait for the listing would make every listing time out, which reads as unverified and lets
-// its act through. Shown end to end against a listing that takes 200 ms.
+// S2: the environment cannot shorten the guard's wait for the listing, since a listing that runs
+// out of time checks nothing. Shown end to end against a listing that takes 200 ms.
 describe('the caller’s environment cannot shorten the guard’s wait for the process listing', () => {
   let repo: TempRepo;
 
