@@ -209,6 +209,20 @@ describe('a diagram’s layout, over the API', () => {
     expect(await good.json()).toMatchObject({ model: { nodes: [{ id: 'api' }, { id: 'db' }] } });
   });
 
+  it('says of a file freed since it was last read what a fresh reading would', async () => {
+    const read = async () => {
+      const page = (await (await call('/items/CRI-1')).json()) as {
+        evidence: { boxes?: string[] }[];
+      };
+      return page.evidence.map(({ boxes }) => boxes?.length);
+    };
+    expect(await read()).toEqual([2]);
+
+    rmSync(evidenceFile(dataDir, String(versions).padStart(64, '0')));
+
+    expect(await read()).toEqual([undefined]);
+  });
+
   it('refuses what is no position, and a diagram the item does not have', async () => {
     expect((await move({ api: { x: 'left', y: 1 } })).status).toBe(400);
     expect((await move({ api: { x: 1e9, y: 1 } })).status).toBe(400);

@@ -9,9 +9,9 @@ import { keepLooks, looksOf } from '../app/diagram-looks.ts';
 import { diagramForView } from '../app/diagrams.ts';
 import { attachEvidence, evidenceFile } from '../app/evidence.ts';
 import { handInOf } from '../app/hand-in.ts';
-import { sendBackItem } from '../app/next.ts';
+import { handoffItem, sendBackItem } from '../app/next.ts';
 import { openProject, type Project } from '../app/project.ts';
-import { creatures } from '../core/board/testing.ts';
+import { creatures, step } from '../core/board/testing.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { selectEvidence } from '../store/queries.ts';
 import { COMMANDS } from './commands.ts';
@@ -477,6 +477,139 @@ describe('the second round of a diagram', () => {
     const said = await ok('attach', id, 'refunds.diagram.json');
 
     expect(said).toContain('Only if this is that diagram drawn again');
+  });
+
+  // Round 1 is `a.mmd`; round 2 is the same diagram as `b.mmd`, places and all.
+  const renamedToB = async () => {
+    const drawn = '  api[API] --> db[Database]\n  db --> mail[Mail sender]\n';
+    const draw = async (name: string, text: string) => {
+      repo.write(name, `flowchart LR\n${text}`);
+      await ok('attach', id, name);
+    };
+    const back = async () => {
+      inProject((project) =>
+        sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'again' }),
+      );
+      await ok('claim', id);
+    };
+    await draw('a.mmd', drawn);
+    await ok('handoff', id, '--note', 'a');
+    inProject((project) =>
+      moveBoxes(project, { id, file: 'a.mmd', positions: { db: { x: 7, y: 9 } }, actor: human }),
+    );
+    await back();
+    await draw('b.mmd', `${drawn}  mail --> log[Log]\n`);
+    await ok('handoff', id, '--note', 'b');
+    await back();
+    return { draw, drawn };
+  };
+
+  it.each([
+    ['alone', false],
+    ['beside the renamed one', true],
+  ])('an old name used again for another diagram, %s, is that diagram', async (_, both) => {
+    const { draw, drawn } = await renamedToB();
+    if (both) await draw('b.mmd', `${drawn}  mail --> log[Log]\n  log --> api\n`);
+    // Another diagram, which happens to call one box `db` too.
+    await draw('a.mmd', '  web[Web shop] --> db[Warehouse]\n  web --> cdn[CDN]\n');
+    await ok('handoff', id, '--note', 'a again');
+
+    const shown = await ok('show', id, '--diagram', 'all');
+
+    expect(shown).not.toContain('formerly b.mmd');
+    inProject((project) => {
+      expect(layoutOf(project, id, 'a.mmd')).toEqual({});
+      expect(layoutOf(project, id, 'b.mmd').db).toEqual({ x: 7, y: 9 });
+    });
+  });
+
+  // A board where the drawing goes straight to a step of the person's own.
+  const toOwnStep = async () => {
+    inProject((project) => {
+      const record = createBoard(project, { name: 'Flows', lang: 'en' });
+      const definition = creatures();
+      definition.name = 'Flows';
+      definition.parts.emap = { id: 'emap', name: 'Map', kind: 'diagram', hint: '', options: [] };
+      definition.steps = [
+        step('sdraw', 'Draw', {
+          reviewer: 'none',
+          hand: [{ ref: 'emap', req: 'always', fresh: true }],
+        }),
+        step('sown', 'Look', { doer: 'you', reviewer: 'none', ways: ['sdraw'] }),
+      ];
+      saveDraft(project, record.id, { definition, baseVersion: null });
+      publishBoard(project, record.id, { moves: {}, by: human });
+    });
+    const made = await ok(
+      'create',
+      '--collection',
+      'Flows',
+      '--title',
+      'Flow',
+      '--field',
+      'Descripción=draw it',
+      '--json',
+    );
+    id = JSON.parse(made).id;
+    await ok('claim', id);
+    await attach(v1);
+    await ok('handoff', id, '--note', 'drawn');
+    inProject((project) =>
+      moveBoxes(project, { id, file: FILE, positions: { db: { x: 40, y: 50 } }, actor: human }),
+    );
+  };
+
+  it('places move when the hand-in goes straight to the person’s own step', async () => {
+    await toOwnStep();
+    inProject((project) =>
+      handoffItem(project, { id, actor: human, channel: 'ui', way: 'sdraw', reason: 'queue it' }),
+    );
+    await ok('claim', id);
+    await attach(renamed);
+    await ok('handoff', id, '--note', 'renamed');
+
+    inProject((project) => expect(layoutOf(project, id, FILE).database).toEqual({ x: 40, y: 50 }));
+  });
+
+  it('keeps the place of a box the last hand-in has, from a later step', async () => {
+    await toOwnStep();
+    write(renamed);
+    inProject((project) => {
+      attachEvidence(project, { id, path: join(repo.dir, FILE), actor: human, channel: 'ui' });
+      moveBoxes(project, { id, file: FILE, positions: { api: { x: 1, y: 1 } }, actor: human });
+      expect(layoutOf(project, id, FILE).db).toEqual({ x: 40, y: 50 });
+    });
+  });
+
+  it('a database error half way through the move leaves nothing of it, and hands in', async () => {
+    await sentBack();
+    await attach(renamed);
+    // The places are written before the looks.
+    inProject((project) =>
+      project.db.exec(
+        "CREATE TRIGGER no_looks BEFORE INSERT ON diagram_look BEGIN SELECT RAISE(ABORT, 'no'); END",
+      ),
+    );
+
+    await ok('handoff', id, '--note', 'renamed');
+
+    inProject((project) => expect(layoutOf(project, id, FILE).database).toBeUndefined());
+  });
+
+  it('forgets the look of an arrow only when the draft and the hand-in both lack it', async () => {
+    await sentBack();
+    const look = (part: 'arrows' | 'boxes', target: string) =>
+      inProject((project) => {
+        const changes = { [part]: { [target]: { color: 'rose' as const } } };
+        keepLooks(project, { id, file: FILE, changes, actor: human });
+        return Object.keys(looksOf(project, id, FILE).arrows).sort();
+      });
+    look('arrows', 'e2');
+    await attach({ ...v1, edges: [edge('other', 'web', 'api'), edge('draft', 'api', 'db')] });
+    expect(look('arrows', 'draft')).toEqual(['draft', 'e2']);
+    await attach({ ...v1, edges: [edge('e1', 'web', 'api')] });
+
+    expect(look('boxes', 'api')).toEqual(['e2']);
   });
 
   it('ids that changed with the drawing are said, and the earlier file, without refusing', async () => {

@@ -278,6 +278,14 @@ describe('a diagram under another name', () => {
     expect(paired([current], [bare])).toEqual([['current.mmd', 'bare.mmd', 'boxes']]);
   });
 
+  // A sequence diagram: Otea keeps the file and reads no boxes of it.
+  it('leaves a name handed in again to its own file when the diagrams cannot be read', () => {
+    const unread = (filename: string, sha: string) => file(filename, sha, 'diagram');
+    const old = [unread('login-flow.mmd', 'v1'), unread('login-flow.mmd', 'v2')];
+    const now = [unread('login-flow.mmd', 'v3'), unread('login-flow-errors.mmd', 'v4')];
+    expect(paired(old, now)).toEqual([['login-flow.mmd', 'login-flow.mmd', 'name']]);
+  });
+
   it('is never told by fewer than three boxes', () => {
     expect(paired([drawn('a.mmd', 'web db')], [drawn('b.mmd', 'web db')])).toEqual([]);
   });
