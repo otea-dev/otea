@@ -167,31 +167,51 @@ describe('a Pedido that asks the person to approve a board', () => {
     expect(root.querySelector('.iv2-decision details.bi-instr')).not.toBeNull();
   });
 
-  it('offers no review before the draft arrived: the line leads to the draft', () => {
-    const root = open(
-      pedido(
-        { request: { ...request, arrived: false } },
-        { state: 'srun', turn: 'agent', lease: { holder: 'quill', expiresAt: at(59) } },
-      ),
-    );
+  it('offers no review before the draft arrived, the person’s turn or not', () => {
+    const root = open(pedido({ request: { ...request, arrived: false } }));
 
-    expect(root.textContent).not.toContain('Revisar el tablero');
+    expect(barActions(root)).toEqual(['Devolver…']);
     expect(line(root)?.textContent).toContain('espera el esbozo');
     expect(line(root)?.querySelector(DRAFT)).not.toBeNull();
   });
 
-  it('once the board is published, says so under the title and offers nothing to review', () => {
-    const root = open(
-      pedido(
-        { request: { ...request, published: true, instructions: '' } },
-        { state: 'done', turn: 'none', transitions: [] },
-      ),
-    );
+  it('once sent back, says an agent has it, not that there is a draft to publish', () => {
+    for (const phone of [false, true]) {
+      const root = open(
+        pedido(
+          { request },
+          { state: 'srun', turn: 'agent', lease: { holder: 'quill', expiresAt: at(59) } },
+        ),
+        phone,
+      );
 
-    expect(root.textContent).not.toContain('Revisar el tablero');
-    expect(line(root)?.textContent).toContain('Publicó el tablero Lanzamientos');
-    expect(line(root)?.querySelector(DRAFT)?.textContent).toBe('Abrir en Studio');
-    expect(root.querySelector('.bi-instr')).toBeNull();
+      const said = line(root)?.textContent;
+      expect(said).toContain('le toca a un agente');
+      expect(said).not.toContain('llegó');
+      expect(said).not.toContain('publica');
+      expect(root.textContent).not.toContain('Revisar el tablero');
+      page?.unmount();
+    }
+  });
+
+  it('on a Pedido closed without publishing, says only that the draft is still in Studio', () => {
+    const root = open(pedido({ request }, { state: 'dropped', turn: 'none', transitions: [] }));
+
+    expect(line(root)?.textContent).toContain('el borrador sigue en Studio');
+    expect(line(root)?.textContent).not.toContain('llegó');
+  });
+
+  it('once the board is published, says so under the title and offers nothing to review', () => {
+    const published = { ...request, published: true as const, instructions: '' };
+    for (const over of [{ state: 'done', turn: 'none' as const, transitions: [] }, {}]) {
+      const root = open(pedido({ request: published }, over));
+
+      expect(root.textContent).not.toContain('Revisar el tablero');
+      expect(line(root)?.textContent).toContain('Publicó el tablero Lanzamientos');
+      expect(line(root)?.querySelector(DRAFT)?.textContent).toBe('Abrir en Studio');
+      expect(root.querySelector('.bi-instr')).toBeNull();
+      page?.unmount();
+    }
   });
 
   it('with the draft gone and the Pedido still waiting, the bar says so', () => {
@@ -200,7 +220,7 @@ describe('a Pedido that asks the person to approve a board', () => {
 
       const dock = root.querySelector(phone ? '.p-dock' : '.d-decide .iv2-bar');
       expect(dock?.querySelector('.iv2-b-text')?.textContent).toBe(
-        'El borrador ya no está: se publicó o se descartó',
+        'Este Pedido ya no tiene un borrador para revisar',
       );
       expect(root.textContent).not.toContain('Revisar el tablero');
       page?.unmount();
