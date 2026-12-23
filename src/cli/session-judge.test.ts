@@ -145,6 +145,43 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller(cli, callerIn(partial, 150, true), () => false).verdict).toBe('other');
   });
 
+  // The same for an MCP server's launcher: a table without it while it answers is partial or older
+  // than the launcher, which says nothing of who calls.
+  it('says a table without a launcher that still runs was not checked', () => {
+    const partial = rows.filter((row) => row.pid !== 100);
+
+    expect(judgeCaller(mcp, callerIn(partial, 200), (pid) => pid === 100).verdict).toBe(
+      'unchecked',
+    );
+    expect(judgeCaller(mcp, callerIn(partial, 200), () => false).verdict).toBe('unverified');
+  });
+
+  // The launcher is a wrapper and the harness above it is what the table lacks: partial all the same.
+  it('says a table without what stands above a launcher, still running, was not checked', () => {
+    const wrapped: ProcessRow[] = [
+      { pid: 155, parent: 100, name: 'cmd' },
+      { pid: 200, parent: 999, name: 'node' },
+    ];
+    const noted: Noted = { kind: 'mcp', session: 300, launcher: 155 };
+
+    expect(judgeCaller(noted, callerIn(wrapped, 200), (pid) => pid === 100).verdict).toBe(
+      'unchecked',
+    );
+    expect(judgeCaller(noted, callerIn(wrapped, 200), () => false).verdict).toBe('unverified');
+  });
+
+  // The noted session says when it started and the table does not say when the process under its id
+  // did: nothing shows it is still that process.
+  it('does not take an id whose start the table does not say for the noted session', () => {
+    const untimed = rows.map((row) => (row.pid === 100 ? { pid: 100, parent: 1, name: 'x' } : row));
+
+    expect(judgeCaller(cli, callerIn(untimed, 150)).verdict).toBe('unchecked');
+    // A command that is not below that id is still another session's.
+    expect(judgeCaller(cli, callerIn(untimed, 999)).verdict).toBe('other');
+    // A session noted without a start is judged by the parent links alone.
+    expect(judgeCaller({ kind: 'cli', pid: 100 }, callerIn(untimed, 150)).verdict).toBe('bound');
+  });
+
   it('lets a command through, unverified, when the noted harness cannot be resolved', () => {
     // The harness an MCP server was started by is not listed: it cannot be resolved either.
     expect(

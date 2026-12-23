@@ -594,7 +594,7 @@ function seen(project: Project, input: Input, actor: Actor = input.actor): void 
   const { channel, harness, newSession } = input;
   if (actor.kind !== 'agent') return;
   // A read under the assistant's name from another session is answered, never a sign of its life.
-  if (isFromAnotherSession(input)) return;
+  if (isFromAnotherSession(project.db, input)) return;
   // Through an MCP server the agent is connected: the open server is listening for it.
   const note = channel === 'mcp' ? hearAgent : seeAgent;
   note(project.db, {
@@ -626,7 +626,9 @@ const isPlain = (value: unknown): value is Record<string, unknown> =>
 // not carry it (over MCP), leaves it for the next. A handle that cannot write says nothing and
 // fails no command.
 function tellingOpenQuestions(project: Project, input: Input, actor: Actor) {
-  if (actor.kind !== 'agent' || isFromAnotherSession(input)) return <T>(result: T): T => result;
+  if (actor.kind !== 'agent' || isFromAnotherSession(project.db, input)) {
+    return <T>(result: T): T => result;
+  }
   let toTell: ReturnType<typeof questionsToTell>;
   try {
     toTell = questionsToTell(project, actor.name);
@@ -667,7 +669,7 @@ function tellingOpenQuestions(project: Project, input: Input, actor: Actor) {
 // command succeeded: one that failed (a refused say, an item that is not there) acted on nothing, and
 // what its wait returned stays to be returned again.
 function ackAfterAct(project: Project, input: Input, actor: Actor): void {
-  if (actor.kind !== 'agent' || isFromAnotherSession(input)) return;
+  if (actor.kind !== 'agent' || isFromAnotherSession(project.db, input)) return;
   if (isAssistantAct(input.command)) {
     ackAssistantReturns(project.db, actor.name, systemClock, actRefs(input));
   }
@@ -3808,7 +3810,7 @@ async function listenWhile<T>(
   // first to note its harness is the assistant's, and the others end with the refusal said there.
   const counted =
     input.actor.kind === 'agent' &&
-    !isFromAnotherSession(input) &&
+    !isFromAnotherSession(project.db, input) &&
     assistantName(project.db) !== me;
   if (counted) {
     WAITS.get(key)?.abort();
@@ -3836,7 +3838,7 @@ async function listenWhile<T>(
   const waiter = input.channel === 'cli' ? { waiter: process.pid } : {};
   // Under the assistant's name from another session, a wait is no sign of it: it moves no listening.
   const heard =
-    input.actor.kind === 'agent' && !isFromAnotherSession(input)
+    input.actor.kind === 'agent' && !isFromAnotherSession(project.db, input)
       ? waitBeat(
           project.db,
           {

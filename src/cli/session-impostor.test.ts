@@ -193,7 +193,7 @@ describe('a process whose launcher ended is no session of the name it speaks as'
     );
     spawn('bash', ['-c', `nohup bash "${posix(script)}" >/dev/null 2>&1 &`], {
       cwd: repo.dir,
-      // A listing slower than the guard waits reads as unverified and lets the command through.
+      // What is asserted rests on the listing completing, not on the machine's speed.
       env: { ...process.env, OTEA_SESSION_READ_MS: '60000' },
       stdio: 'ignore',
     });

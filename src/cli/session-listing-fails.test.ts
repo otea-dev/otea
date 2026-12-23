@@ -1,9 +1,14 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { postPersonMessage } from '../app/conversation.ts';
-import { openProject } from '../app/project.ts';
+import { databasePath, openProject, oteaDir } from '../app/project.ts';
 import { advicesAfterHandoff } from '../core/board/advice.ts';
 import { insertSignal, selectOpenSignals } from '../store/assistant.ts';
 import { selectOwed, selectRootKind } from '../store/conversation.ts';
+import { MIGRATIONS } from '../store/migrations.ts';
 import { findAgent, selectEvents } from '../store/queries.ts';
 import type { ProcessRow, ProcessTable } from './owner.ts';
 import { declareProfiles, presetCollection, type TempRepo, tempGitRepo } from './testing.ts';
@@ -28,6 +33,25 @@ vi.mock('./owner.ts', async (importOriginal) => {
       const answer = listing.answers[Math.min(listing.asked, listing.answers.length - 1)];
       listing.asked += 1;
       return answer?.(STARTED_BY, signal);
+    },
+  };
+});
+
+// How many of the next openings of the project fail, and with what: by default as one whose database
+// is held too long does.
+const opening = vi.hoisted(() => ({ failures: 0, fail: undefined as (() => never) | undefined }));
+
+vi.mock('../app/project.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../app/project.ts')>();
+  return {
+    ...original,
+    openProject: (...args: Parameters<typeof original.openProject>) => {
+      if (opening.failures > 0) {
+        opening.failures -= 1;
+        if (opening.fail) opening.fail();
+        throw Object.assign(new Error('database is locked'), { errcode: 5 });
+      }
+      return original.openProject(...args);
     },
   };
 });
@@ -92,10 +116,55 @@ describe('a process listing that did not answer is never read as «this is the s
     }
   };
 
+  // A live process that stands for a session's harness.
+  const running: ReturnType<typeof spawn>[] = [];
+  const liveProcess = () => {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    running.push(child);
+    return child.pid as number;
+  };
+  // The session noted for `agent`, with when its process started.
+  const noteStarted = (agent: string, pid: number, started: number) => {
+    const project = openProject(repo.dir);
+    try {
+      project.db
+        .prepare(
+          'UPDATE agents SET listening_harness = :pid, listening_harness_started = :started WHERE name = :agent',
+        )
+        .run({ pid, started, agent });
+    } finally {
+      project.db.close();
+    }
+  };
+  // This command under the harness `pid`, as the table of a machine that lists it says it.
+  const underHarness =
+    (pid: number, harness: Partial<ProcessRow> = {}) =>
+    (started: number): ProcessTable => ({
+      rows: [
+        { pid, parent: 1, name: 'claude', ...harness },
+        { pid: started, parent: pid, name: 'bash' },
+        { pid: process.pid, parent: started, name: 'node' },
+      ],
+      complete: true,
+    });
+  const agentRow = <T>(use: (db: import('node:sqlite').DatabaseSync) => T): T => {
+    const project = openProject(repo.dir);
+    try {
+      return use(project.db);
+    } finally {
+      project.db.close();
+    }
+  };
+
   beforeEach(async () => {
     vi.resetModules();
     listing.answers = [unreadable];
     listing.asked = 0;
+    opening.failures = 0;
+    opening.fail = undefined;
     repo = tempGitRepo();
     const owner = await cli();
     await owner('init', '--local');
@@ -117,6 +186,7 @@ describe('a process listing that did not answer is never read as «this is the s
   }, 60_000);
 
   afterEach(async () => {
+    for (const child of running.splice(0)) child.kill();
     await repo.remove();
   });
 
@@ -161,6 +231,227 @@ describe('a process listing that did not answer is never read as «this is the s
     expect(handed.err).toContain('could not read the process table');
     const shown = await worker('show', 'TASKS-1', '--json');
     expect(shown.out).toContain('"holder":"quill"');
+  }, 120_000);
+
+  // What is noted for a name is in the project: one that could not be read says nothing of it, and is
+  // never read as «no session is noted».
+  it('does not do the act when the project could not be read to check it, and the next try does', async () => {
+    const titles = () => {
+      const project = openProject(repo.dir);
+      try {
+        return (project.db.prepare('SELECT title FROM items').all() as { title: string }[]).map(
+          (row) => row.title,
+        );
+      } finally {
+        project.db.close();
+      }
+    };
+    const create = async () =>
+      (await cli())(
+        'create',
+        '--collection',
+        'tasks',
+        '--title',
+        'Second',
+        '--description',
+        'D',
+        '--as',
+        'sol',
+      );
+    const pid = liveProcess();
+    noteSession('sol', pid);
+    listing.answers = [underHarness(pid)];
+
+    // Both of the check's readings of the project fail.
+    opening.failures = 2;
+    const failed = await create();
+
+    expect(failed.code, failed.out).toBe(7);
+    expect(failed.err).toContain('this command was not done. Try again');
+    expect(titles()).toEqual(['First']);
+
+    const again = await create();
+
+    expect(again.code, again.err).toBe(0);
+    expect(titles()).toEqual(['First', 'Second']);
+  }, 120_000);
+
+  it('reads the project again when it was held, and the session’s act is done', async () => {
+    const pid = liveProcess();
+    noteSession('sol', pid);
+    listing.answers = [underHarness(pid)];
+
+    opening.failures = 1;
+    const read = await (await cli())('conversation', '--as', 'sol');
+
+    expect(read.code, read.err).toBe(0);
+  }, 120_000);
+
+  // Only a held database is worth another try. Any other failure of the project says what it is in
+  // its own words and exit, whoever runs the command.
+  it('keeps the words and the exit of a database a newer Otea made', async () => {
+    const db = new DatabaseSync(databasePath(oteaDir(repo.dir)));
+    db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 3}`);
+    db.close();
+    const worker = await cli({ OTEA_AGENT: 'quill' });
+    const plain = await worker('list');
+
+    const claimed = await worker('claim', 'TASKS-1');
+    const said = await (await cli())('say', 'News.', '--as', 'sol');
+
+    expect(plain.err).toContain('newer Otea');
+    expect([claimed.code, claimed.err]).toEqual([plain.code, plain.err]);
+    expect([said.code, said.err]).toEqual([plain.code, plain.err]);
+  }, 120_000);
+
+  it('keeps the words of a database Otea cannot open', async () => {
+    // The copy of the module the command loads, so its error is of the class the command knows.
+    const { openDatabase } = await import('../store/database.ts');
+    opening.fail = () => {
+      openDatabase(join(repo.dir, 'missing', 'otea.db'));
+      throw new Error('it opened');
+    };
+    opening.failures = 100;
+
+    const claimed = await (await cli({ OTEA_AGENT: 'quill' }))('claim', 'TASKS-1');
+
+    expect(claimed.code, claimed.out).toBe(7);
+    expect(claimed.err).toContain('Stop and tell the person');
+    expect(claimed.err).not.toContain('Try again');
+  }, 120_000);
+
+  // A worker's command the check does not refuse is its own, whatever the check could read.
+  it('counts a worker’s wait as listening when the check could not read the project', async () => {
+    opening.failures = 2;
+
+    await (await cli({ OTEA_AGENT: 'quill' }))('wait', '--turn', 'human', '--timeout', '1s');
+
+    expect(
+      agentRow((db) =>
+        db.prepare("SELECT waiting_at AS at FROM agents WHERE name = 'quill'").get(),
+      ),
+    ).not.toEqual({ at: null });
+  }, 120_000);
+
+  it('does not take a read under the assistant’s name for a sign of it when unread', async () => {
+    const long = '2020-01-01T00:00:00.000Z';
+    agentRow((db) =>
+      db.prepare("UPDATE agents SET last_seen = :at WHERE name = 'sol'").run({ at: long }),
+    );
+
+    opening.failures = 2;
+    const read = await (await cli())('pending', '--as', 'sol');
+
+    expect(read.code, read.err).toBe(0);
+    expect(agentRow((db) => findAgent(db, 'sol')?.lastSeen)).toBe(long);
+  }, 120_000);
+
+  // A table that was read and does not show the session is not a slow machine, and says so.
+  it('says the table does not show the session when it was read without it', async () => {
+    const pid = liveProcess();
+    noteSession('sol', pid);
+    listing.answers = [
+      (started) => ({
+        rows: [
+          { pid: 4242, parent: 1, name: 'codex' },
+          { pid: started, parent: 4242, name: 'bash' },
+          { pid: process.pid, parent: started, name: 'node' },
+        ],
+        complete: true,
+      }),
+    ];
+
+    const read = await (await cli())('conversation', '--as', 'sol');
+
+    expect(read.code, read.out).toBe(7);
+    expect(read.err).toContain('does not show');
+    expect(read.err).not.toContain('OTEA_SESSION_READ_MS');
+    expect(read.err).not.toContain('slow');
+  }, 120_000);
+
+  it('reads the table again when only a start time is missing from it', async () => {
+    const pid = liveProcess();
+    noteStarted('sol', pid, 1_000_000);
+    listing.answers = [underHarness(pid), underHarness(pid, { started: 1_000_000 })];
+    listing.asked = 0;
+
+    const read = await (await cli())('conversation', '--as', 'sol');
+
+    expect(read.code, read.err).toBe(0);
+    expect(listing.asked).toBe(2);
+  }, 120_000);
+
+  it('says so when the start time is missing both times', async () => {
+    const pid = liveProcess();
+    noteStarted('sol', pid, 1_000_000);
+    listing.answers = [underHarness(pid)];
+    listing.asked = 0;
+
+    const read = await (await cli())('conversation', '--as', 'sol');
+
+    expect(read.code, read.out).toBe(7);
+    expect(read.err).toContain('does not show when the process');
+    expect(listing.asked).toBe(2);
+  }, 120_000);
+
+  // Where the start times are asked for apart, a longer wait can bring them, and the words say so.
+  it('names the longer wait for a missing start only where it can bring one', async () => {
+    const { sessionUnchecked } = await import('./session-guard.ts');
+
+    expect(sessionUnchecked('sol', 'untimed', true)).toContain('OTEA_SESSION_READ_MS');
+    expect(sessionUnchecked('sol', 'untimed', false)).not.toContain('OTEA_SESSION_READ_MS');
+    expect(sessionUnchecked('sol', 'unseen', true)).not.toContain('OTEA_SESSION_READ_MS');
+  });
+
+  // The table asked again for a start stands only when it came: one that did not answer never takes
+  // the place of the one that was read, which the role's declaration is judged by.
+  it('keeps the table it read when the one asked again does not answer', async () => {
+    const pid = liveProcess();
+    noteStarted('sol', pid, 1_000_000);
+    listing.answers = [
+      (started) => ({
+        rows: [
+          { pid, parent: 1, name: 'node' },
+          { pid: started, parent: 5555, name: 'bash' },
+          { pid: process.pid, parent: started, name: 'node' },
+        ],
+        complete: true,
+      }),
+      unreadable,
+    ];
+    listing.asked = 0;
+
+    const declared = await (await cli())('profile', '--role', 'assistant', '--as', 'sol');
+
+    expect(declared.code, declared.out).toBe(7);
+    expect(declared.err).toContain('cannot be tied to a live session');
+  }, 120_000);
+
+  // Once the noted session ended, a command whose starter's parent ended is refused; one whose chain
+  // holds is not taken for what the ended one left.
+  it('places a command after the session ended by the chain the table shows', async () => {
+    const gone = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', windowsHide: true });
+    await once(gone, 'exit');
+    noteSession('sol', gone.pid as number);
+    const under = (parent: number) => (started: number) => ({
+      rows: [
+        { pid: 4242, parent: 1, name: 'claude' },
+        { pid: started, parent, name: 'bash' },
+        { pid: process.pid, parent: started, name: 'node' },
+      ],
+      complete: true,
+    });
+    const say = async () => (await cli())('say', 'News.', '--as', 'sol');
+
+    listing.answers = [under(5555)];
+    const cut = await say();
+    listing.answers = [under(4242)];
+    listing.asked = 0;
+    const whole = await say();
+
+    expect(cut.code, cut.out).toBe(7);
+    expect(cut.err).toContain('has ended');
+    expect(whole.code, whole.err).toBe(0);
   }, 120_000);
 
   // A listing that failed at once (WMI under load, a program that did not start) is read again before
