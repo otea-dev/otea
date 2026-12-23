@@ -165,6 +165,8 @@ export type NextInput = {
   // The captures of the step's last round handed in, by part, with their sizes, after a send-back:
   // what to take again the same way (core/board/shots-advice.ts).
   earlier?: HandedIn & { parts: Readonly<Record<string, readonly Sized[]>> };
+  // The diagrams of that round by part, as paths to open: what the new ones start from.
+  drawn?: Readonly<Record<string, readonly string[]>> | undefined;
   // Its place in the person's order (app/priority.ts): put on top (pin), or in the order they
   // fixed on the Matrix (rank); why next offers it before others.
   order?: { pin?: number; rank?: number };
@@ -757,6 +759,15 @@ function diagramLine(lang: Lang, id: string): string {
     : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. To read it back: ${read}`;
 }
 
+// After a send-back: the diagram to start from, so one change asked is one change made. Said only
+// where one was handed in, so no other reading carries it.
+function startLine(lang: Lang, paths: readonly string[]): string {
+  const files = paths.join(', ');
+  return lang === 'es'
+    ? `parte del archivo ya entregado: ${files}. Cambia solo lo que piden las notas y conserva todos los id; dónde están las cajas y el aspecto que eligió la persona los guarda Otea, no van en el archivo`
+    : `start from the file handed in: ${files}. Change only what the notes ask and keep every id; where the boxes stand and the looks the person chose are Otea's, not in the file`;
+}
+
 // The looks a .diagram.json may ask for, short: only what the drawing shows is named. With no
 // choice of the person's it is the default, and never said to be their liking.
 function looksLine(lang: Lang, chosen: Style | undefined): string {
@@ -845,9 +856,11 @@ function partLines(def: BoardDefinition, step: Step, input: NextInput): string[]
         ? [`      ${SHOTS_LOADED[langOf(def)]}`]
         : [];
     // Said only by a board that asks for a diagram, so no other agent reads it.
+    const handed = input.drawn?.[part.id] ?? [];
     const drawn =
       part.kind === 'diagram' && !waiver
         ? [
+            ...(handed.length > 0 ? [`      ${startLine(langOf(def), handed)}`] : []),
             `      ${diagramLine(langOf(def), input.id)}`,
             `      ${looksLine(langOf(def), input.drawStyle)}`,
           ]

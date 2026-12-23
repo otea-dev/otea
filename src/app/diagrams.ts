@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { notesOf } from '../core/board/notes.ts';
 import {
-  compareDiagrams,
   DIAGRAM_LIMITS,
   type DiagramChange,
   type DiagramDoc,
@@ -12,6 +11,7 @@ import {
   placeOnDiagram,
   readDiagramDoc,
 } from '../core/diagram.ts';
+import { type IdChange, sinceFacts } from '../core/diagram-since.ts';
 import { decodeText } from '../core/diff.ts';
 import { OteaError } from '../core/errors.ts';
 import { type AnyPlace, proposedArrowId } from '../core/note-place.ts';
@@ -53,6 +53,8 @@ export type DiagramRead = {
   // The version of the round before, and what changed since it.
   since?: number;
   changes?: DiagramChange[];
+  // Boxes that only got another id: the same ones in `changes`.
+  renamed?: IdChange[];
   // The bytes are another file's than that version's.
   rewritten?: boolean;
   // A version of the round before there is, and why it cannot be compared with.
@@ -61,7 +63,7 @@ export type DiagramRead = {
 
 // The version of a diagram handed in a round before the newest one was: the one a review compares
 // with. A version replaced within the same round is none.
-function before(
+export function versionBefore(
   versions: readonly EvidenceRecord[],
   rounds: readonly { evidence: readonly { id: number }[] }[],
 ): EvidenceRecord | undefined {
@@ -86,23 +88,32 @@ function readOf(project: Project, versions: EvidenceRecord[], earlier?: Evidence
   const then = docOfEvidence(project, earlier);
   if (!then.ok) return { ...read, uncompared: { since: earlier.id, why: then.why } };
   read.since = earlier.id;
-  read.changes = compareDiagrams(then.doc, now.doc);
+  const facts = sinceFacts(then.doc, now.doc);
+  read.changes = facts.changes;
+  if (facts.followed.length > 0) read.renamed = facts.followed;
   read.rewritten = earlier.sha256 !== newest.sha256;
   return read;
 }
 
-function comparisonOf({ since, changes = [], rewritten, uncompared }: DiagramRead): string[] {
+function comparisonOf(read: DiagramRead): string[] {
+  const { since, changes = [], renamed = [], rewritten, uncompared } = read;
   if (uncompared)
     return [
       `No comparison with the round before (#${uncompared.since}): Otea cannot read it (${uncompared.why}).`,
     ];
   if (since === undefined) return [];
+  const ids = renamed.map(
+    ({ from, to, name }) =>
+      `  box ${from} is now ${to} ${quoteAgent(name)}: the same box under a new id`,
+  );
   if (changes.length > 0)
     return [
       // The same count the review says.
       `Changed since the round before (#${since}), ${changes.length === 1 ? '1 change' : `${changes.length} changes`}:`,
       ...changes.map((change) => `  ${diagramChangeText(change)}`),
+      ...ids,
     ];
+  if (ids.length > 0) return [`Only ids changed since the round before (#${since}):`, ...ids];
   return [
     rewritten
       ? `Only spacing or fields Otea does not read changed since the round before (#${since}): its zones, boxes and connections are the same.`
@@ -138,7 +149,7 @@ export function itemDiagrams(
   const rounds = roundsOfItem(project, item);
   const diagrams = [...files]
     .filter(([name]) => file === 'all' || name === file)
-    .map(([, versions]) => readOf(project, versions, before(versions, rounds)));
+    .map(([, versions]) => readOf(project, versions, versionBefore(versions, rounds)));
   return {
     data: { id: item.id, diagrams },
     text: diagrams.flatMap((read) => textOfRead(item.id, read)).join('\n'),
@@ -159,7 +170,8 @@ export function diagramForView(
     ({ id }) => id === read.since,
   );
   const was = earlier && docOfEvidence(project, earlier);
-  return was?.ok ? { ...read, was: was.doc } : read;
+  // The boxes followed to a new id are drawn under it, so none reads as taken out.
+  return was?.ok && read.model ? { ...read, was: sinceFacts(was.doc, read.model).was } : read;
 }
 
 // A box the person proposes, on the file it is proposed on.

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type DiagramDoc, readDiagramJson } from './diagram.ts';
+import { type DiagramDoc, readDiagramDoc, readDiagramJson } from './diagram.ts';
 import { sinceFacts } from './diagram-since.ts';
 
 // When a new id is the same box: only where nothing else could be meant.
 
-// Boxes as `id:label`, arrows as `from>to`, with no id of their own.
+// Boxes as `id:label`, arrows as `from>to`, numbered in order.
 function doc(boxes: string[], arrows: string[] = []): DiagramDoc {
   const read = readDiagramJson(
     JSON.stringify({
@@ -13,9 +13,9 @@ function doc(boxes: string[], arrows: string[] = []): DiagramDoc {
         const [id, label] = said.split(':');
         return { id, label };
       }),
-      edges: arrows.map((said) => {
+      edges: arrows.map((said, at) => {
         const [from, to] = said.split('>');
-        return { from, to };
+        return { id: `e${at}`, from, to };
       }),
     }),
   );
@@ -66,5 +66,21 @@ describe('a box under another id', () => {
 
     expect(facts.followed).toEqual([]);
     expect(pairs(facts.changedIds)).toEqual(['db>store']);
+  });
+
+  it('names a Mermaid arrow again with the box it follows', () => {
+    const mermaid = (text: string) => {
+      const read = readDiagramDoc(`flowchart LR\n${text}`, 'a.mmd');
+      if (!read.ok) throw new Error(read.why);
+      return read.doc;
+    };
+
+    const facts = sinceFacts(
+      mermaid('a[API] --> db[Database]'),
+      mermaid('a[API] --> store[Database]'),
+    );
+
+    expect(facts.changes).toEqual([]);
+    expect(facts.was.edges.map(({ id }) => id)).toEqual(['a->store']);
   });
 });

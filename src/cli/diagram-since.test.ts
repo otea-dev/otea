@@ -53,7 +53,7 @@ const redrawn = {
     node('n3', 'Database', { kind: 'store' }),
     node('n4', 'Mail sender'),
   ],
-  edges: [edge('a', 'n1', 'n2'), edge('b', 'n2', 'n4'), edge('c', 'n4', 'n3')],
+  edges: [edge('a', 'n2', 'n1'), edge('b', 'n2', 'n4'), edge('c', 'n4', 'n3')],
 };
 
 const human = { kind: 'human', name: 'human' } as const;
@@ -134,13 +134,13 @@ describe('the second round of a diagram', () => {
   afterEach(() => repo.remove());
 
   it('next names the file handed in, only once the step came back', async () => {
-    expect(await ok('next')).not.toContain('start from');
+    expect(await ok('next')).not.toContain('parte del archivo');
 
     await sentBack();
     const said = await ok('next');
 
-    const line = said.split('\n').find((text) => text.includes('start from')) ?? '';
-    expect(line).toContain('keep every id');
+    const line = said.split('\n').find((text) => text.includes('parte del archivo')) ?? '';
+    expect(line).toContain('conserva todos los id');
     const path = /(?:[A-Za-z]:\\|\/)\S*pay\.diagram\.json/.exec(line)?.[0] ?? '';
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(v1);
   });
@@ -173,7 +173,7 @@ describe('the second round of a diagram', () => {
       expect(looksOf(project, id, FILE).boxes.database).toEqual({ color: 'rose' });
       const view = diagramForView(project, id, FILE);
       expect(view.changes?.filter((c) => 'what' in c && c.what === 'box')).toEqual([
-        { change: 'added', what: 'box', id: 'queue', name: '«Queue»' },
+        { change: 'added', what: 'box', id: 'queue', name: 'Queue' },
       ]);
       expect(view.was?.nodes.map((n) => n.id)).toContain('database');
     });

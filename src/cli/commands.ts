@@ -113,6 +113,7 @@ import { sayWithSendBack } from '../app/conversation-act.ts';
 import { cropNote } from '../app/crop.ts';
 import { listDevices, revokeDevice } from '../app/devices.ts';
 import { styleHint } from '../app/diagram-hint.ts';
+import { type DiagramSince, diagramsSince, sinceLines } from '../app/diagram-since.ts';
 import { askingStyle } from '../app/diagram-style.ts';
 import { itemDiagrams } from '../app/diagrams.ts';
 import { handInText, openDraftsOf } from '../app/draft-request.ts';
@@ -3358,6 +3359,14 @@ const handoffCommand: Command = {
       const id = input.args[0] ?? '';
       return waitForItem(input, id, { data: { item: id, handedIn: true }, lines: paperwork });
     }
+    // What the diagrams of this round did to the ones handed in before (app/diagram-since.ts): read
+    // before the handoff makes them a round. Never a reason to refuse or fail.
+    let redrawn: DiagramSince[] = [];
+    try {
+      redrawn = withAgent(input, (project) => diagramsSince(project, input.args[0] ?? ''));
+    } catch {
+      redrawn = [];
+    }
     // In the one command every refusal says the same: nothing was handed in, run it again.
     const refusedAgain = <T>(run: () => T): T => {
       try {
@@ -3429,6 +3438,7 @@ const handoffCommand: Command = {
     const behind = localBehindAfter(input.cwd, input.args[0] ?? '');
     const landedLine = behind ? localBehindText(input.args[0] ?? '', behind) : undefined;
     const advice = shotLines(unlike, { id: input.args[0] ?? '', handed: true });
+    const drawnSince = sinceLines(redrawn);
     // --wait: the same command goes on to wait for the person, when the item now waits for their
     // review; the lines after it are what happened, never the «wait again» of a handoff.
     if (input.flag('wait') && (await inReview(input, input.args[0] ?? ''))) {
@@ -3437,10 +3447,12 @@ const handoffCommand: Command = {
           ...(moved.data as object),
           ...(warning ? { warning } : {}),
           ...(advice.length > 0 ? { advice } : {}),
+          ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
         },
         lines: [
           ...paperwork,
           ...advice,
+          ...drawnSince,
           moved.text,
           ...(said ? [said] : []),
           ...(warning ? [warning] : []),
@@ -3456,10 +3468,12 @@ const handoffCommand: Command = {
         ...(said ? { unchanged: said } : {}),
         ...(behind ? { localBehind: behind } : {}),
         ...(advice.length > 0 ? { advice } : {}),
+        ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
       },
       text: [
         ...paperwork,
         ...advice,
+        ...drawnSince,
         moved.text,
         ...(said ? [said] : []),
         ...(warning ? [warning] : []),
@@ -5442,7 +5456,13 @@ const attach: Command = {
       const found = shotAdvice(project, evidence.itemId, [evidence.id]);
       const advice = shotLines(found, { id: evidence.itemId, handed: false });
       const unlike = advice.map((line) => `\n${line}`).join('');
-      const text = `${formatEvidence(shown)}${same}${diff}${looks}${drawn}${unlike}${ticked ? `\n${ticked.text}` : ''}`;
+      // What a diagram did to the one handed in the round before, said at once.
+      const redrawn =
+        evidence.kind === 'diagram' ? diagramsSince(project, evidence.itemId, [evidence.id]) : [];
+      const since = sinceLines(redrawn)
+        .map((line) => `\n${line}`)
+        .join('');
+      const text = `${formatEvidence(shown)}${same}${diff}${looks}${drawn}${unlike}${since}${ticked ? `\n${ticked.text}` : ''}`;
       return withNotes(project, evidence.itemId, {
         // --json and MCP read the diagram's refusal to be drawn too.
         data: {
@@ -5450,6 +5470,7 @@ const attach: Command = {
           ...(ticked ? { ticked } : {}),
           ...(drawn ? { cannotDraw: drawn.trim() } : {}),
           ...(advice.length > 0 ? { advice } : {}),
+          ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
         },
         text,
       });
