@@ -46,7 +46,7 @@ export const groups = [
   {
     id: 'use',
     label: { en: 'Using Otea', es: 'Usar Otea' },
-    pages: ['working-with-agents', 'mcp', 'desk', 'phone'],
+    pages: ['working-with-agents', 'mcp', 'desk', 'phone', 'dictation'],
   },
   {
     id: 'projects',

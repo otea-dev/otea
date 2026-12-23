@@ -13,7 +13,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { restrictToOwner } from '../app/owner-only.ts';
 import { processAlive } from '../app/presence.ts';
-import { powershellProgram, psEnv, psProgram, systemProgram } from '../app/process-start.ts';
+import {
+  identityOf,
+  powershellProgram,
+  processStartAsync,
+  psEnv,
+  psProgram,
+  statStart,
+  systemProgram,
+} from '../app/process-start.ts';
 import { readUiToken } from '../server/token.ts';
 import { probeServer } from './probe.ts';
 import { readServeFile, removeServeFile, SERVE_FILE, type ServeInfo } from './serve-file.ts';
@@ -194,7 +202,8 @@ function prepareLog(home: string): string {
 type Starting = {
   failed: () => Error | undefined;
   ended: () => boolean;
-  kill: () => void;
+  // Says, when it ended nothing, why the process may still run.
+  kill: () => Promise<string>;
 };
 
 // A new session on Linux and macOS, with the output in the log. Only the three standard streams
@@ -229,8 +238,9 @@ function detach(
     failed: () => failed,
     ended: () => ended,
     // Through its handle: its id may be another process's once it ended.
-    kill: () => {
+    kill: async () => {
       child.kill();
+      return '';
     },
   };
 }
@@ -263,9 +273,11 @@ async function detachOnWindows(
   const script = [
     `$p = Start-Process -FilePath '${cmd}' -ArgumentList '${line}' -WindowStyle Hidden -PassThru`,
     '[Console]::Out.Write($p.Id)',
+    // With its start: its id alone may be another process's by the time it would be ended.
+    "try { [Console]::Out.Write(' ' + ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds()) } catch {}",
   ].join('\n');
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  const wrapper = await new Promise<number>((resolve, reject) => {
+  const [wrapper, began] = await new Promise<[number, number | undefined]>((resolve, reject) => {
     const helper = spawn(
       powershellProgram(),
       ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
@@ -295,8 +307,8 @@ async function detachOnWindows(
     });
     helper.on('close', (code) => {
       clearTimeout(timer);
-      const pid = Number(printed.trim());
-      if (Number.isInteger(pid) && pid > 0) resolve(pid);
+      const printedWrapper = startedWrapper(printed);
+      if (printedWrapper) resolve(printedWrapper);
       else if (timedOut) {
         reject(new Error(`PowerShell did not start otea serve in ${HELPER_TIMEOUT_MS / 1000} s`));
       } else {
@@ -308,12 +320,31 @@ async function detachOnWindows(
   return {
     failed: () => undefined,
     ended: () => !processAlive(wrapper),
-    kill: () => {
-      spawnSync(systemProgram('taskkill.exe'), ['/PID', String(wrapper), '/T', '/F'], {
-        windowsHide: true,
-      });
-    },
+    kill: () =>
+      endWrapper(wrapper, began, () => {
+        spawnSync(systemProgram('taskkill.exe'), ['/PID', String(wrapper), '/T', '/F'], {
+          windowsHide: true,
+        });
+      }),
   };
+}
+
+// The id and the start PowerShell printed for the process it started; undefined without an id.
+export function startedWrapper(printed: string): [number, number | undefined] | undefined {
+  const [pid = 0, started] = printed.trim().split(' ').map(Number);
+  return Number.isInteger(pid) && pid > 0 ? [pid, started] : undefined;
+}
+
+// Ends the tree of the server that never answered, if it is still the one started. Says, for the
+// failed start's message, what to do when that could not be told and nothing was ended.
+export async function endWrapper(
+  pid: number,
+  began: number | undefined,
+  force: () => void,
+  processes: Processes = SYSTEM,
+): Promise<string> {
+  if ((await forceIfSame(pid, began, force, processes)) !== 'unsure') return '';
+  return `; its process (pid ${pid}) was not ended, as Otea could not tell that it is still the same one: look with otea serve status; if it runs, run otea serve stop; otherwise end process ${pid} yourself`;
 }
 
 // Starts otea serve on its own, detached from the shell that ran this (a new session on
@@ -368,9 +399,9 @@ async function startServer(
       throw new Error(`otea serve ended before it answered${said ? `:\n${said}` : ''}`);
     }
     if (Date.now() > deadline) {
-      child.kill();
+      const left = await child.kill();
       throw new Error(
-        `otea serve did not answer in ${START_TIMEOUT_MS / 1000} s; its log is ${join(home, SERVE_LOG)}`,
+        `otea serve did not answer in ${START_TIMEOUT_MS / 1000} s; its log is ${join(home, SERVE_LOG)}${left}`,
       );
     }
     await pause(POLL_MS);
@@ -438,26 +469,108 @@ export async function ensureServer(
 
 const STOP_TIMEOUT_MS = 10_000;
 
-async function kill(pid: number, home: string): Promise<void> {
-  try {
-    process.kill(pid);
-  } catch (error) {
-    // It ended by itself just now: what was asked for.
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
-  }
-  const deadline = Date.now() + STOP_TIMEOUT_MS;
-  while (processAlive(pid) && Date.now() < deadline) await pause(POLL_MS);
-  if (processAlive(pid)) {
+// What ending a process asks of the system; a test gives its own table.
+export type Processes = {
+  alive: (pid: number) => boolean;
+  // `sure`: read with more time, after a read that did not answer.
+  startOf: (pid: number, sure?: boolean) => Promise<number | undefined>;
+  signal: (pid: number, signal?: NodeJS.Signals) => void;
+};
+
+const SYSTEM: Processes = {
+  alive: processAlive,
+  // Linux says it in /proc, also where `ps` has no start (BusyBox) or there is no `ps`. Both reads of
+  // an ending come from the same place.
+  startOf: async (pid, sure) => {
+    if (process.platform !== 'linux') return processStartAsync(pid, sure);
     try {
-      process.kill(pid, 'SIGKILL');
+      return statStart(readFileSync(`/proc/${pid}/stat`, 'utf8'));
     } catch {
-      // It ended in between.
+      return undefined;
     }
-    while (processAlive(pid) && Date.now() < deadline + STOP_TIMEOUT_MS) await pause(POLL_MS);
-  }
-  if (processAlive(pid)) throw new Error(`otea serve (pid ${pid}) did not end`);
-  removeServeFile(home, pid);
+  },
+  signal: (pid, signal) => {
+    process.kill(pid, signal);
+  },
+};
+
+// Runs `force` only on the very process that started at `began`, looked at again now: an id is
+// another process's soon after the one that had it ended. `ended`: it is gone, or the id is another's;
+// nothing was forced. `unsure`: a start could not be read, so nothing was forced either.
+export async function forceIfSame(
+  pid: number,
+  began: number | undefined,
+  force: () => void,
+  processes: Processes = SYSTEM,
+): Promise<'ended' | 'forced' | 'unsure'> {
+  let now = await processes.startOf(pid);
+  if (now === undefined && processes.alive(pid)) now = await processes.startOf(pid, true);
+  if (!processes.alive(pid)) return 'ended';
+  const identity = began === undefined ? 'unknown' : identityOf(now, began);
+  if (identity === 'another') return 'ended';
+  if (identity !== 'same') return 'unsure';
+  force();
+  return 'forced';
 }
+
+// `noted`: when the process under `pid` started, asked for while it was being identified.
+// `gone`: it had ended before it was asked to, so nothing was stopped.
+export async function endServerProcess(
+  pid: number,
+  home: string,
+  processes: Processes = SYSTEM,
+  timeoutMs = STOP_TIMEOUT_MS,
+  noted: Promise<number | undefined> = processes.startOf(pid),
+): Promise<'stopped' | 'gone'> {
+  // Read before it is asked to end: afterwards there may be nothing to read, or another's.
+  const began = await noted;
+  // Looked at again just before, seconds may have passed and on Windows this request is already a
+  // hard end. Only an id known to be another's is left alone.
+  if (began !== undefined && identityOf(await processes.startOf(pid), began) === 'another') {
+    removeServeFile(home, pid);
+    return 'gone';
+  }
+  try {
+    processes.signal(pid);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    // It ended by itself just now.
+    removeServeFile(home, pid);
+    return 'gone';
+  }
+  const deadline = Date.now() + timeoutMs;
+  while (processes.alive(pid) && Date.now() < deadline) await pause(POLL_MS);
+  if (processes.alive(pid)) {
+    const force = () => {
+      try {
+        processes.signal(pid, 'SIGKILL');
+      } catch {
+        // It ended in between.
+      }
+    };
+    const outcome = await forceIfSame(pid, began, force, processes);
+    if (outcome === 'unsure') {
+      throw new Error(
+        `otea serve (pid ${pid}) did not end, and Otea could not tell that the process under that id is still the same one, so it was not forced: if it is, end process ${pid} yourself`,
+      );
+    }
+    if (outcome === 'forced') {
+      const forced = Date.now() + timeoutMs;
+      while (processes.alive(pid) && Date.now() < forced) await pause(POLL_MS);
+      // Still something under the id: it did not end, unless that is another process by now.
+      const still = () => forceIfSame(pid, began, () => {}, processes);
+      if (processes.alive(pid) && (await still()) !== 'ended') {
+        throw new Error(`otea serve (pid ${pid}) did not end`);
+      }
+    }
+  }
+  removeServeFile(home, pid);
+  return 'stopped';
+}
+
+// What is said of a server that had ended before anything was asked of it.
+export const goneText = ({ pid, port }: Pick<ServeInfo, 'pid' | 'port'>): string =>
+  `otea serve (pid ${pid}, port ${port}) had ended before it was asked to: nothing was stopped, and its record is removed`;
 
 // Ends the server by its process id once it is known to be this home's, and forgets its record (a
 // killed server cannot: Windows ends it outright). One that shows no proof of it (an older Otea, a
@@ -467,12 +580,18 @@ async function kill(pid: number, home: string): Promise<void> {
 export async function stopServer(
   home: string,
   main: string,
-): Promise<{ stopped: ServeInfo } | { stale: ServeInfo } | undefined> {
+): Promise<{ stopped: ServeInfo } | { gone: ServeInfo } | { stale: ServeInfo } | undefined> {
+  // When the process recorded started, read beside the look at it rather than after: the id is noted
+  // with its start before anything is ended, and no stop waits for it on its own.
+  const record = readServeFile(home);
+  const early = record && SYSTEM.startOf(record.pid);
+  const end = (pid: number) =>
+    endServerProcess(pid, home, SYSTEM, STOP_TIMEOUT_MS, pid === record?.pid ? early : undefined);
   const state = await inspectServer(home);
   if (state.kind === 'none') return undefined;
   if (state.kind === 'running') {
-    await kill(state.pid, home);
-    return { stopped: { pid: state.pid, port: state.port } };
+    const served = { pid: state.pid, port: state.port };
+    return (await end(state.pid)) === 'gone' ? { gone: served } : { stopped: served };
   }
   const { info } = state;
   if (state.kind === 'stale' && state.ended) {
@@ -487,8 +606,7 @@ export async function stopServer(
   }
   // `stale` here: what answers on its port is not it, so it may be another home's.
   if (verdict === 'ours' && state.kind === 'unresponsive') {
-    await kill(info.pid, home);
-    return { stopped: info };
+    return (await end(info.pid)) === 'gone' ? { gone: info } : { stopped: info };
   }
   throw new Error(
     `The process this home records as its otea serve (pid ${info.pid}, port ${info.port}) is running, and Otea could not confirm it is that server: nothing was ended and its record is kept. If it is yours, end process ${info.pid} yourself; if it is no Otea server, delete ${join(home, SERVE_FILE)}`,

@@ -29,6 +29,14 @@ import {
 } from '../app/bandeja.ts';
 import { hasOwnBoards, syncBoardPresets } from '../app/boards.ts';
 import { briefFor } from '../app/brief.ts';
+import {
+  APP_STAYS_SIGNED_IN,
+  closeKeyWindow,
+  closeOtherSessions,
+  closeSession,
+  keyWindowOpen,
+  listSessions,
+} from '../app/browser-sessions.ts';
 import { acceptProposal, declineProposal, setChecks } from '../app/checks.ts';
 import { checksSettings } from '../app/checks-settings.ts';
 import { listCollectionViews, listShownCollectionViews } from '../app/collections.ts';
@@ -49,11 +57,15 @@ import { listEvents } from '../app/events.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
+  answerGuideQuestion,
+  claimGuideQuestion,
   claimMoment,
   confirmMoment,
+  guideOpened,
   guideView,
   judgeHistory,
   rearmGuide,
+  releaseGuideQuestion,
   releaseMoment,
   setGuideOn,
 } from '../app/guide-state.ts';
@@ -130,6 +142,7 @@ import {
 } from '../app/topics.ts';
 import { trashed } from '../app/trash.ts';
 import { undoMove } from '../app/undo.ts';
+import type { ComputerVoice } from '../app/voice-computer.ts';
 import { clearWaitingOn, setWaitingOn } from '../app/waiting-on.ts';
 import { waiveEvidence } from '../app/waive.ts';
 import { localBehindOf } from '../cli/local-behind.ts';
@@ -172,6 +185,7 @@ import {
 } from '../store/queries.ts';
 import { boardsApi } from './boards.ts';
 import { type ChangeFeed, createChangeFeed } from './changes.ts';
+import { type Cuts, streamCuts } from './cuts.ts';
 import { diffFilesOff } from './diff-files.ts';
 import { diffOffTip } from './diff-tip.ts';
 import { diskApi } from './disk-api.ts';
@@ -226,6 +240,7 @@ import {
   mountAuth,
   type OteaEnv,
   type Port,
+  type Redeem,
   type Session,
   session,
 } from './session.ts';
@@ -233,6 +248,7 @@ import { type LiveStreams, liveStreams } from './stream.ts';
 import { sendTestPush } from './test-push.ts';
 import { type Arrival, type PhoneTransport, proxied, tailscaleTransport } from './transports.ts';
 import { BUILT_UI_DIR, mountUi } from './ui.ts';
+import { voiceApi } from './voice-api.ts';
 import {
   answerRequest,
   assertConfigurable,
@@ -304,7 +320,9 @@ export type ServerOptions = {
   uiDir?: string;
   token?: string;
   // Takes a single-use sign-in link a command printed in place of `token` (see signin-links.ts).
-  redeemSignInLink?: (given: string) => boolean;
+  redeemSignInLink?: Redeem;
+  // The home has another key than the last time: the links still waiting go (signin-links.ts).
+  onNewKey?: () => void;
   // LAN access open from the start, for a caller that listens on every interface itself: the
   // addresses of this computer a paired device may reach it at, and the names (its mDNS
   // `<hostname>.local`) that resolve to one of them.
@@ -343,6 +361,8 @@ export type ServerOptions = {
   // What otea serve knows of this computer's firewall, for the line beside the QR on Linux
   // (app/firewall.ts); tests that do not ask for it get none.
   firewall?: (port: number) => FirewallView | null;
+  // Transcribes dictations on this computer (app/voice-local.ts); closed with the server.
+  voice?: ComputerVoice;
 };
 
 function isTurn(value: string): value is Turn {
@@ -416,6 +436,34 @@ function tooLarge(): never {
   );
 }
 
+// The request with all of its body here, within what the largest route takes. The route reads the
+// very chunks that arrived, each let go as it is taken: a large upload is held once, not twice.
+async function arrived(request: Request, body: ReadableStream<Uint8Array>): Promise<Request> {
+  if (Number(request.headers.get('content-length')) > MAX_CREATE_BYTES) tooLarge();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of body) {
+    size += chunk.byteLength;
+    if (size > MAX_CREATE_BYTES) tooLarge();
+    chunks.push(chunk);
+  }
+  chunks.reverse();
+  const held = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const chunk = chunks.pop();
+      if (chunk) controller.enqueue(chunk);
+      else controller.close();
+    },
+  });
+  return new Request(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: held,
+    duplex: 'half',
+    signal: request.signal,
+  } as RequestInit);
+}
+
 // A tap or a few words: 20 000 characters at four bytes each, and room for the JSON around them.
 const MAX_ANSWER_BYTES = MAX_MESSAGE_CHARS * 4 + 1024;
 const MAX_KIND_BYTES = 1024;
@@ -439,6 +487,9 @@ type Doors = {
   release(id: string): void;
   keys: VapidKeys;
   auth: Session;
+  // The server's clock, and the streams to end once their browser is signed in no longer.
+  now(): number;
+  cuts: Cuts;
   phone: Phone;
   port: Port;
   env: Env;
@@ -447,6 +498,7 @@ type Doors = {
   gitHook: Launcher | undefined;
   npmUpdate: NpmUpdate | undefined;
   firewall: ((port: number) => FirewallView | null) | undefined;
+  voice: ComputerVoice | undefined;
   // How a push is sent, and where its outcome is told: a test push goes through them too.
   sender: PushSender;
   log: (line: string) => void;
@@ -471,6 +523,9 @@ const GuideSeenBody = z.object({
   known: z.boolean().optional(),
 });
 const GuideOnBody = z.object({ on: z.boolean() });
+// Which page holds the guide's question: any word of its own, never read as anything else.
+const GuidePageBody = z.object({ page: z.string().min(1).max(64) });
+const GuideAnswerBody = z.object({ on: z.boolean().optional() });
 
 // What is the computer's rather than a project's: the session, the pairing code and the paired
 // devices, and how a phone reaches the server. Answered at /api and in every project's API alike.
@@ -488,13 +543,47 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
     projectBytes(project) >= NOTICE_BYTES;
   return (
     new Hono<OteaEnv>()
-      .get('/session', (c) =>
-        c.json({
+      .get('/session', (c) => {
+        auth.renew(c);
+        return c.json({
           canWrite: auth.canWrite(c),
           canManageDevices: auth.canManageDevices(c),
           canConfigure: auth.canConfigure(c),
-        }),
-      )
+        });
+      })
+      // The browsers signed in on this computer: for its signed-in desk alone, to see and close.
+      .get('/browsers', (c) => {
+        assertCanManageDevices(c, auth);
+        const current = auth.current(c);
+        const all = listSessions(machine, doors.now());
+        return c.json(all.map((one) => ({ ...one, current: one.id === current })));
+      })
+      // What still holds the home's key is signed in too, and is no session in the list: it is taken
+      // no more from here on, so it goes with the others.
+      .post('/browsers/close-others', (c) => {
+        assertConfigurable(c, auth);
+        const earlier = keyWindowOpen(machine, doors.now());
+        // Who asks while still holding the key is given its session first.
+        const mine = auth.renew(c);
+        closeKeyWindow(machine);
+        const closed = closeOtherSessions(machine, mine, doors.now());
+        doors.cuts.run();
+        return c.json({ closed, earlier });
+      })
+      .post('/browsers/:id/close', (c) => {
+        assertConfigurable(c, auth);
+        const id = c.req.param('id');
+        const mine = id === auth.current(c);
+        const closed = closeSession(machine, id);
+        // What was asked for is not said back: it could be a cookie pasted by mistake.
+        if (closed === 'none') {
+          throw new RejectedRequest(404, 'not_found', 'That browser is not signed in');
+        }
+        if (closed === 'app') throw new RejectedRequest(409, 'app_session', APP_STAYS_SIGNED_IN);
+        if (mine) auth.forget(c);
+        doors.cuts.run();
+        return c.json({ closed: 1 });
+      })
       // Which Otea answers, for the page that shows it and the report a person makes from it. Read
       // like every other call (a signed-in browser or a paired device), never open like /session.
       .get('/version', (c) => c.json({ version: OTEA_VERSION, platform: process.platform }))
@@ -621,6 +710,39 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
         doors.changed();
         return c.json(guideView(machine, new Date(), own));
       })
+      // The guide's page was opened: who opened it is not asked about the guides.
+      .post('/guide/opened', (c) => {
+        assertWritable(c, auth);
+        const asked = guideView(machine).ask === true;
+        guideOpened(machine);
+        if (asked) doors.changed();
+        return c.json(guideView(machine, new Date(), own));
+      })
+      // The one question to who used Otea before it had guides: a page holds it while its box is up.
+      .post('/guide/ask/claim', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuidePageBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success)
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"page": string}');
+        return c.json(claimGuideQuestion(machine, parsed.data.page));
+      })
+      .post('/guide/ask/release', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuidePageBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success)
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"page": string}');
+        return c.json(releaseGuideQuestion(machine, parsed.data.page));
+      })
+      // Their answer: on or off, or nothing for a box they closed.
+      .post('/guide/ask/answer', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuideAnswerBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success)
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"on"?: boolean}');
+        const view = answerGuideQuestion(machine, parsed.data.on);
+        doors.changed();
+        return c.json(view);
+      })
       .get('/lan', (c) => {
         assertCanManageDevices(c, auth);
         return c.json(pairingView(machine, phone, port(), c.req.query('address'), doors.firewall));
@@ -730,9 +852,13 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
         assertSameOrigin(c);
         // Its push subscription goes with it.
         const device = revoke(machine, c.req.param('id'));
+        // And what it was dictating.
+        doors.voice?.forget(`device:${device.id}`);
         doors.changed();
         return c.json(device);
       })
+      // Dictation transcribed on this computer, for the desk and a paired phone (voice-api.ts).
+      .route('/voice', voiceApi(doors.voice, auth))
       .route('/', projectsApi(doors))
   );
 }
@@ -1899,7 +2025,11 @@ export function createServer(
   // Each project's API runs as its own app; the client the root identified travels with the request.
   const clients = new WeakMap<Request, Client>();
   const boundPort = () => port;
-  const auth = session(options.token, boundPort);
+  const cuts = streamCuts();
+  const auth = session(options.token, boundPort, machine, now, {
+    swapped: () => cuts.run(),
+    newKey: options.onNewKey,
+  });
   // An answer of the API is what is true now: no browser keeps it unless the route says so (a file of
   // evidence, by its etag). Without it Chromium keeps a 410 for ever, and a project deleted and
   // brought back went on reading as deleted.
@@ -1908,26 +2038,40 @@ export function createServer(
     if (isApiPath(c.req.path) && !c.res.headers.has('cache-control'))
       c.header('cache-control', 'no-store');
   });
+  const unpaired = () =>
+    new RejectedRequest(
+      401,
+      'unpaired',
+      'This device is not paired; scan the pairing code shown on the desk',
+    );
   app.use(async (c, next) => {
     const client = identify(c);
     c.set('client', client);
     clients.set(c.req.raw, client);
     if (client.kind === 'unpaired' && !isPairingPath(c)) {
       if (c.req.method === 'GET' && !isApiPath(c.req.path)) return c.redirect('/pair', 302);
-      throw new RejectedRequest(
-        401,
-        'unpaired',
-        'This device is not paired; scan the pairing code shown on the desk',
-      );
+      throw unpaired();
     }
     // Reaching this computer's port is not signing in: the API answers the signed-in browser and a
     // paired device only, so another program on this computer reads nothing without the token.
-    if (isApiPath(c.req.path) && !isOpenApiCall(c.req.method, c.req.path) && !auth.canRead(c)) {
-      throw new RejectedRequest(401, 'unauthorized', 'Sign in with "otea open" to read from here');
+    const signedInCall = isApiPath(c.req.path) && !isOpenApiCall(c.req.method, c.req.path);
+    const unsigned = () =>
+      new RejectedRequest(401, 'unauthorized', 'Sign in with "otea open" to read from here');
+    if (signedInCall && !auth.canRead(c)) throw unsigned();
+    // What is sent to be written is judged once all of it has arrived: a request still on its way
+    // when its session was closed, or its phone revoked, is not applied. One place, for every route.
+    const { body } = c.req.raw;
+    if (signedInCall && body) {
+      c.req.raw = await arrived(c.req.raw, body);
+      const still = identify(c);
+      c.set('client', still);
+      clients.set(c.req.raw, still);
+      if (still.kind === 'unpaired') throw unpaired();
+      if (!auth.canWrite(c)) throw unsigned();
     }
     await next();
   });
-  mountAuth(app, options.token, boundPort, options.redeemSignInLink);
+  mountAuth(app, options.token, boundPort, auth, options.redeemSignInLink);
   const keys = options.notify?.keys ?? generateVapidKeys();
   const sender = options.notify?.sender ?? webPushSender(keys);
   const hosts = new Map<string, Host>();
@@ -1952,6 +2096,8 @@ export function createServer(
     release: (id) => releaseHost(id),
     keys,
     auth,
+    now,
+    cuts,
     phone,
     port: boundPort,
     env: options.env ?? process.env,
@@ -1960,6 +2106,7 @@ export function createServer(
     gitHook: options.gitHook,
     npmUpdate: options.npmUpdate,
     firewall: options.firewall,
+    voice: options.voice,
     sender,
     log: options.notify?.log ?? (() => undefined),
   };
@@ -2036,7 +2183,7 @@ export function createServer(
       stopFacts(project);
       closeFeed();
     };
-    const streams = liveStreams(feed, () => deskSignature(project.db));
+    const streams = liveStreams(feed, auth, cuts, () => deskSignature(project.db));
     const notifier = createNotifier(project, feed, {
       sender,
       targets: machine,
@@ -2186,6 +2333,8 @@ export function createServer(
   const letGo = setInterval(() => {
     // Whatever goes wrong in a pass (a busy registry, a folder that does not answer) ends that pass only.
     try {
+      // A browser closed from the terminal, or run out, lets go of what it had open.
+      cuts.run();
       const served = new Set(source.list().map((each) => each.id));
       for (const id of [...hosts.keys()]) if (!served.has(id)) releaseHost(id);
     } catch {
@@ -2209,6 +2358,7 @@ export function createServer(
       if (closed) return;
       closed = true;
       clearInterval(letGo);
+      options.voice?.close();
       void lan.close();
       for (const host of hosts.values()) {
         host.notifier.close();

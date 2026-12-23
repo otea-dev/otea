@@ -180,6 +180,7 @@ export const shell = {
   'update.finishing': 'Terminando de actualizar tu terminal…',
   'update.download': 'Descargar',
   'update.restart.checking': 'Buscando una más nueva…',
+  'update.restart.reading': 'Revisando los agentes abiertos…',
   'update.restart.newer': 'Hay una más nueva, la {version}: la descargo y reinicio.',
   'update.restart.progress': 'Descargando la versión {version}',
   'update.restart.cancel': 'Cancelar',
@@ -206,6 +207,20 @@ export const shell = {
     other:
       '{count} agentes están trabajando. Conviene esperar a que terminen: sus terminales usan todavía la versión anterior.',
   },
+  'update.cut.unknown': 'Otea no pudo saber qué agentes están abiertos.',
+  'update.cut.ends': 'Al actualizar se cierran:',
+  'update.cut.stays':
+    'Estos siguen abiertos con la versión anterior hasta que los vuelvas a abrir:',
+  'update.cut.stopped': 'La actualización los cerró y no se han vuelto a abrir:',
+  'update.cut.wait': {
+    one: '{who}: esperando con otea wait',
+    other: '{who}: esperando con otea wait ({count} sesiones)',
+  },
+  'update.cut.mcp': {
+    one: '{who}: el servidor MCP de Otea',
+    other: '{who}: el servidor MCP de Otea ({count} sesiones)',
+  },
+  'update.cut.agent': 'Un agente',
   'update.reading': 'Leyendo lo nuevo…',
   'update.missing': 'No se pudo leer el texto de lo nuevo.',
   'update.release': 'Ver la versión en GitHub',
@@ -260,15 +275,6 @@ export const shell = {
     'Ejecuta esto en una terminal. Después, cierra Otea y ábrelo de nuevo, y vuelve a abrir las sesiones de tus agentes.',
   'update.copy': 'Copiar',
   'update.copied': 'Copiado',
-
-  // La nota de la primera vez, cuando el navegador eligió un idioma que no es el inglés
-  'languageNote.label': 'Idioma',
-  'languageNote.heading': 'Otea está en español, como pide tu navegador ({tag}).',
-  'languageNote.body':
-    'Solo se traduce la interfaz. Cada tablero conserva el idioma en que se hizo (sus pasos, campos y opciones), igual que los ítems y lo que escriben los agentes.',
-  'languageNote.where': 'Puedes cambiarlo cuando quieras en Preferencias, aquí abajo.',
-  'languageNote.wherePanel': 'Puedes cambiarlo cuando quieras en Preferencias, al pie del panel.',
-  'languageNote.ok': 'Entendido',
 
   // Palabras que otras áreas todavía leen
   'rail.all': 'Todo el trabajo',

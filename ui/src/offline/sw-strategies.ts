@@ -271,3 +271,28 @@ export function shellNames(names: readonly string[]): string[] {
 
 // What the files of a version that went are carried in, for the pages still open on it.
 export const CARRY_CACHE = 'otea-carry';
+
+// Dictation's speech engine, kept across versions of the app (its names change with its content).
+export const RUNTIME_CACHE = 'otea-voice-runtime';
+
+// A new version of the app, on a device that dictates: the engine it lists is fetched now (so it
+// still opens without the PC), and what it does not list is dropped. A device that never dictated
+// has nothing and fetches nothing.
+export async function renewRuntime(
+  list: readonly string[],
+  cache: CacheLike,
+  net: Net,
+): Promise<void> {
+  const held = await cache.keys();
+  if (held.length === 0) return;
+  const paths = new Set(held.map((url) => new URL(url, 'http://otea.invalid').pathname));
+  for (const path of list) {
+    if (paths.has(path)) continue;
+    const response = await net(path);
+    if (!response.ok) return; // the old files stay until a run that gets them all
+    await cache.put(path, response);
+  }
+  for (const url of held) {
+    if (!list.includes(new URL(url, 'http://otea.invalid').pathname)) await cache.delete(url);
+  }
+}

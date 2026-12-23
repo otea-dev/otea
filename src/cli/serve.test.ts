@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { signInByLink } from '../server/signin-links.ts';
 import { type Cli, cliAt, presetCollection, removeOnceReleased, tempGitRepo } from './testing.ts';
 import { OTEA_VERSION } from './version.ts';
 
@@ -23,9 +24,9 @@ function occupyPort(): Promise<{ port: number; server: Server }> {
 const signInFor = (origin: string, token: string, id: string) =>
   `${origin}/auth?token=${token}&next=${encodeURIComponent(`/p/${id}/`)}`;
 
-// What the signed-in browser sends with a read: the session cookie, named after the server's port.
-const sessionOf = (origin: string, token: string) => ({
-  headers: { cookie: `otea_session_${new URL(origin).port}=${token}` },
+// What a signed-in browser sends with a read: the cookie of a session opened through a link.
+const sessionOf = async (origin: string) => ({
+  headers: { cookie: await signInByLink(origin, home(), 'A browser') },
 });
 
 describe('serve', () => {
@@ -70,7 +71,7 @@ describe('serve', () => {
     expect(code).toBe(0);
     expect(origin).toBeDefined();
     const items = await (
-      await fetch(`${origin}/p/${id}/api/items`, sessionOf(origin ?? '', token()))
+      await fetch(`${origin}/p/${id}/api/items`, await sessionOf(origin ?? ''))
     ).json();
     expect(items).toMatchObject([{ id: 'TASKS-1', title: 'First' }]);
     // Reaching the port is not signing in: without the session nothing is read.
@@ -108,7 +109,7 @@ describe('serve', () => {
       const page = new URL(data.url);
       expect(page.origin).toBe(origin);
       // The running server serves the second project too, which it had never seen.
-      const project = await fetch(`${data.url}api/project`, sessionOf(origin, token()));
+      const project = await fetch(`${data.url}api/project`, await sessionOf(origin));
       expect(project.status).toBe(200);
       expect(page.pathname).toBe(`/p/${((await project.json()) as { id: string }).id}/`);
     } finally {
@@ -139,9 +140,9 @@ describe('serve', () => {
     expect(out).not.toContain(token());
     expect((await fetch(link ?? '', { redirect: 'manual' })).status).toBe(302);
     expect((await fetch(link ?? '', { redirect: 'manual' })).status).toBe(401);
-    // The key signs in as before.
+    // A home whose key this version made never takes it.
     const signIn = await fetch(signInFor(origin, token(), id), { redirect: 'manual' });
-    expect(signIn.status).toBe(302);
+    expect(signIn.status).toBe(401);
   });
 
   it('prints the sign-in url without a terminal too, for the person, but never in --json', async () => {
@@ -169,9 +170,8 @@ describe('serve', () => {
 
     expect(code).toBe(0);
     expect(err).toBe('otea: Could not open a browser (nope); run "otea open" to try again\n');
-    expect(
-      (await fetch(`${origin}/p/${id}/api/items`, sessionOf(origin ?? '', token()))).status,
-    ).toBe(200);
+    const session = await sessionOf(origin ?? '');
+    expect((await fetch(`${origin}/p/${id}/api/items`, session)).status).toBe(200);
   });
 
   it('reuses the token across restarts', async () => {

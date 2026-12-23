@@ -243,6 +243,7 @@ export function PrefsButton() {
         ref={setBtn}
         type="button"
         className="prefs-btn"
+        data-guide="prefs"
         aria-expanded={ui.prefs}
         aria-haspopup="dialog"
         aria-current={app.route.view === 'preferences' ? 'page' : undefined}

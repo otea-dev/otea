@@ -84,7 +84,7 @@ describe('the note’s place', () => {
   it('is a card of the page, never a fixed layer over it', async () => {
     await open(true);
     expect(page?.root.querySelector('aside.paperwork-card')).not.toBeNull();
-    expect(page?.root.querySelector('.paperwork-note-host, .language-note-host')).toBeNull();
+    expect(page?.root.querySelector('.paperwork-note-host')).toBeNull();
   });
 
   it('makes the guide wait while it stands, and lets it speak once it is answered', async () => {

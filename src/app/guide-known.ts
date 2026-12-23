@@ -1,5 +1,5 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
-import type { GuideId } from '../core/guide.ts';
+import { GUIDE_SINCE, type GuideId } from '../core/guide.ts';
 import { listBoards } from '../store/boards.ts';
 import { assistantView } from './assistant-waiting.ts';
 import { hasOwnBoards } from './boards.ts';
@@ -95,6 +95,16 @@ const editedABoard = (project: Project): boolean =>
     `SELECT 1 FROM board_versions WHERE version > 1 AND published_by != 'otea' LIMIT 1`,
   );
 
+// The project has a record made before Otea had guides (core/guide.ts GUIDE_SINCE): its person used
+// Otea then. A fact of the dates, never a guess from what version runs.
+export const usedBeforeGuide = (project: Project): boolean =>
+  project.db
+    .prepare(
+      `SELECT 1 FROM events WHERE at < ? UNION ALL
+       SELECT 1 FROM conversation_messages WHERE at < ? LIMIT 1`,
+    )
+    .get(GUIDE_SINCE, GUIDE_SINCE) !== undefined;
+
 export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   // They have had an assistant here: it spoke in the conversation, or one is connected now.
   start: (project) =>
@@ -103,6 +113,9 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   // They have written to it.
   talk: (project) =>
     exists(project, `SELECT 1 FROM conversation_messages WHERE author = 'person' LIMIT 1`),
+  // Nothing in the records says whether they chose a language or closed the old card about it: that
+  // is the device's, and the desk says it when it knows.
+  language: () => false,
   // An agent has worked in a project of theirs.
   agents: (project) =>
     exists(project, `SELECT 1 FROM events WHERE type = 'claimed' AND actor_kind = 'agent' LIMIT 1`),

@@ -274,7 +274,6 @@ export const hablar = {
   'bandeja.placeholder':
     'Anota lo que se te ocurra, tal cual. Tu asistente lo ordena y te pregunta lo que falte.',
   'bandeja.placeholderAlone': 'Anota lo que se te ocurra, tal cual.',
-  'bandeja.attach': 'Adjuntar',
   'bandeja.save': 'Anotar',
   'bandeja.saving': 'Anotando…',
   'bandeja.discard': 'Descartar',

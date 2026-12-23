@@ -41,6 +41,7 @@ import { useKeyboardInset } from '../../phone/CaptureSheet.tsx';
 import { useSideWord, valueWord } from '../../preset-words.ts';
 import { roundsOf } from '../../rounds.ts';
 import type { Evidence, ItemView, TypeView } from '../../types.ts';
+import { useDictation } from '../../voice/Dictation.tsx';
 import { Acts, type ActsMode } from './Acts.tsx';
 import { Body, type Sec } from './Body.tsx';
 import { evidenceGaps, type EvidenceGaps as Gaps } from './board-item.ts';
@@ -922,6 +923,18 @@ export function PhoneItem(p: PhoneItemProps) {
   const [pickIn, setPickIn] = useState<number | null>(null);
   const noteBtn = useRef<HTMLButtonElement>(null);
   const noteArea = useRef<HTMLTextAreaElement>(null);
+  // Speaking the note, or the answer of a send back, into its box.
+  // Each named by what it is for: the note to the agent of this round, the reason of this move.
+  const noteVoice = useDictation({
+    field: noteArea,
+    box: `note:${item.id}:${leave?.step ?? ''}:${leave?.round ?? ''}`,
+    onText: setNoteText,
+  });
+  const voice = useDictation({
+    field: area,
+    box: `back:${item.id}:${asking ? `${asking.choice.kind}:${asking.choice.move.to}` : ''}`,
+    onText: setText,
+  });
   const inset = useKeyboardInset(!!asking?.open || noting || pickIn !== null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each opening only
   useLayoutEffect(() => {
@@ -943,7 +956,7 @@ export function PhoneItem(p: PhoneItemProps) {
     setNoting(true);
   };
   const sendNote = () => {
-    if (!leave || !noteText.trim()) return;
+    if (!noting || !leave || !noteText.trim()) return;
     setNoting(false);
     leave.send(noteText.trim(), anchor);
   };
@@ -990,10 +1003,12 @@ export function PhoneItem(p: PhoneItemProps) {
   const bare = asking?.choice.kind === 'sendback' && !!p.notes?.review?.commented;
   const commentCount = p.notes?.review?.count ?? 0;
   const send = () => {
-    if (!asking || (!text.trim() && !bare)) return;
+    if (!asking?.open || (!text.trim() && !bare)) return;
     setAsking({ ...asking, open: false });
     make(asking.choice, text.trim(), undefined, asking.on);
   };
+  const submit = voice.sends(send);
+  const submitNote = noteVoice.sends(sendNote);
 
   // The note takes the focus as the sheet rises, so the keyboard comes up with it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each opening only
@@ -1458,8 +1473,9 @@ export function PhoneItem(p: PhoneItemProps) {
               value={noteText}
               aria-keyshortcuts={SEND_KEYS}
               onChange={(e) => setNoteText(e.target.value)}
-              onKeyDown={(e) => sendsOnCtrlEnter(e, sendNote)}
+              onKeyDown={(e) => sendsOnCtrlEnter(e, submitNote)}
             />
+            {noteVoice.box}
             {leave.pieces.length ? (
               <div className="nt-pstrip" data-i="">
                 <div className="nt-apick-l">
@@ -1479,11 +1495,22 @@ export function PhoneItem(p: PhoneItemProps) {
               </div>
             ) : null}
             <div className="p-sb-acts" data-i="">
-              <Button variant="quiet" onClick={() => setNoting(false)}>
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  noteVoice.cancel();
+                  setNoting(false);
+                }}
+              >
                 {t('phone.sb.cancel')}
               </Button>
-              <Button variant="primary" disabled={!noteText.trim()} onClick={sendNote}>
-                {t('notes.phone.send')}
+              {noteVoice.button}
+              <Button
+                variant="primary"
+                disabled={(!noteText.trim() && !noteVoice.listening) || noteVoice.closing}
+                onClick={submitNote}
+              >
+                {noteVoice.closing ? t('voice.sending') : t('notes.phone.send')}
               </Button>
             </div>
           </BottomSheet>
@@ -1589,21 +1616,32 @@ export function PhoneItem(p: PhoneItemProps) {
             value={text}
             aria-keyshortcuts={SEND_KEYS}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => sendsOnCtrlEnter(e, send)}
+            onKeyDown={(e) => sendsOnCtrlEnter(e, submit)}
           />
+          {voice.box}
           <div className="p-sb-acts" data-i="">
             <Button
               variant="quiet"
-              onClick={() => setAsking((a) => (a ? { ...a, open: false } : a))}
+              onClick={() => {
+                voice.cancel();
+                setAsking((a) => (a ? { ...a, open: false } : a));
+              }}
             >
               {t('phone.sb.cancel')}
             </Button>
-            <Button variant="primary" disabled={!text.trim() && !bare} onClick={send}>
-              {asking?.choice.kind === 'sendback'
-                ? commentCount
-                  ? t('notes.back.send', { count: commentCount })
-                  : t('notes.back.sendPlain')
-                : t('phone.sb.send')}
+            {voice.button}
+            <Button
+              variant="primary"
+              disabled={(!text.trim() && !bare && !voice.listening) || voice.closing}
+              onClick={submit}
+            >
+              {voice.closing
+                ? t('voice.sending')
+                : asking?.choice.kind === 'sendback'
+                  ? commentCount
+                    ? t('notes.back.send', { count: commentCount })
+                    : t('notes.back.sendPlain')
+                  : t('phone.sb.send')}
             </Button>
           </div>
         </BottomSheet>

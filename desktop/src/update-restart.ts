@@ -30,7 +30,20 @@ export async function stillWanted(o: {
   return o.ask();
 }
 
+// What quitAndInstall is given for a restart the person asked for: on Windows the installer is not
+// silent, so it is seen, and it opens Otea again (build/installer.nsh). A quit that installs on its
+// own is electron-updater's: silent, and Otea stays closed.
+export const restartInstall = (
+  platform: NodeJS.Platform,
+): [isSilent: boolean, isForceRunAfter: boolean] => [platform !== 'win32', true];
+
+// How long the install waits at most for what is done before it.
+export const BEFORE_MS = 6000;
+
 export async function restartWithNotice(o: {
+  // Done while the notice is up and before the install: what the installer is about to end is noted
+  // (cut.ts). What it throws, or its taking longer than BEFORE_MS, never stops the update.
+  before?: () => Promise<void>;
   // Draws the notice; what it throws never stops the update.
   show: () => void;
   sleep: (ms: number) => Promise<void>;
@@ -40,12 +53,14 @@ export async function restartWithNotice(o: {
   // person is not left with a notice that never ends and a window that never returns.
   recover: () => void;
 }): Promise<void> {
+  const noted = o.before && Promise.race([o.before().catch(() => {}), o.sleep(BEFORE_MS)]);
   try {
     o.show();
     await o.sleep(NOTICE_MS);
   } catch {
     // A window that could not be drawn is no reason to leave the update undone.
   }
+  await noted;
   try {
     o.install();
   } catch {

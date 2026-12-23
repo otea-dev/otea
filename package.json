@@ -64,6 +64,8 @@
     "fake-indexeddb": "6.2.9",
     "happy-dom": "21.0.4",
     "micromark": "4.0.3",
+    "onnxruntime-web": "1.24.1",
+    "parakeet.js": "1.4.4",
     "pdfjs-dist": "6.5.438",
     "playwright-core": "1.66.1",
     "react": "19.3.1",

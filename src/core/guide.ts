@@ -22,6 +22,9 @@ export type GuideMoment = {
 export const GUIDE_MOMENTS = [
   { id: 'start', group: 'start' },
   { id: 'talk', group: 'start' },
+  // Otea took its language from the browser: what stays in its own, and where to change it. Early,
+  // but after the start; only the device knows whether there is anything to say (ui/src/guide).
+  { id: 'language', group: 'start' },
   { id: 'agents', group: 'start' },
   { id: 'board', group: 'first' },
   { id: 'task', group: 'first' },
@@ -105,6 +108,20 @@ export const GUIDE_SOON: Readonly<Partial<Record<GuideId, GuideId>>> = {
 // cannot each tell one.
 export const GUIDE_GAP_MS = 3 * 60_000;
 
+// Whether the gap after the last moment told holds `id` back: the one reading of the rule, for the
+// server (which refuses the claim) and the page (which does not ask for it). What GUIDE_SOON names
+// after the last one is never held, nor is what follows it along GUIDE_CHAIN with «Seguir» (`after`).
+export function heldByGap(
+  last: { at: string | null; id: string | null | undefined },
+  id: GuideId,
+  now: number,
+  after?: GuideId,
+): boolean {
+  if (last.at === null || now - Date.parse(last.at) >= GUIDE_GAP_MS) return false;
+  if (GUIDE_SOON[last.id as GuideId] === id) return false;
+  return !(after !== undefined && last.id === after && GUIDE_CHAIN[after] === id);
+}
+
 // How long a page holds a moment while its box is up, so two pages open at once never both show it. A
 // moment is seen only when the box was really up (GUIDE_READ_MS, on the page) or the person acted on
 // it; a reservation nobody confirms runs out by itself and holds no gap.
@@ -113,6 +130,15 @@ export const GUIDE_RESERVE_MS = 20_000;
 // How long the box must have been up, with nothing else, to count as seen when the person has not
 // touched it.
 export const GUIDE_READ_MS = 2_500;
+
+// The moments each device is told on its own: what they say is of that browser. The computer keeps no
+// «seen» of them, only the gap their box holds; the device keeps that it read them.
+export const isDeviceMoment = (id: GuideId): boolean => id === 'language';
+
+// When the first release with the guide was published (v0.19.0, as npm dates it). A project with a
+// record from before it was in use when Otea had no guide: that person is asked once whether to keep
+// the guides on.
+export const GUIDE_SINCE = '2026-12-20T15:39:53.000Z';
 
 // How a moment came to be seen: `told` (the box was shown) or `known` (the person had already done
 // the thing, read once from their history; the box is never shown for it).
@@ -127,14 +153,19 @@ export type GuideView = {
   on: boolean;
   seen: GuideSeen[];
   lastToldAt: string | null;
+  // The moment told then (`heldByGap`); the question about the guides is no moment's id.
+  lastToldId?: string | null;
   updated: boolean;
   now: string;
   // Otea's data is past NOTICE_BYTES (core/disk.ts): measured for the desk until it was told.
   big?: boolean;
+  // The person used Otea before it had guides and has neither decided about them nor been shown one:
+  // the desk asks, once, and no moment is told before the answer.
+  ask?: boolean;
 };
 
 export type GuideClaim = {
   claimed: boolean;
-  why?: 'off' | 'seen' | 'soon' | 'busy';
+  why?: 'off' | 'seen' | 'soon' | 'busy' | 'ask';
   view: GuideView;
 };

@@ -18,6 +18,7 @@ import { studioPreview as enStudioPreview } from './en/studio-preview.ts';
 import { surfaces as enSurfaces } from './en/surfaces.ts';
 import { toca as enToca } from './en/toca.ts';
 import { topics as enTopics } from './en/topics.ts';
+import { voice as enVoice } from './en/voice.ts';
 import { en } from './en.ts';
 import { board as esBoard } from './es/board.ts';
 import { boardReview as esBoardReview } from './es/board-review.ts';
@@ -38,6 +39,7 @@ import { studioPreview as esStudioPreview } from './es/studio-preview.ts';
 import { surfaces as esSurfaces } from './es/surfaces.ts';
 import { toca as esToca } from './es/toca.ts';
 import { topics as esTopics } from './es/topics.ts';
+import { voice as esVoice } from './es/voice.ts';
 import { es } from './es.ts';
 
 // The catalog is split by area so the slices never edit the same file: every key lives in exactly
@@ -62,6 +64,7 @@ const AREAS = {
   studioHome: [enStudioHome, esStudioHome],
   boardStudio: [enBoardStudio, esBoardStudio],
   boardReview: [enBoardReview, esBoardReview],
+  voice: [enVoice, esVoice],
 } as const;
 
 describe('i18n areas', () => {
