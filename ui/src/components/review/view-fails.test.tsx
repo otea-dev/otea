@@ -8,12 +8,16 @@ import {
   type Mounted,
   mount,
   press,
+  type Sent,
   settle,
   stubServer,
   typeInto,
 } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
 import { EvidenceViewer } from '../evidence/EvidenceViewer.tsx';
+import { type ReviewApi, ReviewContext } from './context.tsx';
+import { ItemBody } from './ItemBody.tsx';
+import type { ReviewItem } from './model.ts';
 import { PhoneReview } from './phone/PhoneReview.tsx';
 import { Review } from './Review.tsx';
 import { rv } from './words.ts';
@@ -73,6 +77,14 @@ const hand = () => {
   };
 };
 
+// The picture view, broken: a picture of several sizes is one view of several files.
+vi.mock('./views/PictureView.tsx', async (original) => ({
+  ...(await original<typeof import('./views/PictureView.tsx')>()),
+  PictureView: () => {
+    throw new Error('the view broke');
+  },
+}));
+
 // The view of the first file draws, then throws in an effect once it is told to; the other is sound.
 let broken = false;
 function View({ file: f }: { file: Evidence }) {
@@ -93,11 +105,36 @@ const breakView = async () => {
   await settle();
 };
 
+// A review that only says what a view drawn by itself asks of it.
+const api = (renderFile: ReviewApi['renderFile'], cannot?: (id: number) => void): ReviewApi =>
+  ({
+    renderFile,
+    cannot,
+    showing: () => () => undefined,
+    notesOf: () => [],
+    focus: null,
+  }) as unknown as ReviewApi;
+
+// One place in a review, drawn for the first file and then, at a press, for the second.
+function Place() {
+  const [after, setAfter] = useState(files[0] as Evidence);
+  const item = { key: 'k', kind: 'other', title: 'k', after, files: [] };
+  return (
+    <ReviewContext.Provider value={api(() => <View file={after} />)}>
+      <button type="button" onClick={() => setAfter(files[1] as Evidence)}>
+        next
+      </button>
+      <ItemBody item={item as unknown as ReviewItem} compact={false} />
+    </ReviewContext.Provider>
+  );
+}
+
 let page: Mounted | undefined;
+let sent: Sent[] = [];
 beforeEach(() => {
   setLanguage('es');
   broken = false;
-  stubServer((path) => (path.endsWith('/hand-in') ? hand() : undefined));
+  sent = stubServer((path) => (path.endsWith('/hand-in') ? hand() : undefined));
   // React says what a boundary caught: expected here.
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -192,10 +229,93 @@ describe('a view of a file that throws', () => {
     expect(document.querySelector('.rest')).not.toBeNull();
   });
 
-  it('never counts as seen a file whose view threw before it was looked at', async () => {
+  // Longer than a drawn file takes to count: 500 ms on the desk, two looks 300 ms apart on the phone.
+  const counted = () => act(() => new Promise<void>((done) => setTimeout(done, 1500)));
+  const seen = () =>
+    sent.flatMap(({ url, body }) => {
+      const mark = body as { evidence?: number; seen?: boolean };
+      return url.includes('review-marks') && mark.seen ? [mark.evidence] : [];
+    });
+
+  it('on the desk, never counts as seen a file whose view threw before it was looked at', async () => {
     broken = true;
     await open(desk);
+    await counted();
     expect(said()).toContain(rv('cant.unseen'));
     expect(review().textContent).toContain(rv('cant.count', { count: 1 }));
+    expect(seen()).toEqual([]);
+    // The sound one, looked at as long, is counted.
+    page?.unmount();
+    await open(
+      <Review
+        open
+        onClose={() => {}}
+        evidence={files}
+        at={1}
+        onAt={() => {}}
+        renderFile={(f) => <View file={f} />}
+      />,
+    );
+    await counted();
+    expect(seen()).toContain(902);
+    expect(seen()).not.toContain(901);
+  });
+
+  it('on the phone, never counts as seen a file whose view threw before it was looked at', async () => {
+    broken = true;
+    await open(
+      <PhoneReview
+        open
+        onClose={() => {}}
+        files={files}
+        at={0}
+        renderFile={(f) => <View file={f} />}
+      />,
+    );
+    await counted();
+    expect(seen()).toContain(902);
+    expect(seen()).not.toContain(901);
+  });
+
+  // The key: what failed for one file is not carried to the next one drawn in its place.
+  it('draws the next file in the place of one that failed', async () => {
+    broken = true;
+    await open(<Place />);
+    expect(document.body.textContent).toContain('Otea no pudo mostrar broken.log.');
+    await press(buttonNamed(document.body, 'next'));
+    expect(document.querySelector('.drawn')?.textContent).toBe('sound.log drawn');
+  });
+
+  it('says as not shown every file the view was drawing: each size and the earlier one', async () => {
+    const shot = (id: number, filename: string): Evidence => ({
+      ...file(id, filename),
+      kind: 'image',
+    });
+    const [wide, narrow, was] = [
+      shot(910, 'a-1366.png'),
+      shot(911, 'a-390.png'),
+      shot(912, 'b.png'),
+    ];
+    const cannot = new Set<number>();
+    const item = {
+      key: 'p',
+      kind: 'picture',
+      title: 'p',
+      after: wide,
+      before: was,
+      pairs: [{ before: was, after: wide }, { after: narrow }],
+      files: [],
+    } as unknown as ReviewItem;
+    await open(
+      <ReviewContext.Provider
+        value={api(
+          () => null,
+          (id) => void cannot.add(id),
+        )}
+      >
+        <ItemBody item={item} compact={false} />
+      </ReviewContext.Provider>,
+    );
+    expect(cannot).toEqual(new Set([910, 911, 912]));
   });
 });
