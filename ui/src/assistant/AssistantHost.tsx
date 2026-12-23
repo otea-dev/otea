@@ -242,6 +242,8 @@ function AssistantPanel() {
   useEffect(() => {
     if (!open) return;
     const outside = (event: KeyboardEvent) => {
+      // The panel took this Tab already (onKeyDown below): the focus it moved stays where it went.
+      if (event.defaultPrevented) return;
       if (!el.current || document.querySelector('.rv')) return;
       const notice = toastHere();
       const at = document.activeElement;
