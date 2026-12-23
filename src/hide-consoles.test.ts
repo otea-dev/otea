@@ -52,7 +52,7 @@ function callAt(text: string, open: number): string {
 }
 
 // A call that starts a process, also one reached through its module
-// (`require('node:child_process').spawn(…)`).
+// (`childProcess.spawn(…)`).
 const ANY_CALL = /(?<!\w)(spawn|spawnSync|execFile|execFileSync|exec|execSync|fork|nodeSpawn)\(/g;
 
 // The lines of a text where a detached child is not asked to hide its console window. An object with
@@ -117,7 +117,7 @@ describe('child processes on Windows', () => {
       "spawn(cmd, args, { detached: true, stdio: 'ignore' });",
       'spawn(cmd, args, { detached: true });',
       'const program = "spawn(process.execPath, args, {detached:true,cwd})";',
-      "require('node:child_process').spawn(cmd, { detached: true });",
+      'childProcess.spawn(cmd, { detached: true });',
       'spawn(cmd, args, { detached: true, windowsHide: false });',
       "const options = { detached: true, stdio: 'ignore' };",
     ];
