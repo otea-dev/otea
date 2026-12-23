@@ -182,16 +182,20 @@ await sync.run('start');
       stdio: 'ignore',
       windowsHide: true,
     });
+    // The file exists before its id is in it, and '' read then is 0: a signal to 0 goes to this run's
+    // own process group, the CI runner's too.
+    const npm = () => (existsSync(npmPid) ? Number(readFileSync(npmPid, 'utf8')) : 0);
     // Until npm has taken the package away: the shim stands with nothing behind it.
-    for (let i = 0; i < 200 && !(existsSync(npmPid) && !existsSync(m.pkg)); i++)
+    for (let i = 0; i < 200 && !(npm() > 0 && !existsSync(m.pkg)); i++)
       await new Promise((done) => setTimeout(done, 100));
+    expect(npm()).toBeGreaterThan(0);
     expect(existsSync(m.pkg)).toBe(false);
     expect(existsSync(join(m.work, 'installing.json'))).toBe(true);
     // The cut: the app and the npm it started, ended at once.
     if (WIN)
       execFileSync('taskkill', ['/PID', String(running.pid), '/T', '/F'], { stdio: 'ignore' });
     else {
-      process.kill(Number(readFileSync(npmPid, 'utf8')), 'SIGKILL');
+      process.kill(npm(), 'SIGKILL');
       running.kill('SIGKILL');
     }
     await new Promise((done) => running.once('exit', done));
