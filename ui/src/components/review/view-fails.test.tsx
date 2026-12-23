@@ -237,12 +237,46 @@ describe('a view of a file that throws', () => {
       return url.includes('review-marks') && mark.seen ? [mark.evidence] : [];
     });
 
+  // Asking for a change of a file that was not drawn: said of it, and it stays not seen.
+  const askChange = async (within: ParentNode | null | undefined) => {
+    await press(
+      [...(within?.querySelectorAll('button') ?? [])].find((button) =>
+        button.textContent?.trim().startsWith(rv('fix')),
+      ),
+    );
+    await counted();
+  };
+  const flagged = () =>
+    sent.flatMap(({ url, body }) => {
+      const mark = body as { evidence?: number; verdict?: string };
+      return url.includes('review-marks') && mark.verdict === 'fix' ? [mark.evidence] : [];
+    });
+
+  // A review that is judging: only then can a change be asked of a file.
+  const decide = {
+    approve: { label: 'Aprobar', confirm: () => {} },
+    back: { label: 'Devolver', direct: true as const, onClick: () => {} },
+  };
+
   it('on the desk, never counts as seen a file whose view threw before it was looked at', async () => {
     broken = true;
-    await open(desk);
+    await open(
+      <Review
+        open
+        onClose={() => {}}
+        evidence={files}
+        at={0}
+        onAt={() => {}}
+        decide={decide}
+        renderFile={(f) => <View file={f} />}
+      />,
+    );
     await counted();
     expect(said()).toContain(rv('cant.unseen'));
     expect(review().textContent).toContain(rv('cant.count', { count: 1 }));
+    expect(seen()).toEqual([]);
+    await askChange(review());
+    expect(flagged()).toEqual([901]);
     expect(seen()).toEqual([]);
     // The sound one, looked at as long, is counted.
     page?.unmount();
@@ -259,7 +293,8 @@ describe('a view of a file that throws', () => {
     await counted();
     expect(seen()).toContain(902);
     expect(seen()).not.toContain(901);
-  });
+    // Three waits for a file to count: longer than a test is given by default.
+  }, 20_000);
 
   it('on the phone, never counts as seen a file whose view threw before it was looked at', async () => {
     broken = true;
@@ -270,13 +305,17 @@ describe('a view of a file that throws', () => {
         files={files}
         at={0}
         canNote={false}
+        judges
         renderFile={(f) => <View file={f} />}
       />,
     );
     await counted();
     expect(seen()).toContain(902);
     expect(seen()).not.toContain(901);
-  });
+    await askChange(document.querySelector('.rvp-card'));
+    expect(flagged()).toEqual([901]);
+    expect(seen()).not.toContain(901);
+  }, 20_000);
 
   // The key: what failed for one file is not carried to the next one drawn in its place.
   it('draws the next file in the place of one that failed', async () => {
