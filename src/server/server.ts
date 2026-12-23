@@ -51,6 +51,9 @@ import {
 } from '../app/conversation.ts';
 import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
+import { layoutOf, moveBoxes } from '../app/diagram-layout.ts';
+import { diagramStyle, keepAnsweredStyle, setDiagramStyle } from '../app/diagram-style.ts';
+import { diagramForView } from '../app/diagrams.ts';
 import { diskLooker, projectBytes } from '../app/disk.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
@@ -89,7 +92,7 @@ import { clockSignature, deskSignature, livenessSignature } from '../app/livenes
 import { memoryMachine } from '../app/machine.ts';
 import { mergeOnlyOf } from '../app/merge-only.ts';
 import { boardRoundOf, landWaitOf, liveBoardOf, liveBoards, rowFactsOf } from '../app/next.ts';
-import { editNote, notesSummary, notesView, withdrawNote } from '../app/notes.ts';
+import { changeProposal, editNote, notesSummary, notesView, withdrawNote } from '../app/notes.ts';
 import { listTargets } from '../app/notify-targets.ts';
 import { markOpened, openedFiles } from '../app/opened.ts';
 import { overlapsOf, scanned } from '../app/overlap.ts';
@@ -186,6 +189,7 @@ import {
 import { boardsApi } from './boards.ts';
 import { type ChangeFeed, createChangeFeed } from './changes.ts';
 import { type Cuts, streamCuts } from './cuts.ts';
+import { diagramApi } from './diagram-api.ts';
 import { diffFilesOff } from './diff-files.ts';
 import { diffOffTip } from './diff-tip.ts';
 import { diskApi } from './disk-api.ts';
@@ -265,6 +269,7 @@ import {
   HUMAN_IN_UI,
   keyScopeOf,
   kindRequest,
+  layoutRequest,
   linkRequest,
   MAX_CREATE_BYTES,
   MAX_INTAKE_FILES,
@@ -276,6 +281,7 @@ import {
   orderRequest,
   pathRequest,
   pinRequest,
+  placeRequest,
   reassignRequest,
   relinkRequest,
   sendBackRequest,
@@ -467,6 +473,13 @@ async function arrived(request: Request, body: ReadableStream<Uint8Array>): Prom
 // A tap or a few words: 20 000 characters at four bytes each, and room for the JSON around them.
 const MAX_ANSWER_BYTES = MAX_MESSAGE_CHARS * 4 + 1024;
 const MAX_KIND_BYTES = 1024;
+
+// Every box a diagram may hold, each under a long id.
+const MAX_LAYOUT_BYTES = 128 * 1024;
+
+function layoutTooLarge(): never {
+  throw new RejectedRequest(413, 'body_too_large', 'That is more than any diagram’s layout');
+}
 
 function answerTooLarge(): never {
   throw new RejectedRequest(
@@ -896,6 +909,16 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/projects', (c) => c.json(projectOverviews(doors.source.list(), project.identity.id)))
       .route('/', removalApi(project, doors))
       .route('/', diskApi(project, { auth, env: doors.env, changed: () => live.feed.notify() }))
+      .route(
+        '/',
+        diagramApi(project, {
+          auth,
+          machine,
+          projects: () => doors.source.list().flatMap(({ project: each }) => each ?? []),
+          notify: () => feed.notify(),
+          changed: () => doors.changed(),
+        }),
+      )
       .get('/project/settings', (c) => c.json(projectSettings(project, env)))
       // «The assistant may start agents»: yes, ask or no. The desk's, never an agent's.
       .post('/project/assistant-agents', async (c) => {
@@ -1015,18 +1038,22 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       // `ownBoards`: the project has a board of its own (app/boards.ts `hasOwnBoards`); `firstOpen`:
       // it has none and no assistant, so the desk and the phone open on the assistant view
       // (app/first-open.ts). The desk reads both from here and derives neither.
-      .get('/assistant', (c) =>
-        c.json({
+      .get('/assistant', (c) => {
+        // How the person likes their diagrams (app/diagram-style.ts), this computer's one answer;
+        // left out until they say.
+        const drawStyle = diagramStyle(machine);
+        return c.json({
           assistant: assistantView(project.db) ?? null,
           firstOpen: firstOpen(project),
           ownBoards: hasOwnBoards(project),
           // What decides whether the desk may tell the person there is a phone (app/phone-offer.ts).
           phone: phoneOffer(project, machine),
+          ...(drawStyle ? { diagramStyle: drawStyle } : {}),
           // This computer's clock as the answer was made: the desk judges how long ago the
           // assistant did something by it, so a phone whose clock is off says the same as the PC.
           now: new Date().toISOString(),
-        }),
-      )
+        });
+      })
       // The language the project and its assistant speak (what Otea writes for it with no desk to ask:
       // the assistant's and the agents' texts, a Pedido's title). The desk's own language is another
       // thing, kept for the screen only; the person may change this one from the desk (D-cd793f).
@@ -1370,6 +1397,15 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         feed.notify();
         return c.json(notesView(project, id));
       })
+      .post('/items/:id/notes/:note/change', async (c) => {
+        assertWritable(c, auth);
+        const { place } = await placeRequest(c);
+        const id = c.req.param('id');
+        const note = wholeNumber('note', c.req.param('note'), 1) ?? 0;
+        changeProposal(project, { id, note, place, ...HUMAN_IN_UI });
+        feed.notify();
+        return c.json(notesView(project, id));
+      })
       .post('/items/:id/notes/:note/withdraw', (c) => {
         assertWritable(c, auth);
         const id = c.req.param('id');
@@ -1437,6 +1473,35 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         const round = wholeNumber('round', c.req.query('round'), 1);
         return c.json(handInOf(project, c.req.param('id'), round));
       })
+      // A diagram of the item as the page draws it, with what changed since the round before: the
+      // same comparison an agent reads (app/diagrams.ts), and the version compared with.
+      .get('/items/:id/diagram', (c) => {
+        const file = c.req.query('file');
+        if (!file) throw new InvalidQuery('file is the diagram’s name');
+        return c.json(diagramForView(project, c.req.param('id'), file));
+      })
+      // Where the person put the boxes of a diagram (app/diagram-layout.ts), from the desk or the
+      // phone: no event, no feed change, and no agent is given it.
+      .get('/items/:id/diagram-layout', (c) => {
+        const file = c.req.query('file');
+        if (!file) throw new InvalidQuery('file is the diagram’s name');
+        return c.json({ file, positions: layoutOf(project, c.req.param('id'), file) });
+      })
+      .post(
+        '/items/:id/diagram-layout',
+        bodyLimit({ maxSize: MAX_LAYOUT_BYTES, onError: layoutTooLarge }),
+        async (c) => {
+          assertWritable(c, auth);
+          const request = await layoutRequest(c);
+          const positions = moveBoxes(project, {
+            id: c.req.param('id'),
+            ...request,
+            ...HUMAN_IN_UI,
+            surface: surfaceOf(c),
+          });
+          return c.json({ file: request.file, positions });
+        },
+      )
       // A file of the hand-in the person saw or judged (ok, has to change), on the desk or the phone: kept
       // by the file's bytes. Reading marks nothing, and nothing here stops an approval.
       .post('/items/:id/review-marks', async (c) => {
@@ -1552,14 +1617,17 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           const given = await assistantAnswerRequest(c);
           // Sent again under the same key (a phone that never heard back): the first result.
           return replaying(c, project, given, 201, () => {
+            const asked = messageIdOf(c.req.param('id'));
             const message = answerAssistantTap(
               project,
-              messageIdOf(c.req.param('id')),
+              asked,
               given,
               undefined,
               HUMAN_IN_UI.actor.name,
               surfaceOf(c),
             );
+            // A tap on one of Otea's drawn answers is the person's style from now on.
+            if (keepAnsweredStyle(project, machine, asked, message)) doors.changed();
             feed.notify();
             return message;
           });
@@ -1570,6 +1638,11 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         assertWritable(c, auth);
         return replaying(c, project, null, 200, () => {
           const question = retractAnswer(project, messageIdOf(c.req.param('id')));
+          // The answer taken back takes the style it kept with it.
+          if (question.asks === 'diagram_style') {
+            setDiagramStyle(machine, undefined);
+            doors.changed();
+          }
           feed.notify();
           return question;
         });

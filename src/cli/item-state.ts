@@ -2,6 +2,7 @@ import type { ItemView } from '../app/items.ts';
 import type { RelatedItem } from '../app/relations.ts';
 import type { ItemNote } from '../core/board/notes.ts';
 import { decisionsOf, type ItemQuestion, openQuestion } from '../core/board/questions.ts';
+import { diagramSaid } from '../core/note-place.ts';
 import { timeText } from '../core/time.ts';
 import { lastEventRows, leaseLabel, noticeLabel, quietLabel } from './format.ts';
 import type { ItemWarnings } from './item-warnings.ts';
@@ -94,8 +95,11 @@ function relatedLines(item: ItemView, whole: string | undefined): string[] {
 }
 
 // A note of the person's on the item, as they left it, and whether an agent answered it.
-function noteLine({ note, text, by, answer }: ItemNote): string {
-  return `note ${note} of ${by}${answer ? ` (answered by ${answer.by})` : ' (not answered)'}: ${oneLine(text, 300)}`;
+function noteLine({ note, text, by, answer, anchor }: ItemNote): string {
+  // On a diagram, what the note is about goes first; a proposed change may be all of it.
+  const on = anchor ? diagramSaid(anchor) : undefined;
+  const said = [on, oneLine(text, 300)].filter(Boolean).join(' · ');
+  return `note ${note} of ${by}${answer ? ` (answered by ${answer.by})` : ' (not answered)'}: ${said}`;
 }
 
 // A decision of the person's on the item, as they gave it.

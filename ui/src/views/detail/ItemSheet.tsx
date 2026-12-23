@@ -606,7 +606,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         requestAnimationFrame(() => root.current && clearOfToast(root.current));
         return true;
       },
-      () => {
+      (why) => {
+        // A change proposed on a diagram is asked from the review, which says why itself.
+        if ((on?.place as { kind?: unknown } | undefined)?.kind === 'proposal') throw why;
         toast({ msg: t('notes.failed'), id: item.id, fail: `note:${item.id}` });
         return false;
       },
@@ -633,6 +635,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             !!reviewing && n.review !== undefined && n.step === reviewing.id && n.round === round,
           onEdit: (n, text) => app.editNote(item.id, n, text).then(() => true, notChanged),
           onWithdraw: (n) => app.withdrawNote(item.id, n).then(() => true, notChanged),
+          onChange: (n, proposal) => app.changeProposal(item.id, n, proposal).then(() => true),
+          ...(canNote ? { agent: { name: noteTo ?? null } } : {}),
         }
       : undefined;
   const quiet = canNote ? quietMinutes(worker, now) : null;

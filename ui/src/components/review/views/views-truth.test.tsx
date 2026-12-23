@@ -155,8 +155,8 @@ describe('a diagram whose earlier round cannot be read', () => {
         <DiagramView item={item(after, before)} />
       </ReviewContext.Provider>,
     );
-    await settle();
-    await settle();
+    // The canvas is loaded when first needed: wait for what it says.
+    for (let i = 0; i < 50 && !page.root.textContent?.includes('anterior'); i++) await settle();
     const text = page.root.textContent ?? '';
     expect(text).toContain('Otea no pudo leer el diagrama anterior');
     expect(text).not.toContain('Sin cambios en la estructura');
@@ -216,6 +216,174 @@ describe('the difference of two captures', () => {
     expect(await said('now', 930)).toBe('No encontré diferencias a la vista');
     page?.unmount();
     expect(await said('was', 940)).toBe('Sin diferencias');
+  });
+
+  // Pixel by pixel too: what stands under the noise level is left out, and said.
+  it('says it left differences out, pixel by pixel', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+      let drawn = '';
+      return {
+        fillRect: () => undefined,
+        drawImage: (img: HTMLImageElement) => {
+          drawn = img.src;
+        },
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({
+          data: new Uint8ClampedArray(w * h * 4).fill(drawn.includes('/a') ? 246 : 250),
+        }),
+        createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData: () => undefined,
+      } as unknown as CanvasRenderingContext2D;
+    });
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(20);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(20);
+    const after = { ...file(933, 'b.png', 'image'), sha256: 'now' };
+    const before = { ...file(932, 'b.png', 'image'), sha256: 'was' };
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <PictureView
+          item={item(after, before)}
+          start="diff"
+          variants={[
+            {
+              key: 'v',
+              label: 'b',
+              before: { src: '/b932', name: 'b.png', evidence: before },
+              after: { src: '/a933', name: 'b.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    const worked = async () => {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 100));
+      });
+      await settle();
+    };
+    await worked();
+    const pixels = [...page.root.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Píxel a píxel',
+    );
+    expect(pixels).toBeDefined();
+    await act(async () => pixels?.click());
+    await worked();
+    expect(page.root.querySelector('.vw-diff')?.textContent).toBe(
+      'Hay diferencias mínimas que no marco',
+    );
+    vi.restoreAllMocks();
+  });
+});
+
+describe('two captures that were not taken alike', () => {
+  // The width each file says, and what a canvas reads of it: `page` draws the capture of a side.
+  const seen = (widths: { b: number; a: number }, page_?: (side: 'b' | 'a') => number[][]) => {
+    let drawn: 'b' | 'a' = 'b';
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(function (
+      this: HTMLImageElement,
+    ) {
+      return this.src.includes('/b') ? widths.b : widths.a;
+    });
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(200);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          fillRect: () => undefined,
+          drawImage: (img: HTMLImageElement) => {
+            drawn = img.src.includes('/b') ? 'b' : 'a';
+          },
+          getImageData: (_x: number, _y: number, w: number, h: number) => {
+            const data = new Uint8ClampedArray(w * h * 4).fill(250);
+            for (const [x0 = 0, y0 = 0, bw = 0, bh = 0] of page_?.(drawn) ?? [])
+              for (let y = y0; y < y0 + bh; y++)
+                data.fill(30, (y * w + x0) * 4, (y * w + x0 + bw) * 4);
+            return { data };
+          },
+        }) as unknown as CanvasRenderingContext2D,
+    );
+  };
+  const shown = async (id: number, compact: boolean) => {
+    const after = file(id + 1, 'home.png', 'image');
+    const before = file(id, 'home.png', 'image');
+    page = mount(
+      <ReviewContext.Provider value={compact ? { ...api, phone: true } : api}>
+        <PictureView
+          item={{ ...item(after, before), kind: 'picture' }}
+          compact={compact}
+          variants={[
+            {
+              key: 'v',
+              label: 'home',
+              before: { src: `/b${id}`, name: 'home.png', evidence: before },
+              after: { src: `/a${id}`, name: 'home.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    for (const ms of [100, 1600]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
+    await settle();
+    const root = page.root;
+    return {
+      text: root.querySelector(compact ? '.rv-card-said' : '.vw-diff')?.textContent,
+      zones: root.querySelectorAll('.vw-zone').length,
+      modes: root.querySelectorAll('.vw-seg button, .rv-card-open').length,
+    };
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['the desk', false, 1010],
+    ['a card of the phone', true, 1020],
+  ])(
+    'of two widths are said so on %s, with no change marked and the ways to compare by eye',
+    async (_, compact, id) => {
+      seen({ b: 1280, a: 1440 }, (side) =>
+        side === 'b' ? [[10, 10, 60, 10]] : [[10, 40, 60, 10]],
+      );
+      const got = await shown(id, compact);
+      // The fact of the widths only: a wider dialog or drawing may be the change itself.
+      expect(got.text).toBe('Tienen distinto ancho: antes 1280, ahora 1440. No marco cambios.');
+      expect(got.zones).toBe(0);
+      expect(got.modes).toBeGreaterThan(0);
+    },
+  );
+
+  // The difference of two widths would be a plain picture: the way is shut, and says why.
+  it('of two widths offer no «Diferencia», with the reason on the button', async () => {
+    seen({ b: 1280, a: 1440 });
+    await shown(1050, false);
+    const way = page?.root.querySelector<HTMLButtonElement>('.vw-seg [data-m="diff"]');
+    expect(way?.disabled).toBe(true);
+    expect(way?.title).toBe('Con distinto ancho no se calcula la diferencia');
+    const side = page?.root.querySelector<HTMLButtonElement>('.vw-seg [data-m="side"]');
+    expect(side?.disabled).toBe(false);
+  });
+
+  // Set side by side at one width the two heights differ by the widths alone: that is no change.
+  it('of two widths are given no difference of height in the rail', async () => {
+    seen({ b: 1280, a: 1440 });
+    const size = vi.spyOn(api, 'size');
+    await shown(1040, false);
+    expect(size.mock.lastCall?.[1]).toBe('1440×200');
+  });
+
+  it('of one width where almost everything differs say what is known, and mark nothing', async () => {
+    seen({ b: 400, a: 400 }, (side) =>
+      Array.from({ length: 8 }, (_, i) =>
+        side === 'b'
+          ? [10 + (i % 2) * 180, 10 + i * 22, 40 + ((i * 7) % 90), 9]
+          : [60 + (i % 2) * 180, 10 + i * 22, 40 + ((i * 13) % 90), 11],
+      ),
+    );
+    const got = await shown(1030, false);
+    expect(got.text).toBe(
+      'Cambió casi todo; puede que se hayan tomado distinto. No marco cambios.',
+    );
+    expect(got.zones).toBe(0);
   });
 });
 
@@ -422,6 +590,70 @@ describe('what changed between two captures', () => {
     await settle();
     expect(page.root.querySelectorAll('.vw-zone')).toHaveLength(0);
     expect(page.root.textContent).toContain('No encontré diferencias a la vista');
+    vi.restoreAllMocks();
+  });
+
+  // A card with outlines says as the desk does what it left unmarked.
+  it('is said on a card of the phone beside the outlines, when not all of it is marked', async () => {
+    let drawn = '';
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          fillRect: () => undefined,
+          drawImage: (img: HTMLImageElement) => {
+            drawn = img.src;
+          },
+          // A block both have, one pixel of its corner a hair softer, and a block only the newer has.
+          getImageData: (_x: number, _y: number, w: number, h: number) => {
+            const data = new Uint8ClampedArray(w * h * 4).fill(255);
+            const ink = (x0: number, y0: number, bw: number, bh: number, v: number) => {
+              for (let y = y0; y < y0 + bh; y++)
+                for (let x = x0; x < x0 + bw; x++)
+                  data.fill(v, (y * w + x) * 4, (y * w + x) * 4 + 3);
+            };
+            ink(40, 44, 16, 12, 0);
+            if (drawn.includes('/new')) {
+              ink(40, 44, 1, 1, 20);
+              ink(16, 8, 16, 16, 0);
+            }
+            return { data };
+          },
+          createImageData: (w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+          }),
+          putImageData: () => undefined,
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(64);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(64);
+    const after = file(953, 'c.png', 'image');
+    const before = file(952, 'c.png', 'image');
+    page = mount(
+      <ReviewContext.Provider value={{ ...api, phone: true }}>
+        <PictureView
+          compact
+          item={item(after, before)}
+          variants={[
+            {
+              key: 'v',
+              label: 'c',
+              before: { src: '/old952', name: 'c.png', evidence: before },
+              after: { src: '/new953', name: 'c.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    for (const ms of [100, 400, 100]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
+    await settle();
+    expect(page.root.querySelectorAll('.vw-zone')).toHaveLength(1);
+    expect(page.root.querySelector('.rv-card-said')?.textContent).toBe(
+      '1 zona cambió · hay diferencias mínimas sin marcar',
+    );
     vi.restoreAllMocks();
   });
 

@@ -112,6 +112,9 @@ import {
 import { sayWithSendBack } from '../app/conversation-act.ts';
 import { cropNote } from '../app/crop.ts';
 import { listDevices, revokeDevice } from '../app/devices.ts';
+import { styleHint } from '../app/diagram-hint.ts';
+import { askingStyle } from '../app/diagram-style.ts';
+import { itemDiagrams } from '../app/diagrams.ts';
 import { handInText, openDraftsOf } from '../app/draft-request.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { agentKnown } from '../app/escalator.ts';
@@ -291,6 +294,7 @@ import {
 } from '../app/repos.ts';
 import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
+import { shotAdvice } from '../app/shots.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
 import { approvedTipOf, movedTipOf, noChangeOf, repeatsLastRound } from '../app/tips.ts';
@@ -327,9 +331,10 @@ import {
 import { DROPPED_NAME, reviewAgainText, wayByName } from '../core/board/next.ts';
 import { askedWaitText } from '../core/board/questions.ts';
 import { attachedPart, fieldsByName, partByName, stateName } from '../core/board/reading.ts';
+import { type ShotFinding, shotLines } from '../core/board/shots-advice.ts';
 import type { Lang } from '../core/board/template-words.ts';
 import { isSetKey, LANGS, LISTED_KEYS, TEMPLATE_SETS, TEMPLATES } from '../core/board/templates.ts';
-import { parseDiagram } from '../core/diagram.ts';
+import { isDiagramJson, parseDiagram } from '../core/diagram.ts';
 import { OteaError } from '../core/errors.ts';
 import { EVIDENCE_ROLES, type EvidenceRole, MAX_EVIDENCE_MB } from '../core/evidence.ts';
 import type { FieldValues } from '../core/fields.ts';
@@ -1606,12 +1611,17 @@ const create: Command = {
       // The assistant's first request of the person's, with no phone paired: the one sentence about
       // the phone comes from here, so the assistant's text does not carry it at every turn.
       const phone = message === undefined ? undefined : phoneHintAfterCreate(project, process.env);
+      // The assistant made an item that will hand in a diagram and nobody said how they like them.
+      const styles =
+        assistantName(project.db) === actor.name
+          ? styleHint(project, process.env, [item.id])
+          : undefined;
       return {
         data: {
           ...itemData(project, later ? getItem(project, item.id) : item),
           ...(filed ? { note: filed.ref } : {}),
         },
-        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}`,
+        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}${styles === undefined ? '' : `\n${styles}`}`,
       };
     });
   },
@@ -1727,20 +1737,20 @@ const STATE_EVENTS = 4;
 const show: Command = {
   name: 'show',
   summary:
-    'Show an item, what to do with it now, its fields, the moves available to the agent and its events timeline; --brief leaves out the board and step instructions: only to read again an item you hold and already read',
+    'Show an item: what to do now, fields, your moves and timeline; --brief leaves out the board and step instructions: only to reread an item you hold',
   args: ['id'],
   options: {
     ...BRIEFING,
-    full: {
-      flag: true as const,
-      about: "the assistant's whole page, not where it stands",
-    },
+    full: { flag: true as const, about: 'assistant: the whole page' },
+    diagram: { placeholder: 'file|all', about: 'as text, with changes' },
   },
   execute: (input) => {
     const [id = ''] = input.args;
     const { reader: actor, channel } = input;
     const performer = { actor, channel };
     return withReader(input, (project) => {
+      const diagram = input.option('diagram');
+      if (diagram !== undefined) return itemDiagrams(project, id, diagram);
       const shown = showItem(project, id, performer);
       noteItemsRead(project, input, [shown.id]);
       const brief = input.flag('brief');
@@ -3214,6 +3224,9 @@ const handoffCommand: Command = {
     // nothing in and says the same command is to be run again.
     let one = oneCommandOf(input);
     let paperwork: string[] = [];
+    // The captures this command attaches that the review could not compare with the ones they follow:
+    // read before the handoff makes them a round, and said in its answer. Never a reason to refuse.
+    let unlike: ShotFinding[] = [];
     let alreadyHanded = false;
     // Every handoff that asks for the review of a branch, in a project where Otea runs the checks the
     // person accepted, goes through them, however it is written: also the plain one, of an agent that
@@ -3316,8 +3329,14 @@ const handoffCommand: Command = {
             if (checked.checked) one = { ...one, checked: checked.checked };
           }
           const doing = one;
-          const rest = (await withAgentWhile(input, (project) => doPaperwork(project, doing, who)))
-            .lines;
+          const done = await withAgentWhile(input, (project) => doPaperwork(project, doing, who));
+          // The files are attached: opening the project to read them again never fails the command.
+          try {
+            unlike = withAgent(input, (project) => shotAdvice(project, id, done.files ?? []));
+          } catch {
+            unlike = [];
+          }
+          const rest = done.lines;
           // What the first half already said (the commit, or that there was nothing new to commit) is
           // said once: after it committed, the second finds nothing new and has nothing to add.
           const made = before.some((line) => line.startsWith('Committed '));
@@ -3351,7 +3370,9 @@ const handoffCommand: Command = {
             : paperwork.length > 0
               ? `\n${alreadyDone(paperwork)}`
               : '';
-          throw new OteaError(error.code, `${again(error.message)}${said}`, error.details);
+          const taken = shotLines(unlike, { id: input.args[0] ?? '', handed: false });
+          const also = taken.map((line) => `\n${line}`).join('');
+          throw new OteaError(error.code, `${again(error.message)}${said}${also}`, error.details);
         }
         throw error;
       }
@@ -3407,13 +3428,19 @@ const handoffCommand: Command = {
     // Landed on the remote while the person's local base stayed behind: said plainly, to hand on.
     const behind = localBehindAfter(input.cwd, input.args[0] ?? '');
     const landedLine = behind ? localBehindText(input.args[0] ?? '', behind) : undefined;
+    const advice = shotLines(unlike, { id: input.args[0] ?? '', handed: true });
     // --wait: the same command goes on to wait for the person, when the item now waits for their
     // review; the lines after it are what happened, never the «wait again» of a handoff.
     if (input.flag('wait') && (await inReview(input, input.args[0] ?? ''))) {
       return waitForItem(input, input.args[0] ?? '', {
-        data: { ...(moved.data as object), ...(warning ? { warning } : {}) },
+        data: {
+          ...(moved.data as object),
+          ...(warning ? { warning } : {}),
+          ...(advice.length > 0 ? { advice } : {}),
+        },
         lines: [
           ...paperwork,
+          ...advice,
           moved.text,
           ...(said ? [said] : []),
           ...(warning ? [warning] : []),
@@ -3428,9 +3455,11 @@ const handoffCommand: Command = {
         ...(warning ? { warning } : {}),
         ...(said ? { unchanged: said } : {}),
         ...(behind ? { localBehind: behind } : {}),
+        ...(advice.length > 0 ? { advice } : {}),
       },
       text: [
         ...paperwork,
+        ...advice,
         moved.text,
         ...(said ? [said] : []),
         ...(warning ? [warning] : []),
@@ -4086,6 +4115,9 @@ async function waitForAssistant(input: Input): Promise<Output> {
     );
     // The wake that listed what waits (all of it) does not count it again.
     const waits = carried.listed ? '' : pendingLine(waiting);
+    // Work the person made themselves may hand in a diagram: the question is still asked once.
+    const styles =
+      wake.kind === 'unheard' ? styleHint(project, process.env, wake.items ?? []) : undefined;
     return {
       // What says the words were taken (the messages read, the person's message heard, the items the
       // assistant read the state of) is written only once they are out: a wait killed or failing
@@ -4108,6 +4140,7 @@ async function waitForAssistant(input: Input): Promise<Output> {
       text: [
         carried.text,
         ...(waits ? [waits] : []),
+        ...(styles ? [styles] : []),
         assistantWaitAgainLine(me, input.channel),
       ].join('\n'),
     };
@@ -5398,15 +5431,25 @@ const attach: Command = {
         point === undefined
           ? undefined
           : tickPoint(project, { id, point, source: { evidence: evidence.id }, actor, channel });
-      const drawn = evidence.kind === 'diagram' ? diagramNote(evidenceInput.path, evidence) : '';
+      // A .diagram.json Otea cannot draw never got this far: only a Mermaid file is kept and told.
+      const drawn =
+        evidence.kind === 'diagram' && !isDiagramJson(evidence.filename)
+          ? diagramNote(evidenceInput.path, evidence)
+          : '';
       const diff = evidence.diffNote === undefined ? '' : `\n${evidence.diffNote}`;
-      const text = `${formatEvidence(shown)}${same}${diff}${drawn}${ticked ? `\n${ticked.text}` : ''}`;
+      const looks = evidence.looksNote === undefined ? '' : `\n${evidence.looksNote}`;
+      // A capture the review could not compare with the one it follows, said at once.
+      const found = shotAdvice(project, evidence.itemId, [evidence.id]);
+      const advice = shotLines(found, { id: evidence.itemId, handed: false });
+      const unlike = advice.map((line) => `\n${line}`).join('');
+      const text = `${formatEvidence(shown)}${same}${diff}${looks}${drawn}${unlike}${ticked ? `\n${ticked.text}` : ''}`;
       return withNotes(project, evidence.itemId, {
         // --json and MCP read the diagram's refusal to be drawn too.
         data: {
           ...data,
           ...(ticked ? { ticked } : {}),
           ...(drawn ? { cannotDraw: drawn.trim() } : {}),
+          ...(advice.length > 0 ? { advice } : {}),
         },
         text,
       });
@@ -7131,6 +7174,10 @@ const say: Command = {
     },
     withdraw: { placeholder: 'id', about: 'take back your open question (no text)' },
     recommend: { placeholder: 'n', about: 'number (from 1) of the one you pick' },
+    'diagram-style': {
+      flag: true,
+      about: 'your text asks how they like diagrams, once: Otea adds four drawn answers',
+    },
     'send-back': {
       placeholder: 'id',
       about:
@@ -7227,35 +7274,39 @@ const say: Command = {
       : input.flag('consultation')
         ? ('consultation' as const)
         : undefined;
+    const asksStyle = input.flag('diagram-style');
     return withAgent(input, (project) => {
-      const said = sayWithSendBack(project, {
-        agent: actor.name,
-        text,
-        files: input.options('file').map((path) => messageFileAt(userPath(cwd, path))),
-        ...(replyTo === undefined ? {} : { replyTo: messageIdOf(replyTo) }),
-        ...(kind === undefined ? {} : { kind }),
-        links,
-        topics: input.options('topic'),
-        newTopics: input.options('new-topic'),
-        ...(topicName === undefined ? {} : { name: topicName }),
-        ...(options.length === 0 ? {} : { options }),
-        ...(optionText.length === 0 ? {} : { optionText }),
-        ...(recommended === undefined ? {} : { recommended }),
-        // Said under a name Otea could not tie to the assistant's session: the desk marks it (and
-        // says so apart when the check only timed out).
-        ...provenanceOf(input),
-        ...(sendBack === undefined || noteGiven === undefined
-          ? {}
-          : {
-              action: {
-                kind: cardKind,
-                item: sendBack,
-                note: noteGiven,
-                ...(toGiven === undefined ? {} : { to: toGiven }),
-                ...(motiveGiven === undefined ? {} : { motive: motiveGiven }),
-              },
-            }),
-      });
+      const sayIt = () =>
+        sayWithSendBack(project, {
+          ...(asksStyle ? { asks: 'diagram_style' as const } : {}),
+          agent: actor.name,
+          text,
+          files: input.options('file').map((path) => messageFileAt(userPath(cwd, path))),
+          ...(replyTo === undefined ? {} : { replyTo: messageIdOf(replyTo) }),
+          ...(kind === undefined ? {} : { kind }),
+          links,
+          topics: input.options('topic'),
+          newTopics: input.options('new-topic'),
+          ...(topicName === undefined ? {} : { name: topicName }),
+          ...(options.length === 0 ? {} : { options }),
+          ...(optionText.length === 0 ? {} : { optionText }),
+          ...(recommended === undefined ? {} : { recommended }),
+          // Said under a name Otea could not tie to the assistant's session: the desk marks it (and
+          // says so apart when the check only timed out).
+          ...provenanceOf(input),
+          ...(sendBack === undefined || noteGiven === undefined
+            ? {}
+            : {
+                action: {
+                  kind: cardKind,
+                  item: sendBack,
+                  note: noteGiven,
+                  ...(toGiven === undefined ? {} : { to: toGiven }),
+                  ...(motiveGiven === undefined ? {} : { motive: motiveGiven }),
+                },
+              }),
+        });
+      const said = asksStyle ? askingStyle(process.env, sayIt) : sayIt();
       // It told the person: what it had read about those items and was not returned is settled
       // now that the say succeeded, and only from its own bound session.
       if (sessionVerdictOf(input) === 'bound') {

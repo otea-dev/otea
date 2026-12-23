@@ -8,6 +8,7 @@ import '@fontsource/dm-mono/500.css';
 import { App } from './App.tsx';
 import { currentProjectId, homeTarget, rememberProject } from './base.ts';
 import { PairScreen } from './components/PairScreen.tsx';
+import { holdsWords } from './components/review/unsent.ts';
 import { startLanguage } from './i18n/i18n.ts';
 import { trackModality } from './kit/input-modality.ts';
 import { keepFocus } from './kit/pop/keep-focus.ts';
@@ -118,11 +119,11 @@ if (!pairing && import.meta.env.PROD) {
   // A lazy file the page cannot load (an old page whose files went, a file never kept and dropped by
   // the server) is a page that is not the server's: it reloads into the one that runs, once.
   try {
-    reloadOnPreloadError(window, window.localStorage);
+    reloadOnPreloadError(window, window.localStorage, Date.now, holdsWords);
   } catch {
-    reloadOnPreloadError(window, undefined);
+    reloadOnPreloadError(window, undefined, Date.now, holdsWords);
   }
-  void startShell(announceUpdated).then(() => {
+  void startShell(announceUpdated, holdsWords).then(() => {
     const updater = providedUpdater();
     if (updater) watchServerVersion(updater);
   });

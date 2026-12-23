@@ -25,7 +25,11 @@ export function viewingText(
   switch (context.view) {
     case 'item': {
       const line = id === undefined ? undefined : item(id);
-      return line === undefined ? `(was viewing ${id ?? 'an item'})` : `(viewing ${line}${more})`;
+      // The part pointed at is an agent's names: quoted as data, like a title.
+      const about = context.about ? ` · about ${quoteAgent(context.about, 200)}` : '';
+      return line === undefined
+        ? `(was viewing ${id ?? 'an item'}${about})`
+        : `(viewing ${line}${more}${about})`;
     }
     case 'board': {
       const name = context.board ?? '';

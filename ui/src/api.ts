@@ -7,6 +7,8 @@ import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
+import type { DiagramChange, DiagramDoc } from '../../src/core/diagram.ts';
+import type { LookChanges, Looks, Style } from '../../src/core/diagram-look.ts';
 import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
 import type { HandInItem, Progress, Verdict } from '../../src/core/hand-in.ts';
@@ -406,6 +408,71 @@ export async function fetchHandIn(id: string, signal: AbortSignal): Promise<Hand
   return (await get(`/api/items/${encodeURIComponent(id)}/hand-in`, signal)).json();
 }
 
+// A diagram of the item as the server reads it, with what changed since the round before
+// (src/app/diagrams.ts), and where the person put its boxes (src/app/diagram-layout.ts).
+export type DiagramView = {
+  file: string;
+  evidence: number;
+  why?: string;
+  since?: number;
+  was?: DiagramDoc;
+  changes?: DiagramChange[];
+  uncompared?: { since: number; why: string };
+};
+export type DiagramPositions = Record<string, { x: number; y: number }>;
+
+export async function fetchDiagram(
+  id: string,
+  file: string,
+  signal: AbortSignal,
+): Promise<DiagramView> {
+  const query = `?file=${encodeURIComponent(file)}`;
+  return (await get(`/api/items/${encodeURIComponent(id)}/diagram${query}`, signal)).json();
+}
+
+export async function fetchDiagramLayout(
+  id: string,
+  file: string,
+  signal: AbortSignal,
+): Promise<DiagramPositions> {
+  const query = `?file=${encodeURIComponent(file)}`;
+  const path = `/api/items/${encodeURIComponent(id)}/diagram-layout${query}`;
+  return (await (await get(path, signal)).json()).positions;
+}
+
+// null puts a box back where the drawing places it.
+export async function postDiagramLayout(
+  id: string,
+  file: string,
+  positions: Record<string, { x: number; y: number } | null>,
+): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/diagram-layout`, { file, positions });
+}
+
+// How the person chose the boxes and arrows of a diagram to look, kept beside their places.
+export async function fetchDiagramLooks(
+  id: string,
+  file: string,
+  signal: AbortSignal,
+): Promise<Looks> {
+  const query = `?file=${encodeURIComponent(file)}`;
+  const path = `/api/items/${encodeURIComponent(id)}/diagram-looks${query}`;
+  return (await (await get(path, signal)).json()).looks;
+}
+
+export async function postDiagramLooks(
+  id: string,
+  file: string,
+  changes: LookChanges,
+): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/diagram-looks`, { file, ...changes });
+}
+
+// How the person likes their diagrams, for this computer; null forgets it.
+export async function postDiagramStyle(style: Style | null): Promise<void> {
+  await post('/api/diagram-style', { style });
+}
+
 // What the person judged of a file in the review, kept on the server for the desk and the phone:
 // answered with the hand-in as it stands after it.
 export const REVIEW_MARKED = 'otea:review-marked';
@@ -425,7 +492,8 @@ export async function postSendBack(
   id: string,
   body: {
     round: number;
-    notes: { text: string; anchor?: NoteAnchorInput }[];
+    // Each with the id it is kept under here, so that the computer takes it once.
+    notes: { text: string; anchor?: NoteAnchorInput; id?: string }[];
     verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
     // The way back picked, where the page offers several.
     to?: string;
@@ -444,6 +512,11 @@ export async function editNote(id: string, note: number, text: string): Promise<
 
 export async function withdrawNote(id: string, note: number): Promise<void> {
   await post(`/api/items/${encodeURIComponent(id)}/notes/${note}/withdraw`, {});
+}
+
+// A change proposed on a diagram and still to go, asked for differently: the same note.
+export async function changeProposal(id: string, note: number, place: unknown): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/notes/${note}/change`, { place });
 }
 
 // The files of an item the person opened in the reader, on any device, by evidence id.
@@ -861,6 +934,8 @@ export type AssistantRead = {
   // What decides whether the desk may tell the person there is a phone (src/app/phone-offer.ts):
   // none of it until the server says it.
   phone: PhoneOffer | undefined;
+  // How the person likes their diagrams, this computer's one answer; none until they say.
+  diagramStyle: Style | undefined;
   // What to add to this device's clock to get the PC's (ms): the PC's `now` minus this device's at
   // the moment the answer arrived. 0 when the server sends none (an older one).
   skew: number;
@@ -872,6 +947,7 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     firstOpen?: boolean;
     ownBoards?: boolean;
     phone?: { paired?: boolean; taken?: boolean; notices?: boolean };
+    diagramStyle?: Style;
     now?: string;
   };
   const server = body.now === undefined ? Number.NaN : Date.parse(body.now);
@@ -887,6 +963,7 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     firstOpen: body.firstOpen === true,
     ownBoards: body.ownBoards === true,
     phone: offer,
+    diagramStyle: body.diagramStyle,
     skew: Number.isNaN(server) ? 0 : server - Date.now(),
   };
 }

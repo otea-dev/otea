@@ -2,6 +2,7 @@ import type { Channel } from '../core/authority.ts';
 import { deliverables, isClosed, positionOf } from '../core/board/engine.ts';
 import { SAME, stepById } from '../core/board/model.ts';
 import {
+  hangingFrom,
   type ItemNote,
   NOTE_ANSWERED,
   NOTE_EDITED,
@@ -17,7 +18,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease } from '../core/lease.ts';
-import { legacyOf, noteWhere, parsePlace } from '../core/note-place.ts';
+import { legacyOf, noteWhere, type Proposal, parsePlace } from '../core/note-place.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
@@ -27,6 +28,7 @@ import {
   selectLeases,
 } from '../store/queries.ts';
 import type { Context } from './context.ts';
+import { type Files, type NewBox, placeOfNote } from './diagrams.ts';
 import { handInIdOf, newestRound } from './hand-in-rounds.ts';
 import { requireItem, requireWritableItem, systemClock } from './items.ts';
 import { assertMayWriteItem } from './lease-take.ts';
@@ -38,7 +40,15 @@ import { liftSetAside } from './set-aside.ts';
 // and hands off only once every note of the round is answered. Agents never open a thread: what
 // they ask the person goes through otea ask (questions.ts), which changes the turn.
 
-type Why = 'not_person' | 'not_agent' | 'empty' | 'not_working' | 'anchor' | 'moved';
+type Why =
+  | 'not_person'
+  | 'not_agent'
+  | 'empty'
+  | 'not_working'
+  | 'not_reviewing'
+  | 'went'
+  | 'anchor'
+  | 'moved';
 
 function refuse(
   code: 'forbidden' | 'reason_required' | 'invalid_transition' | 'invalid_fields',
@@ -76,6 +86,9 @@ export type LeaveNoteInput = {
   };
   actor: Actor;
   channel: Channel;
+  // The id the device that wrote it gave it: a note already left under it, with the same words, is
+  // answered back and no second one is left (a phone closed in the middle of a send).
+  client?: string;
   // What a note kept on a phone was written on; refused on any other. Absent for a note written
   // on the page it goes from.
   on?: NoteOn;
@@ -159,10 +172,11 @@ function clip(text: string | undefined, max: number): string | undefined {
 }
 
 function anchorFor(
-  ctx: Context,
+  ctx: Files,
   item: ItemRecord,
   board: LiveBoard,
   given: NonNullable<LeaveNoteInput['anchor']>,
+  together: readonly NewBox[],
 ): NoteAnchor {
   // Any file of the item, of this round or an earlier step's: the reader lists them all.
   const evidence = findEvidence(ctx.db, given.evidence);
@@ -203,14 +217,18 @@ function anchorFor(
   const quote = clip(given.quote, QUOTE_MAX);
   const node = clip(given.node, NODE_MAX);
   if (typed && 'place' in typed) {
+    // On a diagram, the place is checked against the file and takes its names from it.
+    const on = placeOfNote(ctx, evidence, typed.place, together);
+    if ('error' in on)
+      refuse('invalid_fields', item.id, 'anchor', `No note left on ${item.id}: ${on.error}`);
     return {
       evidence: evidence.id,
       filename: evidence.filename,
       ...(part === undefined ? {} : { part }),
       ...(partName === undefined ? {} : { partName }),
       // The old fields stay what the place implies: otea crop and today's desk read them.
-      ...legacyOf(typed.place),
-      place: typed.place,
+      ...legacyOf(on.place),
+      place: on.place,
       ...(given.round === undefined ? {} : { round: given.round }),
     };
   }
@@ -253,7 +271,13 @@ function spotOf(given: {
 // The person leaves a note on an item an agent is doing: the step, its round and the lease stay as
 // they are. The note keeps its moment: the step and round, how many of the step's required
 // deliverables were in, the agent at work and the evidence it is on.
-export function leaveNote(ctx: Context, input: LeaveNoteInput, now = systemClock): ItemNote {
+export function leaveNote(
+  ctx: Files,
+  input: LeaveNoteInput,
+  now = systemClock,
+  // The new boxes proposed in the same batch, when the note comes in one (app/send-back.ts).
+  together: readonly NewBox[] = [],
+): ItemNote {
   const { id } = input;
   if (input.actor.kind !== 'human')
     refuse(
@@ -265,16 +289,29 @@ export function leaveNote(ctx: Context, input: LeaveNoteInput, now = systemClock
   // Kept as it was written: only a note with nothing in it is refused (truth audit: a trimmed note
   // was no longer the person's text).
   const text = input.text;
-  if (text.trim() === '')
+  // A change proposed on a diagram says itself; every other note is its words.
+  const proposes = (input.anchor?.place as { kind?: unknown } | undefined)?.kind === 'proposal';
+  if (text.trim() === '' && !proposes)
     refuse('reason_required', id, 'empty', `No note left on ${id}: it has no text`);
   return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);
+    const before =
+      input.client === undefined ? undefined : leftAs(ctx, item.id, input.client, text);
+    if (before) return before;
     const at = now();
     if (input.on !== undefined) assertWrittenOn(ctx, item, input.on);
     const { board, step, review } = workedOn(ctx, item);
+    // A change goes with a send-back: to an agent at work it would go at once, with no way back.
+    if (proposes && !review)
+      refuse(
+        'invalid_transition',
+        id,
+        'not_reviewing',
+        `No change proposed on ${id}: a change goes with your review of it, and it is not waiting for your review now. Propose it when it is handed in`,
+      );
     const on = itemOnBoard(ctx, item, board.def);
     const anchor =
-      input.anchor === undefined ? undefined : anchorFor(ctx, item, board, input.anchor);
+      input.anchor === undefined ? undefined : anchorFor(ctx, item, board, input.anchor, together);
     // Numbered past every note ever left, a withdrawn one too: a number never names two notes.
     const note = Math.max(0, ...leftNumbers(ctx, item.id)) + 1;
     const to = activeLease(item.lease, at)?.holder;
@@ -293,6 +330,7 @@ export function leaveNote(ctx: Context, input: LeaveNoteInput, now = systemClock
         ...(to === undefined ? {} : { to }),
         ...(anchor === undefined ? {} : { anchor }),
         ...(review === undefined ? {} : { review }),
+        ...(input.client === undefined ? {} : { client: input.client }),
         channel: input.channel,
       },
     });
@@ -302,6 +340,15 @@ export function leaveNote(ctx: Context, input: LeaveNoteInput, now = systemClock
     if (!left) throw new Error(`note ${note} on ${item.id} was not kept`);
     return left;
   });
+}
+
+// The note already left from the device under this id with these words; none if it was taken back.
+function leftAs(ctx: Context, item: string, client: string, text: string): ItemNote | undefined {
+  const events = selectEvents(ctx.db, item);
+  const numbers = events
+    .filter((e) => e.type === NOTE_LEFT && e.data.client === client && e.data.text === text)
+    .map((e) => e.data.note);
+  return notesOf(events).find((note) => numbers.includes(note.note));
 }
 
 // The board and the step an agent does on the item now: where a note to its worker can be left.
@@ -403,7 +450,7 @@ function pendingComment(ctx: Context, item: ItemRecord, n: number, actor: Actor)
     refuse(
       'invalid_transition',
       item.id,
-      'not_working',
+      'went',
       `Note ${n} on ${item.id} unchanged: it already went with the review it was left in`,
     );
   return note;
@@ -435,18 +482,75 @@ export function editNote(ctx: Context, input: EditNoteInput, now = systemClock):
   });
 }
 
-// The person takes back a review comment while the review is open: it never reaches the agent.
+export type ChangeProposalInput = {
+  id: string;
+  note: number;
+  place: unknown;
+  actor: Actor;
+  channel: Channel;
+};
+
+// Whether two proposals ask something of the same thing: only then is one a change of the other.
+function aboutTheSame(a: Proposal, b: Proposal): boolean {
+  if (a.op === 'add-node') return b.op === a.op && a.id === b.id;
+  if (a.op === 'add-edge') return b.op === a.op && a.from === b.from && a.to === b.to;
+  if (a.op === 'move-zone') return b.op === a.op && a.node === b.node;
+  return b.op === a.op && a.node === b.node && a.edge === b.edge && a.zone === b.zone;
+}
+
+// The person changes something they proposed on a diagram while the review is open: the same note,
+// under its number, about the same box or arrow. With `withdrawNote`, the one way a proposal is
+// changed or taken back, so what hangs from it follows.
+export function changeProposal(
+  ctx: Files,
+  input: ChangeProposalInput,
+  now = systemClock,
+): ItemNote {
+  const { id } = input;
+  const no = (why: string) =>
+    refuse('invalid_fields', id, 'anchor', `Note ${input.note} on ${id} unchanged: ${why}`);
+  return transaction(ctx.db, () => {
+    const item = requireWritableItem(ctx.db, id);
+    const { anchor } = pendingComment(ctx, item, input.note, input.actor);
+    const was = anchor?.place;
+    if (!anchor || was?.kind !== 'proposal') return no('it is no proposed change');
+    const typed = parsePlace(input.place);
+    if ('error' in typed) return no(typed.error);
+    const wanted = typed.place;
+    if (wanted.kind !== 'proposal' || !aboutTheSame(was, wanted))
+      return no('it is not about the same thing');
+    const file = findEvidence(ctx.db, anchor.evidence);
+    if (!file) return no('its file is gone');
+    const on = placeOfNote(ctx, file, wanted, [], input.note);
+    if ('error' in on) return no(on.error);
+    appendEvent(ctx.db, {
+      itemId: item.id,
+      type: NOTE_EDITED,
+      actor: input.actor,
+      at: now(),
+      data: { note: input.note, anchor: { ...anchor, place: on.place }, channel: input.channel },
+    });
+    const note = notesOf(selectEvents(ctx.db, item.id)).find((each) => each.note === input.note);
+    if (!note) throw new Error(`note ${input.note} on ${item.id} was not kept`);
+    return note;
+  });
+}
+
+// The person takes back a review comment while the review is open: it never reaches the agent, and
+// neither does what only made sense with it.
 export function withdrawNote(ctx: Context, input: WithdrawNoteInput, now = systemClock): void {
   joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, input.id);
-    pendingComment(ctx, item, input.note, input.actor);
-    appendEvent(ctx.db, {
-      itemId: item.id,
-      type: NOTE_WITHDRAWN,
-      actor: input.actor,
-      at: now(),
-      data: { note: input.note, channel: input.channel },
-    });
+    const note = pendingComment(ctx, item, input.note, input.actor);
+    const thread = notesOf(selectEvents(ctx.db, item.id));
+    for (const each of [note, ...hangingFrom(note, thread)])
+      appendEvent(ctx.db, {
+        itemId: item.id,
+        type: NOTE_WITHDRAWN,
+        actor: input.actor,
+        at: now(),
+        data: { note: each.note, channel: input.channel },
+      });
   });
 }
 

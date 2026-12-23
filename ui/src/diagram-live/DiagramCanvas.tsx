@@ -1,0 +1,1091 @@
+// The canvas of our own: one world moved and scaled by a single transform, the boxes as elements
+// (so they are read, focused and styled as any control) and the zones and arrows in one drawing
+// under them. Panning and zooming write one style; dragging writes the boxes held and their arrows.
+
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { Hue } from '../../../src/core/diagram-look.ts';
+import { t } from '../i18n/i18n.ts';
+import { F } from '../motion/curves.ts';
+import { reduced } from '../motion/reduced.ts';
+import { Box, mineTag, type Pin } from './Box.tsx';
+import {
+  clampK,
+  fitClear,
+  fitView,
+  type Inset,
+  levelOf,
+  MIN_K,
+  OPENS,
+  toWorld,
+  type View,
+  viewOn,
+  zoomAt,
+} from './camera.ts';
+import { selectOnce } from './focus.ts';
+import {
+  BOX,
+  LARGE,
+  nameGround,
+  type Positions,
+  type Rect,
+  setSpot,
+  spotOf,
+  union,
+  zoneRects,
+} from './layout.ts';
+import { type Dressed, type DressedArrow, outlineOf } from './looks.ts';
+import { frameOf, Minimap, mapBounds } from './Minimap.tsx';
+import {
+  type Drawn,
+  type DrawnEdge,
+  type DrawnNode,
+  keyOf,
+  type Point,
+  type Target,
+} from './model.ts';
+import { settlePins } from './pins.ts';
+import { groundOf, type Route, rounded, routeAll, type Shaped, spreadLabels } from './route.ts';
+import { arrive, change, type Snapshot, settle, unchanged } from './stage-motion.ts';
+
+export type CanvasHandle = {
+  fit: () => void;
+  zoom: (factor: number) => void;
+  pan: (dx: number, dy: number) => void;
+  focus: (t: Target) => void;
+  // Moves just enough for a box to be clear of the floating controls.
+  reveal: (id: string) => void;
+  // The middle of what is in sight, in the world.
+  center: () => Point;
+  // Boxes already standing where they are about to be written: nothing to show for them.
+  settled: (moves: Positions) => void;
+};
+
+type Props = {
+  ref: Ref<CanvasHandle>;
+  drawn: Drawn;
+  // How each box, arrow and zone is drawn (looks.ts).
+  dressed: ReadonlyMap<string, Dressed>;
+  arrows: ReadonlyMap<string, DressedArrow>;
+  zoneHues: ReadonlyMap<string, Hue>;
+  positions: Positions;
+  // Names the picture (sample and round): when it changes, the change is shown.
+  stage: string;
+  selection: ReadonlySet<string>;
+  pins: ReadonlyMap<string, Pin[]>;
+  // The desk: boxes move, connect and rename. A phone only looks, asks and notes.
+  // Changes can be asked for.
+  editable: boolean;
+  // Boxes can be carried and picked together: layout, asked of nobody.
+  movable: boolean;
+  dimSame: boolean;
+  renaming: Target | undefined;
+  // What the floating controls cover, so fitting and focusing keep clear of them.
+  inset: Inset;
+  map: boolean;
+  onSelect: (keys: Set<string>) => void;
+  onMove: (moves: Positions) => void;
+  onDropZone: (node: string, zone: string, at: Point) => void;
+  onConnect: (from: string, to: string) => void;
+  onRename: (target: Target) => void;
+  onRenamed: (target: Target, label: string | undefined) => void;
+  onAddBox: (at: Point) => void;
+  onZoom: (percent: number) => void;
+};
+
+type Gesture = {
+  start: Point;
+  last: Point;
+  moved: boolean;
+  tap: { key: string | undefined; shift: boolean };
+} & (
+  | { t: 'pan'; view: View }
+  | { t: 'drag'; ids: string[]; from: Positions; to: Positions; over?: string | undefined }
+  | { t: 'marquee'; base: Set<string> }
+  | { t: 'connect'; from: string; at: Point; over?: string | undefined }
+);
+
+const rectOf = (p: Point, shape?: Pick<Shaped, 'edge' | 'bleed'>): Shaped => ({
+  x: p.x,
+  y: p.y,
+  w: BOX.w,
+  h: BOX.h,
+  edge: shape?.edge,
+  bleed: shape?.bleed,
+});
+
+const UNWIRED: Map<string, Route> = new Map();
+
+const inside = (p: Point, r: Rect) =>
+  p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+
+const signOf = (e: DrawnEdge) => {
+  if (e.mine.includes('removed')) return '× ';
+  if (e.mine.length) return '';
+  return e.mark === 'added' ? '+ ' : e.mark === 'removed' ? '− ' : e.mark === 'changed' ? '~ ' : '';
+};
+
+export function DiagramCanvas({
+  ref,
+  drawn,
+  dressed,
+  arrows,
+  zoneHues,
+  positions,
+  stage,
+  selection,
+  pins,
+  editable,
+  movable,
+  dimSame,
+  renaming,
+  inset,
+  map,
+  onSelect,
+  onMove,
+  onDropZone,
+  onConnect,
+  onRename,
+  onRenamed,
+  onAddBox,
+  onZoom,
+}: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const world = useRef<HTMLDivElement>(null);
+  const frame = useRef<SVGRectElement>(null);
+  const over = useRef<SVGPathElement>(null);
+  const marquee = useRef<SVGRectElement>(null);
+  const view = useRef<View>({ x: 0, y: 0, k: 1 });
+  const size = useRef({ w: 0, h: 0 });
+  const flight = useRef(0);
+  // The camera is still where fitting left it: a resize fits again.
+  const fitted = useRef(true);
+  // The camera is still where opening left it: a resize opens again.
+  const opened = useRef(true);
+  const gesture = useRef<Gesture | null>(null);
+  const pointers = useRef(new Map<number, Point>());
+  const space = useRef(false);
+  const insetNow = useRef(inset);
+  insetNow.current = inset;
+  const percent = useRef(0);
+  const [hover, setHover] = useState<string | undefined>();
+
+  const { nodes, edges, zones } = drawn;
+  const boxes = useMemo(() => {
+    const m = new Map<string, Shaped>();
+    for (const n of nodes) {
+      const p = spotOf(positions, n.id);
+      if (p) m.set(n.id, rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape)));
+    }
+    return m;
+  }, [nodes, positions, dressed]);
+  const zoned = useMemo(() => zoneRects(nodes, zones, positions), [nodes, zones, positions]);
+  const names = useMemo(
+    () =>
+      zones.flatMap((z) => {
+        const r = zoned.get(z.id);
+        return r ? [nameGround(r, z.label)] : [];
+      }),
+    [zones, zoned],
+  );
+  // In a large diagram the boxes are drawn first and what joins them on the frame after.
+  const large = nodes.length > LARGE;
+  const [wired, setWired] = useState(!large);
+  useEffect(() => {
+    if (wired) return;
+    let timer = 0;
+    const next = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => setWired(true));
+    });
+    return () => {
+      cancelAnimationFrame(next);
+      window.clearTimeout(timer);
+    };
+  }, [wired]);
+  // Set on the element before anything measures it, so hundreds of names are never laid out only to
+  // be put away.
+  const [firstLevel] = useState(() => (large ? 'far' : undefined));
+  const detailed = useRef(false);
+  const routes = useMemo(
+    () => (wired ? routeAll(boxes, edges, undefined, names) : UNWIRED),
+    [wired, boxes, edges, names],
+  );
+  const words = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of edges) if (e.label) m.set(e.id, signOf(e) + e.label);
+    return m;
+  }, [edges]);
+  // Arrows' words keep off what is already written: boxes, zone names and the name a box had.
+  const labels = useMemo(() => {
+    const written = [...boxes.values()].map(groundOf);
+    written.push(...names);
+    for (const n of nodes) {
+      const r = boxes.get(n.id);
+      if (!r) continue;
+      if (n.was) written.push({ x: r.x + 12, y: r.y + r.h + 2, w: 190, h: 16 });
+      // The tag over its top edge and the numbers on its corner.
+      if (n.mark || n.mine.length) written.push({ x: r.x + r.w - 104, y: r.y - 10, w: 90, h: 19 });
+      const held = pins.get(keyOf({ node: n.id }))?.length;
+      if (held) written.push({ x: r.x - 8, y: r.y - 11, w: held * 21, h: 21 });
+    }
+    const pinned = new Map<string, number>();
+    for (const e of edges) {
+      const held = pins.get(keyOf({ edge: e.id }))?.length;
+      if (held) pinned.set(e.id, held);
+    }
+    return spreadLabels(routes, words, written, pinned);
+  }, [routes, words, boxes, nodes, edges, names, pins]);
+  const all = useMemo(
+    () =>
+      union([...[...boxes.values()].map(groundOf), ...zoned.values()]) ?? {
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+      },
+    [boxes, zoned],
+  );
+  const bounds = useMemo(() => mapBounds(all), [all]);
+  const allNow = useRef(all);
+  allNow.current = all;
+  // What no control may cover: each box, with the name it had before when that stands under it.
+  const shownNow = useRef<Rect[]>([]);
+  shownNow.current = nodes.flatMap((n) => {
+    const box = boxes.get(n.id);
+    if (!box) return [];
+    const r = groundOf(box);
+    return [n.was ? { ...r, h: r.h + 18 } : r];
+  });
+  // The desk, where the map stands and controls float over the drawing.
+  const desk = useRef(map);
+  desk.current = map;
+
+  // ---- the camera ----
+  // How much is written on a box follows how far the camera is. Changing it restyles every box, so
+  // it is done when the camera rests, not on each step of a zoom.
+  const rest = useRef(0);
+  const detail = useCallback(() => {
+    const { k } = view.current;
+    const el = root.current;
+    if (!el || !world.current) return;
+    const level = levelOf(k);
+    if (el.dataset.level !== level) el.dataset.level = level;
+    const zs = `${Math.round(Math.min(7, Math.max(1, 0.72 / k)) * 4) / 4}`;
+    if (world.current.style.getPropertyValue('--zs') !== zs)
+      world.current.style.setProperty('--zs', zs);
+    settlePins(el, k);
+  }, []);
+
+  const apply = useCallback(() => {
+    const v = view.current;
+    const el = root.current;
+    if (!el || !world.current) return;
+    world.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.k})`;
+    // The dotted ground moves with the world, its dots never closer than 14 px.
+    let dot = 22 * v.k;
+    while (dot < 14) dot *= 2;
+    el.style.backgroundSize = `${dot}px ${dot}px`;
+    el.style.backgroundPosition = `${v.x}px ${v.y}px`;
+    window.clearTimeout(rest.current);
+    if (detailed.current) rest.current = window.setTimeout(detail, 90);
+    else {
+      detailed.current = true;
+      detail();
+    }
+    const p = Math.round(v.k * 100);
+    if (p !== percent.current) {
+      percent.current = p;
+      onZoom(p);
+    }
+    // The small map is for what is out of sight: off the window, or under the list or a card. Its
+    // frame is what is in sight by that same measure, never the window behind the list.
+    const a = allNow.current;
+    const i = insetNow.current;
+    const left = i.left > 100 ? i.left - 16 : 0;
+    const right = size.current.w - (i.right > 100 ? i.right - 16 : 0);
+    const f = frame.current;
+    if (f) {
+      const r = frameOf({ ...v, x: v.x - left }, { w: right - left, h: size.current.h });
+      f.setAttribute('x', `${r.x}`);
+      f.setAttribute('y', `${r.y}`);
+      f.setAttribute('width', `${r.w}`);
+      f.setAttribute('height', `${r.h}`);
+    }
+    el.toggleAttribute(
+      'data-whole',
+      a.x * v.k + v.x >= left - 1 &&
+        (a.x + a.w) * v.k + v.x <= right + 1 &&
+        a.y * v.k + v.y >= -1 &&
+        (a.y + a.h) * v.k + v.y <= size.current.h + 1,
+    );
+  }, [onZoom, detail]);
+
+  const stop = useCallback(() => cancelAnimationFrame(flight.current), []);
+  // The camera travels as a surface does; with less motion it is just there.
+  const flyTo = useCallback(
+    (to: View, ms = 620) => {
+      stop();
+      const from = view.current;
+      if (reduced()) {
+        view.current = to;
+        apply();
+        return;
+      }
+      const mid = { x: size.current.w / 2, y: size.current.h / 2 };
+      const a = toWorld(from, mid);
+      const b = toWorld(to, mid);
+      let t0: number | undefined;
+      const tick = (now: number) => {
+        t0 ??= now;
+        const t = F.settle(Math.min(1, (now - t0) / ms));
+        const k = from.k * (to.k / from.k) ** t;
+        const c = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        view.current = { k, x: mid.x - c.x * k, y: mid.y - c.y * k };
+        apply();
+        if (now - t0 < ms) flight.current = requestAnimationFrame(tick);
+      };
+      flight.current = requestAnimationFrame(tick);
+    },
+    [apply, stop],
+  );
+  const fitted_ = useCallback(() => {
+    const covers = desk.current && root.current ? coversOf(root.current) : [];
+    return fitClear(allNow.current, size.current, insetNow.current, shownNow.current, covers);
+  }, []);
+  // How it opens: never so far out that a box's name cannot be read. A diagram that does not fit at
+  // that zoom opens on what changed, or where the flow starts; «Fit» shows all of it.
+  const changedNow = useRef<Rect[]>([]);
+  const startNow = useRef<Rect>(undefined);
+  const first = (list: readonly DrawnNode[]) =>
+    list.flatMap((n) => boxes.get(n.id) ?? []).sort((a, b) => a.x + a.y - (b.x + b.y));
+  changedNow.current = first(nodes.filter((n) => n.mark || n.mine.length));
+  const entered = new Set(edges.map((e) => e.to));
+  startNow.current = first(nodes.filter((n) => !entered.has(n.id)))[0] ?? first(nodes)[0];
+  const opening = useCallback((): View => {
+    const all = fitted_();
+    const changed = union(changedNow.current);
+    const i = insetNow.current;
+    // Clear of the controls over the top and the bottom edge.
+    const room = { ...i, top: Math.max(i.top, 60), bottom: Math.max(i.bottom, 60) };
+    // All that changed when it fits in sight at that zoom, else the first of it.
+    const fits =
+      changed &&
+      changed.w * OPENS <= size.current.w - room.left - room.right &&
+      changed.h * OPENS <= size.current.h - room.top - room.bottom;
+    const at = fits ? changed : (changedNow.current[0] ?? startNow.current);
+    fitted.current = all.k >= OPENS || !at || !size.current.w;
+    if (fitted.current) return all;
+    return viewOn(allNow.current, at as Rect, size.current, room, OPENS);
+  }, [fitted_]);
+  const go = useCallback(
+    (to: View) => {
+      stop();
+      fitted.current = false;
+      opened.current = false;
+      view.current = to;
+      apply();
+    },
+    [apply, stop],
+  );
+
+  // What a drag or a nudge already shows is not shown again as a change.
+  const snapshot = useRef<Snapshot | null>(null);
+  const settled = useCallback(
+    (moves: Positions) => {
+      const s = snapshot.current;
+      const el = world.current;
+      if (!s || !el) return;
+      for (const [id, p] of Object.entries(moves)) {
+        const was = s.boxes.get(id);
+        if (was) s.boxes.set(id, { ...was, x: p.x, y: p.y });
+      }
+      // All of them: setting overlapping runs apart looks at every arrow.
+      const rects = new Map<string, Shaped>();
+      for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)));
+      for (const [id, r] of routeAll(rects, edges, undefined, names)) {
+        const was = s.edges.get(id);
+        if (was) s.edges.set(id, { ...was, d: r.d });
+      }
+    },
+    [edges, boxes, names],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      fit: () => {
+        fitted.current = true;
+        opened.current = false;
+        flyTo(fitted_());
+      },
+      zoom: (factor) => {
+        fitted.current = false;
+        opened.current = false;
+        const i = insetNow.current;
+        const mid = {
+          x: (size.current.w + i.left - i.right) / 2,
+          y: (size.current.h + i.top - i.bottom) / 2,
+        };
+        flyTo(zoomAt(view.current, mid, factor), 360);
+      },
+      pan: (dx, dy) => go({ ...view.current, x: view.current.x + dx, y: view.current.y + dy }),
+      focus: (t) => {
+        let r: Rect | undefined;
+        if ('node' in t) r = boxes.get(t.node);
+        else {
+          const e = edges.find((x) => x.id === t.edge);
+          const a = e && boxes.get(e.from);
+          const b = e && boxes.get(e.to);
+          r = a && b ? union([a, b]) : undefined;
+        }
+        if (!r) return;
+        fitted.current = false;
+        opened.current = false;
+        const k = clampK(Math.max(view.current.k, 'node' in t ? 0.9 : 0.6));
+        const i = insetNow.current;
+        const room = fitView(r, size.current, i, k);
+        flyTo(room);
+      },
+      reveal: (id) => {
+        const r = boxes.get(id);
+        // Fitted, everything is already in the clear.
+        if (!r || fitted.current) return;
+        const v = view.current;
+        const i = insetNow.current;
+        const x = r.x * v.k + v.x;
+        const y = r.y * v.k + v.y;
+        const over_ = (from: number, long: number, lo: number, hi: number) =>
+          from < lo ? lo - from : from + long > hi ? Math.max(lo - from, hi - from - long) : 0;
+        const dx = over_(x, r.w * v.k, i.left, size.current.w - i.right);
+        const dy = over_(y, r.h * v.k, i.top, size.current.h - i.bottom);
+        if (!dx && !dy) return;
+        fitted.current = false;
+        opened.current = false;
+        flyTo({ k: v.k, x: v.x + dx, y: v.y + dy }, 440);
+      },
+      center: () => toWorld(view.current, { x: size.current.w / 2, y: size.current.h / 2 }),
+      settled,
+    }),
+    [boxes, edges, flyTo, fitted_, go, settled],
+  );
+
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    size.current = { w: el.clientWidth, h: el.clientHeight };
+    view.current = opening();
+    apply();
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === size.current.w && el.clientHeight === size.current.h) return;
+      size.current = { w: el.clientWidth, h: el.clientHeight };
+      if (opened.current) view.current = opening();
+      else if (fitted.current) view.current = fitted_();
+      apply();
+    });
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(flight.current);
+      window.clearTimeout(rest.current);
+    };
+  }, [apply, fitted_, opening]);
+
+  // A list, a card or the bar of changes came or went: still fitted, it makes room.
+  const room = `${inset.top} ${inset.right} ${inset.bottom} ${inset.left}`;
+  const roomed = useRef(room);
+  useEffect(() => {
+    if (roomed.current === room) return;
+    roomed.current = room;
+    if (!desk.current || !fitted.current) return;
+    const to = fitted_();
+    // Never shrunk past reading to make room: what is chosen is brought clear by a slide instead.
+    if (to.k >= Math.min(view.current.k, OPENS)) flyTo(to, 440);
+    else fitted.current = false;
+  }, [room, flyTo, fitted_]);
+
+  // The map is drawn again: its frame is written again.
+  useLayoutEffect(() => {
+    apply();
+  });
+
+  // ---- the change of picture ----
+  useLayoutEffect(() => {
+    const el = world.current;
+    if (!el || !wired) return;
+    const now: Snapshot = {
+      stage,
+      boxes: new Map(
+        nodes.map((n) => [
+          n.id,
+          {
+            x: spotOf(positions, n.id)?.x ?? 0,
+            y: spotOf(positions, n.id)?.y ?? 0,
+            mark: n.mine.join() || (n.mark ?? ''),
+          },
+        ]),
+      ),
+      edges: new Map(
+        edges.map((e) => [
+          e.id,
+          { d: routes.get(e.id)?.d ?? '', mark: e.mine.join() || (e.mark ?? '') },
+        ]),
+      ),
+      zones: zoned,
+    };
+    const was = snapshot.current;
+    snapshot.current = now;
+    if (!was) arrive(el, now);
+    else if (unchanged(was, now)) return;
+    else if (was.stage.split('/')[0] !== stage.split('/')[0]) {
+      // Another diagram altogether: fit it and let it arrive. A flight still on its way to the one
+      // before would win over the fit.
+      stop();
+      settle(el);
+      opened.current = true;
+      view.current = opening();
+      apply();
+      arrive(el, now);
+    } else {
+      change(el, was, now);
+      if (was.stage !== stage && fitted.current) flyTo(fitted_(), 760);
+    }
+  }, [wired, stage, nodes, edges, positions, routes, zoned, apply, stop, flyTo, fitted_, opening]);
+
+  // ---- wheel and space ----
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest('.dl-float')) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const unit = e.deltaMode === 1 ? 24 : 1;
+      if (e.shiftKey && !e.ctrlKey) {
+        go({ ...view.current, x: view.current.x - (e.deltaY || e.deltaX) * unit });
+        return;
+      }
+      // A trackpad pinch comes as a wheel with Ctrl held, in small steps.
+      const factor = Math.exp(-e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0016));
+      go(zoomAt(view.current, { x: e.clientX - r.left, y: e.clientY - r.top }, factor));
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      const t = e.target as Element;
+      if (t.closest('input, textarea, button, select, [role="button"]')) return;
+      space.current = e.type === 'keydown';
+      el.toggleAttribute('data-space', space.current);
+      e.preventDefault();
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', key);
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', key);
+    };
+  }, [go]);
+
+  // ---- dragging ----
+  // Writes the boxes held and their arrows where they are now, without a render.
+  const paint = useCallback(
+    (ids: readonly string[], at: Positions) => {
+      const el = world.current;
+      if (!el) return;
+      const moved = new Map(boxes);
+      for (const id of ids) {
+        const p = spotOf(at, id);
+        if (!p) continue;
+        moved.set(id, rectOf(p, boxes.get(id)));
+        const box = el.querySelector<HTMLElement>(`.dl-box[data-id="${CSS.escape(id)}"]`);
+        if (box) box.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      }
+      const held = new Set(ids);
+      const attached = new Set(
+        edges.filter((e) => held.has(e.from) || held.has(e.to)).map((e) => e.id),
+      );
+      for (const [id, r] of routeAll(moved, edges, attached, names, routes)) write(el, id, r);
+    },
+    [boxes, edges, names, routes],
+  );
+
+  const local = (e: { clientX: number; clientY: number }): Point => {
+    const r = (root.current as HTMLDivElement).getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+
+  const boxAt = (e: React.PointerEvent) =>
+    document
+      .elementsFromPoint(e.clientX, e.clientY)
+      .find((x) => x.classList.contains('dl-box'))
+      ?.getAttribute('data-id') ?? undefined;
+
+  function down(e: React.PointerEvent<HTMLDivElement>) {
+    const target = e.target as Element;
+    if (target.closest('.dl-float, .dl-map, input')) return;
+    if (e.button === 2) return;
+    stop();
+    const at = local(e);
+    pointers.current.set(e.pointerId, at);
+    root.current?.setPointerCapture(e.pointerId);
+    if (pointers.current.size > 1) {
+      gesture.current = null;
+      return;
+    }
+    const port = target.closest('[data-port]');
+    const box = target.closest('.dl-box')?.getAttribute('data-id') ?? undefined;
+    const edge = target.closest('.dl-edge')?.getAttribute('data-id') ?? undefined;
+    const key = box ? keyOf({ node: box }) : edge ? keyOf({ edge }) : undefined;
+    const base = { start: at, last: at, moved: false, tap: { key, shift: e.shiftKey } };
+    const panning = e.button === 1 || space.current;
+    if (!panning && editable && port && box) {
+      const r = boxes.get(box) as Rect;
+      const side = port.getAttribute('data-port');
+      const from =
+        side === 't'
+          ? { x: r.x + r.w / 2, y: r.y }
+          : side === 'b'
+            ? { x: r.x + r.w / 2, y: r.y + r.h }
+            : side === 'l'
+              ? { x: r.x, y: r.y + r.h / 2 }
+              : { x: r.x + r.w, y: r.y + r.h / 2 };
+      gesture.current = { ...base, t: 'connect', from: box, at: from };
+    } else if (!panning && movable && box) {
+      const held = selection.has(keyOf({ node: box }))
+        ? nodes.filter((n) => selection.has(keyOf({ node: n.id }))).map((n) => n.id)
+        : [box];
+      const from: Positions = {};
+      for (const id of held) setSpot(from, id, spotOf(positions, id) as Point);
+      gesture.current = { ...base, t: 'drag', ids: held, from, to: from };
+    } else if (!panning && movable && e.shiftKey && !key) {
+      gesture.current = { ...base, t: 'marquee', base: new Set(selection) };
+    } else gesture.current = { ...base, t: 'pan', view: view.current };
+  }
+
+  function move(e: React.PointerEvent<HTMLDivElement>) {
+    const at = local(e);
+    const map_ = pointers.current;
+    if (map_.has(e.pointerId) && map_.size === 2) {
+      // Two fingers: the world follows the point between them and the distance they open.
+      const [a, b] = [...map_.values()] as [Point, Point];
+      map_.set(e.pointerId, at);
+      const [c, d] = [...map_.values()] as [Point, Point];
+      const mid0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const mid1 = { x: (c.x + d.x) / 2, y: (c.y + d.y) / 2 };
+      const factor = Math.hypot(c.x - d.x, c.y - d.y) / (Math.hypot(a.x - b.x, a.y - b.y) || 1);
+      const zoomed = zoomAt(view.current, mid0, factor);
+      go({ ...zoomed, x: zoomed.x + mid1.x - mid0.x, y: zoomed.y + mid1.y - mid0.y });
+      return;
+    }
+    const g = gesture.current;
+    if (!g) {
+      const t = e.target as Element;
+      setHover(t.closest('.dl-box')?.getAttribute('data-id') ?? undefined);
+      return;
+    }
+    map_.set(e.pointerId, at);
+    g.last = at;
+    if (!g.moved && Math.hypot(at.x - g.start.x, at.y - g.start.y) < 6) return;
+    if (!g.moved) {
+      g.moved = true;
+      root.current?.setAttribute('data-doing', g.t);
+    }
+    const dx = at.x - g.start.x;
+    const dy = at.y - g.start.y;
+    if (g.t === 'pan') go({ ...g.view, x: g.view.x + dx, y: g.view.y + dy });
+    else if (g.t === 'drag') {
+      const k = view.current.k;
+      g.to = {};
+      for (const id of g.ids) {
+        const p = spotOf(g.from, id) as Point;
+        setSpot(g.to, id, { x: Math.round(p.x + dx / k), y: Math.round(p.y + dy / k) });
+      }
+      paint(g.ids, g.to);
+      // Carried into another zone it asks for that change; where none can be asked, it just moves.
+      g.over = editable ? otherZone(g.ids, g.to) : undefined;
+      mark('.dl-zone', 'data-zone', g.over, 'data-drop');
+    } else if (g.t === 'connect') {
+      const to = toWorld(view.current, at);
+      const hit = boxAt(e);
+      g.over = hit && hit !== g.from ? hit : undefined;
+      mark('.dl-box', 'data-id', g.over, 'data-target');
+      const mx = (g.at.x + to.x) / 2;
+      over.current?.setAttribute(
+        'd',
+        rounded([g.at, { x: mx, y: g.at.y }, { x: mx, y: to.y }, to]),
+      );
+    } else {
+      const a = toWorld(view.current, g.start);
+      const b = toWorld(view.current, at);
+      const r = {
+        x: Math.min(a.x, b.x),
+        y: Math.min(a.y, b.y),
+        w: Math.abs(a.x - b.x),
+        h: Math.abs(a.y - b.y),
+      };
+      const m = marquee.current;
+      m?.setAttribute('x', `${r.x}`);
+      m?.setAttribute('y', `${r.y}`);
+      m?.setAttribute('width', `${r.w}`);
+      m?.setAttribute('height', `${r.h}`);
+      const picked = new Set(g.base);
+      for (const [id, q] of boxes)
+        if (q.x < r.x + r.w && r.x < q.x + q.w && q.y < r.y + r.h && r.y < q.y + q.h)
+          picked.add(keyOf({ node: id }));
+      onSelect(picked);
+    }
+  }
+
+  // The zone a single box was carried into, when it is not its own.
+  function otherZone(ids: readonly string[], to: Positions): string | undefined {
+    const [id, more] = ids;
+    if (!id || more) return undefined;
+    const n = nodes.find((x) => x.id === id);
+    const p = spotOf(to, id);
+    if (!n || !p) return undefined;
+    const c = { x: p.x + BOX.w / 2, y: p.y + BOX.h / 2 };
+    const own = n.zone ? zoned.get(n.zone) : undefined;
+    if (own && inside(c, own)) return undefined;
+    // The smallest zone under it: the innermost.
+    const hit = [...zoned]
+      .filter(([z, r]) => z !== n.zone && inside(c, r))
+      .sort((a, b) => a[1].w * a[1].h - b[1].w * b[1].h)[0];
+    return hit?.[0];
+  }
+
+  function mark(selector: string, by: string, id: string | undefined, attribute: string) {
+    for (const el of world.current?.querySelectorAll(`${selector}[${attribute}]`) ?? [])
+      el.removeAttribute(attribute);
+    if (id)
+      world.current
+        ?.querySelector(`${selector}[${by}="${CSS.escape(id)}"]`)
+        ?.setAttribute(attribute, '');
+  }
+
+  function end(cancelled: boolean, pointer: number) {
+    pointers.current.delete(pointer);
+    const g = gesture.current;
+    gesture.current = null;
+    root.current?.removeAttribute('data-doing');
+    mark('.dl-zone', 'data-zone', undefined, 'data-drop');
+    mark('.dl-box', 'data-id', undefined, 'data-target');
+    over.current?.setAttribute('d', '');
+    marquee.current?.setAttribute('width', '0');
+    if (!g) return;
+    if (cancelled) {
+      if (g.t === 'drag') paint(g.ids, g.from);
+      return;
+    }
+    if (!g.moved) {
+      const { key, shift } = g.tap;
+      if (!key) onSelect(new Set());
+      else if (shift) {
+        const next = new Set(selection);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        onSelect(next);
+      } else onSelect(new Set([key]));
+      return;
+    }
+    if (g.t === 'drag') {
+      const [id] = g.ids;
+      settled(g.to);
+      if (g.over && id) onDropZone(id, g.over, spotOf(g.to, id) as Point);
+      else onMove(g.to);
+    } else if (g.t === 'connect' && g.over) onConnect(g.from, g.over);
+  }
+
+  // ---- what stands out ----
+  const focus = useMemo(() => {
+    const lit = new Set<string>();
+    const near = new Set<string>();
+    for (const e of edges) {
+      const chosen = selection.has(keyOf({ edge: e.id }));
+      const touches =
+        selection.has(keyOf({ node: e.from })) || selection.has(keyOf({ node: e.to }));
+      if (!chosen && !touches) continue;
+      lit.add(e.id);
+      near.add(e.from);
+      near.add(e.to);
+    }
+    return { lit, near, on: selection.size > 0 };
+  }, [edges, selection]);
+
+  // What both halves of an arrow carry, its lines and its words, so they are styled as one.
+  const standing = (e: DrawnEdge) => ({
+    className: 'dl-edge',
+    'data-id': e.id,
+    'data-style': e.style ?? 'sync',
+    'data-hue': arrows.get(e.id)?.hue,
+    'data-line': arrows.get(e.id)?.line ?? 'solid',
+    'data-thick': arrows.get(e.id)?.thick || undefined,
+    'data-mark': e.mine.length ? undefined : e.mark,
+    'data-mine': e.mine.join(' ') || undefined,
+    'data-sel': selection.has(keyOf({ edge: e.id })) || undefined,
+    'data-lit': focus.lit.has(e.id) || undefined,
+    'data-hover': (hover && (e.from === hover || e.to === hover)) || undefined,
+  });
+  const changed = useMemo(
+    () => [...nodes, ...edges].some((x) => x.mark || x.mine.length),
+    [nodes, edges],
+  );
+  // How many boxes each zone holds, those of the zones inside it too.
+  const held = useMemo(() => {
+    const parent = new Map(zones.map((z) => [z.id, z.parent]));
+    const m = new Map<string, number>();
+    for (const n of nodes) {
+      if (n.mark === 'removed') continue;
+      const seen = new Set<string>();
+      for (let z = n.zone; z && !seen.has(z); z = parent.get(z)) {
+        seen.add(z);
+        m.set(z, (m.get(z) ?? 0) + 1);
+      }
+    }
+    return m;
+  }, [nodes, zones]);
+  const zoneName = (id: string | undefined) => zones.find((z) => z.id === id)?.label ?? '';
+  // An arrow as a screen reader says it: its ends, its words and how it stands.
+  const edgeSaid = (e: DrawnEdge) => {
+    const name = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
+    return [
+      `${name(e.from)}${t('live.card.towards')}${name(e.to)}`,
+      e.label,
+      e.mark ? t(`live.mark.${e.mark}`) : '',
+      mineTag(e),
+    ]
+      .filter(Boolean)
+      .join(', ');
+  };
+  const zoneList = [...zoned].sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h);
+  const renamingEdge = renaming && 'edge' in renaming ? renaming.edge : undefined;
+  const renameRoute = renamingEdge ? routes.get(renamingEdge) : undefined;
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the ground is panned with the pointer; keys are the page's
+    <div
+      ref={root}
+      className="dl-view"
+      data-level={firstLevel}
+      data-changes={changed || undefined}
+      data-editable={editable || undefined}
+      data-focus={focus.on || undefined}
+      data-dim={dimSame || undefined}
+      tabIndex={-1}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={(e) => end(false, e.pointerId)}
+      onPointerCancel={(e) => end(true, e.pointerId)}
+      onPointerLeave={() => setHover(undefined)}
+      onDoubleClick={(e) => {
+        if (!editable) return;
+        const t = e.target as Element;
+        if (t.closest('.dl-float, .dl-map, input')) return;
+        const under = document.elementsFromPoint(e.clientX, e.clientY);
+        const box = under.find((x) => x.classList.contains('dl-box'));
+        const edge = under.find((x) => x.closest('.dl-edge'))?.closest('.dl-edge');
+        const id = box?.getAttribute('data-id');
+        const edgeId = edge?.getAttribute('data-id');
+        if (id) onRename({ node: id });
+        else if (edgeId) onRename({ edge: edgeId });
+        else onAddBox(toWorld(view.current, local(e)));
+      }}
+      onFocus={(e) => {
+        // A box reached with the keyboard is brought into sight.
+        const id = e.target.getAttribute('data-id');
+        const r = id ? boxes.get(id) : undefined;
+        if (!r || root.current?.hasAttribute('data-doing') || !e.target.matches(':focus-visible'))
+          return;
+        const v = view.current;
+        const i = insetNow.current;
+        const x = r.x * v.k + v.x;
+        const y = r.y * v.k + v.y;
+        if (
+          x < i.left ||
+          y < i.top ||
+          x + r.w * v.k > size.current.w - i.right ||
+          y + r.h * v.k > size.current.h - i.bottom
+        )
+          go(fitView(r, size.current, i, Math.max(MIN_K, v.k)));
+        // The browser scrolls a focused element into its box on its own: undone, the camera did it.
+        if (root.current) root.current.scrollTo(0, 0);
+      }}
+    >
+      <div ref={world} className="dl-world">
+        <svg className="dl-under" width="1" height="1">
+          <title>{t('live.listEdges')}</title>
+          {zoneList.map(([id, r]) => (
+            <g key={id} className="dl-zone" data-zone={id} data-hue={zoneHues.get(id)}>
+              <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={22} />
+            </g>
+          ))}
+          <g className="dl-wires">
+            {edges.map((e) => {
+              const r = routes.get(e.id);
+              if (!r) return null;
+              const start = r.points[0] as Point;
+              return (
+                // biome-ignore lint/a11y/useSemanticElements: an arrow is drawn, and is chosen like a box
+                <g
+                  key={e.id}
+                  {...standing(e)}
+                  tabIndex={0}
+                  role="button"
+                  aria-pressed={selection.has(keyOf({ edge: e.id }))}
+                  aria-label={edgeSaid(e)}
+                >
+                  <path className="dl-halo" d={r.d} />
+                  <path className="dl-line" d={r.d} />
+                  <path className="dl-head" d={r.head} />
+                  <circle className="dl-start" cx={start.x} cy={start.y} r={2.6} />
+                  <path className="dl-hit" d={r.d} />
+                </g>
+              );
+            })}
+          </g>
+          {/* Words and pins are a second pass: an arrow's line never runs over another's words. */}
+          <g className="dl-wires">
+            {edges.map((e) => {
+              const r = routes.get(e.id);
+              const edgePins = pins.get(keyOf({ edge: e.id }));
+              if (!r || (!e.label && !edgePins)) return null;
+              const at = labels.get(e.id) ?? r.label;
+              return (
+                <g key={`words:${e.id}`} {...standing(e)}>
+                  {e.label ? (
+                    <text className="dl-label" x={at.x} y={at.y + 4}>
+                      {signOf(e)}
+                      {e.label}
+                    </text>
+                  ) : null}
+                  {edgePins?.map((p, i) => (
+                    <g
+                      key={p.key}
+                      className="dl-pin-svg"
+                      data-kind={p.kind}
+                      data-look={p.look}
+                      transform={`translate(${at.x + i * 22} ${at.y - 20})`}
+                    >
+                      <circle r="9.5" />
+                      <text y="3.5">{p.text}</text>
+                    </g>
+                  ))}
+                </g>
+              );
+            })}
+          </g>
+          {/* Zone names are written over the arrows, so no line strikes one through. */}
+          {zoneList.map(([id, r]) => (
+            <g key={id} className="dl-zone" data-zone={id} data-hue={zoneHues.get(id)}>
+              <text className="dl-zone-name" x={r.x + 20} y={r.y + 30}>
+                {zoneName(id)}
+                <tspan className="dl-zone-count" dx="10">
+                  {held.get(id) ?? 0}
+                </tspan>
+              </text>
+            </g>
+          ))}
+        </svg>
+        {nodes.map((n) => {
+          const p = spotOf(positions, n.id);
+          if (!p) return null;
+          const k = keyOf({ node: n.id });
+          return (
+            <Box
+              key={n.id}
+              node={n}
+              at={p}
+              zoneName={zoneName(n.zone)}
+              shape={dressed.get(n.id)?.shape}
+              hue={dressed.get(n.id)?.hue}
+              icon={dressed.get(n.id)?.icon}
+              selected={selection.has(k)}
+              near={focus.near.has(n.id)}
+              ports={editable && n.mark !== 'removed' && (hover === n.id || selection.has(k))}
+              renaming={!!renaming && 'node' in renaming && renaming.node === n.id}
+              pins={pins.get(k)}
+              onRenamed={(label) => onRenamed({ node: n.id }, label)}
+            />
+          );
+        })}
+        <svg className="dl-over" width="1" height="1" aria-hidden="true">
+          <path ref={over} className="dl-drawing" />
+          <rect ref={marquee} className="dl-marquee" width="0" rx="8" />
+        </svg>
+        {renamingEdge && renameRoute ? (
+          <input
+            className="dl-rename dl-rename-edge"
+            style={{ left: renameRoute.label.x, top: renameRoute.label.y }}
+            defaultValue={edges.find((e) => e.id === renamingEdge)?.label ?? ''}
+            aria-label={t('live.edgeWords')}
+            ref={selectOnce}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') onRenamed({ edge: renamingEdge }, e.currentTarget.value);
+              if (e.key === 'Escape') onRenamed({ edge: renamingEdge }, undefined);
+            }}
+            onBlur={(e) => onRenamed({ edge: renamingEdge }, e.currentTarget.value)}
+          />
+        ) : null}
+      </div>
+      {map ? (
+        <Minimap
+          bounds={bounds}
+          nodes={nodes}
+          dressed={dressed}
+          positions={positions}
+          zones={zoned}
+          frameRef={frame}
+          onGo={(w) => {
+            const v = view.current;
+            go({ k: v.k, x: size.current.w / 2 - w.x * v.k, y: size.current.h / 2 - w.y * v.k });
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+// Where the controls floating beside the canvas stand, measured without their entrance motion. The
+// list and the card are columns, held clear by the insets.
+function coversOf(view: HTMLElement): Rect[] {
+  const host = view.parentElement;
+  if (!host) return [];
+  const out: Rect[] = [];
+  for (const el of host.querySelectorAll<HTMLElement>(
+    ':scope > .dl-top, :scope > .dl-zoom, :scope > .dl-key, :scope > .dl-panel-pill',
+  )) {
+    if (!el.offsetWidth) continue;
+    let x = 0;
+    let y = 0;
+    for (let at: HTMLElement | null = el; at && at !== host; at = at.offsetParent as HTMLElement) {
+      x += at.offsetLeft;
+      y += at.offsetTop;
+    }
+    out.push({ x, y, w: el.offsetWidth, h: el.offsetHeight });
+  }
+  return out;
+}
+
+function write(world: Element, id: string, r: Route) {
+  const edge = `.dl-edge[data-id="${CSS.escape(id)}"]`;
+  const all = (part: string) => world.querySelectorAll(`${edge} ${part}`);
+  for (const p of all(':is(.dl-line, .dl-halo, .dl-hit)')) p.setAttribute('d', r.d);
+  for (const p of all('.dl-head')) p.setAttribute('d', r.head);
+  const start = r.points[0] as Point;
+  for (const c of all('.dl-start')) {
+    c.setAttribute('cx', `${start.x}`);
+    c.setAttribute('cy', `${start.y}`);
+  }
+  for (const t of all('.dl-label')) {
+    t.setAttribute('x', `${r.label.x}`);
+    t.setAttribute('y', `${r.label.y + 4}`);
+  }
+}

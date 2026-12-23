@@ -813,6 +813,49 @@ describe('notes on a phone', () => {
     expect(unsentIn('p1', 'CAM-3')).toMatchObject({ drafts: 1, refused: 0 });
   });
 
+  it('sends what a reload left typed: a note not saved, and one changed and not saved', async () => {
+    // As the device keeps them: the item and the file by name, the rest read again.
+    changeDrafts('p1', 'CAM-3', (all) => {
+      const at = { evidence: { id: 3, filename: 'build.log' }, anchor: { t: 'item' } };
+      const item = { key: 'build', title: 'build.log', round: 2 };
+      all.set('new', { ...at, item, target: 'new', id: 'a', text: 'Falta la cola' } as never);
+      const edit = { note: 7, text: 'vieja' };
+      all.set('edit:7', { ...at, item, target: 'edit:7', id: 'b', text: 'nueva', edit } as never);
+    });
+    const onEdit = vi.fn(async () => true);
+    const left = [
+      { note: 7, text: 'vieja', anchor: { evidence: 3, filename: 'build.log' }, review: true },
+    ] as unknown as ItemNote[];
+    await open({ note: { left, pending: () => true, onEdit } });
+    await press(/^Devolver/);
+
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(7, 'nueva');
+    // With the id it is kept under, so that the computer takes it once however often it arrives.
+    expect(sendBacks()[0]?.body.notes).toMatchObject([
+      { id: 'a', text: 'Falta la cola', anchor: { evidence: 3 } },
+    ]);
+    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 0, refused: 0, waiting: 0, verdicts: 0 });
+  });
+
+  it('lists a change to a note that has gone as words not sent, to send or discard', async () => {
+    changeDrafts('p1', 'CAM-3', (all) => {
+      const at = { evidence: { id: 3, filename: 'build.log' }, anchor: { t: 'item' } };
+      const item = { key: 'build', title: 'build.log', round: 2 };
+      const edit = { note: 7, text: 'vieja' };
+      all.set('edit:7', { ...at, item, target: 'edit:7', id: 'b', text: 'nueva', edit } as never);
+    });
+    const left = [
+      { note: 7, text: 'vieja', anchor: { evidence: 3, filename: 'build.log' }, review: true },
+    ] as unknown as ItemNote[];
+    await open({ note: { left, pending: () => false } });
+    await press(NOTES);
+
+    const row = [...root().querySelectorAll('.rvp-sheet li')].find((li) =>
+      li.textContent?.includes('nueva'),
+    );
+    expect(row?.textContent).toContain('Descartar');
+  });
+
   it('sends no second note for words the desk typed over one already left', async () => {
     // The desk's review keeps the change of a note with its drafts; the window then got narrow.
     changeDrafts('p1', 'CAM-3', (all) => {
@@ -1039,6 +1082,33 @@ describe('notes on a phone', () => {
     await open({ note: { left, pending: () => true } });
     await press(NOTES);
     expect(root().querySelector('.rvp-sheet')?.textContent).toContain('Lo dejé en el escritorio');
+  });
+});
+
+describe('a question typed and not sent', () => {
+  it('is no note: not sent back, named beside the buttons, and kept', async () => {
+    changeDrafts('p1', 'CAM-3', (all) => {
+      const question = { evidence: files[2], anchor: { t: 'item' }, ask: true, text: '¿Por qué?' };
+      all.set('ask:build.log', {
+        ...question,
+        item: {},
+        target: 'ask:build.log',
+        id: 'q',
+      } as never);
+    });
+    await open();
+    expect(button(/^Devolver/)?.textContent).toBe('Devolver');
+    expect(says()).toContain('1 pregunta sin enviar.');
+
+    await openBox();
+    await typeInto(box(), 'Falta el final');
+    await goBack();
+    await press('Devolver (1)');
+    expect(sendBacks()[0]?.body).toMatchObject({ notes: [{ text: 'Falta el final' }] });
+    expect(JSON.stringify(sendBacks()[0]?.body)).not.toContain('¿Por qué?');
+    // Kept, and told apart from a note not saved.
+    const kept = { drafts: 0, refused: 0, waiting: 0, verdicts: 0, questions: 1 };
+    expect(unsentIn('p1', 'CAM-3')).toEqual(kept);
   });
 });
 

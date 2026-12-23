@@ -13,6 +13,7 @@ import { basename, dirname, join } from 'node:path';
 import type { Channel, Performer } from '../core/authority.ts';
 import { gateAt, isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch, stepById } from '../core/board/model.ts';
+import { DIAGRAM_FORMAT, isDiagramJson, LOOK_NAMES, readDiagramJson } from '../core/diagram.ts';
 import { decodeText, hasByteOrderMark, unreadableDiff } from '../core/diff.ts';
 import { moreDays } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
@@ -151,7 +152,9 @@ export type EvidenceFile = {
 };
 
 // Where a file will go, checked before anything is stored.
-export type PlacedFile = Omit<EvidenceFile, 'role' | 'module'> & Placement;
+// `looksDropped`: what a diagram asks for that Otea does not have, so it is drawn without it.
+export type PlacedFile = Omit<EvidenceFile, 'role' | 'module'> &
+  Placement & { looksDropped?: string[] };
 
 // Evidence obeys the rules of an update: another agent's lease and a closed item refuse it. It goes
 // to a module of the item's layout that accepts it, in a role that module takes (see placeEvidence).
@@ -241,6 +244,14 @@ export function placeFile(
       'evidence_not_accepted',
       `${file.filename} is not a unified diff the person can read (it has no @@ hunk and no "diff --git" header), so their page would show it empty. Do not write one by hand: let git write it, in any shell, with git diff --output=change.diff <base>...HEAD (the base is the branch the work started from), and attach that file`,
     );
+  // A diagram Otea could not draw is refused too, with what is wrong and where.
+  const diagramJson = isDiagramJson(file.filename) ? decodeText(file.bytes) : undefined;
+  const drawn = diagramJson === undefined ? undefined : readDiagramJson(diagramJson);
+  if (drawn && !drawn.ok)
+    throw new OteaError(
+      'evidence_not_accepted',
+      `${file.filename} is not a diagram Otea can draw: ${drawn.why}. Fix it and attach it again; the format is ${DIAGRAM_FORMAT}. If it is no diagram, rename it so it does not end in .diagram.json`,
+    );
   const request = {
     filename: file.filename,
     ...(file.role === undefined ? {} : { role: file.role }),
@@ -249,12 +260,11 @@ export function placeFile(
       : { module: boardModule(project, item.collection, file.module) }),
   };
   const { filename, caption } = file;
-  // A diff PowerShell 5 saved as UTF-16, or with a byte order mark, is kept as the UTF-8 text it
-  // says, which the desk and the server read the same.
+  // A diff or a diagram PowerShell 5 saved as UTF-16, or with a byte order mark, is kept as the
+  // UTF-8 text it says, which the desk and the server read the same.
+  const text = diffText ?? diagramJson;
   const bytes =
-    diffText !== undefined && hasByteOrderMark(file.bytes)
-      ? Buffer.from(diffText, 'utf8')
-      : file.bytes;
+    text !== undefined && hasByteOrderMark(file.bytes) ? Buffer.from(text, 'utf8') : file.bytes;
   let placement: Placement;
   try {
     placement =
@@ -279,7 +289,13 @@ export function placeFile(
       );
     }
   }
-  return { filename, bytes, ...(caption === undefined ? {} : { caption }), ...placement };
+  return {
+    filename,
+    bytes,
+    ...(caption === undefined ? {} : { caption }),
+    ...placement,
+    ...(drawn?.doc.looksDropped ? { looksDropped: drawn.doc.looksDropped } : {}),
+  };
 }
 
 // Evidence is append-only, like the event log: the file is stored once, then its entry and its
@@ -330,7 +346,13 @@ export function recordEvidence(
 // An attach that added nothing: the item already had the same file there. `diffPart`: a diff saved
 // as text went to another part than the one that takes diffs (its name), and `diffNote` says how to
 // put it there (P8-R3-5).
-export type Attached = EvidenceRecord & { duplicate?: true; diffPart?: string; diffNote?: string };
+export type Attached = EvidenceRecord & {
+  duplicate?: true;
+  diffPart?: string;
+  diffNote?: string;
+  // Said to the agent at attach, the file kept all the same.
+  looksNote?: string;
+};
 
 // The evidence ids attached since the item last moved (its current round).
 function addedSinceMoved(project: Project, itemId: string): Set<number> {
@@ -408,9 +430,16 @@ export function attachEvidence(project: Project, input: AttachInput, now = syste
     const at = now();
     const placed = placeFile(project, item, file, input.actor, at);
     const same = sameSinceMoved(project, item.id, placed);
-    const attached = same
-      ? { ...same, duplicate: true as const }
-      : recordEvidence(project, item.id, placed, input, at);
+    const attached = {
+      ...(same
+        ? { ...same, duplicate: true as const }
+        : recordEvidence(project, item.id, placed, input, at)),
+      ...(placed.looksDropped
+        ? {
+            looksNote: `Drawn without what Otea does not have (the file is kept as it is): ${placed.looksDropped.join('; ')}. The names it has: ${LOOK_NAMES}`,
+          }
+        : {}),
+    };
     if (input.module !== undefined) return attached;
     const layout = typeOfItem(project, item).layout;
     const diff = diffPartOf(layout, file);

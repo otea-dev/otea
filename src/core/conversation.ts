@@ -69,6 +69,8 @@ export type MessageChoice = {
 // option (never the assistant's label). A `return` is the same for an item at a step of the person's
 // own: their tap hands it back to an earlier agent step (`to`), with the note as the reason; the
 // round is the one of that step.
+export type MessageAsks = 'diagram_style';
+
 export const ACTION_KINDS = ['send_back', 'drop', 'return'] as const;
 export type MessageAction = {
   kind: (typeof ACTION_KINDS)[number];
@@ -82,7 +84,8 @@ export type MessageAction = {
 
 // What the person was looking at when they wrote a message: data stored with it and shown to the
 // assistant, never an instruction (nothing follows or executes it). `items` are item ids (the one in
-// view, or the card of Triage), `board` a board's name, `filter` the words of the filter on it.
+// view, or the card of Triage), `board` a board's name, `filter` the words of the filter on it,
+// `about` the part of the open item the words are about (a box of a diagram), as the page names it.
 export const CONTEXT_VIEWS = ['item', 'board', 'toca', 'triage'] as const;
 export type ContextView = (typeof CONTEXT_VIEWS)[number];
 export type MessageContext = {
@@ -90,12 +93,14 @@ export type MessageContext = {
   items?: string[];
   board?: string;
   filter?: string;
+  about?: string;
 };
 
 export const MAX_CONTEXT_ITEMS = 8;
 export const MAX_CONTEXT_ITEM_CHARS = 64;
 export const MAX_CONTEXT_BOARD_CHARS = 120;
 export const MAX_CONTEXT_FILTER_CHARS = 200;
+export const MAX_CONTEXT_ABOUT_CHARS = 200;
 export const MAX_CONTEXT_BYTES = 1024;
 
 export type Message = {
@@ -136,6 +141,8 @@ export type Message = {
   // The numbers (from 1) of the options that need the person's own words: tapping one opens the
   // text box instead of answering at once.
   optionText: number[];
+  // A question whose answers Otea drew: how the person likes their diagrams (four pictures).
+  asks?: MessageAsks;
   // A question that stopped being asked: withdrawn by the assistant, or settled by what the person
   // did (it sent the item back, the turn became an item). It no longer waits for them.
   closed: { at: string; why: string } | null;

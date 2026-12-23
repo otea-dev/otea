@@ -68,6 +68,14 @@ export const itemV2 = {
     one: 'Escribiste {count} nota sin guardar',
     other: 'Escribiste {count} notas sin guardar',
   },
+  'iv2.reason.questions': {
+    one: '{count} pregunta sin enviar',
+    other: '{count} preguntas sin enviar',
+  },
+  'iv2.again.questions': {
+    one: 'Escribiste {count} pregunta sin enviar',
+    other: 'Escribiste {count} preguntas sin enviar',
+  },
   'iv2.reason.refused': {
     one: '{count} nota no se envió',
     other: '{count} notas no se enviaron',

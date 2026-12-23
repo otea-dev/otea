@@ -1,3 +1,4 @@
+import { DEFAULT_STYLE, HUES, ICONS, LINES, SHAPES, type Style } from '../diagram-look.ts';
 import { type Actor, PERSON_READER } from '../item.ts';
 import { timeText } from '../time.ts';
 import { SHOTS_FOLDER } from '../width-lens.ts';
@@ -47,7 +48,14 @@ import {
 import { type ItemNote, notesBlock, notesHandLine, notesRefusal } from './notes.ts';
 import { answersBlock, type ItemQuestion, waitingAnswerText } from './questions.ts';
 import { langOf } from './reading.ts';
-import { SHOTS_LOADED } from './shots-advice.ts';
+import {
+  FIRST_SHOTS,
+  type HandedIn,
+  picturesOfPage,
+  retakeLine,
+  SHOTS_LOADED,
+  type Sized,
+} from './shots-advice.ts';
 import { type Lang, LEVEL_SAID, TITLE_NAME, YES_NO_SAID, YES_NO_VALUE } from './template-words.ts';
 
 // The one writer of what an agent reads: `next`'s answer for an item at a step, the refusal of a
@@ -93,6 +101,8 @@ export type NextInput = {
   evidence: Readonly<Record<string, number>>;
   // What the handoff still lacks (handoffCheck), for the ✗ marks.
   missing: readonly Missing[];
+  // How the person likes their diagrams; nothing said yet is the default (colour).
+  drawStyle?: Style | undefined;
   // Where each "at least N of" group of the step stands, by the group's id (groupStates).
   groups?: Readonly<Record<string, GroupState>>;
   // The agent asking, when known.
@@ -152,6 +162,9 @@ export type NextInput = {
   chosen?: ItemChoice;
   // The files the person waived this round: its handoff does not lack them.
   waived?: readonly { part: string; by: string; reason?: string }[];
+  // The captures of the step's last round handed in, by part, with their sizes, after a send-back:
+  // what to take again the same way (core/board/shots-advice.ts).
+  earlier?: HandedIn & { parts: Readonly<Record<string, readonly Sized[]>> };
   // Its place in the person's order (app/priority.ts): put on top (pin), or in the order they
   // fixed on the Matrix (rank); why next offers it before others.
   order?: { pin?: number; rank?: number };
@@ -713,7 +726,7 @@ function groupRules(def: BoardDefinition, step: Step, input: NextInput): string[
 function handLines(def: BoardDefinition, step: Step, input: NextInput): string[] {
   const lines = [
     ...noteLine(step, input),
-    ...partLines(def, step.hand, input),
+    ...partLines(def, step, input),
     ...groupLines(def, step, input),
     ...notesHandLine(input.notes ?? []),
     ...waitLines(step, input),
@@ -734,7 +747,72 @@ function lacking(lines: readonly string[]): string[] {
   return kept.length === 0 ? ['  nothing lacks: hand it off'] : kept;
 }
 
-function partLines(def: BoardDefinition, hands: readonly Hand[], input: NextInput): string[] {
+// How a diagram is handed in, and read back.
+function diagramLine(lang: Lang, id: string): string {
+  const shape =
+    '{"format":1,"zones":[{id,label,parent}],"nodes":[{id,label,kind,zone,description,files}],"edges":[{id,from,to,label,style}]}';
+  const read = `otea show ${id} --diagram all`;
+  return lang === 'es'
+    ? `como archivo: .mmd (flowchart de Mermaid) o .diagram.json ${shape}, con los mismos id entre rondas. Para leerlo: ${read}`
+    : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. To read it back: ${read}`;
+}
+
+// The looks a .diagram.json may ask for, short: only what the drawing shows is named. With no
+// choice of the person's it is the default, and never said to be their liking.
+function looksLine(lang: Lang, chosen: Style | undefined): string {
+  const es = lang === 'es';
+  const style = chosen ?? DEFAULT_STYLE;
+  const lists = [
+    ...(style.kinds ? [`shape: ${SHAPES.join(' ')}`] : []),
+    ...(style.colour ? [`color: ${HUES.join(' ')}`] : []),
+    ...(style.icons ? [`icon: ${ICONS.join(' ')}`] : []),
+    `line: ${LINES.join(' ')}`,
+  ];
+  const likes = [
+    style.colour ? (es ? 'con color' : 'in color') : es ? 'sin color' : 'no color',
+    style.kinds
+      ? es
+        ? 'forma según lo que es cada caja'
+        : 'shapes by what each box is'
+      : es
+        ? 'cajas todas iguales'
+        : 'boxes all alike',
+    style.icons ? (es ? 'con iconos' : 'with icons') : es ? 'sin iconos' : 'no icons',
+  ].join(', ');
+  const said = chosen
+    ? es
+      ? 'a la persona le gustan así'
+      : 'the person likes them'
+    : es
+      ? 'la persona no dijo cómo le gustan; por defecto'
+      : 'the person has not said how they like them; by default';
+  return es
+    ? `${said}: ${likes}. Opcional en .diagram.json, solo estos nombres: ${lists.join('; ')}`
+    : `${said}: ${likes}. Optional in .diagram.json, only these names: ${lists.join('; ')}`;
+}
+
+// What the doer is told of a part's captures: after a send-back the ones to take again, in the first
+// round how to be able to.
+function shotsAsked(
+  def: BoardDefinition,
+  step: Step,
+  hand: Hand,
+  part: Part,
+  input: NextInput,
+): string[] {
+  const doing = !isClosed(input.position) && input.position.phase === 'doing';
+  if (!doing || part.kind !== 'images' || part.show === 'ab') return [];
+  const before = input.earlier?.parts[part.id] ?? [];
+  if (input.earlier && before.length > 0)
+    return [`      ${retakeLine(langOf(def), before, input.earlier)}`];
+  const asked =
+    hand.req !== 'no' || (step.groups ?? []).some(({ parts }) => parts.includes(hand.ref));
+  const first = input.round <= 1 && input.sentBack === undefined;
+  return first && asked && picturesOfPage(part) ? [`      ${FIRST_SHOTS[langOf(def)]}`] : [];
+}
+
+function partLines(def: BoardDefinition, step: Step, input: NextInput): string[] {
+  const hands = step.hand;
   return hands.flatMap((hand) => {
     const part = partOf(def, hand.ref);
     if (!part) return [];
@@ -758,13 +836,29 @@ function partLines(def: BoardDefinition, hands: readonly Hand[], input: NextInpu
     const line = `  ${mark} ${part.name}: ${req}${waived}${proof}${missing ? ` (${reasonText(missing)})` : ''}${choicesText(part, hand.req !== 'no', langOf(def))}`;
     // A part the item's own value rules out for now is said in one line: the text is read at every
     // turn that follows, and its hint comes with it the day it is asked.
-    if (hand.req === 'no' || (!missing && ruledOut(def, hand, hands, input))) return [line];
+    if (!missing && ruledOut(def, hand, hands, input)) return [line];
+    const shots = waiver ? [] : shotsAsked(def, step, hand, part, input);
+    if (hand.req === 'no') return [line, ...shots];
     // A before and after compare (screenshots): a before and an after that do not match say nothing, so the advice stands where the agent reads the part.
     const loaded =
       part.kind === 'images' && part.show === 'ba' && !waiver
         ? [`      ${SHOTS_LOADED[langOf(def)]}`]
         : [];
-    return [line, ...(part.hint ? [`      what goes here: ${part.hint}`] : []), ...loaded];
+    // Said only by a board that asks for a diagram, so no other agent reads it.
+    const drawn =
+      part.kind === 'diagram' && !waiver
+        ? [
+            `      ${diagramLine(langOf(def), input.id)}`,
+            `      ${looksLine(langOf(def), input.drawStyle)}`,
+          ]
+        : [];
+    return [
+      line,
+      ...(part.hint ? [`      what goes here: ${part.hint}`] : []),
+      ...loaded,
+      ...drawn,
+      ...shots,
+    ];
   });
 }
 

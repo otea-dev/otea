@@ -11,6 +11,7 @@ import {
   type AnswerMode,
   CONTEXT_VIEWS,
   type FromMessage,
+  MAX_CONTEXT_ABOUT_CHARS,
   MAX_CONTEXT_BOARD_CHARS,
   MAX_CONTEXT_BYTES,
   MAX_CONTEXT_FILTER_CHARS,
@@ -20,12 +21,14 @@ import {
   MAX_MESSAGE_FILES,
   type Message,
   type MessageAction,
+  type MessageAsks,
   type MessageAuthor,
   type MessageContext,
   type MessageFile,
   type MessageKind,
   messageSnippet,
 } from '../core/conversation.ts';
+import { STYLE_OPTIONS } from '../core/diagram-look.ts';
 import { OteaError } from '../core/errors.ts';
 import { evidenceTypeOf, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_MB } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
@@ -205,7 +208,7 @@ export type PostInput = {
   cites?: number;
 };
 
-const CONTEXT_KEYS = ['view', 'items', 'board', 'filter'];
+const CONTEXT_KEYS = ['view', 'items', 'board', 'filter', 'about'];
 
 // What the person was looking at when they wrote, checked against this project: the shape, the
 // sizes, and that every item and the board exist (an unknown one is refused, not dropped). It is
@@ -220,7 +223,7 @@ export function checkedContext(project: Project, raw: unknown): MessageContext |
   const given = raw as Record<string, unknown>;
   const unknown = Object.keys(given).find((key) => !CONTEXT_KEYS.includes(key));
   if (unknown !== undefined)
-    return refuse(`has no "${unknown}" (it takes view, items, board, filter)`);
+    return refuse(`has no "${unknown}" (it takes view, items, board, filter, about)`);
   const view = CONTEXT_VIEWS.find((each) => each === given.view);
   if (view === undefined) return refuse(`view must be one of ${CONTEXT_VIEWS.join(', ')}`);
   const context: MessageContext = { view };
@@ -254,6 +257,14 @@ export function checkedContext(project: Project, raw: unknown): MessageContext |
       return refuse(`filter must be text of at most ${MAX_CONTEXT_FILTER_CHARS} characters`);
     }
     context.filter = filter;
+  }
+  if (given.about !== undefined) {
+    const { about } = given;
+    if (typeof about !== 'string' || about.length === 0 || about.length > MAX_CONTEXT_ABOUT_CHARS) {
+      return refuse(`about must be text of 1 to ${MAX_CONTEXT_ABOUT_CHARS} characters`);
+    }
+    if (view !== 'item') return refuse('takes about only with the item view');
+    context.about = about;
   }
   if (view === 'item' && context.items?.length !== 1) {
     return refuse('of an item view names exactly one item');
@@ -365,6 +376,9 @@ export type SayInput = {
   // The numbers (from 1) of the options that need the person's own words ("I'll explain when I
   // answer"): tapping one opens the text box instead of answering at once.
   optionText?: readonly number[];
+  // The one question of how the person likes their diagrams (say --diagram-style): the answers
+  // are Otea's own four, drawn by the page. It takes no options of the assistant's.
+  asks?: MessageAsks;
   // Otea could not tie this to the session noted for the assistant: the desk marks it.
   unverified?: boolean;
   // ...and only because the check did not finish in time (a slow machine): it found nothing
@@ -600,8 +614,17 @@ export function sayAsAssistant(project: Project, said: SayInput, now: Clock = sy
   if ('problem' in checked) invalid(`Not said: ${checked.problem}`);
   refuseUnverifiedCard(input.unverified, input.action?.kind);
   const action = checkedAction(input.action, checked.options);
+  const { asks } = input;
+  if (
+    asks !== undefined &&
+    (checked.options.length > 0 || action !== undefined || input.optionText?.length)
+  )
+    invalid('Not said: --diagram-style brings its own four answers, give only the question');
   // A card's first button is named by what it does, in the project's language.
-  const options = cardOptions(action, checked.options, projectLanguage(project));
+  const options =
+    asks === undefined
+      ? cardOptions(action, checked.options, projectLanguage(project))
+      : STYLE_OPTIONS.map((option) => option[projectLanguage(project)]);
   const optionText = [...new Set(input.optionText ?? [])].sort((a, b) => a - b);
   for (const number of optionText) {
     if (!Number.isInteger(number) || number < 1 || number > checked.options.length) {
@@ -668,6 +691,7 @@ export function sayAsAssistant(project: Project, said: SayInput, now: Clock = sy
       options,
       recommended: checked.recommended,
       action,
+      asks,
       unverified: input.unverified,
       unchecked: input.unchecked,
       optionText,

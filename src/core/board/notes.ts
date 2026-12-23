@@ -1,4 +1,11 @@
-import { moment, noteWhere, type Place, parsePlace } from '../note-place.ts';
+import {
+  type AnyPlace,
+  diagramSaid,
+  moment,
+  noteWhere,
+  parsePlace,
+  proposedArrowId,
+} from '../note-place.ts';
 import type { Profile } from '../profile.ts';
 import { timeText } from '../time.ts';
 
@@ -41,7 +48,7 @@ export type NoteAnchor = {
   h?: number;
   // Where in the file, as one typed place (core/note-place.ts); a note kept before it holds only the
   // fields above, which `placeOf` reads as the place they meant.
-  place?: Place;
+  place?: AnyPlace;
   // The round the note was drawn on, when two were compared.
   round?: number;
 };
@@ -73,6 +80,9 @@ export type ItemNote = {
   // round it starts (`for`, that step and round), which the agent answers like any other; when the
   // person approves, it stays a note of the round reviewed, and nobody has to answer it.
   review?: { for: { step: string; round: number } };
+  // The id the device that wrote it gave it: sent again under it, with the same words, it is this
+  // note and no other.
+  client?: string;
 };
 
 export type NoteEvent = {
@@ -108,7 +118,7 @@ export function anchorOf(value: unknown): NoteAnchor | undefined {
   };
 }
 
-function placeOfRaw(value: unknown): { place?: Place } {
+function placeOfRaw(value: unknown): { place?: AnyPlace } {
   if (value === undefined) return {};
   const parsed = parsePlace(value);
   return 'place' in parsed ? { place: parsed.place } : {};
@@ -167,10 +177,15 @@ export function notesOf(events: readonly NoteEvent[]): ItemNote[] {
           : {}),
         ...(anchor ? { anchor } : {}),
         ...reviewOf(data.review),
+        ...(typeof data.client === 'string' ? { client: data.client } : {}),
       });
     } else if (type === NOTE_EDITED) {
       const left = notes.get(data.note);
-      if (left && !left.answer) left.text = String(data.text ?? left.text);
+      if (!left || left.answer) continue;
+      left.text = String(data.text ?? left.text);
+      // A proposed change of a diagram, changed where it is (its words are the place).
+      const anchor = anchorOf(data.anchor);
+      if (anchor) left.anchor = anchor;
     } else if (type === NOTE_WITHDRAWN) {
       notes.delete(data.note);
     } else if (type === NOTE_ANSWERED) {
@@ -186,12 +201,72 @@ export function notesOf(events: readonly NoteEvent[]): ItemNote[] {
       };
     }
   }
-  return [...notes.values()];
+  return nameNewBoxes([...notes.values()]);
+}
+
+// A proposed arrow to a box the person proposed too names it as the box is called now.
+function nameNewBoxes(notes: ItemNote[]): ItemNote[] {
+  const names = new Map<string, string>();
+  for (const { anchor } of notes) {
+    const place = anchor?.place;
+    if (place?.kind === 'proposal' && place.op === 'add-node' && place.id !== undefined)
+      names.set(`${anchor?.evidence}:${place.id}`, place.label);
+  }
+  for (const note of notes) {
+    const { anchor } = note;
+    const place = anchor?.place;
+    if (!anchor || place?.kind !== 'proposal' || place.op !== 'add-edge') continue;
+    const from = names.get(`${anchor.evidence}:${place.from}`);
+    const to = names.get(`${anchor.evidence}:${place.to}`);
+    if (from === undefined && to === undefined) continue;
+    note.anchor = {
+      ...anchor,
+      place: {
+        ...place,
+        ...(from === undefined ? {} : { fromName: from }),
+        ...(to === undefined ? {} : { toName: to }),
+      },
+    };
+  }
+  return notes;
 }
 
 // The numbers of the notes still unanswered.
 export function unansweredOf(notes: readonly ItemNote[]): number[] {
   return notes.filter(({ answer }) => !answer).map(({ note }) => note);
+}
+
+// The notes of the same review that speak only of what this one proposes to add: for a new box,
+// the arrows to and from it and what was pinned on it or on them; for a new arrow, what was pinned
+// on it. They go with it when it is taken back: the server takes them, and the page asks first
+// when the person wrote words in one.
+export function hangingFrom(added: ItemNote, thread: readonly ItemNote[]): ItemNote[] {
+  const place = added.anchor?.place;
+  if (place?.kind !== 'proposal') return [];
+  const box = place.op === 'add-node' ? place.id : undefined;
+  if (box === undefined && place.op !== 'add-edge') return [];
+  const mates = thread.filter(
+    (note) =>
+      note.note !== added.note &&
+      !note.answer &&
+      note.step === added.step &&
+      note.round === added.round &&
+      note.anchor?.evidence === added.anchor?.evidence,
+  );
+  const arrows = new Set(place.op === 'add-edge' ? [proposedArrowId(place)] : []);
+  const joining = mates.filter((note) => {
+    const on = note.anchor?.place;
+    if (on?.kind !== 'proposal' || on.op !== 'add-edge') return false;
+    if (box === undefined || (on.from !== box && on.to !== box)) return false;
+    arrows.add(proposedArrowId(on));
+    return true;
+  });
+  const pinned = mates.filter((note) => {
+    const on = note.anchor?.place;
+    if (on?.kind === 'node') return box !== undefined && on.node === box;
+    return on?.kind === 'edge' && arrows.has(on.edge);
+  });
+  return [...joining, ...pinned];
 }
 
 function and(words: readonly string[]): string {
@@ -209,8 +284,10 @@ function replyCommand(id: string, n: number): string {
   return `otea reply ${id} --note ${n} ${ANSWER}`;
 }
 
-// The note as quoted: its first line opens the quote, later lines indented under it.
+// The note as quoted: its first line opens the quote, later lines indented under it. Nothing for a
+// change proposed on a diagram with no words: its place says it.
 function quoted(text: string, indent: string): string[] {
+  if (text.trim() === '') return [];
   const [first = '', ...rest] = text.trim().split(/\r?\n/);
   const lines = [`"${first}`, ...rest.map((line) => `${indent}${line}`)];
   lines[lines.length - 1] += '"';
@@ -237,12 +314,13 @@ function contextText(note: ItemNote): string {
   return said.join(', ');
 }
 
-// The file and the place a note is on, before its words: «ui/PauseMenu.tsx · line 12 · "...»; a zone
-// says the command that cuts it out. Nothing for a note on no file.
-function leadOf(id: string, note: ItemNote): string {
-  return note.anchor
-    ? `${noteWhere(note.anchor, { crop: `otea crop ${id} --note ${note.note}` })} · `
-    : '';
+// The file and the place a note is on, then its words: «ui/PauseMenu.tsx · line 12 · "..."»; a zone
+// says the command that cuts it out. Just the words for a note on no file, and just the place for one
+// with no words.
+function headed(id: string, note: ItemNote, words: string): string {
+  if (!note.anchor) return words;
+  const where = noteWhere(note.anchor, { crop: `otea crop ${id} --note ${note.note}` });
+  return words === '' ? where : `${where} · ${words}`;
 }
 
 // At most this many answered notes are listed in next and show; the rest are counted.
@@ -262,15 +340,16 @@ export function notesBlock(id: string, notes: readonly ItemNote[], me?: string):
       answeredShown += 1;
       if (answeredShown > ANSWERED_SHOWN) continue;
       const who = note.answer.by === me ? 'you' : note.answer.by;
+      const words = note.text.trim() === '' ? '' : `"${brief(note.text)}"`;
       lines.push(
-        `  ${note.note} · ${leadOf(id, note)}"${brief(note.text)}"`,
+        `  ${note.note} · ${headed(id, note, words)}`,
         `      ${who} answered ${timeText(note.answer.at)}`,
       );
       continue;
     }
     const [first = '', ...rest] = quoted(note.text, '      ');
     lines.push(
-      `  ${note.note} · ${leadOf(id, note)}${first}`,
+      `  ${note.note} · ${headed(id, note, first)}`,
       ...rest,
       `      unanswered: ${replyCommand(id, note.note)}`,
     );
@@ -298,12 +377,15 @@ export function newNotesText(id: string, notes: readonly ItemNote[]): string {
   }
   return [
     `New notes from the person (${open.length} unanswered):`,
-    ...open.flatMap((note) => [
-      ...quoted(note.text, '    ').map((line, index) =>
+    ...open.flatMap((note) => {
+      const words = quoted(note.text, '    ').map((line, index) =>
         index === 0 ? `  Note ${note.note}: ${line}` : line,
-      ),
-      `    ${contextText(note)}`,
-    ]),
+      );
+      return [
+        ...(words.length === 0 ? [`  Note ${note.note}:`] : words),
+        `    ${contextText(note)}`,
+      ];
+    }),
     `Answer each before you hand off; ${keep}`,
     ...open.map((note) => `  ${replyCommand(id, note.note)}`),
   ].join('\n');
@@ -344,7 +426,11 @@ export function laterNotesRefusal(id: string, open: readonly ItemNote[]): string
       ? `note ${first.note} from the person is unanswered`
       : `${numbered(open.map(({ note }) => note))} from the person are unanswered`;
   const each = rest.length === 0 ? 'it' : 'each';
-  return `Not set aside ${id}: ${which} ("${brief(first.text)}"). Answer ${each} first: ${replyCommand(id, first.note)}`;
+  const said =
+    first.text.trim() === '' && first.anchor
+      ? (diagramSaid(first.anchor) ?? '')
+      : `"${brief(first.text)}"`;
+  return `Not set aside ${id}: ${which} (${said}). Answer ${each} first: ${replyCommand(id, first.note)}`;
 }
 
 // The line after otea reply: what is still unanswered, or that the item may be handed off.
@@ -362,9 +448,16 @@ export function waitNoteText(id: string, open: readonly ItemNote[]): string {
   const ns = open.map(({ note }) => note);
   return [
     `${id}: new ${one ? 'note' : 'notes'} from the person (${numbered(ns)}). Read ${one ? 'it' : 'them'}: otea show ${id}`,
-    ...open.flatMap(({ note, text }) => {
-      const [first = '', ...rest] = quoted(text, '      ');
-      return [`  ${note} · ${first}`, ...rest];
-    }),
+    ...toldNotes(open),
   ].join('\n');
+}
+
+// Each note on a line of its own, by its number. A box, an arrow or a proposed change says what the
+// note is about: the words alone do not.
+export function toldNotes(notes: readonly ItemNote[]): string[] {
+  return notes.flatMap(({ note, text, anchor }) => {
+    const [first = '', ...rest] = quoted(text, '      ');
+    const on = anchor ? diagramSaid(anchor) : undefined;
+    return [`  ${note} · ${[on, first].filter(Boolean).join(' · ')}`, ...rest];
+  });
 }

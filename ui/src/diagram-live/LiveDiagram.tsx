@@ -1,0 +1,1078 @@
+// A diagram of a hand-in as a canvas inside the review: looked at, rearranged, asked about, noted
+// and corrected. Moving a box is layout and is kept; every other move is a note or a proposal of the
+// round, which goes with the review's one send-back. The agent's file is never edited here, and what
+// changed between rounds is the server's comparison, never one worked out on the page.
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Hue } from '../../../src/core/diagram-look.ts';
+import { proposalSay } from '../components/review/diagram-say.ts';
+import { t } from '../i18n/i18n.ts';
+import { Button } from '../kit/Button.tsx';
+import { Icon } from '../kit/Icon.tsx';
+import type { Pin } from './Box.tsx';
+import { type Asking, Card, type CardActions, type Mine, type Said } from './Card.tsx';
+import type { Inset } from './camera.ts';
+import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
+import { focusOnce } from './focus.ts';
+import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
+import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
+import {
+  arrange,
+  BOX,
+  clearOf,
+  LARGE,
+  type Positions,
+  type Rect,
+  setSpot,
+  spotOf,
+  zoneRects,
+} from './layout.ts';
+import {
+  type ArrowLook,
+  type BoxLook,
+  DEFAULT_STYLE,
+  dressArrow,
+  dressBox,
+  hasLooks,
+  type LookChanges,
+  type Looks,
+  lookChanges,
+  lookOn,
+  NO_LOOKS,
+  type Style,
+  sameStyle,
+  withLook,
+} from './looks.ts';
+import {
+  drawn,
+  keyOf,
+  newEdgeId,
+  newNodeId,
+  type Point,
+  type Target,
+  targetOf,
+  targetOfProposal,
+} from './model.ts';
+import { ChangesPanel, changeRows, ListPanel } from './Panels.tsx';
+import { StyleDots, StylePanel } from './StylePanel.tsx';
+import { keepStyle, usePreferredStyle } from './style-pref.ts';
+import { useUnproposed } from './unproposed.ts';
+import './live.css';
+import './looks.css';
+
+export type { Asking, Mine, Said };
+
+export type LiveDiagramProps = {
+  // Which file and version this is: another one is laid out and arrives afresh.
+  id: string;
+  // Where words the computer did not take are kept: of this file of this item, whatever version.
+  keptAt: string;
+  doc: DiagramFile;
+  // The version of the round before and the server's comparison with it; none in a first round.
+  was?: DiagramFile | undefined;
+  changes?: readonly DiagramChange[] | undefined;
+  // Why the round before could not be compared with.
+  lost?: string | undefined;
+  mine: readonly Mine[];
+  notes: readonly Said[];
+  // Where the person put the boxes, as the server keeps it.
+  saved: Positions;
+  phone: boolean;
+  // Keeps where the boxes stand; null puts one back where the drawing places it.
+  onPlace?: ((moves: Record<string, Point | null>) => Promise<boolean>) | undefined;
+  // How the person chose it to look, kept with the arrangement: told only what changes.
+  savedLooks?: Looks | undefined;
+  onLooks?: ((changes: LookChanges) => Promise<boolean>) | undefined;
+  // An agent is at work on the item: what would reach it at once is not offered.
+  atWork?: boolean | undefined;
+  // True once it is kept; refused, why, in the words to show.
+  onPropose?: ((p: Proposal) => Promise<boolean | string>) | undefined;
+  onChange?: ((note: number, p: Proposal) => Promise<boolean | string>) | undefined;
+  onWithdraw?: ((note: number, ...more: number[]) => Promise<boolean>) | undefined;
+  onNote?: ((t: Target) => void) | undefined;
+  ask?: Asking | undefined;
+  // A place the review was asked to show.
+  focus?: Target | undefined;
+  // Told once the diagram stands drawn; answers how to say it left the screen.
+  onDrawn?: (() => () => void) | undefined;
+};
+
+// The room the drawing is seen in (the window less the list and the controls), wide over tall. Only
+// a phone's gets the columns of a tall window.
+function shapeOf(el: HTMLElement | null, phone: boolean, panel: boolean): number {
+  const w = (el?.clientWidth ?? 0) - (phone ? 20 : (panel ? 332 : 28) + 28);
+  const h = (el?.clientHeight ?? 0) - 120;
+  if (w <= 0 || h <= 0) return phone ? 0.55 : 1.8;
+  return Math.min(3, Math.max(phone ? 0.35 : 1, w / h));
+}
+
+// A box's place is kept when the person put it there; one that changed zone since finds a new place
+// unless it stands where its zone now is.
+function keptPlaces(
+  saved: Positions,
+  view: ReturnType<typeof drawn>,
+  changes: readonly DiagramChange[],
+): Positions {
+  const moved = changes.flatMap((c) => (c.change === 'moved' && c.what === 'box' ? [c.id] : []));
+  if (!moved.length) return saved;
+  const others = view.nodes.filter((n) => !moved.includes(n.id));
+  const zones = zoneRects(others, view.zones, saved);
+  const within = (p: Point, r: Rect) =>
+    p.x + BOX.w > r.x && p.x < r.x + r.w && p.y + BOX.h > r.y && p.y < r.y + r.h;
+  const out = { ...saved };
+  for (const id of moved) {
+    const p = spotOf(out, id);
+    const zone = view.nodes.find((n) => n.id === id)?.zone;
+    const rect = zone ? zones.get(zone) : undefined;
+    if (p && !(rect && within(p, rect))) delete out[id];
+  }
+  return out;
+}
+
+export default function LiveDiagram({
+  id,
+  keptAt,
+  doc,
+  was,
+  changes,
+  lost,
+  mine,
+  notes,
+  saved,
+  phone,
+  onPlace,
+  savedLooks,
+  onLooks,
+  atWork,
+  onPropose,
+  onChange,
+  onWithdraw,
+  onNote,
+  ask,
+  focus,
+  onDrawn,
+}: LiveDiagramProps) {
+  const canvas = useRef<CanvasHandle>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const [selection, setSelection] = useState<Set<string>>(new Set());
+  const [renaming, setRenaming] = useState<Target>();
+  const [drop, setDrop] = useState<{ node: string; zone: string; at: Point }>();
+  // A new box before it has a name: nothing is proposed until it has one.
+  const [fresh, setFresh] = useState<Extract<Proposal, { op: 'add-node' }>>();
+  // Where boxes were put in this sitting, over what was kept.
+  const [local, setLocal] = useState<Positions>({});
+  // What was kept when it opened, held here so that Rearrange can empty it.
+  const [stored, setStored] = useState(saved);
+  useEffect(() => setStored(saved), [saved]);
+  // On the desk the list of what changed stands open when there is something to say in it.
+  const toSay = changes !== undefined || !!lost || notes.some((n) => n.earlier !== undefined);
+  const [panel, setPanel] = useState<'changes' | 'list' | undefined>(
+    !phone && toSay ? 'changes' : undefined,
+  );
+  const [dim, setDim] = useState(false);
+  const [found, setFound] = useState('');
+  const [percent, setPercent] = useState(100);
+  const [said, setSaid] = useState<{ text: string; key: number }>();
+  // What each step changed, to be undone: places or looks.
+  const past = useRef<({ places: Positions } | { looks: Looks })[]>([]);
+  // How it was made to look in this sitting, over what was kept.
+  const [chosen, setChosen] = useState<Looks>();
+  const [styling, setStyling] = useState(false);
+  const told = useRef(false);
+  // Boxes are carried on the desk; changes are asked for only where the round can take them.
+  const movable = !phone;
+  const editable = movable && !!onPropose;
+
+  // Another file or version: nothing held from the last one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run when the picture changes
+  useEffect(() => {
+    setSelection(new Set());
+    setRenaming(undefined);
+    setDrop(undefined);
+    setFresh(undefined);
+    setLocal({});
+    setFound('');
+    setSaid(undefined);
+    setChosen(undefined);
+    setStyling(false);
+    past.current = [];
+  }, [id]);
+  const compared = changes !== undefined;
+  // What there is to say may arrive after the file: the list opens with it, on the desk.
+  useEffect(() => {
+    if (toSay && !phone) setPanel((p) => p ?? 'changes');
+  }, [toSay, phone]);
+
+  const proposals = useMemo(() => {
+    const list = mine.map((m) => m.proposal);
+    if (fresh) list.push(fresh);
+    if (drop) list.push({ op: 'move-zone', node: drop.node, zone: drop.zone });
+    return list;
+  }, [mine, fresh, drop]);
+  const view = useMemo(
+    () => drawn(doc, was, changes ?? [], proposals),
+    [doc, was, changes, proposals],
+  );
+
+  // A large diagram is laid out once the page has painted: what is seen first is never a blank.
+  const large = doc.nodes.length > LARGE;
+  const [painted, setPainted] = useState<string>();
+  const laid = !large || painted === id;
+  // The shape of the room it opens in, measured once: a first arrangement takes it, and a window
+  // resized later moves no box.
+  const [shape, setShape] = useState<number>();
+  useLayoutEffect(() => {
+    if (shape === undefined) setShape(shapeOf(root.current, phone, !phone && toSay));
+  }, [shape, phone, toSay]);
+  const ready = laid && shape !== undefined;
+  useEffect(() => {
+    if (laid) return;
+    let timer = 0;
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => setPainted(id));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [laid, id]);
+
+  useEffect(() => (ready ? onDrawn?.() : undefined), [ready, onDrawn]);
+
+  // ---- where each box stands ----
+  // The round before is laid out first, so what both hold stays where it was.
+  const base = useMemo(
+    () => (ready && was ? arrange(drawn(was, undefined, [], []), stored, shape) : {}),
+    [ready, was, stored, shape],
+  );
+  const positions = useMemo<Positions>(() => {
+    if (!ready) return {};
+    const kept = keptPlaces(stored, view, changes ?? []);
+    const held: Positions = { ...base };
+    for (const c of changes ?? []) if (c.change === 'moved' && c.what === 'box') delete held[c.id];
+    // Spread, never `Object.assign`: a box may be named `__proto__`.
+    const all: Positions = { ...held, ...kept, ...local };
+    if (drop) setSpot(all, drop.node, drop.at);
+    return arrange(view, all, shape);
+  }, [ready, base, stored, local, view, changes, drop, shape]);
+
+  const say = useCallback((text: string) => setSaid({ text, key: Date.now() }), []);
+  useEffect(() => {
+    if (!said) return;
+    // A reason is read at a reader's pace.
+    const timer = window.setTimeout(
+      () => setSaid(undefined),
+      Math.max(4500, said.text.length * 70),
+    );
+    return () => window.clearTimeout(timer);
+  }, [said]);
+
+  // ---- moving boxes: layout, kept and asked of nobody ----
+  const ofFile = useMemo(() => new Set(doc.nodes.map((n) => n.id)), [doc]);
+  const keep = useCallback(
+    async (next: Positions) => {
+      if (!onPlace) return;
+      // The whole arrangement in sight, so that nothing else shifts the next time it is opened.
+      const moves = Object.fromEntries(Object.entries(next).filter(([node]) => ofFile.has(node)));
+      if (!(await onPlace(moves))) say(t('live.moveFailed'));
+    },
+    [onPlace, ofFile, say],
+  );
+  const move = useCallback(
+    (moves: Positions) => {
+      past.current.push({ places: positions });
+      const next = { ...positions, ...moves };
+      setLocal(next);
+      void keep(next);
+      if (!told.current) {
+        told.current = true;
+        say(t(onPlace ? 'live.moved' : 'live.moveFailed'));
+      }
+    },
+    [positions, keep, say, onPlace],
+  );
+  // ---- how it looks: the person's, kept with the arrangement, never a proposal ----
+  const looks = chosen ?? savedLooks ?? NO_LOOKS;
+  const preferred = usePreferredStyle();
+  const usual = preferred ?? DEFAULT_STYLE;
+  const style = looks.style ?? usual;
+  const keepLooks = useCallback(
+    (next: Looks) => {
+      setChosen(next);
+      const changes = lookChanges(looks, next);
+      if (Object.keys(changes).length === 0) return;
+      void onLooks?.(changes).then((went) => !went && say(t('look.notKept')));
+    },
+    [looks, onLooks, say],
+  );
+  const changeLooks = (next: Looks) => {
+    past.current.push({ looks });
+    keepLooks(next);
+  };
+  // The diagram's own style only where it differs from the usual one, so that it follows it.
+  const restyle = (next: Style) =>
+    changeLooks({ ...looks, style: sameStyle(next, usual) ? undefined : next });
+  // Read when the write of the usual style ends, so over the looks as they are by then.
+  const follow = useRef<(kept: Style) => void>(() => {});
+  follow.current = (kept) => {
+    if (looks.style && sameStyle(looks.style, kept)) changeLooks({ ...looks, style: undefined });
+  };
+  const dressed = useMemo(
+    () => new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style)])),
+    [view.nodes, looks.boxes, style],
+  );
+  const arrowLooks = useMemo(
+    () => new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(looks.arrows, e.id), style)])),
+    [view.edges, looks.arrows, style],
+  );
+  const zoneHues = useMemo(
+    () =>
+      new Map<string, Hue>(
+        view.zones.flatMap((z) => (z.color && style.colour ? [[z.id, z.color]] : [])),
+      ),
+    [view.zones, style.colour],
+  );
+  const picked = [...selection].map(targetOf);
+  const chosenBoxes: ChosenBox[] = picked.flatMap((p) => {
+    const n =
+      'node' in p && ofFile.has(p.node) ? view.nodes.find((x) => x.id === p.node) : undefined;
+    return n
+      ? [
+          {
+            id: n.id,
+            kind: n.kind,
+            dressed: dressed.get(n.id) ?? {},
+            own: !!lookOn(looks.boxes, n.id),
+          },
+        ]
+      : [];
+  });
+  const chosenArrows: ChosenArrow[] = picked.flatMap((p) => {
+    // One that is not in the file (proposed, removed) is offered no look: nothing would keep it.
+    const inFile = 'edge' in p && doc.edges.some((e) => e.id === p.edge);
+    const d = 'edge' in p && inFile ? arrowLooks.get(p.edge) : undefined;
+    return d && 'edge' in p
+      ? [{ id: p.edge, dressed: d, own: !!lookOn(looks.arrows, p.edge) }]
+      : [];
+  });
+  const boxIds = chosenBoxes.map((b) => b.id);
+  const arrowIds = chosenArrows.map((a) => a.id);
+  const lookPanel =
+    !phone && (boxIds.length || arrowIds.length) ? (
+      <LookPanel
+        boxes={chosenBoxes}
+        arrows={chosenArrows}
+        onBoxes={(change) =>
+          changeLooks({ ...looks, boxes: withLook<BoxLook>(looks.boxes, boxIds, change) })
+        }
+        onArrows={(change) =>
+          changeLooks({ ...looks, arrows: withLook<ArrowLook>(looks.arrows, arrowIds, change) })
+        }
+        onColour={(color) =>
+          changeLooks({
+            ...looks,
+            boxes: withLook<BoxLook>(looks.boxes, boxIds, { color }),
+            arrows: withLook<ArrowLook>(looks.arrows, arrowIds, { color }),
+          })
+        }
+        onOriginal={() => {
+          const boxes = { ...looks.boxes };
+          const arrows = { ...looks.arrows };
+          for (const id of boxIds) delete boxes[id];
+          for (const id of arrowIds) delete arrows[id];
+          changeLooks({ ...looks, boxes, arrows });
+        }}
+      />
+    ) : undefined;
+
+  const undo = () => {
+    const before = past.current.pop();
+    if (!before) return;
+    if ('looks' in before) keepLooks(before.looks);
+    else {
+      setLocal(before.places);
+      void keep(before.places);
+    }
+  };
+  const rearrange = () => {
+    past.current = [];
+    setLocal({});
+    setStored({});
+    const none = Object.fromEntries(doc.nodes.map((n) => [n.id, null]));
+    void onPlace?.(none).then((went) => !went && say(t('live.moveFailed')));
+    canvas.current?.fit();
+  };
+
+  // ---- proposals: notes of the round with no words ----
+  const about = (target: Target) =>
+    mine.filter((m) => {
+      const of = targetOfProposal(m.proposal);
+      return of && keyOf(of) === keyOf(target);
+    });
+  // Said by the canvas itself: nothing of the page's is seen over an open review.
+  const answered = useCallback(
+    (went: boolean | string) => {
+      say(went === true ? t('live.proposed') : went || t('live.proposeFailed'));
+      return went === true;
+    },
+    [say],
+  );
+  const propose = useCallback(
+    async (p: Proposal) => (onPropose ? answered(await onPropose(p)) : false),
+    [onPropose, answered],
+  );
+  // In one call, so whatever is asked about them is asked once.
+  const withdraw = async ([first, ...more]: readonly number[]) => {
+    if (first !== undefined) await onWithdraw?.(first, ...more);
+  };
+  // One proposal of a kind for a place: the new one is said in the old one's note. Never taken back
+  // and asked for again: what failed half way would leave two of them, or what hung from it gone.
+  const replace = async (old: readonly Mine[], next: Proposal | undefined) => {
+    const [first, ...more] = old;
+    if (!first) return next ? propose(next) : true;
+    if (!next) {
+      await withdraw(old.map((m) => m.note));
+      return true;
+    }
+    const went = answered((await onChange?.(first.note, next)) ?? false);
+    if (went) await withdraw(more.map((m) => m.note));
+    return went;
+  };
+
+  // Words typed into a name are never dropped: not taken, they stay in sight.
+  const { unsent, hold, drop: discard } = useUnproposed(keptAt);
+  const typed = (words: string, asked: Promise<boolean>) =>
+    void asked.then((went) => (went ? discard(words) : hold(words)));
+
+  const nodeNow = (node: string) => view.nodes.find((n) => n.id === node);
+
+  function moveZone(node: string, zone: string | undefined, where?: Point) {
+    const n = nodeNow(node);
+    if (!n) return;
+    const added = about({ node }).find((m) => m.proposal.op === 'add-node');
+    const into = zone ? { zone } : {};
+    if (where) {
+      const others = view.nodes.flatMap((x) =>
+        x.id === node ? [] : (spotOf(positions, x.id) ?? []),
+      );
+      const next = { ...positions, [node]: clearOf(where, others) };
+      setLocal(next);
+      void keep(next);
+    }
+    if (added && added.proposal.op === 'add-node') {
+      const { zone: _, zoneName: __, ...rest } = added.proposal;
+      void replace([added], { ...rest, ...into });
+      return;
+    }
+    const before = about({ node }).filter((m) => m.proposal.op === 'move-zone');
+    const own = doc.nodes.find((x) => x.id === node)?.zone;
+    void replace(before, own === zone ? undefined : { op: 'move-zone', node, ...into });
+  }
+
+  function remove(targets: readonly Target[]) {
+    const all = targets.every((target) => {
+      const x =
+        'node' in target ? nodeNow(target.node) : view.edges.find((e) => e.id === target.edge);
+      return x?.mine.includes('removed');
+    });
+    const boxes = new Set(
+      targets.flatMap((target) =>
+        'node' in target && nodeNow(target.node)?.mine.includes('new') ? [target.node] : [],
+      ),
+    );
+    const taken: number[] = [];
+    for (const target of targets) {
+      const x =
+        'node' in target ? nodeNow(target.node) : view.edges.find((e) => e.id === target.edge);
+      if (!x || x.mark === 'removed') continue;
+      if (x.mine.includes('new')) {
+        // Their own new thing just goes: what hangs from it goes with it where the notes are kept,
+        // and so does an arrow to a new box picked with it.
+        if ('from' in x && (boxes.has(x.from) || boxes.has(x.to))) continue;
+        taken.push(...about(target).map((m) => m.note));
+        continue;
+      }
+      const marked = about(target).filter((m) => m.proposal.op === 'remove');
+      if (all) taken.push(...marked.map((m) => m.note));
+      else if (!marked.length) void propose({ op: 'remove', ...target });
+    }
+    void withdraw(taken);
+  }
+
+  function rename(target: Target, label: string | undefined) {
+    setRenaming(undefined);
+    if (fresh && 'node' in target && target.node === fresh.id) {
+      setFresh(undefined);
+      if (label === undefined) return;
+      const own = label.trim();
+      const asked = propose({ ...fresh, label: own || fresh.label });
+      if (own && own !== fresh.label) typed(own, asked);
+      return;
+    }
+    if (label === undefined) return;
+    const words = label.trim();
+    const added = about(target).find(
+      (m) => m.proposal.op === 'add-node' || m.proposal.op === 'add-edge',
+    );
+    if (added) {
+      const p = added.proposal;
+      if (p.op === 'add-node') {
+        if (words && words !== p.label) typed(words, replace([added], { ...p, label: words }));
+      } else if (p.op === 'add-edge' && words !== (p.label ?? '')) {
+        const { label: _, ...rest } = p;
+        const went = replace([added], { ...rest, ...(words ? { label: words } : {}) });
+        if (words) typed(words, went);
+      }
+      return;
+    }
+    const before = about(target).filter((m) => m.proposal.op === 'rename');
+    const own =
+      'node' in target
+        ? doc.nodes.find((n) => n.id === target.node)?.label
+        : doc.edges.find((e) => e.id === target.edge)?.label;
+    const same = !words || words === (own ?? '');
+    const asked = before[0]?.proposal;
+    if (asked?.op === 'rename' && asked.to === words) return;
+    const went = replace(before, same ? undefined : { op: 'rename', ...target, to: words });
+    if (!same) typed(words, went);
+  }
+
+  function connect(from: string, to: string) {
+    const existing = view.edges.find((e) => e.from === from && e.to === to && e.mark !== 'removed');
+    if (existing) {
+      setSelection(new Set([keyOf({ edge: existing.id })]));
+      say(t('live.joined'));
+      return;
+    }
+    setSelection(new Set([keyOf({ edge: newEdgeId({ from, to }) })]));
+    void propose({ op: 'add-edge', from, to, style: 'sync' });
+  }
+
+  function addBox(where: Point) {
+    if (fresh) return;
+    const zone = [...zoneRects(view.nodes, view.zones, positions)]
+      .filter(
+        ([, r]) => where.x > r.x && where.x < r.x + r.w && where.y > r.y && where.y < r.y + r.h,
+      )
+      .sort((a, b) => a[1].w * a[1].h - b[1].w * b[1].h)[0]?.[0];
+    const node = {
+      op: 'add-node',
+      id: `new-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      label: t('live.newBox'),
+      nodeKind: 'service',
+      ...(zone ? { zone } : {}),
+    } as const;
+    // Where it was asked for, or just below what is already there.
+    const at = clearOf(
+      { x: Math.round(where.x - BOX.w / 2), y: Math.round(where.y - BOX.h / 2) },
+      Object.values(positions),
+    );
+    setLocal({ ...positions, [newNodeId(node)]: at });
+    setFresh(node);
+    setSelection(new Set([keyOf({ node: node.id })]));
+    setRenaming({ node: node.id });
+  }
+
+  const go = useCallback((target: Target) => {
+    setSelection(new Set([keyOf(target)]));
+    canvas.current?.focus(target);
+  }, []);
+  // The place asked for, once the boxes stand.
+  const shown = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!focus || !ready) return;
+    const key = `${id}:${keyOf(focus)}`;
+    if (shown.current === key) return;
+    shown.current = key;
+    go(focus);
+  }, [focus, ready, id, go]);
+
+  const select = useCallback((keys: Set<string>) => {
+    setSelection(keys);
+    setRenaming(undefined);
+    setStyling(false);
+  }, []);
+
+  const single = selection.size === 1 ? targetOf([...selection][0] as string) : undefined;
+  const singleThere =
+    !!single &&
+    ('node' in single
+      ? view.nodes.some((n) => n.id === single.node)
+      : view.edges.some((e) => e.id === single.edge));
+  // The card never covers the box it speaks of.
+  const singleBox = single && 'node' in single ? single.node : undefined;
+  useEffect(() => {
+    if (singleBox) canvas.current?.reveal(singleBox);
+  }, [singleBox]);
+
+  const current = notes.filter((n) => n.earlier === undefined);
+  const earlier = notes.filter((n) => n.earlier !== undefined);
+
+  const actions: CardActions = {
+    close: () => setSelection(new Set()),
+    go,
+    note: onNote,
+    withdraw: (note) => void withdraw([note]),
+    rename: (target) => setRenaming(target),
+    relabel: rename,
+    restyle: (edge, style) => {
+      const added = about({ edge }).find((m) => m.proposal.op === 'add-edge');
+      if (added && added.proposal.op === 'add-edge' && added.proposal.style !== style)
+        void replace([added], { ...added.proposal, style });
+    },
+    remove: (target) => remove([target]),
+    moveZone: (node, zone) => moveZone(node, zone),
+    connect,
+    asked: () => say(t('live.ask.sent')),
+  };
+
+  // ---- pins: the notes, numbered as the review numbers them ----
+  const pins = useMemo(() => {
+    const m = new Map<string, Pin[]>();
+    for (const n of notes) {
+      if (!n.target) continue;
+      const key = keyOf(n.target);
+      const look =
+        n.earlier !== undefined ? (n.stale ? 'moved' : 'sent') : n.pending ? 'mine' : 'sent';
+      m.set(key, [
+        ...(m.get(key) ?? []),
+        { key: `${n.id}`, text: `${n.number}`, kind: 'note', look },
+      ]);
+    }
+    return m;
+  }, [notes]);
+
+  const styleButton = useRef<HTMLButtonElement>(null);
+  const closeStyle = () => {
+    setStyling(false);
+    styleButton.current?.focus({ preventScroll: true });
+  };
+
+  // ---- keys ----
+  function keys(e: React.KeyboardEvent) {
+    const from = e.target as HTMLElement;
+    // A menu is drawn apart and keeps its own keys, though its events still pass through here.
+    if (from.closest('input, textarea, select, .pop')) return;
+    const command = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    const picked = [...selection].map(targetOf);
+    // What is taken here is marked as taken, so the review around does not act on it too.
+    if (command && key === 'z') {
+      e.preventDefault();
+      undo();
+    } else if (command && key === 'a') {
+      e.preventDefault();
+      setSelection(new Set(view.nodes.map((n) => keyOf({ node: n.id }))));
+    } else if (command) return;
+    else if (e.key === 'Escape') {
+      if (!drop && !styling && !selection.size && !panel) return;
+      e.preventDefault();
+      if (drop) setDrop(undefined);
+      else if (styling) closeStyle();
+      else if (selection.size) setSelection(new Set());
+      else setPanel(undefined);
+    } else if (from.closest('.dl-look, .dl-style')) {
+      // The panels of the look keep the rest of their keys.
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && editable && picked.length) {
+      e.preventDefault();
+      remove(picked);
+    } else if (e.key === 'F2' && editable && single) {
+      e.preventDefault();
+      setRenaming(single);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      const box = from.closest<HTMLElement>('.dl-box, .dl-edge')?.dataset.id;
+      if (!box) return;
+      e.preventDefault();
+      const chosen = keyOf(from.closest('.dl-edge') ? { edge: box } : { node: box });
+      setSelection((was_) => {
+        if (!e.shiftKey) return new Set([chosen]);
+        const next = new Set(was_);
+        if (next.has(chosen)) next.delete(chosen);
+        else next.add(chosen);
+        return next;
+      });
+    } else if (e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+      const boxes = picked.filter((p) => 'node' in p) as { node: string }[];
+      if (boxes.length && movable) {
+        const step = e.shiftKey ? 40 : 8;
+        const moves: Positions = {};
+        for (const b of boxes) {
+          const p = spotOf(positions, b.node);
+          if (p) setSpot(moves, b.node, { x: p.x + dx * step, y: p.y + dy * step });
+        }
+        canvas.current?.settled(moves);
+        move(moves);
+      } else canvas.current?.pan(-dx * 90, -dy * 90);
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      canvas.current?.zoom(1.3);
+    } else if (e.key === '-') {
+      e.preventDefault();
+      canvas.current?.zoom(1 / 1.3);
+    } else if (e.key === '0') {
+      e.preventDefault();
+      canvas.current?.fit();
+    } else if (e.key === '/') {
+      e.preventDefault();
+      search.current?.focus();
+    }
+  }
+
+  // A button that goes away with what it closed leaves the focus on the page, where the next
+  // Escape would close the whole review: the canvas takes it back.
+  const root = useRef<HTMLDivElement>(null);
+  const focused = useRef<Element | null>(null);
+  useEffect(() => {
+    const el = focused.current;
+    if (!el || el.isConnected || document.activeElement !== document.body) return;
+    focused.current = null;
+    root.current?.focus({ preventScroll: true });
+  });
+
+  // ---- the frame ----
+  const cardOpen = (!!single && singleThere) || (!phone && selection.size > 1);
+  // Arrows the person drew otherwise no longer tell what the file meant by their line.
+  const asWritten = view.edges.filter((e) => !lookOn(looks.arrows, e.id)?.line && !e.line);
+  const inset: Inset = phone
+    ? {
+        top: 64,
+        right: 10,
+        bottom: cardOpen ? Math.round(window.innerHeight * 0.46) : 66,
+        left: 10,
+      }
+    : { top: 22, right: cardOpen ? 372 : 28, bottom: 22, left: panel ? 332 : 28 };
+  const matches = found
+    ? view.nodes.filter((n) => n.label.toLowerCase().includes(found.toLowerCase())).slice(0, 6)
+    : [];
+  const rows = useMemo(() => changeRows(changes ?? [], view), [changes, view]);
+  const hasChanges = compared || !!lost || mine.length > 0 || earlier.length > 0;
+
+  if (!ready)
+    return (
+      <div className="dl-root" data-phone={phone || undefined} ref={root}>
+        {laid ? null : (
+          <p className="dl-laying" role="status">
+            {t('live.laying', { count: doc.nodes.length })}
+          </p>
+        )}
+      </div>
+    );
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the canvas's keys, wherever the focus stands in it
+    <div
+      className="dl-root"
+      data-phone={phone || undefined}
+      data-card={cardOpen || undefined}
+      data-panel={panel ? true : undefined}
+      onKeyDown={keys}
+      onFocus={(e) => {
+        focused.current = e.target;
+      }}
+      ref={root}
+      tabIndex={-1}
+    >
+      <DiagramCanvas
+        ref={canvas}
+        drawn={view}
+        dressed={dressed}
+        arrows={arrowLooks}
+        zoneHues={zoneHues}
+        positions={positions}
+        stage={`${id}`}
+        selection={selection}
+        pins={pins}
+        editable={editable}
+        movable={movable}
+        dimSame={dim}
+        renaming={renaming}
+        inset={inset}
+        map={!phone}
+        onSelect={select}
+        onMove={move}
+        onDropZone={(node, zone, where) => setDrop({ node, zone, at: where })}
+        onConnect={connect}
+        onRename={(target) => {
+          if (!editable) return;
+          setSelection(new Set([keyOf(target)]));
+          setRenaming(target);
+        }}
+        onRenamed={rename}
+        onAddBox={(where) => editable && addBox(where)}
+        onZoom={setPercent}
+      />
+
+      {panel === 'changes' ? (
+        <ChangesPanel
+          rows={rows}
+          lost={lost}
+          compared={compared}
+          mine={mine}
+          earlier={earlier}
+          drawn={view}
+          dim={dim}
+          onDim={setDim}
+          onGo={(target) => {
+            if (phone) setPanel(undefined);
+            go(target);
+          }}
+          onWithdraw={(note) => void withdraw([note])}
+          onClose={() => setPanel(undefined)}
+        />
+      ) : panel === 'list' ? (
+        <ListPanel
+          drawn={view}
+          onGo={(target) => {
+            if (phone) setPanel(undefined);
+            go(target);
+          }}
+          onClose={() => setPanel(undefined)}
+        />
+      ) : hasChanges ? (
+        <button
+          type="button"
+          className="dl-panel-pill dl-float"
+          onClick={() => setPanel('changes')}
+        >
+          <Icon name="list" />
+          {[
+            rows.length ? t('live.changes', { count: rows.length }) : undefined,
+            mine.length ? t('live.proposals', { count: mine.length }) : undefined,
+          ]
+            .filter(Boolean)
+            .join(' · ') || t('live.changesTitle')}
+        </button>
+      ) : null}
+
+      <div className="dl-top dl-float">
+        <Button
+          size="sm"
+          aria-expanded={panel === 'list'}
+          onClick={() => setPanel(panel === 'list' ? undefined : 'list')}
+        >
+          <Icon name="list" />
+          {t('live.list')}
+        </Button>
+        <div className="dl-search">
+          <input
+            ref={search}
+            type="search"
+            aria-label={t('live.search')}
+            placeholder={t('live.search')}
+            value={found}
+            onChange={(e) => setFound(e.target.value)}
+            onKeyDown={(e) => {
+              const first = matches[0];
+              if (e.key === 'Enter' && first) {
+                go({ node: first.id });
+                setFound('');
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setFound('');
+                e.currentTarget.blur();
+              }
+              e.stopPropagation();
+            }}
+          />
+          {found ? (
+            <ul>
+              {matches.map((n) => (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      go({ node: n.id });
+                      setFound('');
+                    }}
+                  >
+                    {n.label}
+                    <i>{view.zones.find((z) => z.id === n.zone)?.label}</i>
+                  </button>
+                </li>
+              ))}
+              {matches.length ? null : <li className="dl-none">{t('live.searchNone')}</li>}
+            </ul>
+          ) : null}
+        </div>
+        {editable ? (
+          <Button size="sm" onClick={() => addBox(canvas.current?.center() ?? { x: 0, y: 0 })}>
+            <Icon name="plus" />
+            {t('live.addBox')}
+          </Button>
+        ) : null}
+        <Button
+          ref={styleButton}
+          size="sm"
+          className="dl-style-open"
+          aria-expanded={styling}
+          aria-label={phone ? t('style.button') : undefined}
+          onClick={() => {
+            if (!styling) setSelection(new Set());
+            setStyling(!styling);
+          }}
+        >
+          <StyleDots colour={style.colour} />
+          {phone ? null : t('style.button')}
+        </Button>
+      </div>
+
+      {styling ? (
+        <StylePanel
+          style={style}
+          usual={!!preferred && sameStyle(style, preferred)}
+          touched={hasLooks(looks)}
+          onStyle={restyle}
+          onUsual={() => {
+            // Its own style is let go only once the usual one is kept, or it would be lost.
+            void keepStyle(style).then((went) => {
+              if (!went) return say(t('look.notKept'));
+              follow.current(style);
+              say(t('style.kept'));
+            });
+          }}
+          onOriginal={() => changeLooks(NO_LOOKS)}
+          onClose={closeStyle}
+        />
+      ) : null}
+
+      {(movable && atWork) || unsent.length ? (
+        <div className="dl-held">
+          {movable && atWork ? <span>{t('live.held')}</span> : null}
+          {unsent.map((words) => (
+            <span key={words} className="dl-unsent">
+              {t('live.unsent', { words })}{' '}
+              <button type="button" onClick={() => discard(words)}>
+                {t('live.unsent.drop')}
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {!phone && asWritten.some((e) => e.style && e.style !== 'sync') ? (
+        <ul className="dl-key" aria-label={t('live.keysTitle')}>
+          {(['sync', 'async', 'secret'] as const)
+            .filter((s) => asWritten.some((e) => (e.style ?? 'sync') === s))
+            .map((s) => (
+              <li key={s} data-style={s}>
+                <svg width="26" height="4" aria-hidden="true">
+                  <line x1="1" y1="2" x2="25" y2="2" />
+                </svg>
+                {t(`live.style.${s}`)}
+              </li>
+            ))}
+        </ul>
+      ) : null}
+
+      <div className="dl-zoom dl-float">
+        <button
+          type="button"
+          aria-label={t('live.zoomOut')}
+          onClick={() => canvas.current?.zoom(1 / 1.3)}
+        >
+          −
+        </button>
+        <span className="dl-percent">{percent}%</span>
+        <button
+          type="button"
+          aria-label={t('live.zoomIn')}
+          onClick={() => canvas.current?.zoom(1.3)}
+        >
+          +
+        </button>
+        <button type="button" className="dl-fit" onClick={() => canvas.current?.fit()}>
+          {t('live.fit')}
+        </button>
+        {movable && onPlace && (Object.keys(stored).length || Object.keys(local).length) ? (
+          <button type="button" className="dl-fit" onClick={rearrange}>
+            {t('live.rearrange')}
+          </button>
+        ) : null}
+      </div>
+
+      {single && singleThere ? (
+        <Card
+          key={keyOf(single)}
+          target={single}
+          drawn={view}
+          zones={view.zones}
+          mine={about(single)}
+          notes={[...earlier, ...current].filter(
+            (n) => n.target && keyOf(n.target) === keyOf(single),
+          )}
+          editable={editable}
+          phone={phone}
+          ask={ask}
+          actions={actions}
+          dressed={'node' in single ? dressed.get(single.node) : undefined}
+          look={lookPanel}
+        />
+      ) : selection.size > 1 && !phone ? (
+        <section className="dl-many-look dl-float" aria-label={t('live.selection')}>
+          <header>
+            <h2>{t('live.selected', { count: selection.size })}</h2>
+            <Button size="sm" variant="text" onClick={() => setSelection(new Set())}>
+              {t('live.release')}
+            </Button>
+          </header>
+          {lookPanel}
+          <footer>
+            {movable ? <p className="dl-hint">{t('live.dragTogether')}</p> : null}
+            {editable ? (
+              <Button size="sm" variant="text" onClick={() => remove([...selection].map(targetOf))}>
+                {t('live.card.remove')}
+              </Button>
+            ) : null}
+          </footer>
+        </section>
+      ) : selection.size > 1 ? (
+        <section className="dl-many dl-float" aria-label={t('live.selection')}>
+          <b>{t('live.selected', { count: selection.size })}</b>
+          <Button size="sm" variant="text" onClick={() => setSelection(new Set())}>
+            {t('live.release')}
+          </Button>
+        </section>
+      ) : null}
+
+      {drop ? (
+        <div className="dl-ask dl-float" role="alertdialog" aria-label={t('live.zone.title')}>
+          <p>
+            {proposalSay({
+              op: 'move-zone',
+              node: drop.node,
+              name: nodeNow(drop.node)?.label ?? drop.node,
+              zone: drop.zone,
+              zoneName: view.zones.find((z) => z.id === drop.zone)?.label ?? drop.zone,
+            })}
+          </p>
+          <p className="dl-hint">{t('live.zone.hint')}</p>
+          <div className="dl-row">
+            <Button size="sm" variant="text" onClick={() => setDrop(undefined)}>
+              {t('live.zone.back')}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              ref={focusOnce}
+              onClick={() => {
+                const d = drop;
+                setDrop(undefined);
+                moveZone(d.node, d.zone, d.at);
+              }}
+            >
+              {t('live.zone.propose')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <p className="dl-said-toast" role="status" data-on={said ? true : undefined}>
+        {said ? <span key={said.key}>{said.text}</span> : null}
+      </p>
+    </div>
+  );
+}

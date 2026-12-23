@@ -1,0 +1,144 @@
+// How each box, arrow and zone is drawn. Four voices, the later one only where the earlier is
+// silent:
+//   1. what the person chose on that box or arrow,
+//   2. «Estilo» of the whole diagram (sober, all boxes alike, no icons): it silences 3 and 4,
+//   3. what the agent's file asks,
+//   4. what the kind gives.
+// A look belongs to the person as the arrangement does: it is never a proposal, a note or a change
+// between rounds.
+
+import {
+  type ArrowLook,
+  type BoxLook,
+  type BoxShape,
+  DEFAULT_STYLE,
+  type Hue,
+  type IconName,
+  type Line,
+  type LookChanges,
+  type Looks,
+  type Style,
+} from '../../../src/core/diagram-look.ts';
+import type { EdgeStyle } from './format.ts';
+import { kindOf } from './kinds.ts';
+import { type Outline, SHAPE_OUTLINES } from './shapes.ts';
+
+export type { ArrowLook, BoxLook, LookChanges, Looks, Style };
+export { DEFAULT_STYLE };
+export const NO_LOOKS: Looks = { boxes: {}, arrows: {} };
+
+// What has to be told to the server to go from one set of looks to another: each box and arrow
+// whose choice differs, `null` for the ones that lost theirs.
+export function lookChanges(from: Looks, to: Looks): LookChanges {
+  const byId = <T extends object>(
+    was: Record<string, T>,
+    is: Record<string, T>,
+  ): Record<string, T | null> =>
+    Object.fromEntries(
+      [...new Set([...Object.keys(was), ...Object.keys(is)])].flatMap((id) => {
+        const before = Object.hasOwn(was, id) ? was[id] : undefined;
+        const after = Object.hasOwn(is, id) ? is[id] : undefined;
+        return sameValues(before, after) ? [] : [[id, after ?? null]];
+      }),
+    );
+  const boxes = byId(from.boxes, to.boxes);
+  const arrows = byId(from.arrows, to.arrows);
+  return {
+    ...(Object.keys(boxes).length ? { boxes } : {}),
+    ...(Object.keys(arrows).length ? { arrows } : {}),
+    ...(sameValues(from.style, to.style) ? {} : { style: to.style ?? null }),
+  };
+}
+
+function sameValues(a: object | undefined, b: object | undefined): boolean {
+  if (!a || !b) return a === b;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every(
+    (k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k],
+  );
+}
+
+export const sameStyle = (a: Style, b: Style) =>
+  a.colour === b.colour && a.kinds === b.kinds && a.icons === b.icons;
+
+export const hasLooks = (l: Looks) =>
+  !!l.style || Object.keys(l.boxes).length > 0 || Object.keys(l.arrows).length > 0;
+
+export type Dressed = {
+  // None: the kind's own silhouette.
+  shape?: BoxShape | undefined;
+  hue?: Hue | undefined;
+  icon?: IconName | undefined;
+};
+
+type Box = {
+  kind?: string | undefined;
+  shape?: BoxShape | undefined;
+  color?: Hue | undefined;
+  icon?: IconName | undefined;
+};
+
+export function dressBox(node: Box, mine: BoxLook | undefined, style: Style): Dressed {
+  const kind = kindOf(node.kind);
+  const shape = mine?.shape ?? (style.kinds ? node.shape : 'rounded');
+  const color = mine?.color ?? (style.colour ? (node.color ?? kind.hue) : undefined);
+  const icon = mine?.icon ?? (style.icons ? (node.icon ?? kind.icon) : 'none');
+  return {
+    shape,
+    hue: color === 'none' ? undefined : color,
+    icon: icon === 'none' ? undefined : icon,
+  };
+}
+
+// What a box is drawn with: the shape chosen for it, else its kind's.
+export function outlineOf(kind: string | undefined, shape: BoxShape | undefined): Outline {
+  return shape ? SHAPE_OUTLINES[shape] : kindOf(kind);
+}
+
+export const LINE_OF: Record<EdgeStyle, Line> = {
+  sync: 'solid',
+  async: 'dashed',
+  secret: 'dotted',
+};
+
+export type DressedArrow = { hue?: Hue | undefined; line: Line; thick: boolean };
+
+export function dressArrow(
+  edge: { style?: EdgeStyle | undefined; color?: Hue | undefined; line?: Line | undefined },
+  mine: ArrowLook | undefined,
+  style: Style,
+): DressedArrow {
+  const color = mine?.color ?? (style.colour ? edge.color : undefined);
+  return {
+    hue: color === 'none' ? undefined : color,
+    line: mine?.line ?? edge.line ?? LINE_OF[edge.style ?? 'sync'],
+    thick: mine?.width === 'thick',
+  };
+}
+
+// Read as a key of its own: a box may be called anything, `__proto__` too.
+export const lookOn = <T>(of: Readonly<Record<string, T>>, id: string): T | undefined =>
+  Object.hasOwn(of, id) ? of[id] : undefined;
+
+// The same change on several at once. A value of `undefined` takes that choice away, so the box
+// goes back to what the file or its kind say.
+export function withLook<T extends BoxLook | ArrowLook>(
+  of: Record<string, T>,
+  ids: readonly string[],
+  change: { [K in keyof T]?: T[K] | undefined },
+): Record<string, T> {
+  const next = { ...of };
+  for (const id of ids) {
+    const look = { ...lookOn(next, id), ...change } as Record<string, unknown>;
+    for (const key of Object.keys(look)) if (look[key] === undefined) delete look[key];
+    if (Object.keys(look).length)
+      Object.defineProperty(next, id, {
+        value: look as T,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    else delete next[id];
+  }
+  return next;
+}

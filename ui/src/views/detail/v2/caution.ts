@@ -19,6 +19,8 @@ export type Left = {
   // (components/review/unsent.ts): no send took them.
   drafts?: number | undefined;
   refused?: number | undefined;
+  // Questions about a diagram typed and not sent: no note, and no send took them either.
+  questions?: number | undefined;
   // Notes still in the phone's queue, and verdicts that have not reached the computer.
   waiting?: number | undefined;
   verdicts?: number | undefined;
@@ -41,6 +43,7 @@ export function v2Reason(o: Left): string | null {
     o.required && o.required > 0 ? t('iv2.reason.required', { count: o.required }) : null,
     o.notes && o.notes > 0 ? t('iv2.reason.notes', { count: o.notes }) : null,
     o.drafts && o.drafts > 0 ? t('iv2.reason.drafts', { count: o.drafts }) : null,
+    o.questions && o.questions > 0 ? t('iv2.reason.questions', { count: o.questions }) : null,
     o.refused && o.refused > 0 ? t('iv2.reason.refused', { count: o.refused }) : null,
     o.waiting && o.waiting > 0 ? t('iv2.reason.waiting', { count: o.waiting }) : null,
     o.verdicts && o.verdicts > 0 ? t('iv2.reason.verdicts', { count: o.verdicts }) : null,
@@ -69,6 +72,8 @@ export function v2Caution(
           : null;
   const flagged = o.flagged && o.flagged > 0 ? t('iv2.again.flagged', { count: o.flagged }) : null;
   const drafts = o.drafts && o.drafts > 0 ? t('iv2.again.drafts', { count: o.drafts }) : null;
+  const questions =
+    o.questions && o.questions > 0 ? t('iv2.again.questions', { count: o.questions }) : null;
   const refused = o.refused && o.refused > 0 ? t('iv2.again.refused', { count: o.refused }) : null;
   const required =
     o.required && o.required > 0 ? t('iv2.again.required', { count: o.required }) : null;
@@ -76,7 +81,7 @@ export function v2Caution(
   const verdicts =
     o.verdicts && o.verdicts > 0 ? t('iv2.again.verdicts', { count: o.verdicts }) : null;
   const unread = o.unread ? t('iv2.again.unread') : null;
-  const text = [unread, left, flagged, drafts, refused, waiting, verdicts, required]
+  const text = [unread, left, flagged, drafts, questions, refused, waiting, verdicts, required]
     .filter((piece): piece is string => piece !== null)
     .join('. ');
   if (text === '') return o.group;

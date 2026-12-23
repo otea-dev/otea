@@ -127,6 +127,8 @@ const NOTE_WHY = {
   not_agent: 'refusal.note.notAgent',
   empty: 'refusal.note.empty',
   not_working: 'refusal.note.notWorking',
+  not_reviewing: 'refusal.note.notReviewing',
+  went: 'refusal.note.went',
   anchor: 'refusal.note.anchor',
   moved: 'refusal.note.moved',
 } as const;

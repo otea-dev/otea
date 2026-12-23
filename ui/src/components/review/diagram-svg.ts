@@ -1,4 +1,7 @@
+import { compareDiagrams, type DiagramDoc } from '../../../../src/core/diagram.ts';
 import { type Diagram, type Drawing, layoutDiagram, parseDiagram } from '../../diagram.ts';
+import { t } from '../../i18n/i18n.ts';
+import { rv } from './words.ts';
 
 // A Mermaid flowchart drawn to an SVG of its own, so it can be looked at as any capture is: zoomed,
 // laid beside the round before, slid over it, marked. The parser and the layout are the product's
@@ -56,11 +59,126 @@ export function changesOf(before: Diagram | undefined, after: Diagram): DiagramC
   };
 }
 
+export type ChangeLine = {
+  key: string;
+  status: 'add' | 'remove' | 'change';
+  // What kind of line it is, before its name («New node»); a change says its fields after it.
+  word?: string;
+  // A renamed box, under the name it had.
+  from?: string;
+  name: string;
+  sub?: string;
+  // The box a note from this line goes on, by its label.
+  pin?: string;
+  // The boxes the change is at, by id.
+  at?: readonly string[];
+};
+
+const STATUS = { added: 'add', removed: 'remove', changed: 'change', moved: 'change' } as const;
+
+// The changes between two versions in lines for the card: one for each that the server, the canvas
+// and `otea show` count (compareDiagrams), so every place gives the same number.
+export function changeLines(was: DiagramDoc, now: DiagramDoc): ChangeLine[] {
+  return compareDiagrams(was, now).map((c): ChangeLine => {
+    if (c.change === 'retitled')
+      return { key: 'title', status: 'change', name: t('live.retitled') };
+    const key = `${c.change}:${c.what}:${c.id}`;
+    const status = STATUS[c.change];
+    const doc = c.change === 'removed' ? was : now;
+    const nameOf = (id: string) => doc.nodes.find((n) => n.id === id)?.label ?? id;
+    let name: string;
+    let at: readonly string[] = [];
+    if (c.what === 'connection') {
+      const e = doc.edges.find((x) => x.id === c.id);
+      name = e ? `${nameOf(e.from)} → ${nameOf(e.to)}${e.label ? ` (${e.label})` : ''}` : c.id;
+      if (e) at = [e.from, e.to];
+    } else if (c.what === 'zone') {
+      name = t('live.zoneNamed', { name: doc.zones.find((z) => z.id === c.id)?.label ?? c.id });
+    } else {
+      name = nameOf(c.id);
+      at = [c.id];
+    }
+    if (c.change === 'added' || c.change === 'removed') {
+      const added = c.change === 'added';
+      return {
+        key,
+        status,
+        name,
+        at,
+        ...(c.what === 'box'
+          ? { word: rv(added ? 'diagram.nodeAdded' : 'diagram.nodeRemoved') }
+          : {}),
+        ...(c.what === 'connection'
+          ? { word: rv(added ? 'diagram.edgeAdded' : 'diagram.edgeRemoved') }
+          : {}),
+        ...(c.what === 'box' && added ? { pin: name } : {}),
+      };
+    }
+    const fields = c.change === 'changed' ? c.fields : [];
+    const renamed = c.what === 'box' ? fields.find((f) => f.field === 'label') : undefined;
+    const sub =
+      c.change === 'moved'
+        ? t('live.field.zone')
+        : fields
+            .filter((f) => f !== renamed)
+            .map((f) => t(`live.field.${f.field as 'label'}`))
+            .join(', ');
+    return {
+      key,
+      status,
+      name,
+      at,
+      ...(renamed?.before === undefined ? {} : { from: renamed.before }),
+      ...(sub ? { sub } : {}),
+      ...(c.what === 'box' ? { pin: name } : {}),
+    };
+  });
+}
+
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// The least a still drawing is shown at, for a box's name (16px) to be read at about 11px; how tall
+// a part of one is drawn; and how tall a whole one may be.
+const STILL_K = 0.7;
+const PART_TALL = 320;
+const WHOLE_TALL = 640;
+
+export type Frame = { x: number; y: number; w: number; h: number };
+
+// The part of a drawing to show in `wide` pixels when the whole could not be read there: around the
+// boxes in `at` (what changed), or around the first of them when they lie too far apart, or at the
+// start of the flow when there are none. None: the whole reads.
+export function partOf(drawing: Drawing, at: readonly string[], wide: number): Frame | undefined {
+  const { width, height, nodes, edges } = drawing;
+  const fit = wide / width;
+  if (fit >= STILL_K && height * fit <= WHOLE_TALL) return undefined;
+  const w = Math.min(width, wide / STILL_K);
+  const h = Math.min(height, PART_TALL / (wide / w));
+  const boxes = at.flatMap((id) => nodes.filter((n) => n.id === id));
+  const left = Math.min(...boxes.map((n) => n.x));
+  const top = Math.min(...boxes.map((n) => n.y));
+  const right = Math.max(...boxes.map((n) => n.x + n.w));
+  const bottom = Math.max(...boxes.map((n) => n.y + n.h));
+  const pointed = new Set(edges.map((e) => e.to));
+  const start = [...nodes.filter((n) => !pointed.has(n.id)), ...nodes].slice(0, 1)[0];
+  const first = boxes[0] ?? start;
+  if (!first) return undefined;
+  const together = boxes.length > 0 && right - left <= w && bottom - top <= h;
+  // At the start, the first box stands at the left; else what is shown stands in the middle.
+  const cx = together
+    ? (left + right) / 2
+    : boxes.length
+      ? first.x + first.w / 2
+      : first.x - 16 + w / 2;
+  const cy = together ? (top + bottom) / 2 : first.y + first.h / 2;
+  const within = (from: number, long: number, all: number) =>
+    Math.max(0, Math.min(all - long, from));
+  return { x: within(cx - w / 2, w, width), y: within(cy - h / 2, h, height), w, h };
+}
+
 // The drawing as SVG text. `added`: node ids (and edge keys) to light as new, `gone`: those that
-// are drawn only because the round before had them.
+// are drawn only because the round before had them. `part`: only that much of it.
 export function svgOf(
   drawing: Drawing,
   mark: {
@@ -69,10 +187,12 @@ export function svgOf(
     edgesAdded?: ReadonlySet<string>;
     edgesGone?: ReadonlySet<string>;
   } = {},
+  part?: Frame,
 ): string {
   const { width, height } = drawing;
+  const seen = part ?? { x: 0, y: 0, w: width, h: height };
   const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width)}" height="${Math.ceil(height)}" viewBox="0 0 ${width} ${height}" font-family="Georgia, 'Times New Roman', serif">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(seen.w)}" height="${Math.ceil(seen.h)}" viewBox="${seen.x} ${seen.y} ${seen.w} ${seen.h}" font-family="Georgia, 'Times New Roman', serif">`,
     '<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>',
     `<rect width="${width}" height="${height}" fill="#faf6ee"/>`,
   ];
