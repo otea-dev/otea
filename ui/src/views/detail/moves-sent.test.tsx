@@ -488,3 +488,67 @@ describe('an answer typed to the agent’s question', () => {
     expect(handed()).toEqual(['second']);
   });
 });
+
+const piece = officialType('review');
+const pieces = {
+  name: 'Piezas',
+  prefix: 'PIE',
+  preset: 'review',
+  types: [piece],
+} as unknown as CollectionView;
+const stepOf = (turn: string) => piece.states.find((s) => s.turn === turn)?.name ?? '';
+const reviewed: ItemView = {
+  ...item,
+  id: 'PIE-1',
+  collection: 'Piezas',
+  type: piece.name,
+  state: stepOf('human'),
+  fields: { brief: 'Un cartel' },
+  events: [
+    {
+      id: 1,
+      type: 'transitioned',
+      actor: { kind: 'agent', name: 'Scout' },
+      at: ago(5),
+      data: { from: stepOf('agent'), to: stepOf('human') },
+    },
+  ],
+  transitions: [
+    { to: 'done', by: 'human-ui', reasonRequired: false, turn: 'none', closes: 'done' },
+  ],
+};
+
+let handedAnew = () => undefined as unknown;
+function Compared() {
+  const [handIn, setHandIn] = useState('first');
+  handedAnew = () => setHandIn('second');
+  return (
+    <ItemSheet
+      item={{ ...reviewed, handIn }}
+      full={false}
+      nav={{ prev: false, next: false }}
+      onNav={() => undefined}
+      onFull={() => undefined}
+      onClose={() => undefined}
+    />
+  );
+}
+
+describe('a note typed beside the rounds compared', () => {
+  it('goes with the hand-in on screen when it was begun', async () => {
+    page = mount(
+      <AppTestProvider value={testApp({ collections: [pieces] })}>
+        <Compared />
+      </AppTestProvider>,
+    );
+    await settle();
+    await typeInto(document.querySelector('.rd-note-input'), 'Bien así.');
+    await act(async () => {
+      handedAnew();
+    });
+    await press(document.querySelector<HTMLButtonElement>('.rd-verdict-actions button'));
+    await settle();
+
+    expect(sent.map((one) => (one.body as { handoff: string }).handoff)).toEqual(['first']);
+  });
+});
