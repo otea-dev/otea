@@ -832,7 +832,7 @@ describe('notes on a phone', () => {
     expect(sendBacks()[0]?.body.notes).toMatchObject([
       { id: 'a', text: 'Falta la cola', anchor: { evidence: 3 } },
     ]);
-    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 0, refused: 0 });
+    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 0, refused: 0, waiting: 0, verdicts: 0 });
   });
 
   it('lists a change to a note that has gone as words not sent, to send or discard', async () => {
@@ -1105,7 +1105,8 @@ describe('a question typed and not sent', () => {
     expect(sendBacks()[0]?.body).toMatchObject({ notes: [{ text: 'Falta el final' }] });
     expect(JSON.stringify(sendBacks()[0]?.body)).not.toContain('¿Por qué?');
     // Kept, and told apart from a note not saved.
-    expect(unsentIn('p1', 'CAM-3')).toEqual({ drafts: 0, refused: 0, questions: 1 });
+    const kept = { drafts: 0, refused: 0, waiting: 0, verdicts: 0, questions: 1 };
+    expect(unsentIn('p1', 'CAM-3')).toEqual(kept);
   });
 });
 
