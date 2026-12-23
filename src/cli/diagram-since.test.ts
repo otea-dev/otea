@@ -474,6 +474,35 @@ describe('the second round of a diagram', () => {
     );
   });
 
+  it.each([
+    ['is reworded', ['reads'], 'api->db', ['deletes']],
+    ['cannot be told from another', ['calls', 'calls'], 'api->db#2', ['calls']],
+  ])(
+    'the look of an arrow that %s goes with a renamed file, kept for its words',
+    async (_, before, dressed, after) => {
+      const flow = async (name: string, said: string[]) => {
+        const arrows = said.map((words) => `  api -->|${words}| db\n`).join('');
+        repo.write(name, `flowchart LR\n  web[Web] --> api[API]\n  db[Database]\n${arrows}`);
+        await ok('attach', id, name);
+        await ok('handoff', id, '--note', name);
+      };
+      await flow('flow.mmd', before);
+      inProject((project) => {
+        dress(project, { [dressed]: { color: 'rose' } });
+        sendBackItem(project, { id, actor: human, channel: 'ui', reason: 'again' });
+      });
+      await ok('claim', id);
+      await flow('flow-r2.mmd', after);
+
+      inProject((project) => {
+        expect(looksOf(project, id, 'flow-r2.mmd').arrows).toEqual({
+          [dressed]: { color: 'rose', words: before[0], among: before.length },
+        });
+        expect(looksOf(project, id, 'flow.mmd').arrows).toEqual({});
+      });
+    },
+  );
+
   // An arrow the person shaped by hand: its path, made for these boxes where they stand.
   const bent: Pick<KeptHand, 'path'> = {
     path: { from: { side: 'r', at: 0 }, to: { side: 'l', at: 0 }, via: [10] },
