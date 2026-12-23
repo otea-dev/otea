@@ -1,5 +1,6 @@
-import { type DiagramChange, type DiagramDoc, pairedEdges } from '../core/diagram.ts';
-import { type IdChange, sinceFacts } from '../core/diagram-since.ts';
+import type { DiagramChange, DiagramDoc } from '../core/diagram.ts';
+import { countedArrow, lookWords, type Made, madeFor, sameArrow } from '../core/diagram-hand.ts';
+import { type IdChange, sameArrows, sinceFacts } from '../core/diagram-since.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
 import { type EvidenceRecord, type ItemRecord, selectEvidence } from '../store/queries.ts';
 import { diagramChains, docOfEvidence, type Files, versionBefore } from './diagrams.ts';
@@ -88,6 +89,45 @@ type Part = 'box' | 'arrow' | 'style';
 type Placed = { x: number; y: number; at: string; surface: string | null };
 type Dressed = { look: string; at: string; surface: string | null };
 
+type Words = { words?: string; among?: number };
+// `made` and `makes`: the words kept with a look of the arrow, in the earlier version and the new.
+type Move = { part: Part; from: string; to: string; made?: Words; makes?: Words };
+
+// An arrow's look under its new id, with the words of the arrow there; none where the row was kept
+// for another arrow than the one moving.
+function relooked(row: Dressed, { made, makes }: Move): Dressed | undefined {
+  const { words, among, ...look } = JSON.parse(row.look) as Words & Record<string, unknown>;
+  if (words !== undefined && made?.words !== undefined)
+    if (words !== made.words || among !== made.among) return undefined;
+  return { ...row, look: JSON.stringify({ ...look, ...makes }) };
+}
+
+// A look kept before looks had their arrow's words takes those of the arrow it was on in the version
+// handed in, so it is given to no other.
+function stampLooks(
+  project: Project,
+  itemId: string,
+  file: string,
+  doc: DiagramDoc,
+  until: string,
+): void {
+  const rows = project.db
+    .prepare(
+      "SELECT target, look FROM diagram_look WHERE item_id = ? AND file = ? AND part = 'arrow' AND at <= ?",
+    )
+    .all(itemId, file, until) as unknown as { target: string; look: string }[];
+  const made = madeFor(doc.edges);
+  const write = project.db.prepare(
+    "UPDATE diagram_look SET look = ? WHERE item_id = ? AND file = ? AND part = 'arrow' AND target = ?",
+  );
+  for (const { target, look } of rows) {
+    const arrow = made.get(target);
+    const stored = JSON.parse(look) as Words;
+    if (!arrow || stored.words !== undefined || !countedArrow(target, arrow.ends)) continue;
+    write.run(JSON.stringify({ ...stored, ...lookWords(target, arrow) }), itemId, file, target);
+  }
+}
+
 // What the person did to a box is kept by its id: a box followed to another takes its place and its
 // looks, and an arrow named after it its own. Under one file name the earlier rows stay, for the
 // earlier versions; under a new name they move to it, so the old name used again starts clean. A
@@ -98,7 +138,7 @@ function carry(
   itemId: string,
   // The name in the round before and the name now.
   [was, file]: readonly [string, string],
-  moves: readonly { part: Part; from: string; to: string }[],
+  moves: readonly Move[],
   // The ids of the earlier version, and when it was attached, the new one was and it was handed in.
   {
     had,
@@ -107,7 +147,10 @@ function carry(
     handed,
   }: { had: ReadonlySet<string>; since: string; drawn: string; handed: string },
 ): void {
-  const due = moves.filter(({ from, to }) => was !== file || from !== to);
+  const due = moves.filter(
+    ({ from, to, made, makes }) =>
+      was !== file || from !== to || made?.words !== makes?.words || made?.among !== makes?.among,
+  );
   if (due.length === 0) return;
   // Under one name, a row made since the new drawing is on it already: no earlier one to take.
   const until = was === file ? drawn : '9999';
@@ -118,13 +161,18 @@ function carry(
     'SELECT look, at, surface FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
   );
   // Every row is read before any is written: two arrows that swapped their lines swap their looks.
-  const rows = due.map(({ part, from, to }) => ({
-    part,
-    to,
-    place:
-      part === 'box' ? (placed.get(itemId, was, from, until) as Placed | undefined) : undefined,
-    look: dressed.get(itemId, was, part, from, until) as Dressed | undefined,
-  }));
+  const rows = due.map((move) => {
+    const { part, from, to } = move;
+    const look = dressed.get(itemId, was, part, from, until) as Dressed | undefined;
+    return {
+      part,
+      from,
+      to,
+      place:
+        part === 'box' ? (placed.get(itemId, was, from, until) as Placed | undefined) : undefined,
+      look: look && part === 'arrow' ? relooked(look, move) : look,
+    };
+  });
   // An id that was another's in the earlier version loses what was that one's.
   const vacate = project.db.prepare(
     'DELETE FROM diagram_look WHERE item_id = ? AND file = ? AND part = ? AND target = ? AND at <= ?',
@@ -160,9 +208,130 @@ function carry(
     }
     if (row.look) look.run(itemId, file, part, to, row.look.look, row.look.at, row.look.surface);
   }
+  if (was === file) return;
+  // A look that went with no arrow (its words changed, or it cannot be told from another) takes the
+  // new name under its own id, where no other look is: its words keep it off every other arrow.
+  const went = new Set(rows.flatMap((row) => (row.part === 'arrow' && row.look ? [row.from] : [])));
+  const left = project.db
+    .prepare(
+      "SELECT target, look, at, surface FROM diagram_look WHERE item_id = ? AND file = ? AND part = 'arrow'",
+    )
+    .all(itemId, was) as unknown as (Dressed & { target: string })[];
+  const stay = project.db.prepare(
+    `INSERT INTO diagram_look (item_id, file, part, target, look, at, surface)
+       VALUES (?, ?, 'arrow', ?, ?, ?, ?)
+       ON CONFLICT (item_id, file, part, target) DO NOTHING`,
+  );
+  for (const { target, look, at, surface } of left) {
+    // One with no words, on no arrow of the earlier version, would follow its place in the file.
+    const kept = had.has(`arrow ${target}`) || (JSON.parse(look) as Words).words !== undefined;
+    if (kept && !went.has(target)) stay.run(itemId, file, target, look, at, surface);
+  }
+  for (const table of tables)
+    project.db.prepare(`DELETE FROM ${table} WHERE item_id = ? AND file = ?`).run(itemId, was);
+}
+
+type Shaped = {
+  edge_id: string;
+  from_node: string;
+  to_node: string;
+  words: string;
+  among: number;
+  from_x: number;
+  from_y: number;
+  to_x: number;
+  to_y: number;
+  hand: string;
+  at: string;
+  surface: string | null;
+};
+
+// The arrows shaped by hand go with their arrows while those still join the same boxes: the arrow's
+// id and what the shape was made for become the new version's; where the boxes stood stays, as their
+// places go with them. A shape that did not fit the earlier arrow at its id, or whose arrow now
+// joins other boxes or cannot be told, is left as it was made, so the page sets it aside.
+function carryShapes(
+  project: Project,
+  itemId: string,
+  [was, file]: readonly [string, string],
+  // The earlier version, the same with the followed boxes under their new ids, and the new one.
+  { before, renamed, now }: { before: DiagramDoc; renamed: DiagramDoc; now: DiagramDoc },
+  drawn: string,
+): void {
+  const rows = project.db
+    .prepare('SELECT * FROM diagram_path WHERE item_id = ? AND file = ? AND at <= ?')
+    // Under one name, a shape made since the new drawing is on it already.
+    .all(itemId, was, was === file ? drawn : '9999') as unknown as Shaped[];
+  const pairs = sameArrows(renamed, now);
+  const [made, makes] = [madeFor(before.edges), madeFor(now.edges)];
+  const moved = rows.map((row) => {
+    const at = before.edges.findIndex(({ id }) => id === row.edge_id);
+    const fitted = made.get(row.edge_id);
+    const arrow = renamed.edges[at];
+    const is = arrow && pairs.get(arrow);
+    const shaped: Made = {
+      ends: [row.from_node, row.to_node],
+      words: row.words,
+      among: row.among,
+    };
+    const next = is && makes.get(is.id);
+    if (!fitted || !is || !next || is.from !== arrow.from || is.to !== arrow.to)
+      return { from: row, to: row };
+    if (!sameArrow(row.edge_id, shaped, fitted)) return { from: row, to: row };
+    const [from_node, to_node] = next.ends;
+    const { words, among } = next;
+    return { from: row, to: { ...row, edge_id: is.id, from_node, to_node, words, among } };
+  });
+  const changed = moved.filter(({ from, to }) => to !== from);
+  const drop = project.db.prepare(
+    'DELETE FROM diagram_path WHERE item_id = ? AND file = ? AND edge_id = ?',
+  );
+  if (was === file) {
+    // An id another arrow holds now keeps nothing of the one that left it; one no arrow holds keeps
+    // its shape for the earlier versions.
+    for (const { from, to } of changed)
+      if (from.edge_id !== to.edge_id && makes.has(from.edge_id))
+        drop.run(itemId, was, from.edge_id);
+  } else {
+    // A new name that had shapes from before this drawing had them for another diagram.
+    project.db
+      .prepare('DELETE FROM diagram_path WHERE item_id = ? AND file = ? AND at <= ?')
+      .run(itemId, file, drawn);
+  }
+  const put = project.db.prepare(
+    `INSERT INTO diagram_path (item_id, file, edge_id, from_node, to_node, words, among,
+       from_x, from_y, to_x, to_y, hand, at, surface)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (item_id, file, edge_id)
+     DO UPDATE SET from_node = excluded.from_node, to_node = excluded.to_node,
+       words = excluded.words, among = excluded.among, from_x = excluded.from_x,
+       from_y = excluded.from_y, to_x = excluded.to_x, to_y = excluded.to_y,
+       hand = excluded.hand, at = excluded.at, surface = excluded.surface
+     WHERE diagram_path.at <= ?`,
+  );
+  // Under a new name they all move, the ones that fit written over the ones left as they were.
+  const writes =
+    was === file ? changed : [...moved.filter(({ from, to }) => to === from), ...changed];
+  for (const { to } of writes)
+    put.run(
+      itemId,
+      file,
+      to.edge_id,
+      to.from_node,
+      to.to_node,
+      to.words,
+      to.among,
+      to.from_x,
+      to.from_y,
+      to.to_x,
+      to.to_y,
+      to.hand,
+      to.at,
+      to.surface,
+      drawn,
+    );
   if (was !== file)
-    for (const table of tables)
-      project.db.prepare(`DELETE FROM ${table} WHERE item_id = ? AND file = ?`).run(itemId, was);
+    project.db.prepare('DELETE FROM diagram_path WHERE item_id = ? AND file = ?').run(itemId, was);
 }
 
 // What the newest version of one name did to the one of the round before.
@@ -270,7 +439,15 @@ export function carryToHanded(project: Project, itemId: string): void {
       const facts = sinceFacts(was, now);
       const followed = new Map(facts.followed.map(({ from, to }) => [from, to]));
       // A Mermaid arrow's id is made of its ends, and another format names its arrows its own way.
-      const arrows = pairedEdges(facts.was, now);
+      const arrows = sameArrows(facts.was, now);
+      const [made, makes] = [madeFor(was.edges), madeFor(now.edges)];
+      stampLooks(
+        project,
+        item.id,
+        earlier.filename,
+        was,
+        earlier.filename === newest.filename ? newest.createdAt : '9999',
+      );
       carry(
         project,
         item.id,
@@ -281,10 +458,21 @@ export function carryToHanded(project: Project, itemId: string): void {
             from: id,
             to: followed.get(id) ?? id,
           })),
-          ...was.edges.flatMap(({ id }, at) => {
+          ...was.edges.flatMap(({ id }, at): Move[] => {
             const renamed = facts.was.edges[at];
             const to = renamed && arrows.get(renamed)?.id;
-            return to === undefined ? [] : [{ part: 'arrow' as const, from: id, to }];
+            const [before, after] = [made.get(id), to === undefined ? undefined : makes.get(to)];
+            return to === undefined || !before || !after
+              ? []
+              : [
+                  {
+                    part: 'arrow',
+                    from: id,
+                    to,
+                    made: lookWords(id, before),
+                    makes: lookWords(to, after),
+                  },
+                ];
           }),
           // How the whole diagram looks.
           { part: 'style' as const, from: '', to: '' },
@@ -298,6 +486,13 @@ export function carryToHanded(project: Project, itemId: string): void {
           drawn: newest.createdAt,
           handed: last.endedAt,
         },
+      );
+      carryShapes(
+        project,
+        item.id,
+        [earlier.filename, newest.filename],
+        { before: was, renamed: facts.was, now },
+        newest.createdAt,
       );
     }
     project.db.exec('RELEASE diagram_carry');

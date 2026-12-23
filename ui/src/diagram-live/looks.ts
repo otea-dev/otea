@@ -7,6 +7,7 @@
 // A look belongs to the person as the arrangement does: it is never a proposal, a note or a change
 // between rounds.
 
+import { lookFits, lookWords, type Made } from '../../../src/core/diagram-hand.ts';
 import {
   type ArrowLook,
   type BoxLook,
@@ -120,6 +121,33 @@ export function dressArrow(
 export const lookOn = <T>(of: Readonly<Record<string, T>>, id: string): T | undefined =>
   Object.hasOwn(of, id) ? of[id] : undefined;
 
+// The arrow looks that are those of the arrows the file has at their ids: one kept for another
+// arrow is left out, neither drawn nor built on.
+export const fittingLooks = (
+  of: Readonly<Record<string, ArrowLook>>,
+  arrows: ReadonlyMap<string, Made>,
+): Record<string, ArrowLook> =>
+  Object.fromEntries(
+    Object.entries(of).filter(([id, look]) => {
+      const arrow = arrows.get(id);
+      return !arrow || lookFits(id, look, arrow);
+    }),
+  );
+
+// The arrows just given a look, with the words of each kept beside it.
+export function withWords(
+  of: Record<string, ArrowLook>,
+  ids: readonly string[],
+  arrows: ReadonlyMap<string, Made>,
+): Record<string, ArrowLook> {
+  const stamped = ids.flatMap((id): [string, ArrowLook][] => {
+    const look = lookOn(of, id);
+    const arrow = arrows.get(id);
+    return look && arrow ? [[id, { ...look, ...lookWords(id, arrow) }]] : [];
+  });
+  return Object.fromEntries([...Object.entries(of), ...stamped]);
+}
+
 // The same change on several at once. A value of `undefined` takes that choice away, so the box
 // goes back to what the file or its kind say.
 export function withLook<T extends BoxLook | ArrowLook>(
@@ -131,7 +159,8 @@ export function withLook<T extends BoxLook | ArrowLook>(
   for (const id of ids) {
     const look = { ...lookOn(next, id), ...change } as Record<string, unknown>;
     for (const key of Object.keys(look)) if (look[key] === undefined) delete look[key];
-    if (Object.keys(look).length)
+    // The words an arrow's look was chosen for are no choice of their own.
+    if (Object.keys(look).some((key) => key !== 'words' && key !== 'among'))
       Object.defineProperty(next, id, {
         value: look as T,
         enumerable: true,
