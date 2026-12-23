@@ -77,6 +77,41 @@ describe.skipIf(!existsSync(templates))('the installer’s hold on the template'
     );
   });
 
+  // Run from the install folder, the uninstaller of an update cannot move its own file and must let
+  // that one failure pass. The template compares the file's path under that folder, which starts
+  // with a backslash, against the bare file name, so ours adds the backslash in the uninstaller.
+  it('lets the uninstaller run from the install folder recognise its own file', () => {
+    const removal = lines(join(templates, 'uninstaller.nsh'));
+    const start = removal.indexOf('Function un.atomicRMDir');
+    const top = removal.indexOf(
+      'Call un.atomicRMDir',
+      removal.indexOf('CreateDirectory "$PLUGINSDIR\\old-install"'),
+    );
+    expect(removal.slice(top - 1, top)).toEqual(['Push ""']);
+    const walk = removal.slice(start, removal.indexOf('FunctionEnd', start));
+    expect(walk).toContain('Rename "$INSTDIR$R0\\$R2" "$PLUGINSDIR\\old-install$R0\\$R2"');
+    expect(walk).toContain(`StrCmp "$R0\\$R2" "\${UNINSTALL_FILENAME}" 0 +2`);
+    expect(lines(join(templates, 'common.nsh'))).toContain(
+      `!define UNINSTALL_FILENAME "Uninstall \${PRODUCT_FILENAME}.exe"`,
+    );
+    // Nothing else the uninstaller is built from reads the name: the other readers write the file.
+    const reads = removal.filter((line) => line.includes('UNINSTALL_FILENAME'));
+    expect(reads).toHaveLength(1);
+    // Ours comes after the template's define and before the code that compares.
+    const script = lines(join(templates, 'installer.nsi'));
+    const header = script.indexOf('!insertmacro customHeader');
+    expect(header).toBeGreaterThan(script.indexOf('!include "common.nsh"'));
+    expect(script.indexOf('!include "uninstaller.nsh"')).toBeGreaterThan(header);
+    const macro = between(ours(), '!macro customHeader', '!macroend');
+    const open = macro.indexOf('!ifdef BUILD_UNINSTALLER');
+    expect(macro.slice(open, open + 4)).toEqual([
+      '!ifdef BUILD_UNINSTALLER',
+      '!undef UNINSTALL_FILENAME',
+      `!define UNINSTALL_FILENAME "\\Uninstall \${PRODUCT_FILENAME}.exe"`,
+      '!endif',
+    ]);
+  });
+
   it('brings in what the template leaves out when the macro is defined', () => {
     const left = between(once(), '!ifmacrondef customCheckAppRunning', '!endif');
     expect(left).toEqual(['!include "getProcessInfo.nsh"', 'Var pid']);
