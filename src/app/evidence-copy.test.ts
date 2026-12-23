@@ -193,6 +193,17 @@ describe('a stored file that is no longer the one handed in', () => {
     expect(served(first.id)).toBe('round one');
   });
 
+  it('leaves no link of an older version where it was asked for', () => {
+    const first = attach('round one');
+    const path = join(project.dataDir, 'files', String(first.id), 'art.png');
+    mkdirSync(dirname(path), { recursive: true });
+    linkSync(evidenceFile(project.dataDir, first.sha256), path);
+    change(first.sha256);
+
+    expect(evidenceReadPath(project.dataDir, first)).toBeUndefined();
+    expect(existsSync(path)).toBe(false);
+  });
+
   it('is not handed in: the agent is told which file, and attaching it again is enough', () => {
     const first = attach('round one');
     change(first.sha256);
