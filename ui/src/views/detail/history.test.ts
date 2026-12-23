@@ -432,6 +432,16 @@ describe('what was written or done for you, never as you', () => {
     expect(line).toMatchObject({ text: 'Attached otea-branch-abc1234.diff', who: 'Otea' });
     expect(line?.dot).toBe('agent');
   });
+
+  it('says Otea computed the same diff as a file that was there, not you nor the agent', () => {
+    const [line] = historyOf(
+      [ev('evidence_computed', otea, { filename: 'changes.diff', evidenceId: 3 }, 5)],
+      bug,
+      word,
+      NOW,
+    );
+    expect(line).toMatchObject({ text: 'Computed the same diff as changes.diff', who: 'Otea' });
+  });
 });
 
 describe('a step deleted since', () => {

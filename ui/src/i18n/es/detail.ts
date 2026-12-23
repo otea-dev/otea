@@ -765,6 +765,7 @@ export const detail = {
   'sheet.h.unaside.resume': 'lo retomaste',
   'sheet.h.attached': 'Adjuntó {file}',
   'sheet.h.detached': 'Quitó {file}, adjuntado por error',
+  'sheet.h.computed': 'Calculó el mismo diff que {file}',
   'sheet.h.proved': 'Probó «{point}» en {part} con {proof}',
   'sheet.h.unproved':
     '«{point}» de {part} queda sin prueba: {file} cambió y el archivo nuevo no lo muestra',

@@ -217,23 +217,27 @@ async function landedFiles(
       };
 }
 
-// The patch of the work handed off, as git has it whatever the person's config says.
+// The arguments of a patch Otea computes, whatever the person's git config says. The diff the review
+// reads and the one `handoff --commit` attaches are both made with them, so the same work gives the
+// same bytes and is kept once.
+export const patchArgs = (range: readonly string[], context: number): string[] => [
+  '-c',
+  'core.quotePath=false',
+  '-c',
+  'diff.mnemonicPrefix=false',
+  'diff',
+  '--no-renames',
+  '--no-ext-diff',
+  '--no-color',
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
+  `-U${context}`,
+  ...range,
+];
+
+// The patch of the work handed off.
 function landedPatch(cwd: string, { range }: Landed, context: number): Promise<string | undefined> {
-  return gitPaths(
-    cwd,
-    '-c',
-    'core.quotePath=false',
-    '-c',
-    'diff.mnemonicPrefix=false',
-    'diff',
-    '--no-renames',
-    '--no-ext-diff',
-    '--no-color',
-    '--src-prefix=a/',
-    '--dst-prefix=b/',
-    `-U${context}`,
-    ...range,
-  );
+  return gitPaths(cwd, ...patchArgs(range, context));
 }
 
 // The lines the work handed off changes, as `changedLines` has them for an attached diff.

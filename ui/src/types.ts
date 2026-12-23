@@ -216,6 +216,8 @@ export type Evidence = {
   channel: string;
   // When the file was freed to save disk space: the entry stands, the file is away.
   freedAt?: string;
+  // Otea computed these same bytes as the branch's diff and kept no second file.
+  computed?: { range: string; branch: string };
   // While the freed file waits in the trash: the days of use it has left there.
   trashDaysLeft?: number;
   // What the person marked on the picture, their notes as typed.

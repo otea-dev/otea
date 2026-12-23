@@ -20,6 +20,10 @@ export function captionOf(caption: string): string {
 export function FileMeta({ evidence }: { evidence: Evidence }) {
   const fileUrl = useFileUrl();
   const marked = useMarkWord()(evidence);
+  const { computed } = evidence;
+  // The caption `handoff --commit` writes says what the line under it says: once is enough.
+  const caption =
+    computed && evidence.caption?.endsWith(', as Otea computed it') ? null : evidence.caption;
   return (
     <>
       <p className="ev-meta">
@@ -27,7 +31,8 @@ export function FileMeta({ evidence }: { evidence: Evidence }) {
           {evidence.filename}
         </a>
         {marked ? <span className={`ev-mk ${marked.mark}`}>{marked.word}</span> : null}
-        {evidence.caption ? <span className="t-small">{captionOf(evidence.caption)}</span> : null}
+        {caption ? <span className="t-small">{captionOf(caption)}</span> : null}
+        {computed ? <span className="t-small">{t('evidence.branchCaption', computed)}</span> : null}
       </p>
       {evidence.marks ? <MarkNotes marks={evidence.marks} name={evidence.filename} /> : null}
       <MarksSeen evidence={evidence} />

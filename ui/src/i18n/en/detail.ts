@@ -764,6 +764,7 @@ export const detail = {
   'sheet.h.unaside.resume': 'you took it up again',
   'sheet.h.attached': 'Attached {file}',
   'sheet.h.detached': 'Took back {file}, attached by mistake',
+  'sheet.h.computed': 'Computed the same diff as {file}',
   'sheet.h.proved': 'Proved “{point}” in {part} with {proof}',
   'sheet.h.unproved':
     '“{point}” in {part} is left without proof: {file} was changed, and the new file does not show it',
