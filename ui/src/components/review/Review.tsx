@@ -708,7 +708,9 @@ function Shell({
       const target = e.target as HTMLElement;
       if (
         e.defaultPrevented ||
+        // What is written in, and what dictation shows (its window, its strip), keeps its keys.
         target.closest?.('input, textarea, select, [contenteditable], [role="slider"]') ||
+        target.closest?.('.rv-composer, .vc-pop, .vc-sheet, .vc-strip') ||
         composing() ||
         e.metaKey ||
         e.ctrlKey ||
@@ -792,6 +794,7 @@ function Shell({
     <div className="rv-writing">
       <NoteBox
         key={writingKey}
+        name={`review-note:${itemId}:${writingKey}`}
         onDraft={(text) =>
           keepDrafts((all_) => {
             const on = evidence.find((e) => e.id === writing.evidence);

@@ -88,6 +88,8 @@ export function holdTab(root: () => HTMLElement | null): () => void {
   const tab = (event: KeyboardEvent) => {
     const node = root();
     if (!node || event.defaultPrevented) return;
+    // A window opened from the review hangs from the layer, outside it: it keeps its own Tab.
+    if (document.activeElement?.closest('.layer [role="dialog"]')) return;
     onDialogTab(node, event, document.querySelector<HTMLElement>('.toast'));
   };
   document.addEventListener('keydown', tab);
