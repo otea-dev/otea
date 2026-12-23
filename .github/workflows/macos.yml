@@ -92,8 +92,13 @@ jobs:
           git fetch --depth=1 origin +main:refs/remotes/origin/main
           node .github/scripts/check-whats-new.mjs --take
       - run: npm ci
+      # A step runs in the process group of the runner itself, so a signal to the group, from a test
+      # or from what it tests, would end the runner too: the job is then only «lost», with no log.
+      # Job control (set -m) gives the tests a group of their own, so the step fails and says where.
       - timeout-minutes: 50
-        run: npx vitest run --project "$PROJECT" --shard="$SHARD/2"
+        run: |
+          set -m
+          npx vitest run --project "$PROJECT" --shard="$SHARD/2"
       - name: Try the packed package
         if: matrix.part == 'unit 2 of 2'
         run: |
