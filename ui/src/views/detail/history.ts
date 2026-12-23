@@ -8,7 +8,7 @@ import {
   type NoteEvent,
   notesOf,
 } from '../../../../src/core/board/notes.ts';
-import { POINT_PROVED } from '../../../../src/core/board/proofs.ts';
+import { POINT_PROVED, POINT_UNPROVED } from '../../../../src/core/board/proofs.ts';
 import {
   legacyAsks,
   QUESTION_ANSWERED,
@@ -354,6 +354,17 @@ export function historyOf(
           point: fieldWords.value(part, String(e.data.point ?? '')),
           part: fieldWords.field(part),
           proof,
+        }),
+      };
+    }
+    // Its proof rested on a file that changed, and the one attached in its place does not show it.
+    if (e.type === POINT_UNPROVED) {
+      return {
+        ...base,
+        text: t('sheet.h.unproved', {
+          point: fieldWords.value(String(e.data.part ?? ''), String(e.data.point ?? '')),
+          part: fieldWords.field(String(e.data.part ?? '')),
+          file: String(e.data.file ?? ''),
         }),
       };
     }

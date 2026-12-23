@@ -18,7 +18,18 @@ import {
 // person's act stays theirs.
 
 export type ReviewNotice = {
-  key: 'diff' | 'advice' | 'carried' | 'nochange' | 'nochecks' | 'flaky' | 'edits' | 'deps';
+  key:
+    | 'altered'
+    | 'diff'
+    | 'advice'
+    | 'carried'
+    | 'nochange'
+    | 'nochecks'
+    | 'flaky'
+    | 'edits'
+    | 'deps';
+  // The files a page that draws this notice has told the person about (ReviewNotices).
+  shows?: { item: string; files: readonly number[] };
   // The notice's own address on the page (every advice is one, the button is described by all).
   id: string;
   // Advice: whether it recommends sending the item back or only doubts it.
@@ -79,7 +90,12 @@ type NoChecksNotice = {
   manual?: readonly string[];
 };
 
+// The files of the round under review that are no longer the ones handed in (the server's reading).
+type Altered = readonly { id: number; filename: string }[];
+
 export function reviewNotices(o: {
+  item?: string | undefined;
+  altered?: Altered | undefined;
   advice?: readonly Advice[] | undefined;
   carried?: readonly Carried[] | undefined;
   // Why the delivery changes no code, as its handoff said.
@@ -93,6 +109,15 @@ export function reviewNotices(o: {
   now: number;
 }): ReviewNotice[] {
   const notices: ReviewNotice[] = [];
+  // First, what the person would approve without having seen.
+  if (o.item !== undefined && o.altered && o.altered.length > 0)
+    notices.push({
+      key: 'altered',
+      id: 'altered',
+      text: t('rvn.altered', { files: o.altered.map(({ filename }) => filename).join(', ') }),
+      detail: [],
+      shows: { item: o.item, files: o.altered.map(({ id }) => id) },
+    });
   // Every agent's advice, in the order the server gives (the assistant's first): none stands for
   // another.
   for (const [at, advice] of (o.advice ?? []).entries()) {
@@ -174,6 +199,7 @@ export function useReviewNotices(
   item: {
     id: string;
     updatedAt: string;
+    altered?: Altered | undefined;
     advice?: readonly Advice[] | undefined;
     carried?: readonly Carried[] | undefined;
     noChange?: { why: string; by: string } | undefined;
@@ -187,6 +213,8 @@ export function useReviewNotices(
   const files = useDiffFiles(item.id, branch, item.updatedAt);
   return reviewNotices({
     now,
+    item: item.id,
+    altered: item.altered,
     advice: item.advice,
     carried: item.carried,
     noChange: item.noChange,

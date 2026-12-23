@@ -114,6 +114,24 @@ describe('otea projects delete / restore', () => {
     expect(keptProjects(process.env)).toEqual([]);
   });
 
+  it('takes the read copies of files with the project: restored, the path holds the file; deleted, none stays', async () => {
+    const { id, name, dataDir } = await json(repo.dir, 'projects', 'current');
+    const agent = cliAt(repo.dir, { OTEA_AGENT: 'claude' });
+    declareProfiles(repo.dir, 'claude');
+    repo.write('run.log', 'as attached\n');
+    await agent('attach', 'TASKS-1', 'run.log');
+    const shown = async () => (await json(repo.dir, 'show', 'TASKS-1')).evidence[0].path as string;
+    writeFileSync(await shown(), 'edited\n');
+
+    await json(repo.dir, 'projects', 'delete', id);
+    expect(existsSync(dataDir)).toBe(false);
+    await json(repo.dir, 'projects', 'restore', id);
+    expect(readFileSync(await shown(), 'utf8')).toBe('as attached\n');
+
+    await json(repo.dir, 'projects', 'delete', id, '--now', '--name', name);
+    expect(existsSync(dataDir) || existsSync(join(home(), 'trash', id))).toBe(false);
+  });
+
   it('delete --now needs the project name, and leaves no trace of the id in the home', async () => {
     const { id, name } = await json(repo.dir, 'projects', 'current');
     expect(tracesOf(id).length).toBeGreaterThan(0);

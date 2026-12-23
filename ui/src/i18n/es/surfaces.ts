@@ -328,7 +328,7 @@ export const surfaces = {
   'space.confirm.now': 'Ahora pasan a la papelera {size} en {files}, de {items}.',
   'space.confirm.nothing': 'Ahora no hay nada que liberar.',
   'space.confirm.previews':
-    'Las vistas previas ({size}) se quitan enseguida; se vuelven a hacer cuando alguien abra el archivo.',
+    'Las vistas previas y las copias hechas para leer los archivos ({size}) se quitan enseguida; se vuelven a hacer cuando hacen falta.',
   'space.confirm.later':
     'Desde ahora, cada ítem cerrado libera sus archivos pesados cuando pasa ese plazo.',
   'space.confirm.trash':

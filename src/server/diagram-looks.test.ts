@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -60,11 +61,9 @@ describe('a diagram’s looks, over the API', () => {
     ).looks;
 
   let dataDir: string;
-  let versions = 0;
-
+  // Stored under their hash, or they would not be the files handed in.
   const attach = (filename: string, source: string) => {
-    versions += 1;
-    const sha256 = String(versions).padStart(64, '0');
+    const sha256 = createHash('sha256').update(source).digest('hex');
     mkdirSync(evidenceDir(dataDir), { recursive: true });
     writeFileSync(evidenceFile(dataDir, sha256), source);
     insertEvidence(project.db, {

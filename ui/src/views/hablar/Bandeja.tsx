@@ -8,6 +8,7 @@ import {
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { type BandejaEntry, isDone, ordered, stateKey } from '../../bandeja.ts';
+import { StoredPicture } from '../../components/evidence/StoredPicture.tsx';
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { isImage } from '../../intake-files.ts';
@@ -43,7 +44,7 @@ function Files({ entry }: { entry: BandejaEntry }) {
         <li key={file.id}>
           <a href={bandejaFileUrl(file.id)} target="_blank" rel="noreferrer">
             {isImage(file.name) ? (
-              <img src={bandejaFileUrl(file.id)} alt={file.name} loading="lazy" />
+              <StoredPicture src={bandejaFileUrl(file.id)} alt={file.name} loading="lazy" />
             ) : (
               <span className="bn-fname">{file.name}</span>
             )}

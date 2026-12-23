@@ -22,4 +22,6 @@ export type Context = {
   // checkout has them, anything else says nothing about overlap.
   changed?: FilesChanged;
   stamp?: BranchStamp;
+  // Where the project's stored files are; a context with none has no file to look at.
+  dataDir?: string;
 };
