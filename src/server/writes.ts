@@ -283,12 +283,18 @@ export async function createRequest(c: Context): Promise<CreateRequest> {
 }
 
 const Places = z.array(
-  z.object({ role: z.enum(EVIDENCE_ROLES).optional(), module: z.string().min(1).optional() }),
+  z.object({
+    role: z.enum(EVIDENCE_ROLES).optional(),
+    module: z.string().min(1).optional(),
+    // The person's marks on this picture: checked against the file (core/marks.ts).
+    marks: z.unknown().optional(),
+  }),
 );
 
 // Files the person adds to an item that exists (ONB-18), as a form: each file in a "file" part,
-// and optionally where each goes, as JSON in an "evidence" part (one entry per file, in order).
-export async function attachRequest(c: Context): Promise<Omit<SentFile, 'marks'>[]> {
+// and optionally where each goes and what is marked on it, as JSON in an "evidence" part (one
+// entry per file, in order).
+export async function attachRequest(c: Context): Promise<SentFile[]> {
   const invalid = (detail: string) => new RejectedRequest(400, 'invalid_body', detail);
   if (mediaOf(c.req.header('content-type')) !== FORM_TYPE) {
     throw invalid('Send the files as a form, each in a "file" part');
@@ -313,6 +319,7 @@ export async function attachRequest(c: Context): Promise<Omit<SentFile, 'marks'>
       throw invalid('Expected "evidence" as [{"role"?: string, "module"?: string}]');
     places = parsed.data;
   }
+  if (places.length > files.length) throw invalid('Each evidence entry needs its file part');
   return Promise.all(files.map((one, at) => fileOf(one, places[at])));
 }
 
