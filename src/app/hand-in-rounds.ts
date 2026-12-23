@@ -16,19 +16,28 @@ import { type LiveBoard, liveBoardOf } from './next.ts';
 // The rounds of an item as the desk reads them (core/rounds.ts), over what the store holds: the one
 // reading the hand-in and the marks of a review share. On a board they are the rounds of the step
 // the item is on, or of the last one handed off once it is closed.
-export function roundsOfItem(ctx: Context, item: ItemRecord): Round<EvidenceRecord>[] {
+export function roundsOfItem(
+  ctx: Context,
+  item: ItemRecord,
+  // `last`: the rounds of the last step handed off, also when the item has moved past it.
+  of: 'current' | 'last' = 'current',
+): Round<EvidenceRecord>[] {
   return roundsOf(
     selectEvents(ctx.db, item.id),
     selectEvidence(ctx.db, item.id),
     typeOfItem(ctx, item).workflow.states,
-    boardRounds(item, liveBoardOf(ctx, item.collection)),
+    boardRounds(item, liveBoardOf(ctx, item.collection), of),
   );
 }
 
-const boardRounds = (item: ItemRecord, live: LiveBoard | undefined) => {
+const boardRounds = (
+  item: ItemRecord,
+  live: LiveBoard | undefined,
+  of: 'current' | 'last' = 'current',
+) => {
   if (!live) return undefined;
   const at = positionOf(item.state);
-  return { def: live.def, ...(isClosed(at) ? {} : { step: at.step }) };
+  return { def: live.def, ...(isClosed(at) || of === 'last' ? {} : { step: at.step }) };
 };
 
 // What tells one hand-off from another: its step and the event that made it; before any, on a
