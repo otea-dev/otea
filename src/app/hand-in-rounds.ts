@@ -8,6 +8,7 @@ import {
 } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
+import { isChanged } from './evidence.ts';
 import { liveBoardOf } from './next.ts';
 
 // The rounds of an item as the desk reads them (core/rounds.ts), over what the store holds: the one
@@ -32,6 +33,23 @@ export const handInId = (round: Round<EvidenceRecord> | undefined): string =>
 
 export function handInIdOf(ctx: Context, item: ItemRecord): string {
   return handInId(roundsOfItem(ctx, item).at(-1));
+}
+
+// The files of the round under review that are no longer the ones handed in (app/evidence.ts). The
+// round is the one the page draws: the newest one handed in once there are several, else every file
+// of the item.
+export function changedUnderReview(
+  ctx: Context,
+  item: ItemRecord,
+): { id: number; filename: string }[] {
+  const { dataDir } = ctx;
+  if (dataDir === undefined) return [];
+  const rounds = roundsOfItem(ctx, item);
+  const files =
+    rounds.length < 2 ? selectEvidence(ctx.db, item.id) : (rounds.at(-1)?.evidence ?? []);
+  return files
+    .filter((file) => isChanged(dataDir, file))
+    .map(({ id, filename }) => ({ id, filename }));
 }
 
 // The round a review is on: the newest one handed in (1 before any).

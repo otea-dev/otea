@@ -74,6 +74,7 @@ import {
   setGuideOn,
 } from '../app/guide-state.ts';
 import { handInOf } from '../app/hand-in.ts';
+import { changedUnderReview } from '../app/hand-in-rounds.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import {
   createItem,
@@ -1291,6 +1292,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           landsAfter?: { first: string; text: string; overlap?: true };
           fromMessages?: FromMessage[];
           fromBandeja?: FromBandeja;
+          altered?: { id: number; filename: string }[];
         };
         try {
           item = showItem(project, id, HUMAN_IN_UI);
@@ -1327,6 +1329,12 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         // The page draws no file that is not the one handed in: it says so (read once per file,
         // again only when it changes).
         item = { ...item, evidence: markChanged(project.dataDir, item.evidence) };
+        // And beside Aprobar, while it waits for the person (hand-in-rounds.ts).
+        const altered =
+          item.turn === 'human'
+            ? changedUnderReview(project, requireItem(project.db, item.id))
+            : [];
+        if (altered.length > 0) item = { ...item, altered };
         if (!item.archived) return c.json(item);
         // An archived board's collection is in no list: the page reads the item's words from here.
         const collection = listCollectionViews(project, { archived: true }).find(
