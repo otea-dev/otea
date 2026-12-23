@@ -612,9 +612,9 @@ export function DiagramCanvas({
       const attached = new Set(
         edges.filter((e) => held.has(e.from) || held.has(e.to)).map((e) => e.id),
       );
-      for (const [id, r] of routeAll(moved, edges, attached, names)) write(el, id, r);
+      for (const [id, r] of routeAll(moved, edges, attached, names, routes)) write(el, id, r);
     },
-    [boxes, edges, names],
+    [boxes, edges, names, routes],
   );
 
   const local = (e: { clientX: number; clientY: number }): Point => {

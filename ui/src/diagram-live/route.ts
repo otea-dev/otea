@@ -30,7 +30,12 @@ export type Route = {
   // The arrowhead's strokes, at the far end.
   head: string;
   label: Point & { vertical: boolean };
+  // Where it leaves and where it comes in.
+  ports: readonly [Port, Port];
 };
+
+// A side of a box, and the arrow's turn among those along it.
+type Port = { side: Side; rank: number };
 
 const OUT = 22;
 const R = 9;
@@ -91,7 +96,8 @@ function score(points: Point[], obstacles: readonly Obstacle[], enough = Number.
   return cost;
 }
 
-// The path between two ports. `lane` sets apart runs that would lie on each other.
+// The path between two ports. `lane` sets apart runs that would lie on each other. `quick`, for an
+// arrow that is being dragged, looks only at what stands close by.
 function between(
   a: Point,
   as: Side,
@@ -99,6 +105,7 @@ function between(
   bs: Side,
   obstacles: readonly Obstacle[],
   lane: number,
+  quick = false,
 ): Point[] {
   const h = horizontal(as);
   // In the frame where the run leaves along `u`: horizontal sides as they are, vertical mirrored.
@@ -120,7 +127,7 @@ function between(
   let best: Point[] | undefined;
   let least = Number.POSITIVE_INFINITY;
   const offer = (pts: Point[], extra = 0) => {
-    const v = score(pts, boxes, least - extra) + extra;
+    const v = score(pts, quick ? near : boxes, least - extra) + extra;
     if (v < least) {
       least = v;
       best = pts;
@@ -138,7 +145,7 @@ function between(
   if (ds === dt) offer([s, { x: corner, y: s.y }, { x: corner, y: t.y }, t]);
   // Something is in the way: go around it, by ways past the boxes close by and, where all of those
   // are taken, past any box.
-  for (const past of [near, boxes]) {
+  for (const past of quick ? [near] : [near, boxes]) {
     if (least < NAME_COST) break;
     if (ds === dt)
       for (const r of past) {
@@ -252,7 +259,7 @@ function beside(a: Shaped, b: Shaped, obstacles: readonly Obstacle[]): [Side, Si
 }
 
 // One arrow at a side of a box: its start or its end, and where the box at the other end lies.
-type End = { id: string; end: 0 | 1; other: number };
+type End = { id: string; end: 0 | 1; other: number; rank?: number | undefined };
 // The arrows of each side, in the order their ports stand along it.
 type Order = ReadonlyMap<string, readonly End[]>;
 
@@ -329,12 +336,15 @@ function tangles(order: Order, paths: ReadonlyMap<string, Path>): number {
 
 // Every link's route. The ports of one side are spread along it in the order of where the arrows go
 // once routed, so two of them do not cross on their way out of a box or into it. `names` are the
-// zones' names, which no arrow runs through.
+// zones' names, which no arrow runs through. While a box is held only its own arrows (`only`) are
+// routed, so that a move costs what they cost: each keeps the place it had in `before`, and the
+// order is looked at again when the box is let go.
 export function routeAll(
   boxes: ReadonlyMap<string, Shaped>,
   links: readonly Link[],
   only?: ReadonlySet<string>,
   names: readonly Rect[] = [],
+  before?: ReadonlyMap<string, Route>,
 ): Map<string, Route> {
   const ends = new Map<string, End[]>();
   const chosen = new Map<string, [Side, Side]>();
@@ -349,23 +359,38 @@ export function routeAll(
     const a = boxes.get(l.from);
     const b = boxes.get(l.to);
     if (!a || !b) continue;
-    let s = sides(a, b);
-    // The name stands at a frame's top left: the box under it is joined at a side, unless that
-    // way runs through a box, which is worse than through a name.
-    if ((s[0] === 't' && under(a, names)) || (s[1] === 't' && under(b, names)))
-      s = beside(a, b, inTheWay(l)) ?? s;
+    const was = only && before?.get(l.id);
+    let s: [Side, Side];
+    // What is not held stands where it was found.
+    if (was && !only.has(l.id)) s = [was.ports[0].side, was.ports[1].side];
+    else {
+      s = sides(a, b);
+      // The name stands at a frame's top left: the box under it is joined at a side, unless that
+      // way runs through a box, which is worse than through a name.
+      // While it is held it keeps the way it had there, not searched for again at every move.
+      if ((s[0] === 't' && under(a, names)) || (s[1] === 't' && under(b, names)))
+        s = was ? [was.ports[0].side, was.ports[1].side] : (beside(a, b, inTheWay(l)) ?? s);
+    }
     chosen.set(l.id, s);
     const put = (node: string, side: Side, end: 0 | 1, other: Rect) => {
       const key = `${node}|${side}`;
       const list = ends.get(key) ?? [];
-      list.push({ id: l.id, end, other: horizontal(side) ? cy(other) : cx(other) });
+      const rank = was && was.ports[end].side === side ? was.ports[end].rank : undefined;
+      list.push({ id: l.id, end, other: horizontal(side) ? cy(other) : cx(other), rank });
       ends.set(key, list);
     };
     put(l.from, s[0], 0, b);
     put(l.to, s[1], 1, a);
   }
-  for (const list of ends.values())
-    list.sort((p, q) => p.other - q.other || p.id.localeCompare(q.id));
+  for (const list of ends.values()) {
+    // One new to the side takes its turn by where its other end lies.
+    const standing = list.filter((e) => e.rank !== undefined);
+    for (const e of list) e.rank ??= standing.filter((o) => o.other < e.other).length - 0.5;
+    list.sort(
+      (p, q) =>
+        (p.rank as number) - (q.rank as number) || p.other - q.other || p.id.localeCompare(q.id),
+    );
+  }
   const draw = (order: Order, wanted: ReadonlySet<string> | undefined) => {
     const ports = new Map<string, { p: Point; slot: number }>();
     for (const [key, list] of order) {
@@ -386,32 +411,44 @@ export function routeAll(
       const b = ports.get(`${l.id}|1`);
       if (!s || !a || !b) continue;
       const obstacles = inTheWay(l);
-      const points = between(a.p, s[0], b.p, s[1], obstacles, (a.slot + b.slot) * 7);
+      const lane = (a.slot + b.slot) * 7;
+      const points = between(a.p, s[0], b.p, s[1], obstacles, lane, !!only);
       drawn.set(l.id, { id: l.id, points, obstacles });
     }
     return drawn;
   };
-  // While a box is held, the arrows that share a side with its own are routed too: they say the
-  // order of that side.
-  const wanted =
-    only &&
-    new Set(
-      [...ends.values()]
-        .filter((list) => list.some((e) => only.has(e.id)))
-        .flatMap((list) => list.map((e) => e.id)),
-    );
-  let drawn = draw(ends, wanted);
-  const better = reordered(ends, drawn);
+  let order: Order = ends;
+  let drawn = draw(order, only);
+  const better = only ? undefined : reordered(order, drawn);
   if (better) {
-    const again = draw(better, wanted);
-    if (tangles(better, again) < tangles(ends, drawn)) drawn = again;
+    // Only the arrows of a side that changed are drawn again.
+    const moved = new Set(
+      [...better]
+        .filter(([key, list]) => list !== order.get(key))
+        .flatMap(([, list]) => list.map((e) => e.id)),
+    );
+    const again = new Map([...drawn, ...draw(better, moved)]);
+    if (tangles(better, again) < tangles(order, drawn)) {
+      order = better;
+      drawn = again;
+    }
   }
-  const paths = [...drawn.values()].filter((p) => !only || only.has(p.id));
+  const paths = [...drawn.values()];
   // While a box is held only its arrows are drawn again: apart from the rest, they stay as found.
   if (!only) separate(paths);
+  const ports = new Map<string, Port>();
+  for (const [key, list] of order)
+    for (const [rank, e] of list.entries())
+      ports.set(`${e.id}|${e.end}`, { side: sideOf(key), rank });
   const out = new Map<string, Route>();
   for (const { id, points } of paths)
-    out.set(id, { points, d: rounded(points), head: arrowhead(points), label: labelAt(points) });
+    out.set(id, {
+      points,
+      d: rounded(points),
+      head: arrowhead(points),
+      label: labelAt(points),
+      ports: [ports.get(`${id}|0`) as Port, ports.get(`${id}|1`) as Port],
+    });
   return out;
 }
 

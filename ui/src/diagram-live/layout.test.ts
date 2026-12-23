@@ -266,6 +266,21 @@ describe('arrows that share a side of a box', () => {
     expect(crossed(edges.map((e) => ({ ...e, from: e.to, to: e.from })))).toEqual([]);
   });
 
+  it('keep their places while a box is held, and only its arrows are routed', () => {
+    const drawn = routeAll(boxes, edges, undefined, names);
+    const held = new Set(edges.filter((e) => [e.from, e.to].includes('charges')).map((e) => e.id));
+
+    const dragged = routeAll(boxes, edges, held, names, drawn);
+
+    const ports = (routes: typeof drawn) =>
+      [...held].map((id) => {
+        const points = routes.get(id)?.points ?? [];
+        return [points[0], points[points.length - 1]];
+      });
+    expect([...dragged.keys()].sort()).toEqual([...held].sort());
+    expect(ports(dragged)).toEqual(ports(drawn));
+  });
+
   it('keep each other’s words off their lines', () => {
     const routes = routeAll(boxes, edges, undefined, names);
     const words = new Map(edges.map((e) => [e.id, e.label]));
