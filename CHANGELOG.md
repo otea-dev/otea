@@ -15,6 +15,37 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.26.0](https://github.com/otea-dev/otea/compare/v0.25.0...v0.26.0) (2026-12-23)
+
+
+### Features
+
+* **desktop:** updating the app says what happens and looks like Otea ([0cbb590](https://github.com/otea-dev/otea/commit/0cbb5908384803ae90f7df31fdb0d7137559b033))
+* **diagram:** the person chooses how a diagram looks ([4c281a3](https://github.com/otea-dev/otea/commit/4c281a337c927e5ef34fa7340c696996de265ac1))
+* **dictation:** speak into Otea, on the desk and the phone ([b477d8b](https://github.com/otea-dev/otea/commit/b477d8bff1cfbd33ae30e5f27da1850b481504f2))
+* each browser signs in with a session of its own, which ends and can be closed ([96e1485](https://github.com/otea-dev/otea/commit/96e1485881aa43e544be17ad113dce514e2ae75c))
+* **guide:** ask who updates whether to keep the guides ([98602dc](https://github.com/otea-dev/otea/commit/98602dcde3aa8ac16a01b853019aa2775edf34e2))
+* **review:** a diagram handed in is looked at on a live canvas ([606a251](https://github.com/otea-dev/otea/commit/606a251dbbb2c26bf7c0745b4c42e4cb2b07abc9))
+* **review:** a new review of a hand-in, on the desk and on the phone ([dc7a409](https://github.com/otea-dev/otea/commit/dc7a40976c0783851d530b42d2d2139b1d9711d5))
+* **review:** captures of two rounds are taken alike, and only what differs is marked ([3a62980](https://github.com/otea-dev/otea/commit/3a62980f38612c89f4d9f5f5d71f5f48f8e91f04))
+
+
+### Bug fixes
+
+* a process start read on Linux stays when the clock is set ([18e6f2c](https://github.com/otea-dev/otea/commit/18e6f2c4a36d22f5717441d7bac9610cb7aca4a1))
+* a quiet holder is promised the answer only when Otea will not free it ([03fe28e](https://github.com/otea-dev/otea/commit/03fe28e6d8e06349a0c1bda0cf22988eeb527134))
+* a quiet holder keeps the answer, and a row never names an asker it is not kept for ([adedfc2](https://github.com/otea-dev/otea/commit/adedfc2bb30ce218dc5a0e2ffe40f606603aca50))
+* **cli:** a reaped process is gone, and stop says when it ended nothing ([659140b](https://github.com/otea-dev/otea/commit/659140b6aa97ac973f3af8dfd56420d5846d99b6))
+* **cli:** read again before the first end, read a start on Linux from /proc, say what to do ([fc182c0](https://github.com/otea-dev/otea/commit/fc182c062882fa199be8322735ed7f47e64ac60c))
+* **cli:** stopping a server forces only the process it read ([87994b9](https://github.com/otea-dev/otea/commit/87994b9213fe55403b5a6e0617d537ab3fdd4914))
+* **cli:** what is the person's alone needs the whole way to their terminal shown ([a3feb52](https://github.com/otea-dev/otea/commit/a3feb52b3b029e2d629bd408b66b09277901d37f))
+* every reader of a Linux start is tested, the listing falls back to ps, and the app takes a running recorded pid for the server there ([b811b0b](https://github.com/otea-dev/otea/commit/b811b0b929ee1e1e9904b8d9c3122197036f4792))
+* **evidence:** the files agents read are copies ([ec6b0c5](https://github.com/otea-dev/otea/commit/ec6b0c57a551428deb45c1274a4553f7d8fa5983))
+* **review:** a GIF no longer blanks the page, and a view that throws stays in its own place ([cb5c873](https://github.com/otea-dev/otea/commit/cb5c8739496ee648c05be6ee25bbdb6c0848c51b))
+* **review:** nothing is counted or said as seen that was not shown ([3c6c054](https://github.com/otea-dev/otea/commit/3c6c0548892e36d0e16ef03ea4c2eee3130559ed))
+* **review:** what you see is what you approve, and notes can be dictated ([5fb453c](https://github.com/otea-dev/otea/commit/5fb453c39f69e6c3448d3d76165dc2c712c999e9))
+* the desk names the reader of an answer only when Otea knows it ([c18f787](https://github.com/otea-dev/otea/commit/c18f7871b35fbc690e7ae59abdca302bfb5040d7))
+
 ## [0.25.0](https://github.com/otea-dev/otea/compare/v0.24.0...v0.25.0) (2026-12-22)
 
 

@@ -3,7 +3,7 @@
 // electron-builder's templates are not its public interface: an upgrade that changes what the macro
 // stands in for, or when it is called, must fail here, not ship an installer that skips the search
 // or keeps an unfinished window. Only where the desktop package is installed (CI's desktop job).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -75,6 +75,53 @@ describe.skipIf(!existsSync(templates))('the installer’s hold on the template'
     expect(new Set(does.map((line) => line.split(' ')[1]))).toEqual(
       new Set(['FIND_PROCESS', 'KILL_PROCESS']),
     );
+  });
+
+  // Run from the install folder, the uninstaller of an update cannot move its own file and must let
+  // that one failure pass. The template compares the file's path under that folder, which starts
+  // with a backslash, against the bare file name, so ours adds the backslash in the uninstaller.
+  it('lets the uninstaller run from the install folder recognise its own file', () => {
+    const removal = lines(join(templates, 'uninstaller.nsh'));
+    const start = removal.indexOf('Function un.atomicRMDir');
+    const top = removal.indexOf(
+      'Call un.atomicRMDir',
+      removal.indexOf('CreateDirectory "$PLUGINSDIR\\old-install"'),
+    );
+    expect(removal.slice(top - 1, top)).toEqual(['Push ""']);
+    const walk = removal.slice(start, removal.indexOf('FunctionEnd', start));
+    expect(walk).toContain('Rename "$INSTDIR$R0\\$R2" "$PLUGINSDIR\\old-install$R0\\$R2"');
+    expect(walk).toContain(`StrCmp "$R0\\$R2" "\${UNINSTALL_FILENAME}" 0 +2`);
+    expect(lines(join(templates, 'common.nsh'))).toContain(
+      `!define UNINSTALL_FILENAME "Uninstall \${PRODUCT_FILENAME}.exe"`,
+    );
+    // Every use in the templates, so a new one in an upgrade fails here: the define, the installer
+    // writing the file and its uninstall strings (no part of the uninstaller), and the comparison.
+    const uses = readdirSync(templates, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.ns[hi]$/.test(file))
+      .flatMap((file) =>
+        lines(join(templates, file))
+          .filter((line) => line.includes('UNINSTALL_FILENAME'))
+          .map((line) => `${file.replaceAll('\\', '/')}: ${line}`),
+      );
+    expect(uses.sort()).toEqual([
+      `common.nsh: !define UNINSTALL_FILENAME "Uninstall \${PRODUCT_FILENAME}.exe"`,
+      `include/installer.nsh: File "/oname=\${UNINSTALL_FILENAME}" "\${UNINSTALLER_OUT_FILE}"`,
+      `include/installer.nsh: StrCpy $2 "$INSTDIR\\\${UNINSTALL_FILENAME}"`,
+      `uninstaller.nsh: StrCmp "$R0\\$R2" "\${UNINSTALL_FILENAME}" 0 +2`,
+    ]);
+    // Ours comes after the template's define and before the code that compares.
+    const script = lines(join(templates, 'installer.nsi'));
+    const header = script.indexOf('!insertmacro customHeader');
+    expect(header).toBeGreaterThan(script.indexOf('!include "common.nsh"'));
+    expect(script.indexOf('!include "uninstaller.nsh"')).toBeGreaterThan(header);
+    const macro = between(ours(), '!macro customHeader', '!macroend');
+    const open = macro.indexOf('!ifdef BUILD_UNINSTALLER');
+    expect(macro.slice(open, open + 4)).toEqual([
+      '!ifdef BUILD_UNINSTALLER',
+      '!undef UNINSTALL_FILENAME',
+      `!define UNINSTALL_FILENAME "\\Uninstall \${PRODUCT_FILENAME}.exe"`,
+      '!endif',
+    ]);
   });
 
   it('brings in what the template leaves out when the macro is defined', () => {
