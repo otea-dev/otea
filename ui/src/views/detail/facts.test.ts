@@ -493,6 +493,13 @@ describe('who closed it', () => {
     expect(closerOf([handed, relayed])).toBeNull();
     expect(closerOf([])).toBeNull();
   });
+
+  it('names Otea when it landed what you approved: you did not close it', () => {
+    const approved = ev('transitioned', you, { from: 'review', to: 'sland' }, 6);
+    const otea = { kind: 'otea' as const, name: 'otea' };
+    const landed = ev('transitioned', otea, { from: 'sland', to: 'done' }, 5);
+    expect(closerOf([approved, landed])).toBe('Otea');
+  });
 });
 
 describe('doerOf: who does it, in the details', () => {

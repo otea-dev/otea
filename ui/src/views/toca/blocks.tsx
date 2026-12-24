@@ -257,7 +257,12 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
           (e) => e.itemId === item.id && e.type === 'transitioned' && e.data.to === item.state,
         );
         const relayer = typeof closing?.data.via === 'string' ? closing.data.via : null;
-        const by = closing?.actor.kind === 'agent' && !relayer ? closing.actor.name : null;
+        const by =
+          closing?.actor.kind === 'otea'
+            ? 'Otea'
+            : closing?.actor.kind === 'agent' && !relayer
+              ? closing.actor.name
+              : null;
         return {
           act: t('toca.act.dropped'),
           sub: relayer

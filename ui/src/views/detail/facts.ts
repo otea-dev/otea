@@ -6,6 +6,7 @@ import {
   QUESTION_ANSWERED,
   QUESTION_ASKED,
 } from '../../../../src/core/board/questions.ts';
+import { isOteaActor } from '../../../../src/core/item.ts';
 import type { Reason } from '../../../../src/core/landing-reason.ts';
 import { turnAgent } from '../../actions.ts';
 import { mainPath } from '../../derive/path.ts';
@@ -251,10 +252,11 @@ export function standAgentOf(facts: Facts, boardAgentTurn: boolean, closed = fal
   return facts.handed?.agent ?? facts.agent;
 }
 
-// Who closed it: the agent whose move closed it (its last step, Integrar), or null when you did,
-// yourself or through an agent that passed on your decision.
+// Who closed it: Otea when it landed what you approved, the agent whose move closed it (its last
+// step, Integrar), or null when you did, yourself or through an agent that passed on your decision.
 export function closerOf(events: readonly ItemEvent[]): string | null {
   const last = events.findLast(({ type }) => type === 'transitioned');
+  if (last && isOteaActor(last.actor)) return 'Otea';
   if (!last || last.actor.kind !== 'agent' || relayOf(last)) return null;
   return last.actor.name;
 }

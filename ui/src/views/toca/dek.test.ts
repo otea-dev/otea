@@ -168,6 +168,21 @@ describe('what happened today', () => {
     const feed = [closed, moved('C', 'fixed', you, { from: 'verify', reason: 'publish' })];
     expect(todayCounts(feed, ctx(items))).toEqual({ handed: 0, approved: 0, sent: 0 });
   });
+
+  it('never counts a move of Otea’s own as yours: closing what an agent moved, giving one back', () => {
+    const items = [
+      item({ id: 'A', state: 'fixed', turn: 'none' }),
+      item({ id: 'B', state: 'fixing', turn: 'agent' }),
+    ];
+    const otea = { kind: 'otea' as const, name: 'otea' };
+    const feed = [
+      moved('A', 'verify', agent('mender'), { minutes: 60, from: 'fixing' }),
+      moved('A', 'fixed', otea, { minutes: 50, from: 'verify' }),
+      moved('B', 'verify', agent('mender'), { minutes: 40, from: 'fixing' }),
+      moved('B', 'fixing', otea, { minutes: 30, from: 'verify' }),
+    ];
+    expect(todayCounts(feed, ctx(items))).toEqual({ handed: 2, approved: 0, sent: 0 });
+  });
 });
 
 describe('the dek of Te toca', () => {
