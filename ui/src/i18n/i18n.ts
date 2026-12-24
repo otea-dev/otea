@@ -42,6 +42,7 @@ export type PlainKey = {
 
 let current: Language = 'en';
 const listeners = new Set<() => void>();
+const plurals = new Map<Language, Intl.PluralRules>();
 
 export function language(): Language {
   return current;
@@ -49,7 +50,12 @@ export function language(): Language {
 
 function form(message: string | Plural, count: unknown): string {
   if (typeof message === 'string') return message;
-  const rule = new Intl.PluralRules(current).select(typeof count === 'number' ? count : 0);
+  let rules = plurals.get(current);
+  if (!rules) {
+    rules = new Intl.PluralRules(current);
+    plurals.set(current, rules);
+  }
+  const rule = rules.select(typeof count === 'number' ? count : 0);
   return message[rule] ?? message.other;
 }
 

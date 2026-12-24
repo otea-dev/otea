@@ -115,10 +115,42 @@ function describeUpdate(changes: unknown, words: FieldWords, you: boolean): stri
   return t(you ? 'event.updatedYou' : 'event.updated', { changes: parts.join(', ') });
 }
 
+// Making a date formatter costs far more than using it, and a long thread asks for thousands: each
+// is made once for its language and options. They name their zone: one made without it would keep
+// the computer's zone of that moment.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatter(
+  lang: string,
+  options: Intl.DateTimeFormatOptions & { timeZone: string },
+): Intl.DateTimeFormat {
+  const key = `${lang} ${JSON.stringify(options)}`;
+  let made = formatters.get(key);
+  if (!made) {
+    made = new Intl.DateTimeFormat(lang, options);
+    formatters.set(key, made);
+  }
+  return made;
+}
+
+// A date in words of the language on screen, on the person's own clock: what that clock reads is
+// read from the date itself and said as UTC, so a zone that changes while the page is open counts.
+export function dateWords(date: Date, options: Intl.DateTimeFormatOptions): string {
+  const read = new Date(0);
+  read.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+  read.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds());
+  return formatter(language(), { ...options, timeZone: 'UTC' }).format(read);
+}
+
+const two = (value: number) => String(value).padStart(2, '0');
+
 export function formatTime(iso: string, timeZone?: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  // The person's own clock needs no formatter, and is never an old zone's.
+  if (timeZone === undefined)
+    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
+  const parts = formatter('en-CA', {
     timeZone,
     year: 'numeric',
     month: '2-digit',
@@ -182,7 +214,7 @@ export function momentParts(
   if (time === '') return { time: iso };
   if (date === today) return { time };
   const [year, month, day] = date.split('-');
-  const name = new Intl.DateTimeFormat(language(), { month: 'short', timeZone: 'UTC' }).format(
+  const name = formatter(language(), { month: 'short', timeZone: 'UTC' }).format(
     Date.UTC(Number(year), Number(month) - 1, 1),
   );
   const short = `${Number(day)} ${name}`;

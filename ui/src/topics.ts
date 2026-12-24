@@ -13,7 +13,7 @@ import type { NoteCode, Standing } from '../../src/core/topics.ts';
 import { fetchConversation, fetchTopic, fetchTopics } from './api.ts';
 import { useApp } from './app/context.tsx';
 import type { Message } from './conversation.ts';
-import { formatTime } from './format.ts';
+import { dateWords, formatTime } from './format.ts';
 import { useRemote, useThrottled } from './hooks.ts';
 import { language, t } from './i18n/i18n.ts';
 
@@ -209,10 +209,7 @@ function parts(iso: string, now: number, options: Intl.DateTimeFormatOptions): s
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   const year = formatTime(iso).slice(0, 4) === formatTime(new Date(now).toISOString()).slice(0, 4);
-  return new Intl.DateTimeFormat(language(), {
-    ...options,
-    ...(year ? {} : { year: 'numeric' }),
-  }).format(date);
+  return dateWords(date, { ...options, ...(year ? {} : { year: 'numeric' }) });
 }
 
 // «14 dic» (with the year when it is not this one).
