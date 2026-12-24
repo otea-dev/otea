@@ -17,7 +17,8 @@ const TEXTS: Record<string, string> = {
     '- one\n\n- two\n\n  more of two\n\n  - nested\n\n    deeper\n\n- three\n\nAfter the list.\n\n1. first\n\n2. second\n\n2019 was the year.\n\n10) tenth\n\nEnd\n\n-\n\n*not a list*\n\n+ plus\n\n-5 degrees.',
   tables:
     'Before\n\n| Bed | Water |\n|---|:--:|\n| 1 | **two** CAM-2 |\n| 2 | a \\| b |\n\nAfter\n\nx | y\n--|--\n1 | 2\n\nLast',
-  quotes: '> quoted\n> more\n\n> another\n\n> - in a list\n\n>     code\n\nOut.\n\n> lazy\ncontinued',
+  quotes:
+    '> quoted\n> more\n\n> another\n\n> - in a list\n\n>     code\n\nOut.\n\n> lazy\ncontinued',
   fences:
     'Look\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\nThen\n\n~~~\n```\nnot closed by that\n\nx\n~~~\n\n- item\n\n  ```\n  in the list\n\n  more\n  ```\n\n- item\n  ```\n  cut by the margin\nout\n\n```\nopen\n\nnever closed',
   indented: 'Para\n\n    code\n\n    more code\n\nOut\n\n\tby a tab\n\nEnd',
@@ -28,6 +29,7 @@ const TEXTS: Record<string, string> = {
   diagrams:
     'So:\n\n```mermaid\nflowchart LR\n\n  a --> b\n```\n\nAnd CAM-1, at https://otea.dev/a.\n\n![a bed](img/bed.png) [name_of_a_file](docs/a__b.md)\n\n```mermaid\nflowchart TD\n  c --> d',
   windows: 'One\r\n\r\nTwo\r\n\r\n- a\r\n\r\nThree\r\n\r\n```\r\ncode\r\n```\r\n\r\nFour',
+  marked: '\uFEFFOne\n\nTwo\n\n- item\n\nLast words here',
 };
 
 // A fixed series, so a failure repeats.

@@ -49,22 +49,22 @@ const inline = (text: string) =>
     .trim()
     .replace(/^<p>([\s\S]*)<\/p>$/, '$1');
 
-function tableHtml(head: string, delimiter: string, rows: string[]): string {
+function tableHtml(head: string, delimiter: string, rows: string[], read = inline): string {
   const aligns = cells(delimiter).map(alignOf);
   const cell = (tag: 'th' | 'td', text: string, at: number) => {
     const align = aligns[at];
-    return `<${tag}${align ? ` style="text-align:${align}"` : ''}>${inline(text)}</${tag}>`;
+    return `<${tag}${align ? ` style="text-align:${align}"` : ''}>${read(text)}</${tag}>`;
   };
   const row = (tag: 'th' | 'td', line: string) => {
-    const read = cells(line);
-    return `<tr>${aligns.map((_, at) => cell(tag, read[at] ?? '', at)).join('')}</tr>`;
+    const held = cells(line);
+    return `<tr>${aligns.map((_, at) => cell(tag, held[at] ?? '', at)).join('')}</tr>`;
   };
   const body = rows.length ? `<tbody>${rows.map((line) => row('td', line)).join('')}</tbody>` : '';
   return `<div class="md-table"><table><thead>${row('th', head)}</thead>${body}</table></div>\n`;
 }
 
 // The source cut into CommonMark runs and tables, in order.
-function blocks(source: string): { table: boolean; text: string; html?: string }[] {
+function blocks(source: string, cell = inline): { table: boolean; text: string; html?: string }[] {
   const lines = source.split(/\r?\n/);
   const out: { table: boolean; text: string; html?: string }[] = [];
   let run: string[] = [];
@@ -97,7 +97,8 @@ function blocks(source: string): { table: boolean; text: string; html?: string }
       )
         end += 1;
       flush();
-      out.push({ table: true, text: '', html: tableHtml(line, next, lines.slice(at + 2, end)) });
+      const html = tableHtml(line, next, lines.slice(at + 2, end), cell);
+      out.push({ table: true, text: '', html });
       at = end - 1;
       continue;
     }
@@ -221,10 +222,12 @@ const TOP = new Set([
   'htmlFlow',
 ]);
 
-// The source cut at its top-level blocks. A reference definition is read by blocks elsewhere, so a
-// source that has one stays whole.
-function topBlocks(source: string): { type: string; text: string }[] {
-  const out: { type: string; text: string }[] = [];
+type Top = { type: string; text: string };
+
+// The top-level blocks of a source, each with where its first line begins, and whether it defines a
+// link reference.
+function topBlocks(source: string): { found: (Top & { from: number })[]; linked: boolean } {
+  const found: (Top & { from: number })[] = [];
   let depth = 0;
   let linked = false;
   for (const [kind, token] of eventsOf(source)) {
@@ -234,12 +237,51 @@ function topBlocks(source: string): { type: string; text: string }[] {
     else {
       if (depth === 0) {
         const from = source.lastIndexOf('\n', token.start.offset) + 1;
-        out.push({ type: token.type, text: source.slice(from, token.end.offset) });
+        found.push({ type: token.type, from, text: source.slice(from, token.end.offset) });
       }
       depth += 1;
     }
   }
-  return linked ? [{ type: 'content', text: source }] : out;
+  return { found, linked };
+}
+
+// The blocks at the start of a source that nothing written after them can change.
+type Closed = { source: string; blocks: Top[] };
+
+// A line at the margin that no list, quote or code above can take in: not indented, and no list
+// marker (nor the «1» that may become one), which may go on with a list.
+const MARGIN = /^(?![ \t\n\uFEFF]|[-+*](?:[ \t\n]|$)|\d+(?:[.)]|$))/;
+
+// Whether the source may be read afresh from `at`: such a line, under a blank one.
+function afresh(source: string, at: number): boolean {
+  if (at < 2 || at >= source.length || source[at - 1] !== '\n') return false;
+  const above = source.lastIndexOf('\n', at - 2) + 1;
+  return /^[ \t]*$/.test(source.slice(above, at - 1)) && MARGIN.test(source.slice(at, at + 12));
+}
+
+// The source cut at its top-level blocks. A reference definition is read by blocks elsewhere, so a
+// source that has one stays whole. `kept`: what was closed the last time, which is not read again.
+function cutBlocks(source: string, kept?: Closed): { cut: Top[]; closed?: Closed | undefined } {
+  const held = kept && source.startsWith(kept.source) && afresh(source, kept.source.length);
+  const before = held ? kept : undefined;
+  const start = before?.source.length ?? 0;
+  const { found, linked } = topBlocks(source.slice(start));
+  if (linked) return { cut: [{ type: 'content', text: source }] };
+  const cut = [...(before?.blocks ?? []), ...found];
+  // Nothing is kept where micromark's places are not this text's: it takes a lone carriage return
+  // for a line's end, and drops a byte order mark at the start.
+  if (source.includes('\r') || source.startsWith('\uFEFF')) return { cut };
+  // The last block the source can be read from again closes all that stands above it.
+  for (let i = found.length - 1; i > 0; i--) {
+    const at = start + (found[i]?.from ?? 0);
+    if (!afresh(source, at)) continue;
+    const closed = {
+      source: source.slice(0, at),
+      blocks: cut.slice(0, cut.length - found.length + i),
+    };
+    return { cut, closed };
+  }
+  return { cut, closed: before };
 }
 
 const FENCED = /^[ \t]*(`{3,}|~{3,})[ \t]*([^\n]*)\n?([\s\S]*)$/;
@@ -327,20 +369,69 @@ function fenceAddresses(html: string, page: AnswerPage): string {
     });
 }
 
-// An assistant's Markdown as the blocks a page draws. Its raw HTML is escaped like any other.
-export function answerBlocks(source: string, page: AnswerPage): AnswerBlock[] {
-  return blocks(source).flatMap(({ table, text, html }): AnswerBlock[] => {
-    const drawn = (raw: string): AnswerBlock => ({
-      kind: 'html',
-      html: linkWords(fenceAddresses(raw, page), page.known),
-    });
-    if (table) return [drawn(html ?? '')];
-    return topBlocks(text).map(
-      (block) =>
-        (block.type === 'codeFenced' ? fenced(block.text) : undefined) ??
-        drawn(softBreaks(commonMark(block.text))),
+// What a page keeps of an answer while it is written, so that a block once closed is neither read nor
+// drawn again. Only what the last pass used stays.
+export type KeptBlocks = {
+  // The page the blocks were drawn for.
+  page?: { known: ReadonlySet<string>; said: string };
+  // For each run of words between tables, what of it is closed.
+  runs: (Closed | undefined)[];
+  // Blocks and table cells by what they were drawn from.
+  drawn: Map<string, AnswerBlock>;
+  cells: Map<string, string>;
+};
+
+export const keptBlocks = (): KeptBlocks => ({ runs: [], drawn: new Map(), cells: new Map() });
+
+// The value of `key` from this pass or the last one, else made now; kept for the next.
+function held<T>(last: Map<string, T>, now: Map<string, T>, key: string, make: () => T): T {
+  const value = now.get(key) ?? last.get(key) ?? make();
+  now.set(key, value);
+  return value;
+}
+
+const samePage = (was: KeptBlocks['page'], known: ReadonlySet<string>, said: string) =>
+  was !== undefined &&
+  was.said === said &&
+  was.known.size === known.size &&
+  [...known].every((id) => was.known.has(id));
+
+// An assistant's Markdown as the blocks a page draws. Its raw HTML is escaped like any other. With
+// `kept`, from one call to the next, the same blocks as without it, reading only what changed.
+export function answerBlocks(
+  source: string,
+  page: AnswerPage,
+  kept: KeptBlocks = keptBlocks(),
+): AnswerBlock[] {
+  const said = page.open('');
+  if (!samePage(kept.page, page.known, said)) kept.drawn = new Map();
+  kept.page = { known: page.known, said };
+  const drawn = new Map<string, AnswerBlock>();
+  const cells = new Map<string, string>();
+  const words = (raw: string): AnswerBlock => ({
+    kind: 'html',
+    html: linkWords(fenceAddresses(raw, page), page.known),
+  });
+  const cell = (text: string) => held(kept.cells, cells, text, () => inline(text));
+  let run = 0;
+  const out = blocks(source, cell).flatMap(({ table, text, html = '' }): AnswerBlock[] => {
+    if (table) return [held(kept.drawn, drawn, `table\n${html}`, () => words(html))];
+    const { cut, closed } = cutBlocks(text, kept.runs[run]);
+    kept.runs[run++] = closed;
+    return cut.map((block) =>
+      held(
+        kept.drawn,
+        drawn,
+        `${block.type}\n${block.text}`,
+        () =>
+          (block.type === 'codeFenced' ? fenced(block.text) : undefined) ??
+          words(softBreaks(commonMark(block.text))),
+      ),
     );
   });
+  kept.drawn = drawn;
+  kept.cells = cells;
+  return out;
 }
 
 function escapeText(text: string): string {
