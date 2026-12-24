@@ -232,7 +232,17 @@ export const forbidden = new RegExp(
   'i',
 );
 
-function pictures(text, source) {
+/** The size of a PNG or a GIF, from its first bytes. */
+function sizeOf(file) {
+  const b = readFileSync(file);
+  return file.endsWith('.gif')
+    ? [b.readUInt16LE(6), b.readUInt16LE(8)]
+    : [b.readUInt32BE(16), b.readUInt32BE(20)];
+}
+
+// Each image says its size, so the page does not jump. The ones under the first heading load when they come near, and
+// there the one of the other theme (display: none) is never fetched; one above it is seen at once and does not wait.
+function pictures(text, source, root) {
   const attr = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
   const image = (file) => {
     const repoPath = posix.normalize(posix.join(posix.dirname(source), file));
@@ -243,12 +253,13 @@ function pictures(text, source) {
   };
   return text.replace(
     /<picture>\s*<source[^>]*\ssrcset="([^"]+)"[^>]*>\s*(<img[^>]*>)\s*<\/picture>/g,
-    (_all, dark, img) => {
+    (_all, dark, img, at) => {
       const alt = attr(img, 'alt') ?? '';
-      const width = attr(img, 'width');
-      const w = width ? ` width="${width}"` : '';
+      const [w, h] = sizeOf(resolve(root, posix.dirname(source), attr(img, 'src')));
+      const width = Number(attr(img, 'width') ?? w);
+      const box = ` width="${width}" height="${Math.round((h * width) / w)}"${/^## /m.test(text.slice(0, at)) ? ' loading="lazy"' : ''}`;
       const light = image(attr(img, 'src'));
-      return `<img class="only-light" src="${light}" alt="${alt}"${w}> <img class="only-dark" src="${image(dark)}" alt="${alt}"${w}>`;
+      return `<img class="only-light" src="${light}" alt="${alt}"${box}> <img class="only-dark" src="${image(dark)}" alt="${alt}"${box}>`;
     },
   );
 }
@@ -286,7 +297,7 @@ export function convert(text, source, lang, root = repoRoot) {
     title = h1[1].trim();
     body = body.slice(h1[0].length);
   }
-  body = pictures(body, source);
+  body = pictures(body, source, root);
   body = links(body, source, lang, root);
   const lie = forbidden.exec(body);
   if (lie) throw new Error(`docs: ${source} still says «${lie[0]}», which is not true`);
@@ -317,6 +328,27 @@ const indexTitle = { en: 'Docs', es: 'Documentación' };
 const descriptionOf = (slug, lang, lists) =>
   slug === 'getting-started' ? startDescription[lang] : lists[lang].get(slug)?.description;
 
+/** A line of the list of docs as a search result shows it: a sentence, with no code marks and at most 160 characters. */
+export function described(text) {
+  if (!text) return undefined;
+  let plain = text.replaceAll('`', '');
+  if (plain.length > 160) plain = `${plain.slice(0, plain.lastIndexOf(', ', 158))}.`;
+  // a command keeps its own letters
+  return text.startsWith('`') ? plain : plain[0].toUpperCase() + plain.slice(1);
+}
+
+/** The docs' pages of a language in the sidebar's order, each with its label and its line. */
+export function listed(lang, root = repoRoot) {
+  const lists = { en: docsList('en', root), es: docsList('es', root) };
+  return groupsFor(root)
+    .flatMap((g) => g.pages)
+    .map((slug) => ({
+      slug,
+      label: pageLabel(slug, lang, lists, root),
+      text: described(descriptionOf(slug, lang, lists)),
+    }));
+}
+
 function indexPage(lang, lists, root) {
   const only = lang === 'es' ? englishOnlySlugs(root) : [];
   const lines = groupsFor(root).map((g) => {
@@ -333,8 +365,11 @@ function indexPage(lang, lists, root) {
     return `## ${g.label[lang]}\n\n${items.join('\n')}`;
   });
   return (
-    front({ title: indexTitle[lang], description: intro[lang], editUrl: false }) +
-    `${intro[lang]}\n\n${notice[lang](only.length > 0)}${lines.join('\n\n')}\n`
+    front({
+      title: indexTitle[lang],
+      description: `${intro[lang].split('. ')[0]}.`,
+      editUrl: false,
+    }) + `${intro[lang]}\n\n${notice[lang](only.length > 0)}${lines.join('\n\n')}\n`
   );
 }
 
@@ -352,7 +387,7 @@ export function buildPages(root = repoRoot) {
         `${slug}.md`,
         front({
           title,
-          description: descriptionOf(slug, lang, lists),
+          description: described(descriptionOf(slug, lang, lists)),
           editUrl: `${repoUrl}/edit/main/${file}`,
           untranslated: textLang === lang ? undefined : true,
         }) + body,

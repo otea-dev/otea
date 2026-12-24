@@ -23,7 +23,10 @@ after(() => {
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), 'otea-twins-'));
   dirs.push(root);
-  mkdirSync(join(root, 'docs'));
+  mkdirSync(join(root, 'docs/images'), { recursive: true });
+  const gif = Buffer.from('GIF89a\x02\0\x01\0', 'latin1');
+  for (const name of ['x-light.gif', 'x-dark.gif'])
+    writeFileSync(join(root, 'docs/images', name), gif);
   // every page the sidebar names has a file; the ones a test does not care about are one line
   for (const slug of pageSlugs) {
     if (!files[`${slug}.md`]) writeFileSync(join(root, 'docs', `${slug}.md`), `# ${slug}\n`);

@@ -7,8 +7,8 @@
     "notTranslated": "This page has no Spanish translation"
   },
 
-  "meta.title": "Otea: your agents work and you review it all in one place",
-  "meta.description": "Ask for something in your own words, see each delivery with what you need to decide, then approve it or send it back. Free and open source, runs on your computer.",
+  "meta.title": "Otea: review your AI agents’ work in one place",
+  "meta.description": "Ask for something in your own words, see each delivery with what you need to decide, then approve it or send it back. Free, open source and on your computer.",
   "skip": "Skip to install",
   "skipContent": "Skip to content",
 
@@ -162,8 +162,10 @@
 
   "dg": {
     "title": "Diagrams",
-    "guidePageTitle": "Guide for agents",
-    "playTitle": "Try diagrams · Otea",
+    "pageTitle": "Diagrams for AI agents, free and with no sign-up · Otea",
+    "guidePageTitle": "Guide for your AI agent to draw diagrams",
+    "guideDescription": "The format of Otea’s diagrams in a short text: copy it, paste it into your agent and ask for the drawing. With examples and what to check before handing it in.",
+    "playTitle": "Diagram editor in the browser · Otea",
     "playDescription": "Draw a diagram in the browser, open your agent’s file and take it away as a picture, a video or Mermaid. Nothing is uploaded.",
     "skip": "Skip to content",
     "open": "Open Diagrams",

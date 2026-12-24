@@ -1,10 +1,12 @@
 import { fileURLToPath } from 'node:url';
+import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 import { hoverOnly } from '../ui/src/styles/hover-only.ts';
 import { appHover, diagramSeams } from './scripts/diagram-seams.mjs';
-import { englishOnlySlugs, onlyEnglish, sidebar } from './scripts/docs-source.mjs';
+import { englishOnlySlugs, listed, onlyEnglish, sidebar } from './scripts/docs-source.mjs';
 import { englishFrames } from './scripts/english-frames.mjs';
+import { sitemapOptions } from './scripts/sitemap.mjs';
 import { syncAssets } from './scripts/sync-assets.mjs';
 import { syncDocs } from './scripts/sync-docs.mjs';
 
@@ -44,6 +46,7 @@ export default defineConfig({
   server: { port: 4600, host: '127.0.0.1' },
   integrations: [
     repoFiles,
+    sitemap(sitemapOptions),
     starlight({
       title: 'Otea',
       description: 'Otea',
@@ -94,6 +97,8 @@ export default defineConfig({
     define: {
       __ENGLISH_ONLY__: JSON.stringify(englishOnlySlugs()),
       __ONLY_ENGLISH_BADGE__: JSON.stringify(onlyEnglish),
+      // the docs' list, for /llms.txt (src/pages/llms.txt.ts)
+      __DOCS_LIST__: JSON.stringify(listed('en')),
     },
     // The site imports the app's tokens and its diagram canvas from ../ui/src and ../src/core
     // (scripts/diagram-seams.mjs).

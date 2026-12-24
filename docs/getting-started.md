@@ -211,6 +211,7 @@ When not to use it: you pair live with one agent and never step away (the chat a
 - [MCP](mcp.md): working from an MCP client, `otea connect`, the tools and where each harness keeps its config.
 - [The desk](desk.md): `otea serve`, the web UI, what only the desk does, and its API.
 - [Several projects and a phone](phone.md): one server for every project, the phone on the local network or Tailscale, and notifications.
+- [Dictation](dictation.md): speaking instead of typing on the desk or the phone, the models and where each one runs.
 - [Projects](projects.md): where a project lives, the files Otea writes in the repo, linking several repos, and moving a local project to common storage.
 - [Boards](boards.md): templates, the Matrix, boards that divide into others, an agent drafting a board, archiving, and the moves and git gates of agents.
 - [Evidence](evidence.md): attaching files as proof, and how the item page draws them.

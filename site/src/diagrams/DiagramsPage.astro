@@ -14,13 +14,12 @@ interface Props {
 
 const { lang } = Astro.props;
 const { values, copy, fill } = diagramWords(lang);
-const title = `${words[lang].dg.title} · Otea`;
 ---
 
 <Page
   lang={lang}
   paths={paths.section}
-  title={title}
+  title={words[lang].dg.pageTitle}
   description={words[lang].dg.lede}
   current="diagrams"
   ownHeader
