@@ -168,14 +168,13 @@
   <!-- biome-ignore lint/a11y/useSemanticElements: a ring of pictures, not a form's fields -->
   <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: turned with the arrow keys -->
   <div class="w-ring" data-drag tabindex="0" role="group" aria-label="{{t:widths.ringLabel}}">
+    <figure class="w-item" data-w="3840"><figcaption>3840 px</figcaption><div class="w-shot shot">{{pic:w3840|{{t:alt.width:3840}}}}</div></figure>
+    <figure class="w-item" data-w="2560"><figcaption>2560 px</figcaption><div class="w-shot shot">{{pic:w2560|{{t:alt.width:2560}}}}</div></figure>
     <figure class="w-item" data-w="1920"><figcaption>1920 px</figcaption><div class="w-shot shot">{{pic:w1920|{{t:alt.width:1920}}}}</div></figure>
     <figure class="w-item" data-w="1366"><figcaption>1366 px</figcaption><div class="w-shot shot">{{pic:w1366|{{t:alt.width:1366}}}}</div></figure>
-    <figure class="w-item" data-w="1280"><figcaption>1280 px</figcaption><div class="w-shot shot">{{pic:w1280|{{t:alt.width:1280}}}}</div></figure>
     <figure class="w-item" data-w="1024"><figcaption>1024 px</figcaption><div class="w-shot shot">{{pic:w1024|{{t:alt.width:1024}}}}</div></figure>
     <figure class="w-item" data-w="768"><figcaption>768 px</figcaption><div class="w-shot shot">{{pic:w768|{{t:alt.width768}}}}</div></figure>
-    <figure class="w-item" data-w="390"><figcaption>390 px</figcaption><div class="w-shot shot">{{pic:w390|{{t:alt.width:390}}}}</div></figure>
-    <figure class="w-item" data-w="320"><figcaption>320 px</figcaption><div class="w-shot shot">{{pic:w320|{{t:alt.width320}}}}</div></figure>
-  </div>
+    <figure class="w-item" data-w="390"><figcaption>390 px</figcaption><div class="w-shot shot">{{pic:w390|{{t:alt.width:390}}}}</div></figure>  </div>
   <figure class="w-report card">{{pic:report|{{t:alt.report}}}}</figure>
   <p class="w-arrows" data-keep><button type="button" class="w-prev" aria-label="{{t:widths.prev}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button><button type="button" class="w-next" aria-label="{{t:widths.next}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button></p>
 </div></div>
@@ -277,21 +276,23 @@ otea start</code></pre>
     <div class="more-grid">
       <ul class="more-list">
         <li style="--i: 0"><button type="button" data-pic="0" aria-pressed="true">{{t:more.dictate}}</button></li>
-        <li style="--i: 1"><button type="button" data-pic="1">{{t:more.phone}}</button></li>
-        <li style="--i: 2"><button type="button" data-pic="2">{{t:more.agents}}</button></li>
-        <li style="--i: 3"><button type="button" data-pic="3">{{t:more.rounds}}</button></li>
-        <li style="--i: 4"><button type="button" data-pic="4">{{t:more.unseen}}</button></li>
-        <li style="--i: 5"><button type="button" data-pic="5">{{t:more.quiet}}</button></li>
-        <li style="--i: 6"><button type="button" data-pic="6">{{t:more.boards}}</button></li>
+        <li style="--i: 1"><button type="button" data-pic="1">{{t:more.mark}}</button></li>
+        <li style="--i: 2"><button type="button" data-pic="2">{{t:more.phone}}</button></li>
+        <li style="--i: 3"><button type="button" data-pic="3">{{t:more.agents}}</button></li>
+        <li style="--i: 4"><button type="button" data-pic="4">{{t:more.rounds}}</button></li>
+        <li style="--i: 5"><button type="button" data-pic="5">{{t:more.unseen}}</button></li>
+        <li style="--i: 6"><button type="button" data-pic="6">{{t:more.quiet}}</button></li>
+        <li style="--i: 7"><button type="button" data-pic="7">{{t:more.boards}}</button></li>
       </ul>
       <div class="more-pics" aria-live="polite">
         <figure class="on" style="--i: 0; --ar: 5.45">{{pic:list-dictate|{{t:alt.listDictate}}}}</figure>
-        <figure style="--i: 1; --ar: 0.462">{{pic:list-phone|{{t:alt.listPhone}}}}</figure>
-        <figure style="--i: 2; --ar: 1.466">{{pic:list-agents|{{t:alt.listAgents}}}}</figure>
-        <figure style="--i: 3; --ar: 1.129">{{pic:list-rounds|{{t:alt.rounds}}}}</figure>
-        <figure style="--i: 4; --ar: 3.614">{{pic:list-unseen|{{t:alt.listUnseen}}}}</figure>
-        <figure style="--i: 5; --ar: 1.147">{{pic:list-quiet|{{t:alt.listQuiet}}}}</figure>
-        <figure style="--i: 6; --ar: 1.406">{{pic:list-local|{{t:alt.listBoard}}}}</figure>
+        <figure style="--i: 1; --ar: 0.444">{{pic:list-mark|{{t:alt.listMark}}}}</figure>
+        <figure style="--i: 2; --ar: 0.462">{{pic:list-phone|{{t:alt.listPhone}}}}</figure>
+        <figure style="--i: 3; --ar: 1.466">{{pic:list-agents|{{t:alt.listAgents}}}}</figure>
+        <figure style="--i: 4; --ar: 1.129">{{pic:list-rounds|{{t:alt.rounds}}}}</figure>
+        <figure style="--i: 5; --ar: 3.614">{{pic:list-unseen|{{t:alt.listUnseen}}}}</figure>
+        <figure style="--i: 6; --ar: 1.242">{{pic:list-quiet|{{t:alt.listQuiet}}}}</figure>
+        <figure style="--i: 7; --ar: 1.406">{{pic:list-local|{{t:alt.listBoard}}}}</figure>
       </div>
     </div>
   </div>

@@ -293,7 +293,7 @@ describe('without scripts', () => {
               );
             }),
           );
-          if (path === PAGES[lang].home) assert.deepEqual(shown, Array(7).fill(true), path);
+          if (path === PAGES[lang].home) assert.deepEqual(shown, Array(8).fill(true), path);
           assert.deepEqual(
             (await readText(page)).over,
             [],

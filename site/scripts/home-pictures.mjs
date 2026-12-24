@@ -100,7 +100,7 @@ const ALSO = [
 ];
 const REPORT = 'desk/13-responsive--report';
 // The heights of the page's capture that the home shows at each width.
-const TALL = { 1920: 660, 1366: 660, 1280: 660, 1024: 660, 768: 730, 390: 844, 320: 693 };
+const TALL = { 3840: 1320, 2560: 880, 1920: 660, 1366: 660, 1024: 660, 768: 730, 390: 844 };
 
 // A «-checked» take wins, and a piece with no dark take is shown in light. 09 without «-checked» is wrong in
 // either theme, so dark takes the light one.
@@ -349,6 +349,9 @@ async function measure(browser, lang) {
     if (missing.length) throw new Error(`${lang} ${name}: not found ${missing}`);
     await page.close();
   }
+  // the phone's message is cut out of its window, round the bubble: its words are not as long in every language
+  const [x, y, w] = geo.requestM.bubble;
+  geo.requestM.crop = [x - 6, y - 6.5, w + 12, 53].map((n) => +n.toFixed(1));
   // how much of each capture is shown, and the box the width report measured
   const report = JSON.parse(readFileSync(need(lang, 'light', REPORT, 'json'), 'utf8'));
   geo.widths = Object.entries(TALL).map(([w, h]) => {
@@ -554,7 +557,7 @@ async function bare(buffer) {
   return clear > 0.55 * alpha.length;
 }
 
-async function pictures(lang) {
+async function pictures(lang, geo) {
   const out = {};
   const write = (folder, key, made) => {
     const dir = join(OUT, 'img', lang, folder);
@@ -563,7 +566,9 @@ async function pictures(lang) {
     if (made.narrow) writeFileSync(join(dir, `${key}-s.webp`), made.narrow);
   };
   const lightOnly = (name) => name && piece(lang, 'dark', name)?.theme === 'light';
-  for (const [key, spec] of Object.entries(TABLE)) {
+  for (const [key, entry] of Object.entries(TABLE)) {
+    // «around» is a crop measured on the page, for each language
+    const spec = entry.around ? { ...entry, crop: geo[entry.around].crop } : entry;
     // A piece that will have a dark take and does not yet (the pages' own pictures never will). One that
     // stands in the same view as another («with») waits for that one too: no view mixes the two.
     const waiting =
@@ -635,7 +640,7 @@ try {
     await emptyBoxes(browser, lang);
     await difference(browser, lang);
     geometry[lang].dg = await canvas(browser, lang, base);
-    made[lang] = await pictures(lang);
+    made[lang] = await pictures(lang, geometry[lang]);
   }
   const table = Object.fromEntries(
     LANGS.map((l) => [l, { source: sourceOf[l], pictures: made[sourceOf[l]] }]),
