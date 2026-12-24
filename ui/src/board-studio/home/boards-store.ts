@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { BoardDefinition } from '../../../../src/core/board/model.ts';
+import { STALL_MS } from '../../hooks.ts';
 import { type BoardSummary, fetchBoards } from '../api.ts';
 
 // The project's boards (GET /api/boards), shared by Studio's home, the rail, a board's page and
@@ -15,6 +16,9 @@ let state: BoardsState = { status: 'loading' };
 let loadedFor = Number.NEGATIVE_INFINITY;
 let asked = Number.NEGATIVE_INFINITY;
 let seq = 0;
+// When the read in flight was asked, 0 for none, and the latest version asked for meanwhile.
+let flying = 0;
+let wanted = Number.NEGATIVE_INFINITY;
 const listeners = new Set<() => void>();
 
 function set(next: BoardsState) {
@@ -22,10 +26,27 @@ function set(next: BoardsState) {
   for (const fn of listeners) fn();
 }
 
-// Reads the boards again for this version of the project, unless it was read for it already.
+// The read in flight ended: what changed meanwhile is read now.
+function landedRead() {
+  const next = wanted;
+  flying = 0;
+  wanted = Number.NEGATIVE_INFINITY;
+  if (next > loadedFor) loadBoards(next);
+}
+
+// Reads the boards again for this version of the project, unless it was read for it already. One
+// read at a time, so a project that keeps changing still shows what each read answers; one that does
+// not answer holds the next back for STALL_MS only.
 export function loadBoards(version: number, force = false): void {
-  if (!force && (loadedFor >= version || asked >= version)) return;
+  if (!force) {
+    if (loadedFor >= version || asked >= version) return;
+    if (flying !== 0 && Date.now() - flying < STALL_MS) {
+      wanted = Math.max(wanted, version);
+      return;
+    }
+  }
   asked = Math.max(asked, version);
+  flying = Date.now();
   const mine = ++seq;
   if (force && state.status === 'failed') set({ status: 'loading' });
   fetchBoards().then(
@@ -33,12 +54,14 @@ export function loadBoards(version: number, force = false): void {
       if (mine !== seq) return;
       loadedFor = Math.max(loadedFor, version);
       set({ status: 'ready', boards });
+      landedRead();
     },
     (error: unknown) => {
       if (mine !== seq) return;
       asked = loadedFor;
       if (state.status !== 'ready')
         set({ status: 'failed', message: error instanceof Error ? error.message : String(error) });
+      landedRead();
     },
   );
 }
@@ -105,5 +128,7 @@ export function resetBoards(): void {
   state = { status: 'loading' };
   loadedFor = Number.NEGATIVE_INFINITY;
   asked = Number.NEGATIVE_INFINITY;
+  flying = 0;
+  wanted = Number.NEGATIVE_INFINITY;
   seq++;
 }
