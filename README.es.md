@@ -65,7 +65,7 @@ otea start
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-your-turn-dark.png">
-  <img src="docs/images/desk-your-turn-light.png" alt="La página Te toca del escritorio en un proyecto de demostración: un ítem atascado, dos preguntas, un cambio por revisar, un error por clasificar y un cambio en el que trabaja un agente (la captura está en inglés)">
+  <img src="docs/images/desk-your-turn-light.png" alt="La página Te toca del escritorio en un proyecto de demostración: un ítem atascado, dos preguntas, un cambio por revisar, un error por clasificar y, al pie, el comienzo de lo que está en camino con los agentes (la captura está en inglés)">
 </picture>
 
 1. En el escritorio, entra en **Asistente** (un proyecto sin tableros propios y sin asistente abre ahí; desde otra vista, **Conectar asistente** te lleva), elige tu agente de programación (Claude Code, Codex, Antigravity, OpenCode o cualquier otro que hable ACP) y haz clic en **Conectar**. Otea inicia el que tienes instalado, con tu propia cuenta y tu plan, y le escribes ahí mismo.

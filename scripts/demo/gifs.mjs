@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { chromium } from 'playwright-core';
+import { launch } from '../../site/e2e/browser.mjs';
 import { hasFfmpeg, sleep, toGif } from './capture.mjs';
 import { flows } from './flows.mjs';
 
@@ -123,7 +123,7 @@ async function main() {
     throw new Error('the UI is not built: run npm run build:ui first');
   if (!hasFfmpeg()) throw new Error('ffmpeg is needed to make the GIFs');
   // The full Chromium, not the headless shell: install it with npx playwright-core install chromium.
-  const browser = await chromium.launch({ channel: 'chromium' }).catch((e) => {
+  const browser = await launch({ channel: 'chromium' }).catch((e) => {
     throw new Error(
       `no Chromium to record with (npx playwright-core install chromium): ${e.message.split('\n')[0]}`,
     );

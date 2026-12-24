@@ -65,7 +65,7 @@ otea start
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-your-turn-dark.png">
-  <img src="docs/images/desk-your-turn-light.png" alt="The desk's Your turn page in a demo project: a stuck item, two questions, a change to review, a bug to triage and a change an agent is working on">
+  <img src="docs/images/desk-your-turn-light.png" alt="The desk's Your turn page in a demo project: a stuck item, two questions, a change to review, a bug to triage and, at the foot, the start of what is on the way with agents">
 </picture>
 
 1. On the desk, open **Assistant** (a project with no boards of its own and no assistant opens on it; from another view, **Connect assistant** takes you there), choose your coding agent (Claude Code, Codex, Antigravity, OpenCode or any other that speaks ACP) and click **Connect**. Otea starts the one you have installed, with your own account and plan, and you write to it right there.
