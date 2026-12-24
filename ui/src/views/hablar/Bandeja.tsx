@@ -7,12 +7,13 @@ import {
   postBandejaUnanswer,
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
+import { PENDING_READ_MS } from '../../app/data.ts';
 import { type BandejaEntry, isDone, ordered, stateKey } from '../../bandeja.ts';
 import { StoredPicture } from '../../components/evidence/StoredPicture.tsx';
 import { MarkNotes } from '../../components/mark/MarkNotes.tsx';
 import { PartSign } from '../../components/mark/PartSign.tsx';
 import { partOf } from '../../components/mark/part.ts';
-import { useRemote } from '../../hooks.ts';
+import { useRemote, useThrottled } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { isImage } from '../../intake-files.ts';
 import { Icon, toast } from '../../kit/index.ts';
@@ -35,7 +36,9 @@ export function useBandeja(): { entries: BandejaEntry[] | undefined; reload: () 
   const app = useApp();
   const [bump, setBump] = useState(0);
   const load = useCallback((signal: AbortSignal) => fetchBandeja(signal), []);
-  const remote = useRemote(load, app.version + bump, app.connection);
+  // A burst of changes reads the list once a window; a filing of this page's reads it at once.
+  const version = useThrottled(app.version, PENDING_READ_MS);
+  const remote = useRemote(load, version + bump, app.connection);
   return {
     entries: remote.status === 'ready' ? remote.value.entries : undefined,
     reload: () => setBump((n) => n + 1),

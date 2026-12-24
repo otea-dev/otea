@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, useCallback, useState } from 'react';
 import { type AgentPromptView, fetchAgentPrompt } from '../api.ts';
-import { useRemote } from '../hooks.ts';
+import { PENDING_READ_MS } from '../app/data.ts';
+import { useRemote, useThrottled } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
@@ -54,7 +55,7 @@ export function useAgentPrompt(
   version: number,
 ): Remote<AgentPromptView> {
   const load = useCallback((signal: AbortSignal) => fetchAgentPrompt(kind, signal), [kind]);
-  return useRemote(load, version, 'live');
+  return useRemote(load, useThrottled(version, PENDING_READ_MS), 'live');
 }
 
 // What the person may open to see the machinery: shut by default, it opens slowly.
