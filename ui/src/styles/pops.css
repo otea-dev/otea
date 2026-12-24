@@ -228,6 +228,12 @@
   min-width: 0;
   height: 0;
 }
+/* The words said to a screen reader hang from the body, after the app: pinned to the window's head,
+   or their one pixel stands under it and any scrollIntoView leaves the whole desk a pixel up. */
+.visually-hidden[data-toast-say] {
+  position: fixed;
+  top: 0;
+}
 /* a place that changes once the notice is born (a page, the keyboard, a turn of the phone, the
    assistant's panel) is gone to, never jumped to; before, nobody sees it and it is there at once */
 .toast[data-born] {
