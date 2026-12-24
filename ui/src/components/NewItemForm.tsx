@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isClosed, positionOf } from '../../../src/core/board/engine.ts';
 import { createItem } from '../api.ts';
 import { useApp } from '../app/context.tsx';
+import { attemptKey, dropAttempt } from '../attempts.ts';
 import { boardOfCollection, boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
 import { t, tx } from '../i18n/i18n.ts';
 import {
@@ -22,7 +23,16 @@ import {
 } from '../intake.ts';
 import { type FileDraft, firstRole, rolesFor, tooLarge, withFiles } from '../intake-files.ts';
 import { intakeSlots, intakeTypes, slotData, typeOf } from '../item-types.ts';
+import { keptKey, sentFiles, useKeptFiles } from '../kept-files.ts';
 import { Button, ChipButton, GhostButton, Icon, Seg, Swap, toast } from '../kit/index.ts';
+import {
+  keepNewWords,
+  keptValues,
+  newWordsKey,
+  readNewWords,
+  sentNewWords,
+  showedNewWords,
+} from '../new-words.ts';
 import { OrbBand } from '../orb/OrbBand.tsx';
 import { fieldWord, stateWord, typeWord, valueWord } from '../preset-words.ts';
 import type { CollectionView, EvidenceRole, TypeView } from '../types.ts';
@@ -31,7 +41,7 @@ import { FieldControl } from './FieldControl.tsx';
 import { IntakeFiles } from './IntakeFiles.tsx';
 import { landNewRow } from './intake-flight.ts';
 import { LandsAs } from './LandsAs.tsx';
-import { withMarks } from './mark/marks.ts';
+import { sendSignature, withMarks } from './mark/marks.ts';
 import { NoteCapture } from './NoteCapture.tsx';
 
 // Nuevo ítem (SPEC §10.5, mock:672-688, 3899-3993): the board as chips, the type when there are
@@ -48,6 +58,8 @@ type IntakeFormProps = {
   // Every item's id, for the id the new one will likely get.
   ids: readonly string[];
   parent: IntakeParent | undefined;
+  // The board was asked for (a rail «+», «+ hijo»): the words kept do not take the form elsewhere.
+  asked?: boolean;
   onCancel: () => void;
   // from: where the preview row was, so the new row can fly from it.
   onCreated: (id: string, from: DOMRect | null) => void;
@@ -65,12 +77,6 @@ function parentType(
   );
 }
 
-let drafted = 0;
-const draftKey = () => {
-  drafted += 1;
-  return `file-${drafted}`;
-};
-
 // The words the mock gives the two fields every type starts with.
 const OWN_WORDS: Record<
   string,
@@ -85,6 +91,7 @@ export function IntakeForm({
   first,
   ids,
   parent: initialParent,
+  asked = false,
   onCancel,
   onCreated,
 }: IntakeFormProps) {
@@ -114,6 +121,72 @@ export function IntakeForm({
   // On a Studio board that is part of another ("Cada Cambio se divide en Tareas de repo"): the
   // parent is "Parte de", and a split that says always needs one before Crear.
   const app = useApp();
+  // The files are kept on the device while the page is open; closing it lets go of them.
+  const place = initialParent?.id ?? '';
+  // The key of a create with no answer is kept too: the same item sent again, a reload later, is
+  // made once (attempts.ts). Anything the person changes is another send.
+  const sendBox = place === '' ? 'new' : `new.${place}`;
+  const otherSend = () => dropAttempt(app.project?.id, sendBox);
+  const edited = () => {
+    setTouched(true);
+    otherSend();
+  };
+  const lost = useKeptFiles({
+    project: app.project?.id,
+    surface: 'new',
+    boxes: { [place]: files },
+    place,
+    // Once the item is made the form is on its way out: nothing more comes into it.
+    shows: created === undefined,
+    change: (_, to) =>
+      setFiles((current) =>
+        to(current).map((draft) => {
+          const roles = rolesOf(draft.file.name);
+          return roles.includes(draft.role) ? draft : { ...draft, role: firstRole(roles) };
+        }),
+      ),
+  });
+  // What was typed and chosen is kept as the files are, and comes back once the project is known,
+  // only where the person has put nothing since.
+  const wordsAt =
+    app.project === undefined ? undefined : newWordsKey(app.project.id, initialParent?.id);
+  const [restored, setRestored] = useState<string>();
+  // The person changed something: from then on what the form holds is what is kept.
+  const [touched, setTouched] = useState(false);
+  const picked = useRef(false);
+  // The item it was part of, until it is among the choices again.
+  const awaited = useRef<string | undefined>(undefined);
+  // One that came back into a folded field is shown, or it would go unseen with the item.
+  const unfold = (kind: TypeView | undefined, next: FormValues) => {
+    const blank: FormValues = kind ? initialValues(kind) : {};
+    const folded = kind ? intakeParts(intakeSlots(kind)).more : [];
+    if (folded.some(({ field }) => next[field.name] !== blank[field.name])) setMoreOpen(true);
+  };
+  if (wordsAt !== undefined && restored !== wordsAt) {
+    setRestored(wordsAt);
+    const left = readNewWords(wordsAt);
+    if (left) {
+      const board =
+        asked || picked.current ? undefined : collections.find(({ name }) => name === left.board);
+      const into = board ?? collection;
+      const there = left.boards[into.name];
+      const kind =
+        offered(into).find(({ name }) => name === there?.type) ?? (board ? offered(into)[0] : type);
+      const kept = keptValues(left, into.name, kind);
+      const next: FormValues = kind ? initialValues(kind) : {};
+      for (const { name } of kind?.fields ?? []) {
+        const typed = values[name] ?? '';
+        const was = type ? (initialValues(type)[name] ?? '') : '';
+        const word = typed !== was ? typed : kept[name];
+        if (word !== undefined) next[name] = word;
+      }
+      setCollection(into);
+      setType(kind);
+      setValues(next);
+      unfold(kind, next);
+      if (initialParent === undefined) awaited.current = there?.partOf;
+    }
+  }
   const summaries = boardsOf(useBoards(app.version));
   const here = boardOfCollection(summaries, collection.name);
   const parentBoard = here
@@ -123,6 +196,27 @@ export function IntakeForm({
   const parentChoices = needsParent
     ? app.all.filter((x) => x.collection === parentBoard?.collection && !x.closes).slice(0, 12)
     : [];
+  const back = parent ? undefined : parentChoices.find(({ id }) => id === awaited.current);
+  useEffect(() => {
+    if (!back) return;
+    awaited.current = undefined;
+    const { id, title, type, collection } = back;
+    setParent({ id, title, type, collection });
+  }, [back]);
+  // What the page has on screen is what closing it takes.
+  useEffect(() => {
+    if (wordsAt === undefined || restored !== wordsAt) return;
+    showedNewWords(app.project?.id, initialParent?.id, collection.name, type);
+  }, [wordsAt, restored, collection, type, app.project?.id, initialParent]);
+  useEffect(() => {
+    if (!touched || wordsAt === undefined || restored !== wordsAt || created !== undefined) return;
+    keepNewWords(wordsAt, {
+      board: collection.name,
+      type: type?.name,
+      values,
+      partOf: initialParent ? undefined : (parent?.id ?? awaited.current),
+    });
+  }, [touched, wordsAt, restored, created, collection, type, values, parent, initialParent]);
   const live = useStudioBoard(collection.name)?.live;
   const landing = type ? landingOf(type, values, live) : undefined;
   const blocked =
@@ -148,13 +242,22 @@ export function IntakeForm({
     !(needsParent && !parent);
 
   // Another type keeps the files, in a role it takes.
-  const reset = (next: TypeView | undefined) => {
+  const reset = (next: TypeView | undefined, board = collection.name) => {
+    // What was typed for it on this board comes back with it.
+    const fresh: FormValues = {
+      ...(next ? initialValues(next) : {}),
+      ...(wordsAt === undefined ? {} : keptValues(readNewWords(wordsAt), board, next)),
+    };
+    unfold(next, fresh);
     setType(next);
     setValues((was) => {
-      const fresh = next ? initialValues(next) : {};
+      const values = { ...fresh };
       // What you typed as the title and description stays.
-      for (const k of ['title', 'description']) if (k in fresh && was[k]) fresh[k] = was[k];
-      return fresh;
+      for (const k of ['title', 'description']) {
+        const typed = was[k];
+        if (k in values && typed) values[k] = typed;
+      }
+      return values;
     });
     setError(undefined);
     setFiles((current) =>
@@ -165,30 +268,43 @@ export function IntakeForm({
     );
   };
 
-  const addFiles = (picked: File[]) =>
+  const addFiles = (picked: File[]) => {
+    otherSend();
     setFiles((current) =>
-      withFiles(current, picked, (file) => firstRole(rolesOf(file.name)), draftKey),
+      withFiles(current, picked, (file) => firstRole(rolesOf(file.name)), keptKey),
     );
-  const setRole = (key: string, role: EvidenceRole) =>
+  };
+  const setRole = (key: string, role: EvidenceRole) => {
+    otherSend();
     setFiles((current) => current.map((draft) => (draft.key === key ? { ...draft, role } : draft)));
-  const removeFile = (key: string) =>
+  };
+  const removeFile = (key: string) => {
+    otherSend();
     setFiles((current) => current.filter((draft) => draft.key !== key));
+  };
 
   const choose = (name: string) => {
     const next = collections.find((candidate) => candidate.name === name) ?? first;
+    picked.current = true;
+    edited();
     setCollection(next);
-    reset(offered(next)[0]);
+    const there = wordsAt === undefined ? undefined : readNewWords(wordsAt)?.boards[next.name];
+    if (!initialParent) awaited.current = there?.partOf;
+    reset(offered(next).find((each) => each.name === there?.type) ?? offered(next)[0], next.name);
   };
 
   // Without the parent, the form offers only the types that stand alone.
   const unparent = () => {
+    edited();
     setParent(undefined);
     const alone = offered(collection, undefined);
     if (!alone.some(({ name }) => name === type?.name)) reset(alone[0]);
   };
 
-  const change = (name: string, value: string) =>
+  const change = (name: string, value: string) => {
+    edited();
     setValues((current: FormValues) => ({ ...current, [name]: value }));
+  };
 
   const submit = () => {
     if (!ready || posting) return;
@@ -196,6 +312,18 @@ export function IntakeForm({
     setError(undefined);
     const row = preview.current?.querySelector('.row');
     // What was marked on the pictures goes drawn on them, with its notes; the fields as typed.
+    const key = attemptKey(
+      app.project?.id,
+      sendBox,
+      JSON.stringify([
+        collection.name,
+        type.name,
+        payloadOf(values),
+        parent?.id ?? null,
+        sendSignature(files),
+        files.map(({ role }) => role),
+      ]),
+    );
     const create = async () => {
       const marked = await withMarks(files);
       return createItem(
@@ -208,10 +336,14 @@ export function IntakeForm({
           file: marked.files[i] as File,
           marks: marked.marks[i] ?? null,
         })),
+        key,
       );
     };
     create().then(
       async (item) => {
+        sentFiles(files.map((draft) => draft.key));
+        dropAttempt(app.project?.id, sendBox);
+        if (wordsAt !== undefined) sentNewWords(wordsAt, collection.name);
         setCreated(item.id);
         // A first step nobody reviews that it already had everything for: it starts at the next.
         const [first, second] = live?.steps ?? [];
@@ -310,9 +442,10 @@ export function IntakeForm({
                 <ChipButton
                   key={x.id}
                   disabled={posting}
-                  onClick={() =>
-                    setParent({ id: x.id, title: x.title, type: x.type, collection: x.collection })
-                  }
+                  onClick={() => {
+                    edited();
+                    setParent({ id: x.id, title: x.title, type: x.type, collection: x.collection });
+                  }}
                 >
                   <span className="id">{x.id}</span> {x.title}
                 </ChipButton>
@@ -357,7 +490,10 @@ export function IntakeForm({
                 key={each.name}
                 on={each.name === type?.name}
                 disabled={posting}
-                onClick={() => reset(each)}
+                onClick={() => {
+                  edited();
+                  reset(each);
+                }}
               >
                 {typeWord(each, each.name)}
               </ChipButton>
@@ -402,16 +538,18 @@ export function IntakeForm({
         <div data-c="" className="fwrap">
           <IntakeFiles
             drafts={files}
+            lost={lost}
             roles={rolesOf}
             disabled={posting}
             onAdd={addFiles}
             onRole={setRole}
             onRemove={removeFile}
-            onMarks={(key, marking) =>
+            onMarks={(key, marking) => {
+              otherSend();
               setFiles((current) =>
                 current.map((draft) => (draft.key === key ? { ...draft, marking } : draft)),
-              )
-            }
+              );
+            }}
           />
         </div>
       ) : null}
@@ -447,10 +585,12 @@ type NewItemFormProps = {
   // Set by "+ hijo": the form starts in the parent's board.
   parent?: IntakeParent | undefined;
   onCancel: () => void;
+  // The quick note went, which closes the page too, when that is not the person closing it.
+  onNoteSent?: () => void;
   onCreated: (id: string, from: DOMRect | null) => void;
 };
 
-export function NewItemForm({ board, parent, onCancel, onCreated }: NewItemFormProps) {
+export function NewItemForm({ board, parent, onCancel, onNoteSent, onCreated }: NewItemFormProps) {
   const app = useApp();
   const collections = app.collections;
   const summaries = boardsOf(useBoards(app.version));
@@ -514,7 +654,7 @@ export function NewItemForm({ board, parent, onCancel, onCreated }: NewItemFormP
                     }
                   : {}),
               });
-              onCancel();
+              (onNoteSent ?? onCancel)();
             }}
           />
         </div>
@@ -525,6 +665,7 @@ export function NewItemForm({ board, parent, onCancel, onCreated }: NewItemFormP
           first={first}
           ids={app.all.map((each) => each.id)}
           parent={parent}
+          asked={board !== undefined || parent !== undefined}
           onCancel={onCancel}
           onCreated={onCreated}
         />

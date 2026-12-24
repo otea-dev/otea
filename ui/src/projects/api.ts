@@ -1,4 +1,6 @@
 import { apiUrl } from '../base.ts';
+import { dropDeleted } from '../kept-device.ts';
+import { readOf } from '../offline/sync-state.ts';
 import { serverMessage, unreachable } from '../remote.ts';
 
 // What adding and deleting a project ask of the server. Every call is the desk's own (the computer's
@@ -79,7 +81,12 @@ export type FolderCheck =
 export type Added = { id: string; name: string; created: boolean };
 
 // `root`: the computer's own API (/api/...), which answers whether or not this page's project stands.
-async function call<T>(path: string, init: { method: string; body?: unknown }, root = false) {
+async function call<T>(
+  path: string,
+  init: { method: string; body?: unknown },
+  root = false,
+  answered?: (body: T, headers: Headers) => void,
+) {
   const response = await fetch(root ? path : apiUrl(path), {
     method: init.method,
     headers: {
@@ -92,6 +99,7 @@ async function call<T>(path: string, init: { method: string; body?: unknown }, r
   });
   const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw new Error(serverMessage(body, response.status));
+  answered?.(body as T, response.headers);
   return body as T;
 }
 
@@ -103,7 +111,12 @@ export const deleteProject = (body: {
   withAgents?: boolean;
 }) => call<Removed>('/api/project/removal', { method: 'POST', body });
 
-export const readKept = () => call<Kept[]>('/api/projects/kept', { method: 'GET' }, true);
+// The computer's own answer (never a copy kept for when it is away) says what the person deleted:
+// this device drops what it held unsent of it.
+export const readKept = () =>
+  call<Kept[]>('/api/projects/kept', { method: 'GET' }, true, (listed, headers) => {
+    if (readOf(headers).kind === 'fresh') void dropDeleted(listed);
+  });
 
 export const restoreKept = (id: string) =>
   call<Restored>(

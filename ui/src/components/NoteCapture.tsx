@@ -1,6 +1,7 @@
 import { type ClipboardEvent, type FormEvent, useEffect, useRef, useState } from 'react';
-import { postCapture, Unheard } from '../api.ts';
+import { alreadyIn, postCapture, Unheard } from '../api.ts';
 import { useApp } from '../app/context.tsx';
+import { attemptKey, dropAttempt } from '../attempts.ts';
 import { t } from '../i18n/i18n.ts';
 import {
   type FileDraft,
@@ -11,9 +12,9 @@ import {
   tooLarge,
   withFiles,
 } from '../intake-files.ts';
+import { keepFiles, keptKey, lostWords, sentFiles, useKeptFiles } from '../kept-files.ts';
 import { Icon, toast } from '../kit/index.ts';
 import { clearNoteDraft, keepNoteDraft, readNoteDraft } from '../note-draft.ts';
-import { keepNoteFiles, readNoteFiles } from '../note-draft-files.ts';
 import { QUEUE_MAX_MB } from '../offline/capture-queue.ts';
 import { enqueue, type Queued, queueAvailable } from '../offline/queue-store.ts';
 import { useDictation } from '../voice/Dictation.tsx';
@@ -25,16 +26,6 @@ import { type Marking, marksOf, sendSignature, withMarks } from './mark/marks.ts
 // lands in the project's Bandeja, where the assistant has it refined into an item and asks you what
 // is missing. The send carries an Idempotency-Key kept until it lands, so a phone that never heard
 // back sends it again and it is one entry. What was typed stays when the send fails.
-
-function newKey(): string {
-  return (
-    globalThis.crypto?.randomUUID?.() ??
-    `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
-  );
-}
-
-let seq = 0;
-const draftKey = () => `bn-file-${++seq}`;
 
 export function NoteCapture({
   onSent,
@@ -58,9 +49,13 @@ export function NoteCapture({
   const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  // The key of the send in flight or the last one that failed: the same words and files send again
-  // under it; any change makes a new send.
-  const attempt = useRef<{ sig: string; key: string } | null>(null);
+  // The key of the send in flight or the last one that failed is kept on this device (attempts.ts):
+  // the same words and files send again under it, a reload too; any change makes a new send.
+  const edited = () => dropAttempt(project, 'note');
+  const write = (next: Parameters<typeof setText>[0]) => {
+    edited();
+    setText(next);
+  };
   const alive = useRef(true);
   // Set on every mount: StrictMode runs the effect, its cleanup and the effect again, and the ref
   // must say the page is alive after that.
@@ -81,32 +76,12 @@ export function NoteCapture({
     if (text.trim() === '') clearNoteDraft(project);
     else keepNoteDraft(project, text);
   }, [text, project]);
-  // Files are put back once, before any is kept: until then an empty box must not wipe them.
-  const filesRead = useRef(false);
-  useEffect(() => {
-    let current = true;
-    void readNoteFiles(project).then((files) => {
-      if (!current) return;
-      filesRead.current = true;
-      if (files.length === 0) return;
-      const back = withFiles(
-        [],
-        files.map(({ file }) => file),
-        'single',
-        draftKey,
-      ).map((draft, i) => {
-        const marking = files[i]?.marking;
-        return marking ? { ...draft, marking } : draft;
-      });
-      setDrafts((was) => (was.length > 0 ? was : back));
-    });
-    return () => {
-      current = false;
-    };
-  }, [project]);
-  useEffect(() => {
-    if (filesRead.current) void keepNoteFiles(project, drafts);
-  }, [drafts, project]);
+  const lost = useKeptFiles({
+    project,
+    surface: 'note',
+    boxes: { '': drafts },
+    change: (_, to) => setDrafts(to),
+  });
 
   // Online as the session allows; while the computer does not answer the session reads read-only,
   // and a note still goes to the queue (app.canCapture).
@@ -115,7 +90,7 @@ export function NoteCapture({
   const voice = useDictation({
     field,
     box: 'note-capture',
-    onText: setText,
+    onText: write,
     disabled: !app.phone || !canWrite,
   });
   const words = text.trim();
@@ -125,24 +100,26 @@ export function NoteCapture({
 
   const add = (files: File[]) => {
     if (files.length === 0) return;
-    setDrafts((was) => withFiles(was, files, 'single', draftKey));
+    edited();
+    setDrafts((was) => withFiles(was, files, 'single', keptKey));
   };
-  const mark = (key: string, marking: Marking) =>
+  const mark = (key: string, marking: Marking) => {
+    edited();
     setDrafts((was) => was.map((each) => (each.key === key ? { ...each, marking } : each)));
+  };
 
   const send = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!ready) return;
     const sig = JSON.stringify([words, sendSignature(drafts)]);
-    if (attempt.current?.sig !== sig) attempt.current = { sig, key: newKey() };
-    const { key } = attempt.current;
+    const key = attemptKey(project, 'note', sig);
     setBusy(true);
     setError(null);
     // It is over: the box is empty, and the words kept for a failed send are no longer needed.
     const done = (how: 'sent' | 'queued', ref?: string) => {
-      attempt.current = null;
+      dropAttempt(project, 'note');
       clearNoteDraft(project);
-      void keepNoteFiles(project, []);
+      sentFiles(drafts.map((draft) => draft.key));
       if (!alive.current) return;
       setText('');
       setKept(false);
@@ -210,6 +187,8 @@ export function NoteCapture({
       done('sent', entry.ref);
     } catch (failure) {
       if (failure instanceof Unheard && queueAvailable()) return keep();
+      // These words and files arrived under this key already, the answer unheard.
+      if (alreadyIn(failure)) return done('sent');
       fail(failure instanceof Error ? failure.message : String(failure));
     }
   };
@@ -220,9 +199,8 @@ export function NoteCapture({
   // were (and the box keeps them again, as it keeps anything written).
   const discard = () => {
     const was = { text, drafts, kept };
-    attempt.current = null;
+    edited();
     clearNoteDraft(project);
-    void keepNoteFiles(project, []);
     setText('');
     setKept(false);
     setDrafts([]);
@@ -235,11 +213,15 @@ export function NoteCapture({
         if (!alive.current) {
           // The sheet was closed meanwhile: the note waits in the box's keeping for the next time.
           keepNoteDraft(project, was.text);
-          void keepNoteFiles(project, was.drafts);
+          if (project) void keepFiles(project, 'note', '', was.drafts);
           return;
         }
         setText(was.text);
-        setDrafts(was.drafts);
+        // With what came into the box meanwhile: a file that waited on the device.
+        setDrafts((now) => {
+          const back = new Set(was.drafts.map(({ key }) => key));
+          return [...was.drafts, ...now.filter(({ key }) => !back.has(key))];
+        });
         setKept(was.kept);
         field.current?.focus({ preventScroll: true });
       },
@@ -275,7 +257,7 @@ export function NoteCapture({
         aria-label={t('bandeja.note')}
         placeholder={t(app.assistant === null ? 'bandeja.placeholderAlone' : 'bandeja.placeholder')}
         enterKeyHint="enter"
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => write(event.target.value)}
         onKeyDown={(event) => {
           // Ctrl+Enter (Cmd+Enter) sends; Enter stays a new line.
           if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
@@ -288,6 +270,7 @@ export function NoteCapture({
           {drafts.map((draft) => {
             const { key, file } = draft;
             const count = marksOf(draft).length;
+            const why = lost(key);
             return (
               <li key={key} data-error={tooLarge(file) || undefined}>
                 <MarkThumb
@@ -303,6 +286,7 @@ export function NoteCapture({
                       ? t('hablar.tooBig', { mb: MAX_FILE_MB })
                       : sizeLabel(file.size)}
                     {count ? ` · ${t('markup.count', { count })}` : null}
+                    {why ? ` · ${lostWords(why)}` : null}
                   </small>
                 </span>
                 <button
@@ -311,7 +295,10 @@ export function NoteCapture({
                   aria-label={t('hablar.remove', {
                     name: shownFileName(file.name, file.lastModified),
                   })}
-                  onClick={() => setDrafts((was) => was.filter((each) => each.key !== key))}
+                  onClick={() => {
+                    edited();
+                    setDrafts((was) => was.filter((each) => each.key !== key));
+                  }}
                 >
                   <Icon name="x" />
                 </button>

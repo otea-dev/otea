@@ -74,6 +74,16 @@ describe('POST /api/items as a form, with files', () => {
     ]);
   });
 
+  it('makes one item of an item sent again with its files under the same key', async () => {
+    const headers = { 'idempotency-key': 'phone-files' };
+    const first = await send(formOf(bug(), [{ name: 'boot.log' }]), headers);
+    const again = await send(formOf(bug(), [{ name: 'boot.log' }]), headers);
+
+    expect([first.status, again.status]).toEqual([201, 200]);
+    expect(await again.json()).toMatchObject({ id: 'PROOF-1' });
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+  });
+
   it('keeps only the base name of a file', async () => {
     await send(formOf(bug(), [{ name: '..\\..\\secret\\boot.log' }]));
 

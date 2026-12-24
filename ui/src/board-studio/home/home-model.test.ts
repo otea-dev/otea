@@ -134,18 +134,18 @@ describe('a new board’s name', () => {
 });
 
 describe('drafts that arrive', () => {
-  it('are the boards that waited for an agent and no longer do', () => {
-    const before = [
-      summary({ id: 'a', status: 'waiting' }),
-      summary({ id: 'b', status: 'waiting' }),
+  it('are the delivered requests not said yet', () => {
+    const boards = [
+      summary({ id: 'a', status: 'draft', requestItem: 'r1' }),
+      summary({ id: 'b', status: 'waiting', requestItem: 'r2' }),
+      summary({ id: 'c', status: 'changed', requestItem: 'r3' }),
     ];
-    const after = [summary({ id: 'a', status: 'draft' }), summary({ id: 'b', status: 'waiting' })];
 
-    expect(arrivedDrafts(before, after).map((b) => b.id)).toEqual(['a']);
+    expect(arrivedDrafts(new Set(['c:r3']), boards).map((b) => b.id)).toEqual(['a']);
   });
 
-  it('are none on the first read', () => {
-    expect(arrivedDrafts(null, [summary({ status: 'draft' })])).toEqual([]);
+  it('are none the first time a device looks', () => {
+    expect(arrivedDrafts(null, [summary({ status: 'draft', requestItem: 'r1' })])).toEqual([]);
   });
 });
 

@@ -44,6 +44,7 @@ import type {
   MessageKind,
 } from './conversation.ts';
 import { type Language, t } from './i18n/i18n.ts';
+import { wipeKept } from './kept-device.ts';
 import { harnessFailure } from './link-words.ts';
 import type { NotifyView } from './notify/offer.ts';
 import { noteRead, readOf } from './offline/sync-state.ts';
@@ -124,8 +125,12 @@ async function get(path: string, signal: AbortSignal): Promise<Response> {
   // The session's own read is the PC's answer to anyone: it says it is there, not that this
   // browser is signed in.
   noteRead(read.kind === 'fresh' && path === SESSION_PATH ? { kind: 'fresh', open: true } : read);
-  // A device on the LAN whose token was revoked (or never paired) goes back to the pairing screen.
-  if (code === 'unpaired') window.location.assign('/pair');
+  // A device on the LAN whose token was revoked (or never paired) goes back to the pairing screen,
+  // and keeps nothing of what it had not sent.
+  if (code === 'unpaired') {
+    await wipeKept();
+    window.location.assign('/pair');
+  }
   if (!response.ok && response.status !== 404) {
     throw new Error(t('error.getFailed', { path, status: response.status }));
   }
@@ -230,11 +235,17 @@ export class Unheard extends Error {
 // A write the server refused, in the desk's words, with the kind of refusal when it names one.
 export class Refused extends Error {
   readonly kind: string | undefined;
-  constructor(message: string, kind: string | undefined) {
+  readonly code: string | undefined;
+  constructor(message: string, kind: string | undefined, code?: string) {
     super(message);
     this.kind = kind;
+    this.code = code;
   }
 }
+
+// The key of a send was taken already: what went under it arrived, though no answer was heard.
+export const alreadyIn = (error: unknown): boolean =>
+  error instanceof Refused && error.code === 'already_exists';
 
 // The refusals of a move made on something older than what there is.
 const OLDER = new Set(['handed_again', 'moved_since']);
@@ -294,8 +305,9 @@ async function post<T>(
   if ([502, 503, 504].includes(response.status)) throw new Unheard(unreachable());
   const failure = harnessFailure(body);
   if (failure) throw new HarnessFailed(failure, serverMessage(body, response.status));
-  const refusal = (body as { error?: { details?: { kind?: string } } } | undefined)?.error;
-  throw new Refused(serverMessage(body, response.status), refusal?.details?.kind);
+  const refusal = (body as { error?: { code?: string; details?: { kind?: string } } } | undefined)
+    ?.error;
+  throw new Refused(serverMessage(body, response.status), refusal?.details?.kind, refusal?.code);
 }
 
 // The option picked with an approval, on a board item that carries options, and why.

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../app/context.tsx';
 import { projectPage } from '../base.ts';
 import { t, tx, useLanguage } from '../i18n/i18n.ts';
+import { dropProjects } from '../kept-device.ts';
 import { Button } from '../kit/Button.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
 import { toast } from '../kit/pop/toast.tsx';
@@ -498,6 +499,7 @@ function PurgeDialog({
     setBusy(true);
     purgeKept(target.id, typed.trim()).then(
       (done) => {
+        void dropProjects(new Set([target.id]));
         closeDialog();
         window.dispatchEvent(new Event('otea:kept-changed'));
         // Its folder is held: it is deleted, and its folder goes when the holder lets go; the list says so.

@@ -385,10 +385,16 @@
   body:has(.ask-btn) .sheet {
     padding-bottom: 76px;
   }
-  /* The decision kept at the sheet's foot (sheet.css) sticks to the window's edge, not above the
-     room the sheet leaves for the button. */
-  body:has(.ask-btn) .d-decide {
+  /* What is kept at the sheet's foot (the decision, sheet.css; New item's Crear, intake.css) sticks
+     to the window's edge, not above the room the sheet leaves for the button, or what passes behind
+     shows in the strip under it. */
+  body:has(.ask-btn) .d-decide,
+  body:has(.ask-btn) .sheet .nform .fbtns {
     bottom: -76px;
+  }
+  /* A field reached by the keyboard stops over New item's stuck row, not behind it. */
+  body:has(.ask-btn) .sheet:has(.nform .fbtns) {
+    scroll-padding-bottom: 72px;
   }
 }
 @media (max-width: 720px) {

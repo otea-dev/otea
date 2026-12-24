@@ -7,6 +7,7 @@ import { evidenceEntries } from '../evidence.ts';
 import { fieldLabel, missingToCreate, startOf } from '../intake.ts';
 import { rolesFor } from '../intake-files.ts';
 import { intakeTypes } from '../item-types.ts';
+import { KEPT_MS } from '../kept-files.ts';
 import { fieldWord, stateWord } from '../preset-words.ts';
 import type { CollectionView, EvidenceRole, LayoutSlot, TypeView } from '../types.ts';
 
@@ -279,37 +280,60 @@ export function rememberBoard(project: string | undefined, board: string): void 
   }
 }
 
-// ───────── a save that failed keeps what was typed ─────────
+// ───────── what was typed and not saved ─────────
 
 const DRAFT = 'otea.capture.draft';
 const draftKey = (project: string | undefined) => (project ? `${DRAFT}:${project}` : DRAFT);
 
-export type CaptureDraft = { title: string; note: string };
+// The words and, when one was picked, the board.
+export type CaptureDraft = { title: string; note: string; board?: string };
+// `loose`: typed and never tried: it goes when the person closes the form, as its photo does.
+// What a save failed with stays until one succeeds.
+type Stored = CaptureDraft & { at?: number; loose?: boolean };
 
-// A save that came to an error keeps the words on the phone: reloading the page, or opening the
-// sheet again, brings them back instead of losing them.
-export function keepDraft(project: string | undefined, draft: CaptureDraft): void {
+function stored(project: string | undefined): Stored | undefined {
   try {
-    localStorage.setItem(draftKey(project), JSON.stringify(draft));
+    const draft: unknown = JSON.parse(localStorage.getItem(draftKey(project)) ?? 'null');
+    if (typeof draft !== 'object' || draft === null) return undefined;
+    const { title, note, board, at, loose } = draft as Partial<Stored>;
+    if (typeof title !== 'string' || typeof note !== 'string') return undefined;
+    if (typeof at === 'number' && at <= Date.now() - KEPT_MS) return undefined;
+    if (title.trim() === '' && note.trim() === '' && typeof board !== 'string') return undefined;
+    return { title, note, ...(typeof board === 'string' ? { board } : {}), loose: loose === true };
+  } catch {
+    return undefined;
+  }
+}
+
+// Kept on the phone: reloading the page, or opening the sheet again, brings it back.
+export function keepDraft(
+  project: string | undefined,
+  draft: CaptureDraft,
+  typed: 'typed' | 'failed' = 'failed',
+): void {
+  // Typing over what a save failed with does not make it loose.
+  const before = stored(project);
+  const loose = typed === 'typed' && (before === undefined || before.loose === true);
+  try {
+    localStorage.setItem(
+      draftKey(project),
+      JSON.stringify({ ...draft, at: Date.now(), ...(loose ? { loose } : {}) }),
+    );
   } catch {
     // Storage off: the words stay in the open sheet only.
   }
 }
 
-// The draft a failed save left. It stays until a save succeeds (clearDraft).
 export function readDraft(project: string | undefined): CaptureDraft | undefined {
-  try {
-    const raw = localStorage.getItem(draftKey(project));
-    if (raw === null) return undefined;
-    const draft: unknown = JSON.parse(raw);
-    if (typeof draft !== 'object' || draft === null) return undefined;
-    const { title, note } = draft as Partial<CaptureDraft>;
-    if (typeof title !== 'string' || typeof note !== 'string') return undefined;
-    return title.trim() === '' && note.trim() === '' ? undefined : { title, note };
-  } catch {
-    return undefined;
-  }
+  const kept = stored(project);
+  if (!kept) return undefined;
+  const { title, note, board } = kept;
+  return { title, note, ...(board === undefined ? {} : { board }) };
 }
+
+// Whether what is kept outlives the sheet being closed: a save failed with it.
+export const draftStays = (project: string | undefined): boolean =>
+  stored(project)?.loose === false;
 
 export function clearDraft(project: string | undefined): void {
   try {

@@ -232,6 +232,30 @@ describe('what the browser remembers of a deleted project', () => {
     expect(removed).toBe(3);
     expect(keys()).toEqual(['otea.note-draft:other-zzz999', 'otea.language']);
   });
+
+  it.each(['otea', 'talk', 'main', 'es'])(
+    'takes nothing else of the device with a project called %s',
+    (id) => {
+      const others = new Map([
+        ['otea.project', 'app'],
+        ['otea.language', 'es'],
+        ['otea.talk.app.main', 'words for another project'],
+        ['otea.note-draft:app', 'a note'],
+      ]);
+      const store = new Map([...others, [`otea.talk.${id}.main`, 'its words']]);
+      const storage = {
+        get length() {
+          return store.size;
+        },
+        key: (at: number) => [...store.keys()][at] ?? null,
+        getItem: (key: string) => store.get(key) ?? null,
+        removeItem: (key: string) => void store.delete(key),
+      };
+
+      expect(forgetProjectMemory(id, storage)).toBe(1);
+      expect(store).toEqual(others);
+    },
+  );
 });
 
 describe('what the page of a deleted project promises', () => {

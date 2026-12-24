@@ -189,6 +189,9 @@ export const hablar = {
   'file.other': 'File {time}',
   'file.otherBare': 'File',
   'hablar.tooBig': 'Over the {mb} MB limit',
+  // A file kept in a box until it is sent (kept-files.ts), when a reload would lose it.
+  'files.lost.room': 'over {mb} MB together: lost on reload',
+  'files.lost.device': 'can’t be kept here: lost on reload',
   'hablar.failed': 'Not sent ({message}). Try again.',
   'hablar.unreadable': 'Could not read {name}; remove it or attach it again',
   'hablar.offline': 'No connection: you can write once it is back.',

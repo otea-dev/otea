@@ -3,16 +3,17 @@ import { useApp } from '../../app/context.tsx';
 import { t, tx } from '../../i18n/i18n.ts';
 import { toast } from '../../kit/pop/toast.tsx';
 import { studioHash } from '../../selection.ts';
-import type { BoardSummary } from '../api.ts';
 import { AgentDraftDialog } from './AgentDraftDialog.tsx';
 import { ArchiveDialogs } from './ArchiveDialogs.tsx';
 import { boardsOf, useBoards } from './boards-store.ts';
-import { arrivedDrafts } from './home-model.ts';
+import { arrivedDrafts, deliveryOf } from './home-model.ts';
 import { NewBoardDialog } from './NewBoardDialog.tsx';
 import {
   closeStudioDialog,
   drafterOf,
   rememberDrafter,
+  rememberTold,
+  toldDrafts,
   useStudioDialog,
 } from './studio-dialogs.ts';
 
@@ -27,28 +28,39 @@ export function StudioDialogs() {
   const shown = last.current;
   const state = useBoards(app.version);
   const boards = state.status === 'ready' ? state.boards : null;
-  const before = useRef<BoardSummary[] | null>(null);
+  const project = app.project?.id;
   const { collections, studioChanged } = app;
 
   useEffect(() => {
-    if (!boards) return;
-    for (const board of arrivedDrafts(before.current, boards)) {
-      const agent = drafterOf(board.id);
-      const name = <b>{board.name}</b>;
-      rememberDrafter(board.id, null);
-      toast({
-        news: true,
-        msg: agent ? tx('bs.ask.arrived', { agent, name }) : tx('bs.ask.arrivedAny', { name }),
-        action: {
-          label: t('bs.ask.open'),
-          run: () => {
-            window.location.hash = studioHash({ kind: 'board', board: board.id });
+    if (!boards || !project) return;
+    // Not on a hidden page: a message said once would be spent unseen.
+    const say = () => {
+      if (document.visibilityState === 'hidden') return;
+      const news = arrivedDrafts(toldDrafts(project), boards);
+      rememberTold(
+        project,
+        boards.map(deliveryOf).filter((key) => key !== null),
+      );
+      for (const board of news) {
+        const agent = drafterOf(board.id);
+        const name = <b>{board.name}</b>;
+        rememberDrafter(board.id, null);
+        toast({
+          news: true,
+          msg: agent ? tx('bs.ask.arrived', { agent, name }) : tx('bs.ask.arrivedAny', { name }),
+          action: {
+            label: t('bs.ask.open'),
+            run: () => {
+              window.location.hash = studioHash({ kind: 'board', board: board.id });
+            },
           },
-        },
-      });
-    }
-    before.current = boards;
-  }, [boards]);
+        });
+      }
+    };
+    say();
+    document.addEventListener('visibilitychange', say);
+    return () => document.removeEventListener('visibilitychange', say);
+  }, [boards, project]);
 
   // A board published elsewhere (the editor, another tab): its collection is new to the rail.
   // Asked once per collection, so a list that disagrees never loops.

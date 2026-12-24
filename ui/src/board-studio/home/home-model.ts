@@ -73,14 +73,22 @@ export function nameIssue(name: string, taken: readonly string[]): 'empty' | 'ta
   return taken.some((t) => norm(t) === norm(name)) ? 'taken' : null;
 }
 
-// The boards an agent was drafting and whose draft has now arrived.
+// What names one delivery of an agent's draft, as the server records it: the board and the request
+// it was asked on, once it no longer waits. Null for anything else.
+export const deliveryOf = (b: BoardSummary): string | null =>
+  b.requestItem && b.status !== 'waiting' ? `${b.id}:${b.requestItem}` : null;
+
+// The delivered drafts not said yet on this device, whatever it had read before (null: it never
+// looked at the project, so what is there is no news).
 export function arrivedDrafts(
-  before: readonly BoardSummary[] | null,
-  after: readonly BoardSummary[],
+  told: ReadonlySet<string> | null,
+  boards: readonly BoardSummary[],
 ): BoardSummary[] {
-  if (!before) return [];
-  const waited = new Set(before.filter((b) => b.status === 'waiting').map((b) => b.id));
-  return after.filter((b) => waited.has(b.id) && b.status !== 'waiting');
+  if (!told) return [];
+  return boards.filter((b) => {
+    const key = deliveryOf(b);
+    return key !== null && !told.has(key);
+  });
 }
 
 const isLive = (b: BoardSummary) => b.status === 'live' || b.status === 'changed';

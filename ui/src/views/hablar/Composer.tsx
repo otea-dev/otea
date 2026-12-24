@@ -8,8 +8,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { postAssistantStop, postMessage } from '../../api.ts';
+import { alreadyIn, postAssistantStop, postMessage } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
+import { attemptKey, dropAttempt } from '../../attempts.ts';
 import { MarkThumb } from '../../components/mark/MarkThumb.tsx';
 import { type Marking, marksOf, sendSignature, withMarks } from '../../components/mark/marks.ts';
 import type { MessageContext } from '../../conversation.ts';
@@ -27,6 +28,7 @@ import {
   tooLarge,
   withFiles,
 } from '../../intake-files.ts';
+import { keptKey, lostWords, readFiles, sentFiles, useKeptFiles } from '../../kept-files.ts';
 import { Icon } from '../../kit/index.ts';
 import { overButton } from '../../kit/pop/anchors.ts';
 import { MenuItem, MenuNote, MenuRule } from '../../kit/pop/Menu.tsx';
@@ -104,15 +106,8 @@ const CHIP_AGAIN_MS = 700;
 // The most a menu of the box is wide (px): its rows are a few words, those of the phone a finger's.
 const MENU_WIDTH = { desk: 264, phone: 320 };
 
-function newKey(): string {
-  return (
-    globalThis.crypto?.randomUUID?.() ??
-    `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
-  );
-}
-
-let seq = 0;
-const draftKey = () => `hb-file-${++seq}`;
+// The place's box, for the key of its send (attempts.ts).
+const sendBox = (place: string) => (place === '' ? 'talk' : `talk.${place}`);
 
 export function Composer({
   onSent,
@@ -211,6 +206,14 @@ export function Composer({
   const drafts = byPlace[place] ?? [];
   const setDrafts = (change: (was: FileDraft[]) => FileDraft[]) =>
     setByPlace((was) => ({ ...was, [place]: change(was[place] ?? []) }));
+  // Kept on the device beside the words, until they are sent or taken off.
+  const lost = useKeptFiles({
+    project: app.project?.id,
+    surface: 'talk',
+    boxes: byPlace,
+    place,
+    change: (at, to) => setByPlace((was) => ({ ...was, [at]: to(was[at] ?? []) })),
+  });
   // Sending and its failure belong to the place that sent: a failure in one topic is no error in
   // another, and it says itself when its place opens again, with its words still there.
   const [busyBy, setBusyBy] = useState<Record<string, boolean>>({});
@@ -256,12 +259,27 @@ export function Composer({
         [to]: [...(was[to] ?? []), ...(was[from] ?? [])],
         [from]: [],
       }));
+      // Both boxes hold something else now.
+      dropAttempt(nowAt.current.project, sendBox(from));
+      dropAttempt(nowAt.current.project, sendBox(to));
+      // And what is kept of it on the device and was not on the page: its box not opened since a
+      // reload, or files waiting for room.
+      const { project } = nowAt.current;
+      if (project === '') return;
+      void readFiles(project, 'talk', from).then((kept) =>
+        setByPlace((was) => {
+          const here = new Set((was[to] ?? []).map(({ key }) => key));
+          const more = kept.filter(({ key }) => !here.has(key));
+          return more.length > 0 ? { ...was, [to]: [...(was[to] ?? []), ...more] } : was;
+        }),
+      );
     };
     return () => {
       carry.current = null;
     };
   }, [carry]);
-  const attempts = useRef<Record<string, { sig: string; key: string } | null>>({});
+  // What the person changes is another send, under a key of its own.
+  const edited = () => dropAttempt(app.project?.id, sendBox(place));
   // How to dictate, told where the computer has its own dictation and only over an empty box: once
   // there are words it would be in their way.
   const dictation = app.phone ? null : dictationOf(navigator.platform, navigator.maxTouchPoints);
@@ -286,7 +304,10 @@ export function Composer({
     field,
     box: `talk:${place}`,
     disabled: !canWrite,
-    onText: setText,
+    onText: (next) => {
+      edited();
+      setText(next);
+    },
     // The message goes and the box stays: words that come late land in it.
     stays: true,
   });
@@ -343,10 +364,13 @@ export function Composer({
     if (files.length === 0) return;
     // A send that failed over a file stood on screen after a good one was attached (D-2abb67).
     setError(null);
-    setDrafts((was) => withFiles(was, files, 'single', draftKey));
+    edited();
+    setDrafts((was) => withFiles(was, files, 'single', keptKey));
   };
-  const mark = (key: string, marking: Marking) =>
+  const mark = (key: string, marking: Marking) => {
+    edited();
     setDrafts((was) => was.map((each) => (each.key === key ? { ...each, marking } : each)));
+  };
 
   // «/» takes the person to the box from anywhere on the page that is no box of its own (D-7bb68e):
   // the thread above it has links and cards, and the way there by Tab was twenty stops.
@@ -371,16 +395,18 @@ export function Composer({
   // False when it could not go: dictation then takes nothing as sent.
   const send = () => {
     if (!ready) return false;
+    // The same send is the same words and files about the same thing: said of another item or page
+    // it is another one, and at worst it is seen twice, never taken for one that already arrived.
     const sig = JSON.stringify([
       words,
       sendSignature(drafts),
-      context,
+      context ?? null,
       topic?.id ?? null,
       cite?.id ?? null,
     ]);
-    if (attempts.current[place]?.sig !== sig) attempts.current[place] = { sig, key: newKey() };
-    const key = attempts.current[place]?.key ?? newKey();
+    const sentProject = app.project?.id;
     const sentPlace = place;
+    const key = attemptKey(sentProject, sendBox(sentPlace), sig);
     const sentDraftAt = draftAt;
     const sentText = text;
     const sentKeys = new Set(drafts.map((draft) => draft.key));
@@ -408,9 +434,14 @@ export function Composer({
           key,
         );
       })
+      .catch((failure: unknown) => {
+        // These words and files arrived under this key already, the answer unheard.
+        if (alreadyIn(failure)) return { noteCodes: [] };
+        throw failure;
+      })
       .then(
         (sent) => {
-          attempts.current[sentPlace] = null;
+          dropAttempt(sentProject, sendBox(sentPlace));
           // The message always goes in; what was left out of it (a topic or a quote that is gone, a
           // joined topic followed) is said, briefly, in Otea's own words.
           for (const note of sent.noteCodes ?? []) toast({ msg: noteWords(note) });
@@ -423,6 +454,7 @@ export function Composer({
             keepDraft(draftStore(), sentDraftAt, '');
           }
           setDrafts((now) => now.filter((draft) => !sentKeys.has(draft.key)));
+          sentFiles([...sentKeys]);
           setBusy(false);
           setMenu(false);
           onSent({ topic: topic?.id, cites: cite?.id });
@@ -482,6 +514,7 @@ export function Composer({
     if (lastChip.current.key === key && now - lastChip.current.at < CHIP_AGAIN_MS) return;
     lastChip.current = { key, at: now };
     setMenu(false);
+    edited();
     setText((was) => (was.trim() === '' ? t(key) : `${was.trimEnd()} ${t(key)}`));
     field.current?.focus();
   };
@@ -760,6 +793,7 @@ export function Composer({
           {drafts.map((draft) => {
             const { key, file } = draft;
             const count = marksOf(draft).length;
+            const why = lost(key);
             return (
               <li key={key} data-error={tooLarge(file) || undefined}>
                 {/* Off while it goes: the send takes the picture as it is. */}
@@ -776,6 +810,7 @@ export function Composer({
                       ? t('hablar.tooBig', { mb: MAX_FILE_MB })
                       : sizeLabel(file.size)}
                     {count ? ` · ${t('markup.count', { count })}` : null}
+                    {why ? ` · ${lostWords(why)}` : null}
                   </small>
                 </span>
                 <button
@@ -786,6 +821,7 @@ export function Composer({
                   })}
                   onClick={() => {
                     setError(null);
+                    edited();
                     setDrafts((was) => was.filter((each) => each.key !== key));
                   }}
                 >
@@ -869,6 +905,7 @@ export function Composer({
           enterKeyHint={touch() ? 'enter' : 'send'}
           onChange={(event) => {
             const next = event.target.value;
+            edited();
             // A «#» ending the words asks for a topic: it goes, and the picker opens over the box.
             if (onTag && !topic && endsWithHash(next) && next.length > text.length) {
               setText(next.replace(/\s?#$/, ''));

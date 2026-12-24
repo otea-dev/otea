@@ -12,12 +12,23 @@ import {
 import { flushSync } from 'react-dom';
 import { createItem, Unheard } from '../api.ts';
 import { useApp } from '../app/context.tsx';
+import { attemptKey, dropAttempt } from '../attempts.ts';
 import { boardOfCollection, boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
 import { MarkThumb } from '../components/mark/MarkThumb.tsx';
-import { type Marking, withMarks } from '../components/mark/marks.ts';
+import { type Marking, sendSignature, withMarks } from '../components/mark/marks.ts';
 import { NoteCapture } from '../components/NoteCapture.tsx';
 import { t } from '../i18n/i18n.ts';
 import { type FileDraft, MAX_FILE_MB, sizeLabel, tooLarge } from '../intake-files.ts';
+import {
+  closedFiles,
+  keptKey,
+  lostWords,
+  openedBox,
+  type Slotted,
+  sentFiles,
+  type Unkept,
+  useKeptFiles,
+} from '../kept-files.ts';
 import { Icon } from '../kit/Icon.tsx';
 import { toast } from '../kit/pop/toast.tsx';
 import { Seg } from '../kit/Seg.tsx';
@@ -34,6 +45,7 @@ import {
   capturePayload,
   clearDraft,
   closeCapture,
+  draftStays,
   keepDraft,
   landsStep,
   lastBoard,
@@ -71,6 +83,8 @@ export type CaptureBodyProps = {
   // The photo as a file to mark (components/mark), and what was marked on it.
   draft?: FileDraft | undefined;
   onMarks?: (marking: Marking) => void;
+  // Why the photo would be lost with a reload, if it would.
+  lost?: Unkept | undefined;
   // Where the photo can go on this board; more than one is asked: the board's parts that take it
   // (DR3-8), or a compare's Antes and Después.
   places?: readonly PhotoPlace[];
@@ -268,6 +282,7 @@ export function CaptureBody(p: CaptureBodyProps) {
                 {p.draft?.marking?.marks.length
                   ? ` · ${t('markup.count', { count: p.draft.marking.marks.length })}`
                   : null}
+                {p.lost ? ` · ${lostWords(p.lost)}` : null}
               </small>
             </span>
             <button
@@ -369,6 +384,8 @@ export function CaptureSheet() {
   const [picking, setPicking] = useState(false);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
+  // The person typed or picked something in the board's form since the sheet opened.
+  const [edited, setEdited] = useState(false);
   const [photo, setPhoto] = useState<Photo>(null);
   const [photoPlace, setPhotoPlace] = useState<PhotoPlace>();
   const file = useRef<File | null>(null);
@@ -381,8 +398,16 @@ export function CaptureSheet() {
   // it later, never makes a second item.
   const key = useRef('');
 
+  // Whether this opening showed the board's form, and the address it opened at: only the person
+  // closing a form they saw lets go of what it holds.
+  const sawForm = useRef(false);
+  const openedAt = useRef('');
+
   // Each opening starts blank.
   if (cap.open && cap.seq !== seq) {
+    sawForm.current = false;
+    openedAt.current = window.location.href;
+    openedBox('capture');
     setSeq(cap.seq);
     setMode(startMode(cap.o));
     setNoteSeen(startMode(cap.o) === 'note');
@@ -390,6 +415,7 @@ export function CaptureSheet() {
     setPicking(false);
     setTitle('');
     setNote('');
+    setEdited(false);
     setPhoto(null);
     setPhotoPlace(undefined);
     file.current = null;
@@ -398,14 +424,16 @@ export function CaptureSheet() {
     key.current = captureId();
   } else if (cap.open && mode === 'note' && !noteSeen) setNoteSeen(true);
 
-  // The words a save that failed left behind come back as the sheet opens (a reload too); they stay
-  // until a save succeeds.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on each opening only
+  // The words and the board left unsaved come back as the sheet opens (a reload too), once the
+  // project is known, never over what was typed since.
+  const restoredAt = useRef(-1);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once an opening
   useEffect(() => {
-    if (!cap.open) return;
+    if (!cap.open || project === undefined || restoredAt.current === cap.seq) return;
+    restoredAt.current = cap.seq;
     const left = readDraft(project);
     if (!left) return;
-    setTitle(left.title);
+    setTitle((now) => (now.trim() === '' ? left.title : now));
     // Words dictated as the sheet closed may be in the note already (its own effect ran first):
     // the saved ones go before them.
     setNote((heard) =>
@@ -413,10 +441,27 @@ export function CaptureSheet() {
         ? heard
         : insertAt(left.note, left.note.length, left.note.length, heard).value,
     );
-  }, [cap.open, cap.seq]);
+    // A board asked for is the one the sheet opens on.
+    if (left.board !== undefined && cap.o.board === undefined)
+      setChosen((picked) => picked ?? left.board);
+  }, [cap.open, cap.seq, project]);
+
+  // What the person types or picks is kept as it is, beside the photo.
+  useEffect(() => {
+    if (!cap.open || !edited || project === undefined) return;
+    if (title.trim() === '' && note.trim() === '' && chosen === undefined) clearDraft(project);
+    else
+      keepDraft(
+        project,
+        { title, note, ...(chosen === undefined ? {} : { board: chosen }) },
+        'typed',
+      );
+  }, [cap.open, edited, project, title, note, chosen]);
 
   const pick = pickBoard(boards, { here: cap.o.board, last: lastBoard(project) });
-  const board = chosen === undefined ? pick.board : boards.find((b) => b.name === chosen);
+  // A board kept that is gone, or that takes no title alone any more, is left for the usual one.
+  const picked = chosen === undefined ? undefined : boards.find((b) => b.name === chosen && b.type);
+  const board = picked ?? pick.board;
   const inset = useKeyboardInset(cap.open);
 
   // The title takes the focus as the sheet opens, in the same press that opened it, so the
@@ -454,16 +499,65 @@ export function CaptureSheet() {
   }, [photo]);
 
   const [marking, setMarking] = useState<Marking>();
-  const draft: FileDraft | undefined =
+  const photoKey = useRef('');
+  const draft: Slotted | undefined =
     photo && file.current
-      ? { key: 'capture', file: file.current, role: 'single', ...(marking ? { marking } : {}) }
+      ? {
+          key: photoKey.current,
+          file: file.current,
+          role: photoPlace?.role ?? 'single',
+          module: photoPlace?.module,
+          ...(marking ? { marking } : {}),
+        }
       : undefined;
   const onPhoto = (f: File | null) => {
     file.current = f;
+    photoKey.current = keptKey();
     setMarking(undefined);
     setPhoto(
       f ? { name: f.name, size: f.size, url: URL.createObjectURL(f), tooLarge: tooLarge(f) } : null,
     );
+  };
+  // The photo is kept on the device while the sheet is open, and after a save that failed, as the
+  // words are then.
+  const lost = useKeptFiles({
+    project,
+    surface: 'capture',
+    boxes: { '': draft ? [draft] : [] },
+    opening: seq,
+    max: 1,
+    shows: cap.open,
+    change: (_, to) => {
+      // What was picked meanwhile stands over what comes back.
+      const next = to(draft ? [draft] : []).at(-1);
+      if (next === draft) return;
+      onPhoto(next?.file ?? null);
+      if (!next) return;
+      photoKey.current = next.key;
+      setMarking(next.marking);
+      if (next.module !== undefined || next.role !== 'single')
+        setPhotoPlace({
+          role: next.role,
+          ...(next.module === undefined ? {} : { module: next.module }),
+        });
+    },
+  });
+  if (cap.open && mode === 'board') sawForm.current = true;
+  // The sheet put away by the person (a press outside, a drag, Escape, Back), not by the page going
+  // elsewhere: the words and the photo go, unless a save that failed keeps them.
+  const putAway = () => {
+    const moved = window.location.href !== openedAt.current;
+    if (!moved && sawForm.current && !posting && !draftStays(project)) {
+      clearDraft(project);
+      closedFiles('capture');
+      dropAttempt(project, 'capture');
+    }
+    closeCapture();
+  };
+  // What the person changes is another send; the board's form is then kept as it is.
+  const edit = () => {
+    setEdited(true);
+    dropAttempt(project, 'capture');
   };
 
   const onSave = async () => {
@@ -474,7 +568,7 @@ export function CaptureSheet() {
     // Whatever goes wrong from here is said in the sheet, with the words kept: never a button
     // left busy with no word.
     const fail = (message: string) => {
-      keepDraft(project, { title, note });
+      keepDraft(project, { title, note, ...(chosen === undefined ? {} : { board: chosen }) });
       setPosting(false);
       setError(message);
     };
@@ -493,11 +587,24 @@ export function CaptureSheet() {
       place: photoPlace,
       marks: marked?.marks[0],
     });
+    // This opening's id, or the one the same capture was sent with before a reload (attempts.ts).
+    const id = attemptKey(
+      project,
+      'capture',
+      JSON.stringify([
+        board.name,
+        type.name,
+        fields,
+        files.map(({ role, module }) => [role, module ?? null]),
+        sendSignature(draft ? [draft] : []),
+      ]),
+      () => key.current,
+    );
     // The PC does not answer: the capture waits on the phone and goes when it does.
     const keep = async () => {
       const [photo] = files;
       const capture: QueuedCapture = {
-        id: key.current,
+        id,
         at: Date.now(),
         ...(project ? { project } : {}),
         board: board.name,
@@ -524,14 +631,18 @@ export function CaptureSheet() {
       }
       rememberBoard(project, board.name);
       clearDraft(project);
+      dropAttempt(project, 'capture');
+      sentFiles(draft ? [draft.key] : []);
       queued.current = { board: board.name };
       closeCapture();
     };
     try {
       if (app.sync.offline && queueAvailable()) return await keep();
-      const item = await createItem(board.name, type.name, fields, undefined, files, key.current);
+      const item = await createItem(board.name, type.name, fields, undefined, files, id);
       rememberBoard(project, board.name);
       clearDraft(project);
+      dropAttempt(project, 'capture');
+      sentFiles(draft ? [draft.key] : []);
       saved.current = { board: board.name, id: item.id };
       closeCapture();
     } catch (e) {
@@ -552,7 +663,7 @@ export function CaptureSheet() {
       className="capture"
       style={{ '--kb': `${inset}px` } as CSSProperties}
       from={cap.o.from}
-      onClose={closeCapture}
+      onClose={putAway}
       onClosed={() => {
         const s = saved.current;
         const q = queued.current;
@@ -600,17 +711,24 @@ export function CaptureSheet() {
         <CaptureBody
           boards={boards}
           board={board}
-          why={chosen === undefined ? pick.why : 'chosen'}
-          skipped={chosen === undefined ? pick.skipped : undefined}
+          why={picked ? 'chosen' : pick.why}
+          skipped={picked ? undefined : pick.skipped}
           picking={picking}
           title={title}
           note={note}
           photo={photo}
           draft={draft}
-          onMarks={setMarking}
+          lost={draft ? lost(draft.key) : undefined}
+          onMarks={(marked) => {
+            dropAttempt(project, 'capture');
+            setMarking(marked);
+          }}
           places={board?.type && photo ? photoPlaces(board.type, photo.name) : []}
           place={photoPlace}
-          onPlace={setPhotoPlace}
+          onPlace={(at) => {
+            dropAttempt(project, 'capture');
+            setPhotoPlace(at);
+          }}
           posting={posting}
           queues={app.sync.offline && queueAvailable()}
           error={error}
@@ -619,14 +737,24 @@ export function CaptureSheet() {
           onChoose={(name) => {
             // Back to the title in the same press, so the keyboard stays.
             flushSync(() => {
+              edit();
               setChosen(name);
               setPicking(false);
             });
             titleRef.current?.focus({ preventScroll: true });
           }}
-          onTitle={setTitle}
-          onNote={setNote}
-          onPhoto={onPhoto}
+          onTitle={(words) => {
+            edit();
+            setTitle(words);
+          }}
+          onNote={(words) => {
+            edit();
+            setNote(words);
+          }}
+          onPhoto={(picked) => {
+            dropAttempt(project, 'capture');
+            onPhoto(picked);
+          }}
           onSave={() => void onSave()}
         />
       )}

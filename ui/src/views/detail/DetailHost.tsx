@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { fetchItem } from '../../api.ts';
 import { ReadOnly, useApp } from '../../app/context.tsx';
 import { type SplitKind, splitKindOf, splitOf, storedWidth, WIDTH_KEYS } from '../../app/widths.ts';
-import { useWorkspace, workspace } from '../../app/workspace.ts';
+import { closeIntake, useWorkspace, workspace } from '../../app/workspace.ts';
 import { BoardReviewGate } from '../../board-review/BoardReview.tsx';
 import { NewItemForm } from '../../components/NewItemForm.tsx';
 import { t } from '../../i18n/i18n.ts';
@@ -703,7 +703,7 @@ export function DetailHost() {
     agentShown !== null ? app.closeAgent() : app.closeItem(),
   );
   useEscape(ws.full && shown != null, 'full', () => workspace.set({ full: false }));
-  useEscape(!!ws.intake, 'intake', () => workspace.set({ intake: null }));
+  useEscape(!!ws.intake, 'intake', () => closeIntake());
 
   // The divider: drag, keys, double-click home, remembered by what the view lists (mock:3220-3255).
   const setW = (w: number, persist = true) => {
@@ -820,7 +820,9 @@ export function DetailHost() {
                   key={intake.parent?.id ?? intake.board ?? 'new'}
                   {...(intake.board ? { board: intake.board } : {})}
                   {...(intake.parent ? { parent: intake.parent } : {})}
-                  onCancel={() => workspace.set({ intake: null })}
+                  onCancel={() => closeIntake()}
+                  // The note went: the board's form keeps what it held.
+                  onNoteSent={() => workspace.set({ intake: null })}
                   onCreated={(id) => {
                     wantAtCreate.current = want;
                     setCreated(id);

@@ -101,3 +101,33 @@ export function drafterOf(board: string): string | null {
     return null;
   }
 }
+
+// The delivered drafts this device has said or found already there, by project, so «it arrived» is
+// said once. Also in memory, for a browser that keeps nothing.
+const ARRIVED = 'otea.studio.arrived';
+const arrived = new Map<string, string[]>();
+
+// Null when this device has never looked at the project.
+export function toldDrafts(project: string): Set<string> | null {
+  let stored: string[] | undefined;
+  try {
+    const all = JSON.parse(localStorage.getItem(ARRIVED) ?? '{}') as Record<string, string[]>;
+    stored = all[project];
+  } catch {
+    // Storage may be off: what this page saw is what counts.
+  }
+  // Both: a device that reads but no longer writes keeps an older set.
+  const seen = arrived.get(project);
+  return stored || seen ? new Set([...(stored ?? []), ...(seen ?? [])]) : null;
+}
+
+export function rememberTold(project: string, deliveries: readonly string[]): void {
+  const next = [...new Set([...(toldDrafts(project) ?? []), ...deliveries])].slice(-200);
+  arrived.set(project, next);
+  try {
+    const all = JSON.parse(localStorage.getItem(ARRIVED) ?? '{}') as Record<string, string[]>;
+    localStorage.setItem(ARRIVED, JSON.stringify({ ...all, [project]: next }));
+  } catch {
+    // Kept in memory only: a reload finds what is there and says nothing of it.
+  }
+}
