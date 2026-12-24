@@ -812,7 +812,9 @@
         fade(marked, seg(t, 0.46, 0.47));
 
         // names of what is compared
-        const named = seg(enter, 0.8, 1) * (1 - seg(t, 0.34, 0.38)) * there;
+        // (away while the two windows slide into one: they would cross the pictures)
+        const slides = env.phone ? 0 : seg(m, 0.02, 0.15) * (1 - seg(m, 0.9, 1));
+        const named = seg(enter, 0.8, 1) * (1 - seg(t, 0.34, 0.38)) * (1 - slides) * there;
         const la = mix(L.labels.side[0], L.labels.one[0], m);
         const lb = mix(L.labels.side[1], L.labels.one[1], m);
         put(labA, shift(la.x, la.y));
@@ -1339,15 +1341,115 @@
       hand: Number(el.dataset.hand),
       start: 0,
       top: 0,
-      span: 1,
       live: null,
     };
   });
-  let total = 0;
+  // How much of the page's scroll each moment takes. A scene is written in its own t; here the scroll is
+  // handed out over it: every movement gets SLOW times its length, and what is there to be read or looked at
+  // rests: [from, to, screens of scroll] more between those two t. A rest never stands where two scenes meet
+  // (they are timed to each other), so there both run at the same pace.
+  const SLOW = env.mode === 'hand' ? 1.5 : 1.25;
+  const RESTS = {
+    stage: {
+      plan: [
+        [0.075, 0.1, 0.16], // the sentence, enormous
+        [0.285, 0.3, 0.1],
+        [0.42, 0.49, 0.2], // written in the box
+        [0.69, 0.72, 0.3], // your message and the answer
+        [0.92, 0.93, 0.28], // the task and its route
+      ],
+      explode: [
+        [0.075, 0.085, 0.1],
+        [0.55, 0.8, 0.3], // the five layers
+      ],
+      look: [
+        [0.13, 0.18, 0.2], // side by side
+        [0.235, 0.325, 0.25], // the slider
+        [0.43, 0.478, 0.22], // the difference
+        [0.57, 0.64, 0.35], // your note, and the task sent back
+        [0.745, 0.815, 0.35], // the code and the text
+        [0.885, 0.89, 0.08],
+        [0.96, 0.975, 0.32], // round 2 and its answer
+      ],
+      widths: [
+        [0.14, 0.8, 0.3],
+        [0.8, 0.9, 0.28], // the report, on the width it names
+      ],
+      diagrams: [
+        [0.46, 0.5, 0.12],
+        [0.5, 0.74, 0.12],
+        [0.75, 0.89, 0.2],
+      ],
+      finale: [
+        [0.15, 0.2, 0.18], // the pieces, before they are gathered
+        [0.2, 0.5, 0.12],
+        [0.638, 0.645, 0.18], // the notice
+        [0.645, 0.8, 0.28], // the row changes lane
+        [0.815, 0.84, 0.12],
+        [0.92, 1, 0.2],
+      ],
+    },
+    hand: {
+      plan: [
+        [0.075, 0.1, 0.12],
+        [0.42, 0.49, 0.18],
+        [0.69, 0.72, 0.28],
+        [0.92, 1, 0.22],
+      ],
+      explode: [
+        [0.08, 0.167, 0.14], // each layer in its turn
+        [0.303, 0.357, 0.16],
+        [0.493, 0.547, 0.16],
+        [0.683, 0.737, 0.16],
+        [0.873, 1, 0.16],
+      ],
+      look: [
+        [0.13, 0.18, 0.16],
+        [0.235, 0.325, 0.2],
+        [0.43, 0.478, 0.18],
+        [0.57, 0.64, 0.3],
+        [0.745, 0.815, 0.3],
+        [0.96, 1, 0.28],
+      ],
+      finale: [
+        [0.02, 0.3, 0.15],
+        [0.638, 0.645, 0.15],
+        [0.645, 0.8, 0.3],
+        [0.92, 1, 0.15],
+      ],
+    },
+  };
+  // `to`: the screens of scroll from a scene's start to its t; `at`: the t that many screens in
+  const course = (length, rests = []) => {
+    const base = length * SLOW;
+    const to = (t) => base * t + rests.reduce((sum, [a, b, more]) => sum + more * seg(t, a, b), 0);
+    const knots = [0, ...rests.flatMap(([a, b]) => [a, b]), 1].map((t) => [to(t), t]);
+    const long = to(1);
+    const at = (d) => {
+      if (!base || d <= 0) return base ? d / base : 0;
+      if (d >= long) return 1 + (d - long) / base;
+      const i = knots.findIndex(([y]) => y > d);
+      const [y0, t0] = knots[i - 1];
+      const [y1, t1] = knots[i];
+      return lerp(t0, t1, (d - y0) / (y1 - y0));
+    };
+    return { to, at, long };
+  };
+  let total = 0; // in the scenes' own lengths, which time them to each other
+  let screens = 0; // and in screens of scroll
   for (const s of scenes) {
+    s.course = course(env.mode === 'hand' ? s.hand : s.len, RESTS[env.mode]?.[s.name]);
     s.start = total;
+    s.begin = screens;
     total += s.len;
+    screens += s.course.long;
   }
+  // where the stage is, in the scenes' own lengths, when the page stands at y
+  const stageAt = (y) => {
+    const d = (y - journeyTop) / vh;
+    const s = scenes.findLast((q) => d >= q.begin) ?? scenes[0];
+    return s.start + s.course.at(d - s.begin) * s.len;
+  };
   const find = (name) => scenes.find((s) => s.name === name);
 
   let vw = 0;
@@ -1363,16 +1465,15 @@
         ? Math.min(vw / 1440, 1.2)
         : Math.min(vw / 1440, vh / 900);
     root.style.setProperty('--k', env.k.toFixed(5));
-    if (env.mode === 'stage') journey.style.height = `${(total + 1) * vh}px`;
+    if (env.mode === 'stage') journey.style.height = `${(screens + 1) * vh}px`;
     if (env.mode === 'hand') {
       journey.style.height = 'auto';
-      for (const s of scenes) s.el.style.height = `${Math.round((s.hand + 1) * vh)}px`;
+      for (const s of scenes) s.el.style.height = `${Math.round((s.course.long + 1) * vh)}px`;
     }
     journeyTop = journey.getBoundingClientRect().top + scrollY;
     journeyEnd = journeyTop + journey.offsetHeight;
     for (const s of scenes) {
       s.top = s.el.getBoundingClientRect().top + scrollY;
-      s.span = Math.max(1, s.el.offsetHeight - vh);
       s.live = null;
       s.api.layout?.();
     }
@@ -1466,7 +1567,7 @@
     dirty = false;
 
     if (env.mode === 'stage') {
-      const at = (cur - journeyTop) / vh;
+      const at = stageAt(cur);
       for (const s of scenes) {
         const t = (at - s.start) / s.len;
         const before = at - s.start;
@@ -1498,7 +1599,7 @@
           env.mode === 'still'
             ? Number(s.el.dataset.at)
             : s.hand
-              ? clamp((cur - s.top) / s.span)
+              ? clamp(s.course.at((cur - s.top) / vh))
               : s.name === 'hero'
                 ? 0
                 : 1;
@@ -1515,9 +1616,9 @@
   // the place to scroll to so that a scene stands at t
   const placeOf = (s, t) =>
     env.mode === 'stage'
-      ? journeyTop + (s.start + s.len * t) * vh
+      ? journeyTop + (s.begin + s.course.to(t)) * vh
       : env.mode === 'hand'
-        ? s.top + s.span * t
+        ? s.top + s.course.to(t) * vh
         : s.top;
   const go = (y) => scrollTo({ top: y, behavior: reduced.matches ? 'auto' : 'smooth' });
   addEventListener('goto', (e) =>
@@ -1554,7 +1655,7 @@
     const s = scenes.find((q) => q.el.contains(e.target));
     if (!s || !e.target.matches(':focus-visible')) return;
     const stills = s.el.dataset.still.split(',').map(Number);
-    const at = env.mode === 'stage' ? (scrollY - journeyTop) / vh : null;
+    const at = env.mode === 'stage' ? stageAt(scrollY) : null;
     // the diagram's rest is where it is leaving: a focused box is shown a little before
     // (the comparison's slider is an unseen input over the split: it is shown where the split is)
     const slider = e.target.matches('.k-range');
