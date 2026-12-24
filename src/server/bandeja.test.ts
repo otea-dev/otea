@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -70,6 +70,8 @@ describe('the Bandeja over the API', () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'otea-bandeja-server-'));
     project = { ...memoryProject(), dataDir: join(root, '.otea') };
+    // A registered project's data folder is there before anything is sent to it.
+    mkdirSync(project.dataDir);
     addCollection(project, { name: 'tasks' });
     server = createServer(project, { token: TOKEN, lan: { addresses: [DESK] } });
     phoneCookie = `otea_device_4400=${pairDevice(server.machine, 'Pixel · Chrome').token}`;

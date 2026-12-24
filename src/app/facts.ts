@@ -12,6 +12,8 @@ import {
 import { join } from 'node:path';
 import type { EvidenceKind } from '../core/evidence.ts';
 import {
+  DIAGRAM_LIMIT,
+  DIFF_LIMIT,
   type FactsKind,
   type FactsView,
   type FileFacts,
@@ -20,6 +22,7 @@ import {
   MAX_PIXELS,
   type ToolName,
 } from '../core/facts.ts';
+import { TEXT_LIMIT } from '../core/facts-data.ts';
 import { pictureFacts } from '../core/facts-media.ts';
 import {
   type Attributes,
@@ -207,6 +210,32 @@ type Outcome = {
   attributes?: string;
 };
 
+// How far the facts of a kind read its bytes; the kinds not named are read whole, and `other` not at
+// all. One byte over is read, for them to say that what they read was cut.
+const READ_TO: Partial<Record<FactsKind, number>> = {
+  csv: TEXT_LIMIT,
+  json: TEXT_LIMIT,
+  diff: DIFF_LIMIT,
+  diagram: DIAGRAM_LIMIT,
+  other: 0,
+};
+
+function bytesFor(kind: FactsKind, file: string): Buffer {
+  const limit = READ_TO[kind];
+  if (limit === undefined) return readFileSync(file);
+  const part = Buffer.alloc(limit === 0 ? 0 : Math.min(statSync(file).size, limit + 1));
+  const descriptor = openSync(file, 'r');
+  try {
+    let at = 0;
+    for (let read = -1; read !== 0 && at < part.length; at += read) {
+      read = readSync(descriptor, part, at, part.length - at, at);
+    }
+    return part.subarray(0, at);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 // One file's heavy part: read its bytes, make what the tools give, and say how it came out.
 async function make(project: Project, row: FactsRow, tools: Tools): Promise<Outcome> {
   const file = evidenceFile(project.dataDir, row.sha256);
@@ -221,8 +250,8 @@ async function make(project: Project, row: FactsRow, tools: Tools): Promise<Outc
   if (isChanged(project.dataDir, row)) {
     return { state: 'failed', facts: row.facts, why: 'the stored file was changed afterwards' };
   }
-  const bytes = readFileSync(file);
   const kind = row.kind;
+  const bytes = bytesFor(kind, file);
   let attributes: string | undefined;
   const read = await factsOfBytes(kind, bytes, async (paths) => {
     const found = await attributesOfCommit(project, tools, entry.filename, paths);

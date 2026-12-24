@@ -1,9 +1,10 @@
 import { createHash, type Hash } from 'node:crypto';
-import { closeSync, openSync, rmSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
 import { join } from 'node:path';
-import { DiskFile, stagingFolder, writeAll } from '../app/file-content.ts';
+import { DiskFile, dropStaging, stagingFolder, writeAll } from '../app/file-content.ts';
 import { MAX_MESSAGE_FILES } from '../core/conversation.ts';
 import { MAX_EVIDENCE_BYTES } from '../core/evidence.ts';
+import { RejectedRequest } from './errors.ts';
 
 // A multipart form that brings files, read as it arrives: each file is written to disk in parts,
 // hashed as it goes and never held whole; the text parts stay in memory. It takes what browsers,
@@ -24,6 +25,14 @@ export type ReceivedForm = {
 // The files of a `file` part that are written: every route refuses a send of more, by their number.
 const MAX_WRITTEN = MAX_MESSAGE_FILES;
 const MAX_HEADERS = 16 * 1024;
+// Far more than a send has (its words and its files), and than its words take: the texts are held
+// in memory while their route reads them.
+const MAX_PARTS = 100;
+const MAX_TEXT_MB = 8;
+
+const overTheForm = (words: string): never => {
+  throw new RejectedRequest(413, 'form_too_large', `A form takes at most ${words}`);
+};
 const CRLF = Buffer.from('\r\n');
 const HEADERS_END = Buffer.from('\r\n\r\n');
 
@@ -31,6 +40,27 @@ type Part = { data(bytes: Buffer): void; end(): void };
 
 const unescaped = (value: string) =>
   value.replace(/%0A/gi, '\n').replace(/%0D/gi, '\r').replace(/%22/g, '"');
+
+// One `; key=value` of a disposition, the value quoted or not.
+const PARAMETER = /\s*;\s*([^\s;="]+)\s*=\s*(?:"([^"]*)"|([^\s;"][^;"]*)?)\s*/y;
+
+// Its parameters, or nothing when what follows `form-data` is not all of them.
+function parametersOf(disposition: string): Map<string, string> | undefined {
+  const start = /^form-data\s*/i.exec(disposition);
+  if (!start) return undefined;
+  const found = new Map<string, string>();
+  let at = start[0].length;
+  while (at < disposition.length) {
+    PARAMETER.lastIndex = at;
+    const one = PARAMETER.exec(disposition);
+    if (!one) return /^[\s;]*$/.test(disposition.slice(at)) ? found : undefined;
+    const [, key = '', quoted, bare] = one;
+    if (!found.has(key.toLowerCase()))
+      found.set(key.toLowerCase(), quoted ?? bare?.trimEnd() ?? '');
+    at = PARAMETER.lastIndex;
+  }
+  return found;
+}
 
 function headersOf(block: string): { name: string; filename?: string } | undefined {
   let disposition: string | undefined;
@@ -43,10 +73,12 @@ function headersOf(block: string): { name: string; filename?: string } | undefin
     if (header === 'content-transfer-encoding' && value.toLowerCase() === 'base64')
       return undefined;
   }
-  if (disposition === undefined || !/^form-data\s*(;|$)/i.test(disposition)) return undefined;
-  const name = /;\s*name="([^"]*)"/i.exec(disposition)?.[1];
-  if (name === undefined) return undefined;
-  const filename = /;\s*filename="([^"]*)"/i.exec(disposition)?.[1];
+  const said = disposition === undefined ? undefined : parametersOf(disposition);
+  const name = said?.get('name');
+  if (said === undefined || name === undefined) return undefined;
+  const filename = said.get('filename');
+  // A file whose name is not read is never taken for a text, or left out of the send in silence.
+  if (filename === undefined && (name === 'file' || said.has('filename*'))) return undefined;
   return {
     name: unescaped(name),
     ...(filename === undefined ? {} : { filename: unescaped(filename) }),
@@ -61,6 +93,8 @@ class Form implements ReceivedForm {
   private folder: string | undefined;
   private written = 0;
   private open: number | undefined;
+  private parts = 0;
+  private textBytes = 0;
 
   constructor(dataDir: string) {
     this.dataDir = dataDir;
@@ -77,6 +111,7 @@ class Form implements ReceivedForm {
   }
 
   part({ name, filename }: { name: string; filename?: string }): Part {
+    if (++this.parts > MAX_PARTS) overTheForm(`${MAX_PARTS} parts`);
     if (filename === undefined) return this.text(name);
     return this.file(name, filename);
   }
@@ -84,7 +119,11 @@ class Form implements ReceivedForm {
   private text(name: string): Part {
     const chunks: Buffer[] = [];
     return {
-      data: (bytes) => chunks.push(Buffer.from(bytes)),
+      data: (bytes) => {
+        this.textBytes += bytes.length;
+        if (this.textBytes > MAX_TEXT_MB * 1024 * 1024) overTheForm(`${MAX_TEXT_MB} MB of text`);
+        chunks.push(Buffer.from(bytes));
+      },
       end: () => this.add(name, new TextDecoder().decode(Buffer.concat(chunks))),
     };
   }
@@ -145,7 +184,7 @@ class Form implements ReceivedForm {
   drop(): void {
     try {
       this.close();
-      if (this.folder !== undefined) rmSync(this.folder, { recursive: true, force: true });
+      if (this.folder !== undefined) dropStaging(this.folder);
     } catch {
       // Held: it goes at a later start (app/file-content.ts clearStaging).
     }
@@ -256,13 +295,17 @@ export async function receiveForm(
 
 const forms = new WeakMap<Request, ReceivedForm>();
 
-// The request its routes get once its form was read: the same, with no body left to read.
-export function withForm(request: Request, form: ReceivedForm): Request {
-  const read = new Request(request.url, {
+// The same request with no body left to read.
+export const bodiless = (request: Request): Request =>
+  new Request(request.url, {
     method: request.method,
     headers: request.headers,
     signal: request.signal,
   });
+
+// The request its routes get once its form was read.
+export function withForm(request: Request, form: ReceivedForm): Request {
+  const read = bodiless(request);
   forms.set(read, form);
   return read;
 }
