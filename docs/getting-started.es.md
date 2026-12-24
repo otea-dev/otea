@@ -1,4 +1,4 @@
-<!-- otea-es source=281f7de38249 sections=6dd715,6461b3,ece6c4,090cd8,f31e92,73144c,bd2de4,a72ee9,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,bd57db -->
+<!-- otea-es source=bed2d04fe56a sections=6dd715,6461b3,ece6c4,090cd8,f31e92,73144c,bd2de4,a72ee9,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,6e7634 -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -216,6 +216,7 @@ Las demás páginas están en español, salvo *Desarrollo* y la definición del 
 - [MCP](mcp.md): trabajar desde un cliente MCP, `otea connect`, las herramientas y dónde guarda cada harness su configuración.
 - [El escritorio](desk.md): `otea serve`, la interfaz web, lo que solo hace el escritorio y su API.
 - [Varios proyectos y un teléfono](phone.md): un servidor para todos los proyectos, el teléfono en la red local o por Tailscale, y los avisos.
+- [Dictado](dictation.md): hablar en lugar de escribir en el escritorio o el teléfono, los modelos y dónde se ejecuta cada uno.
 - [Proyectos](projects.md): dónde vive un proyecto, los archivos que Otea escribe en el repo, cómo conectar varios repositorios y cómo mover un proyecto local al almacenamiento común.
 - [Tableros](boards.md): plantillas, la Matriz, tableros que se dividen en otros, un agente que redacta un tablero, archivar, y los movimientos y puertas de git de los agentes.
 - [Evidencia](evidence.md): adjuntar archivos como prueba y cómo los dibuja la página del ítem.
