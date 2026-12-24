@@ -11,6 +11,7 @@
 // pairing code and a real QR of `http://<that address>:<port>/pair#code=…`: an address of nobody's, so
 // the film never carries this computer's own.
 import { randomBytes } from 'node:crypto';
+import { setGuideOn } from '../../src/app/guide-state.ts';
 import { openMachine } from '../../src/app/machine.ts';
 import { machineProjects } from '../../src/server/hub.ts';
 import { listen } from '../../src/server/listen.ts';
@@ -24,6 +25,8 @@ assertOwnHome();
 
 const token = randomBytes(24).toString('hex');
 const machine = openMachine();
+// No box of the on-screen guide, nor its veil, over what is captured.
+setGuideOn(machine, false);
 const source = machineProjects(process.env, machine);
 const server = createServer(source, {
   token,

@@ -4,7 +4,7 @@
 // read. One idea per GIF.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openComposer, openStage, readTokens, sleep } from './capture.mjs';
+import { openComposer, openStage, readTokens, sleep, understandNote } from './capture.mjs';
 
 const DIFF = `diff --git a/src/cart/Totals.tsx b/src/cart/Totals.tsx
 index 3f1c2aa..9be41d7 100644
@@ -115,6 +115,7 @@ async function agentLoop({ browser, desk, scheme, dir }) {
   const { page } = stage;
   await page.goto(desk.link);
   await page.getByRole('heading', { name: 'Your turn' }).first().waitFor();
+  await understandNote(page);
   await page.getByText('Show the VAT in the cart').first().click();
   await page.getByText('is on it.').waitFor();
   await page.mouse.move(1100, 700);
@@ -212,6 +213,7 @@ async function question({ browser, desk, scheme, dir }) {
   await Promise.all([phone.page.goto(desk.link), big.page.goto(desk.link)]);
   await phone.page.getByRole('heading', { name: 'Your turn' }).first().waitFor();
   await big.page.getByRole('heading', { name: 'Your turn' }).first().waitFor();
+  await understandNote(big.page);
   // The phone offers to be installed on a first visit: dismissed before the first shot.
   const gotIt = phone.page.getByRole('button', { name: 'Got it' });
   if (await gotIt.isVisible().catch(() => false)) await gotIt.click();
@@ -329,6 +331,7 @@ async function matrix({ browser, desk, scheme, dir }) {
   const { page } = stage;
   await page.goto(desk.link);
   await page.getByRole('heading', { name: 'Your turn' }).first().waitFor();
+  await understandNote(page);
   await page.goto(`${page.url().split('#')[0]}#/b/Changes`);
   await page.getByText('Matrix', { exact: true }).first().click();
   await page.locator('.mx-body').waitFor();

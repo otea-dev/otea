@@ -1,4 +1,4 @@
-<!-- otea-es source=bdeca60414aa sections=d479f0,6461b3,ece6c4,090cd8,4bcf0b,73144c,bd2de4,a72ee9,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,bd57db -->
+<!-- otea-es source=281f7de38249 sections=6dd715,6461b3,ece6c4,090cd8,f31e92,73144c,bd2de4,a72ee9,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,bd57db -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -10,7 +10,7 @@ Esta página mantiene los nombres que ves en la interfaz en español. Los detall
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-talk-dark.png">
-  <img src="images/desk-talk-light.png" alt="Asistente, la página de conversación del escritorio: una conversación corta con el asistente, cuya marca viva está junto al título. Cada pedido se volvió un cambio o un error, que se muestra bajo la respuesta con quién trabaja en él, y la lista de Temas, en la columna de la derecha, nombra cada tema de la conversación y dice cómo va su trabajo (la captura está en inglés)">
+  <img src="images/desk-talk-light.png" alt="Asistente, la página de conversación del escritorio: una conversación corta con el asistente, cuya marca viva está junto al título. Cada pedido se volvió un cambio, que se muestra bajo la respuesta con quién trabaja en él, y la lista de Temas, en la columna de la derecha, nombra cada tema de la conversación y dice cómo va su trabajo (la captura está en inglés)">
 </picture>
 
 ## Empieza en 2 minutos
@@ -75,7 +75,7 @@ Lo que nunca hace:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-your-turn-dark.png">
-  <img src="images/desk-your-turn-light.png" alt="La página Te toca del escritorio en un proyecto de demostración: un ítem atascado, dos preguntas, un cambio por revisar, un error por clasificar y un cambio en el que trabaja un agente (la captura está en inglés)">
+  <img src="images/desk-your-turn-light.png" alt="La página Te toca del escritorio en un proyecto de demostración: un ítem atascado, dos preguntas, un cambio por revisar, un error por clasificar y, al pie, el comienzo de lo que está en camino con los agentes (la captura está en inglés)">
 </picture>
 
 **Te toca**: lo que te espera, y en qué están los agentes.
@@ -96,7 +96,7 @@ El mismo cambio en un teléfono, con la nota del agente y tus dos movimientos.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/demo-agent-loop-dark.gif">
-  <img src="images/demo-agent-loop-light.gif" alt="La página de un cambio en el escritorio: el agente marca la lista (rama, diff, capturas), la ruta pasa de su carril al tuyo y la persona pulsa Aprobar. Leyenda en inglés: The agent does the steps. You only review.">
+  <img src="images/demo-agent-loop-light.gif" alt="La página de un cambio en el escritorio: el agente marca la lista (rama, diff, capturas), la ruta pasa de su carril al tuyo y la entrega queda esperando a la persona, con Revisar la entrega. Leyenda en inglés: The agent does the steps. You only review.">
 </picture>
 
 **El agente hace los pasos; tú solo revisas.** Tilda la lista que pide el tablero, la ruta pasa de su carril al tuyo y a ti solo te queda aprobar. La entrega vive en el ítem, no en la sesión: la evidencia, el historial y el siguiente paso se guardan con él, así que un agente puede entregarlo y su sesión puede cerrarse.

@@ -1,6 +1,6 @@
 // Takes the stills of docs/images from the real desk, light and dark, over one demo project, tienda-web, in
 // English:
-//   desk-talk-*.png         the assistant's page, 1280x800: a connected assistant and three conversation topics,
+//   desk-talk-*.png         the assistant's page, 1280x800: a connected assistant and two conversation topics,
 //                           each made the way a real assistant makes one (`otea say --new-topic "<2 to 5 words>"`)
 //   desk-your-turn-*.png    Your turn, 1280x800: a stuck item, two questions, a change to review, a bug to
 //                           triage and a change an agent is working on
@@ -18,7 +18,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PUT_AWAY } from '../../scripts/demo/capture.mjs';
+import { PUT_AWAY, understandNote } from '../../scripts/demo/capture.mjs';
 import { assertImpersonal } from '../../scripts/demo/private.mjs';
 import { launch } from '../e2e/browser.mjs';
 import { argsOf, LOCALES, portFree, settle, sleep, startStory } from './capture-lib.mjs';
@@ -468,15 +468,17 @@ try {
     return { ctx, page };
   };
   const dark = await open('dark');
+  await understandNote(dark.page);
   const { page, ctx } = await open('light');
 
-  const ids = [];
-  for (const round of ROUNDS) {
+  // one round: the person writes, the assistant makes the item, says so and names the topic
+  const ask = async (round) => {
     await page.locator('.hb-composer textarea').fill(round.message);
     await page.locator('.hb-composer .hb-send').click();
     await page.locator('.hb-flow').getByText(round.message).waitFor();
     const woke = await hears.done;
-    const id = Number(woke.match(/^\[(\d+)\] person,/m)?.[1]);
+    // the last of the person's messages it was given is this one (earlier ones may come with it)
+    const id = Number([...woke.matchAll(/^\[(\d+)\] person,/gm)].at(-1)?.[1]);
     if (!id) throw new Error(`the assistant did not hear the message: ${woke}`);
     await otea(['conversation'], ASSISTANT);
     const made = await otea(
@@ -494,7 +496,6 @@ try {
     );
     const item = made.match(/Created (\S+)/)?.[1];
     if (!item) throw new Error(`the item was not made: ${made}`);
-    ids.push(item);
     await otea(
       [
         'say',
@@ -511,7 +512,9 @@ try {
     );
     hears = story.background(['wait', '--assistant'], ASSISTANT);
     await page.locator('.hb-flow').getByText(round.reply.replace('{id}', item)).waitFor();
-  }
+  };
+  // the conversation's picture has the two changes, so the whole of it fits the window
+  for (const round of ROUNDS.slice(0, 2)) await ask(round);
 
   // two agents take the two changes
   for (const [name, harness] of [
@@ -538,23 +541,34 @@ try {
     { timeout: 20000 },
   );
 
-  for (const [scheme, p, c] of [
-    ['light', page, ctx],
-    ['dark', dark.page, dark.ctx],
+  for (const [scheme, p] of [
+    ['light', page],
+    ['dark', dark.page],
   ]) {
     await p.mouse.move(1000, 760);
+    // the assistant waits again and nothing is being written: the thread is at rest
+    await p.waitForFunction(
+      () =>
+        /is listening/.test(document.querySelector('.hb-status')?.textContent ?? '') &&
+        !/thinking/.test(document.querySelector('.hb-flow')?.textContent ?? ''),
+      null,
+      { timeout: 60000 },
+    );
     await p.locator('.hb-chat').evaluate((el) => (el.scrollTop = el.scrollHeight));
     await settle(p);
     if (want('talk')) await shot(p, join(out, `desk-talk-${scheme}.png`));
-    await c.close();
   }
+  // then the bug, which the other stills show too
+  await ask(ROUNDS[2]);
+  await dark.ctx.close();
+  await ctx.close();
 
   // The rest of the day, as the other stills show it. The assistant goes on listening.
   const keeper = setInterval(() => {
     if (hears.child.exitCode !== null || hears.child.signalCode !== null)
       hears = story.background(['wait', '--assistant'], ASSISTANT);
   }, 200);
-  await seedTheDay(browser, story, otea, ids);
+  await seedTheDay(browser, story, otea);
 
   // `--look <dir>`: not the stills, a look at the desk over the same day, at the sizes and in the themes and
   // languages a person uses it in, to see it with one's own eyes (and sheets of it, which the owner can flip
@@ -589,7 +603,10 @@ try {
       await page.getByRole('button', { name: 'Expand' }).first().click();
       await settle(page);
       await page.getByText('cart-after.png').first().waitFor();
-      // the page scrolls to the pictures, with the diff above them
+      // the diff (the last of the evidence) is opened on the page, so its lines are read
+      await page.getByRole('button', { name: 'View here' }).last().click();
+      await settle(page);
+      // the page scrolls to the pictures, with the diff under them
       await page
         .locator('article.sheet')
         .getByText('Screenshots', { exact: true })
@@ -598,7 +615,7 @@ try {
           el.scrollIntoView({ block: 'start' });
           let up = el.parentElement;
           while (up && up.scrollHeight <= up.clientHeight) up = up.parentElement;
-          if (up) up.scrollTop -= 60;
+          if (up) up.scrollTop -= 104;
         });
       await page.mouse.move(1000, 20);
       await settle(page);

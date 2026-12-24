@@ -7,7 +7,7 @@ You only review and decide, on the desk or on your phone. Otea has no cloud and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-talk-dark.png">
-  <img src="images/desk-talk-light.png" alt="Assistant, the desk's conversation page: a short conversation with the assistant, whose living mark stands beside the title. Each request became a change or a bug, shown under the answer with who works on it, and the Topics list in the column on the right names each topic of the conversation and says where its work stands">
+  <img src="images/desk-talk-light.png" alt="Assistant, the desk's conversation page: a short conversation with the assistant, whose living mark stands beside the title. Each request became a change, shown under the answer with who works on it, and the Topics list in the column on the right names each topic of the conversation and says where its work stands">
 </picture>
 
 ## Start in 2 minutes
@@ -72,7 +72,7 @@ What it never does:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-your-turn-dark.png">
-  <img src="images/desk-your-turn-light.png" alt="The desk's Your turn page in a demo project: a stuck item, two questions, a change to review, a bug to triage and a change an agent is working on">
+  <img src="images/desk-your-turn-light.png" alt="The desk's Your turn page in a demo project: a stuck item, two questions, a change to review, a bug to triage and, at the foot, the start of what is on the way with agents">
 </picture>
 
 **Your turn**: what waits for you, and what the agents are on.
@@ -93,7 +93,7 @@ The same change on a phone, with the agent's note and your two moves.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/demo-agent-loop-dark.gif">
-  <img src="images/demo-agent-loop-light.gif" alt="A change's page on the desk: the agent ticks the checklist (branch, diff, screenshots), the route moves from its lane to yours, and the person presses Approve. Caption: The agent does the steps. You only review.">
+  <img src="images/demo-agent-loop-light.gif" alt="A change's page on the desk: the agent ticks the checklist (branch, diff, screenshots), the route moves from its lane to yours, and the delivery waits there for the person, with Review the delivery. Caption: The agent does the steps. You only review.">
 </picture>
 
 **The agent does the steps; you only review.** It ticks the checklist the board asks for, the route moves from its lane to yours, and all that is left for you is Approve. The handoff lives in the item, not in the session: evidence, history and the next step are stored with it, so an agent can hand it over and its session can close.

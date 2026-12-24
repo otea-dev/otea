@@ -81,6 +81,14 @@ try {
 } catch {}
 `;
 
+// A new project's desk says once that Otea sets up each agent's copy. The person reads it and says so
+// before a picture is taken; the server keeps the answer, so one page of a project is enough.
+export async function understandNote(page) {
+  const ok = page.getByRole('button', { name: 'Understood', exact: true });
+  await ok.click({ timeout: 15000 });
+  await ok.waitFor({ state: 'detached' });
+}
+
 // A page of the desk to take states from. `shot` waits for the page to be still before it takes
 // one (nothing moving, so no half-finished animation ends up in a frame).
 export async function openStage(
