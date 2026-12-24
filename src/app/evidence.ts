@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Channel, Performer } from '../core/authority.ts';
@@ -50,6 +50,7 @@ import {
 } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import { noteFacts, quickFacts } from './facts.ts';
+import { DiskFile, type FileContent, sha256Of, stageCopy, wholeOf } from './file-content.ts';
 import { roundsOfItem } from './hand-in-rounds.ts';
 import {
   assertNotInPersonsReview,
@@ -161,7 +162,7 @@ export function replacedIds(dataDir: string, evidence: readonly EvidenceRecord[]
 function moveProofs(
   project: Project,
   added: EvidenceRecord,
-  bytes: Buffer,
+  bytes: FileContent,
   channel: Channel,
 ): void {
   if (added.actor.kind !== 'agent') return;
@@ -178,16 +179,21 @@ function moveProofs(
       .map(({ id }) => id),
   );
   if (old.size === 0) return;
+  let said: string | undefined;
+  const text = () => {
+    said ??= wholeOf(bytes).toString('utf8');
+    return said;
+  };
   const at = added.createdAt;
   const event = { itemId: added.itemId, actor: added.actor, at };
   for (const proof of proofsFrom(selectEvents(project.db, added.itemId))) {
     if (!old.has(proof.evidence)) continue;
     const { part, point, kind, line, test } = proof;
-    const read = kind === 'log' ? logLine(bytes.toString('utf8'), line ?? 0) : undefined;
+    const read = kind === 'log' ? logLine(text(), line ?? 0) : undefined;
     const holds =
       kind === 'file' ||
       (read?.ok === true && read.text === proof.text) ||
-      (test !== undefined && findTest(bytes.toString('utf8'), test)?.status === 'passed');
+      (test !== undefined && findTest(text(), test)?.status === 'passed');
     appendEvent(project.db, {
       ...event,
       type: holds ? POINT_PROVED : POINT_UNPROVED,
@@ -250,7 +256,9 @@ export type AttachInput = {
   channel: Channel;
 };
 
-export function readEvidence(path: string): Buffer {
+// The file at `path`, within the limit, copied in parts to wait in the project: the caller discards
+// it once stored or refused.
+export function readEvidence(dataDir: string, path: string): DiskFile {
   const stats = statSync(path, { throwIfNoEntry: false });
   if (!stats) throw new OteaError('file_not_found', `File "${path}" not found`);
   if (!stats.isFile()) throw new OteaError('file_not_found', `"${path}" is not a file`);
@@ -260,19 +268,21 @@ export function readEvidence(path: string): Buffer {
       `${basename(path)} is over the ${MAX_EVIDENCE_MB} MB evidence limit`,
     );
   }
-  return readFileSync(path);
+  return stageCopy(dataDir, path);
 }
 
 // Written aside and renamed into place, so a reader never sees a partial file. One already there
 // that no longer has these bytes is written again.
-function storeFile(dataDir: string, sha256: string, bytes: Buffer): boolean {
+function storeFile(dataDir: string, sha256: string, bytes: FileContent): boolean {
   const target = evidenceFile(dataDir, sha256);
   const changed = storedChanged(target, sha256);
   if (existsSync(target) && !changed) return false;
   mkdirSync(evidenceDir(dataDir), { recursive: true });
+  if (bytes instanceof DiskFile && bytes.staged && bytes.moveTo(target)) return changed;
   const partial = `${target}.${randomUUID()}.partial`;
   try {
-    writeFileSync(partial, bytes);
+    if (bytes instanceof DiskFile) copyFileSync(bytes.path, partial);
+    else writeFileSync(partial, bytes);
     putInPlace(partial, target);
   } finally {
     rmSync(partial, { force: true });
@@ -283,7 +293,7 @@ function storeFile(dataDir: string, sha256: string, bytes: Buffer): boolean {
 
 // Stores an attached file, and where it puts a changed one right, what Otea makes from it (its
 // facts and previews) is made again.
-export function storeAttached(project: Project, sha256: string, bytes: Buffer): void {
+export function storeAttached(project: Project, sha256: string, bytes: FileContent): void {
   if (storeFile(project.dataDir, sha256, bytes)) {
     remakeFacts(project.db, sha256, systemClock());
   }
@@ -293,7 +303,7 @@ export function storeAttached(project: Project, sha256: string, bytes: Buffer): 
 // read it from a path (attachEvidence); the web UI sends it with a new item.
 export type EvidenceFile = {
   filename: string;
-  bytes: Buffer;
+  bytes: FileContent;
   role?: EvidenceRole;
   module?: string;
   caption?: string;
@@ -407,14 +417,14 @@ export function placeFile(
   // A .diff or .patch the page could not draw (one written by hand, or text that is no diff) would
   // show the person an empty diff: it is refused, with how to make one git writes.
   const diffText =
-    evidenceTypeOf(file.filename).kind === 'diff' ? decodeText(file.bytes) : undefined;
+    evidenceTypeOf(file.filename).kind === 'diff' ? decodeText(wholeOf(file.bytes)) : undefined;
   if (diffText !== undefined && unreadableDiff(diffText))
     throw new OteaError(
       'evidence_not_accepted',
       `${file.filename} is not a unified diff the person can read (it has no @@ hunk and no "diff --git" header), so their page would show it empty. Do not write one by hand: let git write it, in any shell, with git diff --output=change.diff <base>...HEAD (the base is the branch the work started from), and attach that file`,
     );
   // A diagram Otea could not draw is refused too, with what is wrong and where.
-  const diagramJson = isDiagramJson(file.filename) ? decodeText(file.bytes) : undefined;
+  const diagramJson = isDiagramJson(file.filename) ? decodeText(wholeOf(file.bytes)) : undefined;
   const drawn = diagramJson === undefined ? undefined : readDiagramJson(diagramJson);
   if (drawn && !drawn.ok)
     throw new OteaError(
@@ -433,7 +443,9 @@ export function placeFile(
   // UTF-8 text it says, which the desk and the server read the same.
   const text = diffText ?? diagramJson;
   const bytes =
-    text !== undefined && hasByteOrderMark(file.bytes) ? Buffer.from(text, 'utf8') : file.bytes;
+    text !== undefined && hasByteOrderMark(file.bytes.subarray(0, 3))
+      ? Buffer.from(text, 'utf8')
+      : file.bytes;
   let placement: Placement;
   try {
     placement =
@@ -478,7 +490,7 @@ export function recordEvidence(
   at: string,
 ): EvidenceRecord {
   const { filename, bytes, module, role } = file;
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const sha256 = sha256Of(bytes);
   const { kind, contentType } = evidenceTypeOf(filename);
   const caption = file.caption?.trim() || null;
   storeAttached(project, sha256, bytes);
@@ -548,7 +560,7 @@ export function sameSinceMoved(
   itemId: string,
   file: PlacedFile,
 ): EvidenceRecord | undefined {
-  const sha256 = createHash('sha256').update(file.bytes).digest('hex');
+  const sha256 = sha256Of(file.bytes);
   const since = addedSinceMoved(project, itemId);
   return selectEvidence(project.db, itemId).findLast(
     (entry) =>
@@ -589,9 +601,23 @@ export function refuseWhileFrozen(
 
 // Attaches the file at a path. A refusal stores nothing; the same file again adds nothing.
 export function attachEvidence(project: Project, input: AttachInput, now = systemClock): Attached {
+  const staged = readEvidence(project.dataDir, input.path);
+  try {
+    return attachStaged(project, staged, input, now);
+  } finally {
+    staged.discard();
+  }
+}
+
+function attachStaged(
+  project: Project,
+  bytes: DiskFile,
+  input: AttachInput,
+  now: () => string,
+): Attached {
   const file: EvidenceFile = {
     filename: basename(input.path),
-    bytes: readEvidence(input.path),
+    bytes,
     ...(input.role === undefined ? {} : { role: input.role }),
     ...(input.module === undefined ? {} : { module: input.module }),
     ...(input.caption === undefined ? {} : { caption: input.caption }),

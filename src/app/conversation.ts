@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AssistantView, AssistantWaiting } from '../core/assistant.ts';
@@ -85,6 +85,7 @@ import {
   refuseChanged,
   storeAttached,
 } from './evidence.ts';
+import { DiskFile, type FileContent, sha256Of } from './file-content.ts';
 import { type Clock, requireItem, requireWritableItem, systemClock } from './items.ts';
 import { viewingText } from './message-context.ts';
 import type { Project } from './project.ts';
@@ -110,7 +111,7 @@ import {
 // A file already read: its name and its bytes (what the desk's form and `otea say --file` hand in).
 // `marks`: what the person marked on a picture, as their request said it (only the desk's and the
 // phone's carry it; core/marks.ts checks it).
-export type MessageFileInput = { filename: string; bytes: Buffer; marks?: unknown };
+export type MessageFileInput = { filename: string; bytes: FileContent; marks?: unknown };
 
 // How many messages one look at the conversation gives, unless it asks for fewer.
 export const PAGE_SIZE = 50;
@@ -169,7 +170,7 @@ function keepFiles(
   marks: readonly (PictureMarks | undefined)[] = [],
 ): void {
   for (const [at, { filename, bytes }] of files.entries()) {
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const sha256 = sha256Of(bytes);
     storeAttached(project, sha256, bytes);
     unfree(project.db, sha256);
     const { kind, contentType } = evidenceTypeOf(filename);
@@ -179,9 +180,25 @@ function keepFiles(
   }
 }
 
-// A file on the agent's disk, read for `otea say --file`, within the same limit as evidence.
-export function messageFileAt(path: string): MessageFileInput {
-  return { filename: basename(path), bytes: readEvidence(path) };
+// Runs `say` with the files on the agent's disk that `otea say --file` names, each within the same
+// limit as evidence; what was not stored of their copies goes after it.
+export function withFilesAt<T>(
+  dataDir: string,
+  paths: readonly string[],
+  say: (files: MessageFileInput[]) => T,
+): T {
+  const staged: DiskFile[] = [];
+  try {
+    return say(
+      paths.map((path) => {
+        const bytes = readEvidence(dataDir, path);
+        staged.push(bytes);
+        return { filename: basename(path), bytes };
+      }),
+    );
+  } finally {
+    for (const file of staged) file.discard();
+  }
 }
 
 export function requireMessage(ctx: Context, id: number): Message {
@@ -314,7 +331,7 @@ export function postPersonMessage(
                 input.replyTo ?? null,
                 files.map(({ filename, bytes }, at) => [
                   filename,
-                  createHash('sha256').update(bytes).digest('hex'),
+                  sha256Of(bytes),
                   ...(marks[at] ? [marks[at]] : []),
                 ]),
                 ...(context === undefined ? [] : [context]),
@@ -527,7 +544,12 @@ function carryFiles(
             requireWritableItem(project.db, item.id),
             {
               filename: file.name,
-              bytes: readFileSync(evidenceFile(project.dataDir, file.sha256)),
+              bytes: new DiskFile(
+                evidenceFile(project.dataDir, file.sha256),
+                file.size,
+                file.sha256,
+                false,
+              ),
             },
             PERSON.actor,
             at,
