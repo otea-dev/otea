@@ -1,0 +1,28 @@
+{
+  "version": "0.31.0",
+  "date": "2026-12-24",
+  "en": {
+    "title": "A plain background, if you prefer it",
+    "news": [
+      {
+        "title": "Read with no dots behind the words",
+        "text": "In Preferences, under Appearance, choose a Plain background and the dots go from every view, the diagrams and the reader of files included. Each computer and phone keeps its own choice, and Dotted brings them back."
+      }
+    ],
+    "fixes": [
+      "Nothing of the page shows any more in a thin strip under Send back and Approve, on the desk and on the phone."
+    ]
+  },
+  "es": {
+    "title": "Un fondo liso, si lo prefieres",
+    "news": [
+      {
+        "title": "Lee sin puntos detrás de las palabras",
+        "text": "En Preferencias, en Apariencia, elige el fondo Liso y los puntos se van de todas las vistas, también de los diagramas y del lector de archivos. Cada equipo y cada teléfono guarda su elección, y Punteado los trae de vuelta."
+      }
+    ],
+    "fixes": [
+      "Ya no se ve una franja fina de la página debajo de Devolver y Aprobar, en el escritorio y en el teléfono."
+    ]
+  }
+}
