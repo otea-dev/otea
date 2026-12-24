@@ -157,6 +157,30 @@ import { approvedTipOf, type Recorded } from './tips.ts';
 
 export type LiveBoard = { id: string; version: number; collection: string; def: BoardDefinition };
 
+// What a stored version says, kept by its stored words: every list asks for the board of each item,
+// and reading it each time held the server. The words are read from the database on every call and
+// are the key, so a kept answer is never an old one. Frozen, since every reader shares it.
+const definitions = new Map<string, BoardDefinition>();
+const KEPT_DEFINITIONS = 64;
+
+function frozen<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    for (const each of Object.values(value)) frozen(each);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+function definitionOf(stored: string): BoardDefinition {
+  let def = definitions.get(stored);
+  if (def === undefined) {
+    if (definitions.size >= KEPT_DEFINITIONS) definitions.clear();
+    def = frozen(readDefinition(stored));
+    definitions.set(stored, def);
+  }
+  return def;
+}
+
 // The live version of the board a collection is on; undefined for a collection still on a preset.
 export function liveBoardOf(ctx: Context, collection: string): LiveBoard | undefined {
   const row = findBoardOfCollection(ctx.db, collection);
@@ -167,7 +191,7 @@ export function liveBoardOf(ctx: Context, collection: string): LiveBoard | undef
     id: row.id,
     version: row.liveVersion,
     collection,
-    def: readDefinition(version.definition),
+    def: definitionOf(version.definition),
   };
 }
 

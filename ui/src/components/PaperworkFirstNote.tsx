@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { fetchProjectSettings, setPaperwork } from '../api.ts';
+import { useCallback, useState } from 'react';
+import { fetchPaperwork, setPaperwork } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { useRemote } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
@@ -12,12 +12,18 @@ import { Button, toast } from '../kit/index.ts';
 // kept on the server, so no other tab or restart says it again.
 export function PaperworkFirstNote() {
   const app = useApp();
-  const settings = useRemote(fetchProjectSettings, app.version, 'live');
+  // Only the desk that may write can be told: a phone or a reading page asks the server nothing.
+  const may = !app.phone && app.session.canWrite;
+  const load = useCallback(
+    (signal: AbortSignal) => (may ? fetchPaperwork(signal) : Promise.resolve(null)),
+    [may],
+  );
+  const paperwork = useRemote(load, app.version, 'live');
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(false);
-  if (app.phone || !app.session.canWrite || left) return null;
-  // (a page that cannot read the settings says nothing: it never fails because of a note)
-  if (settings.status !== 'ready' || !(settings.value.paperwork?.firstNote === true)) return null;
+  if (!may || left) return null;
+  // (a page that cannot read it says nothing: it never fails because of a note)
+  if (paperwork.status !== 'ready' || !(paperwork.value?.firstNote === true)) return null;
   const answer = (then?: () => void) => {
     if (busy) return;
     setBusy(true);

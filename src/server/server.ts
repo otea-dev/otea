@@ -238,14 +238,8 @@ import {
   viaOf,
 } from './pairing.ts';
 import { serveDiffJson, servePreview } from './preview.ts';
-import {
-  addPath,
-  forgetPath,
-  installGitHooks,
-  projectOverviews,
-  projectSettings,
-  relinkPath,
-} from './projects.ts';
+import { projectReads } from './project-reads.ts';
+import { addPath, forgetPath, installGitHooks, projectOverviews, relinkPath } from './projects.ts';
 import { projectsApi, removalApi } from './projects-api.ts';
 import { generateVapidKeys, type PushSender, type VapidKeys, webPushSender } from './push.ts';
 import { digestOf, keepReplay, replaying, replayingTogether, replayOf } from './replays.ts';
@@ -984,7 +978,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           changed: () => doors.changed(),
         }),
       )
-      .get('/project/settings', (c) => c.json(projectSettings(project, env)))
+      .route('/', projectReads(project, env))
       // «The assistant may start agents»: yes, ask or no, and the most at once. The desk's, never an
       // agent's.
       .post('/project/assistant-agents', async (c) => {

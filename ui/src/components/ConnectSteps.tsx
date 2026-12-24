@@ -37,11 +37,13 @@ export function useAssistantText(name: string | undefined): string {
   return prompt.status === 'ready' ? prompt.value.prompt : '';
 }
 
-// The project's folder as Otea knows it (its root): where the agent's session is opened.
+// The project's folder as Otea knows it (its root): where the agent's session is opened. It is read
+// once, and again when the PC answers again: a server's folder never changes while it runs, and the
+// settings it comes in hold the server while they are read.
 export function useProjectRoot(): string {
   const app = useApp();
   const load = useCallback((signal: AbortSignal) => fetchProjectSettings(signal), []);
-  const settings = useRemote(load, app.version, 'live');
+  const settings = useRemote(load, app.connection === 'live' ? 1 : 0, 'live');
   return settings.status === 'ready' ? settings.value.root : '';
 }
 
