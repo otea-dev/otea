@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { assistantStatus } from '../app/assistant.ts';
 import { postPersonMessage } from '../app/conversation.ts';
 import { listAgents, processAlive } from '../app/presence.ts';
+import { useStartProbe as forgetStarts, processStart } from '../app/process-start.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { findItem, forgetHarness, selectListenerProcesses } from '../store/queries.ts';
 import {
@@ -132,6 +133,7 @@ describe('the assistant seen offline once its process is gone', () => {
 
   // What the desk would read now. A look that meets the database mid-write by the processes under
   // test reads nothing this time: the next one does.
+  let lookFailure: unknown;
   const lookAt = <T>(read: (project: Project) => T): T | undefined => {
     try {
       const project = openProject(repo.dir);
@@ -140,7 +142,8 @@ describe('the assistant seen offline once its process is gone', () => {
       } finally {
         project.db.close();
       }
-    } catch {
+    } catch (error) {
+      lookFailure = error;
       return undefined;
     }
   };
@@ -149,6 +152,19 @@ describe('the assistant seen offline once its process is gone', () => {
 
   const harnessNoted = () =>
     lookAt((project) => selectListenerProcesses(project.db).get('sol')?.harness);
+
+  // What a wait for «offline» that ran out says, so the failure tells which case it was.
+  const whyNotOffline = (harness: number): string => {
+    const state = stateNow();
+    const noted = lookAt((project) => selectListenerProcesses(project.db).get('sol'));
+    forgetStarts();
+    return [
+      `state ${state}`,
+      `noted ${JSON.stringify(noted)}`,
+      `killed harness ${harness}: its id runs ${processAlive(harness)}, the process under it started ${processStart(harness)}`,
+      `last look that failed: ${lookFailure}`,
+    ].join('; ');
+  };
 
   it('reads offline within seconds of its wait process being killed, long before the 30-minute hold', async () => {
     const child = startWait();
@@ -311,8 +327,11 @@ describe('the assistant seen offline once its process is gone', () => {
         .map((word) => `"${word}"`)
         .join(' ');
     // The assistant's wait, then what it does with what the wait returned, in one command line.
+    // What the wait prints is kept: whether it ended before the kill is part of what a failure says.
+    const output = join(dir, 'wait.out');
+    const waitSaid = () => (existsSync(output) ? readFileSync(output, 'utf8') : '');
     const line = [
-      run('wait', '--assistant', '--as', 'sol', '--timeout', '10m'),
+      `${run('wait', '--assistant', '--as', 'sol', '--timeout', '10m')} > "${output}" 2>&1`,
       run('conversation', '--as', 'sol'),
       win ? `echo done> "${marker}"` : `echo done > "${marker}"`,
     ].join(win ? ' & ' : '; ');
@@ -330,8 +349,18 @@ describe('the assistant seen offline once its process is gone', () => {
       await until(() => stateNow() === 'listening', 30_000);
       await until(() => harnessNoted() === harness.pid, 30_000);
 
+      const saidBeforeKill = waitSaid();
       harness.kill();
-      await until(() => stateNow() === 'offline', 60_000);
+      await until(() => stateNow() === 'offline', 60_000).catch(() => {
+        throw new Error(
+          [
+            `Not offline after the kill: ${whyNotOffline(harness.pid as number)}`,
+            `the wait had said before the kill: ${JSON.stringify(saidBeforeKill)}`,
+            `and says now: ${JSON.stringify(waitSaid())}`,
+            `the command line went past it: ${existsSync(marker)}`,
+          ].join('; '),
+        );
+      });
       // The orphan's wait ended; its command line goes on and runs the assistant's next command.
       await until(() => existsSync(marker), 60_000);
       await new Promise((resolve) => setTimeout(resolve, 2_000));

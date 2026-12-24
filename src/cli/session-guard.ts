@@ -99,6 +99,12 @@ export function sessionVerdictOf(input: Input): SessionVerdict {
   return verdicts.get(input) ?? 'unverified';
 }
 
+// Commands that found the session noted for their name already ended. Only one of those may be the
+// first of a new session: a session that ends while its own command runs says nothing of another.
+const foundEnded = new WeakSet<Input>();
+
+export const foundSessionEnded = (input: Input): boolean => foundEnded.has(input);
+
 // What a command says about its own provenance: `unverified` when it was not proven to come from
 // the session noted for the name, and `unchecked` when that is only because the check did not
 // finish (the listing could not be read: Otea does not say why, and does not take it as a pass).
@@ -380,12 +386,13 @@ function endedOf(
 
 // Whether the command runs under the noted session: `gone` when the noted harness is not the
 // process it was (its id was handed out again, or it is no longer listed): a new session takes over.
+// `unplaced`: the noted harness ended and no live harness stands above the command either.
 async function judge(
   noted: Noted,
   input: Input,
   read: () => Promise<Reading>,
   readAgain: () => Promise<Reading>,
-): Promise<{ verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true; why?: Unchecked }> {
+): Promise<Judged & { why?: Unchecked }> {
   // An MCP session is one server process: its own calls are the session's.
   if (noted.kind === 'mcp' && input.channel === 'mcp') {
     return { verdict: noted.session === process.pid ? 'bound' : 'other' };
@@ -482,11 +489,25 @@ function leftBy(
 // `alive`: whether a process id answers now. A table that lacks a harness whose process answers is
 // partial or older than that harness, which proves nothing of its end: it is not checked, and never
 // «gone», which lets the command through and forgets the real session.
+//
+// Only a command with a live harness above it is a new session: one with none is what the ended
+// session left running, also where the shell it names ended with it, as on Windows.
+type Judged = {
+  verdict: SessionVerdict | 'gone';
+  harness?: number;
+  orphan?: true;
+  unplaced?: true;
+};
+
 export function judgeCaller(
   noted: Noted,
   caller: Caller | undefined,
   alive: (pid: number) => boolean = () => false,
-): { verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true } {
+): Judged {
+  const takenOver = (harness: number): Judged =>
+    caller?.pid === undefined
+      ? { verdict: 'other', orphan: true, unplaced: true }
+      : { verdict: 'gone', harness };
   // The table could not be read: the check did not happen, which is not a check that passed.
   if (caller === undefined) return { verdict: 'unchecked' };
   const bound =
@@ -508,7 +529,7 @@ export function judgeCaller(
     // session («the session has ended» is said only of one that is gone).
     if (alive(bound)) return { verdict: 'unchecked' };
     if (leftBy(caller, bound)) return { verdict: 'other', orphan: true };
-    return { verdict: 'gone', harness: bound };
+    return takenOver(bound);
   }
   // One of the system's own processes, which an earlier Otea could note: it is nobody's session.
   if (isSystemProcess(row)) return { verdict: 'unverified' };
@@ -518,7 +539,9 @@ export function judgeCaller(
     if (row.started !== undefined && leftBy(caller, bound, row.started)) {
       return { verdict: 'other', orphan: true };
     }
-    return { verdict: 'gone', harness: bound };
+    // Another program has the id: a shell that came from outside has no harness to show, and nothing
+    // the ended session left has that shape, so it is a new session.
+    return fromOutside(caller) ? { verdict: 'gone', harness: bound } : takenOver(bound);
   }
   // A harness the noted one started (a helper of the same session) is the session; so is a command
   // under the noted harness itself. Only what stands below it, by parent links that hold (a parent
@@ -536,12 +559,27 @@ export function judgeCaller(
   return { verdict: unconfirmed ? 'unchecked' : 'bound' };
 }
 
-// Whether the session noted with this harness id holds its name (presence.ts harnessHolds).
-function notedHolds(cwd: string, pid: number): boolean {
+// Whether the shells above the command end at a parent of id 0: they were started from outside what
+// the table shows (`docker exec`), not by a process that ended. Process 1 is where orphans go.
+function fromOutside(caller: Pick<Caller, 'rows' | 'start'>): boolean {
+  const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
+  const seen = new Set<number>();
+  let row = byPid.get(caller.start);
+  while (row && row.pid > 1 && !seen.has(row.pid)) {
+    if (row.parent === 0) return true;
+    if (!isShell(row.name) && !isWrapper(row)) return false;
+    seen.add(row.pid);
+    row = parentOf(byPid, row);
+  }
+  return false;
+}
+
+// Whether the noted session holds its name (presence.ts harnessHolds).
+function notedHolds(cwd: string, noted: { pid: number; started?: number }): boolean {
   try {
     const project = openProject(cwd);
     try {
-      return harnessHolds(project.db, pid);
+      return harnessHolds(project.db, noted.pid, noted.started ?? null);
     } finally {
       project.db.close();
     }
@@ -615,6 +653,7 @@ export async function guardSession(input: Input): Promise<void> {
     throw error;
   }
   if (held) throw new OteaError('forbidden', assistantHeld(agent));
+  if (ended !== undefined) foundEnded.add(input);
   if (reading !== undefined) {
     const { verdict } = await judge(reading, input, readNow, readAgain);
     // A read that is not proven to come from the noted session (another's, or one the table could not
@@ -658,7 +697,15 @@ export async function guardSession(input: Input): Promise<void> {
     }
   }
   if (bound !== undefined) {
-    const { verdict, harness, orphan, why } = await judge(bound.noted, input, readNow, readAgain);
+    const judged = await judge(bound.noted, input, readNow, readAgain);
+    const { verdict, harness, orphan, unplaced, why } = judged;
+    // Its session ended while it was checked: words still go in, marked, as for one that found it
+    // ended, and a declaration is judged below by its own proof.
+    const words = unplaced && MARKED_WHEN_UNCHECKED.has(input.command ?? '');
+    if (words) {
+      verdicts.set(input, 'unchecked');
+      strangers.add(input);
+    }
     // A declaration while the noted id runs, but not as the session (harnessHolds: its id was handed
     // out again): the declaration is judged below by its own proof like any other, and noteHarness
     // takes the role in its own transaction, told which id was judged here (this command's own sign
@@ -669,9 +716,9 @@ export async function guardSession(input: Input): Promise<void> {
       !orphan &&
       declares &&
       bound.noted.kind === 'cli' &&
-      !notedHolds(input.cwd, bound.noted.pid);
+      !notedHolds(input.cwd, bound.noted);
     if (idReused && bound.noted.kind === 'cli') reused.set(input, bound.noted.pid);
-    if (verdict === 'other' && !idReused) {
+    if (verdict === 'other' && !idReused && !(unplaced && (declares || words))) {
       throw new OteaError('forbidden', orphan ? sessionEnded(agent, assistant) : bound.refusal);
     }
     if (verdict === 'unchecked' && !MARKED_WHEN_UNCHECKED.has(input.command ?? '')) {

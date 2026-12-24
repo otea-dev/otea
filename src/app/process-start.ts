@@ -209,8 +209,12 @@ export function useStartProbe(given?: StartProbe): void {
 }
 
 function startOf(pid: number): number | undefined {
-  if (probe) return probe(pid);
   const now = Date.now();
+  if (probe) {
+    const started = probe(pid);
+    kept.set(pid, { at: now, started });
+    return started;
+  }
   const known = kept.get(pid);
   const keep = known?.started === undefined ? UNREAD_KEPT_MS : KEPT_MS;
   if (known && now - known.at < keep) return known.started;
@@ -271,6 +275,9 @@ export function identityOf(now: number | undefined, started: number): Identity {
 // either side says nothing (false).
 export const differentProcess = (pid: number, started: number | null): boolean =>
   started !== null && identityOf(startOf(pid), started) === 'another';
+
+// The start already read for `pid`, asking the system nothing: for a look that must spawn no process.
+export const processStartKnown = (pid: number): number | undefined => kept.get(pid)?.started;
 
 // When the process under `pid` started, as the system says it (undefined when it cannot be read).
 export const processStart = (pid: number): number | undefined => startOf(pid);

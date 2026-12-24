@@ -238,6 +238,7 @@ import {
   endWaiting,
   forgetGoneHarness,
   type Harness,
+  harnessEnded,
   harnessKey,
   hearAgent,
   LEASE_RENEW_AHEAD_MS,
@@ -388,6 +389,7 @@ import {
   saveScope,
   saveStartedOne,
   selectEvidence,
+  selectHarnessRows,
   selectListenerProcesses,
   selectMcpLoads,
   selectScope,
@@ -493,6 +495,7 @@ import { saysWhereItLives, unreachedWhere } from './reach.ts';
 import { readServeFile, removeServeFile, serverVersionNote, writeServeFile } from './serve-file.ts';
 import {
   assistantElsewhere,
+  foundSessionEnded,
   isFromAnotherSession,
   noteDeclaringHarness,
   provenanceOf,
@@ -613,8 +616,12 @@ function seen(project: Project, input: Input, actor: Actor = input.actor): void 
     // assistant «at work» (AgentPresence.boundAt).
     ...(sessionVerdictOf(input) === 'bound' ? { bound: true } : {}),
   });
-  // A command-line agent speaking after the harness session noted for it ended is another session.
-  if (channel === 'cli') forgetGoneHarness(project.db, actor.name);
+  // A command-line agent speaking after the harness session noted for it ended is another session;
+  // one whose session ended while this command ran is not.
+  if (channel === 'cli') {
+    const another = foundSessionEnded(input);
+    forgetGoneHarness(project.db, actor.name, processAlive, systemClock, another);
+  }
   // Any call of it keeps what it holds (P1-R3-6).
   renewLeases(project.db, actor.name);
   keepHeldEntries(project, actor.name);
@@ -4025,11 +4032,23 @@ async function listenWhile<T>(
   });
   if (owner.orphaned() && heardAt) endListening(project.db, me, heardAt);
   // Its session ended with this wait still running: the harness it ran under is gone, for the
-  // assistant and every subagent noted under it, however little Otea trusted it before (D-U5).
+  // assistant and every subagent noted under it, however little Otea trusted it before (D-U5). A
+  // shell above the wait ending stops it too, so a harness is marked only when shown to be gone,
+  // by its id and start: the one this wait found above it and the one noted for the agent.
   if (owner.orphaned()) {
-    const harness = await owner.harness;
-    if (harness !== undefined && harness !== process.pid && !processAlive(harness))
-      markHarnessGone(project.db, harness);
+    const found = await owner.harness;
+    const began = await owner.harnessStarted;
+    const noted = selectListenerProcesses(project.db).get(me);
+    // Read before the checks: a session noted during one is not a session it judged.
+    const judged = selectHarnessRows(project.db);
+    for (const [harness, started] of [
+      [found, began],
+      // The gone mark (0) is no start to check by.
+      [noted?.harness ?? undefined, noted?.harnessStarted || undefined],
+    ]) {
+      if (harness !== undefined && harness !== process.pid && harnessEnded(harness, started))
+        markHarnessGone(project.db, harness, started, judged);
+    }
   }
   // It waits no more once it found something or was stopped; a timeout is called again at once.
   const timedOut = !('found' in waited) && waited.stopped === 'timeout';

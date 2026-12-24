@@ -33,6 +33,7 @@ import {
   findAgent,
   findProfile,
   forgetHarness,
+  GONE_START,
   type ListenerProcesses,
   markItemWaiting,
   markListening,
@@ -72,7 +73,15 @@ import {
 } from '../store/queries.ts';
 import { askingItems } from './asking.ts';
 import { type Clock, systemClock } from './items.ts';
-import { identityOf, processStart, processStartSurely, psEnv, psProgram } from './process-start.ts';
+import {
+  identityOf,
+  processStart,
+  processStartKnown,
+  processStartNow,
+  processStartSurely,
+  psEnv,
+  psProgram,
+} from './process-start.ts';
 
 // What an agent came through: an MCP client's clientInfo, or `cli` for the command line.
 export type Harness = { name: string; version?: string | undefined };
@@ -306,10 +315,16 @@ export function noteHarness(
     // the name of another live one (an impersonator's first wait) leaves the binding as it is, and is
     // refused at its acts (cli/session-guard.ts). A new session takes over once that one is gone.
     // Says whether this harness is the one noted: false for the session that lost.
-    const bound = selectListenerProcesses(db).get(agent)?.harness ?? null;
+    const own = selectListenerProcesses(db).get(agent);
+    const bound = own?.harness ?? null;
     // Noted and running is not enough: its id may run as another process (harnessHolds). So for
     // any name and any wait, a worker's too: an id that is no session holds nobody's name.
-    if (bound !== null && bound !== pid && bound !== ended && harnessHolds(db, bound, now, alive)) {
+    if (
+      bound !== null &&
+      bound !== pid &&
+      bound !== ended &&
+      harnessHolds(db, bound, own?.harnessStarted ?? null, now, alive)
+    ) {
       if (!above.includes(bound)) return false;
       beatProcess(db, bound, now);
       return true;
@@ -332,16 +347,18 @@ export function noteHarness(
 // An agent speaks again: the harness noted for it that ended means another session of it (the same
 // name after a restart), so the old one no longer counts against it, and its next wait notes its
 // own; one that runs is noted as running (HARNESS_BEAT_MS), at most every SEEN_PRECISION_MS.
+// `anotherSession` false: what speaks is not shown to be another session, so an ended one stays noted.
 export function forgetGoneHarness(
   db: DatabaseSync,
   agent: string,
   alive: (pid: number) => boolean = processAlive,
   now: Clock = systemClock,
+  anotherSession = true,
 ): void {
   const harness = selectListenerProcesses(db).get(agent)?.harness ?? null;
   if (harness === null) return;
   if (!alive(harness)) {
-    forgetHarness(db, agent, harness);
+    if (anotherSession) forgetHarness(db, agent, harness);
     return;
   }
   const beat = selectProcessBeats(db).get(harness);
@@ -636,6 +653,18 @@ export function sessionEnded(
   );
 }
 
+// Whether the harness at `pid`, noted with the start `noted`, still exists.
+type HarnessExists = (pid: number, noted: number | null) => boolean;
+
+// The same by its beat alone, which is the id's: a gone mark, or a start already read that says
+// another process, outweighs it.
+const harnessBeats =
+  (beating: (pid: number) => boolean): HarnessExists =>
+  (pid, noted) =>
+    noted !== GONE_START &&
+    beating(pid) &&
+    (noted === null || identityOf(processStartKnown(pid), noted) !== 'another');
+
 // The harness sessions that still exist: one that beat within HARNESS_BEAT_MS and runs, or one that
 // runs and is the very process that was noted (its id and its start time, which a process id handed
 // out again does not share). A session quiet for long, whose process is the same, has not ended: a
@@ -656,21 +685,30 @@ export function harnessLives(
   now: Clock = systemClock,
   alive: (pid: number) => boolean = processAlive,
   sure = false,
-): (pid: number) => boolean {
+): HarnessExists {
   const beating = runningProcesses(db, now, alive, HARNESS_BEAT_MS);
-  const started = new Map<number, number | null>();
-  for (const { harness, harnessStarted } of selectListenerProcesses(db).values()) {
-    if (harness !== null) started.set(harness, harnessStarted);
-  }
-  return (pid) => {
-    if (beating(pid)) return true;
-    const noted = started.get(pid) ?? null;
+  const heard = harnessBeats(beating);
+  // `noted`: the asking agent's own, since an id may be noted for several at different times.
+  return (pid, noted) => {
+    if (noted === GONE_START) return false;
+    if (beating(pid)) return heard(pid, noted);
     // With no start noted nothing says the process under the id is the session but its beat.
     if (noted === null || !alive(pid)) return false;
     const at = sure ? processStartSurely(pid) : processStart(pid);
     // Unknown: it runs, and nothing says it is another process.
     return at === undefined || identityOf(at, noted) === 'same';
   };
+}
+
+// Whether the harness at `pid`, which started at `started`, is shown to have ended: no process under
+// its id, or one that started at another time. A start the system does not give shows nothing.
+export function harnessEnded(
+  pid: number,
+  started: number | undefined,
+  alive: (pid: number) => boolean = processAlive,
+): boolean {
+  if (!alive(pid)) return true;
+  return started !== undefined && identityOf(processStartNow(pid), started) === 'another';
 }
 
 // Whether the harness noted for a name holds it against a new session that asks for it: it lives
@@ -688,22 +726,21 @@ export function harnessLives(
 export function harnessHolds(
   db: DatabaseSync,
   pid: number,
+  // The start noted for the name asked about.
+  noted: number | null,
   now: Clock = systemClock,
   alive: (pid: number) => boolean = processAlive,
 ): boolean {
+  if (noted === GONE_START) return false;
   const beating = runningProcesses(db, now, alive, HARNESS_BEAT_MS)(pid);
-  const noted: number[] = [];
-  for (const { harness, harnessStarted } of selectListenerProcesses(db).values())
-    if (harness === pid && harnessStarted !== null) noted.push(harnessStarted);
   // With no start noted nothing says the process under the id is the session but its beat.
-  if (noted.length === 0) return beating;
+  if (noted === null) return beating;
   if (!beating && !alive(pid)) return false;
   const at = processStartSurely(pid);
   // With the start unknown it is no process known to be another: it runs, so it holds.
   if (at === undefined) return alive(pid);
-  const identities = noted.map((started) => identityOf(at, started));
-  if (identities.includes('another')) return false;
-  return beating || identities.includes('same');
+  const identity = identityOf(at, noted);
+  return identity !== 'another' && (beating || identity === 'same');
 }
 
 // Whether the agent's session is open: a process it was heard through runs (its MCP server, its
@@ -718,7 +755,8 @@ export function sessionOpen(
   const processes = selectListenerProcesses(db).get(agent);
   if (!processes) return false;
   if (listenerRuns(processes, alive)) return true;
-  return processes.harness !== null && harnessLives(db, now, alive)(processes.harness);
+  const { harness, harnessStarted } = processes;
+  return harness !== null && harnessLives(db, now, alive)(harness, harnessStarted);
 }
 
 // Whether the agent's session runs now: some process it was heard listening through (its MCP
@@ -736,7 +774,7 @@ export function sessionRuns(
   return !listenersEnded(
     processes,
     runningProcesses(db, now, alive),
-    runningProcesses(db, now, alive, HARNESS_BEAT_MS),
+    harnessBeats(runningProcesses(db, now, alive, HARNESS_BEAT_MS)),
   );
 }
 
@@ -806,16 +844,15 @@ export function renewLeases(db: DatabaseSync, agent: string, now: Clock = system
 function listenersEnded(
   processes: ListenerProcesses | undefined,
   alive: (pid: number) => boolean,
-  // Whether the harness session still runs (runningProcesses with HARNESS_BEAT_MS). Without it
-  // the harness is not looked at.
-  exists?: (pid: number) => boolean,
+  // Whether the harness session still runs. Without it the harness is not looked at.
+  exists?: HarnessExists,
 ): boolean {
-  const { session = null, waiter = null, harness = null } = processes ?? {};
+  const { session = null, waiter = null, harness = null, harnessStarted = null } = processes ?? {};
   // A listener that runs is the session: nothing about another process overrides it.
   if ((session !== null && alive(session)) || (waiter !== null && alive(waiter))) return false;
   // None runs. The harness session its waits ran under is gone, and every process of the session
   // with it, whether a wait runs now or not.
-  if (harness !== null && exists && !exists(harness)) return true;
+  if (harness !== null && exists && !exists(harness, harnessStarted)) return true;
   if (session === null && waiter === null) return false;
   return true;
 }
@@ -1108,8 +1145,12 @@ export function listAgents(
   // The harness session it was heard through is gone and no listener of it runs: nothing of it
   // can still be acting. A listener that runs is never overridden by another process.
   const harnessGone = (name: string) => {
-    const harness = listeners.get(name)?.harness ?? null;
-    return harness !== null && !harnessExists(harness) && !listenerRuns(listeners.get(name), alive);
+    const { harness = null, harnessStarted = null } = listeners.get(name) ?? {};
+    return (
+      harness !== null &&
+      !harnessExists(harness, harnessStarted) &&
+      !listenerRuns(listeners.get(name), alive)
+    );
   };
   // The harness session it was heard through runs now and was noted lately.
   const harnessThere = (name: string) => {

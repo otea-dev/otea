@@ -8,6 +8,7 @@ import type { Lease } from '../core/lease.ts';
 import { type MarksSource, type PictureMarks, readMarks, storedMarks } from '../core/marks.ts';
 import { modelFamily, type Profile } from '../core/profile.ts';
 import type { Relation, RelationKind } from '../core/relations.ts';
+import { joinTransaction } from './database.ts';
 
 export type CollectionRecord = {
   name: string;
@@ -1148,17 +1149,55 @@ export function forgetHarness(db: DatabaseSync, agent: string, pid: number): voi
   ).run({ agent, pid });
 }
 
+// The start noted with a harness that was seen to end: no process started then, so whatever runs
+// under its id is not the session, also for a look that reads no start time.
+export const GONE_START = 0;
+
+// A command-line agent's harness as its row holds it: negated while a candidate (saveHarness).
+export type HarnessRow = { agent: string; harness: number; started: number | null };
+
+export function selectHarnessRows(db: DatabaseSync): HarnessRow[] {
+  return db
+    .prepare(
+      `SELECT name AS agent, listening_harness AS harness, listening_harness_started AS started
+        FROM agents WHERE listening_session IS NULL AND listening_harness IS NOT NULL`,
+    )
+    .all() as HarnessRow[];
+}
+
 // A harness session seen gone by a wait that ran under it: it is the harness of every agent noted
 // under it, a candidate or not, so each of them reads as ended from now on. Only for a process
-// that is gone: a live one is never marked.
-export function markHarnessGone(db: DatabaseSync, pid: number): void {
-  db.prepare(
-    `UPDATE agents SET listening_harness = :pid
-      WHERE listening_session IS NULL AND (listening_harness = :pid OR listening_harness = -:pid)`,
-  ).run({ pid });
-  // Its last sign of life goes too: an id that runs again as another process (Windows hands them out
-  // within seconds) must not read as the session, which only a beat from the session itself says.
-  deleteProcessBeat(db, pid);
+// that is gone: a live one is never marked. `judged`: the rows read before it was seen to be gone;
+// only those are marked, as they were then, and of them those of its start (`started`).
+export function markHarnessGone(
+  db: DatabaseSync,
+  pid: number,
+  started?: number,
+  judged: readonly HarnessRow[] = selectHarnessRows(db),
+): void {
+  joinTransaction(db, () => {
+    const mark = db.prepare(
+      `UPDATE agents SET listening_harness = :pid, listening_harness_started = :gone
+        WHERE name = :agent AND listening_session IS NULL AND listening_harness = :harness
+          AND listening_harness_started IS :noted`,
+    );
+    for (const row of judged) {
+      if (Math.abs(row.harness) !== pid) continue;
+      if (started !== undefined && row.started !== null && Math.abs(row.started - started) > 2000)
+        continue;
+      const { agent, harness, started: noted } = row;
+      mark.run({ pid, gone: GONE_START, agent, harness, noted });
+    }
+    const newer = db
+      .prepare(
+        `SELECT 1 FROM agents WHERE (listening_harness = :pid OR listening_harness = -:pid)
+          AND listening_harness_started IS NOT :gone`,
+      )
+      .get({ pid, gone: GONE_START });
+    // Its last sign of life goes too: an id that runs again as another process (Windows hands them
+    // out within seconds) must not read as the session, which only a beat of its own says.
+    if (newer === undefined) deleteProcessBeat(db, pid);
+  });
 }
 
 export type ListenerProcesses = {

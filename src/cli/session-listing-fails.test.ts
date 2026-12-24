@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madeUpPid } from '../../test/made-up-pids.ts';
-import { holdPost } from '../app/assistant.ts';
+import { assistantStatus, holdPost } from '../app/assistant.ts';
 import { recordDirectChoice } from '../app/assistant-consent.ts';
 import { changeLink } from '../app/assistant-link.ts';
 import { postPersonMessage } from '../app/conversation.ts';
 import { withMachine } from '../app/machine.ts';
 import { beatProcess, noteHeldProgram } from '../app/presence.ts';
+import { processStart, useStartProbe } from '../app/process-start.ts';
 import { databasePath, openProject, oteaDir } from '../app/project.ts';
 import { advicesAfterHandoff } from '../core/board/advice.ts';
 import { insertSignal, selectOpenSignals } from '../store/assistant.ts';
@@ -28,6 +29,8 @@ const listing = vi.hoisted(() => ({
     signal: AbortSignal,
   ) => ProcessTable | undefined | Promise<ProcessTable | undefined>)[],
   asked: 0,
+  // What a wait's watch of its owner reads; the machine's own table when none is given.
+  watch: undefined as (() => Promise<ProcessTable>) | undefined,
 }));
 
 vi.mock('./owner.ts', async (importOriginal) => {
@@ -35,6 +38,11 @@ vi.mock('./owner.ts', async (importOriginal) => {
   const { STARTED_BY } = await import('./started-by.ts');
   return {
     ...original,
+    watchOwner: ((parent, options) =>
+      original.watchOwner(parent, {
+        ...options,
+        ...(listing.watch ? { list: listing.watch } : {}),
+      })) satisfies typeof original.watchOwner,
     listProcesses: async (signal: AbortSignal) => {
       const answer = listing.answers[Math.min(listing.asked, listing.answers.length - 1)];
       listing.asked += 1;
@@ -175,6 +183,7 @@ describe('a process listing that did not answer is never read as «this is the s
     vi.resetModules();
     listing.answers = [unreadable];
     listing.asked = 0;
+    listing.watch = undefined;
     opening.failures = 0;
     opening.fail = undefined;
     repo = tempGitRepo();
@@ -198,6 +207,8 @@ describe('a process listing that did not answer is never read as «this is the s
   }, 60_000);
 
   afterEach(async () => {
+    useStartProbe();
+    vi.unstubAllEnvs();
     for (const child of running.splice(0)) child.kill();
     await repo.remove();
   });
@@ -845,6 +856,220 @@ describe('a process listing that did not answer is never read as «this is the s
       },
       120_000,
     );
+  });
+
+  // The harness can be killed while a command of its own is still being checked. What that command
+  // left behind is no new session: the ended harness stays noted and the desk reads «offline».
+  describe('a session that ends while a command of it is being checked', () => {
+    const killedWhileListing =
+      (table: (pid: number) => (started: number) => ProcessTable) => async () => {
+        const child = liveProcess();
+        noteSession('sol', child);
+        const harness = running.at(-1) as ReturnType<typeof spawn>;
+        listing.answers = [
+          async (started) => {
+            if (harness.exitCode === null && harness.signalCode === null) {
+              harness.kill();
+              await once(harness, 'exit');
+            }
+            return table(child)(started);
+          },
+        ];
+        return child;
+      };
+    const state = () => agentRow((db) => assistantStatus(db)?.state);
+
+    // Windows: the shell that goes on names a shell that ended with the harness, so the table taken
+    // after the kill reaches no harness and vouches for no parent.
+    const orphaned = () => (started: number) => ({
+      rows: [
+        { pid: started, parent: ENDED, name: 'cmd' },
+        { pid: process.pid, parent: started, name: 'node' },
+      ],
+      complete: false,
+    });
+
+    it.each(['conversation', 'pending'])(
+      'keeps it ended after %s, from a table taken once it was gone',
+      async (command) => {
+        const child = await killedWhileListing(orphaned)();
+
+        await (await cli())(command, '--as', 'sol');
+
+        expect(notedHarness('sol')).toBe(child);
+        expect(state()).toBe('offline');
+      },
+      120_000,
+    );
+
+    it('keeps it ended after a command whose table was taken while it ran', async () => {
+      const child = await killedWhileListing((pid) => underHarness(pid))();
+
+      await (await cli())('conversation', '--as', 'sol');
+
+      expect(notedHarness('sol')).toBe(child);
+      expect(state()).toBe('offline');
+    }, 120_000);
+
+    it.each([
+      ['say', 'News.'],
+      ['advise', 'TASKS-1', 'Look at it.'],
+    ])(
+      'takes the words of %s, marked as not checked, and keeps it ended',
+      async (...command) => {
+        const worker = await cli({ OTEA_AGENT: 'quill' });
+        expect((await worker('claim', 'TASKS-1')).code).toBe(0);
+        expect((await worker('handoff', 'TASKS-1', '--note', 'Done')).code).toBe(0);
+        const child = await killedWhileListing(orphaned)();
+
+        const said = await (await cli())(...command, '--as', 'sol');
+
+        expect(said.code, said.err).toBe(0);
+        const marked = agentRow((db) =>
+          command[0] === 'say'
+            ? db
+                .prepare(`SELECT unverified FROM conversation_messages WHERE author = 'assistant'`)
+                .all()
+                .map((row) => (row as { unverified: number }).unverified === 2)
+            : advicesAfterHandoff(selectEvents(db, 'TASKS-1')).map((each) => !each.verified),
+        );
+        expect(marked).toEqual([true]);
+        expect(notedHarness('sol')).toBe(child);
+        expect(state()).toBe('offline');
+      },
+      120_000,
+    );
+
+    it('gives the role to no declaration with no harness above it', async () => {
+      const child = await killedWhileListing(orphaned)();
+
+      const declared = await (await cli())('profile', '--role', 'assistant', '--as', 'sol');
+
+      expect(declared.code, declared.out).toBe(7);
+      expect(declared.err).toContain('cannot be tied to a live session');
+      expect(notedHarness('sol')).toBe(child);
+    }, 120_000);
+  });
+
+  // The noted harness's id is another program's now: it started at another time than the one noted.
+  describe('once the id of the noted harness is another program’s', () => {
+    const NOTED_AT = Date.UTC(2026, 0, 1);
+    const LATER = NOTED_AT + 60 * 60_000;
+    const state = () => agentRow((db) => assistantStatus(db)?.state);
+    const reused = (pid: number): ProcessRow => ({ pid, parent: 1, name: 'node', started: LATER });
+    // A shell the session left running: the one it names as its parent ended with the harness.
+    const leftRunning = (pid: number) => (started: number) => ({
+      rows: [
+        reused(pid),
+        { pid: started, parent: ENDED, name: 'cmd' },
+        { pid: process.pid, parent: started, name: 'node' },
+      ],
+      complete: false,
+    });
+    const startsKnown = (pid: number) =>
+      useStartProbe((asked) => (asked === pid ? LATER : undefined));
+
+    // A wait of the assistant's under a harness at `child` which, by the time it looks, is another
+    // program's. `asked`: run when the wait reads the start of that id.
+    const waitSeesItEnd = async (child: number, asked?: () => void) => {
+      const ended = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', windowsHide: true });
+      await once(ended, 'exit');
+      const between = ended.pid as number;
+      const { STARTED_BY } = await import('./started-by.ts');
+      agentRow((db) =>
+        db.prepare("UPDATE agents SET listening_harness = NULL WHERE name = 'sol'").run(),
+      );
+      // The wait ran under the harness, a shell between them, and that shell has ended.
+      listing.watch = async () => ({
+        rows: [
+          { pid: child, parent: 1, name: 'claude', started: NOTED_AT },
+          { pid: between, parent: child, name: 'bash' },
+          { pid: STARTED_BY, parent: between, name: 'bash' },
+          { pid: process.pid, parent: STARTED_BY, name: 'node' },
+        ],
+        complete: true,
+      });
+      vi.stubEnv('OTEA_OWNER_CHECK_MS', '500');
+      startsKnown(child);
+      const otea = await cli();
+      // The commands read through the module loaded with them, not the one imported above.
+      const starts = await import('../app/process-start.ts');
+      const probe = (pid: number) => {
+        if (pid !== child) return undefined;
+        asked?.();
+        return LATER;
+      };
+      starts.useStartProbe(asked && probe);
+
+      const waited = await otea('wait', '--assistant', '--as', 'sol', '--timeout', '30s');
+      starts.useStartProbe();
+
+      expect(waited.err).toContain('the session that started it ended');
+    };
+
+    it('marks only the sessions it judged, not one noted while it checked', async () => {
+      const child = liveProcess();
+      let noted = false;
+
+      await waitSeesItEnd(child, () => {
+        if (noted) return;
+        noted = true;
+        noteSession('quill', child);
+      });
+
+      expect(noted).toBe(true);
+      expect(state()).toBe('offline');
+      const quill = agentRow((db) =>
+        db.prepare("SELECT listening_harness_started AS at FROM agents WHERE name = 'quill'").get(),
+      );
+      expect(quill).toEqual({ at: null });
+    }, 120_000);
+
+    it('keeps it gone once the wait that ran under it saw it end', async () => {
+      const child = liveProcess();
+      await waitSeesItEnd(child);
+      // Also for a look that cannot read when the process under the id started.
+      useStartProbe(() => undefined);
+      expect(state()).toBe('offline');
+      // And for what the session left running.
+      listing.answers = [leftRunning(child)];
+      const read = await (await cli())('conversation', '--as', 'sol');
+      expect(read.code, read.out).toBe(7);
+      expect(state()).toBe('offline');
+    }, 120_000);
+
+    it('reads it gone when the start known disagrees, however fresh its beat', () => {
+      const child = liveProcess();
+      noteStarted('sol', child, NOTED_AT);
+      agentRow((db) => beatProcess(db, child));
+      startsKnown(child);
+      // Read once by this process: a look asks the system nothing.
+      processStart(child);
+
+      expect(state()).toBe('offline');
+    });
+
+    it('lets a session whose shell came from outside take the name over', async () => {
+      const child = liveProcess();
+      noteStarted('sol', child, NOTED_AT);
+      startsKnown(child);
+      // `docker exec`: the shell has no parent that can be seen (0), so no harness is above it.
+      listing.answers = [
+        (started) => ({
+          rows: [
+            reused(child),
+            { pid: started, parent: 0, name: 'sh' },
+            { pid: process.pid, parent: started, name: 'node' },
+          ],
+          complete: true,
+        }),
+      ];
+
+      const read = await (await cli())('conversation', '--as', 'sol');
+
+      expect(read.code, read.err).toBe(0);
+      expect(notedHarness('sol')).not.toBe(child);
+    }, 120_000);
   });
 
   // A listing that failed at once (WMI under load, a program that did not start) is read again before
