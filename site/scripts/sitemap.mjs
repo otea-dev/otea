@@ -21,7 +21,10 @@ export function pairOf(path) {
 }
 
 export const sitemapOptions = {
-  filter: (url) => !onlyEnglish().includes(new URL(url).pathname),
+  filter(url) {
+    const { pathname } = new URL(url);
+    return !pathname.endsWith('/404/') && !onlyEnglish().includes(pathname);
+  },
   serialize(item) {
     const [es, en] = pairOf(new URL(item.url).pathname);
     if (onlyEnglish().includes(es)) return { url: item.url };

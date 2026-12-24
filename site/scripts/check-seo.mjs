@@ -38,6 +38,7 @@ for (const file of pages) {
   if (/404(\.html|\/)$/.test(path)) {
     if (meta('robots') !== 'noindex') say(path, 'does not say noindex');
     if (links('canonical').length) say(path, 'has a canonical address');
+    if (sitemap.has(path)) say(path, 'is in the sitemap');
     continue;
   }
   const canonical = links('canonical').map((t) => attr(t, 'href').replace(SITE, ''));
