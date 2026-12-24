@@ -476,7 +476,7 @@ try {
     await page.locator('.hb-composer .hb-send').click();
     await page.locator('.hb-flow').getByText(round.message).waitFor();
     const woke = await hears.done;
-    const id = Number(woke.match(/to you \((\d+)\)/)?.[1]);
+    const id = Number(woke.match(/^\[(\d+)\] person,/m)?.[1]);
     if (!id) throw new Error(`the assistant did not hear the message: ${woke}`);
     await otea(['conversation'], ASSISTANT);
     const made = await otea(
