@@ -45,6 +45,16 @@ function Harness({ bare = false }: { bare?: boolean }) {
   );
 }
 const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim();
+// The same steps as the project changes.
+function Changing({ onVersion }: { onVersion: (set: (version: number) => void) => void }) {
+  const [version, set] = useState(1);
+  onVersion(set);
+  return (
+    <AppTestProvider value={testApp({ now: NOW, assistant: away, version })}>
+      <ConnectSteps mode="away" name="quill" />
+    </AppTestProvider>
+  );
+}
 
 describe('the third step, where the page holds no state of its own (the dialog)', () => {
   // `useCopy` says «copied» for 1.4 s; the step keeps waiting after it, until a connection.
@@ -78,6 +88,28 @@ describe('a step reads done only when something proves it', () => {
 
     await act(async () => change(there));
     expect(done(root)).toEqual([true, true, true]);
+  });
+});
+
+// The folder comes with the settings, which hold the server while they are read.
+describe('the folder the steps name', () => {
+  it('is read once, not again on each change of the project', async () => {
+    const reads: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      reads.push(String(input instanceof Request ? input.url : input));
+      return new Response(JSON.stringify({ root: 'D:/work/reparto' }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    let changed: (version: number) => void = () => undefined;
+    page = mount(<Changing onVersion={(set) => (changed = set)} />);
+    await settle();
+    for (const version of [2, 3]) {
+      await act(async () => changed(version));
+      await settle();
+    }
+    expect(reads.filter((url) => url.endsWith('/project/settings'))).toHaveLength(1);
+    expect(text(page.root)).toContain('D:/work/reparto');
   });
 });
 
