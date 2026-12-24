@@ -264,8 +264,8 @@ const drawn = async (page, name) => {
   await sleep(1400);
 };
 // The whole of a card passes the screen: a tall one is seen no other way. It goes on until the
-// card's end stands over the column's foot padding: the stuck actions rest that far up, and until
-// then they cover the last lines of the content, which are not counted as seen.
+// card's end stands over the column's foot padding: until then the stuck actions cover the last
+// lines of the content, which are not counted as seen.
 const through = async (page, name) => {
   for (let step = 0; step < 40; step++) {
     const more = await card(page, name).evaluate((el) => {

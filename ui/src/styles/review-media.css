@@ -454,10 +454,11 @@
   border-top: 1px solid var(--rule);
   background: var(--ground);
 }
-/* Stuck to the foot only on the card being read (sight.ts): elsewhere it lies at the card's end. */
+/* Stuck to the foot only on the card being read (sight.ts): elsewhere it lies at the card's end.
+   Down over the feed's own padding, or the card shows in the strip under it. */
 .rvp-card[data-reading] > footer {
   position: sticky;
-  bottom: 0;
+  bottom: -16px;
   z-index: 4;
 }
 .rvp-card > footer {
