@@ -111,7 +111,17 @@ describe('a new session takes the assistant role from one that was killed', () =
       ],
       viaBash,
     );
-    await until(() => stateNow() === 'listening', 30_000);
+    // It listens, or its command line ended without listening (refused, or it failed), and what it
+    // said is why. The harness gives its commands 60 s to read the processes (OTEA_SESSION_READ_MS)
+    // and a new session over an ended one reads them before it listens, so the wait here is longer
+    // than that.
+    await until(() => stateNow() === 'listening' || first.result(0) !== undefined, 90_000).catch(
+      () => {},
+    );
+    expect(
+      stateNow(),
+      `the first wait did not listen; its command line said ${JSON.stringify(first.result(0))}`,
+    ).toBe('listening');
     // It times out now and then on Windows runners, where reading the processes takes under a
     // second: what was noted instead is what says why, the next time.
     await until(() => harnessNoted() === first.child.pid, 30_000).catch(() => {
