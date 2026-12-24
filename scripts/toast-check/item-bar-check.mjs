@@ -60,6 +60,23 @@ try {
     );
     await context.close();
   }
+  // Nothing hangs under the window: one pixel of it and any scrollIntoView leaves the whole desk a
+  // pixel up, with what scrolls beneath showing under the bar.
+  {
+    const { page, context } = await open('review', 1440, 900);
+    const box = await page.evaluate(() => {
+      const over = document.documentElement.scrollHeight - innerHeight;
+      document.querySelector('.sheet-in h2, .sheet-in h3')?.scrollIntoView({ block: 'start' });
+      const sheet = document.querySelector('.sheet')?.getBoundingClientRect();
+      return { over, scrollY, sheetBottom: sheet?.bottom, h: innerHeight };
+    });
+    say(
+      'bar foot after a scrollIntoView 1440x900',
+      box.over === 0 && box.sheetBottom === box.h,
+      box,
+    );
+    await context.close();
+  }
   // A long page scrolled to its end: the band is still at the foot, nothing is left under it.
   {
     const { page, context } = await open('review', 1366, 700);
