@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures } from '../core/board/testing.ts';
@@ -24,6 +27,7 @@ const at = (time: string) => () => time;
 // over (P1-R3-6). A write was another way over it: ask, reply, tick, drop, move, update, attach and
 // handoff only looked at the active lease, so a second agent wrote over the first one's work.
 describe('a write on an item whose lease ran out under an agent whose session runs', () => {
+  let root: string;
   let project: Project;
   let id: string;
   const as = { actor: codex, channel: 'cli' as const };
@@ -36,7 +40,8 @@ describe('a write on an item whose lease ran out under an agent whose session ru
   beforeEach(() => {
     const ctx = memoryContext();
     publishAs(ctx, creatures(), 'bcri', at(T0));
-    project = projectOf('/nowhere', ctx);
+    root = mkdtempSync(join(tmpdir(), 'otea-write-over-'));
+    project = projectOf(root, ctx);
     id = createItem(
       project,
       { collection: 'Criaturas', title: 'Rana', fields: { fdesc: 'Lenta' }, actor: ana },
@@ -48,7 +53,10 @@ describe('a write on an item whose lease ran out under an agent whose session ru
     listens(T20);
   });
 
-  afterEach(() => project.db.close());
+  afterEach(() => {
+    project.db.close();
+    rmSync(root, { recursive: true, force: true });
+  });
 
   it('refuses ask, tick, drop, move, update and handoff, as the claim does', () => {
     expect(() => claimItem(project, { id, actor: codex }, at(T20))).toThrow(still);
