@@ -7,6 +7,7 @@ import { probeGone } from './projects/gone.ts';
 import { afterFailure, type Remote } from './remote.ts';
 import { hideTier } from './row-grid.ts';
 import { type Route, routeFromHash } from './selection.ts';
+import { share } from './share.ts';
 import { PHONE_QUERY, ROOM_QUERY, SHORT_QUERY } from './styles/phone-media.ts';
 import type { Item, Lease } from './types.ts';
 
@@ -85,6 +86,85 @@ export function useLive(url = '/api/stream'): Live {
   return { connection, version, presence, opened, retry: retryNow };
 }
 
+// How long a read may be under way before a change starts a second one beside it.
+export const STALL_MS = 10_000;
+
+type Flight = { abort: AbortController; at: number; down: boolean };
+
+// Reads as `version` changes, one read under way at a time: a change meanwhile does not end it (a
+// read that takes longer than the changes come would never finish) and starts one more when it
+// ends, which reads what is there then. A read begun with the stream down, or one that has taken
+// STALL_MS, does not hold the page: a second runs beside it, and an older answer never goes over a
+// newer one.
+export function useReads<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  version: unknown,
+  connection: Connection,
+  took: (value: T) => void,
+  failed: (error: unknown) => void,
+): void {
+  const latest = useRef({ load, connection, took, failed });
+  latest.current = { load, connection, took, failed };
+  // The reads under way, oldest first: two at most.
+  const flight = useRef<Flight[]>([]);
+  // A change came that the reads under way began before.
+  const due = useRef(false);
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const start = useRef(() => {
+    due.current = false;
+    clearTimeout(wait.current);
+    const [oldest, ...between] = flight.current;
+    for (const each of between) each.abort.abort();
+    const mine = {
+      abort: new AbortController(),
+      at: Date.now(),
+      down: latest.current.connection !== 'live',
+    };
+    flight.current = oldest ? [oldest, mine] : [mine];
+    latest.current.load(mine.abort.signal).then(
+      (value) => {
+        if (mine.abort.signal.aborted) return;
+        const at = flight.current.indexOf(mine);
+        for (const older of flight.current.splice(0, at + 1))
+          if (older !== mine) older.abort.abort();
+        latest.current.took(value);
+        if (due.current && flight.current.length === 0) start.current();
+      },
+      (error: unknown) => {
+        if (mine.abort.signal.aborted) return;
+        flight.current = flight.current.filter((each) => each !== mine);
+        // One a newer read is still asking about, or is about to, says nothing.
+        if (due.current && flight.current.length === 0) return start.current();
+        if (flight.current.length > 0 && flight.current.at(-1) !== oldest) return;
+        latest.current.failed(error);
+      },
+    );
+  });
+  // Another query, or the page gone: what is under way is of no use.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ends them when the query changes
+  useEffect(
+    () => () => {
+      for (const each of flight.current) each.abort.abort();
+      flight.current = [];
+      due.current = false;
+      clearTimeout(wait.current);
+    },
+    [load],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new version means the data changed
+  useEffect(() => {
+    const newest = flight.current.at(-1);
+    const age = newest ? Date.now() - newest.at : 0;
+    if (!newest || newest.down || latest.current.connection !== 'live' || age >= STALL_MS) {
+      start.current();
+      return;
+    }
+    due.current = true;
+    clearTimeout(wait.current);
+    wait.current = setTimeout(() => start.current(), STALL_MS - age);
+  }, [load, version]);
+}
+
 export function useRemote<T>(
   load: (signal: AbortSignal) => Promise<T>,
   version: number,
@@ -93,42 +173,19 @@ export function useRemote<T>(
   const [remote, setRemote] = useState<Remote<T>>({ status: 'loading' });
   const connectionRef = useRef(connection);
   connectionRef.current = connection;
-  // The reads under way, oldest first: two at most.
-  const flight = useRef<AbortController[]>([]);
-  // Another query, or the page gone: what is under way is of no use.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ends them when the query changes
-  useEffect(
-    () => () => {
-      for (const each of flight.current) each.abort();
-      flight.current = [];
-    },
-    [load],
+  useReads(
+    load,
+    version,
+    connection,
+    // What did not change is the object it was, and a read that says nothing new draws nothing.
+    (value) =>
+      setRemote((was) => {
+        if (was.status !== 'ready') return { status: 'ready', value };
+        const kept = share(was.value, value);
+        return kept === was.value ? was : { status: 'ready', value: kept };
+      }),
+    (error) => setRemote((was) => afterFailure(was, error, connectionRef.current)),
   );
-  // A change while a read is under way does not end it: a read that takes longer than the changes
-  // come would never finish. It and the newest run; what the newest overtakes is ended, and an
-  // older answer never goes over a newer one.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new version means the data changed
-  useEffect(() => {
-    const [oldest, ...between] = flight.current;
-    for (const each of between) each.abort();
-    const mine = new AbortController();
-    flight.current = oldest ? [oldest, mine] : [mine];
-    load(mine.signal).then(
-      (value) => {
-        if (mine.signal.aborted) return;
-        const at = flight.current.indexOf(mine);
-        for (const older of flight.current.splice(0, at + 1)) if (older !== mine) older.abort();
-        setRemote({ status: 'ready', value });
-      },
-      (error: unknown) => {
-        if (mine.signal.aborted) return;
-        flight.current = flight.current.filter((each) => each !== mine);
-        // One a newer read is still asking about says nothing.
-        if (flight.current.length > 0 && flight.current.at(-1) !== oldest) return;
-        setRemote((previous) => afterFailure(previous, error, connectionRef.current));
-      },
-    );
-  }, [load, version]);
   return remote;
 }
 
