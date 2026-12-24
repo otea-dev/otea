@@ -357,10 +357,11 @@ describe('what the person sends', () => {
     await send(root, 'Otra cosa');
     reads = gate();
 
-    await say({ type: 'done', turn: 't1', message: 4 });
+    // What was sent is message 2: the answer is recorded after it, as 3, and the next turn takes it.
+    await say({ type: 'done', turn: 't1', message: 3 });
     await say({
       type: 'begun',
-      turn: { id: 't2', answers: [3], since: at(60), text: '' },
+      turn: { id: 't2', answers: [2], since: at(60), text: '' },
     });
 
     expect(rows(root)).toEqual(['Limpia los logs', 'a: answer', 'Otra cosa', '(writing)']);
@@ -369,7 +370,7 @@ describe('what the person sends', () => {
 
     thread = [
       ...thread,
-      message({ id: 4, author: 'assistant', text: 'Los limpié.', replyTo: 1, root: 1, at: at(50) }),
+      message({ id: 3, author: 'assistant', text: 'Los limpié.', replyTo: 1, root: 1, at: at(50) }),
     ];
     await release(reads);
     expect(rows(root)).toEqual(['Limpia los logs', 'a: answer', 'Otra cosa', '(writing)']);
