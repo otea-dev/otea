@@ -15,6 +15,21 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.31.0](https://github.com/otea-dev/otea/compare/v0.30.0...v0.31.0) (2026-12-24)
+
+
+### Features
+
+* **diagram:** the canvas can take an arrow's end elsewhere and make room ([e062e95](https://github.com/otea-dev/otea/commit/e062e9536849530acdcaa6c2ba261de89300f0e8))
+* **site:** the new home and Diagramas ([66b00c9](https://github.com/otea-dev/otea/commit/66b00c956982f8d76608f202302b419dbfec7274))
+* **ui:** a plain background, without the dots, in Preferences ([43b072b](https://github.com/otea-dev/otea/commit/43b072b7f8a1e6e0b3c24f8ad171b90b48efacce))
+
+
+### Bug fixes
+
+* **ui:** nothing shows under the item's decision bar ([408e6fd](https://github.com/otea-dev/otea/commit/408e6fd86a84eed542f25e4d34e6e06eda5e04e3))
+* **ui:** the item page's bars paint their ground a little past their foot ([ec46f9c](https://github.com/otea-dev/otea/commit/ec46f9caa4f4f79c9e83e5539a0e0b1ab717976c))
+
 ## [0.30.0](https://github.com/otea-dev/otea/compare/v0.29.0...v0.30.0) (2026-12-24)
 
 
