@@ -403,6 +403,26 @@ function App() {
     else if ((e.key === 'Delete' || e.key === 'Backspace') && !phone && !routing) {
       e.preventDefault();
       drop();
+    } else if (
+      // Only on the drawing: a panel, a menu or a slider keeps its own arrows.
+      e.key.startsWith('Arrow') &&
+      !command &&
+      (target === document.body || target.closest('.dl-view'))
+    ) {
+      // The chosen boxes go that way, further with Shift; with none chosen the drawing does.
+      e.preventDefault();
+      const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+      if (picked.boxes.size && !phone) {
+        const step = e.shiftKey ? 40 : 8;
+        const moves: Record<string, { x: number; y: number }> = {};
+        for (const id of picked.boxes) {
+          const p = doc.positions[id];
+          if (p) moves[id] = { x: p.x + dx * step, y: p.y + dy * step };
+        }
+        canvas.current?.settled(moves);
+        commit(move(doc, moves));
+      } else canvas.current?.pan(-dx * 90, -dy * 90);
     } else if (e.key === 'Escape') {
       if (selection.size) setSelection(new Set());
       else setSide(undefined);

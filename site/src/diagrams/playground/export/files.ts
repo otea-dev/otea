@@ -6,17 +6,19 @@ import { embedInPng, svgMetadata } from '../format/embed.ts';
 import { type OnRoute, planOf } from '../play/on-route.ts';
 import { frameAt, type Plan, type Timing, timingOf } from '../play/timeline.ts';
 import { say } from '../seams/lang.ts';
+import { type Face, facesFor, rangesOf, type Written } from './faces.ts';
 import { gifWriter, paletteOf } from './gif.ts';
-import { fontsReady, type Inside, measureBoxes } from './measure.tsx';
+import { FAMILY, fontsReady, type Inside, measureBoxes } from './measure.tsx';
 import { mp4, type Sample } from './mp4.ts';
-import { paintOps, svgOps } from './ops.ts';
+import { type Op, paintOps, svgOps } from './ops.ts';
 import { type Theme, withPaint } from './palette.ts';
 import { boundsOf, type Scene, sceneOf } from './scene.ts';
 
 export type Look = { theme: Theme; background: boolean };
 
 async function measured(picture: Picture): Promise<Map<string, Inside>> {
-  await fontsReady();
+  // a canvas draws with what is loaded and waits for nothing: the diagram's own characters are asked for
+  await fontsReady(JSON.stringify(picture.doc));
   return measureBoxes(picture);
 }
 
@@ -67,22 +69,57 @@ export async function pngOf(picture: Picture, look: Look, scale: number) {
   };
 }
 
-// The faces the SVG's words are set in, carried inside it, as the page's stylesheet has them.
-function faces(svg: string): string {
-  const wide = [...svg].some((c) => (c.codePointAt(0) as number) > 0xff);
-  const rules: string[] = [];
+const written = (ops: readonly Op[]): Written[] =>
+  ops.flatMap((op) => {
+    if (op.k === 'group') return written(op.ops);
+    if (op.k !== 'text') return [];
+    const { family, italic, weight } = op.font;
+    const name = FAMILY[family].split("'")[1] as string;
+    return [{ family: name, italic: !!italic, weight, text: op.text }];
+  });
+
+// The faces the page's stylesheet declares, each with the address of its first file (the woff2).
+function pageFaces(): (Face & { url: string; unicode: string })[] {
+  const found: (Face & { url: string; unicode: string })[] = [];
   for (const sheet of document.styleSheets)
     for (const rule of sheet.cssRules) {
       if (!(rule instanceof CSSFontFaceRule)) continue;
-      const family = rule.style.getPropertyValue('font-family').replace(/['"]/g, '');
-      if (!svg.includes(family)) continue;
-      const italic = rule.style.getPropertyValue('font-style') === 'italic';
-      if (italic && !svg.includes('font-style:italic')) continue;
-      const latin = rule.style.getPropertyValue('unicode-range').startsWith('U+0-FF');
-      if (!latin && !wide) continue;
-      rules.push(rule.cssText);
+      const said = (name: string) => rule.style.getPropertyValue(name);
+      const url = /url\(\s*["']?([^"')]+)/.exec(said('src'))?.[1];
+      if (!url) continue;
+      const [low = 400, high = low] = said('font-weight').split(' ').map(Number).filter(Boolean);
+      found.push({
+        family: said('font-family').replace(/['"]/g, ''),
+        italic: said('font-style') === 'italic',
+        weight: [low, high],
+        ranges: rangesOf(said('unicode-range')),
+        unicode: said('unicode-range'),
+        url: new URL(url, sheet.href ?? document.baseURI).href,
+      });
     }
-  return rules.join('');
+  return found;
+}
+
+async function base64Of(url: string): Promise<string> {
+  const got = await fetch(url);
+  if (!got.ok) throw new Error(say('No se pudo leer una fuente.', 'A font could not be read.'));
+  const bytes = new Uint8Array(await got.arrayBuffer());
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+// The SVG's own faces: the files its words are set in, whole, inside it.
+async function fontsOf(ops: readonly Op[]): Promise<string> {
+  const rules = facesFor(pageFaces(), written(ops)).map(
+    async (f) =>
+      `@font-face{font-family:'${f.family}';font-style:${f.italic ? 'italic' : 'normal'};` +
+      `font-weight:${f.weight.join(' ')};` +
+      `src:url(data:font/woff2;base64,${await base64Of(f.url)}) format('woff2')` +
+      `${f.unicode ? `;unicode-range:${f.unicode}` : ''}}`,
+  );
+  return (await Promise.all(rules)).join('');
 }
 
 export async function svgOf(picture: Picture, look: Look) {
@@ -91,7 +128,7 @@ export async function svgOf(picture: Picture, look: Look) {
   const body = svgOps(scene.ops);
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.w}" height="${scene.h}" viewBox="${scene.x} ${scene.y} ${scene.w} ${scene.h}">` +
-    `${svgMetadata(writeDiagram(picture.doc, 0))}<style>${faces(body)}</style>${body}</svg>`;
+    `${svgMetadata(writeDiagram(picture.doc, 0))}<style>${await fontsOf(scene.ops)}</style>${body}</svg>`;
   return {
     blob: new Blob([svg], { type: 'image/svg+xml' }),
     width: scene.w,

@@ -18,9 +18,9 @@
     const v = o < 0.002 ? 0 : o > 0.998 ? 1 : Math.round(o * 1000) / 1000;
     if (el._o !== v) {
       el.style.opacity = el._o = v;
-      // what holds controls stays in the keyboard's reach while unseen, and takes no click then
+      // what is not seen is not reached: hidden, or, for what holds controls and may fade half way, inert
       if (el.dataset.keep === undefined) el.style.visibility = v ? '' : 'hidden';
-      else el.classList.toggle('unseen', v < 0.5);
+      else el.inert = v < 0.5;
     }
   };
   // a rect in the board's own units, as laid out (transforms do not count)
@@ -797,7 +797,9 @@
         put(clip, shift(cut, 0));
         put(unclip, shift(-cut, 0));
         put(split, shift(u * L.one.w, 0));
-        fade(split, seg(m, 0.75, 1) * (1 - seg(t, 0.34, 0.37)));
+        const parted = seg(m, 0.75, 1) * (1 - seg(t, 0.34, 0.37));
+        fade(split, parted);
+        range.inert = parted < 0.5; // its ring is the split's
         range.style.pointerEvents = step === 'slide' && m > 0.9 && t < 0.34 ? 'auto' : 'none';
         if (!dragged) range.value = String(Math.round(u * 100));
         // your mark is on the picture by the time «Diferencia» rolls back up from over it
@@ -1541,7 +1543,7 @@
     if (name) scrollTo({ top: placeOf(find(name), env.phone ? 0.75 : 0.62), behavior: 'instant' });
   }
   addEventListener('hashchange', toHash);
-  // the keyboard reaches every scene: a control in one out of sight brings it in
+  // the keyboard reaches what is seen: a control it comes to brings its scene to where that scene rests
   document.addEventListener('focusin', (e) => {
     const s = scenes.find((q) => q.el.contains(e.target));
     if (!s || !e.target.matches(':focus-visible')) return;
@@ -1642,6 +1644,7 @@
     let held = null;
     const release = () => {
       held.el.classList.remove('warm-one');
+      held.el.inert = false;
       held.api.render(0, 16);
       held.api.layout?.();
       held = null;
@@ -1656,6 +1659,7 @@
       if (!held) {
         held = s;
         s.el.classList.add('warm-one');
+        s.el.inert = true; // drawn for the graphics card, not for the person
       }
       // a long step: what eases toward its place (the gallery, the cords) is drawn there, not on the way
       s.api.render(t, 1000);

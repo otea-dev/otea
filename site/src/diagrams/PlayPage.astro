@@ -26,6 +26,8 @@ const policy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
+  // the SVG it gives away carries the site's own fonts inside: they are read from here
+  "connect-src 'self'",
   'media-src blob:',
   "base-uri 'none'",
   "form-action 'none'",

@@ -52,14 +52,14 @@ const ascentOf = (font: Font): number => {
   return ctx.measureText('Hg').fontBoundingBoxAscent;
 };
 
-export const fontsReady = (): Promise<unknown> =>
+export const fontsReady = (text = ''): Promise<unknown> =>
   Promise.all(
     [
       "460 16px 'Newsreader Variable'",
       "italic 400 13px 'Newsreader Variable'",
       "600 10px 'Schibsted Grotesk Variable'",
       "400 10px 'DM Mono'",
-    ].map((f) => document.fonts.load(f, 'Añ¿Ó…')),
+    ].map((f) => document.fonts.load(f, `Añ¿Ó…${text}${text.toLocaleUpperCase()}`)),
   );
 
 // The lines of an element's words as the page broke them.
