@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { fetchConversation } from '../api.ts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../app/context.tsx';
 import { assistantWorks, type ConversationView, isHolding, turnsOf } from '../conversation.ts';
 import { useRemote, useThrottled } from '../hooks.ts';
+import { joinNewest } from '../newest-messages.ts';
 import { publishWorking, useProgress } from '../progress.ts';
 import { orbLoop } from './orb-loop.ts';
 import { actingEndsAt, askedOf, lastActOf, type OrbState, orbStateOf } from './orb-state.ts';
 
-// The messages the mark reads to know whether the assistant holds the person's last message: the
-// newest few are enough for the last turn.
-const RECENT = 100;
+// How often, at most, the mark reads the newest messages as the project changes.
 const READ_MS = 1_500;
 
 // The state of the assistant's mark, as the whole desk knows it, and the one place that sets it on
@@ -24,10 +22,12 @@ export function useOrbState(): OrbState {
 
   // Whether it holds the person's last message: the existing signal Hablar's thinking state reads
   // (`progressOf`), over the newest messages. Nothing is read while the assistant is away.
+  const version = useRef(app.version);
+  version.current = app.version;
   const load = useCallback(
     (signal: AbortSignal): Promise<ConversationView> =>
       connected
-        ? fetchConversation({ limit: RECENT }, signal)
+        ? joinNewest(version.current, signal)
         : Promise.resolve({
             messages: [],
             more: false,
