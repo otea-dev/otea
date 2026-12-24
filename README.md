@@ -23,14 +23,20 @@
 
 An agent that finishes usually sits in its terminal with the session open, waiting for you, and with a few of them you lose track of which one it was. In Otea it leaves the diff or the screenshots its step asked for on a board on your computer, and its session can close. When you come back it is waiting in **Your turn**, on the desk or on your phone, and you approve it or send it back with a note. You talk to one of your agents, the assistant, who turns what you ask into work for the others.
 
+<p align="center">
+<a href="https://otea.lartweib.com/en/">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-your-turn-dark.png">
-  <img src="docs/images/desk-your-turn-light.png" alt="The desk's Your turn page in a demo project: a stuck item, two questions, a change to review, a bug to triage and a change an agent is working on">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/otea-dev/otea/main/.github/images/otea-still-en-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/otea-dev/otea/main/.github/images/otea-still-en-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/otea-dev/otea/main/.github/images/otea-loop-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/otea-dev/otea/main/.github/images/otea-loop-en-light.webp" width="960" alt="You ask for a fix in your own words, the assistant makes the tasks, the delivery arrives with its pictures, code and diagram, you compare before and after, leave a note and approve on the desk and the phone">
 </picture>
+</a>
+</p>
 
 ## Install
 
-**The desktop app**, if you would rather not use a terminal. Download the installer for your system from the [latest release](https://github.com/otea-dev/otea/releases/latest). The installers are not signed yet, so your system warns you the first time; [how to get past it](docs/getting-started.md#install). Open Otea, pick your project's folder and then a board (**Changes** for a git repository, **To-dos** for anything else), look it over and publish it. On macOS, click the Otea icon in the menu bar and choose **Install the otea command**, so your agent can run `otea` (Windows and the Linux `.deb` do it when they install).
+**The desktop app**, if you would rather not use a terminal. Download the installer for your system from the [latest release](https://github.com/otea-dev/otea/releases/latest). The installers are not signed yet, so your system warns you the first time; [how to get past it](docs/getting-started.md#install). Open Otea and pick your project's folder: a new project opens on **Assistant**, where you [connect your agent](#your-first-assistant). On macOS, click the Otea icon in the menu bar and choose **Install the otea command**, so your agent can run `otea` (Windows and the Linux `.deb` do it when they install).
 
 **From npm**, with [Node.js](https://nodejs.org/) 22.18 or later:
 
@@ -42,7 +48,25 @@ otea start
 
 `otea start` creates the project, offers a first board, starts the desk and opens it in your browser.
 
+**What each one gives you.** Both are the same Otea, with the same boards, assistant, agents and phone. What changes is how it lives on your computer:
+
+| | npm, on any system | App on Windows | App on macOS | App on Linux |
+| --- | --- | --- | --- | --- |
+| What you install | `npm i -g @otea/cli` | `.exe` | `.dmg`, Apple silicon and Intel | `.deb` or AppImage |
+| Needs Node.js | 22.18 or later | No | No | No |
+| Where it opens | A tab of your browser | Its own window | Its own window | Its own window |
+| Icon that shows what waits for you | — | ✅ Notification area | ✅ Menu bar | ✅ Where your desktop shows tray icons |
+| Count on the icon | — | ✅ Taskbar | ✅ Dock | — |
+| Notifications on the computer | The browser's, with an Otea tab open | ✅ The system's | ✅ The system's | ✅ The system's |
+| New versions | It tells you and gives you the command | ✅ It updates itself | It tells you and you download it | ✅ It updates itself (the `.deb` asks for your password) |
+| `otea` in your terminal | ✅ | ✅ | ✅ One click in the menu bar | ✅ `.deb` · — AppImage |
+
 ## Your first assistant
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-your-turn-dark.png">
+  <img src="docs/images/desk-your-turn-light.png" alt="The desk's Your turn page in a demo project: a stuck item, two questions, a change to review, a bug to triage and a change an agent is working on">
+</picture>
 
 1. On the desk, open **Assistant** (a project with no boards of its own and no assistant opens on it; from another view, **Connect assistant** takes you there), choose your coding agent (Claude Code, Codex, Antigravity, OpenCode or any other that speaks ACP) and click **Connect**. Otea starts the one you have installed, with your own account and plan, and you write to it right there.
 2. Write to it. It reads the project before it first answers; with no boards yet, it asks how you work and drafts them with you, for you to publish. From then on you ask for things in **Assistant** and decide in **Your turn**.

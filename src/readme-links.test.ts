@@ -175,9 +175,11 @@ describe('the English and the Spanish pages', () => {
         ),
       ].sort();
     expect(docs(read('README.es.md'))).toEqual(docs(read('README.md')));
-    for (const name of README) {
-      expect(linksOf(read(name)), name).toContain('docs/security.md#what-leaves-the-machine');
-    }
+    expect(linksOf(read('README.md'))).toContain('docs/security.md#what-leaves-the-machine');
+    // and the Spanish one to the Spanish pages, which all of the docs have
+    const spanish = linksOf(read('README.es.md')).filter((link) => /^docs\/.+\.md/.test(link));
+    expect(spanish).toContain('docs/security.es.md#qué-sale-del-equipo');
+    expect(spanish.filter((link) => !link.includes('.es.md'))).toEqual([]);
   });
 
   it('never name a page of the desk by a word the desk no longer uses', () => {

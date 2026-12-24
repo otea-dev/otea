@@ -1,4 +1,4 @@
-<!-- otea-es source=8fa6dc851580 sections=d479f0,6461b3,ece6c4,090cd8,4bcf0b,73144c,bd2de4,490567,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,bd57db -->
+<!-- otea-es source=bdeca60414aa sections=d479f0,6461b3,ece6c4,090cd8,4bcf0b,73144c,bd2de4,a72ee9,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,bd57db -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -126,7 +126,7 @@ La **app de escritorio** y el **comando `otea` desde npm** son el mismo Otea, co
 | Ícono en el área de notificaciones o la barra de menús | ✅ Muestra lo que te espera; al cerrar la ventana sigue corriendo | ❌ |
 | Número en la barra de tareas o el Dock | ✅ Windows y macOS · ❌ Linux | ❌ |
 | Avisos en este equipo | ✅ Los del sistema | Los del navegador, solo mientras haya una pestaña de Otea abierta (se activan en Preferencias) |
-| Actualizaciones | ✅ Windows · ✅ Linux (el `.deb` te pide tu contraseña) · macOS: te avisa y la descargas tú | A mano: `npm i -g @otea/cli` otra vez |
+| Actualizaciones | ✅ Windows · ✅ Linux (el `.deb` te pide tu contraseña) · macOS: te avisa y la descargas tú | El escritorio te avisa y te da el comando (`npm i -g @otea/cli`) |
 | `otea` en tu terminal | ✅ Windows y `.deb` · macOS: un clic en la barra de menús · ❌ AppImage | ✅ |
 | Necesita Node.js | ❌ Trae el suyo | ✅ Node.js 22.18 o posterior |
 

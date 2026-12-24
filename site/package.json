@@ -15,6 +15,7 @@
     "check:docs": "node scripts/check-docs.mjs dist",
     "docs:es": "node scripts/translations.mjs",
     "pictures": "node scripts/home-pictures.mjs",
+    "readme:loop": "node scripts/readme-loop.mjs",
     "fonts": "node scripts/cut-fonts.mjs",
     "capture:docs-shots": "node scripts/capture-docs-shots.mjs",
     "test": "node --test \"scripts/*.test.mjs\"",
