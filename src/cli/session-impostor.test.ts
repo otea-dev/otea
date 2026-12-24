@@ -16,6 +16,7 @@ import { findItem, selectListenerProcesses, takeLease, updateItemState } from '.
 import {
   cliAt,
   declareProfiles,
+  gitBash,
   presetCollection,
   removeOnceReleased,
   type TempRepo,
@@ -191,7 +192,7 @@ describe('a process whose launcher ended is no session of the name it speaks as'
       script,
       `${line} > "${posix(out)}" 2>&1\necho $? > "${posix(code)}.part"\nmv "${posix(code)}.part" "${posix(code)}"\n`,
     );
-    spawn('bash', ['-c', `nohup bash "${posix(script)}" >/dev/null 2>&1 &`], {
+    spawn(gitBash(), ['-c', `nohup bash "${posix(script)}" >/dev/null 2>&1 &`], {
       cwd: repo.dir,
       // What is asserted rests on the listing completing, not on the machine's speed.
       env: { ...process.env, OTEA_SESSION_READ_MS: '60000' },

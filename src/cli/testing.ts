@@ -187,6 +187,15 @@ function spawnWith(
   });
 }
 
+// The bash a test runs: on Windows Git's, by its own path. A bare `bash` is the first one on the
+// PATH of whatever started the suite, and from PowerShell that is WSL's, which runs no Windows path.
+export function gitBash(): string {
+  if (process.platform !== 'win32') return 'bash';
+  // <Git>/mingw64/libexec/git-core, three folders below the root.
+  const core = execFileSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true }).trim();
+  return join(core, '..', '..', '..', 'bin', 'bash.exe');
+}
+
 // An agent's harness as a real process, for tests of what the session's end does: a process called
 // claude-code that runs each command line in its own shell, in turn, as a real one runs the commands
 // of its tool calls (`cmd` on Windows, `sh`, or Git's `bash` with `viaBash`). The exit code and the
@@ -200,6 +209,7 @@ export type Harness = {
 
 export function startHarness(cwd: string, lines: string[], viaBash = false): Harness {
   assertOwnHome(process.env, cwd);
+  const shell = viaBash ? gitBash() : '';
   const dir = mkdtempSync(join(tmpdir(), 'otea-harness-'));
   const script = join(dir, 'claude-code.js');
   writeFileSync(
@@ -209,11 +219,11 @@ export function startHarness(cwd: string, lines: string[], viaBash = false): Har
       "const { renameSync, writeFileSync } = require('node:fs');",
       'const dir = process.argv[2];',
       'const lines = JSON.parse(process.argv[3]);',
-      "const bash = process.argv[4] === 'bash';",
+      'const bash = process.argv[4];',
       "const win = process.platform === 'win32' && !bash;",
       'const run = (at) => {',
       '  if (at >= lines.length) return;',
-      "  const c = spawn(win ? 'cmd.exe' : bash ? 'bash' : 'sh', win ? ['/d', '/s', '/c', '\"' + lines[at] + '\"'] : ['-c', lines[at]], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, windowsVerbatimArguments: win });",
+      "  const c = spawn(win ? 'cmd.exe' : bash || 'sh',win ? ['/d', '/s', '/c', '\"' + lines[at] + '\"'] : ['-c', lines[at]], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, windowsVerbatimArguments: win });",
       // The shell's id and program are kept so the clean-up can end what it started (endTree).
       "  writeFileSync(dir + '/' + at + '.pid', c.pid + ' ' + (win ? 'cmd.exe' : bash ? (process.platform === 'win32' ? 'bash.exe' : 'bash') : 'sh'));",
       "  let err = ''; c.stderr.setEncoding('utf8').on('data', (t) => { err += t; });",
@@ -225,18 +235,14 @@ export function startHarness(cwd: string, lines: string[], viaBash = false): Har
       'setTimeout(() => {}, 180_000);',
     ].join('\n'),
   );
-  const child = spawn(
-    process.execPath,
-    [script, dir, JSON.stringify(lines), viaBash ? 'bash' : ''],
-    {
-      cwd,
-      // What a test of the guard asserts rests on the listing completing, not on the machine's speed
-      // (Windows' WMI answered after 20 s on a busy runner), so the commands get the longest wait
-      // (session-guard.ts readMsOf).
-      env: { ...process.env, OTEA_SESSION_READ_MS: '60000' },
-      stdio: 'ignore',
-    },
-  );
+  const child = spawn(process.execPath, [script, dir, JSON.stringify(lines), shell], {
+    cwd,
+    // What a test of the guard asserts rests on the listing completing, not on the machine's speed
+    // (Windows' WMI answered after 20 s on a busy runner), so the commands get the longest wait
+    // (session-guard.ts readMsOf).
+    env: { ...process.env, OTEA_SESSION_READ_MS: '60000' },
+    stdio: 'ignore',
+  });
   return {
     child,
     result: (at) => {
