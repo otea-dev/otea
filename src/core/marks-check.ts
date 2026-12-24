@@ -24,7 +24,8 @@ const record = (value: unknown): value is Record<string, unknown> =>
 // The marks of each file of one send, checked against the file itself, or a refusal in a plain
 // sentence. `marks` is what the request said for that file (nothing for a file with none).
 export function checkMarks(
-  files: readonly { filename: string; bytes: Buffer; marks?: unknown }[],
+  // `bytes` in memory, or waiting on disk: read whole only for a picture that carries marks.
+  files: readonly { filename: string; bytes: Buffer | { read(): Buffer }; marks?: unknown }[],
 ): (PictureMarks | undefined)[] {
   const given = files.map((file) => file.marks ?? null);
   if (given.every((each) => each === null)) return files.map(() => undefined);
@@ -32,9 +33,10 @@ export function checkMarks(
     refuse(`the marks and their notes take at most ${MAX_MARKS_BYTES / 1024} KB in one send`);
   }
   let made = 0;
-  return files.map(({ filename, bytes }, at) => {
+  return files.map(({ filename, bytes: held }, at) => {
     const raw = given[at];
     if (raw === null) return undefined;
+    const bytes = Buffer.isBuffer(held) ? held : held.read();
     const bad = () => refuse(`the marks on ${filename} are not in the shape Otea reads`);
     if (!record(raw) || !Array.isArray(raw.marks) || raw.marks.length === 0) return bad();
     // The size as it is drawn: a turned JPEG is marked as the person sees it.

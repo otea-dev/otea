@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -66,6 +65,7 @@ import { listEvents } from '../app/events.ts';
 import { markChanged } from '../app/evidence.ts';
 import { presentMarks } from '../app/evidence-marks.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
+import { clearStaging, sha256Of } from '../app/file-content.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
   answerGuideQuestion,
@@ -120,7 +120,7 @@ import {
   switchToTailscale,
 } from '../app/phone.ts';
 import { phoneOffer } from '../app/phone-offer.ts';
-import { keepLeasesOfAgentsThere, listAgents } from '../app/presence.ts';
+import { keepLeasesOfAgentsThere, listAgents, processAlive } from '../app/presence.ts';
 import { listPresetViews } from '../app/preset-views.ts';
 import { estimatesOfItems, pinItems, priorityOf, setOrder } from '../app/priority.ts';
 import { type Env, type Project, projectView } from '../app/project.ts';
@@ -265,6 +265,7 @@ import { type LiveStreams, liveStreams } from './stream.ts';
 import { sendTestPush } from './test-push.ts';
 import { type Arrival, type PhoneTransport, proxied, tailscaleTransport } from './transports.ts';
 import { BUILT_UI_DIR, mountUi } from './ui.ts';
+import { type ReceivedForm, receiveForm, withForm } from './uploads.ts';
 import { voiceApi } from './voice-api.ts';
 import {
   answerRequest,
@@ -274,6 +275,7 @@ import {
   assertWritable,
   assistantAnswerRequest,
   briefRequest,
+  bringsForm,
   captureRequest,
   chosenAnswerRequest,
   clientKeyOf,
@@ -463,8 +465,13 @@ function tooLarge(): never {
   );
 }
 
+// The routes that take files, as a form.
+const UPLOAD_PATH =
+  /^\/p\/([^/]+)\/api\/(?:items|items\/[^/]+\/evidence|conversation\/messages|bandeja)$/;
+
 // The request with all of its body here, within what the largest route takes. The route reads the
-// very chunks that arrived, each let go as it is taken: a large upload is held once, not twice.
+// very chunks that arrived, each let go as it is taken: a large body is held once, not twice. A form
+// that brings files to a route that takes them is read as it arrives instead (uploads.ts).
 async function arrived(request: Request, body: ReadableStream<Uint8Array>): Promise<Request> {
   if (Number(request.headers.get('content-length')) > MAX_CREATE_BYTES) tooLarge();
   const chunks: Uint8Array[] = [];
@@ -1304,7 +1311,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           request,
           files.map((file) => [
             file.filename,
-            createHash('sha256').update(file.bytes).digest('hex'),
+            sha256Of(file.bytes),
             ...(file.marks ? [file.marks] : []),
           ]),
         ]);
@@ -2197,17 +2204,34 @@ export function createServer(
     if (signedInCall && !auth.canRead(c)) throw unsigned();
     // What is sent to be written is judged once all of it has arrived: a request still on its way
     // when its session was closed, or its phone revoked, is not applied. One place, for every route.
+    // Files wait on disk as they arrive, never whole in memory; what no route stored goes after it.
     const { body } = c.req.raw;
-    if (signedInCall && body) {
-      c.req.raw = await arrived(c.req.raw, body);
-      const still = identify(c);
-      c.set('client', still);
-      clients.set(c.req.raw, still);
-      if (still.kind === 'unpaired') throw unpaired();
-      if (!auth.canWrite(c)) throw unsigned();
+    let form: ReceivedForm | undefined;
+    try {
+      if (signedInCall && body) {
+        const dataDir = uploadsInto(c);
+        if (dataDir === undefined) c.req.raw = await arrived(c.req.raw, body);
+        else {
+          form = await receiveForm(c.req.raw, body, dataDir, MAX_CREATE_BYTES, tooLarge);
+          c.req.raw = withForm(c.req.raw, form);
+        }
+        const still = identify(c);
+        c.set('client', still);
+        clients.set(c.req.raw, still);
+        if (still.kind === 'unpaired') throw unpaired();
+        if (!auth.canWrite(c)) throw unsigned();
+      }
+      await next();
+    } finally {
+      form?.drop();
     }
-    await next();
   });
+  // The project's folder for a request that brings files to one of the routes that take them.
+  const uploadsInto = (c: Context): string | undefined => {
+    if (c.req.method !== 'POST' || !bringsForm(c.req.header('content-type'))) return undefined;
+    const id = UPLOAD_PATH.exec(c.req.path)?.[1];
+    return id === undefined ? undefined : source.get(id)?.dataDir;
+  };
   mountAuth(app, options.token, boundPort, auth, options.redeemSignInLink);
   const keys = options.notify?.keys ?? generateVapidKeys();
   const sender = options.notify?.sender ?? webPushSender(keys);
@@ -2251,6 +2275,8 @@ export function createServer(
 
   const open = (project: Project): Host => {
     const { id } = project.identity;
+    // The files of requests that died with their server, or of commands that did.
+    clearStaging(project.dataDir, (pid) => processAlive(pid));
     trustChoice(project.db, () => directChoice(machine, project));
     // A process that ended, or a time that passed, writes nothing: the feed looks at liveness and at
     // what waits for the person on a timer, and a change in either reaches every open desk as a

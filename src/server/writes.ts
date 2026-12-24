@@ -30,6 +30,7 @@ import {
 import { SURFACE_HEADER, type Surface } from '../core/surface.ts';
 import { RejectedRequest } from './errors.ts';
 import { clientOf, type Session } from './session.ts';
+import { formOf, type UploadedFile } from './uploads.ts';
 
 export const HUMAN_IN_UI: Performer = { actor: { kind: 'human', name: 'human' }, channel: 'ui' };
 
@@ -73,6 +74,24 @@ const FORM_TYPE = 'multipart/form-data';
 
 function mediaOf(contentType: string | undefined): string | undefined {
   return contentType?.split(';')[0]?.trim().toLowerCase();
+}
+
+export const bringsForm = (contentType: string | undefined): boolean =>
+  mediaOf(contentType) === FORM_TYPE;
+
+// The form of a request that brings files, read as it arrived (server/uploads.ts): its text parts,
+// each given once, and its file parts.
+function formParts(c: Context, invalid: () => RejectedRequest) {
+  const form = formOf(c.req.raw);
+  if (!form || form.invalid) throw invalid();
+  if (form.failed !== undefined) throw form.failed;
+  return {
+    text(name: string): string | undefined {
+      const [one, ...more] = form.values(name);
+      return typeof one === 'string' && more.length === 0 ? one : undefined;
+    },
+    files: form.values('file').filter((part) => typeof part !== 'string'),
+  };
 }
 
 export function assertSignedIn(c: Context, auth: Session, purpose = 'act from the UI'): void {
@@ -211,7 +230,7 @@ function invalidCreate(detail = ''): RejectedRequest {
 
 type Place = { role?: EvidenceRole | undefined; module?: string | undefined; marks?: unknown };
 
-async function fileOf(file: File, place: Place = {}): Promise<SentFile> {
+function fileOf(file: UploadedFile, place: Place = {}): SentFile {
   const filename = basename(file.name.replaceAll('\\', '/'));
   if (filename === '' || filename === '.' || filename === '..') {
     throw new RejectedRequest(400, 'invalid_body', 'Each file needs a name');
@@ -225,7 +244,7 @@ async function fileOf(file: File, place: Place = {}): Promise<SentFile> {
   }
   return {
     filename,
-    bytes: Buffer.from(await file.arrayBuffer()),
+    bytes: file.content,
     ...(place.role === undefined ? {} : { role: place.role }),
     ...(place.module === undefined ? {} : { module: place.module }),
     ...(place.marks === undefined ? {} : { marks: place.marks }),
@@ -234,14 +253,14 @@ async function fileOf(file: File, place: Place = {}): Promise<SentFile> {
 
 // The files of a message or a note, each with its marks: `marks` has one entry per file part, in
 // order, null for a file with none.
-async function markedFiles(
-  parts: readonly File[],
+function markedFiles(
+  parts: readonly UploadedFile[],
   marks: readonly unknown[] = [],
-): Promise<MessageFileInput[]> {
+): MessageFileInput[] {
   if (marks.length > parts.length) {
     throw new RejectedRequest(400, 'invalid_body', 'Each marks entry needs its file part');
   }
-  const files = await Promise.all(parts.map((part, at) => fileOf(part, { marks: marks[at] })));
+  const files = parts.map((part, at) => fileOf(part, { marks: marks[at] }));
   return files.map(({ filename, bytes, marks: said }) => ({
     filename,
     bytes,
@@ -251,16 +270,13 @@ async function markedFiles(
 
 // The item as JSON, or as a form: its JSON in the `item` part and each file in a `file` part, in
 // the order of `evidence`.
-async function readCreate(c: Context): Promise<{ raw: unknown; files: File[] }> {
-  if (mediaOf(c.req.header('content-type')) !== FORM_TYPE) {
+async function readCreate(c: Context): Promise<{ raw: unknown; files: UploadedFile[] }> {
+  if (!bringsForm(c.req.header('content-type'))) {
     return { raw: await c.req.json().catch(() => undefined), files: [] };
   }
-  const form = await c.req.parseBody({ all: true }).catch(() => {
-    throw invalidCreate(' as the "item" part of the form');
-  });
-  const { item, file = [] } = form;
-  const files = (Array.isArray(file) ? file : [file]).filter((part) => part instanceof File);
-  if (typeof item !== 'string') throw invalidCreate(' as the "item" part of the form');
+  const { text, files } = formParts(c, () => invalidCreate(' as the "item" part of the form'));
+  const item = text('item');
+  if (item === undefined) throw invalidCreate(' as the "item" part of the form');
   let raw: unknown;
   try {
     raw = JSON.parse(item);
@@ -288,7 +304,7 @@ export async function createRequest(c: Context): Promise<CreateRequest> {
     ...(parent === undefined ? {} : { parent }),
     title,
     fields: rest,
-    files: await Promise.all(files.map((file, at) => fileOf(file, evidence[at]))),
+    files: files.map((file, at) => fileOf(file, evidence[at])),
   };
 }
 
@@ -306,18 +322,17 @@ const Places = z.array(
 // entry per file, in order).
 export async function attachRequest(c: Context): Promise<SentFile[]> {
   const invalid = (detail: string) => new RejectedRequest(400, 'invalid_body', detail);
-  if (mediaOf(c.req.header('content-type')) !== FORM_TYPE) {
+  if (!bringsForm(c.req.header('content-type'))) {
     throw invalid('Send the files as a form, each in a "file" part');
   }
-  const form = await c.req.parseBody({ all: true }).catch(() => {
-    throw invalid('Send the files as a form, each in a "file" part');
-  });
-  const { evidence, file = [] } = form;
-  const files = (Array.isArray(file) ? file : [file]).filter((part) => part instanceof File);
+  const { text, files } = formParts(c, () =>
+    invalid('Send the files as a form, each in a "file" part'),
+  );
+  const evidence = text('evidence');
   if (files.length === 0) throw invalid('Send at least one file, in a "file" part');
   if (files.length > MAX_INTAKE_FILES) throw invalid(`Send at most ${MAX_INTAKE_FILES} files`);
   let places: z.infer<typeof Places> = [];
-  if (typeof evidence === 'string') {
+  if (evidence !== undefined) {
     let raw: unknown;
     try {
       raw = JSON.parse(evidence);
@@ -330,7 +345,7 @@ export async function attachRequest(c: Context): Promise<SentFile[]> {
     places = parsed.data;
   }
   if (places.length > files.length) throw invalid('Each evidence entry needs its file part');
-  return Promise.all(files.map((one, at) => fileOf(one, places[at])));
+  return files.map((one, at) => fileOf(one, places[at]));
 }
 
 const MessageBody = z.object({
@@ -359,34 +374,37 @@ export type MessageRequest = {
   files: MessageFileInput[];
 };
 
+// What the person says, as JSON, or as a form: its JSON in the `message` part and each file in a
+// `file` part.
+async function readMessage(
+  c: Context,
+  invalid: () => RejectedRequest,
+): Promise<{ raw: unknown; parts: UploadedFile[] }> {
+  if (!bringsForm(c.req.header('content-type'))) {
+    return { raw: await c.req.json().catch(() => undefined), parts: [] };
+  }
+  const { text, files } = formParts(c, invalid);
+  const message = text('message');
+  if (message === undefined) throw invalid();
+  try {
+    return { raw: JSON.parse(message), parts: files };
+  } catch {
+    throw invalid();
+  }
+}
+
 // The person's message as JSON, or as a form: its JSON in the `message` part and each file in a
 // `file` part (the way a new item comes with its files).
 export async function messageRequest(c: Context): Promise<MessageRequest> {
   const invalid = (detail = '') =>
     new RejectedRequest(400, 'invalid_body', `Expected ${MESSAGE_SHAPE}${detail}`);
-  let raw: unknown;
-  let parts: File[] = [];
-  if (mediaOf(c.req.header('content-type')) !== FORM_TYPE) {
-    raw = await c.req.json().catch(() => undefined);
-  } else {
-    const form = await c.req.parseBody({ all: true }).catch(() => {
-      throw invalid(' as the "message" part of the form');
-    });
-    const { message, file = [] } = form;
-    parts = (Array.isArray(file) ? file : [file]).filter((part) => part instanceof File);
-    if (typeof message !== 'string') throw invalid(' as the "message" part of the form');
-    try {
-      raw = JSON.parse(message);
-    } catch {
-      throw invalid(' as the "message" part of the form');
-    }
-  }
+  const { raw, parts } = await readMessage(c, () => invalid(' as the "message" part of the form'));
   const parsed = MessageBody.safeParse(raw);
   if (!parsed.success) throw invalid();
   if (parts.length > MAX_MESSAGE_FILES) {
     throw new RejectedRequest(400, 'invalid_body', `Send at most ${MAX_MESSAGE_FILES} files`);
   }
-  const files = await markedFiles(parts, parsed.data.marks);
+  const files = markedFiles(parts, parsed.data.marks);
   return {
     text: parsed.data.text,
     ...(parsed.data.replyTo === undefined ? {} : { replyTo: parsed.data.replyTo }),
@@ -406,29 +424,13 @@ const CAPTURE_SHAPE = '{"text": string}';
 export async function captureRequest(c: Context): Promise<MessageRequest> {
   const invalid = (detail = '') =>
     new RejectedRequest(400, 'invalid_body', `Expected ${CAPTURE_SHAPE}${detail}`);
-  let raw: unknown;
-  let parts: File[] = [];
-  if (mediaOf(c.req.header('content-type')) !== FORM_TYPE) {
-    raw = await c.req.json().catch(() => undefined);
-  } else {
-    const form = await c.req.parseBody({ all: true }).catch(() => {
-      throw invalid(' as the "message" part of the form');
-    });
-    const { message, file = [] } = form;
-    parts = (Array.isArray(file) ? file : [file]).filter((part) => part instanceof File);
-    if (typeof message !== 'string') throw invalid(' as the "message" part of the form');
-    try {
-      raw = JSON.parse(message);
-    } catch {
-      throw invalid(' as the "message" part of the form');
-    }
-  }
+  const { raw, parts } = await readMessage(c, () => invalid(' as the "message" part of the form'));
   const parsed = CaptureBody.safeParse(raw);
   if (!parsed.success) throw invalid();
   if (parts.length > MAX_MESSAGE_FILES) {
     throw new RejectedRequest(400, 'invalid_body', `Send at most ${MAX_MESSAGE_FILES} files`);
   }
-  return { text: parsed.data.text, files: await markedFiles(parts, parsed.data.marks) };
+  return { text: parsed.data.text, files: markedFiles(parts, parsed.data.marks) };
 }
 
 const KindBody = z.object({ kind: z.enum(MESSAGE_KINDS) });

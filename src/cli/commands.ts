@@ -100,7 +100,7 @@ import {
   conversationText,
   fromMessageLine,
   linkMessageToItem,
-  messageFileAt,
+  type MessageFileInput,
   messageIdOf,
   openQuestionsOfTurn,
   readAsAssistant,
@@ -109,6 +109,7 @@ import {
   turnsOfItem,
   unreadFromPerson,
   withdrawQuestion,
+  withFilesAt,
 } from '../app/conversation.ts';
 import { sayWithSendBack } from '../app/conversation-act.ts';
 import { cropNote } from '../app/crop.ts';
@@ -7474,12 +7475,13 @@ const say: Command = {
       const direct = isDirect(project.db);
       if (direct && replyTo !== undefined && assistantName(project.db) === actor.name)
         throw new OteaError('forbidden', HANDED_DIRECTLY);
-      const sayIt = () =>
+      const paths = input.options('file').map((path) => userPath(cwd, path));
+      const sayWith = (files: MessageFileInput[]) =>
         sayWithSendBack(project, {
           ...(asksStyle ? { asks: 'diagram_style' as const } : {}),
           agent: actor.name,
           text,
-          files: input.options('file').map((path) => messageFileAt(userPath(cwd, path))),
+          files,
           ...(replyTo === undefined ? {} : { replyTo: messageIdOf(replyTo) }),
           ...(kind === undefined ? {} : { kind }),
           links,
@@ -7504,6 +7506,7 @@ const say: Command = {
                 },
               }),
         });
+      const sayIt = () => withFilesAt(project.dataDir, paths, sayWith);
       const said = asksStyle ? askingStyle(process.env, sayIt) : sayIt();
       // It told the person: what it had read about those items and was not returned is settled
       // now that the say succeeded, and only from its own bound session.

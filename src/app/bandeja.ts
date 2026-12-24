@@ -65,6 +65,7 @@ import {
   refuseChanged,
   storeAttached,
 } from './evidence.ts';
+import { sha256Of } from './file-content.ts';
 import { type Clock, requireItem, systemClock } from './items.ts';
 import { listAgents, sessionEnded } from './presence.ts';
 import type { Project } from './project.ts';
@@ -138,7 +139,7 @@ export function captureToBandeja(
                 text,
                 files.map(({ filename, bytes }, at) => [
                   filename,
-                  createHash('sha256').update(bytes).digest('hex'),
+                  sha256Of(bytes),
                   ...(marks[at] ? [marks[at]] : []),
                 ]),
               ]),
@@ -161,7 +162,7 @@ export function captureToBandeja(
   const id = transaction(project.db, () => {
     const made = insertEntry(project.db, { name: input.by ?? 'human', text, at, client });
     for (const [n, { filename, bytes }] of files.entries()) {
-      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      const sha256 = sha256Of(bytes);
       storeAttached(project, sha256, bytes);
       unfree(project.db, sha256);
       const { kind, contentType } = evidenceTypeOf(filename);
