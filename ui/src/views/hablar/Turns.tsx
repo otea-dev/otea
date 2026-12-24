@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   Fragment,
+  memo,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -12,7 +13,7 @@ import {
 } from 'react';
 import type { LinkAsk } from '../../../../src/core/assistant-link.ts';
 import { type AnswerWords, reopenDropped, undoMove } from '../../api.ts';
-import { useApp } from '../../app/context.tsx';
+import { useApp, useAppPick } from '../../app/context.tsx';
 import { SentContext } from '../../assistant/ContextChip.tsx';
 import type { BandejaEntry } from '../../bandeja.ts';
 import { useCopy } from '../../components/AgentPrompt.tsx';
@@ -34,8 +35,8 @@ import {
   type TextBlock,
   type Turn,
 } from '../../conversation.ts';
-import { ageLabel, agoLabel, momentParts } from '../../format.ts';
-import { t } from '../../i18n/i18n.ts';
+import { ageLabel, agoLabel, formatTime, momentParts } from '../../format.ts';
+import { language, t } from '../../i18n/i18n.ts';
 import { MenuItem, MenuLabel, Pop } from '../../kit/index.ts';
 import { drawIn } from '../../lanes/draw-in.ts';
 import { lightMarkup } from '../../lanes/light.ts';
@@ -43,6 +44,7 @@ import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
 import { settleLive, useLiveHead, useLiveLeft } from '../../live.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { share } from '../../share.ts';
 import { useTopicTools } from '../../topics.ts';
 import type { Item } from '../../types.ts';
 import { Answer } from './Answer.tsx';
@@ -70,14 +72,16 @@ const HEAD = 0;
 const nameOf = (message: Message): string => message.rowKey ?? String(message.id);
 
 // What was already on the page when it first drew: nothing in it is new. `fresh(key)` says whether a
-// message, a reply or a chip arrived since, so only that animates in.
+// message, a reply or a chip arrived since, so only that animates in. The one function for good: it
+// is asked as a thing first appears.
 function useFresh(keys: readonly string[]): (key: string) => boolean {
   const known = useRef<Set<string> | null>(null);
-  const was = known.current;
+  const was = useRef<Set<string> | null>(null);
+  was.current = known.current;
   useEffect(() => {
     known.current = new Set(keys);
   });
-  return useCallback((key: string) => was !== null && !was.has(key), [was]);
+  return useCallback((key: string) => was.current !== null && !was.current.has(key), []);
 }
 
 // A message comes out of its node: its body unfolds from the lane, the node grows. Reduced motion:
@@ -440,8 +444,8 @@ function Reply({
   answers: Message | null;
   onGo: (root: number) => void;
 }) {
-  const app = useApp();
-  const direct = app.assistantLink?.mode === 'direct' && message.author === 'assistant';
+  const held = useAppPick((app) => app.assistantLink?.mode === 'direct');
+  const direct = held && message.author === 'assistant';
   // Why it is not verified, said in words on a tap (a tooltip cannot be opened on a phone).
   const [why, setWhy] = useState(false);
   const when = useWhen();
@@ -684,6 +688,9 @@ type EntryProps = {
   hollow: number | undefined;
   // The message that was watched being written: the thread's foot stays on its end.
   watched: boolean;
+  // What the row's words are said in, and the day they are dated against.
+  lang: string;
+  day: string;
 };
 
 // One message of the thread, where it was said. The turn it belongs to only lends it what it
@@ -806,6 +813,52 @@ function Entry({
   );
 }
 
+const sameList = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((each, at) => each === b[at]);
+
+// What a row takes from its turn: the kind and its label, the topic mark, the branch of items.
+const sameTurn = (a: Turn, b: Turn): boolean =>
+  a === b ||
+  (a.root === b.root &&
+    a.kind === b.kind &&
+    a.kindBy === b.kindBy &&
+    a.waits === b.waits &&
+    share(a.person[0], b.person[0]) === a.person[0] &&
+    share(a.messages[0], b.messages[0]) === a.messages[0] &&
+    a.replies.length > 0 === b.replies.length > 0 &&
+    sameList(a.links, b.links) &&
+    sameList(a.made, b.made) &&
+    sameList(a.acted, b.acted));
+
+// Whether a row would be drawn the same: a long thread draws again only the rows that changed, not
+// with each word of an answer, each read or each beat of the clock. The items and the time of day
+// count only where the row draws them (its branch of cards, or the card that acts on one).
+function sameEntry(was: EntryProps, next: EntryProps): boolean {
+  const a = was.row;
+  const b = next.row;
+  if (a.type !== b.type || share(a.message, b.message) !== a.message || !sameTurn(a.turn, b.turn))
+    return false;
+  if (a.type === 'reply' && b.type === 'reply') {
+    if (a.head !== b.head || a.question !== b.question) return false;
+    if (share(a.answers, b.answers) !== a.answers) return false;
+  }
+  if (a.type === 'choice' && b.type === 'choice' && share(a.asked, b.asked) !== a.asked)
+    return false;
+  if (was.found !== next.found || was.begins !== next.begins || was.watched !== next.watched)
+    return false;
+  if (was.lang !== next.lang || was.day !== next.day) return false;
+  const cards = [
+    ...(b.type === 'reply' && b.head ? b.turn.links : []),
+    ...(b.message.action ? [b.message.action.item] : []),
+  ];
+  return (
+    cards.length === 0 ||
+    (was.now === next.now && cards.every((id) => was.items.get(id) === next.items.get(id)))
+  );
+}
+
+const Said = memo(Entry, sameEntry);
+
 // Where the lanes' light and lines go, measured from the nodes on the page.
 type Geometry = { H: number; you: number | null; sec: number | null };
 
@@ -813,10 +866,12 @@ function sameGeometry(a: Geometry, b: Geometry): boolean {
   return a.H === b.H && a.you === b.you && a.sec === b.sec;
 }
 
-function useGeometry(list: RefObject<HTMLElement | null>): Geometry {
+// The thread the drawing `ink` stands in, measured each time the thread is drawn and each time its
+// size changes. Only the drawing hears of it: a line that grows draws no row again.
+function useGeometry(ink: RefObject<SVGSVGElement | null>): Geometry {
   const [geometry, setGeometry] = useState<Geometry>({ H: 0, you: null, sec: null });
   const measure = useCallback(() => {
-    const el = list.current;
+    const el = ink.current?.parentElement;
     if (!el) return;
     const top = el.getBoundingClientRect().top;
     const centre = (node: Element | undefined) =>
@@ -828,15 +883,15 @@ function useGeometry(list: RefObject<HTMLElement | null>): Geometry {
       sec: centre(el.querySelector('.nd.assistant[data-busy]') ?? undefined),
     };
     setGeometry((was) => (sameGeometry(was, next) ? was : next));
-  }, [list]);
+  }, [ink]);
   useLayoutEffect(measure);
   useEffect(() => {
-    const el = list.current;
+    const el = ink.current?.parentElement;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [list, measure]);
+  }, [ink, measure]);
   return geometry;
 }
 
@@ -846,8 +901,17 @@ function assistantLight(y: number): string {
   return `<g class="gl" transform="translate(${X_ASSISTANT} ${y})"><rect x="-2" y="-30" width="4" height="60" fill="url(#gS)" style="filter:blur(2.4px);opacity:var(--glow-lit)"/><rect x="-.75" y="-30" width="1.5" height="60" fill="url(#gS)"/><circle r="10" opacity=".26" style="filter:blur(4.5px)"/><circle r="6.5" opacity=".32" style="filter:blur(2px)"/></g>`;
 }
 
-function LaneInk({ geometry }: { geometry: Geometry }) {
-  const { H, you, sec } = geometry;
+// `onDrawn`: told when the thread has a height and turns, so its lanes can draw in.
+function LaneInk({ ready, onDrawn }: { ready: boolean; onDrawn: (thread: HTMLElement) => void }) {
+  const ink = useRef<SVGSVGElement>(null);
+  const { H, you, sec } = useGeometry(ink);
+  const done = useRef(false);
+  useLayoutEffect(() => {
+    const thread = ink.current?.parentElement;
+    if (done.current || !ready || H === 0 || !thread) return;
+    done.current = true;
+    onDrawn(thread);
+  }, [ready, H, onDrawn]);
   const light = useMemo(
     () =>
       lightMarkup({
@@ -867,7 +931,7 @@ function LaneInk({ geometry }: { geometry: Geometry }) {
     [H, you],
   );
   return (
-    <svg className="ink" width="58" height={Math.max(H, 1)} aria-hidden="true">
+    <svg ref={ink} className="ink" width="58" height={Math.max(H, 1)} aria-hidden="true">
       <g className="lines">
         <path
           className="ln lag"
@@ -972,8 +1036,17 @@ export function Turns({
   onFirst,
 }: TurnsProps) {
   const app = useApp();
-  const list = useRef<HTMLDivElement>(null);
-  const geometry = useGeometry(list);
+  // The rows' handlers never change: a row drawn once keeps them.
+  const handlers = useRef({ onKind, onGo, onAnswer, onRetract });
+  handlers.current = { onKind, onGo, onAnswer, onRetract };
+  const [does] = useState(
+    (): Pick<EntryProps, 'onKind' | 'onGo' | 'onAnswer' | 'onRetract'> => ({
+      onKind: (turn, kind) => handlers.current.onKind(turn, kind),
+      onGo: (root) => handlers.current.onGo(root),
+      onAnswer: (message, given) => handlers.current.onAnswer(message, given),
+      onRetract: (message) => handlers.current.onRetract(message),
+    }),
+  );
   // The questions of agents that wait for you, on any item the thread produced: each stands in time,
   // where it was asked (below), not under the message that began its turn.
   const asks = useMemo(
@@ -1053,15 +1126,17 @@ export function Turns({
   });
   const begun = new Set<number>();
   // The lanes draw in once, when the first turns are there.
-  const drawn = useRef(false);
   const first = useRef(onFirst);
   first.current = onFirst;
-  useLayoutEffect(() => {
-    if (drawn.current || turns.length === 0 || geometry.H === 0) return;
-    drawn.current = true;
-    first.current?.();
-    drawIn(list.current, scroller.current ? { scope: scroller.current } : {});
-  }, [turns.length, geometry.H, scroller]);
+  const draw = useCallback(
+    (thread: HTMLElement) => {
+      first.current?.();
+      drawIn(thread, scroller.current ? { scope: scroller.current } : {});
+    },
+    [scroller],
+  );
+  const day = formatTime(new Date(app.now).toISOString()).slice(0, 10);
+  const lang = language();
   // The questions that wait for you keep time with the thread (D-b9d3da): each stands where it was
   // asked, so what is said after it (a message sent, its reply) lands below it, at the foot, and
   // never out of view above it. «Te toca ahora» pins them over the thread and leads to the card.
@@ -1146,18 +1221,17 @@ export function Turns({
     begun.add(row.turn.root);
     thread.push(
       ...upTo(Date.parse(row.message.at)),
-      <Entry
+      <Said
         key={`row:${nameOf(row.message)}`}
         row={row}
         items={items}
         now={app.now}
+        day={day}
+        lang={lang}
         fresh={fresh}
         found={row.turn.root === found}
         begins={begins}
-        onKind={onKind}
-        onGo={onGo}
-        onAnswer={onAnswer}
-        onRetract={onRetract}
+        {...does}
         hollow={stood}
         watched={row.message.id === taken.current}
       />,
@@ -1198,8 +1272,8 @@ export function Turns({
   for (const row of later) entry(row);
   thread.push(...standing.map(({ node }) => node));
   return (
-    <div className="lanes hb-lanes" ref={list} data-sides={sides}>
-      <LaneInk geometry={geometry} />
+    <div className="lanes hb-lanes" data-sides={sides}>
+      <LaneInk ready={turns.length > 0} onDrawn={draw} />
       {thread}
     </div>
   );

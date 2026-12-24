@@ -23,6 +23,19 @@ vi.mock('../../orb/orb-loop.ts', () => ({
   }),
 }));
 
+// Each message's own menu is drawn with its row: a menu drawn is a row drawn.
+const drawn = vi.hoisted(() => [] as number[]);
+vi.mock('./TopicMarks.tsx', async (load) => {
+  const real = await load<typeof import('./TopicMarks.tsx')>();
+  return {
+    ...real,
+    MessageMenu: (props: Parameters<typeof real.MessageMenu>[0]) => {
+      drawn.push(props.message.id);
+      return <real.MessageMenu {...props} />;
+    },
+  };
+});
+
 const message = (id: number): Message => {
   const author = id % 2 === 1 ? 'person' : 'assistant';
   const at = new Date(NOW - 3_600_000 + id * 1000).toISOString();
@@ -68,6 +81,7 @@ const assistant = {
 let thread: Message[] = [];
 let page: Mounted | undefined;
 let changed: () => void = () => undefined;
+let ticked: () => void = () => undefined;
 
 const say = (from: number, to: number) => {
   for (let id = from; id <= to; id++) thread = [...thread, message(id)];
@@ -119,6 +133,7 @@ function Page() {
     }),
   );
   changed = () => setValue((was) => ({ ...was, version: was.version + 1 }));
+  ticked = () => setValue((was) => ({ ...was, now: was.now + 30_000 }));
   return (
     <AppTestProvider value={value}>
       <HablarView />
@@ -189,5 +204,19 @@ describe('a long conversation as new messages land', () => {
 
     expect(shown(root)).toEqual(range(221, 320));
     expect(root.querySelector('button.hb-earlier')).not.toBeNull();
+  });
+
+  it('draws again only the rows that changed', async () => {
+    say(1, 60);
+    const root = await open();
+    drawn.length = 0;
+
+    await act(async () => ticked());
+    expect(drawn).toEqual([]);
+
+    say(61, 62);
+    await change();
+    expect(shown(root).at(-1)).toBe(62);
+    expect(drawn.filter((id) => id < 59)).toEqual([]);
   });
 });
