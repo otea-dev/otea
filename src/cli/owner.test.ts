@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { madeUpPid } from '../../test/made-up-pids.ts';
 import { processAlive } from '../app/presence.ts';
 import { processStart } from '../app/process-start.ts';
@@ -589,26 +589,71 @@ describe('the processes that own a command', () => {
       }
     });
 
-    // Windows hands a process id out again within seconds: what answers under the parent's id at the
-    // first check may be a process that began after this one, which started nothing of it.
-    it('stops when the id of the parent answers and belongs to a process that began after this one', async () => {
-      const list = async () => ({
-        rows: [
-          { pid: process.pid, parent: process.ppid, name: 'node.exe', started: 1_000_000 },
-          { pid: process.ppid, parent: harness, name: 'git.exe', started: 1_060_000 },
-        ],
-        complete: true,
-      });
-      const owner = watchOwner(new AbortController().signal, {
-        list,
+    // Whether the watch ended as orphaned once it had listed: this process began at 1_000_000, what
+    // answers under the parent's id at `parentStarted`, and the listing is read at `readAt`.
+    const endedOn = async (
+      parentStarted: number,
+      {
+        platform = 'win32' as NodeJS.Platform,
+        readAt = 1_060_000,
+        start = process.ppid,
+        watch = watchOwner,
+      } = {},
+    ) => {
+      let listings = 0;
+      const owner = watch(new AbortController().signal, {
+        list: async () => {
+          listings += 1;
+          return {
+            rows: [
+              { pid: process.pid, parent: start, name: 'node.exe', started: 1_000_000 },
+              { pid: start, parent: harness, name: 'git.exe', started: parentStarted },
+            ],
+            complete: true,
+          };
+        },
         alive: () => true,
+        platform,
+        now: () => readAt,
         everyMs: 10,
       });
       try {
-        await until(() => owner.signal.aborted);
-        expect(owner.orphaned()).toBe(true);
+        await until(() => listings === 1);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return owner.orphaned();
       } finally {
         owner.stop();
+      }
+    };
+
+    // Windows hands a process id out again within seconds: what answers under the parent's id at the
+    // first check may be a process that began after this one, which started nothing of it. One that
+    // began in the very moment the listing is read still counts.
+    it('stops when the id of the parent answers and belongs to a process that began after this one', async () => {
+      expect(await endedOn(1_060_000)).toBe(true);
+    });
+
+    // A clock set back between the parent's start and this one's puts a parent that lives in the
+    // future: nothing that took its id could have begun after the listing.
+    it('goes on when the parent’s start is later than the listing itself', async () => {
+      expect(await endedOn(4_600_000)).toBe(false);
+    });
+
+    // There an orphan is given another parent, which the check by id sees: start times decide nothing.
+    it.each(['linux', 'darwin'] as const)('decides nothing by start times on %s', async (system) => {
+      expect(await endedOn(1_060_000, { platform: system })).toBe(false);
+    });
+
+    it('never takes process 1 for a parent that ended', async () => {
+      // The parent is read as the module loads: it is loaded again with process 1 there.
+      vi.resetModules();
+      vi.doMock('./started-by.ts', () => ({ STARTED_BY: 1 }));
+      try {
+        const { watchOwner: watch } = await import('./owner.ts');
+        expect(await endedOn(1_060_000, { start: 1, watch })).toBe(false);
+      } finally {
+        vi.doUnmock('./started-by.ts');
+        vi.resetModules();
       }
     });
 
