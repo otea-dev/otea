@@ -304,10 +304,16 @@
         const g = window.GEO[env.phone ? 'composerM' : 'composer'];
         const [size, lineHeight, , padTop] = g.textFont;
         typed.style.cssText = `left:${c.x + g.text[0] * k}px;top:${c.y + (g.text[1] + padTop) * k}px;font:400 ${size * k}px/${lineHeight * k}px var(--serif)`;
+        const q = window.GEO[env.phone ? 'requestM' : 'request'];
+        // the phone's message is a cut of its window, as wide as its own language needs: its right edge
+        // stays put and its letters keep their size
+        if (env.phone) {
+          const wide = q.crop[2] * 1.08;
+          Object.assign(request.style, { left: `${376 - wide}px`, width: `${wide}px` });
+        }
         const r = box(request);
         const kr = r.w / window.PICS[env.phone ? 'request-m' : 'request'].w;
-        const q = window.GEO[env.phone ? 'requestM' : 'request'];
-        const [ox, oy] = env.phone ? [100, 480] : [0, 0]; // the phone's message is a crop of its window (pictures.json)
+        const [ox, oy] = env.phone ? q.crop : [0, 0];
         said.style.cssText = `left:${r.x + (q.words[0] - ox) * kr}px;top:${r.y + (q.words[1] - oy) * kr}px;font:400 ${q.wordsFont[0] * kr}px/${q.words[3] * kr}px var(--sans)`;
         const land = $$(typed, 'span').map((s) => box(s));
         // the sentence first takes the line it will keep, large, above the box; then that line goes into the
@@ -872,7 +878,7 @@
     };
   };
 
-  // 5. The same page at six widths, on a curve: the scroll turns it to where it breaks, a hand turns it anywhere.
+  // 5. The same page at the widths of the report, on a curve: the scroll turns it to where it breaks, a hand turns it anywhere.
   SCENES.widths = (el) => {
     const title = $(el, '.w-title');
     const line = $(el, '.w-line');
@@ -908,8 +914,8 @@
       $(item, '.w-shot').append(shade);
       return shade;
     });
-    const first = 1; // the scroll starts where the page looks good
-    const broken = shape.findIndex((g) => g.box); // and ends at the width the report says it does not
+    const broken = shape.findIndex((g) => g.box); // the scroll ends at the width the report says it breaks
+    const first = broken - 3; // and starts three turns before, where the page looks good
     let centres = [];
     let shown = null; // the index facing the reader, between two while it turns
     let base = 0; // where the scroll puts it
