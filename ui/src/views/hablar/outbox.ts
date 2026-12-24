@@ -5,6 +5,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { Message } from '../../conversation.ts';
+import type { Left } from '../../live.ts';
 import { draftStore, keepDraft, readDraft } from '../detail/note-draft.ts';
 
 export type Outgoing = {
@@ -183,17 +184,7 @@ export function onItsWay(
 ): Message {
   const id = unsentId();
   return {
-    id,
-    author: 'person',
-    by: '',
-    text: send.text,
-    at: send.at,
-    replyTo: null,
-    root: id,
-    kind: null,
-    kindBy: null,
-    links: [],
-    made: [],
+    ...bare(id, 'person', send.text, send.at),
     attachments: send.files.map((file, index) => ({
       id: -(id - UNSENT) * 100 - index,
       name: file.name,
@@ -204,23 +195,67 @@ export function onItsWay(
       url: URL.createObjectURL(file),
     })),
     delivery: 'pending',
-    readAt: null,
-    options: [],
-    recommended: null,
-    action: null,
-    unverified: false,
-    optionText: [],
-    closed: null,
-    choice: null,
-    heardAt: null,
-    kindNews: false,
     context: send.context,
     topics: send.topic ? [send.topic] : [],
     cites: send.cites ?? null,
-    citesGone: false,
     sending: true,
     rowKey: key,
   };
+}
+
+// A message with its words and nothing else yet.
+const bare = (id: number, author: Message['author'], text: string, at: string): Message => ({
+  id,
+  author,
+  by: '',
+  text,
+  at,
+  replyTo: null,
+  root: id,
+  kind: null,
+  kindBy: null,
+  links: [],
+  made: [],
+  attachments: [],
+  delivery: null,
+  readAt: null,
+  options: [],
+  recommended: null,
+  action: null,
+  unverified: false,
+  optionText: [],
+  closed: null,
+  choice: null,
+  heardAt: null,
+  kindNews: false,
+  context: null,
+  topics: [],
+  cites: null,
+  citesGone: false,
+});
+
+// The thread with an answer it watched being written and has not read yet: the next turn took the
+// live row, and the words stay where they were, under the message's own number, until a read holds
+// it. `topic`: an open topic takes it only if it answers one of its messages.
+export function withLeft(
+  messages: Message[],
+  left: Left | undefined,
+  topic: string | undefined,
+): Message[] {
+  if (!left) return messages;
+  const { message } = left;
+  // Read already, or passed by the reading: the thread says what there is.
+  if (messages.some(({ id }) => id === message || (id > message && !isUnsent(id)))) return messages;
+  const { answers, text, since } = left.turn;
+  if (topic !== undefined && !messages.some(({ id }) => answers.includes(id))) return messages;
+  const answered = answers.at(-1);
+  const reply: Message = {
+    ...bare(left.message, 'assistant', text, since),
+    replyTo: answered ?? null,
+    root: messages.find(({ id }) => id === answered)?.root ?? left.message,
+    ...(left.stopped ? { stopped: true } : {}),
+  };
+  return [...messages, reply].sort((a, b) => a.id - b.id);
 }
 
 // The server's message as the row already drawn: the same row, and its files shown from where the

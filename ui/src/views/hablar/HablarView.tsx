@@ -43,7 +43,7 @@ import { t } from '../../i18n/i18n.ts';
 import { toast } from '../../kit/index.ts';
 import { Resizer } from '../../kit/Resizer.tsx';
 import { sideBounds } from '../../kit/resize.ts';
-import { useLiveHead } from '../../live.ts';
+import { useLiveHead, useLiveLeft } from '../../live.ts';
 import { F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
@@ -70,7 +70,7 @@ import { ConnectStrip } from './Away.tsx';
 import { useBandeja } from './Bandeja.tsx';
 import { Composer } from './Composer.tsx';
 import { NEAR_BOTTOM, watchFoot } from './foot-watch.ts';
-import { forgetSend, heardOf, isUnsent, useOutbox, withOutgoing } from './outbox.ts';
+import { forgetSend, heardOf, isUnsent, useOutbox, withLeft, withOutgoing } from './outbox.ts';
 import { SidesSwitch } from './SidesSwitch.tsx';
 import { StatusLine } from './StatusLine.tsx';
 import { TeEspera } from './TeEspera.tsx';
@@ -301,9 +301,11 @@ export function HablarView({
       : undefined;
   const outbox = useOutbox();
   const project = app.project?.id ?? '';
+  const left = useLiveLeft();
   const messages = useMemo(
-    () => (loaded ? withOutgoing(loaded, outbox, project, opened) : undefined),
-    [loaded, outbox, project, opened],
+    () =>
+      loaded ? withLeft(withOutgoing(loaded, outbox, project, opened), left, opened) : undefined,
+    [loaded, outbox, project, opened, left],
   );
   useEffect(() => {
     if (loaded) heardOf(new Set(loaded.map(({ id }) => id)));
