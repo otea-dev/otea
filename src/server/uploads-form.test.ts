@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { wholeOf } from '../app/file-content.ts';
-import { receiveForm } from './uploads.ts';
+import { type DiskFile, wholeOf } from '../app/file-content.ts';
+import { MAX_EVIDENCE_BYTES } from '../core/evidence.ts';
+import { receiveForm, type UploadedFile } from './uploads.ts';
 
 // The reader of forms says what the platform's own says (Request.formData), however the bytes are
 // cut into pieces.
@@ -25,7 +26,7 @@ async function read(bytes: Uint8Array, type: string, piece: number) {
     },
   });
   const request = new Request('http://localhost/', { headers: { 'content-type': type } });
-  return receiveForm(request, body, dataDir, 1 << 24, tooLarge);
+  return receiveForm(request, body, dataDir, 1 << 27, tooLarge);
 }
 
 const NAMES = ['text', 'file'];
@@ -82,6 +83,42 @@ describe('a form that arrives in pieces', () => {
     const got = await read(given, contentType, 7);
 
     expect(got.invalid).toBe(true);
+    got.drop();
+  });
+});
+
+describe('what a form writes to disk', () => {
+  const type = 'multipart/form-data; boundary=X';
+  const head = (filename: string) =>
+    `--X\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\n\r\n`;
+  const onDisk = () =>
+    readdirSync(join(dataDir, 'incoming'), { recursive: true, withFileTypes: true }).filter(
+      (each) => each.isFile(),
+    );
+
+  it('of a file over the limit stops at the limit', async () => {
+    const size = MAX_EVIDENCE_BYTES + 2 * 1024 * 1024;
+    const bytes = Buffer.concat([
+      Buffer.from(head('huge.log')),
+      Buffer.alloc(size, 97),
+      Buffer.from('\r\n--X--\r\n'),
+    ]);
+
+    const got = await read(bytes, type, 1 << 20);
+    const [file] = got.values('file') as [UploadedFile];
+
+    expect(file.size).toBe(size);
+    expect(statSync((file.content as DiskFile).path).size).toBe(MAX_EVIDENCE_BYTES);
+    got.drop();
+  });
+
+  it('holds no more files than a send takes', async () => {
+    const files = Array.from({ length: 12 }, (_, at) => `${head(`f${at}.log`)}ran\r\n`);
+
+    const got = await read(new TextEncoder().encode(`${files.join('')}--X--\r\n`), type, 4096);
+
+    expect(got.values('file')).toHaveLength(12);
+    expect(onDisk()).toHaveLength(10);
     got.drop();
   });
 });

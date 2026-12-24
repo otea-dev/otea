@@ -69,15 +69,55 @@ async function formOf(files: { name: string; content: string | Uint8Array<ArrayB
   };
 }
 
-const post = (body: RequestInit['body'], type: string, path = '/items') =>
+const post = (
+  body: RequestInit['body'],
+  type: string,
+  path = '/items',
+  headers: Record<string, string> = {},
+) =>
   Promise.resolve(
     server.app.request(`/p/memory-aaaaaa/api${path}`, {
       method: 'POST',
       body,
-      headers: { host: LOCAL_HOST, origin: ORIGIN, cookie: SESSION_COOKIE, 'content-type': type },
+      headers: {
+        host: LOCAL_HOST,
+        origin: ORIGIN,
+        cookie: SESSION_COOKIE,
+        'content-type': type,
+        ...headers,
+      },
       duplex: 'half',
     } as RequestInit),
   );
+
+// A body in two parts: `between` runs once the server asks for the second, the first being read.
+function stepped(bytes: Uint8Array, at: number, between: () => void) {
+  let sent = 0;
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (sent++ === 0) return controller.enqueue(bytes.slice(0, at));
+        between();
+        controller.enqueue(bytes.slice(at));
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
+// A form written part by part, for what a browser never sends.
+const FORM = 'multipart/form-data; boundary=X';
+const written = (...parts: string[]) =>
+  new TextEncoder().encode(`${parts.map((part) => `--X\r\n${part}\r\n`).join('')}--X--\r\n`);
+const textPart = (name: string, value: string) =>
+  `Content-Disposition: form-data; name="${name}"\r\n\r\n${value}`;
+const filePart = (naming: string) =>
+  `Content-Disposition: form-data; name="file"${naming}\r\n\r\nran`;
+const ITEM = textPart(
+  'item',
+  JSON.stringify({ collection: 'proof', type: 'bug', fields: { title: 'Ledge grab' } }),
+);
 
 // A body that arrives in two halves: the second only once the test says.
 function halved(bytes: Uint8Array) {
@@ -137,7 +177,7 @@ describe('the files of a request', () => {
 
     expect((await answer).status).toBe(500);
     expect(listItems(project)).toEqual([]);
-    expect(waiting()).toEqual([]);
+    expect(existsSync(join(project.dataDir, 'incoming'))).toBe(false);
     expect(under('evidence')).toEqual([]);
   });
 
@@ -148,8 +188,84 @@ describe('the files of a request', () => {
     ]);
 
     expect((await post(bytes, type)).status).toBe(422);
-    expect(waiting()).toEqual([]);
+    expect(existsSync(join(project.dataDir, 'incoming'))).toBe(false);
     expect(under('evidence')).toEqual([]);
+  });
+
+  it.each<[string, Record<string, string>, number]>([
+    ['from another origin', { origin: 'http://other.example' }, 403],
+    ['made for another project', { 'x-otea-project': 'other-bbbbbb' }, 409],
+    ['that is not signed in', { cookie: '' }, 401],
+  ])('are never written for a request %s', async (_, headers, status) => {
+    const { type, bytes } = await formOf([{ name: 'boot.log', content: big() }]);
+    let writing = false;
+    const body = stepped(bytes, bytes.length / 2, () => {
+      writing = existsSync(join(project.dataDir, 'incoming'));
+    });
+
+    const response = await post(body, type, '/items', headers);
+
+    expect(response.status).toBe(status);
+    expect(writing).toBe(false);
+    expect(existsSync(join(project.dataDir, 'incoming'))).toBe(false);
+    expect(listItems(project)).toEqual([]);
+  });
+
+  it('never make again the folder of a project deleted while they arrive', async () => {
+    const { type, bytes } = await formOf([{ name: 'boot.log', content: 'ran' }]);
+    // The first part of the body holds the item's words and no file yet.
+    const at = Buffer.from(bytes).indexOf('name="file"');
+
+    const response = await post(
+      stepped(bytes, at, () => rmSync(project.dataDir, { recursive: true, force: true })),
+      type,
+    );
+
+    expect(response.status).toBe(404);
+    expect(existsSync(project.dataDir)).toBe(false);
+  });
+
+  it('are read when a file name comes without quotes', async () => {
+    const response = await post(written(ITEM, filePart('; filename=run.log')), FORM);
+
+    expect(response.status).toBe(201);
+    expect(showItem(project, 'PROOF-1', HUMAN_IN_UI).evidence).toMatchObject([
+      { filename: 'run.log', size: 3 },
+    ]);
+  });
+
+  it.each([
+    ['that is named in a way Otea does not read', "; filename*=UTF-8''run.log"],
+    ['with no name', ''],
+    ['whose name is cut in two', '; filename="a\\"b.log"'],
+  ])('are refused with a file %s, never dropped from the send', async (_, naming) => {
+    const response = await post(written(ITEM, filePart(naming)), FORM);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: 'invalid_body' } });
+    expect(listItems(project)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'more parts than a send has',
+      [ITEM, ...Array.from({ length: 100 }, () => textPart('x', '1'))],
+      'A form takes at most 100 parts',
+    ],
+    [
+      'more text than a send has',
+      [ITEM, textPart('x', 'a'.repeat(8 * 1024 * 1024))],
+      'A form takes at most 8 MB of text',
+    ],
+  ])('are refused in a form with %s', async (_, parts, words) => {
+    const response = await post(written(...parts, filePart('; filename="run.log"')), FORM);
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'form_too_large', message: words },
+    });
+    expect(listItems(project)).toEqual([]);
+    expect(existsSync(join(project.dataDir, 'incoming'))).toBe(false);
   });
 
   it('are refused over the limit with the same words, and leave nothing', async () => {
