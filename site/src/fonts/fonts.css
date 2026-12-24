@@ -1,0 +1,29 @@
+/* Written by «npm run fonts» (scripts/cut-fonts.mjs). Imported after the fontsource faces, which it
+   goes before for these characters. */
+@font-face {
+  font-family: "Newsreader Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("./newsreader-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0020-007E, U+00A0-00A1, U+00A9, U+00AB, U+00B7, U+00BB, U+00BF, U+00C1, U+00C9, U+00CD, U+00D1, U+00D3, U+00D7, U+00DA, U+00DC, U+00E1, U+00E9, U+00ED, U+00F1, U+00F3, U+00FA, U+00FC, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC;
+}
+@font-face {
+  font-family: "Newsreader Variable";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("./newsreader-italic.woff2") format("woff2-variations");
+  unicode-range:
+    U+0020-007E, U+00A0-00A1, U+00A9, U+00AB, U+00B7, U+00BB, U+00BF, U+00C1, U+00C9, U+00CD, U+00D1, U+00D3, U+00D7, U+00DA, U+00DC, U+00E1, U+00E9, U+00ED, U+00F1, U+00F3, U+00FA, U+00FC, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC;
+}
+@font-face {
+  font-family: "Schibsted Grotesk Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("./schibsted-grotesk.woff2") format("woff2-variations");
+  unicode-range:
+    U+0020-007E, U+00A0-00A1, U+00A9, U+00AB, U+00B7, U+00BB, U+00BF, U+00C1, U+00C9, U+00CD, U+00D1, U+00D3, U+00D7, U+00DA, U+00DC, U+00E1, U+00E9, U+00ED, U+00F1, U+00F3, U+00FA, U+00FC, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC;
+}

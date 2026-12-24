@@ -53,6 +53,26 @@ describe('every page loads', () => {
     }
   });
 
+  test('the pages are written with the cut fonts alone, and the footer leads to «Diagramas»', async () => {
+    for (const lang of ['es', 'en']) {
+      for (const path of [PAGES[lang].home, PAGES[lang].section, PAGES[lang].guide]) {
+        const context = await site.newContext(PHONE);
+        const page = await context.newPage();
+        const whole = [];
+        // a character the cut fonts lack (scripts/cut-fonts.mjs) brings the whole file beside them
+        page.on('request', (r) => {
+          if (/(newsreader|schibsted-grotesk)-latin-(?!ext)/.test(r.url())) whole.push(r.url());
+        });
+        await page.goto(`${site.server.url}${path}`);
+        await page.waitForTimeout(700);
+        assert.deepEqual(whole, [], path);
+        const first = page.locator('.site-foot a').first();
+        assert.equal(await first.getAttribute('href'), PAGES[lang].section, path);
+        await context.close();
+      }
+    }
+  });
+
   test('none scrolls sideways, at 320, 360, 768, 1440 and 3840', async () => {
     for (const path of EVERY) {
       for (const [width, height] of [

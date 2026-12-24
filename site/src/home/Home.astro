@@ -3,6 +3,10 @@
 // what else there is. Its words are words/<language>.json; its pictures, the table and the drawings in
 // generated/, are written by «npm run pictures» (scripts/home-pictures.mjs) from a picture kit.
 import './home.css';
+// the three faces the first screen is written with
+import italic from '../fonts/newsreader-italic.woff2?url';
+import serif from '../fonts/newsreader-normal.woff2?url';
+import sans from '../fonts/schibsted-grotesk.woff2?url';
 import { base, type Lang, words } from '../i18n';
 import Page from '../layouts/Page.astro';
 import geometry from './generated/geometry.json';
@@ -46,6 +50,11 @@ const data = JSON.stringify({
   ownHeader
   skip={{ href: '#instalar', text: w.skip }}
 >
+  {
+    [serif, italic, sans].map((font) => (
+      <link slot="head" rel="preload" as="font" type="font/woff2" crossorigin href={font} />
+    ))
+  }
   <!-- how the scenes stand, said before the first paint: otherwise a phone lays them all on one screen,
        fetches every picture at once and shows the first one only when they are all in -->
   <script is:inline>
