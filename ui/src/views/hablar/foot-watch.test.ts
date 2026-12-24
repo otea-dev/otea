@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachDotBar } from '../../scrollbar/dot-bar.ts';
-import { watchFoot } from './foot-watch.ts';
+import { HOLD_FOOT, watchFoot } from './foot-watch.ts';
 
 // L9: closing the phone's card while reading higher up threw the thread to its foot. The press on the
 // card counts as the person's own input, and the page shrinking under them clamps the scroll to the
@@ -161,6 +161,49 @@ describe('where the person is in the conversation', () => {
       scrollTo(at);
     }
     expect(near.current).toBe(false);
+    stop();
+  });
+});
+
+// Opening a list of items in the thread grows the page under what is being read: the foot is not
+// followed over it.
+describe('a list opened in the thread', () => {
+  const thread = (height: () => number) => {
+    const box = document.createElement('div');
+    const button = box.appendChild(document.createElement('button'));
+    let top = 1600;
+    Object.defineProperty(box, 'scrollHeight', { get: height });
+    Object.defineProperty(box, 'clientHeight', { get: () => 400 });
+    Object.defineProperty(box, 'scrollTop', { get: () => top, set: (v: number) => (top = v) });
+    return { box, button };
+  };
+  const hold = (from: Element) => from.dispatchEvent(new CustomEvent(HOLD_FOOT, { bubbles: true }));
+  afterEach(() => vi.useRealTimers());
+
+  it('stops the page following the foot, and leaves it stopped when the list is long', () => {
+    vi.useFakeTimers();
+    let height = 2000;
+    const { box, button } = thread(() => height);
+    const near = { current: true };
+    const stop = watchFoot(box, near);
+
+    hold(button);
+    expect(near.current).toBe(false);
+    height = 3000;
+    vi.advanceTimersByTime(1000);
+    expect(near.current).toBe(false);
+    stop();
+  });
+
+  it('follows the foot again when what opened or closed leaves the person there', () => {
+    vi.useFakeTimers();
+    const { box, button } = thread(() => 2000);
+    const near = { current: true };
+    const stop = watchFoot(box, near);
+
+    hold(button);
+    vi.advanceTimersByTime(1000);
+    expect(near.current).toBe(true);
     stop();
   });
 });

@@ -2732,3 +2732,236 @@ describe('what stands over the thread', () => {
     expect(q(root, '.hb-te-list')).toBeNull();
   });
 });
+
+// The thread draws few cards: those of what a message made or changed, two in sight and the rest
+// behind one button; items it only mentioned are one closed line. Nothing of what is linked changes.
+describe('what the thread draws of a turn’s items', () => {
+  // A list stays open while the page lives: each test says a turn of its own.
+  let root = 1000;
+
+  const numbered = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `CAM-${from + i}`);
+  const listed = (ids: readonly string[]) =>
+    ids.map((id) => item({ id, title: `Tarea ${id}`, turn: 'agent' }));
+
+  // What the person asked and what came back: `made` from the message, `mentioned` only named.
+  const answered = (made: string[], mentioned: string[] = []): Message[] => {
+    root += 10;
+    const links = [...made, ...mentioned];
+    return [
+      say({ id: root, author: 'person', text: 'Anotá esto', kind: 'request', links, made }),
+      say({
+        id: root + 1,
+        author: 'assistant',
+        replyTo: root,
+        root,
+        kind: 'request',
+        links,
+        made,
+        text: 'Listo.',
+      }),
+    ];
+  };
+
+  const cards = (view: HTMLElement) =>
+    all(view, '.hb-branch .hb-chip')
+      .filter((chip) => chip.closest('[inert]') === null)
+      .map((chip) => text(q(chip, '.hb-id')));
+  const buttons = (view: HTMLElement) => all(view, '.hb-branch-more');
+  const button = (view: HTMLElement) => q(view, '.hb-branch-more') as HTMLButtonElement;
+
+  const shows = async (made: string[], mentioned: string[] = [], app: Partial<App> = {}) =>
+    (
+      await open(conversation({ messages: answered(made, mentioned) }), {
+        all: listed([...made, ...mentioned]),
+        ...app,
+      })
+    ).root;
+
+  it('draws nothing under a reply that links no item', async () => {
+    const view = await shows([]);
+    expect(q(view, '.hb-branch')).toBeNull();
+    expect(buttons(view)).toHaveLength(0);
+  });
+
+  it.each([1, 2, 3])('draws the %i items a message made, with no button', async (count) => {
+    const view = await shows(numbered(1, count));
+    expect(cards(view)).toEqual(numbered(1, count));
+    expect(buttons(view)).toHaveLength(0);
+  });
+
+  it('draws two of four made and opens the other two in place, and closes them again', async () => {
+    const view = await shows(numbered(1, 4));
+    expect(cards(view)).toEqual(['CAM-1', 'CAM-2']);
+    const more = button(view);
+    expect(text(more)).toBe('2 más');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(more.getAttribute('aria-label')).toBe('2 más: Lo que salió de este mensaje');
+    // What it opens is named by the button, and is out of a reader's way while closed.
+    const rest = view.querySelector(`#${more.getAttribute('aria-controls')}`) as HTMLElement;
+    expect(rest.getAttribute('aria-hidden')).toBe('true');
+    expect(rest.hasAttribute('inert')).toBe(true);
+
+    more.focus();
+    await press(more);
+    expect(cards(view)).toEqual(['CAM-1', 'CAM-2', 'CAM-3', 'CAM-4']);
+    expect(button(view)).toBe(more);
+    expect(document.activeElement).toBe(more);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(text(more)).toBe('ver menos');
+    expect(rest.hasAttribute('aria-hidden')).toBe(false);
+    expect(rest.hasAttribute('inert')).toBe(false);
+    // The button stands before what it opened: opening moves nothing above it.
+    expect(more.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await press(more);
+    expect(cards(view)).toEqual(['CAM-1', 'CAM-2']);
+    expect(text(more)).toBe('2 más');
+  });
+
+  it('draws the card of the one item a message only mentions', async () => {
+    const view = await shows([], ['CAM-7']);
+    expect(cards(view)).toEqual(['CAM-7']);
+    expect(buttons(view)).toHaveLength(0);
+  });
+
+  it.each([2, 3, 30])('says %i mentioned items in one closed line, with no card', async (count) => {
+    const view = await shows([], numbered(1, count));
+    expect(cards(view)).toEqual([]);
+    expect(buttons(view)).toHaveLength(1);
+    expect(text(button(view))).toBe(`Ver los ${count} ítems`);
+    await press(button(view));
+    expect(cards(view)).toEqual(numbered(1, count));
+  });
+
+  it('draws all three when one was made and two mentioned', async () => {
+    const view = await shows(['CAM-1'], ['CAM-2', 'CAM-3']);
+    expect(cards(view)).toEqual(['CAM-1', 'CAM-2', 'CAM-3']);
+    expect(buttons(view)).toHaveLength(0);
+  });
+
+  it('keeps one button for the made and the mentioned, and says how many it opens', async () => {
+    const view = await shows(numbered(31, 5), numbered(1, 30));
+    expect(cards(view)).toEqual(['CAM-31', 'CAM-32']);
+    expect(buttons(view)).toHaveLength(1);
+    expect(text(button(view))).toBe('33 más');
+    await press(button(view));
+    expect(cards(view)).toHaveLength(2 + 33);
+    expect(new Set(cards(view))).toEqual(new Set([...numbered(31, 5), ...numbered(1, 30)]));
+  });
+
+  it('gives a made item its card before a mentioned one linked earlier', async () => {
+    root += 10;
+    const links = ['CAM-1', 'CAM-2', 'CAM-3', 'CAM-4'];
+    const { root: view } = await open(
+      conversation({
+        messages: [
+          say({ id: root, author: 'person', links, made: ['CAM-4'] }),
+          say({
+            id: root + 1,
+            author: 'assistant',
+            replyTo: root,
+            root,
+            links,
+            made: ['CAM-4'],
+          }),
+        ],
+      }),
+      { all: listed(links) },
+    );
+    expect(cards(view)).toEqual(['CAM-4']);
+    expect(text(button(view))).toBe('3 más');
+  });
+
+  // A page whose items and history change while the thread is on screen.
+  type Changing = { to: (next: Partial<App>) => void };
+  function Changes({ ctl, first }: { ctl: Changing; first: Partial<App> }) {
+    const [app, setApp] = useState(first);
+    ctl.to = (next) => setApp((was) => ({ ...was, ...next }));
+    return (
+      <AppTestProvider value={testApp({ now: NOW, ...app })}>
+        <HablarView />
+      </AppTestProvider>
+    );
+  }
+  async function changing(messages: Message[], ids: string[]) {
+    server(conversation({ messages }));
+    const ctl: Changing = { to: () => undefined };
+    page = mount(
+      <Changes ctl={ctl} first={{ assistant: assistantOf(conversation()), all: listed(ids) }} />,
+    );
+    await settle();
+    const to = async (next: Partial<App>) => {
+      await act(async () => ctl.to(next));
+      await settle();
+    };
+    return { view: page.root, to };
+  }
+  const sentBack = (id: string): FeedEvent => ({
+    id: 900,
+    itemId: id,
+    type: 'transitioned',
+    actor: { kind: 'human', name: 'you' },
+    at: ago(1),
+    data: { from: 'review', to: 'doing', reason: 'Otra vez' },
+  });
+
+  it('moves no card when the state of an item changes', async () => {
+    const ids = numbered(1, 4);
+    const { view, to } = await changing(answered(['CAM-1'], ids.slice(1)), ids);
+    expect(cards(view)).toEqual(['CAM-1']);
+
+    // One mentioned item now waits for the person: its state is no reason for a card.
+    await to({
+      all: listed(ids).map((each) => (each.id === 'CAM-3' ? { ...each, turn: 'human' } : each)),
+    });
+    expect(cards(view)).toEqual(['CAM-1']);
+
+    // Sent back by the person, it is what the request came to: it takes the free place, and the
+    // card in sight keeps its own.
+    await to({ feed: [sentBack('CAM-4')] });
+    expect(cards(view)).toEqual(['CAM-1', 'CAM-4']);
+    expect(text(button(view))).toBe('2 más');
+  });
+
+  it('moves no card of an open list when one of them is sent back', async () => {
+    const ids = numbered(1, 4);
+    const { view, to } = await changing(answered([], ids), ids);
+    await press(button(view));
+    expect(cards(view)).toEqual(ids);
+
+    await to({ feed: [sentBack('CAM-3')] });
+
+    expect(cards(view)).toEqual(ids);
+    expect(text(button(view))).toBe('ver menos');
+    expect(all(view, '.hb-branch')).toHaveLength(1);
+  });
+
+  it('keeps a list open while the page lives, as new messages arrive', async () => {
+    const messages = answered([], numbered(1, 8));
+    const view = { messages };
+    const served = conversation(view);
+    server(served);
+    const ctl = mountLive({ all: listed(numbered(1, 9)), assistant: assistantOf(served) });
+    await settle();
+    await press(button(page?.root as HTMLElement));
+    expect(cards(page?.root as HTMLElement)).toHaveLength(8);
+
+    served.messages = [
+      ...messages,
+      say({ id: root + 5, author: 'assistant', text: 'CAM-9 está listo.', links: ['CAM-9'] }),
+    ];
+    await pastTheWindow();
+    await change(ctl);
+    const shown = page?.root as HTMLElement;
+    expect(shown.textContent).toContain('está listo');
+    expect(cards(shown)).toHaveLength(9);
+    expect(button(shown).getAttribute('aria-expanded')).toBe('true');
+
+    // Left and come back to: still open.
+    page?.unmount();
+    page = undefined;
+    const again = await open(served, { all: listed(numbered(1, 9)) });
+    expect(button(again.root).getAttribute('aria-expanded')).toBe('true');
+  });
+});
