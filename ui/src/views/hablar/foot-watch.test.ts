@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachDotBar } from '../../scrollbar/dot-bar.ts';
-import { HOLD_FOOT, watchFoot } from './foot-watch.ts';
+import { backToMessage, HOLD_FOOT, watchFoot } from './foot-watch.ts';
 
 // L9: closing the phone's card while reading higher up threw the thread to its foot. The press on the
 // card counts as the person's own input, and the page shrinking under them clamps the scroll to the
@@ -205,5 +205,45 @@ describe('a list opened in the thread', () => {
     vi.advanceTimersByTime(1000);
     expect(near.current).toBe(true);
     stop();
+  });
+});
+
+// Closing a long list from its end leaves the person at its message, not somewhere further down.
+describe('a list closed from its end', () => {
+  // A thread 600 px tall from y = 100: what is at `y` of the page is on screen at y - scroll + 100.
+  const closed = (scroll: number, at: { message: number; button: number }) => {
+    const box = document.createElement('div');
+    box.className = 'hb-chat';
+    const message = box.appendChild(document.createElement('article'));
+    const button = message.appendChild(document.createElement('button'));
+    let top = scroll;
+    Object.defineProperty(box, 'scrollTop', {
+      get: () => top,
+      set: (v: number) => (top = Math.max(0, v)),
+    });
+    box.getBoundingClientRect = () => new DOMRect(0, 100, 400, 600);
+    message.getBoundingClientRect = () => new DOMRect(0, at.message - top + 100, 400, 100);
+    button.getBoundingClientRect = () => new DOMRect(0, at.button - top + 100, 60, 20);
+    return { message, button };
+  };
+
+  it('keeps the button where it was on the screen', () => {
+    const { message, button } = closed(1500, { message: 300, button: 600 });
+    backToMessage(button, 600);
+    expect(button.getBoundingClientRect().top).toBe(600);
+    expect(message.getBoundingClientRect().top).toBe(300);
+  });
+
+  it('brings the whole message into view when the button stood high up', () => {
+    const { message, button } = closed(1500, { message: 300, button: 600 });
+    backToMessage(button, 150);
+    expect(message.getBoundingClientRect().top).toBe(116);
+    expect(button.getBoundingClientRect().top).toBe(416);
+  });
+
+  it('never pushes the button out of sight to show the top of a message taller than the thread', () => {
+    const { button } = closed(1500, { message: 0, button: 900 });
+    backToMessage(button, 400);
+    expect(button.getBoundingClientRect().bottom).toBe(692);
   });
 });
