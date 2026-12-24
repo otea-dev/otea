@@ -374,6 +374,16 @@ describe('the canvas of «Diagramas»', () => {
     const arrow = page.locator('.dl-edge[role="button"][data-id="cliente_web"]');
     await arrow.focus();
     await page.keyboard.press('Enter');
+    // choosing it opens a panel and the drawing slides to make it room: its end is taken once it stands still
+    await page.waitForFunction(() => {
+      const at = document.querySelector('[data-grip="end:to"]')?.getBoundingClientRect();
+      const now = at && `${at.x.toFixed(1)} ${at.y.toFixed(1)}`;
+      if (!now || now !== window.stoodAt) {
+        window.stoodAt = now;
+        window.stoodSince = performance.now();
+      }
+      return performance.now() - window.stoodSince > 250;
+    });
     const end = await page.locator('[data-grip="end:to"]').boundingBox();
     const bank = await page.locator('.dl-box', { hasText: 'Banco' }).boundingBox();
     await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
