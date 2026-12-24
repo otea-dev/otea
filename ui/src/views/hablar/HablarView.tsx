@@ -322,10 +322,8 @@ export function HablarView({
   );
   // What the assistant works on is judged over the whole conversation, whatever page is open; a topic
   // shows it only when the message it works on stands in that topic, so it never says what is false.
-  const wholeTurns = useMemo(
-    () => turnsOf(convo.status === 'ready' ? convo.messages : [], app.feed),
-    [convo, app.feed],
-  );
+  const whole = convo.status === 'ready' ? convo.messages : undefined;
+  const wholeTurns = useMemo(() => turnsOf(whole ?? [], app.feed), [whole, app.feed]);
   // A phone with no PC has only a copy of what the assistant was doing: no stretch is judged from it.
   const judged = useProgress(
     inTopic ? wholeTurns : turns,
@@ -871,23 +869,31 @@ export function HablarView({
       }
     }, failed);
   };
-  const tools: TopicTools = {
-    inTopic: opened,
-    names: namesOf,
-    holds,
-    open: openTopic,
-    see,
-    here,
-    cite: (message) => {
-      setCited(citedOf(message));
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLTextAreaElement>('.hb-composer textarea')?.focus(),
-      );
-    },
-    move: (message, kind, anchor) => setPick({ kind, anchor, message, above: false }),
-    quoted,
-    pendingTopic: (message) => message.topics.length === 0,
+  // The same tools while what they say stays the same: every row reads them, and a new object would
+  // draw the whole thread again.
+  const cite = (message: Message) => {
+    setCited(citedOf(message));
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLTextAreaElement>('.hb-composer textarea')?.focus(),
+    );
   };
+  const does = useRef({ open: openTopic, see, here, cite });
+  does.current = { open: openTopic, see, here, cite };
+  const tools = useMemo<TopicTools>(
+    () => ({
+      inTopic: opened,
+      names: namesOf,
+      holds,
+      open: (id) => does.current.open(id),
+      see: (root) => does.current.see(root),
+      here: (root) => does.current.here(root),
+      cite: (message) => does.current.cite(message),
+      move: (message, kind, anchor) => setPick({ kind, anchor, message, above: false }),
+      quoted,
+      pendingTopic: (message) => message.topics.length === 0,
+    }),
+    [opened, namesOf, holds, quoted],
+  );
   // The days of an open topic and what lies between its turns, standing in time among its messages.
   const extras = useMemo(() => {
     if (!topicRead) return [];

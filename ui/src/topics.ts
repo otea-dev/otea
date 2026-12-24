@@ -16,6 +16,7 @@ import type { Message } from './conversation.ts';
 import { dateWords, formatTime } from './format.ts';
 import { useRemote, useThrottled } from './hooks.ts';
 import { language, t } from './i18n/i18n.ts';
+import { share } from './share.ts';
 
 // The conversation's topics as the desk and the phone read them. Names, counts, dates and where a
 // topic stands come from the server's one reading (src/app/topics.ts, `readTopics`); nothing here
@@ -342,6 +343,20 @@ export function useCitedMessages(messages: readonly Message[]): (id: number) => 
     ],
     [messages, known],
   );
+  // What is quoted on the page: the lookup is a new one only when this changes, so a message that
+  // arrives does not draw every row again.
+  const last = useRef<ReadonlyMap<number, Cited>>(new Map());
+  const quotes = useMemo(() => {
+    const next = new Map<number, Cited>();
+    for (const { cites } of messages) {
+      if (cites === null) continue;
+      const cited = known.get(cites) ?? found.get(cites);
+      if (cited) next.set(cites, cited);
+    }
+    const before = [...last.current];
+    if (share<object>(before, [...next]) !== before) last.current = next;
+    return last.current;
+  }, [messages, known, found]);
   useEffect(() => {
     for (const id of wanted) {
       if (asked.current.has(id)) continue;
@@ -355,7 +370,7 @@ export function useCitedMessages(messages: readonly Message[]): (id: number) => 
       );
     }
   }, [wanted]);
-  return useCallback((id) => known.get(id) ?? found.get(id), [known, found]);
+  return useCallback((id) => quotes.get(id), [quotes]);
 }
 
 // A point on the line of a topic's days, between the first and the last day of the whole
