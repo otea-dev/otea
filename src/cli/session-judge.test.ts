@@ -271,6 +271,29 @@ describe('the verdict on a caller read from the processes', () => {
   });
 });
 
+// The noted harness is gone or its id is another program's, and no harness is above the command.
+describe('a command with no harness above it once the noted one ended', () => {
+  const cli: Noted = { kind: 'cli', pid: 100, started: 1_000_000 };
+  const orphan = { verdict: 'other', orphan: true };
+  // The shell names a parent that ended with the harness (Windows), in a table that does not vouch.
+  const leftRunning: ProcessRow[] = [{ pid: 300, parent: 250, name: 'cmd' }];
+  const reused: ProcessRow = { pid: 100, parent: 1, name: 'node', started: 4_600_000 };
+
+  it('is what the session left running, whether the id is free or taken again', () => {
+    expect(judgeCaller(cli, callerIn(leftRunning, 300))).toEqual({ ...orphan, unplaced: true });
+    expect(judgeCaller(cli, callerIn([reused, ...leftRunning], 300))).toEqual({
+      ...orphan,
+      unplaced: true,
+    });
+  });
+
+  it('is a new session when the id is another’s and its shell came from outside', () => {
+    const exec: ProcessRow[] = [reused, { pid: 300, parent: 0, name: 'sh' }];
+
+    expect(judgeCaller(cli, callerIn(exec, 300, true))).toEqual({ verdict: 'gone', harness: 100 });
+  });
+});
+
 // Windows hands a process id out again within seconds (a busy runner: a fifth of the ids within one
 // second), and keeps the parent id of a process whose parent ended. A shell whose parent ended
 // (`exec` in Git Bash, a detached shell) then names a parent that is another process by now, one that

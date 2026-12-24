@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { saveRole } from '../store/assistant.ts';
 import { openDatabase } from '../store/database.ts';
 import { migrate } from '../store/migrations.ts';
-import { selectListenerProcesses } from '../store/queries.ts';
+import { markHarnessGone, selectListenerProcesses } from '../store/queries.ts';
 import { assistantStatus } from './assistant.ts';
-import { noteHarness, seeAgent, sessionEnded, sessionOpen } from './presence.ts';
-import { useStartProbe } from './process-start.ts';
+import { noteHarness, seeAgent, sessionEnded, sessionOpen, sessionRuns } from './presence.ts';
+import { processStart, useStartProbe } from './process-start.ts';
 
 const at = () => '2026-11-27T10:00:00.000Z';
 
@@ -52,6 +52,46 @@ describe('the harness noted for an agent', () => {
     expect(noteHarness(db, 'sol', 300, at, true, 1_700_000_100_000, () => true, [1])).toBe(false);
     expect(noted(db)).toBe(100);
     db.close();
+  });
+});
+
+// Two agents noted under one process id at different times: each is judged by its own start.
+describe('two agents noted under one process id', () => {
+  const OLD = 1_700_000_000_000;
+  const NEW = OLD + 3_600_000;
+  afterEach(() => useStartProbe());
+
+  // `ana`'s harness was at 100, seen to end or not; the id is now `beto`'s harness, which runs.
+  const reused = (seenToEnd: boolean) => {
+    useStartProbe((pid) => (pid === 100 ? NEW : undefined));
+    const db = openDatabase(':memory:');
+    migrate(db);
+    for (const agent of ['ana', 'beto']) seeAgent(db, { agent, channel: 'cli', call: true }, at);
+    noteHarness(db, 'ana', 100, at, true, OLD, () => true);
+    if (seenToEnd) markHarnessGone(db, 100, OLD);
+    noteHarness(db, 'beto', 100, at, true, NEW, () => true);
+    processStart(100);
+    const reads = (agent: string) => ({
+      ended: sessionEnded(db, agent, at, () => true),
+      open: sessionOpen(db, agent, at, () => true),
+      runs: sessionRuns(db, agent, at, () => true),
+    });
+    return { db, reads };
+  };
+
+  it.each([
+    ['seen to end', true],
+    ['noted and no more', false],
+  ])('reads the older one ended, %s, and the newer one open', (_, seenToEnd) => {
+    const { reads } = reused(seenToEnd);
+    expect(reads('ana')).toEqual({ ended: true, open: false, runs: false });
+    expect(reads('beto')).toEqual({ ended: false, open: true, runs: true });
+  });
+
+  it('keeps the newer one’s name from another session, whatever the older one was', () => {
+    const { db } = reused(true);
+    expect(noteHarness(db, 'beto', 200, at, true, NEW + 60_000, () => true)).toBe(false);
+    expect(selectListenerProcesses(db).get('beto')?.harness).toBe(100);
   });
 });
 
