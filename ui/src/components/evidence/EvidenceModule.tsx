@@ -72,7 +72,7 @@ function OneOf({
   label: string;
   children: (shown: Evidence) => ReactNode;
 }) {
-  const { roundOf } = useContext(ItemReview);
+  const { roundOf, movedAt } = useContext(ItemReview);
   // «now» is the item's newest round, never the newest of the files this module holds: the fold of
   // earlier rounds holds none of it.
   const newestRound = Math.max(0, ...(roundOf?.values() ?? []));
@@ -80,7 +80,7 @@ function OneOf({
   const newest = latestFirst(evidence);
   const [picked, setPicked] = useState<number | undefined>(undefined);
   const [comparing, setComparing] = useState(false);
-  const shown = newest.find(({ id }) => id === picked) ?? leadFile(newest, roundOf);
+  const shown = newest.find(({ id }) => id === picked) ?? leadFile(newest, movedAt);
   if (!shown) return null;
   const round = (e: Evidence) => roundOf?.get(e.id);
   // The newest against the one picked (else the one before it), both images.
@@ -269,11 +269,11 @@ export function EvidenceModule({
   noted,
   onRead,
 }: EvidenceModuleProps) {
-  const { roundOf } = useContext(ItemReview);
+  const { movedAt } = useContext(ItemReview);
   const held = evidenceOf(evidence, entry);
   // What was freed to save space says so in its place; only what is still there is drawn.
   const live = held.filter((e) => !isFreed(e));
-  const opens = leadFile(live, roundOf);
+  const opens = leadFile(live, movedAt);
   const notes = held.reduce((sum, { id }) => sum + (noted?.get(id) ?? 0), 0);
   const title = moduleTitle(entry);
   const headingId = `evidence-${entry.id}`;

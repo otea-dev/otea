@@ -10,10 +10,12 @@ import { isFreed } from './Freed.tsx';
 export const ItemEvidence = createContext<readonly Evidence[]>([]);
 
 // The open item's review, for the modules on its page: the note of the review (a pick on a blind
-// compare goes as one) and the round each file was handed in, by evidence id.
+// compare goes as one), the round each file was handed in, by evidence id, and when the item moved
+// on (every handoff, send-back and step).
 export type ItemReviewScope = {
   note?: ReaderNote | undefined;
   roundOf?: ReadonlyMap<number, number>;
+  movedAt?: readonly string[];
 };
 
 export const ItemReview = createContext<ItemReviewScope>({});

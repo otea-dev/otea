@@ -98,9 +98,10 @@ describe('the diff the part opens on', () => {
   const entry = { id: 'diff', module: 'diff' } as LayoutEntry;
   const real = attached(1, 'real.diff', { range: 'main...879ea8d', branch: 'cambio/x' });
   const partial = attached(2, 'partial.diff');
-  const draw = (roundOf: ReadonlyMap<number, number>) => {
+  // `movedAt`: when the item moved on (a handoff, a send-back, a step).
+  const draw = (...movedAt: string[]) => {
     const html = renderToStaticMarkup(
-      <ItemReview.Provider value={{ roundOf }}>
+      <ItemReview.Provider value={{ movedAt }}>
         <EvidenceModule entry={entry} evidence={[real, partial]} canWrite onRead={() => {}} />
       </ItemReview.Provider>,
     );
@@ -111,23 +112,14 @@ describe('the diff the part opens on', () => {
   };
 
   it('is the branch’s, though the agent attached another after it', () => {
-    const at = draw(
-      new Map([
-        [1, 1],
-        [2, 1],
-      ]),
-    );
+    const at = draw('2026-01-03T00:00:00Z');
     expect(at.picked).toContain('real.diff');
     expect(at.read).toContain('real.diff');
   });
 
-  it('is never one of an earlier round', () => {
-    const at = draw(
-      new Map([
-        [1, 1],
-        [2, 2],
-      ]),
-    );
+  // Neither file has a round number there: the rounds are those of the step the item is in now.
+  it('is never one of an earlier round or step', () => {
+    const at = draw('2026-01-01T12:00:00Z');
     expect(at.picked).toContain('partial.diff');
     expect(at.read).toContain('partial.diff');
   });
