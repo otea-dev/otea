@@ -11,7 +11,8 @@
     ],
     "fixes": [
       "A hand-in keeps one copy of the same diff, and two equal files show one «not seen» dot.",
-      "The English text of the permission menu stays inside its row."
+      "The English text of the permission menu stays inside its row.",
+      "On Windows, a program Otea started no longer stays open when the system fails to end it."
     ]
   },
   "es": {
@@ -24,7 +25,8 @@
     ],
     "fixes": [
       "Una entrega guarda una sola vez el mismo diff, y dos archivos iguales muestran un solo punto de «sin ver».",
-      "El texto en inglés del menú de permisos ya no se sale de su fila."
+      "El texto en inglés del menú de permisos ya no se sale de su fila.",
+      "En Windows, un programa que Otea inició ya no queda abierto si el sistema no logra cerrarlo."
     ]
   }
 }
