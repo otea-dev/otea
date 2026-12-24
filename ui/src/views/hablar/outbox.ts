@@ -1,10 +1,12 @@
 // The messages of the person's on their way. Each stands in the thread from the press of Enviar,
 // drawn from what was sent, and the server's own takes its place (the same row) once it is heard of,
 // by the answer of the send or by a read of the conversation. It lives as long as the page, whatever
-// view is open; what a reload would lose, the words, is also kept on the device until the send ends.
+// view is open. What a reload would lose is also kept on the device: the words until the send ends,
+// and the key of one whose answer was not heard until it goes again, so it is never two messages.
 
 import { useSyncExternalStore } from 'react';
-import type { Message } from '../../conversation.ts';
+import type { Message, MessageContext } from '../../conversation.ts';
+import { KEPT_MS } from '../../kept-files.ts';
 import type { Left } from '../../live.ts';
 import { draftStore, keepDraft, readDraft } from '../detail/note-draft.ts';
 
@@ -19,18 +21,51 @@ export type Outgoing = {
   words: string;
   // The keys of the box's files that went with it.
   files: readonly string[];
-  // The newest message the page had when it went: the server's own comes after it.
-  after: number;
+  // The newest message the page had when it went: the server's own comes after it. None when the
+  // thread was not read yet: no message can be told to be this one by what it says.
+  after: number | undefined;
   // The turn being written when it went: it stands below that answer.
   turn?: string | undefined;
   // `arrived`: the server has it under this key, and did not say which message it is.
   state: 'sending' | 'sent' | 'arrived' | 'failed';
   error?: string;
+  // Failed with no answer heard: the server may have it.
+  unheard?: boolean;
   // The server's message, until a read of the conversation holds it.
   sent?: Message | undefined;
   // Its number, once the server said.
   id?: number | undefined;
 };
+
+// What a send is said about, besides its words and files.
+export type About = {
+  context: MessageContext | null;
+  topic?: string | undefined;
+  cites?: number | undefined;
+};
+
+// What the device keeps of a send.
+export type Owed = {
+  key: string;
+  place: string;
+  words: string;
+  files: readonly string[];
+  // What its files are, with their marks (sendSignature): other ones are another message.
+  sig: string;
+  about: About;
+  after?: number | undefined;
+  at: number;
+  // When the page sending it last said it is alive; 0 once it said it is leaving.
+  beat: number;
+  // Its words are back in their box, and the server may have it: the same words and files go again
+  // under the same key.
+  back?: true | undefined;
+};
+
+// A page sending says so this often.
+const BEAT_MS = 2_000;
+// Silent this long, it is gone: longer than a browser holds back the timers of a hidden page.
+const GONE_MS = 70_000;
 
 // A message not heard of yet is numbered after every other: it stands at the foot.
 const UNSENT = Number.MAX_SAFE_INTEGER - 1_000_000;
@@ -42,56 +77,103 @@ export const unsentId = (): number => {
 export const isUnsent = (id: number): boolean => id >= UNSENT;
 
 let all: readonly Outgoing[] = [];
-// Where each send began, by its key: the same words sent again (their answer was lost) are matched
-// with the message the first send left.
-const began = new Map<string, number>();
 const listeners = new Set<() => void>();
 
+const urlsOf = (entries: readonly Outgoing[]) =>
+  new Set(entries.flatMap((each) => each.message.attachments.flatMap(({ url }) => url ?? [])));
+
 function change(next: readonly Outgoing[]): void {
+  const held = urlsOf(next);
+  const freed = [...urlsOf(all)].filter((url) => !held.has(url));
   all = next;
+  for (const url of freed) URL.revokeObjectURL(url);
   for (const tell of listeners) tell();
 }
 
-export const useOutbox = (): readonly Outgoing[] =>
-  useSyncExternalStore(
-    (tell) => {
-      listeners.add(tell);
-      return () => listeners.delete(tell);
-    },
-    () => all,
-    () => all,
+// With no page showing them, those the server has and a read holds are over.
+function dropSettled(): void {
+  const left = all.filter(
+    (each) => !(each.state === 'arrived' || (each.state === 'sent' && each.sent === undefined)),
   );
+  if (left.length < all.length) change(left);
+}
 
-// What a reload keeps of the sends under way.
-type Kept = { key: string; place: string; words: string };
+function subscribe(tell: () => void): () => void {
+  listeners.add(tell);
+  return () => {
+    listeners.delete(tell);
+    // A view that gives way to another one is not the page without one.
+    if (listeners.size === 0)
+      queueMicrotask(() => {
+        if (listeners.size === 0) dropSettled();
+      });
+  };
+}
+
+const snapshot = () => all;
+export const useOutbox = (): readonly Outgoing[] =>
+  useSyncExternalStore(subscribe, snapshot, snapshot);
+
 const keptAt = (project: string) => `otea.sending.${project}`;
 
-function kept(project: string): Kept[] {
+function kept(project: string): Owed[] {
   try {
     const list: unknown = JSON.parse(readDraft(draftStore(), keptAt(project)) || '[]');
-    return Array.isArray(list) ? (list as Kept[]) : [];
+    return Array.isArray(list) ? (list as Owed[]) : [];
   } catch {
     return [];
   }
 }
 
-function keep(project: string, list: readonly Kept[]): void {
+function keep(project: string, list: readonly Owed[]): void {
   keepDraft(draftStore(), keptAt(project), list.length === 0 ? '' : JSON.stringify(list));
 }
 
-const unkeep = (project: string, key: string) =>
+const unkeep = (project: string, keys: ReadonlySet<string>) =>
   keep(
     project,
-    kept(project).filter((each) => each.key !== key),
+    kept(project).filter((each) => !keys.has(each.key)),
   );
 
-export function sendOff(entry: Omit<Outgoing, 'state'>): void {
-  const after = began.get(entry.key) ?? entry.after;
-  began.set(entry.key, after);
-  const { project, place, key, words } = entry;
-  if (words.trim() !== '')
-    keep(project, [...kept(project).filter((each) => each.key !== key), { key, place, words }]);
-  change([...all.filter((each) => each.key !== key), { ...entry, after, state: 'sending' }]);
+// This page's own sends not ended, said alive (or leaving) on the device, where another page of
+// this browser reads it: only what no living page is sending is that page's to take.
+function beat(at: number): boolean {
+  const mine = all.filter((each) => each.state === 'sending' || each.state === 'failed');
+  for (const project of new Set(mine.map((each) => each.project))) {
+    const keys = new Set(mine.filter((each) => each.project === project).map(({ key }) => key));
+    keep(
+      project,
+      kept(project).map((each) => (keys.has(each.key) ? { ...each, beat: at } : each)),
+    );
+  }
+  return mine.length > 0;
+}
+
+let beating: ReturnType<typeof setInterval> | undefined;
+function stopBeating(): void {
+  clearInterval(beating);
+  beating = undefined;
+}
+function startBeating(): void {
+  beating ??= setInterval(() => {
+    if (!beat(Date.now())) stopBeating();
+  }, BEAT_MS);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => beat(0));
+  window.addEventListener('pageshow', () => beat(Date.now()));
+}
+
+export function sendOff(entry: Omit<Outgoing, 'state'>, send: { sig: string; about: About }): void {
+  const { project, place, key, words, files, after } = entry;
+  const now = Date.now();
+  keep(project, [
+    ...kept(project).filter((each) => each.key !== key),
+    { key, place, words, files, ...send, after, at: now, beat: now },
+  ]);
+  change([...all.filter((each) => each.key !== key), { ...entry, state: 'sending' }]);
+  startBeating();
 }
 
 const update = (key: string, how: Partial<Outgoing>) =>
@@ -102,22 +184,37 @@ const update = (key: string, how: Partial<Outgoing>) =>
 export function landed(key: string, sent: Message | undefined): void {
   const entry = all.find((each) => each.key === key);
   if (!entry) return;
-  unkeep(entry.project, key);
-  began.delete(key);
+  unkeep(entry.project, new Set([key]));
   const whole = sent && Array.isArray(sent.attachments) ? sent : undefined;
   update(key, whole ? { state: 'sent', sent: whole, id: whole.id } : { state: 'arrived' });
 }
 
-// It did not go: its words wait here for their box to take them back (`giveBack`).
-export function refused(key: string, error: string): void {
-  update(key, { state: 'failed', error });
+// These did not go: their words wait here for their box to take them back (`giveBack`).
+export function refused(failed: readonly { key: string; unheard: boolean }[], error: string): void {
+  change(
+    all.map((each) => {
+      const how = failed.find(({ key }) => key === each.key);
+      if (!how) return each;
+      // Its pictures are not shown any more.
+      const message = { ...each.message, attachments: [] };
+      return { ...each, state: 'failed', error, unheard: how.unheard, message };
+    }),
+  );
 }
 
-export function giveBack(key: string): void {
-  const entry = all.find((each) => each.key === key);
-  if (!entry) return;
-  unkeep(entry.project, key);
-  change(all.filter((each) => each.key !== key));
+// The box has their words. One the server may have keeps its key for the next send.
+export function giveBack(entries: readonly Outgoing[]): void {
+  for (const entry of entries) {
+    if (entry.unheard)
+      keep(
+        entry.project,
+        kept(entry.project).map((each) =>
+          each.key === entry.key ? { ...each, back: true } : each,
+        ),
+      );
+    else unkeep(entry.project, new Set([entry.key]));
+  }
+  change(all.filter((each) => !entries.some(({ key }) => key === each.key)));
 }
 
 // A read of the conversation holds these: the server's copy kept here is not needed any more.
@@ -133,23 +230,92 @@ export function forgetSend(key: string): void {
   change(all.filter((each) => each.key !== key));
 }
 
-// The words of the sends a reload cut off, to put back in their box: not those this page still has
-// under way.
-export function cutOff(project: string, place: string): string[] {
-  const lost = kept(project).filter(
-    (each) => each.place === place && !all.some((entry) => entry.key === each.key),
-  );
-  if (lost.length === 0) return [];
+// A place joined into another: what was sent from it, and what comes back, is that one's.
+export function moveSends(project: string, from: string, to: string): void {
   keep(
     project,
-    kept(project).filter((each) => !lost.some(({ key }) => key === each.key)),
+    kept(project).map((each) => {
+      if (each.place !== from) return each;
+      const about = each.about.topic === from ? { ...each.about, topic: to } : each.about;
+      return { ...each, place: to, about };
+    }),
   );
-  return lost.map(({ words }) => words);
+  change(
+    all.map((each) =>
+      each.project === project && each.place === from ? { ...each, place: to } : each,
+    ),
+  );
+}
+
+// Kept, not yet back in its box, and no send of this page's.
+const elsewhere = (each: Owed) => !each.back && !all.some((entry) => entry.key === each.key);
+
+// The words of the sends a page that is gone cut off, to put back in their box. `again`: how long
+// until one another page still holds could be taken, if it falls silent.
+export function cutOff(
+  project: string,
+  place: string,
+): { words: string[]; again: number | undefined } {
+  const now = Date.now();
+  const list = kept(project);
+  const theirs = list.filter((each) => each.place === place && elsewhere(each));
+  const lost = theirs.filter((each) => now - each.beat >= GONE_MS);
+  const waits = theirs
+    .filter((each) => !lost.includes(each))
+    .map((each) => each.beat + GONE_MS - now);
+  if (lost.length > 0)
+    keep(
+      project,
+      list.map((each) => (lost.includes(each) ? { ...each, back: true } : each)),
+    );
+  return {
+    words: lost.map(({ words }) => words),
+    again: waits.length > 0 ? Math.min(...waits) : undefined,
+  };
+}
+
+// The files another living page is sending: kept on the device, and not this box's to show.
+export function heldElsewhere(project: string): string[] {
+  const now = Date.now();
+  return kept(project)
+    .filter((each) => elsewhere(each) && now - each.beat < GONE_MS)
+    .flatMap(({ files }) => files);
+}
+
+const same = (text: string) => text.replace(/\r\n?/g, '\n').trim();
+
+// The send given back to this box that what is in it now begins with: its words first, and its
+// files among the box's, as they were (`sigOf`). `rest` is what was written besides.
+export function owedFor(
+  project: string,
+  place: string,
+  words: string,
+  drafts: readonly string[],
+  sigOf: (files: readonly string[]) => string,
+): { owed: Owed; rest: string } | undefined {
+  const text = same(words);
+  for (const owed of kept(project).reverse()) {
+    if (!owed.back || owed.place !== place || owed.at <= Date.now() - KEPT_MS) continue;
+    if (!owed.files.every((key) => drafts.includes(key)) || sigOf(owed.files) !== owed.sig)
+      continue;
+    const first = same(owed.words);
+    if (first === '' && owed.files.length > 0) return { owed, rest: text };
+    if (text === first) return { owed, rest: '' };
+    if (text.startsWith(`${first}\n`)) return { owed, rest: text.slice(first.length).trim() };
+  }
+  return undefined;
+}
+
+// What was given back to this box is another message now, or none.
+export function dropOwed(project: string, place: string): void {
+  const list = kept(project);
+  const left = list.filter((each) => !(each.back && each.place === place));
+  if (left.length < list.length) keep(project, left);
 }
 
 // A page loaded anew has none of this (the tests, which load it many times).
 export function forgetOutbox(): void {
-  began.clear();
+  stopBeating();
   change([]);
 }
 
@@ -157,30 +323,19 @@ export function forgetOutbox(): void {
 export const joinWords = (...words: string[]): string =>
   words.filter((each) => each.trim() !== '').join('\n');
 
-const same = (text: string) => text.replace(/\r\n?/g, '\n').trim();
-
-// The message a send not yet answered made, among those a read brought.
-const arrivedAs = (entry: Outgoing, loaded: readonly Message[], taken: ReadonlySet<number>) =>
-  loaded.find(
-    (each) =>
-      each.id > entry.after &&
-      each.author === 'person' &&
-      !taken.has(each.id) &&
-      same(each.text) === same(entry.message.text) &&
-      each.attachments.length === entry.message.attachments.length,
-  );
+// Whether a message a read brought can be the one a send not yet answered made.
+const mayBe = (entry: Outgoing, each: Message, taken: ReadonlySet<number>): boolean =>
+  entry.after !== undefined &&
+  each.id > entry.after &&
+  each.author === 'person' &&
+  !taken.has(each.id) &&
+  same(each.text) === same(entry.message.text) &&
+  each.attachments.length === entry.message.attachments.length;
 
 // The row of a send, before the server's message is heard of.
 export function onItsWay(
   key: string,
-  send: {
-    text: string;
-    files: readonly File[];
-    at: string;
-    context: Message['context'];
-    topic?: string | undefined;
-    cites?: number | undefined;
-  },
+  send: About & { text: string; files: readonly File[]; at: string },
 ): Message {
   const id = unsentId();
   return {
@@ -282,12 +437,17 @@ export function withOutgoing(
   const known = new Map<number, Outgoing>();
   for (const entry of mine) if (entry.id !== undefined) known.set(entry.id, entry);
   const taken = new Set(known.keys());
+  // Where a send not answered stands in for the message that may be its own.
+  const standing = new Map<number, Outgoing>();
   const extra: Message[] = [];
   const unnamed = mine.filter((each) => each.id === undefined);
   for (const entry of unnamed) {
-    const found = arrivedAs(entry, loaded, taken);
+    const sending = entry.state === 'sending';
+    // The newest, for one still on its way; the first, for one the server says it has.
+    const among = sending ? [...loaded].reverse() : loaded;
+    const found = among.find((each) => mayBe(entry, each, taken));
     if (found) {
-      known.set(found.id, entry);
+      (sending ? standing : known).set(found.id, entry);
       taken.add(found.id);
       continue;
     }
@@ -302,6 +462,9 @@ export function withOutgoing(
   }
   return [
     ...loaded.map((each) => {
+      const own = standing.get(each.id);
+      // It reads as on its way, in that message's place, until the server answers.
+      if (own) return { ...own.message, id: each.id, root: each.root };
       const entry = known.get(each.id);
       return entry ? asSent(each, entry) : each;
     }),

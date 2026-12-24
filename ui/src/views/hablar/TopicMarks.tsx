@@ -5,6 +5,7 @@ import { t } from '../../i18n/i18n.ts';
 import { MenuItem, MenuLabel, Pop } from '../../kit/index.ts';
 import { stampWord, useTopicTools } from '../../topics.ts';
 import { noteTime } from '../detail/notes.ts';
+import { isUnsent } from './outbox.ts';
 
 // What topics put on the messages of the thread: the topic a turn stands in (a tap opens it), the
 // words «el tema lo pone tu asistente» on one just sent, the quote of a message that cites, the menu
@@ -59,7 +60,8 @@ export function MessageMenu({ message }: { message: Message }) {
   const tools = useTopicTools();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const writes = useAppPick((app) => app.session.canWrite);
-  if (!tools) return null;
+  // Nothing is done with one the server has not numbered for this page: its number would be sent.
+  if (!tools || isUnsent(message.id)) return null;
   const inTopic = tools.inTopic !== undefined;
   return (
     <>

@@ -1308,7 +1308,7 @@ export function HablarView({
                   })}
               cite={cited ? { id: cited.id, text: cited.text } : undefined}
               onUncite={() => setCited(undefined)}
-              newest={newest}
+              newest={convo.status === 'ready' ? newest : undefined}
               // What you just said is where you are now: the page follows it to the foot.
               onSending={() => {
                 near.current = true;
