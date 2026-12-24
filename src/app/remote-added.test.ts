@@ -26,6 +26,28 @@ describe('a remote added after Otea first saw the repository', () => {
       encoding: 'utf8',
     }).trim();
 
+  // A read of the desk's, as the page makes it.
+  const ask = async (of: Project, path: string): Promise<unknown> => {
+    const server = createServer(of, { token: TOKEN, env: env() });
+    try {
+      const answer = await server.app.request(
+        `/p/${of.identity.id}/api${path}`,
+        { headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE } },
+        { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
+      );
+      expect(answer.status, await answer.clone().text()).toBe(200);
+      return await answer.json();
+    } finally {
+      server.close();
+    }
+  };
+
+  // The note of a project made with Otea asks for this alone: the same words the settings carry.
+  it('answers who does the paperwork without reading the settings', async () => {
+    const { remoteAdded: _, ...paperwork } = projectSettings(project, env()).paperwork;
+    expect(await ask(project, '/project/paperwork')).toEqual(paperwork);
+  });
+
   beforeEach(async () => {
     repo = tempGitRepo();
     home = mkdtempSync(join(tmpdir(), 'otea-remote-added-home-'));
@@ -60,6 +82,8 @@ describe('a remote added after Otea first saw the repository', () => {
     expect(found[0]?.checkout.toLowerCase()).toBe(repo.dir.toLowerCase());
     // What the desk's settings carry: the same list, and the name the one command takes.
     expect(projectSettings(project, env()).paperwork.remoteAdded).toEqual(found);
+    // The desk's offer row asks for this alone, not for the whole settings.
+    expect(await ask(project, '/project/paperwork/remote-added')).toEqual({ remoteAdded: found });
     // Until it is said, a landing would stop on it: the repository is unknown by that remote.
     expect(() => repoNameAt(project, repo.dir, env())).toThrow(/remote was added after Otea first/);
 

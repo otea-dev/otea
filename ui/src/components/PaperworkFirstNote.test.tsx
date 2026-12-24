@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { blockedBy } from '../guide/calm.ts';
@@ -18,18 +19,43 @@ afterEach(() => {
   setLanguage('en');
 });
 
-const settings = (firstNote: boolean) => ({
-  paperwork: { mode: 'otea', dismissed: false, proposal: false, firstNote },
+const paperwork = (firstNote: boolean) => ({
+  mode: 'otea',
+  dismissed: false,
+  proposal: false,
+  firstNote,
 });
-const open = async (firstNote: boolean, app: object = {}) => {
-  const sent = stubServer((path) =>
-    path.endsWith('/project/settings') ? settings(firstNote) : undefined,
-  );
-  page = mount(
-    <AppTestProvider value={testApp({ now: 0, version: 1, ...app })}>
+
+// What the server answers, and every read the page made of it.
+let due = false;
+let reads: string[] = [];
+let changed: () => Promise<void> = async () => undefined;
+let setVersion: (next: (was: number) => number) => void = () => undefined;
+
+// The page as the app shows it: a change of the project is a new version.
+function Desk({ app }: { app: object }) {
+  const [version, set] = useState(1);
+  setVersion = set;
+  return (
+    <AppTestProvider value={testApp({ now: 0, ...app, version })}>
       <PaperworkFirstNote />
-    </AppTestProvider>,
+    </AppTestProvider>
   );
+}
+
+const open = async (firstNote: boolean, app: object = {}) => {
+  due = firstNote;
+  reads = [];
+  const sent = stubServer((path) => {
+    reads.push(path);
+    return path.endsWith('/project/paperwork') ? paperwork(due) : undefined;
+  });
+  // A change of the project reaches the page.
+  changed = async () => {
+    act(() => setVersion((was) => was + 1));
+    await settle();
+  };
+  page = mount(<Desk app={app} />);
   await settle();
   return sent;
 };
@@ -73,6 +99,45 @@ describe('the note of a project made with Otea doing the work', () => {
     expect(page?.root.textContent ?? '').toBe('');
     page?.unmount();
     await open(true, { phone: true });
+    expect(page?.root.textContent ?? '').toBe('');
+  });
+});
+
+// The settings are git, folders and every item: the server is held while it reads them, so the page
+// never asks for them to know whether a note is due (the assistant's words stopped meanwhile).
+describe('what the note costs the server', () => {
+  it('asks for no settings, on opening or on any change of the project', async () => {
+    await open(false);
+    await changed();
+    await changed();
+    expect(reads.filter((path) => path.endsWith('/project/settings'))).toEqual([]);
+  });
+
+  it('goes on this tab when it is answered in another', async () => {
+    await open(true);
+    expect(page?.root.querySelector('aside.paperwork-card')).not.toBeNull();
+    due = false;
+    await changed();
+    expect(page?.root.querySelector('aside.paperwork-card')).toBeNull();
+  });
+
+  it('comes when a change makes it due', async () => {
+    await open(false);
+    due = true;
+    await changed();
+    expect(page?.root.querySelector('aside.paperwork-card')).not.toBeNull();
+  });
+
+  it('asks nothing on a phone or on a page that may not write', async () => {
+    await open(true, { phone: true });
+    await changed();
+    expect(reads).toEqual([]);
+    page?.unmount();
+    await open(true, {
+      session: { canWrite: false, canConfigure: false, canManageDevices: false },
+    });
+    await changed();
+    expect(reads).toEqual([]);
     expect(page?.root.textContent ?? '').toBe('');
   });
 });

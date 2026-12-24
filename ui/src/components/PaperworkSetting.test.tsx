@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pending, PendingEntry } from '../../../src/core/pending.ts';
 import { type App, AppTestProvider } from '../app/context.tsx';
@@ -7,10 +8,22 @@ import { setLanguage } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
 import { type Mounted, mount, press, settle, stubServer } from '../test-dom.tsx';
 import { TocaView } from '../views/toca/TocaView.tsx';
+import { PaperworkProposalRow, REMOTE_READ_MS } from './PaperworkProposal.tsx';
 import { PaperworkSetting } from './PaperworkSetting.tsx';
 
 // Who does the project's paperwork: the setting in Configuración, and Otea's offer as one row of Te
 // toca that waits for the person's tap (app/paperwork.ts).
+
+// The offer's row as a page draws it, with the project's changes in the test's hands.
+function Row({ onVersion }: { onVersion: (set: (version: number) => void) => void }) {
+  const [version, setVersion] = useState(1);
+  onVersion(setVersion);
+  return (
+    <AppTestProvider value={testApp({ now: NOW, version })}>
+      <PaperworkProposalRow since={null} now={NOW} />
+    </AppTestProvider>
+  );
+}
 
 let page: Mounted | undefined;
 beforeEach(() => setLanguage('en'));
@@ -110,17 +123,9 @@ describe("Otea's offer, in Te toca", () => {
   // A remote added after Otea first saw the repository: said here, where the person turns Otea's landing
   // on, with the tap that says it is the same project, so the first approval does not stop on it.
   const settingsWithRemote = (path: string): unknown =>
-    path.endsWith('/project/settings')
+    path.endsWith('/project/paperwork/remote-added')
       ? {
-          paperwork: {
-            mode: 'agent',
-            dismissed: false,
-            proposal: true,
-            firstNote: false,
-            remoteAdded: [
-              { repo: 'shop', checkout: 'C:/work/shop', remote: 'github.com/ana/shop' },
-            ],
-          },
+          remoteAdded: [{ repo: 'shop', checkout: 'C:/work/shop', remote: 'github.com/ana/shop' }],
         }
       : undefined;
 
@@ -134,6 +139,54 @@ describe("Otea's offer, in Te toca", () => {
     expect(
       sent.filter(({ url }) => url.endsWith('/project/paperwork/same-project')).map((s) => s.body),
     ).toEqual([{ checkout: 'C:/work/shop' }]);
+  });
+
+  it('drops the line as soon as the person says it is the same project', async () => {
+    let added = [{ repo: 'shop', checkout: 'C:/work/shop', remote: 'github.com/ana/shop' }];
+    stubServer((path) => {
+      if (!path.endsWith('/project/paperwork/remote-added')) return undefined;
+      const answer = { remoteAdded: added };
+      added = [];
+      return answer;
+    });
+    await open();
+    await press(button('Yes, it is the same project'));
+    expect(row()[0]?.textContent).not.toContain('github.com/ana/shop');
+  });
+
+  // Looking for a remote runs git while the server is held: never the whole settings, at most once
+  // per window of changes, and again when the person is back (a remote is added in a terminal).
+  it('looks for a remote once per window of changes and when the person comes back', async () => {
+    vi.useFakeTimers();
+    try {
+      const reads: string[] = [];
+      stubServer((path) => {
+        reads.push(path);
+        return settingsWithRemote(path);
+      });
+      const looks = () => reads.filter((path) => path.endsWith('/remote-added')).length;
+      let setVersion: (version: number) => void = () => undefined;
+      const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      page = mount(<Row onVersion={(set) => (setVersion = set)} />);
+      await later(0);
+      expect(looks()).toBe(1);
+      // The first change is looked at at once; the burst after it waits for the window.
+      for (let version = 2; version <= 7; version++) {
+        act(() => setVersion(version));
+        await later(100);
+      }
+      expect(looks()).toBe(2);
+      await later(REMOTE_READ_MS);
+      expect(looks()).toBe(3);
+      act(() => {
+        window.dispatchEvent(new Event('focus'));
+      });
+      await later(0);
+      expect(looks()).toBe(4);
+      expect(reads.filter((path) => path.endsWith('/project/settings'))).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says it in Spanish as well, and the setting says it with the command for a terminal', async () => {
