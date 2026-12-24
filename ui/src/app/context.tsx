@@ -4,8 +4,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
+  useSyncExternalStore,
 } from 'react';
 import type { PhoneOffer } from '../../../src/app/phone-offer.ts';
 import type { AgentsLimit, AssistantLink } from '../../../src/core/assistant-link.ts';
@@ -479,8 +482,66 @@ export function AppProvider({ children }: { children: ReactNode }) {
     short,
     ...actions,
   };
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return <AppValue value={value}>{children}</AppValue>;
 }
+
+// The same app, to be asked for one thing of it: a piece drawn many times over (a row of a long
+// thread) is drawn again only when what it asked for changed, not on every change of the app.
+type Store = { read: () => App; subscribe: (tell: () => void) => () => void };
+const StoreContext = createContext<Store | null>(null);
+
+function AppValue({ value, children }: { value: App; children: ReactNode }) {
+  const held = useRef(value);
+  held.current = value;
+  const [{ store, told }] = useState(() => {
+    const listeners = new Set<() => void>();
+    const store: Store = {
+      read: () => held.current,
+      subscribe: (tell) => {
+        listeners.add(tell);
+        return () => listeners.delete(tell);
+      },
+    };
+    const told = () => {
+      for (const tell of listeners) tell();
+    };
+    return { store, told };
+  });
+  useLayoutEffect(() => {
+    if (value) told();
+  }, [value, told]);
+  return (
+    <StoreContext.Provider value={store}>
+      <AppContext.Provider value={value}>{children}</AppContext.Provider>
+    </StoreContext.Provider>
+  );
+}
+
+// `pick` gives the same value for the same app: a part of it, or something worked out once.
+export function useAppPick<T>(pick: (app: App) => T): T {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error('useAppPick outside AppProvider');
+  const read = () => pick(store.read());
+  return useSyncExternalStore(store.subscribe, read, read);
+}
+
+const idsOf = new WeakMap<readonly Item[], ReadonlySet<string>>();
+let lastIds: ReadonlySet<string> = new Set();
+
+// The ids of the project's items, the very same set while no item comes or goes.
+function knownItems(app: App): ReadonlySet<string> {
+  let ids = idsOf.get(app.all);
+  if (!ids) {
+    const next = new Set(app.all.map((item) => item.id));
+    const same = next.size === lastIds.size && [...next].every((id) => lastIds.has(id));
+    ids = same ? lastIds : next;
+    lastIds = ids;
+    idsOf.set(app.all, ids);
+  }
+  return ids;
+}
+
+export const useKnownItems = (): ReadonlySet<string> => useAppPick(knownItems);
 
 // For a piece that is also drawn outside the app (a test, a preview): null there.
 export const useAppIfAny = (): App | null => useContext(AppContext);
@@ -515,10 +576,10 @@ export function ReadOnly({
       name === collection.name ? collection : app.collectionOf(name);
     return { ...app, session, collectionOf };
   }, [app, on, collection]);
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return <AppValue value={value}>{children}</AppValue>;
 }
 
 // For tests and previews: a provider over given data.
 export function AppTestProvider({ value, children }: { value: App; children: ReactNode }) {
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return <AppValue value={value}>{children}</AppValue>;
 }

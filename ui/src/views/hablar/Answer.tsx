@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { useApp } from '../../app/context.tsx';
+import { useAppPick, useKnownItems } from '../../app/context.tsx';
 import { apiUrl } from '../../base.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Dialog } from '../../kit/pop/Dialog.tsx';
@@ -89,8 +89,8 @@ function Diagram({
 }
 
 export function Answer({ text, writing = false }: { text: string; writing?: boolean }) {
-  const app = useApp();
-  const known = useMemo(() => new Set(app.all.map((item) => item.id)), [app.all]);
+  const openItem = useAppPick((app) => app.openItem);
+  const known = useKnownItems();
   // While it is written, the blocks already closed are not read again.
   const [kept] = useState(keptBlocks);
   const blocks = useMemo(
@@ -108,7 +108,7 @@ export function Answer({ text, writing = false }: { text: string; writing?: bool
     const target = (event.target as Element).closest('[data-item], [data-picture]');
     if (!target) return;
     const item = target.getAttribute('data-item');
-    if (item !== null) return app.openItem(item);
+    if (item !== null) return openItem(item);
     const image = target.querySelector('img');
     if (image) setLarge({ src: image.src, alt: image.alt });
   };

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useApp } from '../../app/context.tsx';
+import { useAppPick } from '../../app/context.tsx';
 import type { Message, Turn } from '../../conversation.ts';
 import { t } from '../../i18n/i18n.ts';
 import { MenuItem, MenuLabel, Pop } from '../../kit/index.ts';
@@ -24,13 +24,13 @@ export function useWhen(): (iso: string, now: number) => string {
 // sent and nobody has answered: then the topic is the assistant's to set.
 export function TopicMark({ turn }: { turn: Turn }) {
   const tools = useTopicTools();
-  const app = useApp();
+  const assisted = useAppPick((app) => !!app.assistant);
   const first = turn.person[0] ?? turn.messages[0];
   if (!tools || tools.inTopic !== undefined || !first) return null;
   const ids = first.topics;
   if (ids.length === 0) {
     // With no assistant in the project nobody will set it: nothing is promised.
-    return turn.waits !== null && first.author === 'person' && app.assistant ? (
+    return turn.waits !== null && first.author === 'person' && assisted ? (
       <span className="tm-pending">{t('topics.pending')}</span>
     ) : null;
   }
@@ -58,10 +58,9 @@ export function TopicMark({ turn }: { turn: Turn }) {
 export function MessageMenu({ message }: { message: Message }) {
   const tools = useTopicTools();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const app = useApp();
+  const writes = useAppPick((app) => app.session.canWrite);
   if (!tools) return null;
   const inTopic = tools.inTopic !== undefined;
-  const writes = app.session.canWrite;
   return (
     <>
       <button
@@ -119,7 +118,8 @@ export function MessageMenu({ message }: { message: Message }) {
 // the whole conversation).
 export function Quote({ message }: { message: Message }) {
   const tools = useTopicTools();
-  const app = useApp();
+  // The time is read only where there is a quote to date.
+  const now = useAppPick((app) => (message.cites === null ? 0 : app.now));
   if (!tools) return null;
   // The message it cited is gone (deleted): the words of this one stay, and it says so.
   if (message.citesGone) {
@@ -148,7 +148,7 @@ export function Quote({ message }: { message: Message }) {
     >
       <span className="tm-qt">«{text}»</span>
       <span className="tm-qw">
-        {t(`topics.cite.by.${cited.by}`)} · {stampWord(cited.at, app.now)}
+        {t(`topics.cite.by.${cited.by}`)} · {stampWord(cited.at, now)}
       </span>
     </button>
   );

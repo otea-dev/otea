@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useApp } from '../../app/context.tsx';
+import { useAppPick, useKnownItems } from '../../app/context.tsx';
 import { codeSpans, type Glued, gluePunctuation, piecesOf } from '../../conversation.ts';
 
 type Node = Glued | { kind: 'code'; text: string };
@@ -9,8 +9,8 @@ type Node = Glued | { kind: 'code'; text: string };
 // code. The marks around a link hold to it, so a line never breaks inside «(CAM-1),». Nothing else
 // is read as markup.
 export function Plain({ text, className }: { text: string; className?: string }) {
-  const app = useApp();
-  const known = useMemo(() => new Set(app.all.map((item) => item.id)), [app.all]);
+  const openItem = useAppPick((app) => app.openItem);
+  const known = useKnownItems();
   const nodes = useMemo(
     () =>
       codeSpans(text).flatMap((span): Node[] =>
@@ -36,7 +36,7 @@ export function Plain({ text, className }: { text: string; className?: string })
         return (
           <span key={key} className="hb-glue">
             {node.open}
-            <button type="button" className="hb-ref" onClick={() => app.openItem(node.id)}>
+            <button type="button" className="hb-ref" onClick={() => openItem(node.id)}>
               {node.id}
             </button>
             {node.close}

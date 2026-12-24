@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { typeOfItem, useApp } from '../app/context.tsx';
+import { type App, typeOfItem, useApp, useAppPick } from '../app/context.tsx';
 import { t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
 import { Swap } from '../kit/Swap.tsx';
@@ -24,6 +24,18 @@ export function useContextData(): ContextData {
     typeOf: (item) => typeOfItem(item, app.collectionOf),
     waiting: waitingCount(app),
   };
+}
+
+const waited = new WeakMap<App, number>();
+
+// What waits for the person, counted once for each state of the app however many ask.
+function waitingOnce(app: App): number {
+  let count = waited.get(app);
+  if (count === undefined) {
+    count = waitingCount(app);
+    waited.set(app, count);
+  }
+  return count;
 }
 
 // The board's filters in this browser, read again whenever the board writes its choices.
@@ -91,14 +103,23 @@ export function ContextChip({
 // The same fact on the person's message in the thread: a tap opens the item or the board. The
 // item's state is not told here: it was whatever it was then, and the words say only what it was.
 export function SentContext({ context }: { context: MessageContext }) {
-  const app = useApp();
-  const data = useContextData();
-  const words = contextWords(context, data, { state: false });
+  // Each is asked for on its own: a long thread is not drawn again with every change of the app.
+  const items = useAppPick((app) => app.all);
+  const collectionOf = useAppPick((app) => app.collectionOf);
+  useAppPick((app) => app.collections);
+  const waiting = useAppPick(waitingOnce);
+  const openItem = useAppPick((app) => app.openItem);
+  const goTo = useAppPick((app) => app.go);
+  const words = contextWords(
+    context,
+    { items, typeOf: (item) => typeOfItem(item, collectionOf), waiting },
+    { state: false },
+  );
   const go = () => {
     const to = words.to;
     if (!to) return;
-    if ('item' in to) app.openItem(to.item);
-    else app.go(to);
+    if ('item' in to) openItem(to.item);
+    else goTo(to);
   };
   return (
     <button type="button" className="ctx-sent" onClick={go} disabled={!words.to}>
