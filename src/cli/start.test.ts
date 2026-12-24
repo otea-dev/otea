@@ -47,6 +47,13 @@ type Started = {
 
 const json = (result: Result) => JSON.parse(result.out) as Started;
 
+// How a run ended. One that ends otherwise says what it printed (a sign-in key left out): the code
+// alone told nothing of a start that failed once on a CI runner.
+function ended(result: Result, code = 0) {
+  const said = JSON.stringify(result).replace(/token=[^&\s\\"]+/g, 'token=<redacted>');
+  expect(result.code, said).toBe(code);
+}
+
 // otea start leaves the server running on its own, so a test must end it, whatever it asserted.
 async function stopWhatRuns(cwd: string) {
   const running = readServeFile(home());
@@ -93,7 +100,7 @@ describe('otea start', () => {
       '--json',
     );
     expect(first.err).toBe('');
-    expect(first.code).toBe(0);
+    ended(first);
     const one = json(first);
     expect(one.project.created).toBe(true);
     expect(one.boards.made).toHaveLength(1);
@@ -108,7 +115,7 @@ describe('otea start', () => {
     expect(first.out).not.toContain('token=');
 
     const second = await person(repo.dir, 'start', '--no-open', '--template', 'todos', '--json');
-    expect(second.code).toBe(0);
+    ended(second);
     const two = json(second);
     expect(two.project).toMatchObject({ id: one.project.id, created: false });
     expect(two.boards.made).toEqual([]);
@@ -127,7 +134,7 @@ describe('otea start', () => {
 
   it('makes no board unless one is named, and leaves the boards to the agent', async () => {
     const started = await person(repo.dir, 'start', '--no-open', '--port', '0', '--json');
-    expect(started.code).toBe(0);
+    ended(started);
     const data = json(started);
     expect(data.project.created).toBe(true);
     expect(data.boards).toEqual({ made: [], all: [] });
@@ -167,7 +174,7 @@ describe('otea start', () => {
       '--lang',
       'es',
     );
-    expect(started.code).toBe(0);
+    ended(started);
     expect(started.out).toContain('Boards: made "Pendientes"');
     expect(started.out).toContain(
       'Language: Spanish for the boards and the text below (--lang en makes them English)',
@@ -199,7 +206,7 @@ describe('otea start', () => {
       '--lang',
       'es',
     );
-    expect(none.code).toBe(0);
+    ended(none);
     const lines = none.out.split('\n');
     expect(lines[0]).toBe('Para empezar (1 minuto):');
     expect(lines[2]).toContain('Entra en Asistente');
@@ -228,7 +235,7 @@ describe('otea start', () => {
   // the person) a git repo gets the board the question defaults to; --no-board and --json do not.
   it('makes the default board when nobody can be asked, unless told not to', async () => {
     const started = await person(repo.dir, 'start', '--no-open', '--port', '0', '--lang', 'en');
-    expect(started.code).toBe(0);
+    ended(started);
     expect(started.out).toContain('Boards: made "Changes"');
 
     const again = await person(repo.dir, 'start', '--no-open', '--lang', 'en');
@@ -274,7 +281,7 @@ describe('otea start', () => {
   // start the desk that already runs.
   it('says how to get a board when none was made, and init does not say to start a running desk', async () => {
     const started = await person(repo.dir, 'start', '--no-open', '--port', '0', '--no-board');
-    expect(started.code).toBe(0);
+    ended(started);
     // A choice in one line, by what the person does: the two templates a first session is likely to
     // want (a simple dev has no way to know which to pick), each a real key, or the agent's design.
     // P2-F8: one line per template, each the exact command and what the board is for, so a dev
@@ -359,7 +366,7 @@ describe('otea start', () => {
       'todos',
     );
 
-    expect(started.code).toBe(0);
+    ended(started);
     expect(readdirSync(repo.dir).sort()).toEqual(before);
     expect(existsSync(join(repo.dir, 'AGENTS.md'))).toBe(false);
     expect(existsSync(join(repo.dir, '.otea'))).toBe(false);
@@ -373,7 +380,7 @@ describe('otea start', () => {
 
     const started = await person(folder, 'start', '--no-open', '--port', '0', '--json');
 
-    expect(started.code).toBe(0);
+    ended(started);
     const data = json(started);
     expect(data.project.created).toBe(true);
     expect(data.prompt).toContain('otea board draft');
@@ -390,18 +397,18 @@ describe('otea start', () => {
     const terminal = () => cliAt(repo.dir, {}, undefined, undefined, answer);
 
     const first = await terminal()('start', '--no-open', '--port', '0');
-    expect(first.code).toBe(0);
+    ended(first);
     expect(asked).toHaveLength(1);
     expect(first.out).toContain('Boards: none yet');
 
     const second = await terminal()('start', '--no-open', '--json');
-    expect(second.code).toBe(0);
+    ended(second);
     expect(asked).toHaveLength(1);
     expect(json(second).project.created).toBe(false);
 
     // And with no terminal at all (a pipe) it never asks: it makes no board and moves on.
     const piped = await person(repo.dir, 'start', '--no-open', '--json');
-    expect(piped.code).toBe(0);
+    ended(piped);
     expect(json(piped).boards.all).toEqual([]);
   }, 120_000);
 
@@ -430,7 +437,7 @@ describe('otea start', () => {
 
       const started = await cli()('start', '--no-open', '--port', '0');
 
-      expect(started.code).toBe(0);
+      ended(started);
       expect(asked).toHaveLength(1);
       const question = asked[0] ?? '';
       expect(question).toMatch(/1\) changes\s+code: /);
@@ -445,7 +452,7 @@ describe('otea start', () => {
     it('takes the default on Enter, only after it was shown: changes in a git repo, to-dos elsewhere', async () => {
       const inRepo = typing('');
       const started = await inRepo.cli()('start', '--no-open', '--port', '0');
-      expect(started.code).toBe(0);
+      ended(started);
       expect(inRepo.asked[0]).toContain('(default)');
       expect(made(started)).toEqual(['Changes']);
 
@@ -453,7 +460,7 @@ describe('otea start', () => {
       folders.push(folder);
       const outside = typing('');
       const plain = await outside.cli(folder)('start', '--no-open');
-      expect(plain.code).toBe(0);
+      ended(plain);
       expect(outside.asked[0]).toMatch(/2\) todos.*\(default\)/);
       expect(made(plain)).toEqual(['To-dos']);
     }, 120_000);
@@ -465,7 +472,7 @@ describe('otea start', () => {
 
         const started = await cli()('start', '--no-open', '--port', '0');
 
-        expect(started.code).toBe(0);
+        ended(started);
         expect(started.out).toContain('Project: set up');
         expect(made(started)).toEqual([]);
       },
@@ -479,7 +486,7 @@ describe('otea start', () => {
 
       const result = await interrupted('start', '--no-open', '--port', '0');
 
-      expect(result.code).toBe(130);
+      ended(result, 130);
       expect(result.err).toContain('nothing was made');
       expect((await cliAt(repo.dir)('projects', 'current')).code).not.toBe(0);
       expect(readServeFile(home())).toBeUndefined();
@@ -498,7 +505,7 @@ describe('otea start', () => {
 
         const started = await cli()('start', '--no-open', '--port', '0', ...extra);
 
-        expect(started.code).toBe(0);
+        ended(started);
         expect(asked).toEqual([]);
         expect(made(started)).toEqual(boards);
       },
@@ -512,12 +519,12 @@ describe('otea start', () => {
       const { asked, cli } = typing('1');
 
       const started = await cli(folder)('start', '--no-open', '--port', '0', '--yes');
-      expect(started.code).toBe(0);
+      ended(started);
       expect(made(started)).toEqual(['To-dos']);
 
       for (const clash of [['--yes'], ['--template', 'todos']]) {
         const refused = await cli()('start', '--no-open', '--no-board', ...clash);
-        expect(refused.code).toBe(2);
+        ended(refused, 2);
         expect(refused.err).toContain('--no-board');
       }
       expect(asked).toEqual([]);

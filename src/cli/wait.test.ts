@@ -631,7 +631,16 @@ describe('wait', () => {
       // Linux), which never ends, so it never stops.
       await until(listening, 30_000);
       parent.kill();
-      await until(() => existsSync(log) && readFileSync(log, 'utf8').includes('Stopped'), 20_000);
+      // If it goes on waiting, say what it wrote and what runs under the two ids now: an ended
+      // starter whose id another process took reads apart from a wait that was only slow.
+      await until(
+        () => existsSync(log) && readFileSync(log, 'utf8').includes('Stopped'),
+        20_000,
+      ).catch(() => {
+        throw new Error(
+          `the wait did not stop: it wrote ${JSON.stringify(readFileSync(log, 'utf8'))}; its starter's id ${parent.pid} answers: ${processAlive(parent.pid as number)}; its own id ${pid} answers: ${processAlive(pid)}`,
+        );
+      });
       const said = readFileSync(log, 'utf8');
       expect(said).toContain('Stopped waiting: the session that started it ended');
       expect(said).toContain('from a shell that stays open');
