@@ -16,6 +16,40 @@ describe('the pace of the assistant’s words', () => {
     expect(ms).toBeLessThan(4_000);
   });
 
+  // Frames of 16 ms over words that come a piece every 40 ms.
+  it.each([400, 600, 1500])('stays at most 300 ms behind words that come at %i a second', (pace) => {
+    const whole = 'palabra '.repeat(2_000);
+    const got: number[] = [];
+    let seen = 0;
+    for (let ms = 16; ms <= 5_000; ms += 16) {
+      const come = Math.min(whole.length, Math.floor(ms / 40) * ((pace * 40) / 1000));
+      got.push(come);
+      seen = writtenAfter(whole.slice(0, come), seen, 16);
+      const before = got[got.length - 1 - Math.floor(300 / 16)];
+      if (before !== undefined) expect(seen).toBeGreaterThanOrEqual(before);
+    }
+  });
+
+  it('writes a burst of 6,000 characters in about a second and a half, a line or two a frame', () => {
+    const text = 'palabra '.repeat(750);
+    let seen = 0;
+    let ms = 0;
+    while (seen < text.length && ms < 60_000) {
+      const next = writtenAfter(text, seen, 16);
+      expect(next - seen).toBeLessThan(120);
+      seen = next;
+      ms += 16;
+    }
+    expect(ms).toBeLessThanOrEqual(1_700);
+  });
+
+  it('finishes what is left within 250 ms once the turn is over', () => {
+    const text = 'palabra '.repeat(60);
+    let seen = 0;
+    for (let ms = 16; ms <= 250; ms += 16) seen = writtenAfter(text, seen, 16, true);
+    expect(seen).toBe(text.length);
+  });
+
   it('passes over the code of a diagram once it is whole', () => {
     const text = 'Así:\n\n```mermaid\nflowchart LR\n  a --> b\n```\n\nListo.';
     expect(writtenAfter(text, 6, 40)).toBeGreaterThanOrEqual(text.indexOf('\n```\n') + 4);
