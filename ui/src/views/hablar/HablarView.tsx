@@ -70,6 +70,7 @@ import { ConnectStrip } from './Away.tsx';
 import { useBandeja } from './Bandeja.tsx';
 import { Composer } from './Composer.tsx';
 import { NEAR_BOTTOM, watchFoot } from './foot-watch.ts';
+import { forgetSend, heardOf, isUnsent, useOutbox, withOutgoing } from './outbox.ts';
 import { SidesSwitch } from './SidesSwitch.tsx';
 import { StatusLine } from './StatusLine.tsx';
 import { TeEspera } from './TeEspera.tsx';
@@ -291,14 +292,32 @@ export function HablarView({
   const page = useTopicPage(opened, limit, again, reach);
   const inTopic = opened !== undefined;
   const topicRead = inTopic && page.status === 'ready' ? page.value : undefined;
-  // The messages the thread draws: the whole conversation's, or only the open topic's.
-  const messages = inTopic
+  // The messages the thread draws: the whole conversation's, or only the open topic's, and the
+  // person's own on their way (outbox.ts).
+  const loaded = inTopic
     ? topicRead?.messages
     : convo.status === 'ready'
       ? convo.messages
       : undefined;
+  const outbox = useOutbox();
+  const project = app.project?.id ?? '';
+  const messages = useMemo(
+    () => (loaded ? withOutgoing(loaded, outbox, project, opened) : undefined),
+    [loaded, outbox, project, opened],
+  );
+  useEffect(() => {
+    if (loaded) heardOf(new Set(loaded.map(({ id }) => id)));
+  }, [loaded]);
   const turns = useMemo(() => turnsOf(messages ?? [], app.feed), [messages, app.feed]);
-  const rows = useMemo(() => rowsOf(messages ?? [], turns), [messages, turns]);
+  // Otea holds the assistant.
+  const direct = app.assistantLink?.mode === 'direct';
+  const rows = useMemo(() => rowsOf(messages ?? [], turns, direct), [messages, turns, direct]);
+  // The newest message the conversation is known to hold.
+  const newest = Math.max(
+    0,
+    ...(convo.status === 'ready' ? convo.messages : []).map(({ id }) => id),
+    ...outbox.flatMap((each) => (each.project === project && each.id ? [each.id] : [])),
+  );
   // What the assistant works on is judged over the whole conversation, whatever page is open; a topic
   // shows it only when the message it works on stands in that topic, so it never says what is false.
   const wholeTurns = useMemo(
@@ -623,6 +642,42 @@ export function HablarView({
     setAgain((n) => n + 1);
     if (convo.status === 'ready') convo.reload();
   }, [convo]);
+  // The answer being written never stands before the message it answers: one not read yet (sent from
+  // the phone, or another tab) is read at once, and the row is drawn once a read begun since has
+  // answered, whatever it holds.
+  const sought = useRef<{ turn: string; asked: number }>(undefined);
+  const behind =
+    convo.status === 'ready' && live !== null && live.answers.some((id) => id > newest)
+      ? live.id
+      : undefined;
+  if (convo.status === 'ready' && behind !== undefined && sought.current?.turn !== behind)
+    sought.current = { turn: behind, asked: convo.asked() };
+  const unread =
+    convo.status === 'ready' && behind !== undefined && convo.read <= (sought.current?.asked ?? 0)
+      ? behind
+      : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each turn that waits
+  useEffect(() => {
+    if (unread !== undefined) reloadAll();
+  }, [unread]);
+  // One the server has under its key, without saying which: a read begun since says what there is,
+  // and what none holds is not drawn any more.
+  const checking = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (convo.status !== 'ready') return;
+    for (const each of outbox) {
+      if (each.state !== 'arrived' || each.project !== project) continue;
+      const asked = checking.current.get(each.key);
+      if (asked === undefined) {
+        checking.current.set(each.key, convo.asked());
+        reloadAll();
+      } else if (
+        convo.read > asked &&
+        messages?.some(({ rowKey, id }) => rowKey === each.key && isUnsent(id))
+      )
+        forgetSend(each.key);
+    }
+  }, [outbox, convo, project, messages, reloadAll]);
   const openTopic = useCallback(
     (id: string, at?: number) => {
       opener.current =
@@ -1196,6 +1251,7 @@ export function HablarView({
                       noteAsks={inTopic ? [] : noteAsks}
                       onNoteAnswered={notes.reload}
                       litAsk={litAsk}
+                      unread={unread}
                       quiet={inTopic}
                       extras={extras}
                       scroller={scroller}
@@ -1237,8 +1293,12 @@ export function HablarView({
                   })}
               cite={cited ? { id: cited.id, text: cited.text } : undefined}
               onUncite={() => setCited(undefined)}
+              newest={newest}
+              // What you just said is where you are now: the page follows it to the foot.
+              onSending={() => {
+                near.current = true;
+              }}
               onSent={(sent) => {
-                // What you just said is where you are now: the page follows it to the foot.
                 near.current = true;
                 // Only what went with the message is cleared: a topic or a quote chosen while it was on
                 // its way is the next message's.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchConversation } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import {
@@ -37,6 +37,10 @@ export type ConversationState =
       reload: () => void;
       corrected: (root: number, kind: MessageKind) => void;
       uncorrected: (root: number) => void;
+      // Which read this is (they are numbered as they are asked), and the number of the last one
+      // asked: a read past that number began after now, and holds what the server had by then.
+      read: number;
+      asked: () => number;
     };
 
 // The conversation as the page reads it: the newest messages, kept fresh with the desk's live
@@ -50,7 +54,13 @@ export function useConversation(): ConversationState {
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [earlierFailed, setEarlierFailed] = useState(false);
   const [kinds, setKinds] = useState<ReadonlyMap<number, MessageKind>>(new Map());
-  const load = useCallback((signal: AbortSignal) => fetchConversation({ limit: PAGE }, signal), []);
+  const reads = useRef(0);
+  const load = useCallback(async (signal: AbortSignal) => {
+    reads.current += 1;
+    const read = reads.current;
+    return { ...(await fetchConversation({ limit: PAGE }, signal)), read };
+  }, []);
+  const asked = useCallback(() => reads.current, []);
   // A send or a tap reads again at once (`bump`); the project's own changes follow the throttle.
   const remote = useRemote(load, useThrottled(app.version, READ_MS) + bump, app.connection);
   const view = remote.status === 'ready' ? remote.value : undefined;
@@ -122,6 +132,8 @@ export function useConversation(): ConversationState {
     loadingEarlier,
     earlierFailed,
     loadEarlier,
+    read: view.read,
+    asked,
     reload: () => setBump((n) => n + 1),
     corrected: (root, kind) => setKinds((was) => new Map(was).set(root, kind)),
     uncorrected: (root) =>

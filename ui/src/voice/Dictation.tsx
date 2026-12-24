@@ -344,20 +344,10 @@ export function useDictation({
   // the box are still to come it first ends the listening and waits a moment for them.
   const [due, setDue] = useState(0);
   const send = useRef<(() => unknown) | null>(null);
-  // The last send went without waiting for all its words.
-  const short = useRef(false);
-  // What a box that was not emptied yet holds beyond what it sent: after a send that did not wait,
-  // only the words that came since.
-  const unsent = (now: string, sent: string): string => {
-    const added = short.current && now.startsWith(sent) ? now.slice(sent.length) : null;
-    if (added === null || !(/^\s/.test(added) || /\s$/.test(sent))) return now;
-    return added.trimStart();
-  };
   const sends = (now: () => unknown) => {
     send.current = now;
     return () => {
       if (closing) return;
-      short.current = false;
       // What was said for this box and is not in it yet, whichever drawing of it heard it: a box
       // opened again is the same box.
       const owed = loaded?.dictation().unwritten();
@@ -370,10 +360,7 @@ export function useDictation({
         }
         const release = ours ? loaded?.dictation().releaser() : undefined;
         // Sent with what was provisional: the words still to be written are only those after it.
-        if (send.current?.() !== false && release) {
-          release();
-          short.current = true;
-        }
+        if (send.current?.() !== false) release?.();
         return;
       }
       setClosing(true);
@@ -422,8 +409,7 @@ export function useDictation({
     if (waiting.box !== here.current.key || !seated(id, waiting.box)) return leftUnsent();
     unask();
     // It goes with what is seen: the words still to come are no part of it.
-    short.current = waiting.late === true;
-    if (send.current?.() !== false && short.current) waiting.release();
+    if (send.current?.() !== false && waiting.late === true) waiting.release();
   }, [due]);
 
   const live = state.kind === 'listening';
@@ -495,5 +481,5 @@ export function useDictation({
     </VoiceSeat>
   ) : null;
 
-  return { supported, listening, closing, button, box, cancel, sends, unsent };
+  return { supported, listening, closing, button, box, cancel, sends };
 }

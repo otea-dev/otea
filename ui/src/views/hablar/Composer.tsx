@@ -51,6 +51,16 @@ import {
   permissionWords,
   useChoice,
 } from './LinkBox.tsx';
+import {
+  cutOff,
+  giveBack,
+  joinWords,
+  landed,
+  onItsWay,
+  refused,
+  sendOff,
+  useOutbox,
+} from './outbox.ts';
 
 // Where you write to your assistant: the words, files to attach (picked, pasted or dropped, the
 // way a new item takes them), three suggestions to start from, and Enviar. Dictation is Otea's own,
@@ -123,6 +133,8 @@ export function Composer({
   blocked = false,
   carry,
   waiting = false,
+  newest = 0,
+  onSending,
 }: {
   // Said when a send lands, with the topic and the quote it carried: what the person chose while it
   // was on its way is not the sent one's to clear.
@@ -152,6 +164,10 @@ export function Composer({
   carry?: { current: ((from: string, to: string) => void) | null };
   // A message of the person's still has no answer.
   waiting?: boolean;
+  // The newest message the page has: what is sent now comes after it.
+  newest?: number;
+  // Said as a send goes: its message stands in the thread from now on (outbox.ts).
+  onSending?: () => void;
 }) {
   const app = useApp();
   // Where Otea holds the assistant, the box also sets it and stops it.
@@ -203,7 +219,12 @@ export function Composer({
     return () => window.removeEventListener(GUIDE_FILL, refill);
   }, [place]);
   const [byPlace, setByPlace] = useState<Record<string, FileDraft[]>>({});
-  const drafts = byPlace[place] ?? [];
+  // The sends of this project under way or ended (outbox.ts). Their files stay in the box, and so
+  // on the device, out of sight until they end.
+  const outbox = useOutbox();
+  const mine = outbox.filter((each) => each.project === project);
+  const gone = new Set(mine.flatMap((each) => (each.state === 'failed' ? [] : each.files)));
+  const drafts = (byPlace[place] ?? []).filter(({ key }) => !gone.has(key));
   const setDrafts = (change: (was: FileDraft[]) => FileDraft[]) =>
     setByPlace((was) => ({ ...was, [place]: change(was[place] ?? []) }));
   // Kept on the device beside the words, until they are sent or taken off.
@@ -215,13 +236,26 @@ export function Composer({
     change: (at, to) => setByPlace((was) => ({ ...was, [at]: to(was[at] ?? []) })),
   });
   // Sending and its failure belong to the place that sent: a failure in one topic is no error in
-  // another, and it says itself when its place opens again, with its words still there.
-  const [busyBy, setBusyBy] = useState<Record<string, boolean>>({});
+  // another, and it says itself when its place opens again, with its words back there.
   const [errorBy, setErrorBy] = useState<Record<string, string | null>>({});
-  const busy = busyBy[place] === true;
+  const busy = mine.some((each) => each.place === place && each.state === 'sending');
   const error = errorBy[place] ?? null;
-  const setBusy = (on: boolean) => setBusyBy((was) => ({ ...was, [place]: on }));
   const setError = (message: string | null) => setErrorBy((was) => ({ ...was, [place]: message }));
+  // A send that did not go gives its words back to its box, before anything written meanwhile.
+  useLayoutEffect(() => {
+    for (const each of outbox) {
+      if (each.project !== project || each.place !== place || each.state !== 'failed') continue;
+      setText((now) => joinWords(each.words, now));
+      setErrorBy((was) => ({ ...was, [place]: each.error ?? '' }));
+      giveBack(each.key);
+    }
+  }, [outbox, project, place]);
+  // The words of a send that a reload cut off come back too.
+  useEffect(() => {
+    if (project === '') return;
+    const lost = cutOff(project, place);
+    if (lost.length > 0) setText((now) => joinWords(...lost, now));
+  }, [project, place]);
   const [over, setOver] = useState(false);
   // A phone's page keeps what the box offers (attach, pick up a topic, jot an idea, the suggestions)
   // in one menu behind the «+»: this is whether it is open. The desk and an open topic show them
@@ -407,13 +441,36 @@ export function Composer({
     const sentProject = app.project?.id;
     const sentPlace = place;
     const key = attemptKey(sentProject, sendBox(sentPlace), sig);
-    const sentDraftAt = draftAt;
     const sentText = text;
     const sentKeys = new Set(drafts.map((draft) => draft.key));
     sentAt.current = performance.now();
-    setBusy(true);
     setError(null);
     const files = drafts.map(({ file }) => file);
+    // The message stands in the thread and the box is free for the next one as it is pressed; the
+    // server's answer only takes its place, or gives everything back.
+    sendOff({
+      key,
+      project,
+      place: sentPlace,
+      words: sentText,
+      files: [...sentKeys],
+      after: newest,
+      message: onItsWay(key, {
+        text: words,
+        files,
+        at: new Date(Date.now() + (app.skew ?? 0)).toISOString(),
+        context,
+        topic: topic?.id,
+        cites: cite?.id,
+      }),
+    });
+    setText('');
+    setMenu(false);
+    onSending?.();
+    // On the desk the next message is typed at once. On a touch device the keyboard that stayed up
+    // covered the nav and the composer: it goes away, and a tap on the field brings it back.
+    if (touch()) field.current?.blur();
+    else field.current?.focus();
     // A file that can no longer be read (moved, deleted, a photo the phone took back) makes the
     // browser refuse the whole send, which reads as the server being down: it is named instead
     // (D-2abb67).
@@ -445,29 +502,15 @@ export function Composer({
           // The message always goes in; what was left out of it (a topic or a quote that is gone, a
           // joined topic followed) is said, briefly, in Otea's own words.
           for (const note of sent.noteCodes ?? []) toast({ msg: noteWords(note) });
-          // Only what was sent goes: words or files added while it was on its way stay, and are
-          // the next send, under a key of their own.
-          if (nowAt.current.place === sentPlace && nowAt.current.project === project) {
-            setText((now) => (now === sentText ? '' : voice.unsent(now, sentText)));
-          } else if (readDraft(draftStore(), sentDraftAt) === sentText) {
-            // Another place is open now: the draft of the one that sent goes, if it is still what was sent.
-            keepDraft(draftStore(), sentDraftAt, '');
-          }
+          // Only what was sent goes: files added while it was on its way stay, and are the next
+          // send, under a key of their own.
           setDrafts((now) => now.filter((draft) => !sentKeys.has(draft.key)));
           sentFiles([...sentKeys]);
-          setBusy(false);
-          setMenu(false);
+          landed(key, 'id' in sent ? sent : undefined);
           onSent({ topic: topic?.id, cites: cite?.id });
-          // On the desk the next message is typed at once. On a touch device the keyboard that
-          // stayed up covered the nav and the composer: it goes away, and a tap on the field brings
-          // it back.
-          if (nowAt.current.place !== sentPlace) return;
-          if (touch()) field.current?.blur();
-          else field.current?.focus();
         },
         (failure: unknown) => {
-          setBusy(false);
-          setError(failure instanceof Error ? failure.message : String(failure));
+          refused(key, failure instanceof Error ? failure.message : String(failure));
         },
       );
   };

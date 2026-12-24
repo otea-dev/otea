@@ -25,12 +25,12 @@ const isMarkdown = (file: MessageFile): boolean =>
 // read; `failed` when it cannot be, and the download is still there.
 function useFileText(file: MessageFile | null): string | 'loading' | 'failed' {
   const [state, setState] = useState<string | 'loading' | 'failed'>('loading');
-  const id = file?.id;
+  const url = file === null ? undefined : urlOf(file);
   useEffect(() => {
-    if (id === undefined) return;
+    if (url === undefined) return;
     setState('loading');
     const controller = new AbortController();
-    fetch(attachmentUrl(id), { signal: controller.signal })
+    fetch(url, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error(`GET failed with ${response.status}`);
         return response.text();
@@ -39,9 +39,15 @@ function useFileText(file: MessageFile | null): string | 'loading' | 'failed' {
         if (!controller.signal.aborted) setState('failed');
       });
     return () => controller.abort();
-  }, [id]);
+  }, [url]);
   return state;
 }
+
+// Where a file is shown from: what the page holds of one it sent, else the server.
+const urlOf = (file: MessageFile): string => file.url ?? attachmentUrl(file.id);
+
+// The same file whether it is on its way or the server has it: its element stays.
+const keyOf = (file: MessageFile): string => file.url ?? String(file.id);
 
 function Chip({ file, onOpen }: { file: MessageFile; onOpen?: () => void }) {
   const body = (
@@ -66,7 +72,7 @@ function Chip({ file, onOpen }: { file: MessageFile; onOpen?: () => void }) {
   ) : (
     <a
       className="hb-file"
-      href={attachmentUrl(file.id)}
+      href={urlOf(file)}
       download={file.name}
       aria-label={t('hablar.file', { name: file.name })}
     >
@@ -95,7 +101,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
         if (!isPicture(file)) {
           return (
             <Chip
-              key={file.id}
+              key={keyOf(file)}
               file={file}
               {...(isMarkdown(file) ? { onOpen: () => show(file) } : {})}
             />
@@ -106,7 +112,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
         const label = t('hablar.picture', { name: file.name });
         const picture = (
           <button
-            key={file.id}
+            key={keyOf(file)}
             type="button"
             className="hb-pic"
             data-part={part ? '' : undefined}
@@ -114,7 +120,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
             onClick={() => show(file)}
           >
             <StoredPicture
-              src={attachmentUrl(file.id)}
+              src={urlOf(file)}
               alt={file.name}
               loading="lazy"
               style={part ? { objectPosition: `50% ${part.position}%` } : undefined}
@@ -124,7 +130,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
         );
         // What the person marked on it is read beneath it.
         return file.marks ? (
-          <div key={file.id} className="hb-marked">
+          <div key={keyOf(file)} className="hb-marked">
             {picture}
             <MarkNotes marks={file.marks} name={file.name} />
           </div>
@@ -144,7 +150,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
           <div
             className={shown.marks && shown.marks.h > shown.marks.w * 2.5 ? 'hb-tall' : undefined}
           >
-            <StoredPicture src={attachmentUrl(shown.id)} alt={shown.name} data-i />
+            <StoredPicture src={urlOf(shown)} alt={shown.name} data-i />
           </div>
         ) : null}
         {shown?.marks && !reading ? <MarkNotes marks={shown.marks} name={shown.name} /> : null}
@@ -167,7 +173,7 @@ export function Attachments({ files }: { files: readonly MessageFile[] }) {
             {t('common.close')}
           </button>
           {shown && reading ? (
-            <a className="btn quiet" href={attachmentUrl(shown.id)} download={shown.name} data-i>
+            <a className="btn quiet" href={urlOf(shown)} download={shown.name} data-i>
               {t('evidence.download')}
             </a>
           ) : null}
