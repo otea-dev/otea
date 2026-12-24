@@ -129,6 +129,14 @@ type Props = {
   onRenamed: (target: Target, label: string | undefined) => void;
   onAddBox: (at: Point) => void;
   onZoom: (percent: number) => void;
+  // The three below are for the website's playground: without them the canvas is the app's.
+  // An end of a shaped arrow dragged onto another box asks to reach that one.
+  onReconnect?: ((edge: string, end: 'from' | 'to', node: string) => void) | undefined;
+  // What comes over the drawing is made room for, however the view stands (the app does it only on the
+  // desk, and only where fitting left the view).
+  fitRoom?: boolean | undefined;
+  // Drawn in the world, over the diagram: it pans and zooms with it.
+  overlay?: React.ReactNode;
 };
 
 type Gesture = {
@@ -148,6 +156,7 @@ type Gesture = {
       trace: Trace;
       hand: Hand | undefined;
       next?: Hand | undefined;
+      over?: string | undefined;
     }
 );
 
@@ -204,6 +213,9 @@ export function DiagramCanvas({
   shapeable,
   onHand,
   onRefused,
+  onReconnect,
+  fitRoom,
+  overlay,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -583,18 +595,69 @@ export function DiagramCanvas({
     };
   }, [apply, fitted_, opening]);
 
+  const selected = useRef(selection);
+  selected.current = selection;
+  const onStage = useRef({ boxes, routes });
+  onStage.current = { boxes, routes };
+  // `fitRoom`: a view the camera chose is fitted into what is left, when some of the drawing would be under
+  // what came; one the person set only slides, as little as shows what is chosen.
+  const makeRoom = useCallback(
+    (grew: boolean) => {
+      const v = view.current;
+      const i = insetNow.current;
+      const clear = (r: Rect) =>
+        r.x * v.k + v.x >= i.left - 1 &&
+        (r.x + r.w) * v.k + v.x <= size.current.w - i.right + 1 &&
+        r.y * v.k + v.y >= i.top - 1 &&
+        (r.y + r.h) * v.k + v.y <= size.current.h - i.bottom + 1;
+      if (fitted.current || opened.current) {
+        if (grew && clear(allNow.current)) return;
+        opened.current = false;
+        fitted.current = true;
+        flyTo(fitted_(), 440);
+        return;
+      }
+      if (!grew) return;
+      const chosen = union(
+        [...selected.current].flatMap((key) => {
+          if (key.startsWith('n:')) return onStage.current.boxes.get(key.slice(2)) ?? [];
+          const points = onStage.current.routes.get(key.slice(2))?.points ?? [];
+          return points.map((p) => ({ ...p, w: 0, h: 0 }));
+        }),
+      );
+      if (!chosen || clear(chosen)) return;
+      const slide = (from: number, long: number, lo: number, hi: number) =>
+        from < lo ? lo - from : from + long > hi ? Math.max(lo - from, hi - from - long) : 0;
+      const dx = slide(chosen.x * v.k + v.x, chosen.w * v.k, i.left, size.current.w - i.right);
+      const dy = slide(chosen.y * v.k + v.y, chosen.h * v.k, i.top, size.current.h - i.bottom);
+      flyTo({ k: v.k, x: v.x + dx, y: v.y + dy }, 440);
+    },
+    [flyTo, fitted_],
+  );
+
   // A list, a card or the bar of changes came or went: still fitted, it makes room.
   const room = `${inset.top} ${inset.right} ${inset.bottom} ${inset.left}`;
-  const roomed = useRef(room);
+  const roomed = useRef({ room, inset });
   useEffect(() => {
-    if (roomed.current === room) return;
-    roomed.current = room;
+    const was = roomed.current;
+    if (was.room === room) return;
+    const i = insetNow.current;
+    roomed.current = { room, inset: i };
+    if (fitRoom) {
+      makeRoom(
+        i.top > was.inset.top ||
+          i.right > was.inset.right ||
+          i.bottom > was.inset.bottom ||
+          i.left > was.inset.left,
+      );
+      return;
+    }
     if (!desk.current || !fitted.current) return;
     const to = fitted_();
     // Never shrunk past reading to make room: what is chosen is brought clear by a slide instead.
     if (to.k >= Math.min(view.current.k, OPENS)) flyTo(to, 440);
     else fitted.current = false;
-  }, [room, flyTo, fitted_]);
+  }, [room, flyTo, fitted_, fitRoom, makeRoom]);
 
   // The map is drawn again: its frame is written again.
   useLayoutEffect(() => {
@@ -914,6 +977,11 @@ export function DiagramCanvas({
     else if (g.t === 'shape') {
       const k = view.current.k;
       g.next = shaped(g, toWorld(view.current, at), { x: dx / k, y: dy / k }, e.altKey);
+      // An end over another box asks to reach it instead.
+      const end = onReconnect && g.grip.t === 'end' ? g.grip.end : undefined;
+      const hit = end ? boxAt(e) : undefined;
+      g.over = hit && hit !== edges.find((x) => x.id === g.id)?.[end ?? 'from'] ? hit : undefined;
+      if (onReconnect) mark('.dl-box', 'data-id', g.over, 'data-target');
       if (g.next) setDraft({ id: g.id, hand: g.next });
     } else if (g.t === 'drag') {
       const k = view.current.k;
@@ -1025,7 +1093,9 @@ export function DiagramCanvas({
     if (!g) return;
     if (g.t === 'shape' && g.moved) {
       setDraft(undefined);
-      if (g.next) onHand?.(g.id, g.next);
+      const to = g.grip.t === 'end' ? g.grip.end : undefined;
+      if (g.over && to) onReconnect?.(g.id, to, g.over);
+      else if (g.next) onHand?.(g.id, g.next);
       // Shaped by its line, it is the arrow in hand from then on.
       if (!selection.has(keyOf({ edge: g.id }))) onSelect(new Set([keyOf({ edge: g.id })]));
       return;
@@ -1308,6 +1378,7 @@ export function DiagramCanvas({
           <path ref={over} className="dl-drawing" />
           <rect ref={marquee} className="dl-marquee" width="0" rx="8" />
         </svg>
+        {overlay}
         {grips()}
         {renamingEdge && renameRoute ? (
           <input
