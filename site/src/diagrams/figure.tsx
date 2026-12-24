@@ -294,7 +294,7 @@ function Figure() {
   useEffect(() => {
     for (const el of host.current?.querySelectorAll('.dl-edge[tabindex="0"]') ?? []) {
       el.setAttribute('tabindex', '-1');
-      el.removeAttribute('role');
+      el.setAttribute('role', 'img'); // it keeps its name, and is no control here
       el.removeAttribute('aria-pressed');
     }
   });

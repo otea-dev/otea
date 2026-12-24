@@ -1,7 +1,7 @@
 ---
 // The foot of the site's own pages (the home, «Diagramas», privacy): the project's links, where the name
 // comes from and the signature. The docs keep Starlight's foot with the privacy row (DocsFooter.astro).
-import { docsBase, type Lang, repo, words } from '../i18n';
+import { diagramsBase, docsBase, type Lang, repo, words } from '../i18n';
 import { links } from '../page';
 import Signature from './Signature.astro';
 
@@ -11,6 +11,8 @@ interface Props {
 const { lang } = Astro.props;
 const w = words[lang];
 const list = [
+  // first: on a phone the header has no room for it
+  [w['head.diagrams'], diagramsBase[lang]],
   [w['head.docs'], docsBase[lang]],
   [w['head.github'], repo],
   [w['foot.changes'], links.changelog],

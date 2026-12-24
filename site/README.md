@@ -27,3 +27,9 @@ npm --prefix site run pictures -- <kit folder>
 
 A language whose kit is incomplete stops it; `--fallback es` shows that language's page the Spanish
 pictures instead. Nothing fails when the pictures are older than the UI: the site shows the app as it was.
+
+## Fonts
+
+The site's own pages load Newsreader and Schibsted Grotesk cut to what they write (`src/fonts/`, committed;
+a third of the weight of the whole files, which are still there for any other character). `npm --prefix site
+run fonts` writes them again. The docs load the whole files.

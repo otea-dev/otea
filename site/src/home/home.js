@@ -74,6 +74,8 @@
     return `${d}L${end[0]} ${end[1]}`;
   };
   const drawing = (host) => {
+    // an arrow keeps the name the canvas gave it, and is no control here
+    for (const arrow of $$(host, '.dl-edge[aria-label]')) arrow.setAttribute('role', 'img');
     const boxes = {};
     for (const el of $$(host, '.dl-box')) {
       const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(el.style.transform);
@@ -1673,10 +1675,13 @@
     wake();
   });
   addEventListener('load', () => {
+    root.classList.add('loaded');
     layout();
     toHash();
     wake();
-    // decode what the next scenes show before the reader gets there
+    // On the stage every scene stands over the others: decode what the next ones show before the reader gets
+    // there. A phone takes each picture as the reader comes near it, and no sooner.
+    if (env.mode !== 'stage') return;
     const soon = window.requestIdleCallback ?? ((f) => setTimeout(f, 300));
     soon(() => {
       for (const img of $$(document, 'img')) {

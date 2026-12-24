@@ -6,6 +6,8 @@ import '@fontsource-variable/newsreader/opsz.css';
 import '@fontsource-variable/newsreader/opsz-italic.css';
 import '@fontsource-variable/schibsted-grotesk/wght.css';
 import '@fontsource/dm-mono/400.css';
+// the same faces cut to what the pages write (scripts/cut-fonts.mjs): declared after, so they are taken first
+import '../fonts/fonts.css';
 import '../styles/front.css';
 import { beacon } from '../analytics';
 import SiteFooter from '../components/SiteFooter.astro';
@@ -66,6 +68,7 @@ const preview = new URL(`/preview-${lang}.jpg`, site);
         root.classList.add('js');
       })();
     </script>
+    <slot name="head" />
   </head>
   <body data-own-header={ownHeader ? '' : undefined}>
     <a class={skip.class ?? 'skip'} href={skip.href}>{skip.text}</a>

@@ -315,6 +315,7 @@
   font: 400 72px / 1.12 var(--serif);
   letter-spacing: -0.022em;
   text-align: center;
+  text-wrap: balance;
 }
 .p-route {
   position: absolute;
@@ -1205,6 +1206,11 @@
   /* biome-ignore lint/suspicious/noDuplicateProperties: the small viewport where the browser knows it */
   height: 100svh;
   overflow: hidden;
+}
+/* on a phone, until the page has loaded, the scenes past the first one are not laid out nor their pictures
+   asked for: the first one is not kept waiting behind them */
+:root[data-mode="hand"]:not(.loaded) .scene:not(.s-hero) .pin {
+  content-visibility: auto;
 }
 :root[data-mode="still"] .pin {
   position: relative;
