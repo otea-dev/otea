@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   actorLabel,
   ageLabel,
@@ -9,6 +9,8 @@ import {
   momentParts,
   relayOf,
 } from './format.ts';
+import { setLanguage } from './i18n/i18n.ts';
+import { dateWord } from './topics.ts';
 import type { ItemEvent } from './types.ts';
 
 const event = (type: string, data: Record<string, unknown>): ItemEvent => ({
@@ -167,6 +169,41 @@ describe('momentParts', () => {
       day: '2 Jan 2025',
       time: '09:05',
     });
+  });
+});
+
+// The date formatters are kept from one call to the next: what they say must still follow the zone
+// asked for, the page's language and the computer's own zone.
+describe('dates said one after another', () => {
+  const at = '2026-03-04T23:30:00.000Z';
+  const now = Date.parse('2026-10-31T18:00:00.000Z');
+  const own = process.env.TZ;
+  afterEach(() => {
+    setLanguage('en');
+    if (own === undefined) delete process.env.TZ;
+    else process.env.TZ = own;
+  });
+
+  it('follow the zone asked for and the language on screen', () => {
+    for (let twice = 0; twice < 2; twice++) {
+      expect(formatTime(at, 'UTC')).toBe('2026-03-04 23:30');
+      expect(formatTime(at, 'Asia/Tokyo')).toBe('2026-03-05 08:30');
+      expect(momentLabel('2026-01-04T10:00:00.000Z', now, 'UTC')).toBe('4 Jan, 10:00');
+      setLanguage('es');
+      expect(momentLabel('2026-01-04T10:00:00.000Z', now, 'UTC')).toBe('4 ene, 10:00');
+      expect(dateWord('2026-01-04T12:00:00.000Z', now)).toBe('4 ene');
+      setLanguage('en');
+      expect(dateWord('2026-01-04T12:00:00.000Z', now)).toBe('Jan 4');
+    }
+  });
+
+  it('follow the computer’s zone when it changes while the page is open', () => {
+    process.env.TZ = 'Asia/Tokyo';
+    expect(formatTime(at)).toBe('2026-03-05 08:30');
+    expect(dateWord(at, now)).toBe('Mar 5');
+    process.env.TZ = 'America/Argentina/Buenos_Aires';
+    expect(formatTime(at)).toBe('2026-03-04 20:30');
+    expect(dateWord(at, now)).toBe('Mar 4');
   });
 });
 
