@@ -23,7 +23,7 @@ export const live = {
   'live.perm.edits': 'Accept edits',
   'live.perm.edits.about': 'Edits without asking; asks about commands',
   'live.perm.auto': 'Auto',
-  'live.perm.auto.about': 'Works without asking and holds back what is risky',
+  'live.perm.auto.about': 'Works without asking; stops what is risky',
   'live.perm.full': 'Full access',
   'live.perm.full.about': 'Never asks or holds anything back',
   'live.perm.recommended': 'recommended',
