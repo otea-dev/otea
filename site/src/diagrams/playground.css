@@ -1,0 +1,97 @@
+/* What the playground takes from the site: its wordmark and its buttons. The tool keeps its own bar,
+   sizes and panels; the tokens, faces and theme are already the same. */
+
+/* the wordmark, drawn as in the site's header */
+.pg-brand {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px 0 8px;
+  font-size: 0;
+  line-height: 0;
+}
+.pg-brand svg.mark {
+  width: 56px;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  color: var(--ink);
+}
+.pg-brand .mark-dot {
+  fill: var(--you);
+  stroke: var(--sheet);
+  stroke-width: 34px;
+  transition: transform 0.7s var(--o-glide);
+}
+.pg-brand:hover .mark-dot {
+  transform: translate(-26px, 26px);
+}
+.pg-brand .mark-ring {
+  fill: none;
+}
+@media (max-width: 720px) {
+  .pg-brand {
+    height: 40px;
+    line-height: 0;
+  }
+  .pg-brand svg.mark {
+    width: 52px;
+  }
+}
+
+/* the theme button's sign, drawn and turned as in the site's header (../shared/site.css) */
+.pg-theme {
+  display: inline-grid;
+  place-items: center;
+}
+.pg-theme svg {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+}
+.pg-theme .disc,
+.pg-theme .rays,
+.pg-theme .bite {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  transition:
+    transform 0.7s var(--o-glide),
+    opacity 0.4s var(--o-settle);
+}
+.pg-theme .bite {
+  transform: translate(11px, -11px);
+}
+:root[data-theme="dark"] .pg-theme .bite {
+  transform: translate(0, 0);
+}
+:root[data-theme="dark"] .pg-theme .disc {
+  transform: scale(1.7);
+}
+:root[data-theme="dark"] .pg-theme .rays {
+  transform: rotate(-60deg) scale(0.5);
+  opacity: 0;
+}
+
+/* the buttons of the site: the same corners, weight and blue */
+.btn {
+  border-radius: 10px;
+  font-weight: 560;
+}
+.btn.quiet {
+  font-weight: 560;
+}
+.btn.primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--you), var(--ink) 12%);
+}
+.btn.text {
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-brand .mark-dot,
+  .pg-theme .disc,
+  .pg-theme .rays,
+  .pg-theme .bite {
+    transition: none;
+  }
+}

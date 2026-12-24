@@ -1,0 +1,68 @@
+---
+// The home: the journey in seven scenes (page.html, moved by home.js), the install block and the list of
+// what else there is. Its words are words/<language>.json; its pictures, the table and the drawings in
+// generated/, are written by «npm run pictures» (scripts/home-pictures.mjs) from a picture kit.
+import './home.css';
+import { base, type Lang, words } from '../i18n';
+import Page from '../layouts/Page.astro';
+import geometry from './generated/geometry.json';
+import pictures from './generated/pictures.json';
+import { renderHome, type Table } from './render';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const table = (pictures as unknown as Record<Lang, Table>)[lang];
+const urls = import.meta.glob<string>('./generated/img/**/*.webp', {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default',
+});
+const drawings = import.meta.glob<string>('./generated/canvas.*.js', {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default',
+});
+const w = words[lang];
+const said = Object.fromEntries(
+  Object.entries(w)
+    .filter(([key]) => key.startsWith('js.'))
+    .map(([key, value]) => [key.slice(3), value]),
+);
+const data = JSON.stringify({
+  T: said,
+  PICS: table.pictures,
+  GEO: (geometry as unknown as Record<Lang, unknown>)[table.source],
+}).replaceAll('<', '\\u003c');
+---
+
+<Page
+  lang={lang}
+  paths={base}
+  title={w['meta.title']}
+  description={w['meta.description']}
+  ownHeader
+  skip={{ href: '#instalar', text: w.skip }}
+>
+  <!-- how the scenes stand, said before the first paint: otherwise a phone lays them all on one screen,
+       fetches every picture at once and shows the first one only when they are all in -->
+  <script is:inline>
+    {
+      const narrow = matchMedia('(max-width: 760px), (max-aspect-ratio: 4/5)');
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.documentElement.dataset.mode = still ? 'still' : narrow.matches ? 'hand' : 'stage';
+      document.documentElement.classList.toggle('is-phone', narrow.matches);
+      window.OteaNarrow = narrow; // home.js reads the same one
+    }
+  </script>
+  <main><Fragment set:html={renderHome(lang, table, urls)} /></main>
+  <script is:inline set:html={`Object.assign(window,${data});`} />
+  <script is:inline defer src={drawings[`./generated/canvas.${table.source}.js`]}></script>
+</Page>
+
+<script>
+  import '../shell/kit.js';
+  import './home.js';
+</script>

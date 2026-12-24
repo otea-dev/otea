@@ -1,6 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
+import { hoverOnly } from '../ui/src/styles/hover-only.ts';
+import { appHover, diagramSeams } from './scripts/diagram-seams.mjs';
 import { englishOnlySlugs, onlyEnglish, sidebar } from './scripts/docs-source.mjs';
 import { englishFrames } from './scripts/english-frames.mjs';
 import { syncAssets } from './scripts/sync-assets.mjs';
@@ -22,8 +24,12 @@ const repoFiles = {
   },
 };
 
+// The app's code the site imports sits outside this package: its bare imports are this package's own copies,
+// so the build needs no install at the repo's root.
+const own = (name) => fileURLToPath(new URL(`./node_modules/${name}`, import.meta.url));
+
 // Spanish is the root language (/, /docs/), English lives under /en/ (/en/, /en/docs/).
-// The landing page is plain Astro (src/pages); /docs is Starlight (src/content/docs/docs, and
+// The home, «Diagramas» and privacy are plain Astro (src/pages); /docs is Starlight (src/content/docs/docs, and
 // src/content/docs/en/docs for English), generated from the repo's docs/ by
 // scripts/sync-docs.mjs. A page with a Spanish twin (docs/<page>.es.md) is Spanish; one without it
 // carries the English text under Starlight's fallback notice (src/starlightRoute.ts) and the
@@ -32,7 +38,7 @@ export default defineConfig({
   site: 'https://otea.lartweib.com',
   trailingSlash: 'always',
   build: { format: 'directory' },
-  // the dev toolbar never ships, but it shows inside the scenes' iframes in a preview
+  // the dev toolbar never ships, and it would be in the pictures the captures take of a dev server
   devToolbar: { enabled: false },
   // 4400 is the Otea app's own port, so the site must not use it.
   server: { port: 4600, host: '127.0.0.1' },
@@ -89,17 +95,19 @@ export default defineConfig({
       __ENGLISH_ONLY__: JSON.stringify(englishOnlySlugs()),
       __ONLY_ENGLISH_BADGE__: JSON.stringify(onlyEnglish),
     },
-    // The site imports the app's tokens, orb, curves and lane code from ../ui/src. That code sits outside
-    // this package, so its one bare import (react, in motion/reduced.ts) is pointed at this package's own
-    // copy: the build then needs no install at the repo's root.
+    // The site imports the app's tokens and its diagram canvas from ../ui/src and ../src/core
+    // (scripts/diagram-seams.mjs).
+    plugins: [diagramSeams()],
+    css: { postcss: { plugins: [appHover(hoverOnly)] } },
     resolve: {
       // react and react-dom are this package's own, for the app's files too (one copy: hooks need it)
       dedupe: ['react', 'react-dom'],
       alias: [
-        {
-          find: /^react$/,
-          replacement: fileURLToPath(new URL('./node_modules/react', import.meta.url)),
-        },
+        { find: /^react$/, replacement: own('react') },
+        { find: /^react\/(.*)$/, replacement: `${own('react')}/$1` },
+        { find: /^react-dom$/, replacement: own('react-dom') },
+        { find: /^react-dom\/(.*)$/, replacement: `${own('react-dom')}/$1` },
+        { find: /^@dagrejs\/dagre$/, replacement: own('@dagrejs/dagre') },
       ],
     },
     server: { fs: { allow: ['..'] } },

@@ -1,6 +1,6 @@
-// What the scene captures share (capture-talk.mjs, capture-phone.mjs): a project on a throwaway Otea home,
+// What the docs' screenshots (capture-docs-shots.mjs) are taken over: a project on a throwaway Otea home,
 // a real server over it (scripts/throwaway-desk.mjs), the real `otea` commands as a fictional agent runs them,
-// and the page of the desk read as the scenes play it. Nothing here touches the person's own ~/.otea.
+// and the page of the desk read from a browser. Nothing here touches the person's own ~/.otea.
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -187,11 +187,10 @@ export const LOCALES = {
   en: { locale: 'en-US', sys: 'en_US.UTF-8' },
 };
 
-// ── the one story the three scenes tell (talk, handoff, phone) ──
+// ── the story the screenshots are taken from ──
 // harbor-notes has three boards, in this order, and the same people everywhere: the assistant (it makes the
 // items from the person's message and never takes or hands one over); each board has its own agent that does
-// the work and delivers it. The item the handoff and the phone scenes follow is the one the talk scene makes on
-// the tasks board. scripts/story-frames.test.mjs checks the captured screens keep to this.
+// the work and delivers it.
 //
 // The names are what a reader at once takes for what they are: the assistant is called «the assistant» in the
 // reader's language, and each agent is named after the tool it runs in, the ones the hero mentions (the tasks

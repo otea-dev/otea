@@ -220,15 +220,14 @@ describe('the first steps', () => {
   };
 
   it('name the two buttons that give the assistant text, as the app says them', () => {
-    for (const [lang, readme, start, open, close] of [
-      ['en', 'README.md', 'docs/getting-started.md', '“', '”'],
-      ['es', 'README.es.md', 'docs/getting-started.es.md', '«', '»'],
+    for (const [lang, readme, start] of [
+      ['en', 'README.md', 'docs/getting-started.md'],
+      ['es', 'README.es.md', 'docs/getting-started.es.md'],
     ] as const) {
       const words = [button(lang, 'orb.connect'), button(lang, 'connect.s.2.copy')];
       for (const word of words) {
         expect(read(readme), readme).toContain(`**${word}**`);
         expect(read(start), start).toContain(`**${word}**`);
-        expect(read('site/src/page.ts'), 'site/src/page.ts').toContain(`${open}${word}${close}`);
       }
     }
   });

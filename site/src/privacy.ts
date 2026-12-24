@@ -2,9 +2,9 @@
 // (Truth first): it is static files on Cloudflare; it sets no cookies (the Cloudflare Web Analytics beacon included), loads
 // no tracker, font, image or script from another origin except that beacon (src/analytics.ts, production builds only), and
 // has no form; the only things it keeps in the browser are the light/dark choice (localStorage, key
-// starlight-theme) and, in sessionStorage, the page's scroll position (otea.scroll:<path>) and the docs' sidebar state and
-// scroll (Starlight's sl-sidebar-state, sl-sidebar-scroll); none is sent anywhere. (The bundle also reads a motion
-// preference from localStorage that this site never writes.) Its links go out to GitHub, npm and the sites
+// starlight-theme), the playground's drawing and that it was opened (localStorage, diagrams/playground/app) and,
+// in sessionStorage, the docs' sidebar state and scroll (Starlight's sl-sidebar-state, sl-sidebar-scroll); none is
+// sent anywhere. Its links go out to GitHub, npm and the sites
 // the docs name. If the site ever gains another analytics, a form or another third-party request, this page changes in the same commit.
 import type { Lang } from './i18n';
 
@@ -33,7 +33,7 @@ export const privacy: Record<Lang, Privacy> = {
         title: 'Qué recoge',
         body: [
           'No usa cookies, ni formularios, ni publicidad, ni rastreadores que te sigan entre sitios. Cuenta las visitas con Cloudflare Web Analytics: un pequeño script de Cloudflare (static.cloudflareinsights.com) informa de cada página que abres, del sitio del que vienes, de tu navegador, dispositivo y país, y de lo rápido que cargó. Cloudflare afirma que este servicio no sigue a cada visitante entre sitios. Aparte de ese script, no carga scripts, tipografías ni imágenes de otros sitios: todo sale de este mismo dominio.',
-          'Solo guarda en tu navegador, y nada de eso sale de él: si prefieres el tema claro o el oscuro (en el almacenamiento local) y, mientras la pestaña sigue abierta, hasta dónde bajaste en la página y cómo dejaste el menú lateral de la documentación (en el almacenamiento de sesión), para devolverte ahí si recargas.',
+          'Solo guarda en tu navegador, y nada de eso sale de él: si prefieres el tema claro o el oscuro; en Diagramas, el dibujo que estás haciendo y que ya abriste la página (en el almacenamiento local); y, mientras la pestaña sigue abierta, cómo dejaste el menú lateral de la documentación (en el almacenamiento de sesión), para devolverte ahí si recargas.',
         ],
       },
       {
@@ -68,7 +68,7 @@ export const privacy: Record<Lang, Privacy> = {
         title: 'What it collects',
         body: [
           'It uses no cookies, no forms, no ads and no trackers that follow you between sites. It counts visits with Cloudflare Web Analytics: a small script from Cloudflare (static.cloudflareinsights.com) reports each page you open, the site you came from, your browser, device and country, and how fast the page loaded. Cloudflare says this service does not track individual visitors across sites. Apart from that script, it loads no scripts, fonts or images from other sites: everything comes from this same domain.',
-          'It keeps only this in your browser, and none of it leaves it: whether you prefer the light or the dark theme (in local storage) and, while the tab stays open, how far down the page you were and how you left the docs’ side menu (in session storage), to put you back there if you reload.',
+          'It keeps only this in your browser, and none of it leaves it: whether you prefer the light or the dark theme; on Diagrams, the drawing you are making and that you have opened the page (in local storage); and, while the tab stays open, how you left the docs’ side menu (in session storage), to put you back there if you reload.',
         ],
       },
       {

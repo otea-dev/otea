@@ -11,7 +11,7 @@
       "**",
       "!.release-please-manifest.json",
       "!CHANGELOG.md",
-      "!site/src/scenes/*/frames"
+      "!site/src/home/generated"
     ]
   },
   "formatter": {

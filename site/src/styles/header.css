@@ -16,6 +16,21 @@
   white-space: nowrap;
 }
 
+/* «Diagramas», the site's other section */
+.tools .section {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 8px;
+  font: 500 14px / 1 var(--sans);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.tools .section:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
 /* the version: small, mono, quiet; a link to the releases */
 .tools .ver {
   display: inline-flex;
@@ -95,16 +110,6 @@
 .tools .ic-gh {
   fill: currentColor;
 }
-.tools .moon {
-  display: none;
-}
-:root[data-theme="dark"] .tools .sun {
-  display: none;
-}
-:root[data-theme="dark"] .tools .moon {
-  display: block;
-}
-
 /* the language pill: a well with a hairline, and under the current language a raised sheet that slides to the other
    (the sides never change places). Each link is a 44px-tall box over a 26px-tall pill. */
 .tools .langs {
@@ -186,8 +191,9 @@
   }
 }
 
-/* on a phone the version and GitHub are in the menu: the bar keeps the language pill and the theme */
+/* on a phone «Diagramas», the version and GitHub are in the menu: the bar keeps the language pill and the theme */
 @media (max-width: 599px) {
+  .tools .section,
   .tools .ver,
   .tools .gh {
     display: none;

@@ -1,0 +1,85 @@
+{
+  "format": 1,
+  "title": "Paying from a phone",
+  "zones": [
+    {
+      "id": "shop",
+      "label": "Harbor shop"
+    },
+    {
+      "id": "out",
+      "label": "Outside the shop"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "phone",
+      "label": "Phone",
+      "kind": "phone"
+    },
+    {
+      "id": "orders",
+      "label": "Orders",
+      "kind": "service",
+      "zone": "shop",
+      "description": "Keeps the order and asks for the charge"
+    },
+    {
+      "id": "mail",
+      "label": "Receipt email",
+      "kind": "worker",
+      "zone": "shop"
+    },
+    {
+      "id": "gateway",
+      "label": "Payment gateway",
+      "kind": "external",
+      "zone": "out"
+    },
+    {
+      "id": "secure",
+      "label": "3-D Secure check",
+      "kind": "security",
+      "zone": "out"
+    },
+    {
+      "id": "bank",
+      "label": "Bank",
+      "kind": "external",
+      "zone": "out"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "phone",
+      "to": "orders",
+      "label": "taps Pay"
+    },
+    {
+      "id": "e2",
+      "from": "orders",
+      "to": "gateway",
+      "label": "charge"
+    },
+    {
+      "id": "e5",
+      "from": "gateway",
+      "to": "secure",
+      "label": "asks to confirm"
+    },
+    {
+      "id": "e6",
+      "from": "secure",
+      "to": "bank",
+      "label": "confirmed"
+    },
+    {
+      "id": "e4",
+      "from": "orders",
+      "to": "mail",
+      "label": "receipt",
+      "style": "async"
+    }
+  ]
+}

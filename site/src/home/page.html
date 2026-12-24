@@ -1,0 +1,298 @@
+<noscript>
+<style>.journey { display: none; } .nojs { padding-top: 104px; }</style>
+<div class="wrap nojs">
+  <h1 class="t-hero">{{t:hero.title}}</h1>
+  <p class="t-line">{{t:hero.line}}</p>
+  {{pic:hero-desk|{{t:alt.desk}}|eager}}
+  <h2 class="t-title">{{t:plan.title}}</h2>
+  {{pic:answer|{{t:alt.answerShort}}|eager}}
+  <h2 class="t-title">{{t:explode.title}}</h2>
+  {{pic:list-rounds|{{t:alt.rounds}}|eager}}
+  <h2 class="t-title">{{t:look.title}}</h2>
+  <h2 class="t-title">{{t:widths.title}}</h2>
+  <p class="t-line">{{t:widths.line}}</p>
+  <h2 class="t-title">{{t:diagrams.title}}</h2>
+  <p><a class="btn btn-primary" href="{{t:diagrams.openHref}}">{{t:diagrams.open}}</a></p>
+  <h2 class="t-title">{{t:finale.title}}</h2>
+</div>
+</noscript>
+<div class="journey">
+<div class="stage">
+<div class="sky" aria-hidden="true"></div>
+
+<!-- 1 -->
+<section class="scene s-hero" data-scene="hero" data-len="0.45" data-hand="0" data-still="0">
+<div class="pin"><div class="board">
+  <div class="h-art" aria-hidden="true">
+    <div class="h-layer h-desk sheet-shadow">{{pic:hero-desk||eager}}</div>
+    <div class="h-layer h-question card">{{pic:hero-question||eager}}</div>
+    <div class="h-layer h-files card">{{pic:hero-files||eager}}</div>
+    <div class="h-layer h-phone phone">{{pic:hero-phone||eager}}</div>
+  </div>
+  <div class="h-words">
+    <h1 class="t-hero">{{t:hero.title}}</h1>
+    <p class="t-line">{{t:hero.line}}</p>
+    <p class="h-actions">
+      <a class="btn btn-primary" href="#instalar">{{t:hero.install}}</a>
+      <a class="btn" href="#como-funciona" data-goto="plan">{{t:hero.how}}</a>
+    </p>
+  </div>
+  <p class="sr">{{t:hero.sr}}</p>
+</div></div>
+</section>
+
+<!-- 2 -->
+<section class="scene s-plan" id="como-funciona" data-scene="plan" data-len="0.95" data-hand="0.35" data-still="0.66,1">
+<!-- addresses the old page gave -->
+<span id="what" class="anchor"></span><span id="talk" class="anchor"></span>
+<div class="pin"><div class="board">
+  <h2 class="t-title p-title">{{t:plan.title}}</h2>
+  <p class="t-line p-line">{{t:plan.line}}</p>
+  <svg class="p-lanes" viewBox="0 0 1440 900" aria-hidden="true"><path class="p-ag"/><path class="p-you"/></svg>
+  <p class="p-giant" aria-hidden="true" lang="{{t:said}}"><i class="p-dot"></i>{{t:plan.giant}}</p>
+  <p class="p-typed" aria-hidden="true" lang="{{t:said}}">{{t:plan.words}}</p>
+  <figure class="p-empty" aria-hidden="true">{{pic:composer-empty|}}</figure>
+  <figure class="p-composer">{{pic:composer|{{t:alt.composer}}}}</figure>
+  <figure class="p-request">{{pic:request|{{t:alt.request}}}}</figure>
+  <figure class="p-answer">{{pic:answer|{{t:alt.answer}}}}</figure>
+  <!-- the phone's own takes of the same three pieces -->
+  <figure class="m-empty" aria-hidden="true">{{pic:composer-empty-m|}}</figure>
+  <figure class="m-composer">{{pic:composer-m|{{t:alt.composerPhone}}}}</figure>
+  <figure class="m-request">{{pic:request-m|{{t:alt.request}}}}</figure>
+  <figure class="m-answer">{{pic:answer-m|{{t:alt.answerPhone}}}}</figure>
+  <p class="p-said" aria-hidden="true" lang="{{t:said}}">{{t:plan.words}}</p>
+  <h3 class="p-task" lang="{{t:said}}">{{t:plan.task}}</h3>
+  <svg class="p-route" viewBox="0 0 540 132" role="img" aria-label="{{t:plan.routeLabel}}">
+    <text class="lane-name" x="0" y="36">{{t:lane.agent}}</text><text class="lane-name" x="0" y="68">{{t:lane.you}}</text>
+    <path class="p-way" d=""/>
+    <g class="p-nodes"><circle r="4"/><circle r="4"/><circle r="5.5" class="you"/><circle r="4"/><circle r="4"/></g>
+    <g class="p-names"><text y="14">{{t:step.clarify}}</text><text y="14" text-anchor="middle">{{t:step.do}}</text><text y="100" text-anchor="middle" class="you">{{t:step.review}}</text><text y="14" text-anchor="middle">{{t:step.land}}</text><text y="14" text-anchor="end">{{t:step.done}}</text></g>
+  </svg>
+  <p class="p-brings">{{t:plan.brings}}</p>
+</div></div>
+</section>
+
+<!-- 3 -->
+<section class="scene s-explode" data-scene="explode" data-len="0.75" data-hand="0.6" data-still="0.8">
+<span id="handoff" class="anchor"></span>
+<div class="pin"><div class="board">
+  <h2 class="t-title x-title">{{t:explode.title}}</h2>
+  <!-- the delivery and its layers: one shape, one axis -->
+  <figure class="x-card x-cover">
+    <div class="x-plane"><i class="x-face"></i>{{pic:sheet|{{t:alt.sheet}}}}</div>
+    <figcaption>{{t:explode.approve}}</figcaption>
+  </figure>
+  <figure class="x-card x-pic">
+    <div class="x-plane"><i class="x-face"></i>
+      <span class="x-tag x-tag-a">{{t:look.before}}</span><span class="x-tag x-tag-b">{{t:look.after}}</span>
+      <div class="shot x-before">{{pic:before|{{t:alt.before}}}}</div>
+      <div class="shot x-after">{{pic:after|{{t:alt.after}}}}</div>
+    </div>
+    <figcaption>{{t:explode.compare}}</figcaption>
+  </figure>
+  <figure class="x-card x-code">
+    <div class="x-plane"><i class="x-face"></i><span class="x-file">changes.diff</span>{{pic:code-tall|{{t:alt.codeTall}}}}</div>
+    <figcaption>{{t:explode.code}}</figcaption>
+  </figure>
+  <figure class="x-card x-dg">
+    <div class="x-plane"><i class="x-face x-grid"></i>
+      <span class="x-file">{{t:diagramFile}}</span>
+      <div class="x-canvas" data-canvas="down" role="img" aria-label="{{t:explode.canvasLabel}}"></div>
+    </div>
+    <figcaption>{{t:explode.diagram}}</figcaption>
+  </figure>
+  <figure class="x-card x-files">
+    <div class="x-plane"><i class="x-face"></i>{{pic:hero-files|{{t:alt.files}}}}</div>
+    <figcaption>{{t:explode.files}}</figcaption>
+  </figure>
+  <svg class="x-ties" viewBox="0 0 1440 900" aria-hidden="true">
+    <path/><path/><path/><path/>
+    <circle r="4.5"/><circle r="4.5"/><circle r="4.5"/><circle r="4.5"/><circle r="5.5" class="you"/>
+  </svg>
+</div></div>
+</section>
+
+<!-- 4 -->
+<section class="scene s-look" data-scene="look" data-len="1.35" data-hand="0.65" data-still="0.15,0.32,0.45,0.57,0.75,0.97">
+<div class="pin"><div class="board">
+  <h2 class="t-title k-title">{{t:look.title}}</h2>
+  <!-- biome-ignore lint/a11y/useSemanticElements: a row of toggles, not a form's fields -->
+  <div class="k-modes" data-keep role="group" aria-label="{{t:look.modes}}">
+    <button type="button" data-mode="side" aria-pressed="true">{{t:look.side}}</button>
+    <button type="button" data-mode="slide" aria-pressed="false">{{t:look.slider}}</button>
+    <button type="button" data-mode="diff" aria-pressed="false">{{t:look.diff}}</button>
+  </div>
+
+  <!-- the pictures, magnified: a window on a page as tall as it is -->
+  <i class="k-shadow k-sh-a" aria-hidden="true"></i>
+  <i class="k-shadow k-sh-b" aria-hidden="true"></i>
+  <figure class="k-view k-va"><div class="k-page">{{pic:before|{{t:alt.lookBefore}}}}</div></figure>
+  <figure class="k-view k-vb">
+    <div class="k-clip"><div class="k-unclip"><div class="k-page">{{pic:after|{{t:alt.lookAfter}}}}{{pic:round1|{{t:alt.mark}}|k-marked}}</div></div></div>
+  </figure>
+  <div class="k-split" aria-hidden="true"><i></i></div>
+  <input class="k-range" type="range" min="0" max="100" value="50" aria-label="{{t:look.rangeLabel}}">
+  <figure class="k-view k-delta"><div class="k-page">{{pic:diffview|{{t:alt.diff}}}}</div></figure>
+  <figure class="k-view k-vr"><div class="k-page">{{pic:after2|{{t:alt.round2}}}}<i class="k-ring" aria-hidden="true"></i></div></figure>
+
+  <span class="k-lab k-lab-a">{{t:look.before}}</span>
+  <span class="k-lab k-lab-b">{{t:look.after}}</span>
+  <span class="k-lab k-lab-r">{{t:look.round}}</span>
+
+  <svg class="k-leader" viewBox="0 0 1440 900" aria-hidden="true"><path/></svg>
+  <figure class="k-note card">{{pic:note|{{t:alt.note}}}}</figure>
+
+  <figure class="k-code card">{{pic:code|{{t:alt.code}}}}</figure>
+  <figure class="k-text card">{{pic:redline|{{t:alt.redline}}}}</figure>
+
+  <figure class="k-asked card">{{pic:asked|{{t:alt.asked}}}}</figure>
+
+  <svg class="k-route" viewBox="0 0 400 160" role="img" aria-label="{{t:look.routeLabel}}">
+    <text class="lane-name" x="0" y="49">{{t:lane.agent}}</text><text class="lane-name" x="0" y="101">{{t:lane.you}}</text>
+    <path class="r-future" d=""/>
+    <path class="r-walk" d=""/>
+    <path class="r-dip" d=""/>
+    <g class="r-nodes"></g>
+    <circle class="r-now" r="6.5"/>
+    <text class="r-dip-name" text-anchor="middle">{{t:look.dip}}</text>
+    <text class="r-step" x="70" y="18" text-anchor="middle">{{t:step.clarify}}</text><text class="r-step" x="158" y="18" text-anchor="middle">{{t:step.do}}</text><text class="r-step" x="298" y="18" text-anchor="middle">{{t:step.land}}</text><text class="r-step" x="400" y="18" text-anchor="end">{{t:step.done}}</text>
+  </svg>
+</div></div>
+</section>
+
+<!-- 5 -->
+<section class="scene s-widths" data-scene="widths" data-len="0.65" data-hand="0" data-still="0.8">
+<div class="pin"><div class="board">
+  <h2 class="t-title w-title">{{t:widths.title}}</h2>
+  <p class="t-line w-line" data-keep>{{t:widths.line}}</p>
+  <!-- biome-ignore lint/a11y/useSemanticElements: a ring of pictures, not a form's fields -->
+  <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: turned with the arrow keys -->
+  <div class="w-ring" data-drag tabindex="0" role="group" aria-label="{{t:widths.ringLabel}}">
+    <figure class="w-item" data-w="1920"><figcaption>1920 px</figcaption><div class="w-shot shot">{{pic:w1920|{{t:alt.width:1920}}}}</div></figure>
+    <figure class="w-item" data-w="1366"><figcaption>1366 px</figcaption><div class="w-shot shot">{{pic:w1366|{{t:alt.width:1366}}}}</div></figure>
+    <figure class="w-item" data-w="1280"><figcaption>1280 px</figcaption><div class="w-shot shot">{{pic:w1280|{{t:alt.width:1280}}}}</div></figure>
+    <figure class="w-item" data-w="1024"><figcaption>1024 px</figcaption><div class="w-shot shot">{{pic:w1024|{{t:alt.width:1024}}}}</div></figure>
+    <figure class="w-item" data-w="768"><figcaption>768 px</figcaption><div class="w-shot shot">{{pic:w768|{{t:alt.width768}}}}</div></figure>
+    <figure class="w-item" data-w="390"><figcaption>390 px</figcaption><div class="w-shot shot">{{pic:w390|{{t:alt.width:390}}}}</div></figure>
+    <figure class="w-item" data-w="320"><figcaption>320 px</figcaption><div class="w-shot shot">{{pic:w320|{{t:alt.width320}}}}</div></figure>
+  </div>
+  <figure class="w-report card">{{pic:report|{{t:alt.report}}}}</figure>
+  <p class="w-arrows" data-keep><button type="button" class="w-prev" aria-label="{{t:widths.prev}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button><button type="button" class="w-next" aria-label="{{t:widths.next}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button></p>
+</div></div>
+</section>
+
+<!-- 6 -->
+<section class="scene s-diagrams" data-scene="diagrams" data-len="0.55" data-hand="0" data-still="1">
+<div class="pin"><div class="board">
+  <h2 class="t-title d-title">{{t:diagrams.title}}</h2>
+  <p class="t-line d-line">{{t:diagrams.line}}</p>
+  <div class="d-page">
+    <span class="d-file">{{t:diagramFile}}</span>
+    <!-- biome-ignore lint/a11y/useSemanticElements: a drawing whose boxes move, not a form's fields -->
+    <div class="d-canvas" data-canvas="across" role="group" aria-label="{{t:diagrams.canvasLabel}}"></div>
+    <div class="d-chrome d-left">{{pic:dg-left|{{t:alt.dgBar}}}}</div>
+    <div class="d-chrome d-right">{{pic:dg-right|{{t:alt.dgButtons}}}}</div>
+    <div class="d-chrome d-zoom">{{pic:dg-zoom|}}</div>
+  </div>
+  <p class="d-actions" data-keep><a class="btn btn-primary" href="{{t:diagrams.openHref}}">{{t:diagrams.open}}</a></p>
+</div></div>
+</section>
+
+<!-- 7 -->
+<section class="scene s-finale" data-scene="finale" data-len="0.75" data-hand="0.18" data-still="1">
+<span id="phone" class="anchor"></span>
+<div class="pin"><div class="board">
+  <h2 class="t-title f-title">{{t:finale.title}}</h2>
+  <div class="f-desk sheet-shadow">
+    {{pic:turn|{{t:alt.turn}}}}
+    <div class="f-hole"></div><div class="f-ko"></div>
+    <div class="f-row" aria-hidden="true">{{pic:turn|}}</div>
+    <div class="f-after">{{pic:turn-approved|{{t:alt.turnApproved}}}}</div>
+    <svg class="f-light" viewBox="0 0 1440 900" aria-hidden="true"><path class="f-trace"/><circle class="f-pulse" r="11"/></svg>
+  </div>
+  <svg class="f-cords" viewBox="0 0 1440 900" aria-hidden="true"><path/><path/><path/><path/><path/><path/></svg>
+  <svg class="f-nodes" viewBox="0 0 1440 900" aria-hidden="true"><circle/><circle/><circle/><circle/><circle/><circle/></svg>
+  <figure class="f-piece card" data-to="pago">{{pic:sheet|}}</figure>
+  <figure class="f-piece shot" data-to="pago">{{pic:after2|}}</figure>
+  <figure class="f-piece card" data-to="pago">{{pic:code|}}</figure>
+  <figure class="f-piece card" data-to="pago">{{pic:note|}}</figure>
+  <figure class="f-piece shot" data-to="pago">{{pic:w1366|}}</figure>
+  <figure class="f-piece card" data-to="ask">{{pic:hero-question|}}</figure>
+  <div class="f-phone phone">
+    <div class="f-screen">
+      {{pic:phone-turn|{{t:alt.phoneTurn}}}}
+      <div class="f-hole"></div><div class="f-ko"></div>
+      <div class="f-row" aria-hidden="true">{{pic:phone-turn|}}</div>
+      <div class="f-after">{{pic:phone-approved|{{t:alt.phoneApproved}}}}</div>
+      <svg class="f-light" viewBox="0 0 390 844" aria-hidden="true"><path class="f-trace"/><circle class="f-pulse" r="7"/></svg>
+      <div class="f-toast" aria-hidden="true">{{pic:phone-toast|}}</div>
+    </div>
+  </div>
+  <div class="f-install" data-keep>
+    <code>npm i -g @otea/cli</code>
+    <button type="button" class="btn copy" data-copy="npm i -g @otea/cli">{{t:copy}}</button>
+    <a href="#instalar">{{t:finale.orApp}}</a>
+  </div>
+</div></div>
+</section>
+
+</div>
+</div>
+
+<section class="after" id="instalar" aria-labelledby="instalar-t">
+  <span id="install" class="anchor"></span>
+  <div class="wrap">
+    <h2 class="t-title" id="instalar-t">{{t:install.title}}</h2>
+    <p class="t-line">{{t:install.line}}</p>
+    <div class="ways">
+      <div class="way">
+        <h3>{{t:install.terminal}}</h3>
+        <p>{{t:install.node}}</p>
+        <pre><code>npm i -g @otea/cli
+cd {{t:install.path}}
+otea start</code></pre>
+        <p><button type="button" class="btn copy" data-copy="npm i -g @otea/cli&#10;cd {{t:install.path}}&#10;otea start">{{t:copy}}</button></p>
+        <p class="after-note">{{t:install.start}}</p>
+      </div>
+      <div class="way">
+        <h3>{{t:install.app}}</h3>
+        <p>{{t:install.download}}</p>
+        <dl>
+          <div><dt>Windows</dt><dd>{{t:install.windows}}</dd></div>
+          <div><dt>macOS</dt><dd>{{t:install.mac}}</dd></div>
+          <div><dt>Linux</dt><dd>{{t:install.linux}}</dd></div>
+        </dl>
+        <p><a class="btn btn-primary" href="https://github.com/otea-dev/otea/releases/latest">{{t:install.button}}</a></p>
+        <p class="after-note">{{t:install.unsigned}}</p>
+      </div>
+    </div>
+    <p class="works">{{t:install.works}} <a href="{{t:install.introHref}}">{{t:install.intro}}</a></p>
+    <p class="works limits" id="not"><a href="{{t:leavesHref}}">{{t:install.leaves}}</a> <a href="{{t:limitsHref}}">{{t:install.limits}}</a></p>
+  </div>
+</section>
+
+<section class="more" aria-labelledby="more-t">
+  <div class="wrap">
+    <h2 class="t-title" id="more-t">{{t:more.title}}</h2>
+    <div class="more-grid">
+      <ul class="more-list">
+        <li style="--i: 0"><button type="button" data-pic="0" aria-pressed="true">{{t:more.dictate}}</button></li>
+        <li style="--i: 1"><button type="button" data-pic="1">{{t:more.phone}}</button></li>
+        <li style="--i: 2"><button type="button" data-pic="2">{{t:more.agents}}</button></li>
+        <li style="--i: 3"><button type="button" data-pic="3">{{t:more.rounds}}</button></li>
+        <li style="--i: 4"><button type="button" data-pic="4">{{t:more.unseen}}</button></li>
+        <li style="--i: 5"><button type="button" data-pic="5">{{t:more.quiet}}</button></li>
+        <li style="--i: 6"><button type="button" data-pic="6">{{t:more.boards}}</button></li>
+      </ul>
+      <div class="more-pics" aria-live="polite">
+        <figure class="on" style="--i: 0; --ar: 5.45">{{pic:list-dictate|{{t:alt.listDictate}}}}</figure>
+        <figure style="--i: 1; --ar: 0.462">{{pic:list-phone|{{t:alt.listPhone}}}}</figure>
+        <figure style="--i: 2; --ar: 1.466">{{pic:list-agents|{{t:alt.listAgents}}}}</figure>
+        <figure style="--i: 3; --ar: 1.129">{{pic:list-rounds|{{t:alt.rounds}}}}</figure>
+        <figure style="--i: 4; --ar: 3.614">{{pic:list-unseen|{{t:alt.listUnseen}}}}</figure>
+        <figure style="--i: 5; --ar: 1.147">{{pic:list-quiet|{{t:alt.listQuiet}}}}</figure>
+        <figure style="--i: 6; --ar: 1.406">{{pic:list-local|{{t:alt.listBoard}}}}</figure>
+      </div>
+    </div>
+  </div>
+</section>

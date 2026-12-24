@@ -1,71 +1,39 @@
 ---
-import { base, docsBase, type Lang, releases, repo, words } from '../i18n';
-import { page } from '../page';
-import { version } from '../version';
-import Brand from './Brand.astro';
-import HeaderTools from './HeaderTools.astro';
+// The header of the site's own pages (the home, «Diagramas», privacy): the wordmark, three links, the other
+// language, the theme and «Install». The docs' header (DocsHeader.astro) shares its pieces.
+import { base, diagramsBase, docsBase, type Lang, other, repo, words } from '../i18n';
+import { markSvg } from '../shell/mark';
+import ThemeButton from './ThemeButton.astro';
 
 interface Props {
   lang: Lang;
-  // a page that is not the landing (the privacy page): no jumps to sections it does not have, and its own language links
-  slim?: boolean;
-  hrefs?: Record<Lang, string>;
+  // where each language's version of this page lives
+  paths: Record<Lang, string>;
+  current?: 'diagrams';
 }
-
-const { lang, slim = false, hrefs = base } = Astro.props;
-const t = words[lang];
-const p = page[lang];
+const { lang, paths, current } = Astro.props;
+const w = words[lang];
+const twin = other(lang);
+const home = Astro.url.pathname === base[lang] ? '' : base[lang];
 ---
 
-<header class="bar">
-  <div class="bar-in">
-    <!-- the app's own mark (ui/src/shell/Topbar.tsx, shell.css): the o is a ring with a dot on it -->
-    <Brand href={base[lang]} />
-    <nav class="links" id="nav" aria-label={t.main}>
-      {
-        !slim && (
-          <>
-            <a class="jump" href="#what" data-nav="what">{p.navWhat}</a>
-            <a class="jump" href="#talk" data-nav="how">{p.navHow}</a>
-            <a class="jump" href="#install" data-nav="install">{p.navInstall}</a>
-            <a class="jump" href="#not" data-nav="not">{p.navNot}</a>
-          </>
-        )
-      }
-      <a class="out" href={docsBase[lang]}>{t.docs}</a>
-      <!-- GitHub and the version are the bar's right group; on a phone they are rows of this menu instead -->
-      <a class="out menu-only" href={repo} rel="noopener">{t.github}</a>
-      {
-        version && (
-          <a class="out menu-only ver-row" href={releases} rel="noopener">
-            {t.releases}
-            <span class="mono">{version}</span>
-          </a>
-        )
-      }
-    </nav>
-    <div class="end">
-      <HeaderTools lang={lang} hrefs={hrefs} themeId="theme" />
-      <button
-        type="button"
-        class="menu-btn"
-        id="menu-btn"
-        aria-expanded="false"
-        aria-controls="nav"
-        aria-label={p.navMenu}
-        hidden
-      >
-        <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"
-          ><path class="m-open" d="M2.5 5h11M2.5 11h11"></path><path class="m-shut" d="M3.5 3.5l9 9M12.5 3.5l-9 9"
-          ></path></svg
-        >
-      </button>
-    </div>
+<header class="site-head">
+  <a class="brand" href={base[lang]} aria-label={w['head.home']}><Fragment set:html={markSvg()} /></a>
+  <nav class="site-nav" aria-label={w['head.label']}>
+    <a href={diagramsBase[lang]} aria-current={current === 'diagrams' ? 'page' : undefined}>{w['head.diagrams']}</a>
+    <a href={docsBase[lang]}>{w['head.docs']}</a>
+    <a href={repo} rel="noopener">{w['head.github']}</a>
+  </nav>
+  <div class="site-tools">
+    <a class="site-lang" href={paths[twin]} hreflang={twin} lang={twin} aria-label={w['head.otherName']} data-lang-link
+      >{w['head.otherShort']}</a
+    >
+    <ThemeButton label={w['head.theme']} />
+    <a class="btn btn-primary" href={`${home}#instalar`}>{w['head.install']}</a>
   </div>
-  <!-- where the visitor is: a small blue disc on the bar's hairline, under the label of the block being read -->
-  <i class="here" id="here" aria-hidden="true"></i>
 </header>
 
 <script>
-  import '../scripts/header.ts';
+  import '../scripts/theme.ts';
+  import '../scripts/lang-place.ts';
 </script>

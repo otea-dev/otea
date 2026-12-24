@@ -1,0 +1,85 @@
+{
+  "format": 1,
+  "title": "El pago desde el teléfono",
+  "zones": [
+    {
+      "id": "shop",
+      "label": "Tienda Harbor"
+    },
+    {
+      "id": "out",
+      "label": "Fuera de la tienda"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "phone",
+      "label": "Teléfono",
+      "kind": "phone"
+    },
+    {
+      "id": "orders",
+      "label": "Pedidos",
+      "kind": "service",
+      "zone": "shop",
+      "description": "Guarda el pedido y pide el cobro"
+    },
+    {
+      "id": "mail",
+      "label": "Correo de recibo",
+      "kind": "worker",
+      "zone": "shop"
+    },
+    {
+      "id": "gateway",
+      "label": "Pasarela de pago",
+      "kind": "external",
+      "zone": "out"
+    },
+    {
+      "id": "secure",
+      "label": "Confirmación 3-D Secure",
+      "kind": "security",
+      "zone": "out"
+    },
+    {
+      "id": "bank",
+      "label": "Banco",
+      "kind": "external",
+      "zone": "out"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "phone",
+      "to": "orders",
+      "label": "toca Pagar"
+    },
+    {
+      "id": "e2",
+      "from": "orders",
+      "to": "gateway",
+      "label": "cobro"
+    },
+    {
+      "id": "e5",
+      "from": "gateway",
+      "to": "secure",
+      "label": "pide confirmar"
+    },
+    {
+      "id": "e6",
+      "from": "secure",
+      "to": "bank",
+      "label": "confirmado"
+    },
+    {
+      "id": "e4",
+      "from": "orders",
+      "to": "mail",
+      "label": "recibo",
+      "style": "async"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "pictures": {
+    "hero-desk": { "piece": "desk/04-item-page--window", "px": 2160 },
+    "hero-files": { "piece": "desk/04-review--rail", "crop": [2, 2, 308, 290], "px": 616 },
+    "hero-question": {
+      "piece": "phone/08-your-turn--question",
+      "with": "desk/04-item-page--window",
+      "px": 724
+    },
+    "hero-phone": { "piece": "phone/04-review--window", "px": 640 },
+    "composer": { "piece": "desk/01-talk-typed--composer", "px": 1582 },
+    "composer-m": { "piece": "phone/01-talk-typed--composer", "px": 1218 },
+    "composer-empty": { "taken": "composer-empty-desk-{theme}", "scale": 3, "px": 1582 },
+    "composer-empty-m": { "taken": "composer-empty-phone-{theme}", "scale": 3, "px": 1218 },
+    "request-m": {
+      "piece": "phone/01-talk-thinking--window",
+      "crop": [100, 480, 244, 53],
+      "px": 732
+    },
+    "answer-m": { "piece": "phone/01-talk-answer--answer", "px": 1092 },
+    "request": { "piece": "desk/01-talk-answer--request", "px": 1478 },
+    "answer": { "piece": "desk/01-talk-answer--answer", "px": 1478 },
+    "sheet": { "piece": "desk/04-item-page--sheet", "crop": [0, 0, 638, 844], "px": 1100 },
+    "code-tall": { "piece": "desk/10-code-diff--view", "crop": [20, 204, 560, 490], "px": 1000 },
+    "code": { "piece": "desk/10-code-diff--view", "crop": [20, 170, 640, 540], "px": 1100 },
+    "redline": {
+      "piece": "desk/12-redline--view",
+      "with": "desk/10-code-diff--view",
+      "crop": [230, 125, 640, 470],
+      "px": 1100
+    },
+    "diffview": { "taken": "diffview-{theme}", "scale": 5, "px": 1170 },
+    "note": { "piece": "desk/05-mark--note-box", "crop": [64, 64, 540, 198], "px": 1080 },
+    "round1": {
+      "piece": "desk/06-round-2--window",
+      "crop": [454.6, 250, 271.7, 588],
+      "px": 815,
+      "themed": false
+    },
+    "asked": {
+      "piece": "desk/06-round-2-answers--asked-answered",
+      "crop": [0, 34, 498, 190],
+      "px": 996
+    },
+    "before": { "piece": "desk/10-compare--bare-before", "themed": false, "px": 1170 },
+    "after": { "piece": "desk/10-compare--bare-after", "themed": false, "px": 1170 },
+    "after2": { "inner": "desk/06-round-2--before-after", "index": 1, "px": 1170 },
+    "dg-left": { "taken": "dg-left-{theme}", "scale": 2, "px": 1100 },
+    "dg-right": { "taken": "dg-right-{theme}", "scale": 2, "px": 760 },
+    "dg-zoom": { "taken": "dg-zoom-{theme}", "scale": 2, "px": 362 },
+    "turn": { "piece": "desk/08-your-turn--window", "px": 2000 },
+    "turn-approved": { "piece": "desk/08-approved--window", "px": 2000 },
+    "phone-toast": { "piece": "phone/08-approved--toast", "px": 820 },
+    "phone-turn": { "piece": "phone/08-your-turn--window", "px": 640 },
+    "phone-approved": { "piece": "phone/08-approved--window", "px": 640 },
+    "w1920": {
+      "piece": "desk/13-page-before--1920",
+      "scale": 1,
+      "crop": [0, 0, 1920, 660],
+      "themed": false,
+      "px": 1440
+    },
+    "w1366": {
+      "piece": "desk/13-page-before--1366",
+      "scale": 1,
+      "crop": [0, 0, 1366, 660],
+      "themed": false,
+      "px": 1366
+    },
+    "w1280": {
+      "piece": "desk/13-page-before--1280",
+      "scale": 2,
+      "crop": [0, 0, 1280, 660],
+      "themed": false,
+      "px": 1500
+    },
+    "w1024": {
+      "piece": "desk/13-page-before--1024",
+      "scale": 2,
+      "crop": [0, 0, 1024, 660],
+      "themed": false,
+      "px": 1500
+    },
+    "w768": {
+      "piece": "desk/13-page-before--768",
+      "scale": 2,
+      "crop": [0, 0, 768, 730],
+      "themed": false,
+      "px": 1200
+    },
+    "w390": { "piece": "desk/13-page-before--390", "themed": false, "px": 780 },
+    "w320": { "piece": "desk/13-page-before--320", "themed": false, "px": 640 },
+    "report": { "piece": "desk/13-responsive--card", "px": 1000 },
+    "list-dictate": { "piece": "desk/01-talk-dictation--composer", "px": 990 },
+    "list-phone": { "piece": "phone/08-review--window", "px": 640 },
+    "list-agents": { "piece": "desk/03-agents-menu--menu", "crop": [2, 2, 334, 247], "px": 668 },
+    "list-rounds": {
+      "piece": "desk/06-round-2-answers--asked-answered",
+      "crop": [0, 30, 498, 441],
+      "px": 900
+    },
+    "list-unseen": { "piece": "phone/08-approve--dock", "px": 788 },
+    "list-quiet": { "piece": "phone/03-agents--window", "crop": [0, 210, 390, 340], "px": 780 },
+    "list-local": { "piece": "desk/02-board--window", "crop": [260, 60, 900, 640], "px": 900 }
+  }
+}

@@ -1,0 +1,1761 @@
+/* The home: seven scenes on one stage. Every scene is composed on a board of 1440x900 (390x780 on a
+   phone) scaled to the window; home.js only moves things with transform and opacity. Light is light and
+   dark is dark: no scene turns the theme over. */
+
+:root {
+  --k: 1;
+}
+
+/* a place an address of the old home points at; home.js takes the reader to it */
+.anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* ── the stage ───────────────────────────────────────────────────────────────────────────────────── */
+.journey {
+  position: relative;
+  height: 720vh;
+}
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+}
+.scene,
+.pin {
+  position: absolute;
+  inset: 0;
+}
+.scene {
+  visibility: hidden;
+  pointer-events: none;
+}
+.scene.live {
+  visibility: visible;
+}
+.board {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1440px;
+  height: 900px;
+  margin: -450px 0 0 -720px;
+  transform: scale(var(--k));
+}
+.board > *,
+.board figure {
+  margin: 0;
+}
+.only-m,
+.m-empty,
+.m-composer,
+.m-request,
+.m-answer,
+.is-phone .not-m,
+.is-phone .p-empty,
+.is-phone .p-composer,
+.is-phone .p-request,
+.is-phone .p-answer {
+  display: none;
+}
+.is-phone .only-m {
+  display: inline;
+}
+.is-phone .m-empty,
+.is-phone .m-composer,
+.is-phone .m-request,
+.is-phone .m-answer {
+  display: block;
+  position: absolute;
+}
+.board a,
+.board button,
+.board input,
+.board [data-drag] {
+  pointer-events: auto;
+}
+.board img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none;
+}
+.board picture {
+  display: block;
+}
+/* a piece the kit has not handed over in dark yet, and whose words stand on a clear ground: in the dark page
+   it keeps the light ground it was taken on */
+:root[data-theme="dark"] :is(.board, .more-pics) img.lit {
+  background: oklch(0.98 0.005 268);
+  box-shadow: 0 0 0 10px oklch(0.98 0.005 268);
+  border-radius: 6px;
+}
+:root[data-theme="dark"] .board .card:has(> img.lit) {
+  background: oklch(0.98 0.005 268);
+}
+.board :is(.x-canvas, .d-canvas).lit {
+  background: oklch(0.98 0.005 268);
+  box-shadow: 0 0 0 14px oklch(0.98 0.005 268);
+  border-radius: 8px;
+}
+
+/* scenes 3 and 4 stand a step deeper in the same light */
+.sky {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 1px 1px, var(--deep-dot) 0.9px, transparent 1.3px) 0 0 / 22px 22px,
+    var(--deep);
+}
+
+/* ── things made of the product ──────────────────────────────────────────────────────────────────── */
+.card,
+.shot,
+.sheet-shadow {
+  border: 1px solid var(--paper-edge);
+  background: var(--paper);
+  box-shadow:
+    0 1px 2px oklch(0.2 0.03 266 / 0.06),
+    0 26px 52px -24px var(--shadow);
+}
+.card,
+.sheet-shadow {
+  border-radius: 12px;
+  overflow: hidden;
+}
+.shot {
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+/* ── 1. hero: the window laid back in diagonal, the pieces at their own depths ───────────────────── */
+.h-words {
+  position: absolute;
+  z-index: 5;
+  left: 120px;
+  top: 92px;
+  width: 1200px;
+  text-align: center;
+}
+.h-words .t-hero {
+  max-width: 1080px;
+  margin: 0 auto;
+  font-size: 63px;
+}
+.h-words .t-line {
+  margin-top: 16px;
+}
+.h-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+.h-art {
+  position: absolute;
+  inset: 0;
+}
+.h-layer {
+  position: absolute;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+.h-desk {
+  left: 214px;
+  top: 424px;
+  width: 1320px;
+  transform-origin: 50% 0;
+  box-shadow:
+    0 -2px 30px -12px oklch(0.2 0.03 266 / 0.1),
+    0 60px 110px -40px var(--shadow);
+}
+/* the question floats farthest, above the desk; the files come closest to the reader */
+.h-question {
+  left: 76px;
+  top: 338px;
+  width: 372px;
+  padding: 4px;
+  box-shadow:
+    0 2px 6px oklch(0.2 0.03 266 / 0.08),
+    0 80px 80px -44px var(--shadow);
+}
+.h-files {
+  left: 62px;
+  top: 612px;
+  width: 336px;
+  padding: 7px;
+  box-shadow:
+    0 2px 6px oklch(0.2 0.03 266 / 0.12),
+    30px 70px 80px -28px var(--shadow),
+    0 30px 34px -18px var(--shadow);
+}
+.h-phone {
+  left: 1074px;
+  top: 398px;
+  width: 300px;
+}
+.phone {
+  padding: 8px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 40px;
+  background: var(--paper);
+  box-shadow:
+    0 2px 6px oklch(0.2 0.03 266 / 0.1),
+    -30px 50px 80px -30px var(--shadow),
+    0 30px 50px -20px var(--shadow);
+}
+.phone img {
+  border-radius: 32px;
+}
+
+/* ── titles of the other scenes ──────────────────────────────────────────────────────────────────── */
+.p-title,
+.x-title,
+.k-title,
+.w-title,
+.f-title {
+  position: absolute;
+  left: 0;
+  top: 104px;
+  width: 1440px;
+  text-align: center;
+}
+
+/* ── 2. from a sentence to a plan ────────────────────────────────────────────────────────────────── */
+.p-title {
+  font-size: 44px;
+}
+.p-line {
+  position: absolute;
+  left: 0;
+  top: 166px;
+  width: 1440px;
+  text-align: center;
+}
+.p-lanes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 900px;
+  max-width: none;
+  fill: none;
+  stroke-width: 1.2;
+}
+.p-lanes .p-ag {
+  stroke: var(--assistant);
+  opacity: 0.55;
+}
+.p-lanes .p-you {
+  stroke: var(--you);
+  opacity: 0.6;
+}
+.p-giant {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 330px;
+  width: 1440px;
+  font: 400 150px / 1.08 var(--serif);
+  letter-spacing: -0.026em;
+  text-align: center;
+}
+.p-giant span,
+.p-typed span,
+.p-said span,
+.p-task span {
+  display: inline-block;
+  transform-origin: 0 0;
+}
+.p-dot {
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  margin-right: 34px;
+  border-radius: 50%;
+  background: var(--you);
+  vertical-align: 0.3em;
+}
+/* where the words land: in the composer, then in your message (measured, never seen) */
+.p-typed,
+.p-said {
+  position: absolute;
+  visibility: hidden;
+  white-space: nowrap;
+}
+.p-empty,
+.p-composer {
+  position: absolute;
+  left: 206px;
+  top: 420px;
+  width: 1028px;
+}
+.p-request {
+  position: absolute;
+  left: 260px;
+  top: 262px;
+  width: 920px;
+}
+.p-answer {
+  position: absolute;
+  left: 260px;
+  top: 392px;
+  width: 920px;
+}
+.p-task {
+  position: absolute;
+  left: 0;
+  top: 262px;
+  width: 1440px;
+  font: 400 72px / 1.12 var(--serif);
+  letter-spacing: -0.022em;
+  text-align: center;
+}
+.p-route {
+  position: absolute;
+  left: 270px;
+  top: 520px;
+  width: 900px;
+  height: 220px;
+  max-width: none;
+  overflow: visible;
+  fill: none;
+}
+.p-route text {
+  fill: var(--ink-2);
+  font: 500 10.5px var(--sans);
+}
+.p-route .lane-name {
+  fill: var(--ink-3);
+}
+.p-route text.you {
+  fill: var(--you-ink);
+  font: italic 400 12px var(--serif);
+}
+.p-way {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+}
+.p-nodes circle {
+  fill: var(--ground);
+  stroke: var(--ink-2);
+  stroke-width: 1;
+}
+.p-nodes circle.you {
+  fill: var(--you);
+  stroke: var(--ground);
+  stroke-width: 1.5;
+}
+.p-brings {
+  position: absolute;
+  left: 0;
+  top: 762px;
+  width: 1440px;
+  font: 400 24px / 1.4 var(--serif);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+/* ── 3. the delivery comes apart: five planes of one shape along one axis ────────────────────────── */
+.x-title {
+  top: 80px;
+  font-size: 40px;
+}
+.x-card {
+  position: absolute;
+  width: 440px;
+  height: 582px;
+}
+.x-plane {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  will-change: transform, opacity;
+}
+.x-face {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--paper-edge);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow:
+    0 2px 4px oklch(0.2 0.03 266 / 0.08),
+    -34px 44px 60px -34px var(--shadow),
+    0 30px 44px -28px var(--shadow);
+}
+.x-grid {
+  background:
+    radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.5px) 0 0 / 18px 18px,
+    var(--ground);
+}
+.x-card figcaption {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 16px);
+  width: 270px;
+  margin-left: -135px;
+  font: 400 21px / 1.25 var(--serif);
+  text-align: center;
+  text-wrap: balance;
+}
+.x-cover {
+  z-index: 5;
+  left: -24px;
+  top: 269px;
+}
+.x-pic {
+  z-index: 4;
+  left: 264px;
+  top: 257px;
+}
+.x-code {
+  z-index: 3;
+  left: 540px;
+  top: 245px;
+}
+.x-dg {
+  z-index: 2;
+  left: 806px;
+  top: 233px;
+}
+.x-files {
+  z-index: 1;
+  left: 1058px;
+  top: 221px;
+}
+/* every layer keeps its left margin clear: that is the part the layer in front lies on */
+.x-cover :is(picture, .x-plane > img),
+.x-code :is(picture, .x-plane > img) {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 18px;
+}
+.x-code :is(picture, .x-plane > img) {
+  left: 56px;
+  top: 62px;
+  width: 378px;
+  height: auto;
+  border-radius: 0;
+}
+.x-files :is(picture, .x-plane > img) {
+  position: absolute;
+  left: 58px;
+  top: 40px;
+  width: 372px;
+}
+.x-pic .shot {
+  position: absolute;
+  top: 74px;
+  width: 176px;
+  height: 381px;
+}
+.x-before {
+  left: 70px;
+}
+.x-after {
+  left: 256px;
+}
+.x-tag {
+  position: absolute;
+  top: 36px;
+  font: 400 22px / 1 var(--serif);
+}
+.x-tag-a {
+  left: 72px;
+}
+.x-tag-b {
+  left: 258px;
+}
+.x-file {
+  position: absolute;
+  left: 72px;
+  top: 30px;
+  font: 560 17px / 1 var(--sans);
+}
+.x-canvas {
+  position: absolute;
+  left: 62px;
+  top: 108px;
+  width: 580px;
+  height: 452px;
+  transform: scale(0.695);
+  transform-origin: 0 0;
+}
+/* the drawing's lines live in a 1x1 svg that draws outside itself, at the same origin as the boxes (left in
+   the flow of the text, its baseline puts it lower than them and the heads of the arrows go under a box) */
+[data-canvas] .dl-under,
+[data-canvas] .dl-over {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+.x-ties {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 900px;
+  max-width: none;
+  fill: none;
+  overflow: visible;
+  pointer-events: none;
+}
+.x-ties path {
+  stroke: var(--lane);
+  stroke-width: 1.4;
+}
+.x-ties path:first-of-type {
+  stroke: var(--you);
+}
+.x-ties circle {
+  fill: var(--paper);
+  stroke: var(--lane);
+  stroke-width: 1.5;
+}
+.x-ties circle.you {
+  fill: var(--you);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+/* ── 4. look closely ─────────────────────────────────────────────────────────────────────────────── */
+.k-title {
+  top: 82px;
+  font-size: 40px;
+}
+.k-modes {
+  position: absolute;
+  left: 720px;
+  top: 142px;
+  translate: -50% 0;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--paper);
+  white-space: nowrap;
+}
+.k-modes button {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 520 15px / 1 var(--sans);
+  cursor: pointer;
+  transition:
+    background-color 0.3s var(--o-settle),
+    color 0.3s var(--o-settle);
+}
+.k-modes button:hover {
+  color: var(--ink);
+}
+.k-modes button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--ground);
+}
+.k-view {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 640px;
+  height: 1385px;
+  overflow: hidden;
+  background: var(--paper);
+  transform-origin: 0 0;
+}
+.k-shadow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 22px;
+  box-shadow:
+    0 0 0 1px var(--paper-edge),
+    0 34px 70px -28px var(--shadow),
+    0 8px 24px -12px var(--shadow);
+}
+.k-page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 640px;
+  height: 1385px;
+}
+.k-page picture,
+.k-page > img {
+  position: absolute;
+  inset: 0;
+}
+.k-clip,
+.k-unclip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* only the side of the slider that shows the «after» paints */
+.k-view.k-vb {
+  background: transparent;
+}
+.k-clip {
+  background: var(--paper);
+}
+.k-lab {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 420 25px / 1 var(--serif);
+  white-space: nowrap;
+}
+.k-lab-r {
+  width: 300px;
+  font-size: 28px;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+}
+.k-split {
+  position: absolute;
+  left: 400px;
+  top: 242px;
+  width: 0;
+  height: 658px;
+  border-left: 2px solid var(--you);
+}
+.k-split i {
+  position: absolute;
+  left: -26px;
+  top: 300px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--you);
+  box-shadow: 0 10px 26px -6px var(--shadow);
+}
+.k-split i::before,
+.k-split i::after {
+  content: "";
+  position: absolute;
+  top: 20px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--on-you);
+  border-width: 2px 0 0 2px;
+}
+.k-split i::before {
+  left: 13px;
+  transform: rotate(-45deg);
+}
+.k-split i::after {
+  right: 13px;
+  transform: rotate(135deg);
+}
+.k-range {
+  position: absolute;
+  left: 400px;
+  top: 242px;
+  width: 640px;
+  height: 658px;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.k-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 2px;
+  height: 664px;
+}
+.board:has(.k-range:focus-visible) .k-split i {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.k-ring {
+  position: absolute;
+  left: 22px;
+  top: 1256px;
+  width: 596px;
+  height: 110px;
+  border: 4px solid oklch(0.6 0.2 266);
+  border-radius: 24px;
+}
+.k-leader {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 900px;
+  max-width: none;
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.k-note {
+  position: absolute;
+  left: 968px;
+  top: 420px;
+  width: 456px;
+}
+/* what the round changed, in code and in text: the product's own two views, side by side */
+.k-code {
+  position: absolute;
+  left: 150px;
+  top: 228px;
+  width: 640px;
+}
+.k-text {
+  position: absolute;
+  left: 826px;
+  top: 296px;
+  width: 544px;
+}
+.k-asked {
+  position: absolute;
+  left: 958px;
+  top: 560px;
+  width: 462px;
+  background: var(--paper);
+  padding: 12px;
+}
+.k-route {
+  position: absolute;
+  left: 18px;
+  top: 380px;
+  width: 356px;
+  height: 142px;
+  max-width: none;
+  overflow: visible;
+  fill: none;
+}
+.k-route text {
+  fill: var(--ink-2);
+  font: 500 16px var(--sans);
+}
+.k-route .r-step {
+  fill: var(--ink-2);
+}
+.k-route .r-dip-name {
+  fill: var(--you-ink);
+  font: italic 400 20px var(--serif);
+}
+.k-route .r-future {
+  stroke: var(--lane);
+  stroke-width: 1.3;
+  stroke-dasharray: 3 4;
+}
+.k-route .r-walk {
+  stroke: var(--ink-2);
+  stroke-width: 1.6;
+}
+.k-route .r-dip {
+  stroke: var(--you);
+  stroke-width: 1.8;
+}
+.k-route .r-nodes circle {
+  fill: var(--deep);
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+}
+.k-route .r-now {
+  fill: var(--you);
+  stroke: var(--deep);
+  stroke-width: 2;
+}
+
+/* ── 5. the same page at every width, on a curve ─────────────────────────────────────────────────── */
+.w-title {
+  top: 82px;
+  font-size: 40px;
+}
+.w-line {
+  position: absolute;
+  left: 0;
+  top: 142px;
+  width: 1440px;
+  text-align: center;
+}
+.w-line a,
+.works a {
+  color: var(--you-ink);
+}
+.w-ring {
+  position: absolute;
+  left: 0;
+  top: 230px;
+  width: 1440px;
+  height: 570px;
+  perspective: 1400px;
+  perspective-origin: 720px 290px;
+  cursor: grab;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.board .w-ring {
+  pointer-events: auto;
+}
+.w-ring:active {
+  cursor: grabbing;
+}
+.w-ring:focus-visible {
+  outline: none;
+}
+.board figure.w-item {
+  position: absolute;
+  left: 720px;
+  top: 300px;
+  margin: 0;
+  will-change: transform, opacity;
+}
+.w-item figcaption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 14px);
+  font: 420 21px / 1.2 var(--serif);
+  text-align: center;
+  white-space: nowrap;
+  transition: opacity 0.25s var(--o-settle);
+}
+/* at the screen's edge a neighbour's width would be cut mid-word: only the one in front says its own */
+.w-item:not(.facing) figcaption {
+  opacity: 0;
+}
+.w-shot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  background: var(--paper);
+}
+.w-shot img {
+  pointer-events: none;
+}
+/* the pages are light in either theme, and so is what marks them */
+.w-cut {
+  position: absolute;
+  border: 2.5px solid oklch(0.55 0.19 32);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: oklch(0.55 0.19 32 / 0.07);
+}
+.w-fault {
+  position: absolute;
+  padding: 0 4px;
+  color: oklch(0.5 0.18 32);
+  font: 620 14px / 1.3 var(--sans);
+  text-align: center;
+  text-wrap: balance;
+}
+:root[data-theme="dark"] .w-fault {
+  color: oklch(0.74 0.15 36);
+}
+.w-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: oklch(0.2 0.02 266);
+}
+.w-ring:focus-visible .w-item.facing .w-shot {
+  outline: 3px solid var(--you);
+  outline-offset: 4px;
+}
+/* the report the sentence speaks of, lying on the page that breaks, clear of its fault */
+.w-report {
+  position: absolute;
+  z-index: 3;
+  left: 150px;
+  top: 612px;
+  width: 456px;
+  padding: 4px;
+  pointer-events: none;
+}
+.w-report img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.board .w-report:has(> img.lit) {
+  border-radius: 16px;
+}
+.w-arrows {
+  position: absolute;
+  left: 0;
+  top: 830px;
+  width: 1440px;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.w-arrows button {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border: 1px solid var(--rule-2);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.w-arrows svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+/* ── 6. the drawing opens as a canvas ────────────────────────────────────────────────────────────── */
+.d-title {
+  position: absolute;
+  left: 270px;
+  top: 76px;
+  width: 900px;
+  text-align: center;
+  font-size: 40px;
+  text-wrap: balance;
+}
+.d-line {
+  position: absolute;
+  left: 0;
+  top: 184px;
+  width: 1440px;
+  text-align: center;
+}
+.d-page {
+  position: absolute;
+  left: 120px;
+  top: 226px;
+  width: 1200px;
+  height: 588px;
+  overflow: hidden;
+  border: 1px solid var(--paper-edge);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.5px) 0 0 / 22px 22px,
+    var(--ground);
+  box-shadow:
+    0 2px 4px oklch(0.2 0.03 266 / 0.08),
+    0 44px 70px -36px var(--shadow);
+  will-change: transform, opacity;
+}
+.d-canvas {
+  position: absolute;
+  left: 104px;
+  top: 104px;
+  width: 944px;
+  height: 376px;
+  transform: scale(1.05);
+  transform-origin: 0 0;
+}
+.board .d-canvas .dl-box {
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: filter 0.2s var(--o-settle);
+}
+.board .d-canvas .dl-box:hover,
+.board .d-canvas .dl-box:focus-visible {
+  filter: drop-shadow(0 10px 14px var(--shadow));
+}
+.board .d-canvas .dl-box:focus-visible {
+  outline: 3px solid var(--you);
+  outline-offset: 6px;
+  border-radius: 20px;
+}
+.board .d-canvas .dl-box.held {
+  cursor: grabbing;
+  filter: drop-shadow(0 18px 20px var(--shadow));
+}
+.d-file {
+  position: absolute;
+  left: 26px;
+  top: 28px;
+  font: 560 17px / 1 var(--sans);
+}
+.d-chrome {
+  position: absolute;
+}
+.d-left {
+  left: 14px;
+  top: 14px;
+  width: 640px;
+}
+.d-right {
+  right: 14px;
+  top: 16px;
+  width: 440px;
+}
+.d-zoom {
+  right: 14px;
+  bottom: 14px;
+  width: 170px;
+}
+.d-actions {
+  position: absolute;
+  left: 0;
+  top: 836px;
+  width: 1440px;
+  display: flex;
+  justify-content: center;
+}
+
+/* ── 7. everything goes back to one place ────────────────────────────────────────────────────────── */
+.f-title {
+  top: 86px;
+  font-size: 44px;
+}
+.f-desk {
+  position: absolute;
+  left: 80px;
+  top: 172px;
+  width: 940px;
+  border-radius: 14px;
+  overflow: hidden;
+  z-index: 1;
+  will-change: transform, opacity;
+}
+/* the cords run behind the desk and end at a node on its edge: never over a word */
+.f-nodes {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 900px;
+  max-width: none;
+}
+.f-nodes circle {
+  fill: var(--paper);
+  stroke: var(--you);
+  stroke-width: 2;
+}
+.f-cords {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 900px;
+  max-width: none;
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 1.4;
+  overflow: visible;
+  pointer-events: none;
+}
+.board figure.f-piece {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  margin: 0;
+  width: 300px;
+  will-change: transform, opacity;
+}
+.f-phone {
+  position: absolute;
+  z-index: 4;
+  left: 1064px;
+  top: 176px;
+  width: 286px;
+  will-change: transform, opacity;
+}
+.f-screen {
+  position: relative;
+  border-radius: 32px;
+  overflow: hidden;
+}
+/* the approval, the same on both devices: the row folds (a hole stays where it was), its light takes it to
+   the agents' lane, and the new state spreads from where it lands. Nothing is half seen through: edges only */
+.f-hole,
+.f-ko,
+.f-row,
+.f-after,
+.f-light {
+  position: absolute;
+  inset: 0;
+}
+.f-hole,
+.f-row {
+  background: var(--ground);
+}
+.f-ko {
+  inset: auto;
+  border-radius: 50%;
+  background: var(--ground);
+}
+.f-ko::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.023 * 100%);
+  width: 4.6%;
+  background: var(--you);
+}
+.f-row img,
+.f-after img {
+  border-radius: 0;
+}
+.f-after img {
+  display: block;
+  width: 100%;
+}
+.f-toast {
+  position: absolute;
+  left: -2.56%;
+  top: 4.03%;
+  width: 105.13%;
+  will-change: transform;
+}
+.f-toast img {
+  display: block;
+  width: 100%;
+  border-radius: 0;
+}
+.f-light {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  overflow: visible;
+}
+/* blue while it is yours, ink once it is the agents' */
+.f-light {
+  --lit: 100%;
+}
+.f-trace {
+  stroke: color-mix(in oklab, var(--you) var(--lit), var(--ink-2));
+  stroke-width: 6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px color-mix(in oklab, var(--you) var(--lit), transparent));
+}
+.f-pulse {
+  fill: color-mix(in oklab, var(--you) var(--lit), var(--ink-2));
+  filter: drop-shadow(0 0 7px color-mix(in oklab, var(--you) var(--lit), transparent));
+}
+.f-install {
+  position: absolute;
+  left: 0;
+  top: 796px;
+  width: 1440px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+}
+.board [data-keep].unseen :is(a, button) {
+  pointer-events: none;
+}
+.f-install code {
+  padding: 0 20px;
+  border: 1px solid var(--rule-2);
+  border-radius: 10px;
+  background: var(--paper);
+  font: 500 17px / 46px var(--mono, ui-monospace, monospace);
+}
+.f-install a {
+  margin-left: 10px;
+  color: var(--you-ink);
+  font: 500 16px / 1.4 var(--sans);
+}
+
+/* ── a phone, and reduced motion: each scene in its own block ────────────────────────────────────── */
+:root:is([data-mode="hand"], [data-mode="still"]) .stage {
+  position: static;
+  height: auto;
+  overflow: visible;
+}
+:root:is([data-mode="hand"], [data-mode="still"]) .journey {
+  height: auto;
+}
+:root:is([data-mode="hand"], [data-mode="still"]) .sky {
+  display: none;
+}
+:root:is([data-mode="hand"], [data-mode="still"]) .scene {
+  position: relative;
+  inset: auto;
+  visibility: visible;
+  pointer-events: auto;
+}
+:root:is([data-mode="hand"], [data-mode="still"]) :is(.s-explode, .s-look) {
+  background:
+    radial-gradient(circle at 1px 1px, var(--deep-dot) 0.9px, transparent 1.3px) 0 0 / 22px 22px,
+    var(--deep);
+}
+:root[data-mode="hand"] .pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the small viewport where the browser knows it */
+  height: 100svh;
+  overflow: hidden;
+}
+:root[data-mode="still"] .pin {
+  position: relative;
+  inset: auto;
+  height: calc(900px * var(--k));
+  overflow: hidden;
+}
+:root[data-mode="still"] .board {
+  top: 0;
+  margin-top: 0;
+  transform-origin: 50% 0;
+}
+/* a scene shown again says its title only once, and closes the room the title had */
+:root[data-mode="still"] .scene.again :is(.p-title, .p-line, .k-title) {
+  display: none;
+}
+.is-phone .board {
+  width: 390px;
+  height: 780px;
+  margin-left: -195px;
+}
+:root[data-mode="hand"].is-phone .board {
+  margin-top: -390px;
+}
+:root[data-mode="still"].is-phone .pin {
+  height: calc(780px * var(--k));
+}
+
+.is-phone .h-words {
+  left: 18px;
+  top: 74px;
+  width: 354px;
+}
+.is-phone .h-words .t-hero {
+  font-size: 39px;
+}
+.is-phone .h-words .t-line {
+  margin-top: 12px;
+}
+.is-phone .h-actions {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.is-phone .h-desk {
+  left: -90px;
+  top: 520px;
+  width: 620px;
+}
+.is-phone .h-question {
+  left: 12px;
+  top: 414px;
+  width: 232px;
+}
+.is-phone .h-files {
+  display: none;
+}
+.is-phone .h-phone {
+  left: 212px;
+  top: 474px;
+  width: 164px;
+  border-radius: 26px;
+  padding: 5px;
+}
+.is-phone .h-phone img {
+  border-radius: 21px;
+}
+
+.is-phone :is(.p-title, .x-title, .k-title, .w-title, .d-title, .f-title) {
+  left: 20px;
+  top: 74px;
+  width: 350px;
+  font-size: 28px;
+  line-height: 1.16;
+}
+.is-phone .p-line {
+  left: 20px;
+  top: 172px;
+  width: 350px;
+  font-size: 15px;
+}
+.is-phone .p-lanes {
+  width: 390px;
+  height: 780px;
+}
+.is-phone .p-giant {
+  top: 270px;
+  width: 390px;
+  font-size: 62px;
+}
+.is-phone .p-dot {
+  width: 14px;
+  height: 14px;
+  margin-right: 12px;
+}
+.is-phone .m-empty,
+.is-phone .m-composer {
+  left: 10px;
+  top: 392px;
+  width: 370px;
+}
+.is-phone .m-request {
+  left: 112px;
+  top: 222px;
+  width: 264px;
+}
+.is-phone .m-answer {
+  left: 10px;
+  top: 316px;
+  width: 366px;
+}
+.is-phone .p-task {
+  left: 20px;
+  top: 236px;
+  width: 350px;
+  font-size: 40px;
+}
+.is-phone .p-task br {
+  display: none;
+}
+.is-phone .p-route {
+  left: 10px;
+  top: 448px;
+  width: 370px;
+  height: 92px;
+}
+.is-phone .p-route text {
+  font-size: 15px;
+}
+.is-phone .p-brings {
+  left: 30px;
+  top: 586px;
+  width: 330px;
+  font-size: 20px;
+}
+
+.is-phone .x-card {
+  left: -25px;
+  top: 165px;
+}
+.is-phone .x-card figcaption {
+  width: 320px;
+  margin-left: -160px;
+  font-size: 19px;
+}
+
+.is-phone .k-modes {
+  left: 195px;
+  top: 144px;
+}
+.is-phone .k-modes button {
+  padding: 0 12px;
+}
+.is-phone .k-code {
+  left: 18px;
+  top: 158px;
+  width: 354px;
+}
+.is-phone .k-text {
+  left: 18px;
+  top: 478px;
+  width: 354px;
+}
+.is-phone .k-note {
+  left: 50px;
+  top: 156px;
+  width: 290px;
+}
+.is-phone .k-split {
+  left: 30px;
+  top: 248px;
+  height: 400px;
+}
+.is-phone .k-split i {
+  top: 182px;
+}
+.is-phone .k-range {
+  left: 30px;
+  top: 248px;
+  width: 330px;
+  height: 400px;
+}
+/* each layer of the delivery as tall as what it holds */
+.is-phone .x-card.x-pic {
+  height: 492px;
+}
+.is-phone .x-card.x-code {
+  height: 422px;
+}
+.is-phone .x-card.x-dg {
+  height: 440px;
+}
+.is-phone .x-card.x-files {
+  height: 424px;
+}
+.is-phone .w-report {
+  display: none;
+}
+.is-phone .k-route {
+  left: 45px;
+  top: 660px;
+  width: 300px;
+  height: 120px;
+}
+.is-phone .k-asked {
+  left: 20px;
+  top: 206px;
+  width: 350px;
+}
+.is-phone .k-lab {
+  font-size: 20px;
+}
+.is-phone .k-lab-r {
+  width: 300px;
+}
+
+.is-phone .w-line,
+.is-phone .d-line {
+  left: 24px;
+  top: 176px;
+  width: 342px;
+  font-size: 15px;
+}
+.is-phone .w-ring {
+  top: 272px;
+  width: 390px;
+  height: 434px;
+  perspective: 900px;
+  perspective-origin: 195px 220px;
+}
+.board figure.w-item {
+  transform-origin: 50% 50%;
+}
+.is-phone figure.w-item {
+  top: 232px;
+}
+.is-phone .w-item figcaption {
+  font-size: 17px;
+}
+.is-phone .w-arrows {
+  top: 724px;
+  width: 390px;
+}
+
+.is-phone .d-title {
+  font-size: 25px;
+}
+.is-phone .d-line {
+  top: 188px;
+}
+.is-phone .d-page {
+  left: 10px;
+  top: 226px;
+  width: 370px;
+  height: 448px;
+}
+.is-phone .d-canvas {
+  left: 11px;
+  top: 78px;
+  width: 580px;
+  height: 452px;
+  transform: scale(0.6);
+}
+.is-phone .d-file {
+  left: 16px;
+  top: 18px;
+  font-size: 14px;
+}
+.is-phone .d-left {
+  left: 6px;
+  top: 8px;
+  width: 356px;
+}
+.is-phone .d-right {
+  right: 6px;
+  top: 400px;
+  width: 300px;
+}
+.is-phone .d-zoom {
+  display: none;
+}
+.is-phone .d-actions {
+  top: 696px;
+  width: 390px;
+}
+
+.is-phone .f-desk {
+  left: 10px;
+  top: 164px;
+  width: 370px;
+}
+.is-phone .f-cords,
+.is-phone .f-nodes {
+  display: none;
+}
+.is-phone .f-phone {
+  left: 98px;
+  top: 250px;
+  width: 194px;
+}
+.is-phone .f-screen {
+  border-radius: 24px;
+}
+.is-phone .f-phone.phone {
+  padding: 6px;
+  border-radius: 30px;
+}
+.is-phone .f-install {
+  top: 678px;
+  width: 390px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.is-phone .f-install code {
+  padding: 0 12px;
+  font-size: 14px;
+  line-height: 44px;
+}
+.is-phone .f-install a {
+  display: none;
+}
+
+/* ── without scripts: the same sentences, one under another ─────────────────────────────────────── */
+.nojs {
+  padding-block: 56px;
+  text-align: center;
+}
+.nojs .t-title {
+  margin-top: 64px;
+}
+.nojs img {
+  display: block;
+  margin: 28px auto 0;
+  border: 1px solid var(--paper-edge);
+  border-radius: 14px;
+}
+
+/* Tab reaches the controls of scenes not yet on stage: unseen until focused, and focusing one brings
+   its scene (the focusin handler) */
+:root[data-mode="stage"] .scene:not(.live) :is(a[href], button, input, [tabindex="0"]) {
+  visibility: visible;
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+/* a moment after loading, so the graphics card has drawn each scene before anyone scrolls to it */
+/* a scene being warmed up: on the screen, about one step of 255, so drawn and not seen */
+.scene.warm-one {
+  visibility: visible;
+}
+:root[data-mode="stage"] .scene.warm-one {
+  opacity: 0.004;
+}
+.scene.warm-one,
+.scene.warm-one * {
+  pointer-events: none !important;
+}
+
+/* ── after the journey ───────────────────────────────────────────────────────────────────────────── */
+.after,
+.more {
+  position: relative;
+  padding: 88px 0;
+  background: var(--ground);
+}
+.after .t-line {
+  margin-top: 14px;
+}
+.ways {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 64px;
+  margin-top: 56px;
+}
+.way h3 {
+  margin: 0 0 8px;
+  font: 420 28px / 1.2 var(--serif);
+}
+.way pre {
+  margin: 18px 0 14px;
+  padding: 20px 22px;
+  overflow-x: auto;
+  border: 1px solid var(--rule-2);
+  border-radius: 14px;
+  background: var(--paper);
+  font: 500 16px / 1.9 var(--mono, ui-monospace, monospace);
+}
+.way dl {
+  margin: 18px 0;
+}
+.way dl div {
+  display: flex;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.way dt {
+  width: 90px;
+  font-weight: 560;
+}
+.way dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+.after-note {
+  margin-top: 16px;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.works {
+  max-width: 720px;
+  margin-top: 32px;
+  color: var(--ink-2);
+}
+.works.limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin-top: 10px;
+  font-size: 15px;
+}
+.more {
+  padding-top: 0;
+}
+.more-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+  gap: 48px;
+  align-items: start;
+  margin-top: 32px;
+}
+.more-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.more-list button {
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 400 clamp(26px, 2.8vw, 40px) / 1.15 var(--serif);
+  letter-spacing: -0.015em;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.35s var(--o-settle);
+}
+.more-list button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.more-pics {
+  position: sticky;
+  top: 90px;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  --pic-h: 450px;
+  height: var(--pic-h);
+  margin-top: 8px;
+  place-items: start center;
+}
+.more-pics source {
+  display: none;
+}
+.more-pics figure {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: start center;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.45s var(--o-settle),
+    visibility 0s 0.45s;
+}
+.more-pics figure.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.45s var(--o-settle);
+}
+.more-pics picture {
+  display: contents;
+}
+/* as large as the column and the height allow, level with the first words */
+.more-pics img {
+  width: min(100%, calc(var(--pic-h) * var(--ar)));
+  height: auto;
+  border: 1px solid var(--paper-edge, var(--rule-2));
+  border-radius: 14px;
+  box-shadow: 0 30px 60px -30px var(--shadow);
+}
+@media (max-width: 760px) {
+  .after {
+    padding: 56px 0;
+  }
+  .more {
+    padding-bottom: 48px;
+  }
+  .ways,
+  .more-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .ways {
+    margin-top: 32px;
+  }
+  .way pre {
+    padding: 14px 16px;
+    font-size: 14px;
+  }
+  .way dl {
+    margin: 12px 0;
+  }
+  .way dl div {
+    padding: 7px 0;
+  }
+  .works {
+    margin-top: 24px;
+  }
+  /* each picture opens under its own line, at the column's width: lines and pictures interleaved */
+  .more-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-top: 20px;
+  }
+  .more-list,
+  .more-pics {
+    display: contents;
+  }
+  .more-list li {
+    order: calc(var(--i) * 2);
+  }
+  .more-pics figure {
+    order: calc(var(--i) * 2 + 1);
+    --pic-h: 420px;
+    display: none;
+    height: auto;
+    margin: 6px 0 22px;
+  }
+  .more-pics figure.on {
+    display: block;
+  }
+  .more-pics img {
+    display: block;
+    margin-inline: auto;
+  }
+  .more-list button {
+    font-size: 24px;
+  }
+}
