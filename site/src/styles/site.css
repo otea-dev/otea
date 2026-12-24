@@ -1,15 +1,9 @@
 /* The app's own palette, imported, never copied: light and dark, by system or by data-theme. */
 @import "../../../ui/src/styles/tokens.css";
+@import "./theme-switch.css";
 
 html {
   background: var(--ground);
   color: var(--ink);
   -webkit-text-size-adjust: 100%;
-}
-
-/* The change of theme is one short crossfade (scripts/theme.ts), as on the site's other pages (front.css). */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 0.24s;
-  animation-timing-function: linear;
 }

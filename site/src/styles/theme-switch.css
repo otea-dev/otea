@@ -1,0 +1,31 @@
+/* The change of theme, as the app's (ui/src/styles/base.css): the new theme opens as a circle from the pressed
+   button, a lit line on its front (scripts/theme-circle.ts). Nothing tweens its colours meanwhile, only the button's own
+   sun and moon turn; and the pictures of the page take no pointer, so a press reaches the button. */
+:root.theme-switching :not(.theme, .theme *, .pg-theme *),
+:root.theme-switching *::before,
+:root.theme-switching *::after {
+  transition: none !important;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition,
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  pointer-events: none;
+}
+.theme-ring {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  fill: none;
+  stroke: var(--you);
+  pointer-events: none;
+}

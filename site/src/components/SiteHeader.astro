@@ -1,9 +1,11 @@
 ---
-// The header of the site's own pages (the home, «Diagramas», privacy): the wordmark, three links, the other
-// language, the theme and «Install». The docs' header (DocsHeader.astro) shares its pieces.
-import { base, diagramsBase, docsBase, type Lang, other, repo, words } from '../i18n';
+// The header of the site's own pages (the home, «Diagramas», privacy). At the left where to go: the wordmark and the
+// site's two other parts. At the right what to do with the page: the tools the docs' header has too (GitHub, the
+// language pill, the theme: HeaderTools.astro) and «Install». On a phone the places are in a menu.
+import '../styles/header.css';
+import { base, diagramsBase, docsBase, type Lang, repo, words } from '../i18n';
 import { markSvg } from '../shell/mark';
-import ThemeButton from './ThemeButton.astro';
+import HeaderTools from './HeaderTools.astro';
 
 interface Props {
   lang: Lang;
@@ -13,27 +15,48 @@ interface Props {
 }
 const { lang, paths, current } = Astro.props;
 const w = words[lang];
-const twin = other(lang);
 const home = Astro.url.pathname === base[lang] ? '' : base[lang];
+const places = [
+  {
+    href: diagramsBase[lang],
+    name: w['head.diagrams'],
+    here: current === 'diagrams' ? ('page' as const) : undefined,
+  },
+  { href: docsBase[lang], name: w['head.docs'] },
+];
 ---
 
 <header class="site-head">
   <a class="brand" href={base[lang]} aria-label={w['head.home']}><Fragment set:html={markSvg()} /></a>
   <nav class="site-nav" aria-label={w['head.label']}>
-    <a href={diagramsBase[lang]} aria-current={current === 'diagrams' ? 'page' : undefined}>{w['head.diagrams']}</a>
-    <a href={docsBase[lang]}>{w['head.docs']}</a>
-    <a href={repo} rel="noopener">{w['head.github']}</a>
+    {places.map((p) => <a href={p.href} aria-current={p.here}>{p.name}</a>)}
   </nav>
   <div class="site-tools">
-    <a class="site-lang" href={paths[twin]} hreflang={twin} lang={twin} aria-label={w['head.otherName']} data-lang-link
-      >{w['head.otherShort']}</a
-    >
-    <ThemeButton label={w['head.theme']} />
+    <HeaderTools lang={lang} hrefs={paths} />
     <a class="btn btn-primary" href={`${home}#instalar`}>{w['head.install']}</a>
+    <details class="site-menu">
+      <summary aria-label={w['head.menu']}>
+        <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M2 5h12M2 11h12"></path></svg>
+      </summary>
+      <nav aria-label={w['head.menu']}>
+        {places.map((p) => <a href={p.href} aria-current={p.here}>{p.name}</a>)}
+        <a href={repo} rel="noopener">{w['head.github']}</a>
+        <a href={`${home}#instalar`}>{w['head.install']}</a>
+      </nav>
+    </details>
   </div>
 </header>
 
 <script>
-  import '../scripts/theme.ts';
-  import '../scripts/lang-place.ts';
+  // the menu opens without scripts; with them it also closes as menus do
+  const menu = document.querySelector<HTMLDetailsElement>('.site-menu');
+  document.addEventListener('click', (e) => {
+    const at = e.target as Element;
+    if (menu?.open && (!menu.contains(at) || at.closest('nav'))) menu.open = false;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !menu?.open) return;
+    menu.open = false;
+    menu.querySelector('summary')?.focus();
+  });
 </script>

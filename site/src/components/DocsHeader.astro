@@ -29,6 +29,7 @@ const inEnglishOnly = slug !== undefined && englishOnly.includes(slug);
   <div class="title-wrapper sl-flex"><SiteTitle /></div>
   <div class="sl-flex print:hidden header-search">{shouldRenderSearch && <Search />}</div>
   <div class="sl-flex print:hidden right-group"><HeaderTools
+      docs
       lang={lang}
       hrefs={{ es, en }}
       off={inEnglishOnly ? 'es' : undefined}
