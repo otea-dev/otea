@@ -1,0 +1,76 @@
+---
+// Every page of the site that is not a doc (the home, «Diagramas», privacy): its title and description,
+// its place among the languages, the picture a shared link shows, the theme before the first paint, the
+// header and the foot.
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/newsreader/opsz-italic.css';
+import '@fontsource-variable/schibsted-grotesk/wght.css';
+import '@fontsource/dm-mono/400.css';
+import '../styles/front.css';
+import { beacon } from '../analytics';
+import SiteFooter from '../components/SiteFooter.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import { type Lang, langs, other } from '../i18n';
+
+interface Props {
+  lang: Lang;
+  // where each language's version of this page lives
+  paths: Record<Lang, string>;
+  title: string;
+  description: string;
+  current?: 'diagrams';
+  // the home runs its header itself (its stage has no ground under it)
+  ownHeader?: boolean;
+  // where the first Tab goes
+  skip: { href: string; text: string; class?: string };
+}
+
+const { lang, paths, title, description, current, ownHeader = false, skip } = Astro.props;
+const site = Astro.site ?? new URL('https://otea.lartweib.com');
+const canonical = new URL(paths[lang], site);
+const preview = new URL(`/preview-${lang}.jpg`, site);
+---
+
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/otea.svg" />
+    <link rel="canonical" href={canonical} />
+    {langs.map((l) => <link rel="alternate" hreflang={l} href={new URL(paths[l], site)} />)}
+    <link rel="alternate" hreflang="x-default" href={new URL(paths.es, site)} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:locale" content={lang} />
+    <meta property="og:locale:alternate" content={other(lang)} />
+    <meta property="og:image" content={preview} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    {import.meta.env.PROD && <script is:inline defer src={beacon.src} data-cf-beacon={beacon.data}></script>}
+    <!-- The same rule as the docs' (Starlight): the saved choice, else the system's, dark when it has none. -->
+    <script is:inline>
+      (() => {
+        let saved = null;
+        try {
+          saved = localStorage.getItem('starlight-theme');
+        } catch {}
+        const light = matchMedia('(prefers-color-scheme: light)').matches;
+        const root = document.documentElement;
+        root.dataset.theme = saved === 'light' || saved === 'dark' ? saved : light ? 'light' : 'dark';
+        root.classList.add('js');
+      })();
+    </script>
+  </head>
+  <body data-own-header={ownHeader ? '' : undefined}>
+    <a class={skip.class ?? 'skip'} href={skip.href}>{skip.text}</a>
+    <SiteHeader lang={lang} paths={paths} current={current} />
+    <slot />
+    <SiteFooter lang={lang} />
+  </body>
+</html>

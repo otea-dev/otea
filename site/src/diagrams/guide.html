@@ -1,0 +1,18 @@
+  <header class="dg-read-head">
+    <h1 class="t-title">{{guideTitle}}</h1>
+    <p class="t-line">{{agentHow}}</p>
+    <div class="dg-acts">
+      <button type="button" class="btn btn-primary" data-copy-guide>
+        <span>{{copy}}</span>
+        <svg class="dg-ic dg-ic-copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2V3A1.5 1.5 0 0 0 9 1.5H3.5A1.5 1.5 0 0 0 2 3v5.5A1.5 1.5 0 0 0 3.5 10h.2"/></svg>
+        <svg class="dg-ic dg-ic-done" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.6l3 3 6.6-7"/></svg>
+      </button>
+      <a class="btn" href="{{play}}">{{open}}</a>
+      <a class="btn btn-quiet" href="{{section}}#agente">{{back}}</a>
+    </div>
+  </header>
+  <div class="dg-read-grid">
+    <nav class="dg-toc" aria-label="{{contents}}">{{toc}}<button type="button" class="btn" data-copy-guide><span>{{copy}}</span><svg class="dg-ic dg-ic-copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2V3A1.5 1.5 0 0 0 9 1.5H3.5A1.5 1.5 0 0 0 2 3v5.5A1.5 1.5 0 0 0 3.5 10h.2"/></svg><svg class="dg-ic dg-ic-done" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.6l3 3 6.6-7"/></svg></button></nav>
+    <article class="dg-sheet"><div class="dg-prose">{{guideBody}}</div></article>
+  </div>
+  <p class="dg-said" role="status" data-said></p>

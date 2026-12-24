@@ -1,0 +1,1119 @@
+/* «Diagramas» and the guide's page, on the site's shared sheet (../shared/site.css): its tokens, type,
+   header, foot, buttons and focus. Here is only what is these two pages' own. Classes start with `dg-`,
+   the canvas brings its `dl-`. */
+
+.dg-skip {
+  position: absolute;
+  left: -999px;
+  z-index: 99;
+  padding: 10px 14px;
+  background: var(--sheet);
+}
+.dg-skip:focus {
+  left: 8px;
+  top: 8px;
+}
+main {
+  display: block;
+}
+.dg-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.btn svg.dg-ic {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.btn svg.dg-ic-done,
+.btn[data-copied] svg.dg-ic-copy {
+  display: none;
+}
+.btn[data-copied] svg.dg-ic-done {
+  display: block;
+}
+.dg-said {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 12px 20px;
+  translate: -50% 0;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--sheet);
+  box-shadow: 0 16px 36px -20px var(--shadow);
+  font-size: 15px;
+  text-align: center;
+}
+.dg-said:empty {
+  display: none;
+}
+
+/* ── the first screen and «how it works» ────────────────────────────────────────────────────────────
+   One screen that stays while the page scrolls. It opens as the home does: the words centred, the
+   product lying in diagonal under them, cut by the window. The scroll carries that same live drawing
+   to the right, flat, and brings «how it works» in beside it (page.js says where each thing is). */
+@property --lay {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.dg-top {
+  /* where the home's hero words start, on a board of 1440x900 centred in the window */
+  --pad: max(72px, calc((100vw - min(100vw, 160svh)) / 2 + min(5vw, 8svh)));
+  /* the file's longest line fits */
+  --col: 490px;
+  height: calc(100svh - 72px + 220svh);
+}
+.dg-screen {
+  position: sticky;
+  top: 72px;
+  height: calc(100svh - 72px);
+  overflow: clip;
+  /* the drawing may rise behind the header as it leaves, never over it */
+  isolation: isolate;
+}
+.dg-intro {
+  position: absolute;
+  top: 20px;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 24px;
+  text-align: center;
+  pointer-events: none;
+}
+.dg-intro > * {
+  pointer-events: auto;
+}
+.dg-intro .t-line {
+  max-width: 620px;
+  margin-top: 16px;
+}
+.dg-intro .dg-acts {
+  justify-content: center;
+  margin-top: 28px;
+}
+
+.dg-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.dg-move {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% + 80px);
+  height: calc(100% - 40px);
+  perspective: 1800px;
+  perspective-origin: 50% 26%;
+}
+/* a plane of the product seen at an angle, as on the home; it lies flat for the hand, for the
+   keyboard and to be read beside its file */
+.dg-plane {
+  --r: 0;
+  --mx: 0;
+  --turn: calc((1 - var(--r)) * (1 - var(--lay)));
+  position: absolute;
+  inset: 0;
+  transform: rotateX(calc(25deg * var(--turn)))
+    rotateY(calc((-4deg + var(--mx) * 1.6deg) * var(--turn))) rotateZ(calc(-4deg * var(--turn)));
+  transform-origin: 50% 26%;
+  overflow: hidden;
+  border: 1px solid var(--rule-2);
+  border-radius: 16px;
+  background: var(--sheet);
+  box-shadow:
+    0 1px 2px oklch(0.2 0.03 266 / 0.06),
+    0 -18px 60px -34px var(--shadow),
+    0 36px 70px -34px var(--shadow);
+  pointer-events: auto;
+  transition: --lay 0.6s var(--o-glide);
+}
+.dg-plane:hover,
+.dg-plane:focus-within {
+  --lay: 1;
+}
+#fig,
+#fig-app {
+  position: absolute;
+  inset: 0;
+}
+.fig-root {
+  width: 100%;
+  height: 100%;
+}
+.fig-root .dl-view {
+  background-color: var(--sheet);
+  cursor: default;
+  touch-action: pan-y;
+}
+.fig-root .dl-box {
+  touch-action: pan-y;
+  cursor: grab;
+  -webkit-touch-callout: none;
+}
+.fig-root .dl-view[data-doing="drag"],
+.fig-root .dl-view[data-doing="drag"] .dl-box {
+  cursor: grabbing;
+}
+.fig-root .dl-edge {
+  cursor: default;
+}
+.fig-root .dl-box[data-lifted] {
+  scale: 1.05;
+  transition: scale 0.3s var(--o-settle);
+}
+.pg-travel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.pg-over {
+  z-index: 2;
+}
+.dl-root.playing .dl-box,
+.dl-root.playing .dl-edge {
+  transition: opacity var(--t-small) var(--o-drift);
+}
+.dg-bar {
+  position: absolute;
+  right: 24px;
+  bottom: 40px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.dg-hint {
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--sheet) 92%, transparent);
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.dg-coarse {
+  display: none;
+}
+@media (pointer: coarse) {
+  .dg-fine {
+    display: none;
+  }
+  .dg-coarse {
+    display: inline;
+  }
+}
+.dg-bar-do {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  pointer-events: auto;
+}
+.dg-bar .btn {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 15px;
+  pointer-events: auto;
+}
+/* a large window: the stage's two controls grow as the home's scene controls do */
+@media (min-width: 1100px) and (min-height: 620px) {
+  .dg-bar .btn {
+    min-height: clamp(40px, min(2.78vw, 4.45svh), 60px);
+    padding-inline: clamp(16px, min(1.11vw, 1.78svh), 24px);
+    font-size: clamp(15px, min(1.042vw, 1.667svh), 22px);
+  }
+}
+.btn[hidden] {
+  display: none;
+}
+
+/* ── how it works: in one column here; the wide window's scene is further down ── */
+.dg-beats {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dg-beats li {
+  position: relative;
+}
+/* the three hang from a line, as the steps of a task's route do */
+.dg-beats li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 27px;
+  bottom: -9px;
+  width: 1px;
+  background: var(--rule-2);
+}
+.dg-beats button {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 0 7px 30px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dg-beats button::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 13px;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--lane);
+  border-radius: 50%;
+  background: var(--ground);
+  transition:
+    background-color 0.3s var(--o-settle),
+    border-color 0.3s var(--o-settle);
+}
+.dg-beats button[aria-current]::before {
+  border-color: var(--you);
+  background: var(--you);
+}
+.dg-beats b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.dg-beats button[aria-current] b,
+.dg-beats button:hover b {
+  color: var(--ink);
+}
+.dg-beats span {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.dg-file {
+  margin-top: 18px;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--sheet);
+  box-shadow: 0 24px 48px -36px var(--shadow);
+}
+.dg-file figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.dg-file code {
+  font: 500 12.5px / 18px var(--mono);
+  color: var(--ink);
+}
+.dg-versions {
+  display: grid;
+}
+.dg-code {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0;
+  overflow-x: auto;
+  font: 400 10.5px / 15px var(--mono);
+  color: var(--ink-2);
+  transition:
+    opacity 0.24s var(--o-settle),
+    visibility 0.24s;
+}
+.dg-code code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  font: inherit;
+}
+.dg-line {
+  display: block;
+  padding: 0 14px;
+  white-space: pre;
+}
+.dg-line[data-mark] {
+  color: var(--ink);
+}
+.dg-line[data-mark="added"] {
+  background: color-mix(in oklab, var(--plus) 12%, var(--sheet));
+  box-shadow: inset 3px 0 0 var(--plus);
+}
+.dg-line[data-mark="changed"] {
+  background: var(--well);
+  box-shadow: inset 3px 0 0 var(--ink-2);
+}
+.dg-line[data-tied] {
+  color: var(--ink);
+  background: var(--you-wash);
+}
+.dg-code[data-version="after"],
+.dg-top[data-beat="2"] .dg-code[data-version="before"] {
+  visibility: hidden;
+  opacity: 0;
+}
+.dg-top[data-beat="2"] .dg-code[data-version="after"] {
+  visibility: visible;
+  opacity: 1;
+}
+
+.dg-cord {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s var(--o-settle);
+}
+.dg-cord.on {
+  opacity: 1;
+}
+.dg-cord path {
+  fill: none;
+  stroke: var(--lane);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.dg-cord circle {
+  fill: var(--lane);
+}
+.dg-cord.held path {
+  stroke: var(--you);
+}
+.dg-cord.held circle {
+  fill: var(--you);
+}
+
+/* ── the wide window: «how it works» as one of the home's scenes ───────────────────────────────────
+   A centred title, the three beats as one control under it with the words of the one that is on, and
+   a stage across the whole width: the file, and the drawing that came from the first screen. The
+   ground stands a step deeper, as the home's demonstrations do. */
+@media (min-width: 1100px) and (min-height: 620px) {
+  /* where the stage starts */
+  .dg-top {
+    --under: 196px;
+    position: relative;
+    isolation: isolate;
+  }
+  .dg-top::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(circle at 1px 1px, var(--deep-dot) 0.9px, transparent 1.3px) 0 0 / 22px 22px,
+      var(--deep);
+    opacity: var(--deep-on, 0);
+  }
+  .dg-how {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .dg-panel {
+    height: 100%;
+    text-align: center;
+  }
+  .dg-intro .t-hero {
+    font-size: clamp(52px, min(4.375vw, 7svh), 96px);
+  }
+  /* on a large window the line and the buttons grow with the title, as the home's first screen does
+     (its 1440x900 drawing, scaled up) */
+  .dg-intro .t-line {
+    max-width: clamp(620px, min(43vw, 69svh), 930px);
+    margin-top: clamp(16px, min(1.11vw, 1.78svh), 24px);
+    font-size: clamp(18px, min(1.25vw, 2svh), 27px);
+  }
+  .dg-intro .btn {
+    min-height: clamp(46px, min(3.194vw, 5.11svh), 69px);
+    padding-inline: clamp(22px, min(1.53vw, 2.45svh), 33px);
+    border-radius: clamp(10px, min(0.7vw, 1.11svh), 15px);
+    font-size: clamp(15.5px, min(1.076vw, 1.722svh), 23px);
+  }
+  .dg-intro .btn svg.dg-ic {
+    width: clamp(16px, min(1.11vw, 1.78svh), 24px);
+    height: clamp(16px, min(1.11vw, 1.78svh), 24px);
+  }
+  /* the first words leave, then the steps come: one set of words at a time, and never none */
+  .dg-intro {
+    transition:
+      opacity 0.2s var(--o-settle) 0.14s,
+      translate 0.36s var(--o-glide) 0.14s;
+  }
+  .dg-top[data-read] .dg-intro {
+    opacity: 0;
+    translate: 0 -40px;
+    transition-delay: 0s;
+  }
+  .dg-top[data-read] .dg-intro > * {
+    pointer-events: none;
+  }
+  .dg-panel .t-title,
+  .dg-beats {
+    opacity: 0;
+    translate: 0 28px;
+    transition:
+      opacity 0.2s var(--o-settle),
+      translate 0.36s var(--o-glide);
+  }
+  .dg-top[data-read] .dg-panel .t-title,
+  .dg-top[data-read] .dg-beats {
+    opacity: 1;
+    translate: 0 0;
+    transition-delay: 0.12s;
+  }
+  .dg-top[data-read] .dg-beats button {
+    pointer-events: auto;
+  }
+  .dg-panel .t-title {
+    padding: 12px 24px 0;
+    font-size: clamp(32px, 3.05vw, 46px);
+  }
+  .dg-beats {
+    position: relative;
+    display: flex;
+    gap: 2px;
+    width: max-content;
+    margin: 16px auto 0;
+    padding: 3px;
+    border: 1px solid var(--rule-2);
+    border-radius: 12px;
+    background: var(--paper);
+  }
+  .dg-beats li {
+    position: static;
+  }
+  .dg-beats li::after,
+  .dg-beats button::before {
+    display: none;
+  }
+  .dg-beats button {
+    position: static;
+    width: auto;
+    padding: 0 18px;
+    border-radius: 9px;
+    text-align: center;
+    white-space: nowrap;
+    transition:
+      background-color 0.3s var(--o-settle),
+      color 0.3s var(--o-settle);
+  }
+  .dg-beats button[aria-current] {
+    background: var(--ink);
+  }
+  .dg-beats b {
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .dg-beats button[aria-current] b {
+    color: var(--ground);
+  }
+  /* the words of the beat that is on, under the control */
+  .dg-beats span {
+    position: absolute;
+    top: calc(100% + 12px);
+    left: 50%;
+    width: min(960px, 92vw);
+    translate: -50% 0;
+    font-size: 16px;
+    line-height: 23px;
+    white-space: normal;
+    text-wrap: balance;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .dg-beats button[aria-current] span {
+    opacity: 1;
+  }
+  /* the file, a sheet of the stage; it and the drawing end on one line above the window's foot */
+  .dg-move {
+    height: calc(100% - var(--under) - 24px);
+  }
+  .dg-file {
+    position: absolute;
+    top: var(--under);
+    bottom: 24px;
+    left: var(--pad);
+    width: var(--col);
+    margin: 0;
+    overflow: hidden;
+    border-color: var(--paper-edge);
+    border-radius: 14px;
+    background: var(--paper);
+    box-shadow:
+      0 1px 2px oklch(0.2 0.03 266 / 0.06),
+      0 26px 52px -24px var(--shadow);
+    text-align: left;
+    transform-origin: 0 0;
+    pointer-events: auto;
+  }
+  .dg-code {
+    font-size: 10.5px;
+    line-height: 18px;
+  }
+  .dg-plane,
+  .fig-root .dl-view {
+    background-color: var(--paper);
+  }
+}
+/* a large window: the same scene, larger */
+@media (min-width: 1800px) and (min-height: 900px) {
+  .dg-top {
+    --under: 236px;
+    --col: 580px;
+    /* the stage runs out to the window's edges, as the home's does */
+    --pad: 80px;
+  }
+  .dg-panel .t-title {
+    font-size: clamp(44px, min(3.056vw, 4.89svh), 67px);
+  }
+  .dg-beats b {
+    font-size: 17px;
+  }
+  .dg-beats span {
+    width: min(1160px, 92vw);
+    font-size: 19px;
+    line-height: 28px;
+  }
+  .dg-code {
+    font-size: 12.5px;
+    line-height: 22px;
+  }
+}
+@media (min-width: 1100px) and (min-height: 620px) and (max-height: 739px) {
+  .dg-top {
+    --under: 172px;
+  }
+  .dg-panel .t-title {
+    padding-top: 6px;
+    font-size: 32px;
+  }
+  .dg-beats {
+    margin-top: 10px;
+  }
+  .dg-beats span {
+    top: calc(100% + 8px);
+    font-size: 15px;
+    line-height: 21px;
+  }
+  .dg-code {
+    font-size: 10px;
+    line-height: 14px;
+  }
+}
+/* a low window: the drawing needs the room under it */
+@media (min-width: 1100px) and (max-height: 799px) {
+  .dg-hint {
+    display: none;
+  }
+}
+/* a narrower window: the words give the drawing its room */
+@media (min-width: 1100px) and (max-width: 1439px) {
+  .dg-top {
+    --pad: 40px;
+    --col: clamp(440px, 36vw, 490px);
+  }
+}
+@media (min-width: 1100px) and (max-width: 1279px) {
+  /* the drawing takes most of the width: the file is a narrow sheet, its long lines folded */
+  .dg-top {
+    --pad: 32px;
+    --col: 330px;
+  }
+  .dg-code {
+    font-size: 10px;
+    line-height: 16px;
+  }
+  .dg-file .dg-code code {
+    width: auto;
+  }
+  .dg-file .dg-line {
+    padding-left: calc(14px + 2ch);
+    text-indent: -2ch;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .dg-beats button {
+    padding: 0 14px;
+  }
+  .dg-hint {
+    display: none;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1279px) and (max-height: 739px) {
+  .dg-code {
+    line-height: 14px;
+  }
+}
+
+/* ── what needs Otea ── */
+.dg-needs {
+  padding-block: 120px;
+}
+/* each section opens as the home's scenes do: a large title, centred */
+.dg-needs > .t-title,
+.dg-agent .t-title {
+  max-width: none;
+  text-align: center;
+}
+.dg-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 96px;
+  margin-top: 64px;
+}
+.dg-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.dg-side h3 {
+  font-size: 30px;
+  line-height: 1.2;
+}
+.dg-side .t-line {
+  margin-top: 10px;
+}
+.dg-side ul {
+  align-self: stretch;
+  margin: 28px 0 32px;
+  padding: 0;
+  list-style: none;
+}
+.dg-side li {
+  padding: 15px 0;
+  border-top: 1px solid var(--rule-2);
+  font-size: 18px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.dg-side .btn {
+  margin-top: auto;
+}
+
+/* ── for your agent ── */
+.dg-agent {
+  overflow: hidden;
+  padding-block: 120px 0;
+  border-top: 1px solid var(--rule);
+}
+.dg-agent-grid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.dg-agent-say {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.dg-agent-say .t-line {
+  max-width: 660px;
+  margin-top: 20px;
+}
+.dg-agent-say .dg-acts {
+  justify-content: center;
+  margin-top: 32px;
+}
+.dg-after {
+  margin-top: 16px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+/* the guide itself, as a sheet that goes on below the fold of the section */
+.dg-paper {
+  display: block;
+  width: min(880px, 100%);
+  height: 520px;
+  margin-top: 56px;
+  overflow: hidden;
+  padding: 40px 44px 0;
+  border: 1px solid var(--rule-2);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  background: var(--sheet);
+  box-shadow: 0 30px 60px -40px var(--shadow);
+  color: inherit;
+  text-decoration: none;
+  transition: transform 0.5s var(--o-settle);
+}
+.dg-paper:hover {
+  transform: translateY(-6px);
+}
+.dg-paper .dg-prose {
+  -webkit-mask-image: linear-gradient(#000 340px, transparent 476px);
+  mask-image: linear-gradient(#000 340px, transparent 476px);
+}
+.dg-paper pre {
+  overflow: hidden;
+}
+.dg-paper-title {
+  margin-bottom: 12px;
+  font: 420 28px / 1.2 var(--serif);
+  color: var(--ink);
+}
+
+/* the guide's own text */
+.dg-prose {
+  min-width: 0;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.dg-prose h2 {
+  margin: 44px 0 12px;
+  font-size: 30px;
+  line-height: 1.2;
+  color: var(--ink);
+  scroll-margin-top: 96px;
+}
+.dg-prose p {
+  margin: 0 0 14px;
+  text-wrap: pretty;
+}
+.dg-prose ul {
+  margin: 0 0 14px;
+  padding-left: 20px;
+}
+.dg-prose li {
+  margin-bottom: 8px;
+}
+.dg-prose li::marker {
+  color: var(--ink-3);
+}
+.dg-prose code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  color: var(--ink);
+}
+.dg-prose pre {
+  margin: 0 0 16px;
+  padding: 18px 20px;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  font: 400 12px / 20px var(--mono);
+  color: var(--ink);
+  /* a line that does not fit says so: a shade stands at the edge it goes past, and leaves at its end
+     (the two plain covers travel with the text, the two shades stay with the box) */
+  background:
+    linear-gradient(to right, var(--well) 40%, transparent) left / 44px 100% no-repeat local,
+    linear-gradient(to left, var(--well) 40%, transparent) right / 44px 100% no-repeat local,
+    linear-gradient(to right, var(--shade), transparent) left / 22px 100% no-repeat scroll,
+    linear-gradient(to left, var(--shade), transparent) right / 22px 100% no-repeat scroll,
+    var(--well);
+  --shade: color-mix(in oklab, var(--ink) 22%, transparent);
+}
+.dg-prose pre code {
+  font-size: inherit;
+}
+
+/* ── the guide's page ── */
+.dg-read {
+  padding-block: 144px 120px;
+}
+.dg-read-head .t-title {
+  max-width: 720px;
+}
+.dg-read-head .t-line {
+  margin-top: 16px;
+}
+.dg-read-head .dg-acts {
+  margin-top: 28px;
+}
+.dg-read-grid {
+  display: grid;
+  /* the text column has room for the example's longest line */
+  grid-template-columns: 240px minmax(0, 880px);
+  gap: 72px;
+  margin-top: 64px;
+}
+@media (max-width: 1279px) {
+  .dg-read-grid {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 40px;
+  }
+}
+.dg-toc {
+  position: sticky;
+  top: 96px;
+  align-self: start;
+  display: grid;
+  justify-items: start;
+}
+.dg-toc a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.dg-toc a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.dg-toc .btn {
+  margin-top: 20px;
+  color: var(--ink);
+}
+.dg-toc .btn:hover {
+  text-decoration: none;
+}
+.dg-toc a.btn {
+  display: inline-flex;
+  min-height: 46px;
+}
+.dg-sheet {
+  min-width: 0;
+  padding: 16px 48px 40px;
+  border: 1px solid var(--rule-2);
+  border-radius: 14px;
+  background: var(--sheet);
+  box-shadow: 0 30px 60px -44px var(--shadow);
+}
+@media (max-width: 1279px) {
+  .dg-sheet {
+    padding-inline: 32px;
+  }
+}
+.dg-sheet h2:first-of-type {
+  margin-top: 32px;
+}
+.dg-sheet .dg-prose > p:first-child {
+  margin-top: 24px;
+  color: var(--ink);
+}
+
+/* ── narrow or very low: one column, the drawing stays at the top while «how it works» passes ─────── */
+@media (max-width: 1099px), (max-height: 619px) {
+  .dg-top {
+    height: auto;
+  }
+  .dg-screen {
+    display: contents;
+  }
+  .dg-intro {
+    position: static;
+    padding: 100px 22px 24px;
+    pointer-events: auto;
+  }
+  .dg-intro .t-line {
+    margin-top: 14px;
+  }
+  .dg-intro .dg-acts {
+    flex-direction: column;
+    align-self: center;
+    width: min(100%, 320px);
+    margin-top: 24px;
+  }
+  .dg-stage {
+    position: sticky;
+    inset: auto;
+    top: 60px;
+    z-index: 5;
+    height: clamp(280px, 48svh, 460px);
+    /* cut by the screen's edges, never by its own top: a corner of the tilted plane rises above it */
+    overflow-x: clip;
+    pointer-events: auto;
+  }
+  /* what passes under it once it stays is not seen through it */
+  .dg-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--ground);
+    opacity: var(--stuck, 0);
+  }
+  .dg-move {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    perspective: 1100px;
+    perspective-origin: 50% 30%;
+  }
+  .dg-plane {
+    inset: 8px 10px 10px;
+    transform: rotateX(calc(16deg * var(--turn))) rotateZ(calc(-4deg * var(--turn)));
+    transform-origin: 50% 30%;
+    box-shadow: 0 16px 30px -24px var(--shadow);
+  }
+  .dg-bar {
+    right: 18px;
+    bottom: 18px;
+    left: 18px;
+    justify-content: flex-end;
+  }
+  .dg-bar .btn {
+    padding: 0 12px;
+  }
+  .dg-hint {
+    display: none;
+  }
+  .dg-how {
+    position: static;
+    width: auto;
+    padding: 36px 22px 16px;
+    pointer-events: auto;
+  }
+  .dg-panel {
+    display: block;
+    max-width: 600px;
+    height: auto;
+    margin-inline: auto;
+  }
+  .dg-panel .t-title {
+    text-align: center;
+  }
+  .dg-beats {
+    margin-top: 28px;
+  }
+  .dg-beats li {
+    min-height: 26svh;
+  }
+  .dg-beats li:last-child {
+    min-height: 0;
+  }
+  .dg-beats b {
+    font-size: 18px;
+  }
+  .dg-beats span {
+    margin-top: 6px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .dg-file {
+    margin-top: 28px;
+  }
+  .dg-code code {
+    width: auto;
+  }
+  .dg-line {
+    padding-left: calc(14px + 2ch);
+    text-indent: -2ch;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .dg-cord {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .dg-needs {
+    padding-block: 72px;
+  }
+  .dg-two,
+  .dg-agent-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dg-two {
+    gap: 64px;
+    margin-top: 40px;
+  }
+  .dg-side h3 {
+    font-size: 26px;
+  }
+  .dg-agent {
+    padding-top: 72px;
+  }
+  .dg-agent-say {
+    padding-bottom: 0;
+  }
+  .dg-paper {
+    height: 400px;
+    padding: 24px 22px 0;
+  }
+  .dg-paper .dg-prose {
+    -webkit-mask-image: linear-gradient(#000 240px, transparent 370px);
+    mask-image: linear-gradient(#000 240px, transparent 370px);
+    font-size: 15px;
+  }
+  .dg-paper .dg-prose h2 {
+    font-size: 22px;
+  }
+  .dg-paper-title {
+    font-size: 23px;
+  }
+  .dg-read {
+    padding-block: 96px 72px;
+  }
+  .dg-read-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-top: 40px;
+  }
+  .dg-toc {
+    position: static;
+  }
+  .dg-toc .btn {
+    display: none;
+  }
+  .dg-sheet {
+    margin-inline: -12px;
+    padding: 4px 20px 24px;
+  }
+  .dg-prose h2 {
+    font-size: 25px;
+  }
+  .dg-prose pre {
+    margin-inline: -8px;
+    padding: 14px;
+    font-size: 11.5px;
+    line-height: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dg-plane {
+    --lay: 1;
+    transition: none;
+  }
+  .dg-code,
+  .dg-cord,
+  .dg-paper,
+  .dg-beats button::before,
+  .fig-root .dl-box[data-lifted] {
+    transition: none;
+  }
+  .dg-intro,
+  .dg-panel .t-title,
+  .dg-panel .dg-beats {
+    transition: none;
+  }
+}

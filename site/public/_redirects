@@ -7,3 +7,7 @@
 /docs/otea-product-definition/ /docs/getting-started/ 301
 /en/docs/otea-product-definition /en/docs/getting-started/ 301
 /en/docs/otea-product-definition/ /en/docs/getting-started/ 301
+
+# The demos the old home framed: whoever kept one of their addresses lands on the home.
+/scene/* / 301
+/en/scene/* /en/ 301

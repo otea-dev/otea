@@ -1,13 +1,16 @@
 ---
-// The docs' menu on a phone ends with what the header leaves out there: GitHub and the version (the language pill and the
-// theme button stay in the header). Starlight's own footer of the menu (social icons, theme and language selects) is not used.
-import { releases, repo, words } from '../i18n';
+// The docs' menu on a phone ends with what the header leaves out there: «Diagramas», GitHub and the version (the language
+// pill and the theme button stay in the header). Starlight's own footer of the menu (social icons, theme and language
+// selects) is not used.
+import { diagramsBase, releases, repo, words } from '../i18n';
 import { version } from '../version';
 
-const t = words[Astro.locals.starlightRoute.locale === 'en' ? 'en' : 'es'];
+const lang = Astro.locals.starlightRoute.locale === 'en' ? 'en' : 'es';
+const t = words[lang].chrome;
 ---
 
 <div class="menu-foot">
+  <a href={diagramsBase[lang]}>{words[lang]['head.diagrams']}</a>
   <a href={repo} rel="noopener">{t.github}</a>
   {
     version && (

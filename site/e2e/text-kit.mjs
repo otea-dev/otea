@@ -1,279 +1,200 @@
-// Text over text, found while a demo plays. A sampler runs inside the landing page every ~80 ms, reads
-// the demo's frame (and the frames nested in it: the phone of the third demo) and lists the pairs of visible
-// text blocks, from different elements, whose rectangles lie over each other by more than a couple of px.
+// What can be said of a page's words as they stand on the screen, read in one go:
+//   over   pairs of visible text lines, of different elements, lying over each other by more than a couple of px
+//   cut    lines seen only in part: past the screen's side, or cut by a box that cannot be scrolled
+//   faint  words whose colour does not stand out enough from the ground under them (WCAG: 4.5, or 3 when large)
 //
-// A text block is one line of a text node, its box cut to the glyphs' height (not the line box). It counts
-// only while it is seen: effective opacity above 0.3, not hidden, not clipped away by an ancestor that
-// clips, inside the frame's screen, and not under something opaque that is not part of it (a sheet or a
-// dialog that covers it, a toast with a ground). Two blocks of the same element never count against each
-// other (a paragraph's own lines).
-//
-// Used by e2e/text-over-text.e2e.mjs; also usable from a script: `await watchText(page, '#talk', {...})`.
+// A line counts only while it is seen: effective opacity above 0.3, not hidden, not wholly clipped away, and
+// not under something opaque that is not part of it. Words drawn in a picture are not read, and neither are
+// those under `[data-text-ok]`.
 
 // Runs in the page: everything it needs is inside it.
-function sampler(sel, every, minOverlap) {
-  const found = new Map(); // key -> record
-  const t0 = performance.now();
-  const state = { stop: false, samples: 0, steps: [] };
-
-  const alphaOf = (c) => {
-    const m = c.match(/rgba?\(([^)]+)\)/);
-    if (!m) return c === 'transparent' ? 0 : 1;
-    const p = m[1].split(/[ ,/]+/).filter(Boolean);
-    return p.length > 3 ? Number.parseFloat(p[3]) : 1;
+function read() {
+  const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  paint.canvas.width = paint.canvas.height = 1;
+  // any CSS colour as [r, g, b, a]
+  const rgba = (colour) => {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = colour;
+    paint.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
   };
-  const clips = (cs) =>
-    ['hidden', 'clip', 'auto', 'scroll'].includes(cs.overflowX) ||
-    ['hidden', 'clip', 'auto', 'scroll'].includes(cs.overflowY);
-  // `inset(a b c d)` in px or %, of the box `box`: the rectangle it leaves
-  const insetOf = (value, box) => {
-    const m = value.match(/^inset\(([^)]*)\)/);
-    if (!m) return null;
-    const v = m[1]
-      .trim()
-      .split(/\s+round\s+/)[0]
-      .trim()
-      .split(/\s+/);
-    const [t, r = t, b = t, l = r] = v;
-    const px = (s, ref) =>
-      s.endsWith('%') ? (Number.parseFloat(s) * ref) / 100 : Number.parseFloat(s);
-    const out = {
-      l: box.left + px(l, box.width),
-      t: box.top + px(t, box.height),
-      r: box.right - px(r, box.width),
-      b: box.bottom - px(b, box.height),
-    };
-    // (a value this does not read, like a calc(), says nothing)
-    return Object.values(out).every(Number.isFinite) ? out : null;
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3]));
+  const light = ([r, g, b]) => {
+    const [x, y, z] = [r, g, b].map((v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * x + 0.7152 * y + 0.0722 * z;
   };
-  const label = (el) => {
-    const bits = [];
-    for (let n = el, i = 0; n && n.nodeType === 1 && i < 3; n = n.parentElement, i++) {
-      const c = [...n.classList].slice(0, 2).join('.');
-      bits.unshift(n.tagName.toLowerCase() + (c ? `.${c}` : ''));
-    }
-    return bits.join('>');
+  const ratio = (a, b) => {
+    const [hi, lo] = [light(a), light(b)].sort((p, q) => q - p);
+    return (hi + 0.05) / (lo + 0.05);
   };
 
-  const meet = (a, b) =>
-    !a
-      ? b
-      : !b
-        ? a
-        : {
-            l: Math.max(a.l, b.l),
-            t: Math.max(a.t, b.t),
-            r: Math.min(a.r, b.r),
-            b: Math.min(a.b, b.b),
-          };
+  const meet = (a, b) => ({
+    l: Math.max(a.l, b.l),
+    t: Math.max(a.t, b.t),
+    r: Math.min(a.r, b.r),
+    b: Math.min(a.b, b.b),
+  });
+  const view = { l: 0, t: 0, r: document.documentElement.clientWidth, b: innerHeight };
 
-  // What an element and everything round it do to its text in its own document: how much of it is left (opacity), what is
-  // cut away (a box that clips, a clip-path that is an inset: a row that folds, a line that opens), whether it is there at all.
-  function chainOf(el, win) {
-    let op = 1;
-    let clip = null;
+  // What an element and everything round it do to its words: how much is left of them (opacity), what boxes
+  // cut away (`cut` by those that cannot be scrolled, `rolled` by those that can), whether they are there.
+  function chain(el) {
+    let opacity = 1;
     let gone = false;
-    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
-      const c = win.getComputedStyle(n);
-      op *= Number.parseFloat(c.opacity);
+    let cut = view;
+    let rolled = false;
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      const c = getComputedStyle(n);
+      opacity *= Number.parseFloat(c.opacity);
       if (c.display === 'none' || c.visibility === 'hidden') gone = true;
-      if (clips(c)) {
+      if (n === document.body) continue;
+      const roll = /auto|scroll/.test(`${c.overflowX} ${c.overflowY}`);
+      rolled ||= roll;
+      if (roll || /hidden|clip/.test(`${c.overflowX} ${c.overflowY}`)) {
         const q = n.getBoundingClientRect();
-        clip = meet(clip, { l: q.left, t: q.top, r: q.right, b: q.bottom });
-      }
-      if (c.clipPath.startsWith('inset('))
-        clip = meet(clip, insetOf(c.clipPath, n.getBoundingClientRect()));
-    }
-    return { op, clip, gone };
-  }
-
-  // Every visible text block of a document, with its box in the coordinates of `toTop` (the page's). `outer` is what the frame
-  // the document stands in does to it from outside (its own chain, in the page's coordinates).
-  function blocksOf(doc, toTop, outer, root = doc.body) {
-    const win = doc.defaultView;
-    const out = [];
-    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const range = doc.createRange();
-    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
-      const text = t.nodeValue;
-      if (!text?.trim()) continue;
-      const el = t.parentElement;
-      if (!el || el.closest('script, style, noscript, [data-text-ok]')) continue;
-      const cs = win.getComputedStyle(el);
-      if (cs.visibility !== 'visible' || cs.display === 'none') continue;
-      const { op, clip, gone } = chainOf(el, win);
-      if (gone || op * outer.op <= 0.3) continue;
-      const fs = Number.parseFloat(cs.fontSize) || 12;
-      range.selectNodeContents(t);
-      for (const q of range.getClientRects()) {
-        if (q.width < 2 || q.height < 2) continue;
-        // the glyphs' height, centred on the line box
-        const h = Math.min(q.height, fs * 0.72);
-        const cy = q.top + q.height / 2;
-        const view = { l: 0, t: 0, r: win.innerWidth, b: win.innerHeight };
-        const r = meet(meet({ l: q.left, t: cy - h / 2, r: q.right, b: cy + h / 2 }, clip), view);
-        if (r.r - r.l < 2 || r.b - r.t < 2) continue;
-        const box = meet(toTop(r), outer.clip);
-        if (box.r - box.l < 2 || box.b - box.t < 2) continue;
-        out.push({ el, text: text.trim().slice(0, 40), r, doc, win, box });
+        cut = meet(cut, { l: q.left, t: q.top, r: q.right, b: q.bottom });
       }
     }
-    return out;
+    return { opacity, gone, cut, rolled };
   }
 
-  // Is the block under something opaque that is not part of it, at the point p of its own document?
-  function covered(b, p) {
-    const hit = b.doc.elementFromPoint(p.x, p.y);
-    if (!hit || hit === b.el || b.el.contains(hit) || hit.contains(b.el)) return false;
-    for (let n = hit; n && !n.contains(b.el); n = n.parentElement) {
-      const c = b.win.getComputedStyle(n);
-      if (alphaOf(c.backgroundColor) >= 0.9 || (c.backdropFilter && c.backdropFilter !== 'none'))
-        return true;
+  // a picture, or a box with a ground of its own or drawn behind its words (the header's, once something is
+  // under it)
+  const opaque = (n) => {
+    if (/^(IMG|CANVAS|VIDEO)$/.test(n.tagName)) return true;
+    const c = getComputedStyle(n);
+    if (rgba(c.backgroundColor)[3] >= 0.9 || c.backdropFilter !== 'none') return true;
+    const behind = getComputedStyle(n, '::before');
+    return (
+      behind.content !== 'none' &&
+      Number(behind.opacity) >= 0.9 &&
+      rgba(behind.backgroundColor)[3] >= 0.9
+    );
+  };
+
+  // whether something opaque lies over the element at a point, from the top down to the element itself
+  const covered = (el, x, y) => {
+    for (const hit of document.elementsFromPoint(x, y)) {
+      if (hit === el || el.contains(hit) || hit.contains(el)) return false;
+      if (chain(hit).opacity >= 0.9 && opaque(hit)) return true;
     }
     return false;
-  }
+  };
 
-  function scan(frameEl, host) {
-    const doc = frameEl.contentDocument;
-    if (!doc?.body) return;
-    let all = [];
-    // a frame's text is seen through the frame: the opacity and the clips of the frame and what holds it count too, and its boxes
-    // are put in the page's coordinates, where the page's own words over the demo (the sentence of the first demo, over its
-    // thread) are measured, and what a sheet of the page covers is out of the count
-    const visit = (f, toTop, outer) => {
-      const inner = f.contentDocument;
-      if (!inner?.body) return;
-      const fr = f.getBoundingClientRect();
-      const sx = f.clientWidth ? fr.width / f.clientWidth : 1;
-      const sy = f.clientHeight ? fr.height / f.clientHeight : 1;
-      const into = (r) => {
-        const o = toTop({ l: 0, t: 0, r: 0, b: 0 });
-        return {
-          l: o.l + fr.left + r.l * sx,
-          t: o.t + fr.top + r.t * sy,
-          r: o.l + fr.left + r.r * sx,
-          b: o.t + fr.top + r.b * sy,
-        };
-      };
-      // (the frame's own chain is in the coordinates of the document that holds it)
-      const mine = chainOf(f, f.ownerDocument.defaultView);
-      // (a frame that is hidden, or that is not drawn, shows nothing of what is in it)
-      if (mine.gone) return;
-      const ctx = {
-        op: outer.op * mine.op,
-        clip: meet(outer.clip, mine.clip && toTop(mine.clip)),
-      };
-      all.push(...blocksOf(inner, into, ctx));
-      for (const g of inner.querySelectorAll('iframe')) visit(g, into, ctx);
-    };
-    visit(frameEl, (r) => r, { op: 1, clip: null });
-    const over = host?.querySelector('.wow[data-on]');
-    if (over) {
-      const dim = over.querySelector('.wow-dim');
-      const dr = dim?.getBoundingClientRect();
-      const dc = dim ? getComputedStyle(dim) : null;
-      const cover = dc ? alphaOf(dc.backgroundColor) * Number.parseFloat(dc.opacity) : 0;
-      if (dr && cover >= 0.97) {
-        all = all.filter((b) => {
-          const x = (b.box.l + b.box.r) / 2;
-          const y = (b.box.t + b.box.b) / 2;
-          return !(x > dr.left && x < dr.right && y > dr.top && y < dr.bottom);
-        });
-      }
-      all.push(...blocksOf(document, (r) => r, { op: 1, clip: null }, over));
+  // The ground under an element: its own and its ancestors' colours laid over one another; none when a
+  // picture or a drawing lies under its words.
+  const groundOf = (el, x, y) => {
+    if (document.elementsFromPoint(x, y).some((n) => /^(IMG|CANVAS|VIDEO)$/.test(n.tagName)))
+      return undefined;
+    const layers = [];
+    for (let n = el; n; n = n.parentElement) {
+      // (words may stand outside the box that holds them: that box is no ground of theirs)
+      const q = n.getBoundingClientRect();
+      if (
+        n !== document.body &&
+        n !== document.documentElement &&
+        (x < q.left || x > q.right || y < q.top || y > q.bottom)
+      )
+        continue;
+      const c = rgba(getComputedStyle(n).backgroundColor);
+      if (c[3] > 0) layers.push(c);
+      if (c[3] >= 0.99) break;
     }
-    const step = doc.documentElement?.dataset.sceneStep ?? '';
-    for (let i = 0; i < all.length; i++) {
-      for (let j = i + 1; j < all.length; j++) {
-        const a = all[i];
-        const b = all[j];
-        if (a.el === b.el) continue;
-        // a word drawn twice in one place (the copy of a row that goes while the row that stays is drawn: the app's own handoff)
-        // is no collision of two texts: it is the same one
-        if (a.text === b.text && Math.abs(a.box.l - b.box.l) < 6 && Math.abs(a.box.t - b.box.t) < 6)
-          continue;
-        const ox = Math.min(a.box.r, b.box.r) - Math.max(a.box.l, b.box.l);
-        const oy = Math.min(a.box.b, b.box.b) - Math.max(a.box.t, b.box.t);
-        if (ox <= minOverlap || oy <= minOverlap) continue;
-        // the middle of what they share, in each one's own document
-        const mid = (blk, other) => {
-          const l = Math.max(blk.r.l, other.r.l);
-          const r = Math.min(blk.r.r, other.r.r);
-          const t = Math.max(blk.r.t, other.r.t);
-          const b2 = Math.min(blk.r.b, other.r.b);
-          return { x: (l + r) / 2, y: (t + b2) / 2 };
-        };
-        // two blocks of different documents: each is judged where it is in its own
-        if (a.doc === b.doc) {
-          const p = mid(a, b);
-          if (covered(a, p) || covered(b, p)) continue;
-        } else {
-          const pa = { x: (a.r.l + a.r.r) / 2, y: (a.r.t + a.r.b) / 2 };
-          const pb = { x: (b.r.l + b.r.r) / 2, y: (b.r.t + b.r.b) / 2 };
-          if (covered(a, pa) || covered(b, pb)) continue;
-        }
-        const key = `${label(a.el)}|${a.text}|${label(b.el)}|${b.text}`;
-        const rec = found.get(key) ?? {
-          scene: sel,
-          step,
-          a: `${label(a.el)} «${a.text}»`,
-          b: `${label(b.el)} «${b.text}»`,
-          first: Math.round(performance.now() - t0),
-          count: 0,
-          worst: 0,
-        };
-        rec.count++;
-        rec.last = Math.round(performance.now() - t0);
-        rec.worst = Math.max(rec.worst, Math.round(Math.min(ox, oy)));
-        rec.at = `${Math.round(ox)}x${Math.round(oy)} at ${Math.round(Math.max(a.box.l, b.box.l))},${Math.round(Math.max(a.box.t, b.box.t))}`;
-        found.set(key, rec);
-      }
+    let ground = [255, 255, 255];
+    for (const layer of layers.reverse()) ground = over(layer, ground);
+    return ground;
+  };
+
+  const name = (el) =>
+    [el.parentElement, el]
+      .filter(Boolean)
+      .map(
+        (n) =>
+          n.tagName.toLowerCase() +
+          [...n.classList]
+            .slice(0, 2)
+            .map((c) => `.${c}`)
+            .join(''),
+      )
+      .join('>');
+
+  // what lies over what is asked of the browser's hit test, which skips what takes no pointer
+  const hits = document.head.appendChild(document.createElement('style'));
+  hits.textContent = '* { pointer-events: auto !important }';
+
+  const lines = [];
+  const cut = [];
+  const faint = new Map();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.nodeValue.trim();
+    const el = node.parentElement;
+    if (!text || !el || el.closest('script, style, noscript, [data-text-ok], .sr')) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility !== 'visible') continue;
+    const around = chain(el);
+    if (around.gone || around.opacity <= 0.3) continue;
+    const size = Number.parseFloat(style.fontSize) || 12;
+    range.selectNodeContents(node);
+    for (const q of range.getClientRects()) {
+      if (q.width < 2 || q.height < 2) continue;
+      // the glyphs' height, centred on the line box
+      const h = Math.min(q.height, size * 0.72);
+      const cy = q.top + q.height / 2;
+      const whole = { l: q.left, t: cy - h / 2, r: q.right, b: cy + h / 2 };
+      const box = meet(whole, around.cut);
+      if (box.r - box.l < 2 || box.b - box.t < 2) continue;
+      const x = (box.l + box.r) / 2;
+      const y = (box.t + box.b) / 2;
+      if (covered(el, x, y)) continue;
+      lines.push({ el, text: text.slice(0, 40), box });
+      // past the top or the bottom of the screen is only where the reader is: the sides never scroll
+      const sides = whole.l < box.l - 1 || whole.r > box.r + 1;
+      const boxed =
+        (whole.t < box.t - 2 && box.t > view.t + 1) || (whole.b > box.b + 2 && box.b < view.b - 1);
+      // (a line that ends in an ellipsis says that it goes on)
+      const elided = [el, el.parentElement].some(
+        (n) => getComputedStyle(n).textOverflow === 'ellipsis',
+      );
+      if (!around.rolled && !elided && (sides || boxed))
+        cut.push(`${name(el)} «${text.slice(0, 40)}»`);
+      if (around.opacity < 0.99 || el.closest('[disabled], [aria-disabled="true"]')) continue;
+      const ground = groundOf(el, x, y);
+      if (!ground) continue;
+      const ink = rgba(el instanceof SVGElement ? style.fill : style.color);
+      const large = size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700);
+      const got = ratio(over(ink, ground), ground);
+      if (got < (large ? 3 : 4.5)) faint.set(`${name(el)} «${text.slice(0, 40)}»`, +got.toFixed(2));
     }
   }
 
-  const tick = () => {
-    if (state.stop) return;
-    const host = document.querySelector(sel);
-    const frame = host?.matches('iframe') ? host : host?.querySelector('iframe');
-    if (frame) {
-      try {
-        scan(frame, host);
-        state.samples++;
-        const s = frame.contentDocument?.documentElement?.dataset.sceneStep;
-        if (s && state.steps.at(-1) !== s) state.steps.push(s);
-      } catch (e) {
-        state.error = String(e);
-      }
+  const collisions = [];
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      const a = lines[i];
+      const b = lines[j];
+      if (a.el === b.el) continue;
+      const ox = Math.min(a.box.r, b.box.r) - Math.max(a.box.l, b.box.l);
+      const oy = Math.min(a.box.b, b.box.b) - Math.max(a.box.t, b.box.t);
+      if (ox <= 2.5 || oy <= 2.5) continue;
+      const x = Math.max(a.box.l, b.box.l) + ox / 2;
+      const y = Math.max(a.box.t, b.box.t) + oy / 2;
+      if (covered(a.el, x, y) || covered(b.el, x, y)) continue;
+      collisions.push(`${name(a.el)} «${a.text}»  OVER  ${name(b.el)} «${b.text}»`);
     }
-    setTimeout(tick, every);
-  };
-  tick();
+  }
+  hits.remove();
   return {
-    stop() {
-      state.stop = true;
-    },
-    report() {
-      return {
-        samples: state.samples,
-        steps: state.steps,
-        error: state.error,
-        found: [...found.values()],
-      };
-    },
+    over: collisions,
+    cut,
+    faint: [...faint].map(([at, got]) => `${at} ${got}:1`),
+    lines: lines.length,
   };
 }
 
-// Starts the sampler for the frame inside `sel` (`#talk`, `#handoff`, `#phone`); `read()` gives what it found.
-export async function watchText(page, sel, { every = 50, minOverlap = 2.5 } = {}) {
-  const handle = `__textWatch_${sel.replace(/\W/g, '')}`;
-  await page.addScriptTag({
-    content: `window[${JSON.stringify(handle)}] = (${sampler.toString()})(${JSON.stringify(sel)}, ${every}, ${minOverlap});`,
-  });
-  return {
-    read: () => page.evaluate((h) => window[h].report(), handle),
-    stop: () => page.evaluate((h) => window[h].stop(), handle),
-  };
-}
-
-export const describe = (rec) =>
-  `${rec.scene} [${rec.step}] ${rec.a}  OVER  ${rec.b}  (${rec.at}, ${rec.count} samples, ${rec.first}-${rec.last} ms)`;
+export const readText = (page) => page.evaluate(read);

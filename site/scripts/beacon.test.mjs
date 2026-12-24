@@ -1,5 +1,5 @@
-// The Cloudflare Web Analytics beacon (src/analytics.ts): the pages people read carry it once, the demo frames the landing
-// embeds do not (a visit would count twice), and the CSP of public/_headers lets it load and report. Reads the build, so it
+// The Cloudflare Web Analytics beacon (src/analytics.ts): the pages people read carry it once, the diagrams playground
+// does not (its policy lets nothing out), and the CSP of public/_headers lets it load and report. Reads the build, so it
 // runs after `npm run build` (CI does); without a build it says so and skips.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -19,15 +19,18 @@ const beacons = (file) =>
     /<script\b[^>]*static\.cloudflareinsights\.com\/beacon\.min\.js[^>]*>/g,
   ) ?? [];
 
-test('every page people read carries the beacon once, and no demo frame does', { skip }, () => {
+test('every page people read carries the beacon once, and the playground none', { skip }, () => {
   const pages = walk(dist).filter((f) => f.endsWith('.html'));
-  const frames = pages.filter((f) => /[\\/]scene[\\/]/.test(f));
-  const read = pages.filter((f) => !frames.includes(f));
-  assert.ok(frames.length > 0 && read.length > 0);
+  // what is opened or drawn there never leaves the browser
+  const playgrounds = pages.filter((f) =>
+    /[\\/](diagramas[\\/]probar|diagrams[\\/]try)[\\/]/.test(f),
+  );
+  const read = pages.filter((f) => !playgrounds.includes(f));
+  assert.ok(playgrounds.length === 2 && read.length > 0);
   for (const file of read)
     assert.equal(beacons(file).length, 1, `${file.slice(dist.length)}: beacons`);
-  for (const file of frames)
-    assert.equal(beacons(file).length, 0, `${file.slice(dist.length)} is a demo frame`);
+  for (const file of playgrounds)
+    assert.equal(beacons(file).length, 0, `${file.slice(dist.length)} is a playground`);
 });
 
 test('the CSP lets the beacon load and report, and nothing else out', { skip }, () => {

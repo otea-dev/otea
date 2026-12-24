@@ -1,0 +1,564 @@
+/* The pages of the site that are not docs (the home, «Diagramas», privacy): the tokens of both themes, the
+   type scale, the ground, the header (components/SiteHeader.astro), the foot, the buttons and the focus ring.
+   layouts/Page.astro loads it; the theme is set in its <head> before the first paint.
+
+   Classes: .t-hero .t-title .t-line .btn .btn-primary .btn-quiet .wrap .skip
+   .site-head.solid   the header over scrolled content (shell/kit.js does it for plain pages)
+*/
+
+/* ── tokens: the product's own (ui/src/styles/tokens.css), light and dark ─────────────────────────── */
+:root {
+  --ground: oklch(0.98 0.005 268);
+  --sheet: oklch(0.995 0.0025 268);
+  --dot: oklch(0.885 0.009 268);
+  --paper: oklch(0.995 0.0025 268); /* a piece standing on the ground, and its edge */
+  --paper-edge: oklch(0.875 0.01 268);
+  --deep: oklch(0.945 0.012 268); /* a step deeper in the same light, and its dots */
+  --deep-dot: oklch(0.85 0.014 268);
+  --ink: oklch(0.215 0.022 266);
+  --ink-2: oklch(0.43 0.017 267);
+  --ink-3: oklch(0.51 0.016 268);
+  --rule: oklch(0.918 0.007 268);
+  --rule-2: oklch(0.855 0.009 268);
+  --lane: oklch(0.64 0.013 266);
+  --you: oklch(0.5 0.2 266);
+  --you-ink: oklch(0.455 0.18 266);
+  --you-wash: oklch(0.5 0.2 266 / 0.07);
+  --on-you: oklch(0.995 0.003 266);
+  --warn: oklch(0.55 0.17 30);
+  --assistant: oklch(0.5 0.16 305);
+  --lane-lit: oklch(0.64 0.1 245);
+  --glow-lit: 0.55;
+  --shadow: oklch(0.32 0.05 266 / 0.2);
+  color-scheme: light;
+
+  --serif: "Newsreader Variable", Newsreader, "Iowan Old Style", Georgia, serif;
+  --sans: "Schibsted Grotesk Variable", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --mono: "DM Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --mark-you: var(--you); /* the mark's dot (components/Signature.astro) */
+
+  /* The four curves of the product (ui/src/motion/curves.ts). No others. */
+  --o-settle: linear(
+    0,
+    0.0004 0.3545%,
+    0.0035 1.0747%,
+    0.0122 2.056%,
+    0.0287 3.2578%,
+    0.0545 4.6557%,
+    0.0901 6.2327%,
+    0.135 7.9761%,
+    0.1882 9.8759%,
+    0.248 11.924%,
+    0.3125 14.1135%,
+    0.3797 16.4385%,
+    0.4474 18.894%,
+    0.5139 21.4755%,
+    0.5777 24.179%,
+    0.6375 27.001%,
+    0.6926 29.9382%,
+    0.7423 32.9877%,
+    0.7865 36.1468%,
+    0.8251 39.413%,
+    0.8583 42.784%,
+    0.8865 46.2578%,
+    0.9102 49.8322%,
+    0.9297 53.5055%,
+    0.9457 57.2759%,
+    0.9586 61.1417%,
+    0.969 65.1015%,
+    0.9771 69.1538%,
+    0.9835 73.2971%,
+    0.9884 77.5301%,
+    0.9922 81.8517%,
+    0.995 86.2606%,
+    0.9972 90.7557%,
+    0.9988 95.3358%,
+    1
+  );
+  --o-glide: linear(
+    0,
+    0.0125 0.3545%,
+    0.0377 1.0747%,
+    0.072 2.056%,
+    0.1136 3.2578%,
+    0.1612 4.6557%,
+    0.2134 6.2327%,
+    0.2692 7.9761%,
+    0.3273 9.8759%,
+    0.3864 11.924%,
+    0.4456 14.1135%,
+    0.5036 16.4385%,
+    0.5597 18.894%,
+    0.613 21.4755%,
+    0.6629 24.179%,
+    0.7091 27.001%,
+    0.7512 29.9382%,
+    0.7892 32.9877%,
+    0.823 36.1468%,
+    0.8527 39.413%,
+    0.8786 42.784%,
+    0.9009 46.2578%,
+    0.9199 49.8322%,
+    0.936 53.5055%,
+    0.9494 57.2759%,
+    0.9605 61.1417%,
+    0.9696 65.1015%,
+    0.977 69.1538%,
+    0.983 73.2971%,
+    0.9877 77.5301%,
+    0.9915 81.8517%,
+    0.9945 86.2606%,
+    0.9968 90.7557%,
+    0.9986 95.3358%,
+    1
+  );
+  --o-drift: linear(
+    0,
+    0.0064 0.3545%,
+    0.0198 1.0747%,
+    0.0385 2.056%,
+    0.0621 3.2578%,
+    0.0904 4.6557%,
+    0.1229 6.2327%,
+    0.1595 7.9761%,
+    0.1995 9.8759%,
+    0.2426 11.924%,
+    0.288 14.1135%,
+    0.3352 16.4385%,
+    0.3834 18.894%,
+    0.4322 21.4755%,
+    0.4807 24.179%,
+    0.5284 27.001%,
+    0.5749 29.9382%,
+    0.6196 32.9877%,
+    0.6621 36.1468%,
+    0.7022 39.413%,
+    0.7397 42.784%,
+    0.7744 46.2578%,
+    0.8063 49.8322%,
+    0.8352 53.5055%,
+    0.8614 57.2759%,
+    0.8849 61.1417%,
+    0.9057 65.1015%,
+    0.9242 69.1538%,
+    0.9403 73.2971%,
+    0.9544 77.5301%,
+    0.9666 81.8517%,
+    0.977 86.2606%,
+    0.986 90.7557%,
+    0.9936 95.3358%,
+    1
+  );
+  --o-ink: linear(
+    0,
+    0.0029 0.3545%,
+    0.0093 1.0747%,
+    0.0184 2.056%,
+    0.0306 3.2578%,
+    0.0461 4.6557%,
+    0.0651 6.2327%,
+    0.0878 7.9761%,
+    0.1141 9.8759%,
+    0.1438 11.924%,
+    0.1765 14.1135%,
+    0.2112 16.4385%,
+    0.2478 18.894%,
+    0.2862 21.4755%,
+    0.3264 24.179%,
+    0.3686 27.001%,
+    0.4126 29.9382%,
+    0.4581 32.9877%,
+    0.5051 36.1468%,
+    0.5539 39.413%,
+    0.6039 42.784%,
+    0.6557 46.2578%,
+    0.709 49.8322%,
+    0.7638 53.5055%,
+    0.8167 57.2759%,
+    0.8622 61.1417%,
+    0.9001 65.1015%,
+    0.931 69.1538%,
+    0.9553 73.2971%,
+    0.9733 77.5301%,
+    0.986 81.8517%,
+    0.9939 86.2606%,
+    0.9981 90.7557%,
+    0.9998 95.3358%,
+    1
+  );
+}
+
+/* the dark theme. Light stays light and dark stays dark: no surface turns the theme over */
+:root[data-theme="dark"] {
+  --ground: oklch(0.2 0.013 266);
+  --sheet: oklch(0.228 0.014 266);
+  --dot: oklch(0.3 0.013 266);
+  --paper: oklch(0.228 0.014 266);
+  --paper-edge: oklch(0.37 0.014 266);
+  --deep: oklch(0.165 0.012 266);
+  --deep-dot: oklch(0.27 0.012 266);
+  --ink: oklch(0.945 0.006 266);
+  --ink-2: oklch(0.77 0.012 266);
+  --ink-3: oklch(0.69 0.013 266);
+  --rule: oklch(0.29 0.013 266);
+  --rule-2: oklch(0.37 0.014 266);
+  --lane: oklch(0.56 0.014 266);
+  --you: oklch(0.69 0.165 268);
+  --you-ink: oklch(0.78 0.12 268);
+  --you-wash: oklch(0.69 0.165 268 / 0.12);
+  --on-you: oklch(0.17 0.02 266);
+  --warn: oklch(0.71 0.15 36);
+  --assistant: oklch(0.8 0.11 305);
+  --lane-lit: oklch(0.9 0.025 235);
+  --shadow: oklch(0.04 0.01 266 / 0.7);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --ground: oklch(0.2 0.013 266);
+    --sheet: oklch(0.228 0.014 266);
+    --dot: oklch(0.3 0.013 266);
+    --paper: oklch(0.228 0.014 266);
+    --paper-edge: oklch(0.37 0.014 266);
+    --deep: oklch(0.165 0.012 266);
+    --deep-dot: oklch(0.27 0.012 266);
+    --ink: oklch(0.945 0.006 266);
+    --ink-2: oklch(0.77 0.012 266);
+    --ink-3: oklch(0.69 0.013 266);
+    --rule: oklch(0.29 0.013 266);
+    --rule-2: oklch(0.37 0.014 266);
+    --lane: oklch(0.56 0.014 266);
+    --you: oklch(0.69 0.165 268);
+    --you-ink: oklch(0.78 0.12 268);
+    --on-you: oklch(0.17 0.02 266);
+    --warn: oklch(0.71 0.15 36);
+    --assistant: oklch(0.8 0.11 305);
+    --shadow: oklch(0.04 0.01 266 / 0.7);
+    color-scheme: dark;
+  }
+}
+
+/* ── ground and type ─────────────────────────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 400 17px / 1.55 var(--sans);
+  font-kerning: normal;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.3px) 0 0 / 22px 22px;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--serif);
+  font-weight: 420;
+  font-optical-sizing: auto;
+  text-wrap: balance;
+}
+.t-hero {
+  font-size: 66px;
+  line-height: 1.04;
+  letter-spacing: -0.022em;
+}
+.t-title {
+  font-size: 46px;
+  line-height: 1.09;
+  letter-spacing: -0.018em;
+}
+.t-line {
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+a {
+  color: var(--you-ink);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+/* pictures in the flow only: a drawing's svg may be 1px wide and paint outside itself */
+img,
+picture {
+  max-width: 100%;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.wrap {
+  width: min(1200px, 100% - 48px);
+  margin-inline: auto;
+}
+
+/* ── buttons ─────────────────────────────────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--rule-2);
+  border-radius: 10px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 560 15.5px / 1.2 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 0.45s var(--o-settle),
+    border-color 0.3s var(--o-settle),
+    background-color 0.3s var(--o-settle);
+}
+.btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--ink-3);
+}
+.btn:active {
+  transform: translateY(0) scale(0.985);
+}
+.btn-primary {
+  border-color: transparent;
+  background: var(--you);
+  color: var(--on-you);
+}
+.btn-primary:hover {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--you), var(--ink) 12%);
+}
+.btn-quiet {
+  border-color: transparent;
+  background: transparent;
+}
+.btn-quiet:hover {
+  border-color: var(--rule-2);
+}
+
+/* ── header ──────────────────────────────────────────────────────────────────────────────────────── */
+.site-head {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 72px;
+  padding: 0 max(24px, env(safe-area-inset-right)) 0 max(32px, env(safe-area-inset-left));
+  color: var(--ink);
+}
+.site-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ground);
+  border-bottom: 1px solid var(--rule);
+  opacity: 0;
+  transition: opacity 0.28s var(--o-settle);
+}
+.site-head.solid::before {
+  opacity: 1;
+}
+/* Without scripts (layouts/Page.astro marks the root «js») the header keeps its ground, and what only a
+   script can do is not offered. */
+html:not(.js) .site-head::before {
+  opacity: 1;
+}
+html:not(.js) :is([data-copy-guide], .dg-stage) {
+  display: none;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+}
+.brand .mark {
+  width: 80px;
+  height: auto;
+  overflow: visible;
+}
+.mark-dot {
+  fill: var(--you);
+  stroke: var(--ground);
+  transition: transform 0.7s var(--o-glide);
+}
+.brand:hover .mark-dot {
+  transform: translate(-26px, 26px);
+}
+.site-nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.site-nav a,
+.site-lang {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.site-nav a:hover,
+.site-lang:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+/* the page you are on: full ink and your own line under it (set aria-current="page" on its link) */
+.site-nav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--you);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.55em;
+}
+.site-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.site-head .btn {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+/* the first Tab: to the content, or past the journey to the install block */
+.skip {
+  position: fixed;
+  left: 12px;
+  top: 12px;
+  z-index: 60;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--ink);
+  transform: translateY(-200%);
+}
+.skip:focus {
+  transform: none;
+}
+
+/* the change of theme is one clean crossfade */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.24s;
+  animation-timing-function: linear;
+}
+
+/* ── foot ────────────────────────────────────────────────────────────────────────────────────────── */
+.site-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+  padding: 26px max(32px, env(safe-area-inset-right)) calc(26px + env(safe-area-inset-bottom))
+    max(32px, env(safe-area-inset-left));
+  border-top: 1px solid var(--rule);
+  background: var(--ground);
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+.site-foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.site-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.site-foot a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.site-foot p {
+  margin-left: auto;
+  font-family: var(--serif);
+  font-size: 17px;
+}
+
+@media (max-width: 760px) {
+  .t-hero {
+    font-size: 39px;
+    line-height: 1.08;
+  }
+  .t-title {
+    font-size: 30px;
+    line-height: 1.14;
+  }
+  .t-line {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 860px) {
+  .site-head {
+    gap: 8px;
+    height: 60px;
+    padding: 0 12px 0 18px;
+  }
+  .brand .mark {
+    width: 70px;
+  }
+  .site-nav {
+    display: none;
+  }
+  .site-lang {
+    padding: 0 8px;
+  }
+  .site-tools {
+    margin-left: auto;
+    gap: 2px;
+  }
+  .site-foot {
+    padding-inline: 22px;
+  }
+  .site-foot p {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .mark-dot,
+  .site-head::before {
+    transition: none;
+  }
+}

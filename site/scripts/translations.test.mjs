@@ -318,7 +318,9 @@ test('a link to docs/otea-product-definition.md goes to GitHub, and the draft is
   const redirects = readFileSync(new URL('../public/_redirects', import.meta.url), 'utf8')
     .split('\n')
     .filter((l) => l.trim() && !l.startsWith('#'))
-    .map((l) => l.trim().split(/\s+/));
+    .map((l) => l.trim().split(/\s+/))
+    // (the site's other redirects, the old demos' addresses, are not about the docs)
+    .filter(([from]) => from.includes('/docs/'));
   assert.deepEqual(redirects.map(([from]) => from).sort(), [
     '/docs/otea-product-definition',
     '/docs/otea-product-definition/',

@@ -1,8 +1,8 @@
 ---
 // The privacy and contact page: what the site collects, who serves it, where its links go and how to write. Short and plain;
 // the words are in src/privacy.ts and are checked against what the built site does.
-import type { Lang } from '../i18n';
-import Base from '../layouts/Base.astro';
+import { type Lang, words } from '../i18n';
+import Page from '../layouts/Page.astro';
 import { links } from '../page';
 import { contactEmail, paths, privacy } from '../privacy';
 
@@ -15,9 +15,10 @@ const p = privacy[lang];
 const securityDocs = `${links.docs(lang)}security/`;
 ---
 
-<Base lang={lang} paths={paths} title={p.title} description={p.description}>
-  <article class="pg legal">
-    <h1 class="sec-title legal-title">{p.title.split(' · ')[0]}</h1>
+<Page lang={lang} paths={paths} title={p.title} description={p.description} skip={{ href: '#main', text: words[lang].skipContent }}>
+  <main id="main">
+  <article class="legal">
+    <h1 class="legal-title">{p.title.split(' · ')[0]}</h1>
     <p class="body-line">{p.lede}</p>
     {
       p.sections.map((s) => (
@@ -34,18 +35,31 @@ const securityDocs = `${links.docs(lang)}security/`;
     </p>
     <p class="fine"><a href={securityDocs}>{lang === 'es' ? 'Seguridad en la documentación' : 'Security in the docs'}</a></p>
   </article>
-</Base>
+  </main>
+</Page>
+
+<script>
+  import '../shell/kit.js';
+</script>
 
 <style>
   .legal {
     width: min(100% - 32px, 680px);
     margin-inline: auto;
-    padding-top: calc(var(--bar-h) + clamp(40px, 6vw, 88px));
+    padding-block: calc(72px + clamp(40px, 6vw, 88px)) clamp(56px, 8vw, 96px);
   }
   .legal-title {
     font-size: 42px;
     line-height: 46px;
     margin-bottom: 20px;
+  }
+  .body-line {
+    font-size: 17px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+  .fine {
+    font-size: 14.5px;
   }
   .legal-h {
     margin: 40px 0 10px;

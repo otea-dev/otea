@@ -1,95 +1,34 @@
 ---
-// The close and the foot of the page: how the story ends, Otea's wordmark, one line about its name and three links on one
-// centred axis, and under them one quiet row across the page's measure: the licence on the left, the signature on the right.
-// No column head, no second logo.
-//
-// The story closes what the first demo opened: its three tasks, as the app draws them, each on its lane. The trunk the closed
-// work rested on opens into the two lanes again above its title (`data-trunk="part"`); the task that closed is a check, the one an
-// agent is on is a working ring on the agents' lane, and the one that waits for you is blue on yours, the route's last node.
-// Their ids, titles and agents are the demo's own (scenes/talk/words.ts).
-//
-// The close (`.close`, data-close) is the page's second big moment, the mirror of the intro's fold: from that last node the two
-// lanes cross to the middle of the page, the ink one draws a ring and your blue light sets on it, the lanes undraw into it, and
-// the ring becomes the «o» of the wordmark that is already here, whose letters unfold from behind it (scripts/spine/close.ts plays
-// it, once, when it is reached). The wordmark below is the finished state: it is what a reader without scripts, with reduced
-// motion, or who arrives at the foot by a jump sees. Its ring and its dot are two elements of their own and each letter has its
-// own path (components/Wordmark.astro), so the gesture can take them apart.
-import { type Lang, words } from '../i18n';
-import { links, page } from '../page';
-import { talkWords } from '../scenes/talk/words';
+// The foot of the site's own pages (the home, «Diagramas», privacy): the project's links, where the name
+// comes from and the signature. The docs keep Starlight's foot with the privacy row (DocsFooter.astro).
+import { docsBase, type Lang, repo, words } from '../i18n';
+import { links } from '../page';
 import Signature from './Signature.astro';
-import Wordmark from './Wordmark.astro';
 
 interface Props {
   lang: Lang;
-  // a page that is not the landing (the privacy page) ends on its links and its last row, without the story and the close
-  slim?: boolean;
 }
-
-const { lang, slim = false } = Astro.props;
-const p = page[lang];
-const t = words[lang];
+const { lang } = Astro.props;
+const w = words[lang];
 const list = [
-  [p.footDocs, links.docs(lang)],
-  [p.footGithub, links.repo],
-  [p.footChangelog, links.changelog],
-  [p.footPrivacy, links.privacy(lang)],
-] as const;
-// The demo's tasks, in the order the eye should end on the one that is yours: the one the handoff demo closed, the outline the
-// phone demo approved (it goes on to Redactar, with its agent), and the one the first demo made first (the VAT), whose agent has
-// handed it over, as the handoff demo's last screen says («Después te toca a ti»).
-const [vat, deadline, outline] = talkWords(lang).tasks;
-const rows = [
-  { key: 'done', hold: 'closed', task: deadline, state: t.storyDone },
-  { key: 'working', hold: 'agents', task: outline, state: t.storyWorking },
-  { key: 'yours', hold: 'you', task: vat, state: t.storyYours },
+  [w['head.docs'], docsBase[lang]],
+  [w['head.github'], repo],
+  [w['foot.changes'], links.changelog],
+  [w['foot.privacy'], links.privacy(lang)],
+  [w['foot.license'], links.license],
 ] as const;
 ---
 
-<footer class="foot">
-  {!slim && (
-  <div class="close" data-close>
-    <section class="story" aria-labelledby="story-title">
-      <h2 class="sec-title story-title" id="story-title" data-trunk="part">{t.storyTitle}</h2>
-      <ul class="story-rows">
-        {
-          rows.map((r) => (
-            <li
-              data-spine={`story-${r.key}`}
-              data-hold={r.hold}
-              data-spine-end={r.key === 'yours' ? '' : undefined}
-            >
-              <p class="hb-chip story-chip" data-spine-line data-spine-mid>
-                <span class="hb-id">{r.task?.id}</span>
-                <span class="hb-ttl">{r.task?.title}</span>
-                <span class="hb-st">
-                  <span data-state={r.key === 'yours' ? 'hablar.st.yours' : undefined}>
-                    <span class="mk" style={`--h:${r.task?.hue}`} aria-hidden="true">{r.task?.ini}</span>
-                    {r.state}
-                  </span>
-                </span>
-              </p>
-            </li>
-          ))
-        }
-      </ul>
-      <p class="story-line">{t.storyLine}</p>
-    </section>
-    <Wordmark class="close-mark" />
-    <p class="foot-origin">{p.origin}</p>
-  </div>
-  )}
-  <nav class="foot-links" aria-label={p.footLabel}>
+<footer class="site-foot">
+  <nav aria-label={w['foot.label']}>
     {
       list.map(([label, href]) => (
-        <a class="plain" href={href} rel={href.startsWith('http') ? 'noopener' : undefined}>
+        <a href={href} rel={href.startsWith('http') ? 'noopener' : undefined}>
           {label}
         </a>
       ))
     }
   </nav>
-  <div class="foot-bar">
-    <a class="plain foot-lic" href={links.license} rel="noopener">{p.footLicense}</a>
-    <p class="foot-sig"><Signature lang={lang} by={p.footMade} /></p>
-  </div>
+  <p>{w['foot.origin']}</p>
+  <Signature lang={lang} by={w['foot.madeBy']} />
 </footer>

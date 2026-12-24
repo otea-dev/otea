@@ -9,10 +9,11 @@
 #     the bundler's own inlined modules), 17 different ones, and their hashes change with every build, while this file is
 #     static. No input of any visitor reaches a page and the only third-party script is the beacon's, so the policy's work
 #     here is to keep every other origin out ('self' and the two Cloudflare Web Analytics origins).
-#   - style-src 'unsafe-inline': the pages use style attributes (a custom property per agent mark and per scene).
+#   - style-src 'unsafe-inline': the pages use style attributes and the drawings' own styles.
 # 'wasm-unsafe-eval' is the docs' search (Pagefind runs a WebAssembly module in a worker made from this origin).
-# frame-ancestors 'self' and X-Frame-Options SAMEORIGIN, not 'none' and DENY: the demos on the landing page are iframes of this
-# same site (/scene/...), so only this site may frame itself and nobody else may.
+# blob: in img-src and media-src is what the diagrams playground makes to download (a picture, a GIF, a video), in the
+# browser; its page narrows this policy further with its own.
+# frame-ancestors 'self' and X-Frame-Options SAMEORIGIN: only this site may frame itself and nobody else may.
 /*
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
@@ -20,4 +21,4 @@
   Permissions-Policy: accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), interest-cohort=()
   X-Frame-Options: SAMEORIGIN
   Cross-Origin-Opener-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:; frame-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:; frame-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'

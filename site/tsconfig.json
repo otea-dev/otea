@@ -1,5 +1,7 @@
 {
   "extends": "astro/tsconfigs/strict",
+  // the diagrams playground is React, as the app it takes its canvas from
+  "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "react" },
   "include": [".astro/types.d.ts", "src/**/*", "scripts/**/*"],
   "exclude": ["dist"]
 }

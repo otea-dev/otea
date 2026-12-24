@@ -1,0 +1,32 @@
+---
+// The guide for agents as a page to read and copy: the same text the playground hands out.
+import '../../../ui/src/styles/tokens.css';
+import './page.css';
+import { type Lang, words } from '../i18n';
+import Page from '../layouts/Page.astro';
+import template from './guide.html?raw';
+import { diagramWords, paths } from './values';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const { values, copy, fill } = diagramWords(lang);
+---
+
+<Page
+  lang={lang}
+  paths={paths.guide}
+  title={`${words[lang].dg.guidePageTitle} · Otea`}
+  description={words[lang].dg.lede}
+  skip={{ href: '#main', text: values.skip as string, class: 'dg-skip' }}
+>
+  <main id="main" class="wrap dg-read"><Fragment set:html={fill(template)} /></main>
+  <script is:inline set:html={copy} />
+</Page>
+
+<script>
+  import '../shell/kit.js';
+  import './copy.js';
+</script>

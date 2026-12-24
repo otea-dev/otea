@@ -1,0 +1,38 @@
+---
+// «Diagramas»: what it is, shown with Otea's own canvas and an example the reader can move (figure.tsx,
+// page.js). The product's tokens come first, so the site's own sheet has the last word on its own.
+import '../../../ui/src/styles/tokens.css';
+import './page.css';
+import { type Lang, words } from '../i18n';
+import Page from '../layouts/Page.astro';
+import template from './section.html?raw';
+import { diagramWords, paths } from './values';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const { values, copy, fill } = diagramWords(lang);
+const title = `${words[lang].dg.title} · Otea`;
+---
+
+<Page
+  lang={lang}
+  paths={paths.section}
+  title={title}
+  description={words[lang].dg.lede}
+  current="diagrams"
+  ownHeader
+  skip={{ href: '#main', text: values.skip as string, class: 'dg-skip' }}
+>
+  <main id="main"><Fragment set:html={fill(template)} /></main>
+  <script is:inline set:html={copy} />
+</Page>
+
+<script>
+  import '../shell/kit.js';
+  import './copy.js';
+  import './figure.tsx';
+  import './page.js';
+</script>
