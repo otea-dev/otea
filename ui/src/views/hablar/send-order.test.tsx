@@ -88,8 +88,9 @@ const gate = (): Gate => {
 };
 
 // The server: what it holds, what its next answers wait for, and how a send ends.
-// `lost`: stored, and the answer never comes back. `refused` and `taken`: a 400 and a 409.
-type How = 'ok' | 'refused' | 'lost' | 'taken';
+// `lost`: stored, and the answer never comes back. `cut`: stored, and the answer comes with no
+// body. `refused` and `taken`: a 400 and a 409.
+type How = 'ok' | 'refused' | 'lost' | 'cut' | 'taken';
 let thread: Message[] = [];
 let reads: Gate | undefined;
 let posts: Gate | undefined;
@@ -133,7 +134,7 @@ function serve() {
     const body = JSON.parse(String(form ? form.get('message') : init.body)) as { text: string };
     let made = stored.get(key);
     const replayed = made !== undefined;
-    if (!made && (mine === 'ok' || mine === 'lost')) {
+    if (!made && (mine === 'ok' || mine === 'lost' || mine === 'cut')) {
       const id = Math.max(0, ...thread.map((m) => m.id)) + 1;
       const files = (form?.getAll('file') ?? []) as File[];
       made = message({
@@ -160,6 +161,7 @@ function serve() {
     if (mine === 'refused') return json({ error: { code: 'invalid', message: 'no' } }, 400);
     if (mine === 'taken') return json({ error: { code: 'already_exists', message: 'taken' } }, 409);
     if (mine === 'lost') throw new TypeError('network');
+    if (mine === 'cut') return new Response('', { status: 201 });
     return json(made, replayed ? 200 : 201);
   });
 }
@@ -657,11 +659,20 @@ describe('a send on its way', () => {
     await begin([3]);
     await settle();
 
-    expect(rowOf(root, 'Hola')).toHaveLength(1);
-    expect(sending(rowOf(root, 'Hola')[0])).toBe(true);
+    // The server holds two by now (the other one and this one): one of them is still on its way.
+    expect(rowOf(root, 'Hola').map(sending)).toEqual([false, true]);
 
     await release(posts);
     expect(rowOf(root, 'Hola').map(sending)).toEqual([false, false]);
+  });
+
+  it('gives the words back when its answer arrives with nothing in it', async () => {
+    const root = await open();
+    how = 'cut';
+    await send(root, 'Hola');
+
+    expect(box(root).value).toBe('Hola');
+    expect(root.querySelector('.hb-err')).not.toBeNull();
   });
 
   it('is not taken for an older one when it went before the thread was read', async () => {
