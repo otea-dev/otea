@@ -17,18 +17,21 @@ describe('the pace of the assistant’s words', () => {
   });
 
   // Frames of 16 ms over words that come a piece every 40 ms.
-  it.each([400, 600, 1500])('stays at most 300 ms behind words that come at %i a second', (pace) => {
-    const whole = 'palabra '.repeat(2_000);
-    const got: number[] = [];
-    let seen = 0;
-    for (let ms = 16; ms <= 5_000; ms += 16) {
-      const come = Math.min(whole.length, Math.floor(ms / 40) * ((pace * 40) / 1000));
-      got.push(come);
-      seen = writtenAfter(whole.slice(0, come), seen, 16);
-      const before = got[got.length - 1 - Math.floor(300 / 16)];
-      if (before !== undefined) expect(seen).toBeGreaterThanOrEqual(before);
-    }
-  });
+  it.each([400, 600, 1500])(
+    'stays at most 300 ms behind words that come at %i a second',
+    (pace) => {
+      const whole = 'palabra '.repeat(2_000);
+      const got: number[] = [];
+      let seen = 0;
+      for (let ms = 16; ms <= 5_000; ms += 16) {
+        const come = Math.min(whole.length, Math.floor(ms / 40) * ((pace * 40) / 1000));
+        got.push(come);
+        seen = writtenAfter(whole.slice(0, come), seen, 16);
+        const before = got[got.length - 1 - Math.floor(300 / 16)];
+        if (before !== undefined) expect(seen).toBeGreaterThanOrEqual(before);
+      }
+    },
+  );
 
   it('writes a burst of 6,000 characters in about a second and a half, a line or two a frame', () => {
     const text = 'palabra '.repeat(750);
