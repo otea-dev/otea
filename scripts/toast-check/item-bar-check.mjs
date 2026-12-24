@@ -17,9 +17,10 @@ const say = (name, ok, detail) => {
   if (!ok) failed++;
   console.log(`${name} ${ok ? 'ok' : `FAIL ${JSON.stringify(detail)}`}`);
 };
-const open = async (scene, width, height, phone = false) => {
+const open = async (scene, width, height, phone = false, scale = 1) => {
   const context = await browser.newContext({
     viewport: { width, height },
+    deviceScaleFactor: scale,
     reducedMotion: 'reduce',
     locale: 'es',
     hasTouch: phone,
@@ -76,6 +77,64 @@ try {
       box,
     );
     await context.close();
+  }
+  // What scrolls beneath never shows under the bar. The browser paints a stuck bar on whole pixels
+  // over contents of fractional heights, so the foot is read from the picture, over several heights,
+  // after a change of theme has the page painted again.
+  for (const phone of [false, true]) {
+    const reader = await browser.newPage();
+    for (const scale of [1, 1.25, 3]) {
+      const size = phone ? [390, 844] : [1440, 900];
+      const { page, context } = await open('review', ...size, phone, scale);
+      // all that scrolls is painted, so that a row of it under the bar is seen whatever lies there
+      await page.addStyleTag({ content: '.d-grid, .p-item { background: #f0f !important }' });
+      const seams = [];
+      for (const fraction of [0, 0.2, 0.39, 0.5, 0.7]) {
+        const foot = await page.evaluate((fraction) => {
+          const bar = document.querySelector('.d-decide, .p-dock');
+          const space = document.querySelector('#space') ?? document.createElement('div');
+          space.id = 'space';
+          space.style.cssText = `height:${1 + fraction}px;flex:none`;
+          bar.before(space);
+          const box = bar.getBoundingClientRect();
+          return { left: box.left, width: box.width, bottom: box.bottom };
+        }, fraction);
+        for (const colorScheme of ['dark', 'light']) {
+          await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+          await page.waitForTimeout(250);
+        }
+        const picture = (await page.screenshot()).toString('base64');
+        const rows = await reader.evaluate(
+          async ({ picture, foot, scale }) => {
+            const img = new Image();
+            img.src = `data:image/png;base64,${picture}`;
+            await img.decode();
+            const canvas = new OffscreenCanvas(img.width, img.height);
+            const paint = canvas.getContext('2d');
+            paint.drawImage(img, 0, 0);
+            const left = Math.ceil(foot.left * scale) + 2;
+            const width = Math.floor((foot.width - 24) * scale);
+            const bottom = Math.min(img.height, Math.round(foot.bottom * scale));
+            const ground = paint.getImageData(left, bottom - Math.ceil(7 * scale), 1, 1).data;
+            const height = Math.ceil(3 * scale);
+            const data = paint.getImageData(left, bottom - height, width, height).data;
+            const other = (i) => [0, 1, 2].some((k) => Math.abs(data[i + k] - ground[k]) > 3);
+            return Array.from({ length: height }, (_, y) => y).filter((y) =>
+              Array.from({ length: width }, (_, x) => (y * width + x) * 4).some(other),
+            ).length;
+          },
+          { picture, foot, scale },
+        );
+        if (rows) seams.push({ fraction, rows });
+      }
+      say(
+        `nothing shows under the ${phone ? "phone's" : "desk's"} bar at scale ${scale}`,
+        seams.length === 0,
+        seams,
+      );
+      await context.close();
+    }
+    await reader.close();
   }
   // A long page scrolled to its end: the band is still at the foot, nothing is left under it.
   {
