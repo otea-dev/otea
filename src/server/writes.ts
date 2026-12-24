@@ -102,12 +102,15 @@ export function assertSignedIn(c: Context, auth: Session, purpose = 'act from th
 
 // The page's own origin alone, for a write whose body is not JSON (dictation's audio).
 export function assertOrigin(c: Context): void {
+  if (ownOrigin(c)) return;
   const origin = c.req.header('origin');
+  throw new RejectedRequest(403, 'forbidden_origin', `Origin "${origin ?? ''}" is not allowed`);
+}
+
+export function ownOrigin(c: Context): boolean {
   const client = clientOf(c);
   const scheme = client.kind !== 'local' && client.secure ? 'https' : 'http';
-  if (origin !== `${scheme}://${c.req.header('host')}`) {
-    throw new RejectedRequest(403, 'forbidden_origin', `Origin "${origin ?? ''}" is not allowed`);
-  }
+  return c.req.header('origin') === `${scheme}://${c.req.header('host')}`;
 }
 
 // A write comes from a page this server served, as JSON: no other site can forge one. Creating an

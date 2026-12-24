@@ -265,7 +265,7 @@ import { type LiveStreams, liveStreams } from './stream.ts';
 import { sendTestPush } from './test-push.ts';
 import { type Arrival, type PhoneTransport, proxied, tailscaleTransport } from './transports.ts';
 import { BUILT_UI_DIR, mountUi } from './ui.ts';
-import { type ReceivedForm, receiveForm, withForm } from './uploads.ts';
+import { bodiless, type ReceivedForm, receiveForm, withForm } from './uploads.ts';
 import { voiceApi } from './voice-api.ts';
 import {
   answerRequest,
@@ -293,6 +293,7 @@ import {
   noteRequest,
   openedRequest,
   orderRequest,
+  ownOrigin,
   pathRequest,
   pinRequest,
   placeRequest,
@@ -463,6 +464,22 @@ function tooLarge(): never {
     'evidence_too_large',
     `Send at most ${MAX_INTAKE_FILES} files of ${MAX_EVIDENCE_MB} MB each`,
   );
+}
+
+// A write that names another project than the one it reached.
+function madeForAnother(c: Context, id: string): boolean {
+  const meant = c.req.header('x-otea-project');
+  return meant !== undefined && meant !== '' && meant !== id;
+}
+
+// A body read to its end and not kept, within what the largest route takes.
+async function readAway(request: Request, body: ReadableStream<Uint8Array>): Promise<void> {
+  if (Number(request.headers.get('content-length')) > MAX_CREATE_BYTES) tooLarge();
+  let size = 0;
+  for await (const chunk of body) {
+    size += chunk.byteLength;
+    if (size > MAX_CREATE_BYTES) tooLarge();
+  }
 }
 
 // The routes that take files, as a form.
@@ -2209,10 +2226,14 @@ export function createServer(
     let form: ReceivedForm | undefined;
     try {
       if (signedInCall && body) {
-        const dataDir = uploadsInto(c);
-        if (dataDir === undefined) c.req.raw = await arrived(c.req.raw, body);
-        else {
-          form = await receiveForm(c.req.raw, body, dataDir, MAX_CREATE_BYTES, tooLarge);
+        const upload = uploadsInto(c);
+        if (upload === undefined) c.req.raw = await arrived(c.req.raw, body);
+        else if (!ownOrigin(c) || madeForAnother(c, upload.id)) {
+          // Its route refuses it as it stands: nothing of it is kept.
+          await readAway(c.req.raw, body);
+          c.req.raw = bodiless(c.req.raw);
+        } else {
+          form = await receiveForm(c.req.raw, body, upload.dataDir, MAX_CREATE_BYTES, tooLarge);
           c.req.raw = withForm(c.req.raw, form);
         }
         const still = identify(c);
@@ -2226,11 +2247,12 @@ export function createServer(
       form?.drop();
     }
   });
-  // The project's folder for a request that brings files to one of the routes that take them.
-  const uploadsInto = (c: Context): string | undefined => {
+  // The project, and its folder, of a request that brings files to one of the routes that take them.
+  const uploadsInto = (c: Context): { id: string; dataDir: string } | undefined => {
     if (c.req.method !== 'POST' || !bringsForm(c.req.header('content-type'))) return undefined;
     const id = UPLOAD_PATH.exec(c.req.path)?.[1];
-    return id === undefined ? undefined : source.get(id)?.dataDir;
+    const dataDir = id === undefined ? undefined : source.get(id)?.dataDir;
+    return id === undefined || dataDir === undefined ? undefined : { id, dataDir };
   };
   mountAuth(app, options.token, boundPort, auth, options.redeemSignInLink);
   const keys = options.notify?.keys ?? generateVapidKeys();
@@ -2417,8 +2439,7 @@ export function createServer(
     });
     // A write made for another project (a capture queued on the phone): never applied to this one.
     projectApp.use('/api/*', async (c, next) => {
-      const meant = c.req.header('x-otea-project');
-      if (c.req.method !== 'GET' && meant && meant !== id)
+      if (c.req.method !== 'GET' && madeForAnother(c, id))
         throw new RejectedRequest(
           409,
           'other_project',

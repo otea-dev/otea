@@ -12,6 +12,8 @@ import {
   writeSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { OteaError } from '../core/errors.ts';
+import { MAX_EVIDENCE_BYTES } from '../core/evidence.ts';
 import { putInPlace } from './stored-file.ts';
 
 // The bytes of a file on their way in: in memory, or in a file on disk, which is read in parts and
@@ -59,11 +61,7 @@ export class DiskFile {
     }
     this.path = target;
     this.staged = false;
-    try {
-      rmdirSync(folder);
-    } catch {
-      // Others still wait there.
-    }
+    takeOutIfEmpty(folder);
     return true;
   }
 
@@ -72,9 +70,9 @@ export class DiskFile {
     if (!this.staged) return;
     try {
       rmSync(this.path, { force: true });
-      rmdirSync(dirname(this.path));
+      takeOutIfEmpty(dirname(this.path));
     } catch {
-      // Held, or not the last one there: what is left goes at a later start.
+      // Held: what is left goes at a later start.
     }
     this.staged = false;
   }
@@ -90,11 +88,49 @@ export const sha256Of = (content: FileContent): string =>
 
 const INCOMING = 'incoming';
 
-// A new folder for what one request or command brings, named after the process that fills it.
+function removeIfEmpty(folder: string): void {
+  try {
+    rmdirSync(folder);
+  } catch {
+    // Others still wait there, or it is gone.
+  }
+}
+
+// A request's folder, and `incoming` with it, where nothing waits in them.
+function takeOutIfEmpty(folder: string): void {
+  removeIfEmpty(folder);
+  removeIfEmpty(dirname(folder));
+}
+
+// A request's folder with whatever waits in it.
+export function dropStaging(folder: string): void {
+  rmSync(folder, { recursive: true, force: true });
+  takeOutIfEmpty(folder);
+}
+
+// A new folder for what one request or command brings, named after the process that fills it. The
+// data folder is never made here: a project deleted while its files arrived would be back.
 export function stagingFolder(dataDir: string): string {
-  const folder = join(dataDir, INCOMING, `${process.pid}-${randomUUID()}`);
-  mkdirSync(folder, { recursive: true });
-  return folder;
+  const incoming = join(dataDir, INCOMING);
+  const folder = join(incoming, `${process.pid}-${randomUUID()}`);
+  for (;;) {
+    try {
+      mkdirSync(incoming);
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      if (code === 'ENOENT') {
+        throw new OteaError('not_found', "The project's folder is not there: nothing was stored");
+      }
+      if (code !== 'EEXIST') throw error;
+    }
+    try {
+      mkdirSync(folder);
+      return folder;
+    } catch (error) {
+      // Another process took `incoming` out, empty, between the two.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
 }
 
 export function writeAll(fd: number, bytes: Uint8Array): void {
@@ -104,7 +140,8 @@ export function writeAll(fd: number, bytes: Uint8Array): void {
 const PART = 1 << 20;
 
 // The file at `path` as it is now, copied in parts to wait in the project: what is stored later is
-// what was read here, whatever is written to the original meanwhile.
+// what was read here, whatever is written to the original meanwhile. It stops one byte over the
+// evidence limit, for the caller to refuse a file that grew past it.
 export function stageCopy(dataDir: string, path: string): DiskFile {
   const folder = stagingFolder(dataDir);
   const copy = join(folder, '0');
@@ -116,7 +153,9 @@ export function stageCopy(dataDir: string, path: string): DiskFile {
     try {
       const to = openSync(copy, 'wx');
       try {
-        for (let read = readSync(from, part); read > 0; read = readSync(from, part)) {
+        const next = () =>
+          readSync(from, part, 0, Math.min(PART, MAX_EVIDENCE_BYTES + 1 - length), null);
+        for (let read = next(); read > 0; read = next()) {
           hash.update(part.subarray(0, read));
           writeAll(to, part.subarray(0, read));
           length += read;
@@ -128,7 +167,7 @@ export function stageCopy(dataDir: string, path: string): DiskFile {
       closeSync(from);
     }
   } catch (error) {
-    rmSync(folder, { recursive: true, force: true });
+    dropStaging(folder);
     throw error;
   }
   return new DiskFile(copy, length, hash.digest('hex'), true);

@@ -262,13 +262,19 @@ export function readEvidence(dataDir: string, path: string): DiskFile {
   const stats = statSync(path, { throwIfNoEntry: false });
   if (!stats) throw new OteaError('file_not_found', `File "${path}" not found`);
   if (!stats.isFile()) throw new OteaError('file_not_found', `"${path}" is not a file`);
-  if (stats.size > MAX_EVIDENCE_BYTES) {
-    throw new OteaError(
+  const overLimit = () =>
+    new OteaError(
       'evidence_too_large',
       `${basename(path)} is over the ${MAX_EVIDENCE_MB} MB evidence limit`,
     );
+  if (stats.size > MAX_EVIDENCE_BYTES) throw overLimit();
+  const copy = stageCopy(dataDir, path);
+  // It grew while it was copied.
+  if (copy.length > MAX_EVIDENCE_BYTES) {
+    copy.discard();
+    throw overLimit();
   }
-  return stageCopy(dataDir, path);
+  return copy;
 }
 
 // Written aside and renamed into place, so a reader never sees a partial file. One already there
