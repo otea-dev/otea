@@ -1160,9 +1160,6 @@
   align-items: center;
   gap: 14px;
 }
-.board [data-keep].unseen :is(a, button) {
-  pointer-events: none;
-}
 .f-install code {
   padding: 0 20px;
   border: 1px solid var(--rule-2);
@@ -1547,14 +1544,6 @@
   border-radius: 14px;
 }
 
-/* Tab reaches the controls of scenes not yet on stage: unseen until focused, and focusing one brings
-   its scene (the focusin handler) */
-:root[data-mode="stage"] .scene:not(.live) :is(a[href], button, input, [tabindex="0"]) {
-  visibility: visible;
-  opacity: 0 !important;
-  pointer-events: none;
-}
-
 /* a moment after loading, so the graphics card has drawn each scene before anyone scrolls to it */
 /* a scene being warmed up: on the screen, about one step of 255, so drawn and not seen */
 .scene.warm-one {
@@ -1704,6 +1693,34 @@
   border: 1px solid var(--paper-edge, var(--rule-2));
   border-radius: 14px;
   box-shadow: 0 30px 60px -30px var(--shadow);
+}
+/* without scripts nothing chooses a picture: all of them stand, each under its line */
+html:not(.js) .more-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+html:not(.js) :is(.more-list, .more-pics) {
+  display: contents;
+}
+html:not(.js) .more-list li {
+  order: calc(var(--i) * 2);
+}
+html:not(.js) .more-list button {
+  color: var(--ink);
+  cursor: auto;
+}
+html:not(.js) .more-pics figure {
+  order: calc(var(--i) * 2 + 1);
+  display: block;
+  height: auto;
+  margin: 6px 0 22px;
+  opacity: 1;
+  visibility: visible;
+}
+html:not(.js) .more-pics img {
+  display: block;
+  margin-inline: auto;
 }
 @media (max-width: 760px) {
   .after {

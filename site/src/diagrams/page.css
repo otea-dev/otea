@@ -232,7 +232,7 @@ main {
   pointer-events: auto;
 }
 /* a large window: the stage's two controls grow as the home's scene controls do */
-@media (min-width: 1100px) and (min-height: 620px) {
+@media (min-width: 1100px) and (min-height: 620px) and (scripting: enabled) {
   .dg-bar .btn {
     min-height: clamp(40px, min(2.78vw, 4.45svh), 60px);
     padding-inline: clamp(16px, min(1.11vw, 1.78svh), 24px);
@@ -419,7 +419,7 @@ main {
    A centred title, the three beats as one control under it with the words of the one that is on, and
    a stage across the whole width: the file, and the drawing that came from the first screen. The
    ground stands a step deeper, as the home's demonstrations do. */
-@media (min-width: 1100px) and (min-height: 620px) {
+@media (min-width: 1100px) and (min-height: 620px) and (scripting: enabled) {
   /* where the stage starts */
   .dg-top {
     --under: 196px;
@@ -589,7 +589,7 @@ main {
   }
 }
 /* a large window: the same scene, larger */
-@media (min-width: 1800px) and (min-height: 900px) {
+@media (min-width: 1800px) and (min-height: 900px) and (scripting: enabled) {
   .dg-top {
     --under: 236px;
     --col: 580px;
@@ -612,7 +612,7 @@ main {
     line-height: 22px;
   }
 }
-@media (min-width: 1100px) and (min-height: 620px) and (max-height: 739px) {
+@media (min-width: 1100px) and (min-height: 620px) and (max-height: 739px) and (scripting: enabled) {
   .dg-top {
     --under: 172px;
   }
@@ -634,19 +634,19 @@ main {
   }
 }
 /* a low window: the drawing needs the room under it */
-@media (min-width: 1100px) and (max-height: 799px) {
+@media (min-width: 1100px) and (max-height: 799px) and (scripting: enabled) {
   .dg-hint {
     display: none;
   }
 }
 /* a narrower window: the words give the drawing its room */
-@media (min-width: 1100px) and (max-width: 1439px) {
+@media (min-width: 1100px) and (max-width: 1439px) and (scripting: enabled) {
   .dg-top {
     --pad: 40px;
     --col: clamp(440px, 36vw, 490px);
   }
 }
-@media (min-width: 1100px) and (max-width: 1279px) {
+@media (min-width: 1100px) and (max-width: 1279px) and (scripting: enabled) {
   /* the drawing takes most of the width: the file is a narrow sheet, its long lines folded */
   .dg-top {
     --pad: 32px;
@@ -672,7 +672,7 @@ main {
     display: none;
   }
 }
-@media (min-width: 1100px) and (max-width: 1279px) and (max-height: 739px) {
+@media (min-width: 1100px) and (max-width: 1279px) and (max-height: 739px) and (scripting: enabled) {
   .dg-code {
     line-height: 14px;
   }
@@ -920,7 +920,8 @@ main {
 }
 
 /* ── narrow or very low: one column, the drawing stays at the top while «how it works» passes ─────── */
-@media (max-width: 1099px), (max-height: 619px) {
+/* (and without scripts at any size: the wide window's scene is only theirs to move) */
+@media (max-width: 1099px), (max-height: 619px), (scripting: none) {
   .dg-top {
     height: auto;
   }

@@ -5,8 +5,10 @@
 //   - under reduced motion nothing moves; without scripts the pages still read
 //   - «Diagramas»' canvas walks a route, on the page and in the playground; the docs have a sidebar and search
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { describe, test } from 'node:test';
-import { DESK, PAGES, PHONE, useSite } from './site-kit.mjs';
+import { DESK, PAGES, PHONE, stops, useSite } from './site-kit.mjs';
+import { readText } from './text-kit.mjs';
 
 const site = useSite();
 const EVERY = Object.values(PAGES).flatMap((p) => Object.values(p));
@@ -22,6 +24,19 @@ const landed = (page, id) =>
     },
     id,
     { timeout: 8000 },
+  );
+
+// the headings, paragraphs and list items of the page that are laid out and not to be seen
+const unseen = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('main :is(h1, h2, h3, li, p)')]
+      .filter((el) => el.getClientRects().length && el.textContent.trim())
+      .filter((el) => {
+        let opacity = 1;
+        for (let n = el; n; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
+        return opacity < 0.9 || getComputedStyle(el).visibility === 'hidden';
+      })
+      .map((el) => el.textContent.trim().slice(0, 50)),
   );
 
 describe('every page loads', () => {
@@ -169,6 +184,73 @@ describe('with reduced motion', () => {
   }
 });
 
+// What the keyboard can reach and is not seen. The comparison's slider is an unseen input over the split:
+// it is seen where the split is.
+const unseenControls = (page) =>
+  page.evaluate(() => {
+    const seen = (el) => {
+      let opacity = 1;
+      for (let n = el; n; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
+      return opacity >= 0.5 && getComputedStyle(el).visibility !== 'hidden';
+    };
+    return [...document.querySelectorAll('main :is(a[href], button, input, [tabindex="0"])')]
+      .filter((el) => !el.closest('[inert]') && el.getClientRects().length)
+      .filter((el) => getComputedStyle(el).visibility !== 'hidden')
+      .filter((el) => {
+        const shown = el.matches('.k-range')
+          ? el.closest('.board').querySelector('.k-split i')
+          : el;
+        return !seen(shown);
+      })
+      .map((el) => {
+        const scene = el.closest('[data-scene]');
+        return `${scene?.dataset.scene}: ${el.getAttribute('class') ?? el.textContent.trim()}`;
+      });
+  });
+// Where the keyboard stands shows no ring.
+const noRing = (page) =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    const shown = at.matches('.k-range')
+      ? at.closest('.board').querySelector('.k-split i')
+      : at.matches('.w-ring')
+        ? at.querySelector('.w-item.facing .w-shot')
+        : at;
+    const style = shown && getComputedStyle(shown);
+    if (style && style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0)
+      return null;
+    return `${at.tagName} ${at.getAttribute('class') ?? ''} ${at.textContent.trim().slice(0, 30)}`;
+  });
+
+describe('the keyboard on the home', () => {
+  for (const [name, options] of [
+    ['on a desk', DESK],
+    ['on a phone', PHONE],
+    ['on a desk with reduced motion', { ...DESK, reducedMotion: 'reduce' }],
+    ['on a phone with reduced motion', { ...PHONE, reducedMotion: 'reduce' }],
+  ]) {
+    test(`${name}: reaches nothing that is not seen`, async () => {
+      const { page } = await site.open('/', options);
+      for await (const stop of stops(page)) assert.deepEqual(await unseenControls(page), [], stop);
+    });
+
+    test(`${name}: shows where it stands at every Tab`, async () => {
+      const { page } = await site.open('/', options);
+      await page.waitForTimeout(500);
+      const without = [];
+      for (let i = 0; i < 90; i++) {
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(150);
+        if (await page.evaluate(() => document.activeElement === document.body)) break;
+        const missing = await noRing(page);
+        if (missing) without.push(missing);
+      }
+      assert.deepEqual(without, []);
+      assert.deepEqual(await unseenControls(page), []);
+    });
+  }
+});
+
 describe('without scripts', () => {
   const still = { viewport: { width: 390, height: 844 }, javaScriptEnabled: false };
   for (const lang of ['es', 'en']) {
@@ -190,6 +272,36 @@ describe('without scripts', () => {
       }
       const { page } = await site.open(PAGES[lang].play, still);
       assert.ok((await page.locator('body').innerText()).length > 40);
+    });
+
+    test(`${lang}: on a desk too, everything there is to read is seen and nothing stands over it`, async () => {
+      for (const path of [PAGES[lang].home, PAGES[lang].section, PAGES[lang].guide]) {
+        for (const viewport of [DESK.viewport, { width: 1100, height: 620 }]) {
+          const { page } = await site.open(path, { viewport, javaScriptEnabled: false });
+          assert.deepEqual(await unseen(page), [], `${path} at ${viewport.width}: not seen`);
+          // what only a script can do is not offered, and what it would bring into sight stands there
+          assert.equal(
+            await page.locator('[data-copy]:visible, [data-copy-guide]:visible').count(),
+            0,
+            `${path}: a button that does nothing`,
+          );
+          const shown = await page.locator('.more-pics figure').evaluateAll((all) =>
+            all.map((f) => {
+              const s = getComputedStyle(f);
+              return (
+                s.visibility === 'visible' && s.opacity === '1' && f.querySelector('img').height > 0
+              );
+            }),
+          );
+          if (path === PAGES[lang].home) assert.deepEqual(shown, Array(7).fill(true), path);
+          assert.deepEqual(
+            (await readText(page)).over,
+            [],
+            `${path} at ${viewport.width}: text on text`,
+          );
+          await page.context().close();
+        }
+      }
     });
   }
 });
@@ -230,6 +342,31 @@ describe('the canvas of «Diagramas»', () => {
     assert.deepEqual(problems, []);
   });
 
+  test('in the playground the arrow keys move the chosen box, further with Shift, and each move is undone', async () => {
+    const { page, problems } = await site.open('/diagramas/probar/');
+    await page.waitForSelector('.dl-box');
+    await page.waitForTimeout(500);
+    const box = page.locator('.dl-box[data-id="web"]');
+    const place = () =>
+      box.evaluate((e) => (e.style.transform.match(/-?[\d.]+(?=px)/g) ?? []).map(Number));
+    const [x, y] = await place();
+    await box.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(300);
+    assert.deepEqual(await place(), [x + 8, y]);
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.waitForTimeout(300);
+    assert.deepEqual(await place(), [x + 8, y + 40]);
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(600);
+    assert.deepEqual(await place(), [x + 8, y]);
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(600);
+    assert.deepEqual(await place(), [x, y]);
+    assert.deepEqual(problems, []);
+  });
+
   test('in the playground an arrow’s end is taken to another box, and a panel is made room for', async () => {
     const { page, problems } = await site.open('/diagramas/probar/');
     await page.waitForSelector('.dl-box');
@@ -259,6 +396,159 @@ describe('the canvas of «Diagramas»', () => {
     });
     assert.equal(covered, 0, 'boxes left under the panel');
     assert.deepEqual(problems, []);
+  });
+});
+
+// The file a button of the playground hands over, as it lands on the disk.
+const downloaded = async (page, button) => {
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: button }).click(),
+  ]);
+  return readFile(await file.path());
+};
+
+// How many pixels of two pictures differ, each drawn at the first one's size, with nothing to fetch.
+const differing = (page, a, b) =>
+  page.evaluate(
+    async ([one, two]) => {
+      const load = async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        // a font inside an SVG drawn as a picture is read a moment after the picture is
+        await new Promise((r) => setTimeout(r, 300));
+        return img;
+      };
+      const first = await load(one);
+      const second = await load(two);
+      const read = (img) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = first.naturalWidth;
+        canvas.height = first.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      };
+      const [x, y] = [read(first), read(second)];
+      let count = 0;
+      for (let i = 0; i < x.length; i += 4)
+        if ([0, 1, 2].some((c) => Math.abs(x[i + c] - y[i + c]) > 48)) count++;
+      return count;
+    },
+    [a, b],
+  );
+
+// Where each box of the playground stands on the drawing.
+const places = (page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('.pg .dl-box')].map((b) => [b.dataset.id, b.style.transform]),
+    ),
+  );
+const openIn = async (page, name, bytes) => {
+  await page.getByRole('button', { name: 'Abrir', exact: true }).click();
+  await page.locator('.pg-open input[type="file"]').setInputFiles({
+    name,
+    mimeType: 'application/octet-stream',
+    buffer: bytes,
+  });
+  await page.locator('.pg-open').waitFor({ state: 'detached' });
+  await page.waitForTimeout(500);
+};
+
+describe('what the playground gives away', () => {
+  test('a file opened, changed and downloaded opens again with every box in its place', async () => {
+    const { page, problems } = await site.open('/diagramas/probar/');
+    await page.waitForSelector('.dl-box');
+    const file = {
+      format: 'otea-diagram',
+      version: 2,
+      title: 'Prueba',
+      nodes: [
+        { id: 'uno', label: 'Uno' },
+        { id: 'dos', label: 'Dos' },
+      ],
+      edges: [{ id: 'e', from: 'uno', to: 'dos' }],
+      positions: { uno: { x: 40, y: 60 }, dos: { x: 480, y: 200 } },
+    };
+    await openIn(page, 'prueba.diagram.json', Buffer.from(JSON.stringify(file)));
+    await page.locator('.dl-box[data-id="dos"]').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(600);
+    const changed = await places(page);
+    assert.deepEqual(changed, {
+      uno: 'translate(40px, 60px)',
+      dos: 'translate(488px, 240px)',
+    });
+
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Descargar' }).click();
+    const given = [
+      ['json', await downloaded(page, 'Archivo completo (JSON)')],
+      ['svg', await downloaded(page, 'SVG')],
+      ['png', await downloaded(page, 'PNG 1x')],
+    ];
+    for (const [kind, bytes] of given) {
+      const other = await site.open('/diagramas/probar/');
+      await other.page.waitForSelector('.dl-box');
+      await openIn(other.page, `prueba.${kind}`, bytes);
+      assert.deepEqual(await places(other.page), changed, kind);
+      assert.deepEqual(other.problems, [], kind);
+    }
+    assert.deepEqual(problems, []);
+  });
+
+  test('the SVG carries its fonts inside, and the PNG is drawn with them', async () => {
+    const { page } = await site.open('/diagramas/probar/');
+    await page.waitForSelector('.dl-box');
+    await page.getByRole('button', { name: 'Descargar' }).click();
+    const svg = (await downloaded(page, 'SVG')).toString('utf8');
+    const png = await downloaded(page, 'PNG 1x');
+
+    const addresses = [...svg.matchAll(/url\(\s*["']?([^)"']*)/g)].map((m) => m[1]);
+    assert.deepEqual(
+      addresses.filter((u) => !u.startsWith('data:') && !u.startsWith('#')),
+      [],
+      'an address outside the file',
+    );
+    assert.match(svg, /@font-face/);
+
+    // opened alone, with nothing to fetch: every word is drawn with a font of the file's own
+    const context = await site.newContext(DESK);
+    await context.route('**/*', (route) => route.abort());
+    const alone = await context.newPage();
+    const url = (type, bytes) => `data:${type};base64,${Buffer.from(bytes).toString('base64')}`;
+    await alone.goto(url('image/svg+xml', svg));
+    await alone.evaluate(() => document.fonts.ready);
+    await alone.waitForTimeout(300);
+    const cdp = await context.newCDPSession(alone);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+    const { nodeIds } = await cdp.send('DOM.querySelectorAll', {
+      nodeId: root.nodeId,
+      selector: 'text',
+    });
+    assert.ok(nodeIds.length > 5);
+    for (const nodeId of nodeIds) {
+      const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+      for (const font of fonts)
+        assert.ok(
+          font.isCustomFont && /Newsreader|Schibsted|DM Mono/.test(font.familyName),
+          `${font.familyName} draws a word of the file`,
+        );
+    }
+
+    // and the PNG is closer to it than to the same drawing with no fonts of its own
+    const blank = await context.newPage();
+    const bare = svg.replace(/<style>[\s\S]*?<\/style>/, '');
+    const picture = url('image/png', png);
+    const same = await differing(blank, picture, url('image/svg+xml', svg));
+    const other = await differing(blank, picture, url('image/svg+xml', bare));
+    assert.ok(same < other / 2, `${same} pixels differ with the fonts, ${other} without`);
   });
 });
 

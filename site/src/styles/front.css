@@ -393,7 +393,7 @@ picture {
 html:not(.js) .site-head::before {
   opacity: 1;
 }
-html:not(.js) :is([data-copy-guide], .dg-stage) {
+html:not(.js) :is([data-copy], [data-copy-guide], .dg-stage) {
   display: none;
 }
 .brand {
