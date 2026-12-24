@@ -26,6 +26,31 @@ const MOVED_MS = 500;
 
 export type Near = { current: boolean };
 
+// How much of the top of a thread's box lies under the block over it (room.css: on a phone's page
+// the top of the conversation is one opaque block over the thread, and the thread starts under it).
+// What the box shows of itself is its height less this: a place put at the box's own top is hidden
+// by the block. Nothing on the desk or with the keyboard up, where the block is in the page's flow.
+// The block counts where it lies, folded or not: the first move up brings it back over the line.
+export function coverOf(box: HTMLElement): number {
+  const block = box.parentElement?.querySelector<HTMLElement>(':scope > .hb-top');
+  if (!block || getComputedStyle(block).position !== 'absolute') return 0;
+  return Math.max(0, block.offsetTop + block.offsetHeight - box.offsetTop);
+}
+
+// After a list closed from the button at its end, leaves the person at its message: the button stays
+// where it stood on the screen (`was`), and the top of the message comes into view with it, as far as
+// the button stays in sight.
+export function backToMessage(button: HTMLElement, was: number) {
+  const box = button.closest<HTMLElement>('.hb-chat');
+  if (!box) return;
+  box.scrollTop += button.getBoundingClientRect().top - was;
+  const seen = box.getBoundingClientRect();
+  const message = button.closest('article') ?? button;
+  const over = seen.top + coverOf(box) + 16 - message.getBoundingClientRect().top;
+  const room = seen.bottom - 8 - button.getBoundingClientRect().bottom;
+  if (over > 0) box.scrollTop -= Math.min(over, Math.max(0, room));
+}
+
 export function watchFoot(box: HTMLElement, near: Near): () => void {
   // How tall the page was when the person last moved it: a scroll that comes with a change of height
   // is the page's own (the browser keeping the scroll inside a page that got shorter), whatever the
