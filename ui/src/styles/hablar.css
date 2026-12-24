@@ -1190,8 +1190,8 @@ button.hb-kind:hover svg {
     transform: none;
   }
 }
-/* the branch's one button (a `.hb-toggle`), in line with the cards, or with the words when it stands
-   alone under them; what it opens is a `.hb-fold` below it */
+/* the branch's one button (a `.hb-toggle`) ends it, in line with the cards, or with the words when it
+   stands alone under them; what it opens is a `.hb-fold` above it */
 .hb-branch-more {
   display: block;
   width: fit-content;
@@ -1208,7 +1208,19 @@ button.hb-kind:hover svg {
   padding: 0 4px;
 }
 .hb-branch-rest > .hb-branch {
-  margin-block: 8px 4px;
+  margin-block: 8px 0;
+}
+/* closing is at once: the page is put back at the message right after (foot-watch.ts) */
+.hb-fold.hb-rest:not([data-open]) {
+  transition: none;
+}
+/* one line down the whole open branch: from the last card in sight on to the ones it opened */
+.hb-branch[data-joined] {
+  margin-bottom: 0;
+}
+.hb-branch[data-joined] > li:last-child::before {
+  bottom: -7px;
+  height: auto;
 }
 .hb-chip {
   display: flex;

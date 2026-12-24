@@ -726,8 +726,9 @@ export type Chip = {
   asks: boolean;
   // The items an approved item waits for, or merges main after: the word names them.
   first?: string;
-  // The turn only mentions this item, it did not make it: its state is the item's, not the
-  // request's progress, and the chip says «mencionado» instead of it (D-274c07).
+  // The person's turn only mentions this item, it did not make it: its state is the item's, not the
+  // request's progress, and the chip says «mencionado» instead of it (D-274c07). A notice of the
+  // assistant's has no request: its chips say where the item stands.
   mention?: true;
 };
 
@@ -814,8 +815,13 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
 export function branchOf(turn: Turn, items: ReadonlyMap<string, Item>, now: number): Chip[] {
   return turn.links.map((id) => {
     const chip = chipOf(id, items, now);
-    // An item the turn only mentions is no progress of it: «mencionado», unless it asks you something.
-    return chip.look === null || turn.made.includes(id) || turn.acted.includes(id) || chip.asks
+    // An item the person's turn only mentions is no progress of it: «mencionado», unless it asks you
+    // something. Nobody's message began a notice, so there is no progress to speak of: its state.
+    return !askedByPerson(turn) ||
+      chip.look === null ||
+      turn.made.includes(id) ||
+      turn.acted.includes(id) ||
+      chip.asks
       ? chip
       : { ...chip, state: 'hablar.st.mentioned' as const, mention: true as const };
   });

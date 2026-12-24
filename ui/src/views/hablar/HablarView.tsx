@@ -69,7 +69,7 @@ import { AssistantMark } from './AssistantMark.tsx';
 import { ConnectStrip } from './Away.tsx';
 import { useBandeja } from './Bandeja.tsx';
 import { Composer } from './Composer.tsx';
-import { NEAR_BOTTOM, watchFoot } from './foot-watch.ts';
+import { coverOf, NEAR_BOTTOM, watchFoot } from './foot-watch.ts';
 import { forgetSend, heardOf, isUnsent, useOutbox, withLeft, withOutgoing } from './outbox.ts';
 import { SidesSwitch } from './SidesSwitch.tsx';
 import { StatusLine } from './StatusLine.tsx';
@@ -113,16 +113,7 @@ function putBox(box: HTMLElement, top: number) {
 const PEEK = 40;
 const ASKS = new Set(['asks', 'note-asks']);
 
-// How much of the top of a thread's box lies under the block over it (room.css: on a phone's page
-// the top of the conversation is one opaque block over the thread, and the thread starts under it).
-// What the box shows of itself is its height less this: a place put at the box's own top is hidden
-// by the block. Nothing on the desk or with the keyboard up, where the block is in the page's flow.
-// The block counts where it lies, folded or not: the first move up brings it back over the line.
-export function coverOf(box: HTMLElement): number {
-  const block = box.parentElement?.querySelector<HTMLElement>(':scope > .hb-top');
-  if (!block || getComputedStyle(block).position !== 'absolute') return 0;
-  return Math.max(0, block.offsetTop + block.offsetHeight - box.offsetTop);
-}
+export { coverOf };
 
 // Where the box scrolls to so that `el` starts a little under what covers the box's top.
 export function placeOf(box: HTMLElement, el: HTMLElement): number {

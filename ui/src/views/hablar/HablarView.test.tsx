@@ -2833,7 +2833,14 @@ describe('what the thread draws of a turn’s items', () => {
       conversation({
         messages: [
           say({ id: root, author: 'person', text: '¿Cómo va?', made: [] }),
-          say({ id: root + 1, author: 'assistant', replyTo: root, root, links: ['CAM-1'], made: [] }),
+          say({
+            id: root + 1,
+            author: 'assistant',
+            replyTo: root,
+            root,
+            links: ['CAM-1'],
+            made: [],
+          }),
           say({ id: root + 2, author: 'assistant', links: ['CAM-2'], made: [] }),
         ],
       }),

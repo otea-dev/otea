@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
 import { type AnswerWords, postUnanswer, reopenDropped } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
@@ -31,7 +32,7 @@ import {
   keepDraft,
   readAskDraft,
 } from '../detail/note-draft.ts';
-import { HOLD_FOOT } from './foot-watch.ts';
+import { backToMessage, HOLD_FOOT } from './foot-watch.ts';
 
 // The pictures of the diagram-style question, loaded only when it is on screen.
 const StyleOptionPicture = lazy(() => import('../../diagram-live/StyleOptionPicture.tsx'));
@@ -101,7 +102,8 @@ const openLists = new Map<string, readonly string[]>();
 
 // The branch: it draws with ink from the reply down, a chip after another; a chip that comes later
 // draws its own elbow when it arrives (`fresh`). Only a few cards stand in sight (`foldBranch`); the
-// rest open under one quiet button, below it so that nothing above moves.
+// rest open above the one quiet button that ends the list, so the branch stays whole and nothing
+// over the cards in sight moves.
 export function Branch({
   turn,
   chips,
@@ -127,26 +129,17 @@ export function Branch({
     const next = open ? undefined : shown.map((chip) => chip.id);
     if (next) openLists.set(at, next);
     else openLists.delete(at);
+    const was = button.getBoundingClientRect().top;
     button.dispatchEvent(new CustomEvent(HOLD_FOOT, { bubbles: true }));
-    setKept(next);
+    // drawn at once: a list that closed is measured right after
+    flushSync(() => setKept(next));
+    if (!next) backToMessage(button, was);
   };
   return (
     <>
-      {shown.length === 0 ? null : <Leaves chips={shown} fresh={fresh} />}
+      {shown.length === 0 ? null : <Leaves chips={shown} fresh={fresh} joined={open} />}
       {rest.length === 0 ? null : (
         <>
-          <button
-            type="button"
-            className="hb-toggle hb-branch-more"
-            data-alone={shown.length === 0 ? '' : undefined}
-            aria-expanded={open}
-            aria-controls={restId}
-            // A page has many: the name says of what.
-            aria-label={`${label}: ${t('hablar.branch')}`}
-            onClick={(event) => toggle(event.currentTarget)}
-          >
-            {label}
-          </button>
           <div className="hb-fold hb-rest" data-open={open ? '' : undefined}>
             <div
               id={restId}
@@ -157,15 +150,36 @@ export function Branch({
               <Leaves chips={rest} fresh={() => false} />
             </div>
           </div>
+          <button
+            type="button"
+            className="hb-toggle hb-branch-more"
+            data-alone={!open && shown.length === 0 ? '' : undefined}
+            aria-expanded={open}
+            aria-controls={restId}
+            // A page has many: the name says of what.
+            aria-label={`${label}: ${t('hablar.branch')}`}
+            onClick={(event) => toggle(event.currentTarget)}
+          >
+            {label}
+          </button>
         </>
       )}
     </>
   );
 }
 
-function Leaves({ chips, fresh }: { chips: readonly Chip[]; fresh: (id: string) => boolean }) {
+// `joined`: more of the branch follows, so its line goes on past the last chip.
+function Leaves({
+  chips,
+  fresh,
+  joined = false,
+}: {
+  chips: readonly Chip[];
+  fresh: (id: string) => boolean;
+  joined?: boolean;
+}) {
   return (
-    <ul className="hb-branch" aria-label={t('hablar.branch')}>
+    <ul className="hb-branch" aria-label={t('hablar.branch')} data-joined={joined ? '' : undefined}>
       {chips.map((chip, position) => (
         <Leaf key={chip.id} chip={chip} position={position} fresh={fresh(chip.id)} />
       ))}
