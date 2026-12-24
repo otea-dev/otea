@@ -1190,6 +1190,26 @@ button.hb-kind:hover svg {
     transform: none;
   }
 }
+/* the branch's one button (a `.hb-toggle`), in line with the cards, or with the words when it stands
+   alone under them; what it opens is a `.hb-fold` below it */
+.hb-branch-more {
+  display: block;
+  width: fit-content;
+  margin: 8px 0 0 26px;
+}
+.hb-branch-more[data-alone] {
+  margin: 4px 0 0;
+}
+.hb-branch-rest {
+  min-height: 0;
+  overflow: hidden;
+  /* room for the focus ring of a card, which the clipping would cut */
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.hb-branch-rest > .hb-branch {
+  margin-block: 8px 4px;
+}
 .hb-chip {
   display: flex;
   align-items: center;
@@ -2300,6 +2320,9 @@ button.hb-kid:hover {
 :root[data-motion="reduced"] .hb-fold {
   transition-duration: 160ms;
 }
+:root[data-motion="reduced"] .hb-fold.hb-rest {
+  transition: none;
+}
 :root[data-motion="reduced"] .hb-branch > li[data-fresh]::before,
 :root[data-motion="reduced"] .hb-branch > li[data-fresh]::after,
 :root[data-motion="reduced"] .hb-branch > li[data-fresh] > .hb-chip {
@@ -2324,6 +2347,9 @@ button.hb-kid:hover {
   }
   :root:not([data-motion="full"]) .hb-fold {
     transition-duration: 160ms;
+  }
+  :root:not([data-motion="full"]) .hb-fold.hb-rest {
+    transition: none;
   }
   :root:not([data-motion="full"]) .hb-branch > li[data-fresh]::before,
   :root:not([data-motion="full"]) .hb-branch > li[data-fresh]::after,

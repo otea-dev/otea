@@ -32,6 +32,13 @@
     margin-top: 0;
     padding: 0 2px;
   }
+  /* the button of a reply's list of items: its own box is the target, and no more */
+  .hb-branch-more {
+    min-height: 44px;
+  }
+  .hb-branch-more::after {
+    inset: -3px -8px;
+  }
 
   /* Te toca: Triaje, at the head of the reviews. */
   .sact {

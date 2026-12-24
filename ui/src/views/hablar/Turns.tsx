@@ -783,7 +783,9 @@ function Entry({
             {t(message.closed?.why === 'withdrawn' ? 'hablar.ask.withdrawn' : 'hablar.ask.settled')}
           </p>
         ) : null}
-        {row.head ? <Branch chips={chips} fresh={(id) => fresh(`c${turn.root}:${id}`)} /> : null}
+        {row.head ? (
+          <Branch turn={turn} chips={chips} fresh={(id) => fresh(`c${turn.root}:${id}`)} />
+        ) : null}
       </Row>
     );
   }

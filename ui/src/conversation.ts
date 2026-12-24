@@ -107,7 +107,8 @@ export function isTrace(message: Message): boolean {
 // The items a turn only mentions that the request acted on after it began (D-7d4331, D-ba1e41): the
 // person sent them back or dropped them in their own words (their own act on the desk or by a card's
 // tap, never an agent's relay of it), or the assistant that answered changed them (its `update`: the
-// title, the request's fields), which is how a change of mind reshapes an item in flight.
+// title, the request's fields), which is how a change of mind reshapes an item in flight. In the
+// order they were first acted on, so a later act never takes the place of an earlier one's card.
 function actedOn(
   links: readonly string[],
   made: ReadonlySet<string>,
@@ -115,21 +116,27 @@ function actedOn(
   feed: readonly FeedEvent[],
   assistants: ReadonlySet<string>,
 ): string[] {
-  return links.filter(
-    (id) =>
-      !made.has(id) &&
-      feed.some(
-        (e) =>
-          e.itemId === id &&
-          e.at >= since &&
-          ((e.type === 'transitioned' &&
-            e.actor.kind === 'human' &&
-            (e.data.via === undefined || e.data.via === 'page') &&
-            typeof e.data.reason === 'string' &&
-            e.data.reason.trim() !== '') ||
-            (e.type === 'updated' && e.actor.kind === 'agent' && assistants.has(e.actor.name))),
-      ),
+  const acts = feed.filter(
+    (e) =>
+      e.at >= since &&
+      ((e.type === 'transitioned' &&
+        e.actor.kind === 'human' &&
+        (e.data.via === undefined || e.data.via === 'page') &&
+        typeof e.data.reason === 'string' &&
+        e.data.reason.trim() !== '') ||
+        (e.type === 'updated' && e.actor.kind === 'agent' && assistants.has(e.actor.name))),
   );
+  return links
+    .flatMap((id) => {
+      if (made.has(id)) return [];
+      const [first] = acts
+        .filter((e) => e.itemId === id)
+        .map((e) => e.at)
+        .sort();
+      return first === undefined ? [] : [{ id, at: first }];
+    })
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map(({ id }) => id);
 }
 
 // The messages grouped by turn, the turns in the order they began.
@@ -812,6 +819,29 @@ export function branchOf(turn: Turn, items: ReadonlyMap<string, Item>, now: numb
       ? chip
       : { ...chip, state: 'hablar.st.mentioned' as const, mention: true as const };
   });
+}
+
+// How many cards of what a message made or changed stand in sight when there are many.
+export const CARDS_IN_SIGHT = 2;
+
+// A branch as the thread draws it: the cards in sight, and those behind its one button. Cards are for
+// what the turn made or changed (and a board draft). What it only mentions folds away, unless it is
+// one item with nothing else. With 3 in all the three are drawn, never «1 more». Only what the turn
+// did to an item decides, never its state, so no card moves when a state changes. `kept`: the cards
+// that stood in sight when the list was opened; while it is open they are the ones.
+export function foldBranch(
+  turn: Pick<Turn, 'made' | 'acted'>,
+  chips: readonly Chip[],
+  kept?: readonly string[],
+): { shown: Chip[]; rest: Chip[] } {
+  const of = (ids: readonly string[]) => ids.flatMap((id) => chips.filter((c) => c.id === id));
+  const main = [
+    ...chips.filter((c) => c.look === null || turn.made.includes(c.id)),
+    ...of(turn.acted).filter((c) => c.look !== null),
+  ];
+  const whole = chips.length <= (main.length === 0 ? 1 : CARDS_IN_SIGHT + 1);
+  const shown = kept ? of(kept) : whole ? [...chips] : main.slice(0, CARDS_IN_SIGHT);
+  return { shown, rest: chips.filter((c) => !shown.includes(c)) };
 }
 
 // The questions of agents (otea ask) that wait for the person on items this turn produced.

@@ -490,6 +490,11 @@ const DIRECT_WORDS = {
         'what happened and what you did, ending with `@otea links <ids>`;',
       ],
       ['`otea say` is for my own requests', 'what you write here is for my own requests'],
+      // Few items in the chat (rule 7). Only here: the text by hand is at its size limit.
+      [
+        'then at most 3 short lines.',
+        'then at most 3 short lines. Name only the items the answer needs: asked about many, say how many and the few that matter, all of them only if I ask. Not every matter is an item: talk as in a conversation.',
+      ],
       // The whole answer arrives at once here: the line would arrive with it.
       [
         ' Your first reply takes 1 to 2 minutes (you set up and read the project first): say so in one line when you answer my first message.',
@@ -548,6 +553,10 @@ const DIRECT_WORDS = {
         'qué pasó y qué hiciste, terminando con `@otea links <ids>`;',
       ],
       ['`otea say` es para mis pedidos', 'lo que escribes aquí es para mis pedidos'],
+      [
+        'luego, como máximo 3 líneas cortas.',
+        'luego, como máximo 3 líneas cortas. Nombra solo los ítems que la respuesta necesita: si pregunto por muchos, di cuántos son y los pocos que importan, todos solo si lo pido. No todo asunto es un ítem: habla como en una conversación.',
+      ],
       [
         ' Tu primera respuesta tarda de 1 a 2 minutos (primero te configuras y lees el proyecto): dilo en una línea cuando respondas mi primer mensaje.',
         '',
