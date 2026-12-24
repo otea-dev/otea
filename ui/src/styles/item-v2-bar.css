@@ -51,6 +51,11 @@ body:has(.ask-btn) .sheet:has(.d-decide .iv2-bar) {
   /* a hairline and the page's own ground: nothing fades over the words that scroll beneath */
   border-top: 1px solid var(--rule);
   background: var(--sheet);
+  /* its ground goes on under it: over contents of fractional height the browser can paint the stuck
+     band a pixel high (the phone's dock too) */
+  box-shadow:
+    0 -16px 30px -24px var(--shadow),
+    0 2px 0 var(--sheet);
 }
 .iv2-bar-in {
   /* a fieldset, for the group's name; nothing of its own look */
@@ -290,7 +295,7 @@ body:has(.iv2-b-pop) .ask-btn {
   display: flex;
   flex-direction: column;
   /* the same hairline and ground as the desk's band, no fade over what scrolls under it */
-  box-shadow: none;
+  box-shadow: 0 2px 0 var(--sheet);
 }
 .p-dock .iv2-b-status {
   width: 100%;
