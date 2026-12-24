@@ -561,7 +561,7 @@ export class AssistantHost {
 
   // Otea started it and knows what it runs as, so Otea declares its profile: what the connection
   // says, and `unknown` where it says nothing a profile can hold.
-  private declare(name: string): void {
+  private declareHeld(name: string): void {
     const { harness, model, effort, offers } = linkRecord(this.db);
     if (harness === undefined) return;
     const exact = offers?.models.find(({ id }) => id === model)?.exact ?? model;
@@ -657,7 +657,7 @@ export class AssistantHost {
         program: { pid: began.pid, started: started === undefined ? null : String(started) },
         state: 'ready',
       });
-      this.declare(name);
+      this.declareHeld(name);
       this.lastUse = this.now();
       this.deps.changed();
       this.usage();
@@ -1237,7 +1237,7 @@ export class AssistantHost {
       !model.efforts.includes(record.effort);
     changeLink(this.db, { ...change, ...(lost ? { effort: null } : {}) });
     const name = assistantName(this.db);
-    if (name !== undefined) this.declare(name);
+    if (name !== undefined) this.declareHeld(name);
     this.deps.changed();
     return this.view();
   }
