@@ -589,6 +589,29 @@ describe('the processes that own a command', () => {
       }
     });
 
+    // Windows hands a process id out again within seconds: what answers under the parent's id at the
+    // first check may be a process that began after this one, which started nothing of it.
+    it('stops when the id of the parent answers and belongs to a process that began after this one', async () => {
+      const list = async () => ({
+        rows: [
+          { pid: process.pid, parent: process.ppid, name: 'node.exe', started: 1_000_000 },
+          { pid: process.ppid, parent: harness, name: 'git.exe', started: 1_060_000 },
+        ],
+        complete: true,
+      });
+      const owner = watchOwner(new AbortController().signal, {
+        list,
+        alive: () => true,
+        everyMs: 10,
+      });
+      try {
+        await until(() => owner.signal.aborted);
+        expect(owner.orphaned()).toBe(true);
+      } finally {
+        owner.stop();
+      }
+    });
+
     it('lists nothing once the parent is already gone', async () => {
       let listings = 0;
       const list = async () => {
