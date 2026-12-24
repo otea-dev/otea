@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
 import { getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { agentDetail } from '../app/agent-detail.ts';
@@ -1354,7 +1355,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         return c.json(item, 201);
       })
       .route('/', itemFilesApi(project, { auth, notify: () => feed.notify(), tooLarge }))
-      .get('/items/:id', (c) => {
+      // Sent packed: it carries the boxes of every version of the item's diagrams, and it is read
+      // again at each change of the project.
+      .get('/items/:id', compress(), (c) => {
         const id = c.req.param('id');
         let item: ReturnType<typeof showItem> & {
           holderAsks?: { by: string; item: string };
