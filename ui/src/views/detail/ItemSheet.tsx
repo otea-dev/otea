@@ -773,7 +773,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     const held = new Set(reader.files.map(({ id }) => id));
     return [...reader.files, ...latestFirst(item.evidence.filter(({ id }) => !held.has(id)))];
   }, [reader.files, item.evidence]);
-  const review = { note: reviewing ? readerNote : undefined, roundOf };
+  const movedAt = item.events.flatMap((e) => (e.type === 'transitioned' ? [e.at] : []));
+  const review = { note: reviewing ? readerNote : undefined, roundOf, movedAt };
   const [reading, setReading] = useState<{ item: string; at: number; open: boolean } | null>(null);
   // The files opened in the reader, on this device or another (opened.ts).
   const [seen, markSeen] = useOpened(item.id, app.session.canWrite);

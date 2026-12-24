@@ -48,16 +48,19 @@ export function latestFirst(evidence: readonly Evidence[]): Evidence[] {
   return [...evidence].sort((a, b) => b.id - a.id);
 }
 
-// The file a part opens on: the newest; of a round's diffs the branch's own (`diffOrigin`), also when
-// the agent attached another after it (D-492953). `roundOf`: the round each came in, when known.
-export function leadFile<T extends Pick<Evidence, 'id' | 'kind' | 'actor' | 'computed'>>(
-  evidence: readonly T[],
-  roundOf?: ReadonlyMap<number, number>,
-): T | undefined {
-  const [newest, ...older] = [...evidence].sort((a, b) => b.id - a.id);
+// The file a part opens on: the newest; among diffs the branch's own (`diffOrigin`), also when the
+// agent attached another after it (D-492953), but never one from before the item last moved on: an
+// earlier round or step. `movedAt`: when it moved.
+export function leadFile(
+  evidence: readonly Evidence[],
+  movedAt: readonly string[] = [],
+): Evidence | undefined {
+  const [newest, ...older] = latestFirst(evidence);
   if (!newest || diffOrigin(newest, evidence) !== 'agent') return newest;
   const own = older.find(
-    (e) => roundOf?.get(e.id) === roundOf?.get(newest.id) && diffOrigin(e, evidence) === 'branch',
+    (e) =>
+      diffOrigin(e, evidence) === 'branch' &&
+      !movedAt.some((at) => at >= e.createdAt && at < newest.createdAt),
   );
   return own ?? newest;
 }
