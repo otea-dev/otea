@@ -256,6 +256,38 @@ describe('the assistant text onboards a project with no boards of its own', () =
     },
   );
 
+  // The person sees the first word at once, not after commands that take a minute: one true line of
+  // what it is about to do, and nothing run that it was already handed.
+  it.each(['en', 'es'] as const)(
+    'tells the program Otea holds to say what it will do before it runs anything (%s)',
+    (lang) => {
+      const manual = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+      const direct = rolePrompt('assistant', lang, {
+        name: 'ana',
+        ownBoards: true,
+        direct: true,
+      });
+      const said =
+        lang === 'es'
+          ? [
+              /primero escribe una frase corta que diga qué vas a hacer o mirar/,
+              /nunca que algo ya está hecho/,
+              /responde al momento y no ejecutes nada/,
+              /está al día cuando te llega: nunca ejecutes un comando para volver a pedirlo/,
+            ]
+          : [
+              /first write one short sentence saying what you are going to do or look at/,
+              /never that something is already done/,
+              /answer at once and run nothing/,
+              /is current as it reaches you: never run a command to ask for it again/,
+            ];
+      for (const rule of said) {
+        expect(direct).toMatch(rule);
+        expect(manual).not.toMatch(rule);
+      }
+    },
+  );
+
   it.each(['en', 'es'] as const)('says the most agents only when there is one (%s)', (lang) => {
     const without = rolePrompt('assistant', lang, { name: 'ana' });
     for (const direct of [false, true]) {
