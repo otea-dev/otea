@@ -12,7 +12,7 @@ import { useApp } from '../../app/context.tsx';
 import { apiUrl } from '../../base.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Dialog } from '../../kit/pop/Dialog.tsx';
-import { answerBlocks } from '../../markdown.ts';
+import { answerBlocks, keptBlocks } from '../../markdown.ts';
 import { CodeBlock } from './CodeBlock.tsx';
 import { drawDiagram, drawnAlready, look, watchLook } from './diagram.ts';
 
@@ -91,14 +91,16 @@ function Diagram({
 export function Answer({ text, writing = false }: { text: string; writing?: boolean }) {
   const app = useApp();
   const known = useMemo(() => new Set(app.all.map((item) => item.id)), [app.all]);
+  // While it is written, the blocks already closed are not read again.
+  const [kept] = useState(keptBlocks);
   const blocks = useMemo(
     () =>
-      answerBlocks(text, {
-        known,
-        picture: pictureUrl,
-        open: (name) => t('live.picture.open', { name }),
-      }),
-    [text, known],
+      answerBlocks(
+        text,
+        { known, picture: pictureUrl, open: (name) => t('live.picture.open', { name }) },
+        kept,
+      ),
+    [text, known, kept],
   );
   const [large, setLarge] = useState<Large | null>(null);
   // The buttons drawn from the words are the controls; their clicks, a key's included, land here.
