@@ -158,6 +158,7 @@ export const hablar = {
   'hablar.st.draft': 'draft',
   'hablar.st.mentioned': 'mentioned',
   'hablar.branch': 'What came out of this',
+  'hablar.branch.all': { one: 'See the {count} item', other: 'See the {count} items' },
   'hablar.ask.other': 'Write something else',
   'hablar.ask.answered': 'You answered: {text}',
   'hablar.ask.sent': 'Answer sent.',

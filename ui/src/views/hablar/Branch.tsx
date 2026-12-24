@@ -4,6 +4,7 @@ import {
   type RefObject,
   Suspense,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,7 +14,7 @@ import { type AnswerWords, postUnanswer, reopenDropped } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
-import { type Chip, splitQuestion } from '../../conversation.ts';
+import { type Chip, foldBranch, splitQuestion, type Turn } from '../../conversation.ts';
 import { t } from '../../i18n/i18n.ts';
 import { AgentMark, Button, cleared, Swap, toast } from '../../kit/index.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
@@ -30,6 +31,7 @@ import {
   keepDraft,
   readAskDraft,
 } from '../detail/note-draft.ts';
+import { HOLD_FOOT } from './foot-watch.ts';
 
 // The pictures of the diagram-style question, loaded only when it is on screen.
 const StyleOptionPicture = lazy(() => import('../../diagram-live/StyleOptionPicture.tsx'));
@@ -93,16 +95,75 @@ function ItemChip({ chip }: { chip: Chip }) {
   );
 }
 
+// The lists the person opened, by their turn, each with the cards that stood in sight as it opened:
+// they stay open while the page lives.
+const openLists = new Map<string, readonly string[]>();
+
 // The branch: it draws with ink from the reply down, a chip after another; a chip that comes later
-// draws its own elbow when it arrives (`fresh`).
+// draws its own elbow when it arrives (`fresh`). Only a few cards stand in sight (`foldBranch`); the
+// rest open under one quiet button, below it so that nothing above moves.
 export function Branch({
+  turn,
   chips,
   fresh,
 }: {
+  turn: Turn;
   chips: readonly Chip[];
   fresh: (id: string) => boolean;
 }) {
+  const app = useApp();
+  const at = `${app.project?.id ?? ''}:${turn.root}`;
+  const [kept, setKept] = useState(() => openLists.get(at));
+  const restId = useId();
   if (chips.length === 0) return null;
+  const { shown, rest } = foldBranch(turn, chips, kept);
+  const open = kept !== undefined;
+  const label = open
+    ? t('hablar.less')
+    : shown.length === 0
+      ? t('hablar.branch.all', { count: rest.length })
+      : t('common.more', { count: rest.length });
+  const toggle = (button: HTMLElement) => {
+    const next = open ? undefined : shown.map((chip) => chip.id);
+    if (next) openLists.set(at, next);
+    else openLists.delete(at);
+    button.dispatchEvent(new CustomEvent(HOLD_FOOT, { bubbles: true }));
+    setKept(next);
+  };
+  return (
+    <>
+      {shown.length === 0 ? null : <Leaves chips={shown} fresh={fresh} />}
+      {rest.length === 0 ? null : (
+        <>
+          <button
+            type="button"
+            className="hb-toggle hb-branch-more"
+            data-alone={shown.length === 0 ? '' : undefined}
+            aria-expanded={open}
+            aria-controls={restId}
+            // A page has many: the name says of what.
+            aria-label={`${label}: ${t('hablar.branch')}`}
+            onClick={(event) => toggle(event.currentTarget)}
+          >
+            {label}
+          </button>
+          <div className="hb-fold hb-rest" data-open={open ? '' : undefined}>
+            <div
+              id={restId}
+              className="hb-branch-rest"
+              aria-hidden={open ? undefined : true}
+              inert={!open}
+            >
+              <Leaves chips={rest} fresh={() => false} />
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function Leaves({ chips, fresh }: { chips: readonly Chip[]; fresh: (id: string) => boolean }) {
   return (
     <ul className="hb-branch" aria-label={t('hablar.branch')}>
       {chips.map((chip, position) => (

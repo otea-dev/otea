@@ -18,6 +18,12 @@ const OWN_MS = 1200;
 // comes this soon after one of theirs is the same movement.
 const SAME_MOVE_MS = 250;
 
+// Said by a control in the thread that grows or shrinks it under what is being read (a list of
+// items opened or closed): the foot is not followed over it, and where the person stands once it has
+// moved says whether it is followed again.
+export const HOLD_FOOT = 'hb-hold-foot';
+const MOVED_MS = 500;
+
 export type Near = { current: boolean };
 
 export function watchFoot(box: HTMLElement, near: Near): () => void {
@@ -42,9 +48,20 @@ export function watchFoot(box: HTMLElement, near: Near): () => void {
     near.current =
       box.scrollHeight - box.scrollTop - box.clientHeight < (up ? AT_BOTTOM : NEAR_BOTTOM);
   };
+  let moving: ReturnType<typeof setTimeout> | undefined;
+  const held = () => {
+    near.current = false;
+    clearTimeout(moving);
+    moving = setTimeout(() => {
+      near.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM;
+    }, MOVED_MS);
+  };
   box.addEventListener('scroll', scrolled, { passive: true });
+  box.addEventListener(HOLD_FOOT, held);
   return () => {
     hands.off();
+    clearTimeout(moving);
     box.removeEventListener('scroll', scrolled);
+    box.removeEventListener(HOLD_FOOT, held);
   };
 }

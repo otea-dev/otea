@@ -1888,9 +1888,16 @@ const enter = (field: Element | null | undefined, init: KeyboardEventInit, keyCo
 // the line says nothing of an assistant from it.
 type Changes = { to: (next: Partial<App>) => void };
 
-// A phone's page whose app the test changes from outside, as the stream does.
-function Changing({ ctl }: { ctl: Changes }) {
-  const [app, setApp] = useState<Partial<App>>({ assistant: null, phone: true });
+// A page (a phone's, unless the test says) whose app the test changes from outside, as the stream
+// does.
+function Changing({
+  ctl,
+  first = { assistant: null, phone: true },
+}: {
+  ctl: Changes;
+  first?: Partial<App>;
+}) {
+  const [app, setApp] = useState<Partial<App>>(first);
   ctl.to = (next) => setApp((was) => ({ ...was, ...next }));
   return (
     <AppTestProvider value={testApp({ now: NOW, ...app })}>
@@ -2874,21 +2881,11 @@ describe('what the thread draws of a turn’s items', () => {
   });
 
   // A page whose items and history change while the thread is on screen.
-  type Changing = { to: (next: Partial<App>) => void };
-  function Changes({ ctl, first }: { ctl: Changing; first: Partial<App> }) {
-    const [app, setApp] = useState(first);
-    ctl.to = (next) => setApp((was) => ({ ...was, ...next }));
-    return (
-      <AppTestProvider value={testApp({ now: NOW, ...app })}>
-        <HablarView />
-      </AppTestProvider>
-    );
-  }
   async function changing(messages: Message[], ids: string[]) {
     server(conversation({ messages }));
-    const ctl: Changing = { to: () => undefined };
+    const ctl: Changes = { to: () => undefined };
     page = mount(
-      <Changes ctl={ctl} first={{ assistant: assistantOf(conversation()), all: listed(ids) }} />,
+      <Changing ctl={ctl} first={{ assistant: assistantOf(conversation()), all: listed(ids) }} />,
     );
     await settle();
     const to = async (next: Partial<App>) => {
@@ -2922,6 +2919,17 @@ describe('what the thread draws of a turn’s items', () => {
     await to({ feed: [sentBack('CAM-4')] });
     expect(cards(view)).toEqual(['CAM-1', 'CAM-4']);
     expect(text(button(view))).toBe('2 más');
+  });
+
+  it('keeps the card of what was sent back first when a second one is', async () => {
+    const ids = numbered(1, 5);
+    const { view, to } = await changing(answered([], ids), ids);
+    await to({ feed: [sentBack('CAM-4')] });
+    expect(cards(view)).toEqual(['CAM-4']);
+
+    await to({ feed: [sentBack('CAM-4'), { ...sentBack('CAM-2'), id: 901, at: ago(0) }] });
+
+    expect(cards(view)).toEqual(['CAM-4', 'CAM-2']);
   });
 
   it('moves no card of an open list when one of them is sent back', async () => {

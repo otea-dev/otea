@@ -246,6 +246,12 @@ describe('the assistant text onboards a project with no boards of its own', () =
         }
         expect(direct).toContain('@otea links');
         expect(direct).toContain('@otea option');
+        // Asked to name few items: put into rule 7 by replacement, so it is checked to be there.
+        expect(direct).toMatch(
+          lang === 'es'
+            ? /^7\. .*Nombra solo los ítems que la respuesta necesita/m
+            : /^7\. .*Name only the items the answer needs/m,
+        );
       }
     },
   );
