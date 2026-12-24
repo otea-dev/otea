@@ -9,6 +9,7 @@
 // message box, the picture of the «Diferencia» view, the fault's box from the width report, and the canvas and
 // chrome of the diagrams playground (read from a dev server of this site).
 // --fallback es: a language whose kit misses a piece shows the other language's pictures and quotes its words.
+import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -18,12 +19,13 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dev } from 'astro';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
+import { privateIn } from './private-data.mjs';
 
 const SITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = join(SITE, 'src/home');
@@ -147,6 +149,34 @@ for (const lang of LANGS) {
     process.exit(1);
   }
   if (!sources.includes(sourceOf[lang])) sources.push(sourceOf[lang]);
+}
+
+// What a picture shows is asked of the page or report it was taken of: nothing of anybody's machine, nor
+// the name of this account, this computer or whoever commits here (private-data.mjs).
+function privateInKit() {
+  const names = [
+    ...Object.values(TABLE).flatMap((spec) => [spec.piece, spec.inner, spec.with]),
+    ...Object.values(MEASURE).map(([name]) => name),
+    ...ALSO,
+    REPORT,
+  ].filter(Boolean);
+  const author = spawnSync('git', ['config', 'user.name'], { encoding: 'utf8', windowsHide: true });
+  const theirs = [userInfo().username, hostname(), author.stdout?.trim()];
+  const found = new Set();
+  for (const lang of sources)
+    for (const theme of THEMES)
+      for (const name of names)
+        for (const ext of ['html', 'json']) {
+          const file = piece(lang, theme, name, ext)?.file;
+          const said = file && privateIn(readFileSync(file, 'utf8'), theirs);
+          if (said) found.add(`${file}: ${said}`);
+        }
+  return [...found];
+}
+const own = privateInKit();
+if (own.length) {
+  console.error(`The kit shows what is somebody's own:\n  ${own.join('\n  ')}`);
+  process.exit(1);
 }
 
 // ── the playground's drawing, its styles written on each element so it stands alone ──────────────────

@@ -93,6 +93,9 @@ async function carryEndOntoC(root: HTMLElement) {
   await pointer(end, 'pointerup', 400, 300);
 }
 
+// The app's desk, as LiveDiagram sets it up: the map on, and none of the playground's options given.
+const APP = { map: true };
+
 describe('an arrow end dragged onto another box', () => {
   const shaping = () => ({ shapeable: new Set(['e1']), onHand: vi.fn() });
 
@@ -104,9 +107,9 @@ describe('an arrow end dragged onto another box', () => {
     expect(asked.onHand).not.toHaveBeenCalled();
   });
 
-  it('only shapes the arrow where the page does not (the app)', async () => {
+  it('only shapes the arrow in the app', async () => {
     const asked = shaping();
-    await carryEndOntoC(await open(asked));
+    await carryEndOntoC(await open({ ...APP, ...asked }));
 
     expect(asked.onHand).toHaveBeenCalledTimes(1);
   });
@@ -116,19 +119,24 @@ describe('a panel that comes over the drawing', () => {
   const world = (root: HTMLElement) => (root.querySelector('.dl-world') as HTMLElement).style;
   const panel = { inset: { top: 0, right: 700, bottom: 0, left: 0 } };
 
-  // Without a map the canvas is not the desk's, and leaves its view alone.
-  it('is made room for with `fitRoom`, and not without it', async () => {
-    for (const fitRoom of [true, false]) {
-      const root = await open({ fitRoom });
-      const before = world(root).transform;
+  // The person moved the view, then a panel comes over the arrow they have chosen.
+  async function panelOverChosen(asked: Asked) {
+    const root = await open(asked);
+    await act(async () => canvas.current?.pan(-40, 0));
+    await settle();
+    const before = world(root).transform;
+    await act(async () => change({ ...asked, ...panel }));
+    await settle();
+    return { before, after: world(root).transform };
+  }
 
-      await act(async () => change({ fitRoom, ...panel }));
-      await settle();
+  it('moves nothing in the app, where the person set the view', async () => {
+    const { before, after } = await panelOverChosen(APP);
+    expect(after).toBe(before);
+  });
 
-      if (fitRoom) expect(world(root).transform).not.toBe(before);
-      else expect(world(root).transform).toBe(before);
-      page?.unmount();
-      page = undefined;
-    }
+  it('is made room for with `fitRoom`', async () => {
+    const { before, after } = await panelOverChosen({ ...APP, fitRoom: true });
+    expect(after).not.toBe(before);
   });
 });
