@@ -2,17 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchConversation } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import {
+  type ConversationView,
   type Message,
   type MessageKind,
   mergeMessages,
   type NoteOrders,
 } from '../../conversation.ts';
 import { useRemote, useThrottled } from '../../hooks.ts';
+import { readNewest } from '../../newest-messages.ts';
 
 // How many messages one read of the conversation brings: the newest ones, and a page back on ask.
 const PAGE = 100;
-// The most the server gives in one read.
-const MOST = 200;
 
 // What the page holds beside its latest read of the newest messages: the ones before it (read
 // earlier and since passed by, or asked for), and whether more lie before all of them.
@@ -30,20 +30,6 @@ function follow(was: Log | null, view: ConversationView): Log {
   if (!known.some(({ id }) => id >= first)) return { view, held: [], more: true };
   const held = known.filter(({ id }) => id < first);
   return { view, held, more: held.length > 0 ? was.more : view.more };
-}
-
-// The held messages as the server has them now.
-async function readHeld(held: readonly Message[]): Promise<Message[]> {
-  const last = held.at(-1)?.id ?? 0;
-  let since = (held[0]?.id ?? 1) - 1;
-  const read: Message[] = [];
-  for (;;) {
-    const page = await fetchConversation({ since, limit: MOST }, new AbortController().signal);
-    read.push(...page.messages);
-    const reached = page.messages.at(-1)?.id;
-    if (!page.more || reached === undefined || reached >= last) return read;
-    since = reached;
-  }
 }
 
 // The conversation (and the assistant's state) is read again at most this often as the project
@@ -88,10 +74,12 @@ export function useConversation(): ConversationState {
   const [earlierFailed, setEarlierFailed] = useState(false);
   const [kinds, setKinds] = useState<ReadonlyMap<number, MessageKind>>(new Map());
   const reads = useRef(0);
+  const version = useRef(app.version);
+  version.current = app.version;
   const load = useCallback(async (signal: AbortSignal) => {
     reads.current += 1;
     const read = reads.current;
-    return { ...(await fetchConversation({ limit: PAGE }, signal)), read };
+    return { ...(await readNewest(version.current, signal)), read };
   }, []);
   const asked = useCallback(() => reads.current, []);
   // A send or a tap reads again at once (`bump`); the project's own changes follow the throttle.
