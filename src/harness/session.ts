@@ -35,6 +35,8 @@ export function session(input: ConnectionInput) {
   let busy = false;
   let stuck: NodeJS.Timeout | undefined;
   let stopping = false;
+  // Stopping only to let go of a turn (`gentle`): the program is not ended for it.
+  let soft = false;
   let words = '';
   let acted = false;
   let newBlock = false;
@@ -51,7 +53,7 @@ export function session(input: ConnectionInput) {
   let quiet: NodeJS.Timeout | undefined;
   const watch = () => {
     clearTimeout(quiet);
-    if (!busy || (!stopping && (tools.size > 0 || asks.size > 0))) return;
+    if (!busy || ((!stopping || soft) && (tools.size > 0 || asks.size > 0))) return;
     quiet = setTimeout(() => end('silent', `no sign for ${quietMs / 1000} s`), quietMs);
   };
 
@@ -73,17 +75,19 @@ export function session(input: ConnectionInput) {
     void program?.end();
   }
 
-  const done = (failed?: Failed) => {
+  // `byItself`: the harness says the turn ran to its end, whatever was asked of it.
+  const done = (failed?: Failed, byItself = false) => {
     if (!busy || gone || closed) return;
     busy = false;
     clearTimeout(quiet);
     clearTimeout(stuck);
     tools.clear();
+    const stopped = stopping && !(soft && byItself);
     emit({
       type: 'done',
       text: words,
-      stopped: stopping,
-      ...(failed && !stopping
+      stopped,
+      ...(failed && !stopped
         ? {
             failed: {
               kind: failed.kind,
@@ -93,11 +97,13 @@ export function session(input: ConnectionInput) {
         : {}),
     });
     stopping = false;
+    soft = false;
   };
 
   const begin = () => {
     busy = true;
     stopping = false;
+    soft = false;
     words = '';
     acted = false;
     newBlock = false;
@@ -282,15 +288,17 @@ export function session(input: ConnectionInput) {
       watch();
     },
 
-    // The person asked to stop: false when no turn runs.
-    stop(): boolean {
+    // Asked to stop: false when no turn runs. A gentle stop never loosens the person's.
+    stop(gentle = false): boolean {
       if (!busy || gone || closed) return false;
+      soft = gentle && (!stopping || soft);
       stopping = true;
       clearTimeout(stuck);
-      stuck = setTimeout(() => {
-        done();
-        end('protocol', `it did not stop in ${STOP_MS / 1000} s, so Otea ended it`);
-      }, STOP_MS);
+      if (!soft)
+        stuck = setTimeout(() => {
+          done();
+          end('protocol', `it did not stop in ${STOP_MS / 1000} s, so Otea ended it`);
+        }, STOP_MS);
       watch();
       return true;
     },

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madeUpPid } from '../../test/made-up-pids.ts';
 import {
+  ackAssistantReturns,
   assistantName,
   assistantStatus,
   assistantWake,
@@ -138,7 +139,10 @@ class FakeAgent implements HarnessConnection {
     this.input.onEvent({ type: 'ask-gone', id });
   }
   // A connector denies what waits before it stops the turn, and says each is gone.
-  async stop() {
+  async stop({ gentle = false }: { gentle?: boolean } = {}) {
+    this.world.stops.push(gentle);
+    // One that cannot stop goes on: a gentle stop never ends it.
+    if (gentle && this.world.deaf) return;
     for (const id of [...this.waiting]) this.withdraw(id);
     this.end(true);
   }
@@ -174,6 +178,10 @@ type World = {
   alive: Set<number>;
   signedOut: boolean;
   offset: number;
+  // Each stop asked of a program: whether it was the gentle one.
+  stops: boolean[];
+  // It goes on to the end when asked gently.
+  deaf?: boolean;
   // What a check's start says went wrong, and the command the last check was given.
   refuses?: string;
   checked?: string | undefined;
@@ -296,7 +304,7 @@ describe('the assistant Otea holds', () => {
   };
 
   beforeEach(() => {
-    world = { agents: [], alive: new Set(), signedOut: false, offset: 0 };
+    world = { agents: [], alive: new Set(), signedOut: false, offset: 0, stops: [] };
     project = memoryProject();
     insertProjectIdentity(project.db, project.identity);
     setProjectLanguage(project, 'en');
@@ -1672,5 +1680,158 @@ describe('the assistant Otea holds', () => {
   it('holds its program to this project', async () => {
     await greeted();
     expect(agent().input.env.OTEA_PROJECT_ID).toBe(project.identity.id);
+  });
+
+  // The person never waits behind a turn Otea woke the program for.
+  describe('a message of theirs during a turn Otea began', () => {
+    const texts = async () => (await messages()).map(({ text }) => text);
+    const tool = (id: string) => agent().input.onEvent({ type: 'tool', id, what: 'otea show' });
+    const done = (id: string) => agent().input.onEvent({ type: 'tool-done', id, failed: false });
+    // A turn for an item that reached their review, under way.
+    const woken = async () => {
+      await greeted();
+      const [frog] = inReview(['Frog']) as [string];
+      await host().look();
+      expect(handed()).toContain('reached my review');
+      return frog;
+    };
+    const written = async (text: string) => {
+      const message = await post(text);
+      await settle();
+      return message;
+    };
+
+    it('is handed at once when no command is under way, and the news comes again after', async () => {
+      const frog = await woken();
+      const page = await follow();
+      agent().write('The frog is wai');
+      await written('Are you there?');
+
+      expect(world.stops).toEqual([true]);
+      expect(handed().startsWith('Are you there?\n')).toBe(true);
+      expect(await texts()).not.toContain('The frog is wai');
+      const cut = (await page.until('done')).at(-1);
+      expect(cut).toMatchObject({ type: 'done', message: null });
+      expect(cut).not.toHaveProperty('stopped');
+      await page.leave();
+
+      await answer('Yes.');
+      await settle();
+      expect(handed()).toContain('Otea cut your turn');
+      expect(handed()).toContain('reached my review');
+      expect(settled(frog)).toBe(false);
+      await answer(`The frog waits for you.\n@otea links ${frog}`);
+      expect(settled(frog)).toBe(true);
+      expect(await texts()).toContain('The frog waits for you.');
+    });
+
+    it('waits for the command under way to end, and says some of it may be done', async () => {
+      await woken();
+      tool('t1');
+      await written('Hi?');
+      expect(world.stops).toEqual([]);
+
+      done('t1');
+      await settle();
+      await settle();
+      expect(world.stops).toEqual([true]);
+      expect(handed().startsWith('Hi?\n')).toBe(true);
+
+      // Its own act may have taken the news off the list: it is handed all the same.
+      ackAssistantReturns(project.db, assistantName(project.db) as string, clock);
+      await answer('Here.');
+      await settle();
+      expect(handed()).toContain('Some of it may already be done');
+      expect(handed()).toContain('reached my review');
+    });
+
+    it('never cuts a turn that answers them', async () => {
+      await greeted();
+      await written('One');
+      await written('Two');
+
+      expect(world.stops).toEqual([]);
+    });
+
+    it('never cuts while a request waits for them', async () => {
+      await woken();
+      tool('t1');
+      agent().ask('a1', 'mkdir x');
+      await written('Hi?');
+      expect(world.stops).toEqual([]);
+
+      agent().withdraw('a1');
+      await settle();
+      expect(world.stops).toEqual([]);
+      done('t1');
+      await settle();
+      expect(world.stops).toEqual([true]);
+    });
+
+    it('hands the news in the end however often they write', async () => {
+      await woken();
+      for (const text of ['One', 'Two']) {
+        await written(text);
+        await answer('Here.');
+        await settle();
+        expect(handed()).toContain('reached my review');
+      }
+      await written('Three');
+
+      expect(world.stops).toEqual([true, true]);
+      expect(handed()).toContain('reached my review');
+      await answer('The frog waits for you.');
+      await settle();
+      expect(handed().startsWith('Three\n')).toBe(true);
+    });
+
+    it('keeps the answer of a program that goes on to the end', async () => {
+      world.deaf = true;
+      const frog = await woken();
+      await written('Hi?');
+      await answer(`The frog waits for you.\n@otea links ${frog}`);
+      await settle();
+
+      expect(await texts()).toContain('The frog waits for you.');
+      expect((await messages()).every(({ stopped }) => !stopped)).toBe(true);
+      expect(settled(frog)).toBe(true);
+      expect(handed().startsWith('Hi?\n')).toBe(true);
+    });
+
+    it('lets go of a turn the program began by itself, and asks it to go on after', async () => {
+      await greeted();
+      agent().input.onEvent({ type: 'own-turn' });
+      agent().write('The worker fini');
+      await written('Hi?');
+      expect(handed().startsWith('Hi?\n')).toBe(true);
+
+      await answer('Here.');
+      await settle();
+      expect(handed()).toContain('a turn you began on your own');
+      expect(await texts()).not.toContain('The worker fini');
+    });
+
+    it('puts their message before news that waited for the program to start', async () => {
+      await greeted();
+      world.offset += REST_AFTER_MS + 1_000;
+      await host().tick();
+      expect(agent().closed).toBe(true);
+      let go = () => {};
+      world.gate = new Promise<void>((ready) => {
+        go = ready;
+      });
+      inReview(['Frog']);
+      const looked = host().look();
+      await vi.waitFor(() => expect(world.agents).toHaveLength(2));
+      await call('/conversation/messages', { body: { text: 'Hi?' } });
+      go();
+      await looked;
+      await settle();
+
+      expect(agent().sent[0]?.text.startsWith('Hi?\n')).toBe(true);
+      await answer('Here.');
+      await settle();
+      expect(handed()).toContain('reached my review');
+    });
   });
 });

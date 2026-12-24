@@ -162,6 +162,13 @@ export function takeSignal(db: DatabaseSync, id: number, was: string | null, at:
   return Number(db.prepare(sql).run({ id, was, at }).changes) === 1;
 }
 
+// Puts a taken signal back as it was before (`was`): its turn was let go, so nothing was returned.
+export function untakeSignal(db: DatabaseSync, id: number, was: string | null): void {
+  const sql = `UPDATE assistant_signals SET taken_at = :was, deliveries = deliveries - 1
+    WHERE id = :id AND acked_at IS NULL AND taken_at IS NOT :was`;
+  db.prepare(sql).run({ id, was });
+}
+
 // A signal returned twice and still not acted on is let go: the assistant saw it.
 export function dropSignal(db: DatabaseSync, id: number, at: string): void {
   db.prepare('UPDATE assistant_signals SET acked_at = :at WHERE id = :id').run({ id, at });
@@ -277,6 +284,13 @@ export function tellStretch(
   const sql = `UPDATE unheard_stretches SET told_at = :at, tells = tells + 1, acked_at = NULL
     WHERE key = :key AND told_at IS :was`;
   return Number(db.prepare(sql).run({ key, was, at }).changes) === 1;
+}
+
+// Puts a told stretch back as it was before (`was`), as untakeSignal does a signal.
+export function untellStretch(db: DatabaseSync, key: string, was: string | null): void {
+  const sql = `UPDATE unheard_stretches SET told_at = :was, tells = tells - 1
+    WHERE key = :key AND acked_at IS NULL AND told_at IS NOT :was`;
+  db.prepare(sql).run({ key, was });
 }
 
 export function dropStretch(db: DatabaseSync, key: string, at: string): void {

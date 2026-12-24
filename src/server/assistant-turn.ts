@@ -69,6 +69,15 @@ function picturesOf(messages: readonly Message[], paths: ReadonlyMap<number, str
   return pictures;
 }
 
+const DONE_TWICE =
+  'Some of it may already be done: look before you act, and do nothing twice. Nothing you wrote then was kept.';
+
+// Said of what woke a turn that was let go for the person's message, as it is handed again.
+const CUT_AGAIN = `Otea cut your turn on this so that the person’s message went first. ${DONE_TWICE}`;
+
+// A turn the program began by itself has no wake of Otea's to hand again.
+export const OWN_AGAIN = `Otea cut a turn you began on your own so that the person’s message went first. Go on with what it was about, if anything is left to say or do. ${DONE_TWICE}`;
+
 // The turn for a wake, or none when its message could not be read (it stays unread, for later).
 export function composeTurn(
   project: Project,
@@ -77,7 +86,18 @@ export function composeTurn(
     wake,
     dropped = [],
     session,
-  }: { name: string; wake: AssistantWake; dropped?: readonly string[]; session: SessionMemory },
+    again = false,
+    wentFirst = false,
+  }: {
+    name: string;
+    wake: AssistantWake;
+    dropped?: readonly string[];
+    session: SessionMemory;
+    // Its turn was let go before and it is handed again.
+    again?: boolean;
+    // A turn was let go so that this message went first.
+    wentFirst?: boolean;
+  },
 ): Turn | undefined {
   const pending = pendingOf(project, undefined, { blocks: false });
   const unkept =
@@ -95,9 +115,12 @@ export function composeTurn(
     }
     if (message === undefined) return undefined;
     const { text, messages, paths, answers, commit, items, told } = message;
+    const paused = wentFirst
+      ? ['Otea cut your turn so that this went first; what it was about comes to you again after.']
+      : [];
     return {
       wake,
-      text: [text, ...unkept].join('\n'),
+      text: [text, ...paused, ...unkept].join('\n'),
       pictures: picturesOf(messages, paths),
       answers,
       commit,
@@ -125,6 +148,7 @@ export function composeTurn(
   return {
     wake,
     text: [
+      ...(again ? [CUT_AGAIN] : []),
       carried.text,
       ...(first !== undefined
         ? [first.text]

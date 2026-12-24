@@ -191,11 +191,12 @@ export const claude: Connect = (input) => {
         return;
       }
       // A version that names its pieces otherwise still gives the answer whole at the end.
-      if (!s.wrote && !s.stopping && typeof line.result === 'string') s.text(line.result);
+      if (!s.wrote && !failed && typeof line.result === 'string') s.text(line.result);
       s.done(
         !s.wrote && !s.acted
           ? { kind: 'protocol', said: 'the turn ended with no words that could be read' }
           : undefined,
+        !failed,
       );
     }
   };
@@ -314,9 +315,9 @@ export const claude: Connect = (input) => {
         parent_tool_use_id: null,
       });
     },
-    async stop() {
+    async stop({ gentle } = {}) {
       // Late, with the turn over, it would cut the next one.
-      if (!live.stop()) return;
+      if (!live.stop(gentle)) return;
       for (const id of asked.keys()) {
         respond(live, id, { behavior: 'deny', message: 'The person stopped the turn.' });
         live.askGone(id);

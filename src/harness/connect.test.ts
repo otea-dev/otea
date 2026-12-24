@@ -177,6 +177,31 @@ describe.concurrent.each(KINDS)('the %s connector', (kind) => {
     expect((await it.say('hello')).last).toMatchObject({ type: 'done', stopped: false });
   });
 
+  // Otea lets go of a turn of its own gently: it stops one that can be stopped.
+  it('lets a turn go when asked gently, and goes on', async () => {
+    const it = harness(kind);
+    await it.connection.start();
+    const long = it.say('long');
+    await it.next('text');
+    await it.connection.stop({ gentle: true });
+    expect((await long).last).toMatchObject({ type: 'done', stopped: true });
+    expect((await it.say('hello')).last).toMatchObject({ type: 'done', stopped: false });
+  });
+
+  // One that goes on finishes: its program is never ended for it, and its answer is whole.
+  it('lets a turn that does not stop finish when asked gently', async ({ expect }) => {
+    const it = harness(kind, 'ignores-stop');
+    await it.connection.start();
+    const slow = it.say('slow 6500');
+    await it.next('tool');
+    await it.connection.stop({ gentle: true });
+    const over = await slow;
+    expect(over.last).toMatchObject({ type: 'done', stopped: false });
+    expect(over.failed).toBeUndefined();
+    expect(over.text).toBe('Looking.\n\nDone now.');
+    expect(it.events.map((each) => each.type)).not.toContain('ended');
+  });
+
   it('changes model, effort and permissions, and reads the plan', async () => {
     const it = harness(kind);
     await it.connection.start();
