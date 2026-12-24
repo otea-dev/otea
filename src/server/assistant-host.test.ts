@@ -395,6 +395,37 @@ describe('the assistant Otea holds', () => {
     await page.leave();
   });
 
+  it('keeps the line before a command and what comes after it as one answer', async () => {
+    await greeted();
+    const asked = await post('What is left?');
+    const count = (await messages()).length;
+    const live = await follow();
+    agent().write('I will look at the list.');
+    agent().input.onEvent({ type: 'tool', id: 't1', what: 'otea pending' });
+    agent().input.onEvent({ type: 'tool-done', id: 't1', failed: false });
+    agent().input.onEvent({ type: 'block' });
+    agent().write('Nothing is left.');
+    agent().input.onEvent({
+      type: 'done',
+      text: 'I will look at the list.\n\nNothing is left.',
+      stopped: false,
+    });
+    await settle();
+
+    const said = await messages();
+    expect(said).toHaveLength(count + 1);
+    expect(said.at(-1)).toMatchObject({
+      replyTo: asked.id,
+      text: 'I will look at the list.\n\nNothing is left.',
+    });
+    // The page had the same words, in one turn, as it was written.
+    await live.until('done');
+    const shown = live.events.flatMap((each) => (each.type === 'text' ? [each.text] : []));
+    expect(shown.join('')).toBe('I will look at the list.\n\nNothing is left.');
+    expect(live.events.filter((each) => each.type === 'done')).toHaveLength(1);
+    await live.leave();
+  });
+
   it('hands over together what arrived while it worked, and one reply answers them all', async () => {
     await greeted();
     await post('First');
