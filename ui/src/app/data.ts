@@ -20,7 +20,7 @@ import { currentProjectId } from '../base.ts';
 import { forgetClosed } from '../components/review/unsent.ts';
 import type { AssistantView } from '../conversation.ts';
 import { heardStyle } from '../diagram-live/style-pref.ts';
-import { type Connection, useBeat, useLive, useRemote, useThrottled } from '../hooks.ts';
+import { type Connection, useBeat, useLive, useReads, useRemote, useThrottled } from '../hooks.ts';
 import { shownAssistant } from '../listening.ts';
 import { useLiveStream } from '../live.ts';
 import { flushMarks } from '../offline/marks-queue.ts';
@@ -128,33 +128,40 @@ export async function firstFeed(
 // The project's latest events, then the ones after the last on every change.
 // `loaded`: the first look has come back; before it the events are none, which is not a day with
 // nothing in it.
-export function useFeed(version: number): { events: FeedEvent[]; loaded: boolean } {
+export function useFeed(
+  version: number,
+  connection: Connection = 'live',
+): { events: FeedEvent[]; loaded: boolean } {
   const [feed, setFeed] = useState<{ events: FeedEvent[]; loaded: boolean }>({
     events: [],
     loaded: false,
   });
   const current = useRef(feed);
   current.current = feed;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new version means the log grew
-  useEffect(() => {
-    const controller = new AbortController();
+  const load = useCallback((signal: AbortSignal) => {
     const { loaded, events } = current.current;
-    const today = startOfDay(Date.now());
-    const arrive = (arrived: FeedEvent[]) =>
-      setFeed((was) => ({ events: mergeFeed(was.events, arrived, today), loaded: true }));
-    if (loaded) {
-      fetchEvents({ since: events.at(-1)?.id ?? 0 }, controller.signal).then(
-        arrive,
-        () => undefined,
-      );
-    } else {
-      firstFeed(today, (latest) => fetchEvents({ latest }, controller.signal)).then(
-        arrive,
-        () => undefined,
-      );
-    }
-    return () => controller.abort();
-  }, [version]);
+    return loaded
+      ? fetchEvents({ since: events.at(-1)?.id ?? 0 }, signal)
+      : firstFeed(startOfDay(Date.now()), (latest) => fetchEvents({ latest }, signal));
+  }, []);
+  useReads(
+    load,
+    version,
+    connection,
+    (arrived) => {
+      const today = startOfDay(Date.now());
+      setFeed((was) => {
+        const events = mergeFeed(was.events, arrived, today);
+        // Nothing new: what reads the feed has nothing to work out again.
+        return was.loaded && arrived.length === 0 ? was : { events, loaded: true };
+      });
+      current.current = {
+        events: mergeFeed(current.current.events, arrived, today),
+        loaded: true,
+      };
+    },
+    () => undefined,
+  );
   return useMemo(
     () => ({ events: withoutUndone(feed.events), loaded: feed.loaded }),
     [feed.events, feed.loaded],
@@ -223,7 +230,9 @@ export function useAppData(): LoadedData {
   const [studioWrites, setStudioWrites] = useState(0);
   const [rereads, setRereads] = useState(0);
   const looked = useRef('');
-  const boards = boardsKey(studioWrites, version, rereads);
+  // Boards and presets change seldom: a burst of changes reads them once a window. A write of this
+  // page's Studio reads them at once.
+  const boards = boardsKey(studioWrites, useThrottled(version, PENDING_READ_MS), rereads);
   const collections = useRemote(fetchCollections, boards, connection);
   const boardsRead = ready(collections);
   const itemsRead = ready(items);
@@ -265,7 +274,7 @@ export function useAppData(): LoadedData {
   // this page as a change of the stream, and it is read again with each.
   const guide = useRemote(fetchGuide, pendingKey, connection);
   useLiveStream(ready(assistant)?.link?.mode === 'direct' && connection === 'live');
-  const feed = useFeed(version);
+  const feed = useFeed(version, connection);
   const studioChanged = useCallback(() => setStudioWrites((n) => n + 1), []);
   // The PC is back (the live stream reconnected): what was captured without it goes now.
   useEffect(() => {
