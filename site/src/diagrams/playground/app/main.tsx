@@ -36,13 +36,13 @@ import {
   connect,
   intoZone,
   move,
+  reconnect,
   relabel,
   remove,
   rename,
   setPath,
 } from './commands.ts';
 import { DownloadPanel } from './DownloadPanel.tsx';
-import { InWorld } from './InWorld.tsx';
 import { OpenDialog, openFile } from './OpenDialog.tsx';
 import { Playback } from './Playback.tsx';
 import { type Player, playerOf } from './player.ts';
@@ -509,9 +509,15 @@ function App() {
         renaming={renaming}
         inset={inset}
         map={!phone && !code}
+        fitRoom
         hands={hands}
         shapeable={shapeable}
         onHand={(edge, hand) => commit(setPath(doc, edge, hand))}
+        onReconnect={(edge, end, box) => {
+          const made = reconnect(doc, edge, end, box);
+          if (made.why) setSaid(made.why);
+          else commit(made.doc);
+        }}
         onRefused={setSaid}
         onSelect={select}
         onMove={(moves) => commit(move(doc, moves))}
@@ -527,12 +533,12 @@ function App() {
         }}
         onAddBox={add}
         onZoom={setPercent}
+        overlay={
+          showing && on && player ? (
+            <Playback picture={picture} on={on} player={player} theme={theme} />
+          ) : null
+        }
       />
-      <InWorld canvas=".pg">
-        {showing && on && player ? (
-          <Playback picture={picture} on={on} player={player} theme={theme} />
-        ) : null}
-      </InWorld>
 
       <header className="pg-top">
         <div className="pg-name dl-float">

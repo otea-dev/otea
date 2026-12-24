@@ -209,6 +209,37 @@ describe('the canvas of «Diagramas»', () => {
     await page.waitForSelector('.pg .dl-world .pg-travel', { state: 'attached', timeout: 8000 });
     assert.deepEqual(problems, []);
   });
+
+  test('in the playground an arrow’s end is taken to another box, and a panel is made room for', async () => {
+    const { page, problems } = await site.open('/diagramas/probar/');
+    await page.waitForSelector('.dl-box');
+    await page.waitForTimeout(500);
+    const arrow = page.locator('.dl-edge[role="button"][data-id="cliente_web"]');
+    await arrow.focus();
+    await page.keyboard.press('Enter');
+    const end = await page.locator('[data-grip="end:to"]').boundingBox();
+    const bank = await page.locator('.dl-box', { hasText: 'Banco' }).boundingBox();
+    await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bank.x + bank.width / 2, bank.y + bank.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForSelector('.dl-edge[aria-label="Quien compra hacia Banco, compra"]', {
+      state: 'attached',
+      timeout: 5000,
+    });
+
+    // the code's panel comes over the left of the drawing: what is drawn moves clear of it
+    await page.getByRole('button', { name: 'Código', exact: true }).click();
+    await page.waitForTimeout(900);
+    const covered = await page.evaluate(() => {
+      const panel = document.querySelector('.pg-code').getBoundingClientRect();
+      return [...document.querySelectorAll('.pg .dl-box')].filter(
+        (box) => box.getBoundingClientRect().left < panel.right - 1,
+      ).length;
+    });
+    assert.equal(covered, 0, 'boxes left under the panel');
+    assert.deepEqual(problems, []);
+  });
 });
 
 describe('the docs', () => {

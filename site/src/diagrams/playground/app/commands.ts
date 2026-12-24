@@ -55,6 +55,39 @@ export function setPath(doc: Diagram, edge: string, hand: Hand | undefined): Dia
   return { ...doc, paths: nothing ? rest : { ...rest, [edge]: kept } };
 }
 
+// An arrow's end taken to another box. Its path was for the other box and goes; its words stay.
+export function reconnect(
+  doc: Diagram,
+  edge: string,
+  end: 'from' | 'to',
+  box: string,
+): { doc: Diagram; why?: string } {
+  const now = doc.edges.find((e) => e.id === edge);
+  if (!now || now[end] === box) return { doc };
+  const next = { ...now, [end]: box };
+  if (next.from === next.to)
+    return {
+      doc,
+      why: say(
+        'Una flecha no puede empezar y terminar en la misma caja.',
+        'An arrow cannot start and end in the same box.',
+      ),
+    };
+  if (doc.edges.some((e) => e.id !== edge && e.from === next.from && e.to === next.to))
+    return {
+      doc,
+      why: say('Esas dos cajas ya están unidas así.', 'Those two boxes are already joined so.'),
+    };
+  const label = doc.paths[edge]?.label;
+  return {
+    doc: setPath(
+      { ...doc, edges: doc.edges.map((e) => (e.id === edge ? next : e)) },
+      edge,
+      label === undefined ? undefined : { label },
+    ),
+  };
+}
+
 export function intoZone(doc: Diagram, box: string, zone: string, at: Point): Diagram {
   return move(
     { ...doc, nodes: doc.nodes.map((n) => (n.id === box ? { ...n, zone } : n)) },

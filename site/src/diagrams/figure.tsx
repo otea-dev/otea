@@ -13,7 +13,6 @@ import '../../../ui/src/diagram-live/live.css';
 import '../../../ui/src/diagram-live/looks.css';
 import { arrange, type Positions } from '../../../ui/src/diagram-live/layout.ts';
 import { addRoute, addStep } from './playground/app/commands.ts';
-import { InWorld } from './playground/app/InWorld.tsx';
 import { Playback } from './playground/app/Playback.tsx';
 import { playerOf } from './playground/app/player.ts';
 import { drawnOf, pictureOf } from './playground/app/view.ts';
@@ -351,11 +350,11 @@ function Figure() {
           onRenamed={nothing}
           onAddBox={nothing}
           onZoom={nothing}
+          overlay={
+            walking ? <Playback picture={picture} on={on} player={player} theme={theme} /> : null
+          }
         />
       ) : null}
-      <InWorld canvas=".fig-root">
-        {walking ? <Playback picture={picture} on={on} player={player} theme={theme} /> : null}
-      </InWorld>
     </div>
   );
 }
