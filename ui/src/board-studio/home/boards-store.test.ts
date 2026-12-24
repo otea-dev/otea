@@ -60,6 +60,31 @@ describe('the boards store', () => {
     expect(boardsState()).toMatchObject({ status: 'ready' });
   });
 
+  it('keeps up with a project that changes faster than it answers', async () => {
+    const waiting: ((boards: unknown[]) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      () =>
+        new Promise<Response>((answer) => {
+          waiting.push((boards) => answer(new Response(JSON.stringify({ boards }))));
+        }),
+    );
+    loadBoards(1);
+    loadBoards(2);
+    loadBoards(3);
+    expect(waiting).toHaveLength(1);
+
+    waiting[0]?.([summary('Recursos', 'Recursos')]);
+    await flush();
+    // What answered is shown, and what changed meanwhile is read once.
+    expect(boardsState()).toMatchObject({ status: 'ready', boards: [{ name: 'Recursos' }] });
+    expect(waiting).toHaveLength(2);
+    waiting[1]?.([]);
+    await flush();
+    expect(boardsState()).toMatchObject({ status: 'ready', boards: [] });
+    expect(waiting).toHaveLength(2);
+  });
+
   it('finds the board a collection is the published form of', () => {
     const boards = [summary('Recursos', 'Recursos'), summary('Notas', null)];
     expect(boardOfCollection(boards, 'Recursos')).toMatchObject({ name: 'Recursos' });
