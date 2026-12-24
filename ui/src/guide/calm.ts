@@ -48,16 +48,17 @@ export function blockedBy(
 // What the person is in the middle of, which a window that comes late never opens over: a text field
 // with the focus, a composition, a press held, a dialog, a menu, the reader, a drag, a dictation.
 // Narrower than the guide's calm: a toast or an error line is no work of theirs, and a dialog on its
-// way out (`data-leaving`) is over.
+// way out (`data-leaving`) is over, with a field of it that still has the focus.
 const WORK =
   '[role="dialog"]:not([data-leaving]), [role="alertdialog"], [role="menu"], [role="listbox"], .rd-dialog, .rvp, .iv2-b-pop, [data-dragging], .dragging, .vc-strip';
 
 // `before`: what stood open where the person asked for the window (`openWork`), no reason to hold it.
 export function atWork(doc: Document, h: Hands = hands, before?: ReadonlySet<Element>): boolean {
+  const field = doc.activeElement;
   return (
     h.composing ||
     h.pressed ||
-    isField(doc.activeElement) ||
+    (isField(field) && !field.closest('[data-leaving]')) ||
     openIn(doc, WORK, null, before) !== null
   );
 }

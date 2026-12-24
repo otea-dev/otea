@@ -15,6 +15,7 @@ import { ImageGallery, ImageSingle, OpenFile } from '../evidence/ImageViews.tsx'
 import { READ_AT } from '../evidence/reader-pick.ts';
 import type { Marking } from './marks.ts';
 import { StoredMarkHost } from './StoredMarkHost.tsx';
+import { closeSession, openSession, showKept } from './stored-marks.ts';
 
 // A picture the person attached to an item is stored at once and carries the pencil afterwards.
 // The editor itself needs a real page (scripts and captures): here it is two buttons, one that
@@ -127,6 +128,11 @@ const refusal = (status: number, kind: string) =>
 afterEach(() => {
   page?.unmount();
   page = undefined;
+  // The editor or the closed words a test left open are the module's: none of them for the next.
+  // An editor is turned into closed words first, which end without sending anything.
+  const left = openSession();
+  if (left?.state === 'editing') showKept(left, left.marking);
+  closeSession();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -136,10 +142,20 @@ const later = async () => {
   await settle();
 };
 const one = <T extends Element>(selector: string) => document.querySelector<T>(selector);
-const tap = async (selector: string) => {
-  await press(one<HTMLButtonElement>(selector));
+// What is to be pressed is waited for, never a pause a slow machine outlasts; what stands in a
+// dialog on its way out is not it.
+const pressWhenThere = async (all: () => HTMLElement[]) => {
+  const there = () => all().find((el) => !el.closest('[data-leaving]'));
+  for (const end = Date.now() + 5000; !there() && Date.now() < end; ) await later();
+  await press(there());
   await later();
 };
+const tap = (selector: string) =>
+  pressWhenThere(() => [...document.querySelectorAll<HTMLElement>(selector)]);
+const tapNamed = (name: string) =>
+  pressWhenThere(() =>
+    [...document.querySelectorAll('button')].filter((b) => b.textContent === name),
+  );
 const bodyOf = (at: number) => JSON.parse(String(posted[at]?.body));
 // The editor of a stored picture stands outside the thumbnails, with the page's notices.
 const show = (node: ReactNode) =>
@@ -373,10 +389,7 @@ describe('what the person wrote on a stored picture is not lost', () => {
     await tap('.do-mark');
     await serverSays(picture({ id: 41 }));
     await tap('.do-done');
-    await press(
-      [...document.querySelectorAll('button')].find((b) => b.textContent === 'Close') ?? null,
-    );
-    await later();
+    await tapNamed('Close');
 
     await tap('.zm-unsaved');
     expect(one<HTMLTextAreaElement>('textarea[readonly]')?.value).toContain('cut here');
@@ -389,11 +402,7 @@ describe('what the person wrote on a stored picture is not lost', () => {
     await tap('button.zm-stored');
     await tap('.do-mark');
     await tap('.do-done');
-    await press(
-      [...document.querySelectorAll('button')].find((b) => b.textContent === 'Copy the notes') ??
-        null,
-    );
-    await later();
+    await tapNamed('Copy the notes');
 
     expect(document.body.textContent).toContain('Could not copy');
   });
@@ -443,7 +452,7 @@ function Leaving() {
   leave = () => setOpen(false);
   return (
     <Dialog open={open} label="Marking" onClose={leave}>
-      words
+      <textarea readOnly value="words" />
     </Dialog>
   );
 }
@@ -595,13 +604,15 @@ describe('the editor of a picture being marked', () => {
     expect(noted).toContain('changed on another device');
   });
 
-  // The editor's own dialog is still drawn while it goes, and a refusal can be back by then.
-  it('takes a dialog on its way out as over', async () => {
+  // A dialog is still drawn while it goes, the focus still on a field of it, and a refusal can be
+  // back by then.
+  it('takes a dialog on its way out as over, its focused field too', async () => {
     page = mount(<Leaving />);
     expect(atWork(document)).toBe(true);
     await act(async () => leave());
 
     expect(one('[role=dialog]')).not.toBeNull();
+    expect(document.activeElement?.tagName).toBe('TEXTAREA');
     expect(atWork(document)).toBe(false);
   });
 

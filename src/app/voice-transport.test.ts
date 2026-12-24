@@ -28,7 +28,20 @@ function computer(engine: Engine = fakeEngine()) {
   return Object.assign(server, { voice });
 }
 
-function phone(engine?: Engine, keep?: number) {
+// Longer than any machine takes: for the tests where the computer comes back, so that how long it
+// was away never decides them.
+const PATIENT_MS = 60_000;
+
+// `lostMs`: how long the computer may be away; short for the tests of giving up.
+function phone({
+  engine,
+  keep,
+  lostMs = 250,
+}: {
+  engine?: Engine;
+  keep?: number;
+  lostMs?: number;
+} = {}) {
   const net = {
     server: computer(engine),
     down: false,
@@ -39,7 +52,7 @@ function phone(engine?: Engine, keep?: number) {
   const dictation = remoteDictation({
     retryMs: 5,
     pieceMs: 5,
-    lostMs: 250,
+    lostMs,
     ...(keep === undefined ? {} : { keep }),
     request: async (path, init) => {
       if (net.down) throw new TypeError('fetch failed');
@@ -178,7 +191,7 @@ describe('the audio from the page to the computer', () => {
   });
 
   it('neither loses nor repeats words when answers and requests are lost', async () => {
-    const { net, dictation } = phone();
+    const { net, dictation } = phone({ lostMs: PATIENT_MS });
     const { session, speak } = listening(dictation);
 
     net.lose = 2;
@@ -193,7 +206,7 @@ describe('the audio from the page to the computer', () => {
   });
 
   it('goes on when the computer lost the dictation half way', async () => {
-    const { net, dictation } = phone();
+    const { net, dictation } = phone({ lostMs: PATIENT_MS });
     const { session, speak, text } = listening(dictation);
 
     await speak(speech([11, 12, 13]));
@@ -246,7 +259,7 @@ describe('the audio from the page to the computer', () => {
 
   it('says when only the last of a long absence could be kept', async () => {
     // Room for the last two phrases.
-    const { net, dictation } = phone(undefined, speech([31], [41]).length);
+    const { net, dictation } = phone({ keep: speech([31], [41]).length });
     const { session, heard, speak, text } = listening(dictation);
 
     await speak(speech([11, 12]));
@@ -290,7 +303,7 @@ describe('the audio from the page to the computer', () => {
 
   it('sends the last words again when the computer dropped the dictation while writing them', async () => {
     const worker = fakeWorker();
-    const { net, dictation } = phone(workerEngine(worker.make));
+    const { net, dictation } = phone({ engine: workerEngine(worker.make) });
     const { session, speak, text } = listening(dictation);
 
     await speak(speech([11, 12, 13]));
