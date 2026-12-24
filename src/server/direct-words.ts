@@ -7,7 +7,7 @@ import {
   unreadFromPerson,
 } from '../app/conversation.ts';
 import { viewingText } from '../app/message-context.ts';
-import { pendingText } from '../app/pending.ts';
+import { pendingOf, pendingText } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
 import { readTopic, readTopics, shortList, topicNotes, topicsAbout } from '../app/topics.ts';
@@ -30,9 +30,11 @@ export type SessionMemory = {
   seen: Set<number>;
   // The topics as last told.
   topics?: string | undefined;
+  // It has had the whole list of what waits, the first thing a new session is handed with its turn.
+  listed: boolean;
 };
 
-export const newSession = (): SessionMemory => ({ past: false, seen: new Set() });
+export const newSession = (): SessionMemory => ({ past: false, seen: new Set(), listed: false });
 
 // What a turn adds to that memory once it is handed.
 export type Told = { seen: number[]; topics?: string | undefined };
@@ -43,9 +45,29 @@ const PAST_MESSAGE_CHARS = 600;
 const TOPIC_TURNS = 3;
 const TOPIC_TURN_CHARS = 240;
 const PENDING_CHARS = 1800;
+const FIRST_PENDING_CHARS = 4000;
 
 const cut = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+
+// All that waits, as `otea pending` says it, for a session that has had none of it: so it runs
+// nothing to begin. `read` names each item and escalation whose own line it was given, the only ones
+// a read is recorded for (app/assistant.ts, settleAssistantTold).
+export function firstPending(project: Project, name: string): { text: string; read: string[] } {
+  const pending = pendingOf(project, undefined, { held: true });
+  const whole = pendingText(pending, projectLanguage(project), 'direct');
+  const fits = whole.length <= FIRST_PENDING_CHARS;
+  const text = fits
+    ? whole
+    : `${whole.slice(0, whole.lastIndexOf('\n', FIRST_PENDING_CHARS))}\n(Cut here: \`otea pending --as ${name}\` lists the rest.)`;
+  const read = pending.entries.flatMap(({ kind, ref, signal }) => {
+    if (!text.includes(`\n  ${ref} `)) return [];
+    return kind === 'escalation' && signal !== undefined ? [ref, `esc:${signal}`] : [ref];
+  });
+  // What is done is one line near the end: given whole, or cut off.
+  const done = fits ? (pending.done ?? []).map(({ id }) => id) : [];
+  return { text, read: [...new Set([...read, ...done])] };
+}
 
 // The talk before a new session, both sides, the latest that fit: said to be earlier.
 export function pastText(
@@ -94,7 +116,15 @@ export function directMessage(
     wake,
     pending,
     session,
-  }: { name: string; wake: AssistantWake; pending: Pending; session: SessionMemory },
+    first: all,
+  }: {
+    name: string;
+    wake: AssistantWake;
+    pending: Pending;
+    session: SessionMemory;
+    // The whole list of what waits, for a session that has not had it.
+    first?: string | undefined;
+  },
 ): DirectMessage | undefined {
   // As the by-hand wait: a message another look read meanwhile is given whole all the same.
   const named = Number(wake.ref);
@@ -193,7 +223,8 @@ export function directMessage(
         ];
 
   const waits: string[] = [];
-  if (pending.count > 0) {
+  if (all !== undefined) waits.push(all);
+  else if (pending.count > 0) {
     waits.push(`${pending.count} ${pending.count === 1 ? 'thing waits' : 'things wait'} for me.`);
     if (asksWhatWaits(said.join('\n'))) {
       const listed = pendingText({ ...pending, done: [] }, projectLanguage(project), 'direct');
