@@ -1,4 +1,4 @@
-<!-- otea-es source=d215753924df sections=6bd5d9,647d42 -->
+<!-- otea-es source=0eb4ee466573 sections=6bd5d9,c99d4e -->
 # El escritorio
 
 ## Míralo en vivo
@@ -37,6 +37,10 @@ La vista Asistente, un tema abierto y el teléfono dibujan la conversación en d
 Una pulsación arrastra tu carril al otro lado, por encima de la conversación, y se lleva tus mensajes (de vuelta, los empuja hasta que tocan el borde izquierdo); si lo tocas otra vez a mitad de camino, vuelve. Con menos movimiento (el del sistema, o Preferencias › Movimiento) el aspecto cambia de una vez y la conversación aparece en un instante. Un mensaje que llega, una ventana que cambia de tamaño o un tema que cambia terminan el movimiento donde iba, y lo que estabas escribiendo, el foco y un menú abierto quedan como estaban.
 
 La elección se guarda en cada dispositivo (en el almacenamiento del navegador, como `otea.lanes`; el servidor nunca la ve). Un dispositivo que nunca eligió empieza con los carriles separados, salvo uno cuya conversación ya tiene mensajes: ese conserva los carriles juntos hasta que su persona pulse el botón. El panel lateral del asistente sigue la misma elección, al momento; el botón está en la vista Asistente.
+
+### Un fondo liso
+
+Otea se apoya en un fondo de puntos pequeños. Si lees mejor sin nada detrás de las palabras, elige **Liso** en **Preferencias › Apariencia › fondo**: los puntos se van de todas las vistas, también del lienzo de los diagramas y del lector de archivos, y **Punteado** los trae de vuelta. Cada dispositivo guarda su elección (`otea.ground` en el almacenamiento del navegador), en el escritorio y en el teléfono.
 
 ### La barra de desplazamiento
 

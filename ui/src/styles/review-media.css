@@ -16,7 +16,8 @@
   gap: 2px;
   padding: 12px;
   background:
-    radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.2px) 0 0 / 22px 22px,
+    radial-gradient(circle at 1px 1px, var(--ground-dot, var(--dot)) 0.9px, transparent 1.2px) 0 0 /
+    22px 22px,
     var(--vw-ground);
   touch-action: none;
   cursor: crosshair;

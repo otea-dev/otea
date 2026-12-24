@@ -74,7 +74,7 @@ export function PreferencesView({
       </header>
       <div className="pj-body" data-enter="fade">
         <PageSection name={t('prefs.sec.appearance')}>
-          <QuickPrefs />
+          <QuickPrefs whole />
         </PageSection>
         {app.phone ? null : (
           <PageSection name={t('prefs.sec.review')} stack>

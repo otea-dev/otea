@@ -1026,7 +1026,7 @@
   flex-direction: column;
   min-width: 0;
   overflow: auto;
-  background-image: radial-gradient(var(--dot) 1px, transparent 1.3px);
+  background-image: radial-gradient(var(--ground-dot, var(--dot)) 1px, transparent 1.3px);
   background-size: 24px 24px;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
