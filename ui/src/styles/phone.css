@@ -1899,7 +1899,10 @@
     calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
   background: var(--sheet);
   border-top: 1px solid var(--rule);
-  box-shadow: 0 -16px 30px -24px var(--shadow);
+  /* the second: its ground goes on under it (item-v2-bar.css) */
+  box-shadow:
+    0 -16px 30px -24px var(--shadow),
+    0 2px 0 var(--sheet);
 }
 .p-dock .btns {
   display: grid;
