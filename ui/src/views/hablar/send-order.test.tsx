@@ -349,6 +349,33 @@ describe('what the person sends', () => {
     expect(rows(again).slice(0, 3)).toEqual(['Limpia los logs', 'a: answer', 'Otra cosa']);
   });
 
+  it('keeps the answer where it was when the next turn begins before the thread has it', async () => {
+    thread = [message({ id: 1, author: 'person', text: 'Limpia los logs' })];
+    const root = await open();
+    await begin([1]);
+    await say({ type: 'text', turn: 't1', text: 'Los limpié.' });
+    await send(root, 'Otra cosa');
+    reads = gate();
+
+    await say({ type: 'done', turn: 't1', message: 4 });
+    await say({
+      type: 'begun',
+      turn: { id: 't2', answers: [3], since: at(60), text: '' },
+    });
+
+    expect(rows(root)).toEqual(['Limpia los logs', 'a: answer', 'Otra cosa', '(writing)']);
+    const answer = root.querySelectorAll('.hb-lanes > .hb-turn')[1] as HTMLElement;
+    expect(answer.textContent).toContain('Los limpié.');
+
+    thread = [
+      ...thread,
+      message({ id: 4, author: 'assistant', text: 'Los limpié.', replyTo: 1, root: 1, at: at(50) }),
+    ];
+    await release(reads);
+    expect(rows(root)).toEqual(['Limpia los logs', 'a: answer', 'Otra cosa', '(writing)']);
+    expect(root.querySelectorAll('.hb-lanes > .hb-turn')[1]).toBe(answer);
+  });
+
   it('waits for a message sent from somewhere else before drawing the answer to it', async () => {
     const root = await open();
     thread = [...thread, message({ id: 3, author: 'person', text: 'Desde el teléfono' })];
