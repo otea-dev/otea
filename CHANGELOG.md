@@ -15,6 +15,27 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.30.0](https://github.com/otea-dev/otea/compare/v0.29.0...v0.30.0) (2026-12-24)
+
+
+### Features
+
+* **ui:** the files and words put in a box come back after a reload ([d9a0ee8](https://github.com/otea-dev/otea/commit/d9a0ee8a0f9b2e267be71eb5ded384d3d7dabe06))
+
+
+### Bug fixes
+
+* a send that is refused or unusual leaves nothing and says so ([7fe08ea](https://github.com/otea-dev/otea/commit/7fe08ea31787650790a8dccb79da691d631a6f73))
+* **session:** an agent whose program ended reads gone, whatever gets its process id ([f66b381](https://github.com/otea-dev/otea/commit/f66b381cabdccd663dcfb73de0c6e6835b5bbeb3))
+* **ui:** an item Otea landed says Otea closed it, not the person ([5c732c7](https://github.com/otea-dev/otea/commit/5c732c7cead6292407da3890b006f5d078f7f0e5))
+* **ui:** nothing shows under the verdict bar of the phone's review ([6d55e56](https://github.com/otea-dev/otea/commit/6d55e56240bf67fa76d120d6df2489a88d5236a6))
+
+
+### Performance
+
+* attaching large files no longer holds them in memory ([1b4267e](https://github.com/otea-dev/otea/commit/1b4267ef21a43330063078c20c0ed1696ff97049))
+* the answer of a task with many diagrams is sent packed ([1344821](https://github.com/otea-dev/otea/commit/13448214db219a171ec985168be342900024eac0))
+
 ## [0.29.0](https://github.com/otea-dev/otea/compare/v0.28.0...v0.29.0) (2026-12-24)
 
 
