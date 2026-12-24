@@ -23,14 +23,20 @@
 
 Un agente que termina suele quedarse en su terminal con la sesión abierta, esperándote, y con varios pierdes la cuenta de cuál era. En Otea deja el diff o las capturas que pedía su paso en un tablero de tu computadora, y su sesión puede cerrarse. Cuando vuelves, lo encuentras esperando en **Te toca**, en el escritorio o en el teléfono, y lo apruebas o lo devuelves con una nota. Hablas con uno de tus agentes, el asistente, que convierte lo que le pides en trabajo para los demás.
 
+<p align="center">
+<a href="https://otea.lartweib.com/">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-your-turn-dark.png">
-  <img src="docs/images/desk-your-turn-light.png" alt="La página Te toca del escritorio en un proyecto de demostración: un ítem atascado, dos preguntas, un cambio por revisar, un error por clasificar y un cambio en el que trabaja un agente (la captura está en inglés)">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/otea-dev/otea/main/.github/images/otea-still-es-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/otea-dev/otea/main/.github/images/otea-still-es-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/otea-dev/otea/main/.github/images/otea-loop-es-dark.webp">
+  <img src="https://raw.githubusercontent.com/otea-dev/otea/main/.github/images/otea-loop-es-light.webp" width="960" alt="Pides un arreglo con tus palabras, el asistente crea las tareas, la entrega llega con sus capturas, su código y su diagrama, comparas el antes y el después, dejas una nota y apruebas en el escritorio y en el teléfono">
 </picture>
+</a>
+</p>
 
 ## Instalar
 
-**La app de escritorio**, si prefieres no usar una terminal. Descarga el instalador de tu sistema desde la [última versión](https://github.com/otea-dev/otea/releases/latest). Los instaladores todavía no están firmados, así que tu sistema te avisa la primera vez; [cómo pasar el aviso](docs/getting-started.es.md#instalar). Abre Otea, elige la carpeta de tu proyecto y luego un tablero (**Cambios** para un repositorio de git, **Pendientes** para lo demás), revísalo y publícalo. En macOS, haz clic en el ícono de Otea en la barra de menús y elige **Instalar el comando otea**, para que tu agente pueda ejecutar `otea` (Windows y el `.deb` de Linux lo hacen al instalar).
+**La app de escritorio**, si prefieres no usar una terminal. Descarga el instalador de tu sistema desde la [última versión](https://github.com/otea-dev/otea/releases/latest). Los instaladores todavía no están firmados, así que tu sistema te avisa la primera vez; [cómo pasar el aviso](docs/getting-started.es.md#instalar). Abre Otea y elige la carpeta de tu proyecto: un proyecto nuevo se abre en **Asistente**, donde [conectas tu agente](#tu-primer-asistente). En macOS, haz clic en el ícono de Otea en la barra de menús y elige **Instalar el comando otea**, para que tu agente pueda ejecutar `otea` (Windows y el `.deb` de Linux lo hacen al instalar).
 
 **Desde npm**, con [Node.js](https://nodejs.org/) 22.18 o posterior:
 
@@ -42,7 +48,25 @@ otea start
 
 `otea start` crea el proyecto, te ofrece un primer tablero, deja el escritorio en marcha y lo abre en tu navegador.
 
+**Qué te da cada una.** Las dos son el mismo Otea, con los mismos tableros, asistente, agentes y teléfono. Cambia cómo vive en tu computadora:
+
+| | npm, en cualquier sistema | App en Windows | App en macOS | App en Linux |
+| --- | --- | --- | --- | --- |
+| Qué instalas | `npm i -g @otea/cli` | `.exe` | `.dmg`, Apple silicon e Intel | `.deb` o AppImage |
+| Necesita Node.js | 22.18 o posterior | No | No | No |
+| Dónde se abre | Una pestaña de tu navegador | Su propia ventana | Su propia ventana | Su propia ventana |
+| Ícono que muestra lo que te espera | — | ✅ Área de notificaciones | ✅ Barra de menús | ✅ Donde tu escritorio muestre estos íconos |
+| Número en el ícono | — | ✅ Barra de tareas | ✅ Dock | — |
+| Avisos en la computadora | Los del navegador, con una pestaña de Otea abierta | ✅ Los del sistema | ✅ Los del sistema | ✅ Los del sistema |
+| Versiones nuevas | Te avisa y te da el comando | ✅ Se actualiza sola | Te avisa y la descargas tú | ✅ Se actualiza sola (el `.deb` te pide tu contraseña) |
+| `otea` en tu terminal | ✅ | ✅ | ✅ Un clic en la barra de menús | ✅ `.deb` · — AppImage |
+
 ## Tu primer asistente
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-your-turn-dark.png">
+  <img src="docs/images/desk-your-turn-light.png" alt="La página Te toca del escritorio en un proyecto de demostración: un ítem atascado, dos preguntas, un cambio por revisar, un error por clasificar y un cambio en el que trabaja un agente (la captura está en inglés)">
+</picture>
 
 1. En el escritorio, entra en **Asistente** (un proyecto sin tableros propios y sin asistente abre ahí; desde otra vista, **Conectar asistente** te lleva), elige tu agente de programación (Claude Code, Codex, Antigravity, OpenCode o cualquier otro que hable ACP) y haz clic en **Conectar**. Otea inicia el que tienes instalado, con tu propia cuenta y tu plan, y le escribes ahí mismo.
 2. Escríbele. Lee el proyecto antes de responder por primera vez; si aún no hay tableros, te pregunta cómo trabajas y los arma contigo, para que los publiques. Desde ahí pides las cosas en **Asistente** y decides en **Te toca**.
@@ -68,21 +92,21 @@ Descártalo si:
 - trabajas con un solo agente y lo acompañas todo el tiempo, porque con el chat te alcanza;
 - necesitas cuentas o sincronización en la nube;
 - solo puedes instalar aplicaciones firmadas;
-- tienes que contener a un agente por completo. Otea puede frenar a un agente que hace mal uso de sus comandos, pero no a un proceso que corre con tu usuario, así que usa un entorno aislado u otra cuenta ([qué frena Otea y qué no puede frenar](docs/working-with-agents.md#what-otea-stops-and-what-it-cannot), en inglés).
+- tienes que contener a un agente por completo. Otea puede frenar a un agente que hace mal uso de sus comandos, pero no a un proceso que corre con tu usuario, así que usa un entorno aislado u otra cuenta ([qué frena Otea y qué no puede frenar](docs/working-with-agents.es.md#qué-frena-otea-y-qué-no-puede-frenar)).
 
 ## Qué sale de tu computadora
 
-Los tableros, el historial y la evidencia se quedan en tu computadora, por omisión en `~/.otea`. No hay cuenta ni nube, y Otea no envía telemetría. Sí busca actualizaciones (la app de escritorio al abrirse y cada cuatro horas, el comando `otea` como máximo una vez al día, algo que `OTEA_NO_UPDATE_CHECK=1` apaga), Tailscale y los avisos al teléfono usan la red solo si los activas, y tus agentes siguen hablando con sus propios proveedores de modelos. [Seguridad y datos](docs/security.md#what-leaves-the-machine) (en inglés) lista cada llamada.
+Los tableros, el historial y la evidencia se quedan en tu computadora, por omisión en `~/.otea`. No hay cuenta ni nube, y Otea no envía telemetría. Sí busca actualizaciones (la app de escritorio al abrirse y cada cuatro horas, el comando `otea` como máximo una vez al día, algo que `OTEA_NO_UPDATE_CHECK=1` apaga), Tailscale y los avisos al teléfono usan la red solo si los activas, y tus agentes siguen hablando con sus propios proveedores de modelos. [Seguridad y datos](docs/security.es.md#qué-sale-del-equipo) lista cada llamada.
 
 ## Documentación
 
-El [sitio web](https://otea.lartweib.com/docs/) las tiene todas, y son los archivos de [`docs/`](docs/). Salvo el inicio rápido, están en inglés.
+El [sitio web](https://otea.lartweib.com/docs/) las tiene todas, y son los archivos de [`docs/`](docs/).
 
 - [Inicio rápido](docs/getting-started.es.md): la instalación completa, los comandos, lo que Otea escribe en tu repo, actualizar y quitar.
-- [Working with agents](docs/working-with-agents.md): el asistente, los agentes de cada tablero, lo que debe permitir tu agente y lo que Otea frena.
-- [The desk](docs/desk.md) y [phone](docs/phone.md): la interfaz web, varios proyectos, Tailscale y los avisos.
-- [MCP](docs/mcp.md): trabajar desde un cliente MCP.
-- [Projects](docs/projects.md), [boards](docs/boards.md) y [security and data](docs/security.md).
+- [Trabajar con agentes](docs/working-with-agents.es.md): el asistente, los agentes de cada tablero, lo que debe permitir tu agente y lo que Otea frena.
+- [El escritorio](docs/desk.es.md) y [el teléfono](docs/phone.es.md): la interfaz web, varios proyectos, Tailscale y los avisos.
+- [MCP](docs/mcp.es.md): trabajar desde un cliente MCP.
+- [Proyectos](docs/projects.es.md), [tableros](docs/boards.es.md) y [seguridad y datos](docs/security.es.md).
 
 ## Estado y ayuda
 
