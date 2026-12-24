@@ -16,7 +16,7 @@
 /* ── the stage ───────────────────────────────────────────────────────────────────────────────────── */
 .journey {
   position: relative;
-  height: 720vh;
+  height: 1300vh;
 }
 .stage {
   position: sticky;
@@ -705,7 +705,7 @@
 }
 .k-note {
   position: absolute;
-  left: 968px;
+  left: 960px;
   top: 420px;
   width: 456px;
 }
@@ -724,18 +724,19 @@
 }
 .k-asked {
   position: absolute;
-  left: 958px;
+  left: 968px;
   top: 560px;
-  width: 462px;
+  width: 448px;
   background: var(--paper);
   padding: 12px;
 }
+/* between the header's own margin and the picture */
 .k-route {
   position: absolute;
-  left: 18px;
+  left: 32px;
   top: 380px;
-  width: 356px;
-  height: 142px;
+  width: 338px;
+  height: 135px;
   max-width: none;
   overflow: visible;
   fill: none;
@@ -1328,13 +1329,17 @@
   display: none;
 }
 .is-phone .p-route {
-  left: 10px;
+  left: 30px;
   top: 448px;
-  width: 370px;
-  height: 92px;
+  width: 360px;
+  height: 88px;
 }
 .is-phone .p-route text {
-  font-size: 15px;
+  font-size: 16px;
+}
+/* the lanes' names stand clear of where the line starts */
+.is-phone .p-route .lane-name {
+  transform: translateX(-18px);
 }
 .is-phone .p-brings {
   left: 30px;
