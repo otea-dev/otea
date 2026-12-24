@@ -662,6 +662,13 @@ export function HablarView({
   useEffect(() => {
     if (unread !== undefined) reloadAll();
   }, [unread]);
+  // The record of an answer that just ended is read at once: waiting for the next look would leave
+  // the written words standing where the record goes.
+  const recorded = live?.over?.message ?? undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each answer recorded
+  useEffect(() => {
+    if (recorded !== undefined && !messages?.some(({ id }) => id === recorded)) reloadAll();
+  }, [recorded]);
   // One the server has under its key, without saying which: a read begun since says what there is,
   // and what none holds is not drawn any more.
   const checking = useRef(new Map<string, number>());
