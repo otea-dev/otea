@@ -7,7 +7,7 @@
       "with": "desk/04-item-page--window",
       "px": 724
     },
-    "hero-phone": { "piece": "phone/04-item-page--window", "px": 640 },
+    "hero-phone": { "piece": "phone/04-review--window", "px": 640 },
     "composer": { "piece": "desk/01-talk-typed--composer", "px": 1582 },
     "composer-m": { "piece": "phone/01-talk-typed--composer", "px": 1218 },
     "composer-empty": { "taken": "composer-empty-desk-{theme}", "scale": 3, "px": 1582 },
