@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -640,9 +640,12 @@ describe('the processes that own a command', () => {
     });
 
     // There an orphan is given another parent, which the check by id sees: start times decide nothing.
-    it.each(['linux', 'darwin'] as const)('decides nothing by start times on %s', async (system) => {
-      expect(await endedOn(1_060_000, { platform: system })).toBe(false);
-    });
+    it.each(['linux', 'darwin'] as const)(
+      'decides nothing by start times on %s',
+      async (system) => {
+        expect(await endedOn(1_060_000, { platform: system })).toBe(false);
+      },
+    );
 
     it('never takes process 1 for a parent that ended', async () => {
       // The parent is read as the module loads: it is loaded again with process 1 there.
