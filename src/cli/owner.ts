@@ -745,6 +745,13 @@ export function watchOwner(
     void list(listing.signal).then((listed) => {
       const table = listed && { ...listed, rows: withoutTakenStarter(listed.rows, start) };
       if (table) chain = ownerChain(table.rows, start, table.complete);
+      // A process listed under the starter's id that cannot be the starter: that one ended and its
+      // id was handed out again. The id answers, so the check by id alone would wait on the other
+      // process for as long as it runs.
+      if (table && table.rows.length < listed.rows.length) {
+        orphaned = true;
+        controller.abort();
+      }
       const pid = table ? harnessOf(table.rows, start) : undefined;
       const wasKnown = table !== undefined && pid !== undefined && isKnownHarness(table.rows, pid);
       const began = table?.rows.find((row) => row.pid === pid)?.started;
