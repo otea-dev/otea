@@ -213,6 +213,9 @@ export function agentState(
   };
 }
 
+// Made once: comparing with options makes one at each comparison.
+const byName = new Intl.Collator(undefined, { sensitivity: 'base' }).compare;
+
 // The agents the column shows: live, or seen in the last two hours, or quiet on an item, by name.
 export function agentsShown(
   presence: readonly Agent[] | null | undefined,
@@ -233,5 +236,5 @@ export function agentsShown(
     if (holder) names.add(holder);
     if (it.expiredLease && isStuck(it, now)) names.add(it.expiredLease.holder);
   }
-  return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  return [...names].sort(byName);
 }
