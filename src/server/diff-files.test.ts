@@ -167,7 +167,8 @@ describe('GET /api/items/:id/diff-files', () => {
         ({ type }) => type === 'transitioned',
       );
       expect(Date.parse(own[0]?.createdAt ?? '')).toBeLessThan(Date.parse(handoff?.at ?? ''));
-      // It is the one diff of the item that is the branch's: the one its page opens on.
+      // It is the last diff of the item, and the one that is the branch's: its page opens on it.
+      expect(selectEvidence(project.db, 'CAM-1').at(-1)?.id).toBe(own[0]?.id);
       expect(branchDiffs().map(({ id }) => id)).toEqual([own[0]?.id]);
       // And the attached one is still compared with the branch, not with itself.
       expect(await mismatch()).toEqual({ diff: [], landed: ['b.txt', 'c.txt'] });
