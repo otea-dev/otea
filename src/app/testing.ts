@@ -1,3 +1,4 @@
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BoardDefinition } from '../core/board/model.ts';
 import { type Preset, parsePreset } from '../core/preset.ts';
@@ -34,11 +35,14 @@ export function catalogWith(...presets: Preset[]): PresetCatalog {
 
 export const IDENTITY = { id: 'memory-aaaaaa', name: 'memory' };
 
-// A local project at `root` over the given context, without touching the disk.
+// A local project at `root` over the given context. Where the root is a real folder, its data
+// folder is there too, as a registered project's always is.
 export function projectOf(root: string, context: Context): Project {
+  const dataDir = join(root, '.otea');
+  if (existsSync(root)) mkdirSync(dataDir, { recursive: true });
   return {
     root,
-    dataDir: join(root, '.otea'),
+    dataDir,
     storage: 'local',
     identity: IDENTITY,
     ...context,
