@@ -274,6 +274,11 @@ describe('a row’s call to act', () => {
       act: 'Descartado',
       sub: { key: 'toca.sub.closedByYou' },
     });
+    const otea = { kind: 'otea' as const, name: 'otea' };
+    expect(rowCall(dropped, 'cerrados', ctx([moved('R', 'rejected', otea)])).sub).toEqual({
+      key: 'toca.sub.closedBy',
+      agent: 'Otea',
+    });
     // P1-F1: closed by an agent's relay of what the person said: never «cerrado por ti».
     const relayedDrop = [moved('R', 'rejected', you, { reason: 'No.', via: 'orch' })];
     expect(rowCall(dropped, 'cerrados', ctx(relayedDrop)).sub).toEqual({

@@ -79,6 +79,8 @@ export function todayCounts(feed: readonly FeedEvent[], ctx: TodayContext): Toda
     if (e.data.reason === 'migrate') continue;
     // Nor is publishing a board: the items it moves to their new steps, and the Pedido it closes.
     if (e.data.reason === 'publish' || typeof e.data.published_board === 'string') continue;
+    // Nor any other move of Otea's own: landing what you approved, or giving it back to its agent.
+    if (e.actor.kind === 'otea') continue;
     // A relayed move is your word carried by an agent, on work that agent did.
     const mine = enteredBy.get(e.itemId) === 'you' && typeof e.data.via !== 'string';
     enteredBy.set(e.itemId, doneByAgent ? 'agent' : 'you');
