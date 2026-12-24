@@ -13,6 +13,7 @@ const BY_PROJECT = [
   'otea.askFree.',
   'otea.attempt.',
   'otea.new.',
+  'otea.sending.',
   'otea.nextStep.',
   'otea.connected.',
   'otea.marks.',
@@ -22,12 +23,14 @@ const BY_PROJECT = [
   // A project's boxes are named by its page's path (voice/kept.ts).
   'otea.voice.left./p/',
 ];
-// The typed words, and the key of a send of them that had no answer (attempts.ts).
+// The typed words, the ones of a send under way (outbox.ts), and the key of a send that had no
+// answer (attempts.ts).
 const TYPED = [
   'otea.talk.',
   'otea.askFree.',
   'otea.attempt.',
   'otea.new.',
+  'otea.sending.',
   'otea.sendBack.',
   'otea.pick.',
   'otea.answer.',

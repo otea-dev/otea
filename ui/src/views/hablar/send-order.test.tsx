@@ -139,6 +139,8 @@ function serve() {
         id,
         author: 'person',
         text: body.text,
+        // After the turns these tests begin, as the server's clock would have it.
+        at: at(40 + id),
         delivery: 'pending',
         heardAt: null,
         attachments: files.map((file, index) => ({
@@ -331,7 +333,7 @@ describe('what the person sends', () => {
 
     thread = [
       ...thread,
-      message({ id: 3, author: 'assistant', text: 'Los limpié.', replyTo: 1, root: 1 }),
+      message({ id: 3, author: 'assistant', text: 'Los limpié.', replyTo: 1, root: 1, at: at(50) }),
     ];
     await say({ type: 'done', turn: 't1', message: 3 });
     await send(root, 'Y otra');

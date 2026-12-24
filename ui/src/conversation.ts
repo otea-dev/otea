@@ -3,11 +3,11 @@ import type { BounceCause } from '../../src/core/board/bounce-cause.ts';
 import { type LandingState, landingStateOf } from '../../src/core/board/landing-state.ts';
 import {
   type FromMessage,
-  type Message,
   type MessageContext,
-  type MessageFile,
   type MessageKind,
   messageSnippet,
+  type Message as Recorded,
+  type MessageFile as RecordedFile,
 } from '../../src/core/conversation.ts';
 import { activeLease } from './active-lease.ts';
 import type { FeedEvent } from './activity.ts';
@@ -24,12 +24,20 @@ export type {
   AssistantView,
   AssistantWaiting,
   FromMessage,
-  Message,
   MessageContext,
-  MessageFile,
   MessageKind,
 };
 export { messageSnippet };
+
+// A message as the page draws it. What it adds to the server's is of this page alone (views/hablar/
+// outbox.ts): the name of its row from the send on, that it is still on its way, and where the page
+// holds its files.
+export type MessageFile = RecordedFile & { url?: string | undefined };
+export type Message = Omit<Recorded, 'attachments'> & {
+  attachments: MessageFile[];
+  rowKey?: string | undefined;
+  sending?: true | undefined;
+};
 
 // A snippet of a message to quote in one line («sobre «…»», a title): the code marks of its backticks
 // go, as a cut in the middle of a span would leave a backtick with no mate.
@@ -840,10 +848,36 @@ export type Row =
   // What the person chose or answered: their own row.
   | { type: 'choice'; message: Message; turn: Turn; asked: Message | null };
 
-export function rowsOf(messages: readonly Message[], turns: readonly Turn[]): Row[] {
+// Where Otea holds the assistant, one answer is written at a time, and what the person sends while
+// it is stands under it as it grows. Recorded, the answer has a later number: it keeps its place,
+// told by what is stored. A message the answer does not reply to, not heard (nor read) when it was
+// written, was no part of it. An answer to an agent's question only records itself, and stays.
+function asAnswered(sorted: readonly Message[]): readonly Message[] {
+  const under = new Map<number, number>();
+  for (const reply of sorted) {
+    if (reply.author !== 'assistant') continue;
+    const written = Date.parse(reply.at);
+    for (const message of sorted) {
+      if (message.id >= reply.id) break;
+      if (message.author !== 'person' || isTrace(message)) continue;
+      if (reply.replyTo !== null && message.id <= reply.replyTo) continue;
+      const taken = message.heardAt ?? message.readAt;
+      if (taken === null || Date.parse(taken) >= written) under.set(message.id, reply.id);
+    }
+  }
+  if (under.size === 0) return sorted;
+  const at = ({ id }: Message) => under.get(id) ?? id;
+  return [...sorted].sort(
+    (a, b) => at(a) - at(b) || Number(under.has(a.id)) - Number(under.has(b.id)) || a.id - b.id,
+  );
+}
+
+// `held`: Otea holds the assistant.
+export function rowsOf(messages: readonly Message[], turns: readonly Turn[], held = false): Row[] {
   const byRoot = new Map(turns.map((turn) => [turn.root, turn]));
   const byId = new Map(messages.map((message) => [message.id, message]));
-  const sorted = [...messages].sort((a, b) => a.id - b.id);
+  const byNumber = [...messages].sort((a, b) => a.id - b.id);
+  const sorted = held ? asAnswered(byNumber) : byNumber;
   return sorted.flatMap((message, index): Row[] => {
     const turn = byRoot.get(message.root);
     if (!turn) return [];

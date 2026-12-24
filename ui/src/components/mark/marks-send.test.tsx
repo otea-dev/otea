@@ -221,7 +221,9 @@ describe('a picture already on its way', () => {
     await press(page.root.querySelector<HTMLButtonElement>('.hb-send'));
     await later();
 
-    expect(pencil()?.disabled).toBe(true);
+    // The message leaves the box at once, its picture with it: there is nothing left to mark.
+    expect(page.root.querySelector('.hb-drafts')).toBeNull();
+    expect(pencil()).toBeNull();
   });
 
   it('takes no marks while the note goes', async () => {

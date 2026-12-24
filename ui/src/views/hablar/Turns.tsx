@@ -23,6 +23,7 @@ import {
   blocksOf,
   branchOf,
   fencesOf,
+  isTrace,
   type Message,
   type MessageKind,
   type NoteOrders,
@@ -64,6 +65,9 @@ const X_YOU = 40.5;
 // The lanes' names stand over the thread (HablarView: «sec» and «tú» stay in sight as it scrolls),
 // so the lanes start at the top of the thread.
 const HEAD = 0;
+
+// What names a message's row: one sent from this page is the same row from the send on.
+const nameOf = (message: Message): string => message.rowKey ?? String(message.id);
 
 // What was already on the page when it first drew: nothing in it is new. `fresh(key)` says whether a
 // message, a reply or a chip arrived since, so only that animates in.
@@ -350,11 +354,14 @@ function PersonMessage({
       <div className="hb-who">
         <span className="mk you">{t('mark.you')}</span>
         <time dateTime={message.at}>{when(message.at, now)}</time>
-        {message.delivery === 'pending' && message.heardAt === null ? (
+        {message.sending ? (
+          <span className="hb-pend">{t('hablar.sending')}</span>
+        ) : message.delivery === 'pending' && message.heardAt === null ? (
           <span className="hb-pend">{t('hablar.pending')}</span>
         ) : null}
         {extra}
-        <MessageMenu message={message} />
+        {/* What the server has not said it has can be neither cited nor moved. */}
+        {message.sending ? null : <MessageMenu message={message} />}
       </div>
       <Quote message={message} />
       <div className="hb-mine">
@@ -701,13 +708,13 @@ function Entry({
   if (row.type === 'person') {
     const first = turn.person[0]?.id === message.id;
     body = (
-      <Row lane="you" bodyKey={`m${message.id}`} fresh={fresh(`m${message.id}`)}>
+      <Row lane="you" bodyKey={`m${nameOf(message)}`} fresh={fresh(`m${nameOf(message)}`)}>
         <PersonMessage message={message} now={now} extra={first ? label : null} />
       </Row>
     );
   } else if (row.type === 'choice') {
     body = (
-      <Row lane="you" bodyKey={`m${message.id}`} fresh={fresh(`m${message.id}`)}>
+      <Row lane="you" bodyKey={`m${nameOf(message)}`} fresh={fresh(`m${nameOf(message)}`)}>
         <Chose message={message} now={now} asked={row.asked} />
       </Row>
     );
@@ -914,6 +921,8 @@ export type TurnsProps = {
   onNoteAnswered?: () => void;
   // The question «Te espera» sent you to: it lights for a moment.
   litAsk?: string | undefined;
+  // The turn whose row waits for the message it answers to be read.
+  unread?: string | undefined;
   // A topic's thread: only its messages, so what the whole conversation answers in one place (an
   // agent's question, a session change, the assistant thinking) is not said again here.
   quiet?: boolean;
@@ -942,6 +951,7 @@ export function Turns({
   noteAsks = [],
   onNoteAnswered,
   litAsk,
+  unread,
   quiet = false,
   extras = [],
   scroller,
@@ -969,7 +979,10 @@ export function Turns({
   const direct = app.assistantLink?.mode === 'direct';
   // A topic shows it only when it answers a message of that topic.
   const live =
-    direct && head && (!quiet || head.answers.some((id) => rows.some((r) => r.message.id === id)))
+    direct &&
+    head &&
+    head.id !== unread &&
+    (!quiet || head.answers.some((id) => rows.some((r) => r.message.id === id)))
       ? head
       : null;
   const [written, setWritten] = useState<string>();
@@ -1002,7 +1015,7 @@ export function Turns({
   const keys = useMemo(
     () => [
       ...drawnRows.map(({ message }) =>
-        message.author === 'person' ? `m${message.id}` : `r${message.id}`,
+        message.author === 'person' ? `m${nameOf(message)}` : `r${message.id}`,
       ),
       ...turns.flatMap((turn) => turn.links.map((id) => `c${turn.root}:${id}`)),
       ...(thinking === undefined ? [] : [`t${thinking.root}`]),
@@ -1099,65 +1112,79 @@ export function Turns({
     }
     return out;
   };
+  // What the person sent while an answer is being written stands under it, as in any chat: the words
+  // grow above and it does not move them.
+  const under = ({ message }: RowOf): boolean =>
+    writing &&
+    message.author === 'person' &&
+    !isTrace(message) &&
+    !live.answers.includes(message.id) &&
+    // One on its way is no part of an answer to what was already heard.
+    ((message.sending === true && live.answers.length > 0) ||
+      Date.parse(message.at) >= Date.parse(live.since));
+  const later = drawnRows.filter(under);
+  // One list, so a row keeps its element wherever it comes to stand.
+  const thread: ReactNode[] = [];
+  const entry = (row: RowOf) => {
+    const begins = !begun.has(row.turn.root);
+    begun.add(row.turn.root);
+    thread.push(
+      ...upTo(Date.parse(row.message.at)),
+      <Entry
+        key={`row:${nameOf(row.message)}`}
+        row={row}
+        items={items}
+        now={app.now}
+        fresh={fresh}
+        found={row.turn.root === found}
+        begins={begins}
+        onKind={onKind}
+        onGo={onGo}
+        onAnswer={onAnswer}
+        onRetract={onRetract}
+        hollow={stood}
+        watched={row.message.id === taken.current}
+      />,
+    );
+  };
+  for (const row of drawnRows) if (!under(row)) entry(row);
+  if (thinking !== undefined)
+    thread.push(
+      <section className="hb-turn" data-k="thinking" key="thinking">
+        <Row lane="assistant" bodyKey={`t${thinking.root}`} fresh={fresh(`t${thinking.root}`)} busy>
+          <Thinking progress={thinking} byHand={!direct} />
+        </Row>
+      </section>,
+    );
+  const next = later[0] ? Date.parse(later[0].message.at) : Number.POSITIVE_INFINITY;
+  thread.push(...(later.length > 0 ? upTo(next) : standing.splice(0).map(({ node }) => node)));
+  if (writing || permits.length > 0)
+    thread.push(
+      <section className="hb-turn" data-k="live" key="live">
+        <Row
+          lane="assistant"
+          bodyKey={`l${live?.id}`}
+          fresh={writing && fresh(`l${live?.id}`)}
+          busy={writing && live.over === undefined}
+        >
+          {writing ? <LiveReply asks={waiting.length > 0} onWritten={setWritten} /> : null}
+          {permits.map(({ item }) => (
+            <Permission
+              key={item.id}
+              ask={item}
+              gone={!waiting.some((each) => each.id === item.id)}
+              under={writing}
+            />
+          ))}
+        </Row>
+      </section>,
+    );
+  for (const row of later) entry(row);
+  thread.push(...standing.map(({ node }) => node));
   return (
     <div className="lanes hb-lanes" ref={list} data-sides={sides}>
       <LaneInk geometry={geometry} />
-      {drawnRows.map((row) => {
-        const begins = !begun.has(row.turn.root);
-        begun.add(row.turn.root);
-        return (
-          <Fragment key={row.message.id}>
-            {upTo(Date.parse(row.message.at))}
-            <Entry
-              row={row}
-              items={items}
-              now={app.now}
-              fresh={fresh}
-              found={row.turn.root === found}
-              begins={begins}
-              onKind={onKind}
-              onGo={onGo}
-              onAnswer={onAnswer}
-              onRetract={onRetract}
-              hollow={stood}
-              watched={row.message.id === taken.current}
-            />
-          </Fragment>
-        );
-      })}
-      {thinking === undefined ? null : (
-        <section className="hb-turn" data-k="thinking">
-          <Row
-            lane="assistant"
-            bodyKey={`t${thinking.root}`}
-            fresh={fresh(`t${thinking.root}`)}
-            busy
-          >
-            <Thinking progress={thinking} byHand={!direct} />
-          </Row>
-        </section>
-      )}
-      {standing.map(({ node }) => node)}
-      {writing || permits.length > 0 ? (
-        <section className="hb-turn" data-k="live">
-          <Row
-            lane="assistant"
-            bodyKey={`l${live?.id}`}
-            fresh={writing && fresh(`l${live?.id}`)}
-            busy={writing && live.over === undefined}
-          >
-            {writing ? <LiveReply asks={waiting.length > 0} onWritten={setWritten} /> : null}
-            {permits.map(({ item }) => (
-              <Permission
-                key={item.id}
-                ask={item}
-                gone={!waiting.some((each) => each.id === item.id)}
-                under={writing}
-              />
-            ))}
-          </Row>
-        </section>
-      ) : null}
+      {thread}
     </div>
   );
 }

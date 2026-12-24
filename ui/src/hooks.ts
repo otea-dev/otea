@@ -93,17 +93,41 @@ export function useRemote<T>(
   const [remote, setRemote] = useState<Remote<T>>({ status: 'loading' });
   const connectionRef = useRef(connection);
   connectionRef.current = connection;
+  // The reads under way, oldest first: two at most.
+  const flight = useRef<AbortController[]>([]);
+  // Another query, or the page gone: what is under way is of no use.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ends them when the query changes
+  useEffect(
+    () => () => {
+      for (const each of flight.current) each.abort();
+      flight.current = [];
+    },
+    [load],
+  );
+  // A change while a read is under way does not end it: a read that takes longer than the changes
+  // come would never finish. It and the newest run; what the newest overtakes is ended, and an
+  // older answer never goes over a newer one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new version means the data changed
   useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal).then(
-      (value) => setRemote({ status: 'ready', value }),
+    const [oldest, ...between] = flight.current;
+    for (const each of between) each.abort();
+    const mine = new AbortController();
+    flight.current = oldest ? [oldest, mine] : [mine];
+    load(mine.signal).then(
+      (value) => {
+        if (mine.signal.aborted) return;
+        const at = flight.current.indexOf(mine);
+        for (const older of flight.current.splice(0, at + 1)) if (older !== mine) older.abort();
+        setRemote({ status: 'ready', value });
+      },
       (error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (mine.signal.aborted) return;
+        flight.current = flight.current.filter((each) => each !== mine);
+        // One a newer read is still asking about says nothing.
+        if (flight.current.length > 0 && flight.current.at(-1) !== oldest) return;
         setRemote((previous) => afterFailure(previous, error, connectionRef.current));
       },
     );
-    return () => controller.abort();
   }, [load, version]);
   return remote;
 }
