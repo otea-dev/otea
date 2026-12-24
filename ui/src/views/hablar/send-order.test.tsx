@@ -9,6 +9,7 @@ import { setLanguage, t } from '../../i18n/i18n.ts';
 import { type Live, liveAfter, setLive } from '../../live.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
+import { Composer } from './Composer.tsx';
 import { HablarView } from './HablarView.tsx';
 import { forgetOutbox } from './outbox.ts';
 
@@ -463,6 +464,8 @@ describe('what the person sends', () => {
     await send(root, 'Hola');
     await typeInto(box(root), 'otra');
 
+    // As a reload goes: the page says it is leaving.
+    window.dispatchEvent(new Event('pagehide'));
     page?.unmount();
     forgetOutbox();
     const again = await open();
@@ -504,5 +507,233 @@ describe('what the person sends', () => {
     await release(posts);
     expect(root.querySelector('.hb-drafts')?.textContent).toContain('informe.pdf');
     expect(rowOf(root, 'Mira esto')).toHaveLength(0);
+  });
+});
+
+const mine = () => thread.filter((m) => m.author === 'person').map((m) => m.text);
+const press2 = async (root: HTMLElement) => {
+  await press(root.querySelector('.hb-composer .hb-send'));
+  await settle();
+};
+const attach = async (root: HTMLElement, ...names: string[]) => {
+  const input = root.querySelector('.hb-composer input[type=file]') as HTMLInputElement;
+  Object.defineProperty(input, 'files', {
+    value: names.map((name) => new File(['abc'], name, { type: 'application/pdf' })),
+    configurable: true,
+  });
+  await act(async () => {
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+};
+
+// «Hola» goes, more is typed while it is on its way, and the answer never comes.
+async function lost() {
+  const root = await open();
+  posts = gate();
+  how = 'lost';
+  await send(root, 'Hola');
+  await typeInto(box(root), 'y más');
+  await release(posts);
+  expect(box(root).value).toBe('Hola\ny más');
+  how = 'ok';
+  posts = undefined;
+  return root;
+}
+
+describe('a send whose answer was not heard', () => {
+  it('keeps its key, whatever was typed while it was on its way', async () => {
+    const root = await lost();
+    await typeInto(box(root), 'Hola');
+    await press2(root);
+
+    expect(keys).toEqual([keys[0], keys[0]]);
+    expect(mine()).toEqual(['Limpia los logs', 'Hola']);
+    expect(box(root).value).toBe('');
+  });
+
+  it('goes again under it, and only what is new as another message', async () => {
+    const root = await lost();
+    await press2(root);
+
+    expect(keys).toHaveLength(3);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+    expect(mine()).toEqual(['Limpia los logs', 'Hola', 'y más']);
+    expect(rowOf(root, 'Hola')).toHaveLength(1);
+    expect(rowOf(root, 'y más')).toHaveLength(1);
+    expect(box(root).value).toBe('');
+  });
+
+  it('keeps it after the page loads again', async () => {
+    await lost();
+    window.dispatchEvent(new Event('pagehide'));
+    page?.unmount();
+    forgetOutbox();
+    const root = await open();
+    expect(box(root).value).toBe('Hola\ny más');
+    await press2(root);
+
+    expect(mine()).toEqual(['Limpia los logs', 'Hola', 'y más']);
+  });
+
+  it('is left behind once the words are another message', async () => {
+    const root = await lost();
+    await typeInto(box(root), 'Adiós');
+    await press2(root);
+
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(mine()).toEqual(['Limpia los logs', 'Hola', 'Adiós']);
+  });
+
+  it('is nothing of a send the server refused: the words go as one', async () => {
+    const root = await open();
+    posts = gate();
+    how = 'refused';
+    await send(root, 'Hola');
+    await typeInto(box(root), 'y más');
+    await release(posts);
+    how = 'ok';
+    posts = undefined;
+    await press2(root);
+
+    expect(keys).toHaveLength(2);
+    expect(mine()).toEqual(['Limpia los logs', 'Hola\ny más']);
+  });
+});
+
+describe('a send and a second page', () => {
+  // The other page is this one's module loaded anew, with the first still holding its send.
+  const second = async () => {
+    const root = await open();
+    posts = gate();
+    await send(root, 'Hola');
+    const held = { ...localStorage };
+    page?.unmount();
+    forgetOutbox();
+    for (const [key, value] of Object.entries(held)) localStorage.setItem(key, value as string);
+  };
+
+  it('leaves to the first the words it is sending', async () => {
+    await second();
+    const root = await open();
+    expect(box(root).value).toBe('');
+  });
+
+  it('takes them once the first has gone without a word', async () => {
+    await second();
+    const later = Date.now() + 120_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    const root = await open();
+    expect(box(root).value).toBe('Hola');
+    vi.mocked(Date.now).mockRestore();
+  });
+});
+
+// The box alone, at a topic the test moves it from.
+function OneBox({
+  carry,
+  opened,
+}: {
+  carry: { current: ((from: string, to: string) => void) | null };
+  opened: { go: (place: string) => void };
+}) {
+  const [value] = useState<App>(app);
+  const [place, setPlace] = useState('a');
+  opened.go = setPlace;
+  return (
+    <AppTestProvider value={value}>
+      <Composer place={place} carry={carry} onSent={() => undefined} />
+    </AppTestProvider>
+  );
+}
+
+describe('a send on its way', () => {
+  it('stays on its way when the same words come from somewhere else', async () => {
+    const root = await open();
+    thread = [...thread, message({ id: 3, author: 'person', text: 'Hola' })];
+    posts = gate();
+    await send(root, 'Hola');
+    await begin([3]);
+    await settle();
+
+    expect(rowOf(root, 'Hola')).toHaveLength(1);
+    expect(sending(rowOf(root, 'Hola')[0])).toBe(true);
+
+    await release(posts);
+    expect(rowOf(root, 'Hola').map(sending)).toEqual([false, false]);
+  });
+
+  it('is not taken for an older one when it went before the thread was read', async () => {
+    thread = [message({ id: 1, author: 'person', text: 'ok' })];
+    reads = gate();
+    const root = await open();
+    posts = gate();
+    await send(root, 'ok');
+    await release(reads);
+
+    expect(rowOf(root, 'ok').map(sending)).toEqual([false, true]);
+  });
+
+  it('counts none of its files against the ones attached meanwhile', async () => {
+    const root = await open();
+    posts = gate();
+    await attach(root, ...Array.from({ length: 10 }, (_, n) => `informe-${n}.pdf`));
+    await send(root, 'Mira');
+    await attach(root, 'otro.pdf');
+
+    expect(root.querySelector('.hb-drafts')?.textContent).toContain('otro.pdf');
+  });
+
+  it('gives its words back to the box its topic was joined into', async () => {
+    const carry: { current: ((from: string, to: string) => void) | null } = { current: null };
+    const opened: { go: (place: string) => void } = { go: () => undefined };
+    page = mount(<OneBox carry={carry} opened={opened} />);
+    await settle();
+    const root = page.root;
+    posts = gate();
+    how = 'refused';
+    await send(root, 'Hola');
+    await act(async () => {
+      carry.current?.('a', 'b');
+      opened.go('b');
+    });
+    await release(posts);
+    await settle();
+
+    expect(box(root).value).toBe('Hola');
+  });
+
+  it('offers nothing to do with a message the server has and has not named', async () => {
+    const root = await open();
+    reads = gate();
+    how = 'taken';
+    await send(root, 'Hola');
+
+    const row = rowOf(root, 'Hola')[0];
+    expect(row).toBeDefined();
+    expect(row?.querySelector(`[aria-label="${t('topics.msg.menu')}"]`)).toBeNull();
+  });
+
+  it('lets go of the pictures it held once they are not shown', async () => {
+    const made = vi.spyOn(URL, 'createObjectURL');
+    const freed = vi.spyOn(URL, 'revokeObjectURL');
+    const root = await open();
+    await attach(root, 'bien.pdf');
+    await send(root, 'Uno');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    // Still on the page: still held.
+    expect(freed).not.toHaveBeenCalled();
+    how = 'refused';
+    await attach(root, 'mal.pdf');
+    await send(root, 'Dos');
+    page?.unmount();
+    page = undefined;
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(made.mock.results.length).toBeGreaterThanOrEqual(2);
+    expect(freed.mock.calls.map(([url]) => url).sort()).toEqual(
+      made.mock.results.map(({ value }) => value as string).sort(),
+    );
   });
 });
