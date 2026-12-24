@@ -966,6 +966,24 @@ export async function fetchProjectSettings(signal: AbortSignal): Promise<Project
   return (await get('/api/project/settings', signal)).json();
 }
 
+// Who does the paperwork and whether its note is due: never the whole settings, which run git.
+export async function fetchPaperwork(
+  signal: AbortSignal,
+): Promise<Omit<ProjectSettings['paperwork'], 'remoteAdded'>> {
+  return (await get('/api/project/paperwork', signal)).json();
+}
+
+// The remotes added after Otea first saw a repository (git is asked for each checkout).
+export async function fetchRemoteAdded(
+  signal: AbortSignal,
+): Promise<ProjectSettings['paperwork']['remoteAdded']> {
+  const body = (await (await get('/api/project/paperwork/remote-added', signal)).json()) as {
+    remoteAdded?: ProjectSettings['paperwork']['remoteAdded'];
+  };
+  // (an answer that names none, a 404 included, is none)
+  return body.remoteAdded ?? [];
+}
+
 // Disk space (src/app/disk.ts): what the project takes, what each time would free, and the choice.
 export async function fetchDiskSpace(signal: AbortSignal): Promise<DiskView> {
   return (await get('/api/project/space', signal)).json();

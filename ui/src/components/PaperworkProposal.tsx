@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { confirmSameProject, fetchProjectSettings, setPaperwork } from '../api.ts';
+import { useEffect, useState } from 'react';
+import { confirmSameProject, fetchRemoteAdded, setPaperwork } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { waitedText } from '../derive/when.ts';
-import { useRemote } from '../hooks.ts';
+import { useRemote, useThrottled } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button, toast } from '../kit/index.ts';
 
@@ -45,17 +45,45 @@ export function ChecksProposalRow({
   );
 }
 
+// Looking for a remote added later runs git, and the server is held while it does: the offer's row
+// looks when it appears, after its own tap, when the window is back in front (a remote is added in a
+// terminal, which writes nothing here) and, as the project changes, at most once in this long.
+export const REMOTE_READ_MS = 10_000;
+
+// How many times the window came back to the front.
+function useFronts(): number {
+  const [fronts, setFronts] = useState(0);
+  useEffect(() => {
+    const front = () => {
+      if (document.visibilityState !== 'hidden') setFronts((was) => was + 1);
+    };
+    window.addEventListener('focus', front);
+    document.addEventListener('visibilitychange', front);
+    return () => {
+      window.removeEventListener('focus', front);
+      document.removeEventListener('visibilitychange', front);
+    };
+  }, []);
+  return fronts;
+}
+
 export function PaperworkProposalRow({ since, now }: { since: string | null; now: number }) {
   const app = useApp();
   const [busy, setBusy] = useState(false);
   // A remote Otea was never told about is said here, where it is turned on, with its one tap.
-  const settings = useRemote(fetchProjectSettings, app.version, 'live');
-  const added = (settings.status === 'ready' && settings.value.paperwork?.remoteAdded) || [];
+  const [confirmed, setConfirmed] = useState(0);
+  const version = useThrottled(app.version, REMOTE_READ_MS);
+  // The three counts only grow, so their sum changes whenever any of them does.
+  const remote = useRemote(fetchRemoteAdded, version + useFronts() + confirmed, 'live');
+  const added = remote.status === 'ready' ? remote.value : [];
   const same = (checkout: string) => {
     if (busy) return;
     setBusy(true);
     confirmSameProject(checkout).then(
-      () => setBusy(false),
+      () => {
+        setBusy(false);
+        setConfirmed((was) => was + 1);
+      },
       (error: unknown) => {
         setBusy(false);
         toast({
