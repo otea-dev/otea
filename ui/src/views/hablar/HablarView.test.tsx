@@ -2818,12 +2818,32 @@ describe('what the thread draws of a turn’s items', () => {
     expect(text(more)).toBe('ver menos');
     expect(rest.hasAttribute('aria-hidden')).toBe(false);
     expect(rest.hasAttribute('inert')).toBe(false);
-    // The button stands before what it opened: opening moves nothing above it.
-    expect(more.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Open, every card stands before the button, which ends the list: nothing cuts it in two.
+    for (const chip of all(view, '.hb-branch .hb-chip'))
+      expect(chip.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await press(more);
     expect(cards(view)).toEqual(['CAM-1', 'CAM-2']);
     expect(text(more)).toBe('2 más');
+  });
+
+  it('says on a notice’s card where the item stands, and «mencionado» under what the person asked', async () => {
+    root += 10;
+    const { root: view } = await open(
+      conversation({
+        messages: [
+          say({ id: root, author: 'person', text: '¿Cómo va?', made: [] }),
+          say({ id: root + 1, author: 'assistant', replyTo: root, root, links: ['CAM-1'], made: [] }),
+          say({ id: root + 2, author: 'assistant', links: ['CAM-2'], made: [] }),
+        ],
+      }),
+      { all: listed(['CAM-1', 'CAM-2']).map((each) => ({ ...each, turn: 'human' as const })) },
+    );
+
+    expect(all(view, '.hb-chip .hb-st').map((state) => text(state))).toEqual([
+      'mencionado',
+      'te toca',
+    ]);
   });
 
   it('draws the card of the one item a message only mentions', async () => {
