@@ -152,7 +152,7 @@ const BESIDE: Names = {
 };
 // The names that are no one project's: preferences, what is kept by item or board, shared lists.
 const OF_NO_PROJECT = `otea. otea.answer. otea.browserNotices otea.browserNotices.asked
-  otea.collapsed otea.diff.layout otea.diff.wrap otea.expanded otea.gridWidth otea.historyWidth
+  otea.collapsed otea.diff.layout otea.diff.wrap otea.expanded otea.gridWidth otea.ground otea.historyWidth
   otea.homeScreenHint otea.homeScreenHintSeen otea.installed otea.lanes otea.lanes.pressed
   otea.language otea.languageNote otea.listWidth otea.mark.drafts otea.matrix. otea.matrix.axes.
   otea.motion otea.orb.connectTold otea.pageWidth otea.panelWidth otea.phoneNote otea.pick.
