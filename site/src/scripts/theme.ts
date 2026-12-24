@@ -1,13 +1,13 @@
-// The light/dark switch of the whole site (the home's header, «Diagramas» and the docs'). The change is one
-// short crossfade (styles/front.css and styles/site.css set its length), with the pictures in sight
-// decoded in the new theme before it starts; instant under reduced motion or without View Transitions.
+// The light/dark switch of the whole site (the home's header, «Diagramas» and the docs'). The new theme
+// grows as a circle from the pressed button (theme-circle.ts), with the pictures in sight decoded in it before.
 // The choice is kept under Starlight's own key, so a visitor picks once for the whole site; until then
 // the page follows the system. An «otea:theme» event says it changed.
 //
-// A click while the crossfade runs is not lost: the browser then sends every press to the document,
+// A click while the circle grows is not lost: the browser then sends every press to the document,
 // so a press that lands on a button's place is the button's.
 
 import { pictures } from '../shell/pictures.js';
+import { grow } from './theme-circle.ts';
 
 const KEY = 'starlight-theme';
 const root = document.documentElement;
@@ -26,7 +26,7 @@ const stored = (): Theme | null => {
 // (the same rule as the pages' own inline script: the saved choice, else the system's, dark when it has none)
 const wanted = (): Theme => stored() ?? (system.matches ? 'light' : 'dark');
 
-// The pictures in sight, in the theme about to show, before the crossfade starts (500 ms at most).
+// The pictures in sight, in the theme about to show, before the circle starts (500 ms at most).
 function inSight(theme: Theme) {
   const jobs: Promise<unknown>[] = [];
   for (const s of document.querySelectorAll<HTMLSourceElement>('source[data-dark]')) {
@@ -58,16 +58,14 @@ function apply(theme: Theme) {
 let want: Theme = root.dataset.theme === 'light' ? 'light' : 'dark';
 let changing = false;
 
-async function change(theme: Theme) {
+async function change(theme: Theme, from?: Element) {
   want = theme;
   if (changing || want === root.dataset.theme) return;
-  if (!document.startViewTransition || reduced.matches) return apply(want);
   changing = true;
-  await inSight(want);
-  const done = document.startViewTransition(() => apply(want));
-  await done.finished.catch(() => {});
+  if (from && !reduced.matches) await inSight(want);
+  await grow(() => apply(want), from);
   changing = false;
-  change(want);
+  change(want, from);
 }
 
 const buttons = [...document.querySelectorAll<HTMLElement>('[data-theme-switch]')];
@@ -77,7 +75,7 @@ for (const button of buttons) {
     try {
       localStorage.setItem(KEY, next);
     } catch {}
-    change(next);
+    change(next, button);
   });
 }
 

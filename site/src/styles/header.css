@@ -1,4 +1,4 @@
-/* The right group of the landing's bar and of the docs' header (components/HeaderTools.astro): the version, GitHub as an
+/* The right group of the site's header and of the docs' (components/HeaderTools.astro): the version, GitHub as an
    icon, the language pill and the light/dark button. One stylesheet for both, so they cannot drift. The pill is the
    owner's dotai site's: two sides in a fixed order and a raised part under the current one. Colours, fonts and curves are
    the app's tokens. Every control is a 44px box (a finger's), its round fill 36 inside it. */
@@ -47,11 +47,9 @@
   color: var(--ink);
 }
 .tools .ver:focus-visible {
-  outline: 0;
   border-radius: 8px;
-  box-shadow:
-    0 0 0 2px var(--ground),
-    0 0 0 4px var(--you);
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
 }
 
 /* an icon button: a 44px box, a 36px round fill that shows on hover */
@@ -84,13 +82,11 @@
 .tools .ibtn:hover::before {
   background: var(--hov);
 }
+/* around the 36px fill, inside the 44px box */
 .tools .ibtn:focus-visible {
-  outline: 0;
-}
-.tools .ibtn:focus-visible::before {
-  box-shadow:
-    0 0 0 2px var(--ground),
-    0 0 0 4px var(--you);
+  border-radius: 50%;
+  outline: 2px solid var(--you);
+  outline-offset: -2px;
 }
 .tools .ibtn > svg {
   position: relative;
@@ -111,7 +107,7 @@
   fill: currentColor;
 }
 /* the language pill: a well with a hairline, and under the current language a raised sheet that slides to the other
-   (the sides never change places). Each link is a 44px-tall box over a 26px-tall pill. */
+   (the sides never change places). Each link is 26px tall with a 44px-tall box to press. */
 .tools .langs {
   --lang-w: 40px;
   position: relative;
@@ -147,8 +143,7 @@
   display: grid;
   place-items: center;
   width: var(--lang-w);
-  height: 44px;
-  margin-block: -9px;
+  height: 26px;
   border-radius: 999px;
   color: var(--ink-3);
   text-decoration: none;
@@ -172,18 +167,16 @@
 .tools .langs a[aria-current] {
   color: var(--ink);
 }
-.tools .langs a:focus-visible {
-  outline: 0;
-}
+/* the finger's box: 44px tall over the 26px side */
 .tools .langs a::before {
   content: "";
   position: absolute;
-  inset: 9px 0;
-  border-radius: 999px;
+  inset: -9px 0;
 }
-.tools .langs a:focus-visible::before {
-  /* inside the pill's own edge: the ring is the same size as the raised part */
-  box-shadow: 0 0 0 2px var(--you);
+.tools .langs a:focus-visible {
+  border-radius: 999px;
+  outline: 2px solid var(--you);
+  outline-offset: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .tools .langs::before {

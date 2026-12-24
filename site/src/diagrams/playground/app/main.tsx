@@ -15,6 +15,7 @@ import '../../../../../ui/src/diagram-live/live.css';
 import '../../../../../ui/src/diagram-live/looks.css';
 import '../page.css';
 import '../../playground.css';
+import '../../../styles/theme-switch.css';
 import { EXAMPLES, OTHER } from '../examples.ts';
 import { fontsReady } from '../export/measure.tsx';
 import { type Diagram, LIMITS } from '../format/diagram.ts';
@@ -633,7 +634,7 @@ function App() {
                 ? say('Cambiar a tema claro', 'Switch to the light theme')
                 : say('Cambiar a tema oscuro', 'Switch to the dark theme')
             }
-            onClick={toggleTheme}
+            onClick={(e) => toggleTheme(e.currentTarget)}
           >
             <ThemeIcon />
           </button>

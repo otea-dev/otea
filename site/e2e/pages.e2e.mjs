@@ -129,7 +129,8 @@ describe('addresses and the header', () => {
   test('«Instalar» goes to the install block, from the home and from «Diagramas»', async () => {
     for (const path of ['/', '/diagramas/']) {
       const { page } = await site.open(path, PHONE);
-      await page.tap('.site-head a[href$="#instalar"]');
+      await page.tap('.site-menu summary');
+      await page.tap('.site-menu a[href$="#instalar"]');
       await page.waitForURL(/\/#instalar$/);
       await landed(page, 'instalar');
       await page.context().close();
@@ -150,6 +151,49 @@ describe('addresses and the header', () => {
     }
   });
 
+  test('the new theme opens as a circle from the button pressed, on every kind of page', async () => {
+    for (const [path, button] of [
+      ['/', '[data-theme-switch]'],
+      ['/docs/', '[data-theme-switch]'],
+      ['/diagramas/probar/', 'button:has(.pg-theme)'],
+    ]) {
+      const { page, problems } = await site.open(path, { ...DESK, colorScheme: 'light' });
+      await page.waitForSelector(button);
+      await page.waitForTimeout(500);
+      const middle = await page.locator(button).evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+      });
+      await page.click(button);
+      const from = await page.waitForFunction(
+        () =>
+          document
+            .getAnimations()
+            .find((a) => a.effect?.pseudoElement === '::view-transition-new(root)')
+            ?.effect.getKeyframes()[0].clipPath,
+        null,
+        { timeout: 3000 },
+      );
+      const [radius, ...at] = (await from.jsonValue()).match(/[\d.]+/g).map(Number);
+      assert.deepEqual([radius, ...at.map(Math.round)], [0, ...middle], path);
+      await page.waitForFunction(() => !document.querySelector('.theme-ring, .theme-switching'));
+      assert.equal(await theme(page), 'dark', path);
+      assert.deepEqual(problems, []);
+    }
+  });
+
+  test('on a phone the header’s menu leads to the site’s other parts, and Escape closes it', async () => {
+    const { page } = await site.open('/', PHONE);
+    await page.click('.site-menu summary');
+    const names = await page.locator('.site-menu a').allTextContents();
+    assert.deepEqual(names, ['Diagramas', 'Documentación', 'GitHub', 'Instalar']);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.site-menu a').first().isVisible(), false);
+    await page.click('.site-menu summary');
+    await page.click('.site-menu a[href="/diagramas/"]');
+    await page.waitForURL(/\/diagramas\/$/);
+  });
+
   test('the language switches to the same page and place in the other language', async () => {
     for (const [from, to] of [
       ['/#instalar', /\/en\/#instalar$/],
@@ -159,7 +203,7 @@ describe('addresses and the header', () => {
     ]) {
       const { page } = await site.open(from);
       await page.waitForTimeout(500);
-      await page.click('.site-head a[data-lang-link]');
+      await page.click('.site-head a[data-lang-link]:not([aria-current])');
       await page.waitForURL(to);
       await page.context().close();
     }

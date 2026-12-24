@@ -1,6 +1,8 @@
 // The few things asked of the browser: saving a file, the clipboard, the theme, the window's width.
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
+import { grow } from '../../../scripts/theme-circle.ts';
 import type { Theme } from '../export/palette.ts';
 import { say } from '../seams/lang.ts';
 
@@ -88,7 +90,7 @@ const chosenTheme = (): Theme | undefined => {
 };
 
 // The system's, until the person chooses.
-export function useTheme(): [Theme, () => void] {
+export function useTheme(): [Theme, (from: Element) => void] {
   const dark = useMedia('(prefers-color-scheme: dark)');
   const [chosen, setChosen] = useState(chosenTheme);
   // Chosen meanwhile on another page of the site: read again on the way back, or from another tab.
@@ -105,9 +107,17 @@ export function useTheme(): [Theme, () => void] {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
-  const toggle = () => {
+  const turning = useRef(false);
+  const toggle = (from: Element) => {
+    if (turning.current) return;
+    turning.current = true;
     const next = theme === 'dark' ? 'light' : 'dark';
-    setChosen(next);
+    grow(() => {
+      document.documentElement.dataset.theme = next;
+      flushSync(() => setChosen(next));
+    }, from).finally(() => {
+      turning.current = false;
+    });
     try {
       storage()?.setItem(THEME, next);
     } catch {
