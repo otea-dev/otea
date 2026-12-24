@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { alreadyIn, postAssistantStop, postMessage } from '../../api.ts';
+import { alreadyIn, postAssistantStop, postMessage, Unheard } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { attemptKey, dropAttempt } from '../../attempts.ts';
 import { MarkThumb } from '../../components/mark/MarkThumb.tsx';
@@ -36,6 +36,7 @@ import { Pop } from '../../kit/pop/Pop.tsx';
 import { cleared, toast } from '../../kit/pop/toast.tsx';
 import { useLiveHead } from '../../live.ts';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
+import { unreachable } from '../../remote.ts';
 import { endsWithHash, noteWords } from '../../topics.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
 import { boxKey, moveWords } from '../../voice/kept.ts';
@@ -52,11 +53,16 @@ import {
   useChoice,
 } from './LinkBox.tsx';
 import {
+  type About,
   cutOff,
+  dropOwed,
   giveBack,
+  heldElsewhere,
   joinWords,
   landed,
+  moveSends,
   onItsWay,
+  owedFor,
   refused,
   sendOff,
   useOutbox,
@@ -119,6 +125,19 @@ const MENU_WIDTH = { desk: 264, phone: 320 };
 // The place's box, for the key of its send (attempts.ts).
 const sendBox = (place: string) => (place === '' ? 'talk' : `talk.${place}`);
 
+// What a send is said about, to tell it from the same words said of something else.
+const aboutSig = ({ context, topic, cites }: About) =>
+  JSON.stringify([context, topic ?? null, cites ?? null]);
+
+// One message to post: a box's words and files, about what, under which key.
+type Part = {
+  key: string;
+  words: string;
+  drafts: FileDraft[];
+  about: About;
+  after: number | undefined;
+};
+
 export function Composer({
   onSent,
   context = null,
@@ -133,7 +152,7 @@ export function Composer({
   blocked = false,
   carry,
   waiting = false,
-  newest = 0,
+  newest,
   onSending,
 }: {
   // Said when a send lands, with the topic and the quote it carried: what the person chose while it
@@ -164,8 +183,8 @@ export function Composer({
   carry?: { current: ((from: string, to: string) => void) | null };
   // A message of the person's still has no answer.
   waiting?: boolean;
-  // The newest message the page has: what is sent now comes after it.
-  newest?: number;
+  // The newest message the page has: what is sent now comes after it. None while it is not read.
+  newest?: number | undefined;
   // Said as a send goes: its message stands in the thread from now on (outbox.ts).
   onSending?: () => void;
 }) {
@@ -220,10 +239,13 @@ export function Composer({
   }, [place]);
   const [byPlace, setByPlace] = useState<Record<string, FileDraft[]>>({});
   // The sends of this project under way or ended (outbox.ts). Their files stay in the box, and so
-  // on the device, out of sight until they end.
+  // on the device, out of sight until they end; so do those another page is sending.
   const outbox = useOutbox();
   const mine = outbox.filter((each) => each.project === project);
-  const gone = new Set(mine.flatMap((each) => (each.state === 'failed' ? [] : each.files)));
+  const gone = new Set([
+    ...mine.flatMap((each) => (each.state === 'failed' ? [] : each.files)),
+    ...heldElsewhere(project),
+  ]);
   const drafts = (byPlace[place] ?? []).filter(({ key }) => !gone.has(key));
   const setDrafts = (change: (was: FileDraft[]) => FileDraft[]) =>
     setByPlace((was) => ({ ...was, [place]: change(was[place] ?? []) }));
@@ -234,6 +256,8 @@ export function Composer({
     boxes: byPlace,
     place,
     change: (at, to) => setByPlace((was) => ({ ...was, [at]: to(was[at] ?? []) })),
+    // Those out of sight take no room from what is attached meanwhile.
+    max: MAX_FILES + gone.size,
   });
   // Sending and its failure belong to the place that sent: a failure in one topic is no error in
   // another, and it says itself when its place opens again, with its words back there.
@@ -243,18 +267,33 @@ export function Composer({
   const setError = (message: string | null) => setErrorBy((was) => ({ ...was, [place]: message }));
   // A send that did not go gives its words back to its box, before anything written meanwhile.
   useLayoutEffect(() => {
-    for (const each of outbox) {
-      if (each.project !== project || each.place !== place || each.state !== 'failed') continue;
-      setText((now) => joinWords(each.words, now));
-      setErrorBy((was) => ({ ...was, [place]: each.error ?? '' }));
-      giveBack(each.key);
-    }
+    const failed = outbox.filter(
+      (each) => each.project === project && each.place === place && each.state === 'failed',
+    );
+    const last = failed.at(-1);
+    if (!last) return;
+    // In the order they were sent.
+    setText((now) => joinWords(...failed.map(({ words }) => words), now));
+    setErrorBy((was) => ({ ...was, [place]: last.error ?? '' }));
+    giveBack(failed);
   }, [outbox, project, place]);
-  // The words of a send that a reload cut off come back too.
+  // The words of a send that a reload cut off, or a page that is gone, come back too.
+  const [, setLooked] = useState(0);
   useEffect(() => {
     if (project === '') return;
-    const lost = cutOff(project, place);
-    if (lost.length > 0) setText((now) => joinWords(...lost, now));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const take = () => {
+      const { words, again } = cutOff(project, place);
+      if (words.length > 0) setText((now) => joinWords(...words, now));
+      if (again === undefined) return;
+      timer = setTimeout(() => {
+        take();
+        // Its files show again too.
+        setLooked((times) => times + 1);
+      }, again);
+    };
+    take();
+    return () => clearTimeout(timer);
   }, [project, place]);
   const [over, setOver] = useState(false);
   // A phone's page keeps what the box offers (attach, pick up a topic, jot an idea, the suggestions)
@@ -296,9 +335,11 @@ export function Composer({
       // Both boxes hold something else now.
       dropAttempt(nowAt.current.project, sendBox(from));
       dropAttempt(nowAt.current.project, sendBox(to));
+      const { project } = nowAt.current;
+      // What is on its way from there comes back here if it does not go.
+      moveSends(project, from, to);
       // And what is kept of it on the device and was not on the page: its box not opened since a
       // reload, or files waiting for room.
-      const { project } = nowAt.current;
       if (project === '') return;
       void readFiles(project, 'talk', from).then((kept) =>
         setByPlace((was) => {
@@ -399,7 +440,16 @@ export function Composer({
     // A send that failed over a file stood on screen after a good one was attached (D-2abb67).
     setError(null);
     edited();
-    setDrafts((was) => withFiles(was, files, 'single', keptKey));
+    // The room is that of what is in sight.
+    setDrafts((was) => [
+      ...was.filter(({ key }) => gone.has(key)),
+      ...withFiles(
+        was.filter(({ key }) => !gone.has(key)),
+        files,
+        'single',
+        keptKey,
+      ),
+    ]);
   };
   const mark = (key: string, marking: Marking) => {
     edited();
@@ -429,41 +479,74 @@ export function Composer({
   // False when it could not go: dictation then takes nothing as sent.
   const send = () => {
     if (!ready) return false;
-    // The same send is the same words and files about the same thing: said of another item or page
-    // it is another one, and at worst it is seen twice, never taken for one that already arrived.
-    const sig = JSON.stringify([
-      words,
-      sendSignature(drafts),
-      context ?? null,
-      topic?.id ?? null,
-      cite?.id ?? null,
-    ]);
     const sentProject = app.project?.id;
     const sentPlace = place;
-    const key = attemptKey(sentProject, sendBox(sentPlace), sig);
-    const sentText = text;
-    const sentKeys = new Set(drafts.map((draft) => draft.key));
+    const about: About = { context: context ?? null, topic: topic?.id, cites: cite?.id };
+    // The same send is the same words and files about the same thing: said of another item or page
+    // it is another one, and at worst it is seen twice, never taken for one that already arrived.
+    const fresh = (said: string, its: FileDraft[]): Part => {
+      const sig = JSON.stringify([
+        said,
+        sendSignature(its),
+        about.context,
+        about.topic ?? null,
+        about.cites ?? null,
+      ]);
+      const key = attemptKey(sentProject, sendBox(sentPlace), sig);
+      return { key, words: said, drafts: its, about, after: newest };
+    };
+    const filesSig = (its: FileDraft[]) => JSON.stringify(sendSignature(its));
+    const among = (keys: readonly string[]) => drafts.filter((each) => keys.includes(each.key));
+    // One whose answer was not heard goes again as it was, under its key, so it is one message
+    // whether it arrived or not; what was written or attached since goes after it, as another.
+    const before = owedFor(
+      project,
+      sentPlace,
+      words,
+      drafts.map((each) => each.key),
+      (keys) => filesSig(among(keys)),
+    );
+    const others = before ? drafts.filter((each) => !before.owed.files.includes(each.key)) : drafts;
+    const more = before !== undefined && (before.rest !== '' || others.length > 0);
+    let parts: Part[] | undefined;
+    if (before && (more || aboutSig(before.owed.about) === aboutSig(about))) {
+      const { owed } = before;
+      const again: Part = {
+        key: owed.key,
+        words: owed.words.trim(),
+        drafts: among(owed.files),
+        about: owed.about,
+        after: owed.after,
+      };
+      // What goes after it is never under its key, even if it reads the same.
+      if (more) dropAttempt(sentProject, sendBox(sentPlace));
+      parts = more ? [again, fresh(before.rest, others)] : [again];
+    }
+    dropOwed(project, sentPlace);
+    parts ??= [fresh(words, drafts)];
     sentAt.current = performance.now();
     setError(null);
-    const files = drafts.map(({ file }) => file);
     // The message stands in the thread and the box is free for the next one as it is pressed; the
     // server's answer only takes its place, or gives everything back.
-    sendOff({
-      key,
-      project,
-      place: sentPlace,
-      words: sentText,
-      files: [...sentKeys],
-      after: newest,
-      message: onItsWay(key, {
-        text: words,
-        files,
-        at: new Date(Date.now() + (app.skew ?? 0)).toISOString(),
-        context,
-        topic: topic?.id,
-        cites: cite?.id,
-      }),
-    });
+    for (const part of parts) {
+      sendOff(
+        {
+          key: part.key,
+          project,
+          place: sentPlace,
+          words: part.words,
+          files: part.drafts.map((each) => each.key),
+          after: part.after,
+          message: onItsWay(part.key, {
+            text: part.words,
+            files: part.drafts.map(({ file }) => file),
+            at: new Date(Date.now() + (app.skew ?? 0)).toISOString(),
+            ...part.about,
+          }),
+        },
+        { sig: filesSig(part.drafts), about: part.about },
+      );
+    }
     setText('');
     setMenu(false);
     onSending?.();
@@ -471,48 +554,69 @@ export function Composer({
     // covered the nav and the composer: it goes away, and a tap on the field brings it back.
     if (touch()) field.current?.blur();
     else field.current?.focus();
+    void deliver(parts, sentProject, sentPlace);
+  };
+
+  const post = async ({ key, words, drafts, about }: Part) => {
     // A file that can no longer be read (moved, deleted, a photo the phone took back) makes the
     // browser refuse the whole send, which reads as the server being down: it is named instead
     // (D-2abb67).
-    unreadableOf(files)
-      .then(async (name) => {
-        if (name !== null) throw new Error(t('hablar.unreadable', { name }));
-        // Marked pictures go drawn over, with their notes; the words go as typed.
-        const marked = await withMarks(drafts);
-        return postMessage(
-          {
-            text: words,
-            files: marked.files,
-            marks: marked.marks,
-            ...(context ? { context } : {}),
-            ...(topic ? { topic: topic.id } : {}),
-            ...(cite ? { cites: cite.id } : {}),
-          },
-          key,
-        );
-      })
-      .catch((failure: unknown) => {
-        // These words and files arrived under this key already, the answer unheard.
-        if (alreadyIn(failure)) return { noteCodes: [] };
-        throw failure;
-      })
-      .then(
-        (sent) => {
-          dropAttempt(sentProject, sendBox(sentPlace));
-          // The message always goes in; what was left out of it (a topic or a quote that is gone, a
-          // joined topic followed) is said, briefly, in Otea's own words.
-          for (const note of sent.noteCodes ?? []) toast({ msg: noteWords(note) });
-          // Only what was sent goes: files added while it was on its way stay, and are the next
-          // send, under a key of their own.
-          setDrafts((now) => now.filter((draft) => !sentKeys.has(draft.key)));
-          sentFiles([...sentKeys]);
-          landed(key, 'id' in sent ? sent : undefined);
-          onSent({ topic: topic?.id, cites: cite?.id });
+    const name = await unreadableOf(drafts.map(({ file }) => file));
+    if (name !== null) throw new Error(t('hablar.unreadable', { name }));
+    // Marked pictures go drawn over, with their notes; the words go as typed.
+    const marked = await withMarks(drafts);
+    const { context, topic, cites } = about;
+    try {
+      const sent = await postMessage(
+        {
+          text: words,
+          files: marked.files,
+          marks: marked.marks,
+          ...(context ? { context } : {}),
+          ...(topic === undefined ? {} : { topic }),
+          ...(cites === undefined ? {} : { cites }),
         },
-        (failure: unknown) => {
-          refused(key, failure instanceof Error ? failure.message : String(failure));
-        },
+        key,
       );
+      // An answer cut off before its body is one not heard.
+      if (!sent) throw new Unheard(unreachable());
+      return sent;
+    } catch (failure) {
+      // These words and files arrived under this key already, the answer unheard.
+      if (alreadyIn(failure)) return { noteCodes: [] };
+      throw failure;
+    }
+  };
+
+  // One after the other: what goes after does not arrive before.
+  const deliver = async (parts: Part[], sentProject: string | undefined, sentPlace: string) => {
+    for (const [index, part] of parts.entries()) {
+      let sent: Awaited<ReturnType<typeof post>>;
+      try {
+        sent = await post(part);
+      } catch (failure) {
+        refused(
+          parts.slice(index).map(({ key }) => ({
+            key,
+            // What never left cannot be there.
+            unheard: key === part.key && failure instanceof Unheard,
+          })),
+          failure instanceof Error ? failure.message : String(failure),
+        );
+        return;
+      }
+      dropAttempt(sentProject, sendBox(sentPlace));
+      // The message always goes in; what was left out of it (a topic or a quote that is gone, a
+      // joined topic followed) is said, briefly, in Otea's own words.
+      for (const note of sent.noteCodes ?? []) toast({ msg: noteWords(note) });
+      // Only what was sent goes: files added while it was on its way stay, and are the next
+      // send, under a key of their own.
+      const sentKeys = new Set(part.drafts.map((each) => each.key));
+      setDrafts((now) => now.filter((draft) => !sentKeys.has(draft.key)));
+      sentFiles([...sentKeys]);
+      landed(part.key, 'id' in sent ? sent : undefined);
+      onSent({ topic: part.about.topic, cites: part.about.cites });
+    }
   };
 
   const submit = voice.sends(send);
@@ -865,6 +969,7 @@ export function Composer({
                   onClick={() => {
                     setError(null);
                     edited();
+                    if (text === '' && drafts.length === 1) dropOwed(project, place);
                     setDrafts((was) => was.filter((each) => each.key !== key));
                   }}
                 >
@@ -949,6 +1054,8 @@ export function Composer({
           onChange={(event) => {
             const next = event.target.value;
             edited();
+            // A box emptied by hand has let go of what was given back to it.
+            if (next === '' && drafts.length === 0) dropOwed(project, place);
             // A «#» ending the words asks for a topic: it goes, and the picker opens over the box.
             if (onTag && !topic && endsWithHash(next) && next.length > text.length) {
               setText(next.replace(/\s?#$/, ''));
