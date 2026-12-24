@@ -37,6 +37,7 @@ import {
   runningProcesses,
 } from '../app/presence.ts';
 import { identityOf, processStartNow, processStartSurely } from '../app/process-start.ts';
+import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
 import { endNoted } from '../app/run-tree.ts';
@@ -55,6 +56,8 @@ import {
   type PlanWindow,
 } from '../core/assistant-link.ts';
 import { OteaError } from '../core/errors.ts';
+import { UNKNOWN } from '../core/profile.ts';
+import { HARNESS } from '../harness/connect.ts';
 import {
   type Began,
   type HarnessConnection,
@@ -63,6 +66,7 @@ import {
 } from '../harness/types.ts';
 import { resetOwed, selectLastMessageId } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
+import { saveStartedOne } from '../store/queries.ts';
 import { composeTurn, type Recorded, recordAnswer, type Turn } from './assistant-turn.ts';
 import { newSession, type SessionMemory } from './direct-words.ts';
 import { type Harnesses, heldEnv } from './harnesses.ts';
@@ -128,8 +132,8 @@ type Running = {
 
 const opening = (lang: string): string =>
   lang === 'es'
-    ? 'Es la primera sesión de este proyecto y todavía no se dijo nada: salúdame ahora. Una línea: quién eres, que leíste el proyecto y escuchas aquí; luego dos frases: Otea sirve también para planificar, porque los agentes investigan, preguntan, proponen y dibujan mientras yo apruebo o devuelvo con comentarios (lo que abre otra ronda); los tableros se pueden cambiar, puede haber varios, y cuando un pedido no encaja en los que hay, ofreces uno que sí. Nunca des la razón a que Otea solo sirva para tareas que ya se tienen.'
-    : 'This is the first session of this project and nothing was said yet: greet me now. One line: who you are, that you read the project and listen here; then two sentences: Otea serves to plan too, because agents research, ask, propose and draw while I approve or send back with comments (which opens another round); boards can be changed and there can be several, and when a request does not fit the boards there are, you offer one that does. Never agree that Otea is only for tasks one already has.';
+    ? 'Es la primera sesión de este proyecto y todavía no se dijo nada: salúdame ahora, sin ejecutar ningún comando. Una línea: quién eres y que escuchas aquí; luego dos frases: Otea sirve también para planificar, porque los agentes investigan, preguntan, proponen y dibujan mientras yo apruebo o devuelvo con comentarios (lo que abre otra ronda); los tableros se pueden cambiar, puede haber varios, y cuando un pedido no encaja en los que hay, ofreces uno que sí. Nunca des la razón a que Otea solo sirva para tareas que ya se tienen.'
+    : 'This is the first session of this project and nothing was said yet: greet me now, and run no command for it. One line: who you are and that you listen here; then two sentences: Otea serves to plan too, because agents research, ask, propose and draw while I approve or send back with comments (which opens another round); boards can be changed and there can be several, and when a request does not fit the boards there are, you offer one that does. Never agree that Otea is only for tasks one already has.';
 
 export class AssistantHost {
   private readonly deps: HostDeps;
@@ -451,6 +455,20 @@ export class AssistantHost {
     }
   }
 
+  // Otea started it and knows what it runs as, so Otea declares its profile: what the connection
+  // says, and `unknown` where it says nothing a profile can hold.
+  private declare(name: string): void {
+    const { harness, model, effort, offers } = linkRecord(this.db);
+    if (harness === undefined) return;
+    const exact = offers?.models.find(({ id }) => id === model)?.exact ?? model;
+    const said = (value: string | undefined) =>
+      value !== undefined && /^\S{1,100}$/.test(value) ? value : UNKNOWN;
+    const profile = { model: said(exact), effort: said(effort) };
+    const given = HARNESS[harness].profile;
+    declareProfile(this.db, { agent: name, channel: 'cli', given, ...profile }, this.clock);
+    saveStartedOne(this.db, name, false);
+  }
+
   private async start(name: string): Promise<boolean> {
     const { project, env, harnesses } = this.deps;
     const record = linkRecord(this.db);
@@ -507,7 +525,7 @@ export class AssistantHost {
       this.below.clear();
       // A resumed session has had the talk; a new one has had nothing.
       if (!began.resumed) this.session = newSession();
-      else this.session.past = true;
+      else Object.assign(this.session, { past: true, listed: true });
       const started = this.startOf(began.pid);
       noteHeldProgram(
         this.db,
@@ -531,6 +549,7 @@ export class AssistantHost {
         program: { pid: began.pid, started: started === undefined ? null : String(started) },
         state: 'ready',
       });
+      this.declare(name);
       this.lastUse = this.now();
       this.deps.changed();
       this.usage();
@@ -648,6 +667,7 @@ export class AssistantHost {
     this.greeted = true;
     this.dropped = [];
     this.session.past = true;
+    if (turn) this.session.listed = true;
     for (const id of turn?.told.seen ?? []) this.session.seen.add(id);
     this.session.topics = turn?.told.topics ?? this.session.topics;
     return true;
@@ -801,7 +821,7 @@ export class AssistantHost {
     const name = assistantName(this.db);
     if (name === undefined) return { message: null, silent: false, dropped: [] };
     // Read when it was handed: what it told the person since settles only what was there then.
-    if (turn) noteAssistantRead(this.db, name, turn.items, () => live.since);
+    if (turn) noteAssistantRead(this.db, name, [...turn.items, ...turn.read], () => live.since);
     const recorded = recordAnswer(project, {
       name,
       wake: turn?.wake ?? { kind: 'landed', text: '' },
@@ -1060,6 +1080,8 @@ export class AssistantHost {
       record.effort !== undefined &&
       !model.efforts.includes(record.effort);
     changeLink(this.db, { ...change, ...(lost ? { effort: null } : {}) });
+    const name = assistantName(this.db);
+    if (name !== undefined) this.declare(name);
     this.deps.changed();
     return this.view();
   }

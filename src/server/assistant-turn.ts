@@ -17,6 +17,7 @@ import { findItem } from '../store/queries.ts';
 import {
   type DirectMessage,
   directMessage,
+  firstPending,
   pastText,
   type SessionMemory,
   type Told,
@@ -41,6 +42,8 @@ export type Turn = {
   commit?: ReadCommit | undefined;
   // The items whose state it was given.
   items: string[];
+  // What of the whole list of what waits it was given, when this turn carries it.
+  read: string[];
   // What the session has had once this is handed.
   told: Told;
 };
@@ -81,10 +84,12 @@ export function composeTurn(
     dropped.length > 0
       ? [`In your last answer these could not be done and were dropped: ${dropped.join(' · ')}`]
       : [];
+  const first = session.listed ? undefined : firstPending(project, name);
+  const read = first?.read ?? [];
   if (wake.kind === 'person_message') {
     let message: DirectMessage | undefined;
     try {
-      message = directMessage(project, { name, wake, pending, session });
+      message = directMessage(project, { name, wake, pending, session, first: first?.text });
     } catch {
       return undefined;
     }
@@ -97,6 +102,7 @@ export function composeTurn(
       answers,
       commit,
       items,
+      read,
       told,
     };
   }
@@ -120,11 +126,13 @@ export function composeTurn(
     wake,
     text: [
       carried.text,
-      ...(pending.count > 0
-        ? [
-            `${pending.count} ${pending.count === 1 ? 'thing waits' : 'things wait'} for me (otea pending lists them).`,
-          ]
-        : []),
+      ...(first !== undefined
+        ? [first.text]
+        : pending.count > 0
+          ? [
+              `${pending.count} ${pending.count === 1 ? 'thing waits' : 'things wait'} for me (otea pending lists them).`,
+            ]
+          : []),
       ...unkept,
       ...past.text,
     ].join('\n'),
@@ -132,6 +140,7 @@ export function composeTurn(
     answers: wake.kind === 'kind_changed' ? [Number(wake.ref)] : [],
     commit: carried.commit,
     items: carried.items,
+    read,
     told: { seen: past.seen, topics: session.topics },
   };
 }

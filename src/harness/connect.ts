@@ -15,6 +15,8 @@ export type Harness = {
   ownPermissions?: boolean;
   // Its own sandbox is opened to the Otea home, for the `otea` commands it runs inside it.
   writesHome?: boolean;
+  // The harness named in the profile Otea declares for the agent it holds.
+  profile: string;
   connect: Connect;
 };
 
@@ -25,21 +27,33 @@ const acpAs =
     acp({ ...input, args: [...args, ...(input.args ?? [])] });
 
 export const HARNESS: Record<HarnessId, Harness> = {
-  claude: { name: 'Claude Code', site: 'https://claude.com/claude-code', connect: claude },
+  claude: {
+    name: 'Claude Code',
+    site: 'https://claude.com/claude-code',
+    profile: 'claude-code',
+    connect: claude,
+  },
   codex: {
     name: 'Codex',
     site: 'https://developers.openai.com/codex/cli',
     untried: true,
     writesHome: true,
+    profile: 'codex',
     connect: codex,
   },
-  agy: { name: 'Antigravity', site: 'https://antigravity.google', connect: acpAs('acp') },
+  agy: {
+    name: 'Antigravity',
+    site: 'https://antigravity.google',
+    profile: 'antigravity',
+    connect: acpAs('acp'),
+  },
   opencode: {
     name: 'OpenCode',
     site: 'https://opencode.ai',
     ownPermissions: true,
+    profile: 'opencode',
     connect: acpAs('acp'),
   },
   // Another one, with the command the person gives.
-  custom: { name: 'ACP', connect: acp },
+  custom: { name: 'ACP', profile: 'acp', connect: acp },
 };

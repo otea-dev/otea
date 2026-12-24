@@ -233,6 +233,7 @@ export const claude: Connect = (input) => {
       const listed: Line[] = said.models ?? [];
       models = listed.map((each: Line) => ({
         id: String(each.value),
+        ...(each.resolvedModel ? { exact: String(each.resolvedModel) } : {}),
         ...described(each, listed),
         efforts: each.supportedEffortLevels ?? [],
       }));

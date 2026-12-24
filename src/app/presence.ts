@@ -229,9 +229,9 @@ export function seeAgent(db: DatabaseSync, sighting: Sighting, now: Clock = syst
   const at = now();
   const known = findAgent(db, sighting.agent);
   const away = known && Date.parse(at) - Date.parse(known.lastSeen) > CLI_SESSION_GAP_MS;
-  if (sighting.newSession || (sighting.channel === 'cli' && away)) {
-    unconfirmProfile(db, sighting.agent);
-  }
+  // The held program's profile is Otea's own declaration: it stands while Otea holds the post.
+  const anew = sighting.newSession || (sighting.channel === 'cli' && away);
+  if (anew && !selectHeldPost(db, sighting.agent)) unconfirmProfile(db, sighting.agent);
   followClient(db, sighting, at);
   const next = harnessAfter(known, sighting);
   const fresh = known && Date.parse(at) - Date.parse(known.lastSeen) < SEEN_PRECISION_MS;

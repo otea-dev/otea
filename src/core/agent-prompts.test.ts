@@ -288,6 +288,23 @@ describe('the assistant text onboards a project with no boards of its own', () =
     },
   );
 
+  // Otea started it and knows what it runs as: a new session runs nothing before its first word.
+  it.each(['en', 'es'] as const)(
+    'asks the program Otea holds to run nothing to begin (%s)',
+    (lang) => {
+      for (const ownBoards of [false, true]) {
+        const facts = { name: 'ana', ownBoards };
+        const direct = rolePrompt('assistant', lang, { ...facts, direct: true });
+
+        expect(direct).not.toContain('otea profile --role assistant');
+        expect(direct).not.toContain('otea whoami --role assistant');
+        expect(direct).not.toContain('otea board --as ana');
+        expect(direct).toContain('--as ana');
+        expect(rolePrompt('assistant', lang, facts)).toContain('otea profile --role assistant');
+      }
+    },
+  );
+
   it.each(['en', 'es'] as const)('says the most agents only when there is one (%s)', (lang) => {
     const without = rolePrompt('assistant', lang, { name: 'ana' });
     for (const direct of [false, true]) {

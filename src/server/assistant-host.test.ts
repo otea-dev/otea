@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madeUpPid } from '../../test/made-up-pids.ts';
 import {
+  assistantName,
   assistantStatus,
   assistantWake,
   declareAssistant,
@@ -13,6 +14,7 @@ import { messagesText, sayAsAssistant } from '../app/conversation.ts';
 import { listDevices, pairDevice } from '../app/devices.ts';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
+import { handoffItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import {
   beatProcess,
@@ -33,6 +35,7 @@ import type {
   LiveEvent,
 } from '../core/assistant-link.ts';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
+import { creatures } from '../core/board/testing.ts';
 import type { Message } from '../core/conversation.ts';
 import { DEFAULT_PREFS, GATHER_MS, Planner } from '../core/notify/planner.ts';
 import { assistantSignalsOf } from '../core/notify/signals.ts';
@@ -46,7 +49,7 @@ import {
   type Picture,
 } from '../harness/types.ts';
 import { deleteMessage, selectLatestUnanswered, selectOwed } from '../store/conversation.ts';
-import { insertProjectIdentity } from '../store/queries.ts';
+import { findProfile, insertEvidence, insertProjectIdentity } from '../store/queries.ts';
 import { REST_AFTER_MS } from './assistant-host.ts';
 import type { Harnesses } from './harnesses.ts';
 import { createServer, type OteaServer } from './server.ts';
@@ -94,7 +97,7 @@ class FakeAgent implements HarnessConnection {
       pid: this.pid,
       version: '1.0.0',
       models: [
-        { id: 'm', name: 'M', efforts: ['low', 'high'] },
+        { id: 'm', exact: 'model-m-1', name: 'M', efforts: ['low', 'high'] },
         { id: 'small', name: 'Small', efforts: ['low'] },
       ],
       model: 'm',
@@ -424,6 +427,99 @@ describe('the assistant Otea holds', () => {
     expect(shown.join('')).toBe('I will look at the list.\n\nNothing is left.');
     expect(live.events.filter((each) => each.type === 'done')).toHaveLength(1);
     await live.leave();
+  });
+
+  // Items that reached the person's review, each with the signal that would wake the assistant.
+  const inReview = (titles: string[]) => {
+    publishAs(project, creatures(), 'bcri', clock);
+    return titles.map((title) => {
+      const { id } = createItem(
+        project,
+        {
+          collection: 'Criaturas',
+          title,
+          fields: { fdesc: 'Lenta' },
+          actor: { kind: 'human', name: 'fede' },
+        },
+        clock,
+      );
+      insertEvidence(project.db, {
+        itemId: id,
+        role: 'after',
+        module: 'eart',
+        kind: 'image',
+        filename: 'a.png',
+        contentType: 'image/png',
+        size: 1,
+        sha256: 'a'.repeat(64),
+        caption: null,
+        createdAt: clock(),
+        actor: { kind: 'agent', name: 'quill' },
+        channel: 'cli',
+      });
+      const quill = { kind: 'agent' as const, name: 'quill' };
+      handoffItem(project, { id, actor: quill, channel: 'cli' }, clock);
+      return id;
+    });
+  };
+  const settled = (id: string) =>
+    (
+      project.db
+        .prepare('SELECT acked_at FROM assistant_signals WHERE ref = ? ORDER BY id DESC')
+        .get(id) as { acked_at: string | null }
+    ).acked_at !== null;
+
+  it('declares the profile it runs from the connection, and again when the person changes it', async () => {
+    await greeted();
+    const profile = () => findProfile(project.db, assistantName(project.db) as string);
+
+    expect(profile()).toEqual({
+      profile: { harness: 'claude-code', model: 'model-m-1', effort: 'unknown' },
+      confirmed: true,
+    });
+    await call('/assistant/link/set', { body: { effort: 'high' } });
+    expect(profile()?.profile.effort).toBe('high');
+    await call('/assistant/link/set', { body: { model: 'small' } });
+    expect(profile()?.profile).toEqual({
+      harness: 'claude-code',
+      model: 'small',
+      effort: 'unknown',
+    });
+    // Its own command after an idle hour is the same session: what Otea declared still stands.
+    world.offset += 2 * 60 * 60_000;
+    seeAgent(project.db, { agent: assistantName(project.db) as string, channel: 'cli' }, clock);
+    expect(profile()?.confirmed).toBe(true);
+  });
+
+  it('gives a new session what waits, and settles by telling only what it was given', async () => {
+    await connect();
+    const [frog] = inReview(['Frog']) as [string];
+    await post('Hello');
+    expect(handed()).toContain(`${frog} «Frog» waits for their review`);
+    await answer(`The frog waits for you.\n@otea links ${frog}`);
+
+    expect(settled(frog)).toBe(true);
+    await host().tick();
+    expect(agent().sent).toHaveLength(1);
+    // Once given, it is not given again.
+    await post('And?');
+    expect(handed()).not.toContain('waits for their review');
+  });
+
+  it('counts as read none of what did not fit in the first turn', async () => {
+    await connect();
+    const ids = inReview(
+      Array.from({ length: 40 }, (_, n) => `A creature ${n} ${'long '.repeat(20)}`),
+    );
+    const [first, last] = [ids[0] as string, ids.at(-1) as string];
+    await post('Hello');
+    expect(handed()).toContain(`${first} «`);
+    expect(handed()).not.toContain(`${last} «`);
+    expect(handed()).toContain('otea pending');
+    await answer(`Many wait.\n@otea links ${first}, ${last}`);
+
+    expect(settled(first)).toBe(true);
+    expect(settled(last)).toBe(false);
   });
 
   it('hands over together what arrived while it worked, and one reply answers them all', async () => {

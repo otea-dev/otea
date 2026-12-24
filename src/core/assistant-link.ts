@@ -32,6 +32,8 @@ export const isPermission = (value: unknown): value is Permission =>
 
 export type LinkModel = {
   id: string;
+  // The exact model the id stands for, where the harness offers it under another name.
+  exact?: string;
   name: string;
   about?: string;
   // The efforts this model takes, from less to more; none when it has none to choose.
