@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COPY_MARK, markOf } from '../app/copy.ts';
+import { evidenceFile } from '../app/evidence.ts';
 import { sendBackItem } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
+import { diffFilesOff } from '../server/diff-files.ts';
 import { selectEvents } from '../store/queries.ts';
 import { handoffOneWorld } from './testing-handoff-one.ts';
 
@@ -61,17 +63,69 @@ describe('the diff of a hand-in is kept once', () => {
     expect(told.every(({ actor }) => actor.kind === 'otea')).toBe(true);
   }, 180_000);
 
-  it('leaves one diff too after the base was merged into the branch', async () => {
-    const id = await item('merged');
-    // The copy is noted as one Otea made is, with the commit it began at.
-    const began = git('rev-parse', 'HEAD');
+  // The copy noted as one Otea made is, with the commit it began at.
+  const noteCopy = (id: string, branch: string) =>
     writeFileSync(
       markOf(here(), COPY_MARK) as string,
-      `${JSON.stringify({ id, branch: 'cambio/merged', base: 'main', baseCommit: began })}\n`,
+      `${JSON.stringify({ id, branch, base: 'main', baseCommit: git('rev-parse', 'HEAD') })}\n`,
     );
+  // The person's own checkout, on main.
+  const main = (...args: string[]) =>
+    execFileSync('git', args, { cwd: world.repo.dir, stdio: 'pipe', windowsHide: true });
+  const commit = (file: string) => {
+    write(file, `${file}\n`);
+    git('add', file);
+    git('commit', '-q', '-m', file);
+  };
+  // What `--commit` attached holds every file, and the page warns that it is not what Otea found.
+  const holdsAllAndWarns = async (id: string, ...files: string[]) => {
+    const [mine, theirs] = diffsOf(id);
+    expect(diffsOf(id)).toHaveLength(2);
+    expect([mine?.filename, theirs?.actor.kind]).toEqual(['changes.diff', 'otea']);
+    const project = openProject(world.repo.dir);
+    try {
+      const text = readFileSync(evidenceFile(project.dataDir, mine?.sha256 ?? ''), 'utf8');
+      for (const file of files) expect(text).toContain(`+++ b/${file}`);
+      expect(await diffFilesOff(project, id)).not.toBeNull();
+    } finally {
+      project.db.close();
+    }
+  };
+
+  it('holds the whole branch when the person’s local base holds part of it, and it warns', async () => {
+    const id = await item('tried');
+    noteCopy(id, 'cambio/tried');
+    commit('first.txt');
+    // Merged into their main to try it, and not pushed.
+    main('merge', '-q', '--ff-only', 'cambio/tried');
+    write('second.txt', 'second\n');
+
+    const done = await one(id);
+
+    expect(done.code, `${done.out}${done.err}`).toBe(0);
+    await holdsAllAndWarns(id, 'first.txt', 'second.txt');
+  }, 180_000);
+
+  it('holds it too when that merge of the person’s was then merged back into the branch', async () => {
+    const id = await item('back');
+    noteCopy(id, 'cambio/back');
+    commit('first.txt');
+    main('merge', '-q', '--no-ff', '--no-edit', 'cambio/back');
+    commit('second.txt');
+    git('merge', '-q', '--no-edit', 'main');
+    write('third.txt', 'third\n');
+
+    const done = await one(id);
+
+    expect(done.code, `${done.out}${done.err}`).toBe(0);
+    await holdsAllAndWarns(id, 'first.txt', 'second.txt', 'third.txt');
+  }, 180_000);
+
+  it('leaves one diff too after the base was merged into the branch', async () => {
+    const id = await item('merged');
+    noteCopy(id, 'cambio/merged');
+    commit('mine.txt');
     // Somebody else's work lands on main, and the branch takes it in.
-    const main = (...args: string[]) =>
-      execFileSync('git', args, { cwd: world.repo.dir, stdio: 'pipe', windowsHide: true });
     writeFileSync(join(world.repo.dir, 'theirs.txt'), 'theirs\n');
     main('add', 'theirs.txt');
     main('commit', '-q', '-m', 'theirs');

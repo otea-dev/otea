@@ -263,13 +263,10 @@ describe('otea handoff --commit: one command', () => {
         encoding: 'utf8',
       });
       write(`.otea/tmp/${id}/changes.diff`, bytes);
-      await ok(
-        'attach',
-        id,
-        `.otea/tmp/${id}/changes.diff`,
-        '--caption',
-        'git diff main...cambio/killed-between, as Otea computed it',
-      );
+      // Under the words the command itself wrote: with others it would not be the same file again.
+      const written = evidenceOf(id).find(({ filename }) => filename === 'changes.diff')?.caption;
+      expect(written).toBe('git diff origin/main...cambio/killed-between, as Otea computed it');
+      await ok('attach', id, `.otea/tmp/${id}/changes.diff`, '--caption', written as string);
       expect(evidenceOf(id).filter(({ filename }) => filename === 'changes.diff')).toHaveLength(2);
 
       const again = await one(id);

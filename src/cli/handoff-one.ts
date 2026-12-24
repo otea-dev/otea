@@ -885,20 +885,37 @@ async function paperwork(
   // is already there (a run killed between the two left both: the next run finds the same bytes).
   if (guard && copy !== undefined) {
     const name = branch === '' ? given : branch;
-    // Measured as the review's own diff is (`nearestBase`): the base as it stands nearest to the
-    // branch, so a base merged into it since is not in the diff and the two are the same bytes. Where
-    // that finds no commit of the branch's own, from the commit its copy began at.
-    const near = base && name !== '' ? await nearestBase(copy, name, base) : undefined;
+    // Measured as the review's own diff is (`nearestBase`), so a base merged into the branch since is
+    // not in the diff and the two are the same bytes; but only when that base holds none of the
+    // branch's own commits. One it does (round 1 merged into the local base to try it, a ref moved)
+    // would leave them out of both diffs, which would agree: then from the commit the copy began at,
+    // so the two differ and the page warns. A copy with no such note: from the remote's base.
     const began = readCopyMark(copy)?.baseCommit;
+    const near = began && base && name !== '' ? await nearestBase(copy, name, base) : undefined;
+    // The commits of the branch's own line, since its copy began, that `from` does not hold.
+    const own = (from?: string) =>
+      git(
+        copy,
+        'rev-list',
+        '--count',
+        '--first-parent',
+        name,
+        `^${began}`,
+        ...(from ? [`^${from}`] : []),
+      ).trim();
     const bases = [
       ...(began ? [began] : []),
-      ...(base ? [base, `origin/${base}`] : []),
+      ...(base ? [`origin/${base}`, base] : []),
       'origin/HEAD',
       'main',
       'master',
     ];
     const over =
-      near && near.count > 0 ? near : name === '' ? undefined : commitsOver(copy, name, bases);
+      near && near.count > 0 && own(near.base) === own()
+        ? near
+        : name === ''
+          ? undefined
+          : commitsOver(copy, name, bases);
     if (over && over.count > 0) {
       let file = '';
       const shown = /^[0-9a-f]{40}$/.test(over.base) ? over.base.slice(0, 12) : over.base;
