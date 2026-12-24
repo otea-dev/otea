@@ -349,6 +349,21 @@ describe('what the person sends', () => {
     expect(rows(again).slice(0, 3)).toEqual(['Limpia los logs', 'a: answer', 'Otra cosa']);
   });
 
+  it('is answered by the record as soon as the turn ends, with no news of a change', async () => {
+    thread = [message({ id: 1, author: 'person', text: 'Limpia los logs' })];
+    const root = await open();
+    await begin([1]);
+    await say({ type: 'text', turn: 't1', text: 'Los limpié.' });
+    thread = [
+      ...thread,
+      message({ id: 2, author: 'assistant', text: 'Los limpié.', replyTo: 1, root: 1, at: at(50) }),
+    ];
+    await say({ type: 'done', turn: 't1', message: 2 });
+    await settle();
+
+    expect(rows(root)).toEqual(['Limpia los logs', 'a: answer']);
+  });
+
   it('keeps the answer where it was when the next turn begins before the thread has it', async () => {
     thread = [message({ id: 1, author: 'person', text: 'Limpia los logs' })];
     const root = await open();
