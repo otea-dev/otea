@@ -7,8 +7,8 @@
     "notTranslated": "Esta página no está traducida"
   },
 
-  "meta.title": "Otea: tus agentes trabajan y tú lo revisas todo en un mismo lugar",
-  "meta.description": "Pide algo con tus palabras, mira cada entrega con lo que necesitas para decidir y apruébala o devuélvela. Gratis y de código abierto, se ejecuta en tu computadora.",
+  "meta.title": "Otea: revisa el trabajo de tus agentes de IA en un mismo lugar",
+  "meta.description": "Pide algo con tus palabras, mira cada entrega con lo que necesitas para decidir y apruébala o devuélvela. Gratis, de código abierto y en tu computadora.",
   "skip": "Ir a instalar",
   "skipContent": "Saltar al contenido",
 
@@ -162,8 +162,10 @@
 
   "dg": {
     "title": "Diagramas",
-    "guidePageTitle": "Guía para agentes",
-    "playTitle": "Probar diagramas · Otea",
+    "pageTitle": "Diagramas para agentes de IA, gratis y sin registro · Otea",
+    "guidePageTitle": "Guía para que tu agente de IA haga diagramas",
+    "guideDescription": "El formato de los diagramas de Otea en un texto corto: cópialo, pégalo en tu agente y pídele el dibujo. Con ejemplos y qué comprobar antes de entregar.",
+    "playTitle": "Editor de diagramas en el navegador · Otea",
     "playDescription": "Dibuja un diagrama en el navegador, abre el archivo de tu agente y llévatelo como imagen, video o Mermaid. No se sube nada.",
     "skip": "Ir al contenido",
     "open": "Abrir Diagramas",

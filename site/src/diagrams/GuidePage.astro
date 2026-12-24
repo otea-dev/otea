@@ -19,7 +19,7 @@ const { values, copy, fill } = diagramWords(lang);
   lang={lang}
   paths={paths.guide}
   title={`${words[lang].dg.guidePageTitle} · Otea`}
-  description={words[lang].dg.lede}
+  description={words[lang].dg.guideDescription}
   skip={{ href: '#main', text: values.skip as string, class: 'dg-skip' }}
 >
   <main id="main" class="wrap dg-read"><Fragment set:html={fill(template)} /></main>
