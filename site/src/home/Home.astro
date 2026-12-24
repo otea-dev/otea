@@ -7,7 +7,7 @@ import './home.css';
 import italic from '../fonts/newsreader-italic.woff2?url';
 import serif from '../fonts/newsreader-normal.woff2?url';
 import sans from '../fonts/schibsted-grotesk.woff2?url';
-import { base, type Lang, words } from '../i18n';
+import { base, type Lang, releases, repo, words } from '../i18n';
 import Page from '../layouts/Page.astro';
 import geometry from './generated/geometry.json';
 import pictures from './generated/pictures.json';
@@ -40,6 +40,23 @@ const data = JSON.stringify({
   PICS: table.pictures,
   GEO: (geometry as unknown as Record<Lang, unknown>)[table.source],
 }).replaceAll('<', '\\u003c');
+// what Otea is, in the words a search engine reads (schema.org)
+const app = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Otea',
+  description: w['meta.description'],
+  url: new URL(base[lang], Astro.site),
+  image: new URL(`/preview-${lang}.jpg`, Astro.site),
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Windows, macOS, Linux',
+  inLanguage: ['es', 'en'],
+  license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+  downloadUrl: releases,
+  sameAs: [repo, 'https://www.npmjs.com/package/@otea/cli'],
+}).replaceAll('<', '\\u003c');
 ---
 
 <Page
@@ -55,6 +72,7 @@ const data = JSON.stringify({
       <link slot="head" rel="preload" as="font" type="font/woff2" crossorigin href={font} />
     ))
   }
+  <script slot="head" is:inline type="application/ld+json" set:html={app} />
   <!-- how the scenes stand, said before the first paint: otherwise a phone lays them all on one screen,
        fetches every picture at once and shows the first one only when they are all in -->
   <script is:inline>

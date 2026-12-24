@@ -12,6 +12,9 @@ export const base: Record<Lang, string> = { es: '/', en: '/en/' };
 export const docsBase: Record<Lang, string> = { es: '/docs/', en: '/en/docs/' };
 export const diagramsBase: Record<Lang, string> = { es: '/diagramas/', en: '/en/diagrams/' };
 
+/** The language as a share card names it. */
+export const locale: Record<Lang, string> = { es: 'es_ES', en: 'en_US' };
+
 export const other = (lang: Lang): Lang => (lang === 'es' ? 'en' : 'es');
 
 export const repo = 'https://github.com/otea-dev/otea';

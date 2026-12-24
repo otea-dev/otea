@@ -7,7 +7,8 @@ import '@fontsource-variable/newsreader/opsz-italic.css';
 import '@fontsource-variable/schibsted-grotesk/wght.css';
 import '@fontsource/dm-mono/400.css';
 import '@fontsource/dm-mono/500.css';
-import { type Lang, langs, words } from '../i18n';
+import SeoHead from '../components/SeoHead.astro';
+import { type Lang, words } from '../i18n';
 import { paths } from './values';
 
 interface Props {
@@ -15,9 +16,6 @@ interface Props {
 }
 
 const { lang } = Astro.props;
-const site = Astro.site ?? new URL('https://otea.lartweib.com');
-const canonical = new URL(paths.play[lang], site);
-const preview = new URL(`/preview-${lang}.jpg`, site);
 const title = words[lang].dg.playTitle;
 const description = words[lang].dg.playDescription;
 const policy = [
@@ -40,21 +38,10 @@ const policy = [
     <meta http-equiv="Content-Security-Policy" content={policy} />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <link rel="icon" type="image/svg+xml" href="/otea.svg" />
-    <link rel="canonical" href={canonical} />
-    {langs.map((l) => <link rel="alternate" hreflang={l} href={new URL(paths.play[l], site)} />)}
-    <link rel="alternate" hreflang="x-default" href={new URL(paths.play.es, site)} />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:locale" content={lang} />
-    <meta property="og:image" content={preview} />
-    <meta name="twitter:card" content="summary_large_image" />
+    <SeoHead lang={lang} paths={paths.play} title={title} description={description} />
   </head>
   <body>
+    <h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">{title.split(' · ')[0]}</h1>
     <noscript><p style="font: 16px/1.5 system-ui; padding: 24px">{description}</p></noscript>
     <div id="root"></div>
   </body>

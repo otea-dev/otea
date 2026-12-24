@@ -13,6 +13,7 @@
     "preview": "astro preview",
     "check:links": "node scripts/check-links.mjs dist --route / --route /en/ --route /docs/ --route /en/docs/ --route /docs/getting-started/ --route /en/docs/getting-started/ --route /privacidad/ --route /en/privacy/ --route /diagramas/ --route /en/diagrams/ --route /diagramas/guia/ --route /en/diagrams/guide/ --route /diagramas/probar/ --route /en/diagrams/try/",
     "check:docs": "node scripts/check-docs.mjs dist",
+    "check:seo": "node scripts/check-seo.mjs dist",
     "docs:es": "node scripts/translations.mjs",
     "pictures": "node scripts/home-pictures.mjs",
     "readme:loop": "node scripts/readme-loop.mjs",
@@ -22,6 +23,7 @@
     "test:e2e": "node --test --test-concurrency=1 --test-timeout=120000 \"e2e/*.e2e.mjs\""
   },
   "dependencies": {
+    "@astrojs/sitemap": "3.7.7",
     "@astrojs/starlight": "0.43.2",
     "@dagrejs/dagre": "3.1.5",
     "@fontsource-variable/newsreader": "5.3.0",
