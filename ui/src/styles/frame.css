@@ -36,7 +36,11 @@
   min-width: 0;
   border-left: 1px solid var(--rule);
   background-color: var(--ground);
-  background-image: radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.15px);
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--ground-dot, var(--dot)) 0.9px,
+    transparent 1.15px
+  );
   background-size: 22px 22px;
   background-position: -1px -1px;
 }

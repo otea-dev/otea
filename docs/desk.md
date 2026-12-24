@@ -37,6 +37,10 @@ A press drags your lane across, over the conversation, and takes your messages a
 
 The choice is kept on each device (in the browser's storage under `otea.lanes`; the server never sees it). A device that has never chosen starts with the lanes apart, except one whose conversation already has messages: it keeps the lanes together until its person presses the button. The assistant's side panel follows the same choice, at once; the button itself is in the Assistant view.
 
+### A plain background
+
+Otea stands on a ground of small dots. If you read better with nothing behind the words, choose **Plain** in **Preferences › Appearance › background**: the dots go from every view, the diagrams' canvas and the reader of files included, and **Dotted** brings them back. Each device keeps its own choice (`otea.ground` in the browser's storage), on the desk and on the phone.
+
 ### The scroll bar
 
 Where a view or a panel scrolls, the desk draws its own bar: seven of the ground's dots at the edge, the one that stands for where you are clear and its neighbours half, the first at the very top and the last at the very end. It shows when you scroll (the wheel, a touch, the keys that scroll) and about a second and a half after, or when the pointer goes to the edge, and you can drag it: in the conversation it says the day of what is at the top while you hold it. It never shows for a scroll the page makes itself (a link that goes to a turn, a message that arrives). Underneath, the box scrolls as ever (wheel, touch, keyboard, a screen reader, find in page); only its native bar is hidden, and its room stays. A page that opens with more below than it shows (a view, the page of an item, a drawer) wakes the bar for a moment, so a bar that is not there never hides that there is more; the conversation fades its top edge instead. With the system's forced colours the native bar comes back and the dots go.

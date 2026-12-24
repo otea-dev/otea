@@ -10,6 +10,7 @@ import { currentProjectId, homeTarget, rememberProject } from './base.ts';
 import { PageBoundary } from './components/PageBoundary.tsx';
 import { PairScreen } from './components/PairScreen.tsx';
 import { holdsWords } from './components/review/unsent.ts';
+import { applyGround } from './ground.ts';
 import { startLanguage } from './i18n/i18n.ts';
 import { sweepKept, wipeIfUnpaired } from './kept-device.ts';
 import { trackModality } from './kit/input-modality.ts';
@@ -96,6 +97,7 @@ import { applyChoice, loadChoice } from './theme-dom.ts';
 watchProjectSwitch();
 applyChoice(loadChoice());
 applyMotionPref();
+applyGround();
 startLanguage();
 // The focus never drops to the page's body when the control that held it goes (a question
 // answered, a move made, a notice closed).

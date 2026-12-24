@@ -69,8 +69,8 @@
   min-width: 0;
   overflow: hidden;
   background:
-    radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.2px) var(--px, 0)
-    var(--py, 0) / 22px 22px,
+    radial-gradient(circle at 1px 1px, var(--ground-dot, var(--dot)) 0.9px, transparent 1.2px)
+    var(--px, 0) var(--py, 0) / 22px 22px,
     var(--vw-ground);
 }
 .vw-layer {

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { fetchProjectLanguage, postProjectLanguage } from '../api.ts';
 import { useApp } from '../app/context.tsx';
+import { type Ground, groundPref, setGround } from '../ground.ts';
 import { isStandalone } from '../home-screen.ts';
 import {
   browserLanguage,
@@ -31,7 +32,7 @@ import { useMedia } from './use-media.ts';
 // line leads from the button's centre), left aligned with the rail; on a phone the same pop pinned
 // 12 px from the sides and the bottom: theme (the feathered circle), motion (with its note that
 // swaps in place) and language (only the interface is translated), then the way to the rest. The
-// rest is the Preferences page (PreferencesView): the same three, then notifications (Avisos),
+// rest is the Preferences page (PreferencesView): the same three and the ground, then notifications (Avisos),
 // the window of the desktop app, the app's install, the session and the server. The handoff is
 // not a choice: it always folds (Plegar).
 
@@ -103,9 +104,33 @@ function ProjectLanguage() {
   );
 }
 
+// Dotted or plain: the ground behind the words, for who reads better with nothing there.
+function GroundChoice() {
+  const [ground, set] = useState<Ground>(groundPref);
+  return (
+    <Group label={t('prefs.ground')}>
+      <Seg<Ground>
+        well
+        label={t('prefs.ground')}
+        value={ground}
+        options={[
+          { value: 'dotted', label: t('prefs.groundDotted') },
+          { value: 'plain', label: t('prefs.groundPlain') },
+        ]}
+        onChange={(next) => {
+          setGround(next);
+          set(next);
+        }}
+      />
+      <p className="gnote">{t('prefs.groundNote')}</p>
+    </Group>
+  );
+}
+
 // The three quick choices, as the pop and the page both show them: each a segment and what it
 // does. Each reads and writes its own store, so either place is always right.
-export function QuickPrefs() {
+// `whole`: the page's, which has the ground too.
+export function QuickPrefs({ whole = false }: { whole?: boolean }) {
   const systemReduced = useMedia(REDUCE);
   const [theme, setTheme] = useState<ThemeChoice>(loadChoice);
   const [motion, setMotion] = useState<MotionPref>(motionPref);
@@ -127,6 +152,7 @@ export function QuickPrefs() {
           }}
         />
       </Group>
+      {whole ? <GroundChoice /> : null}
       <Group label={t('prefs.motion')}>
         <Seg<MotionPref>
           well

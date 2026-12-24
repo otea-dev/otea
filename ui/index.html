@@ -16,11 +16,12 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Otea" />
     <title>Otea</title>
-    <!-- This browser's Motion choice before the first frame, for the change of project's cord. -->
+    <!-- This browser's Motion and Background choices before the first frame. -->
     <script>
       try {
         const motion = localStorage.getItem('otea.motion');
         if (motion === 'reduced' || motion === 'full') document.documentElement.dataset.motion = motion;
+        if (localStorage.getItem('otea.ground') === 'plain') document.documentElement.dataset.ground = 'plain';
       } catch {}
     </script>
   </head>
