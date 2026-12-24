@@ -708,6 +708,8 @@ export function watchOwner(
     early = false,
     watchSession = false,
     other = differentProcess,
+    platform = process.platform,
+    now = Date.now,
   }: {
     list?: (signal: AbortSignal) => Promise<ProcessTable | undefined>;
     alive?: (pid: number) => boolean;
@@ -719,6 +721,9 @@ export function watchOwner(
     // as soon as that process is gone, or is another process that took its id. For a wait of hours.
     watchSession?: boolean;
     other?: (pid: number, started: number | null) => boolean;
+    // The system and the clock (epoch ms) that judge whether the starter's id was taken.
+    platform?: NodeJS.Platform;
+    now?: () => number;
   } = {},
 ): OwnerWatch {
   // The parent the process started under, not the one it has when this runs: a shell that ended
@@ -739,16 +744,26 @@ export function watchOwner(
   // The session once it is verified: its id and when it started.
   let session: { pid: number; started: number } | undefined;
   let sessionChecks = 0;
+  // Whether the process listed under the starter's id took it after the starter ended. The id
+  // answers, so the check by id alone would wait on that process for as long as it runs. Windows
+  // only: elsewhere an orphan gets another parent, which ownerGone sees. It began after this one and
+  // not after the listing was read: a clock set back before this command started leaves a living
+  // parent with a start in the future. Both are whole milliseconds, and the listing takes longer to
+  // come back than the two clocks differ by. What remains: a step back so small that the parent's
+  // start falls between this command's start and the listing reads as a reuse.
+  const startIdTaken = (rows: readonly ProcessRow[]) => {
+    if (platform !== 'win32' || start <= 1) return false;
+    const own = rows.find((row) => row.pid === process.pid)?.started;
+    const taken = rows.find((row) => row.pid === start)?.started;
+    return own !== undefined && taken !== undefined && taken > own && taken <= now();
+  };
   const look = () => {
     if (listed) return;
     listed = true;
     void list(listing.signal).then((listed) => {
       const table = listed && { ...listed, rows: withoutTakenStarter(listed.rows, start) };
       if (table) chain = ownerChain(table.rows, start, table.complete);
-      // A process listed under the starter's id that cannot be the starter: that one ended and its
-      // id was handed out again. The id answers, so the check by id alone would wait on the other
-      // process for as long as it runs.
-      if (table && table.rows.length < listed.rows.length) {
+      if (listed && startIdTaken(listed.rows)) {
         orphaned = true;
         controller.abort();
       }
