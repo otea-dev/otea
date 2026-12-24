@@ -1,0 +1,42 @@
+{
+  "version": "0.30.0",
+  "date": "2026-12-24",
+  "en": {
+    "title": "Your files wait for you",
+    "news": [
+      {
+        "title": "Your files are still there after a reload",
+        "text": "Files you picked and have not sent yet come back with their notes (up to 100 MB), for the assistant, a new item and the phone’s capture. In a new item and the capture, what you wrote and chose comes back too."
+      },
+      {
+        "title": "Large files without the weight",
+        "text": "Attaching several large files takes far less memory, and a task with many diagrams loads much less each time it changes."
+      }
+    ],
+    "fixes": [
+      "An assistant or an agent whose program you closed no longer goes on reading as connected.",
+      "A task Otea added to your project says that Otea closed it, not you.",
+      "On the phone, nothing shows under the buttons that judge each file; the same for Create in a new item.",
+      "Deleting a project takes only that project’s things from this browser."
+    ]
+  },
+  "es": {
+    "title": "Tus archivos te esperan",
+    "news": [
+      {
+        "title": "Tus archivos siguen ahí al recargar",
+        "text": "Los archivos que elegiste y todavía no enviaste vuelven con sus notas (hasta 100 MB), para el asistente, un ítem nuevo y la captura del teléfono. En el ítem nuevo y la captura vuelve también lo que escribiste y elegiste."
+      },
+      {
+        "title": "Archivos grandes, sin peso de más",
+        "text": "Adjuntar varios archivos grandes usa mucha menos memoria, y una tarea con muchos diagramas descarga mucho menos cada vez que cambia."
+      }
+    ],
+    "fixes": [
+      "Un asistente o un agente cuyo programa cerraste ya no sigue apareciendo como conectado.",
+      "Una tarea que Otea agregó a tu proyecto dice que la cerró Otea, no tú.",
+      "En el teléfono ya no se ve nada debajo de los botones para juzgar cada archivo; lo mismo con Crear en un ítem nuevo.",
+      "Borrar un proyecto quita de este navegador solo lo de ese proyecto."
+    ]
+  }
+}
