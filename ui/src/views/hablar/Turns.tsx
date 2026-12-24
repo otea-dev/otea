@@ -40,7 +40,7 @@ import { MenuItem, MenuLabel, Pop } from '../../kit/index.ts';
 import { drawIn } from '../../lanes/draw-in.ts';
 import { lightMarkup } from '../../lanes/light.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
-import { settleLive, useLiveHead } from '../../live.ts';
+import { settleLive, useLiveHead, useLiveLeft } from '../../live.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { useTopicTools } from '../../topics.ts';
@@ -82,7 +82,8 @@ function useFresh(keys: readonly string[]): (key: string) => boolean {
 
 // A message comes out of its node: its body unfolds from the lane, the node grows. Reduced motion:
 // a 160 ms crossfade in place.
-function unfold(body: HTMLElement | null, node: Element | null) {
+// `delay`: the node grows first; what the person just sent shows at once.
+function unfold(body: HTMLElement | null, node: Element | null, delay = 140) {
   if (!body) return;
   if (reduced()) {
     body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: C.drift });
@@ -93,7 +94,7 @@ function unfold(body: HTMLElement | null, node: Element | null) {
       { opacity: 0, transform: 'translateX(-12px) scale(0.97)', filter: 'blur(1px)' },
       { opacity: 1, transform: 'none', filter: 'blur(0px)' },
     ],
-    { duration: 480, delay: 140, easing: C.glide, fill: 'backwards' },
+    { duration: 480, delay, easing: C.glide, fill: 'backwards' },
   );
   node?.animate(
     [
@@ -141,6 +142,8 @@ type RowProps = {
   leaving?: boolean;
   // The answer that takes the place of the hollow drawn for it.
   landed?: boolean;
+  // The person's own, just sent: it shows with no wait.
+  atOnce?: boolean;
   className?: string | undefined;
   children: ReactNode;
 };
@@ -174,6 +177,7 @@ function Row({
   busy = false,
   leaving = false,
   landed = false,
+  atOnce = false,
   className,
   children,
 }: RowProps) {
@@ -188,7 +192,7 @@ function Row({
       style={{ '--x': `${lane === 'assistant' ? X_ASSISTANT : X_YOU}px` } as CSSProperties}
     >
       {lane === 'assistant' ? <AssistantNode busy={busy} /> : <NodeGlyph look="yours" />}
-      <Body key={bodyKey} fresh={fresh} landed={landed}>
+      <Body key={bodyKey} fresh={fresh} landed={landed} atOnce={atOnce}>
         {children}
       </Body>
     </div>
@@ -212,10 +216,12 @@ function land(body: HTMLElement | null) {
 function Body({
   fresh,
   landed,
+  atOnce,
   children,
 }: {
   fresh: boolean;
   landed: boolean;
+  atOnce: boolean;
   children: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -225,7 +231,10 @@ function Body({
   useLayoutEffect(() => {
     if (!fresh) return;
     if (fromHollow) land(body.current);
-    else unfold(body.current, body.current?.parentElement?.querySelector('.nd') ?? null);
+    else {
+      const node = body.current?.parentElement?.querySelector('.nd') ?? null;
+      unfold(body.current, node, atOnce ? 0 : undefined);
+    }
   }, []);
   return (
     <div className={fromHollow ? 'hb-body hb-landed' : 'hb-body'} ref={body}>
@@ -708,7 +717,12 @@ function Entry({
   if (row.type === 'person') {
     const first = turn.person[0]?.id === message.id;
     body = (
-      <Row lane="you" bodyKey={`m${nameOf(message)}`} fresh={fresh(`m${nameOf(message)}`)}>
+      <Row
+        lane="you"
+        bodyKey={`m${nameOf(message)}`}
+        fresh={fresh(`m${nameOf(message)}`)}
+        atOnce={message.sending === true}
+      >
         <PersonMessage message={message} now={now} extra={first ? label : null} />
       </Row>
     );
@@ -1027,7 +1041,9 @@ export function Turns({
   );
   const isFresh = useFresh(keys);
   // What took the live row's place is not new: it does not unfold again.
-  const fresh = (key: string) => key !== `r${taken.current}` && isFresh(key);
+  const left = useLiveLeft();
+  const fresh = (key: string) =>
+    key !== `r${taken.current}` && key !== `r${left?.message}` && isFresh(key);
   // The turn whose hollow is on the page, as the last commit left it: read while this one draws.
   const holding = thinking && !thinking.silent ? thinking.root : undefined;
   const hollow = useRef<number | undefined>(undefined);

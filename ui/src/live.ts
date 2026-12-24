@@ -10,16 +10,28 @@ import { apiUrl } from './base.ts';
 export type Live = {
   turn: LiveTurn | null;
   over?: { message: number | null; stopped: boolean };
+  // The finished turn the next one took the place of before the page had settled it: its words,
+  // recorded as that message, for the thread to draw until it reads them.
+  left?: Left;
 };
 
+export type Left = { turn: LiveTurn; message: number; stopped: boolean };
+
 const NOTHING: Live = { turn: null };
+
+function begun(live: Live, turn: LiveTurn): Live {
+  const message = live.over?.message;
+  if (!live.turn || !live.over || message === undefined || message === null)
+    return live.left ? { turn, left: live.left } : { turn };
+  return { turn, left: { turn: live.turn, message, stopped: live.over.stopped } };
+}
 
 export function liveAfter(live: Live, event: LiveEvent): Live {
   if (event.type === 'now') {
     // The stream opened again: what ended meanwhile is the thread's to show.
     return event.turn === null ? NOTHING : { turn: event.turn };
   }
-  if (event.type === 'begun') return { turn: event.turn };
+  if (event.type === 'begun') return begun(live, event.turn);
   const { turn } = live;
   if (turn === null || turn.id !== event.turn) return live;
   if (event.type === 'text') return { ...live, turn: { ...turn, text: turn.text + event.text } };
@@ -28,7 +40,7 @@ export function liveAfter(live: Live, event: LiveEvent): Live {
     return { ...live, turn: event.doing === null ? rest : { ...rest, doing: event.doing } };
   }
   const { doing: _, ...rest } = turn;
-  return { turn: rest, over: { message: event.message, stopped: event.stopped === true } };
+  return { ...live, turn: rest, over: { message: event.message, stopped: event.stopped === true } };
 }
 
 // Which turn is live and how it ended, without its words: the thread reads this, so a word that
@@ -54,7 +66,8 @@ export function setLive(next: Live): void {
 }
 
 export function settleLive(turn: string): void {
-  if (live.over && live.turn?.id === turn) setLive(NOTHING);
+  if (live.over && live.turn?.id === turn)
+    setLive(live.left ? { turn: null, left: live.left } : NOTHING);
 }
 
 const listen = (tell: () => void) => {
@@ -67,6 +80,13 @@ export const useLiveTurn = (): Live =>
     listen,
     () => live,
     () => live,
+  );
+
+export const useLiveLeft = (): Left | undefined =>
+  useSyncExternalStore(
+    listen,
+    () => live.left,
+    () => live.left,
   );
 
 export const useLiveHead = (): LiveHead | null =>
