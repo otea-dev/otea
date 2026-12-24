@@ -1,20 +1,25 @@
 // The pace the assistant's words are written at, also when its harness hands them over all at once
-// (after a tool, most do). Quick on purpose: the more that waits, the faster.
+// (after a tool, most do). Quick on purpose, and never far behind what has come.
 
-// Letters a second at the least, and the share of what waits that is written in a second.
+// Letters a second at the least; the seconds in which what waits is written, so the words stay about
+// that far behind; and the most a second, a line or two a frame, so a long answer handed over whole
+// runs past without jumps.
 const PACE = 380;
-const CATCH = 1.6;
+const BEHIND = 0.2;
+const MOST = 6000;
+// Once the turn is over nothing more comes: what is left is done with sooner.
+const LAST_PACE = 1500;
+const LAST = 0.08;
 
 const DRAWING = /```mermaid[\s\S]*?(\n```|$)/g;
 
 // How many letters are written after `ms` more. The code of a diagram is not read: it is waited for
 // whole and passed over.
-export function writtenAfter(text: string, seen: number, ms: number): number {
+export function writtenAfter(text: string, seen: number, ms: number, over = false): number {
   const waits = text.slice(seen).replace(DRAWING, '').length;
-  const next = Math.min(
-    text.length,
-    seen + (Math.min(100, ms) / 1000) * Math.max(PACE, waits * CATCH),
-  );
+  const pace = Math.max(over ? LAST_PACE : PACE, Math.min(MOST, waits / (over ? LAST : BEHIND)));
+  // A frame's time may read a little before the moment it was asked for: never backwards.
+  const next = Math.min(text.length, seen + (Math.max(0, Math.min(100, ms)) / 1000) * pace);
   const from = text.lastIndexOf('```mermaid', next);
   if (from < 0) return next;
   const end = text.indexOf('\n```', from + 4);
