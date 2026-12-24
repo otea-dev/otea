@@ -109,7 +109,14 @@ describe('a landing killed at every step', () => {
 
       // The second look: what `otea land` and a look of the server's clock run, here in this process (the
       // only kill the test needs is the first one).
-      const again = await w.landHere(id);
+      let again = await w.landHere(id);
+      // What the kill left running of git may still hold the base for a moment: then the landing waits
+      // for the remote, and the next look of the clock goes on. Any other stop is a failure at once.
+      const stop = Date.now() + 60_000;
+      while (w.view(id)?.state === 'waiting-remote' && Date.now() < stop) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        again = await w.landHere(id);
+      }
       if (!w.done(id)) throw new Error(`not done: ${JSON.stringify(again)}`);
 
       // Done once, by Otea.
