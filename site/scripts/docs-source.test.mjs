@@ -9,6 +9,7 @@ import { checkSidebar, expectedSlugs } from './check-docs.mjs';
 import {
   buildPages,
   convert,
+  described,
   forbidden,
   groups,
   repoRoot,
@@ -107,6 +108,16 @@ test("the first page is made from each language's own file, and the sidebar name
   );
   // `development` stays English (docs/development.es.md does not exist): the Spanish page is the English text, marked.
   assert.match(pages.es.get('development.md'), /untranslated: true/);
+});
+
+test('a line of the list becomes a description a search result shows whole', () => {
+  assert.equal(described('tests, `npm test` and more.'), 'Tests, npm test and more.');
+  assert.equal(described('`otea serve` and its page.'), 'otea serve and its page.');
+  assert.equal(described(`${'a thing, '.repeat(30)}and the end.`).at(-1), '.');
+  for (const long of ['a thing, '.repeat(30), 'word '.repeat(50), `one, ${'word '.repeat(50)}`]) {
+    const { length } = described(long);
+    assert.ok(length > 80 && length <= 160, `${length}: ${long}`);
+  }
 });
 
 test('a <picture> becomes the image of each theme, from the repo, with its size and fetched when it is near', () => {

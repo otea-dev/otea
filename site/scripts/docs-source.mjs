@@ -332,7 +332,11 @@ const descriptionOf = (slug, lang, lists) =>
 export function described(text) {
   if (!text) return undefined;
   let plain = text.replaceAll('`', '');
-  if (plain.length > 160) plain = `${plain.slice(0, plain.lastIndexOf(', ', 158))}.`;
+  if (plain.length > 160) {
+    const comma = plain.lastIndexOf(', ', 158);
+    plain =
+      comma > 80 ? `${plain.slice(0, comma)}.` : `${plain.slice(0, plain.lastIndexOf(' ', 158))}…`;
+  }
   // a command keeps its own letters
   return text.startsWith('`') ? plain : plain[0].toUpperCase() + plain.slice(1);
 }

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -200,6 +200,26 @@ describe('the English and the Spanish pages', () => {
     }
     for (const name of ['README.es.md', 'docs/getting-started.es.md']) {
       expect(read(name), name).not.toMatch(/Quick note|Your turn|\bTalk\b|New item/);
+    }
+  });
+});
+
+describe('the list of docs at the end of the getting-started pages', () => {
+  it('names every page of docs/ with a line of its own: the site shows it as the description of the page', () => {
+    const slugs = readdirSync(join(ROOT, 'docs'))
+      .filter((f) => f.endsWith('.md') && !f.endsWith('.es.md'))
+      .map((f) => f.slice(0, -3))
+      .filter((slug) => slug !== 'getting-started');
+    for (const file of START) {
+      const said = new Map(
+        [...read(file).matchAll(/^- \[[^\]]+\]\(([\w-]+)\.md\):\s*(.+)$/gm)].map((m) => [
+          m[1],
+          m[2] ?? '',
+        ]),
+      );
+      // a search result needs a sentence (site/scripts/check-seo.mjs)
+      const poor = slugs.filter((s) => (said.get(s) ?? '').replaceAll('`', '').length < 40);
+      expect(poor, file).toEqual([]);
     }
   });
 });
