@@ -7,7 +7,7 @@ import { AppTestProvider } from '../../app/context.tsx';
 import type { BandejaEntry } from '../../bandeja.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { MAX_FILE_BYTES } from '../../intake-files.ts';
-import { keepNoteFiles } from '../../note-draft-files.ts';
+import { keepFiles } from '../../kept-files.ts';
 import { captureRequest } from '../../offline/capture-queue.ts';
 import { capturePayload } from '../../phone/capture.ts';
 import { testApp } from '../../shell/test-app.ts';
@@ -269,9 +269,8 @@ describe('a quick note with a marked picture', () => {
         headers: { 'content-type': 'application/json' },
       });
     });
-    await keepNoteFiles('p1', [
-      { file: new File(['png'], 'shot.png', { type: 'image/png' }), marking: MARKING },
-    ]);
+    const file = new File(['png'], 'shot.png', { type: 'image/png' });
+    await keepFiles('p1', 'note', '', [{ key: 'k', file, role: 'single', marking: MARKING }]);
 
     page = mount(
       <AppTestProvider

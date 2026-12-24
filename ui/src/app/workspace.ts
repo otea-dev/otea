@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { IntakeParent } from '../components/NewItemForm.tsx';
+import { closedFiles, openedBox } from '../kept-files.ts';
+import { closedNewPage, openedNewPage } from '../new-words.ts';
 import { hashOf, type Route } from '../selection.ts';
 
 // How the workspace is laid out now (SPEC §6.4): the rail folded, the list narrowed beside an open
@@ -50,6 +52,10 @@ export function makeWorkspace(): WorkspaceStore {
     set(p) {
       const keys = Object.keys(p) as (keyof Workspace)[];
       if (keys.every((k) => Object.is(state[k], p[k]))) return;
+      if (!state.intake && p.intake) {
+        openedBox('new');
+        openedNewPage();
+      }
       state = { ...state, ...p };
       if ('folded' in p) {
         try {
@@ -68,6 +74,14 @@ export function makeWorkspace(): WorkspaceStore {
 }
 
 export const workspace: WorkspaceStore = makeWorkspace();
+
+// The person closes the new item page (Close, Cancel, Escape): what its form showed and was not sent
+// goes. The page going elsewhere puts it away and lets go of nothing.
+export function closeIntake(store: WorkspaceStore = workspace): void {
+  closedFiles('new');
+  closedNewPage();
+  store.set({ intake: null });
+}
 
 // The new item page belongs to the place it was opened on, as the phone's capture sheet does: the
 // route moving anywhere else (a link, the back button, a typed hash) puts it away. Left open, on the

@@ -11,6 +11,7 @@ import { PageBoundary } from './components/PageBoundary.tsx';
 import { PairScreen } from './components/PairScreen.tsx';
 import { holdsWords } from './components/review/unsent.ts';
 import { startLanguage } from './i18n/i18n.ts';
+import { sweepKept, wipeIfUnpaired } from './kept-device.ts';
 import { trackModality } from './kit/input-modality.ts';
 import { keepFocus } from './kit/pop/keep-focus.ts';
 import { applyMotionPref } from './motion/reduced.ts';
@@ -111,6 +112,10 @@ const here = currentProjectId();
 if (here !== undefined) rememberProject(here);
 const home = !pairing && here === undefined ? homeTarget() : undefined;
 if (home !== undefined) window.location.replace(home);
+
+// What was typed and not sent leaves the device after a month, and with its pairing.
+void sweepKept();
+if (pairing) void wipeIfUnpaired();
 
 const root = document.getElementById('root');
 if (root) {

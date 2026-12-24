@@ -187,6 +187,8 @@ export const hablar = {
   'file.other': 'Archivo {time}',
   'file.otherBare': 'Archivo',
   'hablar.tooBig': 'Pasa el límite de {mb} MB',
+  'files.lost.room': 'más de {mb} MB en total: se pierde al recargar',
+  'files.lost.device': 'no se puede guardar aquí: se pierde al recargar',
   'hablar.failed': 'No se envió ({message}). Inténtalo de nuevo.',
   'hablar.unreadable': 'No se pudo leer {name}; quítalo o adjúntalo de nuevo',
   'hablar.offline': 'Sin conexión: podrás escribir cuando vuelva.',

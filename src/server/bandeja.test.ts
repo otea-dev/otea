@@ -209,6 +209,25 @@ describe('the Bandeja over the API', () => {
     expect((await call('/bandeja/attachments/99')).status).toBe(404);
   });
 
+  // The device keeps a send's key with what it sends: repeated after a reload, its files included,
+  // it is one.
+  it('makes one entry and one message of each sent again with its files', async () => {
+    const form = () => {
+      const made = new FormData();
+      made.set('message', JSON.stringify({ text: 'look' }));
+      made.append('file', new File([PNG], 'phone.png', { type: 'image/png' }));
+      return made;
+    };
+    const headers = { 'idempotency-key': 'phone-files' };
+    for (const path of ['/bandeja', '/conversation/messages']) {
+      const first = await call(path, { method: 'POST', body: form(), headers }, 'phone');
+      const again = await call(path, { method: 'POST', body: form(), headers }, 'phone');
+      expect([first.status, again.status]).toEqual([201, 200]);
+      expect(again.headers.get('idempotent-replayed')).toBe('true');
+    }
+    expect(await listed()).toHaveLength(1);
+  });
+
   it('refuses a body that is not a capture, an empty one and too many files', async () => {
     expect((await call('/bandeja', { method: 'POST', body: { words: 'hi' } })).status).toBe(400);
     expect((await capture('   ')).status).toBe(422);

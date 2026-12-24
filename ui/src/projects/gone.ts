@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import { apiUrl, currentProjectId } from '../base.ts';
+import { apiUrl, currentProjectId, LAST_PROJECT_KEY } from '../base.ts';
+import { projectOf } from '../kept-device.ts';
+import { dropFiles } from '../kept-files.ts';
 
 // A project the person deleted (here, on another desk, or in a terminal) while this page stands on
 // it: every page of that project says so, with the way to another one, never an empty screen.
@@ -47,9 +49,11 @@ export function useProjectGone(): Gone | undefined {
 
 type Memory = Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>;
 
-// What the browser kept of one project: every entry whose name holds its id (the note and capture
-// drafts, the last project, the boards' drafters), so nothing of a deleted project stays behind.
+// What the browser kept of one project: every entry named for it (kept-device.ts), the last project
+// opened when it was this one, and the files it had not sent, so nothing of a deleted project stays
+// behind.
 export function forgetProjectMemory(id: string, storage?: Memory): number {
+  void dropFiles((project) => project === id);
   let kept: Memory | undefined = storage;
   try {
     kept ??= window.localStorage;
@@ -60,8 +64,9 @@ export function forgetProjectMemory(id: string, storage?: Memory): number {
   const doomed: string[] = [];
   for (let at = 0; at < kept.length; at += 1) {
     const key = kept.key(at);
-    // An entry named for it, or the one that holds it as its value (the last project opened).
-    if (key !== null && (key.includes(id) || kept.getItem(key) === id)) doomed.push(key);
+    if (key === null) continue;
+    if (projectOf(key) === id || (key === LAST_PROJECT_KEY && kept.getItem(key) === id))
+      doomed.push(key);
   }
   for (const key of doomed) kept.removeItem(key);
   return doomed.length;

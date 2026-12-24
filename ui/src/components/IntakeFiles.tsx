@@ -8,6 +8,7 @@ import {
   sizeLabel,
   tooLarge,
 } from '../intake-files.ts';
+import { lostWords, type Unkept } from '../kept-files.ts';
 import { Button, Icon } from '../kit/index.ts';
 import type { EvidenceRole } from '../types.ts';
 import { MarkThumb } from './mark/MarkThumb.tsx';
@@ -28,6 +29,8 @@ type IntakeFilesProps = {
   onRole: (key: string, role: EvidenceRole) => void;
   onRemove: (key: string) => void;
   onMarks: (key: string, marking: Marking) => void;
+  // Why a file would be lost with a reload, if it would.
+  lost?: ((key: string) => Unkept | undefined) | undefined;
 };
 
 // The files the item is filed with: dropped, pasted (anywhere on the form) or picked. They are sent
@@ -40,6 +43,7 @@ export function IntakeFiles({
   onRole,
   onRemove,
   onMarks,
+  lost,
 }: IntakeFilesProps) {
   const picker = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -100,6 +104,7 @@ export function IntakeFiles({
               const large = tooLarge(file);
               const offered = roles(file.name);
               const count = marksOf(draft).length;
+              const why = lost?.(key);
               return (
                 <li key={key} className="intake-file" data-error={large || undefined}>
                   <MarkThumb draft={draft} drafts={drafts} disabled={disabled} onMarks={onMarks} />
@@ -108,6 +113,7 @@ export function IntakeFiles({
                     <span className="t-cap">
                       {large ? t('intake.tooLarge', { mb: MAX_FILE_MB }) : sizeLabel(file.size)}
                       {count ? ` · ${t('markup.count', { count })}` : null}
+                      {why ? ` · ${lostWords(why)}` : null}
                     </span>
                   </span>
                   {offered.length > 1 ? (
