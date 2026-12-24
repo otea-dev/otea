@@ -150,6 +150,39 @@ describe('the thread in time', () => {
     ]);
   });
 
+  // Where Otea holds the assistant, what was written while it wrote an answer stood under that answer
+  // as it grew: once recorded (with a later number) it keeps that place.
+  it('keeps what was sent while an answer was written below it, when Otea holds the assistant', () => {
+    const person = (id: number, heard: number | null, o: Partial<Message> = {}) =>
+      say({
+        id,
+        author: 'person',
+        at: ago(60 - id),
+        heardAt: heard === null ? null : ago(heard),
+        ...o,
+      });
+    const reply = (id: number, to: number | null) =>
+      say({ id, author: 'assistant', replyTo: to, root: to ?? id, at: ago(60 - id) });
+    const order = (messages: Message[], held = true) =>
+      rowsOf(messages, turnsOf(messages), held).map((row) => row.message.id);
+
+    // 1 asked, 2 and 3 sent while it answered: 4 is that answer, 5 answers the two of them.
+    const messages = [person(1, 59), person(2, 55), person(3, null), reply(4, 1), reply(5, 2)];
+    expect(order(messages)).toEqual([1, 4, 2, 5, 3]);
+    // Heard before the answer was written: it was part of what was answered, or said before it.
+    expect(order([person(1, 59), person(2, 58), reply(4, 1)])).toEqual([1, 2, 4]);
+    // One handed in that turn (the reply answers it) stays above.
+    expect(order([person(1, 59), person(2, 59), reply(4, 2)])).toEqual([1, 2, 4]);
+    // An answer to an agent's question only records itself: nobody hears it, and it stays put.
+    const trace = person(2, null, {
+      readAt: ago(58),
+      choice: { mode: 'option', option: 1, about: 'CAM-1', asked: '¿?' },
+    });
+    expect(order([person(1, 59), trace, reply(4, 1)])).toEqual([1, 2, 4]);
+    // By hand, the person saw it land under what they wrote: it stays in the order it was said.
+    expect(order(messages, false)).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it('shows what the person chose as its own row, and a question as open until they speak after it', () => {
     const question = say({
       id: 2,
