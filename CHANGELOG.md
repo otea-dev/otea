@@ -15,6 +15,27 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.29.0](https://github.com/otea-dev/otea/compare/v0.28.0...v0.29.0) (2026-12-24)
+
+
+### Features
+
+* **marks:** mark zones of a picture and write what is wrong in each ([3bb7970](https://github.com/otea-dev/otea/commit/3bb7970a1db9a51ca061be33902961fa838a8484))
+
+
+### Bug fixes
+
+* a process that taskkill does not end is ended by its handle ([618d73f](https://github.com/otea-dev/otea/commit/618d73fd7734665a45f49051553f804002e6a988))
+* **handoff:** never leave a commit of the branch out of both diffs ([7be63e7](https://github.com/otea-dev/otea/commit/7be63e73cb7acff1c8c9fa1ac68ea063e8c7750f))
+* **handoff:** one diff after a merged base and for any encoding, in the diff part ([eeab769](https://github.com/otea-dev/otea/commit/eeab769e78b7d00b69c2e909d0ced85a5c9401a2))
+* **handoff:** Otea's diff of a hand-in is kept once ([f6f4ca9](https://github.com/otea-dev/otea/commit/f6f4ca95fdd8b128d4cf7d471e48fe9837a7b874))
+* **marks:** a focused field of a closing dialog is no work of the person's ([7714cf8](https://github.com/otea-dev/otea/commit/7714cf82abee40df25bacc42c871d6989a0c7ffd))
+* **review:** never open an earlier step's diff before a newer one ([9cfd2a6](https://github.com/otea-dev/otea/commit/9cfd2a63c17ebb18e2792354222cf59521ad886c))
+* **review:** open the branch's diff, and say a size is missing only when it is ([0b22de2](https://github.com/otea-dev/otea/commit/0b22de2ffd19bd6692280f5a1f4fc46eb918d664))
+* **review:** two equal files of a round show one «not seen» dot ([ccd4850](https://github.com/otea-dev/otea/commit/ccd4850442cbeaa0a8557c290a4d283ca4ceca52))
+* **ui:** the permission menu's English text stays inside its row ([747653f](https://github.com/otea-dev/otea/commit/747653f0895898b43f511f5d1ad28ff4e55b2207))
+* without taskkill, a process is ended by its handle or as the one noted ([689140f](https://github.com/otea-dev/otea/commit/689140f3917b8bfa95307cbcaa0b6e6f5401a57b))
+
 ## [0.28.0](https://github.com/otea-dev/otea/compare/v0.27.0...v0.28.0) (2026-12-23)
 
 

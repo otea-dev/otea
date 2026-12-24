@@ -2,7 +2,7 @@
   "name": "otea-desktop",
   "productName": "Otea",
   "desktopName": "otea.desktop",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "private": true,
   "description": "The Otea desktop app: the UI of otea serve in a window, its state on the taskbar, the Dock and the tray, and the otea command on PATH.",
   "author": "Federico Daniel Ara",
