@@ -10,7 +10,10 @@ import {
   holdPost,
   noteAssistantRead,
   releasePost,
+  retakeAssistantWake,
+  returnAssistantWake,
   startAssistantWait,
+  wakeNews,
 } from '../app/assistant.ts';
 import { directChoice, recordDirectChoice } from '../app/assistant-consent.ts';
 import {
@@ -64,10 +67,16 @@ import {
   HarnessError,
   type HarnessEvent,
 } from '../harness/types.ts';
-import { resetOwed, selectLastMessageId } from '../store/conversation.ts';
+import { resetOwed, selectLastMessageId, selectPending } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
 import { saveStartedOne } from '../store/queries.ts';
-import { composeTurn, type Recorded, recordAnswer, type Turn } from './assistant-turn.ts';
+import {
+  composeTurn,
+  OWN_AGAIN,
+  type Recorded,
+  recordAnswer,
+  type Turn,
+} from './assistant-turn.ts';
 import { newSession, type SessionMemory } from './direct-words.ts';
 import { type Harnesses, heldEnv } from './harnesses.ts';
 import { type OteaRuntime, writeHeldOtea } from './held-bin.ts';
@@ -128,7 +137,20 @@ type Running = {
   stopped: boolean;
   // The last message there was when it began.
   after: number;
+  // The commands under way, and whether it ran any.
+  tools: Set<string>;
+  ran: boolean;
+  // Let go so that the person's message goes first.
+  cut: boolean;
+  greeting: boolean;
+  // What handing it changed, put back if it is let go.
+  before?: { times: number; at: number } | undefined;
+  listed: boolean;
 };
+
+// How many of its own turns in a row are let go for the person's messages: past it, one is left to
+// finish, so no news waits for ever.
+const MAX_CUTS = 2;
 
 const opening = (lang: string): string =>
   lang === 'es'
@@ -154,6 +176,12 @@ export class AssistantHost {
   private running: Running | undefined;
   // A wake taken and not handed over yet.
   private held: AssistantWake | undefined;
+  // A turn let go that is handed again from here: one that ran a command, or one of its own.
+  private resume: AssistantWake | 'own' | undefined;
+  // Let go in a row, the news of those, and whether the next message of the person's is told.
+  private cutsInRow = 0;
+  private readonly cutNews = new Set<string>();
+  private wentFirst = false;
   // How many times each wake was handed, and when the last turn that had it ended.
   private readonly again = new Map<string, { times: number; at: number }>();
   private wait: AssistantWait;
@@ -391,12 +419,25 @@ export class AssistantHost {
       if (this.connection) await this.drop();
       return;
     }
-    if (!this.claim() || record.state === 'failed' || this.running) return;
+    if (!this.claim() || record.state === 'failed') return;
+    if (this.running) {
+      this.letGo();
+      return;
+    }
     syncBoardPresets(this.deps.project);
     const name = assistantName(this.db) ?? holdPost(this.db, this.clock);
     this.wait.older = this.connection !== undefined;
+    const theirs = selectPending(this.db).length > 0;
+    if (theirs && this.held !== undefined && this.held.kind !== 'person_message')
+      this.putOff(this.held);
+    if (this.resume === 'own' && !theirs && this.held === undefined && this.connection) {
+      this.resume = undefined;
+      this.hand(undefined, OWN_AGAIN);
+      return;
+    }
     const wake =
       this.held ??
+      (theirs ? undefined : this.resumed()) ??
       assistantWake(this.deps.project, this.wait, this.clock, this.alive, false, (each) =>
         this.tooSoon(each),
       );
@@ -417,8 +458,71 @@ export class AssistantHost {
       if (!(await this.start(name))) return;
     }
     this.restarting = false;
-    if (greet) this.hand(undefined, opening(projectLanguage(this.deps.project)));
-    else if (wake !== undefined && !this.take(name, wake) && waited) void this.look();
+    if (greet) {
+      this.hand(undefined, opening(projectLanguage(this.deps.project)), true);
+      return;
+    }
+    if (wake === undefined) return;
+    // Their message came while the program started: it goes first.
+    if (wake.kind !== 'person_message' && selectPending(this.db).length > 0) {
+      this.putOff(wake);
+      void this.look();
+    } else if (!this.take(name, wake) && waited) void this.look();
+  }
+
+  // News taken before their message came waits behind it.
+  private putOff(wake: AssistantWake): void {
+    returnAssistantWake(this.db, wake);
+    this.held = undefined;
+    // One already let go once is kept here, as it was.
+    if (this.wasCut(wake)) this.resume = wake;
+  }
+
+  private wasCut(wake: AssistantWake): boolean {
+    return wakeNews(wake).some((news) => this.cutNews.has(news));
+  }
+
+  private resumed(): AssistantWake | undefined {
+    const wake = this.resume;
+    if (wake === undefined || wake === 'own') return undefined;
+    this.resume = undefined;
+    retakeAssistantWake(this.db, wake, this.clock);
+    return wake;
+  }
+
+  // The person never waits behind a turn Otea began: it is let go at a safe point, at once or when
+  // the command under way ends, never in the middle of one, and what woke it is handed again. Not
+  // while a request waits for them, which stopping would answer no to in their name.
+  private letGo(): void {
+    const { running, connection } = this;
+    if (!running || !connection || running.cut || running.stopped) return;
+    if (running.live.answers.length > 0 || running.tools.size > 0 || this.asks.size > 0) return;
+    if (this.cutsInRow >= MAX_CUTS) return;
+    if (!selectPending(this.db).some(({ id }) => id > running.after)) return;
+    running.cut = true;
+    connection.stop({ gentle: true }).catch((error) => {
+      console.error('otea: the assistant could not let its turn go:', error);
+    });
+  }
+
+  // What a turn let go was handed is not read, told or settled: it is put back to be handed again.
+  private takeBack({ turn, ran, greeting, before, listed }: Running): void {
+    this.cutsInRow += 1;
+    // The person's message is what the greeting was for.
+    if (greeting) return;
+    this.wentFirst = true;
+    const wake = turn?.wake;
+    if (wake === undefined) {
+      this.resume = 'own';
+      return;
+    }
+    this.session.listed = listed;
+    if (before) this.again.set(wakeKey(wake), before);
+    else this.again.delete(wakeKey(wake));
+    returnAssistantWake(this.db, wake);
+    for (const news of wakeNews(wake)) this.cutNews.add(news);
+    // Its own command may have taken the news off the list: then only this server still has it.
+    if (ran) this.resume = wake;
   }
 
   private tooSoon(wake: AssistantWake): boolean {
@@ -524,8 +628,12 @@ export class AssistantHost {
       this.program = began.pid;
       this.below.clear();
       // A resumed session has had the talk; a new one has had nothing.
-      if (!began.resumed) this.session = newSession();
-      else Object.assign(this.session, { past: true, listed: true });
+      if (!began.resumed) {
+        this.session = newSession();
+        // A new session has no turn of its own to go on with, nor was cut.
+        if (this.resume === 'own') this.resume = undefined;
+        this.wentFirst = false;
+      } else Object.assign(this.session, { past: true, listed: true });
       const started = this.startOf(began.pid);
       noteHeldProgram(
         this.db,
@@ -631,11 +739,15 @@ export class AssistantHost {
   // Composes what a wake says and hands it over; only then is anything marked read. False when
   // there was nothing left to say of it.
   private take(name: string, wake: AssistantWake): boolean {
+    const { listed } = this.session;
+    const person = wake.kind === 'person_message';
     const turn = composeTurn(this.deps.project, {
       name,
       wake,
       dropped: this.dropped,
       session: this.session,
+      again: this.wasCut(wake),
+      wentFirst: person && this.wentFirst,
     });
     // Its message was taken back, or could not be read: not held, so it holds up nothing after it.
     // What is still unread comes again with a later look.
@@ -645,16 +757,21 @@ export class AssistantHost {
     }
     if (!this.hand(turn, turn.text)) return true;
     const key = wakeKey(wake);
-    this.again.set(key, { times: (this.again.get(key)?.times ?? 0) + 1, at: this.now() });
-    if (wake.kind === 'person_message') heardAfter(this.deps.project, this.clock);
+    const before = this.again.get(key);
+    this.again.set(key, { times: (before?.times ?? 0) + 1, at: this.now() });
+    if (this.running) Object.assign(this.running, { before, listed });
+    if (person) {
+      this.wentFirst = false;
+      heardAfter(this.deps.project, this.clock);
+    } else for (const news of wakeNews(wake)) this.cutNews.delete(news);
     this.deps.changed();
     return true;
   }
 
-  private hand(turn: Turn | undefined, text: string): boolean {
+  private hand(turn: Turn | undefined, text: string, greeting = false): boolean {
     const connection = this.connection;
     if (!connection) return false;
-    this.begin(turn);
+    this.begin(turn, greeting);
     try {
       connection.send(text, turn?.pictures ?? []);
     } catch (error) {
@@ -673,7 +790,7 @@ export class AssistantHost {
     return true;
   }
 
-  private begin(turn: Turn | undefined): void {
+  private begin(turn: Turn | undefined, greeting = false): void {
     this.turns += 1;
     const live: LiveTurn = {
       id: `${this.pid}-${this.turns}`,
@@ -682,7 +799,19 @@ export class AssistantHost {
       text: '',
     };
     const after = selectLastMessageId(this.db);
-    this.running = { turn, live, filter: new OteaFilter(), written: '', stopped: false, after };
+    this.running = {
+      turn,
+      live,
+      filter: new OteaFilter(),
+      written: '',
+      stopped: false,
+      after,
+      tools: new Set(),
+      ran: false,
+      cut: false,
+      greeting,
+      listed: this.session.listed,
+    };
     this.lastUse = this.now();
     this.activeAt = this.now();
     changeLink(this.db, { state: 'working', activeAt: this.clock() });
@@ -702,6 +831,7 @@ export class AssistantHost {
     // handed over at once.
     const handed = running.turn && this.again.get(wakeKey(running.turn.wake));
     if (handed) handed.at = this.now();
+    if (running.cut) this.takeBack(running);
     this.emit({
       type: 'done',
       turn: running.live.id,
@@ -747,6 +877,7 @@ export class AssistantHost {
     switch (event.type) {
       case 'own-turn':
         if (!running) this.begin(undefined);
+        this.letGo();
         return;
       case 'block':
         if (running && running.written !== '') {
@@ -760,10 +891,16 @@ export class AssistantHost {
         this.write(running.filter.push(event.text));
         return;
       case 'tool':
+        if (running) {
+          running.tools.add(event.id);
+          running.ran = true;
+        }
         this.doing(event.what);
         return;
       case 'tool-done':
+        running?.tools.delete(event.id);
         this.doing(null);
+        this.letGo();
         return;
       case 'ask':
         this.asks.set(event.id, {
@@ -776,6 +913,7 @@ export class AssistantHost {
         return;
       case 'ask-gone':
         if (this.asks.delete(event.id)) this.asked();
+        this.letGo();
         return;
       case 'done':
         // Recorded now, before anything else the program may say.
@@ -792,6 +930,16 @@ export class AssistantHost {
       void this.fail(event.failed.kind, event.failed.said);
       return;
     }
+    // It finished before it could be let go: its answer is whole and is kept.
+    if (!event.stopped || running.stopped) running.cut = false;
+    if (running.cut) {
+      // Half an answer is never kept: it is written again when the news is handed again.
+      this.finish(null, false);
+      changeLink(this.db, { state: 'ready', activeAt: this.clock() });
+      this.deps.changed();
+      return;
+    }
+    if (running.live.answers.length === 0) this.cutsInRow = 0;
     this.write(running.filter.end());
     const stopped = event.stopped || running.stopped;
     const text = event.text === '' ? running.written : event.text;
@@ -899,7 +1047,7 @@ export class AssistantHost {
   private keepHalf(): number | null {
     const running = this.running;
     const name = assistantName(this.db);
-    if (!running || name === undefined || running.written.trim() === '') return null;
+    if (!running || running.cut || name === undefined || running.written.trim() === '') return null;
     this.write(running.filter.end());
     try {
       const { message } = recordAnswer(this.deps.project, {
@@ -922,9 +1070,17 @@ export class AssistantHost {
     const half = this.keepHalf();
     this.finish(half, half !== null);
     this.held = undefined;
+    this.forgetCuts();
     this.restarting = false;
     this.restartedAt = undefined;
     await this.release();
+  }
+
+  private forgetCuts(): void {
+    this.resume = undefined;
+    this.cutsInRow = 0;
+    this.cutNews.clear();
+    this.wentFirst = false;
   }
 
   // ---- what the person does ----
@@ -1110,6 +1266,8 @@ export class AssistantHost {
     if (!this.running || !this.connection) return false;
     if (turn !== undefined && turn !== this.running.live.id) return false;
     this.running.stopped = true;
+    // Their stop takes over a gentle one: what it wrote is kept, marked as stopped by them.
+    this.running.cut = false;
     // What waits is denied by the connector, which says each is gone.
     await this.connection.stop();
     return true;

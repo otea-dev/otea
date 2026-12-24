@@ -54,7 +54,9 @@ export type HarnessConnection = {
   send(text: string, pictures?: Picture[]): void;
   // Ends the turn that runs; `done` follows with `stopped`. Nothing when none runs. A program that
   // does not stop in 5 s is ended: `done`, then `ended`.
-  stop(): Promise<void>;
+  // `gentle`: Otea lets go of a turn nobody asked for, so the program is never ended for it: one
+  // that goes on finishes, and a turn that finished by itself is reported as it was, not stopped.
+  stop(options?: { gentle?: boolean }): Promise<void>;
   answer(ask: string, yes: boolean): void;
   // 'now': it holds already. 'next': it holds from the next message, for a harness that cannot
   // change a running turn (Codex). One it does not have is refused ('refused'), and the one it had

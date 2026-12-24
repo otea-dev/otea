@@ -380,6 +380,7 @@ export const codex: Connect = (input) => {
       !s.wrote && !s.acted && status !== 'interrupted'
         ? { kind: 'protocol', said: 'the turn ended with no words that could be read' }
         : undefined,
+      status === 'completed',
     );
   };
 
@@ -499,8 +500,8 @@ export const codex: Connect = (input) => {
         (error: HarnessError) => s.done(turnFailure(error.said ?? error.message)),
       );
     },
-    async stop() {
-      if (!s.stop()) return;
+    async stop({ gentle } = {}) {
+      if (!s.stop(gentle)) return;
       for (const [id, mine] of asked) {
         answerRequest(mine, false);
         s.askGone(id);
