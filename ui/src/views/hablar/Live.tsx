@@ -20,11 +20,13 @@ import { useWhen } from './TopicMarks.tsx';
 const AWAY_MS = 500;
 
 // How many letters of the turn's words are written. What the page had when the row appeared stands
-// written; reduced motion and a hidden page get everything at once.
-function useWritten(text: string): number {
+// written; reduced motion and a hidden page get everything at once. `over`: the turn has ended.
+function useWritten(text: string, over: boolean): number {
   const [seen, setSeen] = useState(text.length);
   const words = useRef(text);
   words.current = text;
+  const ended = useRef(over);
+  ended.current = over;
   // What was written out of sight, or with less motion, is not typed afterwards.
   if ((reduced() || document.hidden) && seen !== text.length) setSeen(text.length);
   const behind = seen < text.length;
@@ -35,7 +37,7 @@ function useWritten(text: string): number {
       const gap = now - before;
       before = now;
       setSeen((at) =>
-        gap > AWAY_MS ? words.current.length : writtenAfter(words.current, at, gap),
+        gap > AWAY_MS ? words.current.length : writtenAfter(words.current, at, gap, ended.current),
       );
       frame = requestAnimationFrame(step);
     });
@@ -75,7 +77,7 @@ function Writing({
 }) {
   const app = useApp();
   const when = useWhen();
-  const at = useWritten(turn.text);
+  const at = useWritten(turn.text, over !== undefined);
   const done = over !== undefined && at >= turn.text.length;
   const said = useRef(onWritten);
   said.current = onWritten;
