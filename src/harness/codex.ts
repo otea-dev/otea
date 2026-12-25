@@ -441,10 +441,12 @@ export const codex: Connect = (input) => {
     request('turn/interrupt', { threadId: thread, turnId: turn }).catch(() => {});
   };
 
-  // The person's own limit, where the version says its settings and theirs is lower.
+  // What to set for it: nothing over a lower limit of the person's, nor where theirs cannot be read
+  // (a version with no such request, or one that did not answer).
   const compacting = async () => {
     const said = await request('config/read', { cwd: input.cwd }).catch(() => undefined);
-    const theirs = said?.config?.model_auto_compact_token_limit;
+    if (!said?.config) return undefined;
+    const theirs = said.config.model_auto_compact_token_limit;
     return typeof theirs === 'number' && theirs <= COMPACT_AT
       ? undefined
       : { model_auto_compact_token_limit: COMPACT_AT };

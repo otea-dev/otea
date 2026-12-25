@@ -169,8 +169,14 @@ async function look(id, launch) {
         lines.set(step, now);
       },
       onLine: (way, line) => {
-        // Codex answers `config/read` with the person's settings: never kept.
-        const said = line?.result?.config ? { ...line, result: '(their settings)' } : line;
+        // The person's settings are never kept: Codex answers `config/read` with them, and Claude
+        // Code `get_settings` (of which only what it applied stays).
+        const answer = line?.response?.response;
+        const said = line?.result?.config
+          ? { ...line, result: '(their settings)' }
+          : answer?.effective || answer?.sources
+            ? { ...line, response: { ...line.response, response: { applied: answer.applied } } }
+            : line;
         const text = plain(`${way} ${JSON.stringify(said)}`);
         if (process.env.CHECK_TRACE) console.error(text.slice(0, 900));
         now.push(text.slice(0, 400));

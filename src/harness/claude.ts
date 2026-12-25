@@ -54,9 +54,17 @@ const UNUSED = [
 // The window it compacts the conversation within: it compacts before it is full, at about 117,000
 // tokens of this one, and never beyond the model's own window. A person who set a smaller one keeps
 // theirs. CLAUDE_CODE_AUTO_COMPACT_WINDOW wins over it, being theirs. The option came with 2.1.221:
-// one that does not know it is started without it.
+// one that does not know it is started without it. A running program cannot have it changed
+// (neither its settings at run time nor a change of model moves it), so theirs is checked when the
+// session starts, and a model changed in the session takes it from the next start.
 const WINDOW = 150_000;
 const NO_WINDOW_OPTION = /unknown option '?--autocompact'?/;
+
+// The starts that were to be without the window, remembered while this process lives, so the program
+// is not opened twice each time: by what it is, where it runs and with which model. Each start still
+// checks that it holds. `version`: of the program that did not know the option.
+type Without = { why: 'old' | 'theirs'; version?: string };
+const without = new Map<string, Without>();
 
 // Where the person's settings are, the one that stands first.
 const SCOPES = ['policySettings', 'localSettings', 'projectSettings', 'userSettings'];
@@ -116,6 +124,11 @@ function counter() {
     },
     compact() {
       compacted = true;
+    },
+    // What was counted is another turn's.
+    drop() {
+      requests.clear();
+      current = '';
     },
     take(): TurnUsage {
       const all = [...requests.values()];
@@ -191,9 +204,12 @@ export const claude: Connect = (input) => {
   const count = counter();
   const begun = () => session(input, count.take);
   let live = begun();
-  // Whether the window is passed: not to one that does not know the option, nor over a smaller one
-  // of the person's.
-  let capped = true;
+  const place = JSON.stringify([
+    input.command,
+    input.prefix,
+    input.from ?? input.cwd,
+    input.model ?? '',
+  ]);
   // The requests that wait, with what each asked to run.
   const asked = new Map<string, unknown>();
   // The message written and not yet taken up: a turn the program began by itself may end first.
@@ -255,7 +271,9 @@ export const claude: Connect = (input) => {
       return;
     }
     if (line.type === 'system') {
-      if (line.subtype === 'compact_boundary') count.compact();
+      // A helper's is its own. Claude Code documents no mark for one: a line that carried none
+      // could not be told from the assistant's.
+      if (line.subtype === 'compact_boundary' && !line.parent_tool_use_id) count.compact();
       // Summarizing a long conversation says nothing for a while.
       if (line.subtype === 'status' && line.status === 'compacting') s.hold('compacting');
       else if (line.subtype === 'status' || line.subtype === 'compact_boundary')
@@ -306,8 +324,9 @@ export const claude: Connect = (input) => {
       return;
     }
     if (line.type === 'result') {
-      // The end of a turn of its own that was already running when the message was written.
-      if (line.origin?.kind === 'task-notification' && unread !== undefined) return;
+      // The end of a turn of its own that was already running when the message was written: what it
+      // cost is not the message's.
+      if (line.origin?.kind === 'task-notification' && unread !== undefined) return count.drop();
       const said =
         typeof line.result === 'string' && line.result !== ''
           ? line.result
@@ -333,8 +352,12 @@ export const claude: Connect = (input) => {
   };
 
   // 'theirs': the person set a smaller window than the one passed, so it is to be started again
-  // without it.
-  const openOnce = async (resume: string | undefined): Promise<Began | 'theirs'> => {
+  // without it. 'window': what was remembered does not hold, so it is to be started again with it.
+  const openOnce = async (
+    resume: string | undefined,
+    capped: boolean,
+    remembered: Without | undefined,
+  ): Promise<Began | 'theirs' | 'window'> => {
     const s = live;
     const id = resume ?? randomUUID();
     const rules = rulesFile(input.instructions);
@@ -392,10 +415,17 @@ export const claude: Connect = (input) => {
       const settings = await control(s, { subtype: 'get_settings' }).catch(() => undefined);
       const applied = settings?.applied;
       const theirs = theirWindow(settings?.sources, applied?.model);
-      if (capped && theirs !== undefined && theirs < WINDOW) {
+      const smaller = theirs !== undefined && theirs < WINDOW;
+      const version = String(said.claude_code_version ?? '');
+      const changed =
+        (remembered?.why === 'theirs' && settings?.sources !== undefined && !smaller) ||
+        (remembered?.why === 'old' && remembered.version !== version);
+      if (changed || (capped && smaller)) {
         await s.close();
-        return 'theirs';
+        return changed ? 'window' : 'theirs';
       }
+      const known = without.get(place);
+      if (!capped && known?.why === 'old') known.version = version;
       const model =
         input.model ??
         listed.find((each) => each.resolvedModel === applied?.model)?.value ??
@@ -421,21 +451,30 @@ export const claude: Connect = (input) => {
     }
   };
 
-  // Started again without the window: for one that does not know the option, or one whose person set
-  // a smaller one.
+  // Without the window for one that does not know the option, or whose person set a smaller one:
+  // as remembered at once, and started again when it is found otherwise.
   const open = async (resume: string | undefined): Promise<Began> => {
-    try {
-      const began = await openOnce(resume);
-      if (began !== 'theirs') return began;
-    } catch (error) {
-      const old = error instanceof HarnessError && NO_WINDOW_OPTION.test(error.said ?? '');
-      if (!capped || !old || closed) throw error;
+    // What was remembered is checked once: what is found after is taken as it is.
+    let remembered = without.get(place);
+    let capped = remembered === undefined;
+    for (;;) {
+      try {
+        const found = await openOnce(resume, capped, remembered);
+        if (typeof found !== 'string') return found;
+        capped = found === 'window';
+        if (capped) without.delete(place);
+        else without.set(place, { why: 'theirs' });
+      } catch (error) {
+        const old = error instanceof HarnessError && NO_WINDOW_OPTION.test(error.said ?? '');
+        if (!capped || !old || closed) throw error;
+        capped = false;
+        without.set(place, { why: 'old' });
+      }
+      remembered = undefined;
+      if (closed) throw new HarnessError('ended', 'closed');
+      live = begun();
+      helpers = false;
     }
-    if (closed) throw new HarnessError('ended', 'closed');
-    capped = false;
-    live = begun();
-    helpers = false;
-    return (await openOnce(resume)) as Began;
   };
 
   return {
