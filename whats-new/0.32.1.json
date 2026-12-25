@@ -13,8 +13,8 @@
         "text": "The notices above the conversation no longer pile up, so the chat keeps its height."
       },
       {
-        "title": "Words that are read whole",
-        "text": "The agents button in the top bar, the item cards on the phone and the assistant's state no longer cut their words, and a question's list reads line by line in Your turn."
+        "title": "Fewer words cut short",
+        "text": "On the phone, item titles take two lines and the assistant's state is read whole. The agents button says its words where the bar has room, and a question's list reads line by line in Your turn."
       }
     ],
     "fixes": [
@@ -34,8 +34,8 @@
         "text": "Los avisos de arriba de la conversación ya no se amontonan, así que el chat conserva su altura."
       },
       {
-        "title": "Textos que se leen enteros",
-        "text": "El botón de agentes de la barra, las fichas de ítems en el teléfono y el estado del asistente ya no cortan sus palabras, y la lista de una pregunta se lee línea por línea en Te toca."
+        "title": "Menos textos cortados",
+        "text": "En el teléfono, los títulos ocupan dos líneas y el estado del asistente se lee entero. El botón de agentes muestra su texto si hay lugar, y las listas de una pregunta se leen línea por línea en Te toca."
       }
     ],
     "fixes": [
