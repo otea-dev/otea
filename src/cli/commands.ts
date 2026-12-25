@@ -1857,7 +1857,7 @@ const show: Command = {
   args: ['id'],
   options: {
     ...BRIEFING,
-    full: { flag: true as const, about: 'the whole page (assistant), the person’s words uncut' },
+    full: { flag: true as const, about: 'whole page, words uncut' },
     diagram: { placeholder: 'file|all', about: 'as text, with changes' },
   },
   execute: (input) => {
