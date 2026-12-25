@@ -222,6 +222,35 @@ describe('the words being written', () => {
     expect(byHand.querySelector('.hb-stopped')?.textContent).toBe('Detenido por ti.');
   });
 
+  it('draw a stopped one with its marks closed, as it is written and from the record', async () => {
+    const half = '1. **Guardar los';
+    const raw = (root: HTMLElement) => root.querySelector('.hb-lanes')?.textContent?.includes('**');
+    const bold = (root: HTMLElement) =>
+      root.querySelector('.hb-lanes .hb-answer strong')?.textContent;
+
+    let root = await open(appWith({ state: 'working' }));
+    await begin(half);
+    await say({ type: 'done', turn: 't1', message: null, stopped: true });
+    expect([raw(root), bold(root)]).toEqual([false, 'Guardar los']);
+    page?.unmount();
+    live = { turn: null };
+    setLive(live);
+
+    // The record, as a page loaded again reads it, held by Otea or not.
+    thread = [asked, { ...answer(half), stopped: true }];
+    root = await open();
+    expect([raw(root), bold(root)]).toEqual([false, 'Guardar los']);
+    page?.unmount();
+    root = await open(appWith({ mode: 'manual' }));
+    expect(raw(root)).toBe(false);
+    page?.unmount();
+
+    // One that was not stopped is drawn as it is.
+    thread = [asked, answer(half)];
+    root = await open();
+    expect([raw(root), bold(root)]).toEqual([true, undefined]);
+  });
+
   it('never say there is no assistant yet where one already spoke', async () => {
     const byHand = appWith({ mode: 'manual', chosen: true }, { assistant: null });
     const title = (root: HTMLElement) => root.querySelector('.hb-nohead h2')?.textContent;
