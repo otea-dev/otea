@@ -29,6 +29,10 @@ describe('a line said before a command', () => {
     'Lo apunto en Pendientes, con cómo validarlo.',
     'Lo pongo en Pendientes, con cómo validarlo.',
     'Te lo miro.',
+    'Voy a mirar en qué punto está CAM-30 y quién lo tiene.',
+    'Ahora voy a revisar CAM-30.',
+    'I’ll check where CAM-30 stands.',
+    'Let me look at CAM-30 and PEN-2.',
   ])('leaves the answer: %s', (line) => {
     expect(announces(line)).toBe(true);
   });
@@ -40,6 +44,9 @@ describe('a line said before a command', () => {
     'No trata de eso, así que creo el pedido del botón.',
     'El salto de línea cortó el comando; lo repito desde Bash.',
     'Miro primero si PEN-2, el único que no he visto, ya trata del botón de guardar.',
+    'Voy a mirar CAM-30, que lo tiene lira.',
+    'Voy a poner CAM-30 en cola.',
+    'I’ll drop CAM-30.',
     'Veo que la búsqueda ignora los acentos.',
     'Veo dos cosas pendientes.',
     'Voy a ser claro: la búsqueda no los ignora.',

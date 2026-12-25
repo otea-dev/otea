@@ -14,9 +14,12 @@ const INTENDS =
 // The openings among those that ask or promise something.
 const NOT_NEXT = /^(?:let me know|d[eé]jame saber|i will (?:not|never)|i['’]ll (?:not|never))/iu;
 // What says it is more than one line about what comes next: a question, a second sentence or line, a
-// colon with more after it, a list, a heading, a quote or a table, code, a link or an item's id.
-const MORE =
-  /[?¿`\n]|[.!…]["»”)\]]*\s+\S|:\s+\S|\]\(|\b[A-Z][A-Z0-9]*-\d+\b|^\s*(?:[-*+]\s|\d+[.)]\s|#|>|\|)/u;
+// colon with more after it, a list, a heading, a quote or a table, code or a link.
+const MORE = /[?¿`\n]|[.!…]["»”)\]]*\s+\S|:\s+\S|\]\(|^\s*(?:[-*+]\s|\d+[.)]\s|#|>|\|)/u;
+// An item's id says more too, except where the line only goes to look at it, with no aside in it.
+const ID = /\b[A-Z][A-Z0-9]*-\d+\b/;
+const LOOKS =
+  /^(?:(?:ahora|primero|now|first),? +)*(?:(?:voy|vamos) a (?:mirar|revisar|ver|leer|buscar|abrir|comprobar)|(?:let me|i['’]ll|i will|i['’]m going to) (?:look|check|read|see|find|open))(?!\p{L})[^,;()—–]*$/iu;
 // Something told as done.
 const DONE =
   /(?<!\p{L})(?:done|created|added|noted|saved|changed|launched|moved|sent|queued|wrote|listo|hecho|anoté|apunté|creé|agregué|añadí|guardé|cambié|lancé|mandé|envié|moví|dejé|puse|hice|quedó|quedaron)(?!\p{L})/iu;
@@ -27,6 +30,7 @@ export function announces(words: string): boolean {
     INTENDS.test(words) &&
     !NOT_NEXT.test(words) &&
     !MORE.test(words) &&
+    (!ID.test(words) || LOOKS.test(words)) &&
     !DONE.test(words)
   );
 }
