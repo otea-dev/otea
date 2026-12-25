@@ -12,6 +12,7 @@ import {
   kindOf,
   markedItems,
   NONE,
+  othersOf,
   type Review,
   type ReviewItem,
   reviewOf,
@@ -144,6 +145,14 @@ describe('the review of a hand-in', () => {
     expect(group?.title).toBe('home');
     expect(group?.pairs?.every((p) => p.before && p.after)).toBe(true);
     expect(group?.files.map((f) => f.id)).toEqual([round2[1]?.id, round2[2]?.id]);
+  });
+
+  it('tells the files the person attached from the item’s other ones', () => {
+    const mine = { ...file('mia.png'), module: null, actor: { kind: 'human', name: 'human' } };
+    const theirs = file('de-otra-ronda.png');
+    const apart = othersOf(reviewOf(hand, [...files, mine as Evidence, theirs]));
+    expect(apart.yours.map((i) => i.title)).toEqual(['mia.png']);
+    expect(apart.others.map((i) => i.title)).toEqual(['de-otra-ronda.png']);
   });
 
   it('keeps every file of the item in reach, and opens the very one asked for', () => {

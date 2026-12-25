@@ -24,7 +24,7 @@ import {
 } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
-import { evidenceFile, evidenceReadPath, refuseChanged } from './evidence.ts';
+import { evidenceFile, evidenceReadPath, refuseChanged, removableFiles } from './evidence.ts';
 import { type Clock, requireWritableItem, systemClock } from './items.ts';
 import { leftAt } from './presence.ts';
 import type { Project } from './project.ts';
@@ -221,14 +221,20 @@ export function marksWaiting(
 export type MarksSeen =
   { state: 'given' | 'next' | 'done'; agent: string } | { state: 'waits' | 'unread' };
 
-// The files of an item's page, each saying whether the person may mark it and, once they did after
+// The files of an item's page, each saying whether the person may mark it or take it off and, once they did after
 // it was stored, who has those marks.
 export function presentMarks(
   ctx: Context,
   item: { id: string; turn: Turn },
   evidence: readonly EvidenceRecord[],
   now: Clock = systemClock,
-): (EvidenceRecord & { markable?: true; marksVersion?: number; marksSeen?: MarksSeen })[] {
+): (EvidenceRecord & {
+  markable?: true;
+  removable?: true;
+  marksVersion?: number;
+  marksSeen?: MarksSeen;
+})[] {
+  const removable = removableFiles(ctx, item, evidence);
   const versions = selectLatestMarks(ctx.db).filter((version) => version.item === item.id);
   const latest = new Map(
     versions.filter(({ marks }) => marks).map(({ evidence, version }) => [evidence, version]),
@@ -246,6 +252,7 @@ export function presentMarks(
     return {
       ...entry,
       ...(mayMark(entry, item.turn) ? { markable: true as const } : {}),
+      ...(removable.has(entry.id) ? { removable: true as const } : {}),
       ...(marksVersion ? { marksVersion } : {}),
       ...(marksSeen ? { marksSeen } : {}),
     };

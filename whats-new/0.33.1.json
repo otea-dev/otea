@@ -6,7 +6,11 @@
     "news": [
       {
         "title": "Your attachments, by the button",
-        "text": "What you attach to an item stands in «Your attachments», next to the button that attaches it, and is no longer mixed with what the agent delivered."
+        "text": "What you attach to an item stands in «Your attachments», apart from what the agent delivered, on the item and in the review, and you can remove it while the item is open."
+      },
+      {
+        "title": "The review, one tap away on the phone",
+        "text": "An item that waits for your review has «Review the delivery» on the phone too, over the files."
       },
       {
         "title": "See exactly what changed",
@@ -20,7 +24,10 @@
     "fixes": [
       "The conversation no longer says «thinking» about an old message once a later one was answered.",
       "The installed phone app asks for a dark navigation bar; Android applies it when Chrome updates the app.",
-      "The empty notes panel of the reader has its margin."
+      "The empty notes panel of the reader has its margin.",
+      "A small picture opens in the review at its own size, no longer enlarged and blurred.",
+      "Zooming into a picture on the phone should no longer show it in pieces.",
+      "The words of the review’s bar stand on one line, and the notices of a move begin with a capital."
     ]
   },
   "es": {
@@ -28,7 +35,11 @@
     "news": [
       {
         "title": "Tus adjuntos, junto al botón",
-        "text": "Lo que adjuntas a un ítem queda en «Tus adjuntos», al lado del botón de adjuntar, y ya no se mezcla con lo que entregó el agente."
+        "text": "Lo que adjuntas a un ítem queda en «Tus adjuntos», aparte de lo que entregó el agente, en el ítem y en la revisión, y lo puedes quitar mientras el ítem esté abierto."
+      },
+      {
+        "title": "La revisión, a un toque en el teléfono",
+        "text": "Un ítem que espera tu revisión tiene «Revisar la entrega» también en el teléfono, arriba de los archivos."
       },
       {
         "title": "Ver exactamente qué cambió",
@@ -42,7 +53,10 @@
     "fixes": [
       "La conversación ya no dice «pensando» por un mensaje viejo si ya se respondió uno posterior.",
       "La app del teléfono pide una barra de navegación oscura; Android la aplica cuando Chrome actualiza la app.",
-      "El panel de notas vacío del lector tiene su margen."
+      "El panel de notas vacío del lector tiene su margen.",
+      "Una imagen chica se abre en la revisión a su tamaño, ya no agrandada y borrosa.",
+      "Al acercar una imagen en el teléfono ya no debería verse por partes.",
+      "Los textos de la barra de la revisión quedan alineados y los avisos de un cambio empiezan con mayúscula."
     ]
   }
 }

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Actor } from '../core/item.ts';
 import { addCollection } from './collections.ts';
-import { attachEvidence, detachEvidence } from './evidence.ts';
+import { attachEvidence, detachEvidence, removableFiles } from './evidence.ts';
 import { createItem, getItem, moveItem, showItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import type { Project } from './project.ts';
@@ -79,6 +79,24 @@ describe('detachEvidence', () => {
 
     expect(() => detach(handed.id)).toThrow(/stays in the record/);
     expect(listed()).toEqual(['handed.log']);
+  });
+
+  it('lets the person take off their own loose file after the item moved, and no one else’s', () => {
+    const person: Actor = { kind: 'human', name: 'human' };
+    const mine = attach('mine.log', person);
+    const theirs = attach('theirs.log');
+    const seen = () =>
+      removableFiles(project, { id: 'TASKS-1', turn: 'human' }, [
+        { ...mine, module: null },
+        { ...theirs, module: null },
+      ]);
+    expect([...seen()]).toEqual([mine.id]);
+    expect(() => detach(theirs.id, person)).toThrow(expect.objectContaining({ code: 'forbidden' }));
+    claimItem(project, { id: 'TASKS-1', actor: claude }, now);
+    moveItem(project, { id: 'TASKS-1', to: 'in_progress', actor: claude, channel: 'cli' }, now);
+
+    detach(mine.id, person);
+    expect(listed()).toEqual(['theirs.log']);
   });
 
   it('refuses a file it does not have, or one already detached, with not_found', () => {

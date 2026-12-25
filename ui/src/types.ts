@@ -225,6 +225,8 @@ export type Evidence = {
   // On the item's page: the person may mark this picture now (they attached it, and it was stored
   // with no marks drawn on it).
   markable?: true;
+  // On the item's page: the person may take it off (theirs, in no part, with nothing resting on it).
+  removable?: true;
   // Which of the marks they put on it after it was stored are these; 0: none yet.
   marksVersion?: number;
   // Who has the marks they put on it after it was stored.

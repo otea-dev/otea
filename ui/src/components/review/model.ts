@@ -83,6 +83,19 @@ export type ReviewItem = {
   sameAs?: string;
 };
 
+// The files that are not of the round, apart by whose they are: the ones the person attached that
+// stand in no part (the item page's «Your attachments») and the rest.
+export function othersOf(review: Pick<Review, 'others'>): {
+  yours: ReviewItem[];
+  others: ReviewItem[];
+} {
+  const own = ({ after }: ReviewItem) => after.actor.kind === 'human' && after.module === null;
+  return {
+    yours: review.others.filter(own),
+    others: review.others.filter((item) => !own(item)),
+  };
+}
+
 // What a file with no earlier version to draw beside it says of that.
 export const earlierKey = (item: Pick<ReviewItem, 'beforeFreed' | 'beforeChanged'>) =>
   item.beforeChanged ? 'earlier.changed' : item.beforeFreed ? 'earlier.freed' : 'state.new';

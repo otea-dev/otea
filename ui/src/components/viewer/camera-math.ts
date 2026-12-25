@@ -33,7 +33,11 @@ export function fitOf(content: Size, box: Rect, margin = 0, sliver = 0.5): Fit {
   const h = Math.max(1, box.h - margin * 2);
   const contain = Math.min(w / content.w, h / content.h);
   const width = w / content.w;
-  return contain < width * sliver ? { s: width, mode: 'width' } : { s: contain, mode: 'contain' };
+  // A picture smaller than the room stands at its own size: enlarged, it only looks blurred.
+  if (contain >= 1) return { s: 1, mode: 'contain' };
+  return contain < width * sliver
+    ? { s: Math.min(width, 1), mode: 'width' }
+    : { s: contain, mode: 'contain' };
 }
 
 // The least a capture zooms out to: the whole of it in the window, even when fit is the width.
@@ -117,9 +121,10 @@ export function stepScale(s: number, dir: 1 | -1, fit: number, least: number): n
   return next;
 }
 
-// What a double click goes to: from fit (or less) to 100 %, from anything else back to fit.
+// What a double click goes to: from fit (or less) to 100 %, or to twice its size where fit is
+// already 100 %; from anything else back to fit.
 export function toggleScale(s: number, fit: number): number {
-  return s <= fit * 1.04 ? 1 : fit;
+  return s <= fit * 1.04 ? (fit > 0.96 ? 2 : 1) : fit;
 }
 
 // What a turn of the wheel does to the scale. A pinch on a trackpad comes as a wheel with ctrl held

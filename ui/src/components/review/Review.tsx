@@ -28,6 +28,7 @@ import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
 import { isFreed } from '../evidence/Freed.tsx';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
 import { MarkNotes } from '../mark/MarkNotes.tsx';
+import { RemoveFile } from '../RemoveFile.tsx';
 import { type Asked, askLine, judgePress, type Left } from './approve.ts';
 import { askAbout } from './ask-about.ts';
 import { Blind } from './Blind.tsx';
@@ -1441,6 +1442,11 @@ function Shell({
                     </button>
                   </fieldset>
                 ) : null}
+                <RemoveFile
+                  id={itemId}
+                  file={current.after}
+                  onGone={() => setCurrentFile(undefined)}
+                />
               </header>
             ) : null}
             <div className="rv-body" key={current?.key}>

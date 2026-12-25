@@ -20,6 +20,7 @@ import {
 } from '../../components/evidence/item-evidence.ts';
 import { READ_AT, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { noteAnchor } from '../../components/evidence/video-moment.ts';
+import { RemoveFile } from '../../components/RemoveFile.tsx';
 import { PhoneReview } from '../../components/review/phone/PhoneReview.tsx';
 import { useUnsentIn } from '../../components/review/unsent.ts';
 import { blindPartsOf, latestFirst } from '../../evidence.ts';
@@ -1671,7 +1672,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 <EvidenceList evidence={delivery.loose} canWrite={canWrite} />
               ) : null
             }
-            yours={<EvidenceList evidence={delivery.yours} canWrite={canWrite} />}
+            yours={
+              <EvidenceList
+                evidence={delivery.yours}
+                canWrite={canWrite}
+                act={(file) => <RemoveFile id={item.id} file={file} />}
+              />
+            }
             earlier={earlierNodes.length ? earlierNodes : null}
             extra={
               <>

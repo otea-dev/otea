@@ -760,6 +760,11 @@ export async function attachFiles(id: string, files: readonly File[]): Promise<v
   await post(`/api/items/${encodeURIComponent(id)}/evidence`, form);
 }
 
+// Takes off a file the person had attached; the history keeps it.
+export async function removeFile(id: string, evidence: number): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/evidence/${evidence}/remove`, {});
+}
+
 // What the person marks now on a picture they had attached, or null to take it all off, over the
 // `version` of its marks they saw: refused when another came in between.
 export async function markStored(

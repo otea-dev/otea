@@ -70,7 +70,7 @@ export const detail = {
   'event.chose': 'Chose {option}',
   'event.waived': 'Waived {part}',
   'event.attached': 'Attached {file}',
-  'event.detached': 'Took back {file}, attached by mistake',
+  'event.detached': 'Took back {file}',
   'event.updated': 'Updated {changes}',
   'event.updatedYou': 'You updated {changes}',
   'event.was': '{field} (was {value})',
@@ -688,6 +688,14 @@ export const detail = {
   'sheet.asked': '{agent} asked',
   'sheet.evidence': 'Evidence',
   'iv2.yours': 'Your attachments · {count}',
+  'iv2.yours.remove': 'Remove',
+  'iv2.yours.removeName': 'Remove {file}',
+  'iv2.yours.ask': 'Remove {file} from {id}?',
+  'iv2.yours.why':
+    'It no longer shows on the item, for you or the agents. The history remembers it was there.',
+  'iv2.yours.keep': 'Keep it',
+  'iv2.yours.removed': 'You removed {file}',
+  'iv2.yours.removeFailed': 'Not removed: {why}',
   'sheet.attach': 'Attach',
   'sheet.attached': {
     one: 'You attached {file} to {id}.',
@@ -764,7 +772,7 @@ export const detail = {
   'sheet.h.unaside.pin': 'you put it on top',
   'sheet.h.unaside.resume': 'you took it up again',
   'sheet.h.attached': 'Attached {file}',
-  'sheet.h.detached': 'Took back {file}, attached by mistake',
+  'sheet.h.detached': 'Took back {file}',
   'sheet.h.computed': 'Computed the same diff as {file}',
   'sheet.h.proved': 'Proved “{point}” in {part} with {proof}',
   'sheet.h.unproved':
@@ -788,18 +796,18 @@ export const detail = {
   'sheet.when.on': 'on {day}',
   // What the notice of the person's own move says: one line. The item's id stands before it in the
   // notice, so it does not repeat the title; a screen reader still hears it (`toast({ title })`).
-  'sheet.toast.approved': 'approved · on to {state}',
-  'sheet.toast.done': 'marked done · on to {state}',
-  'sheet.toast.sentBack': 'sent back',
-  'sheet.toast.answered': 'answered',
-  'sheet.toast.answeredWith': 'answered: {said}',
-  'sheet.toast.closed': 'closed · {state}',
-  'sheet.toast.discarded': 'discarded',
-  'sheet.toast.moved': 'moved to {state}',
-  'sheet.toast.restarted': 'back in the queue of {state}',
-  'sheet.toast.reassigned': 'left for {agent}',
-  'sheet.toast.resumed': 'taken up again · the agents see it once more',
-  'sheet.toast.reopened': 'reopened · back where it was',
+  'sheet.toast.approved': 'Approved · on to {state}',
+  'sheet.toast.done': 'Marked done · on to {state}',
+  'sheet.toast.sentBack': 'Sent back',
+  'sheet.toast.answered': 'Answered',
+  'sheet.toast.answeredWith': 'Answered: {said}',
+  'sheet.toast.closed': 'Closed · {state}',
+  'sheet.toast.discarded': 'Discarded',
+  'sheet.toast.moved': 'Moved to {state}',
+  'sheet.toast.restarted': 'Back in the queue of {state}',
+  'sheet.toast.reassigned': 'Left for {agent}',
+  'sheet.toast.resumed': 'Taken up again · the agents see it once more',
+  'sheet.toast.reopened': 'Reopened · back where it was',
   'sheet.dropped.reopen': 'Reopen',
 
   // An item on a Studio board: its parts, its links, its branch, its rounds, the discard dialog.
@@ -848,7 +856,7 @@ export const detail = {
   'sheet.seeNew': 'See what is new',
   // After a send that did not go: what was written is kept.
   'sheet.noteKept': 'It was not sent; your note is kept, open it again to send it.',
-  'bi.toast.delivered': 'handed off · on to {state}',
+  'bi.toast.delivered': 'Handed off · on to {state}',
   'bi.refuse.blockers':
     'Not approved {id}: {other} (in {board}, step {step}) holds it back and is still unfinished.',
   'bi.refuse.blockersEnded':
