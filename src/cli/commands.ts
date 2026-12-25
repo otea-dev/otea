@@ -1872,12 +1872,21 @@ const show: Command = {
       noteItemsRead(project, input, [shown.id]);
       marksShown.set(input, shown.id);
       const brief = input.flag('brief');
-      // Over MCP the fields come once, as one JSON object line the agent parses (not again under
-      // Starts with); brief leaves Starts with out anywhere.
+      // The fields come once, below Next: over MCP as one JSON object line the agent parses, and in
+      // text as lines, each naming the step that filled it; Starts with keeps only the files of
+      // earlier steps. Brief and MCP leave it out whole; --json keeps it whole.
       const asJson = input.fieldsAsJson === true;
+      const origins = new Map<string, string>();
       const look: Look = {
         ...(brief ? { brief: true as const } : {}),
-        ...(brief || asJson ? { startsAs: 'none' as const } : {}),
+        ...(brief || asJson
+          ? { startsAs: 'none' as const }
+          : input.flag('json')
+            ? {}
+            : {
+                startsAs: 'files' as const,
+                onFrom: (part: string, step: string) => void origins.set(part, step),
+              }),
       };
       const gitHook = gitHookOf(project, shown);
       // Each event's profile is left to otea events: show stays within its token budget.
@@ -1904,6 +1913,7 @@ const show: Command = {
         typesShown(project),
         named,
         asJson,
+        origins,
       );
       // The person's notes of this round, as data too: the text has them in its Next: block.
       const notes = roundNotesOf(project, item.id);
