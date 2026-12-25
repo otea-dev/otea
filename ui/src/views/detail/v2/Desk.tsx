@@ -103,7 +103,11 @@ export function Clamp({ children }: { children: ReactNode }) {
     return () => watch.disconnect();
   }, [open]);
   return (
-    <div className="iv2-clamp" data-open={open ? 'true' : undefined}>
+    <div
+      className="iv2-clamp"
+      data-open={open ? 'true' : undefined}
+      data-cut={cut && !open ? 'true' : undefined}
+    >
       <div ref={box} className="iv2-clamp-box">
         {children}
       </div>
