@@ -115,10 +115,15 @@ function fieldsJson(fields: Record<string, unknown>): string[] {
   return Object.keys(fields).length > 0 ? ['', `fields: ${JSON.stringify(fields)}`] : [];
 }
 
-function fieldLines(fields: Record<string, unknown>): string[] {
+function fieldLines(
+  fields: Record<string, unknown>,
+  origins: ReadonlyMap<string, string>,
+): string[] {
   const lines = Object.entries(fields).map(([name, value]) => {
     const text = typeof value === 'string' ? value : JSON.stringify(value);
-    return text.includes('\n') ? `${name}:\n${indent(text)}` : `${name}: ${text}`;
+    const from = origins.get(name);
+    const label = from === undefined ? name : `${name} (from ${from})`;
+    return text.includes('\n') ? `${label}:\n${indent(text)}` : `${label}: ${text}`;
   });
   return lines.length > 0 ? ['', ...lines] : [];
 }
@@ -465,6 +470,8 @@ export function formatItemWithEvents(
   typed: Typed = notImplicit,
   named = false,
   asJson = false,
+  // The step that filled a field, by field name: said beside it, as Starts with would.
+  origins: ReadonlyMap<string, string> = new Map(),
 ): string {
   return [
     `${item.id}  ${item.title}`,
@@ -493,7 +500,7 @@ export function formatItemWithEvents(
             : `Next: ${item.hint}`,
         ]
       : []),
-    ...(asJson ? fieldsJson(item.fields) : fieldLines(item.fields)),
+    ...(asJson ? fieldsJson(item.fields) : fieldLines(item.fields, origins)),
     '',
     ...(item.missing.length > 0 && item.turn !== 'none'
       ? [`Missing to complete: ${item.missing.join(', ')}`]
