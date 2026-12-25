@@ -298,7 +298,7 @@ export const hablar = {
   'bandeja.queues': 'Tu equipo no responde: la nota queda en cola y se envía cuando vuelva.',
   'bandeja.lands': 'Llega a las Notas de este proyecto; tu asistente lo convierte en ítem.',
   'bandeja.landsAlone':
-    'Llega a las Notas de este proyecto. Todavía no hay asistente: un refinador la tomará cuando haya uno trabajando.',
+    'Llega a las Notas de este proyecto. Todavía no hay asistente: un agente la ordenará cuando haya uno conectado.',
   'bandeja.failed': 'No se anotó ({message}). Inténtalo de nuevo.',
   'bandeja.title': 'Notas',
   'bandeja.dek': 'Lo que anotaste y cómo va',
@@ -309,7 +309,7 @@ export const hablar = {
   'bandeja.onlyFiles': 'Solo archivos',
   'bandeja.files': { one: '{count} archivo', other: '{count} archivos' },
   'bandeja.st.waiting': 'esperando a tu asistente',
-  'bandeja.st.waitingRefiner': 'esperando al refinador',
+  'bandeja.st.waitingRefiner': 'esperando un agente',
   'bandeja.st.refining': 'refinando · {agent}',
   'bandeja.st.asking': 'te pregunta',
   'bandeja.st.filed': 'archivada como {item}',

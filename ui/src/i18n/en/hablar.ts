@@ -301,7 +301,7 @@ export const hablar = {
     'Your computer is not answering: the note waits in the queue and goes when it is back.',
   'bandeja.lands': 'It lands in this project’s Notes; your assistant turns it into an item.',
   'bandeja.landsAlone':
-    'It lands in this project’s Notes. There is no assistant yet: a refiner will pick it up when one is running.',
+    'It lands in this project’s Notes. There is no assistant yet: an agent will sort it when one is connected.',
   'bandeja.failed': 'Not saved ({message}). Try again.',
   'bandeja.title': 'Notes',
   'bandeja.dek': 'What you jotted down, and how it is going',
@@ -312,7 +312,7 @@ export const hablar = {
   'bandeja.onlyFiles': 'Files only',
   'bandeja.files': { one: '{count} file', other: '{count} files' },
   'bandeja.st.waiting': 'waiting for the assistant',
-  'bandeja.st.waitingRefiner': 'waiting for the refiner',
+  'bandeja.st.waitingRefiner': 'waiting for an agent',
   'bandeja.st.refining': 'being refined · {agent}',
   'bandeja.st.asking': 'asks you',
   'bandeja.st.filed': 'filed as {item}',
