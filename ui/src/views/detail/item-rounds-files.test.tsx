@@ -174,15 +174,43 @@ describe('the second round of the second step', () => {
     const html = render(item());
     const fold = html.indexOf('ev-earlier');
     expect(fold).toBeGreaterThan(-1);
-    // Step 1's picture and the file the person attached stand in the fold, never beside this round's.
-    for (const other of ['step1-shot.png', 'person-ref.png', 'int1-shot.png'])
+    // Step 1's picture stands in the fold, never beside this round's.
+    for (const other of ['step1-shot.png', 'int1-shot.png'])
       expect(html.slice(0, fold)).not.toContain(other);
-    for (const other of ['step1-shot.png', 'person-ref.png', 'int1-shot.png'])
+    for (const other of ['step1-shot.png', 'int1-shot.png'])
       expect(html.slice(fold)).toContain(other);
     expect(html.slice(0, fold)).toContain('int2-shot.png');
-    // The header, the fold and the item's files add up: one here, four elsewhere, five in all.
-    expect(html).toContain('1 file this round · 5 in all');
-    expect(html).toContain('4 not in this round');
+    // The header, the fold and the item's files add up: one here, three elsewhere, four in all.
+    expect(html).toContain('1 file this round · 4 in all');
+    expect(html).toContain('3 not in this round');
+  });
+
+  it('keeps the person’s own file apart, under its name, by the button that attaches', () => {
+    const html = render(item());
+    const from = html.indexOf('iv2-yours');
+    const yours = html.slice(from, html.indexOf('</details>', from));
+    expect(yours).toContain('Your attachments · 1');
+    expect(yours).toContain('person-ref.png');
+    // Before anything the agent delivered, and nowhere among it.
+    expect(from).toBeLessThan(html.indexOf('int2-shot.png'));
+    expect(html.slice(from + yours.length)).not.toContain('person-ref.png');
+  });
+
+  it('opens when a file is attached with the page open, and not before', async () => {
+    stubServer();
+    const one = item();
+    const m = mount(sheet(one));
+    await settle();
+    const fold = () => document.querySelector<HTMLDetailsElement>('.iv2-yours');
+    expect(fold()?.open).toBe(false);
+    const mine = one.evidence.find(({ filename }) => filename === 'person-ref.png');
+    if (!mine) throw new Error('no file of the person');
+    const added = { ...mine, id: 900, sha256: 'x900', filename: 'second.png' };
+    act(() => m.render(sheet({ ...one, evidence: [...one.evidence, added] })));
+    await settle();
+    expect(fold()?.open).toBe(true);
+    expect(fold()?.textContent).toContain('second.png');
+    m.unmount();
   });
 });
 

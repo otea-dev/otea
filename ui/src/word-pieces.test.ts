@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pairWords } from './word-pieces.ts';
+import { pairWords, wordPieces } from './word-pieces.ts';
 
 describe('the words that changed in a run of lines', () => {
   const marked = (lines: { kind: string; text: string }[]) => {
@@ -8,6 +8,14 @@ describe('the words that changed in a run of lines', () => {
       (words.get(line) ?? []).filter(({ op }) => op !== 'same').map(({ text }) => text),
     );
   };
+
+  it('never cuts an emoji in two', () => {
+    expect(wordPieces('say hello 😀', 'say hello 😁')?.map(({ text }) => text)).toEqual([
+      'say hello ',
+      '😀',
+      '😁',
+    ]);
+  });
 
   it('pairs each removed line with the added one that took its place', () => {
     expect(

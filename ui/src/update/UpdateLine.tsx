@@ -67,12 +67,8 @@ export function UpdateStatus() {
         <span className="ver-state" role="status">
           {said}
         </span>
-        {/* How far it is, outside what a reader is told of: it would hear a hundred numbers. */}
-        {far === undefined ? null : (
-          <span className="ver-far" aria-hidden="true">
-            {far}%
-          </span>
-        )}
+        {/* How far it is, outside the live words: a reader finds it, and is not told a hundred numbers. */}
+        {far === undefined ? null : <span className="ver-far">{far}%</span>}
         {ready ? null : (
           <Button
             variant="text"

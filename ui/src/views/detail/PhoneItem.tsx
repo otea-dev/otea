@@ -87,8 +87,8 @@ import { ResponsiveCard } from './ResponsiveCard.tsx';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
 import { ApproveButton, ASK_MS, BarStatus, useHeldKey } from './v2/DecisionBar.tsx';
-import { earlierWords, roundWords } from './v2/Delivery.tsx';
-import { deliveryOf } from './v2/parts.ts';
+import { earlierWords, roundWords, YourFiles } from './v2/Delivery.tsx';
+import { deliveryOf, personsFiles } from './v2/parts.ts';
 
 // Reviewing an item on the phone (mobile mock 2, 2b): what was delivered first (the round's note,
 // its evidence, what you asked the round before), the rounds of the step as one segment (Ronda N ·
@@ -874,7 +874,8 @@ export function PhoneItem(p: PhoneItemProps) {
   const before = rounds[1];
   // The one reading of what was delivered, the desk's too: where the newest round stands apart from
   // the rest, and the order of the parts' cards.
-  const split = deliveredOf(rounds, item.evidence, item.turn, !!p.facts.question);
+  const { yours: mine, delivered } = personsFiles(p.type, item.evidence);
+  const split = deliveredOf(rounds, delivered, item.turn, !!p.facts.question);
   const waits = item.turn === 'human' && !p.facts.question;
   const branchNotices = p.technicalNotices ?? 0;
   const cardOrder = deliveryOf({ item, type: p.type }).parts.map(({ entry }) => entry.id);
@@ -1291,19 +1292,23 @@ export function PhoneItem(p: PhoneItemProps) {
             gaps={shown === newest ? gaps : undefined}
             blind={blind}
             split={split}
-            all={item.evidence}
+            all={delivered}
             waits={waits}
             order={cardOrder}
           />
-        ) : rounds.length === 0 && item.evidence.length ? (
+        ) : rounds.length === 0 && delivered.length ? (
           // Nothing handed in yet: what is attached so far is shown all the same, as on the desk.
           <section className="p-part" data-c>
-            <Lab x={t('sheet.files', { count: distinctFiles(item.evidence) })}>
+            <Lab x={t('sheet.files', { count: distinctFiles(delivered) })}>
               {t('sheet.evidence')}
             </Lab>
-            <Files evidence={item.evidence} parts={parts} order={cardOrder} onRead={p.onRead} />
+            <Files evidence={delivered} parts={parts} order={cardOrder} onRead={p.onRead} />
           </section>
         ) : null}
+
+        <YourFiles files={mine}>
+          <Files evidence={mine} parts={parts} onRead={p.onRead} />
+        </YourFiles>
 
         {item.responsive ? (
           <ResponsiveCard item={item.id} responsive={item.responsive} phone />

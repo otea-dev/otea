@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useEffect, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { parseDiff } from '../../../../../src/core/diff.ts';
 import { EvidenceGaps } from '../../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceModule } from '../../../components/evidence/EvidenceModule.tsx';
@@ -449,6 +449,37 @@ export const earlierWords = (others: number, past: number | undefined): string =
     ? t('evidence.earlier', { count: others })
     : t('iv2.round.earlier', { count: others, n: past });
 
+// The person's own files, under the button that attaches them: folded, named in its line, and open by
+// itself when one is added while the page is open, so what was just attached is seen.
+export function YourFiles({
+  files,
+  children,
+}: {
+  files: readonly Evidence[];
+  children: ReactNode;
+}) {
+  const fold = useRef<HTMLDetailsElement>(null);
+  const had = useRef(files.length);
+  useEffect(() => {
+    if (files.length > had.current && fold.current) fold.current.open = true;
+    had.current = files.length;
+  }, [files.length]);
+  if (files.length === 0) return null;
+  const names = [...new Set(latestFirst(files).map(({ filename }) => filename))];
+  return (
+    <details ref={fold} className="iv2-fold iv2-yours">
+      <summary>
+        <span>{t('iv2.yours', { count: distinctFiles(files) })}</span>
+        <span className="iv2-fold-s">
+          {names.slice(0, 3).join(', ')}
+          {names.length > 3 ? '…' : ''}
+        </span>
+      </summary>
+      <div className="iv2-fold-body">{children}</div>
+    </details>
+  );
+}
+
 export function DeliverySection({
   id,
   delivery,
@@ -464,6 +495,7 @@ export function DeliverySection({
   extra,
   earlier,
   loose,
+  yours,
   inRound,
   lead,
   merge,
@@ -500,6 +532,8 @@ export function DeliverySection({
   // The files of the rounds before, drawn as the page always drew them.
   earlier: ReactNode;
   loose: ReactNode;
+  // The person's own files, drawn.
+  yours: ReactNode;
   inRound: boolean;
 }) {
   // A part the step asks for that only an earlier round met says so where it stands; any other part
@@ -544,6 +578,7 @@ export function DeliverySection({
           ) : null}
         </span>
       </header>
+      <YourFiles files={delivery.yours}>{yours}</YourFiles>
       {lead ? <div className="iv2-lead">{lead}</div> : null}
       {merge ? (
         <div className="iv2-merge bstrip drift merge" role="status">

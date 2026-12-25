@@ -687,6 +687,7 @@ export const detail = {
   'sheet.notedBy': 'noted by {via}',
   'sheet.asked': '{agent} asked',
   'sheet.evidence': 'Evidence',
+  'iv2.yours': 'Your attachments · {count}',
   'sheet.attach': 'Attach',
   'sheet.attached': {
     one: 'You attached {file} to {id}.',
