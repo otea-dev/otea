@@ -6,6 +6,7 @@
 // What is the person's own is one list, shared with the dots bar (scrollbar/own-scroll.ts): the wheel,
 // a touch, a press, a key (with the focus on the body too), a reader moving the focus, the bar dragged.
 
+import { reduced } from '../../motion/reduced.ts';
 import { handsOn } from '../../scrollbar/own-scroll.ts';
 
 export const NEAR_BOTTOM = 160;
@@ -49,6 +50,19 @@ export function backToMessage(button: HTMLElement, was: number) {
   const over = seen.top + coverOf(box) + 16 - message.getBoundingClientRect().top;
   const room = seen.bottom - 8 - button.getBoundingClientRect().bottom;
   if (over > 0) box.scrollTop -= Math.min(over, Math.max(0, room));
+}
+
+// After a list opened above the button at its end, which went under the foot with it: brings the
+// button back into sight with the smallest scroll, and never past the first card it opened (a list
+// taller than the thread is read from its start).
+export function revealEnd(button: HTMLElement, first: Element) {
+  const box = button.closest<HTMLElement>('.hb-chat');
+  if (!box) return;
+  const seen = box.getBoundingClientRect();
+  const under = button.getBoundingClientRect().bottom - (seen.bottom - 8);
+  const room = first.getBoundingClientRect().top - (seen.top + coverOf(box) + 8);
+  const by = Math.min(under, room);
+  if (by > 0) box.scrollBy({ top: by, behavior: reduced() ? 'auto' : 'smooth' });
 }
 
 export function watchFoot(box: HTMLElement, near: Near): () => void {
