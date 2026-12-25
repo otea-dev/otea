@@ -722,6 +722,26 @@ function Shell({
 
   // ---- keys ----
   const [keys, setKeys] = useState(false);
+  const keysBox = useRef<HTMLElement>(null);
+  const keysButton = useRef<HTMLButtonElement>(null);
+  // Any press outside the box closes it; its own button's press is that button's to answer. A press
+  // on a page drawn in a frame reaches this document only as the focus leaving for the frame.
+  useEffect(() => {
+    if (!keys) return;
+    const down = (e: PointerEvent) => {
+      const at = e.target as Node;
+      if (!keysBox.current?.contains(at) && !keysButton.current?.contains(at)) setKeys(false);
+    };
+    const away = () => {
+      if (document.activeElement?.tagName === 'IFRAME') setKeys(false);
+    };
+    document.addEventListener('pointerdown', down, true);
+    window.addEventListener('blur', away);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('blur', away);
+    };
+  }, [keys]);
   useEscape(open, 'dialog', () => {
     if (sendingNow.current || approving.current) return;
     const answered = !!asked;
@@ -1244,6 +1264,7 @@ function Shell({
               {listed > 0 ? <span className="rv-count">{listed}</span> : null}
             </button>
             <button
+              ref={keysButton}
               type="button"
               className="btn quiet icon sm"
               aria-label={rv('keys.title')}
@@ -1352,7 +1373,7 @@ function Shell({
           </div>
         </div>
         {keys ? (
-          <section className="rv-keys" aria-label={rv('keys.title')}>
+          <section ref={keysBox} className="rv-keys" aria-label={rv('keys.title')}>
             <h3>{rv('keys.title')}</h3>
             <dl>
               {(
