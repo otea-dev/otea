@@ -1225,7 +1225,7 @@ function responsiveLines(input: NextInput): string[] {
 
 function theHandoff(def: BoardDefinition, step: Step, input: NextInput, given: string): string[] {
   // An agent that did not start the new way runs exactly what it ran before: the plain handoff,
-  // and `next` ends with the line that waits. Run in the foreground, the one command would block
+  // whose answer gives the line that waits. Run in the foreground, the one command would block
   // it and commit what it did not ask Otea to commit.
   if (input.oneCommand !== true) return [`  otea handoff ${input.id}${given}`];
   const guard = guardedBranch(def);

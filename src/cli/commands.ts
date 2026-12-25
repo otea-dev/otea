@@ -2503,8 +2503,8 @@ const next: Command = {
         const path = evidenceReadPath(project.dataDir, entry, project.db);
         return [path === undefined ? entry : { ...entry, path }];
       });
-      // It always ends with the exact command to keep waiting: told only to wait, agents ended
-      // their turn, and the person's answer on the desk went unheard.
+      // With nothing to take it ends with the exact command to keep waiting: told only to wait,
+      // agents ended their turn, and the person's answer on the desk went unheard.
       const text = [
         ...(outside ? [outside] : []),
         // Looking is not free: no other agent is offered it meanwhile (P1-F4), so it is said.
@@ -2518,9 +2518,8 @@ const next: Command = {
         ...(remote ? [remote] : []),
         // A brief next leaves out what the agent already read, the profile line too.
         ...(answer.brief ? [] : [profileReminder(profile, actor.name, channel)]),
-        // With an item in hand, an agent that started the new way is given its wait by the handoff
-        // or the question itself: no line to wait here. Any other agent is told what it always was.
-        ...(answer.item === null || !selectStartedOne(project.db, actor.name)
+        // With an item in hand no line to wait here: the handoff or the question gives it when due.
+        ...(answer.item === null
           ? [keepWaitingLine(actor.name, channel, { idle: answer.idle === true, collection })]
           : []),
       ].join('\n\n');
@@ -5234,8 +5233,9 @@ const reply: Command = {
     return withAgent(input, (project) => {
       const replied = replyNote(project, { id, note: Number(given), text: answer, actor, channel });
       const collection = waitScopeFor(project.db, actor.name, getItem(project, id));
+      // The item is still in the agent's hands: its handoff says how to keep going. --json keeps it.
       const next = keepWaitingLine(actor.name, channel, { idle: false, collection });
-      return { data: { ...replied, next }, text: [replied.text, next].join('\n') };
+      return { data: { ...replied, next }, text: replied.text };
     });
   },
 };
