@@ -1,4 +1,5 @@
 import { type Attention, attentionFrame, attentionTitle, FAVICONS } from './attention.ts';
+import { isDesktopApp } from './notify/offer.ts';
 
 // The installed app's icon says the count too (the Badging API: a phone's home screen, a desktop's
 // dock or taskbar), as the one thing a phone's title cannot carry. The same number the tab bar and
@@ -8,7 +9,13 @@ type Badging = {
   clearAppBadge?: () => Promise<void>;
 };
 
+// In the desktop app on Windows the app draws the taskbar's number itself, and Electron answers this
+// API by drawing one of its own in the same place: the icon said 13 in one colour and «9+» in
+// another, whichever wrote last.
+const drawsItsOwn = (agent: string): boolean => isDesktopApp(agent) && /\bWindows\b/.test(agent);
+
 function badgeApp(count: number): void {
+  if (drawsItsOwn(navigator.userAgent)) return;
   const app = navigator as Navigator & Badging;
   const done = count > 0 ? app.setAppBadge?.(count) : app.clearAppBadge?.();
   done?.catch(() => undefined);
