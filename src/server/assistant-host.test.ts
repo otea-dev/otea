@@ -2295,12 +2295,26 @@ describe('the assistant Otea holds', () => {
         handed()
           .split('\n')
           .find((each) => each.startsWith(`  ${id} «`));
-      expect(line()).toMatch(/an agent may be on its way .* \d+ s ago/);
+      expect(line()).toMatch(
+        /asked to start an agent for it \d+ s ago: if you did, it is on its way/,
+      );
       await answer('It is starting.');
 
       claimItem(project, { id, actor: { kind: 'agent', name: 'bea' } }, clock);
       await post('¿Cómo viene todo?');
       expect(line()).toContain('worked by bea');
+    });
+
+    it('never says an agent is coming for a start that was answered with nothing', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      await answer('@otea nothing');
+
+      await post('¿Cómo viene todo?');
+      expect(handed()).toMatch(
+        new RegExp(`  ${id} «The frog»: .* if you did not, no agent is on it`),
+      );
     });
 
     it('says no agent is on an item whose start failed', async () => {

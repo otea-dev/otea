@@ -688,8 +688,8 @@ export function closeStart(
     closeStretch(db, key, Date.parse(at), said ? null : at, at);
 }
 
-// The items whose start Otea asked of the assistant a moment ago and that it acted on, each with
-// when: an agent may be on its way, so «no agent on it» alone would say less than is known.
+// The items whose start Otea asked of the assistant a moment ago, each with when, once its turn on
+// that ended. Not that it started one: it may have written `@otea nothing`.
 export function startsAsked(ctx: Context, now: Clock = systemClock): Map<string, string> {
   if (assistantAgents(ctx) !== 'yes') return new Map();
   const at = Date.parse(now());
