@@ -59,7 +59,10 @@ const cut = (text: string, max: number) =>
 // The person's boards and how an item is added to each, so that a request asks for none of it.
 function boardLines(project: Project): string[] {
   if (!hasOwnBoards(project)) return [];
-  const lines = ['Boards (`otea board <name>` has the steps of each):'];
+  // The rule about a request that fits none of them was said only by the first greeting.
+  const lines = [
+    'Boards (`otea board <name>` has the steps of each). A request that fits none of them is not created on one: say so, offer a board that does and wait for the answer.',
+  ];
   let size = 0;
   for (const { name } of guideIndex(project)) {
     const live = liveBoardOf(project, name);

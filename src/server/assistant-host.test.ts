@@ -520,7 +520,7 @@ describe('the assistant Otea holds', () => {
     publishAs(project, creatures(), 'bcri', clock);
     await connect();
     await post('I want a frog');
-    expect(handed()).toContain('Boards (`otea board <name>` has the steps of each):');
+    expect(handed()).toContain('Boards (`otea board <name>` has the steps of each).');
     expect(handed()).toContain('otea create --collection Criaturas --title "<title>" --field');
     await answer('On it.');
     await post('And a toad');
