@@ -802,6 +802,27 @@
 .hb-pend::before {
   content: "· ";
 }
+/* a message's menu keeps the first line: what is said beside it («esperando», its kind, its topic)
+   wraps in the room that is left, and never pushes the menu to a line of its own */
+.hb-who:has(> .tm-dots) {
+  position: relative;
+  padding-right: 34px;
+}
+.hb-who > .tm-dots {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  margin: 0;
+}
+/* the bigger button of a phone (topics.css) */
+@media (max-width: 720px) {
+  .hb-who:has(> .tm-dots) {
+    padding-right: 42px;
+  }
+  .hb-who > .tm-dots {
+    top: -9px;
+  }
+}
 .hb-plain {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2242,11 +2263,15 @@ button.hb-kid:hover {
     display: inline;
   }
 }
-/* a narrow list: the chip's words go under its id and state, so the title keeps room */
-@container list (max-width: 340px) {
+/* a narrow card: the chip's words go under its id and state, so the title keeps room. By the card's
+   own width: beside the lanes a 390 px phone leaves it 270, whatever the list measures */
+.hb-branch > li {
+  container: chip / inline-size;
+}
+@container chip (max-width: 420px) {
   .hb-chip {
     display: grid;
-    grid-template-columns: 16px auto minmax(0, 1fr);
+    grid-template-columns: 22px auto minmax(0, 1fr);
     grid-template-areas:
       "nd id st"
       "ttl ttl ttl";
@@ -2263,10 +2288,16 @@ button.hb-kid:hover {
     grid-area: st;
     justify-self: end;
   }
+  /* two lines at most: the card stays short, and the whole title is on the item's page */
   .hb-chip > .hb-ttl {
     grid-area: ttl;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     white-space: normal;
     overflow-wrap: anywhere;
+    line-height: 1.35;
   }
 }
 
