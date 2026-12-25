@@ -11,6 +11,7 @@ vi.mock('../board-studio/home/boards-store.ts', () => ({
   useBoards: () => ({ status: 'ready', boards: [] }),
   boardsOf: () => [],
   boardOfCollection: () => undefined,
+  publishedDefinition: () => undefined,
 }));
 
 // P7-F5 and its review: the words of a save that failed come back when the sheet opens again, and

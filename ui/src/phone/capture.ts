@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
+import type { BoardDefinition } from '../../../src/core/board/model.ts';
 import type { MarksInput } from '../../../src/core/marks.ts';
 import type { LayoutEntry as CoreEntry } from '../../../src/core/modules.ts';
 import { moduleAccepts } from '../../../src/core/placement.ts';
 import type { NewFile } from '../api.ts';
 import { evidenceEntries } from '../evidence.ts';
-import { fieldLabel, missingToCreate, startOf } from '../intake.ts';
+import { fieldLabel, landingOf, missingToCreate } from '../intake.ts';
 import { rolesFor } from '../intake-files.ts';
 import { intakeTypes } from '../item-types.ts';
 import { KEPT_MS } from '../kept-files.ts';
@@ -146,14 +147,15 @@ export function pickBoard(
 }
 
 // The step a captured item lands in, in the board's words: with its note when one is written or
-// the board asks for it (a note can fill what the board needs to complete it).
-export function landsStep(type: TypeView, noteWritten = false): string {
+// the board asks for it (a note can fill what the board needs to complete it), and past the step
+// the published board (`def`) skips, as the desk's form says it.
+export function landsStep(type: TypeView, noteWritten = false, def?: BoardDefinition): string {
   const note = noteField(type);
   const given =
     note !== undefined &&
     (noteWritten || type.fields.some((f) => f.name === note && f.required === 'create'));
   const values = given ? { ...TITLE_ONLY, [note]: 'x' } : TITLE_ONLY;
-  return stateWord(type, startOf(type, values).state);
+  return stateWord(type, landingOf(type, values, def).state);
 }
 
 // Where the note goes: the long text the board asks for at creation, else the description, else

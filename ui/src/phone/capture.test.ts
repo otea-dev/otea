@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sequenceIds } from '../../../src/core/board/ids.ts';
+import { instantiate, requireTemplate } from '../../../src/core/board/templates.ts';
 import type { CollectionView, FieldView, Layout, TypeView } from '../types.ts';
 import {
   captureBoards,
@@ -159,6 +161,19 @@ describe('where it lands and what it sends', () => {
     expect(landsStep(requests.types[0] as TypeView)).toBe('fill');
     // A note fills the description the board needs to complete it: it starts ready.
     expect(landsStep(requests.types[0] as TypeView, true)).toBe('todo');
+  });
+
+  it('says the step the board leads it to, not the first one it skips', () => {
+    const def = instantiate(requireTemplate('todos'), 'es', {}, sequenceIds());
+    const step = (name: string) => def.steps.find((s) => s.name === name)?.id ?? '';
+    const todo = type({
+      initial: step('Tu parte'),
+      states: [
+        { name: step('Tu parte'), turn: 'human' },
+        { name: step('Hacerlo'), turn: 'agent' },
+      ] as TypeView['states'],
+    });
+    expect(landsStep(todo, false, def)).toBe(step('Hacerlo'));
   });
 
   it('puts the note in the description, else the first long text, else nowhere', () => {

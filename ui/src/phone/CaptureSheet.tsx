@@ -13,7 +13,12 @@ import { flushSync } from 'react-dom';
 import { createItem, Unheard } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { attemptKey, dropAttempt } from '../attempts.ts';
-import { boardOfCollection, boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
+import {
+  boardOfCollection,
+  boardsOf,
+  publishedDefinition,
+  useBoards,
+} from '../board-studio/home/boards-store.ts';
 import { MarkThumb } from '../components/mark/MarkThumb.tsx';
 import { type Marking, sendSignature, withMarks } from '../components/mark/marks.ts';
 import { NoteCapture } from '../components/NoteCapture.tsx';
@@ -230,7 +235,9 @@ export function CaptureBody(p: CaptureBodyProps) {
             >
               <span className="lb">{b.name}</span>
               {b.type ? (
-                <span className="pair">{landsStep(b.type)}</span>
+                <span className="pair">
+                  {landsStep(b.type, false, publishedDefinition(b.name))}
+                </span>
               ) : (
                 <span className="why">{whyNot(b)}</span>
               )}
@@ -328,7 +335,7 @@ export function CaptureBody(p: CaptureBodyProps) {
               : type
                 ? t('phone.capture.lands', {
                     board: board.name,
-                    step: landsStep(type, p.note.trim() !== ''),
+                    step: landsStep(type, p.note.trim() !== '', publishedDefinition(board.name)),
                   })
                 : null}
           </span>
