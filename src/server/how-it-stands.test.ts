@@ -5,7 +5,7 @@ import { claimItem } from '../app/leases.ts';
 import { noteHarness, seeAgent } from '../app/presence.ts';
 import { useStartProbe } from '../app/process-start.ts';
 import { memoryContext, publishAs } from '../app/testing.ts';
-import { cambios } from '../core/board/testing.ts';
+import { cambios, tareasDeRepo } from '../core/board/testing.ts';
 import { howItStands, whoIsOn } from './how-it-stands.ts';
 
 const T0 = Date.parse('2026-12-16T13:00:00.000Z');
@@ -24,6 +24,7 @@ describe('who is said to be on an item', () => {
 
   // As the desk: a holder with no sign for a while is said so, never as working.
   it('says how long a quiet holder has given no sign', () => {
+    publishAs(ctx, tareasDeRepo(), 'brt', at(0));
     publishAs(ctx, cambios(), 'bcam', at(0));
     const ana = { kind: 'agent' as const, name: 'ana-cambios' };
     const { id } = createItem(

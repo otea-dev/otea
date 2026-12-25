@@ -579,7 +579,7 @@ export function offItemsOf(ctx: Context, now: Clock = systemClock): PendingEntry
 // How far back «what got done» looks.
 const DONE_FOR_MS = 24 * 60 * 60_000;
 
-function doneOf(ctx: Context, items: readonly Item[], now: Clock): PendingDone[] {
+export function doneOf(ctx: Context, items: readonly Item[], now: Clock): PendingDone[] {
   const since = Date.parse(now()) - DONE_FOR_MS;
   const entered = selectStateEntries(ctx.db);
   return items
