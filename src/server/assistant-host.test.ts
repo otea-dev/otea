@@ -2543,5 +2543,155 @@ describe('the assistant Otea holds', () => {
       expect(world.agents).toHaveLength(2);
       expect(handed()).toContain(startText(id));
     });
+
+    // What each way a start turn can end leaves of its items, whether the item was never told of or
+    // was told of before (a note the assistant answered with nothing).
+    describe.each([
+      ['an item never told of', false],
+      ['an item told of before', true],
+    ])('for %s', (_which, toldBefore) => {
+      const all = () => world.agents.flatMap(({ sent }) => sent.map(({ text }) => text));
+      const starts = (from: number, id: string) =>
+        all()
+          .slice(from)
+          .filter((text) => text.includes(startText(id)));
+      // The start asked for, handed and running.
+      const running = async () => {
+        const id = await requested();
+        if (toldBefore) {
+          await answer(`Noted as ${id}.\n@otea links ${id}`);
+          await unheard();
+          await answer('@otea nothing');
+          world.offset += 3 * 60_000;
+          await post('Start it');
+        }
+        await answer(asking(id));
+        await settle();
+        expect(handed()).toContain('@otea start');
+        return id;
+      };
+      const command = (failed: boolean) => {
+        agent().input.onEvent({ type: 'tool', id: `c-${failed}`, what: 'Agent' });
+        agent().input.onEvent({ type: 'tool-done', id: `c-${failed}`, failed });
+      };
+      const made = async () => {
+        command(false);
+        await answer('');
+      };
+      const madeAfterAMistake = async () => {
+        command(true);
+        command(false);
+        await answer('');
+      };
+      const saidNo = () => answer('No agent could be started.');
+      const failedSilently = async () => {
+        command(true);
+        await answer('');
+      };
+      const stopped = async () => {
+        await call('/assistant/stop', { body: {} });
+      };
+      const died = async () => {
+        agent().die();
+      };
+      // As the next server finds a link whose server was killed: nothing of the turn is written.
+      const replaced = async () => {
+        project.db.prepare('UPDATE assistant_link SET server = ?').run(899_999);
+        await host().tick();
+      };
+      const theyWrite = async () => {
+        await settle();
+        await post('Anything new?');
+        await answer('Nothing.');
+      };
+      const turnFailed = async () => {
+        agent().input.onEvent({
+          type: 'done',
+          text: '',
+          stopped: false,
+          failed: { kind: 'turn' },
+        });
+        await settle();
+        await retry();
+      };
+      const cutAndChanged = async (id: string) => {
+        await post('Change it');
+        await settle();
+        updateItem(
+          project,
+          { id, fields: { fdesc: 'Rápida' }, actor: { kind: 'human', name: 'fede' } },
+          clock,
+        );
+        await answer('Changed.');
+      };
+
+      it.each([
+        ['made the start', 'closed', made],
+        ['made it after a command that failed', 'closed', madeAfterAMistake],
+        ['answered that it starts nothing', 'closed', () => answer('@otea nothing')],
+        ['said it could not', 'closed', saidNo],
+        ['failed and said nothing', 'told again', failedSilently],
+        ['said nothing and ran nothing', 'told again', () => answer('')],
+        ['was stopped', 'told again', stopped],
+        ['lost its program', 'told again', died],
+        [
+          'lost its program and they wrote first',
+          'told again',
+          async () => {
+            await died();
+            await theyWrite();
+          },
+        ],
+        ['lost its server', 'told again', replaced],
+        [
+          'lost its server and they wrote first',
+          'told again',
+          async () => {
+            await replaced();
+            await theyWrite();
+          },
+        ],
+        ['had a turn that failed', 'told again', turnFailed],
+        ['was cut and the item changed', 'told again', cutAndChanged],
+      ])('when the start %s, it is %s', async (_how, outcome, end) => {
+        const id = await running();
+        await end(id);
+        await settle();
+        const from = all().length;
+        await unheard();
+        await unheard();
+
+        expect(starts(from, id)).toHaveLength(outcome === 'closed' ? 0 : 1);
+        if (outcome === 'closed') return;
+        await answer('@otea nothing');
+        for (let times = 0; times < 3; times++) await unheard();
+        expect(starts(from, id)).toHaveLength(1);
+      });
+
+      it.each([
+        ['said it could not', 'handed at once', saidNo],
+        ['failed and said nothing', 'handed at once', failedSilently],
+        ['was stopped', 'handed at once', stopped],
+        ['made it', 'left to the unheard rule', made],
+      ])(
+        'asked again right after a start that %s, the new one is %s',
+        async (_how, outcome, end) => {
+          const id = await running();
+          await end();
+          await settle();
+          await post('Try again');
+          const from = all().length;
+          await answer(asking(id));
+          await settle();
+
+          const atOnce = outcome === 'handed at once';
+          expect(starts(from, id)).toHaveLength(atOnce ? 1 : 0);
+          if (atOnce) return;
+          // Never lost: still with no agent after the grace, it is told.
+          await unheard();
+          expect(starts(from, id)).toHaveLength(1);
+        },
+      );
+    });
   });
 });
