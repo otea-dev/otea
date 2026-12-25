@@ -1184,8 +1184,24 @@
   /* Triaje, one tap from Revisiones, at a thumb's size. */
   .sec .sact {
     min-height: 44px;
-    padding: 0 6px 0 10px;
+    margin: 0 0 0 auto;
+    padding: 0 6px;
     font-size: 14px;
+  }
+  /* Its title keeps its whole width (the count was drawn over «Revisiones» at 360 px) and stands at
+     the button's height; where both do not fit, the button takes the next line. */
+  .sec:has(> .sact) {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    padding-top: 6px;
+    padding-bottom: 0;
+  }
+  .sec:has(> .sact) h2 {
+    min-width: min-content;
+  }
+  .sec:has(> .sact) .rl {
+    display: none;
   }
 }
 

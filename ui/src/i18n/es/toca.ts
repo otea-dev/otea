@@ -191,4 +191,6 @@ export const toca = {
   'toca.axis.now': 'ahora',
   'toca.connect': 'Conectar un agente',
   'toca.colophon': 'Hoy entregaron {handed}, aprobaste {approved} y devolviste {sent} con notas.',
+  'toca.colophon.yesterday':
+    'Ayer entregaron {handed}, aprobaste {approved} y devolviste {sent} con notas.',
 } satisfies Partial<Catalog>;
