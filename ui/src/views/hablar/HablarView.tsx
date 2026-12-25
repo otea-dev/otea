@@ -250,6 +250,9 @@ export function HablarView({
   const firstNote = usePaperworkNote(notable);
   const phoneNote = usePhoneNote();
   const note = notable && firstNote !== undefined ? (firstNote ?? phoneNote) : null;
+  // While the first is being read the phone's already says that one of the two comes, so what waits
+  // for you starts folded and never opens for an instant.
+  const noted = notable && Boolean(firstNote ?? phoneNote);
   // A short phone page: the top is one block over the thread and folds while the thread is read.
   const room = useRoom();
   useFoldOnRead(tab === 'out' ? side : scroller, top, app.phone && room && !compact, tab);
@@ -1154,7 +1157,7 @@ export function HablarView({
               pending={inTopic ? undefined : app.pending}
               onJump={jump}
               compact={compact}
-              noted={note !== null}
+              noted={noted}
               shortPage={room}
               layer={layer}
               onLayer={setLayer}
