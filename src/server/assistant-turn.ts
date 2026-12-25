@@ -206,7 +206,13 @@ export function recordAnswer(
   const dropped = [...lines.dropped];
   const person = wake.kind === 'person_message';
   const refs = wake.ref === undefined ? [] : [wake.ref];
-  const asked = lines.start?.length === 0 ? lines.links : lines.start;
+  // A bare line is the items linked, which the links path reports; a named one is reported here.
+  const named = lines.start?.filter((id) => {
+    if (findItem(project.db, id) !== undefined) return true;
+    dropped.push(`@otea start ${id} (no such item)`);
+    return false;
+  });
+  const asked = lines.start?.length === 0 ? lines.links : named;
   const start = asked === undefined || asked.length === 0 ? {} : { start: asked };
   // A card it posted while it ran, with no words of its own, is its answer.
   const card = words === '' && person ? selectCardAfter(project.db, after) : undefined;

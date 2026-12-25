@@ -50,7 +50,12 @@ import {
 } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
 import { unmarkOffered } from '../store/older.ts';
-import { hasClaimed, selectListener, selectListenerProcesses } from '../store/queries.ts';
+import {
+  hasClaimed,
+  selectEvents,
+  selectListener,
+  selectListenerProcesses,
+} from '../store/queries.ts';
 import { assistantAgents } from './assistant-agents.ts';
 import { isDirect, type LinkRecord, linkRecord } from './assistant-link.ts';
 import type { Context } from './context.ts';
@@ -403,10 +408,14 @@ export type AssistantWake = {
   // The message of the person's brought back because it was read and has no answer (kind
   // person_message): it comes whole.
   owed?: number;
-  // An unheard wake the assistant's own answer asked for (startWake).
-  start?: true;
+  // An unheard wake the assistant's own answer asked for (startWake): what was asked of its items.
+  start?: AskedStarts;
   text: string;
 };
+
+// An item an answer asked to have started: its last event then, and whether a start of it was let
+// go, which keeps it from reading as one already given.
+export type AskedStarts = ReadonlyMap<string, { after: number; again?: true }>;
 
 // What a source of wake-ups that keeps its own state tells the wait while something is pending.
 export type AssistantPending = { kind: AssistantSignalKind; ref?: string; text?: string };
@@ -629,34 +638,48 @@ function unheardWake(
   }
   if (told.length === 0) return undefined;
   const found = told.flatMap((key) => unheard.get(key) ?? []);
-  return launchWake(
+  const wake = launchWake(
     found,
     told.map((key) => ({ key, was: known.get(key)?.toldAt ?? null })),
   );
+  // The program Otea holds is also told what the person asked it not to start: by hand, as it was.
+  if (wait.talk === 'direct') wake.text = `${wake.text} ${HELD_BACK}`;
+  return wake;
 }
+
+const HELD_BACK =
+  'Not for an item the person asked only to note, or asked you to hold: for those write only `@otea nothing`.';
 
 // What the start an answer asked for says, after what waits.
 const ASKED =
-  'Otea hands you this because your answer asked for it (`@otea start`). Start it now, then write only `@otea nothing`: they see on each item who takes it. Write words only if no agent could be started, naming what still waits. Never beside a worker of yours still going on that board.';
+  'Otea hands you this because your answer asked for it (`@otea start`). If anything the person has said since, a message handed to you meanwhile included, asked to wait or not to start, start nothing and write only `@otea nothing`. Else start it now, then write only `@otea nothing`: they see on each item who takes it. Write words only if no agent could be started, naming what still waits. Never beside a worker of yours still going on that board.';
 
 // The start the program Otea holds asked for in its answer (`@otea start`): handed at once, with no
 // grace, for those of the named items the unheard rule's own judgement finds with no worker coming,
-// and only where the person lets the assistant start agents. Told as that rule tells it, so it is
-// not told twice, and put back the same way (returnAssistantWake), so that the rule covers a start
-// that did not happen.
+// that nobody but the assistant wrote on since it asked, that were not told a moment ago, and only
+// where the person lets the assistant start agents. Told as that rule tells it, so it is not told
+// twice, and put back the same way (returnAssistantWake), so that the rule covers a start that did
+// not happen.
 export function startWake(
   ctx: Context,
-  ids: ReadonlySet<string>,
+  asked: AskedStarts,
   now: Clock = systemClock,
   processes: (pid: number) => boolean = processAlive,
 ): AssistantWake | undefined {
   if (assistantAgents(ctx) !== 'yes') return undefined;
   const at = now();
+  const me = assistantName(ctx.db);
   const known = selectStretches(ctx.db);
   const told: { key: string; was: string | null; item: UnheardItem }[] = [];
   for (const [key, item] of scanBoards(ctx, now, processes).unheard) {
-    if (!ids.has(item.id)) continue;
+    const ask = asked.get(item.id);
+    if (ask === undefined) continue;
+    const moved = selectEvents(ctx.db, item.id).some(
+      ({ id, actor }) => id > ask.after && (actor.kind !== 'agent' || actor.name !== me),
+    );
+    if (moved) continue;
     const was = known.get(key)?.toldAt ?? null;
+    if (!ask.again && was !== null && Date.parse(at) - Date.parse(was) < UNHEARD_GRACE_MS) continue;
     if (!known.has(key)) insertStretch(ctx.db, key, Date.parse(at));
     if (tellStretch(ctx.db, key, was, at)) told.push({ key, was, item });
   }
@@ -665,7 +688,12 @@ export function startWake(
     told.map(({ item }) => item),
     told.map(({ key, was }) => ({ key, was })),
   );
-  wake.start = true;
+  wake.start = new Map(
+    told.flatMap(({ item }) => {
+      const ask = asked.get(item.id);
+      return ask === undefined ? [] : [[item.id, ask] as const];
+    }),
+  );
   wake.text = `${wake.text} ${ASKED}`;
   return wake;
 }

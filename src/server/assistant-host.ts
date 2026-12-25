@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { PIN_ENV } from '../app/agents.ts';
 import {
+  type AskedStarts,
   type AssistantWait,
   type AssistantWake,
   assistantName,
@@ -70,7 +71,7 @@ import {
 } from '../harness/types.ts';
 import { resetOwed, selectLastMessageId, selectPending } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
-import { saveStartedOne } from '../store/queries.ts';
+import { lastEventId, saveStartedOne } from '../store/queries.ts';
 import {
   composeTurn,
   OWN_AGAIN,
@@ -81,6 +82,7 @@ import {
 import { newSession, type SessionMemory } from './direct-words.ts';
 import { type Harnesses, heldEnv } from './harnesses.ts';
 import { type OteaRuntime, writeHeldOtea } from './held-bin.ts';
+import { splitAnswer } from './otea-lines.ts';
 import { TurnWords } from './turn-words.ts';
 
 // The one program a project's assistant runs in while it is connected directly
@@ -136,9 +138,10 @@ type Running = {
   stopped: boolean;
   // The last message there was when it began.
   after: number;
-  // The commands under way, and whether it ran any.
+  // The commands under way, whether it ran any, and whether one failed.
   tools: Set<string>;
   ran: boolean;
+  failed: boolean;
   // Let go so that the person's message goes first.
   cut: boolean;
   greeting: boolean;
@@ -179,7 +182,7 @@ export class AssistantHost {
   private resume: AssistantWake | 'own' | undefined;
   // The items its answers asked to have an agent started for, not handed over yet. Not kept: what a
   // server that ends leaves is told by the unheard rule.
-  private readonly toStart = new Set<string>();
+  private readonly toStart = new Map<string, { after: number; again?: true }>();
   // Let go in a row, the news of those, and whether the next message of the person's is told.
   private cutsInRow = 0;
   private readonly cutNews = new Set<string>();
@@ -481,20 +484,26 @@ export class AssistantHost {
     this.held = undefined;
     // One already let go once is kept here, as it was. A batch of older turns is offered anew, and
     // a start it asked for is judged anew.
-    if (wake.start) this.wantStart(wake.items);
+    if (wake.start) this.startAgain(wake.start);
     else if (wake.kind !== 'older' && this.wasCut(wake)) this.resume = wake;
   }
 
   private wantStart(ids: readonly string[] = []): void {
-    for (const id of ids) this.toStart.add(id);
+    for (const id of ids) this.toStart.set(id, { after: lastEventId(this.db, id) });
+  }
+
+  // A start let go is owed still, as it was asked, unless it was asked anew meanwhile.
+  private startAgain(asked: AskedStarts): void {
+    for (const [id, ask] of asked)
+      if (!this.toStart.has(id)) this.toStart.set(id, { ...ask, again: true });
   }
 
   // The start its answer asked for, if the items still wait with no agent coming.
   private askedStart(): AssistantWake | undefined {
     if (this.toStart.size === 0) return undefined;
-    const ids = new Set(this.toStart);
+    const asked = new Map(this.toStart);
     this.toStart.clear();
-    return startWake(this.deps.project, ids, this.clock, this.alive);
+    return startWake(this.deps.project, asked, this.clock, this.alive);
   }
 
   private wasCut(wake: AssistantWake): boolean {
@@ -548,7 +557,7 @@ export class AssistantHost {
     }
     // Its own command, in this turn or one let go before, may have taken the news off the list:
     // then only this server still has it.
-    if (wake.start) this.wantStart(wake.items);
+    if (wake.start) this.startAgain(wake.start);
     else if (wake.kind !== 'older' && all.some((news) => this.ranNews.has(news)))
       this.resume = wake;
   }
@@ -835,6 +844,7 @@ export class AssistantHost {
       after,
       tools: new Set(),
       ran: false,
+      failed: false,
       cut: false,
       greeting,
       listed: this.session.listed,
@@ -947,6 +957,7 @@ export class AssistantHost {
         return;
       case 'tool-done':
         running?.tools.delete(event.id);
+        if (running && event.failed) running.failed = true;
         this.doing(null);
         this.letGo();
         return;
@@ -993,9 +1004,11 @@ export class AssistantHost {
     const { rest, text } = running.words.end();
     this.write(rest);
     const stopped = event.stopped || running.stopped;
-    const start = running.turn?.wake.start === true;
-    // A start they stopped is not told: the unheard rule brings it back after its grace.
-    if (start && stopped && running.turn) returnAssistantWake(this.db, running.turn.wake);
+    const start = running.turn?.wake.start !== undefined;
+    // Nobody is told of a start that did not happen, one they stopped or one whose command failed
+    // and that said nothing of it: the unheard rule brings it back after its grace.
+    const unsaid = start && (stopped || (running.failed && splitAnswer(text).shown === ''));
+    if (unsaid && running.turn) returnAssistantWake(this.db, running.turn.wake);
     let recorded: Recorded;
     try {
       recorded = this.keep(running, text, stopped);
