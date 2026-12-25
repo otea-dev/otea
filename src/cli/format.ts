@@ -270,6 +270,82 @@ function eventRow(event: Event): string[] {
   return [timeText(event.at), eventActor(event), event.type, describeEvent(event)];
 }
 
+// Whether Next: already printed these words as `lead"words"`, line for line.
+function saidAbove(next: string, lead: string, words: string): boolean {
+  if (words.trim() === '') return false;
+  const flat = (text: string) => text.split(/\r?\n/).map((line) => line.trimStart());
+  return flat(next)
+    .join('\n')
+    .includes(`${lead}"${flat(words.trim()).join('\n')}"`);
+}
+
+// What Next: printed whole of a move or a note, said in place of its words: the move's reason (the
+// send-back, approval or reopening the step began with) on its latest event, and a note of this
+// round. Undefined for anything it did not print.
+function aboveLines(events: readonly Event[], next: string): Map<Event, string> {
+  const out = new Map<Event, string>();
+  const moves = [
+    ['Sent back to you: ', 'sent back: above'],
+    ['Reopened: ', 'reopened: above'],
+    ['Approved with a note: ', 'note: above'],
+  ] as const;
+  for (const [lead, said] of moves) {
+    const move = events.findLast(
+      ({ type, data }) =>
+        type === 'transitioned' &&
+        typeof data.reason === 'string' &&
+        saidAbove(next, lead, data.reason),
+    );
+    if (move) {
+      const { data } = move;
+      out.set(
+        move,
+        `${String(data.from)} -> ${String(data.to)} (${said})${relayNote(data)}${surfaceNote(move)}`,
+      );
+    }
+  }
+  for (const event of events) {
+    if (event.type !== 'note_left') continue;
+    const note = String(event.data.note);
+    // The note's line in the notes block: its number, where it is when it says, then its words.
+    const line = next
+      .split('\n')
+      .find((each) => each.trimStart().startsWith(`${note} · `) && each.includes('"'));
+    if (line === undefined) continue;
+    const lead = line.trimStart().slice(0, line.trimStart().indexOf('"'));
+    if (saidAbove(next, lead, String(event.data.text ?? '')))
+      out.set(event, `note ${note} (above)${relayNote(event.data)}`);
+  }
+  return out;
+}
+
+// show's table of events: the date once a day, and without the lines that say what another line of
+// the same answer says: a lease a handoff ended, a claim before the latest (never one that took the
+// item over from another agent or was relayed), and words Next: printed whole. otea events keeps all.
+function showEvents(events: readonly Event[], next: string): string[] {
+  const claimed = events.findLast(({ type }) => type === 'claimed');
+  const above = aboveLines(events, next);
+  const kept = events.filter(({ type, actor, data }, index) => {
+    if (type === 'released')
+      return !(data.cause === 'handoff' && actor.kind === 'agent' && actor.name === data.holder);
+    if (type === 'claimed')
+      return (
+        events[index] === claimed || data.previous !== undefined || typeof data.via === 'string'
+      );
+    return true;
+  });
+  const rows = kept.map((event) => {
+    const [at = '', actor = '', type = '', said = ''] = eventRow(event);
+    return { day: at.slice(0, 10), cells: [at.slice(11, 16), actor, type], event, said };
+  });
+  // Aligned without what each says, which may run over several lines.
+  const heads = columns(rows.map(({ cells }) => [...cells, '|'])).split('\n');
+  return rows.flatMap(({ day, event, said }, index) => [
+    ...(day === rows[index - 1]?.day ? [] : [`${day} UTC`]),
+    `${heads[index]?.slice(0, -1)}${above.get(event) ?? said}`,
+  ]);
+}
+
 // The latest `count` events as show's own table prints them, one row each.
 export function lastEventRows(events: readonly Event[], count: number): string[] {
   return columns(events.slice(-count).map(eventRow)).split('\n');
@@ -515,7 +591,7 @@ export function formatItemWithEvents(
     ...evidenceLines(item.evidence, layout, named),
     ...decisionLines(item.events),
     'Events:',
-    indent(columns(item.events.map(eventRow))),
+    indent(showEvents(item.events, item.hint ?? '').join('\n')),
   ].join('\n');
 }
 
