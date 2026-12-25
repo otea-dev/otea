@@ -43,6 +43,7 @@ describe('the pace of the assistant’s words', () => {
       seen = next;
       ms += 16;
     }
+    // Frames of 16 ms counted here, no clock read: a loaded runner changes nothing.
     expect(ms).toBeLessThanOrEqual(1_700);
   });
 
