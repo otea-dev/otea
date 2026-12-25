@@ -140,6 +140,15 @@ describe('short answers', () => {
     expect(log).toContain('(Más barro en las patas');
   });
 
+  it('names the empty parts of the evidence on one line', async () => {
+    await otea('attach', 'CRI-1', art(), '--module', 'eart', '--as', 'quill');
+
+    const { out } = await otea('show', 'CRI-1', '--as', 'quill');
+
+    expect(out).toMatch(/\n {2}Arte conceptual \([^)]*\)\n {4}#1 /);
+    expect(out).toContain('\n  Nothing yet: Animación, Cambios de código, Barro\n');
+  });
+
   it('says to wait only when there is nothing in hand', async () => {
     const wait = 'otea wait --turn agent --unclaimed';
 

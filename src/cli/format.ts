@@ -432,9 +432,19 @@ function evidenceLines(
   if (groups.modules.length === 0) {
     return evidence.length > 0 ? ['Evidence:', indent(rows(evidence)), ...open, ''] : [];
   }
-  const sections = groups.modules.map(({ module, evidence: held }) =>
-    [moduleHeading(module, named), indent(held.length > 0 ? rows(held) : 'nothing yet')].join('\n'),
-  );
+  const sections = groups.modules
+    .filter((group) => group.evidence.length > 0)
+    .map(({ module, evidence: held }) =>
+      [moduleHeading(module, named), indent(rows(held))].join('\n'),
+    );
+  // The empty ones by name alone, on one line: their kind is in otea board.
+  const empty = groups.modules
+    .filter((group) => group.evidence.length === 0)
+    .map(({ module: { id, label, required } }) => {
+      const name = named && label ? label : id;
+      return required ? `${name} (required)` : name;
+    });
+  if (empty.length > 0) sections.push(`Nothing yet: ${empty.join(', ')}`);
   if (groups.others.length > 0) {
     sections.push(['other files', indent(rows(groups.others))].join('\n'));
   }
