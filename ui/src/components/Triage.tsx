@@ -33,7 +33,8 @@ import { approvalWaitWords } from '../refusals.ts';
 import { roundOf } from '../rounds.ts';
 import {
   approvalGate,
-  cardFigures,
+  askedFields,
+  cardFiles,
   cardWords,
   type Direction,
   deliveredFields,
@@ -72,6 +73,7 @@ import {
   type ItemBoardBlock,
   shortGroupCaution,
 } from '../views/detail/board-item.ts';
+import { ClampValue } from '../views/detail/ClampValue.tsx';
 import { toastOf } from '../views/detail/frame.ts';
 import { draftWaitsOf } from '../views/detail/moves.ts';
 import { draftKeyOf, draftStore, keepDraft } from '../views/detail/note-draft.ts';
@@ -287,8 +289,28 @@ function CardChanges({ diff }: { diff: Evidence }) {
   );
 }
 
+// What was asked, under the card's title: each field whole, held to a few lines with «show all».
+export function Asked({ asked }: { asked: RoundShown['asked'] }) {
+  if (!asked?.length) return null;
+  return (
+    <div className="tc-hand tc-asked">
+      <p className="tc-hk">{t('iv2.asked')}</p>
+      <dl>
+        {asked.map((f) => (
+          <div key={f.ref}>
+            <dt>{f.name}</dt>
+            <dd>
+              <ClampValue>{f.value}</ClampValue>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 // What the round hands in: the step's fields with their values, and the round's files the images
-// above do not show.
+// below do not show.
 export function Delivered({ round }: { round: RoundShown }) {
   const { fields, files } = round;
   if (fields.length === 0 && files.length === 0) return null;
@@ -441,6 +463,8 @@ export type From = { x: number; v: number };
 // pending: the board the item is on is still being read (its gate is not known yet). picks: where
 // the approvals that carry a decision's pick lead, when the review asks for one.
 type RoundShown = {
+  // What the person asked for, read before what came back.
+  asked?: { ref: string; name: string; value: string }[];
   figures: Evidence[];
   fields: { ref: string; name: string; value: string }[];
   files: Evidence[];
@@ -781,6 +805,7 @@ export function TriCard({
       <h2>{item.title}</h2>
       <p className="sf">{standfirst(words)}</p>
       {words.say ? <NoteText className="say" text={words.say} /> : null}
+      <Asked asked={round.asked} />
       <Delivered round={round} />
       <Figures shown={round.figures} blind={round.blind ?? NO_BLIND} note={note} />
       <ReviewNotices item={item.id} notices={notices} className="tc-rvn" />
@@ -1173,13 +1198,13 @@ export function Triage() {
     const def = defOf(it.collection);
     const pending = !def && onPublishedBoard(it.collection);
     if (!view) return { figures: [], fields: [], files: [], gate: undefined, pending };
-    const round = roundEvidence(view, def);
-    const figures = cardFigures(round);
-    const files = round.filter((e) => !e.contentType.startsWith('image/'));
+    const round = roundEvidence(view, def, type?.states);
+    const { figures, files } = cardFiles(round);
     const block = (view as ItemView & { board?: ItemBoardBlock }).board;
     const held = def ? approvalGate(def, { state: view.state, board: block }) : undefined;
     return {
       figures,
+      asked: def ? askedFields(def, view, (f, v) => valueWord(type, f, v)) : [],
       fields: def ? deliveredFields(def, view, (f, v) => valueWord(type, f, v)) : [],
       files,
       gate: held ? { to: held.to, note: approvalWaitWords(held.missing) } : undefined,

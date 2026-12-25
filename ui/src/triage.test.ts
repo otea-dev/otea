@@ -7,7 +7,9 @@ import { approvalWaitWords } from './refusals.ts';
 import { roundOf } from './rounds.ts';
 import {
   approvalGate,
+  askedFields,
   cardFigures,
+  cardFiles,
   cardWords,
   deliveredFields,
   dragIntent,
@@ -819,7 +821,9 @@ describe('roundEvidence: the files of the round under review', () => {
     expect(roundEvidence(view).map((e) => e.id)).toEqual([2]);
   });
 
-  it('keeps, with the board read, only the files the step hands in (not its references)', () => {
+  // The notice beside Aprobar counts every file of the round: a card that dropped the optional ones
+  // warned of files it had not shown.
+  it('keeps every file the agent delivered, in a part the step asks for or not, never yours', () => {
     const def = creatures();
     const view = {
       state: 'sconcept__review',
@@ -828,9 +832,13 @@ describe('roundEvidence: the files of the round under review', () => {
         ev('created', T(0), { state: 'sconcept' }, you),
         ev('transitioned', T(5), { from: 'sconcept', to: 'sconcept__review' }),
       ],
-      evidence: [proof(1, T(1), { module: 'eref' }), proof(2, T(4), { module: 'eart' })],
+      evidence: [
+        proof(1, T(1), { module: 'eref', actor: you }),
+        proof(2, T(3), { module: null }),
+        proof(3, T(4), { module: 'eart' }),
+      ],
     };
-    expect(roundEvidence(view, def).map((e) => e.id)).toEqual([2]);
+    expect(roundEvidence(view, def).map((e) => e.id)).toEqual([2, 3]);
   });
 
   it('keeps every file of an item whose states are not a board’s steps', () => {
@@ -845,6 +853,11 @@ describe('roundEvidence: the files of the round under review', () => {
 });
 
 describe('cardFigures: the images a card shows', () => {
+  it('leaves no file of the round unnamed, a third picture included', () => {
+    const { figures, files } = cardFiles([proof(1, T(1)), proof(2, T(2)), proof(3, T(3))]);
+    expect([...figures, ...files].map((e) => e.id).sort()).toEqual([1, 2, 3]);
+  });
+
   it('shows the newest two, newest first', () => {
     const shown = cardFigures([proof(1, T(1)), proof(2, T(2)), proof(3, T(3))]);
     expect(shown.map((e) => e.id)).toEqual([3, 2]);
@@ -920,6 +933,15 @@ describe('deliveredFields: the fields the step hands in, with their values', () 
       { ref: 'fplan', name: 'Plan', value: 'Tres pasos.' },
     ]);
     expect(deliveredFields(def, { ...view, fields: { fplan: ' ' } }, (_f, v) => v)).toEqual([]);
+  });
+
+  // Review one by one approved without the request on the card.
+  it('lists what was asked, the creation form’s fields, apart from what the step hands in', () => {
+    const def = cambios();
+    const view = { state: 'sanalyse__review', fields: { fwhat: '**Tono** neutro', fplan: 'Uno.' } };
+    expect(askedFields(def, view, (_f, v) => v)).toEqual([
+      { ref: 'fwhat', name: 'Qué cambia', value: 'Tono neutro' },
+    ]);
   });
 
   // The card read a Brief raw: «**Problema:**» with its asterisks (P7-11). A long field is Markdown:

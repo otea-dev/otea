@@ -16,8 +16,8 @@ import type { FeedEvent } from './activity.ts';
 import { handedNote, type TocaContext, tocaSection } from './derive/toca.ts';
 import { byViewport } from './evidence.ts';
 import { clamp, sstep } from './motion/curves.ts';
-import { roundOf } from './rounds.ts';
-import type { Evidence, Item, ItemEvent, ItemView, Move } from './types.ts';
+import { roundOf, roundsOf } from './rounds.ts';
+import type { Evidence, Item, ItemEvent, ItemView, Move, State } from './types.ts';
 import { heldForDraft, otherMoves, planMoves } from './views/detail/moves.ts';
 
 // Triaje (SPEC §10.4, mock:3995-4036): the reviews, one card at a time. Aprobar is the primary move,
@@ -362,16 +362,24 @@ export function handoffOf(
   };
 }
 
-// The files of the round under review: on a board's review, what came since the item last entered
-// the step to be done (an earlier round's files, or an earlier step's, are not this round's) and,
-// with the board read (def), only into the parts the step hands in (a reference is not delivered);
-// elsewhere every file.
+// The files of the round under review, the ones the server's count of what was not seen reads (the
+// line beside Aprobar): the newest round's, whichever parts they are in, so a card never warns of a
+// file it did not show. With no round an agent handed in, what came since the step was entered; off
+// a review every file.
 export function roundEvidence(
   view: Pick<ItemView, 'state' | 'createdAt' | 'events' | 'evidence'>,
   def?: BoardDefinition,
+  states: readonly State[] = [],
 ): Evidence[] {
   const at = positionOf(view.state);
   if (isClosed(at) || at.phase === 'doing') return [...view.evidence];
+  const newest = roundsOf(
+    view.events,
+    view.evidence,
+    states,
+    def ? { def, step: at.step } : undefined,
+  ).at(-1);
+  if (newest) return newest.evidence;
   const doing = stateOf({ step: at.step, phase: 'doing' });
   const entered = view.events.findLast(
     (e) =>
@@ -379,11 +387,7 @@ export function roundEvidence(
       (e.type === 'created' && e.data.state === doing),
   );
   const since = entered?.at ?? view.createdAt;
-  const step = def ? stepById(def, at.step) : undefined;
-  const handed = step ? new Set(step.hand.map(({ ref }) => ref)) : undefined;
-  return view.evidence.filter(
-    (e) => e.createdAt >= since && (!handed || (e.module !== null && handed.has(e.module))),
-  );
+  return view.evidence.filter((e) => e.createdAt >= since);
 }
 
 const newestFirst = (evidence: readonly Evidence[]): Evidence[] =>
@@ -405,6 +409,14 @@ export function cardFigures(evidence: readonly Evidence[]): Evidence[] {
   return images.slice(0, 2);
 }
 
+// What a card draws of the round's files: the pictures, and the names of every other one, a picture
+// past the two included.
+export function cardFiles(round: readonly Evidence[]): { figures: Evidence[]; files: Evidence[] } {
+  const figures = cardFigures(round);
+  const drawn = new Set(figures.map(({ id }) => id));
+  return { figures, files: round.filter((e) => !drawn.has(e.id)) };
+}
+
 // The fields the step under review hands in that hold a value, by the board's names, each value
 // in its words (word: a choice's name, yes or no).
 export function deliveredFields(
@@ -414,7 +426,39 @@ export function deliveredFields(
 ): { ref: string; name: string; value: string }[] {
   const at = positionOf(view.state);
   const step = isClosed(at) ? undefined : stepById(def, at.step);
-  return (step?.hand ?? []).flatMap(({ ref }) => {
+  return fieldsSaid(
+    def,
+    view,
+    (step?.hand ?? []).map(({ ref }) => ref),
+    word,
+  );
+}
+
+// What was asked: the fields of the board's creation form that hold a value (the title is the
+// card's own), in the form's order. Approve is pressed with them in front.
+export function askedFields(
+  def: BoardDefinition,
+  view: { state: string; fields: Readonly<Record<string, string>> },
+  word: (field: string, value: string) => string,
+): { ref: string; name: string; value: string }[] {
+  const at = positionOf(view.state);
+  const step = isClosed(at) ? undefined : stepById(def, at.step);
+  const handed = new Set(step?.hand.map(({ ref }) => ref));
+  return fieldsSaid(
+    def,
+    view,
+    def.form.map(({ ref }) => ref).filter((ref) => ref !== 'title' && !handed.has(ref)),
+    word,
+  );
+}
+
+function fieldsSaid(
+  def: BoardDefinition,
+  view: { fields: Readonly<Record<string, string>> },
+  refs: readonly string[],
+  word: (field: string, value: string) => string,
+): { ref: string; name: string; value: string }[] {
+  return refs.flatMap((ref) => {
     const part = def.parts[ref];
     const value = view.fields[ref]?.trim();
     if (!part || isEvidence(part) || !value) return [];
