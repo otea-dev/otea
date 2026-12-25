@@ -84,6 +84,35 @@ describe('the board moment', () => {
   });
 });
 
+describe('the direct connection', () => {
+  const assistant = { name: 'quill', state: 'connected', since: null, pending: 0 } as never;
+  const session = { canConfigure: true, canWrite: true } as never;
+  const manual = { mode: 'manual' as const, chosen: false };
+  const offered = (over: Parameters<typeof testApp>[0] = {}, openable = true) =>
+    due(
+      'direct',
+      factsOf(
+        testApp({ now: NOW, assistant, assistantLink: manual, session, ...over }),
+        [],
+        { trayClosed: false, desktopApp: false },
+        openable,
+      ),
+    );
+
+  it('is for who connected by hand, never chose, and could be connected directly', () => {
+    expect(offered()).toBe(true);
+    // No agent on this computer that Otea can open: nothing to offer.
+    expect(offered({}, false)).toBe(false);
+    expect(offered({ assistant: null })).toBe(false);
+    expect(offered({ assistantLink: { mode: 'manual', chosen: true } })).toBe(false);
+    expect(offered({ assistantLink: { mode: 'direct', chosen: true } })).toBe(false);
+    expect(offered({ assistantLink: { ...manual, elsewhere: true } })).toBe(false);
+    // The choice is the signed-in desk's.
+    expect(offered({ phone: true })).toBe(false);
+    expect(offered({ session: { canConfigure: false, canWrite: true } as never })).toBe(false);
+  });
+});
+
 describe('the agents', () => {
   const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 } as never;
 

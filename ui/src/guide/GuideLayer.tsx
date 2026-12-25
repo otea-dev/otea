@@ -32,6 +32,7 @@ export type Closing =
   | 'ask'
   | 'pair'
   | 'space'
+  | 'direct'
   | 'swap'
   | 'see'
   // The question's two answers; its cross is as Escape.
@@ -397,6 +398,11 @@ function MomentBox({
             {moment.id === 'space' ? (
               <Button variant="quiet" onClick={() => close('space')}>
                 {t('guide.space.go')}
+              </Button>
+            ) : null}
+            {moment.id === 'direct' ? (
+              <Button variant="quiet" onClick={() => close('direct')}>
+                {t('guide.direct.go')}
               </Button>
             ) : null}
             {swap ? (

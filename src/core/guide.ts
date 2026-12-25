@@ -47,6 +47,9 @@ export const GUIDE_MOMENTS = [
   { id: 'editor-reads', group: 'later', desk: true },
   { id: 'editor', group: 'later', desk: true },
   { id: 'lanes', group: 'news', version: '0.17.0', rests: 'later' },
+  // For who has the assistant connected by hand and could have Otea open it: the direct connection.
+  // The choice is the desk's.
+  { id: 'direct', group: 'news', version: '0.28.0', rests: 'later', desk: true },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.

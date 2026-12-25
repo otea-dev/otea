@@ -100,6 +100,8 @@ function Row({ k, on, icon, label, to, pair, pairTip, badge, plus, say, hint, ap
     <div
       className={['nrow', on ? 'on' : '', apart ? 'apart' : ''].filter(Boolean).join(' ')}
       data-k={k}
+      // The assistant's own place: the on-screen guide lights it.
+      data-guide={k === 'hablar' ? 'assistant-row' : undefined}
       data-tip={pairTip ? `${label} · ${pairTip}` : label}
       data-tip-more={pairTip ? '' : undefined}
     >

@@ -250,6 +250,8 @@ type Db = {
   moreBoards: boolean;
   // Agents the desk knows (the agent scene: its sheet is read from them and from /api/agents/<name>)
   agents: unknown[];
+  // The assistant is connected by hand, never chosen, and an agent is installed (guide-direct).
+  handLink?: boolean;
   draft: BoardDefinition | null;
 };
 
@@ -846,6 +848,7 @@ const GUIDE_BASE: Record<string, string> = {
   'guide-agents': 'toca',
   'guide-paperwork': 'toca',
   'guide-lanes': 'hablar',
+  'guide-direct': 'toca',
   'guide-page': 'toca',
   'guide-prefs': 'prefs',
 };
@@ -1633,6 +1636,7 @@ function guideScene(name: string, phone: boolean) {
   const over: Partial<Db> = {};
   if (name === 'guide-start') Object.assign(over, { ownBoards: false, items: [] });
   if (name === 'guide-talk') Object.assign(over, { messages: [] });
+  if (name === 'guide-direct') Object.assign(over, { handLink: true });
   if (
     [
       'guide-board',
@@ -1830,6 +1834,7 @@ export function appOf(): Partial<App> {
     phone: s.phone,
     guide: s.guide,
     ownBoards: s.ownBoards,
+    ...(s.handLink ? { assistantLink: { mode: 'manual', chosen: false } as const } : {}),
     phoneOffer: s.phonePaired ? { paired: true } : { paired: false, taken: true, notices: false },
     collections: [
       s.live ? liveCollection : collection,
@@ -2396,6 +2401,10 @@ export function installFetch(): void {
     if (path.endsWith('/project-language')) return json({ lang: 'es' });
     if (path.endsWith('/agent-prompt'))
       return json({ kind: 'assistant', prompt: 'Eres el asistente de este proyecto.' });
+    if (path.endsWith('/assistant/harnesses'))
+      return json({
+        harnesses: [{ id: 'claude', name: 'Claude Code', installed: true, version: '2.1.230' }],
+      });
     if (path.endsWith('/assistant'))
       return json({ assistant: state.none ? null : away ? awayView : assistant });
     // A board of their own with a live definition, as the server serves the list and a record.
