@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shownOf, writtenAfter } from './written.ts';
+import { closedOf, shownOf, writtenAfter } from './written.ts';
 
 describe('the pace of the assistant’s words', () => {
   it('writes a long answer handed over at once in a few seconds, never all of a sudden', () => {
@@ -70,4 +70,19 @@ describe('what is drawn of a text half written', () => {
   it('leaves out a table until its first row is whole', () =>
     expect(upTo('Va:\n\n| a | b |\n|---|---|\n| 1 | 2 |', '|---|')).not.toContain('|'));
   it('gives the whole text at the end', () => expect(shownOf('**a', 3)).toBe('**a'));
+});
+
+describe('what is drawn of a text cut short', () => {
+  it.each([
+    ['1. **Guardar los', '1. **Guardar los**'],
+    ['Corre `npm run', 'Corre `npm run`'],
+    ['Mira [la fich', 'Mira '],
+    ['| a |\n|---|\n| **b', '| a |\n|---|\n| **b**'],
+  ])('closes what was left open: %j', (text, drawn) => expect(closedOf(text)).toBe(drawn));
+
+  // Nothing more comes, so what is whole stays, also where more words could have changed it.
+  it.each(['Ver la nota [1]', '| a |\n|---|\n| 1 |', '```\nx = [\n```', '```\nx = **y'])(
+    'keeps what was whole: %j',
+    (text) => expect(closedOf(text)).toBe(text),
+  );
 });
