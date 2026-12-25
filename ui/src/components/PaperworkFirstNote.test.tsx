@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, type ReactNode, useState } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { blockedBy } from '../guide/calm.ts';
@@ -33,17 +33,17 @@ let changed: () => Promise<void> = async () => undefined;
 let setVersion: (next: (was: number) => number) => void = () => undefined;
 
 // The page as the app shows it: a change of the project is a new version.
-function Desk({ app, then }: { app: object; then?: ReactNode }) {
+function Desk({ app }: { app: object }) {
   const [version, set] = useState(1);
   setVersion = set;
   return (
     <AppTestProvider value={testApp({ now: 0, ...app, version })}>
-      <PaperworkFirstNote then={then} />
+      <PaperworkFirstNote />
     </AppTestProvider>
   );
 }
 
-const open = async (firstNote: boolean, app: object = {}, then?: ReactNode) => {
+const open = async (firstNote: boolean, app: object = {}) => {
   due = firstNote;
   reads = [];
   const sent = stubServer((path) => {
@@ -55,7 +55,7 @@ const open = async (firstNote: boolean, app: object = {}, then?: ReactNode) => {
     act(() => setVersion((was) => was + 1));
     await settle();
   };
-  page = mount(<Desk app={app} then={then} />);
+  page = mount(<Desk app={app} />);
   await settle();
   return sent;
 };
@@ -139,24 +139,6 @@ describe('what the note costs the server', () => {
     await changed();
     expect(reads).toEqual([]);
     expect(page?.root.textContent ?? '').toBe('');
-  });
-});
-
-// Over the conversation one note stands at a time: the next one waits until this one is answered.
-describe('the note that waits for this one', () => {
-  const next = <aside data-next="">next</aside>;
-  const shownNext = () => page?.root.querySelector('[data-next]') !== null;
-
-  it('comes only once this one is answered', async () => {
-    await open(true, {}, next);
-    expect(shownNext()).toBe(false);
-    await press(button('Understood'));
-    expect(shownNext()).toBe(true);
-  });
-
-  it('stands at once where this one is not due', async () => {
-    await open(false, {}, next);
-    expect(shownNext()).toBe(true);
   });
 });
 
