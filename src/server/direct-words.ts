@@ -15,13 +15,20 @@ import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
 import { readTopic, readTopics, shortList, topicNotes, topicsAbout } from '../app/topics.ts';
 import { readable } from '../cli/item-readable.ts';
-import { asksWhatWaits, itemsOf, stateLines, WAKE_MESSAGE_CHARS } from '../cli/wake-carry.ts';
+import {
+  asksHowThingsGo,
+  asksWhatWaits,
+  itemsOf,
+  stateLines,
+  WAKE_MESSAGE_CHARS,
+} from '../cli/wake-carry.ts';
 import { boardBrief } from '../core/board/next.ts';
 import { type Message, STOPPED_MARK } from '../core/conversation.ts';
 import type { Pending } from '../core/pending.ts';
 import { clockText } from '../core/time.ts';
 import { selectMessage, selectMessages } from '../store/conversation.ts';
 import { selectTurnRows } from '../store/topics.ts';
+import { howItStands, mayAlreadyDo } from './how-it-stands.ts';
 
 // What a person's message is handed as to the program Otea holds: their words first, as typed, then
 // only what is new for that session. Its own memory has the past, and its instructions say the rest.
@@ -253,11 +260,14 @@ export function directMessage(
           ),
         ];
 
+  const asked = said.join('\n');
+  const already = mayAlreadyDo(project, asked, states.shown);
+  const stands = asksHowThingsGo(asked) ? howItStands(project, pending.done ?? []) : [];
   const waits: string[] = [];
   if (all !== undefined) waits.push(all);
   else if (pending.count > 0) {
     waits.push(`${pending.count} ${pending.count === 1 ? 'thing waits' : 'things wait'} for me.`);
-    if (asksWhatWaits(said.join('\n'))) {
+    if (asksWhatWaits(asked) || stands.length > 0) {
       const listed = pendingText({ ...pending, done: [] }, projectLanguage(project), 'direct');
       waits.push(cut(listed, PENDING_CHARS));
     }
@@ -270,8 +280,10 @@ export function directMessage(
       '--- Otea ---',
       ...head,
       ...states.lines,
+      ...already,
       ...around,
       ...list,
+      ...stands,
       ...waits,
       ...(got.waiting > 0
         ? [`${got.waiting} more from me did not fit here: they come in your next turn.`]

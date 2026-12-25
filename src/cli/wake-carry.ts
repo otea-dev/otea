@@ -159,6 +159,11 @@ const ASKS_WHAT_WAITS =
   /\b(wait(?:s|ing)?|pending|outstanding|to-?do|left|open|today)\b|esper|pendient|por hacer|falta|queda|abiert|\bhoy\b/i;
 export const asksWhatWaits = (text: string): boolean => ASKS_WHAT_WAITS.test(text);
 
+// Whether the words ask how the work goes: then the direct way hands how each board stands. Loose too.
+const ASKS_HOW_THINGS_GO =
+  /\bhow(?:'s|s| is| are)? +(?:it|things|everything|the (?:work|project))\b|\b(?:status|progress|summary)\b|c[oó]mo (?:viene|va|van|vamos|anda|andamos|est[aá] todo)\b|en qu[eé] (?:anda|est[aá]|van|vamos)|avance|resumen|novedades/i;
+export const asksHowThingsGo = (text: string): boolean => ASKS_HOW_THINGS_GO.test(text);
+
 export function carryWake(
   project: Project,
   {
