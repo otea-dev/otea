@@ -48,6 +48,16 @@ describe('who is said to be on an item', () => {
     expect(later).not.toContain('worked by');
   });
 
+  // What was put aside waits for nobody to come, even if its start was asked for just before.
+  it('says an item set aside is set aside', () => {
+    const item = {
+      turn: 'agent',
+      lease: null,
+      setAside: { by: 'quill', at: at(0)() },
+    } as unknown as Item;
+    expect(whoIsOn(item, T0 + 5000, at(0)())).toBe('set aside for later');
+  });
+
   // An approval only the person can land is theirs, though the item's step is an agent's.
   it('says an item only the person can land waits for them', () => {
     const item = {
