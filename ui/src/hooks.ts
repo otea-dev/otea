@@ -86,16 +86,29 @@ export function useLive(url = '/api/stream'): Live {
   return { connection, version, presence, opened, retry: retryNow };
 }
 
-// How long a read may be under way before a change starts a second one beside it.
+// How long a read may be under way before a change starts a second one beside it, and how long
+// before it is given up: a computer that slept, or a server started again, may never answer it.
 export const STALL_MS = 10_000;
+export const READ_LIMIT_MS = 30_000;
 
-type Flight = { abort: AbortController; at: number; down: boolean };
+type Flight = {
+  abort: AbortController;
+  at: number;
+  down: boolean;
+  limit?: ReturnType<typeof setTimeout>;
+};
+
+const end = (flight: Flight) => {
+  clearTimeout(flight.limit);
+  flight.abort.abort();
+};
 
 // Reads as `version` changes, one read under way at a time: a change meanwhile does not end it (a
 // read that takes longer than the changes come would never finish) and starts one more when it
 // ends, which reads what is there then. A read begun with the stream down, or one that has taken
 // STALL_MS, does not hold the page: a second runs beside it, and an older answer never goes over a
-// newer one.
+// newer one. No more than two: each is left to answer until READ_LIMIT_MS, and a failure is said
+// whatever is to be read next.
 export function useReads<T>(
   load: (signal: AbortSignal) => Promise<T>,
   version: unknown,
@@ -110,33 +123,42 @@ export function useReads<T>(
   // A change came that the reads under way began before.
   const due = useRef(false);
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A read that did not answer: out of the way, its failure said unless a newer one is still asking,
+  // and then the read that is due.
+  const dropped = useRef((mine: Flight, older: Flight | undefined, error: unknown) => {
+    clearTimeout(mine.limit);
+    flight.current = flight.current.filter((each) => each !== mine);
+    if (flight.current.length === 0 || flight.current.at(-1) === older)
+      latest.current.failed(error);
+    if (due.current && flight.current.length === 0) start.current();
+  });
   const start = useRef(() => {
     due.current = false;
     clearTimeout(wait.current);
     const [oldest, ...between] = flight.current;
-    for (const each of between) each.abort.abort();
-    const mine = {
+    for (const each of between) end(each);
+    const mine: Flight = {
       abort: new AbortController(),
       at: Date.now(),
       down: latest.current.connection !== 'live',
     };
     flight.current = oldest ? [oldest, mine] : [mine];
+    mine.limit = setTimeout(() => {
+      mine.abort.abort();
+      // As a PC out of reach: what was read stays.
+      dropped.current(mine, oldest, new TypeError('the read took too long'));
+    }, READ_LIMIT_MS);
     latest.current.load(mine.abort.signal).then(
       (value) => {
         if (mine.abort.signal.aborted) return;
+        clearTimeout(mine.limit);
         const at = flight.current.indexOf(mine);
-        for (const older of flight.current.splice(0, at + 1))
-          if (older !== mine) older.abort.abort();
+        for (const older of flight.current.splice(0, at + 1)) if (older !== mine) end(older);
         latest.current.took(value);
         if (due.current && flight.current.length === 0) start.current();
       },
       (error: unknown) => {
-        if (mine.abort.signal.aborted) return;
-        flight.current = flight.current.filter((each) => each !== mine);
-        // One a newer read is still asking about, or is about to, says nothing.
-        if (due.current && flight.current.length === 0) return start.current();
-        if (flight.current.length > 0 && flight.current.at(-1) !== oldest) return;
-        latest.current.failed(error);
+        if (!mine.abort.signal.aborted) dropped.current(mine, oldest, error);
       },
     );
   });
@@ -144,7 +166,7 @@ export function useReads<T>(
   // biome-ignore lint/correctness/useExhaustiveDependencies: ends them when the query changes
   useEffect(
     () => () => {
-      for (const each of flight.current) each.abort.abort();
+      for (const each of flight.current) end(each);
       flight.current = [];
       due.current = false;
       clearTimeout(wait.current);
@@ -155,13 +177,17 @@ export function useReads<T>(
   useEffect(() => {
     const newest = flight.current.at(-1);
     const age = newest ? Date.now() - newest.at : 0;
-    if (!newest || newest.down || latest.current.connection !== 'live' || age >= STALL_MS) {
+    // Begun with the stream down: nothing says it will answer, and it makes room.
+    const lost = !!newest && (newest.down || latest.current.connection !== 'live');
+    const slow = age >= STALL_MS && flight.current.length < 2;
+    if (!newest || lost || slow) {
       start.current();
       return;
     }
     due.current = true;
     clearTimeout(wait.current);
-    wait.current = setTimeout(() => start.current(), STALL_MS - age);
+    // With two under way the next waits for one of them to answer or be given up.
+    if (flight.current.length < 2) wait.current = setTimeout(() => start.current(), STALL_MS - age);
   }, [load, version]);
 }
 
