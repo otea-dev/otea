@@ -19,6 +19,13 @@ export function dayStart(now: number): number {
   return d.getTime();
 }
 
+// The start of the day before `day`: by the calendar, so a day of 23 or 25 hours is one day.
+export function dayBefore(day: number): number {
+  const d = new Date(day);
+  d.setDate(d.getDate() - 1);
+  return d.getTime();
+}
+
 // The state an event moved an item into, from its type.
 export function stateLookup(ctx: Pick<TodayContext, 'items' | 'types'>) {
   const byId = new Map(ctx.items.map((it) => [it.id, it]));
@@ -31,8 +38,27 @@ export function stateLookup(ctx: Pick<TodayContext, 'items' | 'types'>) {
 const reasonOf = (e: FeedEvent) =>
   typeof e.data.reason === 'string' && e.data.reason.trim() !== '' ? e.data.reason : '';
 
-export function todayCounts(feed: readonly FeedEvent[], ctx: TodayContext): Today {
-  const from = dayStart(ctx.now);
+export type Recap = Today & { day: 'today' | 'yesterday' };
+
+// The day the recap tells: today, or yesterday while nothing happened today. At four minutes past
+// midnight «today you approved 0» was read as an error by someone who had approved just before it.
+export function recapOf(feed: readonly FeedEvent[], ctx: TodayContext): Recap {
+  const today = todayCounts(feed, ctx);
+  const none = ({ handed, approved, sent }: Today) => handed + approved + sent === 0;
+  if (!none(today)) return { ...today, day: 'today' };
+  const start = dayStart(ctx.now);
+  const before = todayCounts(feed, ctx, { from: dayBefore(start), to: start });
+  return none(before) ? { ...today, day: 'today' } : { ...before, day: 'yesterday' };
+}
+
+export function todayCounts(
+  feed: readonly FeedEvent[],
+  ctx: TodayContext,
+  { from, to: end }: { from: number; to: number } = {
+    from: dayStart(ctx.now),
+    to: Number.POSITIVE_INFINITY,
+  },
+): Today {
   const stateOf = stateLookup(ctx);
   const byId = new Map(ctx.items.map((it) => [it.id, it]));
   const paths = new Map<TypeView, string[]>();
@@ -84,7 +110,8 @@ export function todayCounts(feed: readonly FeedEvent[], ctx: TodayContext): Toda
     // A relayed move is your word carried by an agent, on work that agent did.
     const mine = enteredBy.get(e.itemId) === 'you' && typeof e.data.via !== 'string';
     enteredBy.set(e.itemId, doneByAgent ? 'agent' : 'you');
-    if (Date.parse(e.at) < from) continue;
+    const at = Date.parse(e.at);
+    if (at < from || at >= end) continue;
     const to = stateOf(e.itemId, String(e.data.to));
     if (!to) continue;
     // A relayed move is an agent's word that the person said it (P1-F2): Otea cannot check it, so

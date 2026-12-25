@@ -41,7 +41,7 @@ import type { Item } from '../../types.ts';
 import { dayLine, tocaBlocks, universeOf } from './blocks.tsx';
 import { atascoDek, tocaDek } from './dek.ts';
 import { takeSectionRequest } from './focus-section.ts';
-import { type Today, todayCounts } from './today.ts';
+import { type Recap as DayRecap, recapOf } from './today.ts';
 
 // Te toca and Atasco (SPEC §8.1, mock:1460-1493; agents mock §4): one centred column, the head with
 // its dek and the day's recap under it, the lanes with the sections in order, closed work on the
@@ -51,10 +51,10 @@ export { dayLine, rowCall, tocaBlocks, universeOf } from './blocks.tsx';
 
 // The day's recap under the title: what they handed over, what you approved (in your colour) and
 // what you sent back.
-function Recap({ today, phone }: { today: Today; phone: boolean }) {
+function Recap({ today, phone }: { today: DayRecap; phone: boolean }) {
   // The sentence is the interface's voice (sans) with its figures in mono, on the desk and on the
   // phone alike; only the phone's line has no hairline running out to the edge.
-  const sentence = tx('toca.colophon', {
+  const sentence = tx(today.day === 'today' ? 'toca.colophon' : 'toca.colophon.yesterday', {
     handed: <Count value={today.handed} hold />,
     approved: <Count className="you" value={today.approved} hold />,
     sent: <Count value={today.sent} hold />,
@@ -145,7 +145,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   useBoards(app.version);
   const types = (it: Item) => typeOfItem(it, app.collectionOf);
   const ctx = { now: app.now, items: app.all, types };
-  const today = todayCounts(app.feed, ctx);
+  const today = recapOf(app.feed, ctx);
   // A row that is no item (a question on a Bandeja note, the assistant's own) opens Hablar.
   const off = new Map(offItemEntries(app).map((entry) => [rowKeyOf(entry), entry]));
   const open = (id: string) => {
@@ -217,7 +217,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
       </>
     );
   } else {
-    const d = tocaDek(app.all, today.handed, app.now, {
+    const d = tocaDek(app.all, today.day === 'today' ? today.handed : 0, app.now, {
       count: offItemCount(app),
       since: oldestOffItem(app),
     });

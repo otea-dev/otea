@@ -190,4 +190,6 @@ export const toca = {
   'toca.connect': 'Connect an agent',
   'toca.colophon':
     'Today they handed over {handed}, you approved {approved} and sent back {sent} with notes.',
+  'toca.colophon.yesterday':
+    'Yesterday they handed over {handed}, you approved {approved} and sent back {sent} with notes.',
 } as const;

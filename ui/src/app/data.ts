@@ -110,9 +110,11 @@ export type LoadedData = {
 
 const ready = <T>(r: Remote<T>): T | undefined => (r.status === 'ready' ? r.value : undefined);
 
-const startOfDay = (now: number): number => {
+// What the feed keeps whole: today and yesterday, the two days Te toca's recap may tell (recapOf).
+const keptSince = (now: number): number => {
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - 1);
   return d.getTime();
 };
 
@@ -152,14 +154,14 @@ export function useFeed(
     const { loaded, events } = current.current;
     return loaded
       ? fetchEvents({ since: events.at(-1)?.id ?? 0 }, signal)
-      : firstFeed(startOfDay(Date.now()), (latest) => fetchEvents({ latest }, signal));
+      : firstFeed(keptSince(Date.now()), (latest) => fetchEvents({ latest }, signal));
   }, []);
   useReads(
     load,
     version,
     connection,
     (arrived) => {
-      const today = startOfDay(Date.now());
+      const today = keptSince(Date.now());
       setFeed((was) => {
         const events = mergeFeed(was.events, arrived, today);
         // Nothing new: what reads the feed has nothing to work out again.
