@@ -23,6 +23,12 @@ vi.mock('../board/studio-board.tsx', async (actual) => ({
   useStudioBoard: () => seen.board,
 }));
 
+// The phone's review, said by the one thing asked of it here: the file it opens on.
+vi.mock('../../components/review/phone/PhoneReview.tsx', () => ({
+  PhoneReview: (p: { open: boolean; files: Evidence[]; at: number }) =>
+    p.open ? <i data-opened={p.files[p.at]?.filename} /> : null,
+}));
+
 const EMPTY = { header: [], evidence: [], body: [], side: [], row: [], phone: [], intake: [] };
 const type = {
   name: 'Tarea de repo',
@@ -137,8 +143,8 @@ const app = {
   phone: false,
 } as unknown as App;
 
-const sheet = (shown: ItemView) => (
-  <AppTestProvider value={app}>
+const sheet = (shown: ItemView, on: App = app) => (
+  <AppTestProvider value={on}>
     <ItemSheet
       item={shown}
       full={false}
@@ -271,6 +277,49 @@ describe('a file that folded', () => {
     await settle();
     const current = document.body.querySelector('.rv-row[aria-current="true"] b');
     expect(current?.textContent).toBe('step1-shot.png');
+    m.unmount();
+  });
+
+  it('stays closed when its last file was taken off and another one comes', async () => {
+    stubServer();
+    const m = mount(sheet(item({ files: [personRef] })));
+    await settle();
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent(READ_AT, { detail: { evidence: personRef.id, pick: undefined } }),
+      );
+    });
+    await settle();
+    expect(document.querySelector('.rd-dialog')).not.toBeNull();
+
+    await act(async () => m.render(sheet(item({ files: [] }))));
+    await settle();
+    await act(async () => m.render(sheet(item({ files: [int2Shot] }))));
+    await settle();
+
+    expect(document.querySelector('.rd-dialog')).toBeNull();
+    m.unmount();
+  });
+
+  it('opens on the phone at this round’s first file, as on the desk', async () => {
+    stubServer();
+    // The order the files were attached in is not the review's, which starts at the pictures.
+    const diff = file('int2.diff', 16, { module: 'ecode', kind: 'diff' });
+    const files = [...evidence.filter((e) => e !== int2Shot), diff, int2Shot];
+    const desk = mount(sheet(item({ files })));
+    await settle();
+    await act(async () => document.querySelector<HTMLElement>('.iv2-review')?.click());
+    await settle();
+    const first = document.querySelector('.rv-row[aria-current="true"] b')?.textContent;
+    desk.unmount();
+
+    const m = mount(sheet(item({ files }), { ...app, phone: true }));
+    await settle();
+    await act(async () => document.querySelector<HTMLElement>('.p-review')?.click());
+    await settle();
+
+    expect(document.querySelector('[data-opened]')?.getAttribute('data-opened')).toBe(first);
+    expect(first).toBe('int2-shot.png');
     m.unmount();
   });
 });

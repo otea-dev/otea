@@ -36,10 +36,12 @@ import {
   placeEvidence,
 } from '../core/placement.ts';
 import { type Turn, turnOf } from '../core/workflow.ts';
+import { findBoardOfCollection } from '../store/boards.ts';
 import { transaction } from '../store/database.ts';
 import { isCleared, remakeFacts, uncountCleared, unfree } from '../store/disk.ts';
 import {
   appendEvent,
+  archivedBoardOf,
   type EvidenceRecord,
   findEvidence,
   type ItemRecord,
@@ -773,7 +775,7 @@ export function removableFiles(
   item: { id: string; turn: Turn },
   evidence: readonly EvidenceRecord[],
 ): Set<number> {
-  if (item.turn === 'none') return new Set();
+  if (item.turn === 'none' || archivedBoardOf(ctx.db, item.id) !== undefined) return new Set();
   return new Set(
     evidence
       .filter(
@@ -811,9 +813,16 @@ export function detachEvidence(
         `${said} was attached by ${entry.actor.name}: only who attached a file may detach it`,
       );
     }
-    const layout = typeOfItem(project, item).layout;
-    const loose =
-      input.actor.kind === 'human' && presentEvidence(layout, [entry])[0]?.module === null;
+    const { layout, workflow } = typeOfItem(project, item);
+    // Read as the item's page reads it (showItem): on a board, a file in no part stays outside them.
+    const onBoard = findBoardOfCollection(project.db, item.collection) !== undefined;
+    const loose = input.actor.kind === 'human' && holderOf(layout, entry, onBoard) === null;
+    if (loose && turnOf(workflow, item.state) === 'none') {
+      throw new OteaError(
+        'item_closed',
+        `${item.id} is ${item.state} (turn none): ${said} stays in its record`,
+      );
+    }
     if (!loose && !addedSinceMoved(project, item.id).has(entry.id)) {
       throw new OteaError(
         'forbidden',

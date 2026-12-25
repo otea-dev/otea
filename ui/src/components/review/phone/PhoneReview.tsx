@@ -342,6 +342,8 @@ function Body({
   // The item over the whole screen, the cards opened from their fold, and those near the screen.
   const [full, setFull] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  // The cards the person folded: a long one is not scrolled through to reach the next.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [near, setNear] = useState<ReadonlySet<string> | null>(null);
   // The items whose card cannot show their file.
   const [cant, setCant] = useState<ReadonlySet<string>>(new Set());
@@ -360,8 +362,19 @@ function Body({
     [...(feed.current?.querySelectorAll<HTMLElement>('.rvp-card') ?? [])].find(
       (el) => el.dataset.card === key,
     );
-  const unfold = (key: string) =>
+  const unfold = (key: string) => {
     setUnfolded((was) => (was.has(key) ? was : new Set([...was, key])));
+    setClosed((was) => (was.has(key) ? new Set([...was].filter((k) => k !== key)) : was));
+  };
+  const fold = (key: string) => {
+    setClosed((was) => new Set([...was, key]));
+    // Folded from its middle, its head takes the top of the column and the next one follows it.
+    window.requestAnimationFrame(() => {
+      const el = cardOf(key);
+      const top = feed.current?.getBoundingClientRect().top ?? 0;
+      if (el && el.getBoundingClientRect().top < top) el.scrollIntoView?.({ block: 'start' });
+    });
+  };
   const go = (to: ReviewItem | null | undefined) => {
     if (!to) return;
     setCurrentFile(to.after.id);
@@ -487,7 +500,7 @@ function Body({
   useLayoutEffect(() => {
     measure();
     stick();
-  }, [list.length, unfolded]);
+  }, [list.length, unfolded, closed]);
 
   const close = useRef(onClose);
   close.current = onClose;
@@ -1230,7 +1243,7 @@ function Body({
       said.verdict === 'ok' ||
       review.others.includes(item) ||
       (review.folded.includes(item) && said.verdict !== 'fix');
-    const folded = folds && !unfolded.has(item.key);
+    const folded = closed.has(item.key) || (folds && !unfolded.has(item.key));
     const drawn = (
       <Card
         key={item.key}
@@ -1250,6 +1263,7 @@ function Body({
           setCurrentFile(item.after.id);
           unfold(item.key);
         }}
+        onFold={() => fold(item.key)}
         onShows={onShows}
         notes={theirNotes(item)}
         foot={
@@ -1384,6 +1398,7 @@ function Body({
                 setStopped(undefined);
                 setFull(null);
                 setUnfolded(new Set());
+                setClosed(new Set());
                 setCurrentFile(undefined);
                 feed.current?.scrollTo?.({ top: 0 });
                 data.see();

@@ -9,8 +9,8 @@
         "text": "What you attach to an item stands in «Your attachments», apart from what the agent delivered, on the item and in the review, and you can remove it while the item is open."
       },
       {
-        "title": "The review, one tap away on the phone",
-        "text": "An item that waits for your review has «Review the delivery» on the phone too, over the files."
+        "title": "The review on the phone, with less scrolling",
+        "text": "An item that waits for you has «Review the delivery» over its files, and in the review each file can be folded, from any point of it, to go on to the next."
       },
       {
         "title": "See exactly what changed",
@@ -26,7 +26,7 @@
       "The installed phone app asks for a dark navigation bar; Android applies it when Chrome updates the app.",
       "The empty notes panel of the reader has its margin.",
       "A small picture opens in the review at its own size, no longer enlarged and blurred.",
-      "Zooming into a picture on the phone should no longer show it in pieces.",
+      "Zooming or moving a picture on the phone should no longer make it flicker with black squares.",
       "The words of the review’s bar stand on one line, and the notices of a move begin with a capital."
     ]
   },
@@ -38,8 +38,8 @@
         "text": "Lo que adjuntas a un ítem queda en «Tus adjuntos», aparte de lo que entregó el agente, en el ítem y en la revisión, y lo puedes quitar mientras el ítem esté abierto."
       },
       {
-        "title": "La revisión, a un toque en el teléfono",
-        "text": "Un ítem que espera tu revisión tiene «Revisar la entrega» también en el teléfono, arriba de los archivos."
+        "title": "La revisión en el teléfono, con menos scroll",
+        "text": "Un ítem que te espera tiene «Revisar la entrega» arriba de sus archivos, y en la revisión cada archivo se puede plegar, desde cualquier punto, para pasar al siguiente."
       },
       {
         "title": "Ver exactamente qué cambió",
@@ -55,7 +55,7 @@
       "La app del teléfono pide una barra de navegación oscura; Android la aplica cuando Chrome actualiza la app.",
       "El panel de notas vacío del lector tiene su margen.",
       "Una imagen chica se abre en la revisión a su tamaño, ya no agrandada y borrosa.",
-      "Al acercar una imagen en el teléfono ya no debería verse por partes.",
+      "Al acercar o mover una imagen en el teléfono ya no debería parpadear con cuadros negros.",
       "Los textos de la barra de la revisión quedan alineados y los avisos de un cambio empiezan con mayúscula."
     ]
   }
