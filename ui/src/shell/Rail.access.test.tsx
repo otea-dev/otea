@@ -65,6 +65,30 @@ const open = async (go = vi.fn()) => {
   return page.root;
 };
 
+describe('the assistant’s row when the desk has lost Otea', () => {
+  it('says nothing of where the assistant stands', async () => {
+    const assistant = {
+      name: 'quill',
+      state: 'connected' as const,
+      since: null,
+      pending: 0,
+      waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
+    };
+    const row = async (pcLost: boolean) => {
+      page?.unmount();
+      page = mount(
+        <AppTestProvider value={testApp({ assistant, pcLost, route: { view: 'toca' } })}>
+          <Rail />
+        </AppTestProvider>,
+      );
+      await settle();
+      return page.root.querySelector('.nrow[data-k="hablar"]')?.outerHTML;
+    };
+    expect(await row(false)).toContain('quill está conectado');
+    expect(await row(true)).not.toContain('quill');
+  });
+});
+
 describe('the rail for a screen reader', () => {
   it('reads each row as its words and what waits in it, nothing doubled', async () => {
     const root = await open();

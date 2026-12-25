@@ -1296,6 +1296,41 @@ describe('the assistant thinking', () => {
     expect(text(q(desk.root, '.hb-note'))).toContain('podrás escribir cuando vuelva');
   });
 
+  // With Otea gone the top bar says «Sin conexión»: the desk says nothing of the assistant either.
+  it('on a desk that lost Otea says nothing of the assistant, connected by hand or held', async () => {
+    const here = { name: 'quill', state: 'connected' as const, since: null, pending: 0 };
+    const view = conversation({ messages: read, assistant: here });
+    const lost = { sync: { offline: true, syncedAt: NOW }, pcLost: true };
+    const held = {
+      assistantLink: {
+        mode: 'direct' as const,
+        chosen: true,
+        harness: 'claude' as const,
+        harnessName: 'Claude Code',
+        state: 'ready' as const,
+        models: [],
+        model: 'sonnet',
+        effort: 'medium' as const,
+        permission: 'auto' as const,
+        permissions: ['auto' as const],
+      },
+    };
+    for (const link of [{}, held]) {
+      const { root } = await open(view, { ...link, ...lost });
+      expect(q(root, '.hb-status')).toBeNull();
+      expect(text(q(root, '.hb-main > p[role="status"]'))).toBe('');
+      expect(root.innerHTML).not.toMatch(/(quill|Claude Code) está/);
+      page?.unmount();
+    }
+    const away = conversation({
+      messages: read,
+      assistant: { ...here, state: 'offline', since: ago(240) },
+    });
+    const { root } = await open(away, lost);
+    expect(q(root, '.hb-away')).toBeNull();
+    expect(text(q(root, '.hb-main > p[role="status"]'))).toBe('');
+  });
+
   it('says the assistant is connected only while the PC answers, on the phone', async () => {
     const view = conversation({
       messages: read,
