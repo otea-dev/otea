@@ -74,6 +74,20 @@ export function markOffered(
   for (const root of roots) mark.run(at, takenBy, root);
 }
 
+// An offer whose turn Otea let go (no roots: the tidy step's) is not spent. What was answered
+// meanwhile is no longer offered and stays as it is.
+export function unmarkOffered(db: DatabaseSync, roots: readonly number[]): void {
+  const back = 'offers = offers - 1, offered_at = NULL, taken_by = NULL';
+  if (roots.length === 0)
+    db.prepare(
+      `UPDATE talk_tidy SET ${back} WHERE id = 1 AND done_at IS NULL AND offered_at IS NOT NULL`,
+    ).run();
+  const unmark = db.prepare(
+    `UPDATE talk_older SET ${back} WHERE root = ? AND done_at IS NULL AND offered_at IS NOT NULL`,
+  );
+  for (const root of roots) unmark.run(root);
+}
+
 export type OlderRow = { root: number; offers: number; offeredAt: string | null; at: string };
 
 // The older turns not done that were offered at least once: the ones an answer may name.

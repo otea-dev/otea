@@ -49,6 +49,7 @@ import {
   selectOwed,
 } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
+import { unmarkOffered } from '../store/older.ts';
 import { hasClaimed, selectListener, selectListenerProcesses } from '../store/queries.ts';
 import { isDirect, type LinkRecord, linkRecord } from './assistant-link.ts';
 import type { Context } from './context.ts';
@@ -677,6 +678,8 @@ function unheardWake(
 type Marks = {
   signals: { id: number; was: string | null }[];
   stretches: { key: string; was: string | null }[];
+  // The older turns a batch offered; none of them for the tidy step.
+  older?: number[];
 };
 const marked = new WeakMap<AssistantWake, Marks>();
 
@@ -685,6 +688,8 @@ export function returnAssistantWake(db: DatabaseSync, wake: AssistantWake): void
   const marks = marked.get(wake);
   for (const { id, was } of marks?.signals ?? []) untakeSignal(db, id, was);
   for (const { key, was } of marks?.stretches ?? []) untellStretch(db, key, was);
+  // The offer is not spent: a later look offers it anew.
+  if (marks?.older) unmarkOffered(db, marks.older);
 }
 
 // The news a wake carries, to know it again: the signals and stretches it was taken from, else what
@@ -902,7 +907,10 @@ function olderOf(ctx: Context, wait: AssistantWait, now: Clock): AssistantWake |
   const name = assistantName(ctx.db);
   const session = name === undefined ? undefined : sessionOf(ctx.db, name, processAlive);
   const batch = olderWake(ctx, now, session, processAlive, wait.talk);
-  return batch === undefined ? undefined : { kind: 'older', turns: batch.turns, text: batch.text };
+  if (batch === undefined) return undefined;
+  const wake: AssistantWake = { kind: 'older', turns: batch.turns, text: batch.text };
+  marked.set(wake, { signals: [], stretches: [], older: batch.turns });
+  return wake;
 }
 
 // Read is not answered: a message of the person's that an earlier look read and the assistant did

@@ -181,6 +181,8 @@ export class AssistantHost {
   // Let go in a row, the news of those, and whether the next message of the person's is told.
   private cutsInRow = 0;
   private readonly cutNews = new Set<string>();
+  // Of the news let go, what a command ran about.
+  private readonly ranNews = new Set<string>();
   private wentFirst = false;
   // How many times each wake was handed, and when the last turn that had it ended.
   private readonly again = new Map<string, { times: number; at: number }>();
@@ -474,8 +476,8 @@ export class AssistantHost {
   private putOff(wake: AssistantWake): void {
     returnAssistantWake(this.db, wake);
     this.held = undefined;
-    // One already let go once is kept here, as it was.
-    if (this.wasCut(wake)) this.resume = wake;
+    // One already let go once is kept here, as it was. A batch of older turns is offered anew.
+    if (wake.kind !== 'older' && this.wasCut(wake)) this.resume = wake;
   }
 
   private wasCut(wake: AssistantWake): boolean {
@@ -499,6 +501,8 @@ export class AssistantHost {
     if (running.live.answers.length > 0 || running.tools.size > 0 || this.asks.size > 0) return;
     if (this.cutsInRow >= MAX_CUTS) return;
     if (!selectPending(this.db).some(({ id }) => id > running.after)) return;
+    // Stopping may end the agents it launched: never while one is at work.
+    if (this.workers() > 0) return;
     running.cut = true;
     connection.stop({ gentle: true }).catch((error) => {
       console.error('otea: the assistant could not let its turn go:', error);
@@ -520,9 +524,14 @@ export class AssistantHost {
     if (before) this.again.set(wakeKey(wake), before);
     else this.again.delete(wakeKey(wake));
     returnAssistantWake(this.db, wake);
-    for (const news of wakeNews(wake)) this.cutNews.add(news);
-    // Its own command may have taken the news off the list: then only this server still has it.
-    if (ran) this.resume = wake;
+    const all = wakeNews(wake);
+    for (const news of all) {
+      this.cutNews.add(news);
+      if (ran) this.ranNews.add(news);
+    }
+    // Its own command, in this turn or one let go before, may have taken the news off the list:
+    // then only this server still has it.
+    if (wake.kind !== 'older' && all.some((news) => this.ranNews.has(news))) this.resume = wake;
   }
 
   private tooSoon(wake: AssistantWake): boolean {
@@ -952,6 +961,8 @@ export class AssistantHost {
       return;
     }
     this.dropped = recorded.dropped;
+    const answered = running.turn?.wake;
+    for (const news of answered ? wakeNews(answered) : []) this.ranNews.delete(news);
     if (recorded.message !== null) this.session.seen.add(recorded.message);
     this.finish(recorded.message, stopped);
     if (recorded.silent) {
@@ -1080,6 +1091,7 @@ export class AssistantHost {
     this.resume = undefined;
     this.cutsInRow = 0;
     this.cutNews.clear();
+    this.ranNews.clear();
     this.wentFirst = false;
   }
 
