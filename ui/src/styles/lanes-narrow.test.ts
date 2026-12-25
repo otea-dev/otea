@@ -18,6 +18,13 @@ const setting = (css: string, prop: string): string[] =>
     .filter(([, , body]) => new RegExp(`(^|[;\\s])${prop}:`).test(body ?? ''))
     .map(([, sel]) => (sel ?? '').trim());
 
+describe('what a row says, beside the detail', () => {
+  it('goes to a second line whole, never each part cut to a letter on one', () => {
+    const body = /\n\.view\.narrow \.row \.m \{([^}]*)\}/.exec(lanes)?.[1] ?? '';
+    expect(body).toMatch(/flex-wrap:\s*wrap;/);
+  });
+});
+
 describe('the line a row hangs its node on, beside the detail', () => {
   it('a table row keeps its 40 px line', () => {
     expect(setting(table, '--lh')).toContain('.trow');
