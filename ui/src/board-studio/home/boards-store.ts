@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { BoardDefinition } from '../../../../src/core/board/model.ts';
-import { STALL_MS } from '../../hooks.ts';
+import { READ_LIMIT_MS, STALL_MS } from '../../hooks.ts';
+import { unreachable } from '../../remote.ts';
 import { type BoardSummary, fetchBoards } from '../api.ts';
 
 // The project's boards (GET /api/boards), shared by Studio's home, the rail, a board's page and
@@ -15,8 +16,10 @@ export type BoardsState =
 let state: BoardsState = { status: 'loading' };
 let loadedFor = Number.NEGATIVE_INFINITY;
 let asked = Number.NEGATIVE_INFINITY;
+// The reads as numbered when asked, and the one whose answer is shown.
 let seq = 0;
-// When the read in flight was asked, 0 for none, and the latest version asked for meanwhile.
+let shown = 0;
+// When the latest read was asked, 0 once it ended, and the latest version asked for meanwhile.
 let flying = 0;
 let wanted = Number.NEGATIVE_INFINITY;
 const listeners = new Set<() => void>();
@@ -26,7 +29,7 @@ function set(next: BoardsState) {
   for (const fn of listeners) fn();
 }
 
-// The read in flight ended: what changed meanwhile is read now.
+// The latest read ended: what changed meanwhile is read now.
 function landedRead() {
   const next = wanted;
   flying = 0;
@@ -35,8 +38,8 @@ function landedRead() {
 }
 
 // Reads the boards again for this version of the project, unless it was read for it already. One
-// read at a time, so a project that keeps changing still shows what each read answers; one that does
-// not answer holds the next back for STALL_MS only.
+// read at a time; one that takes STALL_MS holds the next back no longer, one that takes
+// READ_LIMIT_MS is given up, and any answer newer than the one shown is shown.
 export function loadBoards(version: number, force = false): void {
   if (!force) {
     if (loadedFor >= version || asked >= version) return;
@@ -48,19 +51,26 @@ export function loadBoards(version: number, force = false): void {
   asked = Math.max(asked, version);
   flying = Date.now();
   const mine = ++seq;
+  const abort = new AbortController();
+  const limit = setTimeout(() => abort.abort(), READ_LIMIT_MS);
   if (force && state.status === 'failed') set({ status: 'loading' });
-  fetchBoards().then(
+  fetchBoards(abort.signal).then(
     (boards) => {
-      if (mine !== seq) return;
+      clearTimeout(limit);
+      if (mine <= shown) return;
+      shown = mine;
       loadedFor = Math.max(loadedFor, version);
       set({ status: 'ready', boards });
-      landedRead();
+      if (mine === seq) landedRead();
     },
     (error: unknown) => {
+      clearTimeout(limit);
       if (mine !== seq) return;
       asked = loadedFor;
-      if (state.status !== 'ready')
-        set({ status: 'failed', message: error instanceof Error ? error.message : String(error) });
+      if (state.status !== 'ready') {
+        const said = error instanceof Error ? error.message : String(error);
+        set({ status: 'failed', message: abort.signal.aborted ? unreachable() : said });
+      }
       landedRead();
     },
   );
@@ -131,4 +141,5 @@ export function resetBoards(): void {
   flying = 0;
   wanted = Number.NEGATIVE_INFINITY;
   seq++;
+  shown = seq;
 }
