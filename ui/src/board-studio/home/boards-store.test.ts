@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { READ_LIMIT_MS, STALL_MS } from '../../hooks.ts';
 import { boardOfCollection, boardsState, loadBoards, resetBoards } from './boards-store.ts';
 
 // The boards are read once per version of the project, whoever asks; a first failure says why.
@@ -83,6 +84,53 @@ describe('the boards store', () => {
     await flush();
     expect(boardsState()).toMatchObject({ status: 'ready', boards: [] });
     expect(waiting).toHaveLength(2);
+  });
+
+  // Each read waits until it is answered, and one given up fails as fetch does.
+  function held() {
+    const waiting: ((boards: unknown[]) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((answer, fail) => {
+          init?.signal?.addEventListener('abort', () =>
+            fail(new DOMException('aborted', 'AbortError')),
+          );
+          waiting.push((boards) => answer(new Response(JSON.stringify({ boards }))));
+        }),
+    );
+    return waiting;
+  }
+
+  it('shows what answers when every read takes longer than the changes come', async () => {
+    vi.useFakeTimers();
+    const waiting = held();
+    loadBoards(1);
+    await vi.advanceTimersByTimeAsync(STALL_MS + 1);
+    loadBoards(2);
+    expect(waiting).toHaveLength(2);
+
+    waiting[0]?.([summary('Recursos', 'Recursos')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boardsState()).toMatchObject({ status: 'ready', boards: [{ name: 'Recursos' }] });
+    waiting[1]?.([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boardsState()).toMatchObject({ status: 'ready', boards: [] });
+    vi.useRealTimers();
+  });
+
+  it('gives up a read that never answers and reads what changed meanwhile', async () => {
+    vi.useFakeTimers();
+    const waiting = held();
+    loadBoards(1);
+    loadBoards(2);
+    await vi.advanceTimersByTimeAsync(READ_LIMIT_MS + 1);
+    expect(waiting).toHaveLength(2);
+
+    waiting[1]?.([summary('Recursos', 'Recursos')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boardsState()).toMatchObject({ status: 'ready', boards: [{ name: 'Recursos' }] });
+    vi.useRealTimers();
   });
 
   it('finds the board a collection is the published form of', () => {

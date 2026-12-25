@@ -104,9 +104,11 @@ beforeEach(() => {
     if (!url.pathname.endsWith('/conversation')) return json({ error: { code: 'not_found' } }, 404);
     const limit = Number(url.searchParams.get('limit') ?? 100);
     const before = Number(url.searchParams.get('before') ?? Number.POSITIVE_INFINITY);
-    const held = thread.filter((each) => each.id < before);
+    const since = url.searchParams.get('since');
+    const held = thread.filter((each) => each.id < before && each.id > Number(since ?? 0));
     return json({
-      messages: held.slice(-limit),
+      // As the server: the ones after `since` come oldest first, else the newest.
+      messages: since === null ? held.slice(-limit) : held.slice(0, limit),
       more: held.length > limit,
       takeovers: [],
       noteOrders: [],
@@ -204,6 +206,33 @@ describe('a long conversation as new messages land', () => {
 
     expect(shown(root)).toEqual(range(221, 320));
     expect(root.querySelector('button.hb-earlier')).not.toBeNull();
+  });
+
+  it('shows what the server says now of the messages that left the newest hundred', async () => {
+    say(1, 320);
+    const root = await open();
+    // Every earlier page: far more than one read brings.
+    await press(root.querySelector('button.hb-earlier'));
+    await press(root.querySelector('button.hb-earlier'));
+    await press(root.querySelector('button.hb-earlier'));
+    expect(shown(root)).toEqual(range(1, 320));
+
+    thread = thread
+      .filter((each) => each.id !== 7)
+      .map((each) =>
+        each.id === 3 || each.id === 215 ? { ...each, text: `said of ${each.id} since` } : each,
+      );
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      await act(async () => changed());
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(root.textContent).toContain('said of 3 since');
+    expect(root.textContent).toContain('said of 215 since');
+    expect(shown(root)).toEqual(range(1, 320).filter((id) => id !== 7));
   });
 
   it('draws again only the rows that changed', async () => {
