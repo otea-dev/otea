@@ -232,6 +232,17 @@
   position: relative;
   top: 0.5px;
 }
+/* The shortcuts, in the corner: a hairline keeps them apart from the decision. */
+.rv-keys-btn {
+  position: relative;
+}
+.rv-moves:not(:empty) + .rv-keys-btn::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  height: 18px;
+  border-left: 1px solid var(--rule-2);
+}
 .rv-walk {
   display: flex;
   align-items: center;
@@ -1588,8 +1599,7 @@ li[data-flag="true"] .rv-nbody b {
 .rv-keys {
   position: absolute;
   top: 58px;
-  left: 50%;
-  translate: -50% 0;
+  right: 14px;
   z-index: 40;
   width: min(460px, calc(100% - 24px));
   padding: 16px 20px;

@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useEffect, useState } from 'react';
 import { postEscalationDismiss } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
@@ -175,6 +175,13 @@ export function rowText(
   return entry.text ?? entry.title;
 }
 
+// The item a row is about, in its first column. An entry that is about none (a board with no worker, a
+// permission, an offer of Otea's) leaves it empty: its ref is Otea's own key, never a word for the person.
+function refOf(entry: PendingEntry): string {
+  if (entry.kind === 'assistant') return entry.about ?? '';
+  return ['worker', 'permission', 'proposal'].includes(entry.kind) ? '' : entry.ref;
+}
+
 // What waits, one line each: the blocks first, then the first rows, the rest behind «Ver todas».
 // `workerCopy` off: a worker's text is not offered (the assistant is away, and its own text is the
 // one to copy: it starts the workers again).
@@ -197,7 +204,13 @@ function TeRows({
   const { entries, blocks } = pending;
   const shown = all ? entries : entries.slice(0, SHOWN_ROWS);
   return (
-    <ul className="hb-te-list">
+    // The first column is as wide as the longest item's id, so every title starts at one line.
+    <ul
+      className="hb-te-list"
+      style={
+        { '--ref': Math.max(0, ...shown.map((entry) => refOf(entry).length)) } as CSSProperties
+      }
+    >
       {queueLines(blocks).map((line) => (
         <li
           key={
@@ -229,16 +242,13 @@ function TeRows({
               data-kind={entry.kind}
               onClick={() => onJump(card ?? entry)}
             >
-              <span className="hb-te-ref">
-                {entry.kind === 'assistant'
-                  ? (entry.about ?? '')
-                  : entry.kind === 'worker' || entry.kind === 'permission'
-                    ? ''
-                    : entry.ref}
-              </span>
+              <span className="hb-te-ref">{refOf(entry)}</span>
               <span className="hb-te-t">
                 <Ticked text={rowText(entry, entries, listens)} />
               </span>
+              <time className="hb-te-age" dateTime={entry.since ?? undefined}>
+                {waitedText(entry.since, app.now)}
+              </time>
               <span className="hb-te-k">
                 {t(
                   entry.kind === 'worker' && listens
@@ -248,9 +258,6 @@ function TeRows({
                 )}
                 {card?.card ? ` · ${t(`toca.card.${card.card}` as 'toca.card.drop')}` : ''}
               </span>
-              <time className="hb-te-age" dateTime={entry.since ?? undefined}>
-                {waitedText(entry.since, app.now)}
-              </time>
             </button>
             {entry.kind === 'worker' && workerCopy ? <WorkerCopy board={entry.ref} /> : null}
             {entry.kind === 'escalation' && entry.signal !== undefined ? (
