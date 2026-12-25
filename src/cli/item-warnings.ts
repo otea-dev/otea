@@ -2,7 +2,7 @@ import { mergeFirstLines } from '../app/approval-wait.ts';
 import { bandejaOfItem } from '../app/bandeja.ts';
 import { carriedOf, carriedText } from '../app/carried.ts';
 import { checksNotesOf, checksNotesText } from '../app/checks-notes.ts';
-import { fromMessageLine, turnsOfItem } from '../app/conversation.ts';
+import { fromMessageLine, fromMessageWords, turnsOfItem } from '../app/conversation.ts';
 import { type ItemView, requireItem } from '../app/items.ts';
 import { mergeOnlyOf, mergeOnlyText } from '../app/merge-only.ts';
 import { overlapsOf, overlapText } from '../app/overlap.ts';
@@ -38,7 +38,14 @@ export type ItemWarnings = {
   fromNote: FromNote | undefined;
 };
 
-export function itemWarnings(project: Project, cwd: string, shown: ItemView): ItemWarnings {
+// `words`: for a reader that may not read the conversation, the person's words go in place of the
+// command that reads them.
+export function itemWarnings(
+  project: Project,
+  cwd: string,
+  shown: ItemView,
+  words?: { max: number; rest: string },
+): ItemWarnings {
   const stray = baseStray(project, cwd, shown);
   // Other open items that change the files this one does (src/app/overlap.ts).
   const sharing = overlapsOf(project, requireItem(project.db, shown.id));
@@ -49,11 +56,13 @@ export function itemWarnings(project: Project, cwd: string, shown: ItemView): It
   // A round that only merges main into the approved work (src/app/merge-only.ts).
   const mergeOnly = mergeOnlyOf(project, shown.id);
   // The turn of the conversation it came from (the assistant's requests).
-  const fromMessages = turnsOfItem(project, shown.id);
+  const turns = turnsOfItem(project, shown.id);
+  const told = words && fromMessageWords(project, turns, words);
+  const fromMessages = told?.turns ?? turns;
   // The note (Bandeja entry) it was refined from.
   const fromNote = bandejaOfItem(project, shown.id);
   const origin = [
-    fromMessageLine(fromMessages),
+    told?.line ?? fromMessageLine(turns),
     fromNote === undefined
       ? undefined
       : `Refined from Notes, ${fromNote.ref}: "${fromNote.snippet}". Read the whole note with otea notes ${fromNote.ref}.`,

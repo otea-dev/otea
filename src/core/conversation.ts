@@ -189,4 +189,7 @@ export type FromMessage = {
   // How many files the person sent in this turn (their photo of the problem), when any: they are
   // attached to the item as evidence.
   files?: number;
+  // What the person wrote in this turn, as typed (cut past a limit), when a worker is given it: it
+  // may not read the conversation.
+  words?: string;
 };

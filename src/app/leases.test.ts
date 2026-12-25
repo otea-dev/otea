@@ -81,7 +81,13 @@ describe('leases', () => {
       const item = claimItem(ctx, { id: 'TASKS-1', actor: codex, ttlMs: 300_000 }, at(T15));
 
       expect(item.lease).toEqual({ holder: 'codex', expiresAt: T20 });
-      expect(lastEvent()?.data).toEqual({ holder: 'codex', expiresAt: T20, previous: 'claude' });
+      // claude's lease ran out at T15, which the handover says.
+      expect(lastEvent()?.data).toEqual({
+        holder: 'codex',
+        expiresAt: T20,
+        previous: 'claude',
+        ranOut: T15,
+      });
     });
 
     // P3C-R3-11: the item was held for an agent whose session had ended, and another agent's claim

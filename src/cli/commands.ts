@@ -97,9 +97,11 @@ import {
   typeOfItem,
 } from '../app/collections.ts';
 import {
+  ASKED_MAX_CHARS,
   commitRead,
   conversationText,
   fromMessageLine,
+  fromMessageWords,
   linkMessageToItem,
   type MessageFileInput,
   messageIdOf,
@@ -147,6 +149,7 @@ import {
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
 import { reviewSummary } from '../app/hand-in.ts';
+import { handoverOf } from '../app/handover.ts';
 import {
   forgetProjectPath,
   listProjects,
@@ -1827,6 +1830,17 @@ const BRIEFING = { brief: { flag: true as const } };
 // How many of an item's latest events the assistant's state view lists.
 const STATE_EVENTS = 4;
 
+// How a worker is given the person's words of the turn its item came from: up to `max` characters,
+// and the command that gives it the rest.
+function askedWords(
+  id: string,
+  channel: Input['channel'],
+  as: string | undefined,
+  max: number,
+): { max: number; rest: string } {
+  return { max, rest: wholeCommand(id, channel === 'mcp' ? undefined : as) };
+}
+
 const show: Command = {
   name: 'show',
   summary:
@@ -1834,7 +1848,7 @@ const show: Command = {
   args: ['id'],
   options: {
     ...BRIEFING,
-    full: { flag: true as const, about: 'assistant: the whole page' },
+    full: { flag: true as const, about: 'the whole page (assistant), the person’s words uncut' },
     diagram: { placeholder: 'file|all', about: 'as text, with changes' },
   },
   execute: (input) => {
@@ -1885,15 +1899,30 @@ const show: Command = {
       const notes = roundNotesOf(project, item.id);
       const data = itemData(project, item);
       // Everything Otea says of the item before its page (src/cli/item-warnings.ts).
-      const found = itemWarnings(project, input.cwd, shown);
+      const assistant = actor.kind === 'agent' && actor.name === assistantName(project.db);
+      const self = actor.kind === 'agent' ? actor.name : undefined;
+      const found = itemWarnings(
+        project,
+        input.cwd,
+        shown,
+        assistant
+          ? undefined
+          : askedWords(shown.id, channel, self, input.flag('full') ? Infinity : ASKED_MAX_CHARS),
+      );
       const { stray, sharing, carried, mergeOnly, fromMessages, fromNote } = found;
       // While the item waits for the person's review: how many of the round's files they have not seen.
       const review = reviewSummary(project, shown);
-      const heads = [...found.origin, ...found.warnings, ...(review ? [review.text] : [])];
+      // Who held it before the reader and what stands in its copy (src/app/handover.ts).
+      const held = assistant ? undefined : handoverOf(project, shown.id, self);
+      const heads = [
+        ...(held ? [held.line] : []),
+        ...found.origin,
+        ...found.warnings,
+        ...(review ? [review.text] : []),
+      ];
       // The assistant reads where an item stands, not its page, unless it asks for the whole
       // (src/cli/item-state.ts): the same warnings, the advice, the last events.
-      const state =
-        actor.kind === 'agent' && !input.flag('full') && actor.name === assistantName(project.db);
+      const state = assistant && !input.flag('full');
       const said = state
         ? formatItemState(readable(project, { ...shown, events: item.events }), found, {
             events: STATE_EVENTS,
@@ -1912,6 +1941,7 @@ ${text}`;
           ...(notes.length === 0 ? {} : { notes }),
           ...(review ? { review: { round: review.round, ...review.progress } } : {}),
           ...(fromMessages.length === 0 ? {} : { fromMessages }),
+          ...(held ? { handover: held.handover } : {}),
           ...(fromNote ? { fromNote } : {}),
           ...(stray ? { baseStray: stray } : {}),
           ...(sharing.length === 0 ? {} : { overlaps: sharing }),
@@ -2428,9 +2458,22 @@ const next: Command = {
         input.cwd,
         offered ? { item: offered.id, as: actor.name } : undefined,
       );
-      // The turn of the conversation the item came from, when it came from one.
-      const fromMessages = answer.item === null ? [] : turnsOfItem(project, answer.item);
-      const fromLine = fromMessageLine(fromMessages);
+      // The turn of the conversation the item came from, when it came from one: the person's words
+      // for a worker, the command that reads it for the assistant.
+      const turns = answer.item === null ? [] : turnsOfItem(project, answer.item);
+      const worded =
+        answer.item === null || actor.name === assistantName(project.db)
+          ? undefined
+          : fromMessageWords(
+              project,
+              turns,
+              askedWords(answer.item, channel, actor.name, ASKED_MAX_CHARS),
+            );
+      const fromMessages = worded?.turns ?? turns;
+      const fromLine = worded?.line ?? fromMessageLine(turns);
+      // Who held the item it claims before this agent, and what stands in its copy.
+      const held =
+        claim && answer.item !== null ? handoverOf(project, answer.item, actor.name) : undefined;
       // What the person marked on the item's pictures, with a path to open each.
       const marked = (offered ? selectEvidence(project.db, offered.id) : []).flatMap((entry) => {
         if (!entry.marks) return [];
@@ -2445,6 +2488,7 @@ const next: Command = {
         answer.item !== null && answer.offered
           ? `${answer.text}\n${offeredLine(answer.item)}`
           : answer.text,
+        ...(held ? [held.line] : []),
         ...(marked.length > 0 ? [['Marked pictures:', ...markedLines(marked)].join('\n')] : []),
         ...(fromLine ? [fromLine] : []),
         ...(shared ? [shared] : []),
@@ -2463,6 +2507,7 @@ const next: Command = {
           text,
           profile: profileView(profile),
           ...(fromMessages.length === 0 ? {} : { fromMessages }),
+          ...(held ? { handover: held.handover } : {}),
           ...(marked.length === 0 ? {} : { marked }),
         },
         text,
@@ -4780,14 +4825,18 @@ const claim: Command = {
         : undefined;
       const shared = sharedCheckoutLine(project, input, id);
       const remote = remoteAddedNotice(project, input.cwd, { item: item.id, as: actor.name });
-      const lines = [claimed.text, over, shared, remote].filter((line) => line !== undefined);
+      const held = handoverOf(project, item.id, actor.name);
+      const lines = [claimed.text, over, held?.line, shared, remote].filter(
+        (line) => line !== undefined,
+      );
       const text = lines.join('\n');
       // The notices ride in data.text, as next's do, so they survive --json (a program reads data).
-      const noticed = over || shared || remote ? { text } : {};
+      const noticed = over || held || shared || remote ? { text } : {};
       return {
         data: {
           ...(claimed.data as object),
           ...(item.tookOver ? { tookOver: item.tookOver } : {}),
+          ...(held ? { handover: held.handover } : {}),
           ...noticed,
         },
         text,
