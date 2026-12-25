@@ -267,6 +267,63 @@ let elsewhere = 0;
 export function setElsewhere(n: number): void {
   elsewhere = n;
 }
+// The chat's cases (chat-check.mjs), laid over a scene already set. `notes`: the project's first
+// note is due, beside the phone's. `pill`: one agent connected with no profile. `list`: a question
+// whose text holds a list. `many`: a reply that made five items, so its list folds.
+let firstNote = false;
+export function chatCase(name: string): void {
+  if (name === 'notes') {
+    firstNote = true;
+    set({ guide: { ...state.guide, on: false } });
+  }
+  if (name === 'pill')
+    set({
+      agents: [
+        {
+          name: 'kitop-cambios',
+          harness: 'claude-code',
+          holding: [],
+          lastSeen: ago(1),
+          live: true,
+          status: 'connected',
+          profile: null,
+        },
+      ],
+    });
+  if (name === 'list')
+    set({
+      items: state.items.map((it) =>
+        it.id === 'CAM-6' && it.asks
+          ? {
+              ...it,
+              asks: {
+                ...it.asks,
+                text: 'Antes de seguir necesito saber qué hago con los tests:\n- dejarlos como están\n- cambiarlos ya, con el reloj fijo\n- borrar los que ya no prueban nada\n¿Cuál prefieres?',
+              },
+            }
+          : it,
+      ),
+    });
+  if (name === 'many') {
+    const titles = [
+      'Conservar los pedidos al recargar la página',
+      'Borrar un pedido con confirmación antes',
+      'Contador de pedidos en el encabezado',
+      'Ordenar la lista por nombre del cliente',
+      'Buscar pedidos por dirección de entrega',
+    ];
+    const ids = titles.map((_, i) => `CAM-${31 + i}`);
+    set({
+      items: [
+        ...state.items,
+        ...ids.map((id, i) => item({ id, title: titles[i] ?? id, state: 'fixing', turn: 'agent' })),
+      ],
+      messages: state.messages.map((each) =>
+        each.id === 4 ? { ...each, links: ids, made: ids } : each,
+      ),
+    });
+  }
+}
 const AWAY_SINCE = '2026-12-01T21:40:00.000Z';
 const awayView = { name: 'quill', state: 'offline', since: AWAY_SINCE, pending: 3 };
 // The `-room` scenes: the assistant's session is at work (`acting`), as the server says it.
@@ -2267,6 +2324,16 @@ export function installFetch(): void {
     if (path.endsWith('/api/performance')) return json(performanceView);
     if (path.endsWith('/project/checks'))
       return json({ runs: false, repos: ['reparto'], inForce: [], proposals: [], firstRuns: {} });
+    if (path.endsWith('/project/paperwork')) {
+      if (method === 'POST') firstNote = false;
+      return json({
+        mode: 'otea',
+        dismissed: false,
+        proposal: false,
+        firstNote,
+        remoteAdded: [],
+      });
+    }
     if (path.endsWith('/project/settings'))
       return json({
         id: 'reparto',

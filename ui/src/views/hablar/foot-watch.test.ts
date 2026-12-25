@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachDotBar } from '../../scrollbar/dot-bar.ts';
-import { backToMessage, HOLD_FOOT, watchFoot } from './foot-watch.ts';
+import { backToMessage, HOLD_FOOT, revealEnd, watchFoot } from './foot-watch.ts';
 
 // L9: closing the phone's card while reading higher up threw the thread to its foot. The press on the
 // card counts as the person's own input, and the page shrinking under them clamps the scroll to the
@@ -245,5 +245,41 @@ describe('a list closed from its end', () => {
     const { button } = closed(1500, { message: 0, button: 900 });
     backToMessage(button, 400);
     expect(button.getBoundingClientRect().bottom).toBe(692);
+  });
+});
+
+// Opening «N más» puts the cards above the button, which goes under the foot with «ver menos».
+describe('a list opened from the button at its end', () => {
+  // A thread 600 px tall from y = 100, the first card opened at `first` and the button at `button`.
+  const opened = (at: { first: number; button: number }) => {
+    const box = document.createElement('div');
+    box.className = 'hb-chat';
+    const first = box.appendChild(document.createElement('li'));
+    const button = box.appendChild(document.createElement('button'));
+    const scrolled: number[] = [];
+    box.scrollBy = ((to: ScrollToOptions) => scrolled.push(to.top ?? 0)) as typeof box.scrollBy;
+    box.getBoundingClientRect = () => new DOMRect(0, 100, 400, 600);
+    first.getBoundingClientRect = () => new DOMRect(0, at.first, 400, 40);
+    button.getBoundingClientRect = () => new DOMRect(0, at.button, 60, 20);
+    return { first, button, scrolled };
+  };
+
+  it('scrolls only as far as the button needs to be in sight', () => {
+    const { first, button, scrolled } = opened({ first: 500, button: 802 });
+    revealEnd(button, first);
+    // its bottom (822) stands 8 px over the foot (700)
+    expect(scrolled).toEqual([130]);
+  });
+
+  it('never takes the first card it opened out of sight', () => {
+    const { first, button, scrolled } = opened({ first: 208, button: 1500 });
+    revealEnd(button, first);
+    expect(scrolled).toEqual([100]);
+  });
+
+  it('moves nothing while the button is in sight', () => {
+    const { first, button, scrolled } = opened({ first: 300, button: 600 });
+    revealEnd(button, first);
+    expect(scrolled).toEqual([]);
   });
 });

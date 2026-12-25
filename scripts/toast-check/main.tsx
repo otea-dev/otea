@@ -82,6 +82,7 @@ import { linkScene } from './link-scene.ts';
 import { installLinkFetch, linkShellScene } from './link-shell-scenes.ts';
 import {
   appOf,
+  chatCase,
   db,
   guideState,
   installFetch,
@@ -146,6 +147,8 @@ const doorOffer =
   params.get('door') === '1'
     ? { phoneOffer: { paired: false as const, taken: true, notices: false } }
     : {};
+// `case=notes|pill|list|many`: the chat's cases (chat-check.mjs).
+chatCase(params.get('case') ?? '');
 installFetch();
 if (shell) installLinkFetch(shell);
 // `link=<state>`: Otea holds the assistant (link-scene.ts, link-talk-check.mjs).
