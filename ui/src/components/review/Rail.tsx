@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { viewportOf } from '../../evidence.ts';
+import { t } from '../../i18n/i18n.ts';
 import { Icon, type IconName } from '../../kit/Icon.tsx';
 import { useRoundWords } from '../evidence/item-evidence.ts';
-import type { Kind, Review, ReviewItem, Status } from './model.ts';
+import { type Kind, othersOf, type Review, type ReviewItem, type Status } from './model.ts';
 import { rv } from './words.ts';
 
 // The checklist of everything the round delivered: what changed, then, folded, what came back as it
@@ -85,6 +86,8 @@ export function Rail({
 }) {
   const [same, setSame] = useState(false);
   const [others, setOthers] = useState(false);
+  const [yours, setYours] = useState(false);
+  const apart = othersOf(review);
   const olderRound = useOlderRound(review);
   // A fold that holds the item on the screen stands open.
   const holds = (list: readonly ReviewItem[]) => list.some((i) => i.key === current);
@@ -173,11 +176,19 @@ export function Rail({
             () => setSame((o) => !o),
           )
         : null}
-      {review.others.length > 0
+      {apart.yours.length > 0
         ? fold(
-            rv('rail.others', { count: review.others.length }),
-            review.others,
-            others || holds(review.others),
+            t('iv2.yours', { count: apart.yours.length }),
+            apart.yours,
+            yours || holds(apart.yours),
+            () => setYours((o) => !o),
+          )
+        : null}
+      {apart.others.length > 0
+        ? fold(
+            rv('rail.others', { count: apart.others.length }),
+            apart.others,
+            others || holds(apart.others),
             () => setOthers((o) => !o),
           )
         : null}

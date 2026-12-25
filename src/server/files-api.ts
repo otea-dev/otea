@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { detachEvidence } from '../app/evidence.ts';
 import { markStored } from '../app/evidence-marks.ts';
 import { attachFiles } from '../app/intake.ts';
 import type { Project } from '../app/project.ts';
@@ -36,6 +37,17 @@ export function itemFilesApi(project: Project, doors: FilesDoors): Hono<OteaEnv>
           return c.json(evidence, 201);
         },
       )
+      // The person takes off a file they attached (the history keeps it).
+      .post('/items/:id/evidence/:evidence/remove', (c) => {
+        assertWritable(c, doors.auth);
+        const entry = detachEvidence(project, {
+          id: c.req.param('id'),
+          evidence: Number(c.req.param('evidence')),
+          ...HUMAN_IN_UI,
+        });
+        doors.notify();
+        return c.json(entry);
+      })
       // What the person marks on a picture they attached, after it was stored.
       .post(
         '/items/:id/evidence/:evidence/marks',

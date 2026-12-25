@@ -24,6 +24,7 @@ import { MarksSeen } from '../../components/mark/MarksSeen.tsx';
 import { StoredMark } from '../../components/mark/StoredMark.tsx';
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
+import { RemoveFile } from '../../components/RemoveFile.tsx';
 import { ViewBoundary } from '../../components/review/views/ViewBoundary.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
 import { mayTryAgain, TryAgain } from '../../components/TryAgain.tsx';
@@ -657,6 +658,12 @@ function RoundView({
       ) : null}
       <section className="p-part" data-c>
         <Lab x={summary || '—'}>{t('sheet.evidence')}</Lab>
+        {/* The desk's button, in its words: a tap on a file opens the reader too, but nothing says so. */}
+        {newest && waits && evidence.length > 0 ? (
+          <Button variant="quiet" className="p-review" onClick={() => onRead(evidence[0]?.id ?? 0)}>
+            {t('iv2.review')}
+          </Button>
+        ) : null}
         <Files
           evidence={evidence}
           noted={notes?.noted}
@@ -1308,6 +1315,18 @@ export function PhoneItem(p: PhoneItemProps) {
 
         <YourFiles files={mine}>
           <Files evidence={mine} parts={parts} onRead={p.onRead} />
+          {mine.some(({ removable }) => removable) ? (
+            <ul className="p-removes">
+              {mine
+                .filter(({ removable }) => removable)
+                .map((file) => (
+                  <li key={file.id}>
+                    <span className="mono">{file.filename}</span>
+                    <RemoveFile id={item.id} file={file} />
+                  </li>
+                ))}
+            </ul>
+          ) : null}
         </YourFiles>
 
         {item.responsive ? (

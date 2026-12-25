@@ -196,6 +196,28 @@ describe('the second round of the second step', () => {
     expect(html.slice(from + yours.length)).not.toContain('person-ref.png');
   });
 
+  it('takes off a file of the person’s only after asking, and only where the server lets it', async () => {
+    const sent = stubServer();
+    const one = item();
+    const evidence = one.evidence.map((e) =>
+      e.filename === 'person-ref.png' ? { ...e, removable: true as const } : e,
+    );
+    const m = mount(sheet({ ...one, evidence }));
+    await settle();
+    const removes = document.querySelectorAll<HTMLElement>('.file-remove');
+    expect(removes).toHaveLength(1);
+    const gone = () => sent.filter(({ url }) => url.endsWith('/remove'));
+    act(() => removes[0]?.click());
+    await settle();
+    expect(gone()).toEqual([]);
+    const yes = document.querySelector<HTMLElement>('.dialog .dbtns button:last-child');
+    await act(async () => yes?.click());
+    await settle();
+    const mine = evidence.find((e) => e.removable);
+    expect(gone().map(({ url }) => url.split('/evidence/')[1])).toEqual([`${mine?.id}/remove`]);
+    m.unmount();
+  });
+
   it('opens when a file is attached with the page open, and not before', async () => {
     stubServer();
     const one = item();

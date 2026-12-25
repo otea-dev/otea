@@ -88,6 +88,9 @@
     0 calc(12px * var(--inv, 1)) calc(44px * var(--inv, 1)) var(--shadow);
   background: var(--sheet);
 }
+.vw-world[data-moving] {
+  will-change: transform;
+}
 .vw-img {
   display: block;
   width: 100%;

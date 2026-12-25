@@ -222,6 +222,16 @@
   font: 500 17px var(--serif);
   white-space: nowrap;
 }
+/* Three typefaces in one bar: centred, each would stand on a line of its own. These bring the words
+   to the line of the buttons' own. */
+.rv-top .rv-name {
+  position: relative;
+  top: 1px;
+}
+.rv-top .rv-pill > span[role="status"] {
+  position: relative;
+  top: 0.5px;
+}
 .rv-walk {
   display: flex;
   align-items: center;

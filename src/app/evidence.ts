@@ -35,7 +35,7 @@ import {
   type Placement,
   placeEvidence,
 } from '../core/placement.ts';
-import { turnOf } from '../core/workflow.ts';
+import { type Turn, turnOf } from '../core/workflow.ts';
 import { transaction } from '../store/database.ts';
 import { isCleared, remakeFacts, uncountCleared, unfree } from '../store/disk.ts';
 import {
@@ -755,10 +755,39 @@ export function recordBranchDiff(
   });
 }
 
+// Whether a note of the person or the proof of a point stands on a file.
+function restsOn(db: Project['db'], item: string, evidence: number) {
+  return selectEvents(db, item).find(
+    ({ type, data }) =>
+      (type === 'point_proved' && Number(data.evidence) === evidence) ||
+      (type === 'note_left' &&
+        Number((data.anchor as { evidence?: unknown } | undefined)?.evidence) === evidence),
+  );
+}
+
+// The files the person may take off an item from its page: the ones they attached that stand in no
+// part of the board (what a part asked for stays), with no note or proof on them, on an item that is
+// not closed. `evidence`: as the page gets it, each with the module that draws it.
+export function removableFiles(
+  ctx: { db: Project['db'] },
+  item: { id: string; turn: Turn },
+  evidence: readonly EvidenceRecord[],
+): Set<number> {
+  if (item.turn === 'none') return new Set();
+  return new Set(
+    evidence
+      .filter(
+        (e) => e.actor.kind === 'human' && e.module === null && !restsOn(ctx.db, item.id, e.id),
+      )
+      .map(({ id }) => id),
+  );
+}
+
 export type DetachInput = { id: string; evidence: number; actor: Actor; channel: Channel };
 
 // Takes back a file attached by mistake (AGENTS3-4): only the one who attached it, while the item
-// has not moved since, and while no note of the person or proof of a point rests on it. Evidence
+// has not moved since, and while no note of the person or proof of a point rests on it. The person
+// may take off a file of theirs that no part holds after a move too: it was handed in by nobody. Evidence
 // stays append-only: an evidence_detached event takes it off the item's list, and the history
 // keeps both.
 export function detachEvidence(
@@ -782,18 +811,16 @@ export function detachEvidence(
         `${said} was attached by ${entry.actor.name}: only who attached a file may detach it`,
       );
     }
-    if (!addedSinceMoved(project, item.id).has(entry.id)) {
+    const layout = typeOfItem(project, item).layout;
+    const loose =
+      input.actor.kind === 'human' && presentEvidence(layout, [entry])[0]?.module === null;
+    if (!loose && !addedSinceMoved(project, item.id).has(entry.id)) {
       throw new OteaError(
         'forbidden',
         `${said} went with an earlier move of ${item.id}, so it stays in the record: attach the right file instead`,
       );
     }
-    const resting = selectEvents(project.db, item.id).find(
-      ({ type, data }) =>
-        (type === 'point_proved' && Number(data.evidence) === entry.id) ||
-        (type === 'note_left' &&
-          Number((data.anchor as { evidence?: unknown } | undefined)?.evidence) === entry.id),
-    );
+    const resting = restsOn(project.db, item.id, entry.id);
     if (resting) {
       const what = resting.type === 'note_left' ? 'a note of the person' : 'the proof of a point';
       throw new OteaError('in_use', `${said} cannot be detached: ${what} rests on it`);

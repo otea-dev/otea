@@ -19,9 +19,16 @@ const box = room(view, { top: 56, right: 0, bottom: 96, left: 0 });
 describe('the viewer\u2019s geometry', () => {
   it('fits a wide capture whole and a full page by its width', () => {
     expect(fitOf({ w: 1920, h: 1080 }, box).mode).toBe('contain');
-    const page = fitOf({ w: 1280, h: 3400 }, box);
+    const page = fitOf({ w: 1600, h: 3400 }, box);
     expect(page.mode).toBe('width');
-    expect(page.s).toBeCloseTo(box.w / 1280, 5);
+    expect(page.s).toBeCloseTo(box.w / 1600, 5);
+  });
+
+  it('shows a small picture at its own size, never enlarged, and a double click zooms it', () => {
+    expect(fitOf({ w: 225, h: 225 }, box)).toEqual({ s: 1, mode: 'contain' });
+    expect(fitOf({ w: 390, h: 3000 }, box)).toEqual({ s: 1, mode: 'width' });
+    expect(toggleScale(1, 1)).toBe(2);
+    expect(toggleScale(2, 1)).toBe(1);
   });
 
   it('does not make a sliver of a phone shot on a phone', () => {

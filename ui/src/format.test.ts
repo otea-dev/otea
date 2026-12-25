@@ -94,7 +94,7 @@ describe('format', () => {
     ],
     [
       event('evidence_detached', { evidenceId: 2, filename: 'test.log', channel: 'cli' }),
-      'Took back test.log, attached by mistake',
+      'Took back test.log',
     ],
     [
       event('relation_added', { kind: 'parent', from: 'P-2', to: 'E-1', channel: 'cli' }),

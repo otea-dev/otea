@@ -773,3 +773,32 @@
 }
 
 /* The decision bar lives in item-v2-bar.css. */
+
+/* A file of the person's, taken off: the word under its picture, or a row on the phone. */
+.file-remove {
+  color: var(--ink-3);
+}
+.p-removes {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.p-removes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.p-removes li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p-review {
+  width: 100%;
+  min-height: 44px;
+  margin: 6px 0 12px;
+  justify-content: center;
+}

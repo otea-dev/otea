@@ -86,6 +86,8 @@ type Pointer = { id: number; x: number; y: number };
 
 const TAP_MS = 320;
 const TAP_SLOP = 24;
+// How long after its last move the capture counts as still.
+const STILL_MS = 160;
 
 export function Stage({
   camera,
@@ -136,18 +138,37 @@ export function Stage({
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    return camera.follow((frame) => {
+    // While it moves, each world is one texture the compositor scales; at rest it is drawn sharp
+    // again. Drawn anew at every step, a phone shows it in pieces as they arrive.
+    let still = 0;
+    let first = true;
+    const rest = () => {
+      for (const world of el.querySelectorAll<HTMLElement>('.vw-world'))
+        delete world.dataset.moving;
+    };
+    const stop = camera.follow((frame) => {
       const worlds = el.querySelectorAll<HTMLElement>('.vw-world');
       const px = frame.s >= 3 ? '1' : '0';
       for (const world of worlds) {
         world.style.transform = `translate3d(${frame.x}px, ${frame.y}px, 0) scale(${frame.s})`;
         world.style.setProperty('--inv', String(1 / frame.s));
         if (world.dataset.px !== px) world.dataset.px = px;
+        if (!first) world.dataset.moving = 'true';
       }
+      if (!first) {
+        window.clearTimeout(still);
+        still = window.setTimeout(rest, STILL_MS);
+      }
+      first = false;
       // The ground's dots drift with the capture, a little behind it.
       el.style.setProperty('--px', `${frame.x * 0.35}px`);
       el.style.setProperty('--py', `${frame.y * 0.35}px`);
     });
+    return () => {
+      stop();
+      window.clearTimeout(still);
+      rest();
+    };
   }, [camera, layersKey]);
 
   // ---- the hands ----
@@ -388,7 +409,8 @@ export function Stage({
                   width={layer.w}
                   height={layer.h}
                   draggable={false}
-                  decoding="async"
+                  // Never apart from what is drawn of it: an async one leaves blank tiles as it zooms.
+                  decoding="sync"
                 />
               </div>
             </div>

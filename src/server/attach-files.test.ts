@@ -57,6 +57,29 @@ describe('POST /api/items/:id/evidence', () => {
     rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
   });
 
+  it('takes off a file the person attached, only from the signed-in page', async () => {
+    await send('PROOF-1', formOf(['boot.log']));
+    const [file] = showItem(project, 'PROOF-1', HUMAN_IN_UI).evidence;
+    const remove = (cookie?: string) =>
+      Promise.resolve(
+        server.app.request(`/p/memory-aaaaaa/api/items/PROOF-1/evidence/${file?.id}/remove`, {
+          method: 'POST',
+          body: '{}',
+          headers: {
+            host: LOCAL_HOST,
+            origin: ORIGIN,
+            'content-type': 'application/json',
+            ...(cookie ? { cookie } : {}),
+          },
+        }),
+      );
+    expect((await remove()).status).toBe(401);
+    expect(showItem(project, 'PROOF-1', HUMAN_IN_UI).evidence).toHaveLength(1);
+    expect((await remove(SESSION_COOKIE)).status).toBe(200);
+    expect(showItem(project, 'PROOF-1', HUMAN_IN_UI).evidence).toEqual([]);
+    expect(getItem(project, 'PROOF-1').events.at(-1)?.type).toBe('evidence_detached');
+  });
+
   it('attaches the files as the person, in the roles given', async () => {
     const response = await send('PROOF-1', formOf(['ledge.png', 'boot.log'], [{ role: 'before' }]));
 

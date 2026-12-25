@@ -72,7 +72,7 @@ export const detail = {
   'event.chose': 'Eligió {option}',
   'event.waived': 'Dispensó {part}',
   'event.attached': 'Adjuntó {file}',
-  'event.detached': 'Quitó {file}, adjuntado por error',
+  'event.detached': 'Quitó {file}',
   'event.updated': 'Actualizó {changes}',
   'event.updatedYou': 'Actualizaste {changes}',
   'event.was': '{field} (antes: {value})',
@@ -691,6 +691,14 @@ export const detail = {
   'sheet.asked': '{agent} preguntó',
   'sheet.evidence': 'Evidencia',
   'iv2.yours': 'Tus adjuntos · {count}',
+  'iv2.yours.remove': 'Quitar',
+  'iv2.yours.removeName': 'Quitar {file}',
+  'iv2.yours.ask': '¿Quitar {file} de {id}?',
+  'iv2.yours.why':
+    'Deja de verse en el ítem, para ti y para los agentes. El historial recuerda que estuvo.',
+  'iv2.yours.keep': 'Conservar',
+  'iv2.yours.removed': 'Quitaste {file}',
+  'iv2.yours.removeFailed': 'No se quitó: {why}',
   'sheet.attach': 'Adjuntar',
   'sheet.attached': {
     one: 'Adjuntaste {file} a {id}.',
@@ -765,7 +773,7 @@ export const detail = {
   'sheet.h.unaside.pin': 'lo pusiste arriba',
   'sheet.h.unaside.resume': 'lo retomaste',
   'sheet.h.attached': 'Adjuntó {file}',
-  'sheet.h.detached': 'Quitó {file}, adjuntado por error',
+  'sheet.h.detached': 'Quitó {file}',
   'sheet.h.computed': 'Calculó el mismo diff que {file}',
   'sheet.h.proved': 'Probó «{point}» en {part} con {proof}',
   'sheet.h.unproved':
@@ -789,18 +797,18 @@ export const detail = {
   'sheet.when.on': 'el {day}',
   // Lo que dice el aviso de un paso propio: una línea. El ítem ya va delante en el aviso (su id), así
   // que no repite el título; el lector de pantalla sí lo oye (`toast({ title })`).
-  'sheet.toast.approved': 'aprobado · pasa a {state}',
-  'sheet.toast.done': 'hecho · pasa a {state}',
-  'sheet.toast.sentBack': 'devuelto',
-  'sheet.toast.answered': 'respondido',
-  'sheet.toast.answeredWith': 'respondido: {said}',
-  'sheet.toast.closed': 'cerrado · {state}',
-  'sheet.toast.discarded': 'descartado',
-  'sheet.toast.moved': 'movido a {state}',
-  'sheet.toast.restarted': 'otra vez en la cola de {state}',
-  'sheet.toast.reassigned': 'dejado para {agent}',
-  'sheet.toast.resumed': 'retomado · los agentes lo verán otra vez',
-  'sheet.toast.reopened': 'reabierto · vuelve a donde estaba',
+  'sheet.toast.approved': 'Aprobado · pasa a {state}',
+  'sheet.toast.done': 'Hecho · pasa a {state}',
+  'sheet.toast.sentBack': 'Devuelto',
+  'sheet.toast.answered': 'Respondido',
+  'sheet.toast.answeredWith': 'Respondido: {said}',
+  'sheet.toast.closed': 'Cerrado · {state}',
+  'sheet.toast.discarded': 'Descartado',
+  'sheet.toast.moved': 'Movido a {state}',
+  'sheet.toast.restarted': 'Otra vez en la cola de {state}',
+  'sheet.toast.reassigned': 'Dejado para {agent}',
+  'sheet.toast.resumed': 'Retomado · los agentes lo verán otra vez',
+  'sheet.toast.reopened': 'Reabierto · vuelve a donde estaba',
   'sheet.dropped.reopen': 'Reabrir',
 
   // Un ítem de un tablero de Studio: sus partes, sus enlaces, su rama, sus rondas, el descarte.
@@ -850,7 +858,7 @@ export const detail = {
   'sheet.seeNew': 'Ver lo nuevo',
   // Tras un envío que no salió: lo escrito se conserva.
   'sheet.noteKept': 'No se envió; tu nota sigue guardada, vuelve a abrirla para enviarla.',
-  'bi.toast.delivered': 'entregado · pasa a {state}',
+  'bi.toast.delivered': 'Entregado · pasa a {state}',
   'bi.refuse.blockers':
     'No se aprobó {id}: {other} (en {board}, paso {step}) lo frena y sigue sin terminar.',
   'bi.refuse.blockersEnded':
