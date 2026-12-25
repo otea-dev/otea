@@ -13,7 +13,8 @@
 // Exit code 1 when one of them fails; the numbers of 130 % text are told, never asserted (a phone's
 // text size is a stand-in here: every font size of the sheets times 1.3).
 //
-//   node scripts/toast-check/room-check.mjs [--sizes 360x560,...]
+//   node scripts/toast-check/room-check.mjs [--sizes 360x560,...] [--lang es|en]
+// The language is the interface's (the fixture's own words stay as they are).
 // Starts its own Vite dev server on a free port and stops it by its process id.
 import { chromium } from 'playwright-core';
 import { startVite } from './serve.mjs';
@@ -31,6 +32,7 @@ const SIZES = arg('sizes', '360x560,360x640,390x664,412x730,412x690,390x844,412x
 // --only base,menu,jump,keyboard,tail,screen: some of the sections (all by default)
 const ONLY = new Set(arg('only', 'base,menu,jump,keyboard,tail,screen').split(','));
 const KEYBOARD = 290;
+const LANG = arg('lang', 'es');
 // A line of the thread and the box that stand when the keyboard is up (their own 44 px, and the box).
 const ONE_LINE = 44;
 
@@ -79,7 +81,7 @@ async function open(
     reducedMotion: reduced ? 'reduce' : 'no-preference',
     isMobile: !desk,
     hasTouch: !desk,
-    locale: 'es',
+    locale: LANG,
   });
   await context.addInitScript(fakeViewport);
   await context.addInitScript(roomHelpers);
@@ -90,7 +92,7 @@ async function open(
   });
   const page = await context.newPage();
   page.on('pageerror', (e) => fails.push(`page error: ${e.message}`));
-  await page.goto(`${url}?scene=${scene}&n=${n}${desk ? '' : '&phone=1'}`);
+  await page.goto(`${url}?scene=${scene}&n=${n}&lang=${LANG}${desk ? '' : '&phone=1'}`);
   await page.waitForSelector('.hb-turn', { timeout: 15000 });
   await page.waitForTimeout(1800);
   return { context, page };
