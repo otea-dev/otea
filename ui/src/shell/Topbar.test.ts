@@ -73,7 +73,10 @@ describe('the topbar', () => {
     // In the project's button, beside its name, and nowhere else: the bar holds no line of its own,
     // where a notice rises.
     const button = /<button[^>]*class="pill"[\s\S]*?<\/button>/.exec(html)?.[0] ?? '';
-    expect(button).toMatch(/class="pelse"[^>]*>3</);
+    // Said as the others', never a bare number beside this project's name.
+    expect(button.replace(/<!-- -->/g, '')).toMatch(
+      /class="pelse"[^>]*>\+3<span class="pelse-w"> en otros</,
+    );
     expect(button).toMatch(/aria-label="[^"]*3 más te esperan en 2 proyectos/);
     expect(html.replace(button, '')).not.toContain('más te esperan');
     expect(topbar({ projects: [overview({ id: 'hm', current: true })] })).not.toContain(
@@ -90,7 +93,7 @@ describe('the topbar', () => {
       overview({ id: 'a', waiting: waiting(2) }),
     ];
     const html = topbar({ projects, phone: true });
-    expect(html).toMatch(/class="pelse"[^>]*>2</);
+    expect(html.replace(/<!-- -->/g, '')).toMatch(/class="pelse"[^>]*>\+2</);
     expect(html).toContain('2 más te esperan en 1 proyecto');
     expect(
       topbar({ projects: [overview({ id: 'hm', current: true })], phone: true }),

@@ -96,6 +96,9 @@
   .pill:has(.pelse) {
     grid-template-columns: 18px minmax(0, 1fr) 24px;
   }
+  .pill .pelse-w {
+    display: none;
+  }
   .pill .pelse {
     position: absolute;
     top: 1px;

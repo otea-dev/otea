@@ -247,8 +247,10 @@ function ProjectPill() {
         <ProjectTile name={name} icon={project?.icon} />
         <span className="nm">{name}</span>
         {elsewhereText ? (
+          // Never a bare number: beside this project's name it reads as this project's.
           <span className="pelse" title={elsewhereText}>
-            {elsewhere}
+            +{elsewhere}
+            <span className="pelse-w"> {t('shell.elsewhereShort')}</span>
           </span>
         ) : null}
         <Chevron />
