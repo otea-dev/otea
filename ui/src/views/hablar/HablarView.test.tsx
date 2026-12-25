@@ -118,6 +118,8 @@ function server(view: ConversationView, o: { failures?: number; hold?: Promise<v
         return json({ ...view, messages: view.messages.filter((m) => turns.has(m.root)) });
       }
       if (path.endsWith('/assistant')) return json({ assistant: view.assistant });
+      if (path.endsWith('/project/paperwork') && firstNoteDue)
+        return json({ mode: 'otea', dismissed: false, proposal: false, firstNote: true });
       if (path.endsWith('/project/settings')) return json({ root: 'D:/work/reparto' });
       if (path.endsWith('/agent-prompt'))
         return json({ kind: 'assistant', prompt: 'Eres el asistente de este proyecto.' });
@@ -142,9 +144,12 @@ function server(view: ConversationView, o: { failures?: number; hold?: Promise<v
 }
 
 let page: Mounted | undefined;
+// Whether the project's first note is due (GET /api/project/paperwork).
+let firstNoteDue = false;
 
 beforeEach(() => {
   setLanguage('es');
+  firstNoteDue = false;
 });
 afterEach(() => {
   page?.unmount();
@@ -324,6 +329,32 @@ describe('the conversation on the two lanes', () => {
 
 // D-585b32: an option the agent marked as dropping drops the item with the tap itself, so the card says
 // so before the tap and offers no Deshacer after it.
+// The notes over the thread took its height: one stands at a time, and while it does what waits for
+// you starts as its one line, its count in sight.
+describe('the notes over the conversation', () => {
+  const offer = { paired: false as const, taken: true, notices: false };
+  const told = () =>
+    open(conversation({ messages: request() }), { phoneOffer: offer, pending: yours });
+
+  it('shows the project’s first note alone, with what waits for you folded', async () => {
+    firstNoteDue = true;
+    const { root } = await told();
+
+    expect(all(root, '.hb-top > .phonenote')).toHaveLength(1);
+    expect(q(root, '.hb-top > .paperwork-card')).not.toBeNull();
+    expect(q(root, '.hb-te-head')?.getAttribute('aria-expanded')).toBe('false');
+    expect(text(q(root, '.hb-te-head'))).toContain('2 revisiones');
+  });
+
+  it('shows the phone’s once the first is not due', async () => {
+    const { root } = await told();
+
+    expect(all(root, '.hb-top > .phonenote')).toHaveLength(1);
+    expect(q(root, '.hb-top > .paperwork-card')).toBeNull();
+    expect(q(root, '.hb-top > .phonenote[data-stage]')).not.toBeNull();
+  });
+});
+
 describe('an agent’s question with an option that drops the item', () => {
   const dropping = item({
     ...asking,
