@@ -524,6 +524,10 @@ describe('the assistant Otea holds', () => {
       await host().tick();
       await settle();
     };
+    // A turn stopped before it asked the model anything says nothing of it.
+    await post('Never mind');
+    agent().end(true, { compacted: false });
+    await settle();
     await post('Hello');
     agent().write('Hi.');
     agent().end(false, { first: 98_000, context: 104_000, calls: 3 });
@@ -542,6 +546,10 @@ describe('the assistant Otea holds', () => {
     await settle();
     await reopened();
     expect(agent().input.start).toBe(98_000);
+    // Another program begins with something else.
+    await call('/assistant/link', { body: { mode: 'direct', harness: 'codex' } });
+    await settle();
+    expect(agent().input.start).toBeUndefined();
   });
 
   it('declares the profile it runs from the connection, and again when the person changes it', async () => {

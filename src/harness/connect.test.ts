@@ -810,6 +810,13 @@ describe.concurrent('what codex is started with', () => {
     }
   });
 
+  it("keeps the person's limit when it is lower than the one a heavy start asks for", async () => {
+    const env = { ...process.env, FAKE_COMPACT_LIMIT: '150000' };
+    const it = harness('codex', 'ok', { env, start: 100_000 });
+    await it.connection.start();
+    expect(await config(it)).toBeNull();
+  });
+
   it('sets none where it cannot read their limit', async () => {
     const it = harness('codex', 'no-config-read', { resume: 'kept' });
     expect(await it.connection.start()).toMatchObject({ resumed: true });
