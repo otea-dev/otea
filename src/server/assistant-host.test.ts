@@ -15,7 +15,7 @@ import { captureToBandeja } from '../app/bandeja.ts';
 import { messagesText, sayAsAssistant } from '../app/conversation.ts';
 import { listDevices, pairDevice } from '../app/devices.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
-import { createItem } from '../app/items.ts';
+import { createItem, updateItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { approveItem, handoffItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
@@ -2302,12 +2302,156 @@ describe('the assistant Otea holds', () => {
       expect((await texts()).at(-1)).toBe(`No agent could be started: ${id} still waits.`);
     });
 
-    it('starts nothing for an answer that does not ask for it, as for a note', async () => {
+    it('starts nothing for a note, and the unheard rule asks it once, saying a note is no start', async () => {
       const id = await requested();
       await answer(`Noted as ${id}: it waits in the queue.\n@otea links ${id}`);
       await settle();
-
       expect(turns()).toBe(2);
+
+      await unheard();
+      await unheard();
+      expect(turns()).toBe(3);
+      expect(handed()).toContain(startText(id));
+      expect(handed()).toContain('asked only to note');
+      const count = (await messages()).length;
+      await answer('@otea nothing');
+      for (let times = 0; times < 3; times++) await unheard();
+
+      expect(turns()).toBe(3);
+      expect(await messages()).toHaveLength(count);
+    });
+
+    // By hand the wake is what it was, to the letter.
+    it('says nothing of notes to a pasted assistant', () => {
+      publishAs(project, creatures(), 'bcri', clock);
+      declareAssistant(project.db, 'ana', clock);
+      const { id } = createItem(
+        project,
+        {
+          collection: 'Criaturas',
+          title: 'The frog',
+          fields: { fdesc: 'Lenta' },
+          actor: { kind: 'agent', name: 'ana' },
+        },
+        clock,
+      );
+      const wait = startAssistantWait(clock);
+      assistantWake(project, wait, clock);
+      world.offset += 3 * 60_000;
+
+      expect(assistantWake(project, wait, clock)?.text).toBe(
+        `${id} (board Criaturas) waits for an agent and nobody is listening. Launch a worker for the board (otea prompt --role worker --board Criaturas), or tell the person.`,
+      );
+    });
+
+    it('hands the start after their message, under what they said meanwhile', async () => {
+      const id = await requested();
+      await post("Don't start it yet");
+      await answer(asking(id));
+      await settle();
+      expect(handed().startsWith("Don't start it yet\n")).toBe(true);
+
+      await answer('I will wait.');
+      await settle();
+      expect(handed()).toContain(startText(id));
+      expect(handed()).toMatch(/asked to wait or not to start, start nothing/);
+    });
+
+    it('hands no start for an item they changed since it was asked', async () => {
+      const id = await requested();
+      await post('Hold on');
+      await answer(asking(id));
+      await settle();
+      updateItem(
+        project,
+        { id, fields: { fdesc: 'Rápida' }, actor: { kind: 'human', name: 'fede' } },
+        clock,
+      );
+      await answer('Changed.');
+      await settle();
+
+      expect(turns()).toBe(3);
+    });
+
+    it('hands no second start for an item just told, also by a bare line that links it', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      await answer('@otea nothing');
+      await post('And the moth?');
+      await answer(`${queued(id)}\n@otea start`);
+      await settle();
+
+      expect(turns()).toBe(4);
+    });
+
+    it('takes a new ask for a start they had stopped', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      await call('/assistant/stop', { body: {} });
+      await settle();
+      await post('Now start it');
+      await answer(asking(id));
+      await settle();
+
+      expect(turns()).toBe(5);
+      expect(handed()).toContain('@otea start');
+    });
+
+    it('is handed again after their message also once its own command acted', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      agent().input.onEvent({ type: 'tool', id: 't1', what: 'otea update' });
+      ackAssistantReturns(project.db, assistantName(project.db) as string, clock);
+      await post('One more thing');
+      agent().input.onEvent({ type: 'tool-done', id: 't1', failed: false });
+      await settle();
+      await settle();
+      await answer('Yes?');
+      await settle();
+
+      expect(handed()).toContain('Otea cut your turn');
+      expect(handed()).toContain(startText(id));
+    });
+
+    it('counts as not told a start whose command failed and that said nothing', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      const count = (await messages()).length;
+      agent().write('I will start an agent.');
+      agent().input.onEvent({ type: 'tool', id: 'a', what: 'Agent' });
+      agent().input.onEvent({ type: 'tool-done', id: 'a', failed: true });
+      await answer('');
+      expect(await messages()).toHaveLength(count);
+      await unheard();
+      await unheard();
+
+      expect(turns()).toBe(4);
+      expect(handed()).toContain(startText(id));
+    });
+
+    it('takes no start asked by the start itself', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      // It ran long: what it was told is no longer new.
+      world.offset += 3 * 60_000;
+      await answer(`@otea start ${id}\n@otea nothing`);
+      await settle();
+
+      expect(turns()).toBe(3);
+    });
+
+    it('tells it back a start for an item there is not', async () => {
+      const id = await requested();
+      await answer(`${queued(id)}\n@otea start ZZZ-9`);
+      await settle();
+      await post('Thanks');
+
+      expect(handed()).toContain('@otea start ZZZ-9 (no such item)');
     });
 
     const worker = { kind: 'agent' as const, name: 'worker-1' };
