@@ -380,7 +380,6 @@ export const codex: Connect = (input) => {
       !s.wrote && !s.acted && status !== 'interrupted'
         ? { kind: 'protocol', said: 'the turn ended with no words that could be read' }
         : undefined,
-      status === 'completed',
     );
   };
 
@@ -501,7 +500,8 @@ export const codex: Connect = (input) => {
       );
     },
     async stop({ gentle } = {}) {
-      if (!s.stop(gentle)) return;
+      // It does not say what it has at work in the background, which an interrupt may end.
+      if (gentle || !s.stop()) return;
       for (const [id, mine] of asked) {
         answerRequest(mine, false);
         s.askGone(id);

@@ -28,6 +28,9 @@ function what(name: string, input: Line): string {
   return typeof about === 'string' ? `${name}: ${about}` : name;
 }
 
+// The tools that launch an agent of its own.
+const AGENT_TOOLS = new Set(['Agent', 'Task']);
+
 // Its own tools, by the one thing each is asked about.
 const ABOUT: Record<string, string> = {
   Bash: 'command',
@@ -164,6 +167,9 @@ export const claude: Connect = (input) => {
       if (line.error) failedSay = String(line.error);
       for (const block of blocks)
         if (block.type === 'tool_use') {
+          // From its launch: the list of what runs behind may come after the launch's result.
+          if (AGENT_TOOLS.has(block.name) && block.input?.run_in_background !== false)
+            helpers = true;
           s.ownTurn();
           s.tool(block.id, what(block.name, block.input));
         }

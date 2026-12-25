@@ -696,7 +696,7 @@ export function pendingLine(pending: Pending, agent?: string): string {
 
 const ago = (since: string | null): string => (since === null ? '' : ` (since ${timeText(since)})`);
 
-function lineOf(entry: PendingEntry): string {
+export function lineOf(entry: PendingEntry): string {
   // Titles, questions and escalations were written by agents: quoted as data, on one line.
   const quoted = (text: string) => quoteAgent(text, 160);
   const options =

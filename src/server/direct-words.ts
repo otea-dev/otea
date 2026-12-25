@@ -10,7 +10,7 @@ import {
 import { guideIndex } from '../app/guide.ts';
 import { viewingText } from '../app/message-context.ts';
 import { liveBoardOf } from '../app/next.ts';
-import { pendingOf, pendingText } from '../app/pending.ts';
+import { lineOf, pendingOf, pendingText } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
 import { readTopic, readTopics, shortList, topicNotes, topicsAbout } from '../app/topics.ts';
@@ -83,8 +83,10 @@ export function firstPending(project: Project, name: string): { text: string; re
   const text = fits
     ? whole
     : `${whole.slice(0, whole.lastIndexOf('\n', FIRST_PENDING_CHARS))}\n(Cut here: \`otea pending --as ${name}\` lists the rest.)`;
-  const read = pending.entries.flatMap(({ kind, ref, signal }) => {
-    if (!text.includes(`\n  ${ref} `)) return [];
+  const read = pending.entries.flatMap((entry) => {
+    const { kind, ref, signal } = entry;
+    // Its own line: an item may have more than one, and the cut may fall between them.
+    if (!text.includes(`\n  ${lineOf(entry)}`)) return [];
     return kind === 'escalation' && signal !== undefined ? [ref, `esc:${signal}`] : [ref];
   });
   // What is done is one line near the end: given whole, or cut off.

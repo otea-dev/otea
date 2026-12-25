@@ -281,9 +281,8 @@ export const acp: Connect = (input) => {
       update(line.params.update ?? {});
   };
 
-  // Its answer to the prompt: the turn is over, once its last words are in. `byItself`: it did not
-  // answer that it was cancelled.
-  const finish = async (failed: Failed | undefined, byItself = false) => {
+  // Its answer to the prompt: the turn is over, once its last words are in.
+  const finish = async (failed: Failed | undefined) => {
     const from = Date.now();
     while (
       s.busy &&
@@ -299,7 +298,7 @@ export const acp: Connect = (input) => {
         : undefined);
     if (!why) rules = undefined;
     calls.clear();
-    s.done(why, byItself);
+    s.done(why);
   };
 
   const open = async (resume: string | undefined, capabilities: Line) => {
@@ -438,15 +437,13 @@ export const acp: Connect = (input) => {
       // It lasts what the turn lasts: the silence limit watches it.
       request('session/prompt', { sessionId, prompt }, 0).then(
         ({ stopReason }) =>
-          finish(
-            stopReason === 'refusal' ? { kind: 'refused', said: 'it refused' } : undefined,
-            stopReason !== 'cancelled',
-          ),
+          finish(stopReason === 'refusal' ? { kind: 'refused', said: 'it refused' } : undefined),
         (error: HarnessError) => finish(turnFailure(error.said ?? error.message)),
       );
     },
     async stop({ gentle } = {}) {
-      if (!s.stop(gentle)) return;
+      // The protocol has a cancelled turn end all it was doing, work in the background included.
+      if (gentle || !s.stop()) return;
       for (const [id, ask] of asked) {
         select(ask, undefined);
         s.askGone(id);
