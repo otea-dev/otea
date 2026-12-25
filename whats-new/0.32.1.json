@@ -1,0 +1,46 @@
+{
+  "version": "0.32.1",
+  "date": "2026-12-25",
+  "en": {
+    "title": "The answer first, then the agent",
+    "news": [
+      {
+        "title": "Your requests are answered sooner",
+        "text": "Connected directly, the assistant writes down what you ask for and answers you first. Then it starts the agent. In our trials the whole answer to a small request came in about half the time."
+      },
+      {
+        "title": "One notice at a time over the chat",
+        "text": "The notices above the conversation no longer pile up, so the chat keeps its height."
+      },
+      {
+        "title": "Words that are read whole",
+        "text": "The agents button in the top bar, the item cards on the phone and the assistant's state no longer cut their words, and a question's list reads line by line in Your turn."
+      }
+    ],
+    "fixes": [
+      "Asked how things stand right after a request, the assistant takes into account the agent it has just started.",
+      "When you open the cards that were folded, the button to fold them again comes into sight."
+    ]
+  },
+  "es": {
+    "title": "Primero la respuesta, después el agente",
+    "news": [
+      {
+        "title": "Tus pedidos se responden antes",
+        "text": "Con la conexión directa, el asistente anota lo que pides y te responde primero. Después arranca el agente. En nuestras pruebas, la respuesta completa a un pedido chico llegó en cerca de la mitad del tiempo."
+      },
+      {
+        "title": "Un solo aviso a la vez sobre el chat",
+        "text": "Los avisos de arriba de la conversación ya no se amontonan, así que el chat conserva su altura."
+      },
+      {
+        "title": "Textos que se leen enteros",
+        "text": "El botón de agentes de la barra, las fichas de ítems en el teléfono y el estado del asistente ya no cortan sus palabras, y la lista de una pregunta se lee línea por línea en Te toca."
+      }
+    ],
+    "fixes": [
+      "Si preguntas cómo viene todo justo después de un pedido, el asistente tiene en cuenta el agente que acaba de arrancar.",
+      "Al abrir las fichas plegadas, el botón para volver a plegarlas queda a la vista."
+    ]
+  }
+}
