@@ -72,6 +72,7 @@ describe('what the browser check hears of a failed view', () => {
       meta=""
       offline={offline}
       onUnfold={() => {}}
+      onFold={() => {}}
       onShows={() => {}}
     >
       {() => (

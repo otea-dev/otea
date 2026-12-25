@@ -447,6 +447,25 @@
   flex: none;
   min-height: 44px;
 }
+/* The head of the card being gone through stays at the top of the column (over the feed's own padding),
+   so a long file is folded from any point of it. */
+.rvp-card:not([data-folded]) > header {
+  position: sticky;
+  top: -10px;
+  z-index: 5;
+  background: var(--sheet);
+}
+.rvp-card .rv-file {
+  scroll-margin-top: 60px;
+}
+.rvp-fold {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.rvp-fold svg {
+  rotate: 180deg;
+}
 .rvp-card[data-folded="true"] {
   opacity: 0.82;
 }

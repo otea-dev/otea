@@ -138,21 +138,29 @@ export function Stage({
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    // While it moves, each world is one texture the compositor scales; at rest it is drawn sharp
-    // again. Drawn anew at every step, a phone shows it in pieces as they arrive.
+    // While it moves, each world is one texture the compositor scales, and nothing a picture is
+    // painted with may change (its shadow follows --inv): a phone repaints it whole at every step
+    // and shows black tiles until they arrive. At rest it is drawn sharp again, at its new scale.
     let still = 0;
     let first = true;
+    let scale = 1;
+    const paint = (world: HTMLElement) => {
+      world.style.setProperty('--inv', String(1 / scale));
+      const px = scale >= 3 ? '1' : '0';
+      if (world.dataset.px !== px) world.dataset.px = px;
+    };
     const rest = () => {
-      for (const world of el.querySelectorAll<HTMLElement>('.vw-world'))
+      for (const world of el.querySelectorAll<HTMLElement>('.vw-world')) {
+        paint(world);
         delete world.dataset.moving;
+      }
     };
     const stop = camera.follow((frame) => {
-      const worlds = el.querySelectorAll<HTMLElement>('.vw-world');
-      const px = frame.s >= 3 ? '1' : '0';
-      for (const world of worlds) {
+      scale = frame.s;
+      for (const world of el.querySelectorAll<HTMLElement>('.vw-world')) {
         world.style.transform = `translate3d(${frame.x}px, ${frame.y}px, 0) scale(${frame.s})`;
-        world.style.setProperty('--inv', String(1 / frame.s));
-        if (world.dataset.px !== px) world.dataset.px = px;
+        // The pins keep their size on the screen at every step: they are a layer of their own.
+        if (first || world.classList.contains('vw-pinworld')) paint(world);
         if (!first) world.dataset.moving = 'true';
       }
       if (!first) {

@@ -421,6 +421,23 @@ describe('the review on a phone', () => {
     expect(root().querySelector('.rvp-sheet')?.textContent).toContain('apuntes.log');
   });
 
+  it('folds any file and opens it again, and one never seen stays not seen', async () => {
+    await open();
+    const card = () => cards()[1] as HTMLElement;
+    const pill = () => root().querySelector('.rvp-pill')?.textContent;
+    const before = pill();
+    expect(card().dataset.folded).toBeUndefined();
+    await act(async () => card().querySelector<HTMLButtonElement>('.rvp-fold')?.click());
+    await settle();
+    expect(card().dataset.folded).toBe('true');
+    expect(card().querySelector('.rvp-body')).toBeNull();
+    expect(pill()).toBe(before);
+    await act(async () => card().querySelector<HTMLButtonElement>('.rvp-unfold')?.click());
+    await settle();
+    expect(card().dataset.folded).toBeUndefined();
+    expect(card().querySelector('.rvp-body')).not.toBeNull();
+  });
+
   it('shows the person’s notes under a picture they marked, also in the whole view and once freed', async () => {
     const marked: Evidence = {
       ...file(9, 'foto.png', 'z'),

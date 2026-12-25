@@ -139,8 +139,8 @@ type PhoneItemProps = {
   // The redesigned page (harness only): what holds it back stands under the route, before anything
   // else is read, and what was asked comes before what was delivered, folded to its first words.
   blocked?: ReactNode;
-  // Opens the review on a file of the item.
-  onRead: (id: number) => void;
+  // Opens the review on a file of the item; with none said, on the first of the files it shows.
+  onRead: (id?: number) => void;
   // The line of the board a Pedido drafts, under the title (this page publishes no draft).
   draft?: ReactNode;
   // What the decision bar counts, read once by the sheet for the desk's bar and this dock (one number
@@ -582,7 +582,7 @@ function RoundView({
   // The fields the step handed off (Commit en main), on the newest round only: their values today.
   handed?: readonly HandedField[] | undefined;
   parts?: ReadonlyMap<string, string> | undefined;
-  onRead: (id: number) => void;
+  onRead: (id?: number) => void;
   // The round before it, to mark its files against.
   prior: PhoneRound | undefined;
   newest: boolean;
@@ -660,7 +660,7 @@ function RoundView({
         <Lab x={summary || '—'}>{t('sheet.evidence')}</Lab>
         {/* The desk's button, in its words: a tap on a file opens the reader too, but nothing says so. */}
         {newest && waits && evidence.length > 0 ? (
-          <Button variant="quiet" className="p-review" onClick={() => onRead(evidence[0]?.id ?? 0)}>
+          <Button variant="quiet" className="p-review" onClick={() => onRead()}>
             {t('iv2.review')}
           </Button>
         ) : null}

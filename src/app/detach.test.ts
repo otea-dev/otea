@@ -2,13 +2,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { creatures } from '../core/board/testing.ts';
 import type { Actor } from '../core/item.ts';
+import { archiveBoard } from './board-archive.ts';
 import { addCollection } from './collections.ts';
 import { attachEvidence, detachEvidence, removableFiles } from './evidence.ts';
 import { createItem, getItem, moveItem, showItem } from './items.ts';
 import { claimItem } from './leases.ts';
+import { handoffItem } from './next.ts';
 import type { Project } from './project.ts';
-import { memoryContext, projectOf } from './testing.ts';
+import { memoryContext, projectOf, publishAs } from './testing.ts';
 
 const claude: Actor = { kind: 'agent', name: 'claude' };
 const codex: Actor = { kind: 'agent', name: 'codex' };
@@ -112,5 +115,78 @@ describe('detachEvidence', () => {
     claimItem(project, { id: 'TASKS-1', actor: codex }, now);
 
     expect(() => detach(mine.id)).toThrow(expect.objectContaining({ code: 'lease_held' }));
+  });
+});
+
+// What the item's page offers (removableFiles) and what the act allows are one judgement on a board,
+// where a file the person attached to no part stays outside the parts.
+describe('detachEvidence on a board', () => {
+  const person: Actor = { kind: 'human', name: 'human' };
+  let project: Project;
+  let id: string;
+  let mine: number;
+
+  const shown = () => showItem(project, id, { actor: person, channel: 'ui' });
+  const offered = () => {
+    const item = shown();
+    return [...removableFiles(project, item, item.evidence)];
+  };
+  const take = () =>
+    detachEvidence(project, { id, evidence: mine, actor: person, channel: 'ui' }, now);
+
+  beforeEach(() => {
+    const root = mkdtempSync(join(tmpdir(), 'otea-detach-board-'));
+    const file = (name: string) => {
+      const path = join(root, name);
+      writeFileSync(path, Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'));
+      return path;
+    };
+    const ctx = memoryContext();
+    publishAs(ctx, creatures(), 'bcri', now);
+    project = projectOf(root, ctx);
+    id = createItem(
+      project,
+      { collection: 'Criaturas', title: 'Rana', fields: { fdesc: 'Lenta' }, actor: person },
+      now,
+    ).id;
+    mine = attachEvidence(
+      project,
+      { id, path: file('mine.png'), actor: person, channel: 'ui' },
+      now,
+    ).id;
+    claimItem(project, { id, actor: claude }, now);
+    attachEvidence(
+      project,
+      { id, path: file('art.png'), module: 'eart', actor: claude, channel: 'cli' },
+      now,
+    );
+    handoffItem(project, { id, actor: claude, channel: 'cli', note: 'Done' }, now);
+  });
+
+  afterEach(() => {
+    project.db.close();
+    rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  it('takes off the file it offers after the item was handed in', () => {
+    expect(offered()).toEqual([mine]);
+
+    take();
+
+    expect(shown().evidence.map(({ filename }) => filename)).toEqual(['art.png']);
+  });
+
+  it('neither offers nor takes off a file of a closed item', () => {
+    moveItem(project, { id, to: 'dropped', actor: person, channel: 'ui', reason: 'no' }, now);
+
+    expect(offered()).toEqual([]);
+    expect(take).toThrow(expect.objectContaining({ code: 'item_closed' }));
+  });
+
+  it('neither offers nor takes off a file while the board is archived', () => {
+    archiveBoard(project, 'bcri', { by: person }, now);
+
+    expect(offered()).toEqual([]);
+    expect(take).toThrow(expect.objectContaining({ code: 'board_archived' }));
   });
 });

@@ -46,6 +46,7 @@ export function Card({
   round,
   offline,
   onUnfold,
+  onFold,
   onShows,
   children,
   notes,
@@ -64,6 +65,7 @@ export function Card({
   round?: number | undefined;
   offline: boolean;
   onUnfold: () => void;
+  onFold: () => void;
   // Whether the card can show its file, said as that changes.
   onShows: (item: string, shows: boolean) => void;
   children: () => ReactNode;
@@ -121,10 +123,25 @@ export function Card({
         {/* The desk's own mark: a blue dot until it is seen, then its word or nothing. */}
         <Glyph status={status} />
         {folded ? (
-          <button type="button" className="btn quiet sm rvp-unfold" onClick={onUnfold}>
+          <button
+            type="button"
+            className="btn quiet sm rvp-unfold"
+            aria-expanded={false}
+            onClick={onUnfold}
+          >
             {mv('phone.view')}
           </button>
-        ) : null}
+        ) : (
+          <button
+            type="button"
+            className="btn quiet icon sm rvp-fold"
+            aria-expanded={true}
+            aria-label={mv('phone.fold', { name: item.title })}
+            onClick={onFold}
+          >
+            <Icon name="chevron" />
+          </button>
+        )}
       </header>
       {folded ? null : (
         <div

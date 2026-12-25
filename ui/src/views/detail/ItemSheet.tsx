@@ -808,6 +808,11 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     return () => window.removeEventListener(READ_AT, open);
   });
   const closeReader = () => setReading((r) => (r ? { ...r, open: false } : r));
+  // The last file taken off leaves nothing to read: the reader stays closed when another one comes.
+  const nothingToRead = readable.length === 0;
+  useEffect(() => {
+    if (nothingToRead) setReading(null);
+  }, [nothingToRead]);
   // A move made from inside the reader is the page's own: the reader closes, then the move's button
   // below is pressed, so a refusal or the notes form shows where it always does.
   const pressMove = (to: string) => {
