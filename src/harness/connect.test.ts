@@ -543,6 +543,38 @@ describe.concurrent('what only some of them do', () => {
 });
 
 // Alone, after the others: it moves the clock of this whole process.
+// Claude Code ends the agents it has in the background when a turn of it is interrupted.
+describe("claude's work in the background", () => {
+  it('lets a turn finish rather than end an agent of its own', async () => {
+    const it = harness('claude');
+    await it.connection.start();
+    const busy = it.say('behind local_bash,local_agent');
+    await it.next('text');
+    await it.connection.stop({ gentle: true });
+    const over = await busy;
+    expect(over.last).toMatchObject({ type: 'done', stopped: false });
+    expect(over.text).toBe('light '.repeat(100));
+
+    // The person's own stop still stops it.
+    const again = it.say('behind local_agent');
+    await it.next('text');
+    await it.connection.stop();
+    expect((await again).last).toMatchObject({ type: 'done', stopped: true });
+  });
+
+  // A command of its own in the background goes on whatever becomes of the turn.
+  it('lets a turn go when no agent of its own is at work', async () => {
+    const it = harness('claude');
+    await it.connection.start();
+    for (const left of ['local_agent', 'local_bash', '']) {
+      const turn = it.say(`behind ${left}`);
+      await it.next('text');
+      await it.connection.stop({ gentle: true });
+      expect((await turn).last).toMatchObject({ type: 'done', stopped: left !== 'local_agent' });
+    }
+  });
+});
+
 describe("codex's turn", () => {
   it('has no time limit for the answer that names it', async () => {
     const it = harness('codex');

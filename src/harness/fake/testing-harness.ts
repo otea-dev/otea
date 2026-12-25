@@ -151,6 +151,14 @@ async function act(message: string, turn: Turn, pictures: number) {
   } else if (verb === 'long') {
     await say(turn, Array(2_000).fill('wave '), 10);
     if (stopped) return;
+  } else if (verb === 'behind') {
+    // It says what it has at work in the background, by kind, as Claude Code does.
+    const tasks = about
+      .split(',')
+      .filter(Boolean)
+      .map((task_type, at) => ({ task_id: `k${at}`, task_type }));
+    out({ type: 'system', subtype: 'background_tasks_changed', tasks });
+    await say(turn, Array(100).fill('light '), 10);
   } else if (verb === 'limit') return turn.end("You've hit your usage limit");
   else if (verb === 'login') return turn.end('Not logged in · Please run /login');
   else if (verb === 'nothing') return turn.end();
