@@ -1,0 +1,54 @@
+{
+  "version": "0.33.0",
+  "date": "2026-12-25",
+  "en": {
+    "title": "Changing agents without starting over",
+    "news": [
+      {
+        "title": "The next agent knows where things stand",
+        "text": "An agent that takes an item another one left is told who had it, how that ended, and which files with uncommitted changes and commits are in its copy. It works with any program, connected or in a terminal."
+      },
+      {
+        "title": "Your own words reach the agent",
+        "text": "The agent that takes an item reads the message you asked for it with, as you wrote it, when the assistant made the item from that message."
+      },
+      {
+        "title": "Conversations that stay light",
+        "text": "Connected directly, Claude Code and Codex are asked to sum up the conversation before it grows too long, and Claude Code starts without tools nobody was using. A lower limit of your own is kept."
+      },
+      {
+        "title": "What each turn takes",
+        "text": "Otea keeps on this computer how much context the connected assistant used in each turn: numbers only, never words. See it with otea assistant turns."
+      }
+    ],
+    "fixes": [
+      "The connected assistant is told to begin with the answer, not with what it is about to do.",
+      "On very small phones the conversation keeps more than half of the screen."
+    ]
+  },
+  "es": {
+    "title": "Cambiar de agente sin empezar de nuevo",
+    "news": [
+      {
+        "title": "El siguiente agente sabe cómo quedó todo",
+        "text": "Si un agente toma un ítem que otro dejó, se entera de quién lo tuvo, cómo terminó y qué archivos sin guardar en git y commits hay en su copia. Sirve con cualquier programa, conectado o en una terminal."
+      },
+      {
+        "title": "Tus palabras llegan al agente",
+        "text": "El agente que toma un ítem lee el mensaje con el que lo pediste, tal como lo escribiste, si el asistente creó el ítem a partir de ese mensaje."
+      },
+      {
+        "title": "Conversaciones que no se vuelven pesadas",
+        "text": "Con la conexión directa, Claude Code y Codex resumen la conversación antes de que crezca demasiado, y Claude Code arranca sin herramientas que nadie usaba. Si tienes un límite más bajo, se respeta."
+      },
+      {
+        "title": "Cuánto ocupa cada turno",
+        "text": "Otea guarda en este equipo cuánto contexto usó el asistente conectado en cada turno: solo números, nunca palabras. Se ve con otea assistant turns."
+      }
+    ],
+    "fixes": [
+      "El asistente conectado tiene la indicación de empezar por la respuesta y no por lo que va a hacer.",
+      "En teléfonos muy chicos, la conversación conserva más de la mitad de la pantalla."
+    ]
+  }
+}
