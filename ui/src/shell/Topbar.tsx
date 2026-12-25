@@ -603,11 +603,11 @@ function AgentsPill() {
   );
 }
 
-// The phone's search: a round button in the pills' own skin, opening the search sheet.
+// The search of the items: in the pills' own skin, round on the phone, with its word and Ctrl+K on
+// the desk.
 function SearchButton() {
   const app = useApp();
   const open = useSearchOpen().open;
-  if (!app.phone) return null;
   return (
     <button
       type="button"
@@ -616,9 +616,11 @@ function SearchButton() {
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-label={t('phone.search')}
+      data-tip={app.phone ? undefined : 'Ctrl+K'}
       onClick={() => (open ? closeSearch() : openSearch())}
     >
       <Icon name="search" />
+      {app.phone ? null : <span className="sbtn-w">{t('phone.search')}</span>}
     </button>
   );
 }

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-// Whether the phone's search sheet is open: the magnifier in the top bar opens it, the sheet closes
-// it. Each opening starts blank (`seq`).
+// Whether the search is open: the magnifier in the top bar or Ctrl+K (⌘K) opens it, it closes
+// itself. Each opening starts blank (`seq`).
 type SearchState = { open: boolean; seq: number };
 
 let state: SearchState = { open: false, seq: 0 };
@@ -18,6 +18,15 @@ export function openSearch(): void {
 
 export function closeSearch(): void {
   if (state.open) set({ ...state, open: false });
+}
+
+export const searchNow = (): boolean => state.open;
+
+// Ctrl+K (⌘K on a Mac), the chord most pages search with.
+export function isSearchShortcut(
+  e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
+): boolean {
+  return e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
 }
 
 const subscribe = (fn: () => void) => {

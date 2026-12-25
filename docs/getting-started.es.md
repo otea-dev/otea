@@ -1,4 +1,4 @@
-<!-- otea-es source=bed2d04fe56a sections=6dd715,6461b3,ece6c4,090cd8,f31e92,73144c,bd2de4,a72ee9,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,6e7634 -->
+<!-- otea-es source=5ef1917eca2f sections=6dd715,6461b3,ece6c4,090cd8,c6efd9,73144c,bd2de4,a72ee9,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,6e7634 -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -71,6 +71,7 @@ Lo que nunca hace:
 - **Asistente** es la conversación con tu asistente, cuya marca viva muestra si escucha, piensa o está ausente. **Temas** (una columna en una ventana ancha, una pestaña en una angosta) agrupa la conversación por asunto: lo que te espera, lo que está en curso y lo demás, cada uno con dónde quedó (se lee de sus ítems), cuándo se habló y cuántos mensajes tiene. Abre uno para leer solo sus mensajes, con la hora de cada uno, y para escribir en él; **#** o **Retomar un tema** en la caja escribe en uno antiguo, y un mensaje se cita desde su menú. Tu asistente ordena los turnos, y lo que muevas, renombres o unas queda como lo dejaste, con **Deshacer**. **Notas** guarda tus ideas sueltas (**Nuevo ítem › Nota rápida**, o **Panel › Nuevo ítem › Nota rápida** en un teléfono): el refinador convierte cada una en un ítem y te pregunta con botones lo que falte.
 - **Te toca** es lo que te espera: preguntas, revisiones, tus propios pasos y lo que está en **Atasco**. **Revisar uno por uno**, al final, muestra las revisiones una tarjeta a la vez.
 - **Pídele algo**, un botón en todas las páginas menos Asistente (**Ctrl+J**, **⌘J** en Mac), abre al asistente en un panel. Una etiqueta sobre su caja dice qué estás mirando y viaja con tu mensaje.
+- **Buscar**, el botón de la barra de arriba (**Ctrl+K**, **⌘K** en Mac; una lupa en el teléfono), encuentra cualquier ítem por su título, su id o una palabra, también los cerrados, y lo que se dijo al asistente.
 - En un teléfono, la barra de abajo es **Te toca** · **Asistente** (la marca viva, abre la vista Asistente) · **Panel**.
 
 <picture>

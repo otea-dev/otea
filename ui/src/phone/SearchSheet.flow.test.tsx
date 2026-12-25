@@ -5,7 +5,7 @@ import { ago, item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { mount, press, settle, typeInto } from '../test-dom.tsx';
 import { SearchSheet } from './SearchSheet.tsx';
-import { closeSearch, openSearch } from './search-open.ts';
+import { closeSearch, openSearch, searchNow } from './search-open.ts';
 
 // P7-F2: the phone searches its items: type, see them as rows, open one.
 
@@ -59,6 +59,32 @@ describe('the phone search sheet', () => {
     openSearch();
     await settle();
     expect(field()?.value).toBe('');
+    view.unmount();
+  });
+
+  // The desk had no way to find an item: not a button, not a key.
+  it('opens on the desk with Ctrl+K, finds, opens, and closes on the same keys', async () => {
+    const view = mount(
+      <AppTestProvider value={{ ...app, phone: false } as App}>
+        <SearchSheet />
+      </AppTestProvider>,
+    );
+    await settle();
+    const chord = () =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
+      );
+    chord();
+    await settle();
+    await typeInto(field(), 'login');
+    await press(document.querySelector('.srow'));
+    expect(opened).toEqual(['CAM-1']);
+    chord();
+    await settle();
+    expect(searchNow()).toBe(true);
+    chord();
+    await settle();
+    expect(searchNow()).toBe(false);
     view.unmount();
   });
 
