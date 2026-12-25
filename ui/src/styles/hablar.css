@@ -491,8 +491,7 @@
 }
 .hb-te-row {
   display: grid;
-  /* the ids' own size is 11.5px mono: 7px a letter */
-  grid-template-columns: max(52px, calc(var(--ref, 0) * 7px)) minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(52px, max-content) minmax(0, 1fr) auto auto;
   align-items: baseline;
   gap: 4px 14px;
   width: 100%;
@@ -512,19 +511,41 @@
   display: flex;
   align-items: baseline;
 }
-/* A board no worker serves says «ningún agente de trabajo conectado» and what to do: the row takes
-   the whole line and the copy button sits under it, so the words are not squeezed into a column of a
-   few letters beside the button. */
+/* One set of columns for the whole list: item, title, how long, what it asks, and the button some
+   rows have. Each as wide as its widest, so no row moves another's. */
 @media (min-width: 721px) {
-  .hb-te-list li[data-dismissable]:has(.hb-te-row[data-kind="worker"]) {
-    flex-wrap: wrap;
+  .hb-te-list {
+    display: grid;
+    grid-template-columns: minmax(52px, max-content) minmax(0, 1fr) auto auto auto;
+    column-gap: 14px;
   }
-  .hb-te-list li[data-dismissable] .hb-te-row[data-kind="worker"] {
-    flex: 1 1 100%;
-    min-width: 0;
+  .hb-te-list > li,
+  .hb-te-list > li[data-dismissable] {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
   }
-  .hb-te-list li[data-dismissable]:has(.hb-te-row[data-kind="worker"]) .hb-te-dismiss {
-    margin: 0 12px 6px 74px;
+  .hb-te-list > li.hb-te-block,
+  .hb-te-list > li.hb-te-foot {
+    display: block;
+  }
+  .hb-te-list .hb-te-row {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-template-columns: subgrid;
+  }
+  .hb-te-list .hb-te-dismiss {
+    grid-column: -2 / -1;
+    grid-row: 1;
+  }
+  /* A board no worker serves says «ningún agente de trabajo conectado» and what to do: its words
+     wrap over the title's column and the copy button sits under them. */
+  .hb-te-row[data-kind="worker"] + .hb-te-dismiss {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    margin: 0 0 6px;
   }
 }
 .hb-te-dismiss {
