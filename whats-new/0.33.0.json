@@ -39,7 +39,7 @@
       },
       {
         "title": "Conversaciones que no se vuelven pesadas",
-        "text": "Con la conexión directa, Claude Code y Codex resumen la conversación antes de que crezca demasiado, y Claude Code arranca sin herramientas que nadie usaba. Si tienes un límite más bajo, se respeta."
+        "text": "Con la conexión directa, Otea pide a Claude Code y a Codex que resuman la conversación antes de que crezca demasiado. Claude Code arranca sin herramientas que nadie usaba. Si tienes un límite más bajo, se respeta."
       },
       {
         "title": "Cuánto ocupa cada turno",
