@@ -39,7 +39,7 @@ export type Sec = { key: string; node: ReactNode };
 
 const agoOf = (_item: ItemView, at: string, now: number) => agoText(at, now);
 
-function Note({
+export function Note({
   k,
   label,
   aside,

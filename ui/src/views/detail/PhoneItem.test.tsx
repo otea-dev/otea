@@ -193,8 +193,8 @@ describe('reviewing an item on the phone', () => {
     // What you asked the round before stands first, under what was asked; then the delivery.
     expect(at('El último se queda.')).toBeLessThan(at('Ya cruzan.'));
     expect(at('Ya cruzan.')).toBeLessThan(at('puente.png'));
-    // Who, type, board and the rest fold under Detalles, after the delivery.
-    expect(html.lastIndexOf('Detalles')).toBeGreaterThan(at('puente.png'));
+    // Who, type, board and the rest fold under Datos, after the delivery.
+    expect(html.lastIndexOf('>Datos<')).toBeGreaterThan(at('puente.png'));
     expect(html).toMatch(/class="p-more"[^>]*aria-expanded="false"/);
     // H3: the picture comes first, the code file after it, both as cards in the open.
     expect(at('wolf.ts')).toBeGreaterThan(at('puente.png'));

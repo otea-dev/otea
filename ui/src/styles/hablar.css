@@ -2017,14 +2017,14 @@ button.hb-kid:hover {
 /* the way back from an item page */
 .hb-from {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  align-items: baseline;
   gap: 4px 9px;
   margin: 14px 0 4px;
   font: 400 12.5px / 1.4 var(--sans);
   color: var(--ink-3);
 }
 .hb-from .mk {
+  flex: none;
   letter-spacing: 0;
 }
 .hb-from a {

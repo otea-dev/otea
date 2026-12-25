@@ -33,7 +33,7 @@
       "The words of the review’s bar stand on one line, and the notices of a move begin with a capital.",
       "The button of the review’s shortcuts stands in the corner, and its box closes with a click anywhere outside it.",
       "«Your turn now», over the conversation, has its columns in line: item, title, how long and what it asks.",
-      "An item on the Changes board shows the whole of what you asked for, and «Your answers» holds long ones to a few lines, with «show all»."
+      "An item’s page has the same parts on the computer and the phone, with the whole of what you asked; long answers fold."
     ]
   },
   "es": {
@@ -68,7 +68,7 @@
       "Los textos de la barra de la revisión quedan alineados y los avisos de un cambio empiezan con mayúscula.",
       "El botón de los atajos de la revisión está en la esquina, y su cuadro se cierra con un clic en cualquier parte fuera de él.",
       "«Te toca ahora», sobre la conversación, tiene sus columnas alineadas: ítem, título, hace cuánto y qué te pide.",
-      "Un ítem del tablero Cambios muestra entero lo que pediste, y «Tus respuestas» deja las largas en pocas líneas, con «ver todo»."
+      "La página de un ítem tiene las mismas partes en la computadora y el teléfono, con todo lo que pediste; las respuestas largas se pliegan."
     ]
   }
 }

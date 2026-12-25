@@ -96,7 +96,6 @@ export const phone = {
   'phone.r.changedFile': 'cambió',
   'phone.r.read': 'Ver {file}',
   'phone.r.reader': 'Lector',
-  'phone.r.details': 'Detalles',
   'phone.r.request': 'Lo pedido',
   'phone.r.dock': 'Tu veredicto',
   'phone.sb.title': 'Devolver a {agent}',

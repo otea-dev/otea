@@ -25,6 +25,8 @@ const type = typeViews(compileBoard('b-cam', 1, live).types)[0];
 if (!type) throw new Error('no type');
 const board = { name: live.name, prefix: 'CAM', types: [type] } as unknown as CollectionView;
 const you = { kind: 'human', name: 'fede' } as const;
+const orion = { kind: 'agent', name: 'orion' } as const;
+const SAID = 'Conclusión: el texto quedó en tono neutro.';
 const WANT = 'Toda la web en tono neutro.';
 const CHECK = 'Abrir la web: no queda ningún «vos».';
 
@@ -33,7 +35,7 @@ const item = {
   collection: live.name,
   type: type.name,
   title: 'Pasar la web al tono neutro',
-  fields: { want: WANT, check: CHECK },
+  fields: { want: WANT, check: CHECK, effort: 'large' },
   presetVersion: 1,
   state: 'done',
   turn: 'none',
@@ -42,7 +44,39 @@ const item = {
   updatedAt: ago(5),
   createdBy: you,
   lease: null,
-  events: [{ id: 1, type: 'created', actor: you, at: ago(400), data: { state: type.initial } }],
+  events: [
+    { id: 1, type: 'created', actor: you, at: ago(400), data: { state: type.initial } },
+    {
+      id: 2,
+      type: 'transitioned',
+      actor: orion,
+      at: ago(300),
+      data: { from: 'clarify', to: 'doit' },
+    },
+    {
+      id: 3,
+      type: 'transitioned',
+      actor: orion,
+      at: ago(200),
+      data: { from: 'doit', to: 'doit__review', note: SAID },
+    },
+    {
+      id: 4,
+      type: 'transitioned',
+      actor: you,
+      at: ago(100),
+      data: { from: 'doit__review', to: 'done' },
+    },
+  ],
+  fromMessages: [
+    {
+      id: 7,
+      at: ago(401),
+      author: 'human',
+      kind: null,
+      snippet: 'Me gustaría que empecemos todo de vuelta',
+    },
+  ],
   transitions: [],
   relayable: [],
   missing: [],
@@ -107,9 +141,6 @@ describe('what was asked, on the Changes board', () => {
     const root = await open(true);
     const fold = () => root.querySelector('.p-fold-sec');
     const button = fold()?.querySelector<HTMLElement>('.p-more');
-    // An item that is done opens with it unfolded.
-    expect(button?.getAttribute('aria-expanded')).toBe('true');
-    act(() => button?.click());
     expect(button?.textContent).toContain(WANT);
     expect(fold()?.textContent).not.toContain(CHECK);
 
@@ -118,5 +149,27 @@ describe('what was asked, on the Changes board', () => {
     expect(button?.textContent).not.toContain(WANT);
     expect(times(fold()?.textContent, WANT)).toBe(1);
     expect(fold()?.textContent).toContain(CHECK);
+  });
+});
+
+// The same person looked at one done item on both and found each lacked what the other had.
+describe('a done item, the same on the desk and the phone', () => {
+  it('leads what was delivered with what the agent said, on the desk too', async () => {
+    const root = await open(false);
+    const delivered = root.querySelector('[data-key="say"]');
+
+    expect(delivered?.textContent).toContain(SAID);
+  });
+
+  it('says on the phone where it came from under its title, and folds the rest as the desk does', async () => {
+    const root = await open(true);
+    const text = root.textContent ?? '';
+
+    expect(text.indexOf('Me gustaría que empecemos')).toBeGreaterThan(text.indexOf(item.title));
+    expect(text.indexOf('Me gustaría que empecemos')).toBeLessThan(text.indexOf('Lo pedido'));
+    const foot = text.slice(text.indexOf('Más información'));
+    for (const fold of ['Datos', 'Rondas y notas', 'Historial']) expect(foot).toContain(fold);
+    // The effort is a cell of the data, not a section of its own between the files and the folds.
+    expect(text).not.toContain('Esfuerzo');
   });
 });

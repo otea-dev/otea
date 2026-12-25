@@ -23,6 +23,7 @@ import { noteAnchor } from '../../components/evidence/video-moment.ts';
 import { RemoveFile } from '../../components/RemoveFile.tsx';
 import { PhoneReview } from '../../components/review/phone/PhoneReview.tsx';
 import { useUnsentIn } from '../../components/review/unsent.ts';
+import { agoText } from '../../derive/when.ts';
 import { blindPartsOf, latestFirst } from '../../evidence.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { TypeIcon } from '../../icons/TypeIcon.tsx';
@@ -66,7 +67,7 @@ import {
   RoundNotes,
   WaitChecklist,
 } from './BoardSections.tsx';
-import { Body, bodySections, Plain } from './Body.tsx';
+import { Body, bodySections, Note, Plain } from './Body.tsx';
 import {
   approvalRefusal,
   backOf,
@@ -1165,7 +1166,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     const longWork = live
       ? sections.filter(({ key }) => key.startsWith('f:') && !asked.has(fieldKey(key)))
       : [];
-    // The short ones (a link, a number) are the desk's Details cells; here they stand with the rest.
+    // The short ones (a link, a number) are cells of the details, as on the desk; the branch's own go
+    // to its fold.
     const blocks = detailBlocks(type, item.fields);
     const shortWork: WorkedSec[] = live
       ? [...blocks.primary, ...(blocks.sections ?? []).flatMap((s) => s.blocks), ...blocks.side]
@@ -1175,6 +1177,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           )
           .map((v) => ({
             key: `f:${v.field.name}`,
+            // What the agent read is there to be opened before deciding: a link stays on the page.
+            ...(/^https?:\/\//.test(v.value) ? {} : { short: true as const }),
             ref: v.field.name,
             node: (
               <Plain k={`f:${v.field.name}`} label={v.label} className="d-sec field">
@@ -1232,10 +1236,43 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   {proofSections.map(({ key, node }) => (
                     <div key={key}>{node}</div>
                   ))}
+                </>
+              }
+              from={
+                <>
                   <FromTurns turns={item.fromMessages} />
                   <FromBandeja from={item.fromBandeja} />
                 </>
               }
+              more={[
+                ...(journey.length > 0
+                  ? [
+                      {
+                        key: 'rounds',
+                        title: t('iv2.f.rounds'),
+                        node: (
+                          <Body
+                            id={item.id}
+                            sections={sections.filter(({ key }) => key.startsWith('r:'))}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
+                {
+                  key: 'history',
+                  title: t('iv2.f.history'),
+                  summary: t('iv2.f.historyCount', { count: lines.length }),
+                  node: (
+                    <History
+                      id={item.id}
+                      lines={lines}
+                      events={item.events}
+                      offline={app.sync?.offline === true}
+                    />
+                  ),
+                },
+              ]}
               technical={
                 strip || behind ? (
                   <BranchLine
@@ -1629,6 +1666,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         });
         const total = split ? split.all : distinctFiles(delivered);
         const lead = sections.find(({ key }) => key === 'say');
+        // Closed, what the agent said as it handed in still leads what was delivered, as on the phone.
+        const last = item.turn === 'none' && !lead ? readerRounds[0] : undefined;
         const work = sections.filter(
           ({ key }) => live && key.startsWith('f:') && !asked.has(key.slice(2)),
         );
@@ -1667,7 +1706,17 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             canWrite={canWrite}
             onRead={canRead ? onRead : undefined}
             noted={noted}
-            lead={lead?.node}
+            lead={
+              lead?.node ??
+              (last?.note ? (
+                <Note
+                  k="say"
+                  label={t('sheet.says', { agent: last.by })}
+                  aside={agoText(last.at, now)}
+                  text={last.note}
+                />
+              ) : undefined)
+            }
             merge={mergeNode}
             canAttach={item.turn !== 'none'}
             others={split?.others ?? 0}
