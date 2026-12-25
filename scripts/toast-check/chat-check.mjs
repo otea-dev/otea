@@ -4,6 +4,8 @@
 //   pill     the agents pill says its words whole
 //   cards    a phone's item cards say their titles whole, in two lines at most
 //   list     a question with a list reads line by line in Te toca
+//   status   the assistant's state is whole on a phone beside a button of its line
+//
 //   pending  a message's menu stays on its first line while the message waits
 //   fewer    after «N más» opens the cards, the button that closes them is in sight
 //
@@ -177,6 +179,17 @@ const CASES = [
       [m.items === 3 && m.lines === 3, `each item on its line (${m.lines} of 3)`],
       [m.over <= 0, `no line starts left of the title (${m.over} px)`],
     ],
+  },
+  {
+    name: 'status',
+    scene: 'hablar-sides',
+    sizes: [PHONE],
+    wait: '.hb-status button',
+    measure: () => {
+      const said = document.querySelector('.hb-status > span');
+      return { cut: said.scrollHeight - said.clientHeight, lines: said.getClientRects().length };
+    },
+    holds: (m) => [[m.cut <= 1, `the assistant's state whole beside its button (${m.cut} px cut)`]],
   },
   {
     name: 'pending',

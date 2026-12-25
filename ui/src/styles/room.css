@@ -252,6 +252,13 @@
     -webkit-line-clamp: 2;
     overflow: hidden;
   }
+  /* with something to press («Liberar el puesto», or its yes and no) it has a line of its own */
+  .hb:not([data-none]) .hb-top > .head .hb-status:has(.btn) {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    justify-content: space-between;
+    margin: 0;
+  }
   .hb:not([data-none]) .hb-top > .head .sd-switch {
     grid-column: 4;
     grid-row: 1;
