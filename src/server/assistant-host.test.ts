@@ -16,7 +16,7 @@ import { listDevices, pairDevice } from '../app/devices.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
-import { handoffItem } from '../app/next.ts';
+import { approveItem, handoffItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import {
   beatProcess,
@@ -1856,6 +1856,59 @@ describe('the assistant Otea holds', () => {
       expect(all.at(-1)?.id).toBe(card.message.id);
       expect(all.find(({ id }) => id === asked.id)?.answeredWith).toBe(card.message.id);
     });
+
+    it('loses no answer to a card: what says something is said beside it', async () => {
+      await greeted();
+      await post('Does the search ignore accents? And which colour?');
+      agent().write('Yes, the search ignores them.');
+      runs();
+      const card = sayAsAssistant(
+        project,
+        { agent: 'assistant', text: 'Pick one', options: ['Red', 'Blue'] },
+        clock,
+      );
+      ran();
+      agent().end();
+      await settle();
+
+      const texts = (await messages()).map((message) => message.text);
+      expect(texts).toContain('Yes, the search ignores them.');
+      expect(texts).toContain(card.message.text);
+    });
+
+    it('keeps an answer a command happens to follow', async () => {
+      await greeted();
+      await post('¿La búsqueda ignora los acentos?');
+      agent().write('Sí, la búsqueda ya ignora los acentos.');
+      runs();
+      ran();
+      agent().write('El cambio es de ayer.');
+      agent().end();
+      await settle();
+
+      expect((await last())?.text).toBe(
+        'Sí, la búsqueda ya ignora los acentos.\n\nEl cambio es de ayer.',
+      );
+    });
+
+    it('obeys the lines of an earlier block when the line before a command leaves', async () => {
+      await greeted();
+      const asked = await post('Add a task');
+      agent().write('It is written down.\n@otea request');
+      agent().input.onEvent({ type: 'block' });
+      agent().write('I will launch an agent.');
+      runs();
+      ran();
+      agent().write('It did not start.');
+      agent().end();
+      await settle();
+
+      expect(await last()).toMatchObject({
+        text: 'It is written down.\n\nIt did not start.',
+        kind: 'request',
+        replyTo: asked.id,
+      });
+    });
   });
 
   describe('what the items already say, handed with the message', () => {
@@ -1888,6 +1941,19 @@ describe('the assistant Otea holds', () => {
       expect(stands).toContain(`${frog} «The frog»`);
       expect(stands).toMatch(/worked by bea/);
       expect(stands).not.toContain(`${moth} «The moth» (worked`);
+    });
+
+    it('says what was done today when asked how things go', async () => {
+      await greeted();
+      const [owl] = inReview(['The owl']) as [string];
+      approveItem(
+        project,
+        { id: owl, actor: { kind: 'human', name: 'fede' }, channel: 'ui' },
+        clock,
+      );
+      await post('How is it going?');
+
+      expect(handed()).toContain(`Done in the last 24 hours: 1 (${owl} «The owl»)`);
     });
 
     it('does not say it for anything else', async () => {
