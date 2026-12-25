@@ -346,6 +346,33 @@
   overflow: hidden;
   transform-origin: 0 0;
 }
+/* what an agent asks, with a list in it: its own lines under where it is, as it was written, never
+   run together with dashes; cut after six (the item's page has it all) */
+.row .m:has(> .mpt[data-lines]) {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.row .m > .mpt[data-lines] {
+  flex: 1 0 100%;
+}
+.row .m > .mpt[data-lines] > .sep {
+  display: none;
+}
+/* a phone's row starts 14 px left of its words (phone.css): the list stands under the id */
+@media (max-width: 720px) {
+  .row .m > .mpt[data-lines] {
+    margin-left: 14px;
+  }
+}
+.row .m > .mpt[data-lines] > :last-child,
+.row .tt[data-lines] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow: hidden;
+  white-space: pre-line;
+}
 /* a command the assistant asks permission for: data, whole, or cut where it has no answers here */
 .row .m .pm-cmd {
   min-width: 0;
