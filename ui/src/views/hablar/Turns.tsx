@@ -47,7 +47,8 @@ import { reduced } from '../../motion/reduced.ts';
 import { share } from '../../share.ts';
 import { useTopicTools } from '../../topics.ts';
 import type { Item } from '../../types.ts';
-import { Answer } from './Answer.tsx';
+import { closedOf } from '../../written.ts';
+import { Answer, CutShort } from './Answer.tsx';
 import { AssistantMark } from './AssistantMark.tsx';
 import { Attachments } from './Attachments.tsx';
 import { BandejaAsk } from './Bandeja.tsx';
@@ -483,7 +484,8 @@ function Reply({
       )}
       {direct ? (
         <div>
-          <Answer text={message.text} />
+          {/* A stopped one is drawn as it was while written; what is kept does not change. */}
+          <Answer text={message.stopped ? closedOf(message.text) : message.text} />
         </div>
       ) : (
         <Folded message={message} />
@@ -1259,7 +1261,11 @@ export function Turns({
           fresh={writing && fresh(`l${live?.id}`)}
           busy={writing && live.over === undefined}
         >
-          {writing ? <LiveReply asks={waiting.length > 0} onWritten={setWritten} /> : null}
+          {writing ? (
+            <CutShort.Provider value={live?.over?.stopped === true}>
+              <LiveReply asks={waiting.length > 0} onWritten={setWritten} />
+            </CutShort.Provider>
+          ) : null}
           {permits.map(({ item }) => (
             <Permission
               key={item.id}
