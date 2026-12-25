@@ -297,8 +297,22 @@ export function dropStretch(db: DatabaseSync, key: string, at: string): void {
   db.prepare('UPDATE unheard_stretches SET acked_at = :at WHERE key = :key').run({ key, at });
 }
 
-// A listener on the boards appeared: nothing is unheard any more, and no stretch goes on. Not for
-// the assistant, which is no listener (app/presence.ts waitBeat).
+// The stretch as a start turn leaves it: acked, told at `toldAt` or not at all.
+export function closeStretch(
+  db: DatabaseSync,
+  key: string,
+  since: number,
+  toldAt: string | null,
+  at: string,
+): void {
+  db.prepare(
+    `INSERT OR REPLACE INTO unheard_stretches (key, since, seen_at, told_at, acked_at)
+      VALUES (:key, :since, :since, :toldAt, :at)`,
+  ).run({ key, since, toldAt, at });
+}
+
+// A listener on the boards appeared: nothing is unheard any more, and no stretch not yet told or
+// closed goes on. Not for the assistant, which is no listener (app/presence.ts waitBeat).
 //
 // `collection`: the board its wait is for (otea wait --collection). It hears only that board's work,
 // so only the stretches of items of that board end: a worker of another board that beats every
@@ -308,7 +322,7 @@ export function clearStretchesFor(db: DatabaseSync, agent: string, collection?: 
   db.prepare(
     `DELETE FROM unheard_stretches
      WHERE NOT EXISTS (SELECT 1 FROM agents WHERE name = :agent AND role = 'assistant')
-       AND told_at IS NULL
+       AND told_at IS NULL AND acked_at IS NULL
        AND (:collection IS NULL
          OR substr(key, 1, instr(key, ':') - 1) IN (SELECT id FROM items WHERE collection = :collection))`,
   ).run({ agent, collection: collection ?? null });

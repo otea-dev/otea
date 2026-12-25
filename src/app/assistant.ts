@@ -12,6 +12,7 @@ import { UNHEARD_GRACE_MS, unheardKey } from '../core/notify/signals.ts';
 import { quoteAgent } from '../core/quote.ts';
 import {
   ackReturned,
+  closeStretch,
   countPendingSignals,
   deleteStretch,
   disconnect,
@@ -413,9 +414,8 @@ export type AssistantWake = {
   text: string;
 };
 
-// An item an answer asked to have started: its last event then, and whether a start of it was let
-// go, which keeps it from reading as one already given.
-export type AskedStarts = ReadonlyMap<string, { after: number; again?: true }>;
+// The items an answer asked to have started, each with its last event when it asked.
+export type AskedStarts = ReadonlyMap<string, number>;
 
 // What a source of wake-ups that keeps its own state tells the wait while something is pending.
 export type AssistantPending = { kind: AssistantSignalKind; ref?: string; text?: string };
@@ -626,9 +626,11 @@ function unheardWake(
     // seconds, not after the grace.
     const grace = unheard.get(key)?.byPerson ? PERSON_MOVE_GRACE_MS : UNHEARD_GRACE_MS;
     if (nowMs - stretch.since < grace) continue;
+    // Closed: the assistant acted on it, or a start of it ended (closeStart).
+    if (stretch.acked) continue;
     if (stretch.toldAt !== null) {
-      // Told already: only again, to a wait that began after, and only if the assistant did not act.
-      if (stretch.acked || stretch.toldAt >= wait.startedAt) continue;
+      // Told already: only again, to a wait that began after.
+      if (stretch.toldAt >= wait.startedAt) continue;
       if (stretch.tells >= MAX_DELIVERIES) {
         dropStretch(ctx.db, key, now());
         continue;
@@ -638,10 +640,10 @@ function unheardWake(
   }
   if (told.length === 0) return undefined;
   const found = told.flatMap((key) => unheard.get(key) ?? []);
-  const wake = launchWake(
-    found,
-    told.map((key) => ({ key, was: known.get(key)?.toldAt ?? null })),
-  );
+  const wake = launchWake(found, {
+    signals: [],
+    stretches: told.map((key) => ({ key, was: known.get(key)?.toldAt ?? null })),
+  });
   // The program Otea holds is also told what the person asked it not to start: by hand, as it was.
   if (wait.talk === 'direct') wake.text = `${wake.text} ${HELD_BACK}`;
   return wake;
@@ -654,12 +656,42 @@ const HELD_BACK =
 const ASKED =
   'Otea hands you this because your answer asked for it (`@otea start`). If anything the person has said since, a message handed to you meanwhile included, asked to wait or not to start, start nothing and write only `@otea nothing`. Else start it now, then write only `@otea nothing`: they see on each item who takes it. Write words only if no agent could be started, naming what still waits. Never beside a worker of yours still going on that board.';
 
-// The start the program Otea holds asked for in its answer (`@otea start`): handed at once, with no
-// grace, for those of the named items the unheard rule's own judgement finds with no worker coming,
-// that nobody but the assistant wrote on since it asked, that were not told a moment ago, and only
-// where the person lets the assistant start agents. Told as that rule tells it, so it is not told
-// twice, and put back the same way (returnAssistantWake), so that the rule covers a start that did
-// not happen.
+// A start asked for and the unheard rule share the item's stretch. An ask begins it anew, and
+// only a start turn that ended writes on it again (closeStart). So a start never handed, stopped,
+// failed, cut, or lost with its program or its server leaves nothing written: the rule tells it
+// after its grace, and no act of the assistant's can settle it first.
+//
+// Whether the ask is to be handed at once: not where the item was told a moment ago and an agent
+// may be on its way; if none came, the new stretch tells it.
+export function askStart(db: DatabaseSync, item: string, now: Clock = systemClock): boolean {
+  const at = Date.parse(now());
+  let moment = false;
+  for (const [key, { toldAt }] of selectStretches(db)) {
+    if (!key.startsWith(`${item}:`)) continue;
+    if (toldAt !== null && at - Date.parse(toldAt) < UNHEARD_GRACE_MS) moment = true;
+    deleteStretch(db, key);
+  }
+  return !moment;
+}
+
+// A start turn ended: its items are not told again. `said`: it wrote words, which the start asks
+// for only where no agent could be started (a request to the model), so a new ask is handed at
+// once; without them it counts as told a moment ago.
+export function closeStart(
+  db: DatabaseSync,
+  wake: AssistantWake,
+  said: boolean,
+  now: Clock = systemClock,
+): void {
+  const at = now();
+  for (const key of marked.get(wake)?.start ?? [])
+    closeStretch(db, key, Date.parse(at), said ? null : at, at);
+}
+
+// The start the program Otea holds asked for in its answer (`@otea start`): handed with no grace,
+// for those of the named items the unheard rule's own judgement finds with no worker coming, that
+// nobody but the assistant wrote on since it asked, and only where the person lets the assistant
+// start agents. Nothing is marked as told here: the items' grace counts from now.
 export function startWake(
   ctx: Context,
   asked: AskedStarts,
@@ -667,39 +699,30 @@ export function startWake(
   processes: (pid: number) => boolean = processAlive,
 ): AssistantWake | undefined {
   if (assistantAgents(ctx) !== 'yes') return undefined;
-  const at = now();
   const me = assistantName(ctx.db);
-  const known = selectStretches(ctx.db);
-  const told: { key: string; was: string | null; item: UnheardItem }[] = [];
-  for (const [key, item] of scanBoards(ctx, now, processes).unheard) {
-    const ask = asked.get(item.id);
-    if (ask === undefined) continue;
-    const moved = selectEvents(ctx.db, item.id).some(
-      ({ id, actor }) => id > ask.after && (actor.kind !== 'agent' || actor.name !== me),
+  const found = [...scanBoards(ctx, now, processes).unheard].filter(([, item]) => {
+    const after = asked.get(item.id);
+    return (
+      after !== undefined &&
+      !selectEvents(ctx.db, item.id).some(
+        ({ id, actor }) => id > after && (actor.kind !== 'agent' || actor.name !== me),
+      )
     );
-    if (moved) continue;
-    const was = known.get(key)?.toldAt ?? null;
-    if (!ask.again && was !== null && Date.parse(at) - Date.parse(was) < UNHEARD_GRACE_MS) continue;
-    if (!known.has(key)) insertStretch(ctx.db, key, Date.parse(at));
-    if (tellStretch(ctx.db, key, was, at)) told.push({ key, was, item });
-  }
-  if (told.length === 0) return undefined;
+  });
+  if (found.length === 0) return undefined;
+  const at = Date.parse(now());
+  for (const [key] of found) insertStretch(ctx.db, key, at);
   const wake = launchWake(
-    told.map(({ item }) => item),
-    told.map(({ key, was }) => ({ key, was })),
+    found.map(([, item]) => item),
+    { signals: [], stretches: [], start: found.map(([key]) => key) },
   );
-  wake.start = new Map(
-    told.flatMap(({ item }) => {
-      const ask = asked.get(item.id);
-      return ask === undefined ? [] : [[item.id, ask] as const];
-    }),
-  );
+  wake.start = new Map(found.map(([, { id }]) => [id, asked.get(id) ?? 0]));
   wake.text = `${wake.text} ${ASKED}`;
   return wake;
 }
 
-// The wake that says which items wait for an agent and asks to launch one, marked as told.
-function launchWake(found: readonly UnheardItem[], stretches: Marks['stretches']): AssistantWake {
+// The wake that says which items wait for an agent and asks to launch one, with its marks.
+function launchWake(found: readonly UnheardItem[], marks: Marks): AssistantWake {
   const items = [...new Set(found.map(({ id }) => id))];
   const boards = [...new Set(found.map(({ board }) => board))];
   const unclaimed = [
@@ -744,7 +767,7 @@ function launchWake(found: readonly UnheardItem[], stretches: Marks['stretches']
         ? `${waits} ${advice}`
         : `${rest.length === 0 ? said.join(' ') : `${said.join(' ')} ${waits}`} ${advice}`,
   };
-  marked.set(wake, { signals: [], stretches });
+  marked.set(wake, marks);
   return wake;
 }
 
@@ -755,6 +778,8 @@ type Marks = {
   stretches: { key: string; was: string | null }[];
   // The older turns a batch offered; none of them for the tidy step.
   older?: number[];
+  // The stretches of the items a start is for, which nothing marks until it ends.
+  start?: string[];
 };
 const marked = new WeakMap<AssistantWake, Marks>();
 
@@ -774,6 +799,7 @@ export function wakeNews(wake: AssistantWake): string[] {
   const taken = [
     ...(marks?.signals ?? []).map(({ id }) => `signal ${id}`),
     ...(marks?.stretches ?? []).map(({ key }) => `stretch ${key}`),
+    ...(marks?.start ?? []).map((key) => `stretch ${key}`),
   ];
   return taken.length > 0 ? taken : [`${wake.kind} ${wake.ref ?? ''}`];
 }

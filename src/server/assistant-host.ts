@@ -5,8 +5,10 @@ import {
   type AskedStarts,
   type AssistantWait,
   type AssistantWake,
+  askStart,
   assistantName,
   assistantWake,
+  closeStart,
   heardAfter,
   holdPost,
   noteAssistantRead,
@@ -138,7 +140,7 @@ type Running = {
   stopped: boolean;
   // The last message there was when it began.
   after: number;
-  // The commands under way, whether it ran any, and whether one failed.
+  // The commands under way, whether it ran any, and whether the last to end failed.
   tools: Set<string>;
   ran: boolean;
   failed: boolean;
@@ -182,7 +184,7 @@ export class AssistantHost {
   private resume: AssistantWake | 'own' | undefined;
   // The items its answers asked to have an agent started for, not handed over yet. Not kept: what a
   // server that ends leaves is told by the unheard rule.
-  private readonly toStart = new Map<string, { after: number; again?: true }>();
+  private readonly toStart = new Map<string, number>();
   // Let go in a row, the news of those, and whether the next message of the person's is told.
   private cutsInRow = 0;
   private readonly cutNews = new Set<string>();
@@ -489,13 +491,13 @@ export class AssistantHost {
   }
 
   private wantStart(ids: readonly string[] = []): void {
-    for (const id of ids) this.toStart.set(id, { after: lastEventId(this.db, id) });
+    for (const id of ids)
+      if (askStart(this.db, id, this.clock)) this.toStart.set(id, lastEventId(this.db, id));
   }
 
   // A start let go is owed still, as it was asked, unless it was asked anew meanwhile.
   private startAgain(asked: AskedStarts): void {
-    for (const [id, ask] of asked)
-      if (!this.toStart.has(id)) this.toStart.set(id, { ...ask, again: true });
+    for (const [id, after] of asked) if (!this.toStart.has(id)) this.toStart.set(id, after);
   }
 
   // The start its answer asked for, if the items still wait with no agent coming.
@@ -957,7 +959,7 @@ export class AssistantHost {
         return;
       case 'tool-done':
         running?.tools.delete(event.id);
-        if (running && event.failed) running.failed = true;
+        if (running) running.failed = event.failed;
         this.doing(null);
         this.letGo();
         return;
@@ -1005,10 +1007,6 @@ export class AssistantHost {
     this.write(rest);
     const stopped = event.stopped || running.stopped;
     const start = running.turn?.wake.start !== undefined;
-    // Nobody is told of a start that did not happen, one they stopped or one whose command failed
-    // and that said nothing of it: the unheard rule brings it back after its grace.
-    const unsaid = start && (stopped || (running.failed && splitAnswer(text).shown === ''));
-    if (unsaid && running.turn) returnAssistantWake(this.db, running.turn.wake);
     let recorded: Recorded;
     try {
       recorded = this.keep(running, text, stopped);
@@ -1022,6 +1020,12 @@ export class AssistantHost {
     for (const news of answered ? wakeNews(answered) : []) this.ranNews.delete(news);
     if (recorded.message !== null) this.session.seen.add(recorded.message);
     this.giveBack(recorded);
+    // A start ended: it said words, or said nothing after a command that worked or `@otea
+    // nothing`. Any other way it stays owed (app/assistant.ts, askStart).
+    const said = recorded.message !== null;
+    const quiet = !running.failed && (running.ran || splitAnswer(text).lines.nothing);
+    if (start && running.turn && !stopped && (said || quiet))
+      closeStart(this.db, running.turn.wake, said, this.clock);
     this.finish(recorded.message, stopped);
     if (recorded.silent) {
       void this.fail('silent');
