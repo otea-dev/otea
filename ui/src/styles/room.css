@@ -339,9 +339,14 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* the lanes' names lie over the top of the thread, where it fades, and take no room (as an open
+     topic's do, topics.css): a line of their own left a 560 px page under half for the thread */
   .hb:not([data-none]) .hb-top > .hb-head {
     flex: 1 1 100%;
-    margin: 4px 0 0;
+    height: 0;
+    margin: 0;
+    overflow: visible;
+    pointer-events: none;
   }
   .hb:not([data-none]) .tm-bar {
     flex: 1 1 100%;
