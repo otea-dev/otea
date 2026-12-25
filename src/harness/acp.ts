@@ -75,7 +75,13 @@ const CALL = [
 ];
 
 export const acp: Connect = (input) => {
-  const s = session(input);
+  // Tokens in context as it last said them in the turn that runs: all the protocol says of a turn.
+  let context: number | undefined;
+  const s = session(input, () => {
+    const usage = context === undefined ? undefined : { context };
+    context = undefined;
+    return usage;
+  });
   let next = 1;
   let sessionId = '';
   let options: Line[] = [];
@@ -226,6 +232,8 @@ export const acp: Connect = (input) => {
     const kind = update.sessionUpdate;
     if (kind === 'config_option_update') options = update.configOptions ?? options;
     if (kind === 'current_mode_update') mode = update.currentModeId ?? mode;
+    if (kind === 'usage_update' && s.busy && typeof update.used === 'number' && update.used > 0)
+      context = update.used;
     if (kind === 'agent_message_chunk' && update.content?.type === 'text') {
       if (update.messageId !== message) s.block();
       message = update.messageId;

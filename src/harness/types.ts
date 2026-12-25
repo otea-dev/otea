@@ -1,4 +1,10 @@
-import type { LinkFailureKind, LinkModel, Permission, PlanWindow } from '../core/assistant-link.ts';
+import type {
+  LinkFailureKind,
+  LinkModel,
+  Permission,
+  PlanWindow,
+  TurnUsage,
+} from '../core/assistant-link.ts';
 import { withoutSecrets } from './failures.ts';
 
 // One session of a harness, held open by Otea: the same for every one of them. What differs lives in
@@ -41,11 +47,12 @@ export type HarnessEvent =
       text: string;
       stopped: boolean;
       failed?: { kind: LinkFailureKind; said?: string };
+      usage?: TurnUsage;
     }
   // It began a turn nobody asked for (an agent of its own ended): its words follow as usual.
   | { type: 'own-turn' }
-  // The program is gone; nothing else comes. Never after close().
-  | { type: 'ended'; kind: LinkFailureKind; said?: string };
+  // The program is gone; nothing else comes. Never after close(). `usage`: of the turn it cut.
+  | { type: 'ended'; kind: LinkFailureKind; said?: string; usage?: TurnUsage };
 
 export type HarnessConnection = {
   // Fails with a HarnessError. Called once.

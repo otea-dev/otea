@@ -385,8 +385,8 @@ async function claude(line: Line) {
     if (subtype === 'get_settings')
       return reply({
         applied: { model: `claude-${state.model}`, effort: state.effort },
-        // The person's own settings, as the test gives them.
-        effective: JSON.parse(process.env.FAKE_SETTINGS ?? '{}'),
+        // The person's own settings by where they are set, as the test gives them.
+        sources: JSON.parse(process.env.FAKE_SETTINGS ?? '[]'),
       });
     if (subtype === 'get_usage')
       return reply({

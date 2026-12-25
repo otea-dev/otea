@@ -169,7 +169,9 @@ async function look(id, launch) {
         lines.set(step, now);
       },
       onLine: (way, line) => {
-        const text = plain(`${way} ${JSON.stringify(line)}`);
+        // Codex answers `config/read` with the person's settings: never kept.
+        const said = line?.result?.config ? { ...line, result: '(their settings)' } : line;
+        const text = plain(`${way} ${JSON.stringify(said)}`);
         if (process.env.CHECK_TRACE) console.error(text.slice(0, 900));
         now.push(text.slice(0, 400));
         if (now.length > 14) now.shift();

@@ -1,4 +1,4 @@
-import type { LinkFailureKind } from '../core/assistant-link.ts';
+import type { LinkFailureKind, TurnUsage } from '../core/assistant-link.ts';
 import { startFailure, withoutSecrets } from './failures.ts';
 import { type LineProcess, lineProcess } from './line-process.ts';
 import { type ConnectionInput, HarnessError } from './types.ts';
@@ -17,7 +17,15 @@ export type Failed = { kind: LinkFailureKind; said?: string };
 
 export type Session = ReturnType<typeof session>;
 
-export function session(input: ConnectionInput) {
+// `measure` says what the turn that ends cost and forgets it: the connector's, which counts.
+export function session(
+  input: ConnectionInput,
+  measure: () => TurnUsage | undefined = () => undefined,
+) {
+  const cost = () => {
+    const usage = measure();
+    return usage ? { usage } : {};
+  };
   const quietMs = input.quietMs ?? QUIET_MS;
   const startMs = input.startMs ?? START_MS;
   let program: LineProcess | undefined;
@@ -66,7 +74,12 @@ export function session(input: ConnectionInput) {
   function end(kind: LinkFailureKind, said?: string): void {
     if (gone || closed) return;
     const error = new HarnessError(kind, said);
-    emit({ type: 'ended', kind, ...(error.said ? { said: error.said } : {}) });
+    emit({
+      type: 'ended',
+      kind,
+      ...(error.said ? { said: error.said } : {}),
+      ...(busy ? cost() : {}),
+    });
     gone = error;
     busy = false;
     clearTimeout(quiet);
@@ -95,6 +108,7 @@ export function session(input: ConnectionInput) {
             },
           }
         : {}),
+      ...cost(),
     });
     stopping = false;
     soft = false;
