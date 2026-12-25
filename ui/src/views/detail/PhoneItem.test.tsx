@@ -363,8 +363,11 @@ describe('reviewing an item on the phone', () => {
 
   it('folds what was asked under one line of its prose, never its raw Markdown (DR2-22)', () => {
     setLanguage('es');
+    // Its first round: what was asked is folded (a second one opens it, for what you asked before).
+    const handed = review.events.findIndex(({ data }) => data.to === review.state);
     const html = render({
       ...review,
+      events: review.events.slice(0, handed + 1),
       fields: {
         ...review.fields,
         description: '## Problema\nLos **lobos** se quedan.\n\n| A | B |\n|---|---|',

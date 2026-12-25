@@ -276,7 +276,7 @@ export function bodySections(o: {
       ),
     });
 
-  const { primary, sections } = detailBlocks(type, item.fields);
+  const { head, primary, sections } = detailBlocks(type, item.fields);
   // A board's item waiting for your review.
   const reviewing = !!board && item.turn === 'human' && inReview(item.state);
   const evidence: ReactNode[] = [];
@@ -446,6 +446,9 @@ export function bodySections(o: {
     }
     return [];
   };
+  // A board may keep a long text at the top of its layout (what the person wants, in the Changes
+  // board): it is read whole, before the rest, never a cell of the details.
+  if (board) out.push(...fieldSecs({ kind: 'fields', values: head }, -1));
   primary.forEach((b, i) => {
     out.push(...fieldSecs(b, i));
   });

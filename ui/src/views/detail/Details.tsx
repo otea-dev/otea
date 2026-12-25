@@ -162,7 +162,8 @@ export function detailCells(o: {
     b.kind === 'fields' ? b.values.filter((v) => v.field.module !== 'markdown') : [],
   );
   const fields: Cell[] = [
-    ...head,
+    // A board's long text is the body's, wherever its layout keeps it.
+    ...head.filter((v) => !o.board || v.field.module !== 'markdown'),
     ...short,
     ...side.flatMap((b) => (b.kind === 'fields' ? b.values : [])),
   ].map((p) => ({
