@@ -81,6 +81,15 @@ describe('the «Te espera» strip of Hablar', () => {
     expect(html).toContain('>¿/healthz responde texto o JSON?<');
   });
 
+  it('names no item on an offer of Otea’s, whose ref is a key of its own', () => {
+    const offer: PendingEntry = { kind: 'proposal', ref: 'paperwork', title: '', since: null };
+    const html = render(pending([offer, ...reviews]));
+
+    expect(html).toContain('Otea offers');
+    expect(html).not.toContain('paperwork');
+    expect(html).toContain('CAM-6');
+  });
+
   // U3 (field study 4): with no way to launch a worker, opening a session is the person's to do.
   it('lists a board nobody works as a thing to do, with the worker text to copy', () => {
     const html = render(

@@ -491,9 +491,10 @@
 }
 .hb-te-row {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) auto auto;
+  /* the ids' own size is 11.5px mono: 7px a letter */
+  grid-template-columns: max(52px, calc(var(--ref, 0) * 7px)) minmax(0, 1fr) auto auto;
   align-items: baseline;
-  gap: 4px 10px;
+  gap: 4px 14px;
   width: 100%;
   padding: 5px 12px;
   border: 0;

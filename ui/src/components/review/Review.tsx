@@ -1263,19 +1263,20 @@ function Shell({
               {rv('notes')}
               {listed > 0 ? <span className="rv-count">{listed}</span> : null}
             </button>
-            <button
-              ref={keysButton}
-              type="button"
-              className="btn quiet icon sm"
-              aria-label={rv('keys.title')}
-              aria-expanded={keys}
-              title={`${rv('keys.title')} (?)`}
-              onClick={() => setKeys((k) => !k)}
-            >
-              <span aria-hidden="true">?</span>
-            </button>
           </div>
           {decision}
+          {/* In the corner, apart: beside the progress it read as the progress's own help. */}
+          <button
+            ref={keysButton}
+            type="button"
+            className="btn quiet icon sm rv-keys-btn"
+            aria-label={rv('keys.title')}
+            aria-expanded={keys}
+            title={`${rv('keys.title')} (?)`}
+            onClick={() => setKeys((k) => !k)}
+          >
+            <span aria-hidden="true">?</span>
+          </button>
         </header>
         <div className="rv-say">
           {approval?.blocked ? (
