@@ -98,10 +98,10 @@ import {
 } from '../app/collections.ts';
 import {
   ASKED_MAX_CHARS,
+  type Asked,
+  askedLine,
   commitRead,
   conversationText,
-  fromMessageLine,
-  fromMessageWords,
   linkMessageToItem,
   type MessageFileInput,
   messageIdOf,
@@ -390,6 +390,7 @@ import {
   forgetAgent,
   markHarnessGone,
   markMcpAsked,
+  newestEventId,
   type ProfileView,
   profileView,
   saveScope,
@@ -1631,7 +1632,10 @@ const create: Command = {
       const held = entry === undefined ? undefined : requireBandejaHold(project, entry, actor.name);
       // The message too, and that this agent may link it: only the assistant does.
       const message = fromMessage === undefined ? undefined : messageIdOf(fromMessage);
-      if (message !== undefined) requireLinkableMessage(project, actor.name, message);
+      const turn =
+        message === undefined
+          ? undefined
+          : requireLinkableMessage(project, actor.name, message).root;
       // An item for later is made so only with the person's words (checked before anything is made).
       if (later) {
         assertSetAsideSaid(project, {
@@ -1655,6 +1659,7 @@ const create: Command = {
           actor,
           channel,
           ...(input.unnamedTerminal ? { via: 'terminal' as const } : {}),
+          ...(turn === undefined ? {} : { fromMessage: turn }),
         });
         // Made for later: set aside in this same step, so no worker can claim it in between.
         if (later) {
@@ -1830,15 +1835,19 @@ const BRIEFING = { brief: { flag: true as const } };
 // How many of an item's latest events the assistant's state view lists.
 const STATE_EVENTS = 4;
 
-// How a worker is given the person's words of the turn its item came from: up to `max` characters,
-// and the command that gives it the rest.
-function askedWords(
-  id: string,
+// How a reader is told of the turn an item came from (askedLine): the agent that holds the item is
+// given the person's words, up to `max` characters, and the command that gives it the rest; any
+// other agent the first lines alone; the assistant and a reader with no agent name, the command.
+function askedFor(
+  project: Project,
+  actor: Actor,
+  item: { id: string; lease?: { holder: string } | null | undefined },
   channel: Input['channel'],
-  as: string | undefined,
-  max: number,
-): { max: number; rest: string } {
-  return { max, rest: wholeCommand(id, channel === 'mcp' ? undefined : as) };
+  max = ASKED_MAX_CHARS,
+): Asked {
+  if (actor.kind !== 'agent' || actor.name === assistantName(project.db)) return undefined;
+  if (item.lease?.holder !== actor.name) return 'snippet';
+  return { max, rest: wholeCommand(item.id, channel === 'mcp' ? undefined : actor.name) };
 }
 
 const show: Command = {
@@ -1905,9 +1914,7 @@ const show: Command = {
         project,
         input.cwd,
         shown,
-        assistant
-          ? undefined
-          : askedWords(shown.id, channel, self, input.flag('full') ? Infinity : ASKED_MAX_CHARS),
+        askedFor(project, actor, shown, channel, input.flag('full') ? Infinity : ASKED_MAX_CHARS),
       );
       const { stray, sharing, carried, mergeOnly, fromMessages, fromNote } = found;
       // While the item waits for the person's review: how many of the round's files they have not seen.
@@ -1949,6 +1956,7 @@ ${text}`;
           ...(mergeOnly ? { mergeOnly } : {}),
         },
         text: said,
+        theirs: [...found.printed, ...(held?.printed ?? [])],
       };
     });
   },
@@ -2440,6 +2448,8 @@ const next: Command = {
       const profile = requireProfile(project.db, actor.name, { channel, confirmed: true });
       // The board its next is for, so what it ends with later says to wait for that board.
       saveScope(project.db, actor.name, collection ?? null);
+      // What the claim writes comes after it: the handover is told by the call that takes an item.
+      const since = newestEventId(project.db);
       const answer = nextFor(project, actor.name, {
         ...(collection === undefined ? {} : { collection }),
         ...(claim ? { claim, baseTipsOf: claimedBaseTips(project, input.cwd) } : {}),
@@ -2459,21 +2469,23 @@ const next: Command = {
         offered ? { item: offered.id, as: actor.name } : undefined,
       );
       // The turn of the conversation the item came from, when it came from one: the person's words
-      // for a worker, the command that reads it for the assistant.
-      const turns = answer.item === null ? [] : turnsOfItem(project, answer.item);
-      const worded =
-        answer.item === null || actor.name === assistantName(project.db)
+      // for the agent that holds it.
+      const asked =
+        answer.item === null
           ? undefined
-          : fromMessageWords(
+          : askedLine(
               project,
-              turns,
-              askedWords(answer.item, channel, actor.name, ASKED_MAX_CHARS),
+              answer.item,
+              turnsOfItem(project, answer.item),
+              askedFor(project, actor, getItem(project, answer.item), channel),
             );
-      const fromMessages = worded?.turns ?? turns;
-      const fromLine = worded?.line ?? fromMessageLine(turns);
+      const fromMessages = asked?.turns ?? [];
+      const fromLine = asked?.line;
       // Who held the item it claims before this agent, and what stands in its copy.
       const held =
-        claim && answer.item !== null ? handoverOf(project, answer.item, actor.name) : undefined;
+        claim && answer.item !== null
+          ? handoverOf(project, answer.item, actor.name, { since })
+          : undefined;
       // What the person marked on the item's pictures, with a path to open each.
       const marked = (offered ? selectEvidence(project.db, offered.id) : []).flatMap((entry) => {
         if (!entry.marks) return [];
@@ -2511,6 +2523,7 @@ const next: Command = {
           ...(marked.length === 0 ? {} : { marked }),
         },
         text,
+        theirs: [...(asked?.printed ?? []), ...(held?.printed ?? [])],
       };
     });
     // What it claims, it does in a session whose process Otea notes (H2).
@@ -4814,6 +4827,7 @@ const claim: Command = {
     const lease = { id, actor, ...(ttl === undefined ? {} : { ttlMs: ttl }) };
     const claimed = withAgent(input, (project) => {
       requireProfile(project.db, actor.name, { channel: input.channel });
+      const since = newestEventId(project.db);
       const item = claimItem(project, {
         ...lease,
         baseTipsOf: claimedBaseTips(project, input.cwd),
@@ -4825,21 +4839,29 @@ const claim: Command = {
         : undefined;
       const shared = sharedCheckoutLine(project, input, id);
       const remote = remoteAddedNotice(project, input.cwd, { item: item.id, as: actor.name });
-      const held = handoverOf(project, item.id, actor.name);
-      const lines = [claimed.text, over, held?.line, shared, remote].filter(
+      const held = handoverOf(project, item.id, actor.name, { since });
+      // What the person asked, in their words, for the agent that now holds it (as next says).
+      const askedAs = askedFor(project, actor, item, input.channel);
+      const asked =
+        typeof askedAs === 'object'
+          ? askedLine(project, item.id, turnsOfItem(project, item.id), askedAs)
+          : undefined;
+      const lines = [claimed.text, over, held?.line, asked?.line, shared, remote].filter(
         (line) => line !== undefined,
       );
       const text = lines.join('\n');
       // The notices ride in data.text, as next's do, so they survive --json (a program reads data).
-      const noticed = over || held || shared || remote ? { text } : {};
+      const noticed = over || held || asked?.line || shared || remote ? { text } : {};
       return {
         data: {
           ...(claimed.data as object),
           ...(item.tookOver ? { tookOver: item.tookOver } : {}),
           ...(held ? { handover: held.handover } : {}),
+          ...(asked?.line ? { fromMessages: asked.turns } : {}),
           ...noticed,
         },
         text,
+        theirs: [...(asked?.printed ?? []), ...(held?.printed ?? [])],
       };
     });
     // A worker that asks for a short lease asks for it to run out: its session is not noted as the

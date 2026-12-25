@@ -18,6 +18,8 @@ import { type Cli, cliAt, declareProfiles, seedOnce, type TempRepo } from './tes
 
 const HUMAN = { kind: 'human', name: 'human' } as const;
 const QUILL = { kind: 'agent', name: 'quill' } as const;
+// A session over MCP declares its profile before next offers it work.
+const DECLARED = { model: 'claude-opus-5-5', effort: 'high' };
 
 // The handover tells the facts (0.33, part A). A worker may not read the conversation, so show and
 // next give the holder of an item the person's words of the turn it came from, themselves. An item
@@ -206,7 +208,7 @@ describe('the handover to a worker', () => {
       const sent = person(words);
       const id = await create('Blue header', '--from-message', String(sent.id));
 
-      const next = await overMcp('quill', 'next', { claim: true });
+      const next = await overMcp('quill', 'next', { claim: true, ...DECLARED });
       const shown = await overMcp('quill', 'show', { id });
 
       for (const text of [next, shown]) {
@@ -274,7 +276,7 @@ describe('the handover to a worker', () => {
       const id = await halfDone();
       await ok('release', id, '--as', 'quill');
 
-      const text = await overMcp('wren', 'next', { claim: true });
+      const text = await overMcp('wren', 'next', { claim: true, ...DECLARED });
 
       expect(text).toMatch(RELEASED);
       expect(text).toMatch(COPY);
@@ -391,7 +393,7 @@ describe('the handover to a worker', () => {
         const freed = { id, actor: HUMAN, channel: 'ui' as const };
         restartItem(project, freed, at('11:00:00'));
         undoRelease(project, freed, at('11:00:05'));
-        claimItem(project, { id, actor: { kind: 'agent', name: 'wren' } }, at('12:00:00'));
+        claimItem(project, { id, actor: { kind: 'agent', name: 'wren' } });
         return handoverOf(project, id, 'wren')?.line;
       });
 
@@ -407,9 +409,12 @@ describe('the handover to a worker', () => {
         waitBeat(project.db, { agent: 'quill', channel: 'cli', waiter: process.pid }).run();
       });
       await ok('ask', id, 'Which blue?', '--as', 'quill');
+      // Past the window in which its last command still counts as its session being there, inside
+      // its lease.
+      const later = () => new Date(Date.now() + 600_000).toISOString();
       inProject((project) => {
         endProcess(project.db, process.pid);
-        answerQuestion(project, { id, actor: HUMAN, channel: 'ui', text: 'The dark one' });
+        answerQuestion(project, { id, actor: HUMAN, channel: 'ui', text: 'The dark one' }, later);
       });
 
       const shown = await ok('show', id, '--as', 'wren');

@@ -452,6 +452,12 @@ export function lastEventId(db: DatabaseSync, itemId: string): number {
   return row?.id ?? 0;
 }
 
+// The id of the newest event of any item (0 with none): what was written after it, a command wrote.
+export function newestEventId(db: DatabaseSync): number {
+  const row = db.prepare('SELECT max(id) AS id FROM events').get() as { id: number | null };
+  return row.id ?? 0;
+}
+
 // Every item's events of the given types, in commit order: a list reads what it needs of all items
 // in one query.
 export function selectEventsOfTypes(db: DatabaseSync, types: readonly string[]): EventRecord[] {
