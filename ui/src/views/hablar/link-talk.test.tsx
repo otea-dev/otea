@@ -280,6 +280,35 @@ describe('the words being written', () => {
     await say({ type: 'doing', turn: 't1', doing: 'npm test' });
     expect(root.querySelector('.hb-doing')?.textContent).toBe('npm test');
   });
+
+  it('say the line written before a command where the command would be', async () => {
+    const root = await open(appWith({ state: 'working' }));
+    await begin('Voy a mirar la cola.');
+    await say({ type: 'aside', turn: 't1', text: '', line: 'Voy a mirar la cola.' });
+    await say({ type: 'doing', turn: 't1', doing: 'otea list' });
+    expect(root.querySelector('.hb-doing')?.textContent).toBe('Voy a mirar la cola.');
+    expect(answers(root, 'Voy a mirar la cola.')).toBe(0);
+    await say({ type: 'doing', turn: 't1', doing: null });
+    expect(root.querySelector('.hb-doing')?.textContent).toBe('Voy a mirar la cola.');
+
+    await say({ type: 'text', turn: 't1', text: 'Hay dos.' });
+    expect(root.querySelector('.hb-doing')).toBeNull();
+    expect(answers(root, 'Hay dos.')).toBe(1);
+  });
+
+  it('give that line back as words already read, not written again', async () => {
+    localStorage.removeItem('otea.motion');
+    const line =
+      'Voy a mirar en la cola qué hay pendiente y quién está trabajando en cada cosa antes de contestarte.';
+    const root = await open(appWith({ state: 'working' }));
+    await begin(line);
+    await say({ type: 'aside', turn: 't1', text: '', line });
+    await act(async () => {
+      live = liveAfter(live, { type: 'aside', turn: 't1', text: line });
+      setLive(live);
+    });
+    expect(answers(root, line)).toBe(1);
+  });
 });
 
 describe('a request for permission', () => {

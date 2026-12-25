@@ -33,6 +33,23 @@ describe('what the assistant is writing now', () => {
     });
   });
 
+  it('takes the line said before a command out of the words, until words take its place or give it back', () => {
+    const live = heardOf(
+      { type: 'begun', turn },
+      { type: 'text', turn: 't1', text: 'Voy a mirar.' },
+      { type: 'aside', turn: 't1', text: '', line: 'Voy a mirar.' },
+    );
+    expect(live.turn).toEqual({ ...turn, line: 'Voy a mirar.' });
+    expect(liveAfter(live, { type: 'text', turn: 't1', text: 'Hay dos.' }).turn).toEqual({
+      ...turn,
+      text: 'Hay dos.',
+    });
+    expect(liveAfter(live, { type: 'aside', turn: 't1', text: 'Voy a mirar.' }).turn).toEqual({
+      ...turn,
+      text: 'Voy a mirar.',
+    });
+  });
+
   it('takes nothing of another turn, and a page that arrives in the middle gets what was written', () => {
     const half = { ...turn, text: 'La mitad' };
     const live = heardOf({ type: 'now', turn: half });

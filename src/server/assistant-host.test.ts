@@ -1703,6 +1703,162 @@ describe('the assistant Otea holds', () => {
     expect(all.at(-1)?.id).toBe(card.message.id);
   });
 
+  describe('a line said before a command', () => {
+    const runs = () => agent().input.onEvent({ type: 'tool', id: 't1', what: 'otea list' });
+    // As a session tells it: the command ends, and the next words are another block.
+    const ran = () => {
+      agent().input.onEvent({ type: 'tool-done', id: 't1', failed: false });
+      agent().input.onEvent({ type: 'block' });
+    };
+    const last = async () => (await messages()).at(-1);
+    // What a page that arrives now is given.
+    const arrives = async () => {
+      const page = await follow();
+      const [now] = await page.until('now');
+      await page.leave();
+      return now?.type === 'now' ? now.turn : undefined;
+    };
+
+    it('is what it is doing while the command runs, and no part of the answer', async () => {
+      await greeted();
+      await post('How is it going?');
+      const live = await follow();
+      agent().write('I will look at the board.');
+      runs();
+      expect(await arrives()).toMatchObject({ text: '', line: 'I will look at the board.' });
+      ran();
+      agent().write('Now I will look at the queue.');
+      expect(await arrives()).not.toHaveProperty('line');
+      runs();
+      expect(await arrives()).toMatchObject({ text: '', line: 'Now I will look at the queue.' });
+      ran();
+      agent().write('Two are waiting.');
+      const now = await arrives();
+      expect(now).toMatchObject({ text: 'Two are waiting.' });
+      expect(now).not.toHaveProperty('line');
+      agent().end();
+      await settle();
+
+      expect((await last())?.text).toBe('Two are waiting.');
+      await live.until('done');
+      expect(live.events).toContainEqual({
+        type: 'aside',
+        turn: expect.any(String),
+        text: '',
+        line: 'I will look at the board.',
+      });
+      await live.leave();
+    });
+
+    it.each([
+      ['the person stops it', () => call('/assistant/stop', { body: {} })],
+      [
+        'it ends there',
+        async () => {
+          ran();
+          agent().end();
+        },
+      ],
+    ])('is kept when nothing follows it: %s', async (_, over) => {
+      await greeted();
+      await post('How is it going?');
+      agent().write('I will look at the board.');
+      runs();
+      const page = await follow();
+      await over();
+      await settle();
+
+      expect((await last())?.text).toBe('I will look at the board.');
+      await page.until('done');
+      // Back among the words before the turn is over: the row and the record are the same words.
+      expect(page.events.at(-2)).toEqual({
+        type: 'aside',
+        turn: expect.any(String),
+        text: 'I will look at the board.',
+      });
+      await page.leave();
+    });
+
+    it.each([
+      ['long', `${'This is what I found out. '.repeat(12)}`.trim()],
+      ['a list', '- one\n- two'],
+      ['a question', 'Shall I add it to the queue?'],
+      ['an item', 'CRI-3 is the one about the frog.'],
+      ['code', 'Run `npm test` first.'],
+      ['something done', 'I added it to the queue.'],
+      ['something done, in Spanish', 'Ya lo anoté en el tablero.'],
+      ['two paragraphs', 'The frog is ready.\n\nI will look at the rest.'],
+    ])('stays in the answer when it is %s', async (_, block) => {
+      await greeted();
+      await post('How is it going?');
+      agent().write(block);
+      runs();
+      expect(await arrives()).not.toHaveProperty('line');
+      ran();
+      agent().write('That is all.');
+      agent().end();
+      await settle();
+
+      expect((await last())?.text).toBe(`${block}\n\nThat is all.`);
+    });
+
+    it('takes only the block the command follows', async () => {
+      await greeted();
+      await post('How is it going?');
+      agent().write('The frog waits for you.');
+      agent().input.onEvent({ type: 'block' });
+      agent().write('I will look at the rest.');
+      runs();
+      expect(await arrives()).toMatchObject({
+        text: 'The frog waits for you.',
+        line: 'I will look at the rest.',
+      });
+      ran();
+      agent().write('Nothing else.');
+      agent().end();
+      await settle();
+
+      expect((await last())?.text).toBe('The frog waits for you.\n\nNothing else.');
+    });
+
+    it('obeys the lines of an answer given before a command, and says what failed', async () => {
+      await greeted();
+      const asked = await post('Add a task');
+      agent().write('It is written down.\n@otea request\n');
+      runs();
+      expect((await arrives())?.text).toBe('It is written down.\n');
+      ran();
+      agent().write('No worker could be launched.');
+      agent().end();
+      await settle();
+
+      expect(await last()).toMatchObject({
+        text: 'It is written down.\n\nNo worker could be launched.',
+        kind: 'request',
+        replyTo: asked.id,
+      });
+    });
+
+    it('gives way to the card it posts', async () => {
+      await greeted();
+      const asked = await post('Which colour?');
+      agent().write('I will ask you.');
+      runs();
+      const card = sayAsAssistant(
+        project,
+        { agent: 'assistant', text: 'Pick one', options: ['Red', 'Blue'] },
+        clock,
+      );
+      ran();
+      agent().end();
+      await settle();
+
+      const all = await messages();
+      expect(all.at(-1)?.id).toBe(card.message.id);
+      expect(all.find(({ id }) => id === asked.id)?.answeredWith).toBe(card.message.id);
+    });
+  });
+
   it('keeps the later of two switches made at once', async () => {
     await greeted();
     await Promise.all([
