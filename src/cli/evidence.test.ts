@@ -298,7 +298,9 @@ describe('show on a board with two picture parts', () => {
 
     const { out } = await otea('show', id);
 
-    expect(out).toMatch(/Arte conceptual \([^)]*\)\n {4}nothing yet/);
+    // The empty ones are named on one line, without their kind.
+    expect(out).toMatch(/\n {2}Nothing yet: [^\n]*Arte conceptual/);
+    expect(out).not.toMatch(/Arte conceptual \(/);
     expect(out).toMatch(/Barro \([^)]*\)\n {4}#1 {2}single {2}image {2}mud\.png/);
   });
 });
