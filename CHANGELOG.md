@@ -15,6 +15,25 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.32.1](https://github.com/otea-dev/otea/compare/v0.32.0...v0.32.1) (2026-12-25)
+
+
+### Bug fixes
+
+* **assistant:** a start is closed only by a start turn that ended ([746ad13](https://github.com/otea-dev/otea/commit/746ad13d7b4cfeaf574cb94df16a2d9f20bbcdc7))
+* **assistant:** a start yields to what was said and changed since, and is given once ([a83161d](https://github.com/otea-dev/otea/commit/a83161d48bcba80bc4e360aabfb1561a1e20cc1e))
+* **assistant:** asked how things stand, an item just started is not said to have no agent ([19fc5c3](https://github.com/otea-dev/otea/commit/19fc5c36ea7e99ade7cea661424183a96d71d271))
+* **assistant:** how things stand says a start was asked for, never that one happened ([f90cbe4](https://github.com/otea-dev/otea/commit/f90cbe4ed0dca86421a357531df3d06fe3b6663c))
+* **assistant:** the agent on its way is said first in how things stand ([8044248](https://github.com/otea-dev/otea/commit/804424804c395883b9c1686183abce01bc33ca4c))
+* **assistant:** the direct answer goes first, and Otea hands the start it asks for ([14820b7](https://github.com/otea-dev/otea/commit/14820b70f49497d52515a5781587be1bba249a7a))
+* **chat:** the first note is waited for before the phone's, and what waits starts folded ([02ad0b1](https://github.com/otea-dev/otea/commit/02ad0b19447bc290cfa2c29d42076cb15a9e1448))
+* **ui:** «ver menos» comes into sight after «N más» opens the cards ([69af878](https://github.com/otea-dev/otea/commit/69af8786db861bcf679db1ac6b377ea2b18e159c))
+* **ui:** a list in a question reads line by line in Te toca ([5092254](https://github.com/otea-dev/otea/commit/509225467f7fffb3b816f60d377d71751b134fd2))
+* **ui:** item titles in two lines on a narrow card, and a message's menu on its first line ([cba81e4](https://github.com/otea-dev/otea/commit/cba81e4d4614ca9da3982a00700a1987be5d3124))
+* **ui:** on a phone the assistant's state is whole beside «Liberar el puesto» ([42971d1](https://github.com/otea-dev/otea/commit/42971d100b6859f15e324a5d8cfa5ec97bba5fd7))
+* **ui:** one note over the conversation, so it keeps its height ([857a4e0](https://github.com/otea-dev/otea/commit/857a4e01a9b2f1da83fe7e5535901f3e58583dbc))
+* **ui:** the agents pill says its words whole where the bar has room ([de1e106](https://github.com/otea-dev/otea/commit/de1e1067b9c71cb382fb87858aea9ca0a4b0940a))
+
 ## [0.32.0](https://github.com/otea-dev/otea/compare/v0.31.0...v0.32.0) (2026-12-25)
 
 
