@@ -279,6 +279,14 @@ describe('reviewing an item on the phone', () => {
     expect(html).not.toContain('cerrar como');
   });
 
+  // The camera that takes the photos is the phone's: they could only be attached from the computer.
+  it('attaches from the camera or from a file', () => {
+    setLanguage('es');
+    const inputs = render().match(/<input[^>]*type="file"[^>]*>/g) ?? [];
+    expect(inputs.filter((input) => input.includes('capture="environment"'))).toHaveLength(1);
+    expect(inputs.filter((input) => input.includes('multiple'))).toHaveLength(1);
+  });
+
   // A review you no longer expect yourself to close could only be marked from the computer.
   it('offers, at the page’s end, to mark that it waits on someone else', () => {
     setLanguage('es');

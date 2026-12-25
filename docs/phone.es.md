@@ -1,4 +1,4 @@
-<!-- otea-es source=20c6d517dc98 sections=d25f05,989aed,86c4fa -->
+<!-- otea-es source=598b73413f96 sections=d25f05,989aed,fe4394 -->
 # Varios proyectos y un teléfono
 
 ## Varios proyectos
@@ -110,7 +110,7 @@ Un toque en una imagen o en un archivo de una tarea abre la revisión de su entr
 
 **Devolver** se lleva las notas que dejaste, en un solo acto. **Aprobar** nunca se desactiva por lo que no viste: el primer toque dice qué falta (archivos sin ver, archivos marcados para cambiar, notas y marcas que todavía no salieron), y solo un segundo toque, aparte, aprueba. Cuando llega una ronda nueva con la revisión abierta, lo dice y no aprueba nada hasta que la mires.
 
-Al final de la página de una tarea, debajo de todo, están **Descartar…** y, en una revisión o un paso tuyo, **Marcar que espera a otra persona…**, cada uno con la misma confirmación y el mismo Deshacer que en el equipo. Una tarea que ya no quieres no tiene que esperar a que vuelvas a casa. En **Enlaces** puedes agregar y quitar lo que una tarea espera y lo que frena.
+Al final de la página de una tarea, debajo de todo, están **Descartar…** y, en una revisión o un paso tuyo, **Marcar que espera a otra persona…**, cada uno con la misma confirmación y el mismo Deshacer que en el equipo. Una tarea que ya no quieres no tiene que esperar a que vuelvas a casa. En **Enlaces** puedes agregar y quitar lo que una tarea espera y lo que frena. En una tarea abierta, **Hacer una foto** y **Adjuntar** agregan archivos desde el teléfono.
 
 Sin conexión puedes mirar lo que ya se cargó, marcar archivos y dejar notas (los archivos no se guardan en el teléfono, y el que no se cargó lo dice): cada nota espera en la cola del teléfono, se dice **en cola** hasta que sale, y sale sola, igual que cada marca. Aprobar y devolver necesitan tu equipo, y una devolución espera a que salgan las notas en cola. Una nota o una marca solo llega a la entrega sobre la que la escribiste: si la tarea ya avanzó cuando puede salir, la nota se queda en el teléfono y dice por qué, y puedes ponerla en la ronda actual o descartarla, y una marca que ya no puede salir se avisa.
 

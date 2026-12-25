@@ -1914,6 +1914,15 @@
 .p-item .p-push {
   flex: 1 0 24px;
 }
+.p-item .p-attach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 12px;
+}
+.p-item .p-attach .btn {
+  min-height: 44px;
+}
 /* The quiet ways out at the page's end, one under the other, each a thumb's height. */
 .p-item .p-last {
   display: grid;

@@ -49,7 +49,7 @@ import type { Evidence, ItemView, TypeView } from '../../types.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
 import { takesWork } from '../board/tray.ts';
 import { Acts, type ActsMode } from './Acts.tsx';
-import { Body, type Sec } from './Body.tsx';
+import { AttachFile, Body, type Sec } from './Body.tsx';
 import { evidenceGaps, type EvidenceGaps as Gaps } from './board-item.ts';
 import { CardFiles } from './card-files.ts';
 import type { Caution, PressHow } from './caution.ts';
@@ -1330,6 +1330,14 @@ export function PhoneItem(p: PhoneItemProps) {
             </Lab>
             <Files evidence={delivered} parts={parts} order={cardOrder} onRead={p.onRead} />
           </section>
+        ) : null}
+
+        {/* The phone takes the photo where the work is done: the desk's «Attach», and the camera. */}
+        {app.session.canWrite && item.turn !== 'none' && !app.sync?.offline ? (
+          <div className="p-attach" data-c>
+            <AttachFile id={item.id} camera />
+            <AttachFile id={item.id} />
+          </div>
         ) : null}
 
         <YourFiles files={mine}>
