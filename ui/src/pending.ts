@@ -12,7 +12,7 @@ import {
 } from '../../src/core/pending.ts';
 import { countedOff, coversItem, waitsForPerson } from '../../src/core/waiting.ts';
 import type { AssistantView } from './conversation.ts';
-import { hablarHash, SETTINGS_HASH, type ViewRoute } from './selection.ts';
+import { hablarHash, hashOf, type ViewRoute } from './selection.ts';
 import type { Item } from './types.ts';
 
 // What waits for the person, as Otea counts it (src/app/pending.ts, GET /api/pending): Te toca adds
@@ -119,13 +119,14 @@ export function entryRoute(entry: PendingEntry): ViewRoute {
   }
   // Otea's offer to do the paperwork is answered where the project is set up (and on Te toca's row).
   if (entry.kind === 'proposal') return { view: 'settings' };
+  // A board nobody works is that board, never the conversation, which holds no text to copy.
+  if (entry.kind === 'worker') return { view: 'board', board: entry.ref };
   return { view: 'hablar' };
 }
 
 export function entryHash(entry: PendingEntry): string {
   const route = entryRoute(entry);
-  if (route.view === 'settings') return SETTINGS_HASH;
-  return route.view === 'hablar' ? hablarHash(route) : hablarHash();
+  return route.view === 'hablar' ? hablarHash(route) : hashOf(route);
 }
 
 // The key of the row of Te toca that stands for an entry that is no item (a note, a message, a

@@ -415,6 +415,12 @@ describe('the agents menu', () => {
     expect(none('ask')).toContain('Tu asistente te pregunta antes de lanzarlos.');
     expect(none('no')).toContain('Tu asistente no lanza ninguno: los abres tú.');
     expect(agentsMenu([])).toContain('Todavía no hay agentes conectados.');
+    // Where it starts them, connecting one is the second way, and says so.
+    for (const mode of ['yes', 'ask'] as const) {
+      expect(none(mode)).toContain('>Conectar uno a mano</button>');
+    }
+    expect(none('no')).toContain('>Conectar otro</button>');
+    expect(agentsMenu([])).toContain('>Conectar otro</button>');
   });
 
   it('says at the foot how many may work at once, changed only by who may', () => {

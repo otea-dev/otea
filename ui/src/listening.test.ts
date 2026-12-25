@@ -13,6 +13,7 @@ import {
   unheardLead,
   unheardWords,
   waitingForAnAgent,
+  whoStarts,
   workingAgents,
 } from './listening.ts';
 import type { Agent } from './presence.ts';
@@ -31,6 +32,26 @@ const agent = (name: string, o: Partial<Agent> = {}): Agent => ({
 
 const item = (o: Partial<Item> = {}): Item =>
   fixture({ id: 'TASK-1', turn: 'agent', lease: null, ...o });
+
+// The one judgement every surface that offers the worker's text reads.
+describe('who starts the workers', () => {
+  const app = (state: 'listening' | 'connected' | 'offline', mode?: 'yes' | 'ask' | 'no') => ({
+    assistant: { name: 'quill', state } as never,
+    ...(mode ? { agentsLimit: { mode, max: null } } : {}),
+  });
+
+  it('is the assistant while it is here and the project lets it, else the person', () => {
+    expect(whoStarts(app('listening', 'yes'))).toBe('assistant');
+    // Connected (at a turn of its own, or resting and held by Otea) is here; no setting reads as yes.
+    expect(whoStarts(app('connected'))).toBe('assistant');
+    expect(whoStarts(app('listening', 'ask'))).toBe('asks');
+    expect(whoStarts(app('listening', 'no'))).toBe('off');
+    expect(whoStarts(app('offline', 'yes'))).toBe('you');
+    expect(whoStarts({ assistant: null })).toBe('you');
+    // What was read of a computer nobody reaches is not news.
+    expect(whoStarts({ ...app('listening'), pcLost: true })).toBe('you');
+  });
+});
 
 describe('anyoneWaits', () => {
   it('is true once one agent waits in otea wait', () => {

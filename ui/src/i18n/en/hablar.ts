@@ -239,12 +239,21 @@ export const hablar = {
     one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Open a session and paste the agent’s text into it.`,
     other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Open a session and paste the agent’s text into it.`,
   },
-  // With the assistant listening: it launches the workers, so this does not ask for a paste unless
-  // none comes (rc18 t05 F8).
+  // With the assistant there and allowed to: it starts the workers, so nothing asks for a paste (the
+  // text stays beside it, to do it by hand).
   'hablar.te.k.workerAssistant': 'your assistant is on it',
+  'hablar.te.k.workerAsks': 'your assistant asks you',
   'hablar.te.worker.assistant': {
-    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant is listening and launches the agents; if none comes, open a session and paste the agent’s text into it.`,
-    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant is listening and launches the agents; if none comes, open a session and paste the agent’s text into it.`,
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant starts them when there is work: there is nothing to paste.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant starts them when there is work: there is nothing to paste.`,
+  },
+  'hablar.te.worker.asks': {
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant asks you before starting them: there is nothing to paste.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant asks you before starting them: there is nothing to paste.`,
+  },
+  'hablar.te.worker.off': {
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant starts none: open a session and paste the agent’s text into it.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant starts none: open a session and paste the agent’s text into it.`,
   },
   'hablar.te.worker.copy': 'Copy the agent’s text',
   'hablar.te.worker.copied': 'Copied',

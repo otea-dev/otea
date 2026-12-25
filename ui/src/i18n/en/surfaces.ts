@@ -367,6 +367,12 @@ export const surfaces = {
   'connect.appearsAssistant':
     'When your assistant starts, it will answer you in Assistant, in a minute or two. If something does not connect, Otea tells you there.',
   'connect.done': 'Done',
+  // With the assistant to start them there is nothing to paste: by hand stays folded.
+  'connect.starts.assistant':
+    'Your assistant starts them when there is work and tells you in the chat. There is nothing to paste.',
+  'connect.starts.asks':
+    'Your assistant asks you before starting them, with one tap. There is nothing to paste.',
+  'connect.byHand': 'Connect one by hand',
   // Behind «Technical details»: for the agent, and for whoever wants to know what it does.
   'connect.tech.summary': 'Technical details',
   'connect.tech.instruction': 'The full instruction, as the agent reads it:',

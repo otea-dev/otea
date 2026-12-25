@@ -18,10 +18,13 @@ import { LaneList } from '../../lanes/LaneList.tsx';
 import {
   type AssistantHere,
   assistantHereNow,
+  assistantStarts,
   assistantUnknown,
   assistantWord,
   noAgents,
+  type Starter,
   waitingForAnAgent,
+  whoStarts,
 } from '../../listening.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { isWithdrawing } from '../../offline/capture-queue.ts';
@@ -80,12 +83,15 @@ function NoAgents({
   items,
   now,
   assistant,
+  starter,
   onConnect,
 }: {
   items: Item[];
   now: number;
   // The assistant is there: it is no worker, and «no agent» is never said beside it (D-596db5).
   assistant?: AssistantHere | undefined;
+  // Who starts the workers: where the assistant does, nothing here asks to connect one.
+  starter: Starter;
   onConnect: () => void;
 }) {
   // What an agent could take now: not what was set aside for later, nor what an open item blocks (it
@@ -105,15 +111,22 @@ function NoAgents({
       <div>
         <h4>{t(assistant ? 'toca.noWorkers.title' : 'toca.noAgents.title')}</h4>
         <p>
-          {waiting ? t('toca.noAgents.waiting', { count: waiting }) : t('toca.noAgents.nothing')}
+          {assistantStarts(starter)
+            ? waiting
+              ? t('toca.noAgents.count', { count: waiting })
+              : t('toca.noAgents.none')
+            : waiting
+              ? t('toca.noAgents.waiting', { count: waiting })
+              : t('toca.noAgents.nothing')}
           {assistant
-            ? ` ${t('toca.noWorkers.assistant', { assistant: assistantWord(assistant) })}`
+            ? ` ${t(assistantStarts(starter) ? `toca.noWorkers.starts.${starter}` : 'toca.noWorkers.assistant', { assistant: assistantWord(assistant) })}`
             : ''}
+          {starter === 'off' ? ` ${t('listen.starts.off')}` : ''}
         </p>
         <div className="acts">
-          <Button variant="quiet" onClick={onConnect}>
-            <Icon name="plus" />
-            {t('toca.connect')}
+          <Button variant={assistantStarts(starter) ? 'text' : 'quiet'} onClick={onConnect}>
+            {assistantStarts(starter) ? null : <Icon name="plus" />}
+            {t(assistantStarts(starter) ? 'connect.byHand' : 'toca.connect')}
           </Button>
         </div>
       </div>
@@ -266,6 +279,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
                 items={app.all}
                 now={app.now}
                 assistant={assistantHereNow(app)}
+                starter={whoStarts(app)}
                 onConnect={app.openConnect}
               />
             ) : null}

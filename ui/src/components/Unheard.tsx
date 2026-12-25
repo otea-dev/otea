@@ -1,3 +1,4 @@
+import { useApp } from '../app/context.tsx';
 import { t, tx } from '../i18n/i18n.ts';
 import {
   type AssistantHere,
@@ -7,13 +8,11 @@ import {
   markNames,
   noAgents,
   unheardWords,
+  whoStarts,
 } from '../listening.ts';
 import type { Agent } from '../presence.ts';
 import type { Item } from '../types.ts';
 import { WorkerCopy } from './WorkerCopy.tsx';
-
-// The command an agent runs to keep hearing the desk.
-export const KEEP_WAITING = 'otea wait --turn agent --unclaimed';
 
 // «Nadie está escuchando» beside a move that hands the item to an agent, where the person answers,
 // and on an item that waits for an agent: no agent waits in otea wait, so what is done here waits
@@ -26,15 +25,19 @@ export function Unheard({
   className?: string;
   hearing?: Hearing;
 }) {
-  if (hearing.kind === 'nobody')
+  const starter = whoStarts(useApp());
+  if (hearing.kind === 'nobody') {
+    // With the assistant here it says who starts them; set to start none, the person does, with the
+    // text beside it, as with no assistant at all.
+    const offer = !hearing.assistant || starter === 'off';
     return (
       <p className={className} role="status" data-unheard="calm">
         {hearing.assistant
-          ? t('listen.noWorkersNotice', { assistant: assistantWord(hearing.assistant) })
+          ? `${t('listen.noWorkersNotice', { assistant: assistantWord(hearing.assistant) })}${starter === 'you' ? '' : ` ${t(`listen.starts.${starter}`)}`}`
           : hearing.board === undefined
             ? t('listen.noAgentsNotice')
             : t('listen.noAgentsOpenNotice', { board: hearing.board })}
-        {!hearing.assistant && hearing.board !== undefined ? (
+        {offer && hearing.board !== undefined ? (
           <>
             {' '}
             <WorkerCopy board={hearing.board} className="unheard-copy" />
@@ -42,6 +45,7 @@ export function Unheard({
         ) : null}
       </p>
     );
+  }
   if (hearing.kind === 'connected')
     return (
       <p className={className} role="status" data-unheard="calm">
@@ -64,7 +68,7 @@ export function Unheard({
     <p className={className} role="status" data-unheard="">
       {tx('listen.notice', {
         lead: <b>{t('listen.lead')}</b>,
-        command: <code>{KEEP_WAITING}</code>,
+        next: t(`listen.unheardNext.${starter === 'off' ? 'you' : starter}`),
       })}
     </p>
   );

@@ -478,6 +478,20 @@ describe('dialogs', () => {
     expect(html).not.toContain('.mcp.json');
   });
 
+  it('Conectar un agente asks for no paste where the assistant starts them: by hand stays folded', () => {
+    setLanguage('es');
+    const prompt = joinPrompt('es', { boards: [], working: [] });
+    const html = render(
+      createElement(ConnectView, { view: { kind: 'join', prompt }, starter: 'assistant' }),
+    );
+    const [open, folded = ''] = html.split('<details class="tech"');
+    expect(open).toContain('Tu asistente los lanza cuando hay tareas');
+    expect(open).toContain('No tienes que pegar nada.');
+    expect(open).not.toContain('pega esto');
+    expect(folded).toContain('Conectar uno a mano');
+    expect(folded).toContain('Para sumar un agente más, pega esto en su chat');
+  });
+
   it('Conectar un agente speaks to the first agent of a project with boards, with no one to join', () => {
     setLanguage('es');
     const prompt = joinPrompt('es', { boards: [], working: [], first: true });

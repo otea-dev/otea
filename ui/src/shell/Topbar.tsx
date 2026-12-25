@@ -12,7 +12,14 @@ import { AgentMark, Chevron, Tile } from '../kit/Marks.tsx';
 import { MenuLabel } from '../kit/pop/Menu.tsx';
 import { Pop } from '../kit/pop/Pop.tsx';
 import { lookOf } from '../lanes/looks.ts';
-import { type AssistantHere, assistantHereNow, refinersOf, workersOf } from '../listening.ts';
+import {
+  type AssistantHere,
+  assistantHereNow,
+  assistantStarts,
+  refinersOf,
+  starterOf,
+  workersOf,
+} from '../listening.ts';
 import { useSync } from '../offline/sync-state.ts';
 import { waitingCount } from '../pending.ts';
 import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts';
@@ -491,8 +498,9 @@ export function AgentsMenuBody({
         <button type="button" onClick={onPerformance}>
           {t('shell.performance')}
         </button>
+        {/* Where the assistant starts them, connecting one is the second way, and says so. */}
         <button type="button" onClick={onConnect}>
-          {t('shell.connect')}
+          {t(assistantStarts(starterOf(assistant, mode)) ? 'connect.byHand' : 'shell.connect')}
         </button>
       </div>
     </>

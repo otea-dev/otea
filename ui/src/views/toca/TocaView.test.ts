@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { viewKeyOf } from '../../App.tsx';
 import type { FeedEvent } from '../../activity.ts';
+import { AppTestProvider } from '../../app/context.tsx';
 import {
   agent,
   ago,
@@ -16,7 +17,9 @@ import {
 import { tocaSection } from '../../derive/toca.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
+import { entryRoute } from '../../pending.ts';
 import { roundOf } from '../../rounds.ts';
+import { testApp } from '../../shell/test-app.ts';
 import type { Item } from '../../types.ts';
 import { rowCall, tocaBlocks } from './TocaView.tsx';
 
@@ -45,6 +48,34 @@ const rows = (blocks: LaneBlock[]) => blocks.filter((b) => b.kind === 'row');
 const html = (b: LaneBlock | undefined) => (b && b.kind === 'row' ? markup(b.content) : '');
 
 describe('Te toca', () => {
+  // The row said «paste the agent's text» and its tap led to the conversation, which had no text.
+  it('has the worker’s text on the row of a board nobody works, and leads to that board', () => {
+    setLanguage('es');
+    const worker = {
+      kind: 'worker' as const,
+      ref: 'Cambios',
+      title: 'Cambios',
+      since: ago(3),
+      items: ['CAM-1'],
+    };
+    const blocks = tocaBlocks(
+      { ...app([]), pending: { count: 1, entries: [worker], blocks: [] } as never },
+      false,
+    );
+    const row = rows(blocks).find((b) => b.key === 'worker:Cambios');
+    const inApp = row?.kind === 'row' ? row.content : null;
+    expect(
+      renderToStaticMarkup(
+        createElement(
+          AppTestProvider as (p: { value: unknown }) => ReactNode,
+          { value: testApp() },
+          inApp,
+        ),
+      ),
+    ).toContain('>Copiar el texto del agente</button>');
+    expect(entryRoute(worker)).toEqual({ view: 'board', board: 'Cambios' });
+  });
+
   it('lists every section in order, each with its count, an empty line when it has nothing', () => {
     setLanguage('es');
     const blocks = tocaBlocks(app(), false);

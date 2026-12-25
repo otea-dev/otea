@@ -5,6 +5,7 @@ import { useRemote } from '../hooks.ts';
 import { t, tx } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
+import { assistantStarts, type Starter, whoStarts } from '../listening.ts';
 import { hashOf } from '../selection.ts';
 import type { ProjectSettings } from '../types.ts';
 import { TechDetails } from './AgentPrompt.tsx';
@@ -24,6 +25,7 @@ export function EmptyProject() {
       ownBoards={app.ownBoards}
       onNew={() => app.newItem()}
       onConnect={app.openConnect}
+      starter={whoStarts(app)}
       onPickBoards={() => openNewBoard(null)}
       onAssistant={() => app.go({ view: 'hablar' })}
     />
@@ -43,7 +45,10 @@ export function EmptyProjectView({
   onConnect,
   onPickBoards,
   onAssistant,
+  starter = 'you',
 }: {
+  // Who starts the workers (listening.ts `whoStarts`): with the assistant, connecting is by hand.
+  starter?: Starter;
   settings: ProjectSettings;
   // The boards to link to (by name); whether there are «no boards yet» is `ownBoards`, the server's.
   boards: readonly string[];
@@ -87,8 +92,8 @@ export function EmptyProjectView({
                 {t('app.newItem')}
               </Button>
               <Button variant="quiet" onClick={onConnect}>
-                <Icon name="plus" />
-                {t('toca.connect')}
+                {assistantStarts(starter) ? null : <Icon name="plus" />}
+                {t(assistantStarts(starter) ? 'connect.byHand' : 'toca.connect')}
               </Button>
             </>
           )}

@@ -1,5 +1,5 @@
 import { itemUnheard } from '../../src/core/agent-status.ts';
-import type { AssistantLink } from '../../src/core/assistant-link.ts';
+import type { AgentsLimit, AssistantLink } from '../../src/core/assistant-link.ts';
 import { OTEA_ACTOR } from '../../src/core/item.ts';
 import { activeLease } from './active-lease.ts';
 import type { App } from './app/context.tsx';
@@ -287,6 +287,30 @@ export const assistantUnknown = (app: Reach): boolean =>
 export const assistantHereNow = (
   app: Reach & Partial<Pick<App, 'assistant'>>,
 ): AssistantHere | undefined => (assistantUnknown(app) ? undefined : assistantHere(app.assistant));
+
+// Who starts a worker for the work that waits, one judgement for every surface that offers the
+// worker's text (the agents' menu and the «connect» dialog, Your turn, Talk's strip, an item's
+// notice, a board with none): the assistant, at once (`assistant`) or asking first (`asks`), while
+// it is here and the project lets it; else the person, with the assistant there but set to start
+// none (`off`) or without one (`you`). Where the assistant starts them, nothing asks the person to
+// paste; the manual way stays, as the second choice. No row for the setting reads as yes
+// (app/assistant-agents.ts).
+export type Starter = 'assistant' | 'asks' | 'off' | 'you';
+
+export function starterOf(
+  here: AssistantHere | undefined,
+  mode: AgentsLimit['mode'] | undefined,
+): Starter {
+  if (here === undefined) return 'you';
+  if (mode === 'no') return 'off';
+  return mode === 'ask' ? 'asks' : 'assistant';
+}
+
+export const whoStarts = (app: Reach & Partial<Pick<App, 'assistant' | 'agentsLimit'>>): Starter =>
+  starterOf(assistantHereNow(app), app.agentsLimit?.mode);
+
+export const assistantStarts = (starter: Starter): starter is 'assistant' | 'asks' =>
+  starter === 'assistant' || starter === 'asks';
 
 // Whether no agent is here at all (none connected, none silent on a lease): an empty room, which
 // the desk says calmly, never as a silence to fix. Before presence loads it is not.

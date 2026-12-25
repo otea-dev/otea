@@ -374,6 +374,12 @@ export const surfaces = {
   'connect.appearsAssistant':
     'Cuando tu asistente empiece, te responderá en Asistente, en uno o dos minutos. Si algo no se conecta, Otea te avisa ahí.',
   'connect.done': 'Hecho',
+  // Con tu asistente para lanzarlos, no hay que pegar nada: hacerlo a mano queda plegado.
+  'connect.starts.assistant':
+    'Tu asistente los lanza cuando hay tareas y te lo cuenta en el chat. No tienes que pegar nada.',
+  'connect.starts.asks':
+    'Tu asistente te pregunta antes de lanzarlos, con un toque. No tienes que pegar nada.',
+  'connect.byHand': 'Conectar uno a mano',
   // Behind «Detalles técnicos»: for the agent, and for whoever wants to know what it does.
   'connect.tech.summary': 'Detalles técnicos',
   'connect.tech.instruction': 'La instrucción completa, tal como la lee el agente:',
