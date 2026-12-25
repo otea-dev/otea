@@ -12,6 +12,7 @@ import { changeLink, rememberHarness, storedCheck } from '../app/assistant-link.
 import { assistantFacts } from '../app/assistant-waiting.ts';
 import { captureToBandeja } from '../app/bandeja.ts';
 import { messagesText, sayAsAssistant } from '../app/conversation.ts';
+import { setAssistantAgents } from '../app/assistant-agents.ts';
 import { listDevices, pairDevice } from '../app/devices.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem } from '../app/items.ts';
@@ -2219,6 +2220,180 @@ describe('the assistant Otea holds', () => {
       await answer('Here.');
       await settle();
       expect(handed()).toContain('reached my review');
+    });
+  });
+
+  // The answer goes first: the agent it asks for is handed right after, as a turn of its own.
+  describe('a start the answer asks for', () => {
+    const handed = () => agent().sent.at(-1)?.text ?? '';
+    const turns = () => agent().sent.length;
+    const texts = async () => (await messages()).map(({ text }) => text);
+    // An item as the program makes it while it answers.
+    const make = (title = 'The frog') =>
+      createItem(
+        project,
+        {
+          collection: 'Criaturas',
+          title,
+          fields: { fdesc: 'Lenta' },
+          actor: { kind: 'agent', name: assistantName(project.db) as string },
+        },
+        clock,
+      ).id;
+    // A request of theirs under way, with the item made for it.
+    const requested = async () => {
+      await greeted();
+      publishAs(project, creatures(), 'bcri', clock);
+      await post('Make the frog jump');
+      return make();
+    };
+    const queued = (id: string) => `It is queued as ${id}.\n@otea links ${id}`;
+    const asking = (id: string) => `${queued(id)}\n@otea start ${id}`;
+    const startText = (id: string) => `${id} (board Criaturas) waits for an agent`;
+    // Past the grace of work nobody hears.
+    const unheard = async () => {
+      world.offset += 3 * 60_000;
+      await host().tick();
+    };
+    const launch = () => {
+      agent().write('I will start an agent.');
+      agent().input.onEvent({ type: 'tool', id: 'a', what: 'Agent' });
+      agent().input.onEvent({ type: 'tool-done', id: 'a', failed: false });
+    };
+
+    it('is handed at once after the answer, once, and says nothing when it goes well', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+
+      expect(await texts()).toContain(`It is queued as ${id}.`);
+      expect(turns()).toBe(3);
+      expect(handed()).toContain(startText(id));
+      expect(handed()).toContain('otea prompt --role worker --board Criaturas');
+      expect(handed()).toContain('@otea start');
+
+      const count = (await messages()).length;
+      launch();
+      // It ends with no words of its own: only the line said before the command.
+      await answer('');
+      expect(await messages()).toHaveLength(count);
+
+      await unheard();
+      await unheard();
+      expect(turns()).toBe(3);
+    });
+
+    it('takes a start line with no ids as the items the answer links', async () => {
+      const id = await requested();
+      await answer(`${queued(id)}\n@otea start`);
+      await settle();
+
+      expect(handed()).toContain(startText(id));
+    });
+
+    it('says in the thread a start that failed', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      launch();
+      agent().input.onEvent({ type: 'block' });
+      await answer(`No agent could be started: ${id} still waits.`);
+
+      expect((await texts()).at(-1)).toBe(`No agent could be started: ${id} still waits.`);
+    });
+
+    it('starts nothing for an answer that does not ask for it, as for a note', async () => {
+      const id = await requested();
+      await answer(`Noted as ${id}: it waits in the queue.\n@otea links ${id}`);
+      await settle();
+
+      expect(turns()).toBe(2);
+    });
+
+    const worker = { kind: 'agent' as const, name: 'worker-1' };
+    it.each([
+      ['they are to be asked first', () => void setAssistantAgents(project, 'ask')],
+      ['they let it start none', () => void setAssistantAgents(project, 'no')],
+      [
+        'an agent is on the board already',
+        () => void claimItem(project, { id: make('The moth'), actor: worker }, clock),
+      ],
+      [
+        'an agent holds the item',
+        (id: string) => void claimItem(project, { id, actor: worker }, clock),
+      ],
+    ])('starts nothing when %s', async (_why, so) => {
+      const id = await requested();
+      so(id);
+      await answer(asking(id));
+      await settle();
+
+      expect(turns()).toBe(2);
+    });
+
+    it('lets their next message go first, and starts after its answer', async () => {
+      const id = await requested();
+      await post('And the moth?');
+      await answer(asking(id));
+      await settle();
+      expect(handed().startsWith('And the moth?\n')).toBe(true);
+
+      await answer('Nothing about it yet.');
+      await settle();
+      expect(handed()).toContain(startText(id));
+    });
+
+    it('is let go for their message, and handed again after it', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      await post('Wait, one thing');
+      await settle();
+
+      expect(world.stops).toEqual([true]);
+      expect(handed().startsWith('Wait, one thing\n')).toBe(true);
+      await answer('Yes?');
+      await settle();
+      expect(handed()).toContain('Otea cut your turn');
+      expect(handed()).toContain(startText(id));
+    });
+
+    it('is left to the unheard rule when the person stops the answer', async () => {
+      const id = await requested();
+      agent().write(`${asking(id)}\n`);
+      await call('/assistant/stop', { body: {} });
+      await settle();
+
+      expect(turns()).toBe(2);
+      await unheard();
+      await unheard();
+      expect(handed()).toContain(startText(id));
+    });
+
+    it('is left to the unheard rule when the person stops the start', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      await call('/assistant/stop', { body: {} });
+      await settle();
+      expect(turns()).toBe(3);
+
+      await unheard();
+      expect(turns()).toBe(4);
+      expect(handed()).toContain(startText(id));
+      expect(handed()).not.toContain('@otea start');
+    });
+
+    it('is told again by the unheard rule when the program dies during the start', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      agent().die();
+      await settle();
+      await unheard();
+
+      expect(world.agents).toHaveLength(2);
+      expect(handed()).toContain(startText(id));
     });
   });
 });

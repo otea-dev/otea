@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { assistantStatus, holdPost, releasePost } from '../app/assistant.ts';
+import { setAssistantAgents } from '../app/assistant-agents.ts';
 import { recordDirectChoice } from '../app/assistant-consent.ts';
 import { changeLink } from '../app/assistant-link.ts';
 import { listConversation, postPersonMessage } from '../app/conversation.ts';
@@ -162,8 +163,8 @@ describe('the command line of an assistant Otea holds', () => {
   });
 
   // What the program writes between commands does not reach the person whole: where an item is
-  // made, and read last, it is told that the agent is started first and the answer comes at the end.
-  it('says after an item made from a message that the whole answer is written last', async () => {
+  // made, and read last, it is told to answer whole now and ask for the start, which Otea hands after.
+  it('says after an item made from a message that the answer comes now and asks for the start', async () => {
     const make = async (title: string, ...more: string[]) =>
       (await otea('create', '--collection', 'tasks', '--title', title, ...more)).out;
     const asked = person('Add a search, and sort the list');
@@ -175,9 +176,14 @@ describe('the command line of an assistant Otea holds', () => {
     const made = await make('Sort the list', '--from-message', String(asked.id), '--as', 'sol');
     const next = made.trim().split('\n').at(-1);
     expect(next).toMatch(/once every item of this message is made/);
-    expect(next).toMatch(/start an agent if one is to start.*then write your whole answer last/);
-    expect(next).toMatch(/joined or left out.*check.*whether an agent started.*@otea/);
-    expect(next).not.toMatch(/before any other command|only after that/);
+    expect(next).toMatch(/start no agent now.*write your whole answer/);
+    expect(next).toMatch(/joined or left out.*check.*@otea start <ids>/);
+    expect(next).not.toMatch(/before any other command|only after that|whether an agent started/);
+    // Where they are asked first, the start is not Otea's to hand: it is said as before.
+    inProject((project) => setAssistantAgents(project, 'ask'));
+    const asks = await make('Filter', '--from-message', String(asked.id), '--as', 'sol');
+    expect(asks).toMatch(/start an agent if one is to start.*then write your whole answer last/);
+    expect(asks).not.toContain('@otea start');
     // Only for what it makes from their message: nobody else is told, and no item of its own.
     expect(await make('Another', '--as', 'sol')).not.toContain('Next,');
     expect(await make('One of a worker', '--as', 'vega')).not.toContain('Next,');
