@@ -514,6 +514,17 @@ describe('the assistant Otea holds', () => {
     expect(handed()).not.toContain('waits for their review');
   });
 
+  it('gives a new session the boards and how to add to each, once', async () => {
+    publishAs(project, creatures(), 'bcri', clock);
+    await connect();
+    await post('I want a frog');
+    expect(handed()).toContain('Boards:');
+    expect(handed()).toContain('otea create --collection Criaturas --title "<title>" --field');
+    await answer('On it.');
+    await post('And a toad');
+    expect(handed()).not.toContain('otea create --collection');
+  });
+
   it('counts as read none of what did not fit in the first turn', async () => {
     await connect();
     const ids = inReview(
