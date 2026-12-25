@@ -1,4 +1,4 @@
-import { type CSSProperties, Fragment, type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { postEscalationDismiss } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
@@ -204,13 +204,7 @@ function TeRows({
   const { entries, blocks } = pending;
   const shown = all ? entries : entries.slice(0, SHOWN_ROWS);
   return (
-    // The first column is as wide as the longest item's id, so every title starts at one line.
-    <ul
-      className="hb-te-list"
-      style={
-        { '--ref': Math.max(0, ...shown.map((entry) => refOf(entry).length)) } as CSSProperties
-      }
-    >
+    <ul className="hb-te-list">
       {queueLines(blocks).map((line) => (
         <li
           key={

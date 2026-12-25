@@ -107,13 +107,14 @@ beforeEach(() => {
 });
 afterEach(() => {
   page?.unmount();
+  board.types = [type];
   setLanguage('en');
 });
-const open = async (phone: boolean) => {
+const open = async (phone: boolean, shown: ItemView = item) => {
   page = mount(
     <AppTestProvider value={app(phone)}>
       <ItemSheet
-        item={item}
+        item={shown}
         full={false}
         nav={{ prev: false, next: false }}
         onNav={() => undefined}
@@ -171,5 +172,53 @@ describe('a done item, the same on the desk and the phone', () => {
     for (const fold of ['Datos', 'Rondas y notas', 'Historial']) expect(foot).toContain(fold);
     // The effort is a cell of the data, not a section of its own between the files and the folds.
     expect(text).not.toContain('Esfuerzo');
+  });
+
+  // A board may place no rounds: the fold opened on nothing, and only on the phone.
+  it('offers no rounds where the item has none', async () => {
+    const { rounds: _rounds, ...layout } = live.layout;
+    const plain = { ...live, layout };
+    seen.board = { id: 'b-cam', version: 1, changed: false, live: plain };
+    board.types = typeViews(compileBoard('b-cam', 1, plain).types);
+    const once = {
+      ...item,
+      events: [
+        item.events[0],
+        {
+          id: 2,
+          type: 'transitioned',
+          actor: orion,
+          at: ago(300),
+          data: { from: 'doit', to: 'done' },
+        },
+      ],
+    } as unknown as ItemView;
+
+    const root = await open(true, once);
+
+    expect(root.textContent).toContain('Historial');
+    expect(root.textContent).not.toContain('Rondas y notas');
+  });
+
+  it.each([true, false])('shows the parts an item was split into (phone: %s)', async (phone) => {
+    seen.board = {
+      id: 'b-cam',
+      version: 1,
+      changed: false,
+      live: { ...live, split: { board: 'same', always: false } },
+    };
+    const whole = {
+      ...item,
+      relations: [
+        { kind: 'child', id: 'CAM-7', title: 'La portada', state: 'done', collection: live.name },
+      ],
+    } as unknown as ItemView;
+
+    const root = await open(phone, whole);
+    for (const fold of root.querySelectorAll<HTMLElement>('button[aria-expanded="false"]'))
+      if (fold.textContent?.includes('CAM-7') || fold.textContent?.includes('Enlaces'))
+        act(() => fold.click());
+
+    expect(root.textContent).toContain('La portada');
   });
 });

@@ -1154,7 +1154,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   if (app.phone) {
     // On the phone: what was delivered first, the rounds as one segment, the moves docked. What
     // was asked is the item's fields; the rounds, the evidence and the board's sections are
-    // drawn by the delivery, and links and parts stay on the computer.
+    // drawn by the delivery, and its links and parts are read there, changed on the computer.
     // On a board only the creation form's fields are what was asked: the rest (the findings, the
     // options, the sources an agent filled in) are its work, drawn as the desk draws them and not
     // kept in the closed «Lo pedido» (field study 3: a decision showed none of what was researched).
@@ -1245,7 +1245,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 </>
               }
               more={[
-                ...(journey.length > 0
+                ...(sections.some(({ key }) => key.startsWith('r:'))
                   ? [
                       {
                         key: 'rounds',
@@ -1321,9 +1321,23 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               }}
               links={
                 links &&
-                (links.blockers.length || links.blocking.length || links.related.length) ? (
+                ((split && childCollection && links.parts.length) ||
+                  links.blockers.length ||
+                  links.blocking.length ||
+                  links.related.length) ? (
                   <>
                     {live ? <WaitChecklist rows={waits} child={partsName} now={now} /> : null}
+                    {split && childCollection && links.parts.length ? (
+                      <PartsSection
+                        item={item}
+                        links={links}
+                        boardName={partsName}
+                        childItem={childItem}
+                        childCollection={childCollection}
+                        canWrite={false}
+                        now={now}
+                      />
+                    ) : null}
                     <LinksSection
                       item={item}
                       links={links}
@@ -1336,7 +1350,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               }
               linksSummary={
                 links
-                  ? [...links.blockers, ...links.blocking, ...links.related.flatMap((g) => g.items)]
+                  ? [
+                      ...(split && childCollection ? links.parts : []),
+                      ...links.blockers,
+                      ...links.blocking,
+                      ...links.related.flatMap((g) => g.items),
+                    ]
                       .map((x) => x.id)
                       .join(' · ')
                   : ''
