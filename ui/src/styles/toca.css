@@ -178,6 +178,18 @@
 .hb-top > .phonenote {
   margin: 8px 0 4px var(--pl, 0px);
   max-width: none;
+  /* and takes as little of its height as it can: the thread is what the person came for */
+  gap: 8px 12px;
+  padding: 10px 14px;
+}
+/* the words take the card's whole width, never a narrow column beside the buttons: these go under
+   them where the card has no room for both */
+.hb-top > .phonenote .pn-words {
+  flex-basis: 420px;
+}
+.hb-top > .phonenote .pn-words span {
+  font-size: 13.5px;
+  line-height: 1.4;
 }
 @media (prefers-reduced-motion: reduce) {
   .phonenote {

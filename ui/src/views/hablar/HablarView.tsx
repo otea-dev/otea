@@ -22,8 +22,8 @@ import { calledAssistant } from '../../assistant/called.ts';
 import { connectIntent, useConnectWanted } from '../../assistant/connect-intent.ts';
 import { NOTHING_WAITING } from '../../assistant-waiting.ts';
 import { ConnectSteps } from '../../components/ConnectSteps.tsx';
-import { PaperworkFirstNote } from '../../components/PaperworkFirstNote.tsx';
-import { PhoneNote } from '../../components/PhoneNote.tsx';
+import { usePaperworkNote } from '../../components/PaperworkFirstNote.tsx';
+import { usePhoneNote } from '../../components/PhoneNote.tsx';
 import { useQuotaLow } from '../../components/Quota.tsx';
 import { UpdateReady } from '../../components/UpdateReady.tsx';
 import {
@@ -242,6 +242,14 @@ export function HablarView({
   const column = useRef<HTMLElement>(null);
   const side = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
+  // One note at a time over the thread, so the conversation keeps its height: the project's first
+  // note before the phone's, since it says what Otea does with what you approve (the on-screen guide
+  // already waits for it) and the phone keeps its way in on the rail. What waits behind is not shown,
+  // so nothing counts it as seen. A topic open, or the narrow panel, shows neither.
+  const notable = topic === undefined && !compact;
+  const firstNote = usePaperworkNote(notable);
+  const phoneNote = usePhoneNote();
+  const note = notable && firstNote !== undefined ? (firstNote ?? phoneNote) : null;
   // A short phone page: the top is one block over the thread and folds while the thread is read.
   const room = useRoom();
   useFoldOnRead(tab === 'out' ? side : scroller, top, app.phone && room && !compact, tab);
@@ -1146,6 +1154,7 @@ export function HablarView({
               pending={inTopic ? undefined : app.pending}
               onJump={jump}
               compact={compact}
+              noted={note !== null}
               shortPage={room}
               layer={layer}
               onLayer={setLayer}
@@ -1159,8 +1168,7 @@ export function HablarView({
                   : undefined
               }
             />
-            {inTopic || compact ? null : <PaperworkFirstNote />}
-            {inTopic || compact ? null : <PhoneNote />}
+            {note}
             {inTopic ? null : <UpdateReady />}
             {/* In a topic the legend comes once the whole head has scrolled away: only then does it stand
               right over the rails it names. It lies over the thread and takes no room of its own
