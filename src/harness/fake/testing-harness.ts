@@ -159,6 +159,13 @@ async function act(message: string, turn: Turn, pictures: number) {
       .map((task_type, at) => ({ task_id: `k${at}`, task_type }));
     out({ type: 'system', subtype: 'background_tasks_changed', tasks });
     await say(turn, Array(100).fill('light '), 10);
+  } else if (verb === 'launches') {
+    // An agent of its own, `behind` it or inside the turn, with no list of what runs behind yet.
+    const input = { description: 'a helper', run_in_background: about === 'behind' };
+    const content = [{ type: 'tool_use', id: 'g1', name: 'Agent', input }];
+    out({ type: 'assistant', message: { content } });
+    turn.toolDone('g1', false);
+    await say(turn, Array(100).fill('light '), 10);
   } else if (verb === 'limit') return turn.end("You've hit your usage limit");
   else if (verb === 'login') return turn.end('Not logged in · Please run /login');
   else if (verb === 'nothing') return turn.end();
