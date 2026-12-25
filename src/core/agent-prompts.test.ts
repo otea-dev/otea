@@ -307,10 +307,11 @@ describe('the assistant text onboards a project with no boards of its own', () =
               /Entre comandos escribe solo esa frase corta/,
               /me llega recortado o no me llega/,
               /nunca «como te dije»/,
-              /una vez, entera, al final del turno, tras el último comando, arrancar un agente incluido/,
+              /una vez, entera, al final del turno, tras el último comando/,
               /cada uno con id y nombre, lo que juntaste o dejaste fuera/,
-              /si arrancó un agente y el arranque que falló/,
-              /Antes de tu respuesta, lanza cada uno como subagente/,
+              /Di que arrancó un agente solo si lo arrancaste en este turno/,
+              /Mientras respondes un mensaje mío, no lances ninguno/,
+              /@otea start <ids>/,
               /«Anótalo» \(o «apúntalo»\) pide el ítem, no el trabajo: no inicies ningún agente/,
               /la respuesta lo nombra y dice que espera en la cola/,
               /una pregunta sobre él no quita eso/,
@@ -324,10 +325,11 @@ describe('the assistant text onboards a project with no boards of its own', () =
               /Between commands write only that short sentence/,
               /reaches me shortened or not at all/,
               /«as I said» is never true of it/,
-              /once, whole, at the very end of your turn, after the last command, starting an agent included/,
+              /once, whole, at the very end of your turn, after the last command/,
               /each by id and name, what you joined or left out/,
-              /whether an agent started and any start that failed/,
-              /Before your answer, launch each/,
+              /Say an agent started only if you started it in this turn/,
+              /While you answer a message of mine, launch none/,
+              /@otea start <ids>/,
               /«Note it down» \(or «write it down»\) asks for the item, not the work: start no agent/,
               /the answer names it and says it waits in the queue/,
               /a question about it does not replace that/,
@@ -339,6 +341,11 @@ describe('the assistant text onboards a project with no boards of its own', () =
       for (const rule of said) {
         expect(direct).toMatch(rule);
         expect(manual).not.toMatch(rule);
+      }
+      // Only where it may start agents on its own is a start asked for by a line.
+      for (const agents of ['ask', 'no'] as const) {
+        const facts = { name: 'ana', ownBoards: true, direct: true, agents };
+        expect(rolePrompt('assistant', lang, facts)).not.toContain('@otea start');
       }
       // One word about an agent it starts, in the answer itself, not a notice after it.
       expect(direct).not.toMatch(/Each time you launch one, say so|Cada vez que lances uno, dilo/);
