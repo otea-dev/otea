@@ -39,7 +39,7 @@ export function whoIsOn(item: Item, now: number, asked?: string): string {
   if (item.setAside) return 'set aside for later';
   if (asked !== undefined) {
     const seconds = Math.max(0, Math.round((now - Date.parse(asked)) / 1000));
-    return `no agent has taken it yet, one may be on its way (you were asked to start it ${seconds} s ago)`;
+    return `an agent may be on its way (you were asked to start it ${seconds} s ago): say so, not that it waits with none`;
   }
   return 'no agent on it';
 }
