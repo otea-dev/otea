@@ -15,6 +15,56 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.32.0](https://github.com/otea-dev/otea/compare/v0.31.0...v0.32.0) (2026-12-25)
+
+
+### Features
+
+* **assistant:** a new direct session runs nothing to begin ([8c428cb](https://github.com/otea-dev/otea/commit/8c428cb97b078fb1addfb0fa01b8d8930db6b3c9))
+* **assistant:** the direct program says what it will do before it runs anything ([bf71276](https://github.com/otea-dev/otea/commit/bf71276b0a0909a4214974a706c861f5c0fe4d5f))
+* **assistant:** the person's message never waits behind a turn Otea began ([32ed890](https://github.com/otea-dev/otea/commit/32ed8901bb88ad57450d34fff802776d09019913))
+* **ui:** the chat draws few item cards and folds the rest ([844c503](https://github.com/otea-dev/otea/commit/844c503c1ff8c38061380e8153cd14a8bc458e28))
+
+
+### Bug fixes
+
+* a start time ends a watch only where it shows a reuse ([fa7fd8a](https://github.com/otea-dev/otea/commit/fa7fd8a22547026388b9d558f678c4ca8c5f7210))
+* a wait ends when its parent's id passed to another process ([7e7ad29](https://github.com/otea-dev/otea/commit/7e7ad29ad81b7b81a62e3360989e08c0ea4ef4d9))
+* **assistant:** «lo apunto» opens an intention, and a note says only that it waits ([4cb46aa](https://github.com/otea-dev/otea/commit/4cb46aa5815e388c3528c1d8c45b048b368998d3))
+* **assistant:** a desk that lost Otea says nothing of the assistant ([1032bc1](https://github.com/otea-dev/otea/commit/1032bc12c3c2e6bb4817294d153a9aa8d1ee0924))
+* **assistant:** a line said before a command is what it is doing, not the answer ([9cdb66c](https://github.com/otea-dev/otea/commit/9cdb66c89de475088ed7ed5779ca2993c46a9777))
+* **assistant:** a request that fits no board is offered one, also in a session that never greeted ([afc99ca](https://github.com/otea-dev/otea/commit/afc99cab4498d47044aafeb948e6882c215d8747))
+* **assistant:** a stopped answer is drawn with its open marks closed ([b981d81](https://github.com/otea-dev/otea/commit/b981d813ff491d873ac841eca527f2a3338049b2))
+* **assistant:** a turn let go loses no news, offer or background agent ([f069b74](https://github.com/otea-dev/otea/commit/f069b742558104c4fcc63c64b22daf218e4f9b0c))
+* **assistant:** hand a new direct session the boards, so a request asks for none ([666db08](https://github.com/otea-dev/otea/commit/666db08e6b8d494d97d3ffa5588350d2663b7ef5))
+* **assistant:** keep the program's background agents when the person writes during Otea's turn ([98f3cc0](https://github.com/otea-dev/otea/commit/98f3cc0da2977bc8edb79023cea1e00a72ac9ce7))
+* **assistant:** let plain Node load the host that declares its program ([eafe9ca](https://github.com/otea-dev/otea/commit/eafe9caa421e434ba48f2477f691fbc6409f386f))
+* **assistant:** no internal name in the greeting, and news without a preamble ([b6f5636](https://github.com/otea-dev/otea/commit/b6f56361f75e71c071ed2be7b86a367b63de0e06))
+* **assistant:** only an intention leaves the answer, and the state handed is the desk's ([b2913a5](https://github.com/otea-dev/otea/commit/b2913a5f0db116113d6c2671e77e38a20a3dd1d6))
+* **assistant:** the direct answer is written whole at the end of the turn ([5910459](https://github.com/otea-dev/otea/commit/59104591bd97a2c9e4a6c2b8974b1da2b72b3fd3))
+* **assistant:** the direct way answers before it starts an agent, and is handed how things stand ([c09c278](https://github.com/otea-dev/otea/commit/c09c278d0ff4c71a26877d99f32db6b5e6ed370f))
+* **ui:** «ver menos» ends the open list, and a notice's card says where its item stands ([5ede409](https://github.com/otea-dev/otea/commit/5ede4091168f11148ef97b8e2792c3cf7313a9f8))
+* **ui:** a read that fails or hangs is said, and given up for a newer one ([d6dab8d](https://github.com/otea-dev/otea/commit/d6dab8dfb78ff33f11d4f365bb7ef02ed7729314))
+* **ui:** a send keeps its key, its row, its files and its box whatever happens ([2e252da](https://github.com/otea-dev/otea/commit/2e252da5d8f0c0466e8267286f69915bec174cdf))
+* **ui:** an answer keeps its place when the next turn starts before it is read ([485bd72](https://github.com/otea-dev/otea/commit/485bd7266d4398d18767b7a0a181ab561dbca341))
+* **ui:** messages on the page stay on it as the newest hundred move on ([1ada416](https://github.com/otea-dev/otea/commit/1ada4167ac1e2d292932c9a62deec598e9a5b856))
+* **ui:** the assistant's words are written close behind what comes, and end with the turn ([a16a4b1](https://github.com/otea-dev/otea/commit/a16a4b16ba3e5b22abcab04dc0cefbbb92335ce5))
+* **ui:** the messages past the newest hundred are read again too ([1a20ca7](https://github.com/otea-dev/otea/commit/1a20ca79fffa2240db5110f8e498a7014111ed3a))
+* **ui:** what the person sends stands in the thread at once, above its answer ([537060a](https://github.com/otea-dev/otea/commit/537060a18a8fe8a410f499e3d4d105b15cdd4ef8))
+
+
+### Performance
+
+* keep the settings read off the desk's changes, and read each board once ([107790e](https://github.com/otea-dev/otea/commit/107790ea7805c6788e1c0117ac2df08a79a58996))
+* **ui:** a part of the thread asks the app only for what it draws ([60445a2](https://github.com/otea-dev/otea/commit/60445a260f7e355de44d34979fac474d42617a20))
+* **ui:** a row of the thread that did not change is not drawn again ([9746ab3](https://github.com/otea-dev/otea/commit/9746ab3014cc460e1993204b0399d9e86e690ccb))
+* **ui:** an answer being written reads only its open end again ([3a93d75](https://github.com/otea-dev/otea/commit/3a93d756a433c2e269597d17674b8726ee5abfd2))
+* **ui:** date formatters are made once, and the person's clock needs none ([26dfca8](https://github.com/otea-dev/otea/commit/26dfca8a0f798ec8078c35d9829bdae3ca32e529))
+* **ui:** one read at a time for each thing, and an unchanged answer draws nothing ([f87fc43](https://github.com/otea-dev/otea/commit/f87fc43f5bac7a586a3c34d18f619fdc114232ec))
+* **ui:** one read of the boards at a time, and a burst reads the bandeja and the prompt once ([5f112e1](https://github.com/otea-dev/otea/commit/5f112e1e2c9b7571e65d8b0e9029467d1ea66edd))
+* **ui:** the recorded answer is read as the turn ends ([37f3c27](https://github.com/otea-dev/otea/commit/37f3c27d08fc7c5b00da0d89487123886800f052))
+* **ui:** the thread and the assistant's mark share one read of the newest messages ([74650a9](https://github.com/otea-dev/otea/commit/74650a9d49a9ff35f8c7d22038fc58ee1c52595d))
+
 ## [0.31.0](https://github.com/otea-dev/otea/compare/v0.30.0...v0.31.0) (2026-12-24)
 
 
