@@ -161,6 +161,28 @@ describe('the command line of an assistant Otea holds', () => {
     expect(read.out).not.toMatch(/--reply-to|otea wait/);
   });
 
+  // What the program writes between commands does not reach the person whole: where an item is
+  // made, and read last, it is told that the agent is started first and the answer comes at the end.
+  it('says after an item made from a message that the whole answer is written last', async () => {
+    const make = async (title: string, ...more: string[]) =>
+      (await otea('create', '--collection', 'tasks', '--title', title, ...more)).out;
+    const asked = person('Add a search, and sort the list');
+    // By hand it says nothing of the kind.
+    const manual = await make('Search', '--from-message', String(asked.id), '--as', 'sol');
+    expect(manual).not.toContain('Next,');
+
+    connect();
+    const made = await make('Sort the list', '--from-message', String(asked.id), '--as', 'sol');
+    const next = made.trim().split('\n').at(-1);
+    expect(next).toMatch(/once every item of this message is made/);
+    expect(next).toMatch(/start an agent if one is to start.*then write your whole answer last/);
+    expect(next).toMatch(/joined or left out.*check.*whether an agent started.*@otea/);
+    expect(next).not.toMatch(/before any other command|only after that/);
+    // Only for what it makes from their message: nobody else is told, and no item of its own.
+    expect(await make('Another', '--as', 'sol')).not.toContain('Next,');
+    expect(await make('One of a worker', '--as', 'vega')).not.toContain('Next,');
+  });
+
   it('refuses anyone the post while Otea holds it and runs no program', async () => {
     connect(false);
     const refused = await otea('say', 'Me too', '--as', 'sol');
