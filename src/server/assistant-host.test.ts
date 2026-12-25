@@ -2295,7 +2295,7 @@ describe('the assistant Otea holds', () => {
         handed()
           .split('\n')
           .find((each) => each.startsWith(`  ${id} «`));
-      expect(line()).toMatch(/no agent has taken it yet, one may be on its way .* \d+ s ago/);
+      expect(line()).toMatch(/an agent may be on its way .* \d+ s ago/);
       await answer('It is starting.');
 
       claimItem(project, { id, actor: { kind: 'agent', name: 'bea' } }, clock);
