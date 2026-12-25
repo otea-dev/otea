@@ -1,8 +1,7 @@
-import type { ReactNode } from 'react';
 import { typeOfItem, useApp } from '../app/context.tsx';
 import { projectPage } from '../base.ts';
-import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
-import { agentOf, askingAgent, type TocaSection, tocaSection } from '../derive/toca.ts';
+import { useBoards } from '../board-studio/home/boards-store.ts';
+import { type TocaSection, tocaSection } from '../derive/toca.ts';
 import { whenText } from '../derive/when.ts';
 import { listOf, t, tx } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
@@ -25,7 +24,7 @@ import {
 } from '../projects.ts';
 import { hablarHash } from '../selection.ts';
 import type { Item, ProjectOverview } from '../types.ts';
-import { OffRow, rowCall } from '../views/toca/blocks.tsx';
+import { callSub, OffRow, rowCall, tocaContext } from '../views/toca/blocks.tsx';
 import { dayLine } from '../views/toca/TocaView.tsx';
 
 // Te espera (#/projects, SPEC §10.4, mock:1494-1502, 1776-1784): what waits for you in every
@@ -34,46 +33,16 @@ import { dayLine } from '../views/toca/TocaView.tsx';
 
 const WAITS: readonly TocaSection[] = ['atasco', 'preguntas', 'revisiones', 'propios'];
 
-function action(
-  sec: Exclude<TocaSection, 'propios'>,
-  agent: string | null,
-): { a: string; sub: ReactNode } {
-  const who = agent ? <b>{agent}</b> : '—';
-  if (sec === 'atasco')
-    return { a: t('projects.act.atasco'), sub: tx('projects.sub.holds', { agent: who }) };
-  if (sec === 'preguntas')
-    return { a: t('projects.act.preguntas'), sub: tx('projects.sub.asks', { agent: who }) };
-  return {
-    a: t('projects.act.revisiones'),
-    sub: agent ? tx('projects.sub.hands', { agent: who }) : '',
-  };
-}
-
-// Your own step says who takes it after you, as Te toca does: never who opened it.
-function ownStep(it: Item, ctx: Parameters<typeof rowCall>[2]): { a: string; sub: ReactNode } {
-  const call = rowCall(it, 'propios', ctx);
-  return {
-    a: call.act,
-    sub: call.sub.agent
-      ? tx(call.sub.key as 'toca.sub.then', { agent: <b>{call.sub.agent}</b> })
-      : t(call.sub.key as 'toca.sub.thenAgent'),
-  };
-}
-
 // The rows of the project this server shows: what waits for you, the one waiting longest first.
 export function hereBlocks(
   app: Pick<
     ReturnType<typeof useApp>,
     'all' | 'now' | 'feed' | 'collectionOf' | 'route' | 'pending'
-  >,
+  > &
+    Partial<Pick<ReturnType<typeof useApp>, 'agents'>>,
   name: string,
 ): LaneBlock[] {
-  const ctx = {
-    now: app.now,
-    feed: app.feed,
-    types: (it: Item) => typeOfItem(it, app.collectionOf),
-    onBoard: (it: Item) => onPublishedBoard(it.collection),
-  };
+  const ctx = tocaContext(app);
   const rows = app.all
     .map((it) => ({ it, sec: tocaSection(it, ctx) }))
     .filter((r): r is { it: Item; sec: TocaSection } => !!r.sec && WAITS.includes(r.sec))
@@ -93,9 +62,9 @@ export function hereBlocks(
     blocks.push({ kind: 'empty', key: `empty:p:${name}`, content: t('projects.emptyHere') });
   for (const { it, sec } of rows) {
     const when = whenText(it, app.now);
-    const asker = sec === 'preguntas' ? askingAgent(it, app.feed) : null;
-    const { a, sub } =
-      sec === 'propios' ? ownStep(it, ctx) : action(sec, asker ?? agentOf(it, app.feed));
+    const call = rowCall(it, sec, ctx);
+    const a = call.act;
+    const sub = callSub(call);
     const state = stateWord(typeOfItem(it, app.collectionOf), it.state);
     blocks.push({
       kind: 'row',
@@ -272,6 +241,8 @@ export function AcrossAgents({ projects }: { projects: readonly ProjectOverview[
 
 export function ProjectsInbox() {
   const app = useApp();
+  // The boards, read as Te toca reads them: where a step of yours leads.
+  useBoards(app.version);
   const name = app.project?.name ?? '';
   const projects = app.projects ?? [];
   const others = projects.filter((p) => !p.current);

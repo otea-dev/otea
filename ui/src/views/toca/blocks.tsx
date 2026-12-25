@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
 import { postEscalationDismiss } from '../../api.ts';
@@ -594,9 +595,7 @@ function TocaRow({
       <div className={sec === 'atasco' ? 'a warn' : 'a'} data-leaf="">
         {call.act}
         <small>
-          {call.sub.agent
-            ? tx(call.sub.key as 'toca.sub.holds', { agent: <b>{call.sub.agent}</b> })
-            : t(call.sub.key as 'toca.sub.yourTurn')}
+          {callSub(call)}
           {prof ? (
             <>
               {' '}
@@ -762,14 +761,12 @@ function unverifiedBlocks(
   ];
 }
 
-export function tocaBlocks(
-  app: TocaApp,
-  atasco: boolean,
-  o: { onTriage?: () => void; phone?: TocaPhone } = {},
-): LaneBlock[] {
-  const phone = atasco ? undefined : o.phone;
+// What every list of what waits for you reads a row with, so no two of them say it differently.
+export function tocaContext(
+  app: Pick<TocaApp, 'all' | 'now' | 'feed' | 'collectionOf' | 'agents'>,
+): TocaContext {
   const listed = new Map(app.all.map((it) => [it.id, it]));
-  const ctx: TocaContext = {
+  return {
     now: app.now,
     feed: app.feed,
     types: (it: Item) => typeOfItem(it, app.collectionOf),
@@ -781,6 +778,22 @@ export function tocaBlocks(
       return def ? boardThen(def, it) : undefined;
     },
   };
+}
+
+// The small line under what a row asks of you, its agent in bold.
+export function callSub(call: RowCall): ReactNode {
+  return call.sub.agent
+    ? tx(call.sub.key as 'toca.sub.holds', { agent: <b>{call.sub.agent}</b> })
+    : t(call.sub.key as 'toca.sub.yourTurn');
+}
+
+export function tocaBlocks(
+  app: TocaApp,
+  atasco: boolean,
+  o: { onTriage?: () => void; phone?: TocaPhone } = {},
+): LaneBlock[] {
+  const phone = atasco ? undefined : o.phone;
+  const ctx = tocaContext(app);
   const by = new Map<TocaSection, Item[]>();
   for (const it of app.all) {
     const s = tocaSection(it, ctx);
@@ -891,7 +904,7 @@ export function tocaBlocks(
           <OffRow
             entry={entry}
             now={app.now}
-            aboutTitle={entry.about === undefined ? undefined : listed.get(entry.about)?.title}
+            aboutTitle={entry.about === undefined ? undefined : ctx.find?.(entry.about)?.title}
           />
         ),
       });

@@ -280,6 +280,35 @@ describe('Te espera', () => {
     expect(blocks.filter((b) => b.kind === 'row').map((b) => b.key)).toEqual(['ERR-1', 'ERR-2']);
   });
 
+  it('says of a row what Te toca says of it: who handed it in, and that nobody holds it', () => {
+    setLanguage('es');
+    const gone = item({
+      id: 'ERR-5',
+      title: 'El puente se cae',
+      state: 'fixing',
+      turn: 'agent',
+      expiredLease: { holder: 'quill', expiresAt: ago(30), gone: true },
+    });
+    const advised: FeedEvent[] = [
+      moved('ERR-1', 'verify', agent('quill'), { reason: 'Ya cruzan.' }),
+      { id: 902, itemId: 'ERR-1', type: 'noted', actor: agent('ada'), at: ago(5), data: {} },
+    ];
+    const blocks = hereBlocks(
+      fakeApp({ all: [items[0] as (typeof items)[0], gone], feed: advised }),
+      'Hollowmere',
+    );
+    const text = (key: string) =>
+      renderToStaticMarkup(
+        createElement(
+          'div',
+          null,
+          (blocks.find((b) => b.kind === 'row' && b.key === key) as { content: ReactNode }).content,
+        ),
+      );
+    expect(text('ERR-1')).toContain('entrega <b>quill</b>');
+    expect(text('ERR-5')).toContain('no lo tiene nadie');
+  });
+
   it('says who takes your own step next, never that you opened it', () => {
     setLanguage('es');
     const own = item({
