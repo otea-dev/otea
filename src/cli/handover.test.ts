@@ -6,9 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { postPersonMessage } from '../app/conversation.ts';
 import { endProcess, waitBeat } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
+import { restartItem } from '../app/restart.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { COMMANDS } from './commands.ts';
 import { type Cli, cliAt, declareProfiles, seedOnce, type TempRepo } from './testing.ts';
+
+const HUMAN = { kind: 'human', name: 'human' } as const;
 
 // The handover tells the facts (0.33, part A). A worker may not read the conversation, so show and
 // next give it the person's words of the turn its item came from, themselves. An item another agent
@@ -95,14 +98,15 @@ describe('the handover to a worker', () => {
       const sent = person(words);
       person('unrelated: also think about the logo');
       const id = await create('Blue header', '--from-message', String(sent.id));
-      person('and the footer too', sent.id);
+      // A later message is a turn of its own, even as a reply: the item did not come from it.
+      person('and another thing entirely', sent.id);
 
       for (const out of [
         (await ok('show', id, '--as', 'quill')).out,
         (await ok('next', '--claim', '--as', 'quill')).out,
       ]) {
         expect(out).toContain('  Make the header blue.\n    Keep otea wait --since 3 as it is');
-        expect(out).toContain('and the footer too');
+        expect(out).not.toContain('another thing');
         expect(out).not.toContain('logo');
         expect(out).not.toContain('otea conversation');
       }
@@ -223,6 +227,19 @@ describe('the handover to a worker', () => {
 
       expect(claim.out).toMatch(
         new RegExp(`Held before by quill, ${UTC} to ${UTC}; ended: its lease ran out\\.`),
+      );
+    });
+
+    it('says the person freed it', async () => {
+      const id = await create('Blue header');
+      await ok('claim', id, '--ttl', '1s', '--as', 'quill');
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      inProject((project) => restartItem(project, { id, actor: HUMAN, channel: 'ui' }));
+
+      const claim = await ok('claim', id, '--as', 'wren');
+
+      expect(claim.out).toMatch(
+        /Held before by quill, .+; ended: the person put it back in the queue\./,
       );
     });
 

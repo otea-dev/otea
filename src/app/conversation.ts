@@ -1528,19 +1528,71 @@ export function turnsOfItem(ctx: Context, item: string): FromMessage[] {
   });
 }
 
-// What show and next say of where an item came from, or nothing.
+const turnLabel = ({ id, kind }: FromMessage) =>
+  `message ${id}${kind === null ? '' : ` (${kind})`}`;
+
+// Where the worker finds the files of the turns: the item's own evidence, with the path to open each.
+function sentFiles(turns: readonly FromMessage[]): string {
+  const files = turns.reduce((sum, { files: n }) => sum + (n ?? 0), 0);
+  return files === 0
+    ? ''
+    : `${files} file${files === 1 ? '' : 's'} the person sent ${files === 1 ? 'is' : 'are'} attached to this item as evidence: open ${files === 1 ? 'it' : 'them'} from the paths listed under Evidence.`;
+}
+
+// What the assistant is told of where an item came from, or nothing: the first line of each turn and
+// the command that reads it.
 export function fromMessageLine(turns: readonly FromMessage[]): string | undefined {
   if (turns.length === 0) return undefined;
-  const said = turns.map(
-    (turn) => `message ${turn.id}${turn.kind === null ? '' : ` (${turn.kind})`}: "${turn.snippet}"`,
-  );
-  const files = turns.reduce((sum, { files: n }) => sum + (n ?? 0), 0);
-  // Where the worker finds them: the item's own evidence, with the path to open each.
-  const sent =
-    files === 0
+  const said = turns.map((turn) => `${turnLabel(turn)}: "${turn.snippet}"`);
+  const sent = sentFiles(turns);
+  return `Asked in the conversation, ${said.join('; ')}. Read the turn with otea conversation --since ${Math.max(0, (turns[0]?.id ?? 1) - 1)}.${sent && ` ${sent}`}`;
+}
+
+// The most of the person's words a worker is given with an item, which it reads at every claim.
+export const ASKED_MAX_CHARS = 1500;
+
+// What a worker is told of where an item came from: a worker may not read the conversation, so it is
+// given the person's own words of the turns the item came from (and no other), as typed. Past `max`
+// characters they are cut and said to be, with `rest`, the command that gives the whole.
+export function fromMessageWords(
+  ctx: Context,
+  turns: readonly FromMessage[],
+  { max, rest }: { max: number; rest: string },
+): { line: string; turns: FromMessage[] } | undefined {
+  if (turns.length === 0) return undefined;
+  let room = max;
+  let total = 0;
+  // A person's message begins its own turn (store/conversation.ts), so their words of a turn are
+  // the message that began it; a turn an agent began holds none of theirs.
+  const told = turns.map((turn) => {
+    const text = turn.author === 'person' ? (selectMessage(ctx.db, turn.id)?.text ?? '') : '';
+    if (text === '') return turn;
+    total += text.length;
+    if (room <= 0) return { ...turn, words: '…' };
+    // Never half of a character that takes two.
+    const words = text.length <= room ? text : `${text.slice(0, room).replace(/\p{Cs}$/u, '')}…`;
+    room -= text.length;
+    return { ...turn, words };
+  });
+  const cut =
+    total <= max
       ? ''
-      : ` ${files} file${files === 1 ? '' : 's'} the person sent ${files === 1 ? 'is' : 'are'} attached to this item as evidence: open ${files === 1 ? 'it' : 'them'} from the paths listed under Evidence.`;
-  return `Asked in the conversation, ${said.join('; ')}. Read the turn with otea conversation --since ${Math.max(0, (turns[0]?.id ?? 1) - 1)}.${sent}`;
+      : `(The person's words are cut at ${max} of ${total} characters; all of it: ${rest}).`;
+  const sent = sentFiles(turns);
+  if (told.every(({ words }) => words?.includes('\n') !== true)) {
+    const said = told.map((turn) => `${turnLabel(turn)}: "${turn.words ?? turn.snippet}"`);
+    const line = `Asked in the conversation, ${said.join('; ')}.`;
+    return { line: [line, cut, sent].filter(Boolean).join(' '), turns: told };
+  }
+  const blocks = told.flatMap((turn) =>
+    turn.words === undefined
+      ? [`${turnLabel(turn)}: "${turn.snippet}"`]
+      : [`[${turnLabel(turn)}]`, ...turn.words.split('\n').map((line) => `  ${line}`)],
+  );
+  const line = ["Asked in the conversation, in the person's words:", ...blocks, cut, sent]
+    .filter(Boolean)
+    .join('\n');
+  return { line, turns: told };
 }
 
 // The consultations, newest last: each a question and its answer. A search keeps those whose words

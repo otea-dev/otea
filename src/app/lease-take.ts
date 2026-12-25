@@ -71,7 +71,10 @@ export function takeItem(
     // told from one that recorded nothing.
     const data = {
       ...lease,
-      ...(previous ? { previous, ...(ended ? { cause: 'ended' } : {}) } : {}),
+      // A lease taken over after it ran out says when it did: the handover says until when.
+      ...(previous
+        ? { previous, ...(ended ? { cause: 'ended' } : { ranOut: item.lease?.expiresAt }) }
+        : {}),
       ...(baseTipsOf ? { baseTips: baseTipsOf(item) } : {}),
     };
     appendEvent(db, { itemId: item.id, type: 'claimed', actor, at, data });
