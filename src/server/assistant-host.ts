@@ -13,6 +13,7 @@ import {
   retakeAssistantWake,
   returnAssistantWake,
   startAssistantWait,
+  startWake,
   wakeNews,
 } from '../app/assistant.ts';
 import { directChoice, recordDirectChoice } from '../app/assistant-consent.ts';
@@ -176,6 +177,9 @@ export class AssistantHost {
   private held: AssistantWake | undefined;
   // A turn let go that is handed again from here: one that ran a command, or one of its own.
   private resume: AssistantWake | 'own' | undefined;
+  // The items its answers asked to have an agent started for, not handed over yet. Not kept: what a
+  // server that ends leaves is told by the unheard rule.
+  private readonly toStart = new Set<string>();
   // Let go in a row, the news of those, and whether the next message of the person's is told.
   private cutsInRow = 0;
   private readonly cutNews = new Set<string>();
@@ -405,6 +409,7 @@ export class AssistantHost {
     this.usedAt = 0;
     this.held = undefined;
     this.restarting = false;
+    this.toStart.clear();
     this.asks.clear();
     this.finish(null, false);
     if (program !== undefined) endProcess(this.db, program);
@@ -437,7 +442,7 @@ export class AssistantHost {
     }
     const wake =
       this.held ??
-      (theirs ? undefined : this.resumed()) ??
+      (theirs ? undefined : (this.resumed() ?? this.askedStart())) ??
       assistantWake(this.deps.project, this.wait, this.clock, this.alive, false, (each) =>
         this.tooSoon(each),
       );
@@ -474,8 +479,22 @@ export class AssistantHost {
   private putOff(wake: AssistantWake): void {
     returnAssistantWake(this.db, wake);
     this.held = undefined;
-    // One already let go once is kept here, as it was. A batch of older turns is offered anew.
-    if (wake.kind !== 'older' && this.wasCut(wake)) this.resume = wake;
+    // One already let go once is kept here, as it was. A batch of older turns is offered anew, and
+    // a start it asked for is judged anew.
+    if (wake.start) this.wantStart(wake.items);
+    else if (wake.kind !== 'older' && this.wasCut(wake)) this.resume = wake;
+  }
+
+  private wantStart(ids: readonly string[] = []): void {
+    for (const id of ids) this.toStart.add(id);
+  }
+
+  // The start its answer asked for, if the items still wait with no agent coming.
+  private askedStart(): AssistantWake | undefined {
+    if (this.toStart.size === 0) return undefined;
+    const ids = new Set(this.toStart);
+    this.toStart.clear();
+    return startWake(this.deps.project, ids, this.clock, this.alive);
   }
 
   private wasCut(wake: AssistantWake): boolean {
@@ -529,7 +548,9 @@ export class AssistantHost {
     }
     // Its own command, in this turn or one let go before, may have taken the news off the list:
     // then only this server still has it.
-    if (wake.kind !== 'older' && all.some((news) => this.ranNews.has(news))) this.resume = wake;
+    if (wake.start) this.wantStart(wake.items);
+    else if (wake.kind !== 'older' && all.some((news) => this.ranNews.has(news)))
+      this.resume = wake;
   }
 
   private tooSoon(wake: AssistantWake): boolean {
@@ -972,6 +993,9 @@ export class AssistantHost {
     const { rest, text } = running.words.end();
     this.write(rest);
     const stopped = event.stopped || running.stopped;
+    const start = running.turn?.wake.start === true;
+    // A start they stopped is not told: the unheard rule brings it back after its grace.
+    if (start && stopped && running.turn) returnAssistantWake(this.db, running.turn.wake);
     let recorded: Recorded;
     try {
       recorded = this.keep(running, text, stopped);
@@ -990,6 +1014,9 @@ export class AssistantHost {
       void this.fail('silent');
       return;
     }
+    // Asked by the answer just kept, handed by the look that follows. Not from the start itself,
+    // which would ask for itself again, nor from an answer they stopped.
+    if (!start && !stopped) this.wantStart(recorded.start);
     changeLink(this.db, { state: 'ready', activeAt: this.clock() });
     this.deps.changed();
     this.usage();
@@ -1014,7 +1041,8 @@ export class AssistantHost {
       wake: turn?.wake ?? { kind: 'landed', text: '' },
       answers: turn?.answers ?? [],
       text,
-      aside: words.line,
+      // A start says nothing when it went well: the line before its command is not an answer.
+      aside: turn?.wake.start ? undefined : words.line,
       stopped,
       after,
     });
@@ -1126,6 +1154,7 @@ export class AssistantHost {
     this.cutNews.clear();
     this.ranNews.clear();
     this.wentFirst = false;
+    this.toStart.clear();
   }
 
   // ---- what the person does ----

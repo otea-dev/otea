@@ -191,6 +191,8 @@ export type Recorded = {
   dropped: string[];
   // `aside` is in the words kept.
   aside?: true;
+  // The items it asked to have an agent started for (`@otea start`).
+  start?: string[];
 };
 
 const answered = (message: Message | undefined): boolean =>
@@ -204,12 +206,14 @@ export function recordAnswer(
   const dropped = [...lines.dropped];
   const person = wake.kind === 'person_message';
   const refs = wake.ref === undefined ? [] : [wake.ref];
+  const asked = lines.start?.length === 0 ? lines.links : lines.start;
+  const start = asked === undefined || asked.length === 0 ? {} : { start: asked };
   // A card it posted while it ran, with no words of its own, is its answer.
   const card = words === '' && person ? selectCardAfter(project.db, after) : undefined;
   if (card !== undefined) {
     setAnsweredWith(project.db, answers, card);
     ackAssistantReturns(project.db, name, undefined, refs);
-    return { message: card, silent: false, dropped };
+    return { message: card, silent: false, dropped, ...start };
   }
   const shown = [words, aside].filter(Boolean).join('\n\n');
   if (shown === '' || (lines.nothing && !person)) {
@@ -220,14 +224,14 @@ export function recordAnswer(
       !stopped && person && !answers.every((id) => answered(selectMessage(project.db, id)));
     // It read what woke it and chose to say nothing; an escalation stays open for the person.
     if (!silent && !person) ackAssistantReturns(project.db, name);
-    return { message: null, silent, dropped };
+    return { message: null, silent, dropped, ...(silent ? {} : start) };
   }
   const said = record(project, name, shown, lines, answers, dropped);
   if (stopped) setStopped(project.db, [said.id]);
   if (answers.length > 1) setAnsweredWith(project.db, answers.slice(0, -1), said.id);
   ackAssistantReturns(project.db, name, undefined, [...said.links, ...refs]);
   settleAssistantTold(project.db, name, said.links);
-  return { message: said.id, silent: false, dropped, ...(aside ? { aside: true } : {}) };
+  return { message: said.id, silent: false, dropped, ...start, ...(aside ? { aside: true } : {}) };
 }
 
 function record(

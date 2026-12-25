@@ -11,6 +11,9 @@ export type OteaLines = {
   options: string[];
   // It asked to record nothing.
   nothing: boolean;
+  // It asked Otea to hand it the start of an agent for these items; with none named, for those the
+  // answer links.
+  start?: string[];
   // Lines it got wrong: dropped, and told back to it.
   dropped: string[];
 };
@@ -113,10 +116,12 @@ export function readLines(found: readonly string[]): OteaLines {
     const value = rest.trim();
     if (word === 'nothing' && value === '') read.nothing = true;
     else if ((word === 'request' || word === 'consultation') && value === '') read.kind = word;
-    else if (word === 'links') {
+    else if (word === 'links' || word === 'start') {
       const ids = value.split(/[\s,]+/).filter((id) => id !== '');
-      if (ids.length > 0 && ids.every((id) => ITEM.test(id))) read.links.push(...ids);
-      else read.dropped.push(line);
+      if ((word === 'links' && ids.length === 0) || !ids.every((id) => ITEM.test(id)))
+        read.dropped.push(line);
+      else if (word === 'links') read.links.push(...ids);
+      else read.start = [...(read.start ?? []), ...ids];
     } else if (word === 'topic') {
       const named = /^new:\s*(.+)$/.exec(value)?.[1];
       if (named !== undefined) read.newTopics.push(named.trim());

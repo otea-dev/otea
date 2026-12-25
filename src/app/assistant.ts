@@ -51,6 +51,7 @@ import {
 import { joinTransaction } from '../store/database.ts';
 import { unmarkOffered } from '../store/older.ts';
 import { hasClaimed, selectListener, selectListenerProcesses } from '../store/queries.ts';
+import { assistantAgents } from './assistant-agents.ts';
 import { isDirect, type LinkRecord, linkRecord } from './assistant-link.ts';
 import type { Context } from './context.ts';
 import { draftRequestOf } from './draft-request.ts';
@@ -59,7 +60,7 @@ import { viewingText } from './message-context.ts';
 import { boardRoundOf, liveBoards } from './next.ts';
 import { olderWake } from './older.ts';
 import { type AgentPresence, listAgents, processAlive, runningProcesses } from './presence.ts';
-import { wakeScan } from './wake-hearing.ts';
+import { type UnheardItem, wakeScan } from './wake-hearing.ts';
 
 // The project's assistant (0.8): one agent with the role `assistant`, which talks with the person
 // and keeps the workers running. It waits with `otea wait --assistant`, which returns for what it
@@ -402,6 +403,8 @@ export type AssistantWake = {
   // The message of the person's brought back because it was read and has no answer (kind
   // person_message): it comes whole.
   owed?: number;
+  // An unheard wake the assistant's own answer asked for (startWake).
+  start?: true;
   text: string;
 };
 
@@ -554,26 +557,13 @@ const KEEP_PICKUPS_MS = 10 * 60_000;
 // What the assistant acked is kept this long, then pruned.
 const KEEP_ACKED_MS = 30 * 24 * 60 * 60_000;
 
-// Board work that stayed unheard for the grace, once per stretch (again, once, to a later wait if
-// the assistant did nothing). Nothing is scanned while a listener waits on the boards, and not more
-// often than SCAN_EVERY_MS.
-function unheardWake(
-  ctx: Context,
-  wait: AssistantWait,
-  now: Clock,
-  processes: (pid: number) => boolean,
-): AssistantWake | undefined {
-  const nowMs = Date.parse(now());
-  if (wait.scannedAt !== undefined && nowMs - wait.scannedAt < SCAN_EVERY_MS) return undefined;
-  wait.scannedAt = nowMs;
-  const known = selectStretches(ctx.db);
+// What waits for a worker nobody brings, by the judgement of the queue and the waiters that would
+// really wake for each item.
+function scanBoards(ctx: Context, now: Clock, processes: (pid: number) => boolean) {
   const agents = listAgents(ctx.db, now, processes);
-  // What waits for a worker nobody brings, by the judgement of the queue and the waiters that would
-  // really wake for each item; what held each item's wake back (who waits for it) is kept for
-  // whoever diagnoses a wake that did not come.
   const live = liveBoards(ctx);
   const holds = new Map(selectWakeHolds(ctx.db).map((hold) => [hold.item, hold]));
-  const { unheard, held, waiting } = wakeScan(
+  return wakeScan(
     ctx,
     agents,
     now,
@@ -588,6 +578,24 @@ function unheardWake(
     holds,
     new Map(selectPickups(ctx.db).map((pickup) => [pickup.item, pickup])),
   );
+}
+
+// Board work that stayed unheard for the grace, once per stretch (again, once, to a later wait if
+// the assistant did nothing). Nothing is scanned while a listener waits on the boards, and not more
+// often than SCAN_EVERY_MS.
+function unheardWake(
+  ctx: Context,
+  wait: AssistantWait,
+  now: Clock,
+  processes: (pid: number) => boolean,
+): AssistantWake | undefined {
+  const nowMs = Date.parse(now());
+  if (wait.scannedAt !== undefined && nowMs - wait.scannedAt < SCAN_EVERY_MS) return undefined;
+  wait.scannedAt = nowMs;
+  const known = selectStretches(ctx.db);
+  // What held each item's wake back (who waits for it) is kept for whoever diagnoses a wake that
+  // did not come.
+  const { unheard, held, waiting } = scanBoards(ctx, now, processes);
   replaceWakeHolds(ctx.db, held, now());
   prunePickups(ctx.db, new Date(nowMs - KEEP_PICKUPS_MS).toISOString());
   keepPickupsOf(ctx.db, waiting);
@@ -621,10 +629,49 @@ function unheardWake(
   }
   if (told.length === 0) return undefined;
   const found = told.flatMap((key) => unheard.get(key) ?? []);
-  const marks = {
-    signals: [],
-    stretches: told.map((key) => ({ key, was: known.get(key)?.toldAt ?? null })),
-  };
+  return launchWake(
+    found,
+    told.map((key) => ({ key, was: known.get(key)?.toldAt ?? null })),
+  );
+}
+
+// What the start an answer asked for says, after what waits.
+const ASKED =
+  'Otea hands you this because your answer asked for it (`@otea start`). Start it now, then write only `@otea nothing`: they see on each item who takes it. Write words only if no agent could be started, naming what still waits. Never beside a worker of yours still going on that board.';
+
+// The start the program Otea holds asked for in its answer (`@otea start`): handed at once, with no
+// grace, for those of the named items the unheard rule's own judgement finds with no worker coming,
+// and only where the person lets the assistant start agents. Told as that rule tells it, so it is
+// not told twice, and put back the same way (returnAssistantWake), so that the rule covers a start
+// that did not happen.
+export function startWake(
+  ctx: Context,
+  ids: ReadonlySet<string>,
+  now: Clock = systemClock,
+  processes: (pid: number) => boolean = processAlive,
+): AssistantWake | undefined {
+  if (assistantAgents(ctx) !== 'yes') return undefined;
+  const at = now();
+  const known = selectStretches(ctx.db);
+  const told: { key: string; was: string | null; item: UnheardItem }[] = [];
+  for (const [key, item] of scanBoards(ctx, now, processes).unheard) {
+    if (!ids.has(item.id)) continue;
+    const was = known.get(key)?.toldAt ?? null;
+    if (!known.has(key)) insertStretch(ctx.db, key, Date.parse(at));
+    if (tellStretch(ctx.db, key, was, at)) told.push({ key, was, item });
+  }
+  if (told.length === 0) return undefined;
+  const wake = launchWake(
+    told.map(({ item }) => item),
+    told.map(({ key, was }) => ({ key, was })),
+  );
+  wake.start = true;
+  wake.text = `${wake.text} ${ASKED}`;
+  return wake;
+}
+
+// The wake that says which items wait for an agent and asks to launch one, marked as told.
+function launchWake(found: readonly UnheardItem[], stretches: Marks['stretches']): AssistantWake {
   const items = [...new Set(found.map(({ id }) => id))];
   const boards = [...new Set(found.map(({ board }) => board))];
   const unclaimed = [
@@ -669,7 +716,7 @@ function unheardWake(
         ? `${waits} ${advice}`
         : `${rest.length === 0 ? said.join(' ') : `${said.join(' ')} ${waits}`} ${advice}`,
   };
-  marked.set(wake, marks);
+  marked.set(wake, { signals: [], stretches });
   return wake;
 }
 
