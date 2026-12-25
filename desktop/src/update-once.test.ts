@@ -64,6 +64,21 @@ const newest = (said: Restart[]) =>
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+describe('a download nobody tapped for', () => {
+  it('says how far it is, whole numbers and each one once', async () => {
+    const far: number[] = [];
+    const r = rig(undefined, { onProgress: (percent) => void far.push(percent) });
+    await settle();
+    r.feed.publish('0.20.0');
+    const release = r.feed.holdDownloads();
+    await r.tick();
+    for (const percent of [10.2, 10.7, 40, 90]) r.feed.progress(percent);
+    release();
+    expect(far).toEqual([1, 10, 40, 90]);
+    expect(r.said).toEqual([]);
+  });
+});
+
 describe('a restart nobody sees coming never happens', () => {
   it('asks before restarting into the newer one it downloaded; a no leaves it ready', async () => {
     const asked: string[] = [];

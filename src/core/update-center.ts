@@ -91,7 +91,7 @@ export type UpdateView = {
   // one, downloading the newer one it found (`next`), asking the page whether to restart now that it
   // is here (`confirm`), or finishing the terminal's otea.
   restarting?: 'checking' | 'newer' | 'confirm' | 'waiting';
-  // How far the newer download is, 0 to 100.
+  // How far the download under way is, 0 to 100 (the one a tap waits for, or an ordinary one).
   percent?: number;
   // Only in the answer to `told`: this call was the one that told it (the other tabs say nothing).
   claimed?: boolean;
@@ -159,6 +159,7 @@ export class UpdateCenter {
   private notes: NotesView = { state: 'loading' };
   private earlier: Earlier | undefined;
   private restart: RestartSay | undefined;
+  private far: number | undefined;
   private memory: Memory;
   private readonly now: NotesView;
   private readonly updated: { from?: string } | undefined;
@@ -198,6 +199,7 @@ export class UpdateCenter {
 
   view(): UpdateView {
     const { next } = this;
+    const percent = this.restart?.state === 'newer' ? this.restart.percent : this.far;
     return {
       phase: this.phase,
       current: this.o.current,
@@ -214,9 +216,7 @@ export class UpdateCenter {
         : this.restart
           ? { restarting: this.restart.state }
           : {}),
-      ...(this.restart?.state === 'newer' && this.restart.percent !== undefined
-        ? { percent: this.restart.percent }
-        : {}),
+      ...(percent === undefined ? {} : { percent }),
       ...(this.canLook_ ? { look: true as const } : {}),
       ...(this.isLooking ? { looking: true as const } : {}),
       ...(this.failed ? { lookFailed: true as const } : {}),
@@ -246,6 +246,7 @@ export class UpdateCenter {
   set(phase: Phase, next?: string): void {
     const again = next !== undefined && next === this.next;
     this.phase = phase;
+    this.far = undefined;
     if (next !== undefined) this.next = next;
     if (phase === 'none') this.next = undefined;
     // Its words are asked for when it is new, and again when it is seen again with them missing.
@@ -259,6 +260,14 @@ export class UpdateCenter {
       }
     } else if (next !== undefined && (!again || this.notes.state === 'missing'))
       this.askWords(next);
+    this.emit();
+  }
+
+  // How far the download under way is: a download that says nothing looks stuck. Every step (`set`)
+  // forgets it.
+  progress(percent: number): void {
+    if (this.phase !== 'downloading') return;
+    this.far = percent;
     this.emit();
   }
 

@@ -190,9 +190,16 @@ describe('each state of the update, in each place', () => {
     },
   );
 
-  it('available and downloading say it is on its way; failed says so briefly', async () => {
+  it('downloading says which version and how far it is; failed says so briefly', async () => {
     await desk(view({ phase: 'downloading' }));
-    expect(line()).toContain('on its way');
+    expect(line()).toContain('Downloading version 0.12.0…');
+    expect(line()).not.toContain('%');
+    page?.unmount();
+    resetUpdate();
+    await desk(view({ phase: 'downloading', percent: 42 }));
+    expect(line()).toContain('42%');
+    // A reader hears that it downloads once, not a hundred numbers.
+    expect(document.querySelector('.ver-state')?.textContent).not.toContain('42');
     page?.unmount();
     resetUpdate();
     await desk(view({ phase: 'failed', next: undefined }));
@@ -204,7 +211,7 @@ describe('each state of the update, in each place', () => {
   it.each([
     ['none', 'This is the latest version'],
     ['failed', 'Could not look for a new version'],
-    ['downloading', 'a new version is on its way'],
+    ['downloading', 'Downloading version 0.12.0…'],
     ['ready', 'There is a new version: 0.12.0'],
     ['link', 'There is a new version: 0.12.0'],
   ])('%s: the version stands once, with its state beside it', async (phase, said) => {

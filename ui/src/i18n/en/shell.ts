@@ -138,7 +138,6 @@ export const shell = {
   'update.cfg.ready': 'it is downloaded and ready',
   'update.cfg.link': 'this app cannot install it itself: download it',
   'update.cfg.npm': 'it is out on npm',
-  'update.cfg.fetching': 'a new version is on its way',
   'update.cfg.latest': 'This is the latest version',
   'update.cfg.failed': 'Could not look for a new version.',
   'update.look.again': 'You can try again.',

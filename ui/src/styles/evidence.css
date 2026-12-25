@@ -678,6 +678,13 @@
   color: var(--ink-2);
 }
 
+/* The words that changed inside a changed line. */
+.ev-line mark {
+  border-radius: 3px;
+  background: color-mix(in oklch, currentColor 26%, transparent);
+  color: inherit;
+}
+
 /* The line numbers stay put while a long line scrolls sideways. */
 .ev-gutter {
   position: sticky;

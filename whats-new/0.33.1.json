@@ -1,0 +1,40 @@
+{
+  "version": "0.33.1",
+  "date": "2026-12-25",
+  "en": {
+    "title": "Small things that looked wrong",
+    "news": [
+      {
+        "title": "See exactly what changed",
+        "text": "The changes of a file opened from an item mark the words that changed inside each line, as the review reader already did."
+      },
+      {
+        "title": "A download that says how far it is",
+        "text": "While the app downloads a new version, Settings says which one and its percentage, not only a grey button."
+      }
+    ],
+    "fixes": [
+      "The conversation no longer says «thinking» about an old message once a later one was answered.",
+      "The installed phone app asks for a dark navigation bar; Android applies it when Chrome updates the app.",
+      "The empty notes panel of the reader has its margin."
+    ]
+  },
+  "es": {
+    "title": "Detalles que se veían mal",
+    "news": [
+      {
+        "title": "Ver exactamente qué cambió",
+        "text": "Los cambios de un archivo abierto desde un ítem marcan las palabras que cambiaron dentro de cada línea, como ya hacía el lector de la revisión."
+      },
+      {
+        "title": "Una descarga que dice cuánto lleva",
+        "text": "Mientras la app descarga una versión nueva, Configuración dice cuál es y su porcentaje, no solo un botón gris."
+      }
+    ],
+    "fixes": [
+      "La conversación ya no dice «pensando» por un mensaje viejo si ya se respondió uno posterior.",
+      "La app del teléfono pide una barra de navegación oscura; Android la aplica cuando Chrome actualiza la app.",
+      "El panel de notas vacío del lector tiene su margen."
+    ]
+  }
+}

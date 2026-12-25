@@ -63,6 +63,8 @@ export type UpdateOptions = {
   // Where the work stands, for the window to say (update-state.ts): the page never says an update is
   // ready before it is.
   onPhase?(phase: Phase, version?: string): void;
+  // How far the download under way is, 0 to 100: whole numbers, each once.
+  onProgress?(percent: number): void;
   // What «Restart and update» is doing before it restarts; undefined once it is not.
   onRestart?(restart: Restart | undefined): void;
   // That tap found a newer one: once for each tap.
@@ -175,6 +177,7 @@ export function startUpdates(options: UpdateOptions): UpdateFlow {
         const whole = Math.max(0, Math.min(100, Math.floor(percent)));
         if (fetching !== mine || mine.percent === whole) return;
         mine.percent = whole;
+        options.onProgress?.(whole);
         sayNewer();
       });
     } catch (error) {
