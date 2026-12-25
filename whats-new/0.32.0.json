@@ -1,0 +1,54 @@
+{
+  "version": "0.32.0",
+  "date": "2026-12-25",
+  "en": {
+    "title": "A chat that keeps up with you",
+    "news": [
+      {
+        "title": "What you write is there at once",
+        "text": "Your message stands in the conversation as you send it, always above its answer. Write while the assistant is still answering and yours waits below. If it cannot be sent, your words come back to the box."
+      },
+      {
+        "title": "The assistant begins to talk sooner",
+        "text": "Connected directly, it says what it is going to do before it does it, starts a new session with nothing to look up, and leaves a task of its own to answer you."
+      },
+      {
+        "title": "Long conversations stay light",
+        "text": "Words are drawn as they arrive, also with hundreds of messages, and the page stays still while you read further up."
+      },
+      {
+        "title": "Fewer item cards",
+        "text": "The chat shows two cards of what was made or changed and folds the rest behind one button. Items that are only mentioned stand in one quiet line."
+      }
+    ],
+    "fixes": [
+      "With earlier messages loaded, a new answer no longer takes two messages out of the middle of the conversation.",
+      "On Windows, a wait ends when the session that started it has closed, also if another program was given its process number."
+    ]
+  },
+  "es": {
+    "title": "Un chat que te sigue el ritmo",
+    "news": [
+      {
+        "title": "Lo que escribes aparece al instante",
+        "text": "Tu mensaje queda en la conversación apenas lo envías, siempre encima de su respuesta. Si escribes mientras el asistente responde, el tuyo espera debajo. Si no se pudo enviar, tus palabras vuelven a la caja."
+      },
+      {
+        "title": "El asistente empieza a hablar antes",
+        "text": "Con la conexión directa, te dice qué va a hacer antes de hacerlo, empieza una sesión nueva sin tener que buscar nada y deja una tarea suya para responderte."
+      },
+      {
+        "title": "Las conversaciones largas van ligeras",
+        "text": "Las palabras se dibujan a medida que llegan, también con cientos de mensajes, y la página no se mueve mientras lees más arriba."
+      },
+      {
+        "title": "Menos fichas de ítems",
+        "text": "El chat muestra dos fichas de lo que se creó o cambió y pliega el resto en un botón. Los ítems que solo se mencionan quedan en una línea discreta."
+      }
+    ],
+    "fixes": [
+      "Con mensajes anteriores cargados, una respuesta nueva ya no quita dos mensajes del medio de la conversación.",
+      "En Windows, una espera termina cuando se cerró la sesión que la inició, también si otro programa recibió su número de proceso."
+    ]
+  }
+}
