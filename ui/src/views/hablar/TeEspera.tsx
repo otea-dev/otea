@@ -125,6 +125,9 @@ export type TeEsperaProps = {
   // A phone's page of up to 960 px (room.css): the rows come out over the thread, so the strip is
   // never open of itself.
   shortPage?: boolean;
+  // A note stands over the thread: one thing at a time takes the conversation's height, so the strip
+  // is one line until its head is tapped (its count and what waits stay in sight).
+  noted?: boolean;
   // What is open over the conversation's head (top-layer.ts): while it is the connection's steps the
   // list is shut, and opening the list makes it the layer, which shuts the steps.
   layer?: TopLayer;
@@ -296,6 +299,7 @@ export function TeEspera({
   away,
   compact = false,
   shortPage = false,
+  noted = false,
   layer = null,
   onLayer,
 }: TeEsperaProps) {
@@ -318,6 +322,7 @@ export function TeEspera({
   const roomy =
     !short &&
     !compact &&
+    !noted &&
     !(app.phone && shortPage) &&
     (!app.phone || entries.length + blocks.length <= PHONE_ROWS);
   // The connection's steps, while they are open, are the one thing open over the head.

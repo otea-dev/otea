@@ -23,6 +23,11 @@ export function guideTellsPhone(guide: GuideView | undefined): boolean {
 // What it promises is what the server says (`notices`): on the home network a phone reads, answers
 // and approves, and is never told that something waits.
 export function PhoneNote() {
+  return usePhoneNote();
+}
+
+// The note to show, or null where there is none to say.
+export function usePhoneNote() {
   const app = useApp();
   const put = usePhoneNoteAway();
   const asked = phoneStage(
