@@ -288,6 +288,46 @@ describe('the assistant text onboards a project with no boards of its own', () =
     },
   );
 
+  // What a trial with the real program showed it needed told: the answer before the launch, a note
+  // is no start, a question that reads alone, no second item, and words with no insides.
+  it.each(['en', 'es'] as const)(
+    'tells the program Otea holds how to answer a request and ask about it (%s)',
+    (lang) => {
+      const manual = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+      const direct = rolePrompt('assistant', lang, {
+        name: 'ana',
+        ownBoards: true,
+        direct: true,
+      });
+      const said =
+        lang === 'es'
+          ? [
+              /otra solo cuando cambie lo que haces/,
+              /escribe tu respuesta entera.*`@otea`.*y solo después inicia un agente/,
+              /«Anótalo» \(o «apúntalo»\) pide el ítem, no el trabajo: no inicies ningún agente/,
+              /una pregunta que diga por sí sola de qué trata/,
+              /ya tiene un ítem que hace lo que pido, dilo/,
+              /nada de las entrañas de Otea/,
+              /algo que pueda ver, nunca lo que hice yo/,
+            ]
+          : [
+              /another only when what you do changes/,
+              /write your whole answer.*`@otea`.*and only then start an agent/,
+              /«Note it down» \(or «write it down»\) asks for the item, not the work: start no agent/,
+              /a question that says by itself what it is about/,
+              /already has an item that does what I ask, say so/,
+              /nothing of Otea's insides/,
+              /something I can see is so, never what I did/,
+            ];
+      for (const rule of said) {
+        expect(direct).toMatch(rule);
+        expect(manual).not.toMatch(rule);
+      }
+      // One word about an agent it starts, in the answer itself, not a notice after it.
+      expect(direct).not.toMatch(/Each time you launch one, say so|Cada vez que lances uno, dilo/);
+    },
+  );
+
   // Otea started it and knows what it runs as: a new session runs nothing before its first word.
   it.each(['en', 'es'] as const)(
     'asks the program Otea holds to run nothing to begin (%s)',

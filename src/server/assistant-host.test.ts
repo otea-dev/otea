@@ -1858,6 +1858,63 @@ describe('the assistant Otea holds', () => {
     });
   });
 
+  describe('what the items already say, handed with the message', () => {
+    const made = (titles: string[]) => {
+      publishAs(project, creatures(), 'bcri', clock);
+      return titles.map(
+        (title) =>
+          createItem(
+            project,
+            {
+              collection: 'Criaturas',
+              title,
+              fields: { fdesc: 'Lenta' },
+              actor: { kind: 'human', name: 'fede' },
+            },
+            clock,
+          ).id,
+      );
+    };
+    const handed = () => agent().sent.at(-1)?.text ?? '';
+
+    it('says how each board stands and who is on what, when asked how things go', async () => {
+      await greeted();
+      const [frog, moth] = made(['The frog', 'The moth']) as [string, string];
+      claimItem(project, { id: frog, actor: { kind: 'agent', name: 'bea' } }, clock);
+      await post('¿Cómo viene todo?');
+
+      const stands = handed().slice(handed().indexOf('How it stands now:'));
+      expect(stands).toMatch(/Criaturas: 2 open/);
+      expect(stands).toContain(`${frog} «The frog»`);
+      expect(stands).toMatch(/worked by bea/);
+      expect(stands).not.toContain(`${moth} «The moth» (worked`);
+    });
+
+    it('does not say it for anything else', async () => {
+      await greeted();
+      made(['The frog']);
+      await post('Good morning');
+      expect(handed()).not.toContain('How it stands now:');
+    });
+
+    it('names the item that may already do what a request asks', async () => {
+      await greeted();
+      const [accents] = made(['Search ignores the accents', 'Draw the moth']) as [string, string];
+      await post('Note it down: the search should ignore accents');
+      expect(handed()).toContain(
+        `May already do what I ask: ${accents} «Search ignores the accents»`,
+      );
+      expect(handed()).not.toContain('Draw the moth');
+    });
+
+    it('names no item for words that only brush against one', async () => {
+      await greeted();
+      made(['Search ignores the accents']);
+      await post('Add a date filter to the search');
+      expect(handed()).not.toContain('May already do');
+    });
+  });
+
   it('keeps the later of two switches made at once', async () => {
     await greeted();
     await Promise.all([
