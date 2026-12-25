@@ -37,7 +37,7 @@ export function shownOf(text: string, seen: number): string {
   const part = text.slice(0, cut);
   if (marks(part, /^\s*```/gm) % 2 === 1) return part;
   const start = part.lastIndexOf('\n\n') + 1;
-  let tail = part.slice(start);
+  const tail = part.slice(start);
   if (/^\s*\|/.test(tail)) {
     const rows = tail.trim().split('\n').length;
     return rows < 3 ? part.slice(0, start) : part.slice(0, part.lastIndexOf('\n'));
