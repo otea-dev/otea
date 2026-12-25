@@ -122,6 +122,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* What it said it was about to do is read whole. */
+.hb-doing[data-said] {
+  align-items: flex-start;
+}
+.hb-doing[data-said] i {
+  margin-top: 7px;
+}
+.hb-doing[data-said] span {
+  white-space: normal;
+}
 .hb-doing code {
   font: 400 12.5px / 1.4 var(--mono);
 }

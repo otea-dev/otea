@@ -175,6 +175,8 @@ export type Answer = {
   answers: readonly number[];
   // All it wrote in the turn, the lines for Otea included.
   text: string;
+  // Said before a command and followed by nothing: kept, unless a card it posted takes its place.
+  aside?: string | undefined;
   stopped: boolean;
   // The last message there was when the turn began: what it posted since is of this turn.
   after: number;
@@ -187,6 +189,8 @@ export type Recorded = {
   silent: boolean;
   // What it asked for and could not be done, to tell it in its next turn.
   dropped: string[];
+  // `aside` is in the words kept.
+  aside?: true;
 };
 
 const answered = (message: Message | undefined): boolean =>
@@ -194,19 +198,20 @@ const answered = (message: Message | undefined): boolean =>
 
 export function recordAnswer(
   project: Project,
-  { name, wake, answers, text, stopped, after }: Answer,
+  { name, wake, answers, text, aside, stopped, after }: Answer,
 ): Recorded {
-  const { shown, lines } = splitAnswer(text);
+  const { shown: words, lines } = splitAnswer(text);
   const dropped = [...lines.dropped];
   const person = wake.kind === 'person_message';
   const refs = wake.ref === undefined ? [] : [wake.ref];
   // A card it posted while it ran, with no words of its own, is its answer.
-  const card = shown === '' && person ? selectCardAfter(project.db, after) : undefined;
+  const card = words === '' && person ? selectCardAfter(project.db, after) : undefined;
   if (card !== undefined) {
     setAnsweredWith(project.db, answers, card);
     ackAssistantReturns(project.db, name, undefined, refs);
     return { message: card, silent: false, dropped };
   }
+  const shown = [words, aside].filter(Boolean).join('\n\n');
   if (shown === '' || (lines.nothing && !person)) {
     // Nothing kept. One the person stopped before a word is done with: theirs are marked so.
     if (stopped) setStopped(project.db, answers);
@@ -222,7 +227,7 @@ export function recordAnswer(
   if (answers.length > 1) setAnsweredWith(project.db, answers.slice(0, -1), said.id);
   ackAssistantReturns(project.db, name, undefined, [...said.links, ...refs]);
   settleAssistantTold(project.db, name, said.links);
-  return { message: said.id, silent: false, dropped };
+  return { message: said.id, silent: false, dropped, ...(aside ? { aside: true } : {}) };
 }
 
 function record(

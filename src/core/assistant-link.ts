@@ -170,6 +170,9 @@ export type LiveTurn = {
   since: string;
   // What it wrote so far, without the lines that are for Otea.
   text: string;
+  // What it said it was about to do, just before a command: no part of `text`, shown where the
+  // command would be until words come.
+  line?: string;
   // What it is doing now with a tool, in the harness's words; absent when it is writing or thinking.
   doing?: string;
 };
@@ -177,6 +180,8 @@ export type LiveEvent =
   | { type: 'now'; turn: LiveTurn | null }
   | { type: 'begun'; turn: LiveTurn }
   | { type: 'text'; turn: string; text: string }
+  // The words as they are now: a `line` said before a command left them, or came back to them.
+  | { type: 'aside'; turn: string; text: string; line?: string }
   | { type: 'doing'; turn: string; doing: string | null }
   // `message`: the one recorded with its words; null when it said nothing.
   | { type: 'done'; turn: string; message: number | null; stopped?: boolean };

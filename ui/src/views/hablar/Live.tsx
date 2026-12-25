@@ -21,8 +21,16 @@ const AWAY_MS = 500;
 
 // How many letters of the turn's words are written. What the page had when the row appeared stands
 // written; reduced motion and a hidden page get everything at once. `over`: the turn has ended.
-function useWritten(text: string, over: boolean): number {
+// `line`: what is said beside them of the command under way.
+function useWritten(text: string, line: string | undefined, over: boolean): number {
   const [seen, setSeen] = useState(text.length);
+  const [was, setWas] = useState({ text, line });
+  if (was.text !== text || was.line !== line) {
+    setWas({ text, line });
+    // Words that left are not counted, and the line given back to them was read already.
+    const back = line === undefined && was.line !== undefined && text.endsWith(was.line);
+    if (back || seen > text.length) setSeen(text.length);
+  }
   const words = useRef(text);
   words.current = text;
   const ended = useRef(over);
@@ -46,7 +54,15 @@ function useWritten(text: string, over: boolean): number {
   return Math.min(seen, text.length);
 }
 
+// What it does now: what it said it was about to do, else the command in few words.
 function DoingLine({ turn }: { turn: LiveTurn }) {
+  if (turn.line !== undefined)
+    return (
+      <p className="hb-doing" data-said="">
+        <i aria-hidden="true" />
+        <span>{turn.line.replace(/\*\*/g, '')}</span>
+      </p>
+    );
   if (turn.doing === undefined)
     return turn.text === '' ? <p className="hb-doing">{t('hablar.thinking')}</p> : null;
   const { words, data } = doingOf(turn.doing);
@@ -77,7 +93,7 @@ function Writing({
 }) {
   const app = useApp();
   const when = useWhen();
-  const at = useWritten(turn.text, over !== undefined);
+  const at = useWritten(turn.text, turn.line, over !== undefined);
   const done = over !== undefined && at >= turn.text.length;
   const said = useRef(onWritten);
   said.current = onWritten;
@@ -94,7 +110,7 @@ function Writing({
       </div>
       {/* The thread is a log: words that grow are not read out as they grow. The record is, once. */}
       <div aria-live="off">{text === '' ? null : <Answer text={text} writing={!done} />}</div>
-      {over === undefined && !asks ? <DoingLine turn={turn} /> : null}
+      {over === undefined && (!asks || turn.line !== undefined) ? <DoingLine turn={turn} /> : null}
       {over?.stopped && done ? <Stopped told /> : null}
     </>
   );
@@ -184,7 +200,7 @@ export function Permission({
 }) {
   const app = useApp();
   const { turn } = useLiveTurn();
-  const said = under && turn !== null && turn.text !== '';
+  const said = under && turn !== null && (turn.text !== '' || turn.line !== undefined);
   const { answer, send } = usePermissionAnswer(ask.id);
   // The buttons go with the answer: the focus stays on the card, at what it says then.
   const told = useRef<HTMLParagraphElement>(null);
