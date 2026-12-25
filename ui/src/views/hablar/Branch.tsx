@@ -32,7 +32,7 @@ import {
   keepDraft,
   readAskDraft,
 } from '../detail/note-draft.ts';
-import { backToMessage, HOLD_FOOT } from './foot-watch.ts';
+import { backToMessage, HOLD_FOOT, revealEnd } from './foot-watch.ts';
 
 // The pictures of the diagram-style question, loaded only when it is on screen.
 const StyleOptionPicture = lazy(() => import('../../diagram-live/StyleOptionPicture.tsx'));
@@ -96,6 +96,9 @@ function ItemChip({ chip }: { chip: Chip }) {
   );
 }
 
+// How long the fold takes to open (hablar.css `.hb-fold`), and a little more.
+const FOLD_MS = 440;
+
 // The lists the person opened, by their turn, each with the cards that stood in sight as it opened:
 // they stay open while the page lives.
 const openLists = new Map<string, readonly string[]>();
@@ -133,7 +136,19 @@ export function Branch({
     button.dispatchEvent(new CustomEvent(HOLD_FOOT, { bubbles: true }));
     // drawn at once: a list that closed is measured right after
     flushSync(() => setKept(next));
-    if (!next) backToMessage(button, was);
+    if (!next) {
+      backToMessage(button, was);
+      return;
+    }
+    // The cards open above the button: once they have, «ver menos» is brought back into sight.
+    const first = document.getElementById(restId)?.querySelector('li');
+    if (!first) return;
+    setTimeout(
+      () => {
+        if (button.isConnected && openLists.has(at)) revealEnd(button, first);
+      },
+      reduced() ? 0 : FOLD_MS,
+    );
   };
   return (
     <>
