@@ -288,8 +288,9 @@ describe('the assistant text onboards a project with no boards of its own', () =
     },
   );
 
-  // What a trial with the real program showed it needed told: the answer before the launch, a note
-  // is no start, a question that reads alone, no second item, and words with no insides.
+  // What a trial with the real program showed it needed told: the whole answer after the last
+  // command (what is written between commands comes shortened or not at all), a note is no start, a
+  // question that reads alone, no second item, and words with no insides.
   it.each(['en', 'es'] as const)(
     'tells the program Otea holds how to answer a request and ask about it (%s)',
     (lang) => {
@@ -303,9 +304,16 @@ describe('the assistant text onboards a project with no boards of its own', () =
         lang === 'es'
           ? [
               /otra solo cuando cambie lo que haces/,
-              /escribe tu respuesta entera.*`@otea`.*y solo después inicia un agente/,
+              /Entre comandos escribe solo esa frase corta/,
+              /me llega recortado o no me llega/,
+              /nunca «como te dije»/,
+              /una vez, entera, al final del turno, tras el último comando, arrancar un agente incluido/,
+              /cada uno con id y nombre, lo que juntaste o dejaste fuera/,
+              /si arrancó un agente y el arranque que falló/,
+              /Antes de tu respuesta, lanza cada uno como subagente/,
               /«Anótalo» \(o «apúntalo»\) pide el ítem, no el trabajo: no inicies ningún agente/,
-              /di solo que espera en la cola: un agente que ya trabaja puede tomarlo/,
+              /la respuesta lo nombra y dice que espera en la cola/,
+              /una pregunta sobre él no quita eso/,
               /una pregunta que diga por sí sola de qué trata/,
               /ya tiene un ítem que hace lo que pido, dilo/,
               /nada de las entrañas de Otea/,
@@ -313,9 +321,16 @@ describe('the assistant text onboards a project with no boards of its own', () =
             ]
           : [
               /another only when what you do changes/,
-              /write your whole answer.*`@otea`.*and only then start an agent/,
+              /Between commands write only that short sentence/,
+              /reaches me shortened or not at all/,
+              /«as I said» is never true of it/,
+              /once, whole, at the very end of your turn, after the last command, starting an agent included/,
+              /each by id and name, what you joined or left out/,
+              /whether an agent started and any start that failed/,
+              /Before your answer, launch each/,
               /«Note it down» \(or «write it down»\) asks for the item, not the work: start no agent/,
-              /say only that it waits in the queue: an agent already at work may take it/,
+              /the answer names it and says it waits in the queue/,
+              /a question about it does not replace that/,
               /a question that says by itself what it is about/,
               /already has an item that does what I ask, say so/,
               /nothing of Otea's insides/,
@@ -327,6 +342,13 @@ describe('the assistant text onboards a project with no boards of its own', () =
       }
       // One word about an agent it starts, in the answer itself, not a notice after it.
       expect(direct).not.toMatch(/Each time you launch one, say so|Cada vez que lances uno, dilo/);
+      // Nothing sends the answer ahead of a command: what is written there is not read whole.
+      expect(direct).not.toMatch(
+        /before any other command|only then start an agent|Write your whole answer first|add nothing/,
+      );
+      expect(direct).not.toMatch(
+        /antes de cualquier otro comando|solo después inicia un agente|Escribe antes tu respuesta|no añadas nada/,
+      );
     },
   );
 
