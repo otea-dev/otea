@@ -1697,12 +1697,19 @@ const create: Command = {
         assistantName(project.db) === actor.name
           ? styleHint(project, process.env, [item.id])
           : undefined;
+      // The program Otea holds launches agents right after making their items, and by then its
+      // text is far behind: what comes next is said here, last, where it reads it. What it writes
+      // between commands does not reach the person whole, so the answer comes after the start.
+      const next =
+        message !== undefined && assistantName(project.db) === actor.name && isDirect(project.db)
+          ? "\nNext, once every item of this message is made: start an agent if one is to start, then write your whole answer last, after every command (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, whether an agent started, then its '@otea' lines."
+          : '';
       return {
         data: {
           ...itemData(project, later ? getItem(project, item.id) : item),
           ...(filed ? { note: filed.ref } : {}),
         },
-        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}${styles === undefined ? '' : `\n${styles}`}`,
+        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}${styles === undefined ? '' : `\n${styles}`}${next}`,
       };
     });
   },

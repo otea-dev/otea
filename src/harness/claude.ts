@@ -157,6 +157,8 @@ export const claude: Connect = (input) => {
     if (line.type === 'stream_event') {
       const { event } = line;
       if (event?.type === 'message_start') s.ownTurn();
+      // Text only: what it writes at length between two commands comes as a thinking block, a note
+      // of it at most, which is not the person's to read; its text says to answer at the end.
       if (event?.type === 'content_block_start' && event.content_block?.type === 'text') s.block();
       if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta')
         s.text(event.delta.text);
