@@ -256,7 +256,7 @@ describe('the review of a hand-in', () => {
     const back = review().querySelector<HTMLButtonElement>('.rv-back');
     expect(back?.getAttribute('aria-label')).toBe('Volver a CAM-3');
     expect([...review().querySelectorAll('.rv-moves button')].map((b) => b.textContent)).toEqual([
-      'Devolver',
+      'Devolver…',
       'Aprobar',
     ]);
     await press(back);
@@ -627,7 +627,7 @@ describe('the review of a hand-in', () => {
       evidence: [...files, old],
     });
     expect(review().querySelector('.rv-notes-btn .rv-count')).toBeNull();
-    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver');
+    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver…');
     await press(review().querySelector('.rv-notes-btn'));
     const panel = review().querySelector('.rv-panel');
     expect(panel?.querySelector('.rv-past')?.textContent).toBe('De rondas anteriores');

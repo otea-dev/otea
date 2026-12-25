@@ -167,7 +167,7 @@ describe('a done item, the same on the desk and the phone', () => {
     const text = root.textContent ?? '';
 
     expect(text.indexOf('Me gustaría que empecemos')).toBeGreaterThan(text.indexOf(item.title));
-    expect(text.indexOf('Me gustaría que empecemos')).toBeLessThan(text.indexOf('Lo pedido'));
+    expect(text.indexOf('Me gustaría que empecemos')).toBeLessThan(text.indexOf('Lo que se pidió'));
     const foot = text.slice(text.indexOf('Más información'));
     for (const fold of ['Datos', 'Rondas y notas', 'Historial']) expect(foot).toContain(fold);
     // The effort is a cell of the data, not a section of its own between the files and the folds.

@@ -179,7 +179,7 @@ describe('reviewing an item on the phone', () => {
     setLanguage('es');
     const html = render();
     const at = (s: string) => html.indexOf(s);
-    expect(html).toContain('Lo que entregó');
+    expect(html).toContain('Lo que se entregó');
     expect(html).toContain('Ya cruzan.');
     expect(html).not.toContain('Lo probé.');
     // The one count the desk gives: this round's files, then all of them.
@@ -389,7 +389,7 @@ describe('reviewing an item on the phone', () => {
         description: '## Problema\nLos **lobos** se quedan.\n\n| A | B |\n|---|---|',
       },
     });
-    const fold = html.slice(html.indexOf('Lo pedido'));
+    const fold = html.slice(html.indexOf('Lo que se pidió'));
     const summary = /class="s">([^<]*)</.exec(fold)?.[1];
     expect(summary).toBe('Los lobos se quedan.');
   });

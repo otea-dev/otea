@@ -648,7 +648,7 @@ function RoundView({
               : t('toca.round', { n: r.n })
           }
         >
-          {t('phone.r.delivered')}
+          {t('iv2.delivery')}
         </Lab>
         {r.note ? (
           <ShortText markdown leadClass="p-text" text={r.note} />
@@ -794,7 +794,7 @@ function CompareView({
   return (
     <>
       <section className="p-part" data-c>
-        <Lab x={t('phone.r.changed', { a: older.n, b: newer.n })}>{t('phone.r.delivered')}</Lab>
+        <Lab x={t('phone.r.changed', { a: older.n, b: newer.n })}>{t('iv2.delivery')}</Lab>
         <div className="p-cmp was">
           <span className="k">{t('bi.rounds.round', { n: older.n })}</span>
           {note(older)}
@@ -1232,7 +1232,7 @@ export function PhoneItem(p: PhoneItemProps) {
         {leadsWithActs ? actsNode : null}
         {p.request || shown?.asked ? (
           <Fold
-            label={t('phone.r.request')}
+            label={t('iv2.asked')}
             summary={p.requestSummary}
             open={request}
             onToggle={() => setRequest((v) => !v)}

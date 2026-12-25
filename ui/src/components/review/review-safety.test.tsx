@@ -658,7 +658,7 @@ describe('a question typed and not sent', () => {
     await typeInto(review().querySelector('.dl-card textarea'), '¿Por qué no una cola?');
     await key('Escape');
 
-    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver');
+    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver…');
     expect(review().querySelector('.rv-say')?.textContent).toContain('1 pregunta sin enviar.');
 
     await click();
