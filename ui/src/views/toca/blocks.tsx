@@ -65,6 +65,10 @@ const GLOSS: Partial<Record<TocaSection, PlainKey>> = {
   cerrados: 'toca.gloss.cerrados',
 };
 
+// Words with a list in them keep their lines in a row (lanes.css `[data-lines]`).
+const listed = (text: string): true | undefined =>
+  /^[ \t]*(?:[-*+•]|\d+[.)])[ \t]/m.test(text) || undefined;
+
 // Cerrados shows at most this many, newest first.
 const CLOSED_SHOWN = 12;
 
@@ -362,7 +366,7 @@ export function OffRow({
     <>
       <div className="main-c">
         <div className="t" data-leaf="" data-title="">
-          <span className="tt">
+          <span className="tt" data-lines={assistant ? listed(entry.text ?? '') : undefined}>
             {assistant || report ? (entry.text ?? entry.title) : entry.title}
           </span>
         </div>
@@ -382,7 +386,7 @@ export function OffRow({
           {/* What a note's refiner asks: a part of the line of its own, as an item's question is,
               because the board-name part above is hidden on the phone and at 200% (D-deef2e). */}
           {entry.text !== undefined && !assistant && !report ? (
-            <span className="mpt">
+            <span className="mpt" data-lines={listed(entry.text)}>
               <span className="sep">·</span>
               <span>{entry.text}</span>
             </span>
@@ -465,7 +469,7 @@ function TocaRow({
           {/* What is asked, in the row: two questions on items of one name were told apart only by
               opening each (rc16 D-dafbcc). */}
           {sec === 'preguntas' && it.asks ? (
-            <span className="mpt" data-asks="">
+            <span className="mpt" data-asks="" data-lines={listed(it.asks.text)}>
               <span className="sep">·</span>
               <span>{it.asks.text}</span>
             </span>
