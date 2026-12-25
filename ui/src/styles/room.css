@@ -348,6 +348,12 @@
     overflow: visible;
     pointer-events: none;
   }
+  /* each name stands on the page's ground, so its lane begins under it, never through its letters
+     (an open topic's too); the patch is no wider than the gutter the name is in */
+  .hb:not([data-none]) .hb-top > .hb-head :is(.ag, .you) {
+    padding: 0 4px 8px;
+    background: linear-gradient(var(--ground) 75%, transparent);
+  }
   .hb:not([data-none]) .tm-bar {
     flex: 1 1 100%;
   }
