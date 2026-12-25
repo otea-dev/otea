@@ -2160,6 +2160,8 @@ export function installFetch(): void {
     }
     if (method === 'POST' && /\/unanswer$/.test(path)) return json({});
     if (method === 'POST' && path.includes('/api/guide/')) return guideAnswer(path, init);
+    // the project's first note, answered (chat-check.mjs)
+    if (method === 'POST' && path.endsWith('/project/paperwork')) firstNote = false;
     if (method !== 'GET') return json({});
     if (/\/api\/evidence\/3\/file$/.test(path))
       return new Response(DIFF, { headers: { 'content-type': 'text/plain' } });
@@ -2324,8 +2326,7 @@ export function installFetch(): void {
     if (path.endsWith('/api/performance')) return json(performanceView);
     if (path.endsWith('/project/checks'))
       return json({ runs: false, repos: ['reparto'], inForce: [], proposals: [], firstRuns: {} });
-    if (path.endsWith('/project/paperwork')) {
-      if (method === 'POST') firstNote = false;
+    if (path.endsWith('/project/paperwork'))
       return json({
         mode: 'otea',
         dismissed: false,
@@ -2333,7 +2334,6 @@ export function installFetch(): void {
         firstNote,
         remoteAdded: [],
       });
-    }
     if (path.endsWith('/project/settings'))
       return json({
         id: 'reparto',
