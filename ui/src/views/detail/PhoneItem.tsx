@@ -223,7 +223,8 @@ function Fold({
       <button type="button" className="p-more" aria-expanded={open} onClick={onToggle}>
         <span className="l">{label}</span>
         <span className="s" data-link={open ? undefined : links}>
-          {summary}
+          {/* Open, its first words would stand twice. */}
+          {open ? null : summary}
         </span>
         <Icon name="chevron" />
       </button>
