@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { LinkModel, Permission, PlanWindow } from '../core/assistant-link.ts';
+import type { LinkModel, Permission, PlanWindow, TurnUsage } from '../core/assistant-link.ts';
 import { isSignedOut, turnFailure } from './failures.ts';
 import { type Session, session } from './session.ts';
 import { given, oneLine, toldRun } from './told.ts';
@@ -30,6 +30,113 @@ function what(name: string, input: Line): string {
 
 // The tools that launch an agent of its own.
 const AGENT_TOOLS = new Set(['Agent', 'Task']);
+
+// What it is started without: what neither the assistant nor an agent it launches needs, which
+// inherits the cut. They would add their descriptions to every request. Its questions come in words
+// (a yes or no is all the page can answer), Otea schedules and notifies, it offers no plan mode, and
+// nothing of the work is published or reported through them. A name an older version does not know
+// is ignored.
+const UNUSED = [
+  'AskUserQuestion',
+  'Workflow',
+  'Artifact',
+  'ReportFindings',
+  'ScheduleWakeup',
+  'CronCreate',
+  'CronDelete',
+  'CronList',
+  'PushNotification',
+  'RemoteTrigger',
+  'EnterPlanMode',
+  'ExitPlanMode',
+];
+
+// The window it compacts the conversation within: it compacts before it is full, at about 117,000
+// tokens of this one, and never beyond the model's own window. A person who set a smaller one keeps
+// theirs. CLAUDE_CODE_AUTO_COMPACT_WINDOW wins over it, being theirs. The option came with 2.1.221:
+// one that does not know it is started without it.
+const WINDOW = 150_000;
+const NO_WINDOW_OPTION = /unknown option '?--autocompact'?/;
+
+// Where the person's settings are, the one that stands first.
+const SCOPES = ['policySettings', 'localSettings', 'projectSettings', 'userSettings'];
+
+// The window the person set for this model (not what Otea passed it), as Claude Code takes it: from
+// the highest scope that sets one, there its own for the model before the one for every model.
+function theirWindow(sources: Line, model: unknown): number | undefined {
+  const id = typeof model === 'string' ? model.replace(/\[1m\]$/, '') : '';
+  for (const scope of SCOPES) {
+    const settings = (Array.isArray(sources) ? sources : []).find(
+      (each: Line) => each?.source === scope,
+    )?.settings;
+    const sizes = settings?.modelSettings;
+    const mine = (sizes?.[id] ?? sizes?.[id.replace(/-\d{8}$/, '')])?.autoCompactWindow;
+    const window = mine ?? settings?.autoCompactWindow;
+    if (typeof window === 'number') return window;
+  }
+  return undefined;
+}
+
+// The tokens of a request's context: what was sent new, read from the cache and written to it.
+function contextOf(usage: Line): number | undefined {
+  if (typeof usage?.input_tokens !== 'number') return undefined;
+  const count = (each: unknown) => (typeof each === 'number' ? each : 0);
+  const sum =
+    usage.input_tokens +
+    count(usage.cache_read_input_tokens) +
+    count(usage.cache_creation_input_tokens);
+  return sum > 0 ? sum : undefined;
+}
+
+// The requests of a turn to the model, as its lines say them: its own only, never a helper's.
+function counter() {
+  const requests = new Map<string, { context?: number; output?: number }>();
+  let current = '';
+  let compacted = false;
+  const request = (id: unknown, usage: Line) => {
+    current = typeof id === 'string' ? id : `request ${requests.size}`;
+    const context = contextOf(usage);
+    if (!requests.has(current)) requests.set(current, {});
+    const mine = requests.get(current) as { context?: number };
+    if (context !== undefined) mine.context = context;
+  };
+  return {
+    request,
+    // A whole message: the same request again, or one a version with no pieces says. One Claude Code
+    // wrote itself is no request.
+    message(message: Line) {
+      if (message?.model === '<synthetic>' || !message?.usage || !message.id) return;
+      const before = current;
+      request(message.id, message.usage);
+      current = before || current;
+    },
+    answered(usage: Line) {
+      const mine = requests.get(current);
+      if (mine && typeof usage?.output_tokens === 'number') mine.output = usage.output_tokens;
+    },
+    compact() {
+      compacted = true;
+    },
+    take(): TurnUsage {
+      const all = [...requests.values()];
+      const last = all.at(-1);
+      const outputs = all.map((each) => each.output);
+      const usage: TurnUsage = {
+        ...(last?.context === undefined ? {} : { context: last.context }),
+        // One that was cut short never said what it wrote: then the sum is not the turn's.
+        ...(all.length > 0 && outputs.every((each) => each !== undefined)
+          ? { output: outputs.reduce<number>((sum, each) => sum + (each as number), 0) }
+          : {}),
+        ...(all.length > 0 ? { calls: all.length } : {}),
+        compacted,
+      };
+      requests.clear();
+      current = '';
+      compacted = false;
+      return usage;
+    },
+  };
+}
 
 // Its own tools, by the one thing each is asked about.
 const ABOUT: Record<string, string> = {
@@ -81,7 +188,12 @@ function described(model: Line, listed: readonly Line[]): { name: string; about?
 }
 
 export const claude: Connect = (input) => {
-  let live = session(input);
+  const count = counter();
+  const begun = () => session(input, count.take);
+  let live = begun();
+  // Whether the window is passed: not to one that does not know the option, nor over a smaller one
+  // of the person's.
+  let capped = true;
   // The requests that wait, with what each asked to run.
   const asked = new Map<string, unknown>();
   // The message written and not yet taken up: a turn the program began by itself may end first.
@@ -143,6 +255,7 @@ export const claude: Connect = (input) => {
       return;
     }
     if (line.type === 'system') {
+      if (line.subtype === 'compact_boundary') count.compact();
       // Summarizing a long conversation says nothing for a while.
       if (line.subtype === 'status' && line.status === 'compacting') s.hold('compacting');
       else if (line.subtype === 'status' || line.subtype === 'compact_boundary')
@@ -156,7 +269,11 @@ export const claude: Connect = (input) => {
     if (line.parent_tool_use_id) return;
     if (line.type === 'stream_event') {
       const { event } = line;
-      if (event?.type === 'message_start') s.ownTurn();
+      if (event?.type === 'message_start') {
+        s.ownTurn();
+        if (event.message) count.request(event.message.id, event.message.usage);
+      }
+      if (event?.type === 'message_delta') count.answered(event.usage);
       // Text only: what it writes at length between two commands comes as a thinking block, a note
       // of it at most, which is not the person's to read; its text says to answer at the end.
       if (event?.type === 'content_block_start' && event.content_block?.type === 'text') s.block();
@@ -166,6 +283,7 @@ export const claude: Connect = (input) => {
     }
     const blocks: Line[] = Array.isArray(line.message?.content) ? line.message.content : [];
     if (line.type === 'assistant') {
+      count.message(line.message);
       if (line.error) failedSay = String(line.error);
       for (const block of blocks)
         if (block.type === 'tool_use') {
@@ -214,7 +332,9 @@ export const claude: Connect = (input) => {
     }
   };
 
-  const open = async (resume: string | undefined): Promise<Began> => {
+  // 'theirs': the person set a smaller window than the one passed, so it is to be started again
+  // without it.
+  const openOnce = async (resume: string | undefined): Promise<Began | 'theirs'> => {
     const s = live;
     const id = resume ?? randomUUID();
     const rules = rulesFile(input.instructions);
@@ -232,8 +352,8 @@ export const claude: Connect = (input) => {
           '--permission-prompt-tool=stdio',
           // Only allows choosing it later; a session starts in the mode set below.
           ...(root ? [] : ['--allow-dangerously-skip-permissions']),
-          // Its questions come in words: a yes or no is all the page can answer.
-          ...['--disallowedTools', 'AskUserQuestion'],
+          ...(capped ? ['--autocompact', String(WINDOW)] : []),
+          ...['--disallowedTools', ...UNUSED],
           ...(allowed.length ? ['--allowedTools', ...allowed] : []),
           ...['--append-system-prompt-file', rules.path],
         ],
@@ -269,10 +389,13 @@ export const claude: Connect = (input) => {
         permission = 'ask';
         await control(s, { subtype: 'set_permission_mode', mode: MODES.ask });
       }
-      const applied = await control(s, { subtype: 'get_settings' }).then(
-        (answer) => answer.applied,
-        () => undefined,
-      );
+      const settings = await control(s, { subtype: 'get_settings' }).catch(() => undefined);
+      const applied = settings?.applied;
+      const theirs = theirWindow(settings?.sources, applied?.model);
+      if (capped && theirs !== undefined && theirs < WINDOW) {
+        await s.close();
+        return 'theirs';
+      }
       const model =
         input.model ??
         listed.find((each) => each.resolvedModel === applied?.model)?.value ??
@@ -298,6 +421,23 @@ export const claude: Connect = (input) => {
     }
   };
 
+  // Started again without the window: for one that does not know the option, or one whose person set
+  // a smaller one.
+  const open = async (resume: string | undefined): Promise<Began> => {
+    try {
+      const began = await openOnce(resume);
+      if (began !== 'theirs') return began;
+    } catch (error) {
+      const old = error instanceof HarnessError && NO_WINDOW_OPTION.test(error.said ?? '');
+      if (!capped || !old || closed) throw error;
+    }
+    if (closed) throw new HarnessError('ended', 'closed');
+    capped = false;
+    live = begun();
+    helpers = false;
+    return (await openOnce(resume)) as Began;
+  };
+
   return {
     async start() {
       if (!input.resume) return open(undefined);
@@ -306,7 +446,7 @@ export const claude: Connect = (input) => {
       } catch (error) {
         const kind = error instanceof HarnessError ? error.kind : undefined;
         if (kind === 'not-found' || kind === 'signed-out' || closed) throw error;
-        live = session(input);
+        live = begun();
         helpers = false;
         return await open(undefined);
       }

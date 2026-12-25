@@ -661,16 +661,24 @@ describe.concurrent('what claude is started with', () => {
     }
   });
 
+  // The settings of the person as the program says them, from the lowest scope to the highest.
+  const theirs = (...sources: [string, object][]) => ({
+    ...process.env,
+    FAKE_SETTINGS: JSON.stringify(sources.map(([source, settings]) => ({ source, settings }))),
+  });
+  const forAll = (size: number) => ({ autoCompactWindow: size });
+  const forModel = (size: number) => ({
+    modelSettings: { 'claude-one': { autoCompactWindow: size } },
+  });
+
   it("leaves the person's own window when it is smaller, for every model or for its own", async () => {
-    const settings = [
-      { autoCompactWindow: 120_000 },
-      { modelSettings: { 'claude-one': { autoCompactWindow: 110_000 } } },
-    ];
-    for (const effective of settings) {
-      const it = harness('claude', 'ok', {
-        resume: 'kept',
-        env: { ...process.env, FAKE_SETTINGS: JSON.stringify(effective) },
-      });
+    for (const env of [
+      theirs(['userSettings', forAll(120_000)]),
+      theirs(['userSettings', forModel(110_000)]),
+      // A project's window for every model stands over the person's for this one.
+      theirs(['userSettings', forModel(1_000_000)], ['projectSettings', forAll(110_000)]),
+    ]) {
+      const it = harness('claude', 'ok', { resume: 'kept', env });
       expect(await it.connection.start()).toMatchObject({ resumed: true });
       const args = await given(it);
       expect(args).not.toContain('--autocompact');
@@ -679,12 +687,16 @@ describe.concurrent('what claude is started with', () => {
   });
 
   it('sets it over a larger window of theirs', async () => {
-    const effective = { modelSettings: { 'claude-one': { autoCompactWindow: 1_000_000 } } };
-    const it = harness('claude', 'ok', {
-      env: { ...process.env, FAKE_SETTINGS: JSON.stringify(effective) },
-    });
-    await it.connection.start();
-    expect(following(await given(it), '--autocompact')).toEqual(['150000']);
+    for (const env of [
+      theirs(['userSettings', forModel(1_000_000)]),
+      theirs(['userSettings', forAll(120_000)], ['localSettings', forAll(400_000)]),
+      // Another model's window is not this one's.
+      theirs(['userSettings', { modelSettings: { 'claude-two': { autoCompactWindow: 110_000 } } }]),
+    ]) {
+      const it = harness('claude', 'ok', { env });
+      await it.connection.start();
+      expect(following(await given(it), '--autocompact')).toEqual(['150000']);
+    }
   });
 
   it('starts an older one without it, keeping the session it resumes', async () => {

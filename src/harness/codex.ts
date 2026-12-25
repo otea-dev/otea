@@ -1,5 +1,5 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import type { LinkModel, Permission, PlanWindow } from '../core/assistant-link.ts';
+import type { LinkModel, Permission, PlanWindow, TurnUsage } from '../core/assistant-link.ts';
 import { isPlainCall } from './allowed.ts';
 import { startFailure, turnFailure } from './failures.ts';
 import { type Failed, session } from './session.ts';
@@ -142,8 +142,51 @@ const QUESTION = ['serverName', 'mode', 'message'];
 const plain = ({ type, properties, ...rest }: Line): boolean =>
   type === 'object' && Object.keys({ ...properties, ...rest }).length === 0;
 
+// Where Codex is to compact the conversation: where Claude Code does with the window Otea gives it
+// (claude.ts). A person who set a lower limit keeps theirs.
+const COMPACT_AT = 117_000;
+
+// The requests of a turn to the model, from what Codex says after each: its input holds the cached
+// part, and it may say the same totals again.
+function counter() {
+  let total: unknown;
+  let context: number | undefined;
+  let output: number | undefined = 0;
+  let calls = 0;
+  let compacted = false;
+  return {
+    // `mine`: of the turn that runs. One replayed before it still says where the totals stand.
+    said(usage: Line, mine: boolean) {
+      const before = total;
+      total = usage?.total?.totalTokens ?? total;
+      if (!mine || total === before) return;
+      const { inputTokens, outputTokens } = usage?.last ?? {};
+      calls++;
+      context = typeof inputTokens === 'number' && inputTokens > 0 ? inputTokens : undefined;
+      output =
+        output === undefined || typeof outputTokens !== 'number'
+          ? undefined
+          : output + outputTokens;
+    },
+    compact() {
+      compacted = true;
+    },
+    take(): TurnUsage {
+      const usage: TurnUsage = {
+        ...(context === undefined ? {} : { context }),
+        ...(calls > 0 && output !== undefined ? { output } : {}),
+        ...(calls > 0 ? { calls } : {}),
+        compacted,
+      };
+      [context, output, calls, compacted] = [undefined, 0, 0, false];
+      return usage;
+    },
+  };
+}
+
 export const codex: Connect = (input) => {
-  const s = session(input);
+  const count = counter();
+  const s = session(input, count.take);
   let next = 1;
   let thread = '';
   // The id of the turn that ends the one running here. A turn of the program's own may run beside the
@@ -339,6 +382,12 @@ export const codex: Connect = (input) => {
       changed.set(at.itemId, at.changes.map(changeOf));
     // The agents it launches are threads of their own: their words are not the assistant's.
     if (at.threadId !== undefined && at.threadId !== thread) return;
+    if (line.method === 'thread/tokenUsage/updated') {
+      const mine = s.busy && (turn === undefined || at.turnId === turn);
+      return count.said(at.tokenUsage, mine);
+    }
+    const summary = line.method === 'item/completed' && at.item?.type === 'contextCompaction';
+    if (summary || line.method === 'thread/compacted') count.compact();
     if (line.method === 'turn/started') {
       const own = !s.busy;
       s.ownTurn();
@@ -392,7 +441,16 @@ export const codex: Connect = (input) => {
     request('turn/interrupt', { threadId: thread, turnId: turn }).catch(() => {});
   };
 
-  const open = (resume: string | undefined) => {
+  // The person's own limit, where the version says its settings and theirs is lower.
+  const compacting = async () => {
+    const said = await request('config/read', { cwd: input.cwd }).catch(() => undefined);
+    const theirs = said?.config?.model_auto_compact_token_limit;
+    return typeof theirs === 'number' && theirs <= COMPACT_AT
+      ? undefined
+      : { model_auto_compact_token_limit: COMPACT_AT };
+  };
+
+  const open = async (resume: string | undefined, config: Line) => {
     const params = {
       cwd: input.cwd,
       ...MODES[permission],
@@ -401,9 +459,16 @@ export const codex: Connect = (input) => {
       ...(model ? { model } : {}),
     };
     // Nothing more is asked of a resume: some versions refuse the extra fields newer ones take.
-    return resume
-      ? request('thread/resume', { ...params, threadId: resume })
-      : request('thread/start', params);
+    const ask = (more: Line) =>
+      resume
+        ? request('thread/resume', { ...params, ...more, threadId: resume })
+        : request('thread/start', { ...params, ...more });
+    if (!config) return ask({});
+    // One that takes no such setting is opened without it.
+    return ask({ config }).catch((error: HarnessError) => {
+      if (error.kind === 'silent') throw error;
+      return ask({});
+    });
   };
 
   return {
@@ -420,10 +485,11 @@ export const codex: Connect = (input) => {
         if (account?.requiresOpenaiAuth && !account.account)
           throw new HarnessError('signed-out', 'no account is signed in to Codex');
         let resumed = input.resume !== undefined;
-        const opened = await open(input.resume).catch((error) => {
+        const config = await compacting();
+        const opened = await open(input.resume, config).catch((error) => {
           if (!input.resume || (error as HarnessError).kind === 'silent') throw error;
           resumed = false;
-          return open(undefined);
+          return open(undefined, config);
         });
         thread = opened.thread?.id;
         if (!thread) throw new HarnessError('protocol', 'it opened no thread');
