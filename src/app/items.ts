@@ -248,6 +248,9 @@ export type CreateItemInput = {
   via?: 'terminal';
   // The client's key for this create (Idempotency-Key), kept with the item in the same write.
   clientKey?: string;
+  // The turn of the conversation it was made from, as create --from-message said: the record that
+  // ties the two for sure (a link to a turn can also be inferred).
+  fromMessage?: number;
 };
 
 // Writes the item, its created event and its parent link, inside the caller's transaction.
@@ -296,6 +299,7 @@ export function insertNewItem(
     ...named,
     ...(channel === undefined ? {} : { channel }),
     ...(input.via === undefined ? {} : { via: input.via }),
+    ...(input.fromMessage === undefined ? {} : { fromMessage: input.fromMessage }),
   };
   appendEvent(db, { itemId: item.id, type: 'created', actor: input.actor, at, data });
   const created = present(item, type.workflow, at);

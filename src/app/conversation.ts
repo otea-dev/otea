@@ -71,7 +71,7 @@ import {
 } from '../store/conversation.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import { unfree } from '../store/disk.ts';
-import { findItem, listCollections, selectEvidence } from '../store/queries.ts';
+import { findItem, listCollections, selectEvents, selectEvidence } from '../store/queries.ts';
 import { addAssistantSource, requireAssistant } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
 import type { Context } from './context.ts';
@@ -1539,33 +1539,52 @@ function sentFiles(turns: readonly FromMessage[]): string {
     : `${files} file${files === 1 ? '' : 's'} the person sent ${files === 1 ? 'is' : 'are'} attached to this item as evidence: open ${files === 1 ? 'it' : 'them'} from the paths listed under Evidence.`;
 }
 
-// What the assistant is told of where an item came from, or nothing: the first line of each turn and
-// the command that reads it.
-export function fromMessageLine(turns: readonly FromMessage[]): string | undefined {
+// What is told of where an item came from, or nothing: the first line of each turn and, to who may
+// run it (the assistant, the person), the command that reads them.
+export function fromMessageLine(
+  turns: readonly FromMessage[],
+  { command = true }: { command?: boolean } = {},
+): string | undefined {
   if (turns.length === 0) return undefined;
   const said = turns.map((turn) => `${turnLabel(turn)}: "${turn.snippet}"`);
-  const sent = sentFiles(turns);
-  return `Asked in the conversation, ${said.join('; ')}. Read the turn with otea conversation --since ${Math.max(0, (turns[0]?.id ?? 1) - 1)}.${sent && ` ${sent}`}`;
+  const read = command
+    ? `Read the turn with otea conversation --since ${Math.max(0, (turns[0]?.id ?? 1) - 1)}.`
+    : '';
+  return [`Asked in the conversation, ${said.join('; ')}.`, read, sentFiles(turns)]
+    .filter(Boolean)
+    .join(' ');
 }
 
 // The most of the person's words a worker is given with an item, which it reads at every claim.
 export const ASKED_MAX_CHARS = 1500;
 
-// What a worker is told of where an item came from: a worker may not read the conversation, so it is
-// given the person's own words of the turns the item came from (and no other), as typed. Past `max`
-// characters they are cut and said to be, with `rest`, the command that gives the whole.
+// The lines of a text, whatever separates them, with nothing left in them that moves the cursor or
+// turns the reading around: none of its characters starts a line of Otea's own.
+const safeLines = (text: string): string[] =>
+  text
+    .split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/)
+    .map((line) => line.replace(/[^\P{Cc}\t]|[\u202A-\u202E\u2066-\u2069]/gu, ' '));
+
+// What the agent that holds an item is told of where it came from: it may not read the conversation,
+// so it is given the person's own words, as typed, of the turns the record ties to the item for sure
+// (create --from-message); of one tied by inference (made after it began and linked in a reply) only
+// its first line, as it may be about something else. Past `max` characters the words are cut and said
+// to be, with `rest`, the command that gives the whole. `printed`: the lines that are the person's.
 export function fromMessageWords(
   ctx: Context,
+  item: string,
   turns: readonly FromMessage[],
   { max, rest }: { max: number; rest: string },
-): { line: string; turns: FromMessage[] } | undefined {
+): { line: string; turns: FromMessage[]; printed: string[] } | undefined {
   if (turns.length === 0) return undefined;
+  const made = selectEvents(ctx.db, item).find(({ type }) => type === 'created')?.data.fromMessage;
   let room = max;
   let total = 0;
   // A person's message begins its own turn (store/conversation.ts), so their words of a turn are
   // the message that began it; a turn an agent began holds none of theirs.
   const told = turns.map((turn) => {
-    const text = turn.author === 'person' ? (selectMessage(ctx.db, turn.id)?.text ?? '') : '';
+    const sure = turn.id === made && turn.author === 'person';
+    const text = sure ? (selectMessage(ctx.db, turn.id)?.text ?? '') : '';
     if (text === '') return turn;
     total += text.length;
     if (room <= 0) return { ...turn, words: '…' };
@@ -1579,20 +1598,45 @@ export function fromMessageWords(
       ? ''
       : `(The person's words are cut at ${max} of ${total} characters; all of it: ${rest}).`;
   const sent = sentFiles(turns);
-  if (told.every(({ words }) => words?.includes('\n') !== true)) {
-    const said = told.map((turn) => `${turnLabel(turn)}: "${turn.words ?? turn.snippet}"`);
-    const line = `Asked in the conversation, ${said.join('; ')}.`;
-    return { line: [line, cut, sent].filter(Boolean).join(' '), turns: told };
+  const lined = told.map((turn) => ({
+    turn,
+    lines: turn.words === undefined ? undefined : safeLines(turn.words),
+  }));
+  const printed = lined.flatMap(({ lines }) => lines ?? []);
+  const short = ({ turn, lines }: (typeof lined)[number]) =>
+    `${turnLabel(turn)}: "${lines?.[0] ?? safeLines(turn.snippet).join(' ')}"`;
+  if (lined.every(({ lines }) => (lines?.length ?? 1) === 1)) {
+    const line = `Asked in the conversation, ${lined.map(short).join('; ')}.`;
+    return { line: [line, cut, sent].filter(Boolean).join(' '), turns: told, printed };
   }
-  const blocks = told.flatMap((turn) =>
-    turn.words === undefined
-      ? [`${turnLabel(turn)}: "${turn.snippet}"`]
-      : [`[${turnLabel(turn)}]`, ...turn.words.split('\n').map((line) => `  ${line}`)],
+  const blocks = lined.flatMap((each) =>
+    each.lines === undefined
+      ? [short(each)]
+      : [`[${turnLabel(each.turn)}]`, ...each.lines.map((line) => `  ${line}`)],
   );
   const line = ["Asked in the conversation, in the person's words:", ...blocks, cut, sent]
     .filter(Boolean)
     .join('\n');
-  return { line, turns: told };
+  return { line, turns: told, printed };
+}
+
+// How a reader is told of the turns an item came from: the person's words (the agent that holds the
+// item), the first lines alone (any other agent, to which the command that reads them is refused),
+// or, left out, the first lines and that command (the assistant, a reader with no agent name).
+export type Asked = { max: number; rest: string } | 'snippet' | undefined;
+
+export function askedLine(
+  ctx: Context,
+  item: string,
+  turns: FromMessage[],
+  asked: Asked,
+): { line: string | undefined; turns: FromMessage[]; printed: string[] } {
+  if (typeof asked === 'object') {
+    const told = fromMessageWords(ctx, item, turns, asked);
+    if (told) return told;
+  }
+  const line = fromMessageLine(turns, { command: asked === undefined });
+  return { line, turns, printed: [] };
 }
 
 // The consultations, newest last: each a question and its answer. A search keeps those whose words

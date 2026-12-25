@@ -588,17 +588,36 @@ function recordAnswer(
         `${item.id}: question ${input.question} is no longer the one that waits (it is question ${open.question}): read it again`,
       );
     const chosen = resolve(open);
+    const at = now();
+    const lease = activeLease(item.lease, at);
+    // The agent that asked, noting the answer from its own chat, is at work this moment.
+    // The assistant never works an item: its question gives no lease back to it. The item waits for
+    // whichever agent takes it, as one nobody asked about does (D-ee190c, D-94439a).
+    const gone =
+      assistantName(ctx.db) === open.by ||
+      (extra.via !== open.by && !sessionAlive(ctx.db, open.by, () => at));
+    // Its lease, still stored when it left (or run out), is no hold of anyone: left in place the item
+    // reads «left at 03:06; nobody is on it» with Resume, a stuck item, over an answer that only
+    // waits for an agent to take it. Cleared, it waits in the queue, as one nobody asked about does
+    // (D-2db455). A live lease of an asker nothing says ended stays: it may be at a long step.
+    const frees =
+      gone &&
+      item.lease?.holder === open.by &&
+      (!lease || leftAt(ctx.db, open.by, () => at) !== null);
     appendEvent(ctx.db, {
       itemId: item.id,
       type: QUESTION_ANSWERED,
       actor: input.actor,
-      at: now(),
+      at,
       data: {
         question: open.question,
         text: chosen.text,
         channel: input.channel,
         ...extra,
         ...chosen.data,
+        // No release event of its own: whose hold this answer ends, and when a lapsed one had run
+        // out, is kept here for the handover (app/handover.ts).
+        ...(frees ? { freed: open.by, ...(lease ? {} : { ranOut: item.lease?.expiresAt }) } : {}),
       },
     });
     const answered = questionsOf(selectEvents(ctx.db, item.id)).find(
@@ -613,14 +632,6 @@ function recordAnswer(
     // The answer goes back to the agent that asked: its lease, run out while the person thought,
     // is taken again for it, unless another agent holds the item now, or its session is no longer
     // alive (P7-R3-11): then the item waits for whichever agent claims it (P3C-R3-11).
-    const at = now();
-    const lease = activeLease(item.lease, at);
-    // The agent that asked, noting the answer from its own chat, is at work this moment.
-    // The assistant never works an item: its question gives no lease back to it. The item waits for
-    // whichever agent takes it, as one nobody asked about does (D-ee190c, D-94439a).
-    const gone =
-      assistantName(ctx.db) === open.by ||
-      (extra.via !== open.by && !sessionAlive(ctx.db, open.by, () => at));
     // A lease it still holds with less than a third of a default lease left is renewed too: the
     // answer comes back to it, and a lease that ends right after the tap would turn the item
     // «atascado» while it picks it up. One with more left is left alone (no write per answer).
@@ -628,16 +639,7 @@ function recordAnswer(
       lease?.holder === open.by &&
       Date.parse(lease.expiresAt) - Date.parse(at) < DEFAULT_LEASE_TTL_MS / 3;
     if ((!lease || renew) && !gone) takeItem(ctx.db, item, { kind: 'agent', name: open.by }, at);
-    // Its lease, still stored when it left (or run out), is no hold of anyone: left in place the item
-    // reads «left at 03:06; nobody is on it» with Resume, a stuck item, over an answer that only
-    // waits for an agent to take it. Cleared, it waits in the queue, as one nobody asked about does
-    // (D-2db455). A live lease of an asker nothing says ended stays: it may be at a long step.
-    if (
-      gone &&
-      item.lease?.holder === open.by &&
-      (!lease || leftAt(ctx.db, open.by, () => at) !== null)
-    )
-      clearLease(ctx.db, item.id);
+    if (frees) clearLease(ctx.db, item.id);
     return { question: answered, gone };
   });
 }

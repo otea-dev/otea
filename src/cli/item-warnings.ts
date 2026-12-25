@@ -2,7 +2,7 @@ import { mergeFirstLines } from '../app/approval-wait.ts';
 import { bandejaOfItem } from '../app/bandeja.ts';
 import { carriedOf, carriedText } from '../app/carried.ts';
 import { checksNotesOf, checksNotesText } from '../app/checks-notes.ts';
-import { fromMessageLine, fromMessageWords, turnsOfItem } from '../app/conversation.ts';
+import { type Asked, askedLine, turnsOfItem } from '../app/conversation.ts';
 import { type ItemView, requireItem } from '../app/items.ts';
 import { mergeOnlyOf, mergeOnlyText } from '../app/merge-only.ts';
 import { overlapsOf, overlapText } from '../app/overlap.ts';
@@ -38,14 +38,14 @@ export type ItemWarnings = {
   fromNote: FromNote | undefined;
 };
 
-// `words`: for a reader that may not read the conversation, the person's words go in place of the
-// command that reads them.
+// `asked`: how the reader is told of the turn it came from (askedLine); `printed`, what of it is the
+// person's.
 export function itemWarnings(
   project: Project,
   cwd: string,
   shown: ItemView,
-  words?: { max: number; rest: string },
-): ItemWarnings {
+  asked?: Asked,
+): ItemWarnings & { printed: string[] } {
   const stray = baseStray(project, cwd, shown);
   // Other open items that change the files this one does (src/app/overlap.ts).
   const sharing = overlapsOf(project, requireItem(project.db, shown.id));
@@ -56,13 +56,12 @@ export function itemWarnings(
   // A round that only merges main into the approved work (src/app/merge-only.ts).
   const mergeOnly = mergeOnlyOf(project, shown.id);
   // The turn of the conversation it came from (the assistant's requests).
-  const turns = turnsOfItem(project, shown.id);
-  const told = words && fromMessageWords(project, turns, words);
-  const fromMessages = told?.turns ?? turns;
+  const told = askedLine(project, shown.id, turnsOfItem(project, shown.id), asked);
+  const { turns: fromMessages, printed } = told;
   // The note (Bandeja entry) it was refined from.
   const fromNote = bandejaOfItem(project, shown.id);
   const origin = [
-    told?.line ?? fromMessageLine(turns),
+    told.line,
     fromNote === undefined
       ? undefined
       : `Refined from Notes, ${fromNote.ref}: "${fromNote.snippet}". Read the whole note with otea notes ${fromNote.ref}.`,
@@ -88,5 +87,5 @@ export function itemWarnings(
     ...(shown.turn === 'human' ? responsiveText(shown.id, responsiveOf(project, shown.id)) : []),
     ...mergeFirstLines(project, shown),
   ].filter((line): line is string => line !== undefined);
-  return { origin, warnings, stray, sharing, carried, mergeOnly, fromMessages, fromNote };
+  return { origin, warnings, stray, sharing, carried, mergeOnly, fromMessages, fromNote, printed };
 }
