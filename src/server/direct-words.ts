@@ -262,7 +262,8 @@ export function directMessage(
 
   const asked = said.join('\n');
   const already = mayAlreadyDo(project, asked, states.shown);
-  const stands = asksHowThingsGo(asked) ? howItStands(project, pending.done ?? []) : [];
+  // Read only when asked: `pending` comes without what was done, which every turn would pay for.
+  const stands = asksHowThingsGo(asked) ? howItStands(project) : [];
   const waits: string[] = [];
   if (all !== undefined) waits.push(all);
   else if (pending.count > 0) {

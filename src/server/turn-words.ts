@@ -1,21 +1,34 @@
 // What the assistant writes in one turn of the direct way. A short line it says just before a command
-// says what it is about to do: a page shows it where the command would be, and it is part of the
-// answer only when nothing comes after it. Everything else is the answer, and what a page shows of it
-// is what is recorded.
+// that opens as something it is about to do is no answer: a page shows it where the command would
+// be, and it is part of the answer only when nothing comes after it. Everything else is the answer,
+// and what a page shows of it is what is recorded.
 
 import { OteaFilter } from './otea-lines.ts';
 
-// Past this it is more than a line about what comes next.
+// Words lost are worse than a line too many: only what is surely such a line leaves the answer. In
+// another language than these two, every line stays.
 const ANNOUNCEMENT_CHARS = 240;
-
-// What says it is more than that: a question, a list, a heading, a quote or a table, code, a link or
-// an item's id, or something told as done (an announcement says what it is going to do).
-const MORE = /[?¿`]|\]\(|\b[A-Z][A-Z0-9]*-\d+\b|^\s*(?:[-*+]\s|\d+[.)]\s|#|>|\|)|\n\s*\n/mu;
+// How it opens: an intention, in Spanish or English.
+const INTENDS =
+  /^(?:(?:ahora|primero|antes|vale|bien|claro|ok|now|first|sure),? +)*(?:voy a|vamos a|miro|reviso|busco|leo|abro|veo (?:si|qué|cuál|cómo)|d[eé]jame|i['’]ll|i will|let me|i['’]m going to|checking|looking|now i (?:check|look|read|open))(?!\p{L})/iu;
+// The openings among those that ask or promise something.
+const NOT_NEXT = /^(?:let me know|d[eé]jame saber|i will (?:not|never)|i['’]ll (?:not|never))/iu;
+// What says it is more than one line about what comes next: a question, a second sentence or line, a
+// colon with more after it, a list, a heading, a quote or a table, code, a link or an item's id.
+const MORE =
+  /[?¿`\n]|[.!…]["»”)\]]*\s+\S|:\s+\S|\]\(|\b[A-Z][A-Z0-9]*-\d+\b|^\s*(?:[-*+]\s|\d+[.)]\s|#|>|\|)/u;
+// Something told as done.
 const DONE =
   /(?<!\p{L})(?:done|created|added|noted|saved|changed|launched|moved|sent|queued|wrote|listo|hecho|anoté|apunté|creé|agregué|añadí|guardé|cambié|lancé|mandé|envié|moví|dejé|puse|hice|quedó|quedaron)(?!\p{L})/iu;
 
-function announces(words: string): boolean {
-  return words.length <= ANNOUNCEMENT_CHARS && !MORE.test(words) && !DONE.test(words);
+export function announces(words: string): boolean {
+  return (
+    words.length <= ANNOUNCEMENT_CHARS &&
+    INTENDS.test(words) &&
+    !NOT_NEXT.test(words) &&
+    !MORE.test(words) &&
+    !DONE.test(words)
+  );
 }
 
 // Neither space nor the backticks of a fence.
@@ -55,11 +68,8 @@ export class TurnWords {
     this.block = '';
     this.filter = new OteaFilter();
     const aside = command && block !== '' && found.length === 0 && announces(block.trim());
-    if (aside) {
-      this.line = block.trim();
-      return { rest, aside };
-    }
-    if (block !== '') {
+    if (aside) this.line = block.trim();
+    else if (block !== '') {
       this.kept = join(this.kept, block);
       // Words after them: those lines were quoted.
       if (WORDS.test(block)) this.tail = [];

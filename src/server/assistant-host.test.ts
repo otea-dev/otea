@@ -1945,12 +1945,33 @@ describe('the assistant Otea holds', () => {
 
     it('says what was done today when asked how things go', async () => {
       await greeted();
-      const [owl] = inReview(['The owl']) as [string];
-      approveItem(
+      // A board of one reviewed step, so that the approval is the end of it.
+      const def = creatures();
+      def.steps = def.steps.slice(0, 1);
+      publishAs(project, def, 'bcri', clock);
+      const you = { kind: 'human' as const, name: 'fede' };
+      const quill = { kind: 'agent' as const, name: 'quill' };
+      const { id: owl } = createItem(
         project,
-        { id: owl, actor: { kind: 'human', name: 'fede' }, channel: 'ui' },
+        { collection: 'Criaturas', title: 'The owl', fields: { fdesc: 'Lenta' }, actor: you },
         clock,
       );
+      insertEvidence(project.db, {
+        itemId: owl,
+        role: 'after',
+        module: 'eart',
+        kind: 'image',
+        filename: 'a.png',
+        contentType: 'image/png',
+        size: 1,
+        sha256: 'a'.repeat(64),
+        caption: null,
+        createdAt: clock(),
+        actor: quill,
+        channel: 'cli',
+      });
+      handoffItem(project, { id: owl, actor: quill, channel: 'cli' }, clock);
+      approveItem(project, { id: owl, actor: you, channel: 'ui' }, clock);
       await post('How is it going?');
 
       expect(handed()).toContain(`Done in the last 24 hours: 1 (${owl} «The owl»)`);
