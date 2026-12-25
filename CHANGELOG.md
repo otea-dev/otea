@@ -15,6 +15,27 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.33.0](https://github.com/otea-dev/otea/compare/v0.32.1...v0.33.0) (2026-12-25)
+
+
+### Features
+
+* **assistant:** a lighter start and a context cap; connectors say what a turn cost ([315ef72](https://github.com/otea-dev/otea/commit/315ef7289db9b8190e58d0f925b24ba37c7106cc))
+* **assistant:** keep the numbers of each turn and print them with otea assistant turns ([09ed432](https://github.com/otea-dev/otea/commit/09ed432c41b245cfa36eaa28c34e4d131ebddd44))
+* **handover:** a worker is told what the person asked and what a previous holder left ([19d7903](https://github.com/otea-dev/otea/commit/19d7903171a08410ed5dbe7625a04c9158d4a3b6))
+
+
+### Bug fixes
+
+* **assistant:** a line that only goes to look at an item is not part of the answer ([4747af9](https://github.com/otea-dev/otea/commit/4747af98621d1712d43939d2cf539d29e86633ca))
+* **assistant:** a session that begins heavy keeps room to talk before it is summarised ([16c3d19](https://github.com/otea-dev/otea/commit/16c3d190bb3bea9fa46da84e459e151e7f1737e7))
+* **assistant:** remember how to start, set nothing over an unread limit, count only the turn's own ([22336af](https://github.com/otea-dev/otea/commit/22336afc6ad8bd6c485a27bd6c9627c8ba98540e))
+* **assistant:** the answer opens on itself, and the line before a command opens so Otea takes it out ([c717ab8](https://github.com/otea-dev/otea/commit/c717ab8a758317316261bd05c90cc4e42b9db7c0))
+* **handover:** say only what the record and the item's own copy show ([211df70](https://github.com/otea-dev/otea/commit/211df70c306874f387270604ec20ba42f0556e1c))
+* **show:** what --full gives is said in fewer words ([433da01](https://github.com/otea-dev/otea/commit/433da01baeb17637f6762231238e53a476dc9d5b))
+* **ui:** a 560 px phone keeps half of its height for the conversation ([42419eb](https://github.com/otea-dev/otea/commit/42419eb3c1f58c88379f8907b6221c22ad7b8be4))
+* **ui:** each lane begins under its name, never through its letters ([8978aa9](https://github.com/otea-dev/otea/commit/8978aa9f64fbfbc2d3215fedd37cdf5905f11bb9))
+
 ## [0.32.1](https://github.com/otea-dev/otea/compare/v0.32.0...v0.32.1) (2026-12-25)
 
 
