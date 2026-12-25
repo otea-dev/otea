@@ -1920,6 +1920,12 @@ function matrixLines(def: BoardDefinition): string[] {
   ];
 }
 
+// What adding an item takes, and no more: what the board is for, what its fields take and the command.
+export function boardBrief(def: BoardDefinition): { about: string; add: string[] } {
+  const [about = ''] = mentionText(def, def.about).split('\n');
+  return { about, add: [...fieldValueLines(def), ...createLines(def)] };
+}
+
 export function boardText(def: BoardDefinition): string {
   const lines = [`${def.name}: steps for each ${def.item}`];
   lines.push(...section('About this board', indent(mentionText(def, def.about))));
