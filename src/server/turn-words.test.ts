@@ -26,6 +26,9 @@ describe('a line said before a command', () => {
     'Now I’ll check the queue.',
     'Now I check the queue.',
     'First I will read the notes.',
+    'Lo apunto en Pendientes, con cómo validarlo.',
+    'Lo pongo en Pendientes, con cómo validarlo.',
+    'Te lo miro.',
   ])('leaves the answer: %s', (line) => {
     expect(announces(line)).toBe(true);
   });
@@ -50,6 +53,8 @@ describe('a line said before a command', () => {
     'Looks good.',
     'Checking is not needed here. Nothing changed.',
     'I added it to the queue.',
+    'Lo creo posible.',
+    'Lo tiene bea.',
     'Oui, je regarde.',
     'Ich sehe nach.',
   ])('stays in the answer: %s', (line) => {
