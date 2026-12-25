@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { approveItem, sendBackItem } from '../app/next.ts';
+import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
 import { type Cli, declareProfiles, seedOnce, type TempRepo } from './testing.ts';
@@ -51,6 +52,20 @@ describe('short answers', () => {
     const path = join(repo.dir, 'art.png');
     writeFileSync(path, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
     return path;
+  };
+
+  const note = (text: string) => {
+    const project = openProject(repo.dir);
+    try {
+      leaveNote(project, {
+        id: 'CRI-1',
+        text,
+        actor: { kind: 'human', name: 'fede' },
+        channel: 'ui',
+      });
+    } finally {
+      project.db.close();
+    }
   };
 
   // The person's decision on a handoff, as the desk makes it.
@@ -123,5 +138,22 @@ describe('short answers', () => {
     const log = (await otea('events')).out;
     expect(log).toContain('(handed off)');
     expect(log).toContain('(Más barro en las patas');
+  });
+
+  it('says to wait only when there is nothing in hand', async () => {
+    const wait = 'otea wait --turn agent --unclaimed';
+
+    const taken = await otea('next', '--claim', '--as', 'quill');
+    expect(taken.out).toContain('CRI-1');
+    expect(taken.out).not.toContain(wait);
+
+    note('Más pequeña');
+    const replied = await otea('reply', 'CRI-1', '--note', '1', 'Hecho', '--as', 'quill');
+    expect(replied.code).toBe(0);
+    expect(replied.out).not.toContain(wait);
+
+    await otea('attach', 'CRI-1', art(), '--module', 'eart', '--as', 'quill');
+    expect((await otea('handoff', 'CRI-1', '--as', 'quill')).out).toContain(wait);
+    expect((await otea('next', '--as', 'quill')).out).toContain(wait);
   });
 });
