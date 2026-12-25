@@ -335,9 +335,10 @@ describe('commands', () => {
           const lines = (await otea('show', 'BUGS-1')).out.split('\n');
           const events = lines.slice(lines.indexOf('Events:') + 1).filter(Boolean);
 
-          expect(events).toHaveLength(3);
-          expect(events[1]).toMatch(/updated +Prioridad: "Media" -> "Alta"$/);
-          expect(events[2]).toMatch(/transitioned {2}Hacerlo -> Hacerlo \(en revisión\)$/);
+          expect(events).toHaveLength(4);
+          expect(events[0]).toMatch(/^ {2}\d{4}-\d\d-\d\d UTC$/);
+          expect(events[2]).toMatch(/updated +Prioridad: "Media" -> "Alta"$/);
+          expect(events[3]).toMatch(/transitioned {2}Hacerlo -> Hacerlo \(en revisión\)$/);
         });
 
         it('prints the item with events with --json', async () => {

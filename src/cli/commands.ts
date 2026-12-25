@@ -1881,7 +1881,8 @@ const show: Command = {
         ...(brief ? { brief: true as const } : {}),
         ...(brief || asJson
           ? { startsAs: 'none' as const }
-          : input.flag('json')
+          : // Over MCP without the fields as JSON is otea mcp --json: the CLI's --json.
+            input.flag('json') || channel === 'mcp'
             ? {}
             : {
                 startsAs: 'files' as const,

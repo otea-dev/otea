@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
-import { approveItem, type sendBackItem } from '../app/next.ts';
+import { approveItem, sendBackItem } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
 import { type Cli, declareProfiles, seedOnce, type TempRepo } from './testing.ts';
@@ -94,5 +94,34 @@ describe('short answers', () => {
     expect((await otea('show', 'CRI-1', '--as', 'kiln', '--json')).out).toContain(
       'Plan (from Concepto): Tres poses',
     );
+  });
+
+  it('writes the date once a day in show and drops only what another line says', async () => {
+    await otea('claim', 'CRI-1', '--as', 'quill');
+    await otea('release', 'CRI-1', '--as', 'quill');
+    await otea('claim', 'CRI-1', '--as', 'quill');
+    await otea('attach', 'CRI-1', art(), '--module', 'eart', '--as', 'quill');
+    await otea('handoff', 'CRI-1', '--as', 'quill');
+    decide(sendBackItem, { reason: 'Más barro en las patas\ny en la cola' });
+    await otea('claim', 'CRI-1', '--as', 'kiln');
+
+    const { out } = await otea('show', 'CRI-1', '--as', 'kiln');
+    const events = out.slice(out.indexOf('\nEvents:\n'));
+
+    expect(events).toMatch(/\n {2}\d{4}-\d\d-\d\d UTC\n {2}\d\d:\d\d {2}agent:claude +created/);
+    expect(events.match(/\d{4}-\d\d-\d\d UTC$/gm)).toHaveLength(1);
+    // The reason is above, in Next:, whole; the send-back itself stays, with who and where.
+    expect(out.match(/Más barro en las patas/g)).toHaveLength(1);
+    expect(events).toMatch(/human:fede +transitioned +.* -> Concepto \(sent back: above\)/);
+    // The handoff's release says nothing the move does not; one its holder chose stays.
+    expect(events).not.toContain('(handed off)');
+    expect(events).toContain('quill (released)');
+    // Only the latest claim.
+    expect(events.match(/ claimed /g)).toHaveLength(1);
+    expect(events).toContain('kiln until ');
+    // The log keeps all of it.
+    const log = (await otea('events')).out;
+    expect(log).toContain('(handed off)');
+    expect(log).toContain('(Más barro en las patas');
   });
 });
