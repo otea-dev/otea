@@ -56,6 +56,7 @@ export type HarnessConnection = {
   // does not stop in 5 s is ended: `done`, then `ended`.
   // `gentle`: Otea lets go of a turn nobody asked for, so the program is never ended for it: one
   // that goes on finishes, and a turn that finished by itself is reported as it was, not stopped.
+  // It does nothing where stopping would also end an agent the program has in the background.
   stop(options?: { gentle?: boolean }): Promise<void>;
   answer(ask: string, yes: boolean): void;
   // 'now': it holds already. 'next': it holds from the next message, for a harness that cannot

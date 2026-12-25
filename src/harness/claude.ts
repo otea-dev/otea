@@ -84,6 +84,8 @@ export const claude: Connect = (input) => {
   // The message written and not yet taken up: a turn the program began by itself may end first.
   let unread: string | undefined;
   let failedSay: string | undefined;
+  // An agent of its own is at work in the background: an interrupt ends it, a command there goes on.
+  let helpers = false;
   let closed = false;
   let models: LinkModel[] = [];
   let permissions: Permission[] = [];
@@ -142,6 +144,9 @@ export const claude: Connect = (input) => {
       if (line.subtype === 'status' && line.status === 'compacting') s.hold('compacting');
       else if (line.subtype === 'status' || line.subtype === 'compact_boundary')
         s.free('compacting');
+      // The whole list of what runs in the background, each time it changes.
+      if (line.subtype === 'background_tasks_changed')
+        helpers = (line.tasks ?? []).some((task: Line) => task?.task_type !== 'local_bash');
       return;
     }
     // A helper agent's own lines are its own: the person reads the assistant's.
@@ -294,6 +299,7 @@ export const claude: Connect = (input) => {
         const kind = error instanceof HarnessError ? error.kind : undefined;
         if (kind === 'not-found' || kind === 'signed-out' || closed) throw error;
         live = session(input);
+        helpers = false;
         return await open(undefined);
       }
     },
@@ -316,6 +322,7 @@ export const claude: Connect = (input) => {
       });
     },
     async stop({ gentle } = {}) {
+      if (gentle && helpers) return;
       // Late, with the turn over, it would cut the next one.
       if (!live.stop(gentle)) return;
       for (const id of asked.keys()) {
