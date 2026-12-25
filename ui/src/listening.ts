@@ -2,6 +2,7 @@ import { itemUnheard } from '../../src/core/agent-status.ts';
 import type { AssistantLink } from '../../src/core/assistant-link.ts';
 import { OTEA_ACTOR } from '../../src/core/item.ts';
 import { activeLease } from './active-lease.ts';
+import type { App } from './app/context.tsx';
 import { t } from './i18n/i18n.ts';
 import { type Agent, hearsDesk, isConnected, statusOf } from './presence.ts';
 import type { Item } from './types.ts';
@@ -273,6 +274,19 @@ export function assistantHere(
 ): AssistantHere | undefined {
   return assistant && assistant.state !== 'offline' ? assistant.state : undefined;
 }
+
+// Whether nothing can be said of the assistant: what was last read of a computer nobody reaches is
+// not news. The phone says nothing at once (its offline line says it); the desk once the cut has
+// lasted, so a second or two of it changes nothing.
+type Reach = Partial<Pick<App, 'phone' | 'sync' | 'pcLost'>>;
+
+export const assistantUnknown = (app: Reach): boolean =>
+  app.phone ? app.sync?.offline === true : app.pcLost === true;
+
+// `assistantHere` as a page may say it now.
+export const assistantHereNow = (
+  app: Reach & Partial<Pick<App, 'assistant'>>,
+): AssistantHere | undefined => (assistantUnknown(app) ? undefined : assistantHere(app.assistant));
 
 // Whether no agent is here at all (none connected, none silent on a lease): an empty room, which
 // the desk says calmly, never as a silence to fix. Before presence loads it is not.

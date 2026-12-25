@@ -33,7 +33,7 @@ import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
 import {
   answerSaid,
   answerWords,
-  assistantHere,
+  assistantHereNow,
   goneHolder,
   speakingOf,
   unheard,
@@ -555,7 +555,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             workingAgents(heardFrom, app.all, now, item.collection),
             heardFrom,
             item.id,
-            assistantHere(app.assistant),
+            assistantHereNow(app),
             item.collection,
           )}
     </>

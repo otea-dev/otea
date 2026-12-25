@@ -9,6 +9,7 @@ import { waitedText } from '../../derive/when.ts';
 import { language, t, tx } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { toast } from '../../kit/index.ts';
+import { assistantHereNow } from '../../listening.ts';
 import {
   cardsIn,
   counted,
@@ -188,7 +189,7 @@ function TeRows({
   cards: ReadonlyMap<string, PendingEntry>;
 }) {
   const app = useApp();
-  const listens = app.assistant?.state === 'listening';
+  const listens = assistantHereNow(app) === 'listening';
   const [all, setAll] = useState(false);
   const { entries, blocks } = pending;
   const shown = all ? entries : entries.slice(0, SHOWN_ROWS);

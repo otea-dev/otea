@@ -25,7 +25,7 @@ import { announce, cleared, toast } from '../../kit/pop/toast.tsx';
 import { redrawLists } from '../../lanes/dom.ts';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { type LaneBlock, LaneList } from '../../lanes/LaneList.tsx';
-import { assistantHere, workingAgents } from '../../listening.ts';
+import { assistantHereNow, workingAgents } from '../../listening.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { useStanding } from '../../motion/standing.ts';
@@ -369,7 +369,7 @@ function Board({ board }: { board: string }) {
     onTick,
     agents: app.agents,
     busy: workingAgents(app.agents, app.all, app.now, board),
-    assistant: assistantHere(app.assistant),
+    assistant: assistantHereNow(app),
     guide: studio && !phone ? 'board-steps' : undefined,
   };
   const empty: LaneBlock[] | null = !items.length

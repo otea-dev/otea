@@ -16,6 +16,7 @@ import { Count } from '../kit/Count.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { anchorAbove } from '../kit/pop/anchors.ts';
 import { Pop } from '../kit/pop/Pop.tsx';
+import { assistantUnknown } from '../listening.ts';
 import { C, F, lerp } from '../motion/curves.ts';
 import { type Drive, drive } from '../motion/drive.ts';
 import { reduced } from '../motion/reduced.ts';
@@ -373,7 +374,7 @@ export function Rail() {
   const yours = waitingCount(app);
   const boards = boardEntries(app.collections, app.all, app.now);
   // The assistant as the whole desk shows it, read once (app.assistant), never again by the rail.
-  const assistant = app.assistant;
+  const assistant = assistantUnknown(app) ? undefined : app.assistant;
   const foldLabel = folded ? t('nav.show') : t('nav.hide');
 
   useSelPill(navs, key);

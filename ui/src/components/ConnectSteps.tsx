@@ -9,6 +9,7 @@ import { useRemote, useWrite } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/index.ts';
 import { cautionWords, failureWords } from '../link-words.ts';
+import { assistantUnknown } from '../listening.ts';
 import { useCopy } from './AgentPrompt.tsx';
 import { CopyCommand, CopyGlyph } from './CopyCommand.tsx';
 import { useConnected } from './connect-motion.ts';
@@ -251,7 +252,8 @@ export function HandSteps({
   const root = useProjectRoot();
   const [textCopied, copyText] = useCopy(text);
   const [pathCopied, copyPath] = useCopy(root);
-  const live = !!app.assistant && app.assistant.state !== 'offline';
+  const unknown = assistantUnknown(app);
+  const live = !unknown && !!app.assistant && app.assistant.state !== 'offline';
   const first = mode === 'first';
   // The copy's own words go back after 1.4 s; the wait does not: it lasts until a connection (or the
   // page that holds it is closed), whether or not the page keeps the state for it.
@@ -277,8 +279,8 @@ export function HandSteps({
         .join(' ');
   return (
     <div className="cs" data-mode={mode}>
-      {/* Once it is back, the page no longer says it is away. */}
-      {bare || (live && !first) ? null : <p className="cs-lead">{lead}</p>}
+      {/* Once it is back, the page no longer says it is away; nor with the PC out of reach. */}
+      {bare || ((live || unknown) && !first) ? null : <p className="cs-lead">{lead}</p>}
       {app.phone ? <p className="cs-lead cs-phone">{t('connect.s.phone')}</p> : null}
       <ol ref={steps} className="cs-steps" data-guide={first ? 'start-how' : undefined}>
         <li data-done={live || undefined}>

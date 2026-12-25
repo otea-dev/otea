@@ -17,7 +17,8 @@ import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { LaneList } from '../../lanes/LaneList.tsx';
 import {
   type AssistantHere,
-  assistantHere,
+  assistantHereNow,
+  assistantUnknown,
   assistantWord,
   noAgents,
   waitingForAnAgent,
@@ -152,10 +153,9 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
     if (entry) return app.go(entryRoute(entry));
     return app.route.item === id ? app.closeItem() : app.openItem(id);
   };
-  // On the phone without the PC the assistant's state is the last one kept: the offline line says
-  // the PC is out of reach, and this card waits for an answer to be true.
-  const away =
-    atasco || (app.sync?.offline === true && app.phone) ? null : offlineWithWaiting(app.assistant);
+  // Without the PC the assistant's state is the last one read: the offline line says the PC is out
+  // of reach, and this card waits for an answer to be true.
+  const away = atasco || assistantUnknown(app) ? null : offlineWithWaiting(app.assistant);
   // No item on any board (every project has Pedidos, so never no board): the project's own page.
   const empty =
     app.items.status === 'ready' &&
@@ -265,7 +265,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
               <NoAgents
                 items={app.all}
                 now={app.now}
-                assistant={assistantHere(app.assistant)}
+                assistant={assistantHereNow(app)}
                 onConnect={app.openConnect}
               />
             ) : null}

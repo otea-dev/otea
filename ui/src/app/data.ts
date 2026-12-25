@@ -20,7 +20,15 @@ import { currentProjectId } from '../base.ts';
 import { forgetClosed } from '../components/review/unsent.ts';
 import type { AssistantView } from '../conversation.ts';
 import { heardStyle } from '../diagram-live/style-pref.ts';
-import { type Connection, useBeat, useLive, useReads, useRemote, useThrottled } from '../hooks.ts';
+import {
+  type Connection,
+  useBeat,
+  useLasted,
+  useLive,
+  useReads,
+  useRemote,
+  useThrottled,
+} from '../hooks.ts';
 import { shownAssistant } from '../listening.ts';
 import { useLiveStream } from '../live.ts';
 import { flushMarks } from '../offline/marks-queue.ts';
@@ -55,6 +63,8 @@ export type LoadedData = {
   // Whether the PC answers, and when it last did: while it does not, the app shows the last data
   // it saw, read-only, and a capture goes to the queue (canCapture).
   sync: SyncState;
+  // Otea has not answered for LOST_MS: what was last read of the assistant is not news.
+  pcLost: boolean;
   canCapture: boolean;
   project?: ProjectView;
   projects?: ProjectOverview[];
@@ -218,6 +228,10 @@ export const PROJECTS_READ_MS = 5_000;
 // answer while nothing changed).
 export const PENDING_READ_MS = 1_500;
 
+// How long a cut lasts before the desk takes it that nothing can be known: past the browser's own
+// retry of the stream (about 3 s), so a restart of a second or two says nothing.
+export const LOST_MS = 5_000;
+
 export function useAppData(): LoadedData {
   const { connection, version, presence, opened, retry } = useLive();
   const beat = useBeat(30_000);
@@ -285,6 +299,7 @@ export function useAppData(): LoadedData {
   }, [connection]);
   const s = ready(session);
   const sync = useSync();
+  const pcLost = useLasted(sync.offline || connection === 'reconnecting', LOST_MS);
   const told = ready(assistant);
   const shown = useMemo(() => shownAssistant(told?.assistant, told?.link), [told]);
   const data: LoadedData = {
@@ -300,6 +315,7 @@ export function useAppData(): LoadedData {
       reading: session.status === 'loading',
     },
     sync,
+    pcLost,
     canCapture: canCaptureNow({
       canWrite: s?.canWrite,
       offline: sync.offline,

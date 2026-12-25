@@ -36,7 +36,7 @@ import { laneOf } from '../../lanes/geometry.ts';
 import type { Universe } from '../../lanes/handoff.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
-import { assistantHere, unheard, workingAgents } from '../../listening.ts';
+import { assistantHereNow, unheard, workingAgents } from '../../listening.ts';
 import { hushLine, noticeLine, sessionWord } from '../../notice.ts';
 import {
   cardsOn,
@@ -304,7 +304,7 @@ export function notesMark(notes: NonNullable<Item['notes']>): string | null {
 }
 
 type TocaApp = Pick<App, 'all' | 'now' | 'feed' | 'collectionOf' | 'route'> &
-  Partial<Pick<App, 'agents' | 'assistant' | 'pending' | 'takeBack'>>;
+  Partial<Pick<App, 'agents' | 'assistant' | 'pending' | 'takeBack' | 'phone' | 'sync' | 'pcLost'>>;
 
 // A question that is no item (on a Bandeja note, or the assistant's own), as a row of «Preguntas para
 // ti»: what it is about, who asks, since when. It opens Hablar, where its buttons are.
@@ -331,7 +331,7 @@ export function OffRow({
       <PaperworkProposalRow since={entry.since} now={now} />
     );
   // The assistant listens: it launches the workers, so the row does not ask for a paste (rc18 t05 F8).
-  const listens = app.assistant?.state === 'listening';
+  const listens = assistantHereNow(app) === 'listening';
   if (worker) {
     return (
       <>
@@ -540,7 +540,7 @@ function TocaRow({
               item={it}
               agents={app.agents}
               working={workingAgents(app.agents, app.all, app.now, it.collection)}
-              assistant={assistantHere(app.assistant)}
+              assistant={assistantHereNow(app)}
             />
           ) : null}
           {/* The phone hides the call to act, which says who set it aside on the desk. */}

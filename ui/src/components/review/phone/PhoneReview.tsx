@@ -18,6 +18,7 @@ import { t } from '../../../i18n/i18n.ts';
 import { useEscape } from '../../../kit/escape.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import { holdTab } from '../../../kit/pop/focus.ts';
+import { assistantUnknown } from '../../../listening.ts';
 import { reduced } from '../../../motion/reduced.ts';
 import {
   captureId,
@@ -707,7 +708,8 @@ function Body({
     ask: askAbout({
       item: task,
       note: note?.onSend && !offline ? (note as ReaderNote) : undefined,
-      unheard: !!app && (!app.assistant || app.assistant.state === 'offline'),
+      unheard:
+        !!app && !assistantUnknown(app) && (!app.assistant || app.assistant.state === 'offline'),
       words: (_, evidence, anchor) => drafts.get(askKey(evidence.filename, anchor))?.text ?? '',
       keep: (item, evidence, anchor, text) =>
         setDrafts((all) => {

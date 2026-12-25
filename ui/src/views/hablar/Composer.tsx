@@ -34,6 +34,7 @@ import { overButton } from '../../kit/pop/anchors.ts';
 import { MenuItem, MenuNote, MenuRule } from '../../kit/pop/Menu.tsx';
 import { Pop } from '../../kit/pop/Pop.tsx';
 import { cleared, toast } from '../../kit/pop/toast.tsx';
+import { assistantUnknown } from '../../listening.ts';
 import { useLiveHead } from '../../live.ts';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import { unreachable } from '../../remote.ts';
@@ -190,8 +191,8 @@ export function Composer({
 }) {
   const app = useApp();
   // Where Otea holds the assistant, the box also sets it and stops it.
-  // On a phone out of reach what is kept of the connection is only what it was: nothing is said.
-  const held = app.assistantLink?.mode === 'direct' && !(app.phone && app.sync.offline);
+  // With the PC out of reach what is kept of the connection is only what it was: nothing is said.
+  const held = app.assistantLink?.mode === 'direct' && !assistantUnknown(app);
   const { link, set } = useChoice(held ? app.assistantLink : undefined);
   const live = useLiveHead();
   const [control, setControl] = useState<BoxMenu | null>(null);

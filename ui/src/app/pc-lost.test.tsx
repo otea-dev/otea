@@ -37,6 +37,17 @@ class FakeSource {
 }
 
 let down = false;
+let seen: LoadedData | undefined;
+let mark = '';
+
+function Data() {
+  seen = useAppData();
+  return null;
+}
+function Mark() {
+  mark = useOrbState();
+  return null;
+}
 
 beforeEach(() => {
   down = false;
@@ -53,9 +64,11 @@ beforeEach(() => {
           ? { count: 0, entries: [], blocks: [], queues: [], assistant: null }
           : url.includes('/api/agents')
             ? { agents: [] }
-            : url.includes('/api/session')
-              ? {}
-              : [];
+            : url.includes('/api/conversation')
+              ? { messages: [], more: false, takeovers: [], noteOrders: [], assistant: null }
+              : url.includes('/api/session')
+                ? {}
+                : [];
       return new Response(JSON.stringify(body), {
         headers: { 'content-type': 'application/json' },
       });
@@ -70,12 +83,7 @@ afterEach(() => {
 
 describe('the desk that loses Otea', () => {
   it('counts it lost once the cut lasts, never for a second or two, and no more once back', async () => {
-    let seen: LoadedData | undefined;
-    function Probe() {
-      seen = useAppData();
-      return null;
-    }
-    const page = mount(createElement(Probe));
+    const page = mount(createElement(Data));
     await act(async () => FakeSource.last.emit('ready'));
     await settle();
     expect(seen?.pcLost).toBe(false);
@@ -98,11 +106,6 @@ describe('the desk that loses Otea', () => {
   });
 
   it('shows the assistant’s mark as away, though the last read said it was there', async () => {
-    let mark = '';
-    function Probe() {
-      mark = useOrbState();
-      return null;
-    }
     const assistant = {
       name: 'quill',
       state: 'listening' as const,
@@ -113,7 +116,7 @@ describe('the desk that loses Otea', () => {
     const open = async (pcLost: boolean) => {
       const page = mount(
         <AppTestProvider value={testApp({ now: NOW, assistant, pcLost })}>
-          <Probe />
+          <Mark />
         </AppTestProvider>,
       );
       await settle();

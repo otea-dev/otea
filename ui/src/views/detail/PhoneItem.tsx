@@ -37,7 +37,7 @@ import { AgentMark, Button, Icon, StepPill } from '../../kit/index.ts';
 import { itemOpened } from '../../kit/pop/toast.tsx';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../../kit/send-keys.ts';
 import type { Look } from '../../lanes/looks.ts';
-import { assistantHere, handsToAgent, hearing } from '../../listening.ts';
+import { assistantHereNow, handsToAgent, hearing } from '../../listening.ts';
 import { OfflineBar } from '../../offline/OfflineBar.tsx';
 import { type DecisionOption, parseOptions } from '../../options.ts';
 import { BottomSheet } from '../../phone/BottomSheet.tsx';
@@ -900,7 +900,7 @@ export function PhoneItem(p: PhoneItemProps) {
   const heard =
     item.landingBy !== undefined && item.landingBy.by !== 'agent'
       ? null
-      : hearing(app.agents, app.all, now, item.collection, assistantHere(app.assistant), item);
+      : hearing(app.agents, app.all, now, item.collection, assistantHereNow(app), item);
   // Approving where Otea lands what is approved hands the item to Otea, not to an agent: nobody has to be
   // listening, so «no agent is connected» is not said beside it (as on the desk, Acts.tsx).
   const oteaNext = (c: { move: { turn: string } }) => {

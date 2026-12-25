@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../app/context.tsx';
 import { assistantWorks, type ConversationView, isHolding, turnsOf } from '../conversation.ts';
 import { useRemote, useThrottled } from '../hooks.ts';
+import { assistantUnknown } from '../listening.ts';
 import { joinNewest } from '../newest-messages.ts';
 import { publishWorking, useProgress } from '../progress.ts';
 import { orbLoop } from './orb-loop.ts';
@@ -15,9 +16,10 @@ const READ_MS = 1_500;
 export function useOrbState(): OrbState {
   const app = useApp();
   const assistant = app.assistant;
-  // A phone with no PC has only a copy of the assistant's state: it works on nothing it can know.
-  const connected =
-    !!assistant && assistant.state !== 'offline' && !(app.sync.offline && app.phone);
+  // With the PC out of reach there is only a copy of the assistant's state: it works on nothing
+  // that can be known.
+  const unknown = assistantUnknown(app);
+  const connected = !!assistant && assistant.state !== 'offline' && !unknown;
   const [clock, setClock] = useState(() => Date.now());
 
   // Whether it holds the person's last message: the existing signal Hablar's thinking state reads
@@ -74,7 +76,7 @@ export function useOrbState(): OrbState {
     asked: askedOf(app),
     thinking,
     actedAt,
-    unreachable: app.sync.offline && app.phone,
+    unreachable: unknown,
     now: clock,
   });
   useEffect(() => {
