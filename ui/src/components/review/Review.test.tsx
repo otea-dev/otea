@@ -775,3 +775,31 @@ describe('dictating a note of the desk review', () => {
     expect(fake.micOpen()).toBe(false);
   });
 });
+
+describe('the box of the keyboard shortcuts', () => {
+  it('closes with a press anywhere outside it, and with its own button', async () => {
+    page = mount(<Open />);
+    await settle();
+    const box = () => document.querySelector('.rv-keys');
+    const button = document.querySelector<HTMLElement>('[aria-label="Atajos del teclado"]');
+    // As a mouse does it: the press goes down first, then the click.
+    const tap = async (el: Element | null | undefined) => {
+      await act(async () => {
+        el?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      });
+      await press(el as HTMLElement);
+    };
+
+    await tap(button);
+    expect(box()).not.toBeNull();
+    await tap(box()?.querySelector('dd'));
+    expect(box()).not.toBeNull();
+    await tap(document.querySelector('.rv-row b'));
+    expect(box()).toBeNull();
+
+    await tap(button);
+    expect(box()).not.toBeNull();
+    await tap(button);
+    expect(box()).toBeNull();
+  });
+});
