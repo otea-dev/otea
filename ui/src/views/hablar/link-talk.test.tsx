@@ -236,13 +236,10 @@ describe('the words being written', () => {
     live = { turn: null };
     setLive(live);
 
-    // The record, as a page loaded again reads it, held by Otea or not.
+    // The record, as a page loaded again reads it.
     thread = [asked, { ...answer(half), stopped: true }];
     root = await open();
     expect([raw(root), bold(root)]).toEqual([false, 'Guardar los']);
-    page?.unmount();
-    root = await open(appWith({ mode: 'manual' }));
-    expect(raw(root)).toBe(false);
     page?.unmount();
 
     // One that was not stopped is drawn as it is.

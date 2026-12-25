@@ -42,13 +42,30 @@ export function shownOf(text: string, seen: number): string {
     const rows = tail.trim().split('\n').length;
     return rows < 3 ? part.slice(0, start) : part.slice(0, part.lastIndexOf('\n'));
   }
-  const open = tail.lastIndexOf('[');
-  if (open >= 0 && !/^\[[^\]]*\](\([^)]*\)|[^(])/.test(tail.slice(open))) {
-    tail = tail.slice(0, tail[open - 1] === '!' ? open - 1 : open);
+  return part.slice(0, start) + inlineClosed(tail, false);
+}
+
+// The end of a text with no half link, code or bold in it. Whether a `[label]` with nothing after it
+// is half a link depends on whether more words may come.
+function inlineClosed(tail: string, over: boolean): string {
+  const whole = over ? /^\[[^\]]*\](\([^)]*\)|(?!\())/ : /^\[[^\]]*\](\([^)]*\)|[^(])/;
+  let drawn = tail;
+  const open = drawn.lastIndexOf('[');
+  if (open >= 0 && !whole.test(drawn.slice(open))) {
+    drawn = drawn.slice(0, drawn[open - 1] === '!' ? open - 1 : open);
   }
-  if (marks(tail, /`/g) % 2 === 1) tail += '`';
-  else if (marks(tail, /\*\*/g) % 2 === 1) {
-    tail = /\*\*\s*$/.test(tail) ? tail.replace(/\*\*\s*$/, '') : `${tail.trimEnd()}**`;
-  }
-  return part.slice(0, start) + tail;
+  if (marks(drawn, /`/g) % 2 === 1) return `${drawn}\``;
+  if (marks(drawn, /\*\*/g) % 2 === 0) return drawn;
+  return /\*\*\s*$/.test(drawn) ? drawn.replace(/\*\*\s*$/, '') : `${drawn.trimEnd()}**`;
+}
+
+// A text no more words will come to (the person stopped it), with what it left open closed. Nothing
+// that is whole is taken out: only the last paragraph after any code block is looked at, and in a
+// table only its last row.
+export function closedOf(text: string): string {
+  if (marks(text, /^\s*```/gm) % 2 === 1) return text;
+  const fence = text.lastIndexOf('```');
+  let start = Math.max(text.lastIndexOf('\n\n') + 1, fence < 0 ? 0 : fence + 3);
+  if (/^\s*\|/.test(text.slice(start))) start = Math.max(start, text.lastIndexOf('\n') + 1);
+  return text.slice(0, start) + inlineClosed(text.slice(start), true);
 }
