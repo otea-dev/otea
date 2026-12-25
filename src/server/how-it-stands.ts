@@ -2,6 +2,7 @@
 // runs no command to learn it: how each board stands when they ask how things go, and the items that
 // may already do what they ask. From the same readings the desk uses (listItems, isStuck).
 
+import { startsAsked } from '../app/assistant.ts';
 import type { Context } from '../app/context.ts';
 import { type Clock, type Item, listItems, systemClock } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
@@ -25,7 +26,8 @@ const stepOf = (ctx: Context, { collection, state }: Item) => {
 
 // Whom it waits for and who is on it, by the judgements the desk reads: whether it is the person's
 // (core/waiting.ts) and whether its holder has gone quiet (`item.quiet`).
-export function whoIsOn(item: Item, now: number): string {
+// `asked`: when Otea asked the assistant to start an agent for it, if a moment ago.
+export function whoIsOn(item: Item, now: number, asked?: string): string {
   if (isStuck(item, now)) return `stuck: no news from ${item.expiredLease.holder}`;
   if (waitsForPerson(item, now)) return 'waits for me';
   if (item.lease && item.quiet) {
@@ -34,6 +36,11 @@ export function whoIsOn(item: Item, now: number): string {
   }
   if (item.lease) return `worked by ${item.lease.holder}`;
   if (item.waitingOn) return 'waits on someone else';
+  if (item.setAside) return 'set aside for later';
+  if (asked !== undefined) {
+    const seconds = Math.max(0, Math.round((now - Date.parse(asked)) / 1000));
+    return `no agent has taken it yet, one may be on its way (you were asked to start it ${seconds} s ago)`;
+  }
   return 'no agent on it';
 }
 
@@ -41,6 +48,7 @@ export function howItStands(ctx: Context, clock: Clock = systemClock): string[] 
   const now = Date.parse(clock());
   const items = listItems(ctx, {}, clock);
   const done = doneOf(ctx, items, clock);
+  const asked = startsAsked(ctx, clock);
   const open = items.filter((item) => item.closes === undefined);
   const lines = ['How it stands now:'];
   for (const board of [...new Set(open.map(({ collection }) => collection))].sort()) {
@@ -53,7 +61,9 @@ export function howItStands(ctx: Context, clock: Clock = systemClock): string[] 
     const counts = [...steps].map(([step, count]) => `${step} ${count}`).join(', ');
     lines.push(`${board}: ${items.length} open (${counts})`);
     for (const item of items)
-      lines.push(`  ${named(item)}: ${stepOf(ctx, item)}, ${whoIsOn(item, now)}`);
+      lines.push(
+        `  ${named(item)}: ${stepOf(ctx, item)}, ${whoIsOn(item, now, asked.get(item.id))}`,
+      );
   }
   if (open.length === 0) lines.push('Nothing is open.');
   // The latest ones, oldest first as `otea pending` lists them.

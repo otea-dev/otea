@@ -688,6 +688,20 @@ export function closeStart(
     closeStretch(db, key, Date.parse(at), said ? null : at, at);
 }
 
+// The items whose start Otea asked of the assistant a moment ago and that it acted on, each with
+// when: an agent may be on its way, so «no agent on it» alone would say less than is known.
+export function startsAsked(ctx: Context, now: Clock = systemClock): Map<string, string> {
+  if (assistantAgents(ctx) !== 'yes') return new Map();
+  const at = Date.parse(now());
+  return new Map(
+    [...selectStretches(ctx.db)].flatMap(([key, { toldAt, acked }]) =>
+      acked && toldAt !== null && at - Date.parse(toldAt) < UNHEARD_GRACE_MS
+        ? [[key.slice(0, key.indexOf(':')), toldAt] as const]
+        : [],
+    ),
+  );
+}
+
 // The start the program Otea holds asked for in its answer (`@otea start`): handed with no grace,
 // for those of the named items the unheard rule's own judgement finds with no worker coming, that
 // nobody but the assistant wrote on since it asked, and only where the person lets the assistant

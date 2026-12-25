@@ -2283,6 +2283,38 @@ describe('the assistant Otea holds', () => {
       expect(turns()).toBe(3);
     });
 
+    it('says of an item just started that an agent may be on its way, until one takes it', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      launch();
+      await answer('');
+
+      await post('¿Cómo viene todo?');
+      const line = () =>
+        handed()
+          .split('\n')
+          .find((each) => each.startsWith(`  ${id} «`));
+      expect(line()).toMatch(/no agent has taken it yet, one may be on its way .* \d+ s ago/);
+      await answer('It is starting.');
+
+      claimItem(project, { id, actor: { kind: 'agent', name: 'bea' } }, clock);
+      await post('¿Cómo viene todo?');
+      expect(line()).toContain('worked by bea');
+    });
+
+    it('says no agent is on an item whose start failed', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      launch();
+      agent().input.onEvent({ type: 'block' });
+      await answer(`No agent could be started: ${id} still waits.`);
+
+      await post('¿Cómo viene todo?');
+      expect(handed()).toMatch(new RegExp(`  ${id} «The frog»: .*, no agent on it`));
+    });
+
     it('takes a start line with no ids as the items the answer links', async () => {
       const id = await requested();
       await answer(`${queued(id)}\n@otea start`);
