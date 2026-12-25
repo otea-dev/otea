@@ -16,6 +16,7 @@ import { useEscape } from '../../kit/escape.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { focusFirst, holdTab, returnFocus } from '../../kit/pop/focus.ts';
 import { toast } from '../../kit/pop/toast.tsx';
+import { assistantUnknown } from '../../listening.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { captureId } from '../../offline/capture-queue.ts';
 import { takeLost } from '../../offline/marks-queue.ts';
@@ -807,7 +808,8 @@ function Shell({
       ask: askAbout({
         item: itemId,
         note,
-        unheard: !!app && (!app.assistant || app.assistant.state === 'offline'),
+        unheard:
+          !!app && !assistantUnknown(app) && (!app.assistant || app.assistant.state === 'offline'),
         words: (_, file, anchor) => drafts.get(askKey(file.filename, anchor))?.text ?? '',
         keep: (item, file, anchor, text) =>
           keepDrafts((all_) => {

@@ -5,6 +5,7 @@ import { calledAssistant } from '../assistant/called.ts';
 import { connectIntent } from '../assistant/connect-intent.ts';
 import { t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
+import { assistantUnknown } from '../listening.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { askedOf, connectsOf } from '../orb/orb-state.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
@@ -134,7 +135,7 @@ export function TabBar() {
   if (!mounted) return null;
   // The same facts the mark and the rest of the desk read: what the assistant asks is pending's.
   const asked = askedOf(app);
-  const unreachable = app.sync.offline && app.phone;
+  const unreachable = assistantUnknown(app);
   const connects = connectsOf({ assistant: app.assistant, unreachable });
   return (
     <TabBarView

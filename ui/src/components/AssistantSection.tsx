@@ -25,6 +25,7 @@ import {
   linkStateLine,
   triedWords,
 } from '../link-words.ts';
+import { assistantUnknown } from '../listening.ts';
 import { useSaved } from '../saved.ts';
 import type { ProjectSettings } from '../types.ts';
 import { AgentsMax } from './AgentsMax.tsx';
@@ -195,7 +196,7 @@ function Connection({ link: served, canWrite }: { link: AssistantLink; canWrite:
   const name = link.harnessName ?? chosen?.name ?? t('link.custom.name');
   const probing = trying.busy && tried === link.harness;
   const line =
-    !draft && (link.elsewhere || now)
+    !draft && !assistantUnknown(app) && (link.elsewhere || now)
       ? linkStateLine(link, check, {
           name,
           probing,

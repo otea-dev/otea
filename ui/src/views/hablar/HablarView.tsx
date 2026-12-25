@@ -43,6 +43,7 @@ import { t } from '../../i18n/i18n.ts';
 import { toast } from '../../kit/index.ts';
 import { Resizer } from '../../kit/Resizer.tsx';
 import { sideBounds } from '../../kit/resize.ts';
+import { assistantUnknown } from '../../listening.ts';
 import { useLiveHead, useLiveLeft } from '../../live.ts';
 import { F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
@@ -315,10 +316,12 @@ export function HablarView({
   // shows it only when the message it works on stands in that topic, so it never says what is false.
   const whole = convo.status === 'ready' ? convo.messages : undefined;
   const wholeTurns = useMemo(() => turnsOf(whole ?? [], app.feed), [whole, app.feed]);
-  // A phone with no PC has only a copy of what the assistant was doing: no stretch is judged from it.
+  // With the PC out of reach there is only a copy of what the assistant was doing: no stretch is
+  // judged from it.
+  const unknown = assistantUnknown(app);
   const judged = useProgress(
     inTopic ? wholeTurns : turns,
-    app.sync.offline && app.phone ? null : assistant,
+    unknown ? null : assistant,
     app.feed,
     app.now,
     app.skew,
@@ -364,18 +367,16 @@ export function HablarView({
   const [titleOut, setTitleOut] = useState(false);
   const [headOut, setHeadOut] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
-  // On the phone, without the PC, what shows of the assistant is the last the phone kept, and it may
-  // say «conectado» or «desconectado» for a PC nobody can reach: the offline line says it all, and
-  // the assistant's state and its away strip wait for the next answer. (The desk has room for both
-  // lines and keeps them.)
-  const offline = app.sync.offline && app.phone;
+  // Without the PC, what shows of the assistant is the last that was read, and it may say
+  // «conectado» or «desconectado» for a PC nobody can reach: the offline line says it all, and the
+  // assistant's state and its away strip wait for the next answer (`unknown`).
   // Otea holds the assistant: its state is the connection's, and nobody has to bring it.
   const link = app.assistantLink?.mode === 'direct' ? app.assistantLink : undefined;
   const live = useLiveHead();
   // A request for permission stops its turn: the header says so instead of that it works.
   const permits = permitsAsked(app.pending);
   const held =
-    link === undefined || offline
+    link === undefined || unknown
       ? undefined
       : link.state === 'failed'
         ? 'offline'
@@ -392,7 +393,7 @@ export function HablarView({
   const heldName = calledAssistant(app)?.name ?? link?.harnessName ?? '';
   // What it writes or asks before anything was said stands on the page like any other turn.
   const begins = link !== undefined && (live !== null || (link.asks?.length ?? 0) > 0);
-  const away = offline || link ? null : awayOf(assistant);
+  const away = unknown || link ? null : awayOf(assistant);
   // The person copied the text to bring the assistant: the connection piece stays up until the state
   // says it is connected (and they say «Listo»).
   const [armed, setArmed] = useState(false);
@@ -962,7 +963,7 @@ export function HablarView({
       </header>
     )
   ) : null;
-  const status = !offline && !link && assistant && assistant.state !== 'offline' ? assistant : null;
+  const status = !unknown && !link && assistant && assistant.state !== 'offline' ? assistant : null;
   // The day of the message at the top of what is in sight, said while the thread's bar is dragged.
   const dayInSight = (box: HTMLElement): string => {
     const top = box.getBoundingClientRect().top + 30;
@@ -997,7 +998,7 @@ export function HablarView({
               ? held === 'starting'
                 ? t('link.state.starting', { name: link?.harnessName ?? heldName })
                 : t(`hablar.status.${held === 'working' ? 'connected' : held}`, { name: heldName })
-              : assistant
+              : assistant && !unknown
                 ? t(
                     assistant.state === 'offline'
                       ? 'hablar.status.offline'
@@ -1050,7 +1051,7 @@ export function HablarView({
             )}
             {/* The connection stands alone, first: the strip of what waits is its own. */}
             {/* With the computer out of reach the page has only a copy: it says nothing from it. */}
-            {!offline && (away || (armed && !none)) ? (
+            {!unknown && (away || (armed && !none)) ? (
               <ConnectStrip
                 away={{
                   since: away?.since,

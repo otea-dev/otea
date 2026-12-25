@@ -80,6 +80,8 @@ export type AppData = {
   // Whether the PC answers and when it last did; while it does not, writes wait (read-only) and
   // a quick capture goes to the queue, where the app can keep one.
   sync: SyncState;
+  // The cut has lasted (data.ts): the desk says nothing of the assistant (listening.ts).
+  pcLost?: boolean;
   // Tries the PC again now (the offline line's Reintentar).
   retry: () => void;
   canCapture: boolean;
@@ -453,6 +455,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     now: data.now,
     session: data.session,
     sync: data.sync,
+    pcLost: data.pcLost,
     retry: data.retry,
     canCapture: data.canCapture,
     ...(data.project ? { project: data.project } : {}),

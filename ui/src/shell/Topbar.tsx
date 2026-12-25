@@ -12,7 +12,7 @@ import { AgentMark, Chevron, Tile } from '../kit/Marks.tsx';
 import { MenuLabel } from '../kit/pop/Menu.tsx';
 import { Pop } from '../kit/pop/Pop.tsx';
 import { lookOf } from '../lanes/looks.ts';
-import { type AssistantHere, assistantHere, refinersOf, workersOf } from '../listening.ts';
+import { type AssistantHere, assistantHereNow, refinersOf, workersOf } from '../listening.ts';
 import { useSync } from '../offline/sync-state.ts';
 import { waitingCount } from '../pending.ts';
 import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts';
@@ -565,7 +565,7 @@ function AgentsPill() {
         onClose={close}
       >
         <AgentsMenuBody
-          assistant={assistantHere(app.assistant)}
+          assistant={assistantHereNow(app)}
           rows={rows}
           limit={app.agentsLimit}
           canChange={app.session.canConfigure}

@@ -6,6 +6,7 @@ import { t } from '../i18n/i18n.ts';
 import { Count } from '../kit/Count.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { Buddy } from '../kit/Marks.tsx';
+import { assistantUnknown } from '../listening.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount } from '../pending.ts';
 import type { Route, ViewRoute } from '../selection.ts';
@@ -160,7 +161,7 @@ export function NavSheet() {
   const [now, setNow] = useState(false);
   const phone = app.phone;
   const view = navOn(app.route) ?? app.route.view;
-  const assistant = app.assistant;
+  const assistant = assistantUnknown(app) ? undefined : app.assistant;
 
   // Off the phone there is no sheet to keep open.
   useEffect(() => {

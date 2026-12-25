@@ -341,6 +341,20 @@ export function useReducedMotion(): boolean {
   return useMediaQuery('(prefers-reduced-motion: reduce)');
 }
 
+// Whether `on` has held for `ms` without a break: false again as soon as it ends.
+export function useLasted(on: boolean, ms: number): boolean {
+  const [lasted, setLasted] = useState(false);
+  useEffect(() => {
+    if (!on) {
+      setLasted(false);
+      return;
+    }
+    const timer = setTimeout(() => setLasted(true), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return on && lasted;
+}
+
 // A count that goes up every `ms`, to read again what no live feed reports (other projects).
 export function useBeat(ms: number): number {
   const [beat, setBeat] = useState(0);

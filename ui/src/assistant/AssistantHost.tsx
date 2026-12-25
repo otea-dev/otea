@@ -9,6 +9,7 @@ import { focusFirst, onDialogTab, returnFocus } from '../kit/pop/focus.ts';
 import { layerEl } from '../kit/pop/Pop.tsx';
 import { Resizer } from '../kit/Resizer.tsx';
 import { panelBounds } from '../kit/resize.ts';
+import { assistantUnknown } from '../listening.ts';
 import { C } from '../motion/curves.ts';
 import { type EdgeSweep, edgeSweep } from '../motion/edge.ts';
 import { reduced } from '../motion/reduced.ts';
@@ -50,15 +51,16 @@ function AskButton({ away, state }: { away: boolean; state: OrbState }) {
   const app = useApp();
   const asked = askedOf(app);
   const working = useAssistantWorking();
+  const unknown = assistantUnknown(app);
   const status = orbStatusText(
     calledAssistant(app),
     asked,
-    false,
+    unknown,
     working,
     permitsAsked(app.pending),
   );
   // No assistant, or it is away: the button says what to do about it, and leads to the steps.
-  const connect = connectsOf({ assistant: app.assistant, unreachable: false });
+  const connect = connectsOf({ assistant: app.assistant, unreachable: unknown });
   const label = t(connect ? 'orb.connect' : 'orb.ask');
   // It gives way to the page by itself (orb-place.ts), and never steps back while it says something
   // the person must see: an answer of the assistant's, or «Conectar asistente» before they pressed it.
@@ -128,7 +130,7 @@ function PanelBody({ onClose }: { onClose: () => void }) {
   const status = orbStatusText(
     calledAssistant(app),
     asked,
-    app.sync.offline && app.phone,
+    assistantUnknown(app),
     useAssistantWorking(),
     permitsAsked(app.pending),
   );
