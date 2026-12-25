@@ -690,6 +690,7 @@ export const detail = {
   'sheet.notedBy': 'anotado por {via}',
   'sheet.asked': '{agent} preguntó',
   'sheet.evidence': 'Evidencia',
+  'iv2.yours': 'Tus adjuntos · {count}',
   'sheet.attach': 'Adjuntar',
   'sheet.attached': {
     one: 'Adjuntaste {file} a {id}.',

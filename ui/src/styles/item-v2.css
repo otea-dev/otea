@@ -658,6 +658,24 @@
   font: 500 14px / 1.3 var(--sans);
   color: var(--ink);
 }
+/* The person's own files, close under the button that attaches them. */
+.iv2-delivery > .iv2-yours {
+  margin: -14px 0 14px;
+}
+/* Small, side by side: what was delivered stays in sight under them; a tap shows one whole. */
+.iv2-yours ul.evidence {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.iv2-yours ul.evidence > li:not(:has(.ev-figure)) {
+  grid-column: 1 / -1;
+}
+.iv2-yours .ev-figure img.ev-img {
+  max-height: 180px;
+  object-fit: contain;
+}
 .iv2-fold > summary::-webkit-details-marker {
   display: none;
 }

@@ -3,7 +3,7 @@
 
 export type Piece = { op: 'same' | 'del' | 'ins'; text: string };
 
-const TOKEN = /\s+|[A-Za-z0-9_$]+|[^\sA-Za-z0-9_$]/g;
+const TOKEN = /\s+|[A-Za-z0-9_$]+|[^\sA-Za-z0-9_$]/gu;
 const MAX_TOKENS = 400;
 
 // The words (and signs and spaces) of two lines that changed, as the common run and what went and

@@ -136,7 +136,7 @@ import { useUnseen } from './use-unseen.ts';
 import { v2Caution, v2Reason } from './v2/caution.ts';
 import { DeliverySection } from './v2/Delivery.tsx';
 import { BlockedBand, Clamp, type Fold, ItemDesk } from './v2/Desk.tsx';
-import { deliveryOf } from './v2/parts.ts';
+import { deliveryOf, personsFiles } from './v2/parts.ts';
 
 // The item's sheet content (SPEC §10.3): the bar, the headline and standfirst, the route, the moves,
 // Details, the body and History, laid out stacked or, from a 1240 px sheet, in two columns.
@@ -1613,14 +1613,15 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       delivery={(() => {
         const asked = new Set(live?.form.map(({ ref }) => ref));
         // The one reading of what was delivered, the phone's too.
-        const split = deliveredOf(readerRounds, item.evidence, item.turn, !!facts.question);
+        const { delivered } = personsFiles(type, item.evidence);
+        const split = deliveredOf(readerRounds, delivered, item.turn, !!facts.question);
         const delivery = deliveryOf({
           item,
           type,
           current: split?.current,
           gaps: live ? evidenceGaps(live, item) : undefined,
         });
-        const total = split ? split.all : distinctFiles(item.evidence);
+        const total = split ? split.all : distinctFiles(delivered);
         const lead = sections.find(({ key }) => key === 'say');
         const work = sections.filter(
           ({ key }) => live && key.startsWith('f:') && !asked.has(key.slice(2)),
@@ -1670,6 +1671,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 <EvidenceList evidence={delivery.loose} canWrite={canWrite} />
               ) : null
             }
+            yours={<EvidenceList evidence={delivery.yours} canWrite={canWrite} />}
             earlier={earlierNodes.length ? earlierNodes : null}
             extra={
               <>

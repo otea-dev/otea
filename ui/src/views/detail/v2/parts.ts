@@ -26,6 +26,8 @@ export type Delivery = {
   // Files no drawn module holds, this round's and the earlier ones'.
   loose: Evidence[];
   looseBefore: Evidence[];
+  // The person's own files, in no part and in neither of the two above.
+  yours: Evidence[];
 };
 
 // Pictures and recordings first (what a person judges), the code and the logs last.
@@ -38,6 +40,17 @@ const ORDER: Record<string, number> = {
   diff: 4,
 };
 
+// The files the person attached that stand in no part: theirs, said apart from what was delivered and
+// in none of its counts, on the desk and the phone.
+export function personsFiles(
+  type: TypeView | undefined,
+  evidence: readonly Evidence[],
+): { yours: Evidence[]; delivered: Evidence[] } {
+  const yours = leftovers(type, evidence).filter(({ actor }) => actor.kind === 'human');
+  const ids = new Set(yours.map(({ id }) => id));
+  return { yours, delivered: evidence.filter(({ id }) => !ids.has(id)) };
+}
+
 export function deliveryOf(o: {
   item: ItemView;
   type: TypeView | undefined;
@@ -46,8 +59,9 @@ export function deliveryOf(o: {
   gaps?: EvidenceGaps | undefined;
 }): Delivery {
   const { item, type, current, gaps } = o;
-  const here = current ? item.evidence.filter(({ id }) => current.has(id)) : item.evidence;
-  const before = current ? item.evidence.filter(({ id }) => !current.has(id)) : [];
+  const { yours, delivered } = personsFiles(type, item.evidence);
+  const here = current ? delivered.filter(({ id }) => current.has(id)) : delivered;
+  const before = current ? delivered.filter(({ id }) => !current.has(id)) : [];
   const parts: DeliveryPart[] = [];
   const earlierOnly: DeliveryPart[] = [];
   const { primary, sections } = detailBlocks(type, item.fields);
@@ -76,5 +90,6 @@ export function deliveryOf(o: {
     earlierOnly,
     loose: leftovers(type, here),
     looseBefore: leftovers(type, before),
+    yours,
   };
 }

@@ -18,7 +18,11 @@ if (typeof Animation !== 'undefined') {
   };
 }
 
-export type Mounted = { root: HTMLElement; unmount: () => void };
+export type Mounted = {
+  root: HTMLElement;
+  render: (next: ReactNode) => void;
+  unmount: () => void;
+};
 
 // A test that times out is abandoned, not stopped: its body goes on awaiting, and the clean-up that
 // follows (the file's afterEach, `unmount`) runs while its `act` is still open. React then sees
@@ -66,6 +70,7 @@ export function mount(node: ReactNode): Mounted {
   });
   return {
     root,
+    render: (next: ReactNode) => react?.render(next),
     unmount: () => {
       epoch += 1;
       if (open > 0) react?.unmount();

@@ -5,6 +5,10 @@
     "title": "Small things that looked wrong",
     "news": [
       {
+        "title": "Your attachments, by the button",
+        "text": "What you attach to an item stands in «Your attachments», next to the button that attaches it, and is no longer mixed with what the agent delivered."
+      },
+      {
         "title": "See exactly what changed",
         "text": "The changes of a file opened from an item mark the words that changed inside each line, as the review reader already did."
       },
@@ -22,6 +26,10 @@
   "es": {
     "title": "Detalles que se veían mal",
     "news": [
+      {
+        "title": "Tus adjuntos, junto al botón",
+        "text": "Lo que adjuntas a un ítem queda en «Tus adjuntos», al lado del botón de adjuntar, y ya no se mezcla con lo que entregó el agente."
+      },
       {
         "title": "Ver exactamente qué cambió",
         "text": "Los cambios de un archivo abierto desde un ítem marcan las palabras que cambiaron dentro de cada línea, como ya hacía el lector de la revisión."

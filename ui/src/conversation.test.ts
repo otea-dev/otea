@@ -335,6 +335,9 @@ describe('the assistant thinking', () => {
       expect(progressOf(turnsOf([older, hello, answer]), state, [], NOW)).toBeUndefined();
     // The later one still waits: it is the one it is at.
     expect(progressOf(turnsOf([older, hello]), connected, [], NOW)?.root).toBe(2);
+    // Two taken in one wait: «¿cómo vas?» answered, the work of the first goes on.
+    const together = { ...older, readAt: ago(1), heardAt: ago(1) };
+    expect(progressOf(turnsOf([together, hello, answer]), connected, [], NOW)?.root).toBe(1);
     // What it is making for the older one is work on it, whatever it answered meanwhile.
     const working = turnsOf([{ ...older, links: ['CAM-1'], made: ['CAM-1'] }, hello, answer]);
     const made: FeedEvent = {
