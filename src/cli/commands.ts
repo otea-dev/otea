@@ -42,6 +42,7 @@ import {
   startAssistantWait,
   wakeStamp,
 } from '../app/assistant.ts';
+import { assistantAgents } from '../app/assistant-agents.ts';
 import { isDirect } from '../app/assistant-link.ts';
 import {
   askOnBandeja,
@@ -1697,12 +1698,15 @@ const create: Command = {
         assistantName(project.db) === actor.name
           ? styleHint(project, process.env, [item.id])
           : undefined;
-      // The program Otea holds launches agents right after making their items, and by then its
-      // text is far behind: what comes next is said here, last, where it reads it. What it writes
-      // between commands does not reach the person whole, so the answer comes after the start.
+      // By the time the program Otea holds has made its items, its text is far behind: what comes
+      // next is said here, last, where it reads it. What it writes between commands does not reach
+      // the person whole, so the answer comes at the end. Where it starts agents on its own, the
+      // answer goes first and Otea hands it the start after; else it starts one before answering.
       const next =
         message !== undefined && assistantName(project.db) === actor.name && isDirect(project.db)
-          ? "\nNext, once every item of this message is made: start an agent if one is to start, then write your whole answer last, after every command (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, whether an agent started, then its '@otea' lines."
+          ? assistantAgents(project) === 'yes'
+            ? "\nNext, once every item of this message is made: start no agent now; after your last command write your whole answer and end your turn (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, nothing about an agent starting, then its '@otea' lines, with '@otea start <ids>' for the items an agent is to start on now (none for a note). Otea hands you the start right after."
+            : "\nNext, once every item of this message is made: start an agent if one is to start, then write your whole answer last, after every command (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, whether an agent started, then its '@otea' lines."
           : '';
       return {
         data: {

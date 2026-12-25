@@ -8,11 +8,11 @@ import {
   declareAssistant,
   startAssistantWait,
 } from '../app/assistant.ts';
+import { setAssistantAgents } from '../app/assistant-agents.ts';
 import { changeLink, rememberHarness, storedCheck } from '../app/assistant-link.ts';
 import { assistantFacts } from '../app/assistant-waiting.ts';
 import { captureToBandeja } from '../app/bandeja.ts';
 import { messagesText, sayAsAssistant } from '../app/conversation.ts';
-import { setAssistantAgents } from '../app/assistant-agents.ts';
 import { listDevices, pairDevice } from '../app/devices.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem } from '../app/items.ts';
@@ -2316,7 +2316,11 @@ describe('the assistant Otea holds', () => {
       ['they let it start none', () => void setAssistantAgents(project, 'no')],
       [
         'an agent is on the board already',
-        () => void claimItem(project, { id: make('The moth'), actor: worker }, clock),
+        () => {
+          // As any command of its own leaves it known.
+          seeAgent(project.db, { agent: worker.name, channel: 'cli', call: true }, clock);
+          claimItem(project, { id: make('The moth'), actor: worker }, clock);
+        },
       ],
       [
         'an agent holds the item',
