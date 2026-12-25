@@ -12,6 +12,7 @@ import { changeLink, rememberHarness, storedCheck } from '../app/assistant-link.
 import { assistantFacts } from '../app/assistant-waiting.ts';
 import { captureToBandeja } from '../app/bandeja.ts';
 import { messagesText, sayAsAssistant } from '../app/conversation.ts';
+import { escalateToAssistant } from '../app/escalate.ts';
 import { listDevices, pairDevice } from '../app/devices.ts';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
@@ -559,6 +560,24 @@ describe('the assistant Otea holds', () => {
     expect(all.find((message) => message.id === second.id)?.answeredWith).toBe(all.at(-1)?.id);
     await host().tick();
     expect(agent().sent).toHaveLength(3);
+  });
+
+  it('counts an escalation as read only when its own line was given', async () => {
+    await connect();
+    const ids = inReview(
+      Array.from({ length: 40 }, (_, n) => `A creature ${n} ${'long '.repeat(20)}`),
+    );
+    const first = ids[0] as string;
+    escalateToAssistant(project, { agent: 'quill', about: first, text: 'No upload' }, clock);
+    await post('Hello');
+    expect(handed()).toContain(`${first} «`);
+    expect(handed()).not.toContain('No upload');
+    await answer(`It waits.\n@otea links ${first}`);
+
+    const { acked_at } = project.db
+      .prepare("SELECT acked_at FROM assistant_signals WHERE kind = 'escalation'")
+      .get() as { acked_at: string | null };
+    expect(acked_at).toBeNull();
   });
 
   it('starts it again when it dies, and says it failed the second time, keeping what waits', async () => {
@@ -1766,17 +1785,57 @@ describe('the assistant Otea holds', () => {
 
     it('never cuts while a request waits for them', async () => {
       await woken();
-      tool('t1');
       agent().ask('a1', 'mkdir x');
       await written('Hi?');
       expect(world.stops).toEqual([]);
 
       agent().withdraw('a1');
       await settle();
+      expect(world.stops).toEqual([true]);
+    });
+
+    it('never cuts while an agent it launched is at work', async () => {
+      await woken();
+      launched('worker-1')();
+      await written('Hi?');
+
       expect(world.stops).toEqual([]);
+    });
+
+    it('keeps news it already acted on through a second cut', async () => {
+      await woken();
+      tool('t1');
+      // Its command told the person, which takes the news off the list.
+      ackAssistantReturns(project.db, assistantName(project.db) as string, clock);
+      await written('Hi?');
       done('t1');
       await settle();
-      expect(world.stops).toEqual([true]);
+      await answer('Here.');
+      await settle();
+      expect(handed()).toContain('reached my review');
+
+      // Let go again before it ran anything.
+      await written('And?');
+      expect(handed().startsWith('And?\n')).toBe(true);
+      await answer('Still here.');
+      await settle();
+      expect(handed()).toContain('reached my review');
+    });
+
+    it('spends no offer of the older conversation on a turn it let go', async () => {
+      await greeted();
+      project.db.exec('INSERT INTO talk_older (root) SELECT MIN(id) FROM conversation_messages');
+      const offers = () =>
+        (project.db.prepare('SELECT offers FROM talk_older').get() as { offers: number }).offers;
+      await host().look();
+      expect(handed()).toContain('sort the older conversation');
+
+      await written('Hi?');
+      expect(offers()).toBe(0);
+      await answer('Here.');
+      await settle();
+      expect(handed()).toContain('sort the older conversation');
+      expect(offers()).toBe(1);
     });
 
     it('hands the news in the end however often they write', async () => {

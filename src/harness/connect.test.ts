@@ -177,14 +177,15 @@ describe.concurrent.each(KINDS)('the %s connector', (kind) => {
     expect((await it.say('hello')).last).toMatchObject({ type: 'done', stopped: false });
   });
 
-  // Otea lets go of a turn of its own gently: it stops one that can be stopped.
-  it('lets a turn go when asked gently, and goes on', async () => {
+  // Otea lets go of a turn of its own gently. Only Claude Code says what it has at work in the
+  // background, so only there: another may end it with the turn.
+  it('lets a turn go when asked gently only where it can tell what would end with it', async () => {
     const it = harness(kind);
     await it.connection.start();
-    const long = it.say('long');
+    const turn = it.say(kind === 'claude' ? 'long' : 'slow 500');
     await it.next('text');
     await it.connection.stop({ gentle: true });
-    expect((await long).last).toMatchObject({ type: 'done', stopped: true });
+    expect((await turn).last).toMatchObject({ type: 'done', stopped: kind === 'claude' });
     expect((await it.say('hello')).last).toMatchObject({ type: 'done', stopped: false });
   });
 
@@ -560,6 +561,18 @@ describe("claude's work in the background", () => {
     await it.next('text');
     await it.connection.stop();
     expect((await again).last).toMatchObject({ type: 'done', stopped: true });
+  });
+
+  // The list of what runs behind may come after the launch's result.
+  it('lets a turn finish from the moment it launches an agent in the background', async () => {
+    const it = harness('claude');
+    await it.connection.start();
+    for (const behind of [false, true]) {
+      const turn = it.say(behind ? 'launches behind' : 'launches inside');
+      await it.next('tool-done');
+      await it.connection.stop({ gentle: true });
+      expect((await turn).last).toMatchObject({ type: 'done', stopped: !behind });
+    }
   });
 
   // A command of its own in the background goes on whatever becomes of the turn.
