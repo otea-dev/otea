@@ -1,4 +1,5 @@
 import type { AssistantWake } from '../app/assistant.ts';
+import { hasOwnBoards } from '../app/boards.ts';
 import {
   choiceHeads,
   fileLine,
@@ -6,13 +7,16 @@ import {
   readAsAssistant,
   unreadFromPerson,
 } from '../app/conversation.ts';
+import { guideIndex } from '../app/guide.ts';
 import { viewingText } from '../app/message-context.ts';
+import { liveBoardOf } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
 import { readTopic, readTopics, shortList, topicNotes, topicsAbout } from '../app/topics.ts';
 import { readable } from '../cli/item-readable.ts';
 import { asksWhatWaits, itemsOf, stateLines, WAKE_MESSAGE_CHARS } from '../cli/wake-carry.ts';
+import { boardBrief } from '../core/board/next.ts';
 import { type Message, STOPPED_MARK } from '../core/conversation.ts';
 import type { Pending } from '../core/pending.ts';
 import { clockText } from '../core/time.ts';
@@ -46,12 +50,31 @@ const TOPIC_TURNS = 3;
 const TOPIC_TURN_CHARS = 240;
 const PENDING_CHARS = 1800;
 const FIRST_PENDING_CHARS = 4000;
+const BOARDS_CHARS = 1600;
+const BOARD_ABOUT_CHARS = 200;
 
 const cut = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 
-// All that waits, as `otea pending` says it, for a session that has had none of it: so it runs
-// nothing to begin. `read` names each item and escalation whose own line it was given, the only ones
+// The person's boards and how an item is added to each, so that a request asks for none of it.
+function boardLines(project: Project): string[] {
+  if (!hasOwnBoards(project)) return [];
+  const lines = ['Boards (`otea board <name>` has the steps of each):'];
+  let size = 0;
+  for (const { name } of guideIndex(project)) {
+    const live = liveBoardOf(project, name);
+    if (live === undefined) continue;
+    const { about, add } = boardBrief(live.def);
+    const block = [`${name}: ${cut(about, BOARD_ABOUT_CHARS)}`, ...add];
+    size += block.join('\n').length;
+    // One that does not fit is still named.
+    lines.push(...(size > BOARDS_CHARS ? [`${name}: \`otea board ${name}\``] : block));
+  }
+  return lines.length === 1 ? [] : lines;
+}
+
+// All that waits, as `otea pending` says it, and the boards, for a session that has had none of it:
+// so it runs nothing to begin. `read` names each item and escalation whose own line it was given, the only ones
 // a read is recorded for (app/assistant.ts, settleAssistantTold).
 export function firstPending(project: Project, name: string): { text: string; read: string[] } {
   const pending = pendingOf(project, undefined, { held: true });
@@ -66,7 +89,10 @@ export function firstPending(project: Project, name: string): { text: string; re
   });
   // What is done is one line near the end: given whole, or cut off.
   const done = fits ? (pending.done ?? []).map(({ id }) => id) : [];
-  return { text, read: [...new Set([...read, ...done])] };
+  return {
+    text: [text, ...boardLines(project)].join('\n'),
+    read: [...new Set([...read, ...done])],
+  };
 }
 
 // The talk before a new session, both sides, the latest that fit: said to be earlier.
