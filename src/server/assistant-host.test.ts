@@ -12,8 +12,8 @@ import { changeLink, rememberHarness, storedCheck } from '../app/assistant-link.
 import { assistantFacts } from '../app/assistant-waiting.ts';
 import { captureToBandeja } from '../app/bandeja.ts';
 import { messagesText, sayAsAssistant } from '../app/conversation.ts';
-import { escalateToAssistant } from '../app/escalate.ts';
 import { listDevices, pairDevice } from '../app/devices.ts';
+import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { handoffItem } from '../app/next.ts';
@@ -26,6 +26,7 @@ import {
   seeAgent,
   waitBeat,
 } from '../app/presence.ts';
+import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { setProjectLanguage } from '../app/project-language.ts';
 import { bindsToAnother, notedSession } from '../app/session-bound.ts';
@@ -565,19 +566,36 @@ describe('the assistant Otea holds', () => {
   it('counts an escalation as read only when its own line was given', async () => {
     await connect();
     const ids = inReview(
-      Array.from({ length: 40 }, (_, n) => `A creature ${n} ${'long '.repeat(20)}`),
+      Array.from({ length: 20 }, (_, n) => `A creature ${n} ${'long '.repeat(30)}`),
     );
     const first = ids[0] as string;
-    escalateToAssistant(project, { agent: 'quill', about: first, text: 'No upload' }, clock);
+    // Said long enough ago to be listed among what waits.
+    const before = () => new Date(Date.now() - 11 * 60_000).toISOString();
+    const say = (agent: string, about: string, text: string) =>
+      escalateToAssistant(project, { agent, about, text }, before);
+    // Two about the first item, with enough between them to cut the list before the second.
+    say('quill', first, 'Said first');
+    for (const n of Array.from({ length: 14 }, (_, at) => at)) {
+      const agent = `w-${n % 4}`;
+      seeAgent(project.db, { agent, channel: 'cli' }, clock);
+      const profile = { model: 'm', effort: 'low', given: 'codex' };
+      declareProfile(project.db, { agent, channel: 'cli', ...profile }, clock);
+      say(agent, ids[n + 1] as string, `Stuck ${'more '.repeat(40)}`);
+    }
+    say('quill', first, 'No upload');
     await post('Hello');
-    expect(handed()).toContain(`${first} «`);
+    expect(handed()).toContain('Said first');
     expect(handed()).not.toContain('No upload');
     await answer(`It waits.\n@otea links ${first}`);
 
-    const { acked_at } = project.db
-      .prepare("SELECT acked_at FROM assistant_signals WHERE kind = 'escalation'")
-      .get() as { acked_at: string | null };
-    expect(acked_at).toBeNull();
+    const settledBy = (text: string) =>
+      (
+        project.db
+          .prepare('SELECT acked_at FROM assistant_signals WHERE text LIKE ?')
+          .get(`%${text}%`) as { acked_at: string | null }
+      ).acked_at !== null;
+    expect(settledBy('Said first')).toBe(true);
+    expect(settledBy('No upload')).toBe(false);
   });
 
   it('starts it again when it dies, and says it failed the second time, keeping what waits', async () => {
