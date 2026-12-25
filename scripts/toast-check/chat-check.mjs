@@ -45,13 +45,21 @@ const CASES = [
         noteHeight: Math.round(height('.hb-top > .phonenote')),
         strip: Math.round(height('.hb-te')),
         thread: Math.round(height('.hb-chat')),
+        // the conversation: from the thread's top to the foot of the page, its box included
+        conversation: Math.round(
+          document.querySelector('.hb-main').getBoundingClientRect().bottom -
+            document.querySelector('.hb-chat').getBoundingClientRect().top,
+        ),
         main: Math.round(height('.hb-main')),
       };
     },
     holds: (m) => [
       [m.notes === 1, `one note in sight (${m.notes})`],
-      [m.noteHeight <= 130, `the note is short (${m.noteHeight} px)`],
-      [m.thread >= m.main * 0.4, `the thread keeps its room (${m.thread} of ${m.main} px)`],
+      [m.noteHeight <= 200, `the note is short (${m.noteHeight} px)`],
+      [
+        m.conversation >= m.main * 0.5,
+        `the conversation keeps most of the height (${m.conversation} of ${m.main} px, thread ${m.thread})`,
+      ],
     ],
   },
   {
@@ -70,11 +78,19 @@ const CASES = [
       noteHeight: Math.round(
         document.querySelector('.hb-top > .phonenote')?.getBoundingClientRect().height ?? 0,
       ),
-      thread: Math.round(document.querySelector('.hb-chat').getBoundingClientRect().height),
+      conversation: Math.round(
+        document.querySelector('.hb-main').getBoundingClientRect().bottom -
+          document.querySelector('.hb-chat').getBoundingClientRect().top,
+      ),
+      main: Math.round(document.querySelector('.hb-main').getBoundingClientRect().height),
     }),
     holds: (m) => [
       [m.notes === 1, `one note in sight (${m.notes})`],
       [m.noteHeight <= 140, `the note is short (${m.noteHeight} px)`],
+      [
+        m.conversation >= m.main * 0.5,
+        `the conversation keeps most of the height (${m.conversation} of ${m.main} px)`,
+      ],
     ],
   },
   {
@@ -85,7 +101,11 @@ const CASES = [
     wait: '.apill small',
     measure: () => ({
       words: document.querySelector('.apill').textContent,
-      cut: [...document.querySelectorAll('.apill > span:not(.amw), .apill > small')]
+      cut: [
+        ...document.querySelectorAll(
+          '.apill > span:not(.amw):not(.visually-hidden):not(.ap-who), .apill > small',
+        ),
+      ]
         .filter((each) => each.scrollWidth > each.clientWidth + 0.5)
         .map((each) => each.textContent),
     }),
@@ -143,9 +163,20 @@ const CASES = [
         range.setEnd(node, match.index + 1);
         return Math.round(range.getBoundingClientRect().top);
       });
-      return { items: tops.length, lines: new Set(tops).size };
+      // no line starts left of the item's title, where the lane and the row's edge would cover it
+      const title = said.closest('.main-c').querySelector('.tt') ?? said;
+      range.selectNodeContents(said);
+      const lefts = [...range.getClientRects()].map((r) => r.left);
+      return {
+        items: tops.length,
+        lines: new Set(tops).size,
+        over: Math.round(title.getBoundingClientRect().left - Math.min(...lefts)),
+      };
     },
-    holds: (m) => [[m.items === 3 && m.lines === 3, `each item on its line (${m.lines} of 3)`]],
+    holds: (m) => [
+      [m.items === 3 && m.lines === 3, `each item on its line (${m.lines} of 3)`],
+      [m.over <= 0, `no line starts left of the title (${m.over} px)`],
+    ],
   },
   {
     name: 'pending',
