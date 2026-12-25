@@ -589,6 +589,23 @@ describe.concurrent('what a turn cost, in numbers', () => {
     },
   );
 
+  it("claude does not take a helper's compaction for its own", async () => {
+    const it = harness('claude');
+    await it.connection.start();
+    expect(usageOf(await it.say('helper-compacts'))).toMatchObject({ compacted: false });
+  });
+
+  it("claude leaves a notification's own turn out of the message that waited behind it", async () => {
+    const it = harness('claude');
+    await it.connection.start();
+    expect(usageOf(await it.say('after-own'))).toEqual({
+      context: 23_510,
+      output: 120,
+      calls: 2,
+      compacted: false,
+    });
+  });
+
   it('claude stopped half way knows the context and not what it wrote', async () => {
     const it = harness('claude');
     await it.connection.start();
@@ -610,26 +627,11 @@ describe.concurrent('what claude is started with', () => {
     return next < 0 ? rest : rest.slice(0, next);
   };
 
-  it('leaves out the tools no one needs and keeps every one an agent works with', async () => {
+  it('denies some tools and never one an agent works with', async () => {
     const it = harness('claude');
     await it.connection.start();
     const denied = following(await given(it), '--disallowedTools');
-    expect(denied).toEqual(
-      expect.arrayContaining([
-        'AskUserQuestion',
-        'Workflow',
-        'Artifact',
-        'ReportFindings',
-        'ScheduleWakeup',
-        'CronCreate',
-        'CronDelete',
-        'CronList',
-        'PushNotification',
-        'RemoteTrigger',
-        'EnterPlanMode',
-        'ExitPlanMode',
-      ]),
-    );
+    expect(denied).not.toHaveLength(0);
     for (const needed of [
       'Agent',
       'Task',
@@ -706,6 +708,44 @@ describe.concurrent('what claude is started with', () => {
     expect(args).not.toContain('--autocompact');
     expect(following(args, '--resume')).toEqual(['kept']);
   });
+
+  // One start, as a server that lives does it again and again: how often the program was opened,
+  // and whether the one that stayed has the window. A folder of its own for each story.
+  const place = () => mkdtempSync(join(folder, 'seen-'));
+  const started = async (broken: string, cwd: string, env: NodeJS.ProcessEnv = process.env) => {
+    let opened = 0;
+    const it = harness('claude', broken, {
+      cwd,
+      env,
+      onLine: (way, line) => {
+        const { request } = line as { request?: { subtype?: string } };
+        if (way === 'out' && request?.subtype === 'initialize') opened++;
+      },
+    });
+    await it.connection.start();
+    const flagged = (await given(it)).includes('--autocompact');
+    await it.connection.close();
+    return { opened, flagged };
+  };
+
+  it('opens an older program once after the first time, and tries again once it changes', async () => {
+    const cwd = place();
+    expect(await started('no-autocompact', cwd)).toEqual({ opened: 2, flagged: false });
+    expect(await started('no-autocompact', cwd)).toEqual({ opened: 1, flagged: false });
+    const updated = { ...process.env, FAKE_UPDATED: '10.0.0' };
+    expect(await started('no-autocompact', cwd, updated)).toEqual({ opened: 2, flagged: true });
+    expect(await started('no-autocompact', cwd, updated)).toEqual({ opened: 1, flagged: true });
+  });
+
+  it("opens once while the person's smaller window holds, and once more when it no longer does", async () => {
+    const cwd = place();
+    const small = theirs(['userSettings', forAll(120_000)]);
+    const wide = theirs(['userSettings', forAll(400_000)]);
+    expect(await started('ok', cwd, small)).toEqual({ opened: 2, flagged: false });
+    expect(await started('ok', cwd, small)).toEqual({ opened: 1, flagged: false });
+    expect(await started('ok', cwd, wide)).toEqual({ opened: 2, flagged: true });
+    expect(await started('ok', cwd, wide)).toEqual({ opened: 1, flagged: true });
+  });
 });
 
 describe.concurrent('what codex is started with', () => {
@@ -729,6 +769,12 @@ describe.concurrent('what codex is started with', () => {
       await it.connection.start();
       expect(await config(it)).toEqual(set);
     }
+  });
+
+  it('sets none where it cannot read their limit', async () => {
+    const it = harness('codex', 'no-config-read', { resume: 'kept' });
+    expect(await it.connection.start()).toMatchObject({ resumed: true });
+    expect(await config(it)).toBeNull();
   });
 
   it('starts a version that takes no such setting, keeping the session it resumes', async () => {

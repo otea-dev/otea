@@ -23,7 +23,7 @@ if (broken === 'does-not-start') {
   process.exit(1);
 }
 // A Claude Code older than the flag that sets the window.
-if (broken === 'no-autocompact' && args.includes('--autocompact')) {
+if (broken === 'no-autocompact' && args.includes('--autocompact') && !process.env.FAKE_UPDATED) {
   console.error("error: unknown option '--autocompact'");
   process.exit(1);
 }
@@ -72,6 +72,8 @@ type Turn = {
   compact: () => void;
   // An agent of its own spends too, in a line of its own.
   helper?: () => void;
+  // It summarises its own conversation.
+  helperCompact?: () => void;
 };
 
 // What a request cost: the tokens sent new, read from the cache, written to it, and answered with.
@@ -200,6 +202,9 @@ async function act(message: string, turn: Turn, pictures: number) {
     const one = turn.request({ fresh: 10, read: 5_000, write: 0, output: 5 });
     await say(turn, ['ok']);
     one();
+  } else if (verb === 'helper-compacts') {
+    turn.helperCompact?.();
+    await say(turn, ['ok']);
   } else if (verb === 'spends-long') {
     const one = turn.request(LAST);
     await say(turn, Array(2_000).fill('wave '), 10);
@@ -258,6 +263,13 @@ function claudeTurn(own = false): Turn {
     },
     compact: () =>
       out({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto' } }),
+    helperCompact: () =>
+      out({
+        type: 'system',
+        subtype: 'compact_boundary',
+        parent_tool_use_id: 'g9',
+        compact_metadata: { trigger: 'auto' },
+      }),
     helper: () =>
       out({
         type: 'stream_event',
@@ -346,7 +358,8 @@ async function claude(line: Line) {
       });
     if (subtype === 'initialize')
       return reply({
-        claude_code_version: '9.9.9',
+        // Updated in place: the same path, another version.
+        claude_code_version: process.env.FAKE_UPDATED ?? '9.9.9',
         // As Claude Code says it with no session, no key and no other service to ask.
         account:
           broken === 'signed-out'
@@ -420,6 +433,13 @@ async function claude(line: Line) {
     await sleep(300);
     queued = false;
     text = 'long';
+  }
+  if (text === 'after-own') {
+    // A turn of its own that ran as the message was written: its request and its end come first.
+    claudeTurn(true).request({ fresh: 1, read: 1, write: 1, output: 999 })();
+    const origin = { kind: 'task-notification' };
+    out({ type: 'result', subtype: 'success', is_error: false, result: 'theirs', origin });
+    text = 'spend';
   }
   out({ ...line, isReplay: true });
   await act(text, claudeTurn(), blocks.filter((each) => each.type === 'image').length);
@@ -553,6 +573,8 @@ async function codex(line: Line) {
       account: broken === 'signed-out' ? null : { type: 'chatgpt', planType: 'plus' },
     });
   if (method === 'config/read') {
+    if (broken === 'no-config-read')
+      return out({ id, error: { code: -32601, message: 'Method not found' } });
     const limit = process.env.FAKE_COMPACT_LIMIT;
     return reply({ config: limit ? { model_auto_compact_token_limit: Number(limit) } : {} });
   }
