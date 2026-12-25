@@ -1470,6 +1470,9 @@
   height: 102px;
   object-fit: contain;
 }
+.p-shot img[data-small] {
+  object-fit: scale-down;
+}
 /* Only a whole page, far longer than a screen, is cut: fitted to the height it was a thread nobody
    could read. Its top, across the card, fading where it goes on; the reader shows it whole. */
 .p-shot img[data-tall] {
