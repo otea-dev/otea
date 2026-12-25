@@ -101,6 +101,8 @@ export type ConnectionInput = {
   effort?: string;
   permission?: Permission;
   resume?: string;
+  // The tokens a new session of this project was seen to begin with (compact-at.ts).
+  start?: number;
   onEvent: (event: HarnessEvent) => void;
   // Every line that goes and comes, for the contract check's record.
   onLine?: (way: 'in' | 'out', line: unknown) => void;

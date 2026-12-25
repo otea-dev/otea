@@ -1328,6 +1328,11 @@ export const MIGRATIONS = [
     compacted INTEGER CHECK (compacted IN (0, 1))
   );
   `,
+  // The tokens a new session of the assistant Otea holds was seen to begin with
+  // (harness/compact-at.ts); NULL before the first. Only adds.
+  `
+  ALTER TABLE assistant_link ADD COLUMN start INTEGER;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

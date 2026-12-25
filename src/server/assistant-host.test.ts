@@ -513,6 +513,37 @@ describe('the assistant Otea holds', () => {
     ]);
   });
 
+  it('opens a session with what a new one of this project was seen to begin with', async () => {
+    await connect();
+    await settle();
+    // Nothing is known of the first one.
+    expect(agent().input.start).toBeUndefined();
+    const reopened = async () => {
+      agent().die();
+      world.offset += 60 * 60_000;
+      await host().tick();
+      await settle();
+    };
+    await post('Hello');
+    agent().write('Hi.');
+    agent().end(false, { first: 98_000, context: 104_000, calls: 3 });
+    await settle();
+    // Only the first request of a new session: the talk since then is no part of it.
+    await post('And now');
+    agent().write('Now.');
+    agent().end(false, { first: 111_000, context: 112_000, calls: 1 });
+    await settle();
+    await reopened();
+    expect(agent().input).toMatchObject({ resume: 'session-1', start: 98_000 });
+    // Nor what a session that goes on begins its turn with.
+    await post('Go on');
+    agent().write('On.');
+    agent().end(false, { first: 115_000, context: 116_000, calls: 1 });
+    await settle();
+    await reopened();
+    expect(agent().input.start).toBe(98_000);
+  });
+
   it('declares the profile it runs from the connection, and again when the person changes it', async () => {
     await greeted();
     const profile = () => findProfile(project.db, assistantName(project.db) as string);

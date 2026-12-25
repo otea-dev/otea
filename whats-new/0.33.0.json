@@ -14,7 +14,7 @@
       },
       {
         "title": "Conversations that stay light",
-        "text": "Connected directly, Claude Code and Codex are asked to sum up the conversation before it grows too long, and Claude Code starts without tools nobody was using. A lower limit of your own is kept."
+        "text": "Connected directly, Claude Code and Codex are asked to sum up the conversation before it grows too long, later where your skills and tools already fill much of it. Claude Code starts without tools nobody was using. A lower limit of your own is kept."
       },
       {
         "title": "What each turn takes",
@@ -39,7 +39,7 @@
       },
       {
         "title": "Conversaciones que no se vuelven pesadas",
-        "text": "Con la conexión directa, Otea pide a Claude Code y a Codex que resuman la conversación antes de que crezca demasiado. Claude Code arranca sin herramientas que nadie usaba. Si tienes un límite más bajo, se respeta."
+        "text": "Con la conexión directa, Otea pide a Claude Code y a Codex que resuman la conversación antes de que crezca demasiado, y más tarde si tus skills y herramientas ya ocupan mucho. Claude Code arranca sin herramientas que nadie usaba. Si tienes un límite más bajo, se respeta."
       },
       {
         "title": "Cuánto ocupa cada turno",
