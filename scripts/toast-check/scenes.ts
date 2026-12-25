@@ -645,6 +645,8 @@ export function scene(name: string, phone: boolean, n = 0): void {
   }
   const assistantAsk = name.startsWith('hablar-assist');
   working = name.startsWith('hablar-sides');
+  // Its checks scroll, drag and measure the thread: the guide's box would stand over it.
+  if (working) set({ guide: { ...state.guide, on: false } });
   // `-room`: the project a real phone showed (L7): two questions, six reviews and three steps of the
   // person's wait, and the assistant at work (its line says so).
   const room = name.endsWith('-room');
