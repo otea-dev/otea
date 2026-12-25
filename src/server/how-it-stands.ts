@@ -26,7 +26,8 @@ const stepOf = (ctx: Context, { collection, state }: Item) => {
 
 // Whom it waits for and who is on it, by the judgements the desk reads: whether it is the person's
 // (core/waiting.ts) and whether its holder has gone quiet (`item.quiet`).
-// `asked`: when Otea asked the assistant to start an agent for it, if a moment ago.
+// `asked`: when Otea asked the assistant to start an agent for it, if a moment ago. Otea cannot tell
+// whether it did (it may have been told to wait), and the assistant can: the line says both.
 export function whoIsOn(item: Item, now: number, asked?: string): string {
   if (isStuck(item, now)) return `stuck: no news from ${item.expiredLease.holder}`;
   if (waitsForPerson(item, now)) return 'waits for me';
@@ -39,7 +40,7 @@ export function whoIsOn(item: Item, now: number, asked?: string): string {
   if (item.setAside) return 'set aside for later';
   if (asked !== undefined) {
     const seconds = Math.max(0, Math.round((now - Date.parse(asked)) / 1000));
-    return `an agent may be on its way (you were asked to start it ${seconds} s ago): say so, not that it waits with none`;
+    return `you were asked to start an agent for it ${seconds} s ago: if you did, it is on its way (say so, not that it has none); if you did not, no agent is on it`;
   }
   return 'no agent on it';
 }
