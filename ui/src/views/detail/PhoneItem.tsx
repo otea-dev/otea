@@ -96,8 +96,9 @@ import { WaitingOnBar } from './WaitingOnBar.tsx';
 // its evidence, what you asked the round before), the rounds of the step as one segment (Ronda N ·
 // … · Comparar), the rest folded under Detalles and Lo pedido, and Aprobar and Devolver docked at
 // the bottom at 48 px. Devolver… opens a sheet from below with the note focused; it leaves the way
-// it came. An item that is not on your turn is read only: the stuck one keeps Retomar and
-// Reasignar, one an agent set aside keeps Retomar, nothing closes or discards it here.
+// it came. An item that is not on your turn takes no decision here: the stuck one keeps Retomar and
+// Reasignar, one an agent set aside keeps Retomar. Discarding, saying it waits on someone else and
+// its links stand quiet at the page's end.
 
 // The notices that stand in the dock, with Aprobar; the rest stand in the page above it.
 const inDock = (n: ReviewNotice) => n.key === 'advice' || n.key === 'altered';
@@ -139,7 +140,7 @@ type PhoneItemProps = {
   worked?: readonly WorkedSec[] | undefined;
   request: ReactNode;
   requestSummary: string;
-  // What holds it back, what it holds back, implements or relates to, in any board (read only).
+  // What holds it back, what it holds back, implements or relates to, in any board.
   links?: ReactNode | undefined;
   linksSummary?: string | undefined;
   // The redesigned page (harness only): what holds it back stands under the route, before anything

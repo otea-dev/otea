@@ -157,6 +157,16 @@ describe.each(surfaces)('a decision picked with a comment on $where', ({ phone }
   });
 });
 
+// The phone only read links, and an item with none had no section at all.
+describe('links on the phone', () => {
+  it('are added from the item’s page, one with none included', async () => {
+    const root = await open(true);
+    const links = buttonNamed(root, 'Enlaces') ?? root.querySelector('.p-more[aria-expanded]');
+    await press(links as HTMLButtonElement);
+    expect(root.querySelectorAll('.addrow .addbtn')).toHaveLength(2);
+  });
+});
+
 // The same dialog and send on both: the phone's button stands at the page's end.
 describe.each(surfaces)('a discard with its reason on $where', ({ phone }) => {
   it('says the hand-in on screen when the discard was opened', async () => {

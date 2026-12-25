@@ -1154,7 +1154,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   if (app.phone) {
     // On the phone: what was delivered first, the rounds as one segment, the moves docked. What
     // was asked is the item's fields; the rounds, the evidence and the board's sections are
-    // drawn by the delivery, and its links and parts are read there, changed on the computer.
+    // drawn by the delivery. Its links are added and taken out there too; its parts are read.
     // On a board only the creation form's fields are what was asked: the rest (the findings, the
     // options, the sources an agent filled in) are its work, drawn as the desk draws them and not
     // kept in the closed «Lo pedido» (field study 3: a decision showed none of what was researched).
@@ -1321,7 +1321,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               }}
               links={
                 links &&
-                ((split && childCollection && links.parts.length) ||
+                (app.session.canWrite ||
+                  (split && childCollection && links.parts.length) ||
                   links.blockers.length ||
                   links.blocking.length ||
                   links.related.length) ? (
@@ -1341,7 +1342,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                     <LinksSection
                       item={item}
                       links={links}
-                      canWrite={false}
+                      canWrite={app.session.canWrite}
                       now={now}
                       boardOf={(x) => x.collection}
                     />
