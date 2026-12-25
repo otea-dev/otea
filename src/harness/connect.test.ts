@@ -554,6 +554,7 @@ describe.concurrent('what a turn cost, in numbers', () => {
       await it.connection.start();
       // Two requests (23,100 then 23,510 tokens in context; 50 and 70 written).
       expect(usageOf(await it.say('spend'))).toEqual({
+        first: 23_100,
         context: 23_510,
         output: 120,
         calls: 2,
@@ -599,6 +600,7 @@ describe.concurrent('what a turn cost, in numbers', () => {
     const it = harness('claude');
     await it.connection.start();
     expect(usageOf(await it.say('after-own'))).toEqual({
+      first: 23_100,
       context: 23_510,
       output: 120,
       calls: 2,
@@ -612,7 +614,12 @@ describe.concurrent('what a turn cost, in numbers', () => {
     const turn = it.say('spends-long');
     await it.next('text');
     await it.connection.stop();
-    expect(usageOf(await turn)).toEqual({ context: 23_510, calls: 1, compacted: false });
+    expect(usageOf(await turn)).toEqual({
+      first: 23_510,
+      context: 23_510,
+      calls: 1,
+      compacted: false,
+    });
   });
 });
 
@@ -661,6 +668,27 @@ describe.concurrent('what claude is started with', () => {
       await it.connection.start();
       expect(following(await given(it), '--autocompact')).toEqual(['150000']);
     }
+  });
+
+  // What a session holds before anybody talks comes back whole after each summary.
+  it('leaves the same room to talk in a project whose sessions begin heavy', async () => {
+    for (const [start, window] of [
+      [20_000, '150000'],
+      [47_000, '150000'],
+      [100_000, '203000'],
+      [130_000, '233000'],
+    ] as const) {
+      const it = harness('claude', 'ok', { start });
+      await it.connection.start();
+      expect(following(await given(it), '--autocompact')).toEqual([window]);
+    }
+  });
+
+  it("keeps the person's window when it is smaller than the one a heavy start asks for", async () => {
+    const env = theirs(['userSettings', forAll(180_000)]);
+    const it = harness('claude', 'ok', { env, start: 100_000 });
+    await it.connection.start();
+    expect(await given(it)).not.toContain('--autocompact');
   });
 
   // The settings of the person as the program says them, from the lowest scope to the highest.
@@ -757,6 +785,17 @@ describe.concurrent('what codex is started with', () => {
       const it = harness('codex', 'ok', resume ? { resume } : {});
       await it.connection.start();
       expect(await config(it)).toEqual(CAP);
+    }
+  });
+
+  it('leaves the same room to talk in a project whose sessions begin heavy', async () => {
+    for (const [start, limit] of [
+      [47_000, 117_000],
+      [100_000, 170_000],
+    ] as const) {
+      const it = harness('codex', 'ok', { start });
+      await it.connection.start();
+      expect(await config(it)).toEqual({ model_auto_compact_token_limit: limit });
     }
   });
 

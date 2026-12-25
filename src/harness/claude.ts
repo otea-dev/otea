@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LinkModel, Permission, PlanWindow, TurnUsage } from '../core/assistant-link.ts';
+import { compactAt } from './compact-at.ts';
 import { isSignedOut, turnFailure } from './failures.ts';
 import { type Session, session } from './session.ts';
 import { given, oneLine, toldRun } from './told.ts';
@@ -51,13 +52,13 @@ const UNUSED = [
   'ExitPlanMode',
 ];
 
-// The window it compacts the conversation within: it compacts before it is full, at about 117,000
-// tokens of this one, and never beyond the model's own window. A person who set a smaller one keeps
-// theirs. CLAUDE_CODE_AUTO_COMPACT_WINDOW wins over it, being theirs. The option came with 2.1.221:
+// The window it compacts the conversation within: it compacts about KEPT_FREE tokens before it is
+// full (at 117,000 of 150,000, measured), and never beyond the model's own window. A person who
+// set a smaller one keeps theirs. CLAUDE_CODE_AUTO_COMPACT_WINDOW wins over it, being theirs. The option came with 2.1.221:
 // one that does not know it is started without it. A running program cannot have it changed
 // (neither its settings at run time nor a change of model moves it), so theirs is checked when the
 // session starts, and a model changed in the session takes it from the next start.
-const WINDOW = 150_000;
+const KEPT_FREE = 33_000;
 const NO_WINDOW_OPTION = /unknown option '?--autocompact'?/;
 
 // The starts that were to be without the window, remembered while this process lives, so the program
@@ -135,6 +136,7 @@ function counter() {
       const last = all.at(-1);
       const outputs = all.map((each) => each.output);
       const usage: TurnUsage = {
+        ...(all[0]?.context === undefined ? {} : { first: all[0].context }),
         ...(last?.context === undefined ? {} : { context: last.context }),
         // One that was cut short never said what it wrote: then the sum is not the turn's.
         ...(all.length > 0 && outputs.every((each) => each !== undefined)
@@ -201,6 +203,7 @@ function described(model: Line, listed: readonly Line[]): { name: string; about?
 }
 
 export const claude: Connect = (input) => {
+  const window = compactAt(input.start) + KEPT_FREE;
   const count = counter();
   const begun = () => session(input, count.take);
   let live = begun();
@@ -375,7 +378,7 @@ export const claude: Connect = (input) => {
           '--permission-prompt-tool=stdio',
           // Only allows choosing it later; a session starts in the mode set below.
           ...(root ? [] : ['--allow-dangerously-skip-permissions']),
-          ...(capped ? ['--autocompact', String(WINDOW)] : []),
+          ...(capped ? ['--autocompact', String(window)] : []),
           ...['--disallowedTools', ...UNUSED],
           ...(allowed.length ? ['--allowedTools', ...allowed] : []),
           ...['--append-system-prompt-file', rules.path],
@@ -415,7 +418,7 @@ export const claude: Connect = (input) => {
       const settings = await control(s, { subtype: 'get_settings' }).catch(() => undefined);
       const applied = settings?.applied;
       const theirs = theirWindow(settings?.sources, applied?.model);
-      const smaller = theirs !== undefined && theirs < WINDOW;
+      const smaller = theirs !== undefined && theirs < window;
       const version = String(said.claude_code_version ?? '');
       const changed =
         (remembered?.why === 'theirs' && settings?.sources !== undefined && !smaller) ||

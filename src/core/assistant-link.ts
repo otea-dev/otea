@@ -43,6 +43,9 @@ export type LinkModel = {
 // What one turn of the assistant cost, as its harness said it: numbers only, and none where it did
 // not say (never 0 for that).
 export type TurnUsage = {
+  // Tokens in the context of the turn's first request to the model: in the first turn of a new
+  // session, what the session begins with.
+  first?: number;
   // Tokens in the context of the turn's last request to the model, never the sum of the turn.
   context?: number;
   // Tokens it wrote over the turn.

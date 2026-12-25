@@ -220,6 +220,8 @@ export class AssistantHost {
   // What the session in course has had, so a turn says only what is new for it. Not kept: a
   // session resumed by another run of the server may be told a thing again.
   private session: SessionMemory = newSession();
+  // A new session that has asked its model nothing yet: its first request says what it begins with.
+  private fresh = false;
   private turns = 0;
   private closed = false;
   private work: Promise<void> = Promise.resolve();
@@ -649,6 +651,7 @@ export class AssistantHost {
         ...(record.effort === undefined ? {} : { effort: record.effort }),
         ...(record.permission === undefined ? {} : { permission: record.permission }),
         ...(resume === undefined ? {} : { resume }),
+        ...(record.start === undefined ? {} : { start: record.start }),
         onEvent: (event) => this.event(connection, event),
       });
       this.starting = connection;
@@ -670,6 +673,7 @@ export class AssistantHost {
       }
       this.connection = connection;
       this.program = began.pid;
+      this.fresh = !began.resumed;
       this.below.clear();
       // A resumed session has had the talk; a new one has had nothing.
       if (!began.resumed) {
@@ -892,6 +896,9 @@ export class AssistantHost {
     if (!sent || !this.db.isOpen) return;
     try {
       recordTurn(this.db, this.clock(), usage);
+      if (!this.fresh || usage?.calls === undefined) return;
+      this.fresh = false;
+      if (usage.first !== undefined) changeLink(this.db, { start: usage.first });
     } catch (error) {
       console.error('otea: the cost of a turn could not be kept:', error);
     }
@@ -1280,6 +1287,7 @@ export class AssistantHost {
               model: null,
               effort: null,
               permission: null,
+              start: null,
             }
           : {}),
         state: 'resting',

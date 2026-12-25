@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { LinkModel, Permission, PlanWindow, TurnUsage } from '../core/assistant-link.ts';
 import { isPlainCall } from './allowed.ts';
+import { compactAt } from './compact-at.ts';
 import { startFailure, turnFailure } from './failures.ts';
 import { type Failed, session } from './session.ts';
 import {
@@ -142,14 +143,11 @@ const QUESTION = ['serverName', 'mode', 'message'];
 const plain = ({ type, properties, ...rest }: Line): boolean =>
   type === 'object' && Object.keys({ ...properties, ...rest }).length === 0;
 
-// Where Codex is to compact the conversation: where Claude Code does with the window Otea gives it
-// (claude.ts). A person who set a lower limit keeps theirs.
-const COMPACT_AT = 117_000;
-
 // The requests of a turn to the model, from what Codex says after each: its input holds the cached
 // part, and it may say the same totals again.
 function counter() {
   let total: unknown;
+  let first: number | undefined;
   let context: number | undefined;
   let output: number | undefined = 0;
   let calls = 0;
@@ -163,6 +161,7 @@ function counter() {
       const { inputTokens, outputTokens } = usage?.last ?? {};
       calls++;
       context = typeof inputTokens === 'number' && inputTokens > 0 ? inputTokens : undefined;
+      if (calls === 1) first = context;
       output =
         output === undefined || typeof outputTokens !== 'number'
           ? undefined
@@ -173,12 +172,13 @@ function counter() {
     },
     take(): TurnUsage {
       const usage: TurnUsage = {
+        ...(first === undefined ? {} : { first }),
         ...(context === undefined ? {} : { context }),
         ...(calls > 0 && output !== undefined ? { output } : {}),
         ...(calls > 0 ? { calls } : {}),
         compacted,
       };
-      [context, output, calls, compacted] = [undefined, 0, 0, false];
+      [first, context, output, calls, compacted] = [undefined, undefined, 0, 0, false];
       return usage;
     },
   };
@@ -441,15 +441,17 @@ export const codex: Connect = (input) => {
     request('turn/interrupt', { threadId: thread, turnId: turn }).catch(() => {});
   };
 
-  // What to set for it: nothing over a lower limit of the person's, nor where theirs cannot be read
-  // (a version with no such request, or one that did not answer).
+  // Where it is to compact the conversation, as Claude Code (claude.ts): nothing over a lower limit
+  // of the person's, nor where theirs cannot be read (a version with no such request, or one that
+  // did not answer).
   const compacting = async () => {
     const said = await request('config/read', { cwd: input.cwd }).catch(() => undefined);
     if (!said?.config) return undefined;
+    const limit = compactAt(input.start);
     const theirs = said.config.model_auto_compact_token_limit;
-    return typeof theirs === 'number' && theirs <= COMPACT_AT
+    return typeof theirs === 'number' && theirs <= limit
       ? undefined
-      : { model_auto_compact_token_limit: COMPACT_AT };
+      : { model_auto_compact_token_limit: limit };
   };
 
   const open = async (resume: string | undefined, config: Line) => {

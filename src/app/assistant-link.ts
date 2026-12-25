@@ -51,6 +51,8 @@ export type LinkRecord = {
   program?: { pid: number; started: string | null } | undefined;
   activeAt?: string | undefined;
   asks?: LinkAsk[] | undefined;
+  // The tokens a new session of it was seen to begin with.
+  start?: number | undefined;
 };
 
 export type LinkChange = {
@@ -70,6 +72,7 @@ export type LinkChange = {
   program?: { pid: number; started: string | null } | null;
   activeAt?: string | null;
   asks?: LinkAsk[];
+  start?: number | null;
 };
 
 function parsed<T>(json: string | null): T | undefined {
@@ -102,6 +105,7 @@ export function linkRecord(db: DatabaseSync): LinkRecord {
     program: row.program === null ? undefined : { pid: row.program, started: row.program_started },
     activeAt: row.active_at ?? undefined,
     asks: parsed<LinkAsk[]>(row.asks),
+    start: Number.isSafeInteger(row.start) && Number(row.start) > 0 ? Number(row.start) : undefined,
   };
   return record;
 }

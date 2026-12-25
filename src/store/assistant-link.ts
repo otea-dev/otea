@@ -22,6 +22,7 @@ export type LinkRow = {
   program_started: string | null;
   active_at: string | null;
   asks: string | null;
+  start: number | null;
 };
 
 export type LinkPatch = Partial<LinkRow>;
