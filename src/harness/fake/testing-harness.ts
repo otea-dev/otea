@@ -22,6 +22,11 @@ if (broken === 'does-not-start') {
   console.error("error: unknown option '--input-format'");
   process.exit(1);
 }
+// A Claude Code older than the flag that sets the window.
+if (broken === 'no-autocompact' && args.includes('--autocompact')) {
+  console.error("error: unknown option '--autocompact'");
+  process.exit(1);
+}
 if (flag('--resume') === 'gone') {
   console.error('No conversation found with session ID: gone');
   process.exit(1);
@@ -60,7 +65,20 @@ type Turn = {
   end: (failure?: string) => void;
   newBlock: () => void;
   own?: () => Turn;
+  // One request to the model; what it cost is said when the returned one is called (Claude Code
+  // says the context as it begins).
+  request: (spent: Spent) => () => void;
+  // It summarised the conversation; ACP has no way to say it.
+  compact: () => void;
+  // An agent of its own spends too, in a line of its own.
+  helper?: () => void;
 };
+
+// What a request cost: the tokens sent new, read from the cache, written to it, and answered with.
+type Spent = { fresh: number; read: number; write: number; output: number };
+
+const BIG: Spent = { fresh: 100, read: 20_000, write: 3_000, output: 50 };
+const LAST: Spent = { fresh: 10, read: 23_000, write: 500, output: 70 };
 
 async function say(turn: Turn, words: string[], pace = 5) {
   turn.newBlock();
@@ -166,6 +184,27 @@ async function act(message: string, turn: Turn, pictures: number) {
     out({ type: 'assistant', message: { content } });
     turn.toolDone('g1', false);
     await say(turn, Array(100).fill('light '), 10);
+  } else if (verb === 'spend') {
+    // Two requests with a command between: the context of the turn is the second's.
+    const first = turn.request(BIG);
+    await say(turn, ['Looking.']);
+    turn.toolBegun('t1', 'ls -la');
+    turn.toolDone('t1', false);
+    first();
+    turn.helper?.();
+    const second = turn.request(LAST);
+    await say(turn, ['Done.']);
+    second();
+  } else if (verb === 'compacts') {
+    turn.compact();
+    const one = turn.request({ fresh: 10, read: 5_000, write: 0, output: 5 });
+    await say(turn, ['ok']);
+    one();
+  } else if (verb === 'spends-long') {
+    const one = turn.request(LAST);
+    await say(turn, Array(2_000).fill('wave '), 10);
+    if (stopped) return;
+    one();
   } else if (verb === 'limit') return turn.end("You've hit your usage limit");
   else if (verb === 'login') return turn.end('Not logged in · Please run /login');
   else if (verb === 'nothing') return turn.end();
@@ -200,12 +239,31 @@ async function act(message: string, turn: Turn, pictures: number) {
 // ── Claude Code ──────────────────────────────────────────────────────────────
 
 const stream = (event: unknown) => out({ type: 'stream_event', event, parent_tool_use_id: null });
+let requests = 0;
 
 function claudeTurn(own = false): Turn {
   let words = '';
   const renamed = broken === 'pieces-renamed';
   if (own) stream({ type: 'message_start' });
   return {
+    request: ({ fresh, read, write, output }) => {
+      const usage = {
+        input_tokens: fresh,
+        cache_read_input_tokens: read,
+        cache_creation_input_tokens: write,
+        output_tokens: 1,
+      };
+      stream({ type: 'message_start', message: { id: `msg_${++requests}`, usage } });
+      return () => stream({ type: 'message_delta', usage: { output_tokens: output } });
+    },
+    compact: () =>
+      out({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto' } }),
+    helper: () =>
+      out({
+        type: 'stream_event',
+        parent_tool_use_id: 'g9',
+        event: { type: 'message_start', message: { id: 'h', usage: { input_tokens: 999_999 } } },
+      }),
     newBlock: () =>
       stream({
         type: renamed ? 'part_start' : 'content_block_start',
@@ -325,7 +383,11 @@ async function claude(line: Line) {
       return reply({ mode: state.mode });
     }
     if (subtype === 'get_settings')
-      return reply({ applied: { model: `claude-${state.model}`, effort: state.effort } });
+      return reply({
+        applied: { model: `claude-${state.model}`, effort: state.effort },
+        // The person's own settings, as the test gives them.
+        effective: JSON.parse(process.env.FAKE_SETTINGS ?? '{}'),
+      });
     if (subtype === 'get_usage')
       return reply({
         subscription_type: 'max',
@@ -379,6 +441,25 @@ function codexTurn(id: string): Turn {
   };
   note('turn/started', { turn: { id } });
   return {
+    // As Codex counts: the input holds the cached part, and the total grows with each request.
+    request:
+      ({ fresh, read, write, output }) =>
+      () => {
+        const input = fresh + read + write;
+        const last = {
+          inputTokens: input,
+          cachedInputTokens: read,
+          outputTokens: output,
+          reasoningOutputTokens: 0,
+          totalTokens: input + output,
+        };
+        codexTotal += input + output;
+        const update = { turnId: id, tokenUsage: { last, total: { totalTokens: codexTotal } } };
+        note('thread/tokenUsage/updated', update);
+        // Told again with no new request.
+        note('thread/tokenUsage/updated', update);
+      },
+    compact: () => note('item/completed', { item: { type: 'contextCompaction', id: 'c1' } }),
     newBlock: () => {
       close();
       item++;
@@ -447,6 +528,7 @@ function codexTurn(id: string): Turn {
 }
 
 let running: Turn | undefined;
+let codexTotal = 0;
 
 async function codex(line: Line) {
   const { id, method, params = {} } = line;
@@ -470,8 +552,15 @@ async function codex(line: Line) {
       requiresOpenaiAuth: true,
       account: broken === 'signed-out' ? null : { type: 'chatgpt', planType: 'plus' },
     });
+  if (method === 'config/read') {
+    const limit = process.env.FAKE_COMPACT_LIMIT;
+    return reply({ config: limit ? { model_auto_compact_token_limit: Number(limit) } : {} });
+  }
   if (method === 'thread/start' || method === 'thread/resume') {
     if (params.threadId === 'gone') return out({ id, error: { code: -1, message: 'no thread' } });
+    if (broken === 'no-config' && params.config)
+      return out({ id, error: { code: -32602, message: 'unknown field `config`' } });
+    state.config = params.config ?? null;
     state.rules = params.developerInstructions;
     state.mode = `${params.approvalPolicy}/${params.approvalsReviewer}`;
     return reply({
@@ -575,6 +664,11 @@ function acpTurn(): Turn {
       content: { type: 'text', text },
     });
   return {
+    request:
+      ({ fresh, read, write }) =>
+      () =>
+        update({ sessionUpdate: 'usage_update', used: fresh + read + write, size: 200_000 }),
+    compact: () => {},
     newBlock: () => message++,
     piece: (text) => (broken === 'end-before-words' ? late.push(text) : chunk(text)),
     toolBegun: (id, command) =>

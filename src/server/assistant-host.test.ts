@@ -37,6 +37,7 @@ import type {
   HarnessCheck,
   HarnessFound,
   LiveEvent,
+  TurnUsage,
 } from '../core/assistant-link.ts';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import { creatures } from '../core/board/testing.ts';
@@ -52,6 +53,7 @@ import {
   HarnessError,
   type Picture,
 } from '../harness/types.ts';
+import { selectTurns } from '../store/assistant-turns.ts';
 import { deleteMessage, selectLatestUnanswered, selectOwed } from '../store/conversation.ts';
 import { findProfile, insertEvidence, insertProjectIdentity } from '../store/queries.ts';
 import { REST_AFTER_MS } from './assistant-host.ts';
@@ -121,8 +123,13 @@ class FakeAgent implements HarnessConnection {
     this.written += text;
     this.input.onEvent({ type: 'text', text });
   }
-  end(stopped = false) {
-    this.input.onEvent({ type: 'done', text: this.written, stopped });
+  end(stopped = false, usage?: TurnUsage) {
+    this.input.onEvent({
+      type: 'done',
+      text: this.written,
+      stopped,
+      ...(usage ? { usage } : {}),
+    });
     this.written = '';
   }
   say(text: string) {
@@ -478,6 +485,33 @@ describe('the assistant Otea holds', () => {
         .prepare('SELECT acked_at FROM assistant_signals WHERE ref = ? ORDER BY id DESC')
         .get(id) as { acked_at: string | null }
     ).acked_at !== null;
+
+  it('keeps the numbers of each turn, also of one stopped or cut short, and nothing else', async () => {
+    await greeted();
+    await post('Count');
+    agent().write('Counting.');
+    agent().end(false, { context: 23_510, output: 120, calls: 2, compacted: true });
+    await settle();
+    await post('Stop me');
+    agent().end(true, { context: 24_000, calls: 1, compacted: false });
+    await settle();
+    await post('Die');
+    agent().die();
+    await settle();
+
+    const numbers = selectTurns(project.db, 10).map(({ at, ...rest }) => {
+      expect(Date.parse(at)).not.toBeNaN();
+      return rest;
+    });
+    const unknown = { context: null, output: null, calls: null, compacted: null };
+    expect(numbers).toEqual([
+      unknown,
+      { context: 24_000, output: null, calls: 1, compacted: false },
+      { context: 23_510, output: 120, calls: 2, compacted: true },
+      // The greeted turn said nothing of its cost.
+      unknown,
+    ]);
+  });
 
   it('declares the profile it runs from the connection, and again when the person changes it', async () => {
     await greeted();
