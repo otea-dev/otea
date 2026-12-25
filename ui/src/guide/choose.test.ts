@@ -17,6 +17,7 @@ const quiet: GuideFacts = {
   heldHere: false,
   reviewHere: false,
   returnedHere: false,
+  paperworkOffered: false,
   quietHere: false,
   quietGone: false,
   waitedHere: false,

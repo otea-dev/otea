@@ -41,6 +41,7 @@ const ALL = [
   'task',
   'toca',
   'review',
+  'paperwork',
   'round2',
   'quiet',
   'waiting',
@@ -59,6 +60,7 @@ const ONLY = new Set(arg('only', `${ALL.join(',')},ask,follow,page,never,tour`).
 // it is due. `desk`: a moment of the computer only, never drawn at the phone's sizes. `bridge`: the
 // desktop app's window bridge (the tray's moment). `lanes`: the look this device kept.
 const DESK_ONLY = [
+  'paperwork',
   'waiting',
   'nofit',
   'tray',
@@ -95,6 +97,7 @@ const LIGHTS = {
   task: { desk: ['leave-note'], phone: ['leave-note'] },
   toca: { desk: ['toca-row'], phone: ['toca-row'] },
   review: { desk: ['review-acts'], phone: ['review-dock'] },
+  paperwork: { desk: ['paperwork'], phone: [] },
   round2: { desk: ['compare'], phone: ['compare'] },
   quiet: { desk: ['stuck-acts'], phone: ['stuck-acts'] },
   waiting: { desk: ['wait-on'], phone: [] },

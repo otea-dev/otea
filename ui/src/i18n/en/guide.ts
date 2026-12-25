@@ -82,6 +82,16 @@ export const guide = {
   'guide.review.ask': 'What happens when I approve or send back an item?',
   'guide.review.when': 'Appears when an agent hands you something.',
 
+  'guide.paperwork.title': 'What changes if you say yes',
+  'guide.paperwork.body':
+    'Each change has routine steps the agent does today. Say yes and, from the next task it takes, Otea does them: it makes the agent’s copy, runs the tests you accept and adds what you approve to the project (and to your online repository, if you have one).',
+  'guide.paperwork.tip':
+    'Otea adds nothing without your approval. You can change this later in Settings.',
+  'guide.paperwork.points': 'Otea’s offer and its two answers',
+  'guide.paperwork.ask': 'What changes if Otea does the routine steps?',
+  'guide.paperwork.when':
+    'Appears when Otea offers to take care of the routine around each change.',
+
   'guide.round2.title': 'What you sent back is here',
   'guide.round2.body':
     'Compare this round with the one before: side by side, overlaid or by difference.',

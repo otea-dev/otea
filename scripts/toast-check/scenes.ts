@@ -844,6 +844,7 @@ const GUIDE_BASE: Record<string, string> = {
   'guide-language': 'toca',
   'guide-ask': 'toca',
   'guide-agents': 'toca',
+  'guide-paperwork': 'toca',
   'guide-lanes': 'hablar',
   'guide-page': 'toca',
   'guide-prefs': 'prefs',
@@ -919,6 +920,11 @@ function liveScene(name: string): Partial<Db> {
   let items = [task, review, other];
   if (name === 'guide-task') route = { view: 'board', board: 'Cambios', item: 'CAM-1' };
   if (name === 'guide-toca') route = { view: 'toca' };
+  // Otea's offer stands in Your turn (pendingOf), with nothing else to do there.
+  if (name === 'guide-paperwork') {
+    route = { view: 'toca' };
+    offered = true;
+  }
   if (name === 'guide-review') route = { view: 'board', board: 'Cambios', item: 'CAM-2' };
   if (name === 'guide-round2') {
     // Sent back with notes once and handed in again: the second round, with a picture of each.
@@ -1632,6 +1638,7 @@ function guideScene(name: string, phone: boolean) {
       'guide-board',
       'guide-task',
       'guide-toca',
+      'guide-paperwork',
       'guide-review',
       'guide-round2',
       'guide-quiet',
@@ -1755,6 +1762,9 @@ const noteAsk = {
   closeReason: null,
 };
 
+// The `guide-paperwork` scene: Otea's offer to do the routine of each change waits for an answer.
+let offered = false;
+
 function pendingOf(items: Item[]) {
   const entries = items.flatMap((it) =>
     it.asks
@@ -1786,6 +1796,13 @@ function pendingOf(items: Item[]) {
           ? [{ kind: 'step', ref: it.id, title: it.title, since: it.updatedAt, by: 'tú' }]
           : [],
   );
+  if (offered)
+    entries.push({
+      kind: 'proposal',
+      ref: 'paperwork',
+      title: 'Let Otea take care of the routine?',
+      since: null,
+    } as unknown as (typeof entries)[number]);
   // A question of the assistant's in an older turn of a long thread (a `-room` scene with `n`): the
   // row that jumps to a turn, for the room check.
   if (askedAt !== undefined)

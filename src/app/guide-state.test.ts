@@ -24,6 +24,7 @@ import {
 } from './guide-state.ts';
 import { createItem } from './items.ts';
 import { memoryMachine, openMachine } from './machine.ts';
+import { dismissProposal, setPaperwork } from './paperwork.ts';
 import type { Project } from './project.ts';
 import { catalogWith, memoryContext, projectOf, publishAs } from './testing.ts';
 
@@ -353,6 +354,28 @@ describe('what the person did that the later moments would explain', () => {
     expect(KNOWN.round2(project)).toBe(false);
     log('transitioned', agent, { from: 'verify', to: 'verify__review' }, 4);
     expect(KNOWN.round2(project)).toBe(true);
+  });
+
+  it('the offer of the routine they answered or set, not one only made or chosen by Otea', () => {
+    const person = { kind: 'human', name: 'tú' } as const;
+    const fresh = () => base().project;
+    const marked = () => {
+      const project = fresh();
+      project.db.prepare("INSERT INTO paperwork (id, mode) VALUES (1, 'agent')").run();
+      return project;
+    };
+    expect(KNOWN.paperwork(fresh())).toBe(false);
+    // The offer stands, unanswered.
+    expect(KNOWN.paperwork(marked())).toBe(false);
+    const made = fresh();
+    made.db.prepare("INSERT INTO paperwork (id, mode, set_by) VALUES (1, 'otea', 'otea')").run();
+    expect(KNOWN.paperwork(made)).toBe(false);
+    const yes = marked();
+    setPaperwork(yes, 'otea', person);
+    expect(KNOWN.paperwork(yes)).toBe(true);
+    const later = marked();
+    dismissProposal(later, person);
+    expect(KNOWN.paperwork(later)).toBe(true);
   });
 
   it('an item without news they took up again, or gave to another agent', () => {

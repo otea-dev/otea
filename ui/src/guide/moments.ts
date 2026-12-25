@@ -55,6 +55,8 @@ export type GuideFacts = {
   waitedHere: boolean;
   // Something waits for their decision in Te toca (an item on their turn).
   waits: boolean;
+  // Otea's offer to do the routine of each change waits for their answer, on a desk that may give it.
+  paperworkOffered: boolean;
   // The first item that waits for them, and the first that an agent holds, to go to.
   firstWaiting: { id: string; board: string } | undefined;
   firstHeld: { id: string; board: string } | undefined;
@@ -227,6 +229,17 @@ export const MOMENTS: readonly Moment[] = [
     canBe: withItem,
     due: (f) => f.reviewHere,
     where: (f) => (f.firstReview === undefined ? null : at(f.firstReview.id, f.firstReview.board)),
+    asks: true,
+  },
+  {
+    id: 'paperwork',
+    group: 'later',
+    desk: true,
+    // The offer's own row in Te toca, with its two answers.
+    lights: { desk: ['paperwork'], phone: [] },
+    canBe: (p) => p.route.view === 'toca' && p.route.item === undefined,
+    due: (f) => f.paperworkOffered && view(f.route, 'toca') && f.route.item === undefined,
+    where: (f) => (f.paperworkOffered ? { route: { view: 'toca' } } : null),
     asks: true,
   },
   {
@@ -439,6 +452,12 @@ export function factsOf(
       (open.expiredLease?.gone === true || open.expiredLease?.session === 'closed'),
     waitedHere: open !== undefined && waitedDays(open),
     waits: waiting !== undefined,
+    // The one entry of the offer (app/paperwork.ts PAPERWORK_REF), never a checks proposal; who may
+    // answer is the row's own rule (components/PaperworkProposal.tsx).
+    paperworkOffered:
+      app.session.canWrite &&
+      !app.phone &&
+      (app.pending?.entries ?? []).some((e) => e.kind === 'proposal' && e.ref === 'paperwork'),
     firstWaiting: at2(waiting),
     firstHeld: at2(heldAny),
     firstReview: at2(firstReviewItem),
