@@ -1316,6 +1316,18 @@ export const MIGRATIONS = [
     PRIMARY KEY (marks_id, agent)
   );
   `,
+  // What each turn of the assistant Otea holds cost (store/assistant-turns.ts): numbers only, NULL
+  // where its program did not say, the newest kept. Only adds.
+  `
+  CREATE TABLE assistant_turns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    context INTEGER,
+    output INTEGER,
+    calls INTEGER,
+    compacted INTEGER CHECK (compacted IN (0, 1))
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

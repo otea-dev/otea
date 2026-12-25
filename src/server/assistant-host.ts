@@ -61,6 +61,7 @@ import {
   PERMISSIONS,
   type Permission,
   type PlanWindow,
+  type TurnUsage,
 } from '../core/assistant-link.ts';
 import { OteaError } from '../core/errors.ts';
 import { UNKNOWN } from '../core/profile.ts';
@@ -71,6 +72,7 @@ import {
   HarnessError,
   type HarnessEvent,
 } from '../harness/types.ts';
+import { recordTurn } from '../store/assistant-turns.ts';
 import { resetOwed, selectLastMessageId, selectPending } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
 import { lastEventId, saveStartedOne } from '../store/queries.ts';
@@ -147,6 +149,9 @@ type Running = {
   // Let go so that the person's message goes first.
   cut: boolean;
   greeting: boolean;
+  // Whether it was handed to the program, and what the program says it cost.
+  sent: boolean;
+  usage?: TurnUsage | undefined;
   // What handing it changed, put back if it is let go.
   before?: { times: number; at: number } | undefined;
   listed: boolean;
@@ -813,6 +818,7 @@ export class AssistantHost {
     this.begin(turn, greeting);
     try {
       connection.send(text, turn?.pictures ?? []);
+      if (this.running) this.running.sent = true;
     } catch (error) {
       this.finish(null, false);
       // A program that had just gone says so itself, and is started again.
@@ -849,6 +855,7 @@ export class AssistantHost {
       failed: false,
       cut: false,
       greeting,
+      sent: false,
       listed: this.session.listed,
     };
     this.lastUse = this.now();
@@ -866,6 +873,7 @@ export class AssistantHost {
     this.wait = this.newWait();
     this.lastUse = this.now();
     if (!running) return;
+    this.measured(running);
     // The pause before the same wake again counts from the end of its turn: one stopped is never
     // handed over at once.
     const handed = running.turn && this.again.get(wakeKey(running.turn.wake));
@@ -877,6 +885,16 @@ export class AssistantHost {
       message,
       ...(stopped ? { stopped: true } : {}),
     });
+  }
+
+  // What the turn cost, kept in numbers however it ended. A record that fails stops nothing.
+  private measured({ sent, usage }: Running): void {
+    if (!sent || !this.db.isOpen) return;
+    try {
+      recordTurn(this.db, this.clock(), usage);
+    } catch (error) {
+      console.error('otea: the cost of a turn could not be kept:', error);
+    }
   }
 
   private write(text: string): void {
@@ -927,6 +945,7 @@ export class AssistantHost {
       return;
     }
     if (event.type === 'ended') {
+      if (from === this.connection && this.running && event.usage) this.running.usage = event.usage;
       void this.queue(() => this.ended(from, event.kind, event.said));
       return;
     }
@@ -940,7 +959,11 @@ export class AssistantHost {
     }
     switch (event.type) {
       case 'own-turn':
-        if (!running) this.begin(undefined);
+        if (!running) {
+          this.begin(undefined);
+          // The program runs it already.
+          if (this.running) (this.running as Running).sent = true;
+        }
         this.letGo();
         return;
       case 'block':
@@ -987,6 +1010,7 @@ export class AssistantHost {
   private done(event: Extract<HarnessEvent, { type: 'done' }>): void {
     const running = this.running;
     if (!running) return;
+    running.usage = event.usage;
     if (event.failed) {
       void this.fail(event.failed.kind, event.failed.said);
       return;
