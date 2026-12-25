@@ -199,7 +199,7 @@ describe('what the line says', () => {
   // With one ready it still looks: a newer one may be out before the restart.
   it('while a version downloads it says so and does not look again; ready, it can look', async () => {
     await open(view({ phase: 'downloading', next: '0.12.0' }));
-    expect(said()).toContain('on its way');
+    expect(said()).toContain('Downloading version');
     expect(button()?.disabled).toBe(true);
     await press(button());
     expect(calls).toEqual([]);
@@ -235,7 +235,7 @@ describe('a look that finds a version and downloads it', () => {
     await press(button());
     await settle();
 
-    expect(said()).toContain('on its way');
+    expect(said()).toContain('Downloading version');
     expect(said()).not.toContain('Looking');
     expect(button()?.disabled).toBe(true);
     expect(button()?.getAttribute('aria-busy')).toBe('false');

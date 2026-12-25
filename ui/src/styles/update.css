@@ -96,6 +96,11 @@
 .ver-state {
   color: var(--ink-3);
 }
+.ver-far {
+  margin-left: -6px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
 /* Under the version, on a row of its own that keeps one line's height: what the look says (and «Qué
    trajo esta versión») come and go here without moving anything. */
 .ver-sub {

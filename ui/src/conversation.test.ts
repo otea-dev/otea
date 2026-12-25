@@ -324,6 +324,30 @@ describe('the assistant thinking', () => {
     expect(progressOf(again, listening, [], NOW)?.root).toBe(3);
   });
 
+  // Flor, 2026-12-25: under «Todo bien por aquí» the page said «leído · pensando…» for minutes, for a
+  // message of days before that nobody was going to answer.
+  it('is not thinking about an older message once it answered a later one', () => {
+    const connected: AssistantStatus = { ...listening, state: 'connected', workedAt: ago(0) };
+    const older = say({ id: 1, author: 'person', readAt: ago(3000), heardAt: ago(3000) });
+    const hello = say({ id: 2, author: 'person', readAt: ago(1), heardAt: ago(1) });
+    const answer = say({ id: 3, author: 'assistant', replyTo: 2, root: 2, at: ago(0) });
+    for (const state of [connected, listening])
+      expect(progressOf(turnsOf([older, hello, answer]), state, [], NOW)).toBeUndefined();
+    // The later one still waits: it is the one it is at.
+    expect(progressOf(turnsOf([older, hello]), connected, [], NOW)?.root).toBe(2);
+    // What it is making for the older one is work on it, whatever it answered meanwhile.
+    const working = turnsOf([{ ...older, links: ['CAM-1'], made: ['CAM-1'] }, hello, answer]);
+    const made: FeedEvent = {
+      id: 1,
+      itemId: 'CAM-1',
+      type: 'created',
+      actor: { kind: 'agent', name: 'quill' },
+      at: ago(1),
+      data: {},
+    };
+    expect(progressOf(working, connected, [made], NOW)).toMatchObject({ root: 1, made: ['CAM-1'] });
+  });
+
   it('is not thinking about a message it has not read, nor one it answered', () => {
     const pending = turnsOf([say({ id: 1, author: 'person', delivery: 'pending' })]);
     expect(pending[0]?.waits).toBe('pending');

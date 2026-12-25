@@ -249,6 +249,7 @@ export type Judged = { progress: Progress | undefined; until: number | null };
 //  - it has been quiet SILENT_AFTER_MS and is not in its wait: with items made the row says nothing
 //    is heard since and what it made; with only words of its own since, the turn is let go (D-a05c81:
 //    no «not answered» under its own words); with nothing, the row says it has not answered (U8).
+// It is not at a message when it answered a later one of the person's and made nothing for this one.
 // Nothing done and nothing said: an assistant in its wait holds nothing, its wait brings the message
 // back within seconds (U6): after LISTENING_QUIET_MS the row says it has not answered.
 export function judgeProgress(
@@ -271,6 +272,12 @@ export function judgeProgress(
     if (at >= taken) madeAt.set(event.itemId, Math.max(madeAt.get(event.itemId) ?? at, at));
   }
   const made = turn.made.filter((id) => madeAt.has(id));
+  // It answered something the person sent later and makes nothing for this one: it is not at it. Its
+  // later words and commands are signs of what it does now, never of an old message left unanswered.
+  const passed = turns.some((each) =>
+    each.person.some((m) => m.id > last.id && each.replies.some((reply) => reply.id > m.id)),
+  );
+  if (passed && made.length === 0) return none;
   const lastAct = made.length === 0 ? null : Math.max(...made.map((id) => madeAt.get(id) ?? 0));
   // What the assistant said since, outside the turn: its news.
   const news = turns

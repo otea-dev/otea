@@ -891,6 +891,11 @@
   margin: 0;
   font: 500 19px var(--serif);
 }
+/* With no note yet, what the panel says stands where its title does. */
+.rv-panel > .rv-dim {
+  margin: 0;
+  padding: 8px 16px;
+}
 .rv-panel ol {
   flex: 1;
   margin: 0;

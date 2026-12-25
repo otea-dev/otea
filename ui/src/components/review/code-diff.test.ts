@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readDiff, splitRows, unifiedOf, wordPieces } from './code-diff.ts';
+import { wordPieces } from '../../word-pieces.ts';
+import { readDiff, splitRows, unifiedOf } from './code-diff.ts';
 
 const round1 = `diff --git a/src/cart.js b/src/cart.js
 index 1..2 100644

@@ -93,6 +93,19 @@ describe('the states of an update', () => {
     expect(center.view()).toMatchObject({ phase: 'ready', next: '0.12.0', told: true });
   });
 
+  it('says how far a download is only while it downloads, and forgets it with the next step', () => {
+    const { center } = rig();
+    center.progress(10);
+    expect(center.view().percent).toBeUndefined();
+    center.set('downloading', '0.12.0');
+    center.progress(42);
+    expect(center.view()).toMatchObject({ phase: 'downloading', percent: 42 });
+    center.set('failed', '0.12.0');
+    expect(center.view().percent).toBeUndefined();
+    center.set('downloading', '0.12.0');
+    expect(center.view().percent).toBeUndefined();
+  });
+
   it('keeps a Mac that cannot apply it as «link», and a failure as «failed»', () => {
     const a = rig();
     a.center.set('link', '0.12.0');

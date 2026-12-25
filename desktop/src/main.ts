@@ -1427,6 +1427,7 @@ function wireUpdates(shellInstance: Shell): void {
       return () => clearInterval(timer);
     },
     onPhase: (phase, version) => shellInstance.updates.center.set(phase, version),
+    onProgress: (percent) => shellInstance.updates.center.progress(percent),
     onLook: (look) => {
       const { center } = shellInstance.updates;
       if (look.kind === 'start') center.looking();

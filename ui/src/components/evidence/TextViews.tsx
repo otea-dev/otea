@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { decodeText } from '../../../../src/core/diff.ts';
 import { type DiffFile, type DiffLine, type LogLine, logView, parseDiff } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
@@ -6,6 +6,7 @@ import { isErrorLine, logMatches, type SideRow, sideBySide } from '../../evidenc
 import { t } from '../../i18n/i18n.ts';
 import { Button, Icon } from '../../kit/index.ts';
 import type { Evidence } from '../../types.ts';
+import { type Piece, pairWords } from '../../word-pieces.ts';
 import { centerLine } from './center-line.ts';
 import { FileMeta } from './FileMeta.tsx';
 
@@ -135,7 +136,22 @@ function Said({ kind }: { kind: DiffLine['kind'] | 'none' }) {
   );
 }
 
-function DiffRow({ line }: { line: DiffLine }) {
+// A line's text, with the words that changed marked inside it.
+function Words({ line, words }: { line: { text: string }; words: Marked }) {
+  const pieces = words.get(line);
+  if (!pieces) return <>{line.text}</>;
+  return pieces.map(({ op, text }, at) =>
+    op === 'same' ? (
+      text
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of a line have no identity beyond their place.
+      <mark key={at}>{text}</mark>
+    ),
+  );
+}
+type Marked = ReadonlyMap<{ text: string }, readonly Piece[]>;
+
+function DiffRow({ line, words }: { line: DiffLine; words: Marked }) {
   const old = line.kind === 'ctx' || line.kind === 'del' ? line.old : '';
   const now = line.kind === 'ctx' || line.kind === 'add' ? line.new : '';
   return (
@@ -149,7 +165,7 @@ function DiffRow({ line }: { line: DiffLine }) {
         <span className="ev-sign" aria-hidden="true">
           {SIGN[line.kind]}
         </span>
-        {line.text}
+        <Words line={line} words={words} />
       </span>
     </div>
   );
@@ -160,9 +176,11 @@ function DiffRow({ line }: { line: DiffLine }) {
 function SideCell({
   side,
   line,
+  words,
 }: {
   side: 'old' | 'new';
   line: SideRow['left'] | SideRow['right'];
+  words: Marked;
 }) {
   const kind = line ? line.kind : 'none';
   const no = !line
@@ -182,13 +200,13 @@ function SideCell({
         <span className="ev-sign" aria-hidden="true">
           {line ? SIGN[line.kind] : ''}
         </span>
-        {line?.text ?? ''}
+        {line ? <Words line={line} words={words} /> : null}
       </span>
     </div>
   );
 }
 
-function SplitHunk({ lines }: { lines: DiffLine[] }) {
+function SplitHunk({ lines, words }: { lines: DiffLine[]; words: Marked }) {
   return sideBySide(lines).map((row, at) =>
     row.note ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity beyond their place.
@@ -198,8 +216,8 @@ function SplitHunk({ lines }: { lines: DiffLine[] }) {
     ) : (
       // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity beyond their place.
       <div key={at} className="ev-split-row">
-        <SideCell side="old" line={row.left} />
-        <SideCell side="new" line={row.right} />
+        <SideCell side="old" line={row.left} words={words} />
+        <SideCell side="new" line={row.right} words={words} />
       </div>
     ),
   );
@@ -222,6 +240,12 @@ function DiffFileView({
   split: boolean;
 }) {
   const wrap = chosen || isProse(file.path);
+  // Worked out once the file is open: a long diff waits folded and costs nothing.
+  const [seen, setSeen] = useState(open);
+  const words = useMemo<Marked>(
+    () => new Map(seen ? file.hunks.flatMap(({ lines }) => [...pairWords(lines)]) : []),
+    [file, seen],
+  );
   const largest = Math.max(
     0,
     ...file.hunks.flatMap(({ lines }) =>
@@ -229,7 +253,11 @@ function DiffFileView({
     ),
   );
   return (
-    <details className="ev-diff-file" open={open}>
+    <details
+      className="ev-diff-file"
+      open={open}
+      onToggle={(event) => event.currentTarget.open && setSeen(true)}
+    >
       <summary className="ev-diff-head">
         <span className="ev-path">{file.path || t('evidence.changes')}</span>
         <span className="ev-counts">
@@ -258,11 +286,11 @@ function DiffFileView({
                 <span className="ev-text">{hunk.header}</span>
               </div>
               {split ? (
-                <SplitHunk lines={hunk.lines} />
+                <SplitHunk lines={hunk.lines} words={words} />
               ) : (
                 hunk.lines.map((line, at) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: lines have no identity beyond their place.
-                  <DiffRow key={at} line={line} />
+                  <DiffRow key={at} line={line} words={words} />
                 ))
               )}
             </div>
@@ -298,6 +326,8 @@ export function DiffView({
   const state = useEvidenceText(evidence);
   const [wrapped, setWrapped] = useState(() => remembered(WRAP_KEY) === 'true');
   const [splitChosen, setSplit] = useState(() => opensSplit ?? remembered(SPLIT_KEY) === 'split');
+  const text = state.status === 'ready' ? state.text : '';
+  const parsed = useMemo(() => parseDiff(text), [text]);
   const wrap = held ?? wrapped;
   const split = held === undefined && splitChosen;
   const chooseWrap = (on: boolean) => {
@@ -309,7 +339,7 @@ export function DiffView({
     remember(SPLIT_KEY, on ? 'split' : 'unified');
   };
   if (state.status !== 'ready') return <TextState state={state} evidence={evidence} />;
-  const files = parseDiff(state.text);
+  const files = parsed;
   if (files.length === 0) return <LogView evidence={evidence} />;
   const lines = files.reduce(
     (sum, file) => sum + file.hunks.reduce((count, hunk) => count + hunk.lines.length, 0),

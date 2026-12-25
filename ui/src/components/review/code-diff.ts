@@ -1,13 +1,12 @@
 import { type DiffHunk, type DiffLine, parseDiff } from '../../../../src/core/diff.ts';
 import { type DiffEntry, type DiffFileJson, entryOf } from '../../../../src/core/diff-index.ts';
+import { type Piece, pairWords } from '../../word-pieces.ts';
 import { diffSeq } from './seq-diff.ts';
 
 // A code diff read the way a reviewer reads one: the words that changed inside a changed line, the
 // blocks that only moved, the spans between hunks said in a line, the files nobody writes by hand
 // folded, and, from the second round on, what is new since the diff the person already read. It is
 // read a file at a time, so a diff of any size is never whole in memory.
-
-export type Piece = { op: 'same' | 'del' | 'ins'; text: string };
 
 export type CodeLine = {
   kind: 'ctx' | 'add' | 'del' | 'note';
@@ -58,50 +57,6 @@ export type CodeDiff = {
   // Paths the round before changed that this one does not.
   gone: string[];
 };
-
-// ---- words ----
-const TOKEN = /\s+|[A-Za-z0-9_$]+|[^\sA-Za-z0-9_$]/g;
-const MAX_TOKENS = 400;
-
-// The words (and signs and spaces) of two lines that changed, as the common run and what went and
-// what came. Null when the line is too long to be worth marking (a minified file's).
-export function wordPieces(before: string, after: string): Piece[] | null {
-  const a = before.match(TOKEN) ?? [];
-  const b = after.match(TOKEN) ?? [];
-  if (a.length > MAX_TOKENS || b.length > MAX_TOKENS) return null;
-  const n = a.length;
-  const m = b.length;
-  const table = new Uint16Array((n + 1) * (m + 1));
-  const at = (i: number, j: number) => i * (m + 1) + j;
-  for (let i = n - 1; i >= 0; i--)
-    for (let j = m - 1; j >= 0; j--)
-      table[at(i, j)] =
-        a[i] === b[j]
-          ? (table[at(i + 1, j + 1)] ?? 0) + 1
-          : Math.max(table[at(i + 1, j)] ?? 0, table[at(i, j + 1)] ?? 0);
-  const out: Piece[] = [];
-  const push = (op: Piece['op'], text: string) => {
-    const last = out.at(-1);
-    if (last?.op === op) last.text += text;
-    else out.push({ op, text });
-  };
-  let i = 0;
-  let j = 0;
-  while (i < n && j < m) {
-    if (a[i] === b[j]) {
-      push('same', a[i] ?? '');
-      i++;
-      j++;
-    } else if ((table[at(i + 1, j)] ?? 0) >= (table[at(i, j + 1)] ?? 0)) push('del', a[i++] ?? '');
-    else push('ins', b[j++] ?? '');
-  }
-  while (i < n) push('del', a[i++] ?? '');
-  while (j < m) push('ins', b[j++] ?? '');
-  // Two lines with almost nothing in common are not «the same line edited».
-  const kept = out.filter((p) => p.op === 'same').reduce((s, p) => s + p.text.trim().length, 0);
-  const total = Math.max(before.trim().length, after.trim().length, 1);
-  return kept / total < 0.3 ? null : out;
-}
 
 // ---- moved blocks ----
 const SIGNIFICANT = /[A-Za-z0-9]/g;
@@ -344,24 +299,7 @@ export function readFile(file: DiffFileJson, earlier: Earlier, elsewhere?: Elsew
   let lastEnd = 0;
   const hunks: CodeHunk[] = file.patch.map((h, at) => {
     const lines = h.lines.map(lineOf);
-    // Words, on a run of removed lines beside the added ones that replaced them, line by line.
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i]?.kind !== 'del') continue;
-      let d = i;
-      while (lines[d]?.kind === 'del') d++;
-      let a = d;
-      while (lines[a]?.kind === 'add') a++;
-      for (let k = 0; k < Math.min(d - i, a - d); k++) {
-        const x = lines[i + k] as CodeLine;
-        const y = lines[d + k] as CodeLine;
-        const words = wordPieces(x.text, y.text);
-        if (words) {
-          x.words = words.filter((p) => p.op !== 'ins');
-          y.words = words.filter((p) => p.op !== 'del');
-        }
-      }
-      i = a - 1;
-    }
+    for (const [line, words] of pairWords(lines)) line.words = words;
     const first = lines.find((l) => l.old !== undefined)?.old ?? 1;
     const gap = Math.max(0, first - lastEnd - 1);
     const last = lines.findLast((l) => l.old !== undefined)?.old;

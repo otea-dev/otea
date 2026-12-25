@@ -36,7 +36,7 @@ export function UpdateStatus() {
   // While a tap downloads a newer one, the offer below says it (UpdateOffer).
   if (view.restarting === 'newer') said = undefined;
   else if (looking) said = t('update.look.looking');
-  else if (coming) said = t('update.cfg.fetching');
+  else if (coming) said = t('update.coming', { version: coming });
   else if (ready) said = undefined;
   else if (downloadFailed && !lookError) {
     said = `${t('update.cfg.downloadFailed', { version: view.next ?? '' })} ${t(view.look ? 'update.look.retryDownload' : 'update.look.retryLater')}`;
@@ -46,6 +46,7 @@ export function UpdateStatus() {
     const when = checkedLabel(view.checkedAt, now);
     if (when) said = `${t('update.cfg.latest')} · ${when}`;
   }
+  const far = !looking && coming && view.restarting !== 'newer' ? view.percent : undefined;
   return (
     <>
       {view.look ? (
@@ -66,6 +67,12 @@ export function UpdateStatus() {
         <span className="ver-state" role="status">
           {said}
         </span>
+        {/* How far it is, outside what a reader is told of: it would hear a hundred numbers. */}
+        {far === undefined ? null : (
+          <span className="ver-far" aria-hidden="true">
+            {far}%
+          </span>
+        )}
         {ready ? null : (
           <Button
             variant="text"

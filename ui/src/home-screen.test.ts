@@ -123,19 +123,21 @@ describe('the page a phone adds to its home screen', () => {
 // .getNavigationBarColor, behind the WebAppNavigationBarThemeColor flag, on by default since Chrome
 // 153), never from the page's `theme-color` tag, and a manifest holds one colour for light and dark
 // alike (no dark variant is parsed): the light ground there is a white bar under the dark app, on a
-// phone in dark mode. With none, getNavigationBarColor is null and CustomTabNavigationBarController
-// leaves the activity theme's bar, `bottom_system_nav_color` (Chrome's default background, white or
-// dark by the phone's own mode). The status bar does not depend on it: the page's `theme-color`
-// tags, light and dark, set it (and the theme chosen inside Otea, theme-dom.ts). A WebAPK installed
-// from a manifest that had a `theme_color` keeps painting it until Chrome updates the app.
+// phone in dark mode. With none, the bar is the phone's own, white under a dark Otea on a phone in light
+// mode (Flor, 2026-12-25). So it is Otea's dark ground, always: dark under the light app is no glare.
+// The status bar does not depend on it: the page's `theme-color` tags, light and dark, set it (and the
+// theme chosen inside Otea, theme-dom.ts). A WebAPK installed from a manifest that said otherwise
+// keeps its bar until Chrome updates the app.
 describe('the navigation bar of the installed app', () => {
   const manifest = JSON.parse(
     readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'),
   );
 
-  it('has no theme colour of the manifest to paint it with, so it follows the phone', () => {
-    expect(manifest).not.toHaveProperty('theme_color');
-    expect(manifest).not.toHaveProperty('dark_theme_color');
+  it("is the app's dark ground, never a white bar under a dark app", () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    const [, dark] = /prefers-color-scheme: dark\)" content="(#[0-9a-f]{6})"/.exec(html) ?? [];
+    expect(dark).toBeDefined();
+    expect(manifest.theme_color).toBe(dark);
   });
 });
 

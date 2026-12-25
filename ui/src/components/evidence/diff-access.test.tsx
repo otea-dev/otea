@@ -72,6 +72,19 @@ describe('a diff read without seeing it', () => {
     expect(heard(kept)).not.toMatch(/agregada|quitada/);
   });
 
+  // Flor, 2026-12-25: the reader marked the words that changed and the item's page the whole line.
+  it('marks the words that changed inside a line, in one column and side by side', async () => {
+    const patch = '@@ -1,2 +1,2 @@\n keep\n-a calm walk every day\n+a short walk every day\n';
+    page = mount(<EvidenceViewer evidence={diff(patch)} />);
+    await settle();
+    const marks = () => all('.ev-line mark').map((mark) => mark.textContent);
+    expect(marks()).toEqual(['calm', 'short']);
+    const [, side] = all('.ev-seg button');
+    act(() => side?.click());
+    expect(all('.ev-split-row').length).toBeGreaterThan(0);
+    expect(marks()).toEqual(['calm', 'short']);
+  });
+
   it('says it on each side of a diff side by side too', async () => {
     page = mount(<EvidenceViewer evidence={diff(PATCH)} split />);
     await settle();
