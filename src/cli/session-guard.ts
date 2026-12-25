@@ -354,6 +354,7 @@ export const READS: ReadonlySet<string> = new Set([
   'brief',
   'events',
   'stats',
+  'assistant turns',
   'pending',
   'notes',
   'prompt',

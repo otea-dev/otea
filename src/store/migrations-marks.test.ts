@@ -25,7 +25,7 @@ describe('the migration that adds marks', () => {
     const before = schema();
 
     // Running any earlier migration again would fail: its table or column is there.
-    migrate(db);
+    migrate(db, released + 1);
 
     const changed = schema().filter(
       ({ name, sql }) => before.find((was) => was.name === name)?.sql !== sql,
@@ -39,6 +39,8 @@ describe('the migration that adds marks', () => {
       'evidence_marks_no_update',
       'evidence_marks_told',
     ]);
+    // What came after it runs over it too.
+    expect(() => migrate(db)).not.toThrow();
     db.close();
   });
 

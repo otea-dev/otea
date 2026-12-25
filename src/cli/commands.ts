@@ -376,6 +376,7 @@ import {
 } from '../server/signin-links.ts';
 import { ensureUiToken, readUiToken } from '../server/token.ts';
 import { notePickup } from '../store/assistant.ts';
+import { selectTurns, type TurnRecord } from '../store/assistant-turns.ts';
 import { transaction } from '../store/database.ts';
 import { NewerDatabaseError } from '../store/migrations.ts';
 import {
@@ -3869,6 +3870,35 @@ const stats: Command = {
     const since = option('since') ?? 'all';
     const view = withProject(cwd, (project) => performanceOf(project, { board, since }));
     return { data: view, text: statsText(view, since) };
+  },
+};
+
+// What the turns of the assistant Otea holds cost (store/assistant-turns.ts): the person's reading.
+const TURNS_SHOWN = 20;
+
+const turnLine = ({ at, context, output, calls, compacted }: TurnRecord): string => {
+  const known = (value: number | null) => (value === null ? 'unknown' : String(value));
+  const summarised = compacted === null ? 'unknown' : compacted ? 'yes' : 'no';
+  return `${at}  context ${known(context)}  output ${known(output)}  calls ${known(calls)}  compacted ${summarised}`;
+};
+
+const assistantTurns: Command = {
+  name: 'assistant turns',
+  summary:
+    'Print what the last turns of the assistant cost when Otea runs it (direct connection), newest first, as its program said it: when, tokens in context at its last request to the model, tokens written, requests to the model and whether it summarised the conversation; unknown where the program did not say. Numbers only, no words; --limit changes how many (20; Otea keeps the last 500)',
+  args: [],
+  options: { limit: { placeholder: 'n' } },
+  execute: ({ cwd, option }) => {
+    const limit = Number(option('limit') ?? TURNS_SHOWN);
+    if (!Number.isSafeInteger(limit) || limit < 1)
+      throw new UsageError('--limit must be a positive whole number');
+    const turns = withProject(cwd, (project) => selectTurns(project.db, limit));
+    return {
+      data: { turns },
+      text: turns.length
+        ? turns.map(turnLine).join('\n')
+        : 'No turn of the assistant is on record: Otea records them only for one it runs itself (direct connection)',
+    };
   },
 };
 
@@ -7897,6 +7927,7 @@ const OWN_COMMANDS: readonly Command[] = [
   search,
   events,
   stats,
+  assistantTurns,
   wait,
   claim,
   profileCommandSpec,

@@ -63,6 +63,8 @@ export const CLI_ONLY_COMMANDS = [
   'brief',
   // How each model performs is the person's reading, not an agent's.
   'stats',
+  // So is what the assistant's turns cost; an agent has no use for it.
+  'assistant turns',
   'projects list',
   'projects current',
   // The language of what Otea makes for the project is the person's to set.
