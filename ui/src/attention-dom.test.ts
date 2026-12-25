@@ -41,6 +41,19 @@ describe('the attention on the phone', () => {
     expect(document.documentElement.dataset.yours).toBe('0');
   });
 
+  it('leaves the number of the desktop app on Windows to the app, which draws it', () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get');
+    agent.mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140 Electron/45.8.2');
+    applyAttention({ yours: 13, working: false }, { project: 'repo', phone: false });
+    expect(setAppBadge).not.toHaveBeenCalled();
+
+    // The desk installed from the browser has no other hand on its icon.
+    agent.mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140');
+    applyAttention({ yours: 13, working: false }, { project: 'repo', phone: false });
+    expect(setAppBadge).toHaveBeenCalledWith(13);
+    agent.mockRestore();
+  });
+
   it('clears the badge when nothing waits', () => {
     applyAttention({ yours: 0, working: false }, { project: 'repo', phone: true });
 
