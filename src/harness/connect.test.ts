@@ -543,6 +543,189 @@ describe.concurrent('what only some of them do', () => {
   });
 });
 
+const usageOf = (turn: { last: HarnessEvent | undefined }) =>
+  turn.last?.type === 'done' ? turn.last.usage : undefined;
+
+describe.concurrent('what a turn cost, in numbers', () => {
+  it.each(['claude', 'codex'] as const)(
+    "%s: the context is the last request's, never the sum of the turn",
+    async (kind) => {
+      const it = harness(kind);
+      await it.connection.start();
+      // Two requests (23,100 then 23,510 tokens in context; 50 and 70 written).
+      expect(usageOf(await it.say('spend'))).toEqual({
+        context: 23_510,
+        output: 120,
+        calls: 2,
+        compacted: false,
+      });
+    },
+  );
+
+  it('acp gives the context it fills and nothing else', async () => {
+    const it = harness('acp');
+    await it.connection.start();
+    expect(usageOf(await it.say('spend'))).toEqual({ context: 23_510 });
+  });
+
+  it('a turn that says nothing of it leaves it unknown, never zero', async () => {
+    for (const kind of ['claude', 'codex'] as const) {
+      const it = harness(kind);
+      await it.connection.start();
+      expect(usageOf(await it.say('hello'))).toEqual({ compacted: false });
+    }
+    const other = harness('acp');
+    await other.connection.start();
+    expect(usageOf(await other.say('hello'))).toBeUndefined();
+  });
+
+  it.each(['claude', 'codex'] as const)(
+    '%s: says a compaction in the turn it was made, and not in the next',
+    async (kind) => {
+      const it = harness(kind);
+      await it.connection.start();
+      expect(usageOf(await it.say('compacts'))).toMatchObject({ context: 5_010, compacted: true });
+      expect(usageOf(await it.say('spend'))).toMatchObject({ compacted: false });
+    },
+  );
+
+  it('claude stopped half way knows the context and not what it wrote', async () => {
+    const it = harness('claude');
+    await it.connection.start();
+    const turn = it.say('spends-long');
+    await it.next('text');
+    await it.connection.stop();
+    expect(usageOf(await turn)).toEqual({ context: 23_510, calls: 1, compacted: false });
+  });
+});
+
+// The window Claude Code compacts within, and the tools it is started without.
+describe.concurrent('what claude is started with', () => {
+  const given = async (it: ReturnType<typeof harness>) => (await it.state()).args as string[];
+  const following = (args: string[], name: string) => {
+    const from = args.indexOf(name);
+    if (from < 0) return [];
+    const rest = args.slice(from + 1);
+    const next = rest.findIndex((each) => each.startsWith('--'));
+    return next < 0 ? rest : rest.slice(0, next);
+  };
+
+  it('leaves out the tools no one needs and keeps every one an agent works with', async () => {
+    const it = harness('claude');
+    await it.connection.start();
+    const denied = following(await given(it), '--disallowedTools');
+    expect(denied).toEqual(
+      expect.arrayContaining([
+        'AskUserQuestion',
+        'Workflow',
+        'Artifact',
+        'ReportFindings',
+        'ScheduleWakeup',
+        'CronCreate',
+        'CronDelete',
+        'CronList',
+        'PushNotification',
+        'RemoteTrigger',
+        'EnterPlanMode',
+        'ExitPlanMode',
+      ]),
+    );
+    for (const needed of [
+      'Agent',
+      'Task',
+      'Bash',
+      'PowerShell',
+      'Read',
+      'Edit',
+      'Write',
+      'Glob',
+      'Grep',
+      'Skill',
+      'ToolSearch',
+      'WebFetch',
+      'WebSearch',
+      'Monitor',
+      'TaskStop',
+      'SendMessage',
+      'TodoWrite',
+      'NotebookEdit',
+    ])
+      expect(denied).not.toContain(needed);
+  });
+
+  it('sets the window it compacts within, when it begins and when it resumes', async () => {
+    for (const resume of [undefined, 'kept']) {
+      const it = harness('claude', 'ok', resume ? { resume } : {});
+      await it.connection.start();
+      expect(following(await given(it), '--autocompact')).toEqual(['150000']);
+    }
+  });
+
+  it("leaves the person's own window when it is smaller, for every model or for its own", async () => {
+    const settings = [
+      { autoCompactWindow: 120_000 },
+      { modelSettings: { 'claude-one': { autoCompactWindow: 110_000 } } },
+    ];
+    for (const effective of settings) {
+      const it = harness('claude', 'ok', {
+        resume: 'kept',
+        env: { ...process.env, FAKE_SETTINGS: JSON.stringify(effective) },
+      });
+      expect(await it.connection.start()).toMatchObject({ resumed: true });
+      const args = await given(it);
+      expect(args).not.toContain('--autocompact');
+      expect(following(args, '--resume')).toEqual(['kept']);
+    }
+  });
+
+  it('sets it over a larger window of theirs', async () => {
+    const effective = { modelSettings: { 'claude-one': { autoCompactWindow: 1_000_000 } } };
+    const it = harness('claude', 'ok', {
+      env: { ...process.env, FAKE_SETTINGS: JSON.stringify(effective) },
+    });
+    await it.connection.start();
+    expect(following(await given(it), '--autocompact')).toEqual(['150000']);
+  });
+
+  it('starts an older one without it, keeping the session it resumes', async () => {
+    const it = harness('claude', 'no-autocompact', { resume: 'kept' });
+    expect(await it.connection.start()).toMatchObject({ resumed: true });
+    const args = await given(it);
+    expect(args).not.toContain('--autocompact');
+    expect(following(args, '--resume')).toEqual(['kept']);
+  });
+});
+
+describe.concurrent('what codex is started with', () => {
+  const config = async (it: ReturnType<typeof harness>) => (await it.state()).config;
+  const CAP = { model_auto_compact_token_limit: 117_000 };
+
+  it('compacts where Claude Code does, when it begins and when it resumes', async () => {
+    for (const resume of [undefined, 'kept']) {
+      const it = harness('codex', 'ok', resume ? { resume } : {});
+      await it.connection.start();
+      expect(await config(it)).toEqual(CAP);
+    }
+  });
+
+  it("keeps the person's own limit when it is lower, not when it is higher", async () => {
+    for (const [limit, set] of [
+      ['90000', null],
+      ['500000', CAP],
+    ] as const) {
+      const it = harness('codex', 'ok', { env: { ...process.env, FAKE_COMPACT_LIMIT: limit } });
+      await it.connection.start();
+      expect(await config(it)).toEqual(set);
+    }
+  });
+
+  it('starts a version that takes no such setting, keeping the session it resumes', async () => {
+    const it = harness('codex', 'no-config', { resume: 'kept' });
+    expect(await it.connection.start()).toMatchObject({ resumed: true });
+    expect(await config(it)).toBeNull();
+  });
+});
+
 // Alone, after the others: it moves the clock of this whole process.
 // Claude Code ends the agents it has in the background when a turn of it is interrupted.
 describe("claude's work in the background", () => {
