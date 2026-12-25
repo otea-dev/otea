@@ -279,6 +279,14 @@ describe('reviewing an item on the phone', () => {
     expect(html).not.toContain('cerrar como');
   });
 
+  // A review you no longer expect yourself to close could only be marked from the computer.
+  it('offers, at the page’s end, to mark that it waits on someone else', () => {
+    setLanguage('es');
+    const html = render();
+    const end = html.slice(html.indexOf('class="p-last"'), html.indexOf('class="p-dock"'));
+    expect(end).toContain('data-wait-on');
+  });
+
   it('says beside Aprobar how many attachments are still unopened, without holding the move', () => {
     setLanguage('es');
     const dock = render().slice(render().indexOf('class="p-dock"'));

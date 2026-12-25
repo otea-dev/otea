@@ -90,6 +90,7 @@ import type { ReviewNotice } from './review-notices.ts';
 import { ApproveButton, ASK_MS, BarStatus, useHeldKey } from './v2/DecisionBar.tsx';
 import { earlierWords, roundWords, YourFiles } from './v2/Delivery.tsx';
 import { deliveryOf, personsFiles } from './v2/parts.ts';
+import { WaitingOnBar } from './WaitingOnBar.tsx';
 
 // Reviewing an item on the phone (mobile mock 2, 2b): what was delivered first (the round's note,
 // its evidence, what you asked the round before), the rounds of the step as one segment (Ronda N ·
@@ -916,7 +917,7 @@ export function PhoneItem(p: PhoneItemProps) {
   const picking = p.mode === 'pick' ? p.pick : undefined;
   // The other ways on, under Aprobar and Devolver as on the desk: a move to another step, such as
   // «Mover a Hecho». A Decisión at Diseñar could not be closed from the phone (P7-R2-3). Discarding
-  // stays on the desk, as the phone's review always had it. Triage offers the same (otherMoves).
+  // is not here: it stands quiet at the page's end. Triage offers the same (otherMoves).
   const moreMoves = dock ? otherMoves(plan) : [];
   // Whether what is handed to an agent here is heard (P7-R2-9): said beside the move that does it.
   // Nothing of listening where the next step is Otea's or the person's (an approved item Otea could not
@@ -1170,9 +1171,9 @@ export function PhoneItem(p: PhoneItemProps) {
       type={p.type}
       facts={facts}
       look={p.look}
-      // Discarding stays off the phone's review dock, a stuck item and one set aside (Retomar
-      // and Reasignar only), but an item with an agent's question open can be discarded here as
-      // on the desk: the question may be the very reason to drop it (D-9433f5).
+      // A stuck item and one set aside lead with Retomar and Reasignar alone, and discarding
+      // stands at the page's end; an item with an agent's question open offers it here, beside the
+      // question, as on the desk: it may be the very reason to drop it (D-9433f5).
       plan={p.mode === 'qa' ? plan : { ...plan, close: [] }}
       onDrop={p.mode === 'qa' ? p.onDrop : undefined}
       mode={p.mode}
@@ -1406,6 +1407,20 @@ export function PhoneItem(p: PhoneItemProps) {
           .map(({ key, ...each }) => (
             <MoreFold key={key} {...each} />
           ))}
+
+        {/* The quiet ways out, under everything else: dropping it, or saying it waits on someone
+          else, each with the desk's own confirmation and Undo. Away from home, what you no longer
+          want stayed counted in Your turn. A question's page offers them in its own block. */}
+        {app.session.canWrite && p.mode !== 'qa' && (p.onDrop || (docked && p.mode === 'moves')) ? (
+          <div className="p-last" data-c>
+            {p.onDrop ? (
+              <Button variant="text" data-drop="" onClick={p.onDrop}>
+                {t('bi.drop.open')}
+              </Button>
+            ) : null}
+            {docked && p.mode === 'moves' ? <WaitingOnBar item={item} /> : null}
+          </div>
+        ) : null}
 
         {docked ? <div className="p-push" /> : null}
         {docked && leave ? (

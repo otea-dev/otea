@@ -157,10 +157,10 @@ describe.each(surfaces)('a decision picked with a comment on $where', ({ phone }
   });
 });
 
-// The phone offers it only beside an agent's question, through the same dialog and send.
-describe('a discard with its reason on the desk', () => {
+// The same dialog and send on both: the phone's button stands at the page's end.
+describe.each(surfaces)('a discard with its reason on $where', ({ phone }) => {
   it('says the hand-in on screen when the discard was opened', async () => {
-    const root = await open(false);
+    const root = await open(phone);
     await press(buttonNamed(root, 'Descartar…'));
     await act(async () => {
       handInAgain();

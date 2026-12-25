@@ -1914,6 +1914,20 @@
 .p-item .p-push {
   flex: 1 0 24px;
 }
+/* The quiet ways out at the page's end, one under the other, each a thumb's height. */
+.p-item .p-last {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-top: 18px;
+}
+.p-item .p-last .btn {
+  min-height: 44px;
+}
+.p-item .p-last .waitbar {
+  margin: 0;
+  justify-self: stretch;
+}
 .p-dock {
   position: sticky;
   bottom: 0;
