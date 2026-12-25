@@ -109,7 +109,7 @@ export function PaperworkProposalRow({ since, now }: { since: string | null; now
   const may = app.session.canWrite && !app.phone;
   return (
     <>
-      <div className="main-c">
+      <div className="main-c" data-guide="paperwork">
         <div className="t" data-leaf="" data-title="">
           <span className="tt">{t('paperwork.proposal.title')}</span>
         </div>

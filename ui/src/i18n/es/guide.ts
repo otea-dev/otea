@@ -81,6 +81,16 @@ export const guide = {
   'guide.review.ask': '¿Qué pasa cuando apruebo o devuelvo un ítem?',
   'guide.review.when': 'Aparece cuando un agente te entregue algo.',
 
+  'guide.paperwork.title': 'Qué cambia si dices que sí',
+  'guide.paperwork.body':
+    'Cada cambio tiene pasos de rutina que hoy hace el agente. Con un sí, desde la próxima tarea que tome los hace Otea: prepara su copia, corre las pruebas que aceptes y agrega al proyecto lo aprobado (también en tu repositorio en línea, si tienes uno).',
+  'guide.paperwork.tip':
+    'Otea no agrega nada sin tu aprobación. Puedes cambiarlo después en Configuración.',
+  'guide.paperwork.points': 'la propuesta de Otea y sus dos respuestas',
+  'guide.paperwork.ask': '¿Qué cambia si Otea hace los pasos de rutina?',
+  'guide.paperwork.when':
+    'Aparece cuando Otea te propone encargarse de lo rutinario de cada cambio.',
+
   'guide.round2.title': 'Volvió lo que devolviste',
   'guide.round2.body':
     'Compara esta ronda con la anterior: lado a lado, superpuestas o por diferencia.',

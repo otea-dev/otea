@@ -30,6 +30,9 @@ export const GUIDE_MOMENTS = [
   { id: 'task', group: 'first' },
   { id: 'toca', group: 'first' },
   { id: 'review', group: 'first' },
+  // Otea's offer to do the routine of each change stands in Te toca (app/paperwork.ts): what it
+  // means. The answer is the desk's.
+  { id: 'paperwork', group: 'later', desk: true },
   { id: 'round2', group: 'later' },
   { id: 'quiet', group: 'later' },
   { id: 'waiting', group: 'later', desk: true },

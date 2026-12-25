@@ -19,6 +19,10 @@
       {
         "title": "A download that says how far it is",
         "text": "While the app downloads a new version, Settings says which one and its percentage, not only a grey button."
+      },
+      {
+        "title": "Otea’s offer, explained",
+        "text": "When Otea offers to take care of the routine around each change, the guide now says what a yes changes."
       }
     ],
     "fixes": [
@@ -50,6 +54,10 @@
       {
         "title": "Una descarga que dice cuánto lleva",
         "text": "Mientras la app descarga una versión nueva, Configuración dice cuál es y su porcentaje, no solo un botón gris."
+      },
+      {
+        "title": "La propuesta de Otea, explicada",
+        "text": "Cuando Otea te propone encargarse de lo rutinario de cada cambio, la guía ahora dice qué cambia con un sí."
       }
     ],
     "fixes": [

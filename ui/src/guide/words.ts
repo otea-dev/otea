@@ -54,6 +54,7 @@ const ASKS: ReadonlySet<GuideId> = new Set([
   'task',
   'toca',
   'review',
+  'paperwork',
   'round2',
   'quiet',
   'waiting',

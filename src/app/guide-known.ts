@@ -125,6 +125,14 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   task: (project) => agentTookATask(project),
   toca: decided,
   review: reviewed,
+  // They answered the offer (yes or «not now»), or chose who does it in Settings. A project made
+  // with Otea doing it from the start says `otea` chose, which is nothing they did.
+  paperwork: (project) =>
+    exists(
+      project,
+      `SELECT 1 FROM paperwork
+       WHERE dismissed_at IS NOT NULL OR (set_by IS NOT NULL AND set_by <> 'otea') LIMIT 1`,
+    ),
   // An item they sent back came back.
   round2: cameBack,
   // They took up an item that gave no sign again (Retomar) or gave it to another agent (Reasignar).

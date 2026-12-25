@@ -98,6 +98,39 @@ describe('the agents', () => {
   });
 });
 
+describe('Otea’s offer to do the routine of each change', () => {
+  const pending = (ref: string) =>
+    ({
+      count: 1,
+      entries: [{ kind: 'proposal', ref, title: 't', since: null }],
+      blocks: [],
+      queues: [],
+      assistant: null,
+    }) as never;
+  const toca = { route: { view: 'toca' as const }, pending: pending('paperwork') };
+
+  it('is due in Te toca while the offer stands, and leads there', () => {
+    const offered = facts(toca);
+    expect(due('paperwork', offered)).toBe(true);
+    expect(momentOf('paperwork').where(offered)).toEqual({ route: { view: 'toca' } });
+    const gone = facts({ route: { view: 'toca' } });
+    expect(due('paperwork', gone)).toBe(false);
+    expect(momentOf('paperwork').where(gone)).toBeNull();
+    expect(due('paperwork', facts({ ...toca, route: { view: 'hablar' } }))).toBe(false);
+  });
+
+  it('is not for a proposal of checks', () => {
+    const checks = facts({ ...toca, pending: pending('checks:1') });
+    expect(due('paperwork', checks)).toBe(false);
+    expect(momentOf('paperwork').where(checks)).toBeNull();
+  });
+
+  it('is not for a phone, nor a session that cannot answer', () => {
+    expect(due('paperwork', facts({ ...toca, phone: true }))).toBe(false);
+    expect(due('paperwork', facts({ ...toca, session: { canWrite: false } as never }))).toBe(false);
+  });
+});
+
 describe('the returned item that comes back', () => {
   // What they sent back: their own move out of a review, to be done again, with their words.
   const sentBack = (id: string, over: { by?: 'you' | 'agent'; reason?: string } = {}) =>
