@@ -377,6 +377,26 @@ button.lk2:hover {
   font: 500 15px / 1.45 var(--sans);
   overflow-wrap: anywhere;
 }
+/* cut on whole lines, with the ellipsis, until «show all» */
+.decisions-short:not([data-open]) > p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.decisions-short:not([data-open]) > .decisions-q {
+  -webkit-line-clamp: 2;
+}
+.decisions-short:not([data-open]) > .decisions-a {
+  -webkit-line-clamp: 3;
+}
+.decisions-more {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: 450 12.5px / 1.2 var(--sans);
+  color: var(--you-ink);
+  cursor: pointer;
+}
 .decisions-by {
   font: 400 12px / 1.4 var(--sans);
   color: var(--ink-2);

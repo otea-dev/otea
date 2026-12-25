@@ -1,7 +1,9 @@
-import { createElement } from 'react';
+// @vitest-environment happy-dom
+import { act, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../i18n/i18n.ts';
+import { mount } from '../test-dom.tsx';
 import type { ItemEvent } from '../types.ts';
 import { Decisions } from './Decisions.tsx';
 
@@ -84,6 +86,44 @@ describe('what the person decided', () => {
     expect(html).toContain('Aparte, con su propio número');
     expect(html).toContain('¿Y los temas?');
     expect(html.match(/<li/g)).toHaveLength(2);
+  });
+
+  it('cuts a long question until the person asks for all of it, and leaves a short one alone', () => {
+    const human = { kind: 'human', name: 'human' } as const;
+    const answered = (id: number, question: number) =>
+      event(id, 'question_answered', human, { question, mode: 'text', text: 'Sí' });
+    const long = 'Una pregunta larga. '.repeat(30);
+    const events = [
+      event(1, 'question_asked', { kind: 'agent', name: 'quill' }, { question: 1, text: long }),
+      answered(2, 1),
+      event(3, 'question_asked', { kind: 'agent', name: 'quill' }, { question: 2, text: '¿Va?' }),
+      answered(4, 2),
+    ];
+    // The page has no layout here: a paragraph is as tall as its words, held to forty of height.
+    Object.defineProperties(HTMLElement.prototype, {
+      scrollHeight: {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.textContent?.length ?? 0;
+        },
+      },
+      clientHeight: { configurable: true, get: () => 40 },
+    });
+    const m = mount(createElement(Decisions, { events, now: NOW }));
+    const more = m.root.querySelectorAll<HTMLElement>('button');
+    const parts = () => m.root.querySelector('.decisions-short');
+
+    expect(more).toHaveLength(1);
+    expect(parts()?.hasAttribute('data-open')).toBe(false);
+    act(() => more[0]?.click());
+    expect(parts()?.getAttribute('data-open')).toBe('true');
+    expect(m.root.querySelector('button')?.textContent).toBe('show less');
+    // Who answered is never the record's own word for a person with no name.
+    expect(m.root.textContent).not.toContain('human');
+
+    m.unmount();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight');
+    Reflect.deleteProperty(HTMLElement.prototype, 'clientHeight');
   });
 
   it('shows nothing an agent wrote as the decision, and nothing when there is none', () => {

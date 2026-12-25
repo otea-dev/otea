@@ -204,6 +204,11 @@
   overflow: hidden;
   font-size: 15px;
 }
+/* what it holds has lines of several heights: the last one fades, never cut through */
+.iv2-clamp[data-cut] .iv2-clamp-box {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 1.8em), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 1.8em), transparent);
+}
 .iv2-clamp[data-open="true"] .iv2-clamp-box {
   max-height: none;
 }

@@ -28,12 +28,12 @@
     "fixes": [
       "The conversation no longer says «thinking» about an old message once a later one was answered.",
       "The installed phone app asks for a dark navigation bar; Android applies it when Chrome updates the app.",
-      "The empty notes panel of the reader has its margin.",
       "A small picture opens in the review at its own size, no longer enlarged and blurred.",
       "Zooming or moving a picture on the phone should no longer make it flicker with black squares.",
       "The words of the review’s bar stand on one line, and the notices of a move begin with a capital.",
       "The button of the review’s shortcuts stands in the corner, and its box closes with a click anywhere outside it.",
-      "«Your turn now», over the conversation, has its columns in line: item, title, how long and what it asks."
+      "«Your turn now», over the conversation, has its columns in line: item, title, how long and what it asks.",
+      "«Your answers», on an item, holds a long question and its answer to a few lines, with «show all»."
     ]
   },
   "es": {
@@ -63,12 +63,12 @@
     "fixes": [
       "La conversación ya no dice «pensando» por un mensaje viejo si ya se respondió uno posterior.",
       "La app del teléfono pide una barra de navegación oscura; Android la aplica cuando Chrome actualiza la app.",
-      "El panel de notas vacío del lector tiene su margen.",
       "Una imagen chica se abre en la revisión a su tamaño, ya no agrandada y borrosa.",
       "Al acercar o mover una imagen en el teléfono ya no debería parpadear con cuadros negros.",
       "Los textos de la barra de la revisión quedan alineados y los avisos de un cambio empiezan con mayúscula.",
       "El botón de los atajos de la revisión está en la esquina, y su cuadro se cierra con un clic en cualquier parte fuera de él.",
-      "«Te toca ahora», sobre la conversación, tiene sus columnas alineadas: ítem, título, hace cuánto y qué te pide."
+      "«Te toca ahora», sobre la conversación, tiene sus columnas alineadas: ítem, título, hace cuánto y qué te pide.",
+      "«Tus respuestas», en un ítem, deja la pregunta y la respuesta largas en pocas líneas, con «ver todo»."
     ]
   }
 }

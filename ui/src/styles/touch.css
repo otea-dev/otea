@@ -14,7 +14,8 @@
   .hb-jot,
   .hb-tabs button,
   .hb-chip,
-  .hb-te-head {
+  .hb-te-head,
+  .decisions-more {
     min-height: 44px;
   }
   .hb-sugg,

@@ -1,7 +1,47 @@
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import { decisionsOf } from '../../../src/core/board/questions.ts';
 import { momentLabel } from '../format.ts';
 import { t } from '../i18n/i18n.ts';
 import type { ItemEvent } from '../types.ts';
+
+// A question and its answer held to a few lines each, with one «show all» for both when either is cut:
+// an agent's question can be a whole paragraph, and what is looked for here is the answer.
+function Short({ question, answer }: { question: ReactNode; answer: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [cut, setCut] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || open) return;
+    const measure = () =>
+      setCut([...el.children].some((part) => part.scrollHeight > part.clientHeight + 1));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [open]);
+  return (
+    <>
+      <div ref={box} id={id} className="decisions-short" data-open={open ? 'true' : undefined}>
+        <p className="decisions-q">{question}</p>
+        <p className="decisions-a">{answer}</p>
+      </div>
+      {cut || open ? (
+        <button
+          type="button"
+          className="lnk decisions-more"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? t('sheet.d.lessValue') : t('sheet.d.allValue')}
+        </button>
+      ) : null}
+    </>
+  );
+}
 
 // What the person decided on this item, read straight from the answers they gave (the events of their
 // own acts): the option they tapped and their words, to the question that was asked, attributed to
@@ -25,13 +65,16 @@ export function Decisions({
       <ol>
         {decided.map(({ question, text, answer }) => (
           <li key={question}>
-            <p className="decisions-q">{text}</p>
-            <p className="decisions-a">
-              {answer?.mode === 'delegated' ? t('decisions.delegated') : (answer?.text ?? '')}
-            </p>
+            <Short
+              question={text}
+              answer={
+                answer?.mode === 'delegated' ? t('decisions.delegated') : (answer?.text ?? '')
+              }
+            />
             <p className="decisions-by">
               {t('decisions.by', {
-                who: answer?.by ?? '',
+                // A person with no name of their own is recorded as «human»: said as «you».
+                who: answer?.by === 'human' ? t('sheet.d.youLower') : (answer?.by ?? ''),
                 at: answer ? momentLabel(answer.at, now) : '',
               })}
               {answer?.via ? ` · ${t('decisions.noted', { agent: answer.via })}` : ''}
