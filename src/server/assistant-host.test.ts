@@ -2609,7 +2609,7 @@ describe('the assistant Otea holds', () => {
           type: 'done',
           text: '',
           stopped: false,
-          failed: { kind: 'turn' },
+          failed: { kind: 'refused' },
         });
         await settle();
         await retry();
