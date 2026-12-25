@@ -222,13 +222,18 @@ describe('a long conversation as new messages land', () => {
       .map((each) =>
         each.id === 3 || each.id === 215 ? { ...each, text: `said of ${each.id} since` } : each,
       );
+    // Past every pace a read waits for.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
       await act(async () => changed());
-      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      for (let i = 0; i < 4; i++) {
+        await act(async () => vi.advanceTimersByTimeAsync(5_000));
+        await act(async () => new Promise((resolve) => setImmediate(resolve)));
+      }
     } finally {
       vi.useRealTimers();
     }
+    await settle();
 
     expect(root.textContent).toContain('said of 3 since');
     expect(root.textContent).toContain('said of 215 since');

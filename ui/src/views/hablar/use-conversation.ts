@@ -8,8 +8,9 @@ import {
   mergeMessages,
   type NoteOrders,
 } from '../../conversation.ts';
-import { useRemote, useThrottled } from '../../hooks.ts';
+import { useReads, useRemote, useThrottled } from '../../hooks.ts';
 import { readNewest } from '../../newest-messages.ts';
+import { share } from '../../share.ts';
 
 // How many messages one read of the conversation brings: the newest ones, and a page back on ask.
 const PAGE = 100;
@@ -35,6 +36,35 @@ function follow(was: Log | null, view: ConversationView): Log {
 // The conversation (and the assistant's state) is read again at most this often as the project
 // changes, as the pending list is: a read is a hundred messages, and a busy minute is many events.
 const READ_MS = 1_500;
+
+// What is held beside the newest messages is read again too, at a lower pace: a message there may
+// be moved, closed, answered or given items as any other, and what is shown must be true.
+const HELD_READ_MS = 5_000;
+// The most messages the server gives in one read.
+const MOST = 200;
+
+type Stretch = { from: number; to: number };
+
+// What the server says now of the messages from `from` on, up to `to`, which is not of them.
+async function readStretch({ from, to }: Stretch, signal: AbortSignal): Promise<Message[]> {
+  const found: Message[] = [];
+  let since = from - 1;
+  for (;;) {
+    const page = await fetchConversation({ since, limit: MOST }, signal);
+    found.push(...page.messages.filter(({ id }) => id < to));
+    const last = page.messages.at(-1)?.id;
+    if (last === undefined || last >= to || !page.more) return found;
+    since = last;
+  }
+}
+
+// The page with a held stretch as it was just read, unless the page has let it go meanwhile.
+function refreshed(was: Log | null, { from, to }: Stretch, found: Message[]): Log | null {
+  if (!was?.held.some(({ id }) => id === from)) return was;
+  const outside = was.held.filter(({ id }) => id < from || id >= to);
+  const held = share(was.held, mergeMessages(outside, found));
+  return held === was.held ? was : { ...was, held };
+}
 
 export type ConversationState =
   | { status: 'loading' }
@@ -89,6 +119,28 @@ export function useConversation(): ConversationState {
   const now = view && log?.view !== view ? follow(log, view) : log;
   if (now !== log) setLog(now);
   const held = now?.held;
+
+  // Read again once a newest read has answered, so the stretch holds what had just left it; a write
+  // of this page's reads it at once.
+  const stretch = useRef<Stretch>(undefined);
+  const edge = view?.messages[0]?.id;
+  const oldest = held?.[0]?.id;
+  stretch.current =
+    oldest === undefined || edge === undefined ? undefined : { from: oldest, to: edge };
+  const loadHeld = useCallback(async (signal: AbortSignal) => {
+    const range = stretch.current;
+    return range && { range, found: await readStretch(range, signal) };
+  }, []);
+  useReads(
+    loadHeld,
+    `${useThrottled(view?.read, HELD_READ_MS)}:${bump}`,
+    app.connection,
+    (read) => {
+      if (read) setLog((was) => refreshed(was, read.range, read.found));
+    },
+    // The newest read says what failed; this one is asked again after the next.
+    () => undefined,
+  );
 
   const merged = useMemo(
     () => (view && held ? mergeMessages(held, view.messages) : []),
