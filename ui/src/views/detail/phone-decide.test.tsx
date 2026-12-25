@@ -102,7 +102,7 @@ describe('the Decidir step on the phone', () => {
     expect(html).toContain('Hallazgo: bbolt escribe');
     expect(html).toContain('Cola en memoria');
     expect(html).toContain('pkg.go.dev/go.etcd.io/bbolt');
-    // Before the folds (Detalles, Lo pedido): the person reads it before deciding.
-    expect(html.indexOf('Hallazgo: bbolt')).toBeLessThan(html.indexOf('>Detalles<'));
+    // Before the folds (Datos, Lo pedido): the person reads it before deciding.
+    expect(html.indexOf('Hallazgo: bbolt')).toBeLessThan(html.indexOf('>Datos<'));
   });
 });

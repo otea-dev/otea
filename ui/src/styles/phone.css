@@ -1835,6 +1835,15 @@
   margin-top: 16px;
   border-top: 1px solid var(--rule);
 }
+/* the heading of the page's foot: its folds follow at once */
+.p-more-h {
+  margin: 28px 0 0;
+  font: 500 18px / 1.2 var(--serif);
+  color: var(--ink-2);
+}
+.p-more-h + .p-fold-sec {
+  margin-top: 10px;
+}
 .p-fold-sec + .p-fold-sec {
   margin-top: 0;
 }

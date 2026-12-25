@@ -102,7 +102,8 @@ import { deliveryOf, personsFiles } from './v2/parts.ts';
 const inDock = (n: ReviewNotice) => n.key === 'advice' || n.key === 'altered';
 
 // A part of the item an agent filled in, by the board's part id.
-export type WorkedSec = Sec & { ref: string };
+// `short`: a one-line field, which the details hold as a cell of theirs.
+export type WorkedSec = Sec & { ref: string; short?: true };
 
 type PhoneItemProps = {
   // The page itself, for what moves on it (item-motion.ts).
@@ -120,6 +121,10 @@ type PhoneItemProps = {
   // The route, the hand and wait checklists: drawn by the sheet, placed here.
   route: ReactNode;
   checks: ReactNode;
+  // The conversation or the note it came from, under its title as on the desk.
+  from?: ReactNode;
+  // The rounds of every step and the history, the desk's folds of the same names.
+  more?: readonly { key: string; title: string; summary?: string; node: ReactNode }[] | undefined;
   // The branch and what Otea says of it: folded with the diff and the test output behind
   // «Detalles técnicos» under the delivery, and how many notices wait in it.
   technical?: ReactNode;
@@ -230,6 +235,16 @@ function Fold({
       </button>
       {open ? <div className="p-fold-body">{children}</div> : null}
     </div>
+  );
+}
+
+// A fold of the page's foot that keeps its own state.
+function MoreFold({ title, summary, node }: { title: string; summary?: string; node: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Fold label={title} summary={summary ?? ''} open={open} onToggle={() => setOpen((v) => !v)}>
+      {node}
+    </Fold>
   );
 }
 
@@ -873,7 +888,7 @@ export function PhoneItem(p: PhoneItemProps) {
   // The branch the board guards and its repository belong to «Rama e integración», not on the page.
   const guarded = p.board ? guardedBranch(p.board.def) : undefined;
   const ofBranch = ({ ref }: WorkedSec) => ref === guarded?.id || ref === guarded?.guard.repo;
-  const work = worked.filter((sec) => !ofBranch(sec));
+  const work = worked.filter((sec) => !ofBranch(sec) && !sec.short);
   const branchWork = worked.filter(ofBranch);
   const plain = handed.filter((f) => !f.long);
   const [pick, setPick] = useState<number | 'compare' | null>(null);
@@ -1203,6 +1218,7 @@ export function PhoneItem(p: PhoneItemProps) {
         <h1 className="headline p-title" data-c data-toast-clear="">
           {item.title}
         </h1>
+        {p.from}
         {p.draft}
         <p className="standfirst" data-c>
           {p.stand}
@@ -1336,6 +1352,7 @@ export function PhoneItem(p: PhoneItemProps) {
 
         {work.length ? <Body id={item.id} sections={work} /> : null}
 
+        <h2 className="p-more-h">{t('iv2.moreInfo')}</h2>
         {/* One fold for the branch: what Otea says of it, the branch and commit the step handed in
           and the board's branch fields, its notices counted on its summary. A native one, so what
           it holds is found on the page while closed. */}
@@ -1361,13 +1378,18 @@ export function PhoneItem(p: PhoneItemProps) {
         ) : null}
 
         <Fold
-          label={t('phone.r.details')}
+          label={t('iv2.f.data')}
           summary={p.detailsSummary}
           open={details}
           onToggle={() => setDetails((v) => !v)}
         >
           {p.details}
         </Fold>
+        {(p.more ?? [])
+          .filter(({ key }) => key === 'rounds')
+          .map(({ key, ...each }) => (
+            <MoreFold key={key} {...each} />
+          ))}
         {p.links ? (
           <Fold
             label={t('bi.links.title')}
@@ -1379,6 +1401,11 @@ export function PhoneItem(p: PhoneItemProps) {
             {p.links}
           </Fold>
         ) : null}
+        {(p.more ?? [])
+          .filter(({ key }) => key !== 'rounds')
+          .map(({ key, ...each }) => (
+            <MoreFold key={key} {...each} />
+          ))}
 
         {docked ? <div className="p-push" /> : null}
         {docked && leave ? (
