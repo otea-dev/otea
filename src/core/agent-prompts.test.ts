@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { announces } from '../server/turn-words.ts';
 import * as core from './agent-prompts.ts';
 import {
   agentPrompt,
@@ -287,6 +288,33 @@ describe('the assistant text onboards a project with no boards of its own', () =
       }
     },
   );
+
+  // What the person read at the start of an answer: a failed command of its own, or «now I create
+  // it». The answer is asked to open on itself, and the sentence before a command to open in the
+  // words Otea takes out of the answer (server/turn-words.ts).
+  it.each([
+    {
+      lang: 'en',
+      opening: /opening «([^»]+)»/,
+      answer:
+        /Open it with the answer itself: no announcement, no command that failed and then worked/,
+      thing: 'create the change in To-dos.',
+    },
+    {
+      lang: 'es',
+      opening: /empezando «([^»]+)»/,
+      answer:
+        /Ábrela con la respuesta misma: ni anuncios ni comandos que fallaron y luego funcionaron/,
+      thing: 'crear el cambio en Pendientes.',
+    },
+  ] as const)('tells the program Otea holds how its answer opens ($lang)', (each) => {
+    const facts = { name: 'ana', ownBoards: true, direct: true };
+    const direct = rolePrompt('assistant', each.lang, facts);
+    expect(direct).toMatch(each.answer);
+    const said = each.opening.exec(direct)?.[1];
+    expect(said).toBeDefined();
+    expect(announces(`${said} ${each.thing}`)).toBe(true);
+  });
 
   // What a trial with the real program showed it needed told: the whole answer after the last
   // command (what is written between commands comes shortened or not at all), a note is no start, a
