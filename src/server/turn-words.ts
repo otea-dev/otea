@@ -1,0 +1,103 @@
+// What the assistant writes in one turn of the direct way. A short line it says just before a command
+// says what it is about to do: a page shows it where the command would be, and it is part of the
+// answer only when nothing comes after it. Everything else is the answer, and what a page shows of it
+// is what is recorded.
+
+import { OteaFilter } from './otea-lines.ts';
+
+// Past this it is more than a line about what comes next.
+const ANNOUNCEMENT_CHARS = 240;
+
+// What says it is more than that: a question, a list, a heading, a quote or a table, code, a link or
+// an item's id, or something told as done (an announcement says what it is going to do).
+const MORE = /[?¿`]|\]\(|\b[A-Z][A-Z0-9]*-\d+\b|^\s*(?:[-*+]\s|\d+[.)]\s|#|>|\|)|\n\s*\n/mu;
+const DONE =
+  /(?<!\p{L})(?:done|created|added|noted|saved|changed|launched|moved|sent|queued|wrote|listo|hecho|anoté|apunté|creé|agregué|añadí|guardé|cambié|lancé|mandé|envié|moví|dejé|puse|hice|quedó|quedaron)(?!\p{L})/iu;
+
+function announces(words: string): boolean {
+  return words.length <= ANNOUNCEMENT_CHARS && !MORE.test(words) && !DONE.test(words);
+}
+
+// Neither space nor the backticks of a fence.
+const WORDS = /[^\s`]/;
+const NOTHING = /^@otea\s+nothing$/;
+
+const join = (before: string, after: string) => (before === '' ? after : `${before}\n\n${after}`);
+
+export class TurnWords {
+  // The blocks that are over, as shown.
+  private kept = '';
+  private block = '';
+  private filter = new OteaFilter();
+  // The lines for Otea after the last words; those a command followed are obeyed whatever comes next.
+  private tail: string[] = [];
+  private followed: string[] = [];
+  // The line said before a command, while nothing has come in its place.
+  line: string | undefined;
+  heard = false;
+
+  get shown(): string {
+    return this.block === '' ? this.kept : join(this.kept, this.block);
+  }
+
+  // Both take and give what a page adds to what it shows.
+  push(text: string): string {
+    this.heard = true;
+    return this.add(this.filter.push(text));
+  }
+
+  // A block is over: another follows, or a command starts. `aside`: the block said before that
+  // command left what is shown, and is now `line`.
+  close(command = false): { rest: string; aside: boolean } {
+    const rest = this.add(this.filter.end());
+    const { block } = this;
+    const { found } = this.filter;
+    this.block = '';
+    this.filter = new OteaFilter();
+    const aside = command && block !== '' && found.length === 0 && announces(block.trim());
+    if (aside) {
+      this.line = block.trim();
+      return { rest, aside };
+    }
+    if (block !== '') {
+      this.kept = join(this.kept, block);
+      // Words after them: those lines were quoted.
+      if (WORDS.test(block)) this.tail = [];
+    }
+    this.tail.push(...found);
+    if (command) {
+      // The turn goes on, so «record nothing» was not its last word.
+      this.followed.push(...this.tail.filter((line) => !NOTHING.test(line)));
+      this.tail = [];
+    }
+    return { rest, aside };
+  }
+
+  // The turn is over. What is recorded: the words and the lines for Otea that are obeyed, apart
+  // from `line`.
+  end(): { rest: string; text: string } {
+    const { rest } = this.close();
+    const lines = [...this.followed, ...this.tail].join('\n');
+    return { rest, text: lines === '' ? this.kept : join(this.kept, lines) };
+  }
+
+  // The line is given back to the words.
+  restore(): void {
+    if (this.line === undefined) return;
+    this.kept = join(this.kept, this.line);
+    this.line = undefined;
+  }
+
+  private add(shown: string): string {
+    if (shown === '') return '';
+    if (this.block !== '') {
+      this.block += shown;
+      return shown;
+    }
+    const first = shown.replace(/^\s*\n/, '');
+    if (first.trim() === '') return '';
+    this.line = undefined;
+    this.block = first;
+    return this.kept === '' ? first : `\n\n${first}`;
+  }
+}

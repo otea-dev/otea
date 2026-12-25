@@ -34,12 +34,22 @@ export function liveAfter(live: Live, event: LiveEvent): Live {
   if (event.type === 'begun') return begun(live, event.turn);
   const { turn } = live;
   if (turn === null || turn.id !== event.turn) return live;
-  if (event.type === 'text') return { ...live, turn: { ...turn, text: turn.text + event.text } };
+  if (event.type === 'text') {
+    // Words came in the place of the line said before a command.
+    const { line, ...rest } = turn;
+    const kept = /\S/.test(event.text) || line === undefined ? rest : { ...rest, line };
+    return { ...live, turn: { ...kept, text: turn.text + event.text } };
+  }
+  if (event.type === 'aside') {
+    const { line: _, ...rest } = turn;
+    const said = event.line === undefined ? {} : { line: event.line };
+    return { ...live, turn: { ...rest, text: event.text, ...said } };
+  }
   if (event.type === 'doing') {
     const { doing: _, ...rest } = turn;
     return { ...live, turn: event.doing === null ? rest : { ...rest, doing: event.doing } };
   }
-  const { doing: _, ...rest } = turn;
+  const { doing: _, line: __, ...rest } = turn;
   return { ...live, turn: rest, over: { message: event.message, stopped: event.stopped === true } };
 }
 

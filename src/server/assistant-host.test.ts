@@ -408,7 +408,7 @@ describe('the assistant Otea holds', () => {
     await page.leave();
   });
 
-  it('keeps the line before a command and what comes after it as one answer', async () => {
+  it('makes one answer of a turn with a command, without the line said before it', async () => {
     await greeted();
     const asked = await post('What is left?');
     const count = (await messages()).length;
@@ -427,14 +427,13 @@ describe('the assistant Otea holds', () => {
 
     const said = await messages();
     expect(said).toHaveLength(count + 1);
-    expect(said.at(-1)).toMatchObject({
-      replyTo: asked.id,
-      text: 'I will look at the list.\n\nNothing is left.',
-    });
-    // The page had the same words, in one turn, as it was written.
+    expect(said.at(-1)).toMatchObject({ replyTo: asked.id, text: 'Nothing is left.' });
+    // The page had the line as it was written, then the words of the record, in one turn.
     await live.until('done');
-    const shown = live.events.flatMap((each) => (each.type === 'text' ? [each.text] : []));
-    expect(shown.join('')).toBe('I will look at the list.\n\nNothing is left.');
+    const shown = live.events.flatMap((each) =>
+      each.type === 'text' || each.type === 'aside' ? [each.text] : [],
+    );
+    expect(shown).toEqual(['I will look at the list.', '', 'Nothing is left.']);
     expect(live.events.filter((each) => each.type === 'done')).toHaveLength(1);
     await live.leave();
   });

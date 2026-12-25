@@ -80,7 +80,7 @@ import {
 import { newSession, type SessionMemory } from './direct-words.ts';
 import { type Harnesses, heldEnv } from './harnesses.ts';
 import { type OteaRuntime, writeHeldOtea } from './held-bin.ts';
-import { OteaFilter } from './otea-lines.ts';
+import { TurnWords } from './turn-words.ts';
 
 // The one program a project's assistant runs in while it is connected directly
 // (docs/specs/2026-12-23-assistant-connection.md). It starts at need, rests when idle with no page
@@ -131,9 +131,7 @@ export type HostDeps = {
 type Running = {
   turn: Turn | undefined;
   live: LiveTurn;
-  filter: OteaFilter;
-  // All it wrote, lines for Otea included.
-  written: string;
+  words: TurnWords;
   stopped: boolean;
   // The last message there was when it began.
   after: number;
@@ -811,8 +809,7 @@ export class AssistantHost {
     this.running = {
       turn,
       live,
-      filter: new OteaFilter(),
-      written: '',
+      words: new TurnWords(),
       stopped: false,
       after,
       tools: new Set(),
@@ -853,7 +850,32 @@ export class AssistantHost {
     const running = this.running;
     if (!running || text === '') return;
     running.live.text += text;
+    if (running.words.line === undefined) delete running.live.line;
     this.emit({ type: 'text', turn: running.live.id, text });
+  }
+
+  // The words as they are now: the line said before a command left them, or is back.
+  private aside(): void {
+    const running = this.running;
+    if (!running) return;
+    const { line, shown } = running.words;
+    running.live.text = shown;
+    if (line === undefined) delete running.live.line;
+    else running.live.line = line;
+    this.emit({
+      type: 'aside',
+      turn: running.live.id,
+      text: shown,
+      ...(line === undefined ? {} : { line }),
+    });
+  }
+
+  private closeBlock(command: boolean): void {
+    const running = this.running;
+    if (!running) return;
+    const { rest, aside } = running.words.close(command);
+    if (aside) this.aside();
+    else this.write(rest);
   }
 
   private doing(what: string | null): void {
@@ -889,21 +911,17 @@ export class AssistantHost {
         this.letGo();
         return;
       case 'block':
-        if (running && running.written !== '') {
-          running.written += '\n\n';
-          this.write(running.filter.push('\n\n'));
-        }
+        this.closeBlock(false);
         return;
       case 'text':
-        if (!running) return;
-        running.written += event.text;
-        this.write(running.filter.push(event.text));
+        if (running) this.write(running.words.push(event.text));
         return;
       case 'tool':
         if (running) {
           running.tools.add(event.id);
           running.ran = true;
         }
+        this.closeBlock(true);
         this.doing(event.what);
         return;
       case 'tool-done':
@@ -949,9 +967,11 @@ export class AssistantHost {
       return;
     }
     if (running.live.answers.length === 0) this.cutsInRow = 0;
-    this.write(running.filter.end());
+    // A program that hands its words only at the end.
+    if (!running.words.heard && event.text !== '') this.write(running.words.push(event.text));
+    const { rest, text } = running.words.end();
+    this.write(rest);
     const stopped = event.stopped || running.stopped;
-    const text = event.text === '' ? running.written : event.text;
     let recorded: Recorded;
     try {
       recorded = this.keep(running, text, stopped);
@@ -964,6 +984,7 @@ export class AssistantHost {
     const answered = running.turn?.wake;
     for (const news of answered ? wakeNews(answered) : []) this.ranNews.delete(news);
     if (recorded.message !== null) this.session.seen.add(recorded.message);
+    this.giveBack(recorded);
     this.finish(recorded.message, stopped);
     if (recorded.silent) {
       void this.fail('silent');
@@ -974,8 +995,15 @@ export class AssistantHost {
     this.usage();
   }
 
+  // The line said before a command is in what was recorded: the page has it among the words again.
+  private giveBack(recorded: { aside?: true }): void {
+    if (!recorded.aside) return;
+    this.running?.words.restore();
+    this.aside();
+  }
+
   // Records what it answered, and only then marks read what it was handed.
-  private keep({ turn, live, after }: Running, text: string, stopped: boolean): Recorded {
+  private keep({ turn, live, after, words }: Running, text: string, stopped: boolean): Recorded {
     const { project } = this.deps;
     const name = assistantName(this.db);
     if (name === undefined) return { message: null, silent: false, dropped: [] };
@@ -986,6 +1014,7 @@ export class AssistantHost {
       wake: turn?.wake ?? { kind: 'landed', text: '' },
       answers: turn?.answers ?? [],
       text,
+      aside: words.line,
       stopped,
       after,
     });
@@ -1058,18 +1087,22 @@ export class AssistantHost {
   private keepHalf(): number | null {
     const running = this.running;
     const name = assistantName(this.db);
-    if (!running || running.cut || name === undefined || running.written.trim() === '') return null;
-    this.write(running.filter.end());
+    if (!running || running.cut || name === undefined) return null;
+    const { rest, text } = running.words.end();
+    this.write(rest);
+    if (text === '' && running.words.line === undefined) return null;
     try {
-      const { message } = recordAnswer(this.deps.project, {
+      const recorded = recordAnswer(this.deps.project, {
         name,
         wake: { kind: 'landed', text: '' },
         answers: [],
-        text: running.written,
+        text,
+        aside: running.words.line,
         stopped: true,
         after: running.after,
       });
-      return message;
+      this.giveBack(recorded);
+      return recorded.message;
     } catch (error) {
       console.error('otea: the half of an answer could not be kept:', error);
       return null;
