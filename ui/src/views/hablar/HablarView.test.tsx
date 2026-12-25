@@ -118,6 +118,7 @@ function server(view: ConversationView, o: { failures?: number; hold?: Promise<v
         return json({ ...view, messages: view.messages.filter((m) => turns.has(m.root)) });
       }
       if (path.endsWith('/assistant')) return json({ assistant: view.assistant });
+      if (path.endsWith('/project/paperwork')) await noteHeld;
       if (path.endsWith('/project/paperwork') && firstNoteDue)
         return json({ mode: 'otea', dismissed: false, proposal: false, firstNote: true });
       if (path.endsWith('/project/settings')) return json({ root: 'D:/work/reparto' });
@@ -146,10 +147,13 @@ function server(view: ConversationView, o: { failures?: number; hold?: Promise<v
 let page: Mounted | undefined;
 // Whether the project's first note is due (GET /api/project/paperwork).
 let firstNoteDue = false;
+// The read of that note, while the server has not answered it.
+let noteHeld: Promise<void> | undefined;
 
 beforeEach(() => {
   setLanguage('es');
   firstNoteDue = false;
+  noteHeld = undefined;
 });
 afterEach(() => {
   page?.unmount();
@@ -331,6 +335,14 @@ describe('the conversation on the two lanes', () => {
 // so before the tap and offers no Deshacer after it.
 // The notes over the thread took its height: one stands at a time, and while it does what waits for
 // you starts as its one line, its count in sight.
+// The conversation with a topic open, and the way out of it.
+let leaveTopic: () => void = () => {};
+function LeavesTopic() {
+  const [topic, setTopic] = useState<string | undefined>('t1');
+  leaveTopic = () => setTopic(undefined);
+  return <HablarView {...(topic === undefined ? {} : { topic })} />;
+}
+
 describe('the notes over the conversation', () => {
   const offer = { paired: false as const, taken: true, notices: false };
   const told = () =>
@@ -352,6 +364,45 @@ describe('the notes over the conversation', () => {
     expect(all(root, '.hb-top > .phonenote')).toHaveLength(1);
     expect(q(root, '.hb-top > .paperwork-card')).toBeNull();
     expect(q(root, '.hb-top > .phonenote[data-stage]')).not.toBeNull();
+  });
+
+  it('keeps what waits for you folded while the first is still being read', async () => {
+    noteHeld = new Promise(() => {});
+    const { root } = await told();
+
+    expect(all(root, '.hb-top > .phonenote')).toHaveLength(0);
+    expect(q(root, '.hb-te-head')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('does not show the phone’s for an instant when a topic is left', async () => {
+    firstNoteDue = true;
+    const view = conversation({ messages: request() });
+    server(view);
+    const value = testApp({
+      now: NOW,
+      assistant: assistantOf(view),
+      phoneOffer: offer,
+      pending: yours,
+    });
+    page = mount(
+      <AppTestProvider value={value}>
+        <LeavesTopic />
+      </AppTestProvider>,
+    );
+    await settle();
+    let answer: () => void = () => {};
+    noteHeld = new Promise((resolve) => {
+      answer = resolve;
+    });
+    act(() => leaveTopic());
+    await settle();
+
+    expect(all(page.root, '.hb-top > .phonenote')).toHaveLength(0);
+
+    answer();
+    await settle();
+
+    expect(q(page.root, '.hb-top > .paperwork-card')).not.toBeNull();
   });
 });
 

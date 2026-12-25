@@ -26,7 +26,9 @@ export function usePaperworkNote(wanted = true): ReactNode | undefined {
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(false);
   if (!may || left) return null;
-  if (paperwork.status === 'loading') return undefined;
+  // (nothing in hand is the answer of a place that did not ask: `wanted` has just come on)
+  if (paperwork.status === 'loading' || (paperwork.status === 'ready' && paperwork.value === null))
+    return undefined;
   // (a page that cannot read it says nothing: it never fails because of a note)
   if (paperwork.status !== 'ready' || !(paperwork.value?.firstNote === true)) return null;
   const answer = (then?: () => void) => {
