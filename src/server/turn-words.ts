@@ -10,7 +10,7 @@ import { OteaFilter } from './otea-lines.ts';
 const ANNOUNCEMENT_CHARS = 240;
 // How it opens: an intention, in Spanish or English.
 const INTENDS =
-  /^(?:(?:ahora|primero|antes|vale|bien|claro|ok|now|first|sure),? +)*(?:voy a|vamos a|miro|reviso|busco|leo|abro|veo (?:si|qué|cuál|cómo)|d[eé]jame|i['’]ll|i will|let me|i['’]m going to|checking|looking|now i (?:check|look|read|open))(?!\p{L})/iu;
+  /^(?:(?:ahora|primero|antes|vale|bien|claro|ok|now|first|sure),? +)*(?:voy a|vamos a|(?:te )?lo (?:miro|reviso|busco|apunto|anoto|pongo)|miro|reviso|busco|leo|abro|veo (?:si|qué|cuál|cómo)|d[eé]jame|i['’]ll|i will|let me|i['’]m going to|checking|looking|now i (?:check|look|read|open))(?!\p{L})/iu;
 // The openings among those that ask or promise something.
 const NOT_NEXT = /^(?:let me know|d[eé]jame saber|i will (?:not|never)|i['’]ll (?:not|never))/iu;
 // What says it is more than one line about what comes next: a question, a second sentence or line, a
