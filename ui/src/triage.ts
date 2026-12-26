@@ -434,8 +434,11 @@ export function deliveredFields(
   );
 }
 
-// What was asked: the fields of the board's creation form that hold a value (the title is the
-// card's own), in the form's order. Approve is pressed with them in front.
+// The kinds of field a request is written in; a yes or no, a level or a date is data about the item.
+const ASKED: ReadonlySet<string> = new Set(['long', 'text', 'url']);
+
+// What was asked: the written fields of the board's creation form that hold a value (the title is
+// the card's own), in the form's order. Approve is pressed with them in front.
 export function askedFields(
   def: BoardDefinition,
   view: { state: string; fields: Readonly<Record<string, string>> },
@@ -447,7 +450,9 @@ export function askedFields(
   return fieldsSaid(
     def,
     view,
-    def.form.map(({ ref }) => ref).filter((ref) => ref !== 'title' && !handed.has(ref)),
+    def.form
+      .map(({ ref }) => ref)
+      .filter((ref) => !handed.has(ref) && ASKED.has(def.parts[ref]?.kind ?? '')),
     word,
   );
 }

@@ -938,7 +938,10 @@ describe('deliveredFields: the fields the step hands in, with their values', () 
   // Review one by one approved without the request on the card.
   it('lists what was asked, the creation form’s fields, apart from what the step hands in', () => {
     const def = cambios();
-    const view = { state: 'sanalyse__review', fields: { fwhat: '**Tono** neutro', fplan: 'Uno.' } };
+    def.parts.fmine = { id: 'fmine', name: 'Lo hago yo', kind: 'yesno', hint: '', options: [] };
+    def.form.push({ ref: 'fmine', required: false });
+    const fields = { fwhat: '**Tono** neutro', fplan: 'Uno.', fmine: 'no' };
+    const view = { state: 'sanalyse__review', fields };
     expect(askedFields(def, view, (_f, v) => v)).toEqual([
       { ref: 'fwhat', name: 'Qué cambia', value: 'Tono neutro' },
     ]);

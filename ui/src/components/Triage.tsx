@@ -324,7 +324,7 @@ export function Delivered({ round }: { round: RoundShown }) {
       ) : null}
       {fields.length > 0 ? (
         <>
-          <p className="tc-hk">{t('triage.delivered')}</p>
+          <p className="tc-hk">{t('iv2.delivery')}</p>
           <dl>
             {fields.map((f) => (
               <div key={f.ref}>

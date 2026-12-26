@@ -501,7 +501,6 @@ export const surfaces = {
   'triage.stampTo': 'a {state}',
   'triage.blocked': '{state} espera: {note}',
   'triage.cantApprove': 'Aún no se puede aprobar: {why}.',
-  'triage.delivered': 'Lo que entrega',
   'triage.alsoFiles': 'También: {list}',
   'triage.changes': 'Qué cambió',
   'triage.pileApproved': 'Aprobados',
