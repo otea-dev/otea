@@ -29,7 +29,8 @@ describe('since when a holder has had its item', () => {
     const claimed = await otea('claim', 'TASKS-1');
     expect(claimed.code, claimed.err).toBe(0);
     const held = item(await shown());
-    expect(String(held.heldSince) >= before).toBe(true);
+    expect(held.heldSince).toEqual(expect.any(String));
+    expect((held.heldSince as string) >= before).toBe(true);
     expect((await otea('release', 'TASKS-1')).code).toBe(0);
     expect(item(await shown()).heldSince).toBeUndefined();
   });
