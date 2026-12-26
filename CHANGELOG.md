@@ -15,6 +15,16 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.33.3](https://github.com/otea-dev/otea/compare/v0.33.2...v0.33.3) (2026-12-26)
+
+
+### Bug fixes
+
+* **agents:** the hand-in command has the note where the note is the message to the person ([9bd89b3](https://github.com/otea-dev/otea/commit/9bd89b34dd0cb9a10c0ff11fd2994672e220f6ea))
+* **agents:** where the message to the person goes, on a hand-in to read ([74919d7](https://github.com/otea-dev/otea/commit/74919d7dea5998547cacb18661fb3466e33c9ffd))
+* **tidy:** a branch a board protects, or any remote's default, stays when an item closes ([61b7ebf](https://github.com/otea-dev/otea/commit/61b7ebfc3f6eb2eb4d9c21a319d2ddc8fabc9533))
+* **tidy:** closing an item never deletes a branch the repository lives on ([6ce53a4](https://github.com/otea-dev/otea/commit/6ce53a4ac993364b8d512f89fd185dd432a166ce))
+
 ## [0.33.2](https://github.com/otea-dev/otea/compare/v0.33.1...v0.33.2) (2026-12-26)
 
 
