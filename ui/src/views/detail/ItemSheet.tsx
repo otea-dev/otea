@@ -1352,6 +1352,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                       />
                     ) : null}
                     <LinksSection
+                      phone
                       item={item}
                       links={links}
                       canWrite={app.session.canWrite}
