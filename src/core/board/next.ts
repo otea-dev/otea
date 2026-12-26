@@ -646,8 +646,11 @@ function noteArg(hint: string): string {
   return `--note "<${hint}>"`;
 }
 
-function noteFlag(step: Step, input: NextInput): string {
-  if (!wantsNote(step, input)) return '';
+// Where the note is the message to the person (saysMessage) the command has it, asked for or not:
+// told to write one and given a command without it, an agent hands in with no message.
+function noteFlag(def: BoardDefinition, step: Step, input: NextInput): string {
+  if (!wantsNote(step, input))
+    return saysMessage(def, step, input) ? ` ${noteArg(MESSAGE_HINT[langOf(def)])}` : '';
   return ` ${noteArg(noteHint(step, input.sentBack !== undefined) || 'what changed in this round')}`;
 }
 
@@ -1021,6 +1024,14 @@ const MESSAGE = {
   ],
 } as const;
 
+const MESSAGE_HINT = { en: 'your message to the person', es: 'tu mensaje a la persona' } as const;
+
+// Whether `next` says it: the person reviews this hand-in (one that goes on to an agent has no message
+// to them), it goes through an otea handoff, and the read is not a brief one.
+function saysMessage(def: BoardDefinition, step: Step, input: NextInput): boolean {
+  return !input.brief && !input.handIn && step.reviewer === 'you' && handsInText(def, step);
+}
+
 // Whether what a step hands in is something to read and not code: a board whose items name no branch,
 // and a step that hands a long text or a file and no diff. It misses a document asked for on a board
 // with branches, and takes a change of code made on a board without them when it hands a long field.
@@ -1213,7 +1224,7 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
       ]),
     );
   // Not on a draft of a board handed in another way, nor again on a brief read.
-  if (!reviewing && !input.brief && !input.handIn && handsInText(def, step)) {
+  if (!reviewing && saysMessage(def, step, input)) {
     const [heading, ...words] = MESSAGE[langOf(def)];
     lines.push(...section(heading, words));
   }
@@ -1267,7 +1278,7 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
         def,
         step,
         input,
-        `${several && step.reviewer === 'none' ? ` --way ${choice} --reason "why"` : ''}${noteFlag(step, input)}`,
+        `${several && step.reviewer === 'none' ? ` --way ${choice} --reason "why"` : ''}${noteFlag(def, step, input)}`,
       );
   lines.push(...section('When you finish', finish));
   if (input.brief) lines.push('', briefPointer(def));

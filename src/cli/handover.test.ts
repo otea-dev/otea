@@ -224,6 +224,8 @@ describe('the handover to a worker', () => {
       expect(taken.out).toContain(MESSAGE);
       expect(mcp).toContain(MESSAGE);
       expect(brief.out).not.toContain('El texto y la nota');
+      expect(taken.out).toContain('--note "<tu mensaje a la persona>"');
+      expect(mcp).toContain('tu mensaje a la persona');
     });
 
     it('come the same over MCP, never rewritten into tool calls', async () => {
