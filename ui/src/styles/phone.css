@@ -1090,7 +1090,12 @@
     a.id,
     .rchip .x,
     .brief-head .back,
-    .brief-row .t-id
+    .brief-row .t-id,
+    .assistant-off-go,
+    .hb-unverified,
+    .unheard-copy,
+    .vc-licence,
+    .rv-fold
   ) {
     position: relative;
   }
@@ -1113,7 +1118,12 @@
     a.id,
     .rchip .x,
     .brief-head .back,
-    .brief-row .t-id
+    .brief-row .t-id,
+    .assistant-off-go,
+    .hb-unverified,
+    .unheard-copy,
+    .vc-licence,
+    .rv-fold
   )::after {
     content: "";
     position: absolute;

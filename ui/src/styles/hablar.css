@@ -945,7 +945,7 @@
 .hb-toggle::after {
   content: "";
   position: absolute;
-  inset: -10px -8px;
+  inset: -12px -8px;
 }
 /* a reply said later names the older message it answers, quietly, above its words */
 .hb-re {
@@ -1071,7 +1071,8 @@
   background: color-mix(in oklch, var(--warn) 14%, transparent);
   font-size: 12px;
   font-weight: 600;
-  color: var(--warn);
+  /* a step darker than the edge: 4.5:1 on its own wash, in the light theme too */
+  color: color-mix(in oklch, var(--warn) 78%, var(--ink));
   cursor: pointer;
 }
 .hb-unverified-why {
