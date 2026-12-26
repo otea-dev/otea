@@ -224,7 +224,7 @@ describe('the style, for a note given with an approval', () => {
     }
 
     const shown = await ok('show', id);
-    expect(shown).toContain('asks for a diagram');
-    expect(shown).toContain('the person likes them');
+    expect(shown).toContain('pide un diagrama');
+    expect(shown).toContain('a la persona le gustan así');
   });
 });
