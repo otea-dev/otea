@@ -539,9 +539,22 @@ describe('a question leading its card', () => {
       'Antes de cerrar el número: ¿incluimos el calendario aunque ya salió en redes?',
       'Ya probé el modo oscuro y se ve bien ¿lo sigo con el menú?',
       'CAM-2: ¿qué importe en pesos muestro en el carrito?',
-      'Falta decidir una cosa:\n¿Corto el menú?',
     ]) {
       expect(splitQuestion(asked)).toEqual(splitReply(asked));
+    }
+  });
+
+  // Its buttons are on the card: folded behind «ver más», they answered a question nobody could read.
+  it('keeps in sight a question whose line before leads into it, the two as written', () => {
+    const context = 'Aprobaste el arreglo y ya está en tu copia. '.repeat(12).trim();
+    for (const [asked, lead] of [
+      [
+        `${context}\nFalta decidir una cosa:\n¿Corto el menú?`,
+        'Falta decidir una cosa:\n¿Corto el menú?',
+      ],
+      [`${context}\nY si no entra,\n¿lo corto?`, 'Y si no entra,\n¿lo corto?'],
+    ] as const) {
+      expect(splitQuestion(asked)).toEqual({ lead, rest: context, folds: true });
     }
   });
 

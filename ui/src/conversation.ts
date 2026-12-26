@@ -504,8 +504,8 @@ function askedIn(text: string): string {
 // the sentence that happens to come first. The buttons under a card answer it, so it is read before
 // them; the context (what was approved, what it would change) is what folds. The words are never
 // rewritten, so only a whole sentence is moved: one that begins inside another («Antes de cerrar:
-// ¿…?»), in lowercase or after a line that leads into it, stays as it was written. So does a text
-// with no such question, or whose question already leads.
+// ¿…?») or in lowercase stays as it was written, and one after a line that leads into it («…:») goes
+// with that line. So does a text with no such question, or whose question already leads.
 export function splitQuestion(text: string): Reply {
   const usual = splitReply(text);
   const lines = text.trim().split(/\r?\n/);
@@ -529,16 +529,24 @@ export function splitQuestion(text: string): Reply {
   const before = [...lines.slice(0, found.line), (lines[found.line] ?? '').slice(0, found.from)]
     .join('\n')
     .trim();
-  if (/[:：,]$/.test(before) || /^¿?\p{Ll}/u.test(question)) return usual;
+  // A line that leads into it goes with it, the two in their order.
+  const into =
+    found.from === 0 && /[:：,]$/.test(before)
+      ? lines.findLastIndex((line, at) => at < (found?.line ?? 0) && line.trim() !== '')
+      : -1;
+  if (into < 0 && (/[:：,]$/.test(before) || /^¿?\p{Ll}/u.test(question))) return usual;
   const context = lines
     .map((line, at) =>
-      at === found?.line
-        ? `${line.slice(0, found.from)}${line.slice(found.to)}`.trim()
-        : line.trim(),
+      at === into
+        ? ''
+        : at === found?.line
+          ? `${line.slice(0, found.from)}${line.slice(found.to)}`.trim()
+          : line.trim(),
     )
     .filter((line) => line !== '')
     .join('\n');
-  return { lead: question, rest: context, folds: context !== '' };
+  const lead = into < 0 ? question : `${(lines[into] ?? '').trim()}\n${question}`;
+  return { lead, rest: context, folds: context !== '' };
 }
 
 // A text to copy inside a message: what the assistant pastes for another session to read (the
