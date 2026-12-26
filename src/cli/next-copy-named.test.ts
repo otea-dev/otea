@@ -118,7 +118,7 @@ describe('the copy of an item that names a branch', () => {
     const theirs = commit('mine.txt');
     git('switch', '-q', 'main');
     await ok('update', id, '--field', 'Rama=mine');
-    await refusedOn('mine', /nothing shows/);
+    await refusedOn('mine', /no handoff of it recorded/);
     expect(git('rev-parse', 'mine')).toBe(theirs);
   }, 120_000);
 

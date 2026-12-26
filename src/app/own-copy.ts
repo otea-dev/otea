@@ -16,7 +16,7 @@ import { processAlive } from './presence.ts';
 import type { Env, Project } from './project.ts';
 import { checkoutsOf, listRepos, projectCheckouts, repoNameAt } from './repos.ts';
 import { runTree } from './run-tree.ts';
-import { recordedCommits } from './tips.ts';
+import { recordedTips, writtenByOtea } from './tips.ts';
 
 // What `otea next --claim --copy` does for the item it just claimed: Otea makes the agent's copy of
 // the project (app/copy.ts), where the board names a branch and the project has Otea do the
@@ -127,7 +127,8 @@ export async function copyForItem(
     id,
     named: {
       branch: written,
-      recorded: recordedCommits(project, id),
+      written: writtenByOtea(project, id, [guard.id, guard.name], written),
+      recorded: recordedTips(project, id),
       guarded: listBoards(project.db, { archived: true }).flatMap((row) => {
         const each = row.collection === null ? undefined : liveBoardOf(project, row.collection);
         const protects = each && guardedBranch(each.def)?.guard.base;

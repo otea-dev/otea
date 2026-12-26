@@ -586,6 +586,17 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
         `${tree} is not a worktree of this repository: it was left as it is, and no copy was made.`,
       );
     branch = known.branch;
+    // A copy switched to another branch since it was made, or standing on a protected one, is not
+    // the item's.
+    const made = readCopyMark(tree)?.branch ?? '';
+    if (made !== '' && made !== branch)
+      return refused(
+        `Otea made no copy: ${tree} was made on ${made} and is on ${branch} now: switch it back (git switch ${made} there), or remove it (git worktree remove), then claim again.`,
+      );
+    if ([base, 'main', 'master', ...(input.named?.guarded ?? [])].includes(branch))
+      return refused(
+        `Otea made no copy: ${tree} is on ${branch}, a protected branch, where no work is done.`,
+      );
     // The item's Branch was changed since: it is not written over with the copy's.
     const another = await namesAnother(lookIn(checkout), {
       base,
@@ -623,10 +634,11 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
     const judged: Judged =
       input.named === undefined
         ? { fresh: true }
-        : await judgeNamed(lookIn(checkout), { base, baseCommit, named: input.named });
+        : await judgeNamed(lookIn(checkout), { checkout, base, baseCommit, named: input.named });
     if ('why' in judged) return refused(`Otea made no copy: ${judged.why}.`);
     let from: string | undefined = baseCommit;
     if ('fresh' in judged) {
+      lines.push(...(judged.lines ?? []));
       const chosen = await branchFor(checkout, { prefix, id, title, base });
       if ('why' in chosen) return refused(`Otea made no copy: ${chosen.why}.`);
       branch = chosen.branch;
@@ -654,6 +666,15 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
       return refused(
         `git could not make the copy: ${first(added.output || added.error || 'no answer', 6)}. Nothing was made.`,
       );
+    // Reviewed work is never left out in silence.
+    const earlier = input.named?.recorded.at(-1);
+    if (earlier !== undefined) {
+      const held = await git(tree, ['merge-base', '--is-ancestor', earlier.commit, 'HEAD']);
+      if (held.code !== 0)
+        lines.push(
+          `The earlier round's commit ${earlier.commit.slice(0, 7)} on ${earlier.branch} is not in this copy: to bring it, run git merge ${earlier.commit.slice(0, 7)} in the copy (not needed if ${base} has it squashed or rebased).`,
+        );
+    }
     // Noted in the copy's own git folder, so nothing of Otea's is in its tree.
     const mark = markOf(tree, COPY_MARK);
     if (mark !== undefined)
