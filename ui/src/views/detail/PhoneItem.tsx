@@ -977,6 +977,12 @@ export function PhoneItem(p: PhoneItemProps) {
   const docked = (dock && (primary || sendback || picking || held)) || !!leave;
   const [asking, setAsking] = useState<Asking | null>(null);
   const [refusal, setRefused] = useState('');
+  // Said of the item as it was when the press was refused here: once it changes, no longer.
+  const [refusedAt, setRefusedAt] = useState<string>();
+  if (refusedAt !== undefined && refusedAt !== item.updatedAt) {
+    setRefusedAt(undefined);
+    setRefused('');
+  }
   // Refused for what the box was begun on: it offers the way to what is new.
   const [old, setOld] = useState(false);
   // Aprobar with a group short is asked once, here and in the review (the sheet's caution); its line
@@ -1117,6 +1123,7 @@ export function PhoneItem(p: PhoneItemProps) {
     const no = p.refuse?.(c);
     if (no) {
       setRefused(no);
+      setRefusedAt(item.updatedAt);
       return;
     }
     // Held for a second press: its line stands in `careful.line`.
@@ -1553,6 +1560,7 @@ export function PhoneItem(p: PhoneItemProps) {
                   say={p.bar?.gone ? t('bi.request.gone') : undefined}
                   unseen={primary || picking ? p.bar?.unseen : undefined}
                   asking={careful.line ? p.bar?.asking : undefined}
+                  refused={(!covered && refusal) || undefined}
                   said={refused || undefined}
                   notices={p.notices ?? []}
                   extra={p.bar?.extra}
@@ -1619,7 +1627,8 @@ export function PhoneItem(p: PhoneItemProps) {
               ) : null}
               {/* Aprobar off: the reason stands in the dock, beside the button. The notices stay in the
               page above it and in the dock, said in words, as the invariant asks. */}
-              {refused ? (
+              {/* A refusal the bar shows and tells is not told again here. */}
+              {refused && !(refusal && (primary || picking || held || p.bar?.gone)) ? (
                 <p className="hint warn visually-hidden" role="alert">
                   {refused}
                 </p>
