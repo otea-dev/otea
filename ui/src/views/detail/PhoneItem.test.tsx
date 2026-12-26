@@ -1,8 +1,10 @@
+// @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { ago, inMinutes, NOW, officialType } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
+import { type Mounted, mount } from '../../test-dom.tsx';
 import type { CollectionView, ItemEvent, ItemView } from '../../types.ts';
 import { ItemSheet } from './ItemSheet.tsx';
 import { HandedList } from './PhoneItem.tsx';
@@ -136,12 +138,45 @@ describe('two files of one name on the phone', () => {
     expect(html).not.toContain('>registro<');
     expect(html).toContain('>texto<');
   });
+
+  it('says it in a picture caption too', () => {
+    setLanguage('es');
+    const html = render({
+      ...review,
+      evidence: [shot(1, 'captura.png', 650), shot(2, 'captura.png', 20)],
+    });
+    const captions = html.match(/<span class="cap">.*?<\/button>/g) ?? [];
+    expect(captions.length).toBe(2);
+    for (const caption of captions) expect(caption).toMatch(/ronda \d/);
+  });
 });
 
 describe('a phone on its side', () => {
+  let mounted: Mounted | undefined;
+  const screen = (width: number, height: number) => {
+    Object.defineProperty(window.navigator, 'maxTouchPoints', { configurable: true, value: 5 });
+    (window as unknown as { happyDOM: { setViewport(v: object): void } }).happyDOM.setViewport({
+      width,
+      height,
+    });
+  };
+  afterEach(() => {
+    mounted?.unmount();
+    screen(1024, 768);
+    Object.defineProperty(window.navigator, 'maxTouchPoints', { configurable: true, value: 0 });
+    vi.unstubAllGlobals();
+  });
+
   // A paragraph of «nobody is listening» in the docked bar took two fifths of a screen 390 px high.
-  it('keeps the word on who listens in the page, out of the bar docked over it', () => {
+  // On an ordinary phone held upright, short or not, it stays in the bar.
+  it.each([
+    [375, 667, true],
+    [390, 640, true],
+    [844, 390, false],
+  ])('at %i by %i keeps the word on who listens in the bar: %s', (width, height, docked) => {
     setLanguage('es');
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    screen(width, height);
     const onward: ItemView = {
       ...review,
       transitions: [
@@ -149,14 +184,22 @@ describe('a phone on its side', () => {
         ...review.transitions.slice(1),
       ],
     };
-    const dockAt = (html: string) => html.indexOf('class="p-dock"');
-    const at = (html: string) => html.indexOf('data-unheard');
-    const tall = render(onward);
-    expect(at(tall)).toBeGreaterThan(dockAt(tall));
-    const short = render(onward, true, [], undefined, true);
-    expect(at(short)).toBeGreaterThan(-1);
-    expect(at(short)).toBeLessThan(dockAt(short));
-    expect(short.slice(dockAt(short))).not.toContain('data-unheard');
+    // A short screen for the rest of the page is another judgement, and true on all three.
+    mounted = mount(
+      <AppTestProvider value={app(true, [], undefined, height <= 700)}>
+        <ItemSheet
+          item={onward}
+          full={false}
+          nav={{ prev: false, next: true }}
+          onNav={() => undefined}
+          onFull={() => undefined}
+          onClose={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+    const said = [...document.querySelectorAll('[data-unheard]')];
+    expect(said).toHaveLength(1);
+    expect(!!said[0]?.closest('.p-dock')).toBe(docked);
   });
 });
 

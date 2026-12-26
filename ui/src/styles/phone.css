@@ -2176,15 +2176,18 @@
   color: var(--warn);
 }
 /* nobody waits in otea wait: what is pressed here waits for an agent to come back */
-.p-dock .hint.unheard {
+.p-dock .hint.unheard,
+.p-says.unheard {
   font: 400 12.5px / 1.45 var(--sans);
   color: var(--ink-2);
 }
-.p-dock .hint.unheard b {
+.p-dock .hint.unheard b,
+.p-says.unheard b {
   font-weight: 600;
   color: var(--warn);
 }
-.p-dock .hint.unheard code {
+.p-dock .hint.unheard code,
+.p-says.unheard code {
   font: 400 11.5px var(--mono);
   overflow-wrap: anywhere;
 }

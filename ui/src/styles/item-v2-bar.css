@@ -341,7 +341,7 @@ body:has(.iv2-b-pop) .ask-btn {
 
 /* A screen too short for the page (a phone on its side): the item's head and its bar are thin, and
    the bar is one row, what it says beside the moves, so what is judged keeps the height. */
-@media (max-height: 500px) {
+@media (max-height: 500px) and (pointer: coarse) {
   .p-ihead {
     min-height: 44px;
     margin-top: -12px;

@@ -538,7 +538,7 @@
 }
 /* A phone on its side: the width is what there is to spare, so Aprobar and Devolver stand in a
    column at the right and the head and the cards are thin. What is judged keeps the height. */
-@media (max-height: 500px) {
+@media (max-height: 500px) and (pointer: coarse) {
   .rv.rvp {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 176px;

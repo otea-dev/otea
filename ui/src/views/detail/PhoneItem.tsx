@@ -46,6 +46,8 @@ import { BottomSheet } from '../../phone/BottomSheet.tsx';
 import { useKeyboardInset } from '../../phone/CaptureSheet.tsx';
 import { useSideWord, valueWord } from '../../preset-words.ts';
 import { roundsOf } from '../../rounds.ts';
+import { useMedia } from '../../shell/use-media.ts';
+import { LANDSCAPE_PHONE } from '../../styles/phone-media.ts';
 import type { Evidence, ItemView, TypeView } from '../../types.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
 import { takesWork } from '../board/tray.ts';
@@ -430,6 +432,7 @@ function Files({
                           <span className="nm">
                             {e.filename}
                             {side(e) ? ` · ${side(e)}` : ''}
+                            {which(e) ? ` · ${which(e)}` : ''}
                           </span>
                           {mark(e)}
                         </span>
@@ -1144,12 +1147,15 @@ export function PhoneItem(p: PhoneItemProps) {
   const says = primary
     ? moveSaysOf(primary, { agent: facts.agent, round: facts.round, word, back: p.back })
     : null;
+  // A phone on its side has no height for the paragraph in the dock; held upright it has, however
+  // short (375 by 667, or a browser's bar open): the query the thin bars are drawn by.
+  const onSide = useMedia(LANDSCAPE_PHONE);
   // Beside the moves the dock makes at once; Devolver says it in its own sheet.
   const listens =
     !refused &&
     heard &&
     handsToAgent([primary, ...moreMoves, ...(picking?.ways ?? [])], oteaNext) ? (
-      <Unheard className={app.short ? 'p-says unheard' : 'hint unheard'} hearing={heard} />
+      <Unheard className={onSide ? 'p-says unheard' : 'hint unheard'} hearing={heard} />
     ) : null;
   const lands =
     asking?.choice.kind === 'sendback'
@@ -1511,7 +1517,7 @@ export function PhoneItem(p: PhoneItemProps) {
             ) : null}
             {/* On a short screen (a phone on its side) the word on who listens stands in the page:
             docked, its paragraph took two fifths of the height. */}
-            {app.short ? listens : null}
+            {onSide ? listens : null}
             <section
               ref={dockEl}
               className="p-dock"
@@ -1615,7 +1621,7 @@ export function PhoneItem(p: PhoneItemProps) {
                   {refused}
                 </p>
               ) : null}
-              {app.short ? null : listens}
+              {onSide ? null : listens}
             </section>
           </>
         ) : null}
