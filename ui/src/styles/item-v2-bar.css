@@ -339,6 +339,44 @@ body:has(.iv2-b-pop) .ask-btn {
   top: 0;
 }
 
+/* A screen too short for the page (a phone on its side): the item's head and its bar are thin, and
+   the bar is one row, what it says beside the moves, so what is judged keeps the height. */
+@media (max-height: 500px) and (pointer: coarse) {
+  .p-ihead {
+    min-height: 44px;
+    margin-top: -12px;
+    padding-top: 0;
+  }
+  .p-dock[data-bar] {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    column-gap: 16px;
+    padding-block: 8px;
+  }
+  .p-dock[data-bar] .iv2-b-status {
+    flex: 1 1 200px;
+    width: auto;
+    margin: 0;
+  }
+  .p-dock[data-bar] .btns {
+    flex: 0 1 420px;
+  }
+  .p-dock[data-bar] .btn {
+    min-height: 44px;
+  }
+  .p-dock[data-bar] .p-rvn-dock {
+    flex: 1 0 100%;
+    max-height: 18dvh;
+    margin: 0 0 6px;
+  }
+  .p-dock[data-bar] .p-ways {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .iv2-b-line,
   .iv2-lbl {

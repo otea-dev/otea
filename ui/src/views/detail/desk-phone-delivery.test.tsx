@@ -305,8 +305,9 @@ describe('what was delivered, on the desk and on the phone', () => {
     const captions = [...root.querySelectorAll('.p-shot .cap .nm')]
       .filter((el) => !el.closest('.ev-earlier'))
       .map(text);
-    // The file's name says «antes» already; the other one needs its side said.
-    expect(captions.sort()).toEqual(['antes.png', 'portada.png · después']);
+    // The file's name says «antes» already, so only its round is added (an earlier round holds a
+    // file of the same name); the other one needs its side said.
+    expect(captions.sort()).toEqual(['antes.png · ronda 2 (ahora)', 'portada.png · después']);
     expect(root.querySelector('.p-shot > .mk')).toBeNull();
     expect(root.querySelector('.p-shot .cap .mk')).not.toBeNull();
     // A file's row does not repeat the title of the card it stands in.

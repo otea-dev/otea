@@ -536,6 +536,61 @@
   max-height: 60dvh;
   margin: 8px;
 }
+/* A phone on its side: the width is what there is to spare, so Aprobar and Devolver stand in a
+   column at the right and the head and the cards are thin. What is judged keeps the height. */
+@media (max-height: 500px) and (pointer: coarse) {
+  .rv.rvp {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 176px;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+  .rvp > .rvp-top,
+  .rvp > .rvp-offline,
+  .rvp > .rvp-new {
+    grid-column: 1 / -1;
+  }
+  .rvp > .rvp-feed {
+    grid-column: 1;
+    grid-row: 4;
+    padding-block: 6px;
+  }
+  .rvp > .rvp-dock {
+    grid-column: 2;
+    grid-row: 4;
+    justify-content: flex-end;
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+  }
+  .rvp > .rvp-dock .rvp-row {
+    grid-auto-flow: row;
+  }
+  .rvp > .rvp-dock .rvp-says {
+    max-height: none;
+    min-height: 0;
+  }
+  .rvp-top {
+    padding-block: env(safe-area-inset-top, 0px) 0;
+  }
+  .rvp-card > header {
+    padding-block: 4px;
+  }
+  .rvp-card .rv-kind {
+    width: 28px;
+    height: 28px;
+  }
+  .rvp-card > footer {
+    padding-block: 4px;
+  }
+  .rvp-card > footer .rvp-row .btn {
+    min-height: 44px;
+  }
+  .rvp-card[data-reading] > footer {
+    bottom: -6px;
+  }
+  .rvp-card:not([data-folded]) > header {
+    top: -6px;
+  }
+}
 @media (max-width: 374px) {
   /* The two file arrows leave the count less room. */
   .rvp-top {
@@ -1076,6 +1131,15 @@
   text-align: left;
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+/* An earlier version drawn inside a card of this round, at the list's end: a row, not a card. */
+.rvp-feed > .rvp-beside {
+  flex: none;
+  padding: 8px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
+  text-align: left;
 }
 .rvp-entry small {
   font: 500 12px var(--sans);

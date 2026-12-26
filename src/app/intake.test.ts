@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Performer } from '../core/authority.ts';
 import { creatures } from '../core/board/testing.ts';
 import { MAX_EVIDENCE_BYTES } from '../core/evidence.ts';
+import { pngBytes } from '../core/facts-testing.ts';
 import { evidencePreset } from '../core/testing.ts';
-import { selectEvidence } from '../store/queries.ts';
+import { appendEvent, selectEvidence } from '../store/queries.ts';
 import { addCollection } from './collections.ts';
 import { evidenceDir } from './evidence.ts';
-import { createItemWithEvidence } from './intake.ts';
+import { attachFiles, createItemWithEvidence } from './intake.ts';
 import { getItem, listItems, showItem } from './items.ts';
 import { boardBlockOf } from './next.ts';
 import type { Project } from './project.ts';
@@ -59,6 +60,35 @@ describe('createItemWithEvidence', () => {
       'evidence_added',
       'evidence_added',
     ]);
+  });
+
+  it('does not store again a file attached again, until the item moves or it carries marks', () => {
+    create('bug', []);
+    const attach = (files: Parameters<typeof attachFiles>[2]) =>
+      attachFiles(project, { id: 'PROOF-1', ...HUMAN }, files, () => T0);
+    const log = { filename: 'boot.log', bytes: LOG };
+    const [first] = attach([log]);
+
+    expect(attach([log, log]).map(({ id }) => id)).toEqual([first?.id, first?.id]);
+    expect(selectEvidence(project.db, 'PROOF-1')).toHaveLength(1);
+
+    // A new round: what the item moving records.
+    appendEvent(project.db, {
+      itemId: 'PROOF-1',
+      type: 'transitioned',
+      actor: HUMAN.actor,
+      at: T0,
+      data: { from: 'open', to: 'open' },
+    });
+    expect(attach([log])[0]?.id).not.toBe(first?.id);
+    expect(selectEvidence(project.db, 'PROOF-1')).toHaveLength(2);
+
+    const shot = { filename: 'shot.png', bytes: pngBytes(320, 200), role: 'before' as const };
+    attach([shot]);
+    const zone = { x: 10, y: 20, w: 100, h: 50, text: 'bluer' };
+    const [marked] = attach([{ ...shot, marks: { w: 320, h: 200, marks: [zone] } }]);
+    expect(marked?.marks).toBeDefined();
+    expect(selectEvidence(project.db, 'PROOF-1')).toHaveLength(4);
   });
 
   it('creates nothing and stores no file when one file is refused', () => {

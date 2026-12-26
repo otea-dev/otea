@@ -415,6 +415,7 @@ export const detail = {
   'evidence.kind.audio': 'nota de voz',
   'evidence.kind.diff': 'diff',
   'evidence.kind.log': 'registro',
+  'evidence.kind.text': 'texto',
   'evidence.kind.diagram': 'diagrama',
   'evidence.kind.file': 'documento',
   'evidence.source': 'fuente',

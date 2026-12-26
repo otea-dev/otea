@@ -1287,6 +1287,13 @@ describe('the assistant thinking', () => {
     expect(buttonNamed(away, 'Copiar el texto')).toBeDefined();
   });
 
+  // «as» told a person on a phone nothing: the lane is headed as the route heads the agents' lane.
+  it('on the phone heads the assistant’s lane with a word, not with its initials', async () => {
+    setLanguage('es');
+    const { root } = await open(conversation({ messages: read }), { phone: true });
+    expect(text(q(root, '.lane-head .ag'))).toBe('IA');
+  });
+
   // Field study 4 (design): a card for the assistant, another for what waits and a sliver of chat.
   // The connection is its own quiet line (a dot, one sentence, «Conectar») and goes first; what
   // waits for you is its own strip, with no part of it inside the connection and none of its number.

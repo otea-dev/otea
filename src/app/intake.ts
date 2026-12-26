@@ -2,7 +2,13 @@ import type { Performer } from '../core/authority.ts';
 import { checkMarks } from '../core/marks-check.ts';
 import { transaction } from '../store/database.ts';
 import type { EvidenceRecord } from '../store/queries.ts';
-import { type EvidenceFile, placeFile, recordEvidence } from './evidence.ts';
+import {
+  type EvidenceFile,
+  placeFile,
+  recordEvidence,
+  sameSinceMoved,
+  storeAttached,
+} from './evidence.ts';
 import { quickFacts } from './facts.ts';
 import {
   type CreateItemInput,
@@ -48,19 +54,32 @@ export function createItemWithEvidence(
 
 // Files the person adds to an item that exists (ONB-18), in one write: every file is placed before
 // any is stored, and a refusal of any of them attaches nothing. On a board they go where a person's
-// files go (app/evidence.ts personsPlace): never into a part an agent hands, unless named.
+// files go (app/evidence.ts personsPlace): never into a part an agent hands, unless named. The
+// same file again adds nothing until the item moves, as an agent's does (sameSinceMoved), and the
+// entry it has is answered; one sent with marks is kept as it is.
 export function attachFiles(
   project: Project,
   input: { id: string } & Performer,
   files: readonly SentFile[],
   now = systemClock,
 ): EvidenceRecord[] {
-  const recorded = transaction(project.db, () => {
+  const added: EvidenceRecord[] = [];
+  const entries = transaction(project.db, () => {
     const item = requireWritableItem(project.db, input.id);
     const at = now();
     const placed = checked(files).map((file) => placeFile(project, item, file, input.actor, at));
-    return placed.map((file) => recordEvidence(project, item.id, file, input, at));
+    return placed.map((file) => {
+      const same = file.marks ? undefined : sameSinceMoved(project, item.id, file);
+      if (same) {
+        // The same file again puts right a stored one that was changed.
+        storeAttached(project, same.sha256, file.bytes);
+        return same;
+      }
+      const entry = recordEvidence(project, item.id, file, input, at);
+      added.push(entry);
+      return entry;
+    });
   });
-  quickFacts(project, recorded);
-  return recorded;
+  quickFacts(project, added);
+  return entries;
 }

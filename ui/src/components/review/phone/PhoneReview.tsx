@@ -41,7 +41,7 @@ import type { Evidence } from '../../../types.ts';
 import { useDictation } from '../../../voice/Dictation.tsx';
 import type { ReaderDecide, ReaderNote } from '../../evidence/EvidenceViewer.tsx';
 import { isFreed } from '../../evidence/Freed.tsx';
-import { ItemReview } from '../../evidence/item-evidence.ts';
+import { ItemReview, useRoundWords } from '../../evidence/item-evidence.ts';
 import type { ReaderPick } from '../../evidence/reader-pick.ts';
 import { MarkLinked } from '../../mark/link.tsx';
 import { MarkNotes } from '../../mark/MarkNotes.tsx';
@@ -51,6 +51,7 @@ import { Blind } from '../Blind.tsx';
 import { type Focus, type ReviewApi, ReviewContext } from '../context.tsx';
 import { ItemBody } from '../ItemBody.tsx';
 import {
+  besideOf,
   countOf,
   fileRound,
   itemOfFile,
@@ -194,6 +195,16 @@ function Body({
       : null;
   const olderRound = useOlderRound(review);
   const apart = useMemo(() => othersOf(review), [review]);
+  // The earlier versions drawn inside this round's cards: of the item's other files too, counted
+  // and listed with them as on the computer.
+  const beside = useMemo(() => besideOf(review), [review]);
+  const besideRound = useRoundWords([
+    ...apart.others.map((i) => i.after),
+    ...beside.map((b) => b.file),
+  ]);
+  const besideWords = ({ file, item }: (typeof beside)[number]) =>
+    [besideRound(file), rv('rail.beside', { title: item.title })].filter(Boolean).join(' · ');
+  const elsewhere = apart.others.length + beside.length;
   const list = useMemo(
     () => [...review.changed, ...review.folded, ...apart.yours, ...apart.others],
     [review, apart],
@@ -1490,10 +1501,21 @@ function Body({
             <h3 className="rvp-group">{t('iv2.yours', { count: apart.yours.length })}</h3>
           ) : null}
           {apart.yours.map(card)}
-          {apart.others.length > 0 ? (
-            <h3 className="rvp-group">{mv('phone.others', { count: apart.others.length })}</h3>
+          {elsewhere > 0 ? (
+            <h3 className="rvp-group">{mv('phone.others', { count: elsewhere })}</h3>
           ) : null}
           {apart.others.map(card)}
+          {beside.map((b) => (
+            <button
+              key={`b${b.file.id}`}
+              type="button"
+              className="rvp-entry rvp-beside"
+              onClick={() => go(b.item)}
+            >
+              {b.file.filename}
+              <small>{besideWords(b)}</small>
+            </button>
+          ))}
         </div>
         <footer className="rvp-dock">
           {says.length > 0 ? (
@@ -1602,10 +1624,20 @@ function Body({
                     <ul>{apart.yours.map(entry)}</ul>
                   </>
                 ) : null}
-                {apart.others.length > 0 ? (
+                {elsewhere > 0 ? (
                   <>
-                    <h4>{rv('rail.others', { count: apart.others.length })}</h4>
-                    <ul>{apart.others.map(entry)}</ul>
+                    <h4>{rv('rail.others', { count: elsewhere })}</h4>
+                    <ul>
+                      {apart.others.map(entry)}
+                      {beside.map((b) => (
+                        <li key={`b${b.file.id}`}>
+                          <button type="button" className="rvp-entry" onClick={() => go(b.item)}>
+                            {b.file.filename}
+                            <small>{besideWords(b)}</small>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                   </>
                 ) : null}
               </>

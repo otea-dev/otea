@@ -44,6 +44,7 @@ import { type MergeOnly, mergeOnlyText } from './merge-only.ts';
 import type { MergedOutside } from './merged-outside.ts';
 import { draftKeyOf, draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import { type Overlap, overlapNotice } from './overlaps.ts';
+import { PhoneLinkSheet } from './PhoneLinkSheet.tsx';
 import { type RoundSameView, roundSameText } from './round-same.ts';
 import { TechDetails } from './TechDetails.tsx';
 
@@ -627,11 +628,22 @@ export function PartOfLine({ parent }: { parent: LinkedView | null }) {
   );
 }
 
-function Sec({ label, gloss, children }: { label: string; gloss: string; children: ReactNode }) {
+// `said`: the label is already written over the section (the phone's fold).
+function Sec({
+  label,
+  gloss,
+  said,
+  children,
+}: {
+  label: string;
+  gloss: string;
+  said?: boolean | undefined;
+  children: ReactNode;
+}) {
   return (
     <section className="isec" data-key={`isec:${label}`}>
       <div className="ch">
-        <span className="margin-label">{label}</span>
+        {said ? null : <span className="margin-label">{label}</span>}
         <span className="gloss">{gloss}</span>
       </div>
       {children}
@@ -721,17 +733,22 @@ export function LinksSection({
   canWrite,
   now,
   boardOf,
+  phone = false,
 }: {
   item: ItemView;
   links: ItemLinks;
   canWrite: boolean;
   now: number;
   boardOf: (x: Item) => string;
+  // The phone's page: the pickers are a sheet, and its fold says «Enlaces».
+  phone?: boolean;
 }) {
   const app = useApp();
   const [pick, setPick] = useState<{ kind: 'blocked_by' | 'blocks'; anchor: HTMLElement } | null>(
     null,
   );
+  // What the sheet was last opened for, so it says it still while it closes.
+  const [asked, setAsked] = useState<'blocked_by' | 'blocks'>('blocked_by');
   const relation = (kind: RelatedItem['kind'], id: string) =>
     item.relations.find((r) => r.kind === kind && r.id === id);
   const unlink = (kind: 'blocked_by' | 'blocks', x: LinkedView) => {
@@ -763,10 +780,18 @@ export function LinksSection({
   ]);
   const candidates = (kind: 'blocked_by' | 'blocks') => {
     const taken = new Set(item.relations.filter((r) => r.kind === kind).map((r) => r.id));
-    return app.all.filter((x) => !linked.has(x.id) && !taken.has(x.id) && !x.closes).slice(0, 9);
+    return app.all.filter((x) => !linked.has(x.id) && !taken.has(x.id) && !x.closes);
+  };
+  const add = (kind: 'blocked_by' | 'blocks', x: Item) => {
+    setPick(null);
+    const [a, b] = kind === 'blocked_by' ? [x.id, item.id] : [item.id, x.id];
+    void app
+      .link(item.id, kind, x.id)
+      // The link shows in the item's page: only a reader of the screen is told.
+      .then(() => announce(t('bi.links.added', { a, b })));
   };
   return (
-    <Sec label={t('bi.links.title')} gloss={t('bi.links.gloss')}>
+    <Sec label={t('bi.links.title')} gloss={t('bi.links.gloss')} said={phone}>
       {links.blockers.length ? (
         <>
           <p className="lsub">{t('bi.links.by')}</p>
@@ -814,11 +839,12 @@ export function LinksSection({
               key={kind}
               type="button"
               className="addbtn"
-              aria-haspopup="menu"
+              aria-haspopup={phone ? 'dialog' : 'menu'}
               aria-expanded={pick?.kind === kind}
-              onClick={(e) =>
-                setPick(pick?.kind === kind ? null : { kind, anchor: e.currentTarget })
-              }
+              onClick={(e) => {
+                setAsked(kind);
+                setPick(pick?.kind === kind ? null : { kind, anchor: e.currentTarget });
+              }}
             >
               <Icon name="plus" />
               {kind === 'blocked_by' ? t('bi.links.addBy') : t('bi.links.addTo')}
@@ -826,8 +852,20 @@ export function LinksSection({
           ))}
         </div>
       ) : null}
+      {phone ? (
+        <PhoneLinkSheet
+          open={!!pick}
+          title={asked === 'blocks' ? t('bi.links.addTo') : t('bi.links.addBy')}
+          note={asked === 'blocks' ? t('bi.links.noteTo', { id: item.id }) : t('bi.links.noteBy')}
+          items={candidates(asked)}
+          boardOf={boardOf}
+          now={now}
+          onPick={(x) => add(asked, x)}
+          onClose={() => setPick(null)}
+        />
+      ) : null}
       <Pop
-        open={!!pick}
+        open={!phone && !!pick}
         anchor={pick?.anchor ?? null}
         place="below-left"
         label={pick?.kind === 'blocks' ? t('bi.links.to') : t('bi.links.by')}
@@ -838,26 +876,16 @@ export function LinksSection({
           <MenuNote>{t('bi.links.nothing')}</MenuNote>
         ) : null}
         {pick
-          ? candidates(pick.kind).map((x) => (
-              <MenuItem
-                key={x.id}
-                small={boardOf(x)}
-                onPick={() => {
-                  const kind = pick.kind;
-                  setPick(null);
-                  const [a, b] = kind === 'blocked_by' ? [x.id, item.id] : [item.id, x.id];
-                  void app
-                    .link(item.id, kind, x.id)
-                    // The link shows in the item's page: only a reader of the screen is told.
-                    .then(() => announce(t('bi.links.added', { a, b })));
-                }}
-              >
-                <span className="bi-mi">
-                  <NodeGlyph look={lookOf(x, now)} size={14} />
-                  {x.id} · {x.title}
-                </span>
-              </MenuItem>
-            ))
+          ? candidates(pick.kind)
+              .slice(0, 9)
+              .map((x) => (
+                <MenuItem key={x.id} small={boardOf(x)} onPick={() => add(pick.kind, x)}>
+                  <span className="bi-mi">
+                    <NodeGlyph look={lookOf(x, now)} size={14} />
+                    {x.id} · {x.title}
+                  </span>
+                </MenuItem>
+              ))
           : null}
         <MenuNote>
           {pick?.kind === 'blocks' ? t('bi.links.noteTo', { id: item.id }) : t('bi.links.noteBy')}

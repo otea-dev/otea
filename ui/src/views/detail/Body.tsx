@@ -566,12 +566,27 @@ function NoneThisRound({ entry, files }: { entry: LayoutEntry; files: readonly E
 // send-back, a log to go with a note. On a board it stays with the item, outside the parts the
 // agents hand; the agent sees it in show among the other files.
 // `camera`: the phone's second button, which opens the camera straight away.
-export function AttachFile({ id, camera = false }: { id: string; camera?: boolean }) {
+// `onFiles`: the surface sends them itself and says what became of them (the phone, PhoneAttach).
+export function AttachFile({
+  id,
+  camera = false,
+  onFiles,
+  disabled = false,
+}: {
+  id: string;
+  camera?: boolean;
+  onFiles?: (files: File[]) => void;
+  disabled?: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const send = (list: FileList | null) => {
     const files = [...(list ?? [])];
     if (input.current) input.current.value = '';
     if (files.length === 0) return;
+    if (onFiles) {
+      onFiles(files);
+      return;
+    }
     attachFiles(id, files).then(
       () => {
         // The file stands in the item's Evidence: only a reader of the screen is told.
@@ -588,7 +603,13 @@ export function AttachFile({ id, camera = false }: { id: string; camera?: boolea
   };
   return (
     <>
-      <Button size="sm" variant="text" className="ev-attach" onClick={() => input.current?.click()}>
+      <Button
+        size="sm"
+        variant="text"
+        className="ev-attach"
+        disabled={disabled}
+        onClick={() => input.current?.click()}
+      >
         {t(camera ? 'phone.capture.photo' : 'sheet.attach')}
       </Button>
       <input

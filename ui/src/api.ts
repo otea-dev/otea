@@ -754,10 +754,11 @@ export function createItem(
 
 // Files the person adds to an item that exists (ONB-18), sent as a form: each file in a "file"
 // part. On a board they go where the person's files go, outside the parts the agents hand.
-export async function attachFiles(id: string, files: readonly File[]): Promise<void> {
+// Answers what the item holds for each file sent, and in which part.
+export async function attachFiles(id: string, files: readonly File[]): Promise<Evidence[]> {
   const form = new FormData();
   for (const file of files) form.append('file', file, file.name);
-  await post(`/api/items/${encodeURIComponent(id)}/evidence`, form);
+  return await post(`/api/items/${encodeURIComponent(id)}/evidence`, form);
 }
 
 // Takes off a file the person had attached; the history keeps it.
