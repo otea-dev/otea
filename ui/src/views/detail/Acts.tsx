@@ -381,7 +381,9 @@ export function Acts({
         going.current = false;
       });
   };
-  const refusedNow = (refused?.k === refusalKey ? refused.text : '') || warning;
+  // A move that did not go: said in the bar, in sight at any height.
+  const refusal = refused?.k === refusalKey ? refused.text : '';
+  const refusedNow = refusal || warning;
   // Keys held down and the clicks of a double-click are no second press of a held move.
   const keys = useHeldKey();
   const how = (e: { detail: number }): PressHow => ({ detail: e.detail, held: keys.held() });
@@ -545,7 +547,7 @@ export function Acts({
                     reason={plan.primary?.blocked}
                     unseen={unseen}
                     asking={warning ? askingLine : undefined}
-                    say={gone ? t('bi.request.gone') : undefined}
+                    say={refusal || (gone ? t('bi.request.gone') : undefined)}
                     said={refusedNow || undefined}
                     notices={notices ?? []}
                     extra={barExtra}
@@ -579,15 +581,8 @@ export function Acts({
         <ReviewNotices item={item.id} notices={notices ?? []} />
         {staying && !refusedNow ? <p className="said">{staying}</p> : null}
         {refusedNow ? (
-          // The bar says what was asked; this alert is for a screen reader, and for a refusal of the page.
-          <p
-            className={
-              dock && !(refused?.k === refusalKey && refused.text)
-                ? 'said warn visually-hidden'
-                : 'said warn'
-            }
-            role="alert"
-          >
+          // The bar says it where there is one: this alert is then for a screen reader alone.
+          <p className={dock ? 'said warn visually-hidden' : 'said warn'} role="alert">
             {refusedNow}
           </p>
         ) : null}

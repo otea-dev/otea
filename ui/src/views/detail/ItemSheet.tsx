@@ -391,12 +391,16 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     requestAnimationFrame(() =>
       (root.current ?? phoneRoot.current)?.firstElementChild?.scrollIntoView?.({ block: 'start' }),
     );
-  const refuse = (c: MoveChoice) =>
-    c.kind === 'approve'
-      ? approvalRefusal(item.id, waits)
-      : c.kind === 'own' && ownStep
-        ? handRefusal(item.id, missing)
-        : null;
+  // The part a refused move of your own step lacks, for its row to open and take the focus.
+  const [lacked, setLacked] = useState<{ item: string; ref: string; n: number }>();
+  const refuse = (c: MoveChoice) => {
+    if (c.kind === 'approve') return approvalRefusal(item.id, waits);
+    if (c.kind !== 'own' || !ownStep) return null;
+    const no = handRefusal(item.id, missing);
+    const row = no ? hand.find((r) => !r.ok && r.required && r.ref !== NOTE_REF) : undefined;
+    if (row) setLacked((was) => ({ item: item.id, ref: row.ref, n: (was?.n ?? 0) + 1 }));
+    return no;
+  };
   const filled = (ref: string) => {
     const value = item.fields[ref];
     const held = Array.isArray(value)
@@ -1792,7 +1796,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             .map(({ key, node }) => (
               <div key={key}>{node}</div>
             ))}
-          {hand.length ? <HandChecklist item={item} rows={hand} canWrite={canWrite} /> : null}
+          {hand.length ? (
+            <HandChecklist
+              item={item}
+              rows={hand}
+              canWrite={canWrite}
+              ask={lacked?.item === item.id ? lacked : undefined}
+            />
+          ) : null}
           {agentStep && !facts.question ? (
             <HandChecklist
               item={item}
