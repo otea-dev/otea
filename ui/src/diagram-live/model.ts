@@ -48,6 +48,8 @@ export type DrawnNode = DiagramNode & {
   fields?: string[];
   // The box it hangs from, when it is only a detail of it (layout.ts `hanging`).
   under?: string;
+  // Of a box an open proposal moves: the zone the file has it in.
+  home?: { zone: string | undefined };
 };
 export type DrawnEdge = DiagramEdge & {
   mark?: Mark;
@@ -147,6 +149,8 @@ export function drawn(
       const { zone: _, ...rest } = n;
       nodes.set(p.node, {
         ...rest,
+        // Where the file has it: what Otea places around it is placed for there.
+        home: n.home ?? { zone: n.zone },
         ...(p.zone ? { zone: p.zone } : {}),
         mine: [...n.mine, 'moved'],
       });
