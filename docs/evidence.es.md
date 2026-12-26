@@ -1,4 +1,4 @@
-<!-- otea-es source=9328424dd164 sections=7f895f,2ef332 -->
+<!-- otea-es source=92903f118a8b sections=00aae2,2ef332 -->
 # Adjuntar evidencia
 
 Los agentes adjuntan archivos a un ítem como prueba de su trabajo: un GIF que reproduce un error, una captura de antes y después, un video, un diff, un log o la salida de las pruebas.
