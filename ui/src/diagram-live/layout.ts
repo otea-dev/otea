@@ -679,15 +679,45 @@ export function arrange(
     if (p) setSpot(fixed, n.id, p);
     else missing.add(n.id);
   }
+  // Otea's own layout is of the file: an open proposal moves only the box it is about, and what it
+  // adds or carries is then placed around the rest.
+  const asked = view.nodes.filter((n) => n.home || n.mine.includes('new'));
+  const layout = (nodes: readonly DrawnNode[]) =>
+    autoLayout(
+      nodes.flatMap((n) => (n.mine.includes('new') ? [] : [n.home ? atHome(n, n.home.zone) : n])),
+      view.edges.filter((e) => !e.mine?.includes('new')),
+      view.zones,
+      aspect,
+    );
+  const ofFile = () => {
+    const at = layout(view.nodes);
+    const brought = new Set(asked.filter((n) => !spotOf(fixed, n.id)).map((n) => n.id));
+    for (const id of brought) delete at[id];
+    return brought.size ? placeNew(at, view.nodes, view.edges, view.zones, brought) : at;
+  };
+  // Read over the file alone, so it is the same in every view: what was removed frames no zone.
+  const given = Object.keys(fixed).filter((id) => theirs.has(id) && !last.has(id));
+  const there = view.nodes.filter((n) => n.mark !== 'removed');
+  const stray = given.length
+    ? strayed({ ...view, nodes: there }, { ...layout(there), ...fixed }, given)
+    : [];
+  if (stray.length) {
+    for (const id of stray) {
+      delete fixed[id];
+      missing.add(id);
+    }
+    theirs = new Set([...theirs].filter((id) => !stray.includes(id)));
+  }
   if (!missing.size) return settle(fixed, view, theirs, last);
-  if (!Object.keys(fixed).length) return autoLayout(view.nodes, view.edges, view.zones, aspect);
+  if (!Object.keys(fixed).length)
+    return asked.length ? settle(ofFile(), view, theirs, last) : ofFile();
   // With only places the person gave, the rest stands where it stood before they gave them: what
   // they saw after moving a box is what they see when they open it again.
   if (
     missing.size * 2 > view.nodes.length ||
     Object.keys(fixed).every((id) => theirs.has(id) || last.has(id))
   ) {
-    const at = autoLayout(view.nodes, view.edges, view.zones, aspect);
+    const at = ofFile();
     for (const [id, p] of Object.entries(fixed)) setSpot(at, id, p);
     return settle(at, view, new Set([...theirs, ...Object.keys(fixed)]), last);
   }
@@ -696,6 +726,39 @@ export function arrange(
       ? below(fixed, view, missing, aspect)
       : placeNew(fixed, view.nodes, view.edges, view.zones, missing);
   return settle(placed, view, theirs, last);
+}
+
+// A box as the file has it, in its own zone.
+function atHome({ zone: _, ...n }: DrawnNode, zone: string | undefined): DrawnNode {
+  return zone ? { ...n, zone } : n;
+}
+
+// The places the person gave that are no longer theirs to give: in another zone than the box's own
+// and outside its own. Only an open proposal puts a box there (moving one across asks for it), so
+// the place goes with the proposal and the box stands in its zone again.
+function strayed(
+  view: Parameters<typeof arrange>[0],
+  at: Positions,
+  ids: readonly string[],
+): string[] {
+  const parents = new Map(view.zones.map((z) => [z.id, z.parent]));
+  return ids.filter((id) => {
+    const n = view.nodes.find((x) => x.id === id);
+    const p = spotOf(at, id);
+    if (!n || !p) return false;
+    const c = { x: p.x + BOX.w / 2, y: p.y + boxHeight(n) / 2 };
+    const holds = (r: Rect) => c.x > r.x && c.x < r.x + r.w && c.y > r.y && c.y < r.y + r.h;
+    const rects = zoneRects(
+      view.nodes.filter((x) => x.id !== id),
+      view.zones,
+      at,
+    );
+    const own: string[] = [];
+    for (let z = n.zone; z && !own.includes(z); z = parents.get(z)) own.push(z);
+    const mine = n.zone ? rects.get(n.zone) : undefined;
+    if (mine && holds(mine)) return false;
+    return [...rects].some(([z, r]) => !own.includes(z) && holds(r));
+  });
 }
 
 // The room a first arrangement is made for. It never comes from the window, and where the person

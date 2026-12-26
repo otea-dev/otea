@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, BOX, nameGround, type Positions, type Rect, zoneRects } from './layout.ts';
+import {
+  arrange,
+  arrangementShape,
+  BOX,
+  nameGround,
+  type Positions,
+  type Rect,
+  zoneRects,
+} from './layout.ts';
+import { drawn } from './model.ts';
 import { routeAll, spreadLabels, wordsWidth } from './route.ts';
 
 // A round that adds more boxes than were there: each still stands on a spot of its own, and what
@@ -413,5 +422,82 @@ describe('one rule for what the person placed and what Otea places', () => {
 
     expect(reopened.d).toEqual(first.d);
     expect(reopened.e).toEqual(first.e);
+  });
+});
+
+// The whole of moving a box into another zone: where the person put it, whether that place hangs on
+// a proposal still open, and what Otea places around it.
+describe('a box moved into another zone', () => {
+  const file = {
+    format: 1 as const,
+    zones: [
+      { id: 'in', label: 'In' },
+      { id: 'shop', label: 'Shop' },
+      { id: 'out', label: 'Out' },
+    ],
+    nodes: [
+      { id: 'call', label: 'Call', zone: 'in' },
+      { id: 'check', label: 'Check', zone: 'shop' },
+      { id: 'draw', label: 'Draw', zone: 'shop' },
+      { id: 'pay', label: 'Pay', zone: 'out' },
+      { id: 'send', label: 'Send', zone: 'out' },
+      { id: 'copy', label: 'Copy', zone: 'out' },
+    ],
+    edges: [
+      { id: 'a', from: 'call', to: 'check' },
+      { id: 'b', from: 'check', to: 'draw', label: 'ok' },
+      { id: 'c', from: 'draw', to: 'copy' },
+      { id: 'd', from: 'copy', to: 'send' },
+      { id: 'e', from: 'send', to: 'pay' },
+    ],
+  };
+  const own = drawn(file, undefined, [], []);
+  const asked = drawn(file, undefined, [], [{ op: 'move-zone', node: 'pay', zone: 'shop' }]);
+  const untouched = arrange(own, {});
+  const others = (at: Positions) => Object.entries(at).filter(([id]) => id !== 'pay');
+  const apart = (view: typeof own, at: Positions) => {
+    const rects = [...zoneRects(view.nodes, view.zones, at).values()];
+    return rects.every((a, i) =>
+      rects
+        .slice(i + 1)
+        .every((b) => a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h),
+    );
+  };
+  // Dropped over the lower box of the shop, a little to the side.
+  const at = untouched.draw as { x: number; y: number };
+  const dropped = { x: at.x + 40, y: at.y + 30 };
+  const pay = new Set(['pay']);
+  const pending = arrange(asked, { ...untouched, pay: dropped }, 1.8, pay, pay);
+
+  it('moves only what the dropped box lands on, and not the dropped one', () => {
+    expect(pending.pay).toEqual(dropped);
+    const moved = others(pending).filter(
+      ([id, p]) => p.x !== untouched[id]?.x || p.y !== untouched[id]?.y,
+    );
+    expect(moved.map(([id]) => id)).toEqual(['draw']);
+    expect(apart(asked, pending)).toBe(true);
+  });
+
+  it('reads the same once proposed and opened again, on a desk or a phone', () => {
+    for (const phone of [false, true])
+      expect(arrange(asked, { pay: dropped }, arrangementShape(phone, true), pay)).toEqual(pending);
+  });
+
+  it('stands in its own zone once the proposal is gone, the place notwithstanding', () => {
+    for (const phone of [false, true]) {
+      const shape = arrangementShape(phone, true);
+      expect(arrange(own, { pay: dropped }, shape, pay)).toEqual(untouched);
+    }
+    expect(apart(own, untouched)).toBe(true);
+  });
+
+  it('is placed in the zone asked for, moving no other, when no place was given', () => {
+    const placed = arrange(asked, {});
+    expect(others(placed)).toEqual(others(untouched));
+    const shop = zoneRects(asked.nodes, asked.zones, placed).get('shop') as Rect;
+    const p = placed.pay as { x: number; y: number };
+    expect(p.x >= shop.x && p.x < shop.x + shop.w && p.y >= shop.y && p.y < shop.y + shop.h).toBe(
+      true,
+    );
   });
 });

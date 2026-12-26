@@ -405,3 +405,79 @@ describe('a box moved in the file alone', () => {
     expect(at()).toBe(final);
   });
 });
+
+describe('a box dropped into another zone', () => {
+  const two: DiagramDoc = {
+    format: 1,
+    zones: [
+      { id: 'front', label: 'Front' },
+      { id: 'back', label: 'Backend' },
+    ],
+    nodes: [
+      { id: 'web', label: 'Web', zone: 'front' },
+      { id: 'api', label: 'API', zone: 'back' },
+      { id: 'db', label: 'Postgres', zone: 'back' },
+    ],
+    edges: [
+      { id: 'a', from: 'web', to: 'api' },
+      { id: 'b', from: 'api', to: 'db' },
+    ],
+  };
+
+  it('stays where it was let go once proposed, and the rest where it stood', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+    let notes: ReviewNote[] = [];
+    const { root, drawAgain, item } = await open(
+      { changes: [] },
+      {
+        diagramMode: {},
+        notesOf: () => notes,
+        propose: vi.fn(async (_item: ReviewItem, _file: Evidence, proposal: Proposal) => {
+          notes = [note(1, item.after.id, proposal)];
+          return true;
+        }),
+      },
+      two,
+    );
+    const spot = (id: string) => {
+      const [x = 0, y = 0] =
+        box(root, id)
+          .style.transform.match(/-?[\d.]+/g)
+          ?.map(Number) ?? [];
+      return { x, y };
+    };
+    const k = Number(
+      (root.querySelector('.dl-world') as HTMLElement).style.transform.match(
+        /scale\(([\d.]+)\)/,
+      )?.[1],
+    );
+    const api = spot('api');
+    const db = spot('db');
+    const from = spot('web');
+    const pointer = async (type: string, x: number, y: number) => {
+      await act(async () => {
+        box(root, 'web').dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y }),
+        );
+      });
+      await settle();
+    };
+    // Onto the lower box of the zone, a little below and aside: only that one is in the way.
+    const by = { x: (db.x + 30 - from.x) * k, y: (db.y + 30 - from.y) * k };
+    await pointer('pointerdown', 100, 100);
+    await pointer('pointermove', 100 + by.x, 100 + by.y);
+    await pointer('pointerup', 100 + by.x, 100 + by.y);
+    const let_go = spot('web');
+    expect(Math.abs(let_go.x - db.x - 30)).toBeLessThan(3);
+    expect(spot('api')).toEqual(api);
+    const made_way = spot('db');
+    expect(made_way).not.toEqual(db);
+
+    await press(buttonIn(root, 'Propose the change'));
+    await drawAgain();
+    expect(spot('web')).toEqual(let_go);
+    expect(spot('api')).toEqual(api);
+    expect(spot('db')).toEqual(made_way);
+  });
+});
