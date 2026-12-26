@@ -1,19 +1,21 @@
 import { execFile } from 'node:child_process';
-import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { lstat, readdir, rm, rmdir, unlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { sweepCheckCopies } from './check-copy.ts';
 import type { Tidy } from './context.ts';
-import { copyingOf, readCopyMark, removeTree } from './copy.ts';
+import { type CopyMark, copyingOf, readCopyMark, removeTree, samePlace } from './copy.ts';
+import { livedOn, madeByOtea } from './named-branch.ts';
 
 // What an item leaves in the repository it was worked in, taken away once it is closed (field study,
 // D-80d53b: eleven worktrees with their branches and 415 MB of browser profiles stayed after the work
 // was Done). Only what Otea's own texts tell the agents to make for the item is touched, and only
 // where it is told to make it: `.otea/tmp/<id>/` (scratch, deleted at handoff and never kept) and
 // `.otea/worktrees/<id>/` (the item's own worktree), plus the branch checked out in that worktree once
-// it is in the base. Nothing outside `.otea/`, nothing git would refuse to lose: a worktree with
-// changes (or one something still holds) stays where it is, a branch the base does not hold stays,
-// and nothing is forced.
+// it is in the base (never one borrowed by a copy of Otea's, nor one the repository lives on).
+// Nothing outside `.otea/`, nothing git would refuse to lose: a worktree with changes (or one
+// something still holds) stays where it is, a branch the base does not hold stays, and nothing is
+// forced.
 //
 // None of it blocks the process that closes the item (the desk's server answers while a copy with its
 // dependencies, tens of thousands of files, goes): every git call and every removal is asynchronous,
@@ -50,22 +52,6 @@ function gitFor(timeout: number, cwd: string, ...args: string[]): Promise<string
 
 const git = (cwd: string, ...args: string[]) => gitFor(GIT_MS, cwd, ...args);
 
-// The same folder by where it really is: git lists a worktree by its real path (macOS' /var is
-// /private/var), the folder asked for may be spelled through a link.
-const sameFolder = (a: string, b: string): boolean => {
-  const real = (path: string) => {
-    try {
-      return realpathSync.native(path);
-    } catch {
-      return resolve(path);
-    }
-  };
-  const norm = (path: string) => real(path).replace(/\\/g, '/').replace(/\/+$/, '');
-  return process.platform === 'win32'
-    ? norm(a).toLowerCase() === norm(b).toLowerCase()
-    : norm(a) === norm(b);
-};
-
 // A real folder, never a link to somewhere else.
 function isFolder(path: string): boolean {
   try {
@@ -83,24 +69,22 @@ async function branchOfWorktree(root: string, folder: string): Promise<string | 
   for (const block of listed.split(/\r?\n\r?\n/)) {
     const lines = block.split(/\r?\n/);
     const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
-    if (path === undefined || !sameFolder(path, folder)) continue;
+    if (path === undefined || !samePlace(path, folder)) continue;
     const ref = lines.find((line) => line.startsWith('branch '))?.slice('branch '.length);
     return ref?.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
   }
   return undefined;
 }
 
-// Whether the base the person's checkout is on (or the remote's copy of it) already holds every commit
-// of `branch`: a squash merge leaves none of it as an ancestor, and that branch is kept.
-async function inBase(root: string, branch: string): Promise<boolean> {
-  const head = (await git(root, 'symbolic-ref', '--short', 'HEAD'))?.trim();
-  if (!head) return false;
-  if ((await git(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`)) === undefined)
-    return false;
-  for (const base of [head, `origin/${head}`])
-    if (
-      (await git(root, 'merge-base', '--is-ancestor', `refs/heads/${branch}`, base)) !== undefined
-    )
+// Whether the base (or the remote's copy of it) already holds every commit of `branch`: the one the
+// copy was made from, or with no mark of Otea's the branch the person's checkout is on. A squash merge
+// leaves none of it as an ancestor, and that branch is kept, as is one whose base cannot be read.
+async function inBase(root: string, branch: string, mark: CopyMark | undefined): Promise<boolean> {
+  const base =
+    mark === undefined ? (await git(root, 'symbolic-ref', '--short', 'HEAD'))?.trim() : mark.base;
+  if (!base) return false;
+  for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`])
+    if ((await git(root, 'merge-base', '--is-ancestor', `refs/heads/${branch}`, ref)) !== undefined)
       return true;
   return false;
 }
@@ -108,9 +92,8 @@ async function inBase(root: string, branch: string): Promise<boolean> {
 // The branches a repository lives on, which no item's close takes away though everything in them is in
 // the base: the usual names, the ones a board protects (`bases`), the one git gives a new repository
 // here, and the one each remote gives by default. A git that does not say the remotes' keeps it.
-const LIVED_ON = new Set(['main', 'master', 'develop', 'development', 'dev', 'trunk']);
-async function livedOn(root: string, branch: string, bases: readonly string[]): Promise<boolean> {
-  if (LIVED_ON.has(branch.toLowerCase()) || bases.includes(branch)) return true;
+async function stays(root: string, branch: string, bases: readonly string[]): Promise<boolean> {
+  if (livedOn(branch, '') || bases.includes(branch)) return true;
   if ((await git(root, 'config', '--get', 'init.defaultBranch'))?.trim() === branch) return true;
   const heads = await git(
     root,
@@ -144,7 +127,7 @@ async function dropLinks(root: string, tree: string): Promise<boolean> {
   };
   try {
     await walk(tree, '');
-    return !sameFolder(root, tree);
+    return !samePlace(root, tree);
   } catch {
     return false;
   }
@@ -194,7 +177,8 @@ export async function tidyClosedItem(
   // a few at a time so whoever runs this keeps answering. It is checked again just before: the folder
   // is still a real folder under `.otea/worktrees/`, still Otea's copy of this very item.
   const modules = join(tree, 'node_modules');
-  if (isFolder(tree) && readCopyMark(tree)?.id === id) {
+  const mark = readCopyMark(tree);
+  if (isFolder(tree) && mark?.id === id) {
     await removeTree(modules).catch(() => undefined);
   }
   if (!(await dropLinks(root, tree))) return done;
@@ -205,7 +189,15 @@ export async function tidyClosedItem(
   // every worktree of the repository whose folder is not there now, the person's own included (a
   // folder on a drive that is off, a network share that is not mounted).
   done.worktree = true;
-  if (branch !== null && !(await livedOn(root, branch, bases)) && (await inBase(root, branch))) {
+  // A merged branch goes, but one known not to be the item's: borrowed or switched to, as the mark
+  // says, or one the repository lives on (`stays`). A worktree with no mark is the
+  // agent's own, and its branches are what piled up.
+  if (
+    branch !== null &&
+    (mark === undefined || madeByOtea(mark, id, branch)) &&
+    !(await stays(root, branch, bases)) &&
+    (await inBase(root, branch, mark))
+  ) {
     if ((await git(root, 'branch', '-D', branch)) !== undefined) done.branch = branch;
   }
   return done;

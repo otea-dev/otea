@@ -613,6 +613,13 @@ export function formatItemWithEvents(
     ...decisionLines(item.events),
     'Events:',
     indent(showEvents(item.events, item.hint ?? '').join('\n')),
+    // showEvents keeps only the latest claim of those that took the item from nobody.
+    ...(item.events.filter(
+      ({ type, data }) =>
+        type === 'claimed' && data.previous === undefined && typeof data.via !== 'string',
+    ).length > 1
+      ? [indent(`Earlier claims are left out: otea events --item ${item.id}`)]
+      : []),
   ].join('\n');
 }
 

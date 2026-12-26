@@ -17,6 +17,7 @@ import { judgeCopy, othersNaming } from '../app/item-copy.ts';
 import { getItem, updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { replyNote } from '../app/notes.ts';
+import { branchNotItsOwn } from '../app/own-copy.ts';
 import type { Project } from '../app/project.ts';
 import { attachResponsive, responsiveLine } from '../app/responsive.ts';
 import { runTree } from '../app/run-tree.ts';
@@ -581,6 +582,18 @@ async function paperwork(
       if (folder === undefined) throw error;
       via = folder;
     }
+  }
+  // Nothing is committed or pushed on a branch that is not the item's (app/named-branch.ts).
+  if (one.commit !== undefined && copy !== undefined && guard) {
+    const why = await branchNotItsOwn(project, id, {
+      copy,
+      branch: branch === '' ? given : branch,
+      guard: { id: guard.id, name: guard.name, base },
+    });
+    if (why !== undefined)
+      refuse(
+        `Otea committed nothing: ${why}. If the work in it is the item's, commit it yourself in that copy and hand in without --commit.`,
+      );
   }
   const work = copy ?? root;
   const scratch = join(work, '.otea', 'tmp', id);

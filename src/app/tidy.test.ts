@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, errores, step } from '../core/board/testing.ts';
 import { updateItemState } from '../store/queries.ts';
+import { COPY_MARK, markOf } from './copy.ts';
 import { createItem, getItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import { dropItem, handoffItem } from './next.ts';
@@ -187,6 +188,38 @@ describe('what a closed item leaves under .otea/', () => {
     expect(existsSync(join(root, 'README.md'))).toBe(true);
     expect(branches()).toContain('change/OTHER-1');
   });
+
+  // Otea's mark in a copy `leftBy` made, saying what else it says of it.
+  const marked = (id: string, extra: { branch?: string; borrowed?: true } = {}) =>
+    writeFileSync(
+      markOf(under('worktrees', id), COPY_MARK) as string,
+      JSON.stringify({ id, branch: `change/${id}`, base: 'main', ...extra }),
+    );
+
+  // «Merged» is into the base the copy was made from, whatever the person's checkout is on.
+  it('judges a branch against the copy’s base, not what the person has checked out', async () => {
+    git(root, 'switch', '-q', '-c', 'side');
+    leftBy('MIO-1', { merged: true });
+    marked('MIO-1');
+    expect((await tidyClosedItem(root, 'MIO-1')).worktree).toBe(true);
+    expect(branches()).toContain('change/MIO-1');
+    leftBy('MIO-2', { merged: false });
+    marked('MIO-2');
+    git(root, 'switch', '-q', 'main');
+    git(root, 'merge', '-q', '--no-edit', 'change/MIO-2');
+    git(root, 'switch', '-q', 'side');
+    expect((await tidyClosedItem(root, 'MIO-2')).branch).toBe('change/MIO-2');
+  });
+
+  it.each([{ borrowed: true as const }, { branch: 'change/other' }])(
+    'keeps a branch the mark says is not the item’s (%o)',
+    async (says) => {
+      leftBy('MIO-1', { merged: true });
+      marked('MIO-1', says);
+      expect((await tidyClosedItem(root, 'MIO-1')).worktree).toBe(true);
+      expect(branches()).toContain('change/MIO-1');
+    },
+  );
 
   it('goes when the person drops it, but a branch the base does not hold stays', async () => {
     const id = made('Errores');
