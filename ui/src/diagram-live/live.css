@@ -286,6 +286,12 @@
   user-select: text;
 }
 
+/* what hangs from a box is read in one size, a step under its head's: the length of a name says
+   nothing of how much it matters */
+.dl-box[data-under]:not([data-details]) .dl-title {
+  font-size: 13.5px;
+}
+
 /* a long name on two lines, under its kind */
 .dl-box[data-long] {
   grid-template-rows: auto auto;
@@ -994,7 +1000,7 @@
   align-self: center;
   font-size: 18px;
 }
-.dl-view[data-level="mid"] .dl-box[data-long] .dl-title {
+.dl-view[data-level="mid"] .dl-box:is([data-long], [data-under]:not([data-details])) .dl-title {
   font-size: 15.5px;
 }
 .dl-view[data-level="mid"] .dl-box[data-shape="diamond"] .dl-title {

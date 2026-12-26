@@ -166,9 +166,17 @@ export function drawn(
       }
     }
   }
-  for (const [id, head] of hanging([...nodes.values()], [...edges.values()], zones)) {
-    const node = nodes.get(id) as DrawnNode;
-    nodes.set(id, { ...node, under: head });
-  }
-  return { nodes: [...nodes.values()], edges: [...edges.values()], zones };
+  return hung({ nodes: [...nodes.values()], edges: [...edges.values()], zones });
+}
+
+// The same drawing, each box that is only a detail of another saying which one it hangs from.
+export function hung(view: Drawn): Drawn {
+  const heads = hanging(view.nodes, view.edges, view.zones);
+  return {
+    ...view,
+    nodes: view.nodes.map((n) => {
+      const under = heads.get(n.id);
+      return under === undefined ? n : { ...n, under };
+    }),
+  };
 }

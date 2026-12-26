@@ -16,7 +16,7 @@ import {
   dressBox,
   outlineOf,
 } from '../../../../../ui/src/diagram-live/looks.ts';
-import type { Drawn } from '../../../../../ui/src/diagram-live/model.ts';
+import { type Drawn, hung } from '../../../../../ui/src/diagram-live/model.ts';
 import {
   groundOf,
   type Route,
@@ -30,7 +30,7 @@ import type { Dress } from '../format/mermaid-write.ts';
 export const BOX = { w: 216, h: 64 };
 
 export function drawnOf(doc: Diagram): Drawn {
-  return {
+  return hung({
     nodes: doc.nodes.map((n) => ({
       id: n.id,
       label: n.label,
@@ -48,7 +48,7 @@ export function drawnOf(doc: Diagram): Drawn {
       mine: [],
     })),
     zones: doc.zones,
-  };
+  });
 }
 
 const mineBox = (n: Box) => ({

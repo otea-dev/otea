@@ -145,6 +145,7 @@ export const Box = memo(function Box({
       data-nokind={!(kind || node.status) || undefined}
       data-noicon={!icon || undefined}
       data-long={node.label.length > LONG_NAME || undefined}
+      data-under={node.under !== undefined || undefined}
       data-mark={node.mark}
       data-mine={node.mine.join(' ') || undefined}
       data-sel={selected || undefined}
