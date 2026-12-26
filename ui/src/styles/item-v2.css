@@ -834,6 +834,14 @@
   margin-left: 24px;
 }
 
+/* the step's list ends clear of the button under it, and its line runs as wide as its rows */
+.d-grid.iv2 .bi-check {
+  margin-bottom: 14px;
+}
+.d-grid.iv2 .bi-check .sep {
+  max-width: none;
+}
+
 /* ───────── one measure for the reading text ───────── */
 /* Every block of text of the page ends at one edge (tokens.css --read), whatever its own font: a
    `ch` of each gave each a different one. The route, the files, the tables and the diffs keep the

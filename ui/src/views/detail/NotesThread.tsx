@@ -254,7 +254,7 @@ export function Thread({
   );
 }
 
-// "3 notas" over "1 sin respuesta" (or "todas contestadas"), for a margin label or a phone's.
+// "3 notas" and "1 sin respuesta" (or "todas contestadas"), for the section's heading or a phone's.
 export function countWords(
   notes: readonly ItemNote[],
   at?: { step: string; round: number },
@@ -293,8 +293,7 @@ export function NotesSection({
         {t('notes.title')}
         <span className={open ? 'you' : undefined}>
           {words.count}
-          <br />
-          {words.state}
+          {words.state ? ` · ${words.state}` : null}
         </span>
       </div>
       <Thread notes={notes} evidence={evidence} now={now} agent={agent} at={at} />
