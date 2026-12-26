@@ -149,6 +149,23 @@ describe('Te toca', () => {
     expect(rows(tocaBlocks(app(closed), false))).toHaveLength(12);
   });
 
+  // The empty sections took the top of the desk and pushed the person's first item half way down:
+  // they join in one quiet line, after the ones with rows.
+  it('draws no empty section of the person’s own on the desk: one quiet line names them', () => {
+    setLanguage('es');
+    const blocks = tocaBlocks(app(), false);
+    const keys = blocks.map((b) => b.key);
+    expect(
+      keys.filter((k) => /^(sec|empty):(atasco|preguntas|revisiones|propios)$/.test(k)),
+    ).toEqual(['sec:revisiones']);
+    const quiet = blocks.find((b) => b.key === 'quiet');
+    expect(quiet?.kind === 'empty' && quiet.content).toBe(
+      'Sin atascos, preguntas para ti ni pasos tuyos.',
+    );
+    expect(keys.indexOf('quiet')).toBeGreaterThan(keys.indexOf('A'));
+    expect(keys.indexOf('quiet')).toBeLessThan(keys.indexOf('sec:encamino'));
+  });
+
   it('offers Triaje on Revisiones when it holds more than one', () => {
     const two = app([item({ id: 'A' }), item({ id: 'B' })]);
     const sec = tocaBlocks(two, false).find((b) => b.key === 'sec:revisiones');
