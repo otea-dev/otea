@@ -757,7 +757,9 @@
   }
   .tri .thd[data-toast-clear],
   .head[data-toast-clear],
-  .hb:not(:has(.head[data-toast-clear])) .hb-tabs {
+  .hb:not(:has(.head[data-toast-clear])) .hb-tabs,
+  /* with the topics in front the tabs and the head share a line: both come down */
+  :root .hb[data-tab="out"]:not([data-none]) .hb-top > .hb-tabs {
     margin-top: var(--toast-room, 0px);
   }
   /* a phone on its side clips the Asistente's head away: its tabs are what comes down */
