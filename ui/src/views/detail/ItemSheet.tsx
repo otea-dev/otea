@@ -1465,6 +1465,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       item={item}
       type={type}
       facts={facts}
+      didIt={
+        stand.key === 'sheet.stand.doneByYou'
+          ? null
+          : stand.key === 'sheet.stand.doneBy'
+            ? stand.agent
+            : undefined
+      }
       look={look}
       plan={actsPlan}
       mode={actsMode}

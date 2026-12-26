@@ -80,6 +80,9 @@ type ActsProps = {
   item: ItemView;
   type: TypeView | undefined;
   facts: Facts;
+  // Who the standfirst already said did a done item: an agent's name, or null for the person. The
+  // receipt then does not say the same one closed it.
+  didIt?: string | null | undefined;
   look: Look;
   plan: MovePlan;
   mode: ActsMode;
@@ -239,6 +242,7 @@ export function Acts({
   item,
   type,
   facts,
+  didIt,
   look,
   plan,
   mode,
@@ -977,9 +981,12 @@ export function Acts({
     if (look === 'dropped') text = t('sheet.receipt.dropped');
     else if (look === 'done') {
       const closer = closerOf(item.events);
-      text = closer
-        ? tx('sheet.receipt.doneBy', { agent: <b>{closer}</b> })
-        : t('sheet.receipt.done');
+      text =
+        closer === didIt
+          ? null
+          : closer
+            ? tx('sheet.receipt.doneBy', { agent: <b>{closer}</b> })
+            : t('sheet.receipt.done');
     } else if (look === 'queued') text = t('sheet.receipt.queued');
     else {
       // The details say the lease as the lease it is.
@@ -995,7 +1002,7 @@ export function Acts({
     const open = closeAs && look !== 'done' && look !== 'dropped';
     body = (
       <>
-        <p className="receipt">{text}</p>
+        {text ? <p className="receipt">{text}</p> : null}
         {/* While an agent is at work, it sees the item when it waits again (P7-R2-9). */}
         {heard && unheard(item, app.agents, app.now) ? <Unheard hearing={heard} /> : null}
         {freeButton || open || look === 'dropped' ? (

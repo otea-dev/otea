@@ -530,7 +530,7 @@
   margin-top: 12px;
 }
 /* What was written and the Responsive card stand apart from the parts above them. */
-.iv2-delivery .iv2-parts + div:not([class]) {
+.iv2-delivery .iv2-parts ~ div:not([class]) {
   margin-top: 18px;
 }
 /* A question's buttons never touch the box for one's own words. */
