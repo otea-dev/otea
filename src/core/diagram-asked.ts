@@ -63,7 +63,7 @@ const WITH_ONE = new RegExp(
 // A title that is the thing itself: «A diagram of the sync», «Mapa conceptual de la materia».
 const TITLED = new RegExp(`^\\s*${AN}?${ADJECTIVE}?${WORD}${PART}${THEN}`, 'u');
 const FAULT =
-  /(?<!\p{L})(?:is|are|isn't|esta|estan|broken|wrong|roto|rota|fails|falla|no\s+se)(?!\p{L})/u;
+  /(?<!\p{L})(?:is|are|isn't|esta|estan|broken|wrong|roto|rota|fails|falla|fix|arregla\p{L}*|corregi\p{L}*)(?!\p{L})/u;
 const REFUSED = /(?<!\p{L})(?:no|sin|ni|nunca|don't|not|never|without)(?!\p{L})/u;
 
 // Accents and case aside.
@@ -81,7 +81,8 @@ const prose = (text: string) =>
 export function asksForDiagram(texts: readonly string[]): boolean {
   return texts.some((text) => {
     const said = plain(prose(text)).replaceAll('’', "'");
-    if (TITLED.test(said) && !FAULT.test(said)) return true;
+    // A title with a «no» in it says what is wrong, or that none is wanted.
+    if (TITLED.test(said) && !FAULT.test(said) && !REFUSED.test(said)) return true;
     return said.split(/[.;,!?\n¿¡]+(?=\s|$)/).some((clause) => {
       const at = (REQUEST.exec(clause) ?? WITH_ONE.exec(clause))?.[0];
       if (at === undefined) return false;

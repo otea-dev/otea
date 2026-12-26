@@ -832,7 +832,7 @@ function askedDiagramLines(def: BoardDefinition, step: Step, input: NextInput): 
   if (step.hand.some(({ ref, req }) => req !== 'no' && partOf(def, ref)?.kind === 'diagram'))
     return [];
   const { position } = input;
-  if (input.hasDiagram || isClosed(position) || position.phase !== 'doing') return [];
+  if (isClosed(position) || position.phase !== 'doing') return [];
   if (isLandStep(def, step.id)) return [];
   const notes = [
     ...(input.notes ?? []).map(({ text }) => text),
@@ -842,9 +842,11 @@ function askedDiagramLines(def: BoardDefinition, step: Step, input: NextInput): 
   // The item's own words ask of the step that makes what it asks for, the first an agent does;
   // a later one is told only when the person's note there asks.
   const first = def.steps.find(({ doer }) => doer !== 'you')?.id === step.id;
-  const asked = first
-    ? itemAsksDiagram(def, { title: input.title, fields: input.fields, notes })
-    : asksForDiagram(notes);
+  // A diagram already handed in answers the item's words, not a note that asks for one.
+  const asked =
+    first && !input.hasDiagram
+      ? itemAsksDiagram(def, { title: input.title, fields: input.fields, notes })
+      : asksForDiagram(notes);
   if (!asked) return [];
   const lang = langOf(def);
   return [
