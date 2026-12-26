@@ -1020,7 +1020,6 @@ export function PictureView({
             {flip}
           </div>
           <div className="rv-bar-r">
-            {markHint}
             {opacity}
             {summary}
             {diffWay}
@@ -1064,7 +1063,9 @@ export function PictureView({
             </div>
           ) : null}
           {phone ? opacity : null}
-          {phone ? markHint : null}
+          {/* Over the picture, never in the strip: a row more there would move the picture under
+              the pointer. */}
+          {markHint}
         </Stage>
 
         <div className="vw-foot" ref={foot}>

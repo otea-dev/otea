@@ -713,8 +713,7 @@
 }
 .rv-tools .vw-diff,
 .rv-tools .vw-mix,
-.rv-tools .vw-flip,
-.rv-tools .rv-marking {
+.rv-tools .vw-flip {
   position: static;
   translate: none;
 }
