@@ -202,6 +202,25 @@ describe('what a closed item leaves under .otea/', () => {
     expect(branches()).toContain(`change/${id}`);
   });
 
+  it.each(['develop', 'lanzamiento'])(
+    'keeps %s, a branch the repository lives on, though the item was worked on it',
+    async (kept) => {
+      const id = made();
+      const remote = join(root, '.otea', 'origin.git');
+      git(root, 'init', '-q', '--bare', remote);
+      git(root, 'remote', 'add', 'origin', remote);
+      git(root, 'push', '-q', 'origin', 'main', 'main:refs/heads/lanzamiento');
+      git(root, 'fetch', '-q', 'origin');
+      git(root, 'remote', 'set-head', 'origin', 'lanzamiento');
+      git(root, 'worktree', 'add', '-q', '-B', kept, under('worktrees', id), 'main');
+
+      const done = await tidyClosedItem(root, id);
+
+      expect(done).toMatchObject({ worktree: true, branch: undefined });
+      expect(branches()).toContain(kept);
+    },
+  );
+
   it('leaves a worktree with changes of its own where it is', async () => {
     const id = made();
     leftBy(id, { merged: true });
