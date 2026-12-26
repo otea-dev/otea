@@ -83,6 +83,11 @@ describe('the rounds’ route', () => {
     expect(html).not.toMatch(/>fixed</);
   });
 
+  it('names the agents’ lane as the lists do, «IA», never «ag»', () => {
+    setLanguage('es');
+    expect(renderFixed()).toContain('data-lane="agent">IA<');
+  });
+
   it('stacks each label under its node in lines narrower than the gap between nodes', () => {
     setLanguage('es');
     const html = renderFixed();

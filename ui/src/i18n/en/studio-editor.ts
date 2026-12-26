@@ -30,7 +30,7 @@ export const studioEditor = {
 
   // The route.
   'bs.editor.route.label': 'Steps of {board}',
-  'bs.editor.lane.ag': 'ag',
+  'bs.editor.lane.ag': 'AI',
   'bs.editor.lane.you': 'you',
   'bs.editor.route.create': 'Create · {item}',
   'bs.editor.route.asks': 'what it asks for',

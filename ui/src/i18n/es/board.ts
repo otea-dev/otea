@@ -19,7 +19,7 @@ export const board = {
 
   // Panel de la lista
   'list.empty': 'Todavía no hay ítems. Crea uno con {command}.',
-  'list.laneAgents': 'ag',
+  'list.laneAgents': 'IA',
   'list.laneYou': 'tú',
   'list.count': '{shown} de {total}',
   'list.sortedBy': 'por {column} {arrow}',

@@ -92,8 +92,6 @@ describe('the catalogs', () => {
     'evidence.seconds',
     'lanes.agents',
     'lanes.assistant',
-    'list.laneAgents',
-    'bs.editor.lane.ag',
     'shell.cli',
     'prefs.auto',
     'prefs.english',

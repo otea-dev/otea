@@ -282,6 +282,9 @@ type RoundsModuleProps = {
   // The words of the round under review that stand at the top of the page already: its note is not
   // said twice.
   above?: readonly string[] | undefined;
+  // The board's cards already tell each round, who did it and its notes: only what they do not say
+  // is drawn here (the comparison, a verdict to give, who relayed one), never the rounds again.
+  told?: boolean;
 };
 
 // The item's rounds, read from its history: the path between the lanes, the latest round with its
@@ -380,6 +383,7 @@ export function RoundsModule({
   board,
   stepName,
   above,
+  told,
 }: RoundsModuleProps) {
   const [marks, setMarks] = useState<number[]>([]);
   const rounds = roundsOf(item.events, item.evidence, type.states, board);
@@ -401,6 +405,32 @@ export function RoundsModule({
   const closed = latest.verdict?.kind === 'closed';
   // Sent back to where it stands now: the next round is under way, as its row counts it.
   const underway = latest.verdict?.kind === 'sent-back' && latest.verdict.to === item.state;
+  const verdict =
+    canWrite && !noVerdict && !latest.verdict && item.turn === 'human' ? (
+      <Verdict
+        item={item}
+        round={latest}
+        marks={marks}
+        onUnmark={(frame) => setMarks((current) => toggleMark(current, frame))}
+      />
+    ) : null;
+  const compared = previous ? (
+    <CompareRounds
+      rounds={rounds}
+      modules={modules}
+      marks={marks}
+      onMark={(frame) => setMarks((current) => toggleMark(current, frame))}
+    />
+  ) : null;
+  if (told) {
+    const relayed = latest.verdict?.relayedBy ? <VerdictLine round={latest} name={name} /> : null;
+    return compared || verdict || relayed ? (
+      <section className="rd-module" aria-label={title} {...slot}>
+        {compared}
+        {verdict ?? relayed}
+      </section>
+    ) : null;
+  }
   return (
     <section className="rd-module" aria-label={title} {...slot}>
       <div className="rd-head">
@@ -426,14 +456,7 @@ export function RoundsModule({
           round={latest}
           said={!!latest.note && !latest.verdict && !!above?.includes(latest.note.trim())}
         />
-        {previous ? (
-          <CompareRounds
-            rounds={rounds}
-            modules={modules}
-            marks={marks}
-            onMark={(frame) => setMarks((current) => toggleMark(current, frame))}
-          />
-        ) : (
+        {compared ?? (
           <Compare
             current={latest}
             previous={previous}
@@ -441,16 +464,7 @@ export function RoundsModule({
             inCard={item.responsive?.current === true}
           />
         )}
-        {canWrite && !noVerdict && !latest.verdict && item.turn === 'human' ? (
-          <Verdict
-            item={item}
-            round={latest}
-            marks={marks}
-            onUnmark={(frame) => setMarks((current) => toggleMark(current, frame))}
-          />
-        ) : (
-          <VerdictLine round={latest} name={name} />
-        )}
+        {verdict ?? <VerdictLine round={latest} name={name} />}
       </article>
       <Earlier rounds={rounds.slice(0, -1)} name={name} />
     </section>
