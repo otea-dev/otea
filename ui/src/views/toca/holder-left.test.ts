@@ -61,6 +61,9 @@ describe('an item whose holder left (its session ended, the lease still runs)', 
     expect(html).toMatch(/claude-b left at \d\d:\d\d/);
     expect(html).not.toMatch(/claude-b is on it/);
     expect(html).toContain('nobody is on it');
+    // Once: the age column says how long ago, never the same sentence again.
+    expect(html.match(/left at \d\d:\d\d/g)).toHaveLength(1);
+    expect(html).toContain('7 min');
   });
 
   it('is no wait of the person while another agent waits to take it, and says who left', () => {

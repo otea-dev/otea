@@ -127,17 +127,16 @@ function CardView({
   const meta: { k: string; node: ReactNode }[] = [];
   if (sev !== null) meta.push({ k: 'sev', node: <SeverityBars level={sev} /> });
   if (round > 1) meta.push({ k: 'round', node: <i>{t('boardView.round', { n: round })}</i> });
-  if (stuck && it.expiredLease) {
+  // When the holder left, `when` below already says it, with its time.
+  if (stuck && it.expiredLease && !it.expiredLease.gone) {
     meta.push({
       k: 'quiet',
       node: (
         <span className="warn">
-          {it.expiredLease.gone
-            ? t('when.gone', { time: clockOf(Date.parse(it.expiredLease.expiresAt)) })
-            : t('boardView.quietCard', {
-                time: since(it.expiredLease.expiresAt, p.now),
-                session: sessionWord(it.expiredLease.session),
-              })}
+          {t('boardView.quietCard', {
+            time: since(it.expiredLease.expiresAt, p.now),
+            session: sessionWord(it.expiredLease.session),
+          })}
         </span>
       ),
     });

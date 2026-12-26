@@ -441,6 +441,11 @@ export function scene(name: string, phone: boolean, n = 0): void {
     set({ ...liveScene('guide-board'), route: { view: 'studio', page: { kind: 'boards' } } });
     return;
   }
+  if (name === 'toca-rows') {
+    scene('toca', phone, n);
+    set({ ...liveScene('toca-rows') });
+    return;
+  }
   if (name === 'toca-asked') {
     // Te toca with a question of the assistant's waiting: the floating button says so
     scene('toca', phone, n);
@@ -955,6 +960,24 @@ function liveScene(name: string): Partial<Db> {
     ];
     evidence['CAM-2'] = [shot(1, 'CAM-2', 'ficha.png', 210), shot(2, 'CAM-2', 'ficha.png', 25)];
     route = { view: 'board', board: 'Cambios', item: 'CAM-2' };
+  }
+  if (name === 'toca-rows') {
+    // Te toca with an item open beside it: reviews in a later round with an answered note, and an
+    // item its agent left.
+    const note = { count: 1, unanswered: 0, replied: { note: 1, by: KIOSK.name, at: ago(20) } };
+    items = [
+      { ...review, round: 3, updatedAt: ago(20), notes: note },
+      { ...other, id: 'CAM-4', turn: 'human', state: 'sanalyse__review', round: 3, notes: note },
+      {
+        ...task,
+        lease: null,
+        updatedAt: ago(130),
+        expiredLease: { holder: KIOSK.name, expiresAt: ago(100), gone: true },
+      } as unknown as Item,
+    ];
+    events['CAM-2'] = handed(40);
+    events['CAM-4'] = handed(40);
+    route = { view: 'toca', item: 'CAM-2' };
   }
   if (name === 'guide-quiet') {
     items = [

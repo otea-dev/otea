@@ -655,7 +655,10 @@ function TocaRow({
         </small>
       </div>
       <div className={when.warn ? 'age warn' : 'age'} data-leaf="" data-s={`${it.id}:when`}>
-        {when.text}
+        {/* The line beside already says who left and at what time: here, how long ago. */}
+        {stuck && it.expiredLease?.gone
+          ? waitedText(it.expiredLease.expiresAt, app.now)
+          : when.text}
       </div>
     </>
   );
