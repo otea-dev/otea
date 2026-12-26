@@ -415,16 +415,17 @@ function Chose({ message, now, asked }: { message: Message; now: number; asked: 
         ) : null}
       </div>
       <div className="hb-mine hb-chose" data-mode={choice.mode}>
-        <Plain text={words} />
+        {/* What it answers comes first: under another open question it read as that one's answer. */}
         {choice.about === null ? null : (
           <span className="hb-on">
             {t('hablar.chose.on', { about: choice.about })}
-            {choice.asked ? ` · «${quotedSnippet(choice.asked, 60)}»` : ''}
+            {choice.asked ? ` · «${quotedSnippet(choice.asked, 90)}»` : ''}
           </span>
         )}
         {choice.about === null && asked?.text ? (
-          <span className="hb-on">«{quotedSnippet(asked.text, 60)}»</span>
+          <span className="hb-on">«{quotedSnippet(asked.text, 90)}»</span>
         ) : null}
+        <Plain text={words} />
       </div>
     </>
   );

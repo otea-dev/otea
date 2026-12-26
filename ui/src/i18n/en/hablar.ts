@@ -115,7 +115,7 @@ export const hablar = {
   'hablar.chose.option': 'You chose: {text}',
   'hablar.chose.text': 'You answered: {text}',
   'hablar.chose.delegated': 'You left the decision to whoever asked',
-  'hablar.chose.on': 'on {about}',
+  'hablar.chose.on': 'Your answer on {about}',
   'hablar.chose.dismissed': 'You said it is no longer needed',
   'hablar.ask.notNeeded': 'No longer needed',
   'hablar.ask.putAway': 'You said it is no longer needed.',

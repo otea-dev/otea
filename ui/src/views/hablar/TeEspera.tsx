@@ -354,13 +354,12 @@ export function TeEspera({
           else if (layer === 'te') onLayer?.(null);
         }}
       >
-        {/* On a short phone page, with no room for the words, the pill is this mark (the bottom bar's
-            own for Te toca) and the count: hablar.css / room.css */}
-        <span className="hb-te-ic" aria-hidden="true">
-          <Icon name="toca" />
-        </span>
         <span className="hb-te-n">{pending.count}</span>
         <span className="hb-te-title">{t('hablar.te.title')}</span>
+        {/* Where the whole title does not fit, the count still says what it counts. */}
+        <span className="hb-te-short" aria-hidden="true">
+          {t('phone.toca')}
+        </span>
         <span className="hb-te-sum">{summaryOf(entries)}</span>
         <Icon name="chevron" />
       </button>

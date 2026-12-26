@@ -464,8 +464,7 @@
   flex: none;
   color: var(--ink-3);
 }
-/* only the chevron turns: the strip's own mark holds an icon of the same class, which must stand as
-   drawn */
+/* the chevron turns */
 .hb-te-head > .ic {
   transition: transform 240ms var(--o-settle);
 }
@@ -984,8 +983,11 @@
   gap: 2px 10px;
 }
 .hb-chose .hb-on {
-  font: 400 11.5px / 1.4 var(--sans);
-  color: var(--ink-3);
+  flex-basis: 100%;
+  padding-left: 8px;
+  border-left: 2px solid var(--you);
+  font: 400 12px / 1.4 var(--sans);
+  color: var(--ink-2);
 }
 /* a question of the assistant's: its buttons sit under its words, no card of their own */
 .hb-ask[data-bare] {

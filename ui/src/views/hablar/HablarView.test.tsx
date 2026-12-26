@@ -563,6 +563,8 @@ describe('the conversation as a thread in time', () => {
     const chose = q(root, '.hb-row.you .hb-chose') as HTMLElement;
     expect(text(chose)).toContain('Elegiste: Celular, tablet y escritorio');
     expect(text(chose)).toContain('CAM-14');
+    // The question it answers is read before the words, never after another question's answers.
+    expect(text(chose).indexOf('¿Lo pruebo')).toBeLessThan(text(chose).indexOf('Elegiste'));
     // A trace is no message waiting for the assistant.
     expect(q(root, '.hb-thinking')).toBeNull();
   });
