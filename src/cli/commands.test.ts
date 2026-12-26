@@ -272,10 +272,10 @@ describe('commands', () => {
       });
 
       describe('list', () => {
-        it('prints aligned columns: id, state, turn, title', async () => {
+        it('prints a row each: id, state, turn, title', async () => {
           expect(await otea('list')).toMatchObject({
             code: 0,
-            out: 'TASKS-1  Hacerlo                agent  Write docs\nBUGS-1   Hacerlo (en revisión)  human  Fix login\n',
+            out: 'TASKS-1  Hacerlo  agent  Write docs\nBUGS-1  Hacerlo (en revisión)  human  Fix login\n',
           });
         });
 

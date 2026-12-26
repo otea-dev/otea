@@ -88,19 +88,20 @@ export function formatItems(
   items: readonly Item[],
   typed: Typed = notImplicit,
   order: ReadonlyMap<string, { pin?: number; rank?: number }> = new Map(),
+  // Columns padded for a person's eyes; else two spaces between what each row says.
+  aligned = true,
 ): string {
   if (items.length === 0) return 'No items.';
   const withType = items.some(typed);
   const placed = items.some(({ id }) => orderLabel(order.get(id)) !== '');
-  return columns(
-    items.map((item) => {
-      const [id = '', ...rest] = itemRow(item, withType);
-      const title = rest.splice(withType ? 3 : 2);
-      return placed
-        ? [id, ...rest, orderLabel(order.get(item.id)), ...title]
-        : [id, ...rest, ...title];
-    }),
-  );
+  const rows = items.map((item) => {
+    const [id = '', ...rest] = itemRow(item, withType);
+    const title = rest.splice(withType ? 3 : 2);
+    return placed
+      ? [id, ...rest, orderLabel(order.get(item.id)), ...title]
+      : [id, ...rest, ...title];
+  });
+  return aligned ? columns(rows) : rows.map((row) => row.filter(Boolean).join('  ')).join('\n');
 }
 
 function orderLabel(priority: { pin?: number; rank?: number } | undefined): string {

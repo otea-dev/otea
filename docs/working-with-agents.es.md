@@ -1,4 +1,4 @@
-<!-- otea-es source=e5a37e20e517 sections=7801ce,e77747,23893f,4a04f7,c877fc,d0d0f8,0b4593,04afd7,f515fb,560a21,734b8c,609c6b,3c5679 -->
+<!-- otea-es source=df3550e40104 sections=7801ce,92c83a,23893f,4a04f7,c877fc,d0d0f8,0b4593,04afd7,f515fb,560a21,734b8c,609c6b,3c5679 -->
 # Trabajar con agentes
 
 ## Cómo se usa
@@ -37,6 +37,8 @@ otea validate                              # revisa tableros, colecciones e íte
 otea hook install --git --forge            # en un repositorio: un hook de pre-push, y las reglas de GitHub en la base protegida
 otea help                                  # todos los comandos, opciones globales y códigos de salida
 ```
+
+Leído por un agente (por una tubería, o por MCP), `otea list` cuenta los ítems cerrados en una sola línea, con el comando que los lista (`8 closed (Dropped 8): otea list --state Dropped`), y separa sus columnas con dos espacios en lugar de alinearlas. Una persona en una terminal lee todos los ítems, alineados; `--json` es igual para ambos.
 
 ## Qué debe permitir tu harness
 
