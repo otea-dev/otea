@@ -25,6 +25,8 @@ export const INSET = 5;
 const LEAVE = 600;
 const EDGE_LOOK = 200;
 const REST = 10;
+// When a bar that shows looks again after a click or a key (ms).
+const SETTLE = [60, 500];
 // Which bar holds a box (a newer one takes it over from one that is leaving).
 const attached = new WeakMap<HTMLElement, number>();
 
@@ -89,6 +91,23 @@ export function atEdge(
   return x >= box.right - NEAR_IN && box.right + NEAR_OUT >= x && y >= box.top && box.bottom >= y;
 }
 
+// Whether something stands over the whole of the box's right edge: an item's page opened over the list
+// leaves the list, and its edge, underneath. A menu or a notice over a part of it does not count.
+export function covered(box: HTMLElement): boolean {
+  if (typeof document.elementsFromPoint !== 'function') return false;
+  const r = box.getBoundingClientRect();
+  let over = false;
+  for (const share of [0.1, 0.5, 0.9]) {
+    const top = document
+      .elementsFromPoint(r.right - INSET, r.top + r.height * share)
+      .find((el) => !el.closest('.dotbar'));
+    if (!top) continue; // off the window: it says nothing
+    if (box.contains(top)) return false;
+    over = true;
+  }
+  return over;
+}
+
 export type Options = {
   // The day of what is at the top of the box, said while the bar is dragged (the conversation's).
   day?: ((box: HTMLElement) => string) | undefined;
@@ -112,6 +131,7 @@ export function attachDotBar(
   let dead = false;
   let timer = 0;
   let frame = 0;
+  let looks: number[] = [];
   let peekFrame = 0;
   // What was last written, so that a frame in which nothing moved writes nothing, and how many frames
   // in a row have been the same.
@@ -119,6 +139,7 @@ export function attachDotBar(
   let still = 0;
   // The box's rect, read at most every EDGE_LOOK ms for the pointer, never at each move.
   let seen: DOMRect | null = null;
+  let hidden = false;
   let seenAt = Number.NEGATIVE_INFINITY;
   // What the person's own scrolling is, one list for this bar and the conversation's foot-watch.
   const hands = handsOn(box);
@@ -159,6 +180,24 @@ export function attachDotBar(
     place();
     if (still < REST) frame = requestAnimationFrame(follow);
   };
+  // A click or a key can cover the box, or move its edge, under a still pointer (a row that opens its
+  // page): a bar that shows looks again just after, and once the page has settled.
+  const onAct = () => {
+    if (!on) return;
+    for (const l of looks) clearTimeout(l);
+    looks = SETTLE.map((ms) => window.setTimeout(look, ms));
+  };
+  const look = () => {
+    if (dead || !on) return;
+    if (!covered(box)) {
+      set(true);
+      return;
+    }
+    near = false;
+    held = null;
+    bar.classList.remove('near', 'held');
+    set(false);
+  };
   const set = (shown: boolean) => {
     on = shown;
     bar.classList.toggle('on', shown);
@@ -177,7 +216,7 @@ export function attachDotBar(
   };
   const show = () => {
     if (dead) return;
-    if (place().max > 1) set(true);
+    if (place().max > 1 && !covered(box)) set(true);
     clearTimeout(timer);
     timer = window.setTimeout(hide, STAY);
   };
@@ -193,9 +232,11 @@ export function attachDotBar(
     if (!seen || t - seenAt > EDGE_LOOK) {
       seen = box.getBoundingClientRect();
       seenAt = t;
+      // Looked at only where the pointer is at the edge: nothing else asks for it.
+      hidden = atEdge(event.clientX, event.clientY, seen) && covered(box);
     }
     const r = seen;
-    const now = event.pointerType === 'mouse' && atEdge(event.clientX, event.clientY, r);
+    const now = event.pointerType === 'mouse' && !hidden && atEdge(event.clientX, event.clientY, r);
     // only a change (it arrives, it leaves, or it rests at the edge with the bar off) says anything
     if (now !== near || (now && !on)) {
       near = now;
@@ -225,6 +266,8 @@ export function attachDotBar(
 
   box.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('pointermove', onPointer, { passive: true });
+  document.addEventListener('click', onAct);
+  document.addEventListener('keydown', onAct);
   bar.addEventListener('pointerdown', onDown);
   bar.addEventListener('pointermove', onMove);
   bar.addEventListener('pointerup', onUp);
@@ -240,6 +283,7 @@ export function attachDotBar(
   return () => {
     dead = true;
     clearTimeout(timer);
+    for (const l of looks) clearTimeout(l);
     if (frame) cancelAnimationFrame(frame);
     if (peekFrame) cancelAnimationFrame(peekFrame);
     frame = 0;
@@ -258,6 +302,8 @@ export function attachDotBar(
     hands.off();
     box.removeEventListener('scroll', onScroll);
     document.removeEventListener('pointermove', onPointer);
+    document.removeEventListener('click', onAct);
+    document.removeEventListener('keydown', onAct);
     bar.removeEventListener('pointerdown', onDown);
     bar.removeEventListener('pointermove', onMove);
     bar.removeEventListener('pointerup', onUp);

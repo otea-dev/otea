@@ -95,6 +95,7 @@ describe('when it shows', () => {
     vi.useFakeTimers();
     box = document.createElement('div');
     bar = document.createElement('div');
+    bar.className = 'dotbar';
     bar.innerHTML = `${'<i></i>'.repeat(DOTS)}<em></em>`;
     document.body.append(box, bar);
     for (const [prop, value] of [
@@ -169,6 +170,42 @@ describe('when it shows', () => {
     expect(bar.classList.contains('on')).toBe(false);
   });
 
+  it('is not drawn over what covers its box, and goes when a click covers it under a still pointer', () => {
+    const page = document.createElement('article');
+    document.body.append(page);
+    let top: Element = box;
+    const was = document.elementsFromPoint;
+    document.elementsFromPoint = () => [bar, top];
+    const move = () =>
+      document.dispatchEvent(
+        Object.assign(new MouseEvent('pointermove', { clientX: 895, clientY: 300 }), {
+          pointerType: 'mouse',
+        }),
+      );
+    try {
+      move();
+      expect(bar.classList.contains('on')).toBe(true);
+      // the click opens an item's page over the list, and the pointer stays where it was
+      top = page;
+      document.dispatchEvent(new MouseEvent('click'));
+      vi.advanceTimersByTime(100);
+      expect(bar.classList.contains('on')).toBe(false);
+      vi.advanceTimersByTime(2000);
+      move();
+      box.dispatchEvent(new Event('wheel'));
+      scrolled(400);
+      expect(bar.classList.contains('on')).toBe(false);
+      // the page is closed: the box has its bar again
+      top = box;
+      vi.advanceTimersByTime(300);
+      move();
+      expect(bar.classList.contains('on')).toBe(true);
+    } finally {
+      document.elementsFromPoint = was;
+      page.remove();
+    }
+  });
+
   it('is not drawn at all when there is nothing to scroll', () => {
     Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 500 });
     box.dispatchEvent(new Event('wheel'));
@@ -211,6 +248,7 @@ describe('what it leaves and what it costs', () => {
     vi.useFakeTimers();
     box = document.createElement('div');
     bar = document.createElement('div');
+    bar.className = 'dotbar';
     bar.innerHTML = `${'<i></i>'.repeat(DOTS)}<em></em>`;
     document.body.append(box, bar);
     for (const [prop, value] of [
