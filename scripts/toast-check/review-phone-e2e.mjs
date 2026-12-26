@@ -525,7 +525,7 @@ async function main() {
     console.log(`offline: ${queued.replace(/\n/g, ' | ')}`);
     assert.match(queued, /1 nota en cola/);
     // As the item page does: offline, neither way can be taken. The dock keeps their places.
-    for (const way of ['Aprobar', 'Devolver']) {
+    for (const way of ['Aprobar', 'Devolver…']) {
       assert.ok(await button(page, way).isDisabled(), `${way} can be pressed with no computer`);
     }
     await shot(page, 'telefono-sin-conexion-light');

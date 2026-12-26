@@ -256,7 +256,7 @@ describe('the review of a hand-in', () => {
     const back = review().querySelector<HTMLButtonElement>('.rv-back');
     expect(back?.getAttribute('aria-label')).toBe('Volver a CAM-3');
     expect([...review().querySelectorAll('.rv-moves button')].map((b) => b.textContent)).toEqual([
-      'Devolver',
+      'Devolver…',
       'Aprobar',
     ]);
     await press(back);
@@ -627,7 +627,7 @@ describe('the review of a hand-in', () => {
       evidence: [...files, old],
     });
     expect(review().querySelector('.rv-notes-btn .rv-count')).toBeNull();
-    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver');
+    expect(review().querySelector('.rv-sendback')?.textContent).toBe('Devolver…');
     await press(review().querySelector('.rv-notes-btn'));
     const panel = review().querySelector('.rv-panel');
     expect(panel?.querySelector('.rv-past')?.textContent).toBe('De rondas anteriores');
@@ -801,5 +801,69 @@ describe('the box of the keyboard shortcuts', () => {
     expect(box()).not.toBeNull();
     await tap(button);
     expect(box()).toBeNull();
+  });
+});
+
+// The list behind «N files» hangs outside the review: it keeps its own keys while it is open.
+describe('the list of a change’s files, open over the review', () => {
+  const diff = { ...file(91, 'cambios.diff'), kind: 'diff' as const };
+  const text = ['src/a.js', 'src/b.js']
+    .map(
+      (path) =>
+        `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1,2 @@\n keep\n+x\n`,
+    )
+    .join('');
+  const list = () => document.querySelector('.rv-filepop');
+  const toList = () => review().querySelector<HTMLButtonElement>('.rv-filelist');
+  const onList = async (k: string) => {
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true }),
+      );
+    });
+    await settle();
+  };
+  const openList = async () => {
+    stubServer((path) => {
+      if (path.endsWith('/evidence/91/file'))
+        return pageOfDiff(parsedDiff(text), undefined, { from: 0, limit: 100, hunks: true });
+      if (!path.endsWith('/hand-in')) return undefined;
+      const items = [item(diff, 'changed'), item(files[0] as Evidence, 'changed')];
+      return { ...hand(2), items, progress: progressOf(items) };
+    });
+    await open({ decision: decide(), evidence: [diff, files[0] as Evidence] });
+    await wait();
+    await press(toList());
+    await wait();
+    expect(document.activeElement?.closest('.rv-filepop')).toBeTruthy();
+  };
+
+  it('closes alone on Escape and gives the focus back to its button', async () => {
+    await openList();
+    await onList('Escape');
+    await wait();
+    expect(list()).toBeNull();
+    expect(closed).toBe(0);
+    expect(document.activeElement).toBe(toList());
+  });
+
+  it('gives no verdict and changes no file by the review’s keys', async () => {
+    await openList();
+    const was = current();
+    expect(was).toBe('cambios.diff');
+    for (const k of ['j', 'ArrowRight', 'o', 'x']) {
+      await onList(k);
+      expect([k, current()]).toEqual([k, was]);
+    }
+    expect(review().querySelector('.rv-composer')).toBeNull();
+    expect(list()).toBeTruthy();
+  });
+
+  it('closes on Tab, with the focus back on its button', async () => {
+    await openList();
+    await onList('Tab');
+    await wait();
+    expect(list()).toBeNull();
+    expect(document.activeElement).toBe(toList());
   });
 });

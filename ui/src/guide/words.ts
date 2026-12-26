@@ -66,6 +66,7 @@ const ASKS: ReadonlySet<GuideId> = new Set([
   'editor-reads',
   'editor',
   'lanes',
+  'direct',
 ]);
 
 const PARAMS: Partial<Record<GuideId, Record<string, string | number>>> = {

@@ -263,6 +263,7 @@
 
 .mx-side {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-content: start;
   padding: 14px;

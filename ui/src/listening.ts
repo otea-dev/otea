@@ -1,5 +1,5 @@
 import { itemUnheard } from '../../src/core/agent-status.ts';
-import type { AssistantLink } from '../../src/core/assistant-link.ts';
+import type { AgentsLimit, AssistantLink } from '../../src/core/assistant-link.ts';
 import { OTEA_ACTOR } from '../../src/core/item.ts';
 import { activeLease } from './active-lease.ts';
 import type { App } from './app/context.tsx';
@@ -140,7 +140,7 @@ export type Hearing =
   | { kind: 'unheard' }
   // `assistant`: the project's assistant is there (listening, or connected), so «no workers» is said
   // beside it and never as an empty room (D-596db5).
-  // `board`: with no assistant, the board an agent is to be opened on (the way to open one is beside it).
+  // `board`: the board an agent is to be opened on, where the person opens it.
   | { kind: 'nobody'; assistant?: AssistantHere; board?: string }
   | { kind: 'working'; agents: string[] }
   | { kind: 'connected'; agents: string[] }
@@ -288,6 +288,43 @@ export const assistantHereNow = (
   app: Reach & Partial<Pick<App, 'assistant'>>,
 ): AssistantHere | undefined => (assistantUnknown(app) ? undefined : assistantHere(app.assistant));
 
+// Who starts a worker for the work that waits, one judgement for every surface that offers the
+// worker's text (the agents' menu and the «connect» dialog, Your turn, Talk's strip, an item's
+// notice, a board with none): the assistant, at once (`assistant`) or asking first (`asks`), while
+// it is here, hears what comes and the project lets it; else the person, with the assistant there but
+// set to start none (`off`) or not listening (`idle`), or without one (`you`). Where the assistant
+// starts them, nothing asks the person to paste; the manual way stays, as the second choice. No row
+// for the setting reads as yes (app/assistant-agents.ts).
+export type Starter = 'assistant' | 'asks' | 'off' | 'idle' | 'you';
+
+export function starterOf(
+  here: AssistantHere | undefined,
+  mode: AgentsLimit['mode'] | undefined,
+  // Whether what comes reaches it.
+  hears = true,
+): Starter {
+  if (here === undefined) return 'you';
+  if (mode === 'no') return 'off';
+  if (!hears) return 'idle';
+  return mode === 'ask' ? 'asks' : 'assistant';
+}
+
+type Starting = Reach & Partial<Pick<App, 'assistant' | 'assistantLink' | 'agentsLimit'>>;
+
+// One Otea holds is started by the next thing for it. One connected by hand hears only in its wait,
+// or once back to it after the work it is at (`acting`): idle in its chat it reads `connected` for
+// half an hour and more, and hears nothing.
+const hearsNews = ({ assistant, assistantLink }: Starting): boolean =>
+  assistantLink?.mode === 'direct' ||
+  assistant?.state === 'listening' ||
+  assistant?.acting === true;
+
+export const whoStarts = (app: Starting): Starter =>
+  starterOf(assistantHereNow(app), app.agentsLimit?.mode, hearsNews(app));
+
+export const assistantStarts = (starter: Starter): starter is 'assistant' | 'asks' =>
+  starter === 'assistant' || starter === 'asks';
+
 // Whether no agent is here at all (none connected, none silent on a lease): an empty room, which
 // the desk says calmly, never as a silence to fix. Before presence loads it is not.
 export function noAgents(agents: readonly Agent[] | null | undefined): boolean {
@@ -323,8 +360,11 @@ export function hearing(
   const connected = connectedAgents(from);
   if (connected.length > 0) return { kind: 'connected', agents: connected };
   if (!noAgents(agents)) return { kind: 'unheard' };
-  if (assistant !== undefined) return { kind: 'nobody', assistant };
-  return board === undefined ? { kind: 'nobody' } : { kind: 'nobody', board };
+  return {
+    kind: 'nobody',
+    ...(assistant === undefined ? {} : { assistant }),
+    ...(board === undefined ? {} : { board }),
+  };
 }
 
 // What the desk says of an item nobody hears: «nadie está escuchando» (a warning, only when the

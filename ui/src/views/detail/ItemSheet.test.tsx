@@ -207,7 +207,9 @@ describe('the item sheet', () => {
       const silent = render(onward, withAgents([{ ...lone, waiting: false }]));
       expect(silent).toContain('data-unheard');
       expect(silent).toContain('<b>Nobody is listening.</b>');
-      expect(silent).toContain('<code>otea wait --turn agent --unclaimed</code>');
+      // No terminal command: the person may be on the phone, and does not program.
+      expect(silent).toContain('Ask your agent to keep listening.');
+      expect(silent).not.toContain('otea wait');
       const listens = { ...lone, live: true, waiting: true, status: 'listening' };
       expect(render(onward, withAgents([listens]))).not.toContain('data-unheard');
     });

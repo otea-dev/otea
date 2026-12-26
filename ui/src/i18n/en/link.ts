@@ -165,4 +165,6 @@ export const link = {
   'link.agents.none.yes': 'None at work. Your assistant starts them when there are tasks.',
   'link.agents.none.ask': 'None at work. Your assistant asks you before it starts them.',
   'link.agents.none.no': 'None at work. Your assistant starts none: you open them.',
+  'link.agents.none.idle':
+    'None at work. Your assistant is not listening now, so it starts none: you can open one.',
 } as const;

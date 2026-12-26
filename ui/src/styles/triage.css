@@ -441,12 +441,22 @@
     scale: 1;
   }
 }
+/* On a narrow card the board's name goes to a second line: the id never breaks and the step is
+   read whole. */
 .tcard .tc-k {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   align-items: center;
   font-size: 12.5px;
   color: var(--ink-3);
+}
+.tcard .tc-k > * {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tcard .tc-k .cn {
   margin-right: -2px;
@@ -512,6 +522,16 @@
   -webkit-line-clamp: 4;
   line-clamp: 4;
   overflow: hidden;
+}
+/* What was asked is held by its own «show all», never cut with no way to read the rest. */
+.tcard .tc-asked dd {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+  overflow: visible;
+}
+.tcard .tc-asked {
+  margin-bottom: 12px;
 }
 /* What changed in a code change, folded under one line: the files and lines, then each file's hunks. */
 .tcard .tc-diff {

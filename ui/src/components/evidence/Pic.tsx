@@ -8,6 +8,8 @@ import { t } from '../../i18n/i18n.ts';
 
 // A capture this much taller than wide is a whole page, not a screen: a phone's 390 x 844 is 2.2.
 const TALL = 3;
+// And this much wider than tall is a strip (a banner, a timeline): a desk screen is 1.8.
+const WIDE = 3;
 export const isTall = (img: HTMLImageElement): boolean =>
   img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * TALL;
 
@@ -90,10 +92,18 @@ export function Thumb({ src, name, alt = '' }: { src: string; name: string; alt?
       alt={alt}
       loading="lazy"
       onError={() => setFailed(true)}
-      // A very long capture says so: its card shows the top, not the whole as a strip.
-      onLoad={(event) =>
-        event.currentTarget.toggleAttribute('data-tall', isTall(event.currentTarget))
-      }
+      // A very long capture says so: its card shows the top, not the whole as a strip. One smaller
+      // than its box is never blown up into a blur, and a very wide one is shown whole, not cut to
+      // a flat piece of its middle.
+      onLoad={(event) => {
+        const img = event.currentTarget;
+        img.toggleAttribute('data-tall', isTall(img));
+        img.toggleAttribute(
+          'data-small',
+          img.naturalWidth < img.clientWidth && img.naturalHeight < img.clientHeight,
+        );
+        img.toggleAttribute('data-wide', img.naturalWidth > img.naturalHeight * WIDE);
+      }}
     />
   );
 }

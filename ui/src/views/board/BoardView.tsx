@@ -25,7 +25,7 @@ import { announce, cleared, toast } from '../../kit/pop/toast.tsx';
 import { redrawLists } from '../../lanes/dom.ts';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { type LaneBlock, LaneList } from '../../lanes/LaneList.tsx';
-import { assistantHereNow, workingAgents } from '../../listening.ts';
+import { assistantHereNow, assistantStarts, whoStarts, workingAgents } from '../../listening.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { useStanding } from '../../motion/standing.ts';
@@ -390,8 +390,11 @@ function Board({ board }: { board: string }) {
                 <Button variant="primary" onClick={() => app.newItem({ board })}>
                   {t('boardView.newIn', { board })}
                 </Button>
-                <Button variant="quiet" onClick={() => app.openConnect()}>
-                  {t('boardView.connect')}
+                <Button
+                  variant={assistantStarts(whoStarts(app)) ? 'text' : 'quiet'}
+                  onClick={() => app.openConnect()}
+                >
+                  {t(assistantStarts(whoStarts(app)) ? 'connect.byHand' : 'boardView.connect')}
                 </Button>
               </div>
             </>

@@ -118,6 +118,31 @@ describe('the notes form', () => {
     }
   });
 
+  // The decision's bar covers the foot of the window: scrolled into view by its own box alone, the
+  // form kept its send button under it.
+  it('scrolls clear of the decision’s bar', async () => {
+    const bar = document.createElement('div');
+    bar.className = 'd-decide';
+    bar.getBoundingClientRect = () => ({ height: 56 }) as DOMRect;
+    document.body.append(bar);
+    const proto = HTMLElement.prototype as { scrollIntoView?: unknown };
+    const was = proto.scrollIntoView;
+    let clear = 0;
+    proto.scrollIntoView = function (this: HTMLElement) {
+      clear = Number.parseFloat(this.style.scrollMarginBottom);
+    };
+    try {
+      form(vi.fn());
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 300));
+      });
+      expect(clear).toBeGreaterThanOrEqual(56);
+    } finally {
+      proto.scrollIntoView = was;
+      bar.remove();
+    }
+  });
+
   it('lets a send-back go with no words when the review’s comments carry it (P4-7)', async () => {
     const onSend = vi.fn();
     const { send } = form(onSend, 'Tus comentarios van con la devolución');

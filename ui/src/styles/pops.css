@@ -212,9 +212,9 @@
 :root:has(.rv) .toast {
   z-index: 360;
 }
-/* The window dictation asks which model in hangs from the layer too: over the review it was asked
-   from. */
-:root:has(.rv) .layer:has(.vc-pop, .vc-sheet) {
+/* The window dictation asks which model in hangs from the layer too, and so does the list of a
+   change's files: over the review each was asked from. */
+:root:has(.rv) .layer:has(.vc-pop, .vc-sheet, .rv-filepop) {
   z-index: 360;
 }
 :root:has(.rv:not(.rv-phone)) .toast {

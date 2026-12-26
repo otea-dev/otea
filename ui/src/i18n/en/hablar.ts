@@ -239,12 +239,25 @@ export const hablar = {
     one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Open a session and paste the agent’s text into it.`,
     other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Open a session and paste the agent’s text into it.`,
   },
-  // With the assistant listening: it launches the workers, so this does not ask for a paste unless
-  // none comes (rc18 t05 F8).
+  // With the assistant there and allowed to: it starts the workers, so nothing asks for a paste (the
+  // text stays beside it, to do it by hand).
   'hablar.te.k.workerAssistant': 'your assistant is on it',
+  'hablar.te.k.workerAsks': 'your assistant asks you',
   'hablar.te.worker.assistant': {
-    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant is listening and launches the agents; if none comes, open a session and paste the agent’s text into it.`,
-    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant is listening and launches the agents; if none comes, open a session and paste the agent’s text into it.`,
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant starts them when there is work: there is nothing to paste.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant starts them when there is work: there is nothing to paste.`,
+  },
+  'hablar.te.worker.asks': {
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant asks you before starting them: there is nothing to paste.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant asks you before starting them: there is nothing to paste.`,
+  },
+  'hablar.te.worker.idle': {
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant is not listening now: open a session and paste the agent’s text into it.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant is not listening now: open a session and paste the agent’s text into it.`,
+  },
+  'hablar.te.worker.off': {
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant starts none: open a session and paste the agent’s text into it.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant starts none: open a session and paste the agent’s text into it.`,
   },
   'hablar.te.worker.copy': 'Copy the agent’s text',
   'hablar.te.worker.copied': 'Copied',
@@ -292,7 +305,7 @@ export const hablar = {
     'Your computer is not answering: the note waits in the queue and goes when it is back.',
   'bandeja.lands': 'It lands in this project’s Notes; your assistant turns it into an item.',
   'bandeja.landsAlone':
-    'It lands in this project’s Notes. There is no assistant yet: a refiner will pick it up when one is running.',
+    'It lands in this project’s Notes. There is no assistant yet: an agent will sort it when one is connected.',
   'bandeja.failed': 'Not saved ({message}). Try again.',
   'bandeja.title': 'Notes',
   'bandeja.dek': 'What you jotted down, and how it is going',
@@ -303,7 +316,7 @@ export const hablar = {
   'bandeja.onlyFiles': 'Files only',
   'bandeja.files': { one: '{count} file', other: '{count} files' },
   'bandeja.st.waiting': 'waiting for the assistant',
-  'bandeja.st.waitingRefiner': 'waiting for the refiner',
+  'bandeja.st.waitingRefiner': 'waiting for an agent',
   'bandeja.st.refining': 'being refined · {agent}',
   'bandeja.st.asking': 'asks you',
   'bandeja.st.filed': 'filed as {item}',

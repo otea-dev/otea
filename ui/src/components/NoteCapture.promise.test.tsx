@@ -47,11 +47,13 @@ async function shown(
 }
 
 describe('what a quick note says it will do', () => {
-  it('says the note waits in the Bandeja and that a refiner takes it once one runs, with no assistant', async () => {
+  it('says the note waits in the Bandeja and that an agent sorts it once one connects, with no assistant', async () => {
     const { hint, placeholder } = await shown(null);
     expect(hint).toContain('Notas');
     expect(hint).toMatch(/no hay asistente/i);
-    expect(hint).toContain('refinador');
+    expect(hint).toContain('un agente la ordenará');
+    // «Refinador» is a name of the inside of Otea, which nobody new knows.
+    expect(hint).not.toContain('refinador');
     expect(hint).not.toContain('tu asistente lo convierte');
     // The box itself promises nothing an assistant would do.
     expect(placeholder).not.toMatch(/asistente/i);

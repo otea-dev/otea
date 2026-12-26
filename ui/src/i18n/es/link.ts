@@ -165,4 +165,6 @@ export const link = {
   'link.agents.none.yes': 'Ninguno trabajando. Tu asistente los lanza cuando hay tareas.',
   'link.agents.none.ask': 'Ninguno trabajando. Tu asistente te pregunta antes de lanzarlos.',
   'link.agents.none.no': 'Ninguno trabajando. Tu asistente no lanza ninguno: los abres tú.',
+  'link.agents.none.idle':
+    'Ninguno trabajando. Tu asistente no está escuchando ahora, así que no lanza ninguno: puedes abrir uno.',
 } as const;

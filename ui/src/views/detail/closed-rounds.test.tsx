@@ -106,7 +106,7 @@ describe('a closed item on the phone', () => {
         />
       </AppTestProvider>,
     );
-    expect(html).toContain('What it delivered');
+    expect(html).toContain('What was delivered');
     expect(html).toContain('parpadeo-despues.png');
     // The fields the last reviewed step handed over are drawn too.
     expect(html).toContain('Quitar el parpadeo del menú');

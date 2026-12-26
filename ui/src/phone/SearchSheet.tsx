@@ -11,8 +11,10 @@ import {
 import { useApp } from '../app/context.tsx';
 import { type Hit, useConversationHits } from '../conversation-search.ts';
 import { t } from '../i18n/i18n.ts';
+import { layerOpen } from '../kit/escape.ts';
 import { Icon } from '../kit/Icon.tsx';
 import { NodeMark, nodeLabel } from '../kit/Node.tsx';
+import { Dialog } from '../kit/pop/Dialog.tsx';
 import { type Look, lookOf } from '../lanes/looks.ts';
 import type { NodeKind } from '../node-kind.ts';
 import { stateWordIn } from '../preset-words.ts';
@@ -20,12 +22,28 @@ import type { CollectionView, Item } from '../types.ts';
 import { BottomSheet } from './BottomSheet.tsx';
 import { useKeyboardInset } from './CaptureSheet.tsx';
 import { findItems, indexItems } from './search.ts';
-import { closeSearch, useSearchOpen } from './search-open.ts';
+import {
+  closeSearch,
+  isSearchShortcut,
+  openSearch,
+  searchNow,
+  useSearchOpen,
+} from './search-open.ts';
 
-// The phone's search (the magnifier in the top bar): a sheet from below with the field focused, so
-// the keyboard rises with it, and the items found under it as rows, each with its node, its title
-// and where it stands (id · board · step). A row opens the item and takes the sheet away at once.
-// It reads the items the phone holds (search.ts), so it works with no PC too.
+// Whether what the person is in the middle of keeps the search's keys: something open over the page,
+// or a field they write in, since a result picked there takes them to another page under it. The
+// conversation's own box is the exception, as in most chats. An open item and a notice are no layer.
+const busy = (target: EventTarget | null): boolean =>
+  layerOpen(['dialog', 'pop', 'link', 'notes', 'drawer', 'intake']) ||
+  (target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches('input, textarea, select')) &&
+    !target.closest('.hb-composer'));
+
+// The search of the items (the magnifier in the top bar, Ctrl+K): on the phone a sheet from below
+// with the field focused, so the keyboard rises with it, on the desk a dialog; the items found
+// under the field as rows, each with its node, its title and where it stands (id · board · step).
+// A row opens the item and takes it away at once. It reads the items the page holds (search.ts), so
+// on the phone it works with no PC too.
 
 const NODE: Record<Look, NodeKind> = {
   yours: 'you',
@@ -182,11 +200,58 @@ export function SearchSheet() {
     if (placeAt.current !== place) closeSearch();
     placeAt.current = place;
   }, [place]);
+  // The window that turns into the other layout puts it away.
+  const layout = useRef(app.phone);
   useEffect(() => {
-    if (!app.phone) closeSearch();
+    if (layout.current !== app.phone) closeSearch();
+    layout.current = app.phone;
   }, [app.phone]);
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (!isSearchShortcut(e) || e.defaultPrevented) return;
+      if (!searchNow() && busy(e.target)) return;
+      e.preventDefault();
+      if (searchNow()) closeSearch();
+      else openSearch();
+    };
+    document.addEventListener('keydown', press);
+    return () => document.removeEventListener('keydown', press);
+  }, []);
 
-  if (!app.phone) return null;
+  const body = (
+    <SearchBody
+      search={search}
+      asked={asked}
+      found={found}
+      now={app.now}
+      collectionOf={app.collectionOf}
+      inputRef={input}
+      onSearch={setSearch}
+      onOpen={(id) => {
+        setNow(true);
+        closeSearch();
+        app.openItem(id);
+      }}
+      talk={talk}
+      onTalk={(root) => {
+        setNow(true);
+        closeSearch();
+        app.go({ view: 'hablar', turn: root });
+      }}
+    />
+  );
+  if (!app.phone)
+    return (
+      <Dialog
+        open={open}
+        label={t('phone.search')}
+        size="md"
+        className="search"
+        onClose={closeSearch}
+      >
+        {body}
+      </Dialog>
+    );
   return (
     <BottomSheet
       open={open}
@@ -197,26 +262,7 @@ export function SearchSheet() {
       from={() => document.querySelector('.topbar [data-search]')}
       onClose={closeSearch}
     >
-      <SearchBody
-        search={search}
-        asked={asked}
-        found={found}
-        now={app.now}
-        collectionOf={app.collectionOf}
-        inputRef={input}
-        onSearch={setSearch}
-        onOpen={(id) => {
-          setNow(true);
-          closeSearch();
-          app.openItem(id);
-        }}
-        talk={talk}
-        onTalk={(root) => {
-          setNow(true);
-          closeSearch();
-          app.go({ view: 'hablar', turn: root });
-        }}
-      />
+      {body}
     </BottomSheet>
   );
 }

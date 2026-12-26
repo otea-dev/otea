@@ -10,6 +10,7 @@ import { guideBus, guideReturn } from './bus.ts';
 import { GuideMark } from './GuideMark.tsx';
 import { GuideSwitch } from './GuideSwitch.tsx';
 import { factsOf, groupFor, listed, versionOf } from './moments.ts';
+import { useOpenableAgent } from './use-direct.ts';
 import { useWindowFacts } from './window.ts';
 import { whenOf, wordsOf } from './words.ts';
 
@@ -42,7 +43,7 @@ export function GuidePage() {
   const phone = app.phone;
   const guide = app.guide;
   const boards = boardsOf(useBoards(app.version));
-  const facts = factsOf(app, boards, useWindowFacts());
+  const facts = factsOf(app, boards, useWindowFacts(), useOpenableAgent(app, true));
   const root = useRef<HTMLDivElement>(null);
   const [rearmed, setRearmed] = useState(false);
   const seen = new Map((guide?.seen ?? []).map((s) => [s.id, s]));

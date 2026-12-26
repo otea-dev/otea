@@ -367,6 +367,12 @@ export const surfaces = {
   'connect.appearsAssistant':
     'When your assistant starts, it will answer you in Assistant, in a minute or two. If something does not connect, Otea tells you there.',
   'connect.done': 'Done',
+  // With the assistant to start them there is nothing to paste: by hand stays folded.
+  'connect.starts.assistant':
+    'Your assistant starts them when there is work and tells you in the chat. There is nothing to paste.',
+  'connect.starts.asks':
+    'Your assistant asks you before starting them, with one tap. There is nothing to paste.',
+  'connect.byHand': 'Connect one by hand',
   // Behind «Technical details»: for the agent, and for whoever wants to know what it does.
   'connect.tech.summary': 'Technical details',
   'connect.tech.instruction': 'The full instruction, as the agent reads it:',
@@ -495,7 +501,6 @@ export const surfaces = {
   'triage.stampTo': 'to {state}',
   'triage.blocked': '{state} waits: {note}',
   'triage.cantApprove': 'Not approvable yet: {why}.',
-  'triage.delivered': 'What it hands in',
   'triage.alsoFiles': 'Also: {list}',
   'triage.changes': 'What changed',
   'triage.pileApproved': 'Approved',
@@ -527,15 +532,8 @@ export const surfaces = {
     'What is your turn in every project on this machine. Only {name} lives here; another project starts with {init} in its repo.',
   'projects.openNow': 'open now',
   'projects.emptyHere': 'Nothing is your turn here.',
-  'projects.act.revisiones': 'Review',
-  'projects.act.preguntas': 'Answer',
-  'projects.act.propios': 'Your step',
-  'projects.act.atasco': 'Restart or reassign',
-  'projects.sub.hands': 'handed over by {agent}',
-  'projects.sub.asks': '{agent} asks',
   'projects.row.asks': '{agent} asks you',
   'projects.row.review': 'to review',
-  'projects.sub.holds': '{agent} has it',
   'lan.dialogLead': 'Scan it with the phone on the same network. Each code lasts 10 minutes.',
   'lan.dialogLeadTailscale':
     'Scan it with the phone logged in to Tailscale. Each code lasts 10 minutes.',

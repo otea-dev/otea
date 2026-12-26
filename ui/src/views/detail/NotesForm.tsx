@@ -92,6 +92,10 @@ export function NotesForm({
           // The box opens under the button that was pressed: in a short window (a laptop at 150%
           // zoom) that is below the edge, and the press seemed to do nothing but mark the button
           // (D-adf8e5, D-3ba7d2). It comes into view, no more than needed.
+          // The decision's bar stands over the foot of the window: the form ends above it, or its
+          // send button stayed under the bar.
+          const bar = document.querySelector('.d-decide')?.getBoundingClientRect().height ?? 0;
+          if (bar) node.style.scrollMarginBottom = `${Math.ceil(bar) + 12}px`;
           node.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
         }, 220);
       }

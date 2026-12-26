@@ -224,6 +224,8 @@
   font-variation-settings: "opsz" 60;
   letter-spacing: -0.022em;
   text-wrap: balance;
+  /* a name without spaces (a function, a path) breaks instead of running off the sheet */
+  overflow-wrap: anywhere;
   max-width: 30em;
   margin: 0;
 }
@@ -537,6 +539,7 @@ section.evidence,
   max-width: 72ch;
   text-wrap: pretty;
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .note blockquote code {
   font: 400 13px / 1 var(--mono);

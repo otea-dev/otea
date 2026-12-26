@@ -17,6 +17,7 @@ vi.mock('../board-studio/home/boards-store.ts', () => ({
   useBoards: () => ({ status: 'ready', boards: [] }),
   boardsOf: () => [],
   boardOfCollection: () => undefined,
+  publishedDefinition: () => undefined,
 }));
 
 const pedidos = {

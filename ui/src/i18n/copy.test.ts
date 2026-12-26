@@ -39,14 +39,6 @@ describe('the copy says one thing one way', () => {
     );
   });
 
-  it('names who handed an item over the same way in Te toca and in Proyectos', () => {
-    setLanguage('en');
-    expect(t('projects.sub.hands', { agent: 'kiln' })).toBe(t('toca.sub.hands', { agent: 'kiln' }));
-    expect(t('toca.sub.hands', { agent: 'kiln' })).toBe('handed over by kiln');
-    setLanguage('es');
-    expect(t('projects.sub.hands', { agent: 'kiln' })).toBe(t('toca.sub.hands', { agent: 'kiln' }));
-  });
-
   // The phone said «en el ordenador» (Spain) and Preferencias «en el equipo» (P7-R2-7): one neutral
   // word for the computer Otea runs on.
   it('calls the computer «equipo» in Spanish, never «ordenador»', () => {

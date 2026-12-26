@@ -55,6 +55,8 @@ const props = (o: Partial<CaptureBodyProps> = {}): CaptureBodyProps => ({
   title: '',
   note: '',
   photo: null,
+  values: {},
+  onValue: () => {},
   posting: false,
   onPick: () => {},
   onChoose: () => {},
@@ -103,7 +105,11 @@ describe('the capture sheet (mock screen 3)', () => {
     setLanguage('es');
     const html = render(props());
     const inputs = [...html.matchAll(/<input type="file"[^>]*>/g)].map(([tag]) => tag);
-    expect(inputs).toHaveLength(2);
+    // And a third, last on the page's own line above them, for a file of any kind.
+    expect(inputs).toHaveLength(3);
+    const any = inputs.shift();
+    expect(any).not.toContain('accept=');
+    expect(any).toContain('aria-label="Adjuntar un archivo"');
     expect(inputs[0]).toMatch(/accept="image\/\*"/);
     expect(inputs[0]).toContain('capture="environment"');
     expect(inputs[0]).toContain('aria-label="Hacer una foto"');
@@ -181,6 +187,18 @@ describe('the capture sheet (mock screen 3)', () => {
     expect(render(props({ title: 'A', photo, places: [...single] }))).not.toContain('cap-roles');
     const loose = [{ role: 'single' }, { role: 'before' }, { role: 'after' }] as const;
     expect(render(props({ title: 'A', photo, places: [...loose] }))).toContain('La foto va como');
+  });
+
+  it('asks where a file that is no picture goes without calling it a photo', () => {
+    setLanguage('es');
+    const file = { name: 'acta.pdf', size: 900, url: 'blob:p', tooLarge: false, image: false };
+    const asked = (places: NonNullable<CaptureBodyProps['places']>) =>
+      /<legend>([^<]*)<\/legend>/.exec(render(props({ title: 'A', photo: file, places })))?.[1];
+
+    expect(asked([{ role: 'single' }, { role: 'before' }])).toBe('El archivo va como');
+    expect(asked([{ role: 'before' }, { role: 'after' }])).toBe(
+      '¿El archivo es el antes o el después?',
+    );
   });
 
   it('asks which part the photo goes to where several take it, in the board’s words (DR3-8)', () => {

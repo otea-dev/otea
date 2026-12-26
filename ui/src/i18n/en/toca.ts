@@ -128,6 +128,7 @@ export const toca = {
   'toca.off.worker': NO_WORKER_CAP.en,
   'toca.act.worker': 'Open a session',
   'toca.act.workerAssistant': 'Your assistant is on it',
+  'toca.act.workerAsks': 'Your assistant asks you',
   'toca.sub.reports': '{agent} reports',
   // Said by an agent Otea does not know as one of the project's (no profile, no role, no work on an
   // item), so you did not start it: apart, marked, and in no number of what waits for you.
@@ -178,9 +179,20 @@ export const toca = {
   },
   'toca.noAgents.nothing':
     'Nothing waits for an agent right now. Connect an agent and it takes what reaches its turn.',
+  // Where the assistant starts them, nothing asks to connect one: only what waits is counted.
+  'toca.noAgents.count': {
+    one: 'One item is on an agent’s turn, waiting for someone to take it.',
+    other: '{count} items are on an agent’s turn, waiting for someone to take them.',
+  },
+  'toca.noAgents.none': 'Nothing waits for an agent right now.',
   // With the assistant there (D-596db5): no worker, and the assistant is not nobody.
   'toca.noWorkers.title': NO_WORKER_CAP.en,
   'toca.noWorkers.assistant': 'Your assistant is {assistant}; it takes no items.',
+  // Where it starts them.
+  'toca.noWorkers.starts.assistant':
+    'Your assistant is {assistant}: it takes no items, but starts whoever does when there is work.',
+  'toca.noWorkers.starts.asks':
+    'Your assistant is {assistant}: it takes no items, and asks you before starting whoever does.',
 
   // An agent's activity line (in its sheet)
   'toca.agent.trace': 'The last two hours of {agent}',

@@ -190,6 +190,16 @@ export const guide = {
   'guide.lanes.ask': 'What changes with the lanes apart?',
   'guide.lanes.when': 'Appears in the conversation, until you press the lanes button.',
 
+  'guide.direct.title': 'Your assistant can connect directly',
+  'guide.direct.body':
+    'Otea can now open your agent itself and pass it what you write: it answers at once, with no terminal and no text to paste, and you see its words as it writes them. It uses your account and your plan.',
+  'guide.direct.tip': 'By hand still works: nothing changes unless you choose it.',
+  'guide.direct.points': 'your assistant, in the sidebar',
+  'guide.direct.ask': 'What changes if my assistant connects directly?',
+  'guide.direct.when':
+    'Shows if you connected your assistant by hand and this computer has an agent Otea can open.',
+  'guide.direct.go': 'Choose how it connects',
+
   'guide.language.title': 'Otea’s language',
   'guide.language.body':
     'Otea speaks your browser’s language until you choose one. Only the interface changes: boards, requests and what agents write stay in their own.',
