@@ -467,15 +467,29 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
   // its section is drawn.
   const [listed, setListed] = useState<HTMLElement | null>(null);
   const [jump, setJump] = useState<string | null>(null);
+  // The files around it are drawn as they come near and change height, which moves it: it is put
+  // back for half a second, unless the person scrolls or presses meanwhile.
   useEffect(() => {
     if (jump === null) return;
-    const file = [...(root.current?.querySelectorAll<HTMLElement>('.rv-file') ?? [])].find(
-      (el) => el.getAttribute('aria-label') === jump,
-    );
-    if (!file) return;
-    file.scrollIntoView?.({ block: 'start' });
-    setJump(null);
-  });
+    let frame = 0;
+    let left = 30;
+    const align = () => {
+      const file = [...(root.current?.querySelectorAll<HTMLElement>('.rv-file') ?? [])].find(
+        (el) => el.getAttribute('aria-label') === jump,
+      );
+      file?.scrollIntoView?.({ block: 'start' });
+      if (--left > 0) frame = requestAnimationFrame(align);
+      else setJump(null);
+    };
+    const hands = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    const stop = () => setJump(null);
+    for (const name of hands) window.addEventListener(name, stop, true);
+    align();
+    return () => {
+      cancelAnimationFrame(frame);
+      for (const name of hands) window.removeEventListener(name, stop, true);
+    };
+  }, [jump]);
   const goTo = (path: string) => {
     if (!visible.some((e) => e.path === path)) setOnlyNew(false);
     setOpen((o) => ({ ...o, [path]: true }));

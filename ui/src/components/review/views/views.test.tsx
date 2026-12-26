@@ -140,9 +140,15 @@ describe('the code view', () => {
     expect(listed.map((one) => one.textContent)).toEqual(['a.js+1−0', 'yarn.lock+1−0']);
     const lock = () => root.querySelector('.rv-file[aria-label="yarn.lock"]');
     expect(lock()?.getAttribute('data-open')).toBeNull();
+    const to = vi.fn();
+    Element.prototype.scrollIntoView = to;
     await act(async () => listed[1]?.click());
     await until(() => lock()?.getAttribute('data-open') === 'true');
     expect(lock()?.getAttribute('data-open')).toBe('true');
+    // Put back again after the layout has had a frame to move it.
+    await until(() => to.mock.contexts.filter((el) => el === lock()).length > 1);
+    expect(to.mock.contexts.filter((el) => el === lock()).length).toBeGreaterThan(1);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it('keeps a note of the round before and says its place changed', async () => {
