@@ -159,9 +159,7 @@ describe('commands', () => {
           stateName: 'Completar',
           channel: 'cli',
         });
-        expect((await otea('show', 'TASKS-1')).out).toContain(
-          'created by agent:claude via cli at ',
-        );
+        expect((await otea('show', 'TASKS-1')).out).toMatch(/agent:claude +created /);
       });
 
       it('creates an item in Completar when it lacks what Completar asks, with its start values', async () => {

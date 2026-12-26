@@ -265,7 +265,7 @@ describe('leases', () => {
       expect(shown).toMatch(
         new RegExp(`^ +\\d\\d:\\d\\d +agent:claude +claimed +claude until ${UTC}$`, 'm'),
       );
-      expect(shown).toMatch(new RegExp(`^created by agent:claude via cli at ${UTC}$`, 'm'));
+      expect(shown).toMatch(/^ +\d\d:\d\d +agent:claude +created /m);
       expect((await json('show', 'TASKS-2')).lease).toBeNull();
     });
 

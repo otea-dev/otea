@@ -160,7 +160,7 @@ describe('otea profile', () => {
 
       const lines = out.trimEnd().split('\n');
       expect(lines.at(-1)).toBe(
-        'Your profile: claude-opus-5-5 · high. If you changed model or effort, update it: otea profile --model <id> --effort <level> --as claude',
+        'Profile: claude-opus-5-5 · high (changed? otea profile --model <id> --effort <level> --as claude)',
       );
       expect(answer.profile).toEqual({
         harness: 'claude-code',
@@ -168,7 +168,7 @@ describe('otea profile', () => {
         effort: 'high',
         family: 'opus',
       });
-      expect(answer.text).toContain('Your profile: claude-opus-5-5 · high.');
+      expect(answer.text).toContain('Profile: claude-opus-5-5 · high (');
     });
   });
 

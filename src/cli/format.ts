@@ -322,7 +322,7 @@ function aboveLines(events: readonly Event[], next: string): Map<Event, string> 
 // show's table of events: the date once a day, and without the lines that say what another line of
 // the same answer says: a lease a handoff ended, a claim before the latest (never one that took the
 // item over from another agent or was relayed), and words Next: printed whole. otea events keeps all.
-function showEvents(events: readonly Event[], next: string): string[] {
+function showEvents(events: readonly Event[], next: string, last = events.length): string[] {
   const claimed = events.findLast(({ type }) => type === 'claimed');
   const above = aboveLines(events, next);
   const kept = events.filter(({ type, actor, data }, index) => {
@@ -334,7 +334,7 @@ function showEvents(events: readonly Event[], next: string): string[] {
       );
     return true;
   });
-  const rows = kept.map((event) => {
+  const rows = kept.slice(-last).map((event) => {
     const [at = '', actor = '', type = '', said = ''] = eventRow(event);
     return { day: at.slice(0, 10), cells: [at.slice(11, 16), actor, type], event, said };
   });
@@ -346,9 +346,9 @@ function showEvents(events: readonly Event[], next: string): string[] {
   ]);
 }
 
-// The latest `count` events as show's own table prints them, one row each.
+// The latest `count` of the events show's table keeps, printed as it prints them.
 export function lastEventRows(events: readonly Event[], count: number): string[] {
-  return columns(events.slice(-count).map(eventRow)).split('\n');
+  return showEvents(events, '', count);
 }
 
 export function formatEvent(event: Event): string {
@@ -548,6 +548,15 @@ function createdLine({ createdBy, createdAt, events }: ItemView): string {
   return `created by ${actorLabel(createdBy)}${via} at ${timeText(createdAt)}`;
 }
 
+function sameAsFirstEvent({ createdBy, createdAt, events: [first] }: ItemView): boolean {
+  return (
+    first?.type === 'created' &&
+    first.data.via !== 'terminal' &&
+    actorLabel(first.actor) === actorLabel(createdBy) &&
+    timeText(first.at) === timeText(createdAt)
+  );
+}
+
 // With the item type's layout, evidence is grouped by the module that draws it.
 // `named`: the item is on a board and reads by names (states, fields and moves already are).
 export function formatItemWithEvents(
@@ -577,7 +586,8 @@ export function formatItemWithEvents(
           `set aside for later by ${item.setAside.by} since ${timeText(item.setAside.at)}: no agent is offered it and nobody is working on it until it is taken up again (otea claim ${item.id}) or the person acts on it`,
         ]
       : []),
-    createdLine(item),
+    // The first event says who created it and when; only «from a terminal» adds to it.
+    ...(sameAsFirstEvent(item) ? [] : [createdLine(item)]),
     // On a board the hint is next's whole answer, indented under its heading.
     ...(item.hint
       ? [

@@ -78,7 +78,7 @@ describe('relay', () => {
     await otea('relay', 'TASKS-1', 'todo', '--quote', QUOTE, '--reason', 'Redo');
 
     expect((await otea('show', 'TASKS-1')).out).toMatch(
-      /relay:claude +transitioned {2}Hacerlo \(en revisión\) -> Hacerlo \(Redo\), relayed by claude, quoting "Send it back, the old flow is wrong"$/m,
+      /relay:claude +transitioned {2}Hacerlo \(en revisión\) -> Hacerlo \(sent back: above\), relayed by claude, quoting "Send it back, the old flow is wrong"$/m,
     );
   });
 
