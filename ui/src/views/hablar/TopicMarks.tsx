@@ -31,8 +31,14 @@ export function TopicMark({ turn }: { turn: Turn }) {
   const ids = first.topics;
   if (ids.length === 0) {
     // With no assistant in the project nobody will set it: nothing is promised.
+    // Beside «esperando»: set apart, or the two read as one phrase, «esperando el tema».
     return turn.waits !== null && first.author === 'person' && assisted ? (
-      <span className="tm-pending">{t('topics.pending')}</span>
+      <>
+        <span className="tm-sep" aria-hidden="true">
+          ·
+        </span>
+        <span className="tm-pending">{t('topics.pending')}</span>
+      </>
     ) : null;
   }
   return (

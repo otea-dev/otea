@@ -375,6 +375,11 @@
   object-fit: cover;
   object-position: top center;
 }
+.iv2-th-pic img[data-small],
+.iv2-th-pic img[data-wide] {
+  object-fit: scale-down;
+  object-position: center;
+}
 .iv2-th-pic:hover {
   border-color: var(--ink-3);
 }

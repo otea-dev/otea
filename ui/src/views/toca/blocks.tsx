@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
 import { postEscalationDismiss } from '../../api.ts';
@@ -14,6 +15,7 @@ import { PermissionRow } from '../../components/PermissionRow.tsx';
 import { Prof } from '../../components/Prof.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
 import { RowUnheard, SetAsideMark } from '../../components/Unheard.tsx';
+import { WorkerCopy } from '../../components/WorkerCopy.tsx';
 import { mainPath } from '../../derive/path.ts';
 import {
   agentOf,
@@ -36,7 +38,13 @@ import { laneOf } from '../../lanes/geometry.ts';
 import type { Universe } from '../../lanes/handoff.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
-import { assistantHereNow, unheard, workingAgents } from '../../listening.ts';
+import {
+  assistantHereNow,
+  assistantStarts,
+  unheard,
+  whoStarts,
+  workingAgents,
+} from '../../listening.ts';
 import { hushLine, noticeLine, sessionWord } from '../../notice.ts';
 import {
   cardsOn,
@@ -334,15 +342,16 @@ export function OffRow({
     ) : (
       <PaperworkProposalRow since={entry.since} now={now} />
     );
-  // The assistant listens: it launches the workers, so the row does not ask for a paste (rc18 t05 F8).
-  const listens = assistantHereNow(app) === 'listening';
+  // Who starts the workers: where the assistant does, the row asks for no paste and offers none
+  // (the manual way is in the agents' menu).
+  const starter = whoStarts(app);
   if (worker) {
     return (
       <>
         <div className="main-c">
           <div className="t wk" data-leaf="" data-title="">
             <span className="tt">
-              <Ticked text={rowText(entry, [], listens)} />
+              <Ticked text={rowText(entry, [], starter)} />
             </span>
           </div>
           <div className="m" data-leaf="">
@@ -351,10 +360,23 @@ export function OffRow({
               <span className="bdc">{t('toca.off.worker')}</span>
             </span>
           </div>
+          {/* Where the person starts them, the text the row speaks of is here. */}
+          {assistantStarts(starter) ? null : (
+            <div className="pw-acts" data-leaf="">
+              <WorkerCopy board={entry.ref} />
+            </div>
+          )}
         </div>
         <div className="a" data-leaf="">
-          {t(listens ? 'toca.act.workerAssistant' : 'toca.act.worker')}
-          <small>{t('toca.sub.yourTurn')}</small>
+          {t(
+            assistantStarts(starter)
+              ? starter === 'asks'
+                ? 'toca.act.workerAsks'
+                : 'toca.act.workerAssistant'
+              : 'toca.act.worker',
+          )}
+          {/* Nothing is asked of the person where the assistant starts them. */}
+          {assistantStarts(starter) ? null : <small>{t('toca.sub.yourTurn')}</small>}
         </div>
         <div className="age" data-leaf="">
           {waitedText(entry.since, now)}
@@ -576,9 +598,7 @@ function TocaRow({
       <div className={sec === 'atasco' ? 'a warn' : 'a'} data-leaf="">
         {call.act}
         <small>
-          {call.sub.agent
-            ? tx(call.sub.key as 'toca.sub.holds', { agent: <b>{call.sub.agent}</b> })
-            : t(call.sub.key as 'toca.sub.yourTurn')}
+          {callSub(call)}
           {prof ? (
             <>
               {' '}
@@ -744,14 +764,12 @@ function unverifiedBlocks(
   ];
 }
 
-export function tocaBlocks(
-  app: TocaApp,
-  atasco: boolean,
-  o: { onTriage?: () => void; phone?: TocaPhone } = {},
-): LaneBlock[] {
-  const phone = atasco ? undefined : o.phone;
+// What every list of what waits for you reads a row with, so no two of them say it differently.
+export function tocaContext(
+  app: Pick<TocaApp, 'all' | 'now' | 'feed' | 'collectionOf' | 'agents'>,
+): TocaContext {
   const listed = new Map(app.all.map((it) => [it.id, it]));
-  const ctx: TocaContext = {
+  return {
     now: app.now,
     feed: app.feed,
     types: (it: Item) => typeOfItem(it, app.collectionOf),
@@ -763,6 +781,22 @@ export function tocaBlocks(
       return def ? boardThen(def, it) : undefined;
     },
   };
+}
+
+// The small line under what a row asks of you, its agent in bold.
+export function callSub(call: RowCall): ReactNode {
+  return call.sub.agent
+    ? tx(call.sub.key as 'toca.sub.holds', { agent: <b>{call.sub.agent}</b> })
+    : t(call.sub.key as 'toca.sub.yourTurn');
+}
+
+export function tocaBlocks(
+  app: TocaApp,
+  atasco: boolean,
+  o: { onTriage?: () => void; phone?: TocaPhone } = {},
+): LaneBlock[] {
+  const phone = atasco ? undefined : o.phone;
+  const ctx = tocaContext(app);
   const by = new Map<TocaSection, Item[]>();
   for (const it of app.all) {
     const s = tocaSection(it, ctx);
@@ -873,7 +907,7 @@ export function tocaBlocks(
           <OffRow
             entry={entry}
             now={app.now}
-            aboutTitle={entry.about === undefined ? undefined : listed.get(entry.about)?.title}
+            aboutTitle={entry.about === undefined ? undefined : ctx.find?.(entry.about)?.title}
           />
         ),
       });

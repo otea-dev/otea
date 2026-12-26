@@ -450,7 +450,11 @@ export function SettingsBody({
   return (
     <div className="pj-body" data-enter="fade">
       {assistant ? (
-        <Section name={t('link.sec.name')} sub={t('link.sec.sub')}>
+        <Section
+          name={t('link.sec.name')}
+          sub={t('link.sec.sub')}
+          id={settingsSectionId('assistant')}
+        >
           {assistant}
         </Section>
       ) : null}

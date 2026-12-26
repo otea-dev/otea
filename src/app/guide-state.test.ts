@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, errores } from '../core/board/testing.ts';
 import { GUIDE_GAP_MS, GUIDE_IDS, GUIDE_RESERVE_MS } from '../core/guide.ts';
+import { writeLink } from '../store/assistant-link.ts';
 import { openDatabase } from '../store/database.ts';
 import { MACHINE_MIGRATIONS } from '../store/machine.ts';
 import { applyMigrations } from '../store/migrations.ts';
@@ -376,6 +377,15 @@ describe('what the person did that the later moments would explain', () => {
     const later = marked();
     dismissProposal(later, person);
     expect(KNOWN.paperwork(later)).toBe(true);
+  });
+
+  it('a way of connecting the assistant they chose, either of the two', () => {
+    for (const mode of ['manual', 'direct'] as const) {
+      const { project } = base();
+      expect(KNOWN.direct(project)).toBe(false);
+      writeLink(project.db, { mode });
+      expect(KNOWN.direct(project)).toBe(true);
+    }
   });
 
   it('an item without news they took up again, or gave to another agent', () => {

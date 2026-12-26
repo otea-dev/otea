@@ -128,6 +128,7 @@ export const toca = {
   'toca.off.worker': NO_WORKER_CAP.es,
   'toca.act.worker': 'Abre una sesión',
   'toca.act.workerAssistant': 'Tu asistente lo atiende',
+  'toca.act.workerAsks': 'Tu asistente te pregunta',
   'toca.sub.reports': '{agent} avisa',
   // Lo dice un agente que Otea no conoce como del proyecto (sin perfil, sin rol, sin trabajo en un
   // ítem), así que no lo lanzaste tú: aparte, marcado y fuera de todo número de lo que te espera.
@@ -180,9 +181,20 @@ export const toca = {
   },
   'toca.noAgents.nothing':
     'Nada espera a un agente ahora. Conecta un agente y tomará lo que llegue a su turno.',
+  // Cuando los lanza tu asistente, nada pide conectar uno: solo se cuenta lo que espera.
+  'toca.noAgents.count': {
+    one: 'Un ítem está en turno de un agente y espera a que alguien lo tome.',
+    other: '{count} ítems están en turno de un agente y esperan a que alguien los tome.',
+  },
+  'toca.noAgents.none': 'Nada espera a un agente ahora.',
   // Con el asistente presente (D-596db5): sin agente de trabajo, y el asistente no es nadie.
   'toca.noWorkers.title': NO_WORKER_CAP.es,
   'toca.noWorkers.assistant': 'Tu asistente está {assistant}; no toma ítems.',
+  // Cuando él los lanza.
+  'toca.noWorkers.starts.assistant':
+    'Tu asistente está {assistant}: no toma ítems, pero lanza a quien los toma cuando hay tareas.',
+  'toca.noWorkers.starts.asks':
+    'Tu asistente está {assistant}: no toma ítems, y te pregunta antes de lanzar a quien los tome.',
 
   // La línea de actividad de un agente (en su ficha)
   'toca.agent.trace': 'Últimas dos horas de {agent}',

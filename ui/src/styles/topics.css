@@ -487,6 +487,9 @@
   color: var(--ink);
   border-color: var(--ink-3);
 }
+.tm-sep {
+  color: var(--ink-3);
+}
 .tm-pending {
   font: 400 11.5px / 1.4 var(--mono);
   letter-spacing: 0;

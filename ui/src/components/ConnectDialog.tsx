@@ -3,7 +3,9 @@ import { useApp } from '../app/context.tsx';
 import { useWorkspace } from '../app/workspace.ts';
 import { t, tx } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
+import { Icon } from '../kit/Icon.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
+import { assistantStarts, type Starter, whoStarts } from '../listening.ts';
 import { PromptBlock, TechDetails, useAgentPrompt, withCode } from './AgentPrompt.tsx';
 import { ConnectSteps } from './ConnectSteps.tsx';
 import { appearsKey, ledeKey, whereKey } from './connect-words.ts';
@@ -25,7 +27,7 @@ export function ConnectDialog() {
       size="md"
       className="connect"
     >
-      <ConnectBody version={app.version} />
+      <ConnectBody version={app.version} starter={whoStarts(app)} />
       <div className="dbtns" data-i="">
         <Button variant="quiet" onClick={app.closeConnect}>
           {t('connect.done')}
@@ -35,15 +37,23 @@ export function ConnectDialog() {
   );
 }
 
-function ConnectBody({ version }: { version: number }) {
+function ConnectBody({ version, starter }: { version: number; starter: Starter }) {
   const remote = useAgentPrompt(undefined, version);
-  return <ConnectView view={remote.status === 'ready' ? remote.value : null} />;
+  return <ConnectView view={remote.status === 'ready' ? remote.value : null} starter={starter} />;
 }
 
 // The dialog's words for the project's moment, and its prompt once the server wrote it. The person
 // reads what the agent will do and where (plain words, written for code or for a folder of files);
 // the instruction and how it connects are behind «Detalles técnicos».
-export function ConnectView({ view }: { view: AgentPromptView | null }) {
+export function ConnectView({
+  view,
+  starter = 'you',
+}: {
+  view: AgentPromptView | null;
+  // Who starts the workers (listening.ts `whoStarts`): with the assistant there to do it, the dialog
+  // says so and the manual way is folded.
+  starter?: Starter;
+}) {
   // The first contact is the assistant: the same three steps as everywhere it is brought in.
   if (view?.kind === 'assistant')
     return (
@@ -71,11 +81,36 @@ export function ConnectView({ view }: { view: AgentPromptView | null }) {
         </div>
       </>
     );
+  if (assistantStarts(starter))
+    return (
+      <>
+        <h4 data-i="">{t('connect.title')}</h4>
+        <p data-i="">{t(`connect.starts.${starter}`)}</p>
+        <details className="tech" data-i="">
+          <summary>
+            <Icon name="chevron" />
+            {t('connect.byHand')}
+          </summary>
+          <div className="tech-body">
+            <ByHand view={view} />
+          </div>
+        </details>
+      </>
+    );
+  return (
+    <>
+      <h4 data-i="">{t('connect.title')}</h4>
+      <ByHand view={view} />
+    </>
+  );
+}
+
+// The join text for one more agent, pasted by the person.
+function ByHand({ view }: { view: AgentPromptView | null }) {
   const where = whereKey(view);
   const boards = view?.boards ?? [];
   return (
     <>
-      <h4 data-i="">{t('connect.title')}</h4>
       <p data-i="">{t(ledeKey(view))}</p>
       {boards.length > 0 ? (
         <div className="cboards" data-i="">

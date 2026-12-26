@@ -13,11 +13,18 @@ import { flushSync } from 'react-dom';
 import { createItem, Unheard } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { attemptKey, dropAttempt } from '../attempts.ts';
-import { boardOfCollection, boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
+import {
+  boardOfCollection,
+  boardsOf,
+  publishedDefinition,
+  useBoards,
+} from '../board-studio/home/boards-store.ts';
+import { FieldControl } from '../components/FieldControl.tsx';
 import { MarkThumb } from '../components/mark/MarkThumb.tsx';
 import { type Marking, sendSignature, withMarks } from '../components/mark/marks.ts';
 import { NoteCapture } from '../components/NoteCapture.tsx';
 import { t } from '../i18n/i18n.ts';
+import type { FormValues } from '../intake.ts';
 import { type FileDraft, MAX_FILE_MB, sizeLabel, tooLarge } from '../intake-files.ts';
 import {
   closedFiles,
@@ -34,6 +41,7 @@ import { toast } from '../kit/pop/toast.tsx';
 import { Seg } from '../kit/Seg.tsx';
 import { captureId, QUEUE_MAX_MB, type QueuedCapture } from '../offline/capture-queue.ts';
 import { enqueue, queueAvailable } from '../offline/queue-store.ts';
+import { fieldWord, valueWord } from '../preset-words.ts';
 import { useDictation } from '../voice/Dictation.tsx';
 import { insertAt } from '../voice/words.ts';
 import { BottomSheet } from './BottomSheet.tsx';
@@ -46,9 +54,11 @@ import {
   clearDraft,
   closeCapture,
   draftStays,
+  fitValues,
   keepDraft,
   landsStep,
   lastBoard,
+  moreFields,
   noteField,
   type PhotoPlace,
   photoName,
@@ -79,7 +89,11 @@ export type CaptureBodyProps = {
   picking: boolean;
   title: string;
   note: string;
-  photo: { name: string; size: number; url: string; tooLarge: boolean } | null;
+  // What the person filled under «More fields».
+  values: FormValues;
+  onValue: (name: string, value: string) => void;
+  // The one file of the capture: a photo, or any other (`image` false).
+  photo: { name: string; size: number; url: string; tooLarge: boolean; image?: boolean } | null;
   // The photo as a file to mark (components/mark), and what was marked on it.
   draft?: FileDraft | undefined;
   onMarks?: (marking: Marking) => void;
@@ -124,10 +138,13 @@ function PlacePick({
   places,
   place,
   onPlace,
+  file = false,
 }: {
   places: readonly PhotoPlace[];
   place: PhotoPlace | undefined;
   onPlace: ((place: PhotoPlace) => void) | undefined;
+  // The file is no photo.
+  file?: boolean;
 }) {
   const parts = new Set(places.map(({ module }) => module));
   const byPart = parts.size > 1 && !parts.has(undefined);
@@ -136,11 +153,12 @@ function PlacePick({
     if (!byPart) return t(ROLE_WORD[role]);
     return role === 'single' ? (label ?? '') : `${label ?? ''} · ${t(ROLE_WORD[role])}`;
   };
+  const single = places.some(({ role }) => role === 'single');
   const legend = byPart
-    ? t('phone.capture.placeWhere')
-    : places.some(({ role }) => role === 'single')
-      ? t('phone.capture.roleWhere')
-      : t('phone.capture.roleOf');
+    ? t(file ? 'phone.capture.placeFile' : 'phone.capture.placeWhere')
+    : single
+      ? t(file ? 'phone.capture.roleWhereFile' : 'phone.capture.roleWhere')
+      : t(file ? 'phone.capture.roleOfFile' : 'phone.capture.roleOf');
   return (
     <fieldset className="cap-roles">
       <legend>{legend}</legend>
@@ -174,6 +192,8 @@ export function CaptureBody(p: CaptureBodyProps) {
     // As a change of what is there then, never of what was there at the tap.
     onText: p.onNote,
   });
+  const [moreOpen, setMoreOpen] = useState(false);
+  const fields = type ? moreFields(type) : [];
   const noteMissing = board?.noteNeeded !== undefined && p.note.trim() === '';
   const ready =
     !!type &&
@@ -230,7 +250,9 @@ export function CaptureBody(p: CaptureBodyProps) {
             >
               <span className="lb">{b.name}</span>
               {b.type ? (
-                <span className="pair">{landsStep(b.type)}</span>
+                <span className="pair">
+                  {landsStep(b.type, false, publishedDefinition(b.name))}
+                </span>
               ) : (
                 <span className="why">{whyNot(b)}</span>
               )}
@@ -263,7 +285,9 @@ export function CaptureBody(p: CaptureBodyProps) {
         ) : null}
         {p.photo ? (
           <div className="cap-photo">
-            {p.draft && p.onMarks ? (
+            {p.photo.image === false ? (
+              <Icon name="attach" className="cam" />
+            ) : p.draft && p.onMarks ? (
               <MarkThumb
                 draft={p.draft}
                 drafts={[p.draft]}
@@ -288,7 +312,9 @@ export function CaptureBody(p: CaptureBodyProps) {
             <button
               type="button"
               className="ibtn"
-              aria-label={t('phone.capture.removePhoto')}
+              aria-label={t(
+                p.photo.image === false ? 'phone.capture.removeFile' : 'phone.capture.removePhoto',
+              )}
               onClick={() => p.onPhoto(null)}
             >
               <Icon name="x" />
@@ -296,8 +322,51 @@ export function CaptureBody(p: CaptureBodyProps) {
           </div>
         ) : null}
         {p.photo && p.places && p.places.length > 1 ? (
-          <PlacePick places={p.places} place={p.place} onPlace={p.onPlace} />
+          <PlacePick
+            places={p.places}
+            place={p.place}
+            onPlace={p.onPlace}
+            file={p.photo.image === false}
+          />
         ) : null}
+        {/* The rest of the board's form, folded, and a file of any kind: what the desk's form takes. */}
+        <div className="cap-more">
+          {fields.length > 0 ? (
+            <button
+              type="button"
+              className="ghost-btn"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((o) => !o)}
+            >
+              {moreOpen ? t('intake.fewer') : t('intake.more', { count: fields.length })}
+            </button>
+          ) : null}
+          <label className="ghost-btn cap-file">
+            <input
+              type="file"
+              aria-label={p.photo ? t('phone.capture.fileAgain') : t('phone.capture.file')}
+              onChange={pickPhoto}
+            />
+            <Icon name="attach" />
+            {t('phone.capture.file')}
+          </label>
+        </div>
+        {type && moreOpen
+          ? fields.map((field) => (
+              <div key={`${board.name}:${field.name}`} className="fwrap">
+                <FieldControl
+                  id={`capture-${field.name}`}
+                  field={field}
+                  value={p.values[field.name] ?? field.default ?? ''}
+                  disabled={p.posting}
+                  onChange={(value) => p.onValue(field.name, value)}
+                  label={fieldWord(type, field.name)}
+                  word={(v) => valueWord(type, field.name, v)}
+                  hinted={false}
+                />
+              </div>
+            ))
+          : null}
         <div className="cap-acts">
           {/* Two ways in: the camera (`capture` opens it alone) and the phone's photos, for a
               screenshot or an older picture (DR2-8). Without `capture`, Chrome on Android 14 and
@@ -328,7 +397,12 @@ export function CaptureBody(p: CaptureBodyProps) {
               : type
                 ? t('phone.capture.lands', {
                     board: board.name,
-                    step: landsStep(type, p.note.trim() !== ''),
+                    step: landsStep(
+                      type,
+                      p.note.trim() !== '',
+                      publishedDefinition(board.name),
+                      p.values,
+                    ),
                   })
                 : null}
           </span>
@@ -384,6 +458,7 @@ export function CaptureSheet() {
   const [picking, setPicking] = useState(false);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
+  const [values, setValues] = useState<FormValues>({});
   // The person typed or picked something in the board's form since the sheet opened.
   const [edited, setEdited] = useState(false);
   const [photo, setPhoto] = useState<Photo>(null);
@@ -415,6 +490,7 @@ export function CaptureSheet() {
     setPicking(false);
     setTitle('');
     setNote('');
+    setValues({});
     setEdited(false);
     setPhoto(null);
     setPhotoPlace(undefined);
@@ -441,6 +517,8 @@ export function CaptureSheet() {
         ? heard
         : insertAt(left.note, left.note.length, left.note.length, heard).value,
     );
+    const kept = left.values;
+    if (kept) setValues((now) => (Object.keys(now).length === 0 ? kept : now));
     // A board asked for is the one the sheet opens on.
     if (left.board !== undefined && cap.o.board === undefined)
       setChosen((picked) => picked ?? left.board);
@@ -449,19 +527,27 @@ export function CaptureSheet() {
   // What the person types or picks is kept as it is, beside the photo.
   useEffect(() => {
     if (!cap.open || !edited || project === undefined) return;
-    if (title.trim() === '' && note.trim() === '' && chosen === undefined) clearDraft(project);
+    const filled = Object.keys(values).length > 0;
+    if (title.trim() === '' && note.trim() === '' && chosen === undefined && !filled)
+      clearDraft(project);
     else
       keepDraft(
         project,
-        { title, note, ...(chosen === undefined ? {} : { board: chosen }) },
+        {
+          title,
+          note,
+          ...(chosen === undefined ? {} : { board: chosen }),
+          ...(filled ? { values } : {}),
+        },
         'typed',
       );
-  }, [cap.open, edited, project, title, note, chosen]);
+  }, [cap.open, edited, project, title, note, chosen, values]);
 
   const pick = pickBoard(boards, { here: cap.o.board, last: lastBoard(project) });
   // A board kept that is gone, or that takes no title alone any more, is left for the usual one.
   const picked = chosen === undefined ? undefined : boards.find((b) => b.name === chosen && b.type);
   const board = picked ?? pick.board;
+  const fitted = board?.type ? fitValues(board.type, values) : values;
   const inset = useKeyboardInset(cap.open);
 
   // The title takes the focus as the sheet opens, in the same press that opened it, so the
@@ -515,7 +601,15 @@ export function CaptureSheet() {
     photoKey.current = keptKey();
     setMarking(undefined);
     setPhoto(
-      f ? { name: f.name, size: f.size, url: URL.createObjectURL(f), tooLarge: tooLarge(f) } : null,
+      f
+        ? {
+            name: f.name,
+            size: f.size,
+            url: URL.createObjectURL(f),
+            tooLarge: tooLarge(f),
+            image: f.type.startsWith('image/'),
+          }
+        : null,
     );
   };
   // The photo is kept on the device while the sheet is open, and after a save that failed, as the
@@ -568,7 +662,12 @@ export function CaptureSheet() {
     // Whatever goes wrong from here is said in the sheet, with the words kept: never a button
     // left busy with no word.
     const fail = (message: string) => {
-      keepDraft(project, { title, note, ...(chosen === undefined ? {} : { board: chosen }) });
+      keepDraft(project, {
+        title,
+        note,
+        ...(chosen === undefined ? {} : { board: chosen }),
+        ...(Object.keys(values).length > 0 ? { values } : {}),
+      });
       setPosting(false);
       setError(message);
     };
@@ -583,6 +682,12 @@ export function CaptureSheet() {
     const { fields, files } = capturePayload(type, {
       title,
       note,
+      // Only the fields of this board: what was filled for another one is not sent.
+      values: Object.fromEntries(
+        moreFields(type).flatMap(({ name }) =>
+          fitted[name] === undefined ? [] : [[name, fitted[name]]],
+        ),
+      ),
       photo: marked?.files[0] ?? file.current,
       place: photoPlace,
       marks: marked?.marks[0],
@@ -750,6 +855,11 @@ export function CaptureSheet() {
           onNote={(words) => {
             edit();
             setNote(words);
+          }}
+          values={fitted}
+          onValue={(name, value) => {
+            edit();
+            setValues((now) => ({ ...now, [name]: value }));
           }}
           onPhoto={(picked) => {
             dropAttempt(project, 'capture');

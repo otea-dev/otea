@@ -21,7 +21,11 @@ export function WorkerCopy({ board, className }: { board: string; className?: st
       type="button"
       className={className ?? 'hb-te-dismiss'}
       disabled={text === ''}
-      onClick={copy}
+      // Also on a row that opens something: the tap is the copy's alone.
+      onClick={(event) => {
+        event.stopPropagation();
+        copy();
+      }}
     >
       {copied ? t('hablar.te.worker.copied') : t('hablar.te.worker.copy')}
     </button>

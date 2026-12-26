@@ -175,6 +175,16 @@
 .tools .newb {
   margin-left: 4px;
 }
+/* A small window: the tools keep their icon and their value, and the count is read whole (each
+   button's name is still its label). */
+@media (min-width: 721px) and (max-width: 1180px) {
+  .tools {
+    gap: 12px;
+  }
+  .tool .wl {
+    display: none;
+  }
+}
 .ftoks {
   display: flex;
   flex-wrap: wrap;

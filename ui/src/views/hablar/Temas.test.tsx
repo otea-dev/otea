@@ -564,6 +564,8 @@ describe('the topic of each turn in the whole conversation', () => {
     expect(marks.map((mark) => text(mark))).toEqual(['Música del bosque']);
     expect(text(q(root, '#hb-turn-3'))).not.toContain('Música del bosque');
     expect(text(q(root, '.tm-pending'))).toBe('el tema lo pone tu asistente');
+    // Set apart from «esperando», which stands just before.
+    expect(q(root, '.tm-pending')?.previousElementSibling?.textContent).toBe('·');
 
     await press(marks[0]);
     expect(went).toEqual([{ view: 'hablar', topic: 't1' }]);

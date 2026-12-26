@@ -118,7 +118,16 @@ export const common = {
     other: '{count} agents are at work and will see it when they wait again.',
   },
   'listen.notice':
-    '{lead} No agent is listening right now: this stays here until one comes back. Ask your agent to keep listening with {command}.',
+    '{lead} No agent is listening right now: this stays here until one comes back. {next}',
+  'listen.unheardNext.assistant': 'Your assistant starts another if needed.',
+  'listen.unheardNext.asks': 'Your assistant asks you before starting another.',
+  'listen.unheardNext.you': 'Ask your agent to keep listening.',
+  // Who opens the workers, with the assistant there.
+  'listen.starts.assistant': 'Your assistant starts them when there is work.',
+  'listen.starts.asks': 'Your assistant asks you before starting them.',
+  'listen.starts.off': 'Your assistant starts none: open one yourself.',
+  'listen.starts.idle':
+    'Your assistant is not listening now, so it starts none: open one yourself.',
   'listen.working': {
     one: '{agent} is working; it will see it when it waits again.',
     other: '{count} agents are working; they will see it when they wait again.',

@@ -322,8 +322,8 @@
 /* The row of a board no worker serves says «ningún agente de trabajo conectado» and what to do: on a
    phone that is four lines, and the phrase is not cut mid-word. */
 .row .t.wk {
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
+  -webkit-line-clamp: 8;
+  line-clamp: 8;
 }
 .tt {
   background: linear-gradient(var(--rule-2), var(--rule-2)) 0 58% / 0% 1px no-repeat;
@@ -667,6 +667,49 @@
 }
 .view.narrow .row .m {
   font-size: 12px;
+  /* Whole parts go to a second line: on one, each was cut to shreds («T…», «quill cont…») and the
+     board, the round and who left it were lost. */
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+.view.narrow .row .m .bd {
+  display: inline-flex;
+  gap: 0.3em;
+  min-width: 0;
+  max-width: 100%;
+}
+.view.narrow .row .m .bd .bds {
+  margin-left: 0;
+}
+.view.narrow .row .m > .mpt {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+/* A warning says all of it, on as many lines as it takes. */
+.view.narrow .row .m .warn {
+  white-space: normal;
+}
+/* A wrapped line starts on a part's dot, so the meta reaches a dot and its gap (14 px) left of the
+   words and clips that strip, as on the phone (phone.css). */
+.view.narrow .row .m,
+.row .m:has(> .mpt[data-lines]) {
+  margin-left: -14px;
+  clip-path: inset(-4px -4px -4px 14px);
+}
+.view.narrow .row.child .m,
+.row.child .m:has(> .mpt[data-lines]) {
+  clip-path: inset(-4px -4px -4px 36px);
+}
+.view.narrow .row .m > :first-child,
+.row .m:has(> .mpt[data-lines]) > :first-child,
+.row .m:has(> .mpt[data-lines]) > .mpt[data-lines] {
+  margin-left: 14px;
+}
+.view.narrow .row .m .sep,
+.row .m:has(> .mpt[data-lines]) .sep {
+  width: 7px;
+  flex: none;
+  text-align: center;
 }
 .view.narrow .sec h2 {
   font-size: 18px;

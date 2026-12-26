@@ -25,6 +25,7 @@ export const shell = {
     one: '{count} more waiting in {where}',
     other: '{count} more waiting in {where}',
   },
+  'shell.elsewhereShort': 'elsewhere',
   'shell.agentsTitle': 'Agents',
   'shell.offline': 'No connection',
   'shell.pill.none': 'No agents',

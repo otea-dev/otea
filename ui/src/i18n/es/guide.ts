@@ -190,6 +190,16 @@ export const guide = {
   'guide.lanes.ask': '¿Qué cambia con los carriles separados?',
   'guide.lanes.when': 'Aparece en la conversación, hasta que uses el botón de los carriles.',
 
+  'guide.direct.title': 'Tu asistente puede conectarse directo',
+  'guide.direct.body':
+    'Ahora Otea puede abrir tu agente y pasarle lo que escribes: contesta al momento, sin terminal ni texto que pegar, y ves sus palabras mientras las escribe. Usa tu cuenta y tu plan.',
+  'guide.direct.tip': 'A mano sigue funcionando: nada cambia si no lo eliges.',
+  'guide.direct.points': 'tu asistente, en la barra lateral',
+  'guide.direct.ask': '¿Qué cambia si mi asistente se conecta directo?',
+  'guide.direct.when':
+    'Aparece si conectaste tu asistente a mano y en este equipo hay un agente que Otea puede abrir.',
+  'guide.direct.go': 'Elegir cómo se conecta',
+
   'guide.language.title': 'El idioma de Otea',
   'guide.language.body':
     'Otea habla el idioma de tu navegador hasta que elijas uno. Solo cambia la interfaz: tableros, pedidos y lo que escriben los agentes quedan en su idioma.',

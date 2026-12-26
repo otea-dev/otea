@@ -124,7 +124,16 @@ export const common = {
     other: '{count} agentes están trabajando y lo verán cuando vuelvan a esperar.',
   },
   'listen.notice':
-    '{lead} Ningún agente está atento ahora: esto queda aquí hasta que uno vuelva. Pídele a tu agente que siga atento con {command}.',
+    '{lead} Ningún agente está atento ahora: esto queda aquí hasta que uno vuelva. {next}',
+  'listen.unheardNext.assistant': 'Tu asistente lanza otro si hace falta.',
+  'listen.unheardNext.asks': 'Tu asistente te pregunta antes de lanzar otro.',
+  'listen.unheardNext.you': 'Pídele a tu agente que siga atento.',
+  // Quién abre los agentes de trabajo, con tu asistente presente.
+  'listen.starts.assistant': 'Tu asistente los lanza cuando hay tareas.',
+  'listen.starts.asks': 'Tu asistente te pregunta antes de lanzarlos.',
+  'listen.starts.off': 'Tu asistente no lanza ninguno: abre uno tú.',
+  'listen.starts.idle':
+    'Tu asistente no está escuchando ahora, así que no lanza ninguno: abre uno tú.',
   'listen.working': {
     one: '{agent} está trabajando; lo verá cuando vuelva a esperar.',
     other: '{count} agentes están trabajando; lo verán cuando vuelvan a esperar.',

@@ -53,6 +53,7 @@ const ALL = [
   'editor-reads',
   'editor',
   'lanes',
+  'direct',
 ];
 const ONLY = new Set(arg('only', `${ALL.join(',')},ask,follow,page,never,tour`).split(','));
 
@@ -69,6 +70,7 @@ const DESK_ONLY = [
   'editor-card',
   'editor-reads',
   'editor',
+  'direct',
 ];
 const seenWithout = (id) => ALL.filter((x) => x !== id);
 const CASES = Object.fromEntries(
@@ -109,6 +111,7 @@ const LIGHTS = {
   'editor-reads': { desk: ['editor-reads'], phone: [] },
   editor: { desk: ['try', 'publish'], phone: [] },
   lanes: { desk: ['lanes-switch'], phone: ['lanes-switch'] },
+  direct: { desk: ['assistant-row'], phone: [] },
 };
 
 const fails = [];

@@ -179,7 +179,7 @@ describe('reviewing an item on the phone', () => {
     setLanguage('es');
     const html = render();
     const at = (s: string) => html.indexOf(s);
-    expect(html).toContain('Lo que entregó');
+    expect(html).toContain('Lo que se entregó');
     expect(html).toContain('Ya cruzan.');
     expect(html).not.toContain('Lo probé.');
     // The one count the desk gives: this round's files, then all of them.
@@ -279,6 +279,22 @@ describe('reviewing an item on the phone', () => {
     expect(html).not.toContain('cerrar como');
   });
 
+  // The camera that takes the photos is the phone's: they could only be attached from the computer.
+  it('attaches from the camera or from a file', () => {
+    setLanguage('es');
+    const inputs = render().match(/<input[^>]*type="file"[^>]*>/g) ?? [];
+    expect(inputs.filter((input) => input.includes('capture="environment"'))).toHaveLength(1);
+    expect(inputs.filter((input) => input.includes('multiple'))).toHaveLength(1);
+  });
+
+  // A review you no longer expect yourself to close could only be marked from the computer.
+  it('offers, at the page’s end, to mark that it waits on someone else', () => {
+    setLanguage('es');
+    const html = render();
+    const end = html.slice(html.indexOf('class="p-last"'), html.indexOf('class="p-dock"'));
+    expect(end).toContain('data-wait-on');
+  });
+
   it('says beside Aprobar how many attachments are still unopened, without holding the move', () => {
     setLanguage('es');
     const dock = render().slice(render().indexOf('class="p-dock"'));
@@ -373,7 +389,7 @@ describe('reviewing an item on the phone', () => {
         description: '## Problema\nLos **lobos** se quedan.\n\n| A | B |\n|---|---|',
       },
     });
-    const fold = html.slice(html.indexOf('Lo pedido'));
+    const fold = html.slice(html.indexOf('Lo que se pidió'));
     const summary = /class="s">([^<]*)</.exec(fold)?.[1];
     expect(summary).toBe('Los lobos se quedan.');
   });

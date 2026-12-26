@@ -374,6 +374,12 @@ export const surfaces = {
   'connect.appearsAssistant':
     'Cuando tu asistente empiece, te responderá en Asistente, en uno o dos minutos. Si algo no se conecta, Otea te avisa ahí.',
   'connect.done': 'Hecho',
+  // Con tu asistente para lanzarlos, no hay que pegar nada: hacerlo a mano queda plegado.
+  'connect.starts.assistant':
+    'Tu asistente los lanza cuando hay tareas y te lo cuenta en el chat. No tienes que pegar nada.',
+  'connect.starts.asks':
+    'Tu asistente te pregunta antes de lanzarlos, con un toque. No tienes que pegar nada.',
+  'connect.byHand': 'Conectar uno a mano',
   // Behind «Detalles técnicos»: for the agent, and for whoever wants to know what it does.
   'connect.tech.summary': 'Detalles técnicos',
   'connect.tech.instruction': 'La instrucción completa, tal como la lee el agente:',
@@ -501,7 +507,6 @@ export const surfaces = {
   'triage.stampTo': 'a {state}',
   'triage.blocked': '{state} espera: {note}',
   'triage.cantApprove': 'Aún no se puede aprobar: {why}.',
-  'triage.delivered': 'Lo que entrega',
   'triage.alsoFiles': 'También: {list}',
   'triage.changes': 'Qué cambió',
   'triage.pileApproved': 'Aprobados',
@@ -533,15 +538,8 @@ export const surfaces = {
     'Lo que te toca en cada proyecto de este equipo. Solo vive aquí {name}; otro proyecto empieza con {init} en su repo.',
   'projects.openNow': 'abierto ahora',
   'projects.emptyHere': 'Nada te espera aquí.',
-  'projects.act.revisiones': 'Revisar',
-  'projects.act.preguntas': 'Responder',
-  'projects.act.propios': 'Tu paso',
-  'projects.act.atasco': 'Retomar o reasignar',
-  'projects.sub.hands': 'entrega {agent}',
-  'projects.sub.asks': 'pregunta {agent}',
   'projects.row.asks': 'te pregunta {agent}',
   'projects.row.review': 'para revisar',
-  'projects.sub.holds': 'lo tiene {agent}',
   'lan.dialogLead': 'Escanéalo con el teléfono en la misma red. Cada código dura 10 minutos.',
   'lan.dialogLeadTailscale':
     'Escanéalo con el teléfono con sesión en Tailscale. Cada código dura 10 minutos.',

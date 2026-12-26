@@ -237,12 +237,25 @@ export const hablar = {
     one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Abre una sesión y pega en ella el texto del agente.`,
     other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Abre una sesión y pega en ella el texto del agente.`,
   },
-  // Con tu asistente escuchando: él lanza a los agentes de trabajo, así que no te pide pegar nada
-  // salvo que no llegue (rc18 t05 F8).
+  // Con tu asistente presente y con permiso: los agentes de trabajo los lanza él, así que no se
+  // pide pegar nada (el texto queda al lado, para hacerlo a mano).
   'hablar.te.k.workerAssistant': 'tu asistente lo atiende',
+  'hablar.te.k.workerAsks': 'tu asistente te pregunta',
   'hablar.te.worker.assistant': {
-    one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente está escuchando y lanza a los agentes; si no llega ninguno, abre una sesión y pega en ella el texto del agente.`,
-    other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente está escuchando y lanza a los agentes; si no llega ninguno, abre una sesión y pega en ella el texto del agente.`,
+    one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente los lanza cuando hay tareas: no tienes que pegar nada.`,
+    other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente los lanza cuando hay tareas: no tienes que pegar nada.`,
+  },
+  'hablar.te.worker.asks': {
+    one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente te pregunta antes de lanzarlos: no tienes que pegar nada.`,
+    other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente te pregunta antes de lanzarlos: no tienes que pegar nada.`,
+  },
+  'hablar.te.worker.idle': {
+    one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente no está escuchando ahora: abre una sesión y pega en ella el texto del agente.`,
+    other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente no está escuchando ahora: abre una sesión y pega en ella el texto del agente.`,
+  },
+  'hablar.te.worker.off': {
+    one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente no lanza ninguno: abre una sesión y pega en ella el texto del agente.`,
+    other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente no lanza ninguno: abre una sesión y pega en ella el texto del agente.`,
   },
   'hablar.te.worker.copy': 'Copiar el texto del agente',
   'hablar.te.worker.copied': 'Copiado',
@@ -289,7 +302,7 @@ export const hablar = {
   'bandeja.queues': 'Tu equipo no responde: la nota queda en cola y se envía cuando vuelva.',
   'bandeja.lands': 'Llega a las Notas de este proyecto; tu asistente lo convierte en ítem.',
   'bandeja.landsAlone':
-    'Llega a las Notas de este proyecto. Todavía no hay asistente: un refinador la tomará cuando haya uno trabajando.',
+    'Llega a las Notas de este proyecto. Todavía no hay asistente: un agente la ordenará cuando haya uno conectado.',
   'bandeja.failed': 'No se anotó ({message}). Inténtalo de nuevo.',
   'bandeja.title': 'Notas',
   'bandeja.dek': 'Lo que anotaste y cómo va',
@@ -300,7 +313,7 @@ export const hablar = {
   'bandeja.onlyFiles': 'Solo archivos',
   'bandeja.files': { one: '{count} archivo', other: '{count} archivos' },
   'bandeja.st.waiting': 'esperando a tu asistente',
-  'bandeja.st.waitingRefiner': 'esperando al refinador',
+  'bandeja.st.waitingRefiner': 'esperando un agente',
   'bandeja.st.refining': 'refinando · {agent}',
   'bandeja.st.asking': 'te pregunta',
   'bandeja.st.filed': 'archivada como {item}',

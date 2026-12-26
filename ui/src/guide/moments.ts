@@ -83,6 +83,9 @@ export type GuideFacts = {
   desktopApp: boolean;
   // The lanes of the conversation stand together on a device that never pressed the button.
   lanesNews: boolean;
+  // The assistant is connected by hand, the person never chose how, and this computer holds an
+  // agent Otea could open for them (`directCandidate`, and the harnesses read).
+  directOffer: boolean;
   // Otea's data passed a gigabyte, on the desk that may change the setting.
   dataBig: boolean;
   // The browser's tag Otea took its language from on this device, while there is something to tell.
@@ -363,7 +366,28 @@ export const MOMENTS: readonly Moment[] = [
     where: () => ({ route: { view: 'hablar' } }),
     asks: true,
   },
+  {
+    id: 'direct',
+    group: 'news',
+    desk: true,
+    // The assistant's own place in the sidebar, where its state shows.
+    lights: { desk: ['assistant-row'], phone: [] },
+    due: (f) => f.directOffer,
+    where: (f) => (f.directOffer ? { here: true } : null),
+    asks: true,
+  },
 ];
+
+// Whether this person could be offered the direct way: the signed-in desk, an assistant of theirs
+// connected by hand, a choice they never made, and no other Otea holding it. The last part, an agent
+// on this computer that Otea can open, is read from the server (guide/use-direct.ts).
+export const directCandidate = (app: App): boolean =>
+  !app.phone &&
+  app.session.canConfigure &&
+  app.assistant != null &&
+  app.assistantLink?.mode === 'manual' &&
+  !app.assistantLink.chosen &&
+  !app.assistantLink.elsewhere;
 
 // The moments of the list, each with its entry here (the list of the core is the one that says which
 // exist; a moment with no entry here would be told by no desk).
@@ -401,6 +425,8 @@ export function factsOf(
   app: App,
   boards: readonly BoardSummary[] = [],
   window: { trayClosed: boolean; desktopApp: boolean } = { trayClosed: false, desktopApp: false },
+  // An agent Otea could open is on this computer (only read for a candidate).
+  openable = false,
 ): GuideFacts {
   const open =
     app.route.item === undefined ? undefined : app.all.find((i) => i.id === app.route.item);
@@ -478,6 +504,7 @@ export function factsOf(
     trayClosed: window.trayClosed,
     desktopApp: window.desktopApp,
     lanesNews: lanesNewsHere(app.guide?.updated === true),
+    directOffer: openable && directCandidate(app),
     dataBig: app.guide?.big === true && app.session.canConfigure && !app.phone,
     languageTag: autoLanguageTag(),
     startDone:

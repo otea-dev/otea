@@ -73,7 +73,10 @@ describe('the topbar', () => {
     // In the project's button, beside its name, and nowhere else: the bar holds no line of its own,
     // where a notice rises.
     const button = /<button[^>]*class="pill"[\s\S]*?<\/button>/.exec(html)?.[0] ?? '';
-    expect(button).toMatch(/class="pelse"[^>]*>3</);
+    // Said as the others', never a bare number beside this project's name.
+    expect(button.replace(/<!-- -->/g, '')).toMatch(
+      /class="pelse"[^>]*>\+3<span class="pelse-w"> en otros</,
+    );
     expect(button).toMatch(/aria-label="[^"]*3 más te esperan en 2 proyectos/);
     expect(html.replace(button, '')).not.toContain('más te esperan');
     expect(topbar({ projects: [overview({ id: 'hm', current: true })] })).not.toContain(
@@ -90,7 +93,7 @@ describe('the topbar', () => {
       overview({ id: 'a', waiting: waiting(2) }),
     ];
     const html = topbar({ projects, phone: true });
-    expect(html).toMatch(/class="pelse"[^>]*>2</);
+    expect(html.replace(/<!-- -->/g, '')).toMatch(/class="pelse"[^>]*>\+2</);
     expect(html).toContain('2 más te esperan en 1 proyecto');
     expect(
       topbar({ projects: [overview({ id: 'hm', current: true })], phone: true }),
@@ -415,6 +418,12 @@ describe('the agents menu', () => {
     expect(none('ask')).toContain('Tu asistente te pregunta antes de lanzarlos.');
     expect(none('no')).toContain('Tu asistente no lanza ninguno: los abres tú.');
     expect(agentsMenu([])).toContain('Todavía no hay agentes conectados.');
+    // Where it starts them, connecting one is the second way, and says so.
+    for (const mode of ['yes', 'ask'] as const) {
+      expect(none(mode)).toContain('>Conectar uno a mano</button>');
+    }
+    expect(none('no')).toContain('>Conectar otro</button>');
+    expect(agentsMenu([])).toContain('>Conectar otro</button>');
   });
 
   it('says at the foot how many may work at once, changed only by who may', () => {
@@ -427,6 +436,15 @@ describe('the agents menu', () => {
     // It launches none: no maximum to speak of. And none is said before the server says.
     expect(foot({ limit: { mode: 'no', max: 3 } })).not.toContain('a la vez');
     expect(foot({})).not.toContain('a la vez');
+  });
+
+  // Connected by hand and out of its wait, the assistant starts nobody: the menu does not say it
+  // will, and offers connecting one as the way there is.
+  it('promises no agent from an assistant that does not listen', () => {
+    const html = agentsMenu([], { assistant: 'connected', starter: 'idle' });
+
+    expect(html).toContain('Your assistant is not listening now, so it starts none');
+    expect(html).not.toContain('Connect one by hand');
   });
 
   // P5-F12: an agent that handed off and is not in otea wait is connected, a calm state; its row

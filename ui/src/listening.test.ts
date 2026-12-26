@@ -13,6 +13,7 @@ import {
   unheardLead,
   unheardWords,
   waitingForAnAgent,
+  whoStarts,
   workingAgents,
 } from './listening.ts';
 import type { Agent } from './presence.ts';
@@ -31,6 +32,42 @@ const agent = (name: string, o: Partial<Agent> = {}): Agent => ({
 
 const item = (o: Partial<Item> = {}): Item =>
   fixture({ id: 'TASK-1', turn: 'agent', lease: null, ...o });
+
+// The one judgement every surface that offers the worker's text reads.
+describe('who starts the workers', () => {
+  const app = (state: 'listening' | 'connected' | 'offline', mode?: 'yes' | 'ask' | 'no') => ({
+    assistant: { name: 'quill', state } as never,
+    ...(mode ? { agentsLimit: { mode, max: null } } : {}),
+  });
+
+  it('is the assistant while it is here and the project lets it, else the person', () => {
+    expect(whoStarts(app('listening', 'yes'))).toBe('assistant');
+    // Held by Otea, one that rests is started by the next thing for it; no setting reads as yes.
+    expect(
+      whoStarts({ ...app('connected'), assistantLink: { mode: 'direct', chosen: true } }),
+    ).toBe('assistant');
+    expect(whoStarts(app('listening', 'ask'))).toBe('asks');
+    expect(whoStarts(app('listening', 'no'))).toBe('off');
+    expect(whoStarts(app('offline', 'yes'))).toBe('you');
+    expect(whoStarts({ assistant: null })).toBe('you');
+    // What was read of a computer nobody reaches is not news.
+    expect(whoStarts({ ...app('listening'), pcLost: true })).toBe('you');
+  });
+
+  // Connected by hand and out of its wait, idle in its chat, it hears nothing for half an hour and
+  // more: it starts nobody until it listens or acts again.
+  it('takes one connected by hand only while it listens or acts', () => {
+    const manual = { assistantLink: { mode: 'manual' as const, chosen: true } };
+    const acting = { assistant: { name: 'quill', state: 'connected', acting: true } as never };
+
+    expect(whoStarts({ ...app('connected'), ...manual })).toBe('idle');
+    // Nothing read of the link yet promises nothing.
+    expect(whoStarts(app('connected'))).toBe('idle');
+    expect(whoStarts({ ...manual, ...acting })).toBe('assistant');
+    expect(whoStarts({ ...app('listening'), ...manual })).toBe('assistant');
+    expect(whoStarts({ ...app('connected', 'no'), ...manual })).toBe('off');
+  });
+});
 
 describe('anyoneWaits', () => {
   it('is true once one agent waits in otea wait', () => {
@@ -311,10 +348,11 @@ describe('hearing', () => {
     expect(unheardWords([], true, [], undefined, 'Motor').text).toBe(
       'abre un agente en el tablero Motor',
     );
-    // With the assistant there it launches the worker: no instruction to the person.
+    // With the assistant there the board is kept too: where it starts none, the person opens one.
     expect(hearing([], [], NOW, 'Motor', 'listening')).toEqual({
       kind: 'nobody',
       assistant: 'listening',
+      board: 'Motor',
     });
     setLanguage('en');
   });

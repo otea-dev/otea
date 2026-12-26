@@ -45,6 +45,7 @@ vi.mock('./board-studio/home/boards-store.ts', () => ({
   boardsOf: () => studio.boards,
   boardOfCollection: (boards: { collection: string }[], name: string) =>
     boards.find((each) => each.collection === name),
+  publishedDefinition: () => undefined,
 }));
 
 const board = {

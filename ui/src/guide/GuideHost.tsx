@@ -17,6 +17,7 @@ import { GuideAsk } from './GuideAsk.tsx';
 import { type Closing, GuideLayer, otherLanguage } from './GuideLayer.tsx';
 import { canBeDue, factsOf, type GuideFacts, type Moment, momentOf } from './moments.ts';
 import { TrayPicture } from './TrayPicture.tsx';
+import { useOpenableAgent } from './use-direct.ts';
 import { useWindowFacts } from './window.ts';
 import { type AgentsPlace, type PhoneSaid, wordsOf } from './words.ts';
 
@@ -94,9 +95,13 @@ export function GuideHost() {
   appRef.current = app;
   const boards = boardsOf(useBoards(app.version));
   const win = useWindowFacts();
+  const openable = useOpenableAgent(
+    app,
+    app.guide?.on === true && !app.guide.seen.some((s) => s.id === 'direct'),
+  );
   const away = usePhoneNoteAway().first;
-  const ctx = useRef({ boards, win, away });
-  ctx.current = { boards, win, away };
+  const ctx = useRef({ boards, win, away, openable });
+  ctx.current = { boards, win, away, openable };
   const [shown, setShown] = useState<Shown | null>(null);
   const shownRef = useRef<Shown | null>(null);
   shownRef.current = shown;
@@ -115,7 +120,7 @@ export function GuideHost() {
   );
 
   const facts = useCallback(
-    (a: App): GuideFacts => factsOf(a, ctx.current.boards, ctx.current.win),
+    (a: App): GuideFacts => factsOf(a, ctx.current.boards, ctx.current.win, ctx.current.openable),
     [],
   );
 
@@ -169,8 +174,11 @@ export function GuideHost() {
     guide?.on === true &&
     GUIDE_IDS.some((id) => !guide.seen.some((s) => s.id === id) && canBeDue(momentOf(id), place));
   // And then once for what the page has now, not at each render of its own.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `boards` and `win` are read through `facts`
-  const current = useMemo(() => (open ? facts(app) : undefined), [open, app, facts, boards, win]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `boards`, `win` and `openable` are read through `facts`
+  const current = useMemo(
+    () => (open ? facts(app) : undefined),
+    [open, app, facts, boards, win, openable],
+  );
   // Whether to keep looking at the page. What only the page itself says (the editor's changes are
   // read from its button) may appear after this render, so in the editor the page is looked at; the
   // look itself reads the page as it is.
@@ -308,8 +316,8 @@ export function GuideHost() {
       }
     } else if (why === 'swap') chooseLanguageSetting(otherLanguage());
     else if (why === 'pair') a.go({ view: 'lan' });
-    else if (why === 'space') {
-      focusSettings('disk');
+    else if (why === 'space' || why === 'direct') {
+      focusSettings(why === 'space' ? 'disk' : 'assistant');
       a.go({ view: 'settings' });
     } else if (why === 'see' || why === 'back') a.go({ view: 'guide' });
     if (why === 'back' && guideReturn.peek() === undefined)

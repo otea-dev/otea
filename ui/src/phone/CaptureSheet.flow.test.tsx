@@ -11,6 +11,7 @@ vi.mock('../board-studio/home/boards-store.ts', () => ({
   useBoards: () => ({ status: 'ready', boards: [] }),
   boardsOf: () => [],
   boardOfCollection: () => undefined,
+  publishedDefinition: () => undefined,
 }));
 
 // P7-F5 and its review: the words of a save that failed come back when the sheet opens again, and
@@ -98,6 +99,66 @@ async function openSheet() {
   openCapture({ mode: 'board' });
   await settle();
 }
+
+const boardWith = (name: string, choices: string[]) =>
+  ({
+    ...pedidos,
+    name,
+    types: [
+      {
+        ...type,
+        fields: [title, { name: 'area', module: 'enum', values: choices }],
+        layout: { ...LAYOUT, intake: [{ field: 'area' }] },
+      },
+    ],
+  }) as CollectionView;
+
+describe('the capture sheet across boards', () => {
+  // The field's name is all two boards share: a choice picked for one would be sent to the other,
+  // hidden in the closed «More fields».
+  it('does not send a choice the other board does not have', async () => {
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', async (_: unknown, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        const { body } = init;
+        sent.push(
+          body instanceof FormData ? JSON.stringify([...body.entries()]) : String(body ?? ''),
+        );
+      }
+      return new Response(JSON.stringify({ id: 'B-1' }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const collections = [boardWith('Alfa', ['api']), boardWith('Beta', ['web'])];
+    const view = mount(
+      <AppTestProvider
+        value={{
+          ...app,
+          collections,
+          collectionOf: (name) => collections.find((c) => c.name === name),
+        }}
+      >
+        <CaptureSheet />
+      </AppTestProvider>,
+    );
+    await openSheet();
+    const button = (label: string | RegExp) =>
+      [...document.querySelectorAll('button')].find((each) =>
+        typeof label === 'string' ? each.textContent === label : label.test(each.textContent ?? ''),
+      );
+    await typeInto(field(), 'Una');
+    await press(button(/more field/i));
+    await press(button('api'));
+    await press(document.querySelector('.boardpick'));
+    await press(button(/^Beta/));
+    await press(save());
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toContain('api');
+    view.unmount();
+  });
+});
 
 describe('the capture sheet after a failed save', () => {
   it('brings the words back when opened again, and never after a save that went through', async () => {

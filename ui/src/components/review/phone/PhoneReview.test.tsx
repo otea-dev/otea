@@ -955,7 +955,7 @@ describe('notes on a phone', () => {
   it('keeps the two ways in their places with no computer, and neither can be pressed', async () => {
     await open({ offline: true, decide: undefined, judges: true });
     expect(button('Aprobar')?.disabled).toBe(true);
-    expect(button('Devolver')?.disabled).toBe(true);
+    expect(button('Devolver…')?.disabled).toBe(true);
   });
 
   it('sends the queued note before the send-back, which names the hand-off it read', async () => {
@@ -1298,7 +1298,7 @@ describe('a question typed and not sent', () => {
       } as never);
     });
     await open();
-    expect(button(/^Devolver/)?.textContent).toBe('Devolver');
+    expect(button(/^Devolver/)?.textContent).toBe('Devolver…');
     expect(says()).toContain('1 pregunta sin enviar.');
 
     await openBox();

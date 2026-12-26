@@ -199,11 +199,18 @@ export function Pop({
     }
   }, [open, mounted]);
 
-  // A menu moves by its arrows, Home and End.
+  // A menu moves by its arrows, Home and End. Tab leaves it: it closes, and the browser moves on
+  // from its button.
   useEffect(() => {
     const node = el.current;
     if (!mounted || role !== 'menu' || !node) return;
-    const key = (event: KeyboardEvent) => onMenuKey(node, event);
+    const key = (event: KeyboardEvent) => {
+      const on = (event.target as HTMLElement).getAttribute('role');
+      if (event.key === 'Tab' && on?.startsWith('menuitem')) {
+        closeRef.current();
+        trigger.current?.focus({ preventScroll: true });
+      } else onMenuKey(node, event);
+    };
     node.addEventListener('keydown', key);
     return () => node.removeEventListener('keydown', key);
   }, [mounted, role]);
@@ -242,7 +249,8 @@ export function Pop({
     [],
   );
 
-  useEscape(open, 'pop', () => {
+  // One opened from inside a dialog stands over it, so Escape is its own first.
+  useEscape(open, anchor?.closest('[role="dialog"]') ? 'dialog' : 'pop', () => {
     closeRef.current();
     if (focusIn) anchor?.focus({ preventScroll: true });
   });

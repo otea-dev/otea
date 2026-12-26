@@ -564,7 +564,8 @@ function NoneThisRound({ entry, files }: { entry: LayoutEntry; files: readonly E
 // The person adds a file to the item as it stands (ONB-18): a screenshot of what is wrong before a
 // send-back, a log to go with a note. On a board it stays with the item, outside the parts the
 // agents hand; the agent sees it in show among the other files.
-export function AttachFile({ id }: { id: string }) {
+// `camera`: the phone's second button, which opens the camera straight away.
+export function AttachFile({ id, camera = false }: { id: string; camera?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const send = (list: FileList | null) => {
     const files = [...(list ?? [])];
@@ -587,12 +588,12 @@ export function AttachFile({ id }: { id: string }) {
   return (
     <>
       <Button size="sm" variant="text" className="ev-attach" onClick={() => input.current?.click()}>
-        {t('sheet.attach')}
+        {t(camera ? 'phone.capture.photo' : 'sheet.attach')}
       </Button>
       <input
         ref={input}
         type="file"
-        multiple
+        {...(camera ? { accept: 'image/*', capture: 'environment' as const } : { multiple: true })}
         hidden
         onChange={(event) => send(event.currentTarget.files)}
       />

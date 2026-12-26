@@ -9,7 +9,7 @@ import { waitedText } from '../../derive/when.ts';
 import { language, t, tx } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { toast } from '../../kit/index.ts';
-import { assistantHereNow } from '../../listening.ts';
+import { assistantStarts, type Starter, whoStarts } from '../../listening.ts';
 import {
   cardsIn,
   counted,
@@ -146,11 +146,12 @@ export const PHONE_ROWS = 2;
 export function rowText(
   entry: PendingEntry,
   among: readonly PendingEntry[] = [],
-  // The assistant listens: it launches the workers, so the row does not ask for a paste first.
-  assistantListens = false,
+  // Who starts the workers (listening.ts `whoStarts`): with the assistant to start them, the row does
+  // not ask for a paste.
+  starter: Starter = 'you',
 ): string {
   if (entry.kind === 'worker') {
-    return t(assistantListens ? 'hablar.te.worker.assistant' : 'hablar.te.worker', {
+    return t(starter === 'you' ? 'hablar.te.worker' : `hablar.te.worker.${starter}`, {
       count: entry.items?.length ?? 1,
       board: entry.title,
     });
@@ -199,7 +200,9 @@ function TeRows({
   cards: ReadonlyMap<string, PendingEntry>;
 }) {
   const app = useApp();
-  const listens = assistantHereNow(app) === 'listening';
+  const starter = whoStarts(app);
+  // Where the assistant starts them there is nothing to paste, so nothing to copy.
+  const offersCopy = workerCopy && !assistantStarts(starter);
   const [all, setAll] = useState(false);
   const { entries, blocks } = pending;
   const shown = all ? entries : entries.slice(0, SHOWN_ROWS);
@@ -225,7 +228,7 @@ function TeRows({
             // A row with a button at its end (set a notice aside, copy the worker text) keeps it on
             // the row's own line.
             data-dismissable={
-              entry.signal === undefined && !(entry.kind === 'worker' && workerCopy)
+              entry.signal === undefined && !(entry.kind === 'worker' && offersCopy)
                 ? undefined
                 : ''
             }
@@ -238,22 +241,24 @@ function TeRows({
             >
               <span className="hb-te-ref">{refOf(entry)}</span>
               <span className="hb-te-t">
-                <Ticked text={rowText(entry, entries, listens)} />
+                <Ticked text={rowText(entry, entries, starter)} />
               </span>
               <time className="hb-te-age" dateTime={entry.since ?? undefined}>
                 {waitedText(entry.since, app.now)}
               </time>
               <span className="hb-te-k">
                 {t(
-                  entry.kind === 'worker' && listens
-                    ? 'hablar.te.k.workerAssistant'
+                  entry.kind === 'worker' && assistantStarts(starter)
+                    ? starter === 'asks'
+                      ? 'hablar.te.k.workerAsks'
+                      : 'hablar.te.k.workerAssistant'
                     : `hablar.te.k.${entry.kind}`,
                   { agent: entry.by === undefined ? '' : calledBy(entry.by, app) },
                 )}
                 {card?.card ? ` · ${t(`toca.card.${card.card}` as 'toca.card.drop')}` : ''}
               </span>
             </button>
-            {entry.kind === 'worker' && workerCopy ? <WorkerCopy board={entry.ref} /> : null}
+            {entry.kind === 'worker' && offersCopy ? <WorkerCopy board={entry.ref} /> : null}
             {entry.kind === 'escalation' && entry.signal !== undefined ? (
               <button
                 type="button"
