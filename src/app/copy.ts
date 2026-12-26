@@ -474,6 +474,8 @@ export type CopyIn = {
   title: string;
   base: string;
   prefix: string;
+  // The branch the item names already: where it exists, the copy is made on it, with its work.
+  named?: string;
   // The accepted set-up command and a way to run it in the copy (undefined: none accepted).
   setup?: (tree: string) => Promise<{ ok: boolean; output: string }>;
   // The accepted set-up command itself (what the agent is told to run when Otea could not).
@@ -492,6 +494,8 @@ export type CopyOut =
       baseCommit: string;
       // The copy was there already (a second round): nothing was made again.
       kept: boolean;
+      // Made on the branch the item named, not on a new one from the base.
+      named?: true;
       deps: Deps;
       lines: string[];
     }
@@ -522,6 +526,30 @@ async function worktreeAt(
   return undefined;
 }
 
+// The branch the item names, where it exists: here, or only on origin (`from`, to make it from).
+// Undefined when there is none to keep: the base, no branch name, or one that nobody made.
+async function existingBranch(
+  checkout: string,
+  named: string,
+  base: string,
+): Promise<{ branch: string; from?: string } | { why: string } | undefined> {
+  if (named === '' || named === base || named.startsWith('-')) return undefined;
+  const valid = await git(checkout, ['check-ref-format', '--branch', named]);
+  if (!valid.started) return { why: `git did not answer (${valid.error ?? 'it did not start'})` };
+  if (valid.code !== 0) return undefined;
+  const has = (ref: string) => git(checkout, ['rev-parse', '--verify', '--quiet', ref]);
+  const local = await has(`refs/heads/${named}`);
+  if (!local.started || (local.code !== 0 && local.code !== 1))
+    return { why: `git did not answer whether ${named} is a branch here` };
+  if (local.code === 0) return { branch: named };
+  const remotes = await git(checkout, ['remote']);
+  if (!remotes.started || !remotes.output.split('\n').includes('origin')) return undefined;
+  // A fetch that fails leaves what was last seen of it.
+  await git(checkout, ['fetch', '--quiet', 'origin', named], FETCH_MS, true);
+  const from = `refs/remotes/origin/${named}`;
+  return (await has(from)).code === 0 ? { branch: named, from } : undefined;
+}
+
 // Makes the copy of `id`: the worktree, its branch from the base as it is on the remote when there is
 // one, and its dependencies. It stops, saying why, on anything it did not expect.
 export async function makeCopy(input: CopyIn): Promise<CopyOut> {
@@ -542,6 +570,7 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
   let branch: string;
   let baseCommit: string;
   let kept = false;
+  let own = false;
   if (exists !== undefined) {
     // A second claim of an item (sent back for another round): its copy is the one it has.
     if (exists.isSymbolicLink() || !exists.isDirectory())
@@ -582,21 +611,31 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
         `The base ${base} is not a branch of this repository (git: ${first(resolved.output || resolved.error || 'no answer')}), so Otea made no copy.`,
       );
     baseCommit = resolved.output.trim();
-    const named = await branchFor(checkout, { prefix, id, title, base });
-    if ('why' in named) return refused(`Otea made no copy: ${named.why}.`);
-    branch = named.branch;
+    // Work that stands on a branch already stays where it is: a new one would leave it behind.
+    const theirs = await existingBranch(checkout, input.named ?? '', base);
+    if (theirs !== undefined && 'why' in theirs)
+      return refused(`Otea made no copy: ${theirs.why}.`);
+    const chosen = theirs ?? (await branchFor(checkout, { prefix, id, title, base }));
+    if ('why' in chosen) return refused(`Otea made no copy: ${chosen.why}.`);
+    branch = chosen.branch;
+    let from: string | undefined = baseCommit;
+    if (theirs !== undefined) {
+      own = true;
+      from = theirs.from;
+      // What the diff is measured from: where the branch left the base.
+      const fork = await git(checkout, ['merge-base', baseCommit, theirs.from ?? branch]);
+      if (fork.started && fork.code === 0) baseCommit = fork.output.trim();
+    }
     mkdirSync(join(checkout, '.otea', 'worktrees'), { recursive: true });
     keepOutOfGit(checkout);
     const added = await git(checkout, [
       'worktree',
       'add',
       '-q',
-      '--no-track',
-      '-b',
-      branch,
+      ...(from === undefined ? [] : ['--no-track', '-b', branch]),
       '--',
       tree,
-      baseCommit,
+      from ?? branch,
     ]);
     if (!added.started || added.code !== 0)
       return refused(
@@ -646,6 +685,7 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
     base,
     baseCommit,
     kept,
+    ...(own ? { named: true as const } : {}),
     deps,
     lines,
   };
