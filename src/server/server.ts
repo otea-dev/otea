@@ -68,6 +68,7 @@ import { presentMarks } from '../app/evidence-marks.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
 import { clearStaging, sha256Of } from '../app/file-content.ts';
 import { firstOpen } from '../app/first-open.ts';
+import { protectedBases } from '../app/gates.ts';
 import {
   answerGuideQuestion,
   claimGuideQuestion,
@@ -2425,6 +2426,7 @@ export function createServer(
         }
       },
       paperworkOf(project) === 'otea',
+      () => protectedBases(project),
     ).catch(() => undefined);
     const live = { feed, streams, notifier, looked, assistant, held };
     const projectApp = new Hono<OteaEnv>().basePath(`/p/${id}`);
