@@ -66,6 +66,8 @@ function liveDefinition(): BoardDefinition {
   def.split = { board: 'same', always: false };
   return def;
 }
+// How many times the pairing dialog was read (scene lan-paired).
+let lanReads = 0;
 let liveDef = liveDefinition();
 let livePreset = compileBoard('b-cambios', 1, liveDef);
 let liveTypes = typeViews(livePreset.types) as unknown as TypeView[];
@@ -444,6 +446,11 @@ export function scene(name: string, phone: boolean, n = 0): void {
   if (name === 'toca-rows') {
     scene('toca', phone, n);
     set({ ...liveScene('toca-rows') });
+    return;
+  }
+  if (name === 'lan-paired') {
+    scene('toca', phone, n);
+    set({ route: { view: 'lan' } });
     return;
   }
   if (name === 'toca-asked') {
@@ -2278,6 +2285,17 @@ export function installFetch(): void {
     }
     if (method === 'POST' && /\/unanswer$/.test(path)) return json({});
     if (method === 'POST' && path.includes('/api/guide/')) return guideAnswer(path, init);
+    // The pairing dialog (scene lan-paired): a phone pairs after it opened.
+    if (path.includes('/api/lan'))
+      return json({
+        enabled: true,
+        transport: 'lan',
+        urls: ['http://192.168.1.4:4400'],
+        devices:
+          ++lanReads > 1
+            ? [{ id: 'd1', name: 'Pixel de Ana', pairedAt: ago(0), lastSeenAt: null, hint: 'a1' }]
+            : [],
+      });
     // the project's first note, answered (chat-check.mjs)
     if (method === 'POST' && path.endsWith('/project/paperwork')) firstNote = false;
     if (method !== 'GET') return json({});

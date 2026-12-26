@@ -546,6 +546,7 @@ export const surfaces = {
   'lan.beforeScan':
     'Antes de escanear: abre Tailscale en el teléfono y comprueba que está conectado.',
   'lan.done': 'Hecho',
+  'lan.paired': 'Listo: {name} quedó emparejado.',
   'lan.revoked': 'revocado ahora',
   'settings.kicker': 'Proyecto',
   'settings.display': 'Configuración',

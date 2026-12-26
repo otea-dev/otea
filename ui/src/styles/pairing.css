@@ -343,6 +343,11 @@
 .qrside .btn {
   margin-top: 4px;
 }
+.lan-paired {
+  margin: 12px 0 0;
+  font-weight: 500;
+  color: var(--ink);
+}
 .devs {
   margin-top: 12px;
   border-top: 1px solid var(--rule);

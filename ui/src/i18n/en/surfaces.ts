@@ -539,6 +539,7 @@ export const surfaces = {
     'Scan it with the phone logged in to Tailscale. Each code lasts 10 minutes.',
   'lan.beforeScan': 'Before you scan: open Tailscale on the phone and check that it is connected.',
   'lan.done': 'Done',
+  'lan.paired': 'Done: {name} is now paired.',
   'lan.revoked': 'revoked just now',
   'settings.kicker': 'Project',
   'settings.display': 'Settings',

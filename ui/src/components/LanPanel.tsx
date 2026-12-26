@@ -150,6 +150,8 @@ export function LanPanel({ canManage }: LanPanelProps) {
   };
   const [now, setNow] = useState(Date.now);
   const opened = useRef(false);
+  // The phones paired before this dialog opened: any other one paired while it stood.
+  const before = useRef<ReadonlySet<string>>(undefined);
 
   // The dialog opens on a code with its whole lifetime ahead, as its lead says (P7-R3-5): the one
   // otea serve issued may have run half out by then. Every load after that only reads it.
@@ -158,7 +160,10 @@ export function LanPanel({ canManage }: LanPanelProps) {
       const asked = opened.current ? fetchLan(signal, address) : freshPairingCode(address);
       opened.current = true;
       return asked.then(
-        (value) => setView({ status: 'ready', value }),
+        (value) => {
+          before.current ??= new Set(value.devices.map((d) => d.id));
+          setView({ status: 'ready', value });
+        },
         (error: unknown) => {
           if (signal.aborted) return;
           setView({ status: 'failed', message: error instanceof Error ? error.message : '' });
@@ -214,6 +219,8 @@ export function LanPanel({ canManage }: LanPanelProps) {
     lan && codeLive && isLocalName(shownName) ? ipFallback(lan.urls, codeLive.url) : undefined;
   const devices = lan ? lan.devices : [];
   const tailscale = lan?.transport === 'tailscale';
+  const paired = devices.filter((d) => before.current && !before.current.has(d.id));
+  const newest = paired.at(-1);
   const gone = [...revoked.values()].filter((d) => !devices.some((x) => x.id === d.id));
   return (
     <>
@@ -295,6 +302,11 @@ export function LanPanel({ canManage }: LanPanelProps) {
           ) : null}
         </div>
       </div>
+      {newest ? (
+        <p className="lan-paired" role="status" data-i="">
+          {t('lan.paired', { name: newest.name })}
+        </p>
+      ) : null}
       {lan?.enabled && lan.firewall ? <FirewallNote firewall={lan.firewall} /> : null}
       <div className="devs" data-i="">
         {devices.length + gone.length === 0 ? (
