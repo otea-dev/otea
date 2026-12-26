@@ -5,10 +5,20 @@ import { type CSSProperties, type Ref, useEffect, useMemo, useState } from 'reac
 import { compareDiagrams, type DiagramDoc } from '../../../src/core/diagram.ts';
 import type { Hue } from '../../../src/core/diagram-look.ts';
 import { type DiagramLayout, fetchDiagramLayout, fetchDiagramLooks } from '../api.ts';
+import { usePhone } from '../hooks.ts';
 import { boxHeight } from './box-size.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
 import { handsDrawn, madeFor } from './hand.ts';
-import { arrange, BOX, keptPlaces, type Positions, spotOf, union, zoneRects } from './layout.ts';
+import {
+  arrange,
+  arrangementShape,
+  BOX,
+  keptPlaces,
+  type Positions,
+  spotOf,
+  union,
+  zoneRects,
+} from './layout.ts';
 import { dressArrow, dressBox, fittingLooks, type Looks, lookOn, NO_LOOKS } from './looks.ts';
 import { drawn } from './model.ts';
 import { useStyle } from './style-pref.ts';
@@ -62,6 +72,7 @@ export default function Still({
   onZoom?: (percent: number) => void;
 }) {
   const kept = useKept(item, file);
+  const phone = usePhone();
   const usual = useStyle();
   const changes = useMemo(() => (before ? compareDiagrams(before, doc) : []), [before, doc]);
   const view = useMemo(
@@ -74,13 +85,12 @@ export default function Still({
       ),
     [doc, changes],
   );
-  // The room's shape decides only how a diagram nobody arranged is laid out.
-  const [shape] = useState(() => (window.innerWidth < 720 ? 0.55 : 1.8));
   const positions = useMemo<Positions>(() => {
     if (!kept) return {};
     const places = keptPlaces(kept.layout.positions, view, changes);
+    const shape = arrangementShape(phone, Object.keys(kept.layout.positions).length > 0);
     return arrange(view, places, shape, new Set(Object.keys(places)));
-  }, [kept, view, changes, shape]);
+  }, [kept, view, changes, phone]);
   const style = kept?.looks.style ?? usual;
   const made = useMemo(() => madeFor(doc.edges), [doc]);
   const hands = useMemo(

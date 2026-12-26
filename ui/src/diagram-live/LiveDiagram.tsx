@@ -21,6 +21,7 @@ import { carried, type Hand, handsDrawn, madeAt, madeFor } from './hand.ts';
 import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import {
   arrange,
+  arrangementShape,
   BOX,
   changedZone,
   clearOf,
@@ -117,15 +118,6 @@ export type LiveDiagramProps = {
   onDrawn?: (() => () => void) | undefined;
 };
 
-// The room the drawing is seen in (the window less the list and the controls), wide over tall. Only
-// a phone's gets the columns of a tall window.
-function shapeOf(el: HTMLElement | null, phone: boolean, panel: boolean): number {
-  const w = (el?.clientWidth ?? 0) - (phone ? 20 : (panel ? 332 : 28) + 28);
-  const h = (el?.clientHeight ?? 0) - 120;
-  if (w <= 0 || h <= 0) return phone ? 0.55 : 1.8;
-  return Math.min(3, Math.max(phone ? 0.35 : 1, w / h));
-}
-
 // The round before with each box as tall as it is now, so that the places it gives leave room for
 // what a box has to say today.
 function sizedAs(view: ReturnType<typeof drawn>, now: { nodes: DiagramFile['nodes'] }) {
@@ -137,6 +129,14 @@ function sizedAs(view: ReturnType<typeof drawn>, now: { nodes: DiagramFile['node
     ),
   };
 }
+
+const placesOf = (at: Positions, ids: readonly string[]): Positions =>
+  Object.fromEntries(
+    ids.flatMap((id) => {
+      const p = spotOf(at, id);
+      return p ? [[id, p] as const] : [];
+    }),
+  );
 
 const NO_PATHS: Readonly<Record<string, KeptHand>> = {};
 
@@ -227,7 +227,13 @@ export default function LiveDiagram({
   // What each step changed, to be undone: places and arrows' shapes, or looks.
   const past = useRef<
     (
-      | { places: Positions; shapes: Shapes; sent: string[]; theirs: ReadonlySet<string> }
+      | {
+          places: Positions;
+          local: Positions;
+          shapes: Shapes;
+          sent: string[];
+          theirs: ReadonlySet<string>;
+        }
       | {
           looks: Looks;
         }
@@ -282,13 +288,7 @@ export default function LiveDiagram({
   const large = doc.nodes.length > LARGE;
   const [painted, setPainted] = useState<string>();
   const laid = !large || painted === id;
-  // The shape of the room it opens in, measured once: a first arrangement takes it, and a window
-  // resized later moves no box.
-  const [shape, setShape] = useState<number>();
-  useLayoutEffect(() => {
-    if (shape === undefined) setShape(shapeOf(root.current, phone, !phone && toSay && !final));
-  }, [shape, phone, toSay, final]);
-  const ready = laid && shape !== undefined;
+  const ready = laid;
   useEffect(() => {
     if (laid) return;
     let timer = 0;
@@ -304,9 +304,18 @@ export default function LiveDiagram({
   useEffect(() => (ready ? onDrawn?.() : undefined), [ready, onDrawn]);
 
   // ---- where each box stands ----
+  const shape = arrangementShape(phone, Object.keys(stored).length > 0);
   // The round before is laid out first, so what both hold stays where it was.
   const base = useMemo(
-    () => (ready && was ? arrange(sizedAs(drawn(was, undefined, [], []), doc), stored, shape) : {}),
+    () =>
+      ready && was
+        ? arrange(
+            sizedAs(drawn(was, undefined, [], []), doc),
+            stored,
+            shape,
+            new Set(Object.keys(stored)),
+          )
+        : {},
     [ready, was, doc, stored, shape],
   );
   const kept = useMemo(() => keptPlaces(stored, view, changes ?? []), [stored, view, changes]);
@@ -420,13 +429,14 @@ export default function LiveDiagram({
       // As it was kept, so that undo gives back a shape that was set aside, still set aside.
       const before = new Map([...changed.keys()].map((id) => [id, keptHands.get(id) ?? null]));
       const sent = touched(nodes, changed);
-      past.current.push({ places: positions, shapes: before, sent, theirs });
-      setLocal(next);
+      past.current.push({ places: positions, local, shapes: before, sent, theirs });
+      // Only what this step is about: the rest stands as each view lays it out.
+      setLocal((was_) => ({ ...was_, ...placesOf(next, sent) }));
       setMoved((was_) => new Set([...was_, ...sent]));
       reshape(changed);
       void keep(next, changed, failed, sent);
     },
-    [positions, keptHands, reshape, keep, touched, theirs],
+    [positions, local, keptHands, reshape, keep, touched, theirs],
   );
   // A shape drawn at a box the desk moves is saved again, with where its boxes stand now.
   const savedAgain = useCallback(
@@ -594,7 +604,7 @@ export default function LiveDiagram({
         }),
       );
       const shapesThen = new Map([...savedAgain(before.places, back), ...before.shapes]);
-      setLocal(before.places);
+      setLocal(before.local);
       setMoved(new Set([...before.theirs].filter((node) => !Object.hasOwn(stored, node))));
       reshape(shapesThen);
       const forgotten = new Set(before.sent.filter((node) => !before.theirs.has(node)));
@@ -681,7 +691,7 @@ export default function LiveDiagram({
       const to = clearOf(dropped.at, others, boxHeight(n));
       const next = { ...positions, [node]: to };
       const along = dropped.again(next, { [node]: to });
-      setLocal(next);
+      setLocal((was_) => ({ ...was_, ...placesOf(next, [node]) }));
       setMoved((was_) => new Set([...was_, node]));
       reshape(along);
       void keep(next, along, 'live.moveFailed', touched([node], along));
@@ -797,7 +807,9 @@ export default function LiveDiagram({
         return p ? [{ ...p, h: boxHeight(x) }] : [];
       }),
     );
-    setLocal({ ...positions, [newNodeId(node)]: at });
+    const added = newNodeId(node);
+    setLocal((was_) => ({ ...was_, [added]: at }));
+    setMoved((was_) => new Set([...was_, added]));
     setFresh(node);
     setSelection(new Set([keyOf({ node: node.id })]));
     setRenaming({ node: node.id });

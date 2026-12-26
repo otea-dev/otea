@@ -207,7 +207,16 @@ it('draws the rest by itself around the few boxes the person moved', () => {
 
   expect(shown.at.s01).toEqual(moved.s01);
   expect(overlapping(shown.boxes)).toEqual([]);
-  expect(shown.at.s13).toEqual(free.at.s13);
+  // The zone that grew under the drop sends the ones below down, each whole.
+  const from = (at: typeof free.at, a: string, b: string) => {
+    const [p, q] = [at[a], at[b]] as { x: number; y: number }[];
+    return { x: (p?.x ?? 0) - (q?.x ?? 0), y: (p?.y ?? 0) - (q?.y ?? 0) };
+  };
+  expect(from(shown.at, 's13', 's09')).toEqual(from(free.at, 's13', 's09'));
+  expect((shown.at.s13 as { x: number }).x).toBe((free.at.s13 as { x: number }).x);
+  const zones = [...shown.zones.values()];
+  for (const [i, a] of zones.entries())
+    for (const b of zones.slice(i + 1)) expect(meet(a, b)).toBe(false);
 });
 
 it('draws what was removed clear of the boxes the person placed in the file alone', () => {

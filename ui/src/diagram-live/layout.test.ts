@@ -344,3 +344,74 @@ describe('a box just dropped on another', () => {
     expect((at.a as { y: number }).y).toBeGreaterThanOrEqual(40 + BOX.h);
   });
 });
+
+describe('one rule for what the person placed and what Otea places', () => {
+  const at = (id: string, zone?: string) => ({
+    id,
+    label: id,
+    ...(zone ? { zone } : {}),
+    mine: [],
+  });
+  const two = [
+    { id: 'a', label: 'A' },
+    { id: 'b', label: 'B' },
+  ];
+  type Xy = { x: number; y: number };
+  const frames = (nodes: ReturnType<typeof at>[], placed: Positions) => {
+    const r = zoneRects(nodes, two, placed);
+    return [r.get('a') as Rect, r.get('b') as Rect] as const;
+  };
+  const cross = (p: Rect, q: Rect) =>
+    p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+
+  it('moves nothing the person placed for a zone’s margin alone', () => {
+    const nodes = [at('n', 'a'), at('m', 'b')];
+    const held: Positions = { n: { x: 0, y: 0 }, m: { x: BOX.w + 20, y: 10 } };
+
+    const placed = arrange({ nodes, edges: [], zones: two }, held, 1.8, new Set(['n', 'm']));
+
+    expect(placed).toEqual(held);
+  });
+
+  it('never leaves one zone drawn over another when a box of Otea’s can give way', () => {
+    const nodes = [at('n', 'a'), at('o', 'a'), at('m', 'b')];
+    const held: Positions = { n: { x: 0, y: 0 }, o: { x: 0, y: 300 }, m: { x: 40, y: 150 } };
+
+    const placed = arrange({ nodes, edges: [], zones: two }, held, 1.8, new Set(['n', 'o']));
+
+    expect(placed.n).toEqual(held.n);
+    expect(placed.o).toEqual(held.o);
+    expect(cross(...frames(nodes, placed))).toBe(false);
+  });
+
+  it('leaves room for the words of the arrow under a box it pushes', () => {
+    const nodes = [at('n'), at('m')];
+    const edges = [{ id: 'e', from: 'n', to: 'm', label: 'allows', mine: [] }];
+    const held: Positions = { n: { x: 0, y: 0 }, m: { x: 0, y: 20 } };
+
+    const placed = arrange({ nodes, edges, zones: [] }, held, 1.8, new Set(['n']));
+
+    expect((placed.m as Xy).y - BOX.h).toBeGreaterThanOrEqual(28);
+  });
+
+  it('stands the boxes nobody moved where they were before anything was saved', () => {
+    const nodes = ['a', 'b', 'c', 'd', 'e'].map((id) => at(id));
+    const edges = [
+      { id: '1', from: 'a', to: 'b', mine: [] },
+      { id: '2', from: 'b', to: 'c', mine: [] },
+      { id: '3', from: 'c', to: 'd', mine: [] },
+    ];
+    const view = { nodes, edges, zones: [] };
+    const first = arrange(view, {});
+    const moves: Positions = {
+      a: { x: 2000, y: 0 },
+      b: { x: 2000, y: 200 },
+      c: { x: 2000, y: 400 },
+    };
+
+    const reopened = arrange(view, moves, 1.8, new Set(['a', 'b', 'c']));
+
+    expect(reopened.d).toEqual(first.d);
+    expect(reopened.e).toEqual(first.e);
+  });
+});
