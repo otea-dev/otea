@@ -1,5 +1,6 @@
 /* The item page, redesigned (harness only for now: views/detail/v2). One column that ends at the
-   column's one right edge (--col), reading text at 72ch inside it. Top to bottom: the head, what holds
+   column's one right edge (--col), reading text at one measure inside it (--read: see the end of this
+   file). Top to bottom: the head, what holds
    the item back, what was asked, what was delivered (a summary with small previews that open the
    reader), the decision, and everything else folded. Every part that had a margin label on the left
    has its heading above instead, so a long label never breaks in three lines. */
@@ -187,11 +188,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px 36px;
-}
-@container detail (min-width: 54rem) {
-  .iv2-req {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 .iv2-req .d-sec {
   padding: 0;
@@ -811,4 +807,70 @@
   min-height: 44px;
   margin: 6px 0 12px;
   justify-content: center;
+}
+
+/* ───────── the notes while an agent works ───────── */
+/* Read down the page like the rest of it: the round's line, each note and its answer start at the
+   left edge and share one width, told apart by who says it, its colour and its mark, the answer a
+   step in under its note. The conversation in Asistente and the phone keep their two sides. */
+.d-grid.iv2 .nt-thread {
+  max-width: var(--read);
+}
+.d-grid.iv2 .nt-ex .when::before {
+  display: none;
+}
+.d-grid.iv2 .nt-msg {
+  max-width: none;
+  justify-self: stretch;
+}
+.d-grid.iv2 .nt-msg.you {
+  border-radius: 4px 12px 12px 12px;
+}
+.d-grid.iv2 .nt-msg.you .by {
+  justify-content: flex-start;
+}
+.d-grid.iv2 .nt-msg.ag,
+.d-grid.iv2 .nt-msg.wait {
+  margin-left: 24px;
+}
+
+/* ───────── one measure for the reading text ───────── */
+/* Every block of text of the page ends at one edge (tokens.css --read), whatever its own font: a
+   `ch` of each gave each a different one. The route, the files, the tables and the diffs keep the
+   column's. A phone and a sheet narrower than this are not touched. */
+@container detail (min-width: 50rem) {
+  .d-grid.iv2
+    :is(
+      .headline,
+      .standfirst,
+      .movesays,
+      .hb-from,
+      .iv2-blocked,
+      .iv2-req,
+      .iv2-notes,
+      .iv2-lead .note,
+      section.note,
+      .d-sec.field .md,
+      .qa,
+      .qa .q,
+      .st-body,
+      .receipt,
+      .waitkids,
+      .bi-check,
+      .bstrip,
+      .bi-draft,
+      .decisions,
+      .acts .said,
+      .iv2-decision .acts,
+      .ev-doc-body,
+      .ev-changes-body,
+      .ev-gaps,
+      .rd .md,
+      .rd p
+    ) {
+    max-width: var(--read);
+  }
+  .d-grid.iv2 .note blockquote {
+    max-width: none;
+  }
 }
