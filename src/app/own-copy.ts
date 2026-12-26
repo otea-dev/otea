@@ -118,9 +118,11 @@ export async function copyForItem(
               : redact(ran.output, secrets),
           };
         });
+  const written = String(item.fields[guard.id] ?? '').trim();
   const out = await makeCopy({
     checkout,
     id,
+    named: written,
     title: item.title,
     base,
     prefix: prefixOf(board.def.parts[guard.id]?.hint),
@@ -130,12 +132,12 @@ export async function copyForItem(
     ...(command === undefined ? {} : { setupCommand: command }),
   });
   if (!out.made) return nothing(out.why, ...out.lines.filter((line) => line !== out.why));
-  const written = String(item.fields[guard.id] ?? '').trim();
   // The Branch is Otea's to write here: the copy has it, and it is the one the agent hands in.
   if (written !== out.branch) {
     updateItem(project, { id, fields: { [guard.name]: out.branch }, actor: OTEA_ACTOR });
   }
-  const at = out.baseCommit === '' ? base : `${base} at ${out.baseCommit.slice(0, 7)}`;
+  const since = out.baseCommit === '' ? base : `${base} at ${out.baseCommit.slice(0, 7)}`;
+  const at = out.named ? `the branch ${id} names` : `from ${since}`;
   const ran = checksLine(project, repoName);
   const deps = out.deps === 'none' ? '' : ' Its dependencies are in it.';
   return {
@@ -144,7 +146,7 @@ export async function copyForItem(
     branch: out.branch,
     base: out.base,
     lines: [
-      `Your copy: ${out.path} (branch ${out.branch}, from ${at}).${deps} Work only there. Commit and push through the handoff command only: Otea does both.`,
+      `Your copy: ${out.path} (branch ${out.branch}, ${at}).${deps} Work only there. Commit and push through the handoff command only: Otea does both.`,
       ...out.lines,
       ...(ran === undefined ? [] : [ran]),
     ],
