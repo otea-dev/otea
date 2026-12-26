@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
 import { lstatSync, readdirSync } from 'node:fs';
-import { lstat, readdir, rm, rmdir, unlink } from 'node:fs/promises';
+import { lstat, readdir, rename, rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { sweepCheckCopies } from './check-copy.ts';
+import { forgetWorktree, sweepCheckCopies } from './check-copy.ts';
 import type { Tidy } from './context.ts';
-import { type CopyMark, copyingOf, readCopyMark, removeTree, samePlace } from './copy.ts';
+import { type CopyMark, copyingOf, gitDirOf, readCopyMark, removeTree, samePlace } from './copy.ts';
 import { livedOn, madeByOtea } from './named-branch.ts';
 
 // What an item leaves in the repository it was worked in, taken away once it is closed (field study,
@@ -21,18 +21,14 @@ import { livedOn, madeByOtea } from './named-branch.ts';
 // dependencies, tens of thousands of files, goes): every git call and every removal is asynchronous,
 // and a copy that was half removed when its process ended is finished by the sweep at the server's
 // start (`sweepAt`). What is removed is checked just before it is: that the folder is a real folder
-// under `.otea/worktrees/`, one git lists as a worktree of this repository, and (for dependencies)
-// that it is the copy Otea made for that item.
+// under `.otea/worktrees/`, and one git lists as a worktree of this repository.
 
 const GIT_MS = 15_000;
-// Removing a worktree is the one git call that grows with what is in it: a worktree an agent made
-// holds its own dependencies, and a limit made for a status would leave it half removed.
-const REMOVE_MS = 180_000;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // A half-made copy of dependencies older than this is no claim at work (the foreground budget is 2 min).
 const COPYING_OLD_MS = 30 * 60_000;
 
-function gitFor(timeout: number, cwd: string, ...args: string[]): Promise<string | undefined> {
+function git(cwd: string, ...args: string[]): Promise<string | undefined> {
   return new Promise((done) => {
     execFile(
       'git',
@@ -41,7 +37,7 @@ function gitFor(timeout: number, cwd: string, ...args: string[]): Promise<string
         cwd,
         encoding: 'utf8',
         windowsHide: true,
-        timeout,
+        timeout: GIT_MS,
         maxBuffer: 64 * 1024 * 1024,
         env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
       },
@@ -49,8 +45,6 @@ function gitFor(timeout: number, cwd: string, ...args: string[]): Promise<string
     );
   });
 }
-
-const git = (cwd: string, ...args: string[]) => gitFor(GIT_MS, cwd, ...args);
 
 // A real folder, never a link to somewhere else.
 function isFolder(path: string): boolean {
@@ -104,42 +98,49 @@ async function stays(root: string, branch: string, bases: readonly string[]): Pr
   return heads === undefined || heads.split(/\r?\n/).includes(branch);
 }
 
-// Takes the links out of a worktree that is about to go, and never what they point at. An agent links
-// the project's node_modules into its worktree rather than install it again; on Windows that is a
-// junction, and `git worktree remove` goes through it and empties the person's own folder. Every
-// folder is read, a node_modules installed there too (`npm link` leaves such a link inside one).
-// False when one could not be read or taken out: then the worktree stays.
-async function dropLinks(root: string, tree: string): Promise<boolean> {
-  const tracked = new Set(
-    ((await git(tree, 'ls-files', '-s', '-z')) ?? '')
-      .split('\0')
-      .flatMap((line) => (line.startsWith('120000 ') ? [line.slice(line.indexOf('\t') + 1)] : [])),
-  );
-  const walk = async (dir: string, under: string): Promise<void> => {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      const name = under === '' ? entry.name : `${under}/${entry.name}`;
-      // (one git keeps is a file of the branch: git takes it out itself, as the link it is)
-      if (entry.isSymbolicLink()) {
-        if (!tracked.has(name)) await dropLink(path);
-      } else if (entry.isDirectory()) await walk(path, name);
+// Where the worktree of a closed item goes while it is taken away: beside it, by one rename.
+const LEAVING = '.leaving';
+export const leavingOf = (tree: string): string => `${tree}${LEAVING}`;
+
+// What git refuses to remove besides changes: a worktree somebody locked, and one with a submodule
+// checked out in it (the submodule's own commits live in the worktree's git folder).
+function keptByGit(tree: string): boolean {
+  const dir = gitDirOf(tree);
+  if (dir === undefined) return true;
+  return ['locked', 'modules'].some((name) => {
+    try {
+      lstatSync(join(dir, name));
+      return true;
+    } catch {
+      return false;
     }
-  };
-  try {
-    await walk(tree, '');
-    return !samePlace(root, tree);
-  } catch {
-    return false;
-  }
+  });
 }
 
-async function dropLink(path: string): Promise<void> {
-  try {
-    await unlink(path);
-  } catch {
-    // a link to a folder goes with rmdir, which takes the link and never what is behind it
-    await rmdir(path);
+// Moves the worktree aside. On Windows this fails, with nothing touched, while a program works in the
+// folder or holds a file of it. A virus scanner lets go in a moment, so it is tried a few times.
+async function moveAside(tree: string): Promise<boolean> {
+  for (const wait of [0, 200, 600]) {
+    if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+    try {
+      await rename(tree, leavingOf(tree));
+      return true;
+    } catch {
+      // The next try; after the last one, the next close or start.
+    }
   }
+  return false;
+}
+
+// Ends taking away a worktree that was moved aside: git's own entry of it (only that one), then its
+// files. Never `git worktree remove`: on Windows it goes through a junction (an agent links the
+// project's node_modules rather than install it again) and empties the person's own folder; and it
+// stops at a path longer than 260 characters, or at a file in use, after it has dropped its entry,
+// which left the whole folder there with nobody to know it. `removeTree` takes a link as a link. What
+// cannot be removed now stays under this name, and the next start goes on with it.
+async function takeAway(root: string, tree: string): Promise<void> {
+  await forgetWorktree(root, tree);
+  await removeTree(leavingOf(tree));
 }
 
 // The branches the project's boards protect (`protectedBases`), read when they are needed.
@@ -168,26 +169,23 @@ export async function tidyClosedItem(
   const tree = join(root, '.otea', 'worktrees', id);
   if (!isFolder(tree)) return done;
   const branch = await branchOfWorktree(root, tree);
-  // A folder git does not list as a worktree of this repository is not Otea's to remove.
-  if (branch === undefined) return done;
-  // One git would refuse (changes, files nobody committed) keeps everything it has, links and
-  // dependencies too: it stays to be worked in.
-  if ((await git(tree, 'status', '--porcelain'))?.trim() !== '') return done;
-  // The dependencies of a copy Otea made go first, as files and never as what a link in them names,
-  // a few at a time so whoever runs this keeps answering. It is checked again just before: the folder
-  // is still a real folder under `.otea/worktrees/`, still Otea's copy of this very item.
-  const modules = join(tree, 'node_modules');
-  const mark = readCopyMark(tree);
-  if (isFolder(tree) && mark?.id === id) {
-    await removeTree(modules).catch(() => undefined);
-  }
-  if (!(await dropLinks(root, tree))) return done;
-  // Without --force: git refuses a worktree with changes, untracked files, or one that is locked.
-  if (!isFolder(tree) || (await gitFor(REMOVE_MS, root, 'worktree', 'remove', tree)) === undefined)
+  // A folder git does not list as a worktree of this repository is not Otea's to remove, but an empty
+  // one holds nothing (a worktree removed while a program was in it): `rmdir` takes no other.
+  if (branch === undefined) {
+    if ((await git(root, 'worktree', 'list')) !== undefined)
+      await rmdir(tree).catch(() => undefined);
     return done;
-  // `git worktree remove` took this worktree's own entry with it. No `git worktree prune`: it takes
-  // every worktree of the repository whose folder is not there now, the person's own included (a
-  // folder on a drive that is off, a network share that is not mounted).
+  }
+  // One git would refuse (changes, files nobody committed, a lock) keeps everything it has, links and
+  // dependencies too: it stays to be worked in.
+  if ((await git(tree, 'status', '--porcelain'))?.trim() !== '' || keptByGit(tree)) return done;
+  const mark = readCopyMark(tree);
+  // A folder an earlier tidy could not end is in the way of the name: while it is, this one waits.
+  await removeTree(leavingOf(tree)).catch(() => undefined);
+  if (!isFolder(tree) || samePlace(root, tree) || !(await moveAside(tree))) return done;
+  await takeAway(root, tree).catch(() => undefined);
+  // No `git worktree prune`: it takes every worktree of the repository whose folder is not there now,
+  // the person's own included (a folder on a drive that is off, a network share that is not mounted).
   done.worktree = true;
   // A merged branch goes, but one known not to be the item's: borrowed or switched to, as the mark
   // says, or one the repository lives on (`stays`). A worktree with no mark is the
@@ -245,7 +243,7 @@ export function hasMarkedCopy(root: string): boolean {
   try {
     return readdirSync(base).some((name) => {
       const path = join(base, name);
-      if (name.endsWith('.copying')) return isFolder(path);
+      if (name.endsWith('.copying') || name.endsWith(LEAVING)) return isFolder(path);
       return isFolder(path) && readCopyMark(path) !== undefined;
     });
   } catch {
@@ -295,6 +293,15 @@ export async function sweepAt(
       } catch {
         // The next start tries again.
       }
+      continue;
+    }
+    if (name.endsWith(LEAVING)) {
+      const id = name.slice(0, -LEAVING.length);
+      const tree = join(base, id);
+      // Only what a tidy moved aside: of a closed item, and no worktree git lists under this name.
+      if (!SAFE_ID.test(id) || !closed(id) || !isFolder(leavingOf(tree))) continue;
+      if ((await branchOfWorktree(root, leavingOf(tree))) !== undefined) continue;
+      await takeAway(root, tree).catch(() => undefined);
       continue;
     }
     if (SAFE_ID.test(name) && closed(name)) await once(root, name, bases()).catch(() => undefined);

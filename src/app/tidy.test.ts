@@ -1,5 +1,15 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -11,7 +21,7 @@ import { claimItem } from './leases.ts';
 import { dropItem, handoffItem } from './next.ts';
 import { initProject, type Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
-import { tidyAt, tidyClosedItem, tidyIdle } from './tidy.ts';
+import { sweepAt, sweepWhereAsked, tidyAt, tidyClosedItem, tidyIdle } from './tidy.ts';
 
 // D-80d53b (u6, n5): after items were Done or dropped their worktrees and branches stayed under
 // .otea/worktrees, and .otea/tmp kept 415 MB of browser profiles. A closed item's own leftovers go, and
@@ -123,6 +133,74 @@ describe('a folder an agent linked into its worktree', () => {
     expect((await tidyClosedItem(root, id)).worktree).toBe(false);
     expect(existsSync(join(tree, 'node_modules', 'react', 'index.js'))).toBe(true);
     expect(mine()).toBe(true);
+  });
+});
+
+// Two copies of a real project (1.2 GB) stayed for good after their items were Done: a program's cache
+// inside them had paths longer than Windows' 260, `git worktree remove` stopped at the first one, and
+// git had dropped its own entry of the worktree all the same, so no later sweep knew it.
+describe('a worktree git cannot take away whole', () => {
+  it('goes with a cache in it whose paths are longer than Windows allows git', async () => {
+    writeFileSync(join(root, '.gitignore'), '.otea/\n.cache/\n');
+    git(root, 'add', '.');
+    git(root, 'commit', '-qm', 'ignore');
+    leftBy('CRI-1', { merged: true });
+    const tree = under('worktrees', 'CRI-1');
+    const deep = join(tree, '.cache', ...Array.from({ length: 4 }, () => 'd'.repeat(64)));
+    mkdirSync(deep, { recursive: true });
+    writeFileSync(join(deep, 'shader.cache'), 'x');
+    const done = await tidyClosedItem(root, 'CRI-1');
+    expect(existsSync(tree)).toBe(false);
+    expect(done).toMatchObject({ worktree: true, branch: 'change/CRI-1' });
+    expect(git(root, 'worktree', 'list')).not.toContain('CRI-1');
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'stays whole and listed while a program works in it, and goes at the next start',
+    async () => {
+      leftBy('CRI-1', { merged: true });
+      const tree = under('worktrees', 'CRI-1');
+      const inside = spawn(process.execPath, ['-e', 'console.log(1);setTimeout(()=>{},60000)'], {
+        cwd: tree,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      await once(inside.stdout, 'data');
+      try {
+        expect((await tidyClosedItem(root, 'CRI-1')).worktree).toBe(false);
+        expect(existsSync(join(tree, 'CRI-1.txt'))).toBe(true);
+        expect(git(tree, 'status', '--porcelain')).toBe('');
+      } finally {
+        inside.kill();
+        await once(inside, 'exit');
+      }
+      await sweepAt(root, () => true);
+      expect(readdirSync(under('worktrees'))).toEqual([]);
+    },
+  );
+
+  it('that a process left half way is finished at the next start, only for a closed item', async () => {
+    leftBy('CRI-1', { merged: true });
+    renameSync(under('worktrees', 'CRI-1'), under('worktrees', 'CRI-1.leaving'));
+    await sweepWhereAsked(root, () => false, false);
+    expect(readdirSync(under('worktrees'))).toEqual(['CRI-1.leaving']);
+    await sweepWhereAsked(root, () => true, false);
+    expect(readdirSync(under('worktrees'))).toEqual([]);
+    expect(git(root, 'worktree', 'list')).not.toContain('CRI-1');
+  });
+
+  it('stays when somebody locked it', async () => {
+    leftBy('CRI-1', { merged: true });
+    git(root, 'worktree', 'lock', under('worktrees', 'CRI-1'));
+    expect((await tidyClosedItem(root, 'CRI-1')).worktree).toBe(false);
+    expect(existsSync(join(under('worktrees', 'CRI-1'), 'CRI-1.txt'))).toBe(true);
+  });
+
+  it('is taken when it is an empty folder git no longer lists, and kept when it holds a file', async () => {
+    mkdirSync(under('worktrees', 'CRI-1'), { recursive: true });
+    mkdirSync(under('worktrees', 'CRI-2'), { recursive: true });
+    writeFileSync(join(under('worktrees', 'CRI-2'), 'mine.txt'), 'x');
+    await sweepAt(root, () => true);
+    expect(readdirSync(under('worktrees'))).toEqual(['CRI-2']);
   });
 });
 
