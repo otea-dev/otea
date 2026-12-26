@@ -133,7 +133,7 @@ function OneOf({
                       : 'evidence.agentFile',
                   )}
                 </span>
-              ) : index === 0 ? (
+              ) : index === 0 && (round(entry) ?? newestRound) === newestRound ? (
                 <span className="ev-latest">{t('evidence.latest')}</span>
               ) : null}
             </Button>
