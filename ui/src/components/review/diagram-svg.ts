@@ -124,7 +124,14 @@ export function changeLines(was: DiagramDoc, now: DiagramDoc): ChangeLine[] {
         ? t('live.movedZone', { from: zoneName(was, c.from), to: zoneName(now, c.to) })
         : fields
             .filter((f) => f !== renamed)
-            .map((f) => t(`live.field.${f.field as 'label'}`))
+            .map((f) =>
+              f.field === 'zone'
+                ? t('live.movedZone', {
+                    from: zoneName(was, f.before),
+                    to: zoneName(now, f.after),
+                  })
+                : t(`live.field.${f.field as 'label'}`),
+            )
             .join(', ');
     return {
       key,

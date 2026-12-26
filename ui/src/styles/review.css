@@ -854,6 +854,16 @@
   font-weight: 500;
   font-family: var(--mono);
 }
+/* Beside a diagram's card, never over its buttons. */
+@media (min-width: 900px) {
+  body:has(.dl-root:not([data-phone]) .dl-card) .rv-composer {
+    left: auto;
+    right: 384px;
+    translate: none;
+    width: min(540px, calc(100% - 400px));
+  }
+}
+
 .rv-composer blockquote {
   margin: 0 0 8px;
   padding: 6px 10px;

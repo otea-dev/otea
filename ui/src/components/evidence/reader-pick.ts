@@ -124,9 +124,9 @@ export function pickAt(target: EventTarget | null): { el: HTMLElement; pick: Rea
     });
     return pick ? { el: line, pick } : null;
   }
-  const node = target.closest<HTMLElement>('.dg-node');
+  const node = target.closest<HTMLElement>('.dl-box');
   if (node) {
-    const pick = pickOf({ node: node.textContent ?? '' });
+    const pick = pickOf({ node: boxRef(node) });
     return pick ? { el: node, pick } : null;
   }
   const block = target.closest<HTMLElement>(DOC_BLOCK);
@@ -136,6 +136,21 @@ export function pickAt(target: EventTarget | null): { el: HTMLElement; pick: Rea
   }
   return null;
 }
+
+const boxName = (box: Element) => box.querySelector('.dl-title')?.textContent?.trim() ?? '';
+
+// What a note keeps of a box: its title, or its id where another box of the drawing has the same.
+function boxRef(box: HTMLElement): string {
+  const name = boxName(box);
+  const drawing = box.closest('.dl-root') ?? box.parentElement;
+  const twins = [...(drawing?.querySelectorAll('.dl-box') ?? [])].filter(
+    (b) => boxName(b) === name,
+  );
+  return twins.length > 1 && box.dataset.id ? box.dataset.id : name;
+}
+
+// A box's title and details run together: how an older note named a Mermaid box, «title · sub».
+const runTogether = (text: string) => text.replace(/[\s·]+/g, '');
 
 // The blocks of a document read in the reader that a note can be on (P5-6).
 const DOC_BLOCK = '.ev-doc-body :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote, pre)';
@@ -221,10 +236,15 @@ export function findPick(root: ParentNode, pick: ReaderPick): HTMLElement | null
     if (inner) return inner;
   }
   if (pick.node !== undefined) {
+    const boxes = [...root.querySelectorAll<HTMLElement>('.dl-box')];
+    const node = pick.node;
+    const whole = (b: Element) =>
+      runTogether(boxName(b) + (b.querySelector('.dl-details')?.textContent ?? ''));
     return (
-      [...root.querySelectorAll<HTMLElement>('.dg-node')].find(
-        (n) => n.textContent?.trim() === pick.node,
-      ) ?? null
+      boxes.find((b) => b.dataset.id === node) ??
+      boxes.find((b) => boxName(b) === node) ??
+      boxes.find((b) => whole(b) === runTogether(node)) ??
+      null
     );
   }
   return pickAtLine([...root.querySelectorAll<HTMLElement>('.ev-line')], pick) ?? null;

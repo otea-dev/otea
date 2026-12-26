@@ -49,7 +49,7 @@ describe('pickWords and pickAnchor', () => {
     expect(pickWords(null)).toBe('the whole file');
     expect(pickWords({ line: 12, quote: 'x' })).toBe('line 12');
     expect(pickWords({ quote: 'x' })).toBe('the line picked');
-    expect(pickWords({ node: 'Scan QR' })).toBe('node “Scan QR”');
+    expect(pickWords({ node: 'Scan QR' })).toBe('box “Scan QR”');
     setLanguage('es');
     expect(pickWords({ line: 3 })).toBe('línea 3');
   });
@@ -122,7 +122,7 @@ describe('pickHint: what the note box says a click does on the file shown', () =
       'Haz clic en una línea para anclar la nota, o llega a ella con las flechas y presiona Intro.',
     );
     expect(pickHint(e('diagram', 'flujo.mmd'), true)).toBe(
-      'Toca un nodo del diagrama para anclar la nota.',
+      'Toca una caja del diagrama para anclar la nota.',
     );
     expect(pickHint(e('image', 'a.png', 'image/png'), true)).toBe(
       'Toca la imagen para marcar un punto.',

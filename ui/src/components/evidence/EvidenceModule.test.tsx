@@ -158,3 +158,28 @@ describe('the diff on the item page while it is reviewed', () => {
     expect(renderToStaticMarkup(<NotableDiff evidence={diff} />)).not.toContain('ev-notable');
   });
 });
+
+describe('a diagram among other files', () => {
+  it('is drawn, not shown as its JSON', () => {
+    const held = {
+      id: 1,
+      itemId: 'IDE-1',
+      role: 'single',
+      module: 'efiles',
+      kind: 'diagram',
+      filename: 'flow.diagram.json',
+      contentType: 'application/json',
+      size: 1,
+      sha256: '',
+      caption: null,
+      createdAt: '2026-01-01T00:00:00Z',
+      actor: { kind: 'agent', name: 'brush' },
+      channel: 'cli',
+    } as Evidence;
+    const entry = { id: 'efiles', module: 'files' } as LayoutEntry;
+    const html = renderToStaticMarkup(
+      <EvidenceModule entry={entry} evidence={[held]} canWrite={true} />,
+    );
+    expect(html).toContain('dg-module');
+  });
+});

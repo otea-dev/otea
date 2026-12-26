@@ -754,3 +754,39 @@ describe('boardText', () => {
     );
   });
 });
+
+describe('nextText of an item whose words ask for a diagram', () => {
+  const def = tareasDeRepo();
+  def.steps.push(step('sdos', 'Después'));
+  const said = (more: Partial<NextInput> = {}) =>
+    nextText(def, {
+      id: 'TAR-4',
+      title: 'Un diagrama del alta',
+      round: 1,
+      fields: {},
+      evidence: {},
+      position: {
+        step: def.steps.find(({ doer }) => doer !== 'you')?.id ?? '',
+        phase: 'doing' as const,
+      },
+      missing: [],
+      ...more,
+    });
+  const later = { position: { step: 'sdos', phase: 'doing' as const } };
+  const asked = /asks for a diagram|pide un diagrama/;
+
+  it('says so on the step that makes it, and on no later one', () => {
+    expect(said()).toMatch(asked);
+    expect(said(later)).not.toMatch(asked);
+  });
+
+  it('says so on any step where the person’s note asks, also once there is one', () => {
+    const note = { note: 'Hacé un diagrama.', by: { kind: 'human' as const, name: 'Ana' } };
+    const approved = { ...note, at: '2026-11-12T10:04:00.000Z', step: 'Implementar', round: 1 };
+    expect(said({ ...later, approved })).toMatch(asked);
+    // A diagram in hand silences the item's words, not a later note that asks for another.
+    expect(said({ hasDiagram: true })).not.toMatch(asked);
+    expect(said({ ...later, hasDiagram: true, approved })).toMatch(asked);
+    expect(said({ hasDiagram: true, approved })).toMatch(asked);
+  });
+});

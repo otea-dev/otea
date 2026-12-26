@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { compareDiagrams } from '../../../src/core/diagram.ts';
 import { boxHeight } from './box-size.ts';
 import { detailed, outline } from './flor.fixture.ts';
 import type { DiagramFile } from './format.ts';
@@ -164,4 +165,78 @@ it('places a tall box clear of the others', () => {
   const to = clearOf({ x: 0, y: 0 }, others, 140);
 
   expect(meet({ ...to, w: BOX.w, h: 140 }, { x: 0, y: 100, w: BOX.w, h: 140 })).toBe(false);
+});
+
+// Places kept from when the boxes were small: one saved drag keeps them all.
+describe('kept places under boxes that grew', () => {
+  const small = { ...detailed, nodes: detailed.nodes.map(({ description: _, ...n }) => n) };
+  const held = laid(small, DESK).at;
+
+  it('moves down only what would cover another, keeping the order of each column', () => {
+    const before = structuredClone(held);
+    const shown = laid(detailed, DESK, held);
+
+    expect(overlapping(shown.boxes)).toEqual([]);
+    expect(held).toEqual(before);
+    for (const n of detailed.nodes) {
+      const was = held[n.id] as { x: number; y: number };
+      const now = shown.at[n.id] as { x: number; y: number };
+      expect(now.x).toBe(was.x);
+      expect(now.y).toBeGreaterThanOrEqual(was.y);
+      for (const other of detailed.nodes) {
+        const above = held[other.id] as { x: number; y: number };
+        if (above.x === was.x && above.y < was.y)
+          expect((shown.at[other.id] as { y: number }).y).toBeLessThan(now.y);
+      }
+    }
+  });
+
+  it('leaves the frames of two zones apart', () => {
+    const zones = [...laid(detailed, DESK, held).zones.values()];
+    for (const [i, a] of zones.entries())
+      for (const b of zones.slice(i + 1)) expect(meet(a, b)).toBe(false);
+  });
+});
+
+it('draws the rest by itself around the few boxes the person moved', () => {
+  const free = laid(outline, DESK);
+  const moved = {
+    s01: { x: (free.at.s02 as { x: number }).x, y: (free.at.s02 as { y: number }).y },
+  };
+  const shown = laid(outline, DESK, moved);
+
+  expect(shown.at.s01).toEqual(moved.s01);
+  expect(overlapping(shown.boxes)).toEqual([]);
+  // The zone that grew under the drop sends the ones below down, each whole.
+  const from = (at: typeof free.at, a: string, b: string) => {
+    const [p, q] = [at[a], at[b]] as { x: number; y: number }[];
+    return { x: (p?.x ?? 0) - (q?.x ?? 0), y: (p?.y ?? 0) - (q?.y ?? 0) };
+  };
+  expect(from(shown.at, 's13', 's09')).toEqual(from(free.at, 's13', 's09'));
+  expect((shown.at.s13 as { x: number }).x).toBe((free.at.s13 as { x: number }).x);
+  const zones = [...shown.zones.values()];
+  for (const [i, a] of zones.entries())
+    for (const b of zones.slice(i + 1)) expect(meet(a, b)).toBe(false);
+});
+
+it('draws what was removed clear of the boxes the person placed in the file alone', () => {
+  // Kept from the file alone, where the 13 boxes close the room their details had.
+  const stored = laid(detailed, DESK).at;
+  const view = drawn(detailed, outline, compareDiagrams(outline, detailed), []);
+  const at = arrange(
+    view,
+    { ...laid(outline, DESK).at, ...stored },
+    DESK,
+    new Set(Object.keys(stored)),
+  );
+  const boxes = new Map(
+    view.nodes.map((n) => [
+      n.id,
+      { ...(at[n.id] as { x: number; y: number }), w: BOX.w, h: boxHeight(n) },
+    ]),
+  );
+
+  expect(view.nodes.filter((n) => n.mark === 'removed')).toHaveLength(39);
+  expect(overlapping(boxes)).toEqual([]);
+  for (const id of Object.keys(stored)) expect(at[id]).toEqual(stored[id]);
 });

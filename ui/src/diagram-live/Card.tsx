@@ -406,7 +406,7 @@ export function Card({
                   )}
                   {n.pending && !n.fixed ? (
                     <button type="button" onClick={() => actions.withdraw(n.id)}>
-                      {t('live.card.remove')}
+                      {t('live.card.removeNote')}
                     </button>
                   ) : null}
                 </li>
@@ -415,7 +415,12 @@ export function Card({
           </>
         ) : null}
         {/* what the box says comes first, how it looks after */}
-        {look ? <div className="dl-card-look">{look}</div> : null}
+        {look ? (
+          <div className="dl-card-look">
+            <h3>{t('look.title')}</h3>
+            {look}
+          </div>
+        ) : null}
       </div>
 
       <footer>
@@ -490,7 +495,9 @@ export function Card({
                   className="dl-drop"
                   onClick={() => actions.remove(target)}
                 >
-                  {removing ? t('live.card.keep') : t('live.card.remove')}
+                  {removing
+                    ? t('live.card.keep')
+                    : t(node ? 'live.card.removeBox' : 'live.card.removeEdge')}
                 </Button>
               </div>
             ) : null}

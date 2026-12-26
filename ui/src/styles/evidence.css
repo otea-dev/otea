@@ -1362,16 +1362,17 @@
 
 /* A note from inside the reader: a click picks a line or a node, lit until the note is sent. */
 .ev-reader-view[data-picking="true"] .ev-line,
-.ev-reader-view[data-picking="true"] .dg-node {
+.ev-reader-view[data-picking="true"] .dl-box {
   cursor: pointer;
 }
 .ev-reader-view .ev-line[data-picked="true"] {
   background: var(--you-wash);
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--you) 55%, transparent);
 }
-.ev-reader-view .dg-node[data-picked="true"] > :first-child {
-  stroke: var(--you);
-  stroke-width: 2.5;
+.ev-reader-view .dl-box[data-picked="true"] {
+  outline: 3px solid var(--you);
+  outline-offset: 2px;
+  border-radius: 12px;
 }
 .ev-reader-note {
   display: grid;
@@ -1730,10 +1731,10 @@
   outline: 1px dashed color-mix(in oklch, var(--you) 75%, transparent);
   outline-offset: -1px;
 }
-.ev-reader-view .dg-node[data-noted] > :first-child {
-  stroke: color-mix(in oklch, var(--you) 70%, transparent);
-  stroke-dasharray: 4 3;
-  stroke-width: 2;
+.ev-reader-view .dl-box[data-noted] {
+  outline: 2px dashed color-mix(in oklch, var(--you) 75%, transparent);
+  outline-offset: 2px;
+  border-radius: 12px;
 }
 
 /* The notes left on the file shown, under it: what each says and where, numbered as the pins. */

@@ -17,8 +17,12 @@ export function targetOfAnchor(
   if (anchor.t === 'proposal') return targetOfProposal(anchor.proposal);
   if (anchor.t !== 'node') return undefined;
   const boxes = docs.flatMap((d) => d?.nodes ?? []);
+  // An older note on a Mermaid box names its title and subtitle run together.
+  const together = (text: string) => text.replace(/[\s·]+/g, '');
   const found =
-    boxes.find((n) => n.id === anchor.node) ?? boxes.find((n) => n.label === anchor.node);
+    boxes.find((n) => n.id === anchor.node) ??
+    boxes.find((n) => n.label === anchor.node) ??
+    boxes.find((n) => together(n.label + (n.description ?? '')) === together(anchor.node));
   return { node: found?.id ?? anchor.node };
 }
 

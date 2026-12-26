@@ -1019,7 +1019,11 @@ function textFor(
     itemAsksDiagram(def, {
       title: item.title,
       fields: item.fields,
-      notes: [...on.roundNotes.map(({ text }) => text), on.sentBack?.note ?? ''],
+      notes: [
+        ...on.roundNotes.map(({ text }) => text),
+        on.sentBack?.note ?? '',
+        on.approved?.note ?? '',
+      ],
     }),
   );
   // After a send-back, the captures to take again the same way (app/shots.ts).
@@ -1029,6 +1033,9 @@ function textFor(
   const drawn =
     on.sentBack === undefined || isClosed(on.position) ? undefined : earlierDiagrams(ctx, item);
   return nextText(def, {
+    ...(selectEvidence(ctx.db, item.id).some(({ kind }) => kind === 'diagram')
+      ? { hasDiagram: true as const }
+      : {}),
     ...(drawStyle === undefined ? {} : { drawStyle }),
     ...(earlier === undefined ? {} : { earlier }),
     ...(drawn === undefined ? {} : { drawn }),
