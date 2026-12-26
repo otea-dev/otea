@@ -1125,6 +1125,13 @@ export function PhoneItem(p: PhoneItemProps) {
   const says = primary
     ? moveSaysOf(primary, { agent: facts.agent, round: facts.round, word, back: p.back })
     : null;
+  // Beside the moves the dock makes at once; Devolver says it in its own sheet.
+  const listens =
+    !refused &&
+    heard &&
+    handsToAgent([primary, ...moreMoves, ...(picking?.ways ?? [])], oteaNext) ? (
+      <Unheard className={app.short ? 'p-says unheard' : 'hint unheard'} hearing={heard} />
+    ) : null;
   const lands =
     asking?.choice.kind === 'sendback'
       ? (p.back?.(asking.choice.move.to) ?? { agent: facts.agent, round: facts.round + 1 })
@@ -1483,6 +1490,9 @@ export function PhoneItem(p: PhoneItemProps) {
                 {says.verb} <b>→ {says.state}</b> · {says.tail}
               </p>
             ) : null}
+            {/* On a short screen (a phone on its side) the word on who listens stands in the page:
+            docked, its paragraph took two fifths of the height. */}
+            {app.short ? listens : null}
             <section
               ref={dockEl}
               className="p-dock"
@@ -1586,12 +1596,7 @@ export function PhoneItem(p: PhoneItemProps) {
                   {refused}
                 </p>
               ) : null}
-              {/* Beside the moves the dock makes at once; Devolver says it in its own sheet. */}
-              {!refused &&
-              heard &&
-              handsToAgent([primary, ...moreMoves, ...(picking?.ways ?? [])], oteaNext) ? (
-                <Unheard className="hint unheard" hearing={heard} />
-              ) : null}
+              {app.short ? null : listens}
             </section>
           </>
         ) : null}

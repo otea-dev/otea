@@ -78,8 +78,10 @@ const app = (
   phone: boolean,
   agents: object[] = [],
   route: App['route'] = { view: 'toca', item: 'ERR-214' },
+  short = false,
 ) =>
   ({
+    short,
     connection: 'live',
     version: 1,
     now: NOW,
@@ -98,9 +100,10 @@ const render = (
   phone = true,
   agents: object[] = [],
   route?: App['route'],
+  short = false,
 ) =>
   renderToStaticMarkup(
-    <AppTestProvider value={app(phone, agents, route)}>
+    <AppTestProvider value={app(phone, agents, route, short)}>
       <ItemSheet
         item={shown}
         full={false}
@@ -111,6 +114,28 @@ const render = (
       />
     </AppTestProvider>,
   );
+
+describe('a phone on its side', () => {
+  // A paragraph of «nobody is listening» in the docked bar took two fifths of a screen 390 px high.
+  it('keeps the word on who listens in the page, out of the bar docked over it', () => {
+    setLanguage('es');
+    const onward: ItemView = {
+      ...review,
+      transitions: [
+        { to: 'fixed', by: 'human-ui', reasonRequired: false, turn: 'agent' },
+        ...review.transitions.slice(1),
+      ],
+    };
+    const dockAt = (html: string) => html.indexOf('class="p-dock"');
+    const at = (html: string) => html.indexOf('data-unheard');
+    const tall = render(onward);
+    expect(at(tall)).toBeGreaterThan(dockAt(tall));
+    const short = render(onward, true, [], undefined, true);
+    expect(at(short)).toBeGreaterThan(-1);
+    expect(at(short)).toBeLessThan(dockAt(short));
+    expect(short.slice(dockAt(short))).not.toContain('data-unheard');
+  });
+});
 
 describe('reviewing an item on the phone', () => {
   // P4-R3-5: «Nadie está escuchando» showed under the person's own chore, whose only move closes it.
