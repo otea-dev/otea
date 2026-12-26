@@ -590,10 +590,7 @@ async function paperwork(
       branch: branch === '' ? given : branch,
       guard: { id: guard.id, name: guard.name, base },
     });
-    if (why !== undefined)
-      refuse(
-        `Otea committed nothing: ${why}. If the work in it is the item's, commit it yourself in that copy and hand in without --commit.`,
-      );
+    if (why !== undefined) refuse(`Otea committed nothing: ${why}.`);
   }
   const work = copy ?? root;
   const scratch = join(work, '.otea', 'tmp', id);
