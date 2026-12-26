@@ -1,8 +1,10 @@
 import {
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
   useDeferredValue,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -68,6 +70,9 @@ export type SearchBodyProps = {
   // What was said in Hablar that the words match (a consultation included), and where one opens.
   talk?: readonly Hit[];
   onTalk?: (root: number) => void;
+  // On the desk the field answers the keys: one row is chosen (the first from the start), the
+  // arrows move it and Enter opens it, and a screen reader is told which (a combobox).
+  keys?: boolean;
 };
 
 export function SearchBody({
@@ -81,8 +86,31 @@ export function SearchBody({
   onOpen,
   talk = [],
   onTalk,
+  keys = false,
 }: SearchBodyProps) {
   const typed = asked.trim() !== '';
+  const base = useId();
+  const listId = `${base}list`;
+  const optionId = (n: number) => `${base}${n}`;
+  // The chosen row, of the items and then what was said; a new search starts at the first.
+  const [chosen, setChosen] = useState({ asked, at: 0 });
+  const rows = typed ? found.length + talk.length : 0;
+  const at = chosen.asked === asked ? Math.min(chosen.at, rows - 1) : 0;
+  const listed = keys && rows > 0;
+  const option = (n: number) =>
+    keys ? { id: optionId(n), role: 'option', 'aria-selected': n === at } : {};
+  const press = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (!listed || e.nativeEvent.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = Math.max(0, Math.min(rows - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+      setChosen({ asked, at: next });
+      document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      document.getElementById(optionId(at))?.click();
+    }
+  };
   return (
     <div className="search-body">
       <div className="srch-field" data-i="">
@@ -99,6 +127,16 @@ export function SearchBody({
           spellCheck={false}
           value={search}
           onChange={(e) => onSearch(e.target.value)}
+          {...(keys
+            ? {
+                role: 'combobox',
+                'aria-autocomplete': 'list',
+                'aria-expanded': listed,
+                'aria-controls': listed ? listId : undefined,
+                'aria-activedescendant': listed ? optionId(at) : undefined,
+                onKeyDown: press,
+              }
+            : {})}
         />
       </div>
       {!typed ? (
@@ -120,13 +158,21 @@ export function SearchBody({
               .filter(Boolean)
               .join(' · ')}
           </p>
-          <ul className="srch-list">
-            {found.map((item) => {
+          <ul
+            className="srch-list"
+            {...(keys ? { id: listId, role: 'listbox', 'aria-label': t('phone.search') } : {})}
+          >
+            {found.map((item, n) => {
               const collection = collectionOf(item.collection);
               const kind = NODE[lookOf(item, now)];
               return (
-                <li key={item.id}>
-                  <button type="button" className="srow" onClick={() => onOpen(item.id)}>
+                <li key={item.id} role={keys ? 'presentation' : undefined}>
+                  <button
+                    type="button"
+                    className="srow"
+                    {...option(n)}
+                    onClick={() => onOpen(item.id)}
+                  >
                     <svg className="srow-node" width="20" height="20" viewBox="0 0 20 20">
                       <title>{nodeLabel(kind)}</title>
                       <NodeMark kind={kind} cx={10} cy={10} r={5} />
@@ -145,9 +191,14 @@ export function SearchBody({
                 {t('phone.search.talk')}
               </li>
             ) : null}
-            {talk.map((hit) => (
-              <li key={`t${hit.root}`}>
-                <button type="button" className="srow talk" onClick={() => onTalk?.(hit.root)}>
+            {talk.map((hit, n) => (
+              <li key={`t${hit.root}`} role={keys ? 'presentation' : undefined}>
+                <button
+                  type="button"
+                  className="srow talk"
+                  {...option(found.length + n)}
+                  onClick={() => onTalk?.(hit.root)}
+                >
                   <span className="srow-title">{hit.text}</span>
                   <span className="srow-meta">
                     {hit.kind ? `${t(`hablar.kind.${hit.kind}`)} · ` : ''}
@@ -233,6 +284,7 @@ export function SearchSheet() {
         app.openItem(id);
       }}
       talk={talk}
+      keys={!app.phone}
       onTalk={(root) => {
         setNow(true);
         closeSearch();
