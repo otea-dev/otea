@@ -1211,7 +1211,13 @@ function v2Kit(name: string): V2Kit {
   // `ready`: the review of the first scene with nothing that holds it back (the decision bar's calm look).
   const asked = name.replace(/^item-v2-?/, '') || 'review';
   const ready = asked === 'ready';
-  const variant = ready || asked === 'sizes' ? 'review' : asked;
+  // `waiting`: an agent at work with a note of the person's still unanswered.
+  const variant =
+    ready || asked === 'sizes' || asked === 'text'
+      ? 'review'
+      : asked === 'waiting'
+        ? 'working'
+        : asked;
   const base = (o: Partial<Item>) =>
     live('CAM-3', V2_TITLE, {
       round: 3,
@@ -1610,7 +1616,12 @@ function v2Kit(name: string): V2Kit {
   const ex: Record<string, unknown> = {
     board: block({
       blockers: variant === 'working' || ready ? [] : blockers,
-      thread: rounds >= 3 ? thread : thread.slice(0, 1),
+      thread:
+        asked === 'waiting'
+          ? [thread[0], note(3, 5, 'El degradado tapa demasiado; poner la foto de la feria.', 2)]
+          : rounds >= 3
+            ? thread
+            : thread.slice(0, 1),
       ...(variant === 'ask'
         ? {
             asking: {
@@ -1660,6 +1671,10 @@ function v2Kit(name: string): V2Kit {
     ];
   }
   if (variant === 'merge') ex.mergeRound = { files: 2 };
+  if (asked === 'text') {
+    evi.length = 0;
+    it.fields = { ...it.fields, fdraft: '## Borrador 5\n\nCada carta se explica al nombrarla.' };
+  }
   add(it, history(rounds, last, reviewing), evi, ex);
   void stdBlock;
   return { items, events, evidence, extra, files };
@@ -1667,7 +1682,14 @@ function v2Kit(name: string): V2Kit {
 
 function v2Scene(name: string, phone: boolean) {
   scene('toca', phone);
-  standOnBoard(v2Definition());
+  const def = v2Definition();
+  // `item-v2-text`: the step hands in a text, and no file.
+  if (name === 'item-v2-text') {
+    def.parts.fdraft = { id: 'fdraft', name: 'Borrador', kind: 'long', hint: '', options: [] };
+    const doing = def.steps.find((s) => s.id === 'sdo');
+    if (doing) doing.hand = [{ ref: 'fdraft', req: 'always', fresh: false }];
+  }
+  standOnBoard(def);
   fileSeq = 100;
   const kit = v2Kit(name);
   const id = kit.items.find((x) => x.id !== 'CAM-9')?.id ?? 'CAM-3';
