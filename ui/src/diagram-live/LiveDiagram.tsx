@@ -449,14 +449,28 @@ export default function LiveDiagram({
   );
   const move = useCallback(
     (moves: Positions) => {
-      const next = { ...positions, ...moves };
-      arrange_(next, savedAgain(next, moves), 'live.moveFailed', Object.keys(moves));
+      // What was just moved stays; a box it lands on makes way, and where one of the person's own
+      // went is kept too.
+      const ids = Object.keys(moves);
+      const next = arrange(
+        view,
+        { ...positions, ...moves },
+        shape,
+        new Set([...theirs, ...ids]),
+        new Set(ids),
+      );
+      const pushed = [...theirs].filter((id) => {
+        const was = spotOf(positions, id);
+        const is = spotOf(next, id);
+        return !ids.includes(id) && was && is && (was.x !== is.x || was.y !== is.y);
+      });
+      arrange_(next, savedAgain(next, moves), 'live.moveFailed', [...ids, ...pushed]);
       if (!told.current) {
         told.current = true;
         say(t(onPlace ? 'live.moved' : 'live.moveFailed'));
       }
     },
-    [positions, savedAgain, arrange_, say, onPlace],
+    [view, positions, shape, theirs, savedAgain, arrange_, say, onPlace],
   );
   const shapeArrow = useCallback(
     (edge: string, hand: Hand | undefined) => {

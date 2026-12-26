@@ -669,6 +669,8 @@ export function arrange(
   aspect = 1.8,
   // The boxes the person put where they are: they stand, and the others make way.
   theirs: ReadonlySet<string> = new Set(),
+  // The boxes just put there: they stand even before the person's others.
+  last: ReadonlySet<string> = new Set(),
 ): Positions {
   const fixed: Positions = {};
   const missing = new Set<string>();
@@ -677,19 +679,19 @@ export function arrange(
     if (p) setSpot(fixed, n.id, p);
     else missing.add(n.id);
   }
-  if (!missing.size) return settle(fixed, view, theirs);
+  if (!missing.size) return settle(fixed, view, theirs, last);
   if (!Object.keys(fixed).length) return autoLayout(view.nodes, view.edges, view.zones, aspect);
   // A few kept places are boxes the person moved: the rest stands as it would by itself.
   if (missing.size * 2 > view.nodes.length) {
     const at = autoLayout(view.nodes, view.edges, view.zones, aspect);
     for (const [id, p] of Object.entries(fixed)) setSpot(at, id, p);
-    return settle(at, view, new Set([...theirs, ...Object.keys(fixed)]));
+    return settle(at, view, new Set([...theirs, ...Object.keys(fixed)]), last);
   }
   const placed =
     missing.size > MANY
       ? below(fixed, view, missing, aspect)
       : placeNew(fixed, view.nodes, view.edges, view.zones, missing);
-  return settle(placed, view, theirs);
+  return settle(placed, view, theirs, last);
 }
 
 // No box on another, and no zone's frame on another: kept places were made for the boxes as tall as
@@ -699,6 +701,7 @@ function settle(
   at: Positions,
   view: Parameters<typeof arrange>[0],
   theirs: ReadonlySet<string>,
+  last: ReadonlySet<string>,
 ): Positions {
   const parents = new Map(view.zones.map((z) => [z.id, z.parent]));
   const root = (zone: string | undefined) => {
@@ -706,7 +709,8 @@ function settle(
     for (let hops = 0; z && parents.get(z) && hops < view.zones.length; hops++) z = parents.get(z);
     return z;
   };
-  const rank = (n: DrawnNode) => (theirs.has(n.id) ? 0 : n.mark === 'removed' ? 2 : 1);
+  const rank = (n: DrawnNode) =>
+    last.has(n.id) ? -1 : theirs.has(n.id) ? 0 : n.mark === 'removed' ? 2 : 1;
   const spot = (n: DrawnNode) => spotOf(at, n.id) as Point;
   const order = view.nodes
     .filter((n) => spotOf(at, n.id))

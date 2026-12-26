@@ -1040,6 +1040,11 @@ export function DiagramCanvas({
         setSpot(g.to, id, { x: Math.round(p.x + dx / k), y: Math.round(p.y + dy / k) });
       }
       paint(g.ids, g.to);
+      // What is carried passes over the rest.
+      for (const id of g.ids)
+        world.current
+          ?.querySelector(`.dl-box[data-id="${CSS.escape(id)}"]`)
+          ?.setAttribute('data-carried', '');
       // Carried into another zone it asks for that change; where none can be asked, it just moves.
       g.over = editable ? otherZone(g.ids, g.to) : undefined;
       mark('.dl-zone', 'data-zone', g.over, 'data-drop');
@@ -1108,6 +1113,8 @@ export function DiagramCanvas({
     root.current?.removeAttribute('data-doing');
     mark('.dl-zone', 'data-zone', undefined, 'data-drop');
     mark('.dl-box', 'data-id', undefined, 'data-target');
+    for (const el of world.current?.querySelectorAll('[data-carried]') ?? [])
+      el.removeAttribute('data-carried');
     over.current?.setAttribute('d', '');
     marquee.current?.setAttribute('width', '0');
     return g;

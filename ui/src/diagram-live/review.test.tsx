@@ -10,7 +10,7 @@ import { placeFrom, type ReviewNote } from '../components/review/notes.ts';
 import { DiagramView } from '../components/review/views/DiagramView.tsx';
 import { type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
 import type { Evidence } from '../types.ts';
-import { arrange } from './layout.ts';
+import { arrange, BOX } from './layout.ts';
 import type { Looks } from './looks.ts';
 import { routeAll } from './route.ts';
 import { heardStyle } from './style-pref.ts';
@@ -501,6 +501,20 @@ describe('rearranging what was put by hand', () => {
         return [id, { x: Number(found?.[1]), y: Number(found?.[2]) }];
       }),
     );
+
+  it('leaves a box where it was moved, and writes where the saved one under it went', async () => {
+    const saved = { api: { x: 0, y: 0 }, db: { x: BOX.w + 1, y: 0 } };
+    const { root, placed } = await open({ changes: [], saved });
+
+    await select(root, 'db');
+    await keydown(box(root, 'db'), 'ArrowLeft');
+
+    const at = places(root) as Record<'api' | 'db', { x: number; y: number }>;
+    expect(at.db.y).toBe(0);
+    expect(at.db.x).toBeLessThan(BOX.w);
+    expect(at.api.y).toBeGreaterThan(0);
+    expect(placed).toEqual([at]);
+  });
 
   it('drops what was saved, on screen and in what the next box moved writes', async () => {
     const computed = places((await open({ changes: [] })).root);

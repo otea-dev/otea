@@ -1732,7 +1732,8 @@
 
 .dl-said-toast {
   position: absolute;
-  top: 14px;
+  /* Under the top bar, never over its switch. */
+  top: 58px;
   right: 340px;
   left: 14px;
   z-index: 4;
@@ -1763,11 +1764,12 @@
   white-space: nowrap;
 }
 
+.dl-box[data-carried] {
+  z-index: 3;
+}
+
 /* ---- narrower desks ---- */
 @media (max-width: 1180px) {
-  .dl-root:not([data-phone]) .dl-said-toast {
-    top: 58px;
-  }
   .dl-root:not([data-phone])[data-card] .dl-card {
     max-height: calc(100% - 140px);
   }

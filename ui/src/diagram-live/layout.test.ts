@@ -323,3 +323,24 @@ describe('a round with many new boxes', () => {
     expect(at.n0).toEqual({ x: 40, y: 50 });
   });
 });
+
+describe('a box just dropped on another', () => {
+  it('stays where it was dropped, and the one under it makes way', () => {
+    const two = [
+      { id: 'a', label: 'A', mine: [] },
+      { id: 'b', label: 'B', mine: [] },
+    ];
+    const held: Positions = { a: { x: 0, y: 0 }, b: { x: 20, y: 40 } };
+
+    const at = arrange(
+      { nodes: two, edges: [], zones: [] },
+      held,
+      1.8,
+      new Set(['a', 'b']),
+      new Set(['b']),
+    );
+
+    expect(at.b).toEqual({ x: 20, y: 40 });
+    expect((at.a as { y: number }).y).toBeGreaterThanOrEqual(40 + BOX.h);
+  });
+});
