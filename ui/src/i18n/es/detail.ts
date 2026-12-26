@@ -1513,7 +1513,6 @@ export const detail = {
   'live.kind.external': 'Externo',
   'live.kind.ai': 'IA',
   'live.kind.security': 'Seguridad',
-  'live.kind.other': 'Otro',
   'live.say.addEdge': 'Nueva conexión: {from} → {to}',
   'live.say.addEdgeLabel': 'Nueva conexión: {from} → {to} «{label}»',
   'live.say.addNode': 'Caja nueva: {name}',

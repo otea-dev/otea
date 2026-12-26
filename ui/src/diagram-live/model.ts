@@ -11,6 +11,7 @@ import type {
   DiagramZone,
   Proposal,
 } from './format.ts';
+import { hanging } from './layout.ts';
 
 export type Point = { x: number; y: number };
 export type Target = { node: string } | { edge: string };
@@ -45,6 +46,8 @@ export type DrawnNode = DiagramNode & {
   was?: string;
   // What the agent changed on it, by the format's field names.
   fields?: string[];
+  // The box it hangs from, when it is only a detail of it (layout.ts `hanging`).
+  under?: string;
 };
 export type DrawnEdge = DiagramEdge & {
   mark?: Mark;
@@ -145,6 +148,10 @@ export function drawn(
         x.mine = x.mine.includes('renamed') ? x.mine : [...x.mine, 'renamed'];
       }
     }
+  }
+  for (const [id, head] of hanging([...nodes.values()], [...edges.values()], zones)) {
+    const node = nodes.get(id) as DrawnNode;
+    nodes.set(id, { ...node, under: head });
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()], zones };
 }

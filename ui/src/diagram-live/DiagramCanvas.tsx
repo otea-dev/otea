@@ -17,6 +17,7 @@ import { t } from '../i18n/i18n.ts';
 import { F } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { Box, mineTag, type Pin } from './Box.tsx';
+import { boxHeight } from './box-size.ts';
 import {
   clampK,
   fitClear,
@@ -165,13 +166,14 @@ const NO_HANDS: ReadonlyMap<string, Hand> = new Map();
 // How near, on screen, a stretch is pulled into line.
 const SNAP = 7;
 
-const rectOf = (p: Point, shape?: Pick<Shaped, 'edge' | 'bleed'>): Shaped => ({
+// A box where it stands, as tall as it is; a taller one is a plain sheet, with no shape's edge.
+const rectOf = (p: Point, shape?: Pick<Shaped, 'edge' | 'bleed'>, h: number = BOX.h): Shaped => ({
   x: p.x,
   y: p.y,
   w: BOX.w,
-  h: BOX.h,
-  edge: shape?.edge,
-  bleed: shape?.bleed,
+  h,
+  edge: h === BOX.h ? shape?.edge : undefined,
+  bleed: h === BOX.h ? shape?.bleed : undefined,
 });
 
 const UNWIRED: Map<string, Route> = new Map();
@@ -242,7 +244,7 @@ export function DiagramCanvas({
     const m = new Map<string, Shaped>();
     for (const n of nodes) {
       const p = spotOf(positions, n.id);
-      if (p) m.set(n.id, rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape)));
+      if (p) m.set(n.id, rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape), boxHeight(n)));
     }
     return m;
   }, [nodes, positions, dressed]);
@@ -505,7 +507,7 @@ export function DiagramCanvas({
       }
       // All of them: setting overlapping runs apart looks at every arrow.
       const rects = new Map<string, Shaped>();
-      for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)));
+      for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id), boxes.get(id)?.h));
       const going = new Map([...handed, ...carried(edges, handed, movedBy(positions, moves))]);
       for (const [id, r] of routeAll(rects, edges, undefined, names, undefined, going)) {
         const was = s.edges.get(id);
@@ -770,7 +772,7 @@ export function DiagramCanvas({
       for (const id of ids) {
         const p = spotOf(at, id);
         if (!p) continue;
-        moved.set(id, rectOf(p, boxes.get(id)));
+        moved.set(id, rectOf(p, boxes.get(id), boxes.get(id)?.h));
         const box = el.querySelector<HTMLElement>(`.dl-box[data-id="${CSS.escape(id)}"]`);
         if (box) box.style.transform = `translate(${p.x}px, ${p.y}px)`;
       }
@@ -1033,7 +1035,7 @@ export function DiagramCanvas({
     const n = nodes.find((x) => x.id === id);
     const p = spotOf(to, id);
     if (!n || !p) return undefined;
-    const c = { x: p.x + BOX.w / 2, y: p.y + BOX.h / 2 };
+    const c = { x: p.x + BOX.w / 2, y: p.y + boxHeight(n) / 2 };
     const own = n.zone ? zoned.get(n.zone) : undefined;
     if (own && inside(c, own)) return undefined;
     // The smallest zone under it: the innermost.

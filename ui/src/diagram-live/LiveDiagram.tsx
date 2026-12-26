@@ -11,6 +11,7 @@ import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import type { Pin } from './Box.tsx';
+import { boxHeight } from './box-size.ts';
 import { type Asking, Card, type CardActions, type Mine, type Said } from './Card.tsx';
 import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
@@ -119,6 +120,18 @@ function shapeOf(el: HTMLElement | null, phone: boolean, panel: boolean): number
   return Math.min(3, Math.max(phone ? 0.35 : 1, w / h));
 }
 
+// The round before with each box as tall as it is now, so that the places it gives leave room for
+// what a box has to say today.
+function sizedAs(view: ReturnType<typeof drawn>, now: { nodes: DiagramFile['nodes'] }) {
+  const says = new Map(now.nodes.map((n) => [n.id, n.description]));
+  return {
+    ...view,
+    nodes: view.nodes.map((n) =>
+      says.has(n.id) ? { ...n, description: says.get(n.id) as string } : n,
+    ),
+  };
+}
+
 // A box's place is kept when the person put it there; one that changed zone since finds a new place
 // unless it stands where its zone now is.
 function keptPlaces(
@@ -130,14 +143,14 @@ function keptPlaces(
   if (!moved.length) return saved;
   const others = view.nodes.filter((n) => !moved.includes(n.id));
   const zones = zoneRects(others, view.zones, saved);
-  const within = (p: Point, r: Rect) =>
-    p.x + BOX.w > r.x && p.x < r.x + r.w && p.y + BOX.h > r.y && p.y < r.y + r.h;
+  const within = (p: Point, r: Rect, h: number) =>
+    p.x + BOX.w > r.x && p.x < r.x + r.w && p.y + h > r.y && p.y < r.y + r.h;
   const out = { ...saved };
   for (const id of moved) {
     const p = spotOf(out, id);
-    const zone = view.nodes.find((n) => n.id === id)?.zone;
-    const rect = zone ? zones.get(zone) : undefined;
-    if (p && !(rect && within(p, rect))) delete out[id];
+    const node = view.nodes.find((n) => n.id === id);
+    const rect = node?.zone ? zones.get(node.zone) : undefined;
+    if (p && !(rect && within(p, rect, boxHeight(node ?? {})))) delete out[id];
   }
   return out;
 }
@@ -287,8 +300,8 @@ export default function LiveDiagram({
   // ---- where each box stands ----
   // The round before is laid out first, so what both hold stays where it was.
   const base = useMemo(
-    () => (ready && was ? arrange(drawn(was, undefined, [], []), stored, shape) : {}),
-    [ready, was, stored, shape],
+    () => (ready && was ? arrange(sizedAs(drawn(was, undefined, [], []), doc), stored, shape) : {}),
+    [ready, was, doc, stored, shape],
   );
   const kept = useMemo(() => keptPlaces(stored, view, changes ?? []), [stored, view, changes]);
   const positions = useMemo<Positions>(() => {
@@ -624,10 +637,11 @@ export default function LiveDiagram({
     const added = about({ node }).find((m) => m.proposal.op === 'add-node');
     const into = zone ? { zone } : {};
     if (dropped) {
-      const others = view.nodes.flatMap((x) =>
-        x.id === node ? [] : (spotOf(positions, x.id) ?? []),
-      );
-      const to = clearOf(dropped.at, others);
+      const others = view.nodes.flatMap((x) => {
+        const p = x.id === node ? undefined : spotOf(positions, x.id);
+        return p ? [{ ...p, h: boxHeight(x) }] : [];
+      });
+      const to = clearOf(dropped.at, others, boxHeight(n));
       const next = { ...positions, [node]: to };
       const along = dropped.again(next, { [node]: to });
       setLocal(next);
@@ -740,7 +754,10 @@ export default function LiveDiagram({
     // Where it was asked for, or just below what is already there.
     const at = clearOf(
       { x: Math.round(where.x - BOX.w / 2), y: Math.round(where.y - BOX.h / 2) },
-      Object.values(positions),
+      view.nodes.flatMap((x) => {
+        const p = spotOf(positions, x.id);
+        return p ? [{ ...p, h: boxHeight(x) }] : [];
+      }),
     );
     setLocal({ ...positions, [newNodeId(node)]: at });
     setFresh(node);

@@ -758,8 +758,8 @@ function diagramLine(lang: Lang, id: string): string {
     '{"format":1,"zones":[{id,label,parent}],"nodes":[{id,label,kind,zone,description,files}],"edges":[{id,from,to,label,style}]}';
   const read = `otea show ${id} --diagram all`;
   return lang === 'es'
-    ? `como archivo: .mmd (flowchart de Mermaid) o .diagram.json ${shape}, con los mismos id entre rondas. Para leerlo: ${read}`
-    : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. To read it back: ${read}`;
+    ? `como archivo: .mmd (flowchart de Mermaid) o .diagram.json ${shape}, con los mismos id entre rondas. Los detalles de una caja van en su description, uno por línea, nunca una caja por detalle; una línea solo para una relación real; los grupos, como zonas en orden de lectura. Para leerlo: ${read}`
+    : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. A box's details go in its description, one per line, never a box for each; a line only for a real relation; groups as zones, in reading order. To read it back: ${read}`;
 }
 
 // After a send-back: the diagram to start from, so one change asked is one change made. Said only

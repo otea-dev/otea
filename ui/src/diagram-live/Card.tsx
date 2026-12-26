@@ -280,7 +280,7 @@ export function Card({
         <p className="dl-card-kind" data-hue={node ? dressed?.hue : undefined}>
           {node && dressed?.icon ? <Glyph icon={dressed.icon} /> : null}
           {node
-            ? `${kindWord(node.kind)}${zoneName(node.zone) ? ` · ${zoneName(node.zone)}` : ''}`
+            ? [kindWord(node.kind), zoneName(node.zone)].filter(Boolean).join(' · ')
             : `${t('live.card.edge')} · ${t(`live.style.${edge?.style ?? 'sync'}`)}`}
         </p>
         <button
