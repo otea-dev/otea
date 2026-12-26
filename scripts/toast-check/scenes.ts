@@ -9,12 +9,13 @@ import {
   heldByGap,
   isDeviceMoment,
 } from '../../src/core/guide.ts';
+import { changeOf, pairRounds } from '../../src/core/pairing.ts';
 import { parsePreset } from '../../src/core/preset.ts';
 import { typeViews } from '../../src/core/views.ts';
 import type { App } from '../../ui/src/app/context.tsx';
 import type { Message } from '../../ui/src/conversation.ts';
 import { toast } from '../../ui/src/kit/pop/toast.tsx';
-import type { Item, TypeView } from '../../ui/src/types.ts';
+import type { Evidence, Item, TypeView } from '../../ui/src/types.ts';
 
 // Fixture data and a fetch stub for the toast check's page: one small world (a board, three items
 // to review, three agent questions, a conversation with the assistant) the scenes show from their
@@ -65,6 +66,8 @@ function liveDefinition(): BoardDefinition {
   def.split = { board: 'same', always: false };
   return def;
 }
+// How many times the pairing dialog was read (scene lan-paired).
+let lanReads = 0;
 let liveDef = liveDefinition();
 let livePreset = compileBoard('b-cambios', 1, liveDef);
 let liveTypes = typeViews(livePreset.types) as unknown as TypeView[];
@@ -438,6 +441,16 @@ export function scene(name: string, phone: boolean, n = 0): void {
     // Studio's home over a published board of the person's own (rows, not the empty list)
     scene('studio', phone, n);
     set({ ...liveScene('guide-board'), route: { view: 'studio', page: { kind: 'boards' } } });
+    return;
+  }
+  if (name === 'toca-rows') {
+    scene('toca', phone, n);
+    set({ ...liveScene('toca-rows') });
+    return;
+  }
+  if (name === 'lan-paired') {
+    scene('toca', phone, n);
+    set({ route: { view: 'lan' } });
     return;
   }
   if (name === 'toca-asked') {
@@ -955,6 +968,24 @@ function liveScene(name: string): Partial<Db> {
     evidence['CAM-2'] = [shot(1, 'CAM-2', 'ficha.png', 210), shot(2, 'CAM-2', 'ficha.png', 25)];
     route = { view: 'board', board: 'Cambios', item: 'CAM-2' };
   }
+  if (name === 'toca-rows') {
+    // Te toca with an item open beside it: reviews in a later round with an answered note, and an
+    // item its agent left.
+    const note = { count: 1, unanswered: 0, replied: { note: 1, by: KIOSK.name, at: ago(20) } };
+    items = [
+      { ...review, round: 3, updatedAt: ago(20), notes: note },
+      { ...other, id: 'CAM-4', turn: 'human', state: 'sanalyse__review', round: 3, notes: note },
+      {
+        ...task,
+        lease: null,
+        updatedAt: ago(130),
+        expiredLease: { holder: KIOSK.name, expiresAt: ago(100), gone: true },
+      } as unknown as Item,
+    ];
+    events['CAM-2'] = handed(40);
+    events['CAM-4'] = handed(40);
+    route = { view: 'toca', item: 'CAM-2' };
+  }
   if (name === 'guide-quiet') {
     items = [
       {
@@ -1180,7 +1211,13 @@ function v2Kit(name: string): V2Kit {
   // `ready`: the review of the first scene with nothing that holds it back (the decision bar's calm look).
   const asked = name.replace(/^item-v2-?/, '') || 'review';
   const ready = asked === 'ready';
-  const variant = ready ? 'review' : asked;
+  // `waiting`: an agent at work with a note of the person's still unanswered.
+  const variant =
+    ready || asked === 'sizes' || asked === 'text'
+      ? 'review'
+      : asked === 'waiting'
+        ? 'working'
+        : asked;
   const base = (o: Partial<Item>) =>
     live('CAM-3', V2_TITLE, {
       round: 3,
@@ -1546,6 +1583,23 @@ function v2Kit(name: string): V2Kit {
         body: LOG_TEST,
       }),
     );
+  // `sizes`: a page shot at two sizes in the round before and in this one (the reader's «not seen»).
+  if (asked === 'sizes')
+    for (const [round, min] of [
+      [2, 610],
+      [3, 25],
+    ] as const)
+      for (const width of [1280, 390])
+        evi.push(
+          v2File(files, {
+            item: 'CAM-3',
+            part: 'eshots',
+            name: `portada-${width}.png`,
+            kind: 'image',
+            min,
+            sha: `sha-portada-${width}-r${round}`,
+          }),
+        );
   const thread = [
     // What the person sent back with at round 1: the agent answered it in round 2, so no page says it
     // is a comment still waiting to go with a send-back.
@@ -1562,7 +1616,12 @@ function v2Kit(name: string): V2Kit {
   const ex: Record<string, unknown> = {
     board: block({
       blockers: variant === 'working' || ready ? [] : blockers,
-      thread: rounds >= 3 ? thread : thread.slice(0, 1),
+      thread:
+        asked === 'waiting'
+          ? [thread[0], note(3, 5, 'El degradado tapa demasiado; poner la foto de la feria.', 2)]
+          : rounds >= 3
+            ? thread
+            : thread.slice(0, 1),
       ...(variant === 'ask'
         ? {
             asking: {
@@ -1612,6 +1671,10 @@ function v2Kit(name: string): V2Kit {
     ];
   }
   if (variant === 'merge') ex.mergeRound = { files: 2 };
+  if (asked === 'text') {
+    evi.length = 0;
+    it.fields = { ...it.fields, fdraft: '## Borrador 5\n\nCada carta se explica al nombrarla.' };
+  }
   add(it, history(rounds, last, reviewing), evi, ex);
   void stdBlock;
   return { items, events, evidence, extra, files };
@@ -1619,7 +1682,14 @@ function v2Kit(name: string): V2Kit {
 
 function v2Scene(name: string, phone: boolean) {
   scene('toca', phone);
-  standOnBoard(v2Definition());
+  const def = v2Definition();
+  // `item-v2-text`: the step hands in a text, and no file.
+  if (name === 'item-v2-text') {
+    def.parts.fdraft = { id: 'fdraft', name: 'Borrador', kind: 'long', hint: '', options: [] };
+    const doing = def.steps.find((s) => s.id === 'sdo');
+    if (doing) doing.hand = [{ ref: 'fdraft', req: 'always', fresh: false }];
+  }
+  standOnBoard(def);
   fileSeq = 100;
   const kit = v2Kit(name);
   const id = kit.items.find((x) => x.id !== 'CAM-9')?.id ?? 'CAM-3';
@@ -1936,6 +2006,61 @@ const json = (value: unknown, status = 200) =>
     headers: { 'content-type': 'application/json' },
   });
 
+// The hand-in as the server reads it (core/pairing.ts over the files of this round and of the one
+// before): the item-v2 scenes' rounds are cut by when the person sent the item back.
+const handInOf = (id: string) => {
+  const files = (state.live?.evidence[id] ?? []) as Evidence[];
+  const events = (state.live?.events[id] ?? []) as { at: string; data: { from?: string } }[];
+  const backs = events.filter((e) => e.data.from === 'sdo__review').map((e) => e.at);
+  const last = backs.at(-1);
+  if (!last) return null;
+  const now = files.filter((f) => f.createdAt > last);
+  const before = files.filter((f) => f.createdAt <= last && f.createdAt > (backs.at(-2) ?? ''));
+  if (now.length === 0) return null;
+  const items = pairRounds(before, now).flatMap(({ after, before: was, how }) =>
+    after
+      ? [
+          {
+            evidence: after.id,
+            filename: after.filename,
+            kind: after.kind,
+            module: after.module,
+            role: after.role,
+            sha256: after.sha256,
+            size: after.size,
+            change: changeOf({ after, ...(was ? { before: was } : {}), how }),
+            changed: changeOf({ after, ...(was ? { before: was } : {}), how }) !== 'same',
+            how,
+            ...(was
+              ? {
+                  counterpart: {
+                    evidence: was.id,
+                    filename: was.filename,
+                    round: backs.length,
+                    sha256: was.sha256,
+                    size: was.size,
+                  },
+                }
+              : {}),
+            delta: { bytes: 0 },
+            mark: {},
+            facts: {},
+          },
+        ]
+      : [],
+  );
+  const total = items.length;
+  return {
+    item: id,
+    handoff: `sdo:${backs.length + 1}`,
+    round: backs.length + 1,
+    earlier: backs.length,
+    rounds: [backs.length, backs.length + 1],
+    items,
+    progress: { total, seen: 0, unseen: total, same: 0, ok: 0, fix: 0 },
+  };
+};
+
 const view = (id: string) => {
   const it = state.items.find((x) => x.id === id);
   // On the live board an item's history and pictures are its own (liveScene), and what it can do is
@@ -2182,6 +2307,17 @@ export function installFetch(): void {
     }
     if (method === 'POST' && /\/unanswer$/.test(path)) return json({});
     if (method === 'POST' && path.includes('/api/guide/')) return guideAnswer(path, init);
+    // The pairing dialog (scene lan-paired): a phone pairs after it opened.
+    if (path.includes('/api/lan'))
+      return json({
+        enabled: true,
+        transport: 'lan',
+        urls: ['http://192.168.1.4:4400'],
+        devices:
+          ++lanReads > 1
+            ? [{ id: 'd1', name: 'Pixel de Ana', pairedAt: ago(0), lastSeenAt: null, hint: 'a1' }]
+            : [],
+      });
     // the project's first note, answered (chat-check.mjs)
     if (method === 'POST' && path.endsWith('/project/paperwork')) firstNote = false;
     if (method !== 'GET') return json({});
@@ -2417,7 +2553,11 @@ export function installFetch(): void {
     if (path.endsWith('/opened')) return json({ evidence: [] });
     // Nothing left to see, as the server says it: unread, Aprobar would ask before it went.
     if (path.endsWith('/hand-in'))
-      return json({ progress: { total: 0, seen: 0, unseen: 0, same: 0, ok: 0, fix: 0 } });
+      return json(
+        handInOf(path.split('/').at(-2) ?? '') ?? {
+          progress: { total: 0, seen: 0, unseen: 0, same: 0, ok: 0, fix: 0 },
+        },
+      );
     if (path.endsWith('/bandeja')) return json({ entries: state.notes });
     const m = path.match(/\/items\/([^/]+)$/);
     if (m) return json(view(m[1] ?? '') ?? {}, view(m[1] ?? '') ? 200 : 404);

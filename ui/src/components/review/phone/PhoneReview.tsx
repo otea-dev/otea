@@ -375,29 +375,64 @@ function Body({
       if (el && el.getBoundingClientRect().top < top) el.scrollIntoView?.({ block: 'start' });
     });
   };
-  const go = (to: ReviewItem | null | undefined) => {
+  // The card gone to is kept at the top and current until the person scrolls: what is drawn above it
+  // afterwards moved it off the screen, and the card most in sight took its place.
+  const pin = useRef<() => void>(undefined);
+  const release = () => {
+    pin.current?.();
+    pin.current = undefined;
+  };
+  useEffect(() => () => pin.current?.(), []);
+  // Once the person has moved, the review no longer takes them anywhere on its own.
+  const touched = useRef(false);
+  const took = () => {
+    touched.current = true;
+    release();
+  };
+  const bring = (key: string, behavior: ScrollBehavior) => {
+    release();
+    let grows: ResizeObserver | undefined;
+    pin.current = () => grows?.disconnect();
+    // Once the card stands open.
+    window.requestAnimationFrame(() => {
+      const el = cardOf(key);
+      if (!el || !pin.current) return;
+      const up = () => el.scrollIntoView?.({ block: 'start', behavior });
+      up();
+      if (typeof ResizeObserver === 'undefined') return;
+      grows = new ResizeObserver(up);
+      for (const card of feed.current?.querySelectorAll('.rvp-card') ?? []) grows.observe(card);
+    });
+  };
+  const go = (to: ReviewItem | null | undefined, instant = false) => {
     if (!to) return;
+    touched.current = true;
     setCurrentFile(to.after.id);
     setFocus(null);
     setSheet(null);
     setRefusal(null);
     setNotDrawn(undefined);
     unfold(to.key);
-    // Once the card stands open.
-    window.requestAnimationFrame(() =>
-      cardOf(to.key)?.scrollIntoView?.({
-        block: 'start',
-        behavior: reduced() ? 'auto' : 'smooth',
-      }),
-    );
+    bring(to.key, instant || reduced() ? 'auto' : 'smooth');
   };
+  // The cards in the order they stand: what «next» and «previous» step through.
+  const notDone = review.folded.filter((i) => status(i).verdict === 'fix');
+  const order = [
+    ...notDone,
+    ...round.filter((i) => !notDone.includes(i)),
+    ...apart.yours,
+    ...apart.others,
+  ];
+  const place = order.findIndex((i) => i.key === current?.key);
   // The card asked for when the review opens, and its place.
   const began = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the hand-in is read
   useEffect(() => {
     if (began.current || !current || !(review.loaded || data.failed)) return;
     began.current = true;
-    if (current.files.some((f) => f.id === startFile) && current !== list[0]) go(current);
+    // A file of an earlier round or another step is in a card too, one with no files to judge.
+    const asked = itemOfFile(review, startFile);
+    if (!touched.current && asked && asked.key !== order[0]?.key) go(asked, true);
   }, [current?.key, review.loaded, data.failed]);
 
   // Which cards are near enough to draw.
@@ -485,7 +520,10 @@ function Body({
     }
     look.current(seen);
     // The card the screen is on, once the one it was on has mostly left it.
-    if (!whole && most.key && most.key !== current?.key && shownOfCurrent < most.shown / 2) {
+    // Until the hand-in is read, the file asked for stands as current unless the person moves.
+    const moved =
+      (began.current || touched.current) && !pin.current && most.key && most.key !== current?.key;
+    if (!whole && moved && shownOfCurrent < most.shown / 2) {
       const on = list.find((i) => i.key === most.key);
       if (on) setCurrentFile(on.after.id);
     }
@@ -1052,7 +1090,6 @@ function Body({
     ...(ask ? [{ text: ask, warn: true as const }] : []),
     ...(refusal ? [{ text: refusal, warn: true as const }] : []),
   ];
-  const notDone = review.folded.filter((i) => status(i).verdict === 'fix');
   const entry = (i: ReviewItem) => (
     <li key={i.key}>
       <button
@@ -1319,6 +1356,20 @@ function Body({
     return linked(item, drawn);
   };
 
+  // One file back or on, from anywhere in a long one.
+  const step = (dir: 1 | -1) =>
+    order.length > 1 ? (
+      <button
+        type="button"
+        className="rvp-x"
+        aria-label={t(dir < 0 ? 'evidence.prevFile' : 'evidence.nextFile')}
+        disabled={!order[place + dir]}
+        onClick={() => go(order[place + dir])}
+      >
+        <Icon name={dir < 0 ? 'left' : 'right'} />
+      </button>
+    ) : null;
+
   return (
     <ReviewContext.Provider value={api}>
       <div
@@ -1341,6 +1392,7 @@ function Body({
           >
             <Icon name="close" />
           </button>
+          {step(-1)}
           <button
             type="button"
             className="rvp-pill"
@@ -1368,6 +1420,7 @@ function Body({
               />
             </span>
           </button>
+          {step(1)}
           <button
             type="button"
             className="btn quiet rvp-notes"
@@ -1408,9 +1461,14 @@ function Body({
             </button>
           </p>
         ) : null}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: only says that the person scrolls */}
         <div
           ref={feed}
           className="rvp-feed"
+          onPointerDown={took}
+          onTouchStart={took}
+          onWheel={took}
+          onKeyDown={took}
           onScroll={() =>
             window.requestAnimationFrame(() => {
               measure();

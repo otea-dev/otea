@@ -187,7 +187,6 @@
 .nt-cite .tx small {
   font: 400 11px / 1.2 var(--mono);
   color: var(--ink-3);
-  white-space: nowrap;
 }
 /* on a recording, the moment the note was left at: it takes the player back there */
 .nt-cite .nt-at {

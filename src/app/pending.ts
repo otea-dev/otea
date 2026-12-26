@@ -41,7 +41,7 @@ import { checksNotesOf, checksNotesText } from './checks-notes.ts';
 import type { Context } from './context.ts';
 import { escalationShown, parseEscalation } from './escalate.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
-import { landWaitOf, liveBoards } from './next.ts';
+import { landWaitOf, liveBoards, rowFactsOf } from './next.ts';
 import { scanned } from './overlap.ts';
 import { PAPERWORK_PROPOSAL, PAPERWORK_REF, paperworkOf, proposalOpen } from './paperwork.ts';
 import { listAgents, processAlive } from './presence.ts';
@@ -141,12 +141,28 @@ export function offItemOf(
       ...(asking.recommended === undefined ? {} : { recommended: asking.recommended }),
     });
   }
-  for (const message of selectOpenQuestions(ctx.db)) {
-    const about = aboutOf(ctx, message);
+  const questions = selectOpenQuestions(ctx.db).map((message) => ({
+    message,
+    about: aboutOf(ctx, message),
+  }));
+  const items = questions.some(({ about }) => about !== undefined)
+    ? new Map(listItems(ctx, {}, now).map((item) => [item.id, item]))
+    : new Map<string, Item>();
+  for (const { message, about } of questions) {
+    const item = about === undefined ? undefined : items.get(about);
+    const aboutClosed =
+      item?.closes === 'discarded'
+        ? 'discarded'
+        : item?.closes === 'done'
+          ? rowFactsOf(ctx, item).merge === 'waiting'
+            ? 'unmerged'
+            : 'done'
+          : undefined;
     out.push({
       kind: 'assistant',
       ref: String(message.id),
       ...(about === undefined ? {} : { about }),
+      ...(aboutClosed === undefined ? {} : { aboutClosed }),
       ...(message.action ? { card: message.action.kind } : {}),
       title: messageSnippet(message.text),
       since: message.at,

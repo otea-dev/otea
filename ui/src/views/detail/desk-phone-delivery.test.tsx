@@ -383,7 +383,7 @@ describe('what was delivered, on the desk and on the phone', () => {
     // Round 3 asks for a fresh log; the earlier one does not count.
     const root = await open(twice, false);
     const list = root.querySelector('.bi-hand');
-    expect(text(list?.querySelector('h3'))).toBe('Lo que pide este paso');
+    expect(text(list?.querySelector('h3'))).toBe('Lo que el agente tiene que entregar');
     const row = (name: string) =>
       [...(list?.querySelectorAll('.hc') ?? [])].find((r) =>
         text(r.querySelector('.hn')).startsWith(name),

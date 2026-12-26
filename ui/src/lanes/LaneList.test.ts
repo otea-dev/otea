@@ -83,7 +83,7 @@ describe('a list on the lanes', () => {
 describe('the lane names and the nodes', () => {
   it('names the lanes in the language on screen', () => {
     expect(renderToStaticMarkup(createElement(LaneHead))).toBe(
-      '<div class="lane-head" aria-hidden="true" data-leaf="" data-enter="fade"><span class="ag">ag</span><span class="you">you</span></div>',
+      '<div class="lane-head" aria-hidden="true" data-leaf="" data-enter="fade"><span class="ag">AI</span><span class="you">you</span></div>',
     );
     setLanguage('es');
     expect(renderToStaticMarkup(createElement(LaneHead))).toContain('<span class="you">tú</span>');

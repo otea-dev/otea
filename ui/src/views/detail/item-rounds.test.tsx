@@ -18,6 +18,15 @@ vi.mock('../board/studio-board.tsx', async (actual) => ({
   useStudioBoard: () => seen.board,
 }));
 
+// The route draws only once measured: the words it is given are what is checked.
+vi.mock('./Route.tsx', () => ({
+  Route: (p: { lane: string; dips: { label: string }[] }) => (
+    <i data-lane={p.lane} data-dips={p.dips.map((d) => d.label).join('|')} />
+  ),
+  drawRoute: () => undefined,
+  undrawRoute: () => undefined,
+}));
+
 const EMPTY = { header: [], evidence: [], body: [], side: [], row: [], phone: [], intake: [] };
 const type = {
   name: 'Tarea de repo',
@@ -237,6 +246,80 @@ describe('a third review, on the desk', () => {
   it('says in the header how many files are this round’s and how many there are in all', () => {
     const html = render(item(8));
     expect(html).toContain('3 files this round · 6 in all');
+  });
+});
+
+describe('a delivery that is text', () => {
+  const only = (fields: Record<string, unknown>): ItemView =>
+    ({ ...item(4), evidence: [], fields }) as unknown as ItemView;
+  const withDraft = () => {
+    const live = seen.board?.live;
+    const impl = live?.steps.find((s) => s.id === 'simpl');
+    if (!live || !impl) throw new Error('fixture');
+    live.parts.fdraft = { id: 'fdraft', name: 'Draft', kind: 'long', hint: '', options: [] };
+    impl.hand = [{ ref: 'fdraft', req: 'always', fresh: false }];
+    // A long part of a board is a markdown field of the item's type.
+    type.fields.push({ name: 'fdraft', module: 'markdown', label: 'Draft' } as never);
+    type.layout.body.push({ id: 'fdraft', field: 'fdraft', module: 'markdown' } as never);
+  };
+  afterEach(() => {
+    for (const list of [type.fields, type.layout.body] as { id?: string; name?: string }[][]) {
+      const at = list.findIndex((f) => (f.name ?? f.id) === 'fdraft');
+      if (at >= 0) list.splice(at, 1);
+    }
+  });
+
+  it('is not said to have no evidence', () => {
+    withDraft();
+    const html = render(only({ fdraft: 'DRAFT-WORDS' }));
+    const delivery = html.slice(html.indexOf('iv2-delivery'), html.indexOf('iv2-decision'));
+    expect(delivery).toContain('DRAFT-WORDS');
+    expect(delivery).not.toContain('No evidence yet');
+  });
+
+  it('still says there is none when nothing at all was delivered', () => {
+    withDraft();
+    expect(render(only({}))).toContain('No evidence yet');
+  });
+});
+
+describe('a question that waits for you', () => {
+  const asked = (): ItemView =>
+    ({
+      ...item(3),
+      state: 'simpl',
+      turn: 'human',
+      asks: { question: 1, by: 'kiln', text: 'Which total?', at: ago(5), options: [] },
+    }) as unknown as ItemView;
+
+  it('draws on your lane, without the list of what the agent still has to hand in', () => {
+    const html = render(asked());
+    expect(html).toContain('data-lane="you"');
+    expect(html).not.toContain('bi-hand');
+  });
+
+  it('keeps the agent’s list, said to be the agent’s, while it is at work', () => {
+    const html = render({ ...item(3), state: 'simpl', turn: 'agent' } as unknown as ItemView);
+    expect(html).toContain('data-lane="ag"');
+    expect(html).toContain('What the agent has to hand in');
+  });
+
+  it('follows the same rule on the phone', () => {
+    expect(render(asked(), true)).not.toContain('bi-hand');
+    expect(
+      render({ ...item(3), state: 'simpl', turn: 'agent' } as unknown as ItemView, true),
+    ).toContain('What the agent has to hand in');
+  });
+});
+
+describe('the send-backs under the route', () => {
+  const dips = (html: string) => /data-dips="([^"]*)"/.exec(html)?.[1] ?? '';
+
+  it('says how many times it went back, never a round that reads as the one under review', () => {
+    const third = dips(render(item(8)));
+    expect(third).toContain('sent back 2 times');
+    expect(third).not.toMatch(/round \d/);
+    expect(dips(render(item(6)))).toBe('sent back today');
   });
 });
 

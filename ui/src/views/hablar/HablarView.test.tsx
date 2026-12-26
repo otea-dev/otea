@@ -563,6 +563,9 @@ describe('the conversation as a thread in time', () => {
     const chose = q(root, '.hb-row.you .hb-chose') as HTMLElement;
     expect(text(chose)).toContain('Elegiste: Celular, tablet y escritorio');
     expect(text(chose)).toContain('CAM-14');
+    // The question it answers is read before the words, never after another question's answers.
+    const said = String(text(chose));
+    expect(said.indexOf('¿Lo pruebo')).toBeLessThan(said.indexOf('Elegiste'));
     // A trace is no message waiting for the assistant.
     expect(q(root, '.hb-thinking')).toBeNull();
   });
@@ -1450,7 +1453,7 @@ describe('the assistant thinking', () => {
       page?.unmount();
       const never = await open(holder(null));
       expect(text(q(never.root, '.hb-status'))).toContain('quill está conectado · sesión 4242');
-      expect(text(q(never.root, '.hb-status'))).toContain('todavía no escuchó');
+      expect(text(q(never.root, '.hb-status'))).toContain('todavía no recibe tus mensajes');
     });
 
     // D-2aeeed (truth audit rc12): the line said «sin escuchar desde las 05:45» and offered
@@ -1470,16 +1473,16 @@ describe('the assistant thinking', () => {
         }),
       );
       expect(text(q(root, '.hb-status'))).toBe('quill está trabajando');
-      expect(buttonNamed(root, 'Liberar el puesto')).toBeUndefined();
+      expect(buttonNamed(root, 'Quitar como asistente')).toBeUndefined();
     });
 
     it('frees the post with a second tap, from the desk only', async () => {
       const { root, calls } = await open(holder(ago(40)));
-      await press(buttonNamed(root, 'Liberar el puesto') as HTMLElement);
+      await press(buttonNamed(root, 'Quitar como asistente') as HTMLElement);
       expect(calls.filter(({ method }) => method === 'POST')).toEqual([]);
-      expect(text(q(root, '.hb-status'))).toContain('Quedará sin asistente');
+      expect(text(q(root, '.hb-status'))).toContain('Te quedas sin asistente');
 
-      await press(buttonNamed(root, 'Sí, liberar') as HTMLElement);
+      await press(buttonNamed(root, 'Sí, quitarlo') as HTMLElement);
 
       expect(calls.filter(({ method }) => method === 'POST')).toMatchObject([
         { url: expect.stringContaining('/assistant/free') },
@@ -1488,13 +1491,13 @@ describe('the assistant thinking', () => {
 
     it('offers nothing to free while it listens, on a phone, or without the right to configure', async () => {
       const listening = await open(conversation({ messages: read, assistant: LISTENING }));
-      expect(buttonNamed(listening.root, 'Liberar el puesto')).toBeUndefined();
+      expect(buttonNamed(listening.root, 'Quitar como asistente')).toBeUndefined();
       page?.unmount();
       const phone = await open(holder(ago(40)), {
         session: { canWrite: true, canConfigure: false, canManageDevices: false },
       });
       expect(text(q(phone.root, '.hb-status'))).toContain('sesión 4242');
-      expect(buttonNamed(phone.root, 'Liberar el puesto')).toBeUndefined();
+      expect(buttonNamed(phone.root, 'Quitar como asistente')).toBeUndefined();
     });
   });
 
@@ -3115,5 +3118,40 @@ describe('what the thread draws of a turn’s items', () => {
     page = undefined;
     const again = await open(served, { all: listed(numbered(1, 9)) });
     expect(button(again.root).getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
+describe('a question of the assistant’s the person thinks settled', () => {
+  const ask = (extra: Partial<Message> = {}) =>
+    conversation({
+      messages: [
+        say({ id: 1, author: 'person', text: 'guardé mis respuestas' }),
+        say({
+          id: 2,
+          author: 'assistant',
+          replyTo: 1,
+          root: 1,
+          text: '¿Lo encargo?',
+          options: ['Sí', 'No'],
+          ...extra,
+        }),
+      ],
+    });
+
+  it('can be put away beside its options, as the person’s answer', async () => {
+    const { root, calls } = await open(ask());
+
+    await press(buttonNamed(root, 'Ya no hace falta'));
+
+    expect(calls.find((c) => c.url.endsWith('/messages/2/answer'))?.body).toEqual({
+      dismiss: true,
+    });
+  });
+
+  it('is not offered on a card, whose own tap decides', async () => {
+    const card = { kind: 'drop' as const, item: 'CAM-7', note: 'ya no va', round: 1 };
+    const { root } = await open(ask({ options: ['Descartar', 'No'], action: card as never }));
+
+    expect(buttonNamed(root, 'Ya no hace falta')).toBeUndefined();
   });
 });

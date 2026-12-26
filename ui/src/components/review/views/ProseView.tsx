@@ -134,8 +134,9 @@ export function ProseView({ item }: { item: ReviewItem }) {
           ? rv('prose.little')
           : rv('diff.share', { share: rounded });
   useEffect(() => {
-    if (label) review.size(item, label);
-  }, [label, item, review]);
+    // Also an empty one: it takes back what was said before the hand-in was read.
+    if (diff) review.size(item, label);
+  }, [diff, label, item, review]);
   // Drawn: the file counts as seen if it stands.
   const { showing } = review;
   const drawn = texts.status === 'ready' && !!diff;

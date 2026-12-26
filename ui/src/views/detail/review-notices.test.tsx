@@ -635,6 +635,16 @@ describe('what each agent advised, on every Aprobar', () => {
 
     const lines = [...(document.querySelector('.rd-dialog')?.querySelectorAll('[data-rvn]') ?? [])];
     expect(lines.map((n) => n.textContent)).toEqual(SAID);
+    // And a screen reader gets it from Aprobar itself.
+    const described = (
+      approve(document.querySelector('.rd-dialog') as ParentNode)?.getAttribute(
+        'aria-describedby',
+      ) ?? ''
+    )
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join('');
+    for (const said of SAID) expect(described).toContain(said);
   });
 
   it('stands whole in the phone’s reader, beside the Aprobar it holds', async () => {

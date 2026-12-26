@@ -9,7 +9,7 @@ export const phone = {
   'phone.toca': 'Te toca',
   'phone.assistant': 'Asistente',
   'phone.new': 'Nuevo',
-  'phone.boards': 'tableros · solo lectura',
+  'phone.boards': 'tableros · se editan en el equipo',
   'phone.prefs': 'Preferencias',
   'phone.desk': 'Studio y Configuración están en el equipo.',
   'phone.newItem': 'Nuevo ítem',

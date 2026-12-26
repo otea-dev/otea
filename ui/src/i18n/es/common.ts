@@ -191,14 +191,14 @@ export const common = {
   // (varios comparten una).
   'session.open': 'sesión abierta',
   'session.closed': 'sesión cerrada',
-  'session.unknown': 'sesión: no se sabe',
+  'session.unknown': 'no se sabe si sigue conectado',
   'when.gone': 'se fue a las {time}',
   'when.lapsed': 'se le acabó el tiempo · vuelve a la cola',
   'when.now': 'ahora',
   'when.yesterday': 'ayer',
   'when.days': { one: '{count} día', other: '{count} días' },
   // Los nombres de los carriles
-  'lanes.agents': 'ag',
+  'lanes.agents': 'IA',
   'lanes.you': 'tú',
   'lanes.assistant': 'as',
   // Marcas y avisos (kit)

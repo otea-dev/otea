@@ -539,6 +539,7 @@ export const surfaces = {
     'Scan it with the phone logged in to Tailscale. Each code lasts 10 minutes.',
   'lan.beforeScan': 'Before you scan: open Tailscale on the phone and check that it is connected.',
   'lan.done': 'Done',
+  'lan.paired': 'Done: {name} is now paired.',
   'lan.revoked': 'revoked just now',
   'settings.kicker': 'Project',
   'settings.display': 'Settings',
@@ -629,9 +630,9 @@ export const surfaces = {
     'Each agent makes its own copy, runs its own tests and adds what you approve to the project, as it did before.',
   // A project made with Otea doing all this says so before anything runs, once, on the desk.
   'paperwork.first.title':
-    'Otea sets up each agent’s copy, runs the tests and adds what you approve to the project',
+    'Otea sets up each agent’s copy, tests its work and adds what you approve',
   'paperwork.first.text':
-    'In this project Otea makes the copy of the project each agent works in, runs the tests you accept when work is handed in, and, when you approve, adds it to the project (and sends it to your online repository, if you have one). No test runs until you accept some. If you would rather have each agent do it, change it in Settings.',
+    'Each agent works on its own copy of the project, made by Otea. When it hands work in, Otea runs the tests you have accepted (none until you accept one). What you approve goes into the project and, if you keep it online (GitHub, for example), there too. If you would rather have each agent do it, change it in Settings.',
   'paperwork.first.ok': 'Understood',
   'paperwork.first.change': 'Change it',
   // Configuración › Checks: what Otea runs when an agent hands work in (src/app/checks.ts).

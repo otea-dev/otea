@@ -81,6 +81,10 @@ export type ReviewItem = {
   files: ItemFile[];
   // Every one of them is a repeat: the name of the file it is equal to.
   sameAs?: string;
+  // Not of the round (an earlier one's, another step's, the person's): said to be neither new nor
+  // changed. `also`: other copies of this item's files, the same bytes, listed nowhere else.
+  outside?: true;
+  also?: number[];
 };
 
 // The files that are not of the round, apart by whose they are: the ones the person attached that
@@ -97,8 +101,11 @@ export function othersOf(review: Pick<Review, 'others'>): {
 }
 
 // What a file with no earlier version to draw beside it says of that.
-export const earlierKey = (item: Pick<ReviewItem, 'beforeFreed' | 'beforeChanged'>) =>
-  item.beforeChanged ? 'earlier.changed' : item.beforeFreed ? 'earlier.freed' : 'state.new';
+export const earlierKey = (item: Pick<ReviewItem, 'beforeFreed' | 'beforeChanged' | 'outside'>) => {
+  if (item.beforeChanged) return 'earlier.changed';
+  if (item.beforeFreed) return 'earlier.freed';
+  return item.outside ? 'state.outside' : 'state.new';
+};
 
 export type Review = {
   // The round read and the one before it; `loaded` false while the server's reading is not there,
@@ -227,16 +234,39 @@ export function reviewOf(
     ]),
   );
   const own = new Set(told.flatMap((i) => i.files.map((f) => f.id)));
-  const others = evidence
-    .filter((e) => !shown.has(e.id) || (e.id === wanted && !own.has(e.id)))
-    .map((e) => plain(e, hand.round));
+  // One file, one round: a copy whose bytes a card of this round holds is that card.
+  const also = new Map<string, number[]>();
+  for (const e of evidence) {
+    if (own.has(e.id) || !e.sha256) continue;
+    const item = told.find((i) => i.files.some((f) => f.sha256 === e.sha256));
+    if (item) also.set(item.key, [...(also.get(item.key) ?? []), e.id]);
+  }
+  const copies = new Set([...also.values()].flat());
+  const cards = told.map((i): ReviewItem => {
+    const ids = also.get(i.key);
+    return ids ? { ...i, also: ids } : i;
+  });
+  // Of the other files too, the same bytes are one card, as the item's page counts them.
+  const once = new Map<string, ReviewItem>();
+  const others: ReviewItem[] = [];
+  for (const e of evidence) {
+    if (copies.has(e.id) || (shown.has(e.id) && !(e.id === wanted && !own.has(e.id)))) continue;
+    const kept = e.sha256 ? once.get(e.sha256) : undefined;
+    if (kept) {
+      kept.also = [...(kept.also ?? []), e.id];
+      continue;
+    }
+    const item: ReviewItem = { ...plain(e, hand.round), outside: true };
+    if (e.sha256) once.set(e.sha256, item);
+    others.push(item);
+  }
   return {
     round: hand.round,
     ...(prior === undefined ? {} : { prior }),
     loaded: true,
-    items: [...told, ...others],
-    changed: told.filter((i) => i.change !== 'same'),
-    folded: told.filter((i) => i.change === 'same'),
+    items: [...cards, ...others],
+    changed: cards.filter((i) => i.change !== 'same'),
+    folded: cards.filter((i) => i.change === 'same'),
     others,
   };
 }
@@ -263,7 +293,7 @@ export function itemOfFile(review: Review, id: number | undefined): ReviewItem |
   if (id === undefined) return undefined;
   return (
     review.items.find((i) => i.files.some((f) => f.id === id)) ??
-    review.items.find((i) => i.after.id === id) ??
+    review.items.find((i) => i.after.id === id || i.also?.includes(id)) ??
     review.items.find((i) => i.before?.id === id || i.pairs?.some((p) => p.before?.id === id))
   );
 }

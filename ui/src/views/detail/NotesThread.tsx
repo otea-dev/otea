@@ -188,13 +188,8 @@ function Exchange({
       <div className={open ? 'nt-msg you open' : 'nt-msg you'}>
         {note.anchor ? <Cite anchor={note.anchor} evidence={cited} /> : null}
         <NoteText className="nt-q" text={noteSaid(note.text, note.anchor?.place)} />
+        {/* That it waits for an answer is said once, by the box under it. */}
         <div className="by">
-          {open ? (
-            <>
-              <span className="nt-un">{t('notes.open')}</span>
-              <span>·</span>
-            </>
-          ) : null}
           <b>{noteSigner(note)}</b>
           <span>· {noteTime(note.at, now)}</span>
         </div>
@@ -254,7 +249,7 @@ export function Thread({
   );
 }
 
-// "3 notas" over "1 sin respuesta" (or "todas contestadas"), for a margin label or a phone's.
+// "3 notas" and "1 sin respuesta" (or "todas contestadas"), for the section's heading or a phone's.
 export function countWords(
   notes: readonly ItemNote[],
   at?: { step: string; round: number },
@@ -293,8 +288,8 @@ export function NotesSection({
         {t('notes.title')}
         <span className={open ? 'you' : undefined}>
           {words.count}
-          <br />
-          {words.state}
+          {/* The notes still open say so themselves, right below. */}
+          {!open && words.state ? ` · ${words.state}` : null}
         </span>
       </div>
       <Thread notes={notes} evidence={evidence} now={now} agent={agent} at={at} />

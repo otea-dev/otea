@@ -546,6 +546,7 @@ export const surfaces = {
   'lan.beforeScan':
     'Antes de escanear: abre Tailscale en el teléfono y comprueba que está conectado.',
   'lan.done': 'Hecho',
+  'lan.paired': 'Listo: {name} quedó emparejado.',
   'lan.revoked': 'revocado ahora',
   'settings.kicker': 'Proyecto',
   'settings.display': 'Configuración',
@@ -634,9 +635,9 @@ export const surfaces = {
     'Cada agente hace su propia copia, corre sus propias pruebas y agrega al proyecto lo que apruebas, como antes.',
   // Un proyecto hecho así lo dice antes de correr nada, una vez, en el escritorio.
   'paperwork.first.title':
-    'Otea prepara la copia de cada agente, corre las pruebas y agrega al proyecto lo que apruebas',
+    'Otea prepara la copia de cada agente, prueba su trabajo y agrega lo que apruebas',
   'paperwork.first.text':
-    'En este proyecto Otea hace la copia del proyecto en la que trabaja cada agente, corre las pruebas que aceptes cuando se entrega el trabajo y, cuando apruebas, lo agrega al proyecto (y lo envía a tu repositorio en línea, si tienes uno). No corre ninguna prueba hasta que aceptes unas. Si prefieres que lo haga cada agente, cámbialo en Configuración.',
+    'Cada agente trabaja en una copia aparte del proyecto, hecha por Otea. Cuando entrega, Otea hace las pruebas que hayas aceptado (ninguna hasta que aceptes alguna). Lo que apruebas pasa al proyecto y, si lo guardas en internet (GitHub, por ejemplo), también allí. Si prefieres que lo haga cada agente, cámbialo en Configuración.',
   'paperwork.first.ok': 'Entendido',
   'paperwork.first.change': 'Cambiarlo',
   'checks.section': 'Pruebas',

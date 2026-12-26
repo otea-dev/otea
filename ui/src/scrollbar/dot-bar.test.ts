@@ -95,6 +95,7 @@ describe('when it shows', () => {
     vi.useFakeTimers();
     box = document.createElement('div');
     bar = document.createElement('div');
+    bar.className = 'dotbar';
     bar.innerHTML = `${'<i></i>'.repeat(DOTS)}<em></em>`;
     document.body.append(box, bar);
     for (const [prop, value] of [
@@ -142,6 +143,38 @@ describe('when it shows', () => {
     expect(bar.classList.contains('on')).toBe(false);
   });
 
+  // The dead spot of the window's right edge: over the dots, and in the margin past the box.
+  const wheel = (on: EventTarget, at: { x: number; y?: number }) => {
+    const event = new WheelEvent('wheel', { bubbles: true, deltaY: 120 });
+    // (happy-dom keeps no pointer on a wheel event)
+    Object.defineProperties(event, {
+      clientX: { value: at.x },
+      clientY: { value: at.y ?? 300 },
+    });
+    on.dispatchEvent(event);
+  };
+
+  it('scrolls the box for a wheel over the dots, and in the margin past its right edge', () => {
+    wheel(bar, { x: 896 });
+    expect(box.scrollTop).toBe(120);
+    wheel(document.body, { x: 910 });
+    expect(box.scrollTop).toBe(240);
+    scrolled(box.scrollTop);
+    expect(bar.classList.contains('on')).toBe(true);
+  });
+
+  it('leaves a wheel elsewhere alone: beside the box, far from its edge, on another box', () => {
+    wheel(document.body, { x: 500 });
+    wheel(document.body, { x: 940 });
+    wheel(document.body, { x: 910, y: 40 });
+    const other = document.createElement('div');
+    document.body.append(other);
+    wheel(other, { x: 910 });
+    wheel(box, { x: 896 });
+    expect(box.scrollTop).toBe(0);
+    other.remove();
+  });
+
   it('shows for the wheel and goes a moment after the last sign', () => {
     box.dispatchEvent(new Event('wheel'));
     scrolled(400);
@@ -167,6 +200,46 @@ describe('when it shows', () => {
     expect(bar.classList.contains('on')).toBe(false);
     scrolled(700);
     expect(bar.classList.contains('on')).toBe(false);
+  });
+
+  it('is not drawn over what covers its box, and goes when a click covers it under a still pointer', () => {
+    const page = document.createElement('article');
+    document.body.append(page);
+    let top: Element = box;
+    const was = document.elementsFromPoint;
+    document.elementsFromPoint = () => [bar, top];
+    const move = () =>
+      document.dispatchEvent(
+        Object.assign(new MouseEvent('pointermove', { clientX: 895, clientY: 300 }), {
+          pointerType: 'mouse',
+        }),
+      );
+    try {
+      move();
+      expect(bar.classList.contains('on')).toBe(true);
+      // the click opens an item's page over the list, and the pointer stays where it was
+      top = page;
+      document.dispatchEvent(new MouseEvent('click'));
+      vi.advanceTimersByTime(100);
+      expect(bar.classList.contains('on')).toBe(false);
+      vi.advanceTimersByTime(2000);
+      move();
+      box.dispatchEvent(new Event('wheel'));
+      scrolled(400);
+      expect(bar.classList.contains('on')).toBe(false);
+      // the page is closed: the box has its bar again
+      top = box;
+      vi.advanceTimersByTime(300);
+      move();
+      expect(bar.classList.contains('on')).toBe(true);
+      // covered with no click and no key (the browser's Back): it goes with its own time
+      top = page;
+      vi.advanceTimersByTime(STAY + 100);
+      expect(bar.classList.contains('on')).toBe(false);
+    } finally {
+      document.elementsFromPoint = was;
+      page.remove();
+    }
   });
 
   it('is not drawn at all when there is nothing to scroll', () => {
@@ -211,6 +284,7 @@ describe('what it leaves and what it costs', () => {
     vi.useFakeTimers();
     box = document.createElement('div');
     bar = document.createElement('div');
+    bar.className = 'dotbar';
     bar.innerHTML = `${'<i></i>'.repeat(DOTS)}<em></em>`;
     document.body.append(box, bar);
     for (const [prop, value] of [

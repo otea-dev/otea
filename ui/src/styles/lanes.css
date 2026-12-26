@@ -692,21 +692,39 @@
 /* A wrapped line starts on a part's dot, so the meta reaches a dot and its gap (14 px) left of the
    words and clips that strip, as on the phone (phone.css). */
 .view.narrow .row .m,
-.row .m:has(> .mpt[data-lines]) {
+.row .m:has(> .mpt[data-lines]),
+.row .m:has(> .ask-kind, > .ask-closed) {
   margin-left: -14px;
   clip-path: inset(-4px -4px -4px 14px);
 }
+/* a row with the assistant's question (components/Asked.tsx): what says it is one, and that its item
+   closed, are never cut */
+.row .m:has(> .ask-kind, > .ask-closed) {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+/* the item's title stays beside its id and is the part that is cut: it has no dot to be clipped */
+@media (min-width: 721px) {
+  .row .m:has(> .ask-kind) > .bd {
+    display: block;
+    flex: 1 1 12em;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 .view.narrow .row.child .m,
-.row.child .m:has(> .mpt[data-lines]) {
+.row.child .m:has(> .mpt[data-lines], > .ask-kind, > .ask-closed) {
   clip-path: inset(-4px -4px -4px 36px);
 }
 .view.narrow .row .m > :first-child,
-.row .m:has(> .mpt[data-lines]) > :first-child,
+.row .m:has(> .mpt[data-lines], > .ask-kind, > .ask-closed) > :first-child,
 .row .m:has(> .mpt[data-lines]) > .mpt[data-lines] {
   margin-left: 14px;
 }
 .view.narrow .row .m .sep,
-.row .m:has(> .mpt[data-lines]) .sep {
+.row .m:has(> .mpt[data-lines], > .ask-kind, > .ask-closed) .sep {
   width: 7px;
   flex: none;
   text-align: center;

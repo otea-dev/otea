@@ -19,10 +19,12 @@ export const QUESTION_UNANSWERED = 'question_unanswered';
 
 // How a question was answered: one of the options the agent gave (`option`, its 1-based number, and
 // `text` its words), the person's own words, or the person leaving the decision to the agent
-// (`text` is then 'delegated').
-export type AnswerMode = 'option' | 'text' | 'delegated';
+// (`text` is then 'delegated'). `dismissed` is only for a question of the assistant's: the person put
+// it away (`text` is then 'no longer needed').
+export type AnswerMode = 'option' | 'text' | 'delegated' | 'dismissed';
 
 export const DELEGATED = 'delegated';
+export const DISMISSED = 'no longer needed';
 
 // `via`: the agent that noted an answer the person gave in the chat (otea answer).
 export type QuestionAnswer = {

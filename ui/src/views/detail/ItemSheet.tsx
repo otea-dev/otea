@@ -7,6 +7,7 @@ import { expectHandIn, type NoteAnchorInput, refusalOf, showsHandIn } from '../.
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../../board-studio/home/boards-store.ts';
 import { boardSpeech } from '../../board-words.ts';
+import { AskedAbout } from '../../components/Asked.tsx';
 import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { DeskReader } from '../../components/evidence/DeskReader.tsx';
@@ -221,10 +222,10 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             item,
             {
               done: boardSpeech(live).done,
-              dip: (n, at) => t('sheet.dip', { n, when: at ? dipWhen(at, now) : '' }),
-              redone: (n) => t('sheet.dipRedone', { n }),
+              dip: (n, at) => t('sheet.dip', { count: n, when: at ? dipWhen(at, now) : '' }),
+              redone: (n) => t('sheet.dipRedone', { count: n }),
               reopen: (at) => t('sheet.reopenDip', { when: at ? dipWhen(at, now) : '' }),
-              bounce: (n, cause) =>
+              bounce: (_n, cause) =>
                 t(
                   cause === 'request'
                     ? 'sheet.dipBouncedRequest'
@@ -233,9 +234,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                       : cause === 'requestNote'
                         ? 'sheet.dipBouncedRequestNote'
                         : 'sheet.dipBounced',
-                  { n },
                 ),
-              merge: (n) => t('sheet.dipMerge', { n }),
+              merge: () => t('sheet.dipMerge'),
             },
             item.bounced,
           )
@@ -253,7 +253,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     if (closedBy?.doneByPerson) return { ...on, agent: null, handed: null };
     return closedBy?.doer ? { ...on, agent: closedBy.doer } : on;
   }, [item, type, now, onBoard, ownStep, closedBy]);
-  const lane = onBoard?.route.lane ?? laneOf(item.turn);
+  // A question waits for you, whatever step it was asked in.
+  const lane = facts.question ? 'you' : (onBoard?.route.lane ?? laneOf(item.turn));
   // ---- what a Studio board adds: parts, links, waits, branch, rounds, motives (board-item.ts) ----
   const block = (item as ItemView & { board?: ItemBoardBlock }).board;
   const planned = planMoves(item.transitions, {
@@ -565,9 +566,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     standWords
   );
   const pathIndex = (state: string) => (type ? routeIndex(type, state, facts.visited) : -1);
-  const presetDips = facts.sentBack.map((r) => ({
+  const presetDips = facts.sentBack.map((r, i) => ({
     at: pathIndex(r.state),
-    label: t('sheet.dip', { n: r.n, when: dipWhen(r.at, now) }),
+    label: t('sheet.dip', {
+      count: facts.sentBack.slice(0, i + 1).filter((x) => x.state === r.state).length,
+      when: dipWhen(r.at, now),
+    }),
   }));
 
   // The notes form, drawn from the button that asked for it.
@@ -1224,8 +1228,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   {hand.length ? (
                     <HandChecklist item={item} rows={hand} canWrite={app.session.canWrite} />
                   ) : null}
-                  {agentStep ? (
+                  {agentStep && !facts.question ? (
                     <HandChecklist
+                      forAgent
                       item={item}
                       rows={agentHand}
                       canWrite={false}
@@ -1241,6 +1246,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               from={
                 <>
                   <FromTurns turns={item.fromMessages} />
+                  <AskedAbout item={item.id} />
                   <FromBandeja from={item.fromBandeja} />
                 </>
               }
@@ -1606,6 +1612,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           ) : null}
           {links ? <PartOfLine parent={links.parent} /> : null}
           <FromTurns turns={item.fromMessages} />
+          <AskedAbout item={item.id} />
           <FromBandeja from={item.fromBandeja} />
           <div data-c>
             <Swap
@@ -1741,6 +1748,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             canAttach={item.turn !== 'none'}
             others={split?.others ?? 0}
             inCard={item.responsive?.current === true}
+            written={work.length > 0}
             loose={
               delivery.loose.length ? (
                 <EvidenceList evidence={delivery.loose} canWrite={canWrite} />
@@ -1785,12 +1793,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               <div key={key}>{node}</div>
             ))}
           {hand.length ? <HandChecklist item={item} rows={hand} canWrite={canWrite} /> : null}
-          {agentStep ? (
+          {agentStep && !facts.question ? (
             <HandChecklist
               item={item}
               rows={agentHand}
               canWrite={false}
               canWaive={canWrite}
+              forAgent
               notes={roundNotes.length ? { unanswered } : undefined}
             />
           ) : null}

@@ -23,6 +23,10 @@
 }
 /* Over a page (data-overlay, set by the detail's split): an edge and a shade set it apart, and with
    the page whole under it there is no divider to drag. */
+/* Never over Ampliar, which takes the whole room. */
+.main[data-overlay] > .sheet:not(.full) {
+  left: var(--listw);
+}
 .main[data-overlay] > .sheet {
   border-left: 1px solid var(--rule);
   box-shadow: -18px 0 40px -24px rgb(0 0 0 / 0.35);
@@ -1201,8 +1205,8 @@ section.evidence,
   }
 }
 
-/* a narrow detail keeps its bar on one line */
-@container detail (max-width: 720px) {
+/* a narrow detail keeps its bar on one line, and where it is in the board is never cut by it */
+@container detail (max-width: 900px) {
   .crumb .ttag,
   .crumb .turn {
     display: none;
@@ -1211,6 +1215,22 @@ section.evidence,
   .bar-r .ampliar .wl,
   .bar-r .cz .wl {
     display: none;
+  }
+}
+/* the narrowest stands beside its list, which has the next item and the board's own editing: the bar
+   leaves the room to where the item is */
+@container detail (max-width: 520px) {
+  .bar-r [data-nav],
+  .bar-r .cz,
+  .bar-r .vr {
+    display: none;
+  }
+  .bar-r {
+    gap: 0;
+  }
+  .crumb > .swin,
+  .crumb > span[aria-hidden="true"] {
+    gap: 5px;
   }
 }
 @container detail (max-width: 560px) {

@@ -23,8 +23,9 @@ export type DefinitionRoute = {
   dips: DipSpec[];
 };
 
-// dip: the label of a send-back, its round and, when known, when it happened; redone: its label
-// once the item is Done, when the round sent back was redone long since (dip's when not given);
+// dip: the label of a send-back, how many there have been at its step and, when known, when it
+// happened; redone: its label once the item is Done, the work sent back redone long since (dip's when
+// not given);
 // reopen: the label of a loop from Done, a closed item reopened (the dip's label when not given).
 export type RouteWords = {
   done: string;
@@ -94,8 +95,10 @@ export function definitionRoute(
     // A reopen loops back from Done, the last stop.
     const at = reopened ? steps.length - 1 : reviewAt(from);
     if (at < 0) continue;
-    const n = (sent.get(from) ?? 0) + 1;
-    sent.set(from, n);
+    // Counted apart by what it was: a return after an approval is no send-back of yours.
+    const kind = `${from}:${merged ? 'merge' : bounced ? 'bounce' : 'sent'}`;
+    const n = (sent.get(kind) ?? 0) + 1;
+    sent.set(kind, n);
     const label =
       reopened && words.reopen
         ? words.reopen(when)

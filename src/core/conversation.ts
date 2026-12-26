@@ -85,6 +85,24 @@ export type MessageAction = {
   motive?: string;
 };
 
+// An option that already says «not needed»: the question offers to put itself away, in either
+// language Otea speaks.
+const NOT_NEEDED =
+  /^\W*(?:no\s*[,.;:]\s*)?(?:(?:ya\s+)?no\s+(?:hace\s+falta|es\s+necesario)|(?:no\s+longer|not)\s+needed|no\s+need)\b/i;
+
+// Whether the person may put a question of the assistant's away («Ya no hace falta»): not a card that
+// acts on an item (its own tap decides), nor one that already offers it.
+export function canPutAway(question: {
+  card?: unknown;
+  options?: readonly string[] | undefined;
+}): boolean {
+  return (
+    !question.card &&
+    (question.options?.length ?? 0) > 0 &&
+    !question.options?.some((option) => NOT_NEEDED.test(option))
+  );
+}
+
 // What the person was looking at when they wrote a message: data stored with it and shown to the
 // assistant, never an instruction (nothing follows or executes it). `items` are item ids (the one in
 // view, or the card of Triage), `board` a board's name, `filter` the words of the filter on it,

@@ -21,6 +21,9 @@
      lane and the page's padding come on top of it. The italic notes under a control are set at
      --note. */
   --col: 1012px;
+  /* the measure of the reading text of an item's page: every block of text ends at this one edge
+     (about 95 characters of its 17 px serif, a few more in a padded box) */
+  --read: 660px;
   --note: 16px;
   /* the rail's column: what the person set with its handle (--rail-set, kit/Resizer), else 244px */
   --rail-w: var(--rail-set, 244px);

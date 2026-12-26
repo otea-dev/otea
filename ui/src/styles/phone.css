@@ -481,7 +481,8 @@
   .row .t {
     font-size: 16.5px;
   }
-  .row .m .bd {
+  /* A row says its board, as on the desk; the step is left to the item's page. */
+  .row .m .bd .bds {
     display: none;
   }
   .row .m .pw {
@@ -749,12 +750,26 @@
      under the top bar, and what the page holds there comes down, and goes back up after, with motion. */
   .tri .thd[data-toast-clear],
   .stepchips[data-toast-clear],
+  .head[data-toast-clear],
   .hb-tabs,
   .p-item .p-title[data-toast-clear] {
     transition: margin-top 420ms var(--o-glide);
   }
   .tri .thd[data-toast-clear],
-  .hb-tabs {
+  .head[data-toast-clear],
+  .hb:not(:has(.head[data-toast-clear])) .hb-tabs,
+  /* with the topics in front the tabs and the head share a line: both come down */
+  :root .hb[data-tab="out"]:not([data-none]) .hb-top > .hb-tabs {
+    margin-top: var(--toast-room, 0px);
+  }
+  /* a phone on its side clips the Asistente's head away: its tabs are what comes down */
+  @media (max-height: 500px) {
+    :root .hb .hb-top > .hb-tabs {
+      margin-top: var(--toast-room, 0px);
+    }
+  }
+  /* over the Asistente's short head (room.css), which sets its own margins */
+  :root .hb:not([data-none]) .hb-top > .head[data-toast-clear] {
     margin-top: var(--toast-room, 0px);
   }
   .stepchips[data-toast-clear] {
@@ -2689,6 +2704,14 @@
     width: 100%;
     min-width: 0;
     justify-content: center;
+  }
+  /* What the pill says of the agents is never cut: «1 sin noticias · 1 ausente» takes two lines. */
+  .topbar .tb-end .apill > span:not(.amw) {
+    white-space: normal;
+    text-wrap: balance;
+    text-align: left;
+    font-size: 12.5px;
+    line-height: 1.2;
   }
 }
 @media (max-width: 720px) and (max-height: 500px) {

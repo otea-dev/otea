@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { canPutAway } from '../../../../src/core/conversation.ts';
 import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
 import { postEscalationDismiss } from '../../api.ts';
@@ -10,6 +11,7 @@ import {
   onPublishedBoard,
   publishedDefinition,
 } from '../../board-studio/home/boards-store.ts';
+import { AskedText, closedNote, PutAway } from '../../components/Asked.tsx';
 import { ChecksProposalRow, PaperworkProposalRow } from '../../components/PaperworkProposal.tsx';
 import { PermissionRow } from '../../components/PermissionRow.tsx';
 import { Prof } from '../../components/Prof.tsx';
@@ -389,7 +391,13 @@ export function OffRow({
       <div className="main-c">
         <div className="t" data-leaf="" data-title="">
           <span className="tt" data-lines={assistant ? listed(entry.text ?? '') : undefined}>
-            {assistant || report ? (entry.text ?? entry.title) : entry.title}
+            {assistant ? (
+              <AskedText text={entry.text ?? entry.title} />
+            ) : report ? (
+              (entry.text ?? entry.title)
+            ) : (
+              entry.title
+            )}
           </span>
         </div>
         <div className="m" data-leaf="">
@@ -397,14 +405,28 @@ export function OffRow({
             {assistant ? (entry.about ?? t('toca.off.assistant')) : entry.ref}
           </span>
           <span className="bd">
-            <span className="bdc">
-              {t(assistant ? 'toca.off.inHablar' : report ? 'toca.off.report' : 'toca.off.bandeja')}
-            </span>
+            {assistant ? null : (
+              <span className="bdc">{t(report ? 'toca.off.report' : 'toca.off.bandeja')}</span>
+            )}
             {report ? <span className="bds">› {entry.title}</span> : null}
             {assistant && aboutTitle !== undefined ? (
               <span className="bds">› {aboutTitle}</span>
             ) : null}
           </span>
+          {/* The assistant's question is one of the conversation's, not work left on the item: said
+              on a part the phone shows too. */}
+          {assistant ? (
+            <span className="mpt ask-kind">
+              <span className="sep">·</span>
+              <span>{t('toca.off.asked')}</span>
+            </span>
+          ) : null}
+          {assistant && closedNote(entry) ? (
+            <span className="mpt ask-closed">
+              <span className="sep">·</span>
+              <span>{closedNote(entry)}</span>
+            </span>
+          ) : null}
           {/* What a note's refiner asks: a part of the line of its own, as an item's question is,
               because the board-name part above is hidden on the phone and at 200% (D-deef2e). */}
           {entry.text !== undefined && !assistant && !report ? (
@@ -414,6 +436,11 @@ export function OffRow({
             </span>
           ) : null}
         </div>
+        {assistant && canPutAway(entry) ? (
+          <div className="pw-acts" data-leaf="">
+            <PutAway entry={entry} />
+          </div>
+        ) : null}
       </div>
       <div className="a" data-leaf="">
         {t(report ? 'toca.act.report' : 'toca.act.preguntas')}
@@ -628,7 +655,10 @@ function TocaRow({
         </small>
       </div>
       <div className={when.warn ? 'age warn' : 'age'} data-leaf="" data-s={`${it.id}:when`}>
-        {when.text}
+        {/* The line beside already says who left and at what time: here, how long ago. */}
+        {stuck && it.expiredLease?.gone
+          ? waitedText(it.expiredLease.expiresAt, app.now)
+          : when.text}
       </div>
     </>
   );

@@ -122,7 +122,11 @@ export const toca = {
   // Lo que te espera y no es un ítem: una pregunta en una nota de la Bandeja, una del asistente
   'toca.off.bandeja': 'Nota',
   'toca.off.assistant': 'asistente',
-  'toca.off.inHablar': 'en Asistente',
+  'toca.off.asked': 'pregunta de tu asistente en la conversación',
+  'toca.off.closed.done': '{id} ya está hecho',
+  'toca.off.closed.discarded': '{id} ya está descartado',
+  'toca.off.closed.unmerged': '{id} ya está aprobado, falta integrar',
+  'toca.off.about': 'Tu asistente tiene una pregunta abierta sobre este ítem en la conversación:',
   'toca.off.report': 'Aviso',
   'toca.act.report': 'Leer',
   'toca.off.worker': NO_WORKER_CAP.es,

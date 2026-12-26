@@ -7,6 +7,7 @@ import { setLanguage } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
 import {
   countOf,
+  earlierKey,
   earlierVersions,
   itemOfFile,
   kindOf,
@@ -20,6 +21,7 @@ import {
   walk,
 } from './model.ts';
 import { anchorFrom, anchorWord, momentWord, noteAnchor, placeFrom } from './notes.ts';
+import { rv } from './words.ts';
 
 let id = 1;
 const file = (filename: string, o: Partial<Evidence> & { sha?: string } = {}): Evidence => {
@@ -164,6 +166,32 @@ describe('the review of a hand-in', () => {
     const old = round1[0] as Evidence;
     expect(itemOfFile(reviewOf(hand, files, old.id), old.id)?.after).toBe(old);
     expect(itemOfFile(review, old.id)?.after.filename).toBe('pagina-v2.png');
+  });
+
+  it('lists a file once: the same bytes of an earlier round are the card of this one', () => {
+    const before = file('cambios.diff', { sha: 'twice' });
+    const now = file('cambios.diff', { sha: 'twice' });
+    const review = reviewOf(served([file('guia.md')], [now]), [now, before]);
+    expect(review.others).toEqual([]);
+    // Asked for by the earlier copy, it opens the one of this round.
+    expect(itemOfFile(review, before.id)?.after).toBe(now);
+  });
+
+  it('lists once the same bytes of two earlier rounds that this one does not hold', () => {
+    const first = file('cambios.diff', { sha: 'old' });
+    const second = file('cambios.diff', { sha: 'old' });
+    const now = file('guia.md', { sha: 'fresh' });
+    const review = reviewOf(served([], [now]), [first, second, now]);
+    expect(review.others.map((i) => i.title)).toEqual(['cambios.diff']);
+    // Either copy asked for opens that one card.
+    expect(itemOfFile(review, second.id)).toBe(review.others[0]);
+    expect(itemOfFile(review, first.id)).toBe(review.others[0]);
+  });
+
+  it('never calls new a file that is not of this round', () => {
+    const extra = file('acta.pdf');
+    const [other] = reviewOf(hand, [...files, extra]).others;
+    expect(rv(earlierKey(other as ReviewItem))).toBe('');
   });
 
   it('knows which earlier files each item of the round is a new version of', () => {
