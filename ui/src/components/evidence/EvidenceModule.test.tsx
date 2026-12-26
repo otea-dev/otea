@@ -60,7 +60,7 @@ describe('the diffs of the branch, told apart on the item page', () => {
     const video = (id: number): Evidence => ({
       ...branch(id, `toma-${id}.webm`),
       module: 'recording',
-      kind: 'recording',
+      kind: 'video',
       actor: { kind: 'agent', name: 'brush' },
     });
     const show = (roundOf: ReadonlyMap<number, number>) =>
