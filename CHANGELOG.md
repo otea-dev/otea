@@ -15,6 +15,20 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.33.2](https://github.com/otea-dev/otea/compare/v0.33.1...v0.33.2) (2026-12-26)
+
+
+### Bug fixes
+
+* **diagram:** a place the person gave stays, and a note keeps to its box ([1200183](https://github.com/otea-dev/otea/commit/12001838ba643145aaafcad9a074bb309a7e17d4))
+* **diagram:** diagrams that read, with the final one apart from its changes ([e4076f3](https://github.com/otea-dev/otea/commit/e4076f3eaf819c4212f03fea403e4ec979c82b14))
+* **diagram:** moving a box to another zone moves only what it lands on ([063b6e1](https://github.com/otea-dev/otea/commit/063b6e1209cfc81d494a39fe8bf258dfdfab26bb))
+* **ui:** on the phone a refused move is in sight and the review scrolls free ([a8ec7b9](https://github.com/otea-dev/otea/commit/a8ec7b939d494f44f73048663d15c6a90f27e19b))
+* **ui:** one text width, old questions put away and the phone opening the tapped file ([cc3035a](https://github.com/otea-dev/otea/commit/cc3035abc5339e4f081f67fe5785980b6814ab2b))
+* **ui:** the desk says why a move is refused and names each round once ([5126f73](https://github.com/otea-dev/otea/commit/5126f738b867dd6fe451a9d8e87a8b3ba72f3b31))
+* **ui:** the phone says where a file went and keeps its height on its side ([d702d83](https://github.com/otea-dev/otea/commit/d702d83eba495702fac7a0060612a320715f3c73))
+* **ui:** the review, the phone and the search, after a walk through every page ([999f9e3](https://github.com/otea-dev/otea/commit/999f9e30fde8e7bfc587fab6df75dcb01b904707))
+
 ## [0.33.1](https://github.com/otea-dev/otea/compare/v0.33.0...v0.33.1) (2026-12-26)
 
 
