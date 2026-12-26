@@ -692,7 +692,8 @@
 /* A wrapped line starts on a part's dot, so the meta reaches a dot and its gap (14 px) left of the
    words and clips that strip, as on the phone (phone.css). */
 .view.narrow .row .m,
-.row .m:has(> .mpt[data-lines], > .ask-kind, > .ask-closed) {
+.row .m:has(> .mpt[data-lines]),
+.row .m:has(> .ask-kind, > .ask-closed) {
   margin-left: -14px;
   clip-path: inset(-4px -4px -4px 14px);
 }
