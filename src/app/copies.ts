@@ -145,6 +145,8 @@ type State = {
   branch: string | null;
   head: string | null;
   committedAt: string | null;
+  // Every file not committed; the page is shown the first few.
+  files: readonly string[];
   // A removal left half way (`<name>.leaving`).
   removing: boolean;
   // Git lists another worktree inside it: never deleted from here.
@@ -172,6 +174,7 @@ async function stateOf(folder: Folder, listed: readonly Worktree[] | undefined):
     branch: null,
     head: null,
     committedAt: null,
+    files: [],
     removing: name.endsWith(LEAVING) && at?.here === undefined,
     holdsCopies: at?.deeper ?? false,
   };
@@ -211,6 +214,7 @@ async function stateOf(folder: Folder, listed: readonly Worktree[] | undefined):
   // A folder git names as a whole is a repository of its own in it.
   const nested = entries.filter((line) => line.startsWith('?? ') && line.endsWith('/'));
   const files = entries.filter((line) => !nested.includes(line)).map((line) => line.slice(3));
+  state.files = files;
   state.loss.files = files.length;
   state.loss.names = files.slice(0, COPY_FILES_SHOWN);
   state.loss.commits = Number(lost?.trim() || 0);
@@ -220,9 +224,11 @@ async function stateOf(folder: Folder, listed: readonly Worktree[] | undefined):
 }
 
 // The stamp of what the person is shown of a copy: a delete is refused when it differs.
-const stampOf = (state: State, group: string, files: string): string =>
+const stampOf = (state: State, group: string): string =>
   createHash('sha256')
-    .update(JSON.stringify([group, state.head, state.branch, state.removing, state.loss, files]))
+    .update(
+      JSON.stringify([group, state.head, state.branch, state.removing, state.loss, state.files]),
+    )
     .digest('hex')
     .slice(0, 16);
 
@@ -257,7 +263,7 @@ function copyOf(state: State, owners: Owners): Copy {
     committedAt: state.committedAt,
     removing,
     loss: state.loss,
-    stamp: stampOf(state, `${group} ${item?.id ?? ''}`, state.loss.names.join('\0')),
+    stamp: stampOf(state, `${group} ${item?.id ?? ''}`),
   };
   if (open !== undefined)
     return {
