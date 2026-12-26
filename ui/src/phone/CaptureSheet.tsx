@@ -54,6 +54,7 @@ import {
   clearDraft,
   closeCapture,
   draftStays,
+  fitValues,
   keepDraft,
   landsStep,
   lastBoard,
@@ -152,11 +153,12 @@ function PlacePick({
     if (!byPart) return t(ROLE_WORD[role]);
     return role === 'single' ? (label ?? '') : `${label ?? ''} · ${t(ROLE_WORD[role])}`;
   };
+  const single = places.some(({ role }) => role === 'single');
   const legend = byPart
     ? t(file ? 'phone.capture.placeFile' : 'phone.capture.placeWhere')
-    : places.some(({ role }) => role === 'single')
-      ? t('phone.capture.roleWhere')
-      : t('phone.capture.roleOf');
+    : single
+      ? t(file ? 'phone.capture.roleWhereFile' : 'phone.capture.roleWhere')
+      : t(file ? 'phone.capture.roleOfFile' : 'phone.capture.roleOf');
   return (
     <fieldset className="cap-roles">
       <legend>{legend}</legend>
@@ -545,6 +547,7 @@ export function CaptureSheet() {
   // A board kept that is gone, or that takes no title alone any more, is left for the usual one.
   const picked = chosen === undefined ? undefined : boards.find((b) => b.name === chosen && b.type);
   const board = picked ?? pick.board;
+  const fitted = board?.type ? fitValues(board.type, values) : values;
   const inset = useKeyboardInset(cap.open);
 
   // The title takes the focus as the sheet opens, in the same press that opened it, so the
@@ -682,7 +685,7 @@ export function CaptureSheet() {
       // Only the fields of this board: what was filled for another one is not sent.
       values: Object.fromEntries(
         moreFields(type).flatMap(({ name }) =>
-          values[name] === undefined ? [] : [[name, values[name]]],
+          fitted[name] === undefined ? [] : [[name, fitted[name]]],
         ),
       ),
       photo: marked?.files[0] ?? file.current,
@@ -853,7 +856,7 @@ export function CaptureSheet() {
             edit();
             setNote(words);
           }}
-          values={values}
+          values={fitted}
           onValue={(name, value) => {
             edit();
             setValues((now) => ({ ...now, [name]: value }));

@@ -45,6 +45,8 @@ export const phone = {
   'phone.capture.roleOf': '¿La foto es el antes o el después?',
   'phone.capture.placeWhere': '¿Dónde va la foto?',
   'phone.capture.roleWhere': 'La foto va como',
+  'phone.capture.roleOfFile': '¿El archivo es el antes o el después?',
+  'phone.capture.roleWhereFile': 'El archivo va como',
   'phone.capture.tooLarge': 'Pasa de {mb} MB: no se subirá',
   'phone.capture.unreadable':
     'La foto ya no se puede leer. Quítala o elígela otra vez; lo que escribiste se conserva.',

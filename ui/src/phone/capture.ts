@@ -184,6 +184,17 @@ export function moreFields(type: TypeView): FieldView[] {
     .filter((field) => field.name !== 'title' && field.name !== note);
 }
 
+// The values that stand on this type: a choice picked for another board's field of the same name is
+// none here, so it is neither shown, sent nor counted. What was typed stays for the board it was for.
+export function fitValues(type: TypeView, values: FormValues): FormValues {
+  return Object.fromEntries(
+    Object.entries(values).filter(([name, value]) => {
+      const choices = type.fields.find((field) => field.name === name)?.values;
+      return !choices?.length || choices.includes(value);
+    }),
+  );
+}
+
 // Where the note goes: the long text the board asks for at creation, else the description, else
 // its first long text.
 export function noteField(type: TypeView): string | undefined {

@@ -44,6 +44,8 @@ export const phone = {
   'phone.capture.roleOf': 'Is the photo the before or the after?',
   'phone.capture.placeWhere': 'Where does the photo go?',
   'phone.capture.roleWhere': 'The photo goes as',
+  'phone.capture.roleOfFile': 'Is the file the before or the after?',
+  'phone.capture.roleWhereFile': 'The file goes as',
   'phone.capture.tooLarge': 'Over {mb} MB: it will not upload',
   'phone.capture.unreadable':
     "The photo can't be read any more. Remove it or pick it again; your words are kept.",

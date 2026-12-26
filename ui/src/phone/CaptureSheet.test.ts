@@ -189,6 +189,18 @@ describe('the capture sheet (mock screen 3)', () => {
     expect(render(props({ title: 'A', photo, places: [...loose] }))).toContain('La foto va como');
   });
 
+  it('asks where a file that is no picture goes without calling it a photo', () => {
+    setLanguage('es');
+    const file = { name: 'acta.pdf', size: 900, url: 'blob:p', tooLarge: false, image: false };
+    const asked = (places: NonNullable<CaptureBodyProps['places']>) =>
+      /<legend>([^<]*)<\/legend>/.exec(render(props({ title: 'A', photo: file, places })))?.[1];
+
+    expect(asked([{ role: 'single' }, { role: 'before' }])).toBe('El archivo va como');
+    expect(asked([{ role: 'before' }, { role: 'after' }])).toBe(
+      '¿El archivo es el antes o el después?',
+    );
+  });
+
   it('asks which part the photo goes to where several take it, in the board’s words (DR3-8)', () => {
     setLanguage('es');
     const photo = { name: 'IMG_2043.jpg', size: 900_000, url: 'blob:z', tooLarge: false };
