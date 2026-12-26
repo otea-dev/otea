@@ -415,12 +415,42 @@ describe('a move that changes the page', () => {
     const page = mount(<ToastHost />);
     await send({ msg: 'Aprobado', id: 'TAR-2', undo: () => undefined });
     await run(1600);
-    await act(async () => navigate());
+    await act(async () => {
+      document.body.click();
+      navigate();
+    });
     await run(3000);
     // Still time to undo.
     expect(standing()).not.toBeNull();
     await run(4000);
     expect(standing()).toBeNull();
+    page.unmount();
+  });
+
+  it('keeps the whole time of its undo when the page changes without the person’s tap', async () => {
+    phone();
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado', id: 'TAR-2', undo: () => undefined });
+    await run(1600);
+    // The move's own page change, late: a slow server, long after the notice stood.
+    await act(async () => navigate());
+    await run(7000);
+    expect(standing()).not.toBeNull();
+    page.unmount();
+  });
+
+  it('keeps the whole time of a new notice when the tap that raised it also changes the page', async () => {
+    phone();
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Anotado' });
+    await run(1600);
+    const button = document.body.appendChild(document.createElement('button'));
+    button.onclick = () => toast({ msg: 'Aprobado', id: 'TAR-2', undo: () => undefined });
+    await act(async () => button.click());
+    await act(async () => navigate());
+    await run(7000);
+    expect(words()).toContain('Aprobado');
+    button.remove();
     page.unmount();
   });
 

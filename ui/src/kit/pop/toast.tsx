@@ -169,6 +169,8 @@ const DWELL = 5_000;
 const DWELL_MOVE = 10_000;
 // What is left when a hold ends: a person who looked away for a moment is not rushed.
 const RESUME = 4_000;
+// A page change this soon after a tap is that tap's.
+const OWN_MOVE_MS = 250;
 
 export function dwellFor(o: Pick<ToastOptions, 'undo' | 'action' | 'fail'>, calm: boolean): number {
   if (o.fail) return Number.POSITIVE_INFINITY;
@@ -386,6 +388,8 @@ export function ToastHost() {
     due: Number.POSITIVE_INFINITY,
     armed: false,
   });
+  // When the person last tapped outside the toast that stands.
+  const tapped = useRef<number | null>(null);
   const replaced = useRef(false);
   const pendingArm = useRef(false);
   // Looks at the page's head again and places the notice under it (the phone's).
@@ -505,6 +509,8 @@ export function ToastHost() {
     clearTimeout(dwell.current.timer);
     dwell.current.due = Number.POSITIVE_INFINITY;
     dwell.current.armed = false;
+    // A tap made before this notice (the one that raised it) is not the person moving on.
+    tapped.current = null;
     // The same words said again while they stand are the same notice: it keeps its time running
     // anew and is not set down a second time, where a screen reader would say it twice.
     const current = msgs.filter((m) => !m.out).at(-1);
@@ -897,11 +903,25 @@ export function ToastHost() {
     };
   }, [mounted, narrow, closing]);
 
+  // Only a page change right after a tap the person made since the toast stood is theirs: the move
+  // the toast is about changes the page too, sometimes late, and then the undo keeps its whole time.
   // biome-ignore lint/correctness/useExhaustiveDependencies: moveOn reads refs only
   useEffect(() => {
     if (!mounted || !narrow) return;
-    window.addEventListener('hashchange', moveOn);
-    return () => window.removeEventListener('hashchange', moveOn);
+    const tap = (e: Event) => {
+      if (dwell.current.armed && !el.current?.contains(e.target as Node))
+        tapped.current = performance.now();
+    };
+    const moved = () => {
+      if (tapped.current !== null && performance.now() - tapped.current < OWN_MOVE_MS) moveOn();
+      tapped.current = null;
+    };
+    window.addEventListener('click', tap, true);
+    window.addEventListener('hashchange', moved);
+    return () => {
+      window.removeEventListener('click', tap, true);
+      window.removeEventListener('hashchange', moved);
+    };
   }, [mounted, narrow]);
 
   // A page that was in the background (a phone locked, a hidden tab) throttles its timers: its
