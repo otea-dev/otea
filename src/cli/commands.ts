@@ -344,7 +344,7 @@ import {
   stepIndex,
   workedBase,
 } from '../core/board/model.ts';
-import { reviewAgainText, wayByName } from '../core/board/next.ts';
+import { quoted, reviewAgainText, wayByName } from '../core/board/next.ts';
 import { askedWaitText } from '../core/board/questions.ts';
 import { attachedPart, partByName } from '../core/board/reading.ts';
 import { type ShotFinding, shotLines } from '../core/board/shots-advice.ts';
@@ -1796,11 +1796,6 @@ const list: Command = {
       const order = priorityOf(project.db);
       const listed = listItems(project, stored).filter(readerFilter(project, filter));
       const items = input.option('sort') === 'order' ? byPersonOrder(listed, order) : listed;
-      noteItemsRead(
-        project,
-        input,
-        items.map(({ id }) => id),
-      );
       // Done with its branch not merged yet reads as the desk says it, never as merged (P6-R2-11).
       const boards = liveBoards(project);
       const shown = items.map((item) => {
@@ -1815,17 +1810,60 @@ const list: Command = {
           : named;
       });
       const boardOf = boardsOf(project);
+      // Read by an agent, the closed items are a count, or the list grows without limit; a person
+      // at a terminal, --json and a list that asks for them (a step, a turn, a parent, a field)
+      // give each.
+      const asked = [filter.state, filter.turn, filter.parent, filter.fields].some(Boolean);
+      const counted =
+        input.terminal || readsData(input) || asked
+          ? []
+          : shown.filter((item) => item.turn === 'none' && !item.state.includes(', not merged'));
+      const rows = shown.filter((item) => !counted.includes(item));
+      // Only what was printed was read.
+      noteItemsRead(
+        project,
+        input,
+        (readsData(input) ? items : rows).map(({ id }) => id),
+      );
       return {
         data: items.map((item) => {
           const placed = order.get(item.id);
           const data = itemData(project, item, boardOf);
           return placed && Object.keys(placed).length > 0 ? { ...data, priority: placed } : data;
         }),
-        text: formatItems(shown, typesShown(project), order),
+        text: [
+          ...(rows.length === 0 && counted.length > 0
+            ? []
+            : [formatItems(rows, typesShown(project), order, input.terminal)]),
+          ...closedLine(counted, filter),
+        ].join('\n'),
       };
     });
   },
 };
+
+// Whether the reader is given the data rather than the text: --json, also under otea mcp --json.
+const readsData = (input: Input): boolean =>
+  input.flag('json') || (input.channel === 'mcp' && input.fieldsAsJson !== true);
+
+// «8 closed (Dropped 8)», with the command that lists each step of them.
+function closedLine(closed: readonly Item[], filter: ListItemsFilter): string[] {
+  if (closed.length === 0) return [];
+  const steps = new Map<string, number>();
+  for (const { state } of closed) {
+    const step = state.replace(/(, set aside)$| \(.*\)$/g, '');
+    steps.set(step, (steps.get(step) ?? 0) + 1);
+  }
+  const within = [
+    ...(filter.collection === undefined ? [] : [`--collection ${quoted(filter.collection)}`]),
+    ...(filter.type === undefined ? [] : [`--type ${quoted(filter.type)}`]),
+  ];
+  const commands = [...steps.keys()].map((step) =>
+    ['otea list', ...within, `--state ${quoted(step)}`].join(' '),
+  );
+  const said = [...steps].map(([step, n]) => `${step} ${n}`).join(', ');
+  return [`${closed.length} closed (${said}): ${commands.join(', ')}`];
+}
 
 // --brief on next and show leaves out the board's words and the step's "Before you hand it off":
 // for the repeat read of an item the agent holds and already read in this session. Every reading
@@ -1872,12 +1910,22 @@ const show: Command = {
       noteItemsRead(project, input, [shown.id]);
       marksShown.set(input, shown.id);
       const brief = input.flag('brief');
-      // Over MCP the fields come once, as one JSON object line the agent parses (not again under
-      // Starts with); brief leaves Starts with out anywhere.
+      // The fields come once, below Next: over MCP as one JSON object line the agent parses, and in
+      // text as lines, each naming the step that filled it; Starts with keeps only the files of
+      // earlier steps. Brief and MCP leave it out whole; --json keeps it whole.
       const asJson = input.fieldsAsJson === true;
+      const origins = new Map<string, string>();
       const look: Look = {
         ...(brief ? { brief: true as const } : {}),
-        ...(brief || asJson ? { startsAs: 'none' as const } : {}),
+        ...(brief || asJson
+          ? { startsAs: 'none' as const }
+          : // Over MCP without the fields as JSON is otea mcp --json: the CLI's --json.
+            readsData(input)
+            ? {}
+            : {
+                startsAs: 'files' as const,
+                onFrom: (part: string, step: string) => void origins.set(part, step),
+              }),
       };
       const gitHook = gitHookOf(project, shown);
       // Each event's profile is left to otea events: show stays within its token budget.
@@ -1904,6 +1952,7 @@ const show: Command = {
         typesShown(project),
         named,
         asJson,
+        origins,
       );
       // The person's notes of this round, as data too: the text has them in its Next: block.
       const notes = roundNotesOf(project, item.id);
@@ -2493,8 +2542,8 @@ const next: Command = {
         const path = evidenceReadPath(project.dataDir, entry, project.db);
         return [path === undefined ? entry : { ...entry, path }];
       });
-      // It always ends with the exact command to keep waiting: told only to wait, agents ended
-      // their turn, and the person's answer on the desk went unheard.
+      // With nothing to take it ends with the exact command to keep waiting: told only to wait,
+      // agents ended their turn, and the person's answer on the desk went unheard.
       const text = [
         ...(outside ? [outside] : []),
         // Looking is not free: no other agent is offered it meanwhile (P1-F4), so it is said.
@@ -2508,9 +2557,8 @@ const next: Command = {
         ...(remote ? [remote] : []),
         // A brief next leaves out what the agent already read, the profile line too.
         ...(answer.brief ? [] : [profileReminder(profile, actor.name, channel)]),
-        // With an item in hand, an agent that started the new way is given its wait by the handoff
-        // or the question itself: no line to wait here. Any other agent is told what it always was.
-        ...(answer.item === null || !selectStartedOne(project.db, actor.name)
+        // With an item in hand no line to wait here: the handoff or the question gives it when due.
+        ...(answer.item === null
           ? [keepWaitingLine(actor.name, channel, { idle: answer.idle === true, collection })]
           : []),
       ].join('\n\n');
@@ -5230,8 +5278,9 @@ const reply: Command = {
     return withAgent(input, (project) => {
       const replied = replyNote(project, { id, note: Number(given), text: answer, actor, channel });
       const collection = waitScopeFor(project.db, actor.name, getItem(project, id));
+      // The item is still in the agent's hands: its handoff says how to keep going. --json keeps it.
       const next = keepWaitingLine(actor.name, channel, { idle: false, collection });
-      return { data: { ...replied, next }, text: [replied.text, next].join('\n') };
+      return { data: { ...replied, next }, text: replied.text };
     });
   },
 };
@@ -7735,8 +7784,9 @@ const pending: Command = {
   options: {},
   execute: (input) =>
     withReader(input, (project) => {
+      const assistant = assistantName(project.db) === input.reader.name;
       const waiting = pendingOf(project, undefined, {
-        held: assistantName(project.db) === input.reader.name,
+        held: assistant,
       });
       // The assistant's pending is what it reads of what waits (and which escalations it was shown).
       if (sessionVerdictOf(input) === 'bound') {
@@ -7745,7 +7795,9 @@ const pending: Command = {
         );
         noteAssistantRead(project.db, input.reader.name, ['*', ...escalations], systemClock);
       }
-      return { data: waiting, text: pendingText(waiting, projectLanguage(project)) };
+      // Only the assistant passes news on to the person.
+      const talk = assistant ? undefined : ('worker' as const);
+      return { data: waiting, text: pendingText(waiting, projectLanguage(project), talk) };
     }),
 };
 

@@ -152,24 +152,23 @@ describe('otea profile', () => {
       expect(err).toContain('claude has no profile yet');
     });
 
-    it('has the profile on record and how to update it, and the line that waits for an agent that declared it with profile', async () => {
+    it('has the profile on record and how to update it, last, with an item in hand', async () => {
       await otea(...DECLARE, '--harness', 'claude-code');
 
       const { out } = await otea('next');
       const answer = await json('next');
 
       const lines = out.trimEnd().split('\n');
-      expect(lines.at(-3)).toBe(
-        'Your profile: claude-opus-5-5 · high. If you changed model or effort, update it: otea profile --model <id> --effort <level> --as claude',
+      expect(lines.at(-1)).toBe(
+        'Profile: claude-opus-5-5 · high (changed? otea profile --model <id> --effort <level> --as claude)',
       );
-      expect(lines.at(-1)).toContain('When you finish and otea next --as claude has nothing');
       expect(answer.profile).toEqual({
         harness: 'claude-code',
         model: 'claude-opus-5-5',
         effort: 'high',
         family: 'opus',
       });
-      expect(answer.text).toContain('Your profile: claude-opus-5-5 · high.');
+      expect(answer.text).toContain('Profile: claude-opus-5-5 · high (');
     });
   });
 

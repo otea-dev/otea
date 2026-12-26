@@ -69,7 +69,7 @@ describe('next: the one command only for an agent that started the new way', () 
 
   afterEach(() => repo.remove());
 
-  it('an agent that declared its profile with `otea profile` first gets the plain handoff and the line to wait', async () => {
+  it('an agent that declared its profile with `otea profile` first gets the plain handoff', async () => {
     const id = await item('old');
     await ok('profile', ...profile, '--as', 'oldie');
 
@@ -79,7 +79,8 @@ describe('next: the one command only for an agent that started the new way', () 
     expect(done.out).toMatch(new RegExp(`otea handoff ${id} --note "[^"]*"\\n`));
     expect(done.out).not.toContain('--commit');
     expect(done.out).not.toContain('--wait');
-    expect(done.out).toContain('otea wait --turn agent --unclaimed');
+    // The line that waits comes with the handoff's answer, when it is due.
+    expect(done.out).not.toContain('otea wait --turn agent --unclaimed');
   }, 60_000);
 
   it('an agent whose first next --claim declared the profile gets the one command, and keeps it', async () => {
