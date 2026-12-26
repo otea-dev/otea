@@ -66,7 +66,7 @@ import {
   noteAnchor,
   type ReviewNote,
 } from '../notes.ts';
-import { stateWord, useOlderRound } from '../Rail.tsx';
+import { besideState, stateWord, useOlderRound } from '../Rail.tsx';
 import { useAskBeforeTakingBack } from '../take-back.tsx';
 import { askKey, forgetDrafts, settleDrafts, useDrafts, useUnsentIn } from '../unsent.ts';
 import { useHandIn } from '../use-hand-in.ts';
@@ -1251,7 +1251,7 @@ function Body({
         <span>{rv(`kind.${item.kind}`)}</span>
         {older ? <em>{older}</em> : null}
         {word ? <em>{word}</em> : null}
-        {sizes[item.key] ? <span>{sizes[item.key]}</span> : null}
+        {besideState(review, item, sizes[item.key]) ? <span>{sizes[item.key]}</span> : null}
         {left.length > 0 ? (
           <span className="rvp-tosee">{mv('phone.toSee', { sizes: left.join(', ') })}</span>
         ) : null}

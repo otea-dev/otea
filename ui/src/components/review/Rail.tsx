@@ -30,6 +30,12 @@ export function stateWord(review: Review, item: ReviewItem): string {
   return rv(item.change === 'new' ? 'state.new' : 'state.changed');
 }
 
+// What a view says of its file beside the state word, unless it is that same word: a diagram or a
+// document with nothing before it says «new», which is said already.
+export function besideState(review: Review, item: ReviewItem, said: string | undefined) {
+  return said === stateWord(review, item) ? undefined : said;
+}
+
 // The round of a file that is not of this one (an earlier round's, another step's): said, since it
 // may carry the same name as one of this round.
 export function useOlderRound(review: Review): (item: ReviewItem) => string | undefined {

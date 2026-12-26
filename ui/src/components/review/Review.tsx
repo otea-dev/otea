@@ -63,7 +63,7 @@ import {
   placeFrom,
   type ReviewNote,
 } from './notes.ts';
-import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
+import { besideState, Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
 import { useAskBeforeTakingBack } from './take-back.tsx';
 import { askKey, forgetDrafts, settleDrafts, useDrafts, useUnsentIn } from './unsent.ts';
 import { useHandIn } from './use-hand-in.ts';
@@ -1442,7 +1442,7 @@ function Shell({
                         {stateWord(review, current)}
                       </em>
                     ) : null}
-                    {sizes[current.key] ? (
+                    {besideState(review, current, sizes[current.key]) ? (
                       <span className="rv-size" title={rv('size')}>
                         {sizes[current.key]}
                       </span>
