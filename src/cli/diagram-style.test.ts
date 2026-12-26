@@ -5,6 +5,7 @@ import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { listConversation } from '../app/conversation.ts';
 import { setDiagramStyle } from '../app/diagram-style.ts';
 import { withMachine } from '../app/machine.ts';
+import { approveItem } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
@@ -161,5 +162,69 @@ describe('the diagram style, from the command line', () => {
     expect(said).toContain('green');
     expect(said).toContain('rocket');
     expect(said).toContain('amber');
+  });
+});
+
+describe('the style, for a note given with an approval', () => {
+  let repo: TempRepo;
+  afterEach(() => repo.remove());
+
+  it('is told where the note asks for a diagram', async () => {
+    repo = tempGitRepo();
+    const quill = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
+    const ok = async (...argv: string[]) => {
+      const done = await quill(...argv);
+      expect(done.code, `${argv.join(' ')}: ${done.err}`).toBe(0);
+      return done.out;
+    };
+    expect((await cliAt(repo.dir)('init', '--template', 'none')).code).toBe(0);
+    withMachine(process.env, (machine) =>
+      setDiagramStyle(machine, { colour: false, kinds: false, icons: false }),
+    );
+    const project = openProject(repo.dir);
+    try {
+      const board = createBoard(project, { name: 'Notas', lang: 'en' });
+      const definition = creatures();
+      definition.name = 'Notas';
+      const [first] = definition.steps;
+      if (!first) throw new Error('no step');
+      first.hand = [];
+      first.reviewer = 'you';
+      const second = { ...first, id: 'ssecond', name: 'Second' };
+      definition.steps = [first, second];
+      saveDraft(project, board.id, { definition, baseVersion: null });
+      publishBoard(project, board.id, { moves: {}, by: { kind: 'human', name: 'human' } });
+    } finally {
+      project.db.close();
+    }
+    declareProfiles(repo.dir, 'quill');
+    const made = await ok(
+      'create',
+      '--collection',
+      'Notas',
+      '--title',
+      'Orders',
+      '--field',
+      'Descripción=x',
+      '--json',
+    );
+    const id = JSON.parse(made).id as string;
+    await ok('claim', id);
+    await ok('handoff', id, '--note', 'Done');
+    const again = openProject(repo.dir);
+    try {
+      approveItem(again, {
+        id,
+        note: 'Draw a diagram of it.',
+        actor: { kind: 'human', name: 'human' },
+        channel: 'web',
+      });
+    } finally {
+      again.db.close();
+    }
+
+    const shown = await ok('show', id);
+    expect(shown).toContain('asks for a diagram');
+    expect(shown).toContain('the person likes them');
   });
 });
