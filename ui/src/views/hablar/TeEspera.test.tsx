@@ -130,6 +130,7 @@ describe('the «Te espera» strip of Hablar', () => {
       'Your assistant starts them when there is work: there is nothing to paste',
     );
     expect(html).not.toContain('paste the agent');
+    expect(html).not.toContain('Copy the agent’s text');
     expect(html).toContain('your assistant is on it');
     expect(html).not.toContain('>open a session<');
 

@@ -74,6 +74,20 @@ describe('Te toca', () => {
       ),
     ).toContain('>Copiar el texto del agente</button>');
     expect(entryRoute(worker)).toEqual({ view: 'board', board: 'Cambios' });
+    // Where the assistant starts them, the row asks for no paste: no button, no «es tu turno».
+    const theirs = renderToStaticMarkup(
+      createElement(
+        AppTestProvider as (p: { value: unknown }) => ReactNode,
+        {
+          value: testApp({
+            assistant: { name: 'quill', state: 'listening', since: null, pending: 0 } as never,
+          }),
+        },
+        inApp,
+      ),
+    );
+    expect(theirs).not.toContain('Copiar el texto del agente');
+    expect(theirs).not.toContain('es tu turno');
   });
 
   it('lists every section in order, each with its count, an empty line when it has nothing', () => {

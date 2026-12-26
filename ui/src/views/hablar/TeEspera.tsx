@@ -201,6 +201,8 @@ function TeRows({
 }) {
   const app = useApp();
   const starter = whoStarts(app);
+  // Where the assistant starts them there is nothing to paste, so nothing to copy.
+  const offersCopy = workerCopy && !assistantStarts(starter);
   const [all, setAll] = useState(false);
   const { entries, blocks } = pending;
   const shown = all ? entries : entries.slice(0, SHOWN_ROWS);
@@ -226,7 +228,7 @@ function TeRows({
             // A row with a button at its end (set a notice aside, copy the worker text) keeps it on
             // the row's own line.
             data-dismissable={
-              entry.signal === undefined && !(entry.kind === 'worker' && workerCopy)
+              entry.signal === undefined && !(entry.kind === 'worker' && offersCopy)
                 ? undefined
                 : ''
             }
@@ -256,7 +258,7 @@ function TeRows({
                 {card?.card ? ` · ${t(`toca.card.${card.card}` as 'toca.card.drop')}` : ''}
               </span>
             </button>
-            {entry.kind === 'worker' && workerCopy ? <WorkerCopy board={entry.ref} /> : null}
+            {entry.kind === 'worker' && offersCopy ? <WorkerCopy board={entry.ref} /> : null}
             {entry.kind === 'escalation' && entry.signal !== undefined ? (
               <button
                 type="button"

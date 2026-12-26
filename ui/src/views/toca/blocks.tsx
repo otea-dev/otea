@@ -342,8 +342,8 @@ export function OffRow({
     ) : (
       <PaperworkProposalRow since={entry.since} now={now} />
     );
-  // Who starts the workers: where the assistant does, the row does not ask for a paste; the text is
-  // beside it as the manual way.
+  // Who starts the workers: where the assistant does, the row asks for no paste and offers none
+  // (the manual way is in the agents' menu).
   const starter = whoStarts(app);
   if (worker) {
     return (
@@ -360,10 +360,12 @@ export function OffRow({
               <span className="bdc">{t('toca.off.worker')}</span>
             </span>
           </div>
-          {/* The text the row speaks of is here, whoever starts them. */}
-          <div className="pw-acts" data-leaf="">
-            <WorkerCopy board={entry.ref} />
-          </div>
+          {/* Where the person starts them, the text the row speaks of is here. */}
+          {assistantStarts(starter) ? null : (
+            <div className="pw-acts" data-leaf="">
+              <WorkerCopy board={entry.ref} />
+            </div>
+          )}
         </div>
         <div className="a" data-leaf="">
           {t(
@@ -373,7 +375,8 @@ export function OffRow({
                 : 'toca.act.workerAssistant'
               : 'toca.act.worker',
           )}
-          <small>{t('toca.sub.yourTurn')}</small>
+          {/* Nothing is asked of the person where the assistant starts them. */}
+          {assistantStarts(starter) ? null : <small>{t('toca.sub.yourTurn')}</small>}
         </div>
         <div className="age" data-leaf="">
           {waitedText(entry.since, now)}
