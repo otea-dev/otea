@@ -87,6 +87,15 @@ export type ReviewItem = {
   also?: number[];
 };
 
+// The round a reader names a file by: the item's, and for a file not of the round its own, or none
+// when it was handed in no round (or it is not known). One reading for every view, desk and phone.
+export function fileRound(
+  item: Pick<ReviewItem, 'after' | 'round' | 'outside'>,
+  roundOf: ReadonlyMap<number, number> | undefined,
+): number | undefined {
+  return (item.outside ? roundOf?.get(item.after.id) : item.round) || undefined;
+}
+
 // The files that are not of the round, apart by whose they are: the ones the person attached that
 // stand in no part (the item page's «Your attachments») and the rest.
 export function othersOf(review: Pick<Review, 'others'>): {

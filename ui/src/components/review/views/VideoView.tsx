@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { t as appWord, language } from '../../../i18n/i18n.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import type { Evidence } from '../../../types.ts';
+import { ItemReview } from '../../evidence/item-evidence.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
-import type { ReviewItem } from '../model.ts';
+import { fileRound, type ReviewItem } from '../model.ts';
 import { type Box, momentWord, type Side } from '../notes.ts';
 import { Zoomable } from '../phone/Zoomable.tsx';
 import { rv } from '../words.ts';
@@ -111,6 +112,7 @@ function GifFrame({
 // `compact`: a card of the phone's column, the player with one row.
 export function VideoView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
+  const { roundOf } = useContext(ItemReview);
   const phone = review.phone;
   // The phone's sheet over the whole view: the ways to compare, or what to mark.
   const [sheet, setSheet] = useState<'compare' | 'mark' | null>(null);
@@ -301,7 +303,7 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
     if (sizeWord) review.size(item, sizeWord);
   }, [sizeWord]);
 
-  const whole = (side: Side) => (side === 'after' ? item.round : (item.priorRound ?? 0));
+  const whole = (side: Side) => (side === 'after' ? fileRound(item, roundOf) : item.priorRound);
   const resize = useCallback((side: Side, width: number, height: number) => {
     setMeta((was) =>
       was[side].width === width && was[side].height === height
@@ -461,7 +463,7 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
           ) : null}
         </div>
         <span className="vw-chip vw-ui rv-vchip" data-role={side}>
-          <b>{rv('video.round', { n: whole(side) })}</b>
+          {whole(side) ? <b>{rv('video.round', { n: whole(side) ?? 0 })}</b> : null}
           <span>{file.filename}</span>
           {ended ? <em>{mv('video.ended')}</em> : null}
         </span>
@@ -486,10 +488,10 @@ export function VideoView({ item, compact = false }: { item: ReviewItem; compact
     return at ? [{ id: n.id, n: i + 1, at: at.seconds }] : [];
   });
   // Each side by its round; by «before» and «now» only when both came in the same one.
-  const sideWord = (side: Side) =>
-    item.priorRound !== undefined && item.priorRound !== item.round
-      ? rv('video.round', { n: whole(side) })
-      : rv(side === 'before' ? 'before' : 'now');
+  const sideWord = (side: Side) => {
+    const n = item.priorRound !== item.round && item.priorRound !== undefined ? whole(side) : 0;
+    return n ? rv('video.round', { n }) : rv(side === 'before' ? 'before' : 'now');
+  };
   const flip = both ? (
     <fieldset className="vw-mini rv-vflip" aria-label={rv('flip')}>
       {PANES.map((side) => (

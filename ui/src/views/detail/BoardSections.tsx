@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { RequestChanged } from '../../../../src/core/board/request-changed.ts';
 import { ofAnOlderRead, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
@@ -70,6 +70,7 @@ export function HandChecklist({
   notes,
   canWaive = false,
   forAgent = false,
+  ask,
 }: {
   item: Pick<ItemView, 'id' | 'title' | 'fields'>;
   rows: readonly HandRow[];
@@ -80,6 +81,9 @@ export function HandChecklist({
   canWaive?: boolean;
   // While an agent does the step and you left it notes: the wait for its answers, after a rule.
   notes?: { unanswered: number } | undefined;
+  // A move was refused for this part: it is opened and focused, brought into view. `n` counts the
+  // presses, so a second one brings it back.
+  ask?: { ref: string; n: number } | undefined;
 }) {
   const app = useApp();
   const [open, setOpen] = useState<string | null>(null);
@@ -88,6 +92,24 @@ export function HandChecklist({
   const [saving, setSaving] = useState(false);
   const [waiving, setWaiving] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const [asked, setAsked] = useState(0);
+  if (ask && ask.n !== asked) {
+    setAsked(ask.n);
+    if (open !== ask.ref && rows.find((r) => r.ref === ask.ref)?.part) {
+      setOpen(ask.ref);
+      setValue(item.fields[ask.ref] ?? '');
+      setFailed(null);
+    }
+  }
+  useLayoutEffect(() => {
+    if (!ask?.n) return;
+    const row = box.current?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(ask.ref)}"]`);
+    const field = row?.querySelector<HTMLElement>('.bi-fill [aria-label]');
+    const at = field ?? row?.querySelector('button');
+    at?.focus({ preventScroll: true });
+    (at ?? row)?.scrollIntoView?.({ block: 'center' });
+  }, [ask?.ref, ask?.n]);
   if (!rows.length && !notes) return null;
   const waive = (row: HandRow) => {
     if (saving) return;
@@ -129,7 +151,7 @@ export function HandChecklist({
       .finally(() => setSaving(false));
   };
   return (
-    <div className="bi-check bi-hand" data-c>
+    <div className="bi-check bi-hand" data-c ref={box}>
       {rows.length ? (
         <h3 className="bi-hand-h">{t(forAgent ? 'bi.hand.agentTitle' : 'bi.hand.title')}</h3>
       ) : null}
@@ -137,7 +159,7 @@ export function HandChecklist({
         const editing = open === row.ref && !!row.part;
         const control = row.control ?? null;
         return (
-          <div key={row.ref} className="bi-hrow">
+          <div key={row.ref} className="bi-hrow" data-ref={row.ref}>
             <div className={['hc', row.ok ? 'ok' : 'miss', row.required ? 'req' : ''].join(' ')}>
               <span className="bx">{row.ok ? <Icon name="check" /> : null}</span>
               <span className="hn">
@@ -648,7 +670,8 @@ export function PartsSection({
   links: ItemLinks;
   boardName: string;
   childItem: string;
-  childCollection: string;
+  // Null on a board that does not split: nothing to make another on.
+  childCollection: string | null;
   canWrite: boolean;
   now: number;
 }) {
@@ -664,7 +687,7 @@ export function PartsSection({
           <Prow key={x.id} x={x} now={now} />
         ))}
       </div>
-      {canWrite ? (
+      {canWrite && childCollection ? (
         <div className="addrow">
           <button
             type="button"
@@ -778,7 +801,10 @@ export function LinksSection({
           </div>
         </div>
       ))}
-      {!links.blockers.length && !links.blocking.length && !links.related.length ? (
+      {!links.parts.length &&
+      !links.blockers.length &&
+      !links.blocking.length &&
+      !links.related.length ? (
         <p className="emptyx">{t('bi.links.none')}</p>
       ) : null}
       {canWrite ? (

@@ -17,7 +17,7 @@ export const board = {
 
   // The list pane
   'list.empty': 'No items yet. Create one with {command}.',
-  'list.laneAgents': 'ag',
+  'list.laneAgents': 'AI',
   'list.laneYou': 'you',
   'list.count': '{shown} of {total}',
   'list.sortedBy': 'sorted by {column} {arrow}',

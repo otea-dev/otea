@@ -3,6 +3,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -12,6 +13,7 @@ import { readDiagramDoc } from '../../../../../src/core/diagram.ts';
 import { sinceFacts } from '../../../../../src/core/diagram-since.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { t } from '../../../i18n/i18n.ts';
+import { ItemReview } from '../../evidence/item-evidence.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
 import { useReview } from '../context.tsx';
 import { addedNow, proposalSay } from '../diagram-say.ts';
@@ -24,7 +26,7 @@ import {
   readDiagram,
   svgOf,
 } from '../diagram-svg.ts';
-import { earlierKey, type ReviewItem } from '../model.ts';
+import { earlierKey, fileRound, type ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
@@ -65,6 +67,9 @@ export function Formerly({ item }: { item: ReviewItem }) {
 export function DiagramView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
   const fileUrl = useFileUrl();
+  const { roundOf } = useContext(ItemReview);
+  // The new side's round, said when there are two to tell apart or the file is not this round's.
+  const afterRound = item.outside || item.priorRound ? fileRound(item, roundOf) : undefined;
   const isSvg = /\.svg$/i.test(item.after.filename) || item.after.kind === 'image';
   const texts = useTexts(item.after, isSvg ? undefined : item.before);
 
@@ -203,7 +208,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
             key: 'svg',
             label: item.title,
             ...(item.before ? { before: src(item.before, item.priorRound) as Src } : {}),
-            after: src(item.after, item.priorRound ? item.round : undefined) as Src,
+            after: src(item.after, afterRound) as Src,
           },
         ]}
       />
@@ -380,7 +385,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
                 ...(item.before && urls.before
                   ? { before: mk(item.before, urls.before, item.priorRound ?? 0) }
                   : {}),
-                after: mk(item.after, urls.after, item.priorRound ? item.round : 0),
+                after: mk(item.after, urls.after, afterRound ?? 0),
               },
             ]}
             anchorOf={anchorOf}

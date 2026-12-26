@@ -159,6 +159,8 @@ export function bringRoute(): void {
 // a settle.
 export function addMark(card: HTMLElement, count: number): void {
   card.querySelector(':scope > .rv-origin-mark')?.remove();
+  // A button of words (Review delivery) has no corner to spare: the mark would lie over them.
+  if (card.matches('button') && !card.matches(CARD) && !card.querySelector('img, video')) return;
   if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
   const m = document.createElement('span');
   m.className = 'rv-origin-mark';

@@ -80,6 +80,9 @@ type ActsProps = {
   item: ItemView;
   type: TypeView | undefined;
   facts: Facts;
+  // Who the standfirst already said did a done item: an agent's name, or null for the person. The
+  // receipt then does not say the same one closed it.
+  didIt?: string | null | undefined;
   look: Look;
   plan: MovePlan;
   mode: ActsMode;
@@ -239,6 +242,7 @@ export function Acts({
   item,
   type,
   facts,
+  didIt,
   look,
   plan,
   mode,
@@ -381,7 +385,9 @@ export function Acts({
         going.current = false;
       });
   };
-  const refusedNow = (refused?.k === refusalKey ? refused.text : '') || warning;
+  // A move that did not go: said in the bar, in sight at any height.
+  const refusal = refused?.k === refusalKey ? refused.text : '';
+  const refusedNow = refusal || warning;
   // Keys held down and the clicks of a double-click are no second press of a held move.
   const keys = useHeldKey();
   const how = (e: { detail: number }): PressHow => ({ detail: e.detail, held: keys.held() });
@@ -505,6 +511,8 @@ export function Acts({
         {t('bi.request.review')}
       </a>
     ) : null;
+    // Where the decision bar stands: it is there only with a move to hold.
+    const bar = plan.primary || plan.quiet.length > 0 || review ? dock : null;
     body = (
       <>
         {mayTryAgain(item) ? <TryAgain item={item} /> : null}
@@ -520,7 +528,7 @@ export function Acts({
         ) : closeAs ? (
           <div className="actions more">{closeAs}</div>
         ) : null}
-        {dock && (plan.primary || plan.quiet.length > 0 || review)
+        {bar
           ? createPortal(
               <OrbBand className="decide iv2-bar" data-guide="review-acts">
                 <fieldset
@@ -545,6 +553,7 @@ export function Acts({
                     reason={plan.primary?.blocked}
                     unseen={unseen}
                     asking={warning ? askingLine : undefined}
+                    refused={refusal || undefined}
                     say={gone ? t('bi.request.gone') : undefined}
                     said={refusedNow || undefined}
                     notices={notices ?? []}
@@ -571,23 +580,17 @@ export function Acts({
                   </div>
                 </fieldset>
               </OrbBand>,
-              dock,
+              bar,
             )
           : null}
         {/* Beside «Review the board», what a move does is said only of the one pointed at. */}
         <SaysLine text={says(pointed ?? (review ? null : first))} />
         <ReviewNotices item={item.id} notices={notices ?? []} />
         {staying && !refusedNow ? <p className="said">{staying}</p> : null}
-        {refusedNow ? (
-          // The bar says what was asked; this alert is for a screen reader, and for a refusal of the page.
-          <p
-            className={
-              dock && !(refused?.k === refusalKey && refused.text)
-                ? 'said warn visually-hidden'
-                : 'said warn'
-            }
-            role="alert"
-          >
+        {/* A refusal the bar shows and tells is not said again here; the question asked before
+            Aprobar still is an alert, the bar showing it short. */}
+        {refusedNow && !(refusal && bar) ? (
+          <p className={bar ? 'said warn visually-hidden' : 'said warn'} role="alert">
             {refusedNow}
           </p>
         ) : null}
@@ -982,9 +985,12 @@ export function Acts({
     if (look === 'dropped') text = t('sheet.receipt.dropped');
     else if (look === 'done') {
       const closer = closerOf(item.events);
-      text = closer
-        ? tx('sheet.receipt.doneBy', { agent: <b>{closer}</b> })
-        : t('sheet.receipt.done');
+      text =
+        closer === didIt
+          ? null
+          : closer
+            ? tx('sheet.receipt.doneBy', { agent: <b>{closer}</b> })
+            : t('sheet.receipt.done');
     } else if (look === 'queued') text = t('sheet.receipt.queued');
     else {
       // The details say the lease as the lease it is.
@@ -1000,7 +1006,7 @@ export function Acts({
     const open = closeAs && look !== 'done' && look !== 'dropped';
     body = (
       <>
-        <p className="receipt">{text}</p>
+        {text ? <p className="receipt">{text}</p> : null}
         {/* While an agent is at work, it sees the item when it waits again (P7-R2-9). */}
         {heard && unheard(item, app.agents, app.now) ? <Unheard hearing={heard} /> : null}
         {freeButton || open || look === 'dropped' ? (

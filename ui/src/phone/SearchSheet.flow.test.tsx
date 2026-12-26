@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type App, AppTestProvider } from '../app/context.tsx';
 import { ago, item } from '../derive/fixtures.ts';
@@ -60,6 +61,46 @@ describe('the phone search sheet', () => {
     openSearch();
     await settle();
     expect(field()?.value).toBe('');
+    view.unmount();
+  });
+
+  // The search is opened from the keyboard, so it answers it: arrows and Enter, the first chosen.
+  it('chooses the first result from the start and opens the one the arrows reach', async () => {
+    const view = mount(
+      <AppTestProvider value={{ ...app, phone: false } as App}>
+        <SearchSheet />
+      </AppTestProvider>,
+    );
+    await settle();
+    openSearch();
+    await settle();
+    await typeInto(field(), 'CAM');
+    const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    // What a screen reader is told: the field names the chosen row of its list.
+    const chosen = () => {
+      const id = field()?.getAttribute('aria-activedescendant') ?? '';
+      const row = document.getElementById(id);
+      expect(row?.getAttribute('aria-selected')).toBe('true');
+      expect(options().filter((o) => o.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+      expect(document.getElementById(field()?.getAttribute('aria-controls') ?? '')).not.toBeNull();
+      return options().indexOf(row as HTMLElement);
+    };
+    const key = (name: string) =>
+      act(async () => {
+        field()?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+      });
+    expect(options()).toHaveLength(2);
+    expect(chosen()).toBe(0);
+    await key('ArrowDown');
+    expect(chosen()).toBe(1);
+    await key('ArrowDown');
+    expect(chosen()).toBe(1);
+    await key('ArrowUp');
+    expect(chosen()).toBe(0);
+    await key('ArrowDown');
+    const second = options()[1]?.textContent ?? '';
+    await key('Enter');
+    expect(second).toContain(opened[0]);
     view.unmount();
   });
 

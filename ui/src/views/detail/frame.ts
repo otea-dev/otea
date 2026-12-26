@@ -49,9 +49,17 @@ export function penPath(o: { x0: number; y0: number; xs: number; xe: number; y1:
 }
 
 // The pen runs only from a row the sheet leaves in view: one ending left of where the sheet begins.
-// Where the item covers the list (a narrow window), there is nothing to reach across.
-export function penReaches(o: { x0: number; sheetLeft: number }): boolean {
-  return o.x0 < o.sheetLeft;
+// Where the item covers the list (a narrow window), there is nothing to reach across; a row
+// scrolled or moved off the list's height (`y0` in it), or under a header pinned over its first
+// `top` px, is nothing to point from.
+export function penReaches(o: {
+  x0: number;
+  sheetLeft: number;
+  y0: number;
+  height: number;
+  top?: number;
+}): boolean {
+  return o.x0 < o.sheetLeft && o.y0 >= (o.top ?? 0) && o.y0 <= o.height;
 }
 
 // Details shows five beside the headline, then "N more".

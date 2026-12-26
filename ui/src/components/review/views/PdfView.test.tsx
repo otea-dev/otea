@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../i18n/i18n.ts';
 import { type Mounted, mount, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
+import { ItemReview } from '../../evidence/item-evidence.ts';
 import { type ReviewApi, ReviewContext, useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
 import { PdfView } from './PdfView.tsx';
@@ -71,7 +72,10 @@ vi.mock('./PictureView.tsx', () => ({
     const { showing } = review;
     useEffect(() => showing(item.after.id), [showing, item.after.id]);
     return (
-      <div data-pages={`${variant?.before?.page ?? '-'}|${variant?.after?.page ?? '-'}`}>
+      <div
+        data-pages={`${variant?.before?.page ?? '-'}|${variant?.after?.page ?? '-'}`}
+        data-round={(variant?.after as { round?: number } | undefined)?.round}
+      >
         {lead}
         <button
           type="button"
@@ -349,5 +353,36 @@ describe('a PDF in a review', () => {
     expect(text?.textContent).toContain('treinta sesenta días para la entrega');
     const marked = [...(text?.querySelectorAll('ins, del') ?? [])].map((e) => e.textContent ?? '');
     expect(marked.join('|')).not.toContain('entrega');
+  });
+
+  // A file of round 1 opened in the reader of round 3 read «Ronda 3 · acta.pdf».
+  it('names a file of an earlier round by its own round, never by the one under review', async () => {
+    const roundNamed = async (roundOf: ReadonlyMap<number, number>) => {
+      const old: ReviewItem = {
+        key: 'f2',
+        kind: 'pdf',
+        title: 'acta.pdf',
+        after: file(2),
+        change: 'new',
+        round: 3,
+        outside: true,
+        files: [],
+      };
+      page = mount(
+        <ItemReview.Provider value={{ roundOf }}>
+          <ReviewContext.Provider value={api}>
+            <PdfView item={old} />
+          </ReviewContext.Provider>
+        </ItemReview.Provider>,
+      );
+      await vi.waitFor(() => expect(shown()).toBe('-|1'), { timeout: 20_000 });
+      const named = page.root.querySelector('[data-pages]')?.getAttribute('data-round');
+      page.unmount();
+      page = undefined;
+      return named;
+    };
+    expect(await roundNamed(new Map([[2, 1]]))).toBe('1');
+    // Handed in no round (the person's own): none is named.
+    expect(await roundNamed(new Map())).toBe('0');
   });
 });

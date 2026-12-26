@@ -82,8 +82,11 @@ export class Pen {
       x0 = Math.min(band.right - mr.left, lw - 6);
       y0 = nd.top + nd.height / 2 - mr.top;
     }
+    // The table's column header stays pinned over its rows.
+    const pinned = row.closest('.tabla')?.querySelector('.thead')?.getBoundingClientRect();
+    const top = pinned ? Math.max(0, pinned.bottom - mr.top) : 0;
+    if (!penReaches({ x0, sheetLeft: sr.left - mr.left, y0, height: mr.height, top })) return null;
     if (y0Override != null) y0 = y0Override;
-    if (!penReaches({ x0, sheetLeft: sr.left - mr.left })) return null;
     const xs = Math.round(sr.left - mr.left + 18) + 0.5;
     const xe = sr.left - mr.left + 32;
     const y1 = Math.round(hr.top - mr.top + 20) + 0.5;

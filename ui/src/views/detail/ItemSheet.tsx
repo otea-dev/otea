@@ -391,12 +391,16 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     requestAnimationFrame(() =>
       (root.current ?? phoneRoot.current)?.firstElementChild?.scrollIntoView?.({ block: 'start' }),
     );
-  const refuse = (c: MoveChoice) =>
-    c.kind === 'approve'
-      ? approvalRefusal(item.id, waits)
-      : c.kind === 'own' && ownStep
-        ? handRefusal(item.id, missing)
-        : null;
+  // The part a refused move of your own step lacks, for its row to open and take the focus.
+  const [lacked, setLacked] = useState<{ item: string; ref: string; n: number }>();
+  const refuse = (c: MoveChoice) => {
+    if (c.kind === 'approve') return approvalRefusal(item.id, waits);
+    if (c.kind !== 'own' || !ownStep) return null;
+    const no = handRefusal(item.id, missing);
+    const row = no ? hand.find((r) => !r.ok && r.required && r.ref !== NOTE_REF) : undefined;
+    if (row) setLacked((was) => ({ item: item.id, ref: row.ref, n: (was?.n ?? 0) + 1 }));
+    return no;
+  };
   const filled = (ref: string) => {
     const value = item.fields[ref];
     const held = Array.isArray(value)
@@ -1012,7 +1016,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     live && links
       ? [
           ...proofSections,
-          ...(split && childCollection
+          // Its parts are shown whatever its step: `otea create --parent` splits any item. Only a
+          // board that splits offers to make another.
+          ...((split && childCollection) || links.parts.length
             ? [
                 {
                   key: 'bi:parts',
@@ -1328,13 +1334,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               links={
                 links &&
                 (app.session.canWrite ||
-                  (split && childCollection && links.parts.length) ||
+                  links.parts.length ||
                   links.blockers.length ||
                   links.blocking.length ||
                   links.related.length) ? (
                   <>
                     {live ? <WaitChecklist rows={waits} child={partsName} now={now} /> : null}
-                    {split && childCollection && links.parts.length ? (
+                    {links.parts.length ? (
                       <PartsSection
                         item={item}
                         links={links}
@@ -1358,7 +1364,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               linksSummary={
                 links
                   ? [
-                      ...(split && childCollection ? links.parts : []),
+                      ...links.parts,
                       ...links.blockers,
                       ...links.blocking,
                       ...links.related.flatMap((g) => g.items),
@@ -1459,6 +1465,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       item={item}
       type={type}
       facts={facts}
+      didIt={
+        stand.key === 'sheet.stand.doneByYou'
+          ? null
+          : stand.key === 'sheet.stand.doneBy'
+            ? stand.agent
+            : undefined
+      }
       look={look}
       plan={actsPlan}
       mode={actsMode}
@@ -1749,6 +1762,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             others={split?.others ?? 0}
             inCard={item.responsive?.current === true}
             written={work.length > 0}
+            holder={item.lease?.holder}
             loose={
               delivery.loose.length ? (
                 <EvidenceList evidence={delivery.loose} canWrite={canWrite} />
@@ -1792,7 +1806,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             .map(({ key, node }) => (
               <div key={key}>{node}</div>
             ))}
-          {hand.length ? <HandChecklist item={item} rows={hand} canWrite={canWrite} /> : null}
+          {hand.length ? (
+            <HandChecklist
+              item={item}
+              rows={hand}
+              canWrite={canWrite}
+              ask={lacked?.item === item.id ? lacked : undefined}
+            />
+          ) : null}
           {agentStep && !facts.question ? (
             <HandChecklist
               item={item}
@@ -1860,7 +1881,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             key: 'links',
             title: t('iv2.f.links'),
             summary: links
-              ? [...links.blockers, ...links.blocking, ...links.related.flatMap((g) => g.items)]
+              ? [
+                  ...links.parts,
+                  ...links.blockers,
+                  ...links.blocking,
+                  ...links.related.flatMap((g) => g.items),
+                ]
                   .map((x) => x.id)
                   .join(' · ')
               : undefined,

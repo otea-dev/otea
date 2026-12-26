@@ -703,6 +703,8 @@ export const detail = {
   },
   'sheet.attachFailed': 'Not attached: {why}',
   'sheet.noEvidence': 'No evidence yet.',
+  'sheet.noFiles.agent': '{agent} has not delivered a file yet.',
+  'sheet.noFiles.nobody': 'No agent has delivered a file yet.',
   'sheet.files': { one: '{count} file', other: '{count} files' },
   // Once earlier rounds fold: this round's files, then every file of the item (the same bytes once).
   'sheet.files.round': {

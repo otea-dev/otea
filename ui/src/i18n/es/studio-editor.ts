@@ -29,7 +29,7 @@ export const studioEditor = {
   'bs.editor.sum.end': 'Después, {done}.',
 
   'bs.editor.route.label': 'Pasos de {board}',
-  'bs.editor.lane.ag': 'ag',
+  'bs.editor.lane.ag': 'IA',
   'bs.editor.lane.you': 'tú',
   'bs.editor.route.create': 'Crear · {item}',
   'bs.editor.route.asks': 'lo que pide',

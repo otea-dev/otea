@@ -83,6 +83,11 @@ describe('the rounds’ route', () => {
     expect(html).not.toMatch(/>fixed</);
   });
 
+  it('names the agents’ lane as the lists do, «IA», never «ag»', () => {
+    setLanguage('es');
+    expect(renderFixed()).toContain('data-lane="agent">IA<');
+  });
+
   it('stacks each label under its node in lines narrower than the gap between nodes', () => {
     setLanguage('es');
     const html = renderFixed();
@@ -239,6 +244,34 @@ describe('the rounds of a board step', () => {
     expect(html).toContain('data-relayed');
     expect(html).toContain('<b>transmitida por orch, citando &quot;dale&quot;</b>');
     expect(html).not.toContain('<b>aprobada');
+  });
+
+  // The cards tell each round and its notes, never the words given with an approval or a close.
+  it('beside the board’s cards, still says the words given with an approval or a close, once', () => {
+    for (const to of ['sanimate', 'done']) {
+      const words = 'Quedó perfecto, sigue';
+      const given: ItemView = {
+        ...onBoard,
+        events: [
+          ...onBoard.events.slice(0, 4),
+          step('09:40', you, 'sconcept__review', to, { reason: words }),
+        ],
+      };
+      const html = renderToStaticMarkup(
+        <RoundsModule
+          item={given}
+          type={{ ...bug, states }}
+          entry={{ module: 'rounds' }}
+          canWrite
+          quiet
+          told
+          board={{ def, step: 'sconcept' }}
+        />,
+      );
+      expect(html.split(words)).toHaveLength(2);
+      // The send-back's reason stands on its card, not here.
+      expect(html).not.toContain('Más barro');
+    }
   });
 
   it('names the step whose rounds it shows when the item went through several', () => {

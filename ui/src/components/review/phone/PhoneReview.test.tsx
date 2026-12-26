@@ -740,6 +740,24 @@ describe('what is seen', () => {
     expect(cards()[0]?.querySelector('.rvp-unshown')?.textContent).toContain('ronda 2');
   });
 
+  it('never names a freed file of no round by the round under review', async () => {
+    const own = {
+      ...files[2],
+      id: 99,
+      filename: 'mine.log',
+      sha256: 'mine',
+      freedAt: '2026-01-02T00:00:00Z',
+    };
+    // Opened on it: the card of a file not of the round is then in the column.
+    await open({ files: [...files, own as (typeof files)[number]], at: files.length });
+    const card = () => cards().find((c) => c.textContent?.includes('mine.log'));
+    await act(async () => card()?.querySelector<HTMLElement>('.rvp-unfold')?.click());
+    await settle();
+    const unshown = card()?.querySelector('.rvp-unshown')?.textContent ?? '';
+    expect(unshown).not.toBe('');
+    expect(unshown).not.toMatch(/ronda/i);
+  });
+
   it('does not count what the card’s own actions lie over', async () => {
     // All but the last 50 of its content is above the actions stuck to the foot.
     tall = 850;
