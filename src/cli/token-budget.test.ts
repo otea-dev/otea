@@ -431,8 +431,10 @@ describe('token budget', () => {
 // field, ask, reply to the person's note and hand off, then next. Each step counts the call as the
 // harness writes it (a Bash command for the CLI, a tool call for MCP) and what comes back; the
 // person's answer and note are off the meter. Measured at 2,122 over the CLI and 3,267 over MCP,
-// which returned the whole item as JSON; with the CLI's text, at 2,122 and 2,244.
-const CYCLE_BUDGET = { cli: 2340, mcp: 2470 };
+// which returned the whole item as JSON; with the CLI's text, at 2,122 and 2,244. Raised on purpose by
+// the block on the message to the person (next.ts MESSAGE): this board hands in something to read, and
+// both its nexts carry it (2,462 and 2,551).
+const CYCLE_BUDGET = { cli: 2470, mcp: 2560 };
 
 describe('token budget of a work cycle', () => {
   let repo: ReturnType<typeof tempGitRepo>;
