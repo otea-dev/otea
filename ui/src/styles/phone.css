@@ -760,6 +760,12 @@
   .hb:not(:has(.head[data-toast-clear])) .hb-tabs {
     margin-top: var(--toast-room, 0px);
   }
+  /* a phone on its side clips the Asistente's head away: its tabs are what comes down */
+  @media (max-height: 500px) {
+    :root .hb .hb-top > .hb-tabs {
+      margin-top: var(--toast-room, 0px);
+    }
+  }
   /* over the Asistente's short head (room.css), which sets its own margins */
   :root .hb:not([data-none]) .hb-top > .head[data-toast-clear] {
     margin-top: var(--toast-room, 0px);

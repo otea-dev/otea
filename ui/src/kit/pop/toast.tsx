@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { t } from '../../i18n/i18n.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { PHONE_QUERY } from '../../styles/phone-media.ts';
 import { useEscape } from '../escape.ts';
 import { Icon } from '../Icon.tsx';
 import { type Place, Stage } from './toast-stage.ts';
@@ -338,18 +339,21 @@ type Msg = { seq: number; msg: ReactNode; id?: string | undefined; out?: boolean
 // The phone's width: the toast has the phone's place under it and the desk's over it, and a window
 // that crosses the line changes place while a toast stands.
 const NARROW = '(max-width: 720px)';
-const subscribeNarrow = (fn: () => void) => {
+const watching = (query: string) => (fn: () => void) => {
   if (typeof matchMedia !== 'function') return () => undefined;
-  const mq = matchMedia(NARROW);
+  const mq = matchMedia(query);
   mq.addEventListener('change', fn);
   return () => mq.removeEventListener('change', fn);
 };
+const subscribeNarrow = watching(NARROW);
+const subscribePhone = watching(PHONE_QUERY);
+const matching = (query: string) => () =>
+  typeof matchMedia === 'function' && matchMedia(query).matches;
 const useNarrow = (): boolean =>
-  useSyncExternalStore(
-    subscribeNarrow,
-    () => typeof matchMedia === 'function' && matchMedia(NARROW).matches,
-    () => false,
-  );
+  useSyncExternalStore(subscribeNarrow, matching(NARROW), () => false);
+// The phone's page, on its side too (wider than the toast's own narrow place): its head makes room.
+const usePhonePage = (): boolean =>
+  useSyncExternalStore(subscribePhone, matching(PHONE_QUERY), () => false);
 
 export function ToastHost() {
   const next = useSyncExternalStore(
@@ -375,6 +379,7 @@ export function ToastHost() {
   const el = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const narrow = useNarrow();
+  const phone = usePhonePage();
   // Sweeps the outgoing message; cleared when the host goes.
   const sweep = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(sweep.current), []);
@@ -836,7 +841,7 @@ export function ToastHost() {
   useEffect(() => {
     const node = el.current;
     const root = document.documentElement;
-    if (!mounted || !node || !narrow) return;
+    if (!mounted || !node || !phone) return;
     let frame = 0;
     // `born`: it is about to be. Before that the page in front may be one that goes, and it would
     // come down for nothing; once it closes the page is on its way back up.
@@ -844,9 +849,11 @@ export function ToastHost() {
       frame = 0;
       if (!born || leaving.current) return;
       // The page in front: a page pushed over another (the item over its board) comes later.
-      const heads = [...document.querySelectorAll<HTMLElement>(PAGE_HEADS)].filter(
-        (n) => n.checkVisibility?.() ?? true,
-      );
+      const heads = [...document.querySelectorAll<HTMLElement>(PAGE_HEADS)].filter((n) => {
+        // A head kept for a reader alone, clipped to a pixel (a phone on its side), is not seen.
+        const { height } = n.getBoundingClientRect();
+        return (n.checkVisibility?.() ?? true) && !(height > 0 && height <= 1);
+      });
       // A title says more than the tabs under it: they come down with it.
       const titles = heads.filter((n) => n.hasAttribute('data-toast-clear'));
       const head = (titles.length ? titles : heads).at(-1);
@@ -892,22 +899,22 @@ export function ToastHost() {
       window.removeEventListener('resize', soon);
       seen?.disconnect();
     };
-  }, [mounted, msgs, narrow]);
+  }, [mounted, msgs, phone]);
 
   // The toast goes (or is the desk's now): the page goes back up with it.
   useEffect(() => {
-    if (!mounted || !narrow || closing) return;
+    if (!mounted || !phone || closing) return;
     return () => {
       room.current = null;
       document.documentElement.style.removeProperty('--toast-room');
     };
-  }, [mounted, narrow, closing]);
+  }, [mounted, phone, closing]);
 
   // Only a page change right after a tap the person made since the toast stood is theirs: the move
   // the toast is about changes the page too, sometimes late, and then the undo keeps its whole time.
   // biome-ignore lint/correctness/useExhaustiveDependencies: moveOn reads refs only
   useEffect(() => {
-    if (!mounted || !narrow) return;
+    if (!mounted || !phone) return;
     const tap = (e: Event) => {
       if (dwell.current.armed && !el.current?.contains(e.target as Node))
         tapped.current = performance.now();
@@ -922,7 +929,7 @@ export function ToastHost() {
       window.removeEventListener('click', tap, true);
       window.removeEventListener('hashchange', moved);
     };
-  }, [mounted, narrow]);
+  }, [mounted, phone]);
 
   // A page that was in the background (a phone locked, a hidden tab) throttles its timers: its
   // toast sat there an hour over Te toca (field study 4). Back in view, a toast past its time goes.

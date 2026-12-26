@@ -454,6 +454,33 @@ describe('a move that changes the page', () => {
     page.unmount();
   });
 
+  it('comes down for the tabs on a phone on its side, where the title above them is clipped', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('max-height: 500px'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.hasAttribute('data-toast-clear')) return new DOMRect(0, 52, 1, 1);
+      if (this.classList.contains('hb-tabs')) return new DOMRect(0, 52, 800, 56);
+      return new DOMRect(0, 64, 300, 0);
+    });
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<header data-toast-clear>Asistente</header><nav class="hb-tabs"></nav>',
+    );
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado' });
+    await run(1600);
+    const room = document.documentElement.style.getPropertyValue('--toast-room');
+    expect(Number.parseInt(room, 10)).toBeGreaterThan(0);
+    await click('[data-close]');
+    await run(2500);
+    page.unmount();
+  });
+
   it('comes down for a page’s title, not only for the tabs under it', async () => {
     phone();
     const title = { top: 50, bottom: 90 };
