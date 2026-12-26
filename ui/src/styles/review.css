@@ -307,6 +307,11 @@
   background: var(--sheet);
   border-right: 1px solid var(--rule);
 }
+.rv-counts {
+  margin: 0 10px 8px;
+  font: 500 12px var(--sans);
+  color: var(--ink-3);
+}
 .rv-rail h4 {
   margin: 8px 10px 6px;
   font: 600 11px var(--sans);

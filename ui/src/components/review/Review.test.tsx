@@ -313,7 +313,7 @@ describe('the review of a hand-in', () => {
     expect(row('dos.log').querySelector('.rv-g')).toBeNull();
     await press(review().querySelector('.rv-foldbtn'));
     expect(row('igual.log').querySelector('.rv-g')).toBeNull();
-    expect(row('home').textContent).toContain('falta Móvil');
+    expect(row('home').textContent).toContain('Móvil sin ver');
   });
 
   it('says no size is missing before any was looked at, when two of them are the same bytes', async () => {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { viewportOf } from '../../evidence.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Icon, type IconName } from '../../kit/Icon.tsx';
+import { distinctFiles } from '../../views/detail/phone-review.ts';
 import { useRoundWords } from '../evidence/item-evidence.ts';
 import { type Kind, othersOf, type Review, type ReviewItem, type Status } from './model.ts';
 import { rv } from './words.ts';
@@ -148,8 +149,64 @@ export function Rail({
   // asked for and not done, and it goes back with the next send-back.
   const flagged = review.folded.filter((i) => status(i).verdict === 'fix');
   const folded = review.folded.filter((i) => !flagged.includes(i));
+  // What is not of this round, counted as the item's page counts it: the other files, and the
+  // earlier versions drawn beside the round's own, which no row above opens by themselves.
+  const ofRound = [...review.changed, ...review.folded];
+  const roundFiles = ofRound.flatMap((i) => i.files);
+  const roundIds = new Set([
+    ...roundFiles.map((f) => f.id),
+    ...review.others.map((i) => i.after.id),
+  ]);
+  const beside = [
+    ...new Map(
+      ofRound.flatMap((item) =>
+        [item.before, ...(item.pairs ?? []).map((p) => p.before)].flatMap((file) =>
+          file && !roundIds.has(file.id) ? [[file.id, { file, item }] as const] : [],
+        ),
+      ),
+    ).values(),
+  ];
+  const here = new Set(roundFiles.map((f) => f.sha256));
+  const notHere = distinctFiles(
+    [...apart.others.map((i) => i.after), ...beside.map((b) => b.file)].filter(
+      (f) => !here.has(f.sha256),
+    ),
+  );
+  const othersOpen = others || holds(apart.others);
+  const besideRound = useRoundWords(beside.map((b) => b.file));
+  const besideRow = ({ file, item }: (typeof beside)[number]) => {
+    const line = [besideRound(file), rv('rail.beside', { title: item.title })]
+      .filter(Boolean)
+      .join(' · ');
+    return (
+      <li key={`b${file.id}`}>
+        <button
+          type="button"
+          className="rv-row"
+          title={`${file.filename}\n${line}`}
+          onClick={() => onGo(item)}
+        >
+          <span className="rv-kind" aria-hidden="true">
+            <Icon name={ICON[item.kind]} />
+          </span>
+          <span className="rv-rowtext">
+            <b>{file.filename}</b>
+            <small>{line}</small>
+          </span>
+        </button>
+      </li>
+    );
+  };
   return (
     <nav className="rv-rail" aria-label={rv('rail.label')}>
+      {notHere > 0 ? (
+        <p className="rv-counts">
+          {t('sheet.files.round', {
+            count: distinctFiles(roundFiles),
+            all: distinctFiles(roundFiles) + notHere,
+          })}
+        </p>
+      ) : null}
       {flagged.length > 0 ? (
         <>
           <h4>{rv('rail.flagged')}</h4>
@@ -184,14 +241,25 @@ export function Rail({
             () => setYours((o) => !o),
           )
         : null}
-      {apart.others.length > 0
-        ? fold(
-            rv('rail.others', { count: apart.others.length }),
-            apart.others,
-            others || holds(apart.others),
-            () => setOthers((o) => !o),
-          )
-        : null}
+      {notHere > 0 ? (
+        <>
+          <button
+            type="button"
+            className="rv-foldbtn"
+            aria-expanded={othersOpen}
+            onClick={() => setOthers((o) => !o)}
+          >
+            <Icon name="chevron" />
+            {t('evidence.earlier', { count: notHere })}
+          </button>
+          {othersOpen ? (
+            <ul className="rv-folded">
+              {apart.others.map(row)}
+              {beside.map(besideRow)}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
     </nav>
   );
 }

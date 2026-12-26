@@ -25,7 +25,8 @@ const es: Record<string, Entry> = {
   'rail.changed': 'Cambió en la ronda {n}',
   'rail.new': 'Nuevo',
   'rail.first': 'Entregado',
-  'rail.missing': 'falta {sizes}',
+  'rail.missing': '{sizes} sin ver',
+  'rail.beside': 'se compara en «{title}»',
   'cant.failed.title': 'No se pudo abrir',
   'cant.large.title': 'Demasiado grande para dibujarlo aquí',
   'cant.large.why':
@@ -314,6 +315,7 @@ const en: Record<string, Entry> = {
   'rail.new': 'New',
   'rail.first': 'Delivered',
   'rail.missing': '{sizes} not seen',
+  'rail.beside': 'compared in “{title}”',
   'cant.failed.title': 'Could not open it',
   'cant.large.title': 'It is too large to draw here',
   'cant.large.why':
