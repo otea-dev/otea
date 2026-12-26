@@ -1,0 +1,24 @@
+{
+  "version": "0.33.3",
+  "date": "2026-12-26",
+  "en": {
+    "title": "Agents that explain what they wrote",
+    "news": [
+      {
+        "title": "A message with each text",
+        "text": "When you ask for a text, the agent hands it in ready to use and writes you apart: what it chose because of what you said, and what to check before using it."
+      }
+    ],
+    "fixes": ["Closing an item never deletes a main branch of your repository."]
+  },
+  "es": {
+    "title": "Agentes que te explican lo que escribieron",
+    "news": [
+      {
+        "title": "Un mensaje con cada texto",
+        "text": "Cuando pides un texto, el agente lo entrega listo para usar y te escribe aparte: qué eligió por lo que dijiste y qué revisar antes de usarlo."
+      }
+    ],
+    "fixes": ["Cerrar un ítem nunca borra una rama principal de tu repositorio."]
+  }
+}
