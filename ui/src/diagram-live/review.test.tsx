@@ -367,6 +367,34 @@ describe('what the canvas says changed', () => {
   });
 });
 
+describe('what a change and a box say', () => {
+  it('says from which group to which a box moved', async () => {
+    const two = { ...doc, zones: [...(doc.zones ?? []), { id: 'data', label: 'Data' }] };
+    const { root } = await open(
+      { changes: [{ change: 'moved', what: 'box', id: 'db', from: 'back', to: 'data' }], was: two },
+      {},
+      { ...two, nodes: two.nodes.map((n) => (n.id === 'db' ? { ...n, zone: 'data' } : n)) },
+    );
+
+    expect(root.querySelector('.dl-changed li')?.textContent).toContain('from Backend to Data');
+  });
+
+  it('shows what a box holds before how it looks', async () => {
+    const told = {
+      ...doc,
+      nodes: doc.nodes.map((n) => (n.id === 'db' ? { ...n, description: 'Keeps orders' } : n)),
+    };
+    const { root } = await open({ changes: [] }, {}, told);
+    await select(root, 'db');
+
+    const card_ = card(root);
+    const look = card_.querySelector('.dl-card-look') as HTMLElement;
+    const text = card_.querySelector('.dl-text') as HTMLElement;
+    expect(text.textContent).toBe('Keeps orders');
+    expect(text.compareDocumentPosition(look) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe('moving a box', () => {
   it('is kept on the server and asks nothing of anyone', async () => {
     const { root, review, placed } = await open({ changes: [] });
