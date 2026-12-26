@@ -23,6 +23,17 @@ describe('what a row says, beside the detail', () => {
     const body = /\n\.view\.narrow \.row \.m \{([^}]*)\}/.exec(lanes)?.[1] ?? '';
     expect(body).toMatch(/flex-wrap:\s*wrap;/);
   });
+
+  // A part carries its dot before it, so a wrapped one would open its line with «·»: every line
+  // that wraps reaches a dot and its gap left of the words and clips that strip, as on the phone.
+  it('never opens a wrapped line with the dot between parts', () => {
+    const rules = [...lanes.matchAll(/\n([^{}\n][^{}]*)\{([^}]*)\}/g)];
+    const clipped = rules.find(([, , body]) => /clip-path:\s*inset\(.*14px\)/.test(body ?? ''));
+    for (const wrapping of ['.view.narrow .row .m', '.row .m:has(> .mpt[data-lines])'])
+      expect(clipped?.[1]).toContain(wrapping);
+    expect(clipped?.[2]).toMatch(/margin-left:\s*-14px;/);
+    expect(lanes).toMatch(/\.sep \{[^}]*width:\s*7px;/);
+  });
 });
 
 describe('the line a row hangs its node on, beside the detail', () => {

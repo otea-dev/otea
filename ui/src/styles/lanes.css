@@ -689,6 +689,28 @@
 .view.narrow .row .m .warn {
   white-space: normal;
 }
+/* A wrapped line starts on a part's dot, so the meta reaches a dot and its gap (14 px) left of the
+   words and clips that strip, as on the phone (phone.css). */
+.view.narrow .row .m,
+.row .m:has(> .mpt[data-lines]) {
+  margin-left: -14px;
+  clip-path: inset(-4px -4px -4px 14px);
+}
+.view.narrow .row.child .m,
+.row.child .m:has(> .mpt[data-lines]) {
+  clip-path: inset(-4px -4px -4px 36px);
+}
+.view.narrow .row .m > :first-child,
+.row .m:has(> .mpt[data-lines]) > :first-child,
+.row .m:has(> .mpt[data-lines]) > .mpt[data-lines] {
+  margin-left: 14px;
+}
+.view.narrow .row .m .sep,
+.row .m:has(> .mpt[data-lines]) .sep {
+  width: 7px;
+  flex: none;
+  text-align: center;
+}
 .view.narrow .sec h2 {
   font-size: 18px;
 }
