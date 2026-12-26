@@ -406,7 +406,10 @@ describe('the review on a phone', () => {
     const sheet = root().querySelector('.rvp-sheet');
     expect(sheet?.querySelector('h4')?.textContent).toBe(rv('rail.flagged'));
     expect(sheet?.querySelector('.rvp-entry')?.textContent).toContain('smoke.log');
-    expect(sheet?.querySelectorAll('.rvp-entry')).toHaveLength(3);
+    // The round's own three, then the two earlier versions, among the item's other files.
+    const entries = [...(sheet?.querySelectorAll('.rvp-entry') ?? [])];
+    expect(entries.filter((e) => !e.textContent?.includes('se compara'))).toHaveLength(3);
+    expect(entries).toHaveLength(5);
   });
 
   it('keeps the item’s other files apart, folded and with no word to say', async () => {
@@ -415,11 +418,15 @@ describe('the review on a phone', () => {
     expect(cards()).toHaveLength(4);
     expect(other.dataset.folded).toBe('true');
     expect(other.querySelector('footer')).toBeNull();
-    expect(other.previousElementSibling?.textContent).toContain('Otros archivos del ítem (1)');
+    // Counted as the computer's review counts them: the earlier versions drawn beside this round's
+    // files are of the item's other files too.
+    expect(other.previousElementSibling?.textContent).toContain('Otros archivos del ítem (3)');
     await act(async () => root().querySelector<HTMLButtonElement>('.rvp-pill')?.click());
+    const sheet = () => root().querySelector('.rvp-sheet')?.textContent ?? '';
     const heads = [...root().querySelectorAll('.rvp-sheet h4')].map((h) => h.textContent);
-    expect(heads).toEqual([expect.stringMatching(/1/)]);
-    expect(root().querySelector('.rvp-sheet')?.textContent).toContain('apuntes.log');
+    expect(heads).toEqual([expect.stringMatching(/3/)]);
+    expect(sheet()).toContain('apuntes.log');
+    expect(sheet().match(/se compara en «(build|e2e)\.log»/g)).toHaveLength(2);
   });
 
   it('opens on the file tapped, also one that is no part of this round', async () => {

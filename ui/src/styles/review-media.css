@@ -1132,6 +1132,15 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+/* An earlier version drawn inside a card of this round, at the list's end: a row, not a card. */
+.rvp-feed > .rvp-beside {
+  flex: none;
+  padding: 8px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
+  text-align: left;
+}
 .rvp-entry small {
   font: 500 12px var(--sans);
   color: var(--ink-3);
