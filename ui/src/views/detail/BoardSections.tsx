@@ -69,10 +69,13 @@ export function HandChecklist({
   canWrite,
   notes,
   canWaive = false,
+  forAgent = false,
 }: {
   item: Pick<ItemView, 'id' | 'title' | 'fields'>;
   rows: readonly HandRow[];
   canWrite: boolean;
+  // The list is the agent's work, not yours: the heading says so.
+  forAgent?: boolean;
   // You may hand the item on without a file the step asks for (an agent with no way to make it).
   canWaive?: boolean;
   // While an agent does the step and you left it notes: the wait for its answers, after a rule.
@@ -127,7 +130,9 @@ export function HandChecklist({
   };
   return (
     <div className="bi-check bi-hand" data-c>
-      {rows.length ? <h3 className="bi-hand-h">{t('bi.hand.title')}</h3> : null}
+      {rows.length ? (
+        <h3 className="bi-hand-h">{t(forAgent ? 'bi.hand.agentTitle' : 'bi.hand.title')}</h3>
+      ) : null}
       {rows.map((row) => {
         const editing = open === row.ref && !!row.part;
         const control = row.control ?? null;

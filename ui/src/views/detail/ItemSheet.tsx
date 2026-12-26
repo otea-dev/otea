@@ -253,7 +253,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     if (closedBy?.doneByPerson) return { ...on, agent: null, handed: null };
     return closedBy?.doer ? { ...on, agent: closedBy.doer } : on;
   }, [item, type, now, onBoard, ownStep, closedBy]);
-  const lane = onBoard?.route.lane ?? laneOf(item.turn);
+  // A question waits for you, whatever step it was asked in.
+  const lane = facts.question ? 'you' : (onBoard?.route.lane ?? laneOf(item.turn));
   // ---- what a Studio board adds: parts, links, waits, branch, rounds, motives (board-item.ts) ----
   const block = (item as ItemView & { board?: ItemBoardBlock }).board;
   const planned = planMoves(item.transitions, {
@@ -1790,12 +1791,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               <div key={key}>{node}</div>
             ))}
           {hand.length ? <HandChecklist item={item} rows={hand} canWrite={canWrite} /> : null}
-          {agentStep ? (
+          {agentStep && !facts.question ? (
             <HandChecklist
               item={item}
               rows={agentHand}
               canWrite={false}
               canWaive={canWrite}
+              forAgent
               notes={roundNotes.length ? { unanswered } : undefined}
             />
           ) : null}

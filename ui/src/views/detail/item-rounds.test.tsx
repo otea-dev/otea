@@ -20,8 +20,8 @@ vi.mock('../board/studio-board.tsx', async (actual) => ({
 
 // The route draws only once measured: the words it is given are what is checked.
 vi.mock('./Route.tsx', () => ({
-  Route: (p: { dips: { label: string }[] }) => (
-    <i data-dips={p.dips.map((d) => d.label).join('|')} />
+  Route: (p: { lane: string; dips: { label: string }[] }) => (
+    <i data-lane={p.lane} data-dips={p.dips.map((d) => d.label).join('|')} />
   ),
   drawRoute: () => undefined,
   undrawRoute: () => undefined,
@@ -246,6 +246,28 @@ describe('a third review, on the desk', () => {
   it('says in the header how many files are this round’s and how many there are in all', () => {
     const html = render(item(8));
     expect(html).toContain('3 files this round · 6 in all');
+  });
+});
+
+describe('a question that waits for you', () => {
+  const asked = (): ItemView =>
+    ({
+      ...item(3),
+      state: 'simpl',
+      turn: 'human',
+      asks: { question: 1, by: 'kiln', text: 'Which total?', at: ago(5), options: [] },
+    }) as unknown as ItemView;
+
+  it('draws on your lane, without the list of what the agent still has to hand in', () => {
+    const html = render(asked());
+    expect(html).toContain('data-lane="you"');
+    expect(html).not.toContain('bi-hand');
+  });
+
+  it('keeps the agent’s list, said to be the agent’s, while it is at work', () => {
+    const html = render({ ...item(3), state: 'simpl', turn: 'agent' } as unknown as ItemView);
+    expect(html).toContain('data-lane="ag"');
+    expect(html).toContain('What the agent has to hand in');
   });
 });
 
