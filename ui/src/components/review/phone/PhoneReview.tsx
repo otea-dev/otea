@@ -390,7 +390,7 @@ function Body({
       if (el && el.getBoundingClientRect().top < top) el.scrollIntoView?.({ block: 'start' });
     });
   };
-  // The card gone to is kept at the top and current until the person scrolls: what is drawn above it
+  // The card gone to is kept at the top and current until the person does anything in the review: what is drawn above it
   // afterwards moved it off the screen, and the card most in sight took its place.
   const pin = useRef<() => void>(undefined);
   const release = () => {
@@ -407,11 +407,14 @@ function Body({
   const bring = (key: string, behavior: ScrollBehavior) => {
     release();
     let grows: ResizeObserver | undefined;
-    pin.current = () => grows?.disconnect();
+    const mine = () => grows?.disconnect();
+    pin.current = mine;
     // Once the card stands open.
     window.requestAnimationFrame(() => {
       const el = cardOf(key);
-      if (!el || !pin.current) return;
+      // Let go of, or asked for again meanwhile: an older ask never starts watching, since nothing
+      // could stop it any more.
+      if (!el || pin.current !== mine) return;
       const up = () => el.scrollIntoView?.({ block: 'start', behavior });
       up();
       if (typeof ResizeObserver === 'undefined') return;
@@ -558,9 +561,19 @@ function Body({
   const close = useRef(onClose);
   close.current = onClose;
   useBack(true, () => close.current());
-  useBack(!!full, () => setFull(null));
-  useBack(!!sheet, () => setSheet(null));
-  useBack(!!composer, () => setComposer(null));
+  // Back is the person too, and leaves no touch behind.
+  useBack(!!full, () => {
+    took();
+    setFull(null);
+  });
+  useBack(!!sheet, () => {
+    took();
+    setSheet(null);
+  });
+  useBack(!!composer, () => {
+    took();
+    setComposer(null);
+  });
   useEscape(true, 'dialog', () => {
     if (composer) setComposer(null);
     else if (sheet) setSheet(null);
@@ -1397,6 +1410,11 @@ function Body({
         aria-label={`${rv('title')} · ${task}`}
         tabIndex={-1}
         data-keyboard={keyboard > 0 ? 'true' : undefined}
+        // Anywhere in the review, not the column alone: closing what lay over it is moving too.
+        onPointerDown={took}
+        onTouchStart={took}
+        onWheel={took}
+        onKeyDown={took}
         // What the keyboard takes of the screen: the sheets stand above it.
         style={{ '--kb': `${keyboard}px` } as CSSProperties}
       >
@@ -1478,14 +1496,9 @@ function Body({
             </button>
           </p>
         ) : null}
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: only says that the person scrolls */}
         <div
           ref={feed}
           className="rvp-feed"
-          onPointerDown={took}
-          onTouchStart={took}
-          onWheel={took}
-          onKeyDown={took}
           onScroll={() =>
             window.requestAnimationFrame(() => {
               measure();
