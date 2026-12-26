@@ -133,6 +133,9 @@ export type Item = ItemRecord & {
   // no count of the person's (core/agent-status.ts isQuiet; a step announced with `heartbeat
   // --doing` has its own words instead).
   quiet?: { since: string; session: 'open' | 'unknown' };
+  // While the holder's lease is live: since when it has had the item (its claim), which rows say
+  // in place of the lease.
+  heldSince?: string;
   relations?: RelationRef[];
   children?: ChildrenSummary;
   // On a board, while an agent's question waits for the person (otea ask): the question; the turn
@@ -378,7 +381,7 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
       .filter((item) => fields === undefined || holdsFields(item, fields)),
     now,
   );
-  const items = withLandings(ctx, quietHolders(ctx, lapsed, now), at);
+  const items = withLandings(ctx, heldSince(ctx, quietHolders(ctx, lapsed, now)), at);
   if (relations.length === 0 || ids !== undefined) return items;
   // A child may sit outside the filter, so the summaries read every item.
   const closings = new Map(
@@ -428,7 +431,7 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
     ],
     now,
   );
-  const [shown] = withLandings(ctx, quietHolders(ctx, lapsed, now), now());
+  const [shown] = withLandings(ctx, heldSince(ctx, quietHolders(ctx, lapsed, now)), now());
   return { ...(shown as Item), events };
 }
 
@@ -520,6 +523,18 @@ function connectedLapses<T extends Item>(ctx: Context, items: T[], now: Clock): 
           ? ('open' as const)
           : ('unknown' as const);
     return { ...item, expiredLease: { ...lapse, session } };
+  });
+}
+
+// Since when each live holder has had its item: its latest claim (a renewal writes none).
+function heldSince<T extends Item>(ctx: Context, items: T[]): T[] {
+  return items.map((item) => {
+    const holder = item.turn === 'agent' ? item.lease?.holder : undefined;
+    if (holder === undefined) return item;
+    const claim = selectEvents(ctx.db, item.id).findLast(
+      ({ type, data }) => type === 'claimed' && data.holder === holder,
+    );
+    return claim ? { ...item, heldSince: claim.at } : item;
   });
 }
 

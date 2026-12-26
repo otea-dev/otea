@@ -45,14 +45,19 @@ export function turnSince(
   return Date.parse(item.waitingOn?.at ?? item.asks?.at ?? item.enteredAt ?? item.updatedAt);
 }
 
-// When, as a row's age column says it (mock:1315-1325): the time left on the lease of an agent at
-// work, "expired" in warn when its lease ran out, else how long the item has been where it is.
-export function whenText(item: Item, now: number): { text: string; warn: boolean } {
+// When, as a row's age column says it (mock:1315-1325): for how long an agent at work has had it,
+// with its lease in `tip` (a row never reads as an estimate of when it will be done), "expired" in
+// warn when its lease ran out, else how long the item has been where it is.
+export function whenText(item: Item, now: number): { text: string; warn: boolean; tip?: string } {
   if (item.turn === 'agent') {
     const lease = activeLease(item.lease, now);
     if (lease) {
       const left = Math.max(1, Math.ceil((Date.parse(lease.expiresAt) - now) / MIN));
-      return { text: t('when.left', { time: span(left) }), warn: false };
+      const tip = t('when.left', { time: span(left) });
+      if (item.heldSince === undefined)
+        return { text: age((now - turnSince(item)) / MIN), warn: false, tip };
+      const held = Math.max(1, Math.floor((now - Date.parse(item.heldSince)) / MIN));
+      return { text: t('when.since', { time: span(held) }), warn: false, tip };
     }
     // Its holder's session ended: it says when it left, never that it is on it (D-448242). Calm
     // while another agent waits to take it.

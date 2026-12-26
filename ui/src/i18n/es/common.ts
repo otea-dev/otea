@@ -174,8 +174,10 @@ export const common = {
   'move.comes': 'pasa a Te toca',
   'move.asksReason': 'pide un motivo antes',
 
-  // Cuándo, como lo dice una fila
-  // Dicho como la reserva que es, nunca como un cálculo de cuándo estará hecho (rc16 D-9b31c6, D-7cb02e)
+  // Cuándo, como lo dice una fila: hace cuánto lo tiene el agente. La reserva queda para el globo y
+  // los detalles, dicha como la reserva que es, nunca como un cálculo de cuándo estará hecho
+  // (rc16 D-9b31c6, D-7cb02e)
+  'when.since': 'desde hace {time}',
   'when.left': 'reserva: quedan {time}',
   'when.hoursMinutes': '{hours} h {minutes} min',
   'when.hours': '{hours} h',

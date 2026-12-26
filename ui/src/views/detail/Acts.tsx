@@ -7,7 +7,7 @@ import { ShortText } from '../../components/ShortText.tsx';
 import { mayTryAgain, TryAgain } from '../../components/TryAgain.tsx';
 import { Unheard } from '../../components/Unheard.tsx';
 import { mainPath } from '../../derive/path.ts';
-import { agoText, whenText } from '../../derive/when.ts';
+import { agoText, leaseLeftText } from '../../derive/when.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { Button, Icon, MenuItem, MenuLabel, MenuNote, Pop, Swap } from '../../kit/index.ts';
 import type { Look } from '../../lanes/looks.ts';
@@ -987,13 +987,12 @@ export function Acts({
         : t('sheet.receipt.done');
     } else if (look === 'queued') text = t('sheet.receipt.queued');
     else {
-      const left = whenText(item, app.now);
+      // The details say the lease as the lease it is.
+      const left = leaseLeftText(item.lease, app.now);
       text = (
         <>
           {holder ? tx('sheet.receipt.has', { agent: <b>{holder}</b> }) : t('sheet.receipt.hasAny')}
-          {item.lease && !left.warn ? (
-            <> {tx('sheet.receipt.lease', { time: <b>{left.text}</b> })}</>
-          ) : null}{' '}
+          {left ? <> {tx('sheet.receipt.lease', { time: <b>{left}</b> })}</> : null}{' '}
           {t('sheet.receipt.back')}
         </>
       );

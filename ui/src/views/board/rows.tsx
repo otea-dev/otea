@@ -255,7 +255,12 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
           <span className="who" data-leaf="" data-s={`${it.id}:who`}>
             <Who item={it} feed={ctx.feed} />
           </span>
-          <span className={when.warn ? 'age warn' : 'age'} data-leaf="" data-s={`${it.id}:when`}>
+          <span
+            className={when.warn ? 'age warn' : 'age'}
+            data-leaf=""
+            data-s={`${it.id}:when`}
+            data-tip={when.tip}
+          >
             {when.text}
           </span>
         </>

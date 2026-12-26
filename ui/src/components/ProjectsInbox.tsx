@@ -101,7 +101,12 @@ export function hereBlocks(
             {a}
             {sub ? <small>{sub}</small> : null}
           </div>
-          <div className={when.warn ? 'age warn' : 'age'} data-leaf="" data-s={`${it.id}:when`}>
+          <div
+            className={when.warn ? 'age warn' : 'age'}
+            data-leaf=""
+            data-s={`${it.id}:when`}
+            data-tip={when.tip}
+          >
             {when.text}
           </div>
         </>
