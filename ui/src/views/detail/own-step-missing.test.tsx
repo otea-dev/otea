@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creatures } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
@@ -141,5 +142,57 @@ describe('a move of your own step with a required field empty', () => {
     await settle();
     expect(document.activeElement).toBe(field);
     expect(scrolled.some((el) => el.contains(field))).toBe(true);
+  });
+});
+
+// The phone answered only a screen reader: nothing was seen and the field stayed shut.
+describe('the same on a phone', () => {
+  const sheet = (shown: ItemView, app: App) => (
+    <AppTestProvider value={app}>
+      <ItemSheet
+        item={shown}
+        full={false}
+        nav={{ prev: false, next: false }}
+        onNav={() => undefined}
+        onFull={() => undefined}
+        onClose={() => undefined}
+      />
+    </AppTestProvider>
+  );
+
+  it('says why by the button, once, and opens the field with the focus, brought into view', async () => {
+    const app: App = testApp({
+      phone: true,
+      collections: [criaturas],
+      route: { view: 'toca', item: 'CRI-1' },
+      move: async (_id, to) => {
+        moved.push(to);
+      },
+    });
+    page = mount(sheet(item, app));
+    await settle();
+    const done = () => document.querySelector<HTMLButtonElement>('.p-dock [data-move="done"]');
+    await press(done());
+    await settle();
+    expect(moved).toEqual([]);
+    const line = () => document.querySelector('.p-dock .iv2-b-line')?.textContent ?? '';
+    expect(line()).toContain('Descripción');
+    // One voice for a screen reader: the bar's, with no second alert beside it.
+    const told = [...document.querySelectorAll('[role="alert"], [aria-live]')].filter((el) =>
+      el.textContent?.includes('Descripción'),
+    );
+    expect(told).toHaveLength(1);
+    const field = document.querySelector<HTMLTextAreaElement>(
+      '.bi-fill [aria-label="Descripción"]',
+    );
+    expect(field).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(scrolled.some((el) => el.contains(field))).toBe(true);
+
+    // Once the item changes, what was lacked is said no more.
+    await act(async () =>
+      page?.render(sheet({ ...item, updatedAt: '2026-11-02T00:00:00.000Z' }, app)),
+    );
+    expect(line()).not.toContain('Descripción');
   });
 });

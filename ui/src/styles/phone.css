@@ -1991,6 +1991,10 @@
 .p-item .p-attach .btn {
   min-height: 44px;
 }
+/* A part a refused move asks for is brought to the top: clear of the head stuck over the page. */
+.p-item .bi-hrow {
+  scroll-margin-top: 64px;
+}
 /* The round of a diff that shares its name with another of the item. */
 .p-diff-round {
   font: 400 11.5px var(--mono);

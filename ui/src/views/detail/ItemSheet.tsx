@@ -1232,7 +1232,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   {/* Its branch and where it stands: «fusionada» once merged, as on the desk (WF-3). */}
                   <RequestChangedLine changed={item.requestChanged} />
                   {hand.length ? (
-                    <HandChecklist item={item} rows={hand} canWrite={app.session.canWrite} />
+                    <HandChecklist
+                      item={item}
+                      rows={hand}
+                      canWrite={app.session.canWrite}
+                      ask={lacked?.item === item.id ? lacked : undefined}
+                    />
                   ) : null}
                   {agentStep && !facts.question ? (
                     <HandChecklist
