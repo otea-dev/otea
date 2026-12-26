@@ -219,10 +219,14 @@ async function branchMeant(
   if (branch !== undefined) return { branch };
   const full = await look(['rev-parse', '--verify', '--quiet', '--symbolic-full-name', name]);
   if (!answered(full)) throw new Silent(`rev-parse ${name}`);
-  const other =
-    /^refs\/(?:heads|remotes)\/\S+$/m.exec(full.output)?.[0] ??
-    [...refs.remotes].find((each) => each.slice(each.indexOf('/') + 1) === name);
-  if (other !== undefined) return { why: anotherWay(name, other) };
+  const elsewhere = /^refs\/(?:heads|remotes)\/\S+$/m.exec(full.output)?.[0];
+  // Its own name already, on a remote that is not origin: only a branch here is missing.
+  const remote = [...refs.remotes].find((each) => each.slice(each.indexOf('/') + 1) === name);
+  if (elsewhere === undefined && remote !== undefined)
+    return {
+      why: `the branch ${name} is only on ${remote.slice(0, remote.indexOf('/'))}: make it here (git branch ${name} ${remote}), then claim again`,
+    };
+  if (elsewhere !== undefined) return { why: anotherWay(name, elsewhere) };
   if (!origin) return undefined;
   const there = await onOrigin(look, name);
   if (there === 'silent')
@@ -323,7 +327,7 @@ async function judge(
     };
 
   if (handoff && !switched) return { branch, tip: '', made, lines: [] };
-  const wrongCopy = `its copy was made on ${folder?.mark?.branch} and is on ${branch} now, which no handoff of it proves`;
+  const wrongCopy = `its copy was made on ${folder?.mark?.branch} and is on ${branch} now, which no handoff of it proves. If the work in it is the item's, commit it yourself in that copy and hand in without --commit`;
   if (handoff && baseCommit === '') return { why: wrongCopy };
 
   if (folder !== undefined && !handoff && written !== branch) {

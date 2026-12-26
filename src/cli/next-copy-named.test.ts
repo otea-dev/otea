@@ -492,6 +492,16 @@ describe('the copy of an item that names a branch', () => {
     120_000,
   );
 
+  it('says how to have here a branch that is only on a remote other than origin, and then takes it', async () => {
+    const tip = await sentBack();
+    git('update-ref', `refs/remotes/github/${own}`, tip);
+    git('branch', '-q', '-D', own);
+    await refusedOn(own, new RegExp(`only on github: make it here \\(git branch ${own} github/`));
+    git('branch', own, `github/${own}`);
+    await claim();
+    expect(at(tree())).toBe(own);
+  }, 120_000);
+
   it('takes no branch while origin’s default cannot be known', async () => {
     await sentBack();
     withRemote();
@@ -571,6 +581,19 @@ describe('the copy of an item that names a branch', () => {
     await ok('next', '--collection', 'Cambios', '--claim');
     const shown = await ok('show', id);
     expect(shown.out.split(`otea events --item ${id}`)).toHaveLength(2);
+  }, 120_000);
+
+  it('says it too of the one claim left out, when another agent took the item over from it', async () => {
+    await create('Make it faster');
+    await ok('next', '--collection', 'Cambios', '--claim');
+    const project = openProject(repo.dir);
+    project.db.prepare('UPDATE items SET lease_expires_at = ?').run('2026-01-01T00:00:00.000Z');
+    project.db.close();
+    declareProfiles(repo.dir, 'kiln');
+    await ok('claim', id, '--as', 'kiln');
+    const shown = await ok('show', id);
+    expect(shown.out).toContain('taken over from quill');
+    expect(shown.out).toContain(`otea events --item ${id}`);
   }, 120_000);
 
   it('leaves a borrowed branch when the closed item’s copy is tidied', async () => {

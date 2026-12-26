@@ -64,14 +64,16 @@ describe('otea handoff --commit: one command', () => {
       gitIn(repo.dir, 'push', '-q', 'origin', `main:refs/heads/${branch}`);
       gitIn(repo.dir, 'remote', 'set-head', 'origin', branch);
     };
-    const nothingDone = async (id: string, why: RegExp) => {
+    const nothingDone = async (id: string, why: RegExp, yourself = false) => {
       write('shared.txt', 'work\n');
       const head = git('rev-parse', 'HEAD');
       const remote = gitIn(repo.dir, 'ls-remote', '--heads', origin);
       const done = await one(id);
       expect(done.code, `${done.out}${done.err}`).not.toBe(0);
       expect(done.err).toMatch(why);
-      expect(done.err).toContain('commit it yourself');
+      // Never told to commit on the very branch Otea refuses: only where the branch may be the item's.
+      if (yourself) expect(done.err).toContain('commit it yourself');
+      else expect(done.err).not.toContain('commit it yourself');
       expect(git('rev-parse', 'HEAD')).toBe(head);
       expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toBe(remote);
       expect(stateOfItem(id)).not.toContain('__review');
@@ -133,7 +135,7 @@ describe('otea handoff --commit: one command', () => {
     it('Otea’s copy on another branch than it was made on is taken only with a handoff of it', async () => {
       const id = await item('moved');
       marked(id, 'cambio/old');
-      await nothingDone(id, /made on cambio\/old/);
+      await nothingDone(id, /made on cambio\/old/, true);
       // The same branch, once a handoff recorded it with a commit the base has not.
       marked(id, 'cambio/moved');
       expect((await one(id)).code).toBe(0);
