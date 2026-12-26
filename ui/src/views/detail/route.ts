@@ -102,17 +102,29 @@ export const labelWidth = (label: string): number => label.length * 6.2;
 export type DipSpec = { at: number; label: string };
 export type Dip = { x: number; d: string; label?: string };
 
+// Where a step's n loops stand in the room the lane has beside it: the first 50 px off, the next 40
+// apart and 28 wide; with more than fit, they close up and narrow, so none leaves the lane.
+function loopRoom(n: number, room: number): { first: number; gap: number; half: number } {
+  if (50 + (n - 1) * 40 + 14 <= room) return { first: 50, gap: 40, half: 14 };
+  const first = Math.max(20, Math.min(50, room - (n - 1) * 32 - 14));
+  if (n === 1) return { first, gap: 40, half: Math.min(14, room - first) };
+  const half = Math.min(14, (room - first - 3 * (n - 1)) / (2 * n - 1));
+  return { first, gap: (room - half - first) / (n - 1), half };
+}
+
 // Each round you sent back dips under your lane before its step; a second at the same step sits 40
-// px further back, and only the first carries the label.
+// px further back (closer where there is no room), and only the first carries the label.
 export function dipsOf(g: RouteGeom, dips: readonly DipSpec[]): Dip[] {
   // A step's dips carry one label, in the first one's place: the latest send-back's. In round 3,
   // «ronda 1 · devuelta hoy» stayed under the strip as if it were the news (P5-R2-7).
   const latest = new Map<number, string>();
   // How late each step's latest send-back came, to say which name keeps its place when two touch.
   const lateness = new Map<number, number>();
+  const total = new Map<number, number>();
   dips.forEach((dp, i) => {
     latest.set(dp.at, dp.label);
     lateness.set(dp.at, i);
+    total.set(dp.at, (total.get(dp.at) ?? 0) + 1);
   });
   const count = new Map<number, number>();
   const out: Dip[] = [];
@@ -122,12 +134,17 @@ export function dipsOf(g: RouteGeom, dips: readonly DipSpec[]): Dip[] {
     const k = (count.get(dp.at) ?? 0) + 1;
     count.set(dp.at, k);
     // Before its step; the first step has no room before it, so after.
-    const off = 50 + (k - 1) * 40;
-    const x = (g.xs[dp.at] ?? 0) + (dp.at === 0 ? off : -off);
+    const step = g.xs[dp.at] ?? 0;
+    const { first, gap, half } = loopRoom(
+      total.get(dp.at) ?? k,
+      dp.at === 0 ? g.W - 31 - step : step - 26,
+    );
+    const off = first + (k - 1) * gap;
+    const x = step + (dp.at === 0 ? off : -off);
     const y = RY.you;
     out.push({
       x,
-      d: `M${x - 14} ${y}C${x - 14} 84 ${x + 14} 84 ${x + 14} ${y}`,
+      d: `M${x - half} ${y}C${x - half} 84 ${x + half} 84 ${x + half} ${y}`,
       ...(k === 1 ? { label: latest.get(dp.at) ?? dp.label } : {}),
     });
     late.push(lateness.get(dp.at) ?? 0);

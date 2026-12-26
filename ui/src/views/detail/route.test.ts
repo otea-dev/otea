@@ -99,6 +99,25 @@ describe('the dips under your lane (mock:2645-2654)', () => {
     expect(dip?.x).toBe((g.xs[0] ?? 0) + 50);
   });
 
+  // PIEZ-1 on a phone: at three returns the loops ran off the left edge, over the lane's name.
+  it.each([1, 3, 6, 10])('keeps %i loops of one step on the lane, apart from each other', (n) => {
+    const narrow = routeGeom(steps, 1, 'you', 328);
+    const sent = Array.from({ length: n }, (_, i) => ({ at: 1, label: `round ${i + 1}` }));
+    // Each loop's left and right end, read from where its drawn path starts.
+    const loops = dipsOf(narrow, sent)
+      .map((d) => {
+        const half = d.x - Number(/^M(\S+)/.exec(d.d)?.[1]);
+        return [d.x - half, d.x + half] as const;
+      })
+      .sort((a, b) => a[0] - b[0]);
+    expect(loops).toHaveLength(n);
+    // The lane's name ends before 24 and the step's stop is at xs[1].
+    expect(loops[0]?.[0]).toBeGreaterThanOrEqual(24);
+    expect(loops.at(-1)?.[1]).toBeLessThanOrEqual(narrow.xs[1] ?? 0);
+    for (let i = 1; i < loops.length; i++)
+      expect(loops[i]?.[0]).toBeGreaterThan(loops[i - 1]?.[1] ?? 0);
+  });
+
   it('skips a dip off the path', () => {
     expect(dipsOf(g, [{ at: -1, label: 'x' }])).toEqual([]);
   });
