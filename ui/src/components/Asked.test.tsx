@@ -60,8 +60,11 @@ describe('a question of the assistant’s where it is listed', () => {
 
     expect(page.root.querySelectorAll('button')).toHaveLength(1);
     await press(buttonNamed(page.root, 'No longer needed'));
+    // a second tap before the row goes sends nothing more
+    await press(buttonNamed(page.root, 'No longer needed'));
     await settle();
 
+    expect(sent).toHaveLength(1);
     expect(sent).toMatchObject([
       { url: expect.stringContaining('/messages/14/answer'), body: { dismiss: true } },
     ]);

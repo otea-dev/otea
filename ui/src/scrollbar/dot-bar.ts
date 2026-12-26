@@ -211,7 +211,13 @@ export function attachDotBar(
     }
   };
   const hide = () => {
-    if (near || held) return;
+    if (held) return;
+    if (near) {
+      // The pointer rests at the edge: the bar stays, unless something came over its box meanwhile
+      // (a page opened by Back, with no click and no key here).
+      look();
+      return;
+    }
     set(false);
   };
   const show = () => {

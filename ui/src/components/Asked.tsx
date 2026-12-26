@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { canPutAway } from '../../../src/core/conversation.ts';
 import { answerAssistantQuestion, unanswerAssistantQuestion } from '../api.ts';
 import { useApp } from '../app/context.tsx';
@@ -37,6 +38,7 @@ export function closedNote(entry: Pick<PendingEntry, 'about' | 'aboutClosed'>): 
 // Deshacer while the assistant has not heard it.
 export function PutAway({ entry }: { entry: PendingEntry }) {
   const app = useApp();
+  const [sending, setSending] = useState(false);
   if (!canPutAway(entry)) return null;
   const id = Number(entry.ref);
   const failed = (error: unknown) =>
@@ -45,17 +47,25 @@ export function PutAway({ entry }: { entry: PendingEntry }) {
     <button
       type="button"
       className="hb-te-dismiss"
-      disabled={app.sync?.offline === true || !app.session.canWrite}
+      disabled={sending || app.sync?.offline === true || !app.session.canWrite}
       // On a row that opens the question: the tap is this button's alone.
       onClick={(event) => {
         event.stopPropagation();
+        // A second tap before the row goes would be refused as already answered.
+        setSending(true);
         answerAssistantQuestion(id, { dismiss: true }).then(
           () =>
             toast({
               msg: t('hablar.ask.putAway'),
-              undo: () => void unanswerAssistantQuestion(id).catch(failed),
+              undo: () => {
+                setSending(false);
+                void unanswerAssistantQuestion(id).catch(failed);
+              },
             }),
-          failed,
+          (error: unknown) => {
+            setSending(false);
+            failed(error);
+          },
         );
       }}
     >

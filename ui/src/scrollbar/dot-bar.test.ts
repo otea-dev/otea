@@ -200,6 +200,10 @@ describe('when it shows', () => {
       vi.advanceTimersByTime(300);
       move();
       expect(bar.classList.contains('on')).toBe(true);
+      // covered with no click and no key (the browser's Back): it goes with its own time
+      top = page;
+      vi.advanceTimersByTime(STAY + 100);
+      expect(bar.classList.contains('on')).toBe(false);
     } finally {
       document.elementsFromPoint = was;
       page.remove();
