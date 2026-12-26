@@ -1,11 +1,12 @@
-import { type RefObject, Suspense, useEffect, useRef, useState } from 'react';
+import { type RefObject, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { viewportOf } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import type { Evidence } from '../../types.ts';
 import { freedWords, isFreed, Restore } from '../evidence/Freed.tsx';
+import { ItemReview } from '../evidence/item-evidence.ts';
 import { findPick, revealUpright } from '../evidence/reader-pick.ts';
 import { placeAsked, useReview } from './context.tsx';
-import type { ReviewItem } from './model.ts';
+import { fileRound, type ReviewItem } from './model.ts';
 import { CantShow } from './views/CantShow.tsx';
 import { CodeView } from './views/CodeView.tsx';
 import { DataReview } from './views/DataView.tsx';
@@ -26,6 +27,7 @@ const pdfView = lazyAgain(() =>
 
 function PictureItem({ item, compact }: { item: ReviewItem; compact: boolean }) {
   const fileUrl = useFileUrl();
+  const { roundOf } = useContext(ItemReview);
   // The two sides are named by their rounds when they are of two; else «Antes» and «Ahora».
   const src = (e: ReviewItem['after'] | undefined, round: number | undefined): Src | undefined =>
     e ? { src: fileUrl(e), name: e.filename, evidence: e, ...(round ? { round } : {}) } : undefined;
@@ -35,7 +37,10 @@ function PictureItem({ item, compact }: { item: ReviewItem; compact: boolean }) 
   const variants: Variant[] = pairs.map((p) => {
     const vp = p.after ? viewportOf(p.after.filename) : null;
     const before = src(p.before, item.priorRound);
-    const after = src(p.after, item.priorRound ? item.round : undefined);
+    const after = src(
+      p.after,
+      item.outside || item.priorRound ? fileRound(item, roundOf) : undefined,
+    );
     return {
       key: String(p.after?.id ?? p.before?.id),
       label: vp ? rv(`vp.${vp}`) : (p.after?.filename ?? ''),
@@ -157,6 +162,7 @@ function beforeGone(
 // asks for it (which would read as «cannot be read»). What is still there is compared and drawn. A
 // file that is no longer the one handed in is said in the same place.
 export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean }) {
+  const { roundOf } = useContext(ItemReview);
   const sides = item.pairs ?? [
     { after: item.after, ...(item.before ? { before: item.before } : {}) },
   ];
@@ -176,7 +182,7 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
   const { before: _before, pairs: _pairs, ...rest } = item;
   // A notice names the round its file is of.
   const roundOfFile = (file: Evidence) =>
-    sides.some((p) => p.after?.id === file.id) ? item.round : item.priorRound;
+    sides.some((p) => p.after?.id === file.id) ? fileRound(item, roundOf) : item.priorRound;
   return (
     <>
       {gone.map((file) => {

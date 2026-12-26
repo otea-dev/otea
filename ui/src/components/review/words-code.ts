@@ -71,6 +71,7 @@ const es: Record<string, Entry> = {
   'data.open': 'Abrir',
   'data.close': 'Cerrar',
   'data.notJson': 'El JSON de la ronda {n} no es válido: se muestra como texto',
+  'data.notJson.file': 'El JSON no es válido: se muestra como texto',
   'data.sameJson': 'Los datos no cambiaron',
 };
 
@@ -139,6 +140,7 @@ const en: Record<string, Entry> = {
   'data.open': 'Open',
   'data.close': 'Close',
   'data.notJson': 'The JSON of round {n} is not valid: shown as text',
+  'data.notJson.file': 'The JSON is not valid: shown as text',
   'data.sameJson': 'The data did not change',
 };
 

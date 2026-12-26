@@ -6,7 +6,7 @@ import { ItemReview } from '../../evidence/item-evidence.ts';
 import type { OpenPdf } from '../../evidence/pdf-engine.ts';
 import { diffSync } from '../../viewer/diff.ts';
 import { composing, placeAsked, type ReviewApi, ReviewContext, useReview } from '../context.tsx';
-import type { ReviewItem } from '../model.ts';
+import { fileRound, type ReviewItem } from '../model.ts';
 import type { ReviewNote, Side } from '../notes.ts';
 import { plainMarks } from '../redline.ts';
 import { fetchBytes } from '../use-text.ts';
@@ -399,7 +399,7 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
   if (!docs) return <p className="rv-wait">{rv('pdf.loading')}</p>;
   const shot = current ? shots.get(current.key) : undefined;
   // A file the round did not hand in is its own round's, or none's: never the one under review.
-  const afterRound = item.outside ? (roundOf?.get(item.after.id) ?? 0) : item.round;
+  const afterRound = fileRound(item, roundOf) ?? 0;
   const mk = (file: ReviewItem['after'], url: string, round: number, page: number): Src => ({
     src: url,
     name: `${file.filename} · ${rv('pdf.page', { n: page + 1 })}`,
@@ -539,7 +539,9 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
                 aria-pressed={cardSide === w}
                 onClick={() => setCardSide(w)}
               >
-                {rv('round', { n: w === 'before' ? (item.priorRound ?? 0) : item.round })}
+                {(w === 'before' ? item.priorRound : afterRound)
+                  ? rv('round', { n: (w === 'before' ? item.priorRound : afterRound) ?? 0 })
+                  : rv(w === 'before' ? 'before' : 'now')}
               </button>
             ))}
           </fieldset>

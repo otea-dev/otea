@@ -767,16 +767,20 @@ export function PictureView({
           {chip(after, 'after')}
         </div>
       );
-    if (mode === 'one' && !both)
+    if (mode === 'one' && !both) {
+      // A file not of the round with no round of its own is named by none: it is not «Now».
+      const named =
+        round(after ?? before) || (item.outside ? '' : after ? rv('now') : rv('before'));
       return (
         <div className="rv-subrow">
           <span className="vw-chip vw-ui" data-role={side}>
-            <b>{round(after ?? before) || (after ? rv('now') : rv('before'))}</b>
+            {named ? <b>{named}</b> : null}
             <span>{(after ?? before)?.name}</span>
             {item.change === 'new' && !item.outside ? <i>{rv('state.new')}</i> : null}
           </span>
         </div>
       );
+    }
     return null;
   })();
   const percentWord = look.fit ? rv('fit') : `${look.percent} %`;

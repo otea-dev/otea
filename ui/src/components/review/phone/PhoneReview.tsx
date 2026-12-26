@@ -3,6 +3,7 @@ import {
   type ReactElement,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -40,6 +41,7 @@ import type { Evidence } from '../../../types.ts';
 import { useDictation } from '../../../voice/Dictation.tsx';
 import type { ReaderDecide, ReaderNote } from '../../evidence/EvidenceViewer.tsx';
 import { isFreed } from '../../evidence/Freed.tsx';
+import { ItemReview } from '../../evidence/item-evidence.ts';
 import type { ReaderPick } from '../../evidence/reader-pick.ts';
 import { MarkLinked } from '../../mark/link.tsx';
 import { MarkNotes } from '../../mark/MarkNotes.tsx';
@@ -50,6 +52,7 @@ import { type Focus, type ReviewApi, ReviewContext } from '../context.tsx';
 import { ItemBody } from '../ItemBody.tsx';
 import {
   countOf,
+  fileRound,
   itemOfFile,
   notesShown,
   othersOf,
@@ -179,6 +182,7 @@ function Body({
 }: PhoneReviewProps) {
   const [note, takingBack] = useAskBeforeTakingBack(given);
   const app = useAppAround();
+  const { roundOf } = useContext(ItemReview);
   const task = files[0]?.itemId ?? '';
   const [startFile] = useState(() => files[at]?.id);
   const data = useHandIn({ itemId: task, evidence: files, wanted: startFile });
@@ -1296,7 +1300,7 @@ function Body({
         status={said}
         meta={meta(item)}
         gone={item.after.changed ? 'changed' : isFreed(item.after) ? 'freed' : undefined}
-        round={item.round}
+        round={fileRound(item, roundOf)}
         offline={offline}
         onUnfold={() => {
           setCurrentFile(item.after.id);
