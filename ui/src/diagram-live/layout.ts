@@ -5,8 +5,8 @@
 
 import dagre from '@dagrejs/dagre';
 import { BOX, boxHeight, INDENT, STEM_GAP, stackedUnder } from './box-size.ts';
-import type { DiagramZone } from './format.ts';
-import type { DrawnEdge, DrawnNode, Point } from './model.ts';
+import type { DiagramChange, DiagramZone } from './format.ts';
+import type { Drawn, DrawnEdge, DrawnNode, Point } from './model.ts';
 import { wordsWidth } from './route.ts';
 
 export { BOX };
@@ -667,6 +667,10 @@ export function arrange(
   },
   held: Readonly<Record<string, Point>>,
   aspect = 1.8,
+  // The boxes the person put where they are: they stand, and the others make way.
+  theirs: ReadonlySet<string> = new Set(),
+  // The boxes just put there: they stand even before the person's others.
+  last: ReadonlySet<string> = new Set(),
 ): Positions {
   const fixed: Positions = {};
   const missing = new Set<string>();
@@ -675,10 +679,141 @@ export function arrange(
     if (p) setSpot(fixed, n.id, p);
     else missing.add(n.id);
   }
-  if (!missing.size) return fixed;
+  if (!missing.size) return settle(fixed, view, theirs, last);
   if (!Object.keys(fixed).length) return autoLayout(view.nodes, view.edges, view.zones, aspect);
-  if (missing.size > MANY) return below(fixed, view, missing, aspect);
-  return placeNew(fixed, view.nodes, view.edges, view.zones, missing);
+  // With only places the person gave, the rest stands where it stood before they gave them: what
+  // they saw after moving a box is what they see when they open it again.
+  if (
+    missing.size * 2 > view.nodes.length ||
+    Object.keys(fixed).every((id) => theirs.has(id) || last.has(id))
+  ) {
+    const at = autoLayout(view.nodes, view.edges, view.zones, aspect);
+    for (const [id, p] of Object.entries(fixed)) setSpot(at, id, p);
+    return settle(at, view, new Set([...theirs, ...Object.keys(fixed)]), last);
+  }
+  const placed =
+    missing.size > MANY
+      ? below(fixed, view, missing, aspect)
+      : placeNew(fixed, view.nodes, view.edges, view.zones, missing);
+  return settle(placed, view, theirs, last);
+}
+
+// The room a first arrangement is made for. It never comes from the window, and where the person
+// put boxes (on the desk) the rest stands as the desk has it, so a file reads the same every time.
+export const arrangementShape = (phone: boolean, placed: boolean) =>
+  phone && !placed ? 0.55 : 1.8;
+
+// Kept between two zones pushed apart.
+const ZONE_GAP = 16;
+
+// One rule for what the person placed and what Otea places. What the person placed stays, unless two
+// of their boxes really overlap. Otea's boxes give way: off any box, with room under it for the
+// words of an arrow that joins them, and no zone of theirs drawn over another. What was removed
+// gives way last. Nothing kept is rewritten here.
+function settle(
+  at: Positions,
+  view: Parameters<typeof arrange>[0],
+  theirs: ReadonlySet<string>,
+  last: ReadonlySet<string>,
+): Positions {
+  const held = (n: DrawnNode) => last.has(n.id) || theirs.has(n.id);
+  const rank = (n: DrawnNode) =>
+    last.has(n.id) ? -1 : theirs.has(n.id) ? 0 : n.mark === 'removed' ? 2 : 1;
+  const out: Positions = { ...at };
+  const spot = (n: DrawnNode) => spotOf(out, n.id) as Point;
+  const there = view.nodes.filter((n) => spotOf(at, n.id));
+  const worded = new Set(
+    view.edges.flatMap((e) => (e.label ? [`${e.from}\n${e.to}`, `${e.to}\n${e.from}`] : [])),
+  );
+  const boxes = () => {
+    const order = [...there].sort(
+      (a, b) => rank(a) - rank(b) || spot(a).y - spot(b).y || spot(a).x - spot(b).x,
+    );
+    const placed: (Rect & { id: string; pushed: boolean })[] = [];
+    for (const n of order) {
+      const box = { ...spot(n), w: BOX.w, h: boxHeight(n), id: n.id, pushed: false };
+      for (let again = true; again; ) {
+        again = false;
+        for (const o of placed) {
+          const gap = worded.has(`${n.id}\n${o.id}`) ? ROW_GAP : STEM_GAP;
+          const room = box.pushed || o.pushed ? gap : 0;
+          const clear =
+            box.x >= o.x + o.w ||
+            o.x >= box.x + box.w ||
+            box.y >= o.y + o.h + room ||
+            box.y + box.h <= o.y;
+          if (clear) continue;
+          box.y = o.y + o.h + gap;
+          box.pushed = true;
+          again = true;
+        }
+      }
+      placed.push(box);
+      setSpot(out, n.id, { x: box.x, y: box.y });
+    }
+  };
+  boxes();
+  if (keepZonesApart(out, there, view.zones, held)) boxes();
+  return out;
+}
+
+// Zones of one level are never drawn over each other, inner ones first: the one with nothing the
+// person placed goes down whole, else what Otea placed in it. Says whether anything moved.
+function keepZonesApart(
+  at: Positions,
+  nodes: readonly DrawnNode[],
+  zones: readonly DiagramZone[],
+  held: (n: DrawnNode) => boolean,
+): boolean {
+  const parents = new Map(zones.map((z) => [z.id, z.parent]));
+  const chain = (zone: string | undefined) => {
+    const out: string[] = [];
+    for (let z = zone; z && !out.includes(z); z = parents.get(z)) out.push(z);
+    return out;
+  };
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const zoneOf = (n: DrawnNode) => n.zone ?? (n.under ? byId.get(n.under)?.zone : undefined);
+  const members = (zone: string) => nodes.filter((n) => chain(zoneOf(n)).includes(zone));
+  const levels = new Map<string | undefined, DiagramZone[]>();
+  for (const z of zones) levels.set(z.parent, [...(levels.get(z.parent) ?? []), z]);
+  const inner = [...levels.values()].sort(
+    (a, b) => chain(b[0]?.id).length - chain(a[0]?.id).length,
+  );
+  let moved = false;
+  for (const level of inner) {
+    for (let turns = level.length * 4; turns > 0 && part(level); turns--) moved = true;
+  }
+  return moved;
+
+  // Moves what is needed for the first two found over each other.
+  function part(level: readonly DiagramZone[]): boolean {
+    const rects = zoneRects(nodes, zones, at);
+    const found = level.flatMap((z) => {
+      const rect = rects.get(z.id);
+      return rect ? [{ rect, all: members(z.id), pinned: members(z.id).some(held) }] : [];
+    });
+    found.sort(
+      (a, b) => Number(b.pinned) - Number(a.pinned) || a.rect.y - b.rect.y || a.rect.x - b.rect.x,
+    );
+    for (const [i, low] of found.entries()) {
+      for (const high of found.slice(0, i)) {
+        if (!overlaps(low.rect, high.rect, 0)) continue;
+        const free = low.all.filter((n) => !held(n));
+        if (!free.length) continue;
+        const top = low.pinned
+          ? Math.min(...free.map((n) => (spotOf(at, n.id) as Point).y)) - ZONE_PAD.top
+          : low.rect.y;
+        const down = high.rect.y + high.rect.h + ZONE_GAP - top;
+        if (down <= 0) continue;
+        for (const n of free) {
+          const p = spotOf(at, n.id) as Point;
+          setSpot(at, n.id, { x: p.x, y: p.y + down });
+        }
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 // Past this many new boxes a spot is not searched for each: that froze the page for seconds and,
@@ -712,6 +847,35 @@ function below(
   for (const n of fresh) {
     const p = spotOf(block, n.id) as Point;
     setSpot(out, n.id, { x: Math.round(p.x + x), y: Math.round(p.y + y) });
+  }
+  return out;
+}
+
+// A box that stands in another zone than it did.
+export const changedZone = (c: DiagramChange): c is DiagramChange & { id: string } =>
+  c.change !== 'retitled' &&
+  c.what === 'box' &&
+  (c.change === 'moved' || (c.change === 'changed' && c.fields.some((f) => f.field === 'zone')));
+
+// A box's place is kept when the person put it there; one that changed zone since finds a new place
+// unless it stands where its zone now is.
+export function keptPlaces(
+  saved: Positions,
+  view: Drawn,
+  changes: readonly DiagramChange[],
+): Positions {
+  const moved = changes.filter(changedZone).map((c) => c.id);
+  if (!moved.length) return saved;
+  const others = view.nodes.filter((n) => !moved.includes(n.id));
+  const zones = zoneRects(others, view.zones, saved);
+  const within = (p: Point, r: Rect, h: number) =>
+    p.x + BOX.w > r.x && p.x < r.x + r.w && p.y + h > r.y && p.y < r.y + r.h;
+  const out = { ...saved };
+  for (const id of moved) {
+    const p = spotOf(out, id);
+    const node = view.nodes.find((n) => n.id === id);
+    const rect = node?.zone ? zones.get(node.zone) : undefined;
+    if (p && !(rect && within(p, rect, boxHeight(node ?? {})))) delete out[id];
   }
   return out;
 }

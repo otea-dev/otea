@@ -392,3 +392,29 @@ describe('the small print of both forms', () => {
     expect(said.length).toBeLessThan(200);
   });
 });
+
+describe('a box renamed and moved', () => {
+  it('is one change, which says both', () => {
+    const doc = (label: string, zone: string) => ({
+      format: 1 as const,
+      zones: [
+        { id: 'a', label: 'A' },
+        { id: 'b', label: 'B' },
+      ],
+      nodes: [{ id: 'n', label, zone }],
+      edges: [],
+    });
+
+    expect(compareDiagrams(doc('Old', 'a'), doc('New', 'b'))).toEqual([
+      {
+        change: 'changed',
+        what: 'box',
+        id: 'n',
+        fields: [
+          { field: 'label', before: 'Old', after: 'New' },
+          { field: 'zone', before: 'a', after: 'b' },
+        ],
+      },
+    ]);
+  });
+});

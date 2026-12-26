@@ -235,7 +235,11 @@ function Body({ entry, held, title }: { entry: LayoutEntry; held: Evidence[]; ti
         }
         if (module === 'recording') return <VideoPlayer key={shown.id} evidence={shown} />;
         if (module === 'diff') return <NotableDiff key={shown.id} evidence={shown} />;
-        if (module === 'files') return <FileView key={shown.id} evidence={shown} />;
+        if (module === 'files') {
+          // A diagram among other files is still drawn, not shown as its JSON.
+          if (shown.kind === 'diagram') return <DiagramView key={shown.id} evidence={[shown]} />;
+          return <FileView key={shown.id} evidence={shown} />;
+        }
         return (
           <ReportOr key={shown.id} evidence={shown}>
             <LogView evidence={shown} />

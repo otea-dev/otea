@@ -112,7 +112,10 @@ export function drawn(
   // beside it.
   for (const gone of was?.edges ?? []) {
     const lost = [gone.from, gone.to].some((id) => nodes.get(id)?.mark === 'removed');
-    const counted = changes.some((c) => c.change !== 'retitled' && c.id === gone.id);
+    // An id names a line only among lines, and a file numbered anew gives a gone one's to another.
+    const counted = changes.some(
+      (c) => c.change === 'removed' && c.what === 'connection' && c.id === gone.id,
+    );
     if (!lost || counted) continue;
     const id = edges.has(gone.id) ? `was:${gone.id}` : gone.id;
     edges.set(id, { ...gone, id, mine: [], mark: 'removed' });

@@ -11,6 +11,7 @@
 import {
   type Hand,
   type HandPath,
+  type KeptHand,
   MAX_VIA,
   type Made,
   type MadeFor,
@@ -532,4 +533,28 @@ export function snapTo(value: number, targets: readonly number[], reach: number)
     }
   }
   return best;
+}
+
+// What is drawn of what is kept, and the arrows whose shape is set aside. A path is drawn for the
+// arrow it was made for and only while its two boxes stand where they stood then, or both the same
+// distance from there. The place of the words goes with the arrow, along whatever line it has.
+export function handsDrawn(
+  made: ReadonlyMap<string, Made>,
+  kept: ReadonlyMap<string, KeptHand>,
+  at: Readonly<Positions>,
+): { shapes: Map<string, Hand>; aside: unknown[] } {
+  const shapes = new Map<string, Hand>();
+  const aside: unknown[] = [];
+  for (const [id, arrow] of made) {
+    const hand = kept.get(id);
+    const now = hand && madeAt(arrow, at);
+    if (!hand || !now) continue;
+    const same = sameArrow(id, hand, now);
+    const by = same && hand.path ? carriedBy(hand.places, now.places) : undefined;
+    if (!same || (hand.path && !by)) aside.push([id, hand.places, arrow]);
+    const path = by ? shifted(hand, by.x, by.y).path : undefined;
+    const label = same ? hand.label : undefined;
+    if (path || label !== undefined) shapes.set(id, { path, label });
+  }
+  return { shapes, aside };
 }

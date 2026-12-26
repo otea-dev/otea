@@ -91,20 +91,24 @@ export function changeRows(
       const ghost = c.change === 'removed' && drawn.edges.some((e) => e.id === `was:${c.id}`);
       target = { edge: ghost ? `was:${c.id}` : c.id };
     }
+    const movedTo = (from: string | undefined, to: string | undefined) =>
+      t('live.movedZone', {
+        from: zone(from, [...before, ...drawn.zones]),
+        to: zone(to, drawn.zones),
+      });
     const sub =
       c.change === 'changed'
         ? c.fields
             .map((f) =>
               f.field === 'label' && f.before !== undefined
                 ? t('live.was', { what: f.before })
-                : t(`live.field.${f.field as 'label'}`),
+                : f.field === 'zone'
+                  ? movedTo(f.before, f.after)
+                  : t(`live.field.${f.field as 'label'}`),
             )
             .join(', ')
         : c.change === 'moved'
-          ? t('live.movedZone', {
-              from: zone(c.from, [...before, ...drawn.zones]),
-              to: zone(c.to, drawn.zones),
-            })
+          ? movedTo(c.from, c.to)
           : undefined;
     return {
       key,

@@ -61,8 +61,12 @@ function useServer(item: string, file: string, evidence: number) {
   return { view, saved, looks };
 }
 
-const anchorOfTarget = (target: Target): Anchor =>
-  'node' in target ? { t: 'node', node: target.node } : { t: 'edge', edge: target.edge };
+// With the box's name, where the file has it: what a note says it is on.
+const anchorOfTarget = (target: Target, doc?: DiagramDoc): Anchor => {
+  if (!('node' in target)) return { t: 'edge', edge: target.edge };
+  const name = doc?.nodes.find((n) => n.id === target.node)?.label;
+  return { t: 'node', node: target.node, ...(name ? { name } : {}) };
+};
 
 export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: DiagramDoc }) {
   const review = useReview();
@@ -217,7 +221,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         onPropose={propose ? (p) => propose(item, item.after, p) : undefined}
         onChange={review.change}
         onWithdraw={review.withdraw}
-        onNote={(target) => review.pin(item, item.after, anchorOfTarget(target))}
+        onNote={(target) => review.pin(item, item.after, anchorOfTarget(target, doc))}
         ask={ask}
         focus={focus && keyOf(focus) ? focus : undefined}
         onDrawn={drawnNow}

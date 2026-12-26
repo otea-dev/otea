@@ -692,24 +692,19 @@ function partsBetween<T extends { id: string; label: string }>(
     ...before
       .filter(({ id }) => !is.has(id))
       .map(({ id, label }) => ({ change: 'removed' as const, what, id, name: label })),
+    // One part, one change: moved as well as changed, its zone is one more thing that changed.
     ...kept.flatMap(({ then, now }): DiagramChange[] => {
       const fields = fieldsBetween(then, now, read);
-      return fields.length === 0 ? [] : [{ change: 'changed', what, id: now.id, fields }];
+      const [from, to] = [parent(then), parent(now)];
+      if (fields.length === 0) {
+        if (from === to) return [];
+        const at = { ...optional('from', from), ...optional('to', to) };
+        return [{ change: 'moved', what, id: now.id, name: now.label, ...at }];
+      }
+      if (from !== to)
+        fields.push({ field: 'zone', ...optional('before', from), ...optional('after', to) });
+      return [{ change: 'changed', what, id: now.id, fields }];
     }),
-    ...kept.flatMap(({ then, now }): DiagramChange[] =>
-      parent(then) === parent(now)
-        ? []
-        : [
-            {
-              change: 'moved',
-              what,
-              id: now.id,
-              name: now.label,
-              ...optional('from', parent(then)),
-              ...optional('to', parent(now)),
-            },
-          ],
-    ),
   ];
 }
 

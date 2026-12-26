@@ -143,7 +143,7 @@ export const detail = {
   'evidence.fileEmpty': 'No files yet',
 
   // The diagram module: a Mermaid flowchart, drawn by Otea
-  'diagram.aria': { one: 'Diagram of {count} node', other: 'Diagram of {count} nodes' },
+  'diagram.aria': { one: 'Diagram of {count} box', other: 'Diagram of {count} boxes' },
   'diagram.version': 'v{version}',
   'diagram.v': 'v{version}',
   'diagram.diagram': 'diagram',
@@ -153,21 +153,18 @@ export const detail = {
   'diagram.zoomOut': 'Zoom out',
   'diagram.close': 'Close',
   'diagram.unreadable': 'Can’t draw this file: line {line}, {message}. Its source follows.',
+  'diagram.unreadableWhy': 'Can’t draw this file: {message}. Its source follows.',
   'diagram.why.header':
     'it must start with “flowchart LR” (or TD, RL, BT); only flowcharts are drawn',
   'diagram.why.unread': 'cannot read “{at}”',
   'diagram.why.edge': 'expected an arrow such as --> before “{at}”',
-  'diagram.why.edgeEnd': 'an arrow needs a node after it',
+  'diagram.why.edgeEnd': 'an arrow needs a box after it',
   'diagram.why.empty': 'the file is empty',
   'diagram.why.limit': 'it is too large to draw',
   'diagram.newNodes': 'new in v{version}: {names}',
   'diagram.newEdges': {
     one: 'new in v{version}: {count} edge',
     other: 'new in v{version}: {count} edges',
-  },
-  'diagram.part': {
-    one: 'A part of it: {count} box in all',
-    other: 'A part of it: {count} boxes in all',
   },
 
   // The options module: the options a decision weighed
@@ -349,17 +346,17 @@ export const detail = {
   'notes.pick.file': 'the whole file',
   'notes.pick.line': 'line {n}',
   'notes.pick.quote': 'the line picked',
-  'notes.pick.node': 'node “{node}”',
+  'notes.pick.node': 'box “{node}”',
   'notes.pick.hintLine':
     'Click a line to anchor the note to it, or reach it with the arrow keys and press Enter.',
   'evidence.noteLine': 'Click a line to leave a note on it in the reader.',
   'notes.pick.hintLineTouch': 'Tap a line to anchor the note to it.',
-  'notes.pick.hintNode': 'Click a diagram node to anchor the note to it.',
-  'notes.pick.hintNodeTouch': 'Tap a diagram node to anchor the note to it.',
+  'notes.pick.hintNode': 'Click a diagram box to anchor the note to it.',
+  'notes.pick.hintNodeTouch': 'Tap a diagram box to anchor the note to it.',
   'notes.pick.hintCompare': 'While you compare, the note goes on this whole file.',
   'notes.pick.hintFile': 'This kind of file takes a note as a whole, with no part marked.',
   'notes.pick.inLine': 'On a line…',
-  'notes.pick.inNode': 'On a node…',
+  'notes.pick.inNode': 'On a box…',
   'notes.review.waiting': 'A note from your review.',
   'notes.review.phone':
     'A note you leave goes with a send-back; if you approve, it stays a note of this round.',
@@ -1324,6 +1321,7 @@ export const detail = {
   'live.noZone': 'In no zone',
   'live.zoomIn': 'Zoom in',
   'live.zoomOut': 'Zoom out',
+  'live.more': 'More off screen',
   'live.fit': 'Fit',
   'live.rearrange': 'Rearrange',
   'live.keysTitle': 'Kinds of connection',
@@ -1421,6 +1419,10 @@ export const detail = {
   'live.changes': { one: '1 change', other: '{count} changes' },
   'live.proposals': { one: '1 proposal of yours', other: '{count} proposals of yours' },
   'live.changesTitle': 'What changed',
+  'live.removedNotes': {
+    one: '{count} note on what was removed',
+    other: '{count} notes on what was removed',
+  },
   'live.view.label': 'What the diagram shows',
   'live.view.final': 'Final',
   'live.view.changes': 'Changes',
@@ -1492,6 +1494,9 @@ export const detail = {
   'live.card.moveTo': 'Move to…',
   'live.card.moveLabel': 'Move to another zone',
   'live.card.outOfZones': 'Out of every zone',
+  'live.card.removeNote': 'Remove note',
+  'live.card.removeBox': 'Remove box',
+  'live.card.removeEdge': 'Remove connection',
   'live.card.remove': 'Remove',
   'live.card.keep': 'Do not remove',
   'live.card.connect': 'Connect with…',

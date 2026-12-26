@@ -128,6 +128,8 @@ type ViewerProps = {
   phone?: boolean;
   // A diff opens side by side (the desk only).
   split?: boolean;
+  // A note is being left on it: a diagram's boxes are clicked rather than the picture opened.
+  picking?: boolean;
 };
 
 // One piece of evidence read the way its kind is. `phone` reads a diff unified and wrapped, as the
@@ -140,7 +142,7 @@ export function EvidenceViewer(props: ViewerProps) {
   );
 }
 
-function Viewer({ evidence, phone, split }: ViewerProps) {
+function Viewer({ evidence, phone, split, picking }: ViewerProps) {
   if (isFreed(evidence)) return <Freed evidence={evidence} />;
   switch (viewOf(evidence)) {
     case 'image':
@@ -165,7 +167,7 @@ function Viewer({ evidence, phone, split }: ViewerProps) {
         </ReportOr>
       );
     case 'diagram':
-      return <DiagramView evidence={[evidence]} />;
+      return <DiagramView evidence={[evidence]} picking={picking} />;
     default:
       return <FileView evidence={evidence} />;
   }
@@ -721,7 +723,12 @@ export function EvidenceReader({
             <ImageCompare evidence={[pair.before, pair.after]} blind={blind} />
           </ViewBoundary>
         ) : (
-          <EvidenceViewer key={shown.id} evidence={shown} {...(phone ? { phone } : {})} />
+          <EvidenceViewer
+            key={shown.id}
+            evidence={shown}
+            {...(phone ? { phone } : {})}
+            {...(note ? { picking: true } : {})}
+          />
         )}
         {pageSpots.map(({ k, a }) => {
           const el = a.page === undefined ? undefined : pages.get(a.page);

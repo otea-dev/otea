@@ -70,6 +70,13 @@ describe('a diagram asked for on a tasks board', () => {
     expect(await ok('show', other)).not.toContain('diagram');
   });
 
+  it('stops asking once the item has one', async () => {
+    const id = await create('Secciones', 'un diagrama con las 13 secciones');
+    await ok('claim', id);
+    await ok('attach', id, 'secciones.diagram.json');
+    expect(await ok('show', id)).not.toContain('pide un diagrama');
+  });
+
   it('tells an agent that attaches a picture of one, and stops once there is a diagram', async () => {
     const id = await create('Secciones', 'por secciones');
     await ok('claim', id);

@@ -237,6 +237,8 @@ export function LookPanel({ boxes, arrows, onBoxes, onArrows, onColour, onOrigin
           type="button"
           className="dl-original"
           aria-pressed={plain}
+          // Already plain, there is nothing for it to change.
+          disabled={plain}
           onClick={() => onBoxes({ ...PLAIN_BOX })}
         >
           {t('style.plain')}

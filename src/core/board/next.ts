@@ -103,6 +103,8 @@ export type NextInput = {
   evidence: Readonly<Record<string, number>>;
   // What the handoff still lacks (handoffCheck), for the ✗ marks.
   missing: readonly Missing[];
+  // The item already holds a diagram of Otea's: its words are not asking for one again.
+  hasDiagram?: true;
   // How the person likes their diagrams; nothing said yet is the default (colour).
   drawStyle?: Style | undefined;
   // Where each "at least N of" group of the step stands, by the group's id (groupStates).
@@ -829,12 +831,23 @@ export function itemAsksDiagram(
 function askedDiagramLines(def: BoardDefinition, step: Step, input: NextInput): string[] {
   if (step.hand.some(({ ref, req }) => req !== 'no' && partOf(def, ref)?.kind === 'diagram'))
     return [];
+  const { position } = input;
+  if (isClosed(position) || position.phase !== 'doing') return [];
+  if (isLandStep(def, step.id)) return [];
   const notes = [
     ...(input.notes ?? []).map(({ text }) => text),
     input.sentBack?.note ?? '',
     input.approved?.note ?? '',
   ];
-  if (!itemAsksDiagram(def, { title: input.title, fields: input.fields, notes })) return [];
+  // The item's own words ask of the step that makes what it asks for, the first an agent does;
+  // a later one is told only when the person's note there asks.
+  const first = def.steps.find(({ doer }) => doer !== 'you')?.id === step.id;
+  // A diagram already handed in answers the item's words, not a note that asks for one.
+  const asked =
+    first && !input.hasDiagram
+      ? itemAsksDiagram(def, { title: input.title, fields: input.fields, notes })
+      : asksForDiagram(notes);
+  if (!asked) return [];
   const lang = langOf(def);
   return [
     lang === 'es'

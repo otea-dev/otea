@@ -1,19 +1,15 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
-import {
-  addedLines,
-  addedSince,
-  type Diagram,
-  edgeKey,
-  layoutDiagram,
-  type Parsed,
-  type Placed,
-  parseDiagram,
-} from '../../diagram.ts';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { compareDiagrams, type DiagramDoc, readDiagramDoc } from '../../../../src/core/diagram.ts';
+import { addedLines, parseDiagram } from '../../diagram.ts';
+import type { CanvasHandle } from '../../diagram-live/DiagramCanvas.tsx';
 import { momentLabel } from '../../format.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Dialog } from '../../kit/pop/Dialog.tsx';
 import type { Evidence } from '../../types.ts';
 import { TextState, useEvidenceText } from './TextViews.tsx';
+
+// The reader's canvas, loaded only where there is a diagram to draw.
+const Still = lazy(() => import('../../diagram-live/Still.tsx'));
 
 type View = 'diagram' | 'source';
 
@@ -43,155 +39,6 @@ function Segment({
   );
 }
 
-function NodeBox({ node, added }: { node: Placed; added: boolean }) {
-  const cx = node.x + node.w / 2;
-  const cy = node.y + node.h / 2;
-  return (
-    <g className="dg-node" data-shape={node.shape} data-added={added || undefined}>
-      {node.shape === 'diamond' ? (
-        <path
-          d={`M${cx} ${node.y} L${node.x + node.w} ${cy} L${cx} ${node.y + node.h} L${node.x} ${cy} Z`}
-        />
-      ) : (
-        <rect
-          x={node.x}
-          y={node.y}
-          width={node.w}
-          height={node.h}
-          rx={node.shape === 'round' ? node.h / 2 : 8}
-        />
-      )}
-      <text className="dg-title" x={cx} y={node.sub ? cy - 4 : cy + 4.5}>
-        {node.title}
-      </text>
-      {node.sub ? (
-        <text className="dg-sub" x={cx} y={cy + 13}>
-          {node.sub}
-        </text>
-      ) : null}
-    </g>
-  );
-}
-
-// In the item's column the drawing takes the column's width but never shrinks below three quarters
-// of its own size, so its labels stay readable: a wider one scrolls sideways. Enlarged, it is drawn
-// at the zoom picked.
-function Drawing({
-  diagram,
-  previous,
-  zoom,
-}: {
-  diagram: Diagram;
-  previous: Diagram | undefined;
-  zoom?: number;
-}) {
-  const drawing = layoutDiagram(diagram);
-  const added = addedSince(diagram, previous);
-  const label = t('diagram.aria', { count: diagram.nodes.length });
-  // Two edges can join the same nodes: their place in the file tells them apart.
-  const edges = drawing.edges.map((edge, at) => ({ ...edge, key: `${edgeKey(edge)}#${at}` }));
-  return (
-    <svg
-      className="dg"
-      viewBox={`0 0 ${drawing.width} ${drawing.height}`}
-      width={drawing.width}
-      data-zoom={zoom === undefined ? undefined : true}
-      style={
-        (zoom === undefined
-          ? { '--dg-w': drawing.width }
-          : { width: drawing.width * zoom }) as CSSProperties
-      }
-      role="img"
-      aria-label={label}
-    >
-      <defs>
-        <marker
-          id="dg-arrow"
-          viewBox="0 0 10 10"
-          refX="9"
-          refY="5"
-          markerWidth="7"
-          markerHeight="7"
-          orient="auto-start-reverse"
-        >
-          <path className="dg-head" d="M1 1.5 L9 5 L1 8.5 Z" />
-        </marker>
-      </defs>
-      {edges.map((edge) => (
-        <path
-          key={edge.key}
-          className="dg-edge"
-          d={edge.d}
-          data-dashed={edge.dashed || undefined}
-          data-added={added.edges.has(edgeKey(edge)) || undefined}
-          markerEnd="url(#dg-arrow)"
-        />
-      ))}
-      {drawing.nodes.map((node) => (
-        <NodeBox key={node.id} node={node} added={added.nodes.has(node.id)} />
-      ))}
-      {edges.map((edge) =>
-        edge.label ? (
-          <g key={`label:${edge.key}`} className="dg-label">
-            <rect
-              x={edge.lx - edge.label.length * 3.4 - 8}
-              y={edge.ly - 10}
-              width={edge.label.length * 6.8 + 16}
-              height={20}
-              rx={10}
-            />
-            <text x={edge.lx} y={edge.ly + 4}>
-              {edge.label}
-            </text>
-          </g>
-        ) : null,
-      )}
-    </svg>
-  );
-}
-
-// The drawing in the item's column. Wider than the column at the size its words are read at, it
-// starts at what this version adds, or at the start of the flow, and says that a part is shown.
-function Stage({ diagram, previous }: { diagram: Diagram; previous: Diagram | undefined }) {
-  const stage = useRef<HTMLDivElement>(null);
-  const placed = useRef(false);
-  const [part, setPart] = useState(false);
-  useEffect(() => {
-    const el = stage.current;
-    const svg = el?.querySelector('svg');
-    if (!el || !svg) return;
-    const measure = () => {
-      const over = el.scrollWidth > el.clientWidth + 1;
-      setPart(over);
-      // Once: where the person scrolled to is theirs.
-      if (!over || placed.current) return;
-      const drawing = layoutDiagram(diagram);
-      const added = addedSince(diagram, previous).nodes;
-      const pointed = new Set(diagram.edges.map(({ to }) => to));
-      const fresh = drawing.nodes.find(({ id }) => added.has(id));
-      const first = fresh ?? drawing.nodes.find(({ id }) => !pointed.has(id)) ?? drawing.nodes[0];
-      if (!first) return;
-      placed.current = true;
-      const k = svg.getBoundingClientRect().width / drawing.width;
-      el.scrollLeft = fresh ? (first.x + first.w / 2) * k - el.clientWidth / 2 : first.x * k - 16;
-    };
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [diagram, previous]);
-  return (
-    <>
-      {part ? (
-        <p className="dg-changed t-cap">{t('diagram.part', { count: diagram.nodes.length })}</p>
-      ) : null}
-      <div ref={stage} className="dg-stage well">
-        <Drawing diagram={diagram} previous={previous} />
-      </div>
-    </>
-  );
-}
-
 function Source({ text, added, failed }: { text: string; added: Set<number>; failed?: number }) {
   return (
     <pre className="dg-source">
@@ -210,43 +57,45 @@ function Source({ text, added, failed }: { text: string; added: Set<number>; fai
   );
 }
 
-const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+type Drawing = {
+  item: string;
+  file: string;
+  doc: DiagramDoc;
+  before: DiagramDoc | undefined;
+};
 
-// The diagram on the whole screen: zoom out and in by steps, scroll (or drag a finger) to move
-// round it.
+const ZOOM_STEP = 1.25;
+
+// The diagram on the whole screen: it opens whole; zoom in and out, and drag to move round it.
 function Enlarged({
   open,
   onClose,
-  title,
-  diagram,
-  previous,
+  drawing,
 }: {
   open: boolean;
   onClose: () => void;
-  title: string;
-  diagram: Diagram;
-  previous: Diagram | undefined;
+  drawing: Drawing;
 }) {
-  const [step, setStep] = useState(ZOOMS.indexOf(1));
-  const zoom = ZOOMS[step] ?? 1;
+  const canvas = useRef<CanvasHandle>(null);
+  const [percent, setPercent] = useState(100);
   return (
-    <Dialog open={open} label={title} onClose={onClose} size="lg" className="dg-dialog">
+    <Dialog open={open} label={drawing.file} onClose={onClose} size="lg" className="dg-dialog">
       <div className="dg-bar" data-i>
-        <span className="dg-file">{title}</span>
+        <span className="dg-file">{drawing.file}</span>
         <span className="dg-switch">
           <Segment
             label={t('diagram.zoomOut')}
-            onClick={() => setStep(Math.max(0, step - 1))}
+            onClick={() => canvas.current?.zoom(1 / ZOOM_STEP)}
             className="dg-zoom"
           >
             −
           </Segment>
           <span className="dg-seg dg-level" aria-live="polite">
-            {`${Math.round(zoom * 100)}%`}
+            {`${percent}%`}
           </span>
           <Segment
             label={t('diagram.zoomIn')}
-            onClick={() => setStep(Math.min(ZOOMS.length - 1, step + 1))}
+            onClick={() => canvas.current?.zoom(ZOOM_STEP)}
             className="dg-zoom"
           >
             +
@@ -256,8 +105,10 @@ function Enlarged({
           <Segment onClick={onClose}>{t('diagram.close')}</Segment>
         </span>
       </div>
-      <div className="dg-stage dg-stage-big well" data-i>
-        <Drawing diagram={diagram} previous={previous} zoom={zoom} />
+      <div className="dg-stage-big well" data-i>
+        <Suspense fallback={null}>
+          <Still {...drawing} big canvas={canvas} onZoom={setPercent} />
+        </Suspense>
       </div>
     </Dialog>
   );
@@ -270,6 +121,8 @@ function Version({
   view,
   number,
   enlarged,
+  picking,
+  onOpen,
   onClose,
 }: {
   shown: Evidence;
@@ -277,58 +130,88 @@ function Version({
   view: View;
   number: number;
   enlarged: boolean;
+  picking: boolean | undefined;
+  onOpen: () => void;
   onClose: () => void;
 }) {
   const text = useEvidenceText(shown);
   const prior = useEvidenceText(before ?? shown);
-  if (text.status !== 'ready') return <TextState state={text} evidence={shown} />;
+  // Read once per text: a note typed beside the drawing renders this again, and a new document
+  // would lay the whole diagram out again.
+  const source = text.status === 'ready' ? text.text : undefined;
   const previousText = before && prior.status === 'ready' ? prior.text : undefined;
-  const parsed: Parsed = parseDiagram(text.text);
-  const previous = previousText === undefined ? undefined : parseDiagram(previousText);
-  const previousDiagram = previous?.ok ? previous.diagram : undefined;
+  const read = useMemo(
+    () => (source === undefined ? undefined : readDiagramDoc(source, shown.filename)),
+    [source, shown.filename],
+  );
+  const prev = useMemo(() => {
+    if (previousText === undefined) return undefined;
+    const earlier = readDiagramDoc(previousText, shown.filename);
+    return earlier.ok ? earlier.doc : undefined;
+  }, [previousText, shown.filename]);
+  if (text.status !== 'ready') return <TextState state={text} evidence={shown} />;
+  if (!read) return null;
   const lines = addedLines(text.text, previousText);
-  if (!parsed.ok) {
+  if (!read.ok) {
+    const parsed = parseDiagram(text.text);
+    const json = shown.filename.toLowerCase().endsWith('.json');
     return (
       <div className="dg-body">
         <p className="dg-error t-small">
-          {t('diagram.unreadable', {
-            line: parsed.line,
-            message:
-              parsed.why === 'unread' || parsed.why === 'edge'
-                ? t(`diagram.why.${parsed.why}`, { at: parsed.at ?? '' })
-                : t(`diagram.why.${parsed.why}`),
-          })}
+          {json || parsed.ok
+            ? t('diagram.unreadableWhy', { message: read.why })
+            : t('diagram.unreadable', {
+                line: parsed.line,
+                message:
+                  parsed.why === 'unread' || parsed.why === 'edge'
+                    ? t(`diagram.why.${parsed.why}`, { at: parsed.at ?? '' })
+                    : t(`diagram.why.${parsed.why}`),
+              })}
         </p>
-        <Source text={text.text} added={lines} failed={parsed.line} />
+        <Source text={text.text} added={lines} {...(parsed.ok ? {} : { failed: parsed.line })} />
       </div>
     );
   }
-  const added = addedSince(parsed.diagram, previousDiagram);
-  const names = parsed.diagram.nodes
-    .filter(({ id }) => added.nodes.has(id))
-    .map(({ title }) => title);
+  const added = (prev ? compareDiagrams(prev, read.doc) : []).flatMap((c) =>
+    c.change === 'added' ? [c] : [],
+  );
+  const names = added.flatMap((c) => (c.what === 'box' ? [c.name] : []));
+  const connections = added.filter((c) => c.what === 'connection').length;
+  const drawing = { item: shown.itemId, file: shown.filename, doc: read.doc, before: prev };
   return (
     <div className="dg-body">
       {view === 'source' ? (
         <Source text={text.text} added={lines} />
       ) : (
-        <Stage diagram={parsed.diagram} previous={previousDiagram} />
+        <div className="dg-still well">
+          {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: a group with the picture's name */}
+          <div
+            role={picking ? undefined : 'img'}
+            aria-label={t('diagram.aria', { count: read.doc.nodes.length })}
+          >
+            <Suspense fallback={<div className="dl-still" />}>
+              <Still {...drawing} picking={picking} />
+            </Suspense>
+          </div>
+          {picking ? null : (
+            <button
+              type="button"
+              className="dg-open"
+              aria-label={t('diagram.enlarge')}
+              onClick={onOpen}
+            />
+          )}
+        </div>
       )}
-      {before && (names.length > 0 || added.edges.size > 0) ? (
+      {names.length > 0 || connections > 0 ? (
         <p className="dg-changed t-cap">
           <i className="dg-key" aria-hidden="true" />
           {names.length > 0
             ? t('diagram.newNodes', { version: number, names: names.join(', ') })
-            : t('diagram.newEdges', { version: number, count: added.edges.size })}
+            : t('diagram.newEdges', { version: number, count: connections })}
         </p>
       ) : null}
-      <Enlarged
-        open={enlarged}
-        onClose={onClose}
-        title={shown.filename}
-        diagram={parsed.diagram}
-        previous={previousDiagram}
-      />
+      {enlarged ? <Enlarged open onClose={onClose} drawing={drawing} /> : null}
     </div>
   );
 }
@@ -336,7 +219,13 @@ function Version({
 // One file's diagram, newest version first: each attach of the same file is a version, and what the
 // shown version adds to the one before is drawn dashed and named under it. Its source is a toggle
 // away; Enlarge draws it on the whole screen.
-function DiagramFile({ versions }: { versions: readonly Evidence[] }) {
+function DiagramFile({
+  versions,
+  picking,
+}: {
+  versions: readonly Evidence[];
+  picking: boolean | undefined;
+}) {
   const [picked, setPicked] = useState<number>();
   const [view, setView] = useState<View>('diagram');
   const [enlarged, setEnlarged] = useState(false);
@@ -386,6 +275,8 @@ function DiagramFile({ versions }: { versions: readonly Evidence[] }) {
         view={view}
         number={index + 1}
         enlarged={enlarged}
+        picking={picking}
+        onOpen={() => setEnlarged(true)}
         onClose={() => setEnlarged(false)}
       />
     </div>
@@ -394,7 +285,14 @@ function DiagramFile({ versions }: { versions: readonly Evidence[] }) {
 
 // The diagrams an agent attached: each file is drawn on its own, in the order first attached; only
 // the same file attached again counts as its next version.
-export function DiagramView({ evidence }: { evidence: readonly Evidence[] }) {
+export function DiagramView({
+  evidence,
+  picking,
+}: {
+  evidence: readonly Evidence[];
+  // A note is being left on the file in the reader: a click picks a box.
+  picking?: boolean | undefined;
+}) {
   const files = new Map<string, Evidence[]>();
   for (const entry of [...evidence].sort((a, b) => a.id - b.id)) {
     files.set(entry.filename, [...(files.get(entry.filename) ?? []), entry]);
@@ -402,7 +300,7 @@ export function DiagramView({ evidence }: { evidence: readonly Evidence[] }) {
   return (
     <>
       {[...files].map(([filename, versions]) => (
-        <DiagramFile key={filename} versions={versions} />
+        <DiagramFile key={filename} versions={versions} picking={picking} />
       ))}
     </>
   );
