@@ -1,3 +1,4 @@
+import { asksForDiagram } from '../diagram-asked.ts';
 import { DEFAULT_STYLE, HUES, ICONS, LINES, SHAPES, type Style } from '../diagram-look.ts';
 import { type Actor, PERSON_READER } from '../item.ts';
 import { plainLine } from '../quote.ts';
@@ -805,6 +806,45 @@ function looksLine(lang: Lang, chosen: Style | undefined): string {
     : `${said}: ${likes}. Optional in .diagram.json, only these names: ${lists.join('; ')}`;
 }
 
+// Whether the item's own words ask for a diagram: its title, its request and the person's notes on
+// it (a send-back's and an approval's too).
+export function itemAsksDiagram(
+  def: BoardDefinition,
+  item: {
+    title: string;
+    fields: Readonly<Record<string, unknown>>;
+    notes?: readonly string[];
+  },
+): boolean {
+  const request = def.form.map(({ ref }) => item.fields[ref]);
+  return asksForDiagram(
+    [item.title, ...request, item.fields.description, ...(item.notes ?? [])].filter(
+      (value): value is string => typeof value === 'string',
+    ),
+  );
+}
+
+// The item asks for a diagram on a step with no diagram part: said in Otea's voice, or the agent
+// draws a picture. A step with such a part says how under the part.
+function askedDiagramLines(def: BoardDefinition, step: Step, input: NextInput): string[] {
+  if (step.hand.some(({ ref, req }) => req !== 'no' && partOf(def, ref)?.kind === 'diagram'))
+    return [];
+  const notes = [
+    ...(input.notes ?? []).map(({ text }) => text),
+    input.sentBack?.note ?? '',
+    input.approved?.note ?? '',
+  ];
+  if (!itemAsksDiagram(def, { title: input.title, fields: input.fields, notes })) return [];
+  const lang = langOf(def);
+  return [
+    lang === 'es'
+      ? '  El ítem pide un diagrama: Otea los dibuja desde un archivo, y así la persona comenta cada caja. Una imagen de un diagrama no es un diagrama de Otea.'
+      : '  The item asks for a diagram: Otea draws them from a file, so the person comments on each box. A picture of a diagram is not one.',
+    `  ${lang === 'es' ? 'Entrégalo' : 'Hand it in'} ${diagramLine(lang, input.id)}`,
+    `  ${looksLine(lang, input.drawStyle)}`,
+  ];
+}
+
 // What the doer is told of a part's captures: after a send-back the ones to take again, in the first
 // round how to be able to.
 function shotsAsked(
@@ -1121,6 +1161,8 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
       indent(mentionText(def, instruction)),
     ),
   );
+  if (!reviewing && !input.handIn)
+    lines.push(...section('Diagram', askedDiagramLines(def, step, input)));
   // Work handed in some other way carries nothing of an otea handoff.
   if (reviewing || !input.handIn) lines.push(...section('Handoff', handLines(def, step, input)));
   if (!reviewing) lines.push(...section('Estimate', estimateLines(def, input)));

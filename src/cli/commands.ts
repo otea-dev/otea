@@ -118,6 +118,7 @@ import { sayWithSendBack } from '../app/conversation-act.ts';
 import { cropNote } from '../app/crop.ts';
 import { listDevices, revokeDevice } from '../app/devices.ts';
 import { styleHint } from '../app/diagram-hint.ts';
+import { diagramPictureLine } from '../app/diagram-picture.ts';
 import {
   carryToHanded,
   type DiagramSince,
@@ -3391,6 +3392,9 @@ const handoffCommand: Command = {
     // The captures this command attaches that the review could not compare with the ones they follow:
     // read before the handoff makes them a round, and said in its answer. Never a reason to refuse.
     let unlike: ShotFinding[] = [];
+    // And a picture among them that says it is a diagram (app/diagram-picture.ts): said after the
+    // handoff, when no file can be added any more.
+    let pictured: string | undefined;
     let alreadyHanded = false;
     // Every handoff that asks for the review of a branch, in a project where Otea runs the checks the
     // person accepted, goes through them, however it is written: also the plain one, of an agent that
@@ -3497,6 +3501,9 @@ const handoffCommand: Command = {
           // The files are attached: opening the project to read them again never fails the command.
           try {
             unlike = withAgent(input, (project) => shotAdvice(project, id, done.files ?? []));
+            pictured = withAgent(input, (project) =>
+              diagramPictureLine(project, id, done.files ?? [], input.actor, true),
+            );
           } catch {
             unlike = [];
           }
@@ -3606,7 +3613,7 @@ const handoffCommand: Command = {
     const behind = localBehindAfter(input.cwd, input.args[0] ?? '');
     const landedLine = behind ? localBehindText(input.args[0] ?? '', behind) : undefined;
     const advice = shotLines(unlike, { id: input.args[0] ?? '', handed: true });
-    const drawnSince = sinceLines(redrawn);
+    const drawnSince = [...sinceLines(redrawn), ...(pictured === undefined ? [] : [pictured])];
     // --wait: the same command goes on to wait for the person, when the item now waits for their
     // review; the lines after it are what happened, never the «wait again» of a handoff.
     if (input.flag('wait') && (await inReview(input, input.args[0] ?? ''))) {
@@ -5696,13 +5703,17 @@ const attach: Command = {
       const since = sinceLines(redrawn)
         .map((line) => `\n${line}`)
         .join('');
-      const text = `${formatEvidence(shown)}${same}${copied}${unclear}${diff}${looks}${drawn}${unlike}${since}${ticked ? `\n${ticked.text}` : ''}`;
+      // A picture that says it is a diagram: how Otea draws one, said at once.
+      const pictured = diagramPictureLine(project, evidence.itemId, [evidence.id], actor);
+      const told = pictured === undefined ? '' : `\n${pictured}`;
+      const text = `${formatEvidence(shown)}${same}${copied}${unclear}${diff}${looks}${drawn}${told}${unlike}${since}${ticked ? `\n${ticked.text}` : ''}`;
       return withNotes(project, evidence.itemId, {
         // --json and MCP read the diagram's refusal to be drawn too.
         data: {
           ...data,
           ...(ticked ? { ticked } : {}),
           ...(drawn ? { cannotDraw: drawn.trim() } : {}),
+          ...(pictured === undefined ? {} : { pictureOfDiagram: pictured }),
           ...(advice.length > 0 ? { advice } : {}),
           ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
         },
