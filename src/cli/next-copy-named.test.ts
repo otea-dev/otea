@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readCopyMark } from '../app/copy.ts';
+import { makeCopy, readCopyMark } from '../app/copy.ts';
 import { getItem } from '../app/items.ts';
+import { judgeNamed, type Look } from '../app/named-branch.ts';
 import { sendBackItem } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
+import { runTree } from '../app/run-tree.ts';
 import { tidyClosedItem } from '../app/tidy.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
@@ -30,6 +32,7 @@ describe('the copy of an item that names a branch', () => {
     return done;
   };
   const tree = () => join(repo.dir, '.otea', 'worktrees', id);
+  const at = (folder: string) => git('-C', folder, 'branch', '--show-current');
   const commit = (file: string) => {
     writeFileSync(join(repo.dir, file), file);
     git('add', file);
@@ -180,16 +183,218 @@ describe('the copy of an item that names a branch', () => {
     await refusedOn(own, /origin did not answer/);
   }, 120_000);
 
-  it('never puts a copy on main for a Branch written Main', async () => {
+  // Where the file system tells the case apart, `Main` is simply no branch and nothing can go wrong.
+  it.skipIf(process.platform === 'linux')(
+    'never puts a copy on main for a Branch written Main',
+    async () => {
+      await sentBack();
+      git('switch', '-q', '-c', 'elsewhere');
+      await ok('update', id, '--field', 'Rama=Main');
+      await claim();
+      expect(at(tree()).toLowerCase()).not.toBe('main');
+    },
+    120_000,
+  );
+
+  // A folder made by hand (or by an agent) at the item's path has no mark of Otea's: it is handed out
+  // by the same rule as any branch.
+  const byHand = (branch: string, ...from: string[]) =>
+    git(
+      'worktree',
+      'add',
+      '-q',
+      ...(from.length === 0 ? [] : ['-b', branch]),
+      tree(),
+      ...(from.length === 0 ? [branch] : from),
+    );
+
+  it('does not hand out a folder it did not make on a default or another item’s branch', async () => {
     await sentBack();
-    git('switch', '-q', '-c', 'elsewhere');
-    await ok('update', id, '--field', 'Rama=Main');
+    withRemote();
+    git('push', '-q', 'origin', `${own}:refs/heads/develop`);
+    git('branch', 'develop', own);
+    git('remote', 'set-head', 'origin', 'develop');
+    await create('Another');
+    await ok('update', 'CAM-2', '--field', 'Rama=theirs');
+    for (const [branch, why] of [
+      ['develop', /protected or default/],
+      ['theirs', /CAM-2/],
+      ['unnamed', /Otea did not make/],
+    ] as const) {
+      if (branch !== 'develop') git('branch', branch, own);
+      byHand(branch);
+      await ok('update', id, '--field', `Rama=${own}`);
+      if (branch === 'unnamed') await ok('update', id, '--field', 'Rama=');
+      const claimed = await claim();
+      expect(claimed.out).toMatch(/Otea made no copy/);
+      expect(claimed.out).toMatch(why);
+      expect(rama()).not.toContain(branch);
+      await ok('release', id, '--as', 'kiln');
+      git('worktree', 'remove', tree());
+    }
+  }, 120_000);
+
+  it('hands out a folder made by hand on the item’s proven branch, and never deletes that branch', async () => {
+    await sentBack();
+    byHand(own);
+    const claimed = await claim();
+    expect(claimed.out).toContain(`(branch ${own},`);
+    expect(readCopyMark(tree())).toBeUndefined();
+    git('merge', '-q', '--ff-only', own);
+    expect((await tidyClosedItem(repo.dir, id)).worktree).toBe(true);
+    expect(git('branch', '--list', own)).toContain(own);
+  }, 120_000);
+
+  it('does not take a branch made again from a base that has the recorded commit', async () => {
+    await sentBack();
+    git('merge', '-q', '--ff-only', own);
+    git('branch', '-q', '-D', own);
+    git('switch', '-q', '-c', own);
+    const theirs = commit('theirs.txt');
+    git('switch', '-q', 'main');
+    await refusedOn(own, /nothing shows/);
+    expect(git('rev-parse', own)).toBe(theirs);
+  }, 120_000);
+
+  it('says when the item’s branch could not be fetched', async () => {
+    const tip = await sentBack();
+    withRemote();
+    git('switch', '-q', own);
+    commit('later.txt');
+    git('push', '-q', 'origin', own);
+    git('switch', '-q', 'main');
+    git('update-ref', `refs/heads/${own}`, tip);
+    git('update-ref', `refs/remotes/origin/${own}`, tip);
+    // A lock on the tracking ref: origin answers, the fetch does not.
+    writeFileSync(join(repo.dir, '.git', 'refs', 'remotes', 'origin', `${own}.lock`), '');
+    const claimed = await claim();
+    expect(claimed.out).toContain(`could not fetch ${own} from origin`);
+  }, 120_000);
+
+  it('says what to run for a worktree whose folder was deleted by hand, and that works', async () => {
+    await sentBack();
+    const other = join(repo.dir, '.otea', 'other');
+    git('worktree', 'add', '-q', other, own);
+    for (const gone of [other, tree()]) {
+      rmSync(gone, { recursive: true, force: true });
+      const claimed = await claim();
+      expect(claimed.out).toContain('Otea made no copy');
+      expect(claimed.out).toContain('git worktree remove "');
+      git('worktree', 'remove', gone);
+      await ok('release', id, '--as', 'kiln');
+      expect((await claim()).out).toContain('Your copy:');
+      await ok('release', id, '--as', 'kiln');
+    }
+  }, 120_000);
+
+  it('says a copy in the middle of a rebase is on no branch', async () => {
+    await sentBack();
     await claim();
-    const on = execFileSync('git', ['branch', '--show-current'], {
-      cwd: tree(),
-      encoding: 'utf8',
-    }).trim();
-    expect(on.toLowerCase()).not.toBe('main');
+    expect(() => git('-C', tree(), 'rebase', '-f', '--exec', 'false', 'HEAD~1')).toThrow();
+    await ok('release', id, '--as', 'kiln');
+    const again = await claim();
+    expect(again.out).toContain('is on no branch');
+    expect(again.out).not.toContain('is not a worktree');
+  }, 120_000);
+
+  it('says what a copy that was there lacks: origin’s commits and the earlier round’s', async () => {
+    const tip = await sentBack();
+    withRemote();
+    await claim();
+    const later = join(repo.dir, '.otea', 'later');
+    git('worktree', 'add', '-q', '--detach', later, own);
+    writeFileSync(join(later, 'later.txt'), 'later');
+    git('-C', later, 'add', 'later.txt');
+    git('-C', later, 'commit', '-q', '-m', 'later');
+    git('-C', later, 'push', '-q', 'origin', `HEAD:refs/heads/${own}`);
+    await ok('release', id, '--as', 'kiln');
+    expect((await claim()).out).toContain(`git merge origin/${own}`);
+    await ok('release', id, '--as', 'kiln');
+    git('-C', tree(), 'reset', '-q', '--keep', 'main');
+    expect((await claim()).out).toContain(
+      `The earlier round's commit ${tip.slice(0, 7)} on ${own} is not in this copy`,
+    );
+  }, 120_000);
+
+  it('starts fresh, and says so, once the item’s branch landed by squash', async () => {
+    await sentBack();
+    git('merge', '-q', '--squash', own);
+    git('commit', '-q', '-m', 'landed');
+    const claimed = await claim();
+    expect(claimed.out).toContain(`${own} is in main already`);
+    expect(claimed.out).not.toContain("earlier round's commit");
+    expect(at(tree())).not.toBe(own);
+  }, 120_000);
+
+  it('takes a git that did not answer as no answer, never as no', async () => {
+    const tip = await sentBack();
+    // The real git, but for one command that fails as a broken one would.
+    const failing =
+      (command: string): Look =>
+      async (args) => {
+        const ran = await runTree('git', args, { cwd: repo.dir, timeoutMs: 30_000 });
+        return args[0] === command ? { ...ran, code: 128, output: 'fatal: broken' } : ran;
+      };
+    for (const command of ['cat-file', 'merge-base']) {
+      const judged = await judgeNamed(failing(command), {
+        checkout: repo.dir,
+        id,
+        base: 'main',
+        baseCommit: git('rev-parse', 'main'),
+        named: {
+          branch: own,
+          written: false,
+          recorded: [{ branch: own, commit: tip }],
+          guarded: [],
+          others: [],
+        },
+      });
+      expect('why' in judged && judged.why).toContain(`git did not answer`);
+    }
+  }, 120_000);
+
+  it('says a recorded commit the repository does not have, with no command that cannot work', async () => {
+    const out = await makeCopy({
+      checkout: repo.dir,
+      id,
+      title: 'x',
+      base: 'main',
+      prefix: 'cambio/',
+      named: {
+        branch: '',
+        written: false,
+        recorded: [{ branch: own, commit: '0'.repeat(40) }],
+        guarded: [],
+        others: [],
+      },
+      slots: join(repo.dir, '.otea', 'slots'),
+      alive: () => true,
+    });
+    const said = out.lines.join('\n');
+    expect(said).toContain('is not in this repository');
+    expect(said).not.toContain('git merge');
+  }, 120_000);
+
+  it('finds its copy again in a checkout reached through a link', async () => {
+    const link = `${repo.dir}-link`;
+    symlinkSync(repo.dir, link, 'junction');
+    try {
+      const make = () =>
+        makeCopy({
+          checkout: link,
+          id,
+          title: 'x',
+          base: 'main',
+          prefix: 'cambio/',
+          slots: join(repo.dir, '.otea', 'slots'),
+          alive: () => true,
+        });
+      expect((await make()).made).toBe(true);
+      const again = await make();
+      expect(again.made ? again.kept : again.why).toBe(true);
+    } finally {
+      rmSync(link, { recursive: false, force: true });
+    }
   }, 120_000);
 
   it('reads the branch, not a tag of the same name', async () => {
@@ -250,6 +455,8 @@ describe('the copy of an item that names a branch', () => {
     git('worktree', 'remove', tree());
     await ok('next', '--collection', 'Cambios', '--claim', '--copy');
     expect(readCopyMark(tree())?.branch).toBe(branch);
+    // Otea made it, so it is still Otea's to delete once merged.
+    expect(readCopyMark(tree())?.borrowed).toBeUndefined();
   }, 120_000);
 
   it('starts fresh from the base once the item’s branch is merged', async () => {
