@@ -1,4 +1,4 @@
-<!-- otea-es source=b14ab81c049a sections=6bd5d9,955acf -->
+<!-- otea-es source=6aced31e4a64 sections=6bd5d9,af87d0 -->
 # El escritorio
 
 ## Míralo en vivo
@@ -90,7 +90,7 @@ otea handoff PRE-1 --note "Answered with sources"
 
 También puedes crear ítems desde el navegador: cuando tiene la sesión iniciada, **Nuevo ítem** abre un formulario a partir de los campos del tablero. Solo el título es obligatorio; un ítem al que le falta lo que pide el primer paso del tablero (Cómo lo valido en Cambios) empieza ahí, en Aclarar, para que un agente lo complete (`otea update`, luego `otea handoff <id>`), y uno que lo tiene empieza en el paso siguiente. La línea de tiempo muestra quién lo creó como `human (ui)`.
 
-En un teléfono, el ítem seleccionado se despliega en su lugar bajo su fila, con sus movimientos al pie de la pantalla. **Revisar uno por uno** (Triaje hasta la 0.8), al final de *Te toca*, muestra lo que te espera una tarjeta a la vez: con un dedo, desliza a la derecha para el movimiento principal, a la izquierda para devolverlo al agente (pidiendo el motivo cuando el flujo de trabajo lo exige, y con su Deshacer), o usa los botones. Un mouse o un trackpad nunca arrastra una tarjeta (presionar y mover sobre sus palabras las selecciona): en el escritorio deciden los botones.
+En un teléfono, el ítem seleccionado se despliega en su lugar bajo su fila, con sus movimientos al pie de la pantalla. **Revisar uno por uno** (Triaje hasta la 0.8), al final de *Te toca*, muestra lo que te espera una tarjeta a la vez: con un dedo, desliza a la derecha para el movimiento principal, a la izquierda para devolverlo al agente (pidiendo el motivo cuando el flujo de trabajo lo exige, y con su Deshacer), o usa los botones. Un mouse o un trackpad nunca arrastra una tarjeta (presionar y mover sobre sus palabras las selecciona): en el escritorio deciden los botones. Cada tarjeta muestra lo que pediste y después lo que volvió: los campos, las imágenes y, por nombre, todos los demás archivos de la ronda. En la revisión de un diff con varios archivos, **N archivos** los lista con sus líneas y salta al que elijas.
 
 `#/modules` en la URL abre el catálogo de módulos de campo: qué hace cada uno y una vista previa en vivo de cómo se ve en una fila, en el detalle y como control de formulario. `#/modules/<name>` enlaza a un módulo. Lista los tableros y el módulo con el que se muestra cada uno de sus campos (leído de `GET /api/presets`); los campos de un tablero se definen en Studio, y el tipo de cada campo elige su módulo.
 
