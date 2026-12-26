@@ -54,6 +54,38 @@ describe('the diffs of the branch, told apart on the item page', () => {
       </ItemReview.Provider>,
     );
 
+  // The fold of earlier rounds holds only old files: the newest of those is not the last.
+  it('calls none the last where the item has a later round than all of them', () => {
+    setLanguage('es');
+    const video = (id: number): Evidence => ({
+      ...branch(id, `toma-${id}.webm`),
+      module: 'recording',
+      kind: 'video',
+      actor: { kind: 'agent', name: 'brush' },
+    });
+    const show = (roundOf: ReadonlyMap<number, number>) =>
+      renderToStaticMarkup(
+        <ItemReview.Provider value={{ roundOf }}>
+          <EvidenceModule
+            entry={{ id: 'recording', module: 'recording' } as LayoutEntry}
+            evidence={[video(1), video(2)]}
+            canWrite
+          />
+        </ItemReview.Provider>,
+      );
+    const old = new Map([
+      [1, 1],
+      [2, 1],
+      [9, 2],
+    ]);
+    expect(show(old)).not.toContain('último');
+    const current = new Map([
+      [1, 1],
+      [2, 2],
+    ]);
+    expect(show(current)).toContain('último');
+  });
+
   it('labels each by its round, and the newest as the one now', () => {
     const html = draw(
       new Map([

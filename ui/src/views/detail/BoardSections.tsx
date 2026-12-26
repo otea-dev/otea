@@ -109,8 +109,11 @@ export function HandChecklist({
     const field = row?.querySelector<HTMLElement>('.bi-fill [aria-label]');
     const at = field ?? row?.querySelector('button');
     at?.focus({ preventScroll: true });
-    (at ?? row)?.scrollIntoView?.({ block: 'center' });
-  }, [ask?.ref, ask?.n]);
+    // A phone brings the whole row to the top, under its head: centred, the keyboard or the bar at
+    // the foot lay over the field.
+    if (app.phone) row?.scrollIntoView?.({ block: 'start' });
+    else (at ?? row)?.scrollIntoView?.({ block: 'center' });
+  }, [ask?.ref, ask?.n, app.phone]);
   if (!rows.length && !notes) return null;
   const waive = (row: HandRow) => {
     if (saving) return;

@@ -1432,3 +1432,78 @@ describe('dictating a note of the phone review', () => {
     expect(fake.micOpen()).toBe(false);
   });
 });
+
+// Opened on a file far down (from a note), the card is kept at the top while what stands above it
+// draws. That ends with anything the person does: it used to end only by touching the column, so
+// after closing the view over it every late picture or video sent them back down.
+describe('a review opened on a file far down the column', () => {
+  let grown: (() => void)[] = [];
+  const grow = async () => {
+    await act(async () => {
+      for (const resized of grown) resized();
+    });
+  };
+  beforeEach(() => {
+    grown = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        resized: () => void;
+        constructor(resized: () => void) {
+          this.resized = resized;
+        }
+        observe() {
+          grown.push(this.resized);
+        }
+        disconnect() {
+          grown = grown.filter((each) => each !== this.resized);
+        }
+      },
+    );
+  });
+  const onTheFile = async () => {
+    await open({ at: 4 });
+    await wait(50);
+    expect(scrolled).toBeGreaterThan(0);
+    // Untouched, it stays on the file as the cards above grow.
+    const there = scrolled;
+    scrolled = 0;
+    await grow();
+    expect(scrolled).toBe(there);
+  };
+
+  // A note asks for its card twice at once (its place, then the card asked for): the first ask was
+  // left watching for good, with nothing able to let go of it.
+  it('leaves nothing watching when it is asked for twice at once', async () => {
+    await onTheFile();
+    await act(async () => {
+      const all = [...document.querySelectorAll<HTMLButtonElement>('.rvp-top button')];
+      const previous = all[all.indexOf(document.querySelector('.rvp-pill') as never) - 1];
+      previous?.click();
+      previous?.click();
+    });
+    await wait(50);
+    document.querySelector('.rvp-top')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    scrolled = 0;
+    await grow();
+    expect(scrolled).toBe(0);
+  });
+
+  it('lets go of it at a tap outside the column', async () => {
+    await onTheFile();
+    document.querySelector('.rvp-top')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    scrolled = 0;
+    await grow();
+    expect(scrolled).toBe(0);
+  });
+
+  it('lets go of it when Back closes what lies over the column', async () => {
+    await onTheFile();
+    await act(async () => document.querySelector<HTMLElement>('.rvp-pill')?.click());
+    await settle();
+    await goBack();
+    scrolled = 0;
+    await grow();
+    expect(scrolled).toBe(0);
+  });
+});
