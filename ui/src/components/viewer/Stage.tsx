@@ -11,6 +11,7 @@ import { spotBetween } from '../annotate/spot.ts';
 import type { Camera } from './camera.ts';
 import type { Rect } from './camera-math.ts';
 import { isNotch, wheelFactor } from './camera-math.ts';
+import { Under } from './Under.tsx';
 
 // The stage: one or two panes of the same size that show the capture through one camera. Each pane
 // holds layers (a picture, or two laid together), every layer drawn in the capture's own pixels
@@ -138,9 +139,10 @@ export function Stage({
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    // While it moves, each world is one texture the compositor scales, and nothing a picture is
-    // painted with may change (its shadow follows --inv): a phone repaints it whole at every step
-    // and shows black tiles until they arrive. At rest it is drawn sharp again, at its new scale.
+    // While it moves, only the transform of a picture's world changes: what it is painted with
+    // (its shadow follows --inv) waits for the hands to be still, so it is not repainted at every
+    // step. Never `will-change: transform` on a world: it holds the scale the tiles were drawn at,
+    // and a big picture showed the ground where they had not been.
     let still = 0;
     let first = true;
     let scale = 1;
@@ -150,10 +152,7 @@ export function Stage({
       if (world.dataset.px !== px) world.dataset.px = px;
     };
     const rest = () => {
-      for (const world of el.querySelectorAll<HTMLElement>('.vw-world')) {
-        paint(world);
-        delete world.dataset.moving;
-      }
+      for (const world of el.querySelectorAll<HTMLElement>('.vw-world')) paint(world);
     };
     const stop = camera.follow((frame) => {
       scale = frame.s;
@@ -161,7 +160,6 @@ export function Stage({
         world.style.transform = `translate3d(${frame.x}px, ${frame.y}px, 0) scale(${frame.s})`;
         // The pins keep their size on the screen at every step: they are a layer of their own.
         if (first || world.classList.contains('vw-pinworld')) paint(world);
-        if (!first) world.dataset.moving = 'true';
       }
       if (!first) {
         window.clearTimeout(still);
@@ -410,6 +408,7 @@ export function Stage({
                 style={{ width: layer.w, height: layer.h }}
                 data-fade={layer.fade ? 'true' : undefined}
               >
+                {layer.src ? <Under key={layer.src} /> : null}
                 <img
                   className="vw-img"
                   src={layer.src}
