@@ -213,6 +213,107 @@ describe('the copy of an item that names a branch', () => {
     expect(rama()).toContain('mine');
   }, 120_000);
 
+  it('does not take another branch that holds its handed-off commit', async () => {
+    const tip = await sentBack();
+    git('branch', 'staging', own);
+    await ok('update', id, '--field', 'Rama=staging');
+    await refusedOn('staging', /no handoff of it recorded/);
+    expect(git('rev-parse', 'staging')).toBe(tip);
+  }, 120_000);
+
+  it.each(['', 'main', 'cambio/typo'])(
+    'says the earlier round’s commit is not in a new copy when the Branch reads "%s"',
+    async (written) => {
+      const tip = await sentBack();
+      await ok('update', id, '--field', `Rama=${written}`);
+      const claimed = await claim();
+      expect(existsSync(join(tree(), 'work.txt'))).toBe(false);
+      expect(claimed.out).toContain(
+        `The earlier round's commit ${tip.slice(0, 7)} on ${own} is not in this copy`,
+      );
+    },
+    120_000,
+  );
+
+  it('takes no branch while origin’s default cannot be known', async () => {
+    await sentBack();
+    withRemote();
+    git('remote', 'set-url', 'origin', join(repo.dir, 'gone.git'));
+    await refusedOn(own, /default branch/);
+  }, 120_000);
+
+  it('takes again the branch Otea named, before any handoff', async () => {
+    await create('Make it faster');
+    await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    const branch = readCopyMark(tree())?.branch as string;
+    await ok('release', id);
+    git('worktree', 'remove', tree());
+    await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    expect(readCopyMark(tree())?.branch).toBe(branch);
+  }, 120_000);
+
+  it('starts fresh from the base once the item’s branch is merged', async () => {
+    await sentBack();
+    git('merge', '-q', '--ff-only', own);
+    await claim();
+    expect(readCopyMark(tree())?.branch).not.toBe(own);
+    expect(existsSync(join(tree(), 'work.txt'))).toBe(true);
+  }, 120_000);
+
+  it.each(['rebase', 'bisect'])(
+    'does not move a branch under %s in another folder',
+    async (what) => {
+      const tip = await sentBack();
+      withRemote();
+      git('switch', '-q', own);
+      commit('later.txt');
+      git('push', '-q', 'origin', own);
+      git('reset', '-q', '--keep', tip);
+      git('switch', '-q', 'main');
+      const other = join(repo.dir, '.otea', 'other');
+      git('worktree', 'add', '-q', other, own);
+      if (what === 'rebase') {
+        // Stops after the commit, the branch detached and under rebase.
+        expect(() => git('-C', other, 'rebase', '-f', '--exec', 'false', 'HEAD~1')).toThrow();
+      } else {
+        git('-C', other, 'bisect', 'start');
+        git('-C', other, 'switch', '-q', '--detach');
+      }
+      const before = git('rev-parse', own);
+      await refusedOn(own, new RegExp(`under ${what}`));
+      expect(git('rev-parse', own)).toBe(before);
+    },
+    120_000,
+  );
+
+  it('does not hand out a copy switched to another branch', async () => {
+    await create('Make it faster');
+    await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    const branch = readCopyMark(tree())?.branch as string;
+    await ok('release', id);
+    git('-C', tree(), 'switch', '-q', '-c', 'elsewhere');
+    // Whatever the Branch says: the new name, or nothing.
+    for (const written of ['elsewhere', '']) {
+      await ok('update', id, '--field', `Rama=${written}`);
+      const again = await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+      expect(again.out).toMatch(new RegExp(`Otea made no copy: .*${branch}`));
+      expect(rama()).not.toContain(branch);
+      if (written === '') expect(rama()).not.toContain('elsewhere');
+      await ok('release', id);
+    }
+  }, 120_000);
+
+  it('says once where to read the claims show leaves out', async () => {
+    await create('Make it faster');
+    await ok('next', '--collection', 'Cambios', '--claim');
+    const first = await ok('show', id);
+    expect(first.out).not.toContain('otea events --item');
+    await ok('release', id);
+    await ok('next', '--collection', 'Cambios', '--claim');
+    const shown = await ok('show', id);
+    expect(shown.out.split(`otea events --item ${id}`)).toHaveLength(2);
+  }, 120_000);
+
   it('leaves a borrowed branch when the closed item’s copy is tidied', async () => {
     await sentBack();
     await claim();
