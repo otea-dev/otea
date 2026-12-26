@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   statSync,
 } from 'node:fs';
 import {
@@ -22,9 +23,16 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { quietGitEnv } from './git-env.ts';
-import { type Judged, judgeNamed, type Look, type Named, namesAnother } from './named-branch.ts';
+import {
+  type Folder,
+  goneWorktree,
+  type Judged,
+  judgeNamed,
+  type Look,
+  type Named,
+} from './named-branch.ts';
 import { type Ran, runTree } from './run-tree.ts';
 
 // The copy of the project an agent works in, made by Otea before the agent starts: a git worktree on
@@ -56,6 +64,22 @@ const FETCH_MS = 20_000;
 // The dependencies are copied into a folder beside the copy, never inside it (git would show a half
 // made one as work to commit), and take their place in it by one rename when whole.
 export const copyingOf = (tree: string): string => `${tree}.copying`;
+
+// The same folder by where it really is: git lists a worktree by its long, real path (macOS' /var is
+// /private/var), and the folder asked for may be spelled through a link, a junction or a short name.
+export function samePlace(a: string, b: string): boolean {
+  const real = (folder: string): string => {
+    try {
+      return realpathSync.native(folder);
+    } catch {
+      // One that is not there is where the folder above it really is.
+      const above = dirname(folder);
+      return above === folder ? resolve(folder) : join(real(above), basename(folder));
+    }
+  };
+  const [x, y] = [real(a), real(b)];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+}
 
 // What marks a copy Otea made, and what it holds (how the copy began), and what Otea notes of it while
 // it works (its set-up was done): files in the copy's own git folder, never in its tree. Nothing of
@@ -520,16 +544,12 @@ async function worktreeAt(
 ): Promise<{ branch: string | null } | undefined | 'unknown'> {
   const listed = await git(checkout, ['worktree', 'list', '--porcelain']);
   if (!listed.started || listed.code !== 0) return 'unknown';
-  const same = (a: string, b: string) => {
-    const norm = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '');
-    return process.platform === 'win32'
-      ? norm(a).toLowerCase() === norm(b).toLowerCase()
-      : norm(a) === norm(b);
-  };
   for (const block of listed.output.split(/\n(?=worktree )/)) {
     const lines = block.split('\n');
     const at = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
-    if (at === undefined || !same(at, path)) continue;
+    // By where each really is: a checkout reached through a junction or a short name is listed by
+    // git under its long path.
+    if (at === undefined || !samePlace(at, path)) continue;
     const ref = lines.find((line) => line.startsWith('branch '))?.slice('branch '.length);
     return { branch: ref?.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null };
   }
@@ -570,8 +590,9 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
   })();
   let branch: string;
   let baseCommit: string;
-  let kept = false;
+  const kept = exists !== undefined;
   let own = false;
+  let folder: Folder | undefined;
   if (exists !== undefined) {
     // A second claim of an item (sent back for another round): its copy is the one it has.
     if (exists.isSymbolicLink() || !exists.isDirectory())
@@ -581,76 +602,72 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
     const known = await worktreeAt(checkout, tree);
     if (known === 'unknown')
       return refused('git did not say which worktrees this repository has: nothing was made.');
-    if (known === undefined || known.branch === null)
+    if (known === undefined)
       return refused(
         `${tree} is not a worktree of this repository: it was left as it is, and no copy was made.`,
       );
-    branch = known.branch;
-    // A copy switched to another branch since it was made, or standing on a protected one, is not
-    // the item's.
-    const made = readCopyMark(tree)?.branch ?? '';
-    if (made !== '' && made !== branch)
+    if (known.branch === null)
       return refused(
-        `Otea made no copy: ${tree} was made on ${made} and is on ${branch} now: switch it back (git switch ${made} there), or remove it (git worktree remove), then claim again.`,
+        `Otea made no copy: ${tree} is on no branch (a rebase or a bisect may be under way there): finish it (git rebase --continue or --abort, git bisect reset) or switch it back to its branch, then claim again.`,
       );
-    if ([base, 'main', 'master', ...(input.named?.guarded ?? [])].includes(branch))
-      return refused(
-        `Otea made no copy: ${tree} is on ${branch}, a protected branch, where no work is done.`,
-      );
-    // The item's Branch was changed since: it is not written over with the copy's.
-    const another = await namesAnother(lookIn(checkout), {
-      base,
-      branch,
-      named: input.named?.branch ?? '',
-    });
-    if (another !== undefined) return refused(`Otea made no copy: ${another}.`);
-    kept = true;
-    baseCommit = readCopyMark(tree)?.baseCommit ?? '';
+    folder = { path: tree, branch: known.branch, mark: readCopyMark(tree) };
   } else {
-    // The base as the remote has it, when there is a remote; a fetch that fails is said, never hidden.
-    const remotes = await git(checkout, ['remote']);
-    let start = base;
-    if (remotes.started && remotes.output.split('\n').includes('origin')) {
-      const got = await git(checkout, ['fetch', '--quiet', 'origin', base], FETCH_MS, true);
-      const remote = await git(checkout, [
-        'rev-parse',
-        '--verify',
-        '--quiet',
-        `refs/remotes/origin/${base}`,
-      ]);
-      if (got.code !== 0 || !got.started) {
+    const gone = await worktreeAt(checkout, tree);
+    if (gone !== undefined && gone !== 'unknown')
+      return refused(`Otea made no copy: git still lists a worktree at ${goneWorktree(tree)}.`);
+  }
+  // The base as the remote has it, when there is a remote; a fetch that fails is said, never hidden.
+  const remotes = await git(checkout, ['remote']);
+  let start = base;
+  if (remotes.started && remotes.output.split('\n').includes('origin')) {
+    const got = await git(checkout, ['fetch', '--quiet', 'origin', base], FETCH_MS, true);
+    const remote = await git(checkout, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `refs/remotes/origin/${base}`,
+    ]);
+    if (got.code !== 0 || !got.started) {
+      if (!kept)
         lines.push(
           `Otea could not fetch origin (${first(got.output || got.error || 'no answer')}): the copy starts from your ${base}, which may be behind it.`,
         );
-      } else if (remote.code === 0) start = `refs/remotes/origin/${base}`;
-    }
-    const resolved = await git(checkout, ['rev-parse', '--verify', '--quiet', `${start}^{commit}`]);
-    if (!resolved.started || resolved.code !== 0)
-      return refused(
-        `The base ${base} is not a branch of this repository (git: ${first(resolved.output || resolved.error || 'no answer')}), so Otea made no copy.`,
-      );
-    baseCommit = resolved.output.trim();
-    // Work that stands on a branch already stays where it is: a new one would leave it behind.
-    const judged: Judged =
-      input.named === undefined
-        ? { fresh: true }
-        : await judgeNamed(lookIn(checkout), { checkout, base, baseCommit, named: input.named });
-    if ('why' in judged) return refused(`Otea made no copy: ${judged.why}.`);
-    let from: string | undefined = baseCommit;
-    if ('fresh' in judged) {
-      lines.push(...(judged.lines ?? []));
-      const chosen = await branchFor(checkout, { prefix, id, title, base });
-      if ('why' in chosen) return refused(`Otea made no copy: ${chosen.why}.`);
-      branch = chosen.branch;
-    } else {
-      own = true;
-      branch = judged.branch;
-      from = judged.from;
-      lines.push(...judged.lines);
-      // What the diff is measured from: where the branch left the base.
-      const fork = await git(checkout, ['merge-base', baseCommit, judged.tip]);
-      if (fork.started && fork.code === 0) baseCommit = fork.output.trim();
-    }
+    } else if (remote.code === 0) start = `refs/remotes/origin/${base}`;
+  }
+  const resolved = await git(checkout, ['rev-parse', '--verify', '--quiet', `${start}^{commit}`]);
+  if (!resolved.started || resolved.code !== 0)
+    return refused(
+      `The base ${base} is not a branch of this repository (git: ${first(resolved.output || resolved.error || 'no answer')}), so Otea made no copy.`,
+    );
+  baseCommit = resolved.output.trim();
+  // Work that stands on a branch already stays where it is: a new one would leave it behind.
+  const judged: Judged = await judgeNamed(lookIn(checkout), {
+    checkout,
+    id,
+    base,
+    baseCommit,
+    named: input.named ?? { branch: '', written: false, recorded: [], guarded: [], others: [] },
+    ...(folder === undefined ? {} : { folder }),
+  });
+  if ('why' in judged) return refused(`Otea made no copy: ${judged.why}.`);
+  lines.push(...(judged.lines ?? []));
+  let from: string | undefined = baseCommit;
+  let borrowed = false;
+  if ('fresh' in judged) {
+    const chosen = await branchFor(checkout, { prefix, id, title, base });
+    if ('why' in chosen) return refused(`Otea made no copy: ${chosen.why}.`);
+    branch = chosen.branch;
+  } else {
+    own = folder === undefined;
+    borrowed = !judged.made;
+    branch = judged.branch;
+    from = judged.from;
+    // What the diff is measured from: where the branch left the base.
+    const fork = await git(checkout, ['merge-base', baseCommit, judged.tip]);
+    if (fork.started && fork.code === 0) baseCommit = fork.output.trim();
+  }
+  if (folder !== undefined) baseCommit = folder.mark?.baseCommit || baseCommit;
+  else {
     mkdirSync(join(checkout, '.otea', 'worktrees'), { recursive: true });
     keepOutOfGit(checkout);
     const added = await git(checkout, [
@@ -666,22 +683,30 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
       return refused(
         `git could not make the copy: ${first(added.output || added.error || 'no answer', 6)}. Nothing was made.`,
       );
-    // Reviewed work is never left out in silence.
-    const earlier = input.named?.recorded.at(-1);
-    if (earlier !== undefined) {
-      const held = await git(tree, ['merge-base', '--is-ancestor', earlier.commit, 'HEAD']);
-      if (held.code !== 0)
-        lines.push(
-          `The earlier round's commit ${earlier.commit.slice(0, 7)} on ${earlier.branch} is not in this copy: to bring it, run git merge ${earlier.commit.slice(0, 7)} in the copy (not needed if ${base} has it squashed or rebased).`,
-        );
-    }
     // Noted in the copy's own git folder, so nothing of Otea's is in its tree.
     const mark = markOf(tree, COPY_MARK);
     if (mark !== undefined)
       await writeFile(
         mark,
-        `${JSON.stringify({ id, branch, base, baseCommit, ...(own ? { borrowed: true } : {}) })}\n`,
+        `${JSON.stringify({ id, branch, base, baseCommit, ...(borrowed ? { borrowed: true } : {}) })}\n`,
       );
+  }
+  // Reviewed work is never left out in silence, in a new copy or in the one that was there.
+  const earlier = input.named?.recorded.at(-1);
+  if (earlier !== undefined && !('landed' in judged)) {
+    const short = earlier.commit.slice(0, 7);
+    const told = `The earlier round's commit ${short} on ${earlier.branch}`;
+    const there = await git(tree, ['cat-file', '-e', earlier.commit]);
+    const held =
+      there.code === 0
+        ? await git(tree, ['merge-base', '--is-ancestor', earlier.commit, 'HEAD'])
+        : there;
+    if (there.code === 1) lines.push(`${told} is not in this repository, so not in this copy.`);
+    else if (held.code === 1)
+      lines.push(
+        `${told} is not in this copy: to bring it, run git merge ${short} in the copy (not needed if ${base} has it squashed or rebased).`,
+      );
+    else if (held.code !== 0) lines.push(`${told}: git did not say whether this copy has it.`);
   }
   // A folder of dependencies a killed claim left half made goes first.
   await removeTree(copyingOf(tree)).catch(() => undefined);

@@ -1,26 +1,16 @@
-import { lstatSync, realpathSync } from 'node:fs';
-import path, { join } from 'node:path';
+import { lstatSync } from 'node:fs';
+import { join } from 'node:path';
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { selectItems } from '../store/queries.ts';
+import { samePlace } from './copy.ts';
 import { liveBoardOf } from './next.ts';
 import type { Project } from './project.ts';
 
 // Which folder is an item's own copy: one judgement, read by the hand-in (which commits only there)
 // and by the handover (which tells the files of no other folder).
 
-// The same folder, as the system says it (a link, the case of a drive letter).
-export function samePlace(a: string, b: string): boolean {
-  const real = (folder: string) => {
-    try {
-      return realpathSync(folder);
-    } catch {
-      return path.resolve(folder);
-    }
-  };
-  const [x, y] = [real(a), real(b)];
-  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
-}
+export { samePlace };
 
 // Why `found` is not beyond doubt the item's own copy, or undefined when it is: the folder
 // `<main>/.otea/worktrees/<id>` itself, with no link on the way (`.otea`, `worktrees` and the copy are

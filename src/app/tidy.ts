@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
-import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { lstat, readdir, rm, rmdir, unlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { sweepCheckCopies } from './check-copy.ts';
 import type { Tidy } from './context.ts';
-import { copyingOf, readCopyMark, removeTree } from './copy.ts';
+import { copyingOf, readCopyMark, removeTree, samePlace } from './copy.ts';
+import { madeByOtea } from './named-branch.ts';
 
 // What an item leaves in the repository it was worked in, taken away once it is closed (field study,
 // D-80d53b: eleven worktrees with their branches and 415 MB of browser profiles stayed after the work
@@ -50,22 +51,6 @@ function gitFor(timeout: number, cwd: string, ...args: string[]): Promise<string
 
 const git = (cwd: string, ...args: string[]) => gitFor(GIT_MS, cwd, ...args);
 
-// The same folder by where it really is: git lists a worktree by its real path (macOS' /var is
-// /private/var), the folder asked for may be spelled through a link.
-const sameFolder = (a: string, b: string): boolean => {
-  const real = (path: string) => {
-    try {
-      return realpathSync.native(path);
-    } catch {
-      return resolve(path);
-    }
-  };
-  const norm = (path: string) => real(path).replace(/\\/g, '/').replace(/\/+$/, '');
-  return process.platform === 'win32'
-    ? norm(a).toLowerCase() === norm(b).toLowerCase()
-    : norm(a) === norm(b);
-};
-
 // A real folder, never a link to somewhere else.
 function isFolder(path: string): boolean {
   try {
@@ -83,7 +68,7 @@ async function branchOfWorktree(root: string, folder: string): Promise<string | 
   for (const block of listed.split(/\r?\n\r?\n/)) {
     const lines = block.split(/\r?\n/);
     const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
-    if (path === undefined || !sameFolder(path, folder)) continue;
+    if (path === undefined || !samePlace(path, folder)) continue;
     const ref = lines.find((line) => line.startsWith('branch '))?.slice('branch '.length);
     return ref?.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
   }
@@ -128,7 +113,7 @@ async function dropLinks(root: string, tree: string): Promise<boolean> {
   };
   try {
     await walk(tree, '');
-    return !sameFolder(root, tree);
+    return !samePlace(root, tree);
   } catch {
     return false;
   }
@@ -171,9 +156,6 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
   // is still a real folder under `.otea/worktrees/`, still Otea's copy of this very item.
   const modules = join(tree, 'node_modules');
   const mark = readCopyMark(tree);
-  // A copy of Otea's deletes only the branch Otea made it on: a borrowed one, or one it was switched
-  // to since, is not Otea's to delete.
-  const borrowed = mark !== undefined && (mark.borrowed === true || mark.branch !== branch);
   if (isFolder(tree) && mark?.id === id) {
     await removeTree(modules).catch(() => undefined);
   }
@@ -185,7 +167,9 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
   // every worktree of the repository whose folder is not there now, the person's own included (a
   // folder on a drive that is off, a network share that is not mounted).
   done.worktree = true;
-  if (branch !== null && !borrowed && (await inBase(root, branch))) {
+  // Only a branch Otea made for this item is deleted (app/named-branch.ts): a borrowed one, one the
+  // copy was switched to, and the branch of a worktree with no mark of Otea's stay.
+  if (branch !== null && madeByOtea(mark, id, branch) && (await inBase(root, branch))) {
     if ((await git(root, 'branch', '-D', branch)) !== undefined) done.branch = branch;
   }
   return done;
