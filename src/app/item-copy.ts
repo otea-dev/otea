@@ -1,26 +1,16 @@
-import { lstatSync, realpathSync } from 'node:fs';
-import path, { join } from 'node:path';
+import { lstatSync } from 'node:fs';
+import { join } from 'node:path';
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { selectItems } from '../store/queries.ts';
+import { samePlace } from './copy.ts';
 import { liveBoardOf } from './next.ts';
 import type { Project } from './project.ts';
 
 // Which folder is an item's own copy: one judgement, read by the hand-in (which commits only there)
 // and by the handover (which tells the files of no other folder).
 
-// The same folder, as the system says it (a link, the case of a drive letter).
-export function samePlace(a: string, b: string): boolean {
-  const real = (folder: string) => {
-    try {
-      return realpathSync(folder);
-    } catch {
-      return path.resolve(folder);
-    }
-  };
-  const [x, y] = [real(a), real(b)];
-  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
-}
+export { samePlace };
 
 // Why `found` is not beyond doubt the item's own copy, or undefined when it is: the folder
 // `<main>/.otea/worktrees/<id>` itself, with no link on the way (`.otea`, `worktrees` and the copy are
@@ -68,6 +58,11 @@ export function judgeCopy(
 
 // The other open items of the project that name `branch` as their branch.
 export function othersNaming(project: Project, id: string, branch: string): string[] {
+  return otherBranches(project, id).flatMap((other) => (other.branch === branch ? [other.id] : []));
+}
+
+// The branch each other open item of the project names.
+export function otherBranches(project: Project, id: string): { id: string; branch: string }[] {
   const boards = new Map<string, string | undefined>();
   const fieldOf = (collection: string): string | undefined => {
     if (!boards.has(collection)) {
@@ -79,8 +74,7 @@ export function othersNaming(project: Project, id: string, branch: string): stri
   return selectItems(project.db, {}).flatMap((other) => {
     if (other.id === id || isClosed(positionOf(other.state))) return [];
     const field = fieldOf(other.collection);
-    return field !== undefined && String(other.fields[field] ?? '').trim() === branch
-      ? [other.id]
-      : [];
+    const named = field === undefined ? '' : String(other.fields[field] ?? '').trim();
+    return named === '' ? [] : [{ id: other.id, branch: named }];
   });
 }

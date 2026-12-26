@@ -2,18 +2,22 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { guardedBranch } from '../core/board/model.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
+import { listBoards } from '../store/boards.ts';
 import { checksFor } from './checks.ts';
 import { checkEnv, redact } from './checks-run.ts';
-import { DEPS_BUDGET_MS, makeCopy, prefixOf } from './copy.ts';
+import { DEPS_BUDGET_MS, lookIn, makeCopy, prefixOf, readCopyMark } from './copy.ts';
 import { repoOfItem } from './gates.ts';
 import { oteaHome } from './home.ts';
+import { otherBranches } from './item-copy.ts';
 import { getItem, updateItem } from './items.ts';
+import { judgeNamed, type Named } from './named-branch.ts';
 import { liveBoardOf } from './next.ts';
 import { paperworkOf } from './paperwork.ts';
 import { processAlive } from './presence.ts';
 import type { Env, Project } from './project.ts';
 import { checkoutsOf, listRepos, projectCheckouts, repoNameAt } from './repos.ts';
 import { runTree } from './run-tree.ts';
+import { recordedTips, writtenByOtea } from './tips.ts';
 
 // What `otea next --claim --copy` does for the item it just claimed: Otea makes the agent's copy of
 // the project (app/copy.ts), where the board names a branch and the project has Otea do the
@@ -48,6 +52,65 @@ function baseOf(checkout: string, named: string | undefined): string | undefined
     }
   }
   return undefined;
+}
+
+// What the records of the item say of its branch, for the one rule of app/named-branch.ts.
+function namedOf(
+  project: Project,
+  id: string,
+  guard: { id: string; name: string },
+  branch: string,
+): Named {
+  return {
+    branch,
+    written: writtenByOtea(project, id, [guard.id, guard.name], branch),
+    recorded: recordedTips(project, id),
+    guarded: listBoards(project.db, { archived: true }).flatMap((row) => {
+      const each = row.collection === null ? undefined : liveBoardOf(project, row.collection);
+      const protects = each && guardedBranch(each.def)?.guard.base;
+      return protects ? [protects] : [];
+    }),
+    others: otherBranches(project, id),
+  };
+}
+
+// Why Otea commits and pushes nothing on `branch` in `copy`, or undefined: what is known to be wrong
+// with it (app/named-branch.ts, the handoff), asked before a handoff writes anything.
+export async function branchNotItsOwn(
+  project: Project,
+  id: string,
+  {
+    copy,
+    branch,
+    guard,
+  }: {
+    copy: string;
+    branch: string;
+    guard: { id: string; name: string; base?: string | undefined };
+  },
+): Promise<string | undefined> {
+  const look = lookIn(copy);
+  const base = baseOf(copy, guard.base) ?? 'main';
+  // Only a copy standing on another branch than it was made on needs it.
+  let at = '';
+  for (const ref of [`refs/remotes/origin/${base}`, `refs/heads/${base}`]) {
+    const found = await look(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    if (found.started && found.code === 0) {
+      at = found.output.trim();
+      break;
+    }
+  }
+  const field = String(getItem(project, id).fields[guard.id] ?? '').trim();
+  const judged = await judgeNamed(look, {
+    checkout: copy,
+    id,
+    base,
+    baseCommit: at,
+    named: namedOf(project, id, guard, field),
+    folder: { path: copy, branch, mark: readCopyMark(copy) },
+    handoff: true,
+  });
+  return 'why' in judged ? judged.why : undefined;
 }
 
 export async function copyForItem(
@@ -118,9 +181,11 @@ export async function copyForItem(
               : redact(ran.output, secrets),
           };
         });
+  const written = String(item.fields[guard.id] ?? '').trim();
   const out = await makeCopy({
     checkout,
     id,
+    named: namedOf(project, id, guard, written),
     title: item.title,
     base,
     prefix: prefixOf(board.def.parts[guard.id]?.hint),
@@ -130,12 +195,12 @@ export async function copyForItem(
     ...(command === undefined ? {} : { setupCommand: command }),
   });
   if (!out.made) return nothing(out.why, ...out.lines.filter((line) => line !== out.why));
-  const written = String(item.fields[guard.id] ?? '').trim();
   // The Branch is Otea's to write here: the copy has it, and it is the one the agent hands in.
   if (written !== out.branch) {
     updateItem(project, { id, fields: { [guard.name]: out.branch }, actor: OTEA_ACTOR });
   }
-  const at = out.baseCommit === '' ? base : `${base} at ${out.baseCommit.slice(0, 7)}`;
+  const since = out.baseCommit === '' ? base : `${base} at ${out.baseCommit.slice(0, 7)}`;
+  const at = out.named ? `the branch ${id} names` : `from ${since}`;
   const ran = checksLine(project, repoName);
   const deps = out.deps === 'none' ? '' : ' Its dependencies are in it.';
   return {
@@ -144,7 +209,7 @@ export async function copyForItem(
     branch: out.branch,
     base: out.base,
     lines: [
-      `Your copy: ${out.path} (branch ${out.branch}, from ${at}).${deps} Work only there. Commit and push through the handoff command only: Otea does both.`,
+      `Your copy: ${out.path} (branch ${out.branch}, ${at}).${deps} Work only there. Commit and push through the handoff command only: Otea does both.`,
       ...out.lines,
       ...(ran === undefined ? [] : [ran]),
     ],
