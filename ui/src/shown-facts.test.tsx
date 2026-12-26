@@ -345,6 +345,33 @@ describe('what waits for you, on every surface', () => {
     expect(sum).toContain('boards where no worker is connected');
   });
 
+  // With no agent at all, one thing says so: the «No agent connected» card, until the notice of the
+  // boards nobody works is listed, which then carries the card's way to connect one.
+  it('says that nobody is connected once: in the card, or in the notice of the boards', async () => {
+    const openConnect = vi.fn();
+    const none = { ...pending, entries: entries.filter(({ kind }) => kind !== 'worker') };
+    const said = async (read: Pending) => {
+      const toca = await draw(<TocaView />, {
+        pending: read,
+        assistant: null,
+        agents: [],
+        openConnect,
+      });
+      const connect = [...toca.querySelectorAll('.row[data-sec="sinagente"] button')].find(
+        (button) => button.textContent?.includes('Connect an agent'),
+      );
+      const card = toca.querySelector('.noagents')?.closest('.noagents-fold');
+      return { card: card?.hasAttribute('data-show') === true, connect };
+    };
+
+    expect(await said(none)).toEqual({ card: true, connect: undefined });
+
+    const listed = await said(pending);
+    expect(listed.card).toBe(false);
+    await press(listed.connect);
+    expect(openConnect).toHaveBeenCalledTimes(1);
+  });
+
   // D-615c59: the question about a review is a decision of its own; its row names the review.
   it('lists the assistant’s question about a review as its own row, naming the review', async () => {
     const toca = await draw(<TocaView />);
