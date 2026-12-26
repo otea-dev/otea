@@ -64,7 +64,12 @@ export function StatusLine({
     );
   };
   return (
-    <p className="hb-status" data-state={status.state}>
+    // `data-quiet`: the sentence has more to say than the state, and the phone gives it a line.
+    <p
+      className="hb-status"
+      data-state={status.state}
+      data-quiet={quiet && quietWords !== null ? '' : undefined}
+    >
       <span>{parts.join(' · ')}</span>
       {quiet && app.session.canConfigure ? (
         asking ? (

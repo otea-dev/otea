@@ -186,3 +186,66 @@ describe('the blocks pickers of a board item', () => {
     ]);
   });
 });
+
+// On the phone the pickers are a sheet: it says it can be closed, a box narrows the list as one
+// types, and the page's own «Enlaces» heading is not written again under its fold.
+describe('the blocks pickers on a phone', () => {
+  const many: Item[] = [
+    ...all,
+    ...Array.from({ length: 20 }, (_, i) =>
+      row({ id: `ERR-${400 + i}`, title: `Cosa número ${i + 1}` }),
+    ),
+  ];
+  const phone = testApp({
+    all: many,
+    link: (id, kind, other) => linkItems(linkRequestOf(id, kind, other)),
+  });
+  const open = async () => {
+    mounted = mount(
+      <AppTestProvider value={phone}>
+        <LinksSection
+          item={page}
+          links={linksOf(page, () => ({ board: 'Errores' }))}
+          canWrite
+          phone
+          now={0}
+          boardOf={(x) => x.collection}
+        />
+      </AppTestProvider>,
+    );
+    await press(buttonNamed(mounted.root, 'Lo frena…'));
+    return document.querySelector<HTMLElement>('[role="dialog"]');
+  };
+  const rows = (sheet: HTMLElement | null) =>
+    [...(sheet?.querySelectorAll('[data-pick]') ?? [])].map((el) => el.getAttribute('data-pick'));
+
+  it('offers every open item in a sheet that narrows as one types', async () => {
+    const sheet = await open();
+    expect(rows(sheet).length).toBeGreaterThan(20);
+
+    await typeInto(sheet?.querySelector('input[type="search"]'), 'puente');
+    expect(rows(sheet)).toEqual(['ERR-215', 'ERR-216', 'TAR-7']);
+  });
+
+  it('closes by its own button, and picking a row links it', async () => {
+    let sheet = await open();
+    await press(sheet?.querySelector('button[aria-label="Cerrar"]'));
+    expect(sent).toEqual([]);
+
+    mounted?.unmount();
+    sheet = await open();
+    await press(sheet?.querySelector('[data-pick="ERR-300"]'));
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        url: '/api/items/ERR-300/link',
+        body: { kind: 'blocks', other: 'ERR-214' },
+      },
+    ]);
+  });
+
+  it('has no heading of its own under the fold that already names it', async () => {
+    await open();
+    expect(mounted?.root.querySelector('.margin-label')).toBeNull();
+  });
+});

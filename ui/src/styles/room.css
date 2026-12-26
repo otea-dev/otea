@@ -250,6 +250,17 @@
     -webkit-line-clamp: 2;
     overflow: hidden;
   }
+  /* A session that does not listen says since when: cut at two lines of a narrow column it ended
+     mid-sentence («todavía no recibe tus…»), so it takes a line of its own, whole. */
+  .hb:not([data-none]) .hb-top > .head .hb-status[data-quiet] {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+    margin: 0;
+  }
+  .hb:not([data-none]) .hb-top > .head .hb-status[data-quiet] > span:first-child {
+    display: block;
+  }
   /* with something to press («Liberar el puesto», or its yes and no) it has a line of its own */
   .hb:not([data-none]) .hb-top > .head .hb-status:has(.btn) {
     grid-column: 2 / -1;

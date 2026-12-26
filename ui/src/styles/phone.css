@@ -1991,6 +1991,83 @@
 .p-item .p-attach .btn {
   min-height: 44px;
 }
+/* The round of a diff that shares its name with another of the item. */
+.p-diff-round {
+  font: 400 11.5px var(--mono);
+  color: var(--ink-3);
+}
+/* «Lo frena…» and «Frena a…» (PhoneLinkSheet): the search stays at the top of the sheet while its
+   rows go by under it, each a thumb's height. */
+.p-linkpick-find {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 6px;
+  padding: 0 14px;
+  border: 1px solid var(--rule-2, var(--rule));
+  border-radius: 12px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 400 16px var(--sans);
+}
+.p-linkpick-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.p-linkpick-list button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  color: var(--ink);
+  font: 400 14.5px / 1.3 var(--sans);
+  text-align: left;
+}
+.p-linkpick-list small {
+  font: 400 11px var(--mono);
+  color: var(--ink-3);
+}
+.p-linkpick-note {
+  margin: 10px 0 0;
+  font: 400 12px / 1.4 var(--mono);
+  color: var(--ink-3);
+}
+/* What became of the file, on a line of its own under the two buttons (PhoneAttach). */
+.p-item .p-attach-said {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0;
+  font: 500 13px / 1.4 var(--sans);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+/* Empty, it takes no room and stays in the accessibility tree: a live region that is not displayed
+   does not tell its first words. */
+.p-item .p-attach-said:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.p-item .p-attach:not(:has(button)) {
+  margin-top: 0;
+}
+.p-item .p-attach-said[data-at="failed"] {
+  color: var(--warn);
+}
 /* The quiet ways out at the page's end, one under the other, each a thumb's height. */
 .p-item .p-last {
   display: grid;
@@ -2108,15 +2185,18 @@
   color: var(--warn);
 }
 /* nobody waits in otea wait: what is pressed here waits for an agent to come back */
-.p-dock .hint.unheard {
+.p-dock .hint.unheard,
+.p-says.unheard {
   font: 400 12.5px / 1.45 var(--sans);
   color: var(--ink-2);
 }
-.p-dock .hint.unheard b {
+.p-dock .hint.unheard b,
+.p-says.unheard b {
   font-weight: 600;
   color: var(--warn);
 }
-.p-dock .hint.unheard code {
+.p-dock .hint.unheard code,
+.p-says.unheard code {
   font: 400 11.5px var(--mono);
   overflow-wrap: anywhere;
 }

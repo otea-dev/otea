@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { trackModality } from './input-modality.ts';
 
 const root = () => document.documentElement;
@@ -22,6 +22,17 @@ describe('which hand was last on the page', () => {
     touch();
     key('Escape');
     expect(root().getAttribute('data-input')).toBe('key');
+  });
+
+  // A page opened on a phone from a link or a notice: nothing was tapped yet, and the headline it
+  // hands the focus to drew a box round itself.
+  it('takes a touch screen for the pointer until a key says otherwise', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    off = trackModality(document);
+    expect(root().getAttribute('data-input')).toBe('pointer');
+    key('Tab');
+    expect(root().getAttribute('data-input')).toBe('key');
+    vi.unstubAllGlobals();
   });
 
   it('is not moved by a modifier held on its own', () => {

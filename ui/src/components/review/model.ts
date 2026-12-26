@@ -109,6 +109,28 @@ export function othersOf(review: Pick<Review, 'others'>): {
   };
 }
 
+// The earlier versions drawn beside this round's files, each with the item that draws it: no row of
+// their own opens them, and they are of the item's other files, counted with them on the computer
+// and on the phone.
+export function besideOf(
+  review: Pick<Review, 'changed' | 'folded' | 'others'>,
+): { file: Evidence; item: ReviewItem }[] {
+  const ofRound = [...review.changed, ...review.folded];
+  const listed = new Set([
+    ...ofRound.flatMap((i) => i.files.map((f) => f.id)),
+    ...review.others.map((i) => i.after.id),
+  ]);
+  return [
+    ...new Map(
+      ofRound.flatMap((item) =>
+        [item.before, ...(item.pairs ?? []).map((p) => p.before)].flatMap((file) =>
+          file && !listed.has(file.id) ? [[file.id, { file, item }] as const] : [],
+        ),
+      ),
+    ).values(),
+  ];
+}
+
 // What a file with no earlier version to draw beside it says of that.
 export const earlierKey = (item: Pick<ReviewItem, 'beforeFreed' | 'beforeChanged' | 'outside'>) => {
   if (item.beforeChanged) return 'earlier.changed';

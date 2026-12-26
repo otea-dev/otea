@@ -18,6 +18,7 @@ import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceReader } from '../../components/evidence/EvidenceViewer.tsx';
 import { freedWords, isFreed } from '../../components/evidence/Freed.tsx';
+import { ItemEvidence, useRoundWords } from '../../components/evidence/item-evidence.ts';
 import { Thumb } from '../../components/evidence/Pic.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { MarksSeen } from '../../components/mark/MarksSeen.tsx';
@@ -45,11 +46,13 @@ import { BottomSheet } from '../../phone/BottomSheet.tsx';
 import { useKeyboardInset } from '../../phone/CaptureSheet.tsx';
 import { useSideWord, valueWord } from '../../preset-words.ts';
 import { roundsOf } from '../../rounds.ts';
+import { useMedia } from '../../shell/use-media.ts';
+import { LANDSCAPE_PHONE } from '../../styles/phone-media.ts';
 import type { Evidence, ItemView, TypeView } from '../../types.ts';
 import { useDictation } from '../../voice/Dictation.tsx';
 import { takesWork } from '../board/tray.ts';
 import { Acts, type ActsMode } from './Acts.tsx';
-import { AttachFile, Body, type Sec } from './Body.tsx';
+import { Body, type Sec } from './Body.tsx';
 import { evidenceGaps, type EvidenceGaps as Gaps } from './board-item.ts';
 import { CardFiles } from './card-files.ts';
 import type { Caution, PressHow } from './caution.ts';
@@ -66,6 +69,7 @@ import {
   readDraft,
 } from './note-draft.ts';
 import type { ItemNote } from './notes.ts';
+import { PhoneAttach } from './PhoneAttach.tsx';
 import { PhoneDiffFiles } from './PhoneDiff.tsx';
 import { type KeptPick, PickForm, type PickMade } from './PickForm.tsx';
 import {
@@ -300,6 +304,8 @@ function Files({
 }) {
   const roleWord = useSideWord();
   const fileUrl = useFileUrl();
+  const everything = useContext(ItemEvidence);
+  const roundWord = useRoundWords(everything);
   // A file's side, said only where its name does not say it already («antes.png · antes»).
   const plainly = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const side = (e: Evidence): string => {
@@ -326,16 +332,27 @@ function Files({
     }
     (images.includes(e) ? card.images : card.files).push(e);
   }
+  // A plain text file (kind `log`) is a log to read only when it is one: of text files, «text».
+  for (const card of cards) {
+    const all = [...card.images, ...card.files];
+    const text = all.every((e) => e.kind === 'log' && /\.txt$/i.test(e.filename));
+    if (text && all.every((e) => e.module === null || !parts?.has(e.module)))
+      card.title = t('evidence.kind.text');
+  }
   const rank = (key: string) => {
     const at = cardsIn.indexOf(key);
     return at < 0 ? cardsIn.length : at;
   };
   cards.sort((a, b) => rank(a.key) - rank(b.key));
+  // Another file of the item carries the same name: the round tells them apart.
+  const which = (e: Evidence): string =>
+    (everything.some((o) => o.id !== e.id && o.filename === e.filename) && roundWord(e)) || '';
   // A file's row stands in its part's card: it adds only its side and where a diff came from, never
   // the card's own title again.
   const fileRow = (e: Evidence) => {
     const origin = diffOrigin(e, files);
     const adds = [
+      which(e),
       side(e),
       origin ? t(origin === 'branch' ? 'evidence.branchDiff' : 'evidence.agentFile') : '',
     ].filter(Boolean);
@@ -415,6 +432,7 @@ function Files({
                           <span className="nm">
                             {e.filename}
                             {side(e) ? ` · ${side(e)}` : ''}
+                            {which(e) ? ` · ${which(e)}` : ''}
                           </span>
                           {mark(e)}
                         </span>
@@ -445,7 +463,12 @@ function Files({
                     <ViewBoundary key={`diff-${e.id}`} after={[e]}>
                       <PhoneDiffFiles
                         evidence={e}
-                        extra={mark(e)}
+                        extra={
+                          <>
+                            {which(e) ? <span className="p-diff-round">{which(e)}</span> : null}
+                            {mark(e)}
+                          </>
+                        }
                         fallback={<div className="p-files">{fileRow(e)}</div>}
                         onOpen={() => onRead(e.id)}
                       />
@@ -1124,6 +1147,16 @@ export function PhoneItem(p: PhoneItemProps) {
   const says = primary
     ? moveSaysOf(primary, { agent: facts.agent, round: facts.round, word, back: p.back })
     : null;
+  // A phone on its side has no height for the paragraph in the dock; held upright it has, however
+  // short (375 by 667, or a browser's bar open): the query the thin bars are drawn by.
+  const onSide = useMedia(LANDSCAPE_PHONE);
+  // Beside the moves the dock makes at once; Devolver says it in its own sheet.
+  const listens =
+    !refused &&
+    heard &&
+    handsToAgent([primary, ...moreMoves, ...(picking?.ways ?? [])], oteaNext) ? (
+      <Unheard className={onSide ? 'p-says unheard' : 'hint unheard'} hearing={heard} />
+    ) : null;
   const lands =
     asking?.choice.kind === 'sendback'
       ? (p.back?.(asking.choice.move.to) ?? { agent: facts.agent, round: facts.round + 1 })
@@ -1333,12 +1366,12 @@ export function PhoneItem(p: PhoneItemProps) {
         ) : null}
 
         {/* The phone takes the photo where the work is done: the desk's «Attach», and the camera. */}
-        {app.session.canWrite && item.turn !== 'none' && !app.sync?.offline ? (
-          <div className="p-attach" data-c>
-            <AttachFile id={item.id} camera />
-            <AttachFile id={item.id} />
-          </div>
-        ) : null}
+        <PhoneAttach
+          key={item.id}
+          id={item.id}
+          type={p.type}
+          open={app.session.canWrite && item.turn !== 'none' && !app.sync?.offline}
+        />
 
         <YourFiles files={mine}>
           <Files evidence={mine} parts={parts} onRead={p.onRead} />
@@ -1485,6 +1518,9 @@ export function PhoneItem(p: PhoneItemProps) {
                 {says.verb} <b>→ {says.state}</b> · {says.tail}
               </p>
             ) : null}
+            {/* On a short screen (a phone on its side) the word on who listens stands in the page:
+            docked, its paragraph took two fifths of the height. */}
+            {onSide ? listens : null}
             <section
               ref={dockEl}
               className="p-dock"
@@ -1588,12 +1624,7 @@ export function PhoneItem(p: PhoneItemProps) {
                   {refused}
                 </p>
               ) : null}
-              {/* Beside the moves the dock makes at once; Devolver says it in its own sheet. */}
-              {!refused &&
-              heard &&
-              handsToAgent([primary, ...moreMoves, ...(picking?.ways ?? [])], oteaNext) ? (
-                <Unheard className="hint unheard" hearing={heard} />
-              ) : null}
+              {onSide ? null : listens}
             </section>
           </>
         ) : null}

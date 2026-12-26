@@ -4,7 +4,14 @@ import { t } from '../../i18n/i18n.ts';
 import { Icon, type IconName } from '../../kit/Icon.tsx';
 import { distinctFiles } from '../../views/detail/phone-review.ts';
 import { useRoundWords } from '../evidence/item-evidence.ts';
-import { type Kind, othersOf, type Review, type ReviewItem, type Status } from './model.ts';
+import {
+  besideOf,
+  type Kind,
+  othersOf,
+  type Review,
+  type ReviewItem,
+  type Status,
+} from './model.ts';
 import { rv } from './words.ts';
 
 // The checklist of everything the round delivered: what changed, then, folded, what came back as it
@@ -157,21 +164,8 @@ export function Rail({
   const folded = review.folded.filter((i) => !flagged.includes(i));
   // What is not of this round, counted as the item's page counts it: the other files, and the
   // earlier versions drawn beside the round's own, which no row above opens by themselves.
-  const ofRound = [...review.changed, ...review.folded];
-  const roundFiles = ofRound.flatMap((i) => i.files);
-  const roundIds = new Set([
-    ...roundFiles.map((f) => f.id),
-    ...review.others.map((i) => i.after.id),
-  ]);
-  const beside = [
-    ...new Map(
-      ofRound.flatMap((item) =>
-        [item.before, ...(item.pairs ?? []).map((p) => p.before)].flatMap((file) =>
-          file && !roundIds.has(file.id) ? [[file.id, { file, item }] as const] : [],
-        ),
-      ),
-    ).values(),
-  ];
+  const roundFiles = [...review.changed, ...review.folded].flatMap((i) => i.files);
+  const beside = besideOf(review);
   // One list is the fold's number and its rows: a copy of one of the round's files has a row of
   // its own and is counted in it, or the fold could hide the only way to it.
   const extra = [...apart.others.map((i) => i.after), ...beside.map((b) => b.file)];
