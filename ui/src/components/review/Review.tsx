@@ -1165,7 +1165,11 @@ function Shell({
             type="button"
             className="btn primary sm rv-approve"
             disabled={!!approval.blocked}
-            aria-describedby={approval.blocked || said ? 'rv-why' : undefined}
+            aria-describedby={
+              [approval.blocked || said ? 'rv-why' : '', decide?.notices?.length ? 'rv-rvn' : '']
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
             data-asking={said ? '' : undefined}
             onKeyDown={(e) => {
               if (e.repeat) keyDown.current = true;
@@ -1287,13 +1291,18 @@ function Shell({
             </p>
           ) : null}
           {decide?.extra ? <p className="rv-advice">{decide.extra}</p> : null}
-          {notices.map((line) => (
-            <p key={line} className="rv-advice" data-rvn="">
-              {line}
-            </p>
-          ))}
-          {/* Its place is kept while there is a decision: what is said later moves nothing. */}
+          {/* Its place is kept while there is a decision: what is said later moves nothing. The
+              advice stands in that place, from the left, so it adds no band of its own. */}
           <div className="rv-live" data-held={approval || decide?.back ? 'true' : undefined}>
+            {notices.length > 0 ? (
+              <div className="rv-notices" id="rv-rvn">
+                {notices.map((line) => (
+                  <p key={line} className="rv-advice" data-rvn="">
+                    {line}
+                  </p>
+                ))}
+              </div>
+            ) : null}
             {newer ? (
               <p className="rv-new-round" role="status">
                 {nextRound ? rv('round.ready', { n: newer.round }) : rv('round.other')}{' '}
