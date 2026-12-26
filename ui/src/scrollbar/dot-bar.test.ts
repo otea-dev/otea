@@ -143,6 +143,38 @@ describe('when it shows', () => {
     expect(bar.classList.contains('on')).toBe(false);
   });
 
+  // The dead spot of the window's right edge: over the dots, and in the margin past the box.
+  const wheel = (on: EventTarget, at: { x: number; y?: number }) => {
+    const event = new WheelEvent('wheel', { bubbles: true, deltaY: 120 });
+    // (happy-dom keeps no pointer on a wheel event)
+    Object.defineProperties(event, {
+      clientX: { value: at.x },
+      clientY: { value: at.y ?? 300 },
+    });
+    on.dispatchEvent(event);
+  };
+
+  it('scrolls the box for a wheel over the dots, and in the margin past its right edge', () => {
+    wheel(bar, { x: 896 });
+    expect(box.scrollTop).toBe(120);
+    wheel(document.body, { x: 910 });
+    expect(box.scrollTop).toBe(240);
+    scrolled(box.scrollTop);
+    expect(bar.classList.contains('on')).toBe(true);
+  });
+
+  it('leaves a wheel elsewhere alone: beside the box, far from its edge, on another box', () => {
+    wheel(document.body, { x: 500 });
+    wheel(document.body, { x: 940 });
+    wheel(document.body, { x: 910, y: 40 });
+    const other = document.createElement('div');
+    document.body.append(other);
+    wheel(other, { x: 910 });
+    wheel(box, { x: 896 });
+    expect(box.scrollTop).toBe(0);
+    other.remove();
+  });
+
   it('shows for the wheel and goes a moment after the last sign', () => {
     box.dispatchEvent(new Event('wheel'));
     scrolled(400);

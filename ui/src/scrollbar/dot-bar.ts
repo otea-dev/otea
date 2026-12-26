@@ -20,6 +20,11 @@ export const NEAR_OUT = 8;
 // How far in from the box's right edge the dots stand (px).
 export const INSET = 5;
 
+// How far past the box's right edge a wheel still scrolls it (the window's margin, frame.css), and how
+// much a line of the wheel is (px).
+const GUTTER = 24;
+const LINE = 16;
+
 // How long a box that is being taken off the page may keep its native bar off (ms), and how often the
 // pointer reads the box (ms); how many frames the same make the bar rest.
 const LEAVE = 600;
@@ -250,6 +255,24 @@ export function attachDotBar(
     }
     bar.classList.toggle('near', now);
   };
+  // A wheel over the dots, or in the window's margin past the box's edge, scrolls the box: neither is
+  // inside it, so the browser moves nothing there, and that edge is where people go to scroll.
+  const onWheel = (event: WheelEvent) => {
+    if (dead || event.ctrlKey || event.defaultPrevented) return;
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (!bar.contains(target)) {
+      // The margin belongs to what holds the box (the frame), never to something else on the page.
+      if (target === box || box.contains(target) || !target.contains(box)) return;
+      const r = box.getBoundingClientRect();
+      const x = event.clientX - r.right;
+      if (!(x >= 0 && x <= GUTTER && event.clientY >= r.top && event.clientY <= r.bottom)) return;
+    }
+    if (covered(box)) return;
+    hands.mark();
+    const unit = event.deltaMode === 1 ? LINE : event.deltaMode === 2 ? box.clientHeight : 1;
+    box.scrollTop += event.deltaY * unit;
+  };
   const onDown = (event: PointerEvent) => {
     event.preventDefault();
     bar.setPointerCapture?.(event.pointerId);
@@ -274,6 +297,7 @@ export function attachDotBar(
   document.addEventListener('pointermove', onPointer, { passive: true });
   document.addEventListener('click', onAct);
   document.addEventListener('keydown', onAct);
+  document.addEventListener('wheel', onWheel, { passive: true });
   bar.addEventListener('pointerdown', onDown);
   bar.addEventListener('pointermove', onMove);
   bar.addEventListener('pointerup', onUp);
@@ -310,6 +334,7 @@ export function attachDotBar(
     document.removeEventListener('pointermove', onPointer);
     document.removeEventListener('click', onAct);
     document.removeEventListener('keydown', onAct);
+    document.removeEventListener('wheel', onWheel);
     bar.removeEventListener('pointerdown', onDown);
     bar.removeEventListener('pointermove', onMove);
     bar.removeEventListener('pointerup', onUp);
