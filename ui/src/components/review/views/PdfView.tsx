@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import { diffText } from '../../../text-diff.ts';
+import { ItemReview } from '../../evidence/item-evidence.ts';
 import type { OpenPdf } from '../../evidence/pdf-engine.ts';
 import { diffSync } from '../../viewer/diff.ts';
 import { composing, placeAsked, type ReviewApi, ReviewContext, useReview } from '../context.tsx';
@@ -106,6 +107,7 @@ const CARD_PAGES = 20;
 // `compact`: a card of the phone's column, its changed pages one under another.
 export function PdfView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
+  const { roundOf } = useContext(ItemReview);
   const [cardSide, setCardSide] = useState<Side>('after');
   // The phone's sheet of pages, over the whole view.
   const [listOpen, setListOpen] = useState(false);
@@ -396,6 +398,8 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
     );
   if (!docs) return <p className="rv-wait">{rv('pdf.loading')}</p>;
   const shot = current ? shots.get(current.key) : undefined;
+  // A file the round did not hand in is its own round's, or none's: never the one under review.
+  const afterRound = item.outside ? (roundOf?.get(item.after.id) ?? 0) : item.round;
   const mk = (file: ReviewItem['after'], url: string, round: number, page: number): Src => ({
     src: url,
     name: `${file.filename} · ${rv('pdf.page', { n: page + 1 })}`,
@@ -684,7 +688,7 @@ export function PdfView({ item, compact = false }: { item: ReviewItem; compact?:
                         }
                       : {}),
                     ...(shot.after && current.after !== null
-                      ? { after: mk(item.after, shot.after, item.round, current.after) }
+                      ? { after: mk(item.after, shot.after, afterRound, current.after) }
                       : {}),
                   },
                 ]}
